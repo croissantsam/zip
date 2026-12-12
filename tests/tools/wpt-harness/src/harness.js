@@ -1,16 +1,16 @@
 //! JavaScript prelude for one WPT test file.
 //!
-//! `zip_engine::Page::run_script` gives a page one fresh V8 realm with a small
-//! `document` global. The prelude adds the window globals that `testharness.js`
-//! needs to load, installs a result collector, evaluates every script of the
-//! test document in that realm, drains the timers the tests queued, and returns
-//! one comma separated report:
+//! `zip_engine` keeps one realm open for a test file, so this prelude installs
+//! the window globals that `testharness.js` needs once, collects results, and
+//! lets the Rust runner drive the timer queue one delay at a time. V8 runs the
+//! promise jobs after each evaluation, so a `promise_test` can make progress
+//! between steps.
+//!
+//! The Rust runner calls these functions in order: `start`, `collect`,
+//! `runScript` for each test script, `load`, then `step` until it returns
+//! `"0"`, and finally `report`. `report` returns one comma separated line:
 //!
 //! `harness,total,passed,failed,timeouts,notrun,script_errors,harness_status`
-//!
-//! Timers run shortest delay first, so a test step runs before the harness
-//! timeout. Promise jobs are not drained: a `promise_test` stays pending and is
-//! reported as a timeout until the engine runs microtasks.
 
 (function () {
   'use strict';
@@ -89,11 +89,11 @@
     try { document.defaultView = globalThis; } catch (error) {}
   }
 
-  function evaluate(source, label) {
+  function evaluate(source) {
     try {
       (0, eval)(source);
     } catch (error) {
-      state.scriptErrors.push(label + ': ' + String(error));
+      state.scriptErrors.push(String(error));
     }
   }
 
@@ -111,38 +111,34 @@
     ].join(',');
   }
 
-  globalThis.__zipRun = function (testPath, testharness, sources) {
-    globalThis.location = {
-      href: 'http://127.0.0.1/' + testPath,
-      pathname: '/' + testPath,
-      search: '',
-      hash: '',
-      protocol: 'http:',
-      host: '127.0.0.1',
-      origin: 'http://127.0.0.1'
-    };
+  globalThis.__zipHarness = {
+    start: function (testPath) {
+      globalThis.location = {
+        href: 'http://127.0.0.1/' + testPath,
+        pathname: '/' + testPath,
+        search: '',
+        hash: '',
+        protocol: 'http:',
+        host: '127.0.0.1',
+        origin: 'http://127.0.0.1'
+      };
+    },
 
-    evaluate(testharness, 'testharness');
-    state.harnessLoaded =
-      typeof globalThis.add_result_callback === 'function' &&
-      typeof globalThis.add_test_state_callback === 'function' &&
-      typeof globalThis.test === 'function';
-
-    if (state.harnessLoaded) {
-      evaluate("setup({output: false, message_events: []});", 'setup');
+    collect: function () {
+      state.harnessLoaded =
+        typeof globalThis.add_result_callback === 'function' &&
+        typeof globalThis.add_test_state_callback === 'function' &&
+        typeof globalThis.test === 'function';
+      if (!state.harnessLoaded) {
+        return;
+      }
+      globalThis.setup({output: false, message_events: []});
       globalThis.add_test_state_callback(function (test) {
         if (test && typeof test.index === 'number' && !(test.index in state.seen)) {
           state.seen[test.index] = true;
           state.total += 1;
         }
       });
-      if (typeof globalThis.add_completion_callback === 'function') {
-        globalThis.add_completion_callback(function (_tests, status) {
-          if (status && typeof status.status === 'number') {
-            state.harnessStatus = status.status;
-          }
-        });
-      }
       globalThis.add_result_callback(function (test) {
         state.results += 1;
         switch (test.status) {
@@ -161,34 +157,53 @@
             break;
         }
       });
-    }
-
-    for (var index = 0; index < sources.length; index += 1) {
-      evaluate(sources[index], 'script ' + (index + 1));
-    }
-
-    for (var handler = 0; handler < state.loadHandlers.length; handler += 1) {
-      try {
-        state.loadHandlers[handler]();
-      } catch (error) {
-        state.scriptErrors.push('load: ' + String(error));
+      if (typeof globalThis.add_completion_callback === 'function') {
+        globalThis.add_completion_callback(function (_tests, status) {
+          if (status && typeof status.status === 'number') {
+            state.harnessStatus = status.status;
+          }
+        });
       }
-    }
+    },
 
-    var guard = 0;
-    while (state.timers.length > 0 && guard < 100000) {
+    runScript: function (source) {
+      evaluate(source);
+    },
+
+    load: function () {
+      for (var index = 0; index < state.loadHandlers.length; index += 1) {
+        try {
+          state.loadHandlers[index]();
+        } catch (error) {
+          state.scriptErrors.push(String(error));
+        }
+      }
+    },
+
+    step: function () {
+      if (state.timers.length === 0) {
+        return '0';
+      }
       state.timers.sort(function (left, right) {
         return left.delay - right.delay || left.seq - right.seq;
       });
-      var timer = state.timers.shift();
-      guard += 1;
-      try {
-        timer.callback();
-      } catch (error) {
-        state.scriptErrors.push('timer: ' + String(error));
+      var delay = state.timers[0].delay;
+      var batch = [];
+      while (state.timers.length > 0 && state.timers[0].delay === delay) {
+        batch.push(state.timers.shift());
       }
-    }
+      for (var index = 0; index < batch.length; index += 1) {
+        try {
+          batch[index].callback();
+        } catch (error) {
+          state.scriptErrors.push(String(error));
+        }
+      }
+      return '1';
+    },
 
-    return report();
+    report: function () {
+      return report();
+    }
   };
 })();

@@ -11,22 +11,23 @@ tests/
   zip-expectations/             Versioned expectations, one file per suite
   tools/zip-conformance/        Expectation checker (workspace crate)
   tools/wpt-html-parser/        Native runner for the html5lib parser cases
+  tools/wpt-harness/            Browser harness for the dom testharness.js cases
 ```
 
-Both suites are shallow submodules pinned to one commit. The WebDriver harness
-for the rest of WPT does not exist yet. The Test262 runner crate (`zip-test262`)
-exists and uses V8, but no case is wired into the comparison, so its count is
-zero.
+Both suites are shallow submodules pinned to one commit. There is no WebDriver
+harness yet. `zip-wpt-harness` runs the `testharness.js` document cases of
+`dom/` over loopback HTTP. The Test262 runner crate (`zip-test262`) exists and
+uses V8, but no case is wired into the comparison, so its count is zero.
 
 ## Pins
 
 | Suite | Path | Revision | What runs today |
 |---|---|---|---|
-| WPT | `tests/wpt` | `4ba20c796fc87ef194d6d1e58c8d9d10ac0b2ad0` | `html/syntax/parsing/resources/*.dat` |
+| WPT | `tests/wpt` | `3d7a5a5ccb0373abe7072dab20be08072ac99753` | `html/syntax/parsing/resources/*.dat`; `dom/` through `zip-wpt-harness` |
 | Test262 | `tests/test262` | `e4a5a93b463b02653ce963c58c9fabbfaec528d3` | No case; the V8 runner exists |
 
 A pin changes in three places together: the submodule checkout, the `revision`
-line of `zip-expectations/<suite>.expectations`, and this table. `zip-conformance
+lines of the expectation files, and this table. `zip-conformance
 compare` rejects a run whose revision differs from the expectation file.
 
 ## Policy
@@ -66,7 +67,18 @@ cargo run -p zip-wpt-html-parser -- --out target/wpt.results --details --failure
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.expectations \
   --results target/wpt.results --complete
+
+# Run the dom testharness.js cases and compare them with their expectations.
+cargo run -p zip-wpt-harness -- dom --out target/wpt.dom.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.dom.expectations \
+  --results target/wpt.dom.results --complete
 ```
+
+The browser harness serves `tests/wpt` over loopback HTTP and runs
+`testharness.js` through `zip-engine`. At the current pin it records 868 dom
+files: 4 pass, 607 fail and 257 skip. Every failure and skip is recorded in
+`wpt.dom.expectations`.
 
 The runner reads `html/syntax/parsing/resources/*.dat`, which is the html5lib
 tree construction corpus that WPT itself drives through a browser and a

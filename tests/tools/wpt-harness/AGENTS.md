@@ -9,7 +9,9 @@ through `zip_engine::Page::run_script`. It writes one record per test file in th
 `zip-conformance` results format.
 
 It runs no network navigation, no rendering and no worker tests. It owns no
-script engine: V8 belongs to `zip-engine`.
+script engine: V8 belongs to `zip-engine`. The runner keeps one script realm
+open per file and drives the timer queue one delay at a time, so V8 runs promise
+jobs between steps.
 
 ## Public API
 
@@ -29,8 +31,9 @@ script engine: V8 belongs to `zip-engine`.
 - `testharnessreport.js` is not run: it reports only to a parent browser.
   The harness disables `testharness.js` output and reads results with
   `add_result_callback` and `add_test_state_callback`.
-- Timers run shortest delay first. Promise jobs are not drained, so a
-  `promise_test` is reported as a timeout until the engine runs microtasks.
+- Timers run shortest delay first, and promise jobs run after each evaluation.
+  A `promise_test` can therefore make progress between steps. A test that waits
+  for a page API the engine lacks still times out.
 - XML documents (`.xhtml`, `.svg`, `.xml`), script-only tests and tests that
   need HTTPS or server templating are skipped, not failed.
 
@@ -54,5 +57,5 @@ cargo clippy -p zip-wpt-harness --all-targets -- -D warnings
 cargo run -p zip-wpt-harness -- dom --out target/wpt.dom.results --details
 ```
 
-Work test-first (§16). The unit test builds a temporary checkout with one
-passing and one failing file and checks the results round trip.
+Work test-first (§16). The unit tests build a temporary checkout with passing,
+failing and promise-created tests, and check the results round trip.

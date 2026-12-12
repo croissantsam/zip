@@ -35,6 +35,71 @@ fn document_title_setter_updates_the_page_title() {
 }
 
 #[test]
+fn microtasks_run_before_the_script_returns() {
+    let mut page = page("<title>Old</title>");
+    page.run_script("Promise.resolve().then(function () { document.title = 'later'; });")
+        .expect("script runs");
+    assert_eq!(page.title(), Some("later"));
+}
+
+#[test]
+fn a_script_realm_keeps_globals_and_runs_microtasks_between_scripts() {
+    let mut page = page("<title>Old</title>");
+    {
+        let mut realm = page.open_script_realm().expect("realm opens");
+        realm.eval("var shared = 40;").expect("first script");
+        realm
+            .eval("Promise.resolve().then(function () { shared = 42; document.title = 'later'; });")
+            .expect("promise script");
+        let outcome = realm.eval("shared").expect("last script");
+        assert_eq!(outcome.completion.as_deref(), Some("42"));
+    }
+    assert_eq!(page.title(), Some("later"));
+}
+
+#[test]
+fn a_script_realm_stays_usable_after_a_throw() {
+    let mut page = page("");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    match realm.eval("throw new TypeError('bad')") {
+        Err(EngineError::ScriptError { name, .. }) => assert_eq!(name, "TypeError"),
+        other => panic!("expected a script error, got {other:?}"),
+    }
+    assert_eq!(
+        realm
+            .eval("1 + 1")
+            .expect("script runs")
+            .completion
+            .as_deref(),
+        Some("2")
+    );
+}
+
+#[test]
+fn only_one_realm_can_be_open_on_a_thread() {
+    let mut first = page("");
+    let mut second = page("");
+    let realm = first.open_script_realm().expect("first realm opens");
+    assert!(matches!(
+        second.open_script_realm(),
+        Err(EngineError::ScriptError { .. })
+    ));
+    drop(realm);
+    assert!(second.open_script_realm().is_ok());
+}
+
+#[test]
+fn a_script_realm_reports_counts_for_each_eval() {
+    let mut page = page("<body>");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let first = realm.eval("document.write('<p>a')").expect("script runs");
+    assert_eq!(first.document_writes, 1);
+    let second = realm.eval("1 + 1").expect("script runs");
+    assert_eq!(second.document_writes, 0);
+    assert_eq!(second.completion.as_deref(), Some("2"));
+}
+
+#[test]
 fn returns_the_completion_value() {
     let mut page = page("");
     let outcome = page.run_script("1 + 2").expect("script runs");

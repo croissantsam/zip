@@ -11,7 +11,7 @@ use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use zip_conformance::ObservedStatus;
-use zip_engine::{Page, ViewportSize};
+use zip_engine::{Page, ScriptRealm, ViewportSize};
 
 /// The outcome of one test file.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -300,16 +300,59 @@ fn run_document(server: &Server, path: &str) -> FileOutcome {
         return skipped(path, "not a testharness test");
     };
 
-    let source = build_source(path, &harness, &sources);
     let mut page = Page::from_html(&html, ViewportSize::new(1024, 768));
-    let completion = match page.run_script(&source) {
-        Ok(outcome) => outcome.completion,
-        Err(error) => return failure(path, format!("the test scripts failed: {error}")),
+    let mut realm = match page.open_script_realm() {
+        Ok(realm) => realm,
+        Err(error) => return failure(path, format!("cannot open a script realm: {error}")),
     };
-    let Some(report) = completion.as_deref().and_then(parse_report) else {
-        return failure(path, "the test scripts returned no report".to_owned());
-    };
-    classify(path, report)
+    let result = run_realm(&mut realm, path, &harness, &sources);
+    drop(realm);
+    match result {
+        Ok(report) => classify(path, report),
+        Err(detail) => failure(path, detail),
+    }
+}
+
+/// Runs one test file in an open realm and returns its report.
+fn run_realm(
+    realm: &mut ScriptRealm<'_>,
+    path: &str,
+    harness: &str,
+    sources: &[String],
+) -> Result<Report, String> {
+    evaluate(realm, include_str!("harness.js"))?;
+    evaluate(realm, &format!("__zipHarness.start({});", js_string(path)))?;
+    evaluate(realm, harness)?;
+    evaluate(realm, "__zipHarness.collect();")?;
+    for script in sources {
+        evaluate(
+            realm,
+            &format!("__zipHarness.runScript({});", js_string(script)),
+        )?;
+    }
+    evaluate(realm, "__zipHarness.load();")?;
+
+    const MAX_STEPS: usize = 10_000;
+    for _ in 0..MAX_STEPS {
+        if evaluate(realm, "__zipHarness.step();")?.as_deref() != Some("1") {
+            let report = evaluate(realm, "__zipHarness.report();")?;
+            return report
+                .as_deref()
+                .and_then(parse_report)
+                .ok_or_else(|| "the test scripts returned no report".to_owned());
+        }
+    }
+    Err(format!(
+        "the test scripts used more than {MAX_STEPS} timer steps"
+    ))
+}
+
+/// Evaluates one source in the realm and returns its completion text.
+fn evaluate(realm: &mut ScriptRealm<'_>, source: &str) -> Result<Option<String>, String> {
+    realm
+        .eval(source)
+        .map(|evaluation| evaluation.completion)
+        .map_err(|error| format!("the test scripts failed: {error}"))
 }
 
 /// Classifies a file from its report.
@@ -348,24 +391,6 @@ fn classify(path: &str, report: Report) -> FileOutcome {
         timeouts: report.timeouts,
         detail,
     }
-}
-
-/// Builds the one script that runs a test file.
-fn build_source(path: &str, harness: &str, sources: &[String]) -> String {
-    let mut source = String::from(include_str!("harness.js"));
-    source.push_str("try { __zipRun(");
-    source.push_str(&js_string(path));
-    source.push_str(", ");
-    source.push_str(&js_string(harness));
-    source.push_str(", [");
-    for (index, script) in sources.iter().enumerate() {
-        if index > 0 {
-            source.push(',');
-        }
-        source.push_str(&js_string(script));
-    }
-    source.push_str("]); } catch (error) { 'exception,' + String(error); }");
-    source
 }
 
 /// Escapes `value` as one JavaScript string literal.
@@ -473,6 +498,27 @@ var __tests = [], __state = [], __results = [];
             .find(|outcome| outcome.path == "dom/fail.html")
             .unwrap();
         assert_eq!(failing.failed, 1);
+    }
+
+    #[test]
+    fn runs_tests_created_by_a_promise() {
+        let root = temp_suite("promise");
+        std::fs::write(
+            root.join("dom/promise.html"),
+            "<!DOCTYPE html>\n<script src=\"/resources/testharness.js\"></script>\n\
+             <script>Promise.resolve().then(function () {\n\
+               test(function () { assert_true(true); }, \"later\");\n\
+             });</script>\n",
+        )
+        .unwrap();
+        let summary = run_suite(&root, "dom", PIN).unwrap();
+        let outcome = summary
+            .outcomes
+            .iter()
+            .find(|outcome| outcome.path == "dom/promise.html")
+            .unwrap();
+        assert_eq!(outcome.status, ObservedStatus::Pass);
+        assert_eq!(outcome.passed, 1);
     }
 
     #[test]

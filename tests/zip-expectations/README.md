@@ -1,16 +1,18 @@
 # Conformance expectations
 
-Versioned expectation files for the pinned WPT and Test262 suites. One file per
-suite, named `<suite>.expectations`, plus one results file per run, written by
-the suite runner.
+Versioned expectation files for the pinned WPT and Test262 suites. The main file
+is named `<suite>.expectations`; WPT also has `wpt.dom.expectations` for the
+browser harness subset. A suite runner writes one results file per run.
 
 | File | Suite pin | Entries |
 |---|---|---|
-| `wpt.expectations` | WPT `4ba20c79` | No known failure, none not run |
+| `wpt.expectations` | WPT `3d7a5a5` | No known failure, none not run |
+| `wpt.dom.expectations` | WPT `3d7a5a5` | 607 known failures, 257 not run |
 | `test262.expectations` | Test262 `e4a5a93b` | None yet; V8 exists, no case is wired in (M3) |
 
-The WPT entries cover `html/syntax/parsing/resources/*.dat`, run by
-`zip-wpt-html-parser`.
+The `wpt.expectations` entries cover `html/syntax/parsing/resources/*.dat`, run
+by `zip-wpt-html-parser`. The `wpt.dom.expectations` entries cover `dom/`, run by
+`zip-wpt-harness` through `testharness.js`.
 
 ## Why these files exist
 
@@ -87,6 +89,12 @@ cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.expectations \
   --results target/wpt.results \
   --complete
+
+# Run the dom testharness.js cases, then compare them with their expectations.
+cargo run -p zip-wpt-harness -- dom --out target/wpt.dom.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.dom.expectations \
+  --results target/wpt.dom.results --complete
 ```
 
 Exit codes: `0` success, `1` unexpected failure, missing result in a complete
@@ -111,6 +119,6 @@ git -C tests/test262 rev-parse HEAD
 ```
 
 To move a pin, check out the new commit in the submodule, update the `revision`
-line of `<suite>.expectations` and `tests/README.md`, then run the suite again
-and adjust the entries. `zip-conformance compare` rejects a run whose pin
+line of the `<suite>.expectations` files and `tests/README.md`, then run the
+suite again and adjust the entries. `zip-conformance compare` rejects a run whose pin
 differs.

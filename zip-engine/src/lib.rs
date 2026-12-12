@@ -17,10 +17,11 @@
 //!   API boundary.
 //! - Ordered lifecycle and navigation events.
 //! - Page scripts through V8, the JavaScript engine of milestone M3. A host
-//!   calls [`Page::run_script`]; the script runs in a fresh realm against the
-//!   page's private document and reports only a [`ScriptOutcome`]: the
-//!   completion text, the `document.write` counts and the number of nodes
-//!   added. Navigation does not run page scripts yet.
+//!   calls [`Page::run_script`] for one script, or [`Page::open_script_realm`]
+//!   for a realm that keeps its globals and microtask queue across
+//!   evaluations. The document stays private; an evaluation reports only a
+//!   [`ScriptEvaluation`]: the completion text, the `document.write` counts and
+//!   the number of nodes added. Navigation does not run page scripts yet.
 //!
 //! Network navigation starts with milestone M4. CSS, layout, paint and
 //! rendering surfaces follow later milestones. Their types must not appear
@@ -43,5 +44,5 @@ pub use error::EngineError;
 pub use event::EngineEvent;
 pub use ids::{ContextId, NavigationId, PageId};
 pub use page::{DocumentLifecycle, Page};
-pub use script::ScriptOutcome;
+pub use script::{ScriptEvaluation, ScriptOutcome, ScriptRealm};
 pub use zip_base::ViewportSize;

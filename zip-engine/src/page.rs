@@ -2,7 +2,7 @@
 
 use crate::error::EngineError;
 use crate::ids::{ContextId, PageId};
-use crate::script::ScriptOutcome;
+use crate::script::{ScriptOutcome, ScriptRealm};
 use std::fmt;
 use std::num::NonZeroU64;
 use std::sync::Arc;
@@ -82,13 +82,49 @@ impl Page {
         }
     }
 
+    /// Opens a JavaScript realm over the page's private document.
+    ///
+    /// The realm keeps its globals and microtask queue between evaluations.
+    /// Drop it to write its document changes back to the page. Only one realm
+    /// can be open on a thread at a time. The document stays private.
+    pub fn open_script_realm(&mut self) -> Result<ScriptRealm<'_>, EngineError> {
+        if crate::script::has_session() {
+            return Err(EngineError::ScriptError {
+                name: "Error".to_owned(),
+                message: "another script realm is open on this thread".to_owned(),
+            });
+        }
+        self.ensure_script_document();
+        let Some(document) = self.document.take() else {
+            return Err(EngineError::ScriptError {
+                name: "Error".to_owned(),
+                message: "page has no document".to_owned(),
+            });
+        };
+        crate::script::begin(document);
+        ScriptRealm::open(self)
+    }
+
     /// Runs a script against the page's private document.
     ///
     /// The script sees a `document` global with `write`, `title`, `body`,
-    /// `createElement` and `getElementById`. It runs synchronously in a new
-    /// realm. The document stays private; the result carries only safe
-    /// summaries. Every failure is a typed [`EngineError`].
+    /// `createElement` and `getElementById`. It runs synchronously in a realm
+    /// that lives for this call only. The document stays private; the result
+    /// carries only safe summaries. Every failure is a typed [`EngineError`].
     pub fn run_script(&mut self, source: &str) -> Result<ScriptOutcome, EngineError> {
+        let mut realm = self.open_script_realm()?;
+        let evaluation = realm.eval(source)?;
+        drop(realm);
+        Ok(ScriptOutcome {
+            completion: evaluation.completion,
+            document_writes: evaluation.document_writes,
+            bytes_written: evaluation.bytes_written,
+            nodes_added: evaluation.nodes_added,
+        })
+    }
+
+    /// Creates the empty document that a page script needs, when missing.
+    pub(crate) fn ensure_script_document(&mut self) {
         if self.document.is_none() {
             let document = zip_html::parse_document("");
             self.title = document.title();
@@ -97,38 +133,12 @@ impl Page {
                 self.lifecycle = DocumentLifecycle::Complete;
             }
         }
+    }
 
-        let Some(document) = self.document.take() else {
-            return Err(EngineError::ScriptError {
-                name: "Error".to_owned(),
-                message: "page has no document".to_owned(),
-            });
-        };
-        let nodes_before = crate::script::begin(document);
-        let result = crate::script::run(source);
-        let Some(session) = crate::script::end() else {
-            self.document = Some(zip_html::parse_document(""));
-            self.title = None;
-            return Err(EngineError::ScriptError {
-                name: "Error".to_owned(),
-                message: "script session was lost".to_owned(),
-            });
-        };
-
-        self.document = Some(session.document);
-        self.title = self.document.as_ref().and_then(|document| document.title());
-        let nodes_added = self
-            .document
-            .as_ref()
-            .map_or(0, |document| document.node_count())
-            .saturating_sub(nodes_before);
-
-        Ok(ScriptOutcome {
-            completion: result?,
-            document_writes: session.writes,
-            bytes_written: session.bytes,
-            nodes_added,
-        })
+    /// Puts a document back after a script realm closes.
+    pub(crate) fn restore_document(&mut self, document: Document) {
+        self.document = Some(document);
+        self.title = self.document.as_ref().and_then(Document::title);
     }
 
     /// Returns the page identifier.

@@ -1,12 +1,15 @@
 //! JavaScript execution for a page.
 //!
-//! Scripts run in a fresh V8 context against the page's private document. The
-//! document is moved into a thread-local session for the duration of the call,
-//! so bindings can mutate it without exposing any DOM type through the public
-//! API. The session is always taken back when the script finishes.
+//! Scripts run in a V8 realm against the page's private document. The document
+//! is moved into a thread-local session while the realm is open, so bindings
+//! can mutate it without exposing any DOM type through the public API. The
+//! session is always taken back when the realm is dropped.
 
 mod bindings;
 mod dom;
+mod realm;
+
+pub use realm::{ScriptEvaluation, ScriptRealm};
 
 use crate::error::EngineError;
 use std::cell::RefCell;
@@ -68,17 +71,22 @@ pub(crate) fn with_session_mut<T>(update: impl FnOnce(&mut Session) -> T) -> Opt
     SESSION.with(|cell| cell.borrow_mut().as_mut().map(update))
 }
 
-/// Runs `source` in a new V8 context and returns its completion value.
-pub(crate) fn run(source: &str) -> Result<Option<String>, EngineError> {
-    initialize_v8();
+/// Reports whether a script realm is already open on this thread.
+pub(crate) fn has_session() -> bool {
+    SESSION.with(|cell| cell.borrow().is_some())
+}
 
-    let isolate = &mut v8::Isolate::new(Default::default());
-    let handle_scope = std::pin::pin!(v8::HandleScope::new(isolate));
-    let scope = &mut handle_scope.init();
-    let context = v8::Context::new(scope, Default::default());
-    let scope = &mut v8::ContextScope::new(scope, context);
-    bindings::install(scope, context)?;
+/// Returns the write counts and node count of the current session.
+pub(crate) fn counts() -> (usize, usize, usize) {
+    with_session(|session| (session.writes, session.bytes, session.document.node_count()))
+        .unwrap_or((0, 0, 0))
+}
 
+/// Runs `source` in the current realm and returns its completion value.
+pub(crate) fn eval_in_scope(
+    scope: &mut PinScope<'_, '_>,
+    source: &str,
+) -> Result<Option<String>, EngineError> {
     let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
     let try_catch = try_catch.init();
 
@@ -105,7 +113,7 @@ pub(crate) fn run(source: &str) -> Result<Option<String>, EngineError> {
 }
 
 /// Starts V8 once for the process.
-fn initialize_v8() {
+pub(crate) fn initialize_v8() {
     V8_INIT.call_once(|| {
         let platform = v8::new_default_platform(0, false).make_shared();
         v8::V8::initialize_platform(platform);

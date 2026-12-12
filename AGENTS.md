@@ -35,6 +35,7 @@ The full charter is in `instruction.md`, which links its parts under `docs/`.
 | `zip-cli/` | Headless browser application |
 | `tests/tools/zip-conformance/` | Expectation checker for the suites |
 | `tests/tools/wpt-html-parser/` | Native runner for the WPT html5lib parser cases |
+| `tests/tools/wpt-harness/` | Browser harness for the WPT `testharness.js` cases |
 | `tests/wpt/`, `tests/test262/` | Pinned upstream suites (read-only) |
 | `tests/zip-expectations/` | Versioned known failures |
 | `docs/` | Parts of the project charter, cited as `§N` |
@@ -50,6 +51,10 @@ cargo run -p zip-wpt-html-parser -- --out target/wpt.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.expectations \
   --results target/wpt.results --complete
+cargo run -p zip-wpt-harness -- dom --out target/wpt.dom.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.dom.expectations \
+  --results target/wpt.dom.results --complete
 clang -fsyntax-only -I zip-ffi/include zip-ffi/tests/header_smoke.c
 cargo build -p zip-ffi
 cc -std=c11 -Wall -Wextra -Werror -I zip-ffi/include \
@@ -135,16 +140,21 @@ M2 is in progress: the CSS tokenizer, parser and selector matcher in `zip-css`,
 and the cascade and computed styles for eight properties in `zip-style`. There
 is no value parsing, no shorthand expansion and no layout.
 
-M3 has started early: `zip-engine` runs page scripts through V8 (`Page::run_script`,
-`ScriptOutcome`), and the WPT runner runs the `script` elements of its cases.
+M3 has started early: `zip-engine` runs page scripts through V8
+(`Page::run_script`, `Page::open_script_realm`, `ScriptOutcome`,
+`ScriptEvaluation`), and the WPT runner runs the `script` elements of its cases.
 Navigation does not run page scripts.
 
 Conformance: the pinned WPT checkout runs its html5lib tree construction cases
 through `zip-wpt-html-parser`. At the current pin all 62 case files pass, with
 all 1,973 cases. No case is skipped and the expectation list is empty. The runner
 runs the JavaScript of the scripted cases through a small V8 runtime of its own.
-No browser harness runs yet. The `zip-test262` runner exists, but no case is
-wired into the comparison, so its count stays at zero.
+`zip-wpt-harness` runs the `testharness.js` cases of `dom/` over loopback HTTP.
+At the current pin 4 of 611 run files pass and 225 of 5,396 tests pass; 607 files
+fail, 257 files are skipped and 894 tests time out because the page APIs they
+wait for do not exist. The baseline lives in
+`tests/zip-expectations/wpt.dom.expectations`. The `zip-test262` runner exists,
+but no case is wired into the comparison, so its count stays at zero.
 
 Engine navigation is synchronous and accepts `about:blank` and non-base64
 `data:text/html` URLs. Network navigation arrives with M4. Paint, rendering

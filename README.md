@@ -49,8 +49,9 @@ M3 has started early with JavaScript. `zip-engine` runs page scripts through
 V8, the `v8` crate at version 158.1.0:
 
 - `Page::run_script` runs one script in a fresh realm against the page's
-  private document. It returns a `ScriptOutcome`: the completion text, the
-  `document.write` counts and the number of nodes added.
+  private document. `Page::open_script_realm` keeps one realm open across
+  evaluations, so globals and promise jobs persist. Both report the completion
+  text, the `document.write` counts and the number of nodes added.
 - A script sees a small `document` global: `write`, `title`, `body`,
   `createElement` and `getElementById`.
 - The HTML parser runs the `script` elements of a document when its host passes
@@ -69,7 +70,8 @@ change the numbers, so update the table in the same change as the code.
 
 | Suite | Scope at the pin | Passing checks | Completion |
 |---|---|---|---|
-| WPT (`4ba20c79`) | 78,095 test files | 1,973 of 1,973 html5lib parser cases (62 of 62 files) | 2.5% |
+| WPT (`3d7a5a5`) | 78,095 test files | 1,973 of 1,973 html5lib parser cases (62 of 62 files) | 2.5% |
+| WPT dom, harness (`3d7a5a5`) | 5,396 tests in 868 dom files | 225 pass (4 of 611 run files) | 4.2% |
 | Test262 (`e4a5a93b`) | 54,293 test files | 0 | 0% |
 
 WPT completion is the checks that pass divided by the test files of the whole
@@ -79,9 +81,13 @@ of 1,973 cases, through `zip-wpt-html-parser`. All 1,973 cases pass, which is
 100% of the cases that run and 2.5% of WPT. The four scripted files are included:
 the runner runs their JavaScript, so `document.write` output and the DOM changes
 that a script makes reach the tree in the same place as in a browser.
-The number moves with each parser change. No other WPT test runs yet, because the
-browser harness does not exist. The Test262 runner crate exists and uses V8, but
-no case reaches the comparison yet, so its count stays at zero.
+The number moves with each parser change. The dom row counts declared tests, not
+files: 611 of its 868 files declare tests, 257 files are skipped, and 894 tests
+time out because the page APIs they wait for do not exist. Its completion is 225
+of 5,396, rounded to 4.2%. The WPT row still counts only the html5lib parser
+cases.
+The Test262 runner crate exists and uses V8, but no case reaches the comparison
+yet, so its count stays at zero.
 
 Round to the nearest whole percent, but keep one decimal place while the value
 is below 10 percent, so a small advance still shows.
@@ -141,6 +147,10 @@ cargo run -p zip-wpt-html-parser -- --out target/wpt.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.expectations \
   --results target/wpt.results --complete
+cargo run -p zip-wpt-harness -- dom --out target/wpt.dom.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.dom.expectations \
+  --results target/wpt.dom.results --complete
 cargo build -p zip-ffi
 cc -std=c11 -Wall -Wextra -Werror -I zip-ffi/include \
   zip-ffi/tests/header_smoke.c target/debug/libzip_ffi.a \

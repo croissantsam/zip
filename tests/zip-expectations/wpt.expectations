@@ -4,4 +4,4 @@
 # The counts come from `cargo run -p zip-wpt-html-parser -- --details`.
 # Remove an entry, or move it to the passing side, when Zip starts to pass it.
 suite wpt
-revision 4ba20c796fc87ef194d6d1e58c8d9d10ac0b2ad0
+revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
