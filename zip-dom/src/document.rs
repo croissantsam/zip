@@ -1,0 +1,349 @@
+//! Document storage and tree mutations.
+
+use crate::error::DomError;
+use crate::node::{Attribute, Doctype, Element, Node, NodeData};
+use crate::NodeId;
+
+fn index(id: NodeId) -> Option<usize> {
+    usize::try_from(id.get().checked_sub(1)?).ok()
+}
+
+/// Owns a DOM tree.
+///
+/// Nodes are stored in insertion order and are never deleted. [`Document::remove_child`]
+/// and [`Document::replace_child`] unlink a node; they do not free it. The
+/// identifier of a node stays valid while the document lives, and a detached
+/// node can be attached again. A node has at most one parent. The document
+/// supports at most `u32::MAX` nodes; engine resource limits must keep
+/// documents far below that bound.
+#[derive(Debug)]
+pub struct Document {
+    nodes: Vec<Node>,
+    root: NodeId,
+}
+
+impl Document {
+    /// Creates a document with only its root node.
+    pub fn new() -> Self {
+        let root = NodeId::from_raw(1).expect("first DOM node identifier is one");
+        Self {
+            nodes: vec![Node {
+                data: NodeData::Document,
+                parent: None,
+                children: Vec::new(),
+            }],
+            root,
+        }
+    }
+
+    /// Returns the document root node.
+    pub fn root(&self) -> NodeId {
+        self.root
+    }
+
+    /// Returns a node by identifier.
+    pub fn node(&self, node: NodeId) -> Option<&Node> {
+        self.nodes.get(index(node)?)
+    }
+
+    /// Returns the number of nodes in the document.
+    pub fn node_count(&self) -> usize {
+        self.nodes.len()
+    }
+
+    /// Creates an HTML element with a lowercase name.
+    ///
+    /// # Panics
+    ///
+    /// Panics only when the document reaches its `u32::MAX` node limit. Engine
+    /// resource limits must make this unreachable.
+    pub fn create_element(&mut self, name: &str) -> NodeId {
+        let element = Element {
+            name: name.to_ascii_lowercase().into_boxed_str(),
+            attributes: Vec::new(),
+        };
+        self.insert(NodeData::Element(element))
+    }
+
+    /// Creates a text node.
+    pub fn create_text(&mut self, text: &str) -> NodeId {
+        self.insert(NodeData::Text(text.to_owned()))
+    }
+
+    /// Creates a comment node.
+    pub fn create_comment(&mut self, text: &str) -> NodeId {
+        self.insert(NodeData::Comment(text.to_owned()))
+    }
+
+    /// Creates a doctype node.
+    pub fn create_doctype(&mut self, doctype: Doctype) -> NodeId {
+        self.insert(NodeData::Doctype(doctype))
+    }
+
+    /// Appends `child` to `parent`.
+    ///
+    /// The child must be unattached and must not be an ancestor of the parent.
+    /// Only document and element nodes can receive children.
+    pub fn append_child(&mut self, parent: NodeId, child: NodeId) -> Result<(), DomError> {
+        let (parent_index, child_index) = self.check_attach(parent, child)?;
+        self.nodes[parent_index].children.push(child);
+        self.nodes[child_index].parent = Some(parent);
+        Ok(())
+    }
+
+    /// Inserts `child` into `parent` directly before `reference`.
+    ///
+    /// A `reference` of `None` appends, like [`Document::append_child`]. The
+    /// child must be unattached, must not be the document root and must not be
+    /// an ancestor of the parent. `reference` must already be a child of
+    /// `parent`.
+    pub fn insert_before(
+        &mut self,
+        parent: NodeId,
+        child: NodeId,
+        reference: Option<NodeId>,
+    ) -> Result<(), DomError> {
+        let (parent_index, child_index) = self.check_attach(parent, child)?;
+        let position = match reference {
+            None => self.nodes[parent_index].children.len(),
+            Some(reference) => {
+                let reference_index = index(reference).ok_or(DomError::UnknownNode(reference))?;
+                if self.nodes.get(reference_index).is_none() {
+                    return Err(DomError::UnknownNode(reference));
+                }
+                self.child_position(parent, reference)?
+            }
+        };
+        self.nodes[parent_index].children.insert(position, child);
+        self.nodes[child_index].parent = Some(parent);
+        Ok(())
+    }
+
+    /// Unlinks `child` from `parent`.
+    ///
+    /// The node stays in the document, so its identifier remains valid and it
+    /// can be attached again later. Its own children stay attached to it.
+    pub fn remove_child(&mut self, parent: NodeId, child: NodeId) -> Result<(), DomError> {
+        let parent_index = index(parent).ok_or(DomError::UnknownNode(parent))?;
+        if self.nodes.get(parent_index).is_none() {
+            return Err(DomError::UnknownNode(parent));
+        }
+        let child_index = index(child).ok_or(DomError::UnknownNode(child))?;
+        if self.nodes.get(child_index).is_none() {
+            return Err(DomError::UnknownNode(child));
+        }
+        let position = self.child_position(parent, child)?;
+        self.nodes[parent_index].children.remove(position);
+        self.nodes[child_index].parent = None;
+        Ok(())
+    }
+
+    /// Replaces `old_child` with `new_child` in `parent`.
+    ///
+    /// The new child takes the position of the old one and must be unattached.
+    /// It must not be the document root and must not be an ancestor of the
+    /// parent. Replacing a node with itself changes nothing and succeeds.
+    pub fn replace_child(
+        &mut self,
+        parent: NodeId,
+        new_child: NodeId,
+        old_child: NodeId,
+    ) -> Result<(), DomError> {
+        let old_index = index(old_child).ok_or(DomError::UnknownNode(old_child))?;
+        if self.nodes.get(old_index).is_none() {
+            return Err(DomError::UnknownNode(old_child));
+        }
+        let position = self.child_position(parent, old_child)?;
+        if new_child == old_child {
+            return Ok(());
+        }
+
+        let (parent_index, new_index) = self.check_attach(parent, new_child)?;
+        self.nodes[parent_index].children[position] = new_child;
+        self.nodes[new_index].parent = Some(parent);
+        self.nodes[old_index].parent = None;
+        Ok(())
+    }
+
+    /// Appends text, merging with a trailing text node when possible.
+    ///
+    /// Returns the text node identifier.
+    pub fn append_text(&mut self, parent: NodeId, text: &str) -> Result<NodeId, DomError> {
+        let parent_index = index(parent).ok_or(DomError::UnknownNode(parent))?;
+        let Some(parent_node) = self.nodes.get(parent_index) else {
+            return Err(DomError::UnknownNode(parent));
+        };
+        if !matches!(parent_node.data, NodeData::Document | NodeData::Element(_)) {
+            return Err(DomError::NotContainer(parent));
+        }
+
+        if let Some(&last) = parent_node.children.last() {
+            if let Some(last_index) = index(last) {
+                if let NodeData::Text(existing) = &mut self.nodes[last_index].data {
+                    existing.push_str(text);
+                    return Ok(last);
+                }
+            }
+        }
+
+        let child = self.create_text(text);
+        self.append_child(parent, child)?;
+        Ok(child)
+    }
+
+    /// Sets an attribute on an element. An existing name is updated in place.
+    pub fn set_attribute(&mut self, node: NodeId, name: &str, value: &str) -> Result<(), DomError> {
+        if name.is_empty() {
+            return Err(DomError::InvalidAttributeName);
+        }
+        let node_index = index(node).ok_or(DomError::UnknownNode(node))?;
+        let Some(entry) = self.nodes.get_mut(node_index) else {
+            return Err(DomError::UnknownNode(node));
+        };
+        let NodeData::Element(element) = &mut entry.data else {
+            return Err(DomError::NotElement(node));
+        };
+
+        if let Some(existing) = element
+            .attributes
+            .iter_mut()
+            .find(|attribute| attribute.name.eq_ignore_ascii_case(name))
+        {
+            existing.value.clear();
+            existing.value.push_str(value);
+        } else {
+            element.attributes.push(Attribute::new(
+                name.to_ascii_lowercase().into_boxed_str(),
+                value.to_owned(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Returns an attribute value from an element.
+    pub fn attribute(&self, node: NodeId, name: &str) -> Option<&str> {
+        self.node(node)?.as_element()?.attribute(name)
+    }
+
+    /// Returns an element name.
+    pub fn element_name(&self, node: NodeId) -> Option<&str> {
+        self.node(node)?.as_element().map(Element::name)
+    }
+
+    /// Returns the text of the first `title` element in tree order.
+    pub fn title(&self) -> Option<String> {
+        let mut stack = vec![self.root];
+        while let Some(current) = stack.pop() {
+            if self
+                .element_name(current)
+                .is_some_and(|name| name.eq_ignore_ascii_case("title"))
+            {
+                let text = self.text_content(current)?;
+                return Some(text.split_ascii_whitespace().collect::<Vec<_>>().join(" "));
+            }
+            let Some(node) = self.node(current) else {
+                continue;
+            };
+            for child in node.children().iter().rev() {
+                stack.push(*child);
+            }
+        }
+        None
+    }
+
+    /// Returns the concatenated text of a node and its descendants.
+    ///
+    /// Comments and doctype data are ignored.
+    pub fn text_content(&self, node: NodeId) -> Option<String> {
+        self.node(node)?;
+        let mut output = String::new();
+        let mut stack = vec![node];
+        while let Some(current) = stack.pop() {
+            let Some(current_node) = self.node(current) else {
+                continue;
+            };
+            match &current_node.data {
+                NodeData::Text(text) => output.push_str(text),
+                _ => {
+                    for child in current_node.children.iter().rev() {
+                        stack.push(*child);
+                    }
+                }
+            }
+        }
+        Some(output)
+    }
+
+    /// Validates that `child` can be attached to `parent`.
+    ///
+    /// Returns the storage indexes of the parent and the child.
+    fn check_attach(&self, parent: NodeId, child: NodeId) -> Result<(usize, usize), DomError> {
+        let parent_index = index(parent).ok_or(DomError::UnknownNode(parent))?;
+        let child_index = index(child).ok_or(DomError::UnknownNode(child))?;
+        if self.nodes.get(parent_index).is_none() {
+            return Err(DomError::UnknownNode(parent));
+        }
+        if self.nodes.get(child_index).is_none() {
+            return Err(DomError::UnknownNode(child));
+        }
+        if child == self.root {
+            return Err(DomError::CannotAttachRoot);
+        }
+        if child == parent {
+            return Err(DomError::Cycle);
+        }
+        if !matches!(
+            self.nodes[parent_index].data,
+            NodeData::Document | NodeData::Element(_)
+        ) {
+            return Err(DomError::NotContainer(parent));
+        }
+        if self.nodes[child_index].parent.is_some() {
+            return Err(DomError::AlreadyAttached(child));
+        }
+
+        let mut ancestor = Some(parent_index);
+        while let Some(current) = ancestor {
+            if current == child_index {
+                return Err(DomError::Cycle);
+            }
+            ancestor = self.nodes[current].parent.and_then(index);
+        }
+        Ok((parent_index, child_index))
+    }
+
+    /// Returns the position of `child` among the children of `parent`.
+    fn child_position(&self, parent: NodeId, child: NodeId) -> Result<usize, DomError> {
+        let parent_index = index(parent).ok_or(DomError::UnknownNode(parent))?;
+        let Some(parent_node) = self.nodes.get(parent_index) else {
+            return Err(DomError::UnknownNode(parent));
+        };
+        parent_node
+            .children
+            .iter()
+            .position(|open| *open == child)
+            .ok_or(DomError::NotAChild { parent, child })
+    }
+
+    fn insert(&mut self, data: NodeData) -> NodeId {
+        let raw = self
+            .nodes
+            .len()
+            .checked_add(1)
+            .and_then(|count| u32::try_from(count).ok())
+            .expect("document node limit (u32) exhausted");
+        let id = NodeId::from_raw(raw).expect("document node identifiers start at one");
+        self.nodes.push(Node {
+            data,
+            parent: None,
+            children: Vec::new(),
+        });
+        id
+    }
+}
+
+impl Default for Document {
+    fn default() -> Self {
+        Self::new()
+    }
+}

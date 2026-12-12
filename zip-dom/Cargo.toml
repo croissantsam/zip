@@ -1,0 +1,12 @@
+[package]
+name = "zip-dom"
+description = "Arena-based document object model for the Zip engine."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+zip-base = { path = "../zip-base" }
+
+[lints]
+workspace = true

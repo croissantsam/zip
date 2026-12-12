@@ -1,0 +1,142 @@
+/*
+ * Zip engine C ABI, version 1.
+ *
+ * The Rust crate zip-ffi and this header must change together. Callers own
+ * ZipEngine handles and must destroy them exactly once. Context and page
+ * identifiers are valid only for the engine that created them.
+ *
+ * The ABI is not thread-safe. Do not use one handle from two threads at once.
+ */
+
+#ifndef ZIP_H
+#define ZIP_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define ZIP_ABI_VERSION 1
+
+typedef struct ZipEngine ZipEngine;
+
+typedef enum ZipStatus {
+    ZIP_STATUS_OK = 0,
+    ZIP_STATUS_NULL_POINTER = 1,
+    ZIP_STATUS_INVALID_ARGUMENT = 2,
+    ZIP_STATUS_UNKNOWN_CONTEXT = 3,
+    ZIP_STATUS_UNKNOWN_PAGE = 4,
+    ZIP_STATUS_LIMIT_REACHED = 5,
+    ZIP_STATUS_INVALID_URL = 6,
+    ZIP_STATUS_UNSUPPORTED_SCHEME = 7,
+    ZIP_STATUS_UNSUPPORTED_URL = 8,
+    ZIP_STATUS_SHUTDOWN = 9,
+    ZIP_STATUS_ID_EXHAUSTED = 10,
+    ZIP_STATUS_BUFFER_TOO_SMALL = 11,
+    ZIP_STATUS_INTERNAL_ERROR = 12,
+    ZIP_STATUS_EVENT_QUEUE_FULL = 13
+} ZipStatus;
+
+typedef enum ZipEventKind {
+    ZIP_EVENT_NONE = 0,
+    ZIP_EVENT_PAGE_CREATED = 1,
+    ZIP_EVENT_PAGE_CLOSED = 2,
+    ZIP_EVENT_NAVIGATION_STARTED = 3,
+    ZIP_EVENT_NAVIGATION_COMMITTED = 4,
+    ZIP_EVENT_NAVIGATION_FINISHED = 5,
+    ZIP_EVENT_LIFECYCLE_CHANGED = 6,
+    ZIP_EVENT_VIEWPORT_CHANGED = 7
+} ZipEventKind;
+
+typedef enum ZipDocumentLifecycle {
+    ZIP_LIFECYCLE_EMPTY = 0,
+    ZIP_LIFECYCLE_LOADING = 1,
+    ZIP_LIFECYCLE_INTERACTIVE = 2,
+    ZIP_LIFECYCLE_COMPLETE = 3
+} ZipDocumentLifecycle;
+
+typedef struct ZipEvent {
+    ZipEventKind kind;
+    ZipDocumentLifecycle lifecycle;
+    uint64_t page_id;
+    uint64_t navigation_id;
+    uint32_t viewport_width;
+    uint32_t viewport_height;
+} ZipEvent;
+
+typedef struct ZipPageState {
+    ZipDocumentLifecycle lifecycle;
+    uint32_t viewport_width;
+    uint32_t viewport_height;
+    size_t url_length;
+} ZipPageState;
+
+/* Returns the ABI version of the linked library. */
+uint32_t zip_abi_version(void);
+
+/* Creates an engine. Returns an owned handle, or NULL on allocation failure. */
+ZipEngine *zip_engine_create(void);
+
+/* Destroys an engine and releases all contexts and pages. */
+void zip_engine_destroy(ZipEngine *engine);
+
+/* Creates a browser context and writes its non-zero identifier. */
+ZipStatus zip_engine_create_context(ZipEngine *engine, uint64_t *out_context_id);
+
+/* Closes a context and all pages that it owns. */
+ZipStatus zip_engine_close_context(ZipEngine *engine, uint64_t context_id);
+
+/* Creates a page and writes its non-zero identifier. */
+ZipStatus zip_engine_create_page(ZipEngine *engine,
+                                 uint64_t context_id,
+                                 uint32_t width,
+                                 uint32_t height,
+                                 uint64_t *out_page_id);
+
+/* Closes a page. */
+ZipStatus zip_engine_close_page(ZipEngine *engine, uint64_t page_id);
+
+/* Starts a navigation. The URL must be NUL-terminated UTF-8. */
+ZipStatus zip_engine_navigate(ZipEngine *engine,
+                              uint64_t page_id,
+                              const char *url,
+                              uint64_t *out_navigation_id);
+
+/* Changes a page viewport. */
+ZipStatus zip_engine_set_viewport(ZipEngine *engine,
+                                  uint64_t page_id,
+                                  uint32_t width,
+                                  uint32_t height);
+
+/* Polls one event. Sets kind to ZIP_EVENT_NONE when the queue is empty. */
+ZipStatus zip_engine_poll_event(ZipEngine *engine, ZipEvent *out_event);
+
+/* Reads a page snapshot. */
+ZipStatus zip_engine_page_state(ZipEngine *engine,
+                                uint64_t page_id,
+                                ZipPageState *out_state);
+
+/*
+ * Copies the committed URL. out_length receives the byte length without the
+ * NUL terminator. A buffer of out_length + 1 bytes is required. A null or too
+ * small buffer returns ZIP_STATUS_BUFFER_TOO_SMALL after writing the length.
+ */
+ZipStatus zip_engine_copy_page_url(ZipEngine *engine,
+                                   uint64_t page_id,
+                                   char *buffer,
+                                   size_t capacity,
+                                   size_t *out_length);
+
+/*
+ * Returns the message for the most recent failed call, or NULL. The pointer is
+ * borrowed and valid only until the next call on the engine or destruction.
+ */
+const char *zip_engine_last_error(const ZipEngine *engine);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* ZIP_H */

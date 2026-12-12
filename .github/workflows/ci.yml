@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    name: Rust checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --workspace
+
+  conformance:
+    name: Conformance expectations
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check expectation files
+        run: cargo run -p zip-conformance -- check
+
+  c-abi:
+    name: C ABI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build engine library
+        run: cargo build -p zip-ffi
+      - name: Compile C smoke test
+        run: >
+          cc -std=c11 -Wall -Wextra -Werror -I zip-ffi/include
+          zip-ffi/tests/header_smoke.c target/debug/libzip_ffi.a
+          -lpthread -ldl -lm -o "$RUNNER_TEMP/zip_ffi_smoke"
+      - name: Run C smoke test
+        run: '"$RUNNER_TEMP/zip_ffi_smoke"'

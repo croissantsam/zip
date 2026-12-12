@@ -1,0 +1,252 @@
+//! Public HTML parser tests.
+
+use zip_dom::{Document, NodeId};
+use zip_html::parse_document;
+
+fn element_children(document: &Document, parent: NodeId) -> Vec<NodeId> {
+    match document.node(parent) {
+        Some(node) => node
+            .children()
+            .iter()
+            .copied()
+            .filter(|child| document.element_name(*child).is_some())
+            .collect(),
+        None => Vec::new(),
+    }
+}
+
+fn child(document: &Document, parent: NodeId, name: &str) -> NodeId {
+    element_children(document, parent)
+        .into_iter()
+        .find(|node| document.element_name(*node) == Some(name))
+        .unwrap_or_else(|| panic!("missing child element {name}"))
+}
+
+fn names(document: &Document, parent: NodeId) -> Vec<&str> {
+    element_children(document, parent)
+        .into_iter()
+        .filter_map(|node| document.element_name(node))
+        .collect()
+}
+
+fn body(document: &Document) -> NodeId {
+    let html = child(document, document.root(), "html");
+    child(document, html, "body")
+}
+
+#[test]
+fn builds_a_full_document() {
+    let document = parse_document(
+        "<!doctype html><html lang=en><head><title>T &amp; T</title><meta charset=utf-8></head>\
+         <body class=main><h1>Hi</h1><p>One<p>Two<ul><li>A<li>B</ul><img src=a.png></body></html>",
+    );
+    let root = document.root();
+    let html = child(&document, root, "html");
+    assert_eq!(document.attribute(html, "lang"), Some("en"));
+
+    let head = child(&document, html, "head");
+    let body = child(&document, html, "body");
+    assert_eq!(document.attribute(body, "class"), Some("main"));
+    assert_eq!(names(&document, head), vec!["title", "meta"]);
+    assert_eq!(
+        document
+            .text_content(child(&document, head, "title"))
+            .as_deref(),
+        Some("T & T")
+    );
+
+    assert_eq!(names(&document, body), vec!["h1", "p", "p", "ul", "img"]);
+    let list = child(&document, body, "ul");
+    assert_eq!(names(&document, list), vec!["li", "li"]);
+    let image = child(&document, body, "img");
+    assert_eq!(document.attribute(image, "src"), Some("a.png"));
+    assert!(document.node(image).unwrap().children().is_empty());
+    assert_eq!(document.node(image).unwrap().parent(), Some(body));
+}
+
+#[test]
+fn creates_implicit_html_head_and_body() {
+    let document = parse_document("Hello<p>World");
+    let root = document.root();
+    let html = child(&document, root, "html");
+    let head = child(&document, html, "head");
+    let body = child(&document, html, "body");
+    assert!(document.node(head).unwrap().children().is_empty());
+    assert_eq!(names(&document, body), vec!["p"]);
+    assert_eq!(document.text_content(body).as_deref(), Some("HelloWorld"));
+
+    let empty = parse_document("");
+    let root = empty.root();
+    let html = child(&empty, root, "html");
+    assert_eq!(names(&empty, html), vec!["head", "body"]);
+}
+
+#[test]
+fn puts_head_content_in_head_and_body_content_in_body() {
+    let document = parse_document("<title>A &amp; B</title><script>if (a < b) {}</script><p>Body");
+    let root = document.root();
+    let html = child(&document, root, "html");
+    let head = child(&document, html, "head");
+    let body = child(&document, html, "body");
+    assert_eq!(names(&document, head), vec!["title", "script"]);
+    assert_eq!(
+        document
+            .text_content(child(&document, head, "script"))
+            .as_deref(),
+        Some("if (a < b) {}")
+    );
+    assert_eq!(names(&document, body), vec!["p"]);
+}
+
+#[test]
+fn closes_optional_end_tags_and_recovers_from_stray_tags() {
+    let document = parse_document("<div><p>one</div><span>two</b>");
+    let body = child(&document, child(&document, document.root(), "html"), "body");
+    assert_eq!(names(&document, body), vec!["div", "span"]);
+    let div = child(&document, body, "div");
+    assert_eq!(names(&document, div), vec!["p"]);
+    assert_eq!(
+        document.text_content(child(&document, div, "p")).as_deref(),
+        Some("one")
+    );
+    let span = child(&document, body, "span");
+    assert_eq!(document.text_content(span).as_deref(), Some("two"));
+}
+
+#[test]
+fn handles_comments_and_doctype_before_html() {
+    let document = parse_document("<!--top--><!doctype html><!--mid--><p>x");
+    let root = document.root();
+    let children = document.node(root).unwrap().children();
+    assert_eq!(children.len(), 4);
+    assert_eq!(
+        document.node(children[0]).unwrap().data().as_comment(),
+        Some("top")
+    );
+    assert_eq!(
+        document
+            .node(children[1])
+            .unwrap()
+            .data()
+            .as_doctype()
+            .unwrap()
+            .name(),
+        "html"
+    );
+    assert_eq!(
+        document.node(children[2]).unwrap().data().as_comment(),
+        Some("mid")
+    );
+    assert_eq!(document.element_name(children[3]), Some("html"));
+}
+
+#[test]
+fn keeps_void_elements_and_ignores_self_closing_on_regular_elements() {
+    let document = parse_document("<br><img src=x><div/>inside");
+    let body = child(&document, child(&document, document.root(), "html"), "body");
+    assert_eq!(names(&document, body), vec!["br", "img", "div"]);
+    let div = child(&document, body, "div");
+    assert_eq!(document.text_content(div).as_deref(), Some("inside"));
+    assert!(document
+        .node(child(&document, body, "br"))
+        .unwrap()
+        .children()
+        .is_empty());
+}
+
+#[test]
+fn parses_after_encoding_detection() {
+    let bytes = b"<meta charset=utf-8><title>Caf\xc3\xa9</title><p>na\xc3\xafve";
+    let decoded = zip_net::decode_html(bytes).unwrap();
+    let document = parse_document(&decoded.text);
+    let html = child(&document, document.root(), "html");
+    let head = child(&document, html, "head");
+    let body = child(&document, html, "body");
+    assert_eq!(
+        document
+            .text_content(child(&document, head, "title"))
+            .as_deref(),
+        Some("Café")
+    );
+    assert_eq!(document.text_content(body).as_deref(), Some("naïve"));
+}
+
+#[test]
+fn misnested_formatting_end_tags_recover() {
+    let document = parse_document("<b><i></b></i>");
+    let body = body(&document);
+    assert_eq!(names(&document, body), vec!["b"]);
+    let bold = child(&document, body, "b");
+    assert_eq!(names(&document, bold), vec!["i"]);
+    assert!(document
+        .node(child(&document, bold, "i"))
+        .unwrap()
+        .children()
+        .is_empty());
+}
+
+#[test]
+fn reconstructs_formatting_after_a_block_closes_the_paragraph() {
+    let document = parse_document("<p><b class=note>x</p><p>y");
+    let body = body(&document);
+    let paragraphs = element_children(&document, body);
+    assert_eq!(names(&document, body), vec!["p", "p"]);
+
+    let first = child(&document, paragraphs[0], "b");
+    assert_eq!(document.text_content(first).as_deref(), Some("x"));
+    assert_eq!(document.attribute(first, "class"), Some("note"));
+
+    let second = child(&document, paragraphs[1], "b");
+    assert_eq!(document.text_content(second).as_deref(), Some("y"));
+    assert_eq!(document.attribute(second, "class"), Some("note"));
+    assert_ne!(first, second, "reconstruction creates a new element");
+}
+
+#[test]
+fn formatting_element_spanning_a_block_closes_in_place() {
+    // The furthest-block step of the adoption agency needs DOM child removal,
+    // which does not exist yet. Recovery keeps the block inside the formatting
+    // element and stops the formatting after the end tag.
+    let document = parse_document("<b>one<div>two</b>three</div>");
+    let body = body(&document);
+    assert_eq!(names(&document, body), vec!["b"]);
+    let bold = child(&document, body, "b");
+    assert_eq!(names(&document, bold), vec!["div"]);
+    assert_eq!(
+        document
+            .text_content(child(&document, bold, "div"))
+            .as_deref(),
+        Some("two")
+    );
+    assert_eq!(document.text_content(body).as_deref(), Some("onetwothree"));
+}
+
+#[test]
+fn a_second_anchor_closes_the_first() {
+    let document = parse_document("<a href=one>1<a href=two>2");
+    let body = body(&document);
+    let anchors = element_children(&document, body);
+    assert_eq!(anchors.len(), 2);
+    assert_eq!(document.attribute(anchors[0], "href"), Some("one"));
+    assert_eq!(document.attribute(anchors[1], "href"), Some("two"));
+    assert_eq!(document.text_content(anchors[0]).as_deref(), Some("1"));
+    assert_eq!(document.node(anchors[1]).unwrap().parent(), Some(body));
+}
+
+#[test]
+fn nested_nobr_closes_the_outer_one() {
+    let document = parse_document("<nobr>1<nobr>2");
+    let body = body(&document);
+    let elements = element_children(&document, body);
+    assert_eq!(names(&document, body), vec!["nobr", "nobr"]);
+    assert_eq!(document.text_content(elements[0]).as_deref(), Some("1"));
+    assert_eq!(document.text_content(elements[1]).as_deref(), Some("2"));
+}
+
+#[test]
+fn duplicate_attributes_keep_the_first_value() {
+    let document = parse_document("<p id=first ID=second>x");
+    let body = child(&document, child(&document, document.root(), "html"), "body");
+    let paragraph = child(&document, body, "p");
+    assert_eq!(document.attribute(paragraph, "id"), Some("first"));
+}

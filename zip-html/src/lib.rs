@@ -1,0 +1,32 @@
+//! HTML tokenizer and tree builder.
+//!
+//! [`parse_document`] turns HTML text into a [`zip_dom::Document`]. The parser
+//! is error-tolerant: malformed markup still produces a tree.
+//!
+//! # Supported subset (milestone M1)
+//!
+//! - Doctype, comments, start and end tags, quoted and unquoted attributes.
+//! - Common character references, numeric references and the raw text elements
+//!   `script` and `style`, plus RCDATA `title` and `textarea`.
+//! - Implied `html`, `head` and `body` elements.
+//! - Common optional end tags for `p`, `li`, `dt`, `dd`, headings and `option`.
+//! - Active formatting elements with reconstruction, so formatting continues
+//!   after an implicit close.
+//! - The adoption agency algorithm for formatting end tags, except the step
+//!   that moves the children of a furthest block into a clone.
+//!
+//! Full HTML tree construction is not implemented yet. The furthest-block step
+//! of the adoption agency, foster parenting, templates, foreign content, table
+//! insertion modes and the full named character reference table are missing. Do
+//! not use this parser for hostile or full-web content without those
+//! protections.
+
+#![forbid(unsafe_code)]
+
+mod character_references;
+mod raw_text;
+mod token;
+mod tokenizer;
+mod tree_builder;
+
+pub use tree_builder::parse_document;

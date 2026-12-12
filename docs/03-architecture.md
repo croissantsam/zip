@@ -1,0 +1,130 @@
+# 4. Repository Architecture
+
+Keep the existing crate structure unless there is a concrete technical reason to change it.
+
+### Web Engine
+
+| Crate | Responsibility |
+|---|---|
+| `zip-base` | Common types, tokens, units, interned strings, arenas |
+| `zip-net` | HTTP, TLS, cookies, cache, URL handling |
+| `zip-html` | HTML tokenizer and tree builder |
+| `zip-dom` | DOM, mutations, events, selectors |
+| `zip-css` | CSS tokenizer, parser, selectors, values |
+| `zip-style` | Cascade, inheritance, computed styles, invalidation |
+| `zip-layout` | Box tree, block, inline, flex, grid, tables |
+| `zip-paint` | Display list, stacking, text and images |
+| `zip-gfx` | Rasterization, compositing, graphics backends |
+| `zip-js` | JavaScript engine and Web IDL bindings |
+| `zip-api` | Fetch, DOM APIs, Storage, timers and browser APIs |
+| `zip-engine` | Engine, Page, Frame, navigation and lifecycle |
+
+### Integration and Applications
+
+| Component | Responsibility |
+|---|---|
+| `zip-ffi` | Stable C ABI |
+| `zip-cli` | Headless browser application |
+| `zip-webdriver` | WebDriver server |
+| `shell/ZipShell` | Native Swift macOS browser |
+
+### Tests
+
+```text
+tests/
+  wpt/
+  test262/
+  zip-expectations/
+  tools/
+    wptrunner-zip/
+```
+
+Do not create a new crate simply to make the architecture look more modular.
+
+# 5. Strict Dependency Boundaries
+
+```text
+ZipShell (Swift)
+      |
+      v
+   zip-ffi
+      |
+      v
+  zip-engine
+      |
+      v
+  Engine subsystems
+```
+
+The engine must never depend on the shell.
+
+The shell must never directly access internal engine crates.
+
+The only supported integration boundary between Swift and Rust is the public interface exposed by `zip-ffi`.
+
+Rules:
+
+- `zip-engine` must not depend on `zip-ffi`.
+- `zip-ffi` may depend on the public API of `zip-engine`.
+- `ZipShell` must communicate with Rust through `zip-ffi`.
+- `zip-cli` must use the engine's public API.
+- `zip-webdriver` must use the engine's public API.
+- Internal implementation details must not leak into the FFI.
+- No Swift-specific types may appear in engine interfaces.
+- No macOS-specific types may appear in engine interfaces.
+
+The engine must remain compilable without compiling the Swift application.
+
+# 6. Engine Public API and Embedding
+
+`zip-engine` must expose a clean embedding API.
+
+The public API should provide:
+
+- Engine initialization and shutdown.
+- Browser context creation.
+- Page creation and destruction.
+- Navigation.
+- Page lifecycle management.
+- Viewport configuration.
+- Input event delivery.
+- Resize events.
+- Rendering surface management.
+- Frame delivery.
+- Resource loading configuration.
+- Console and diagnostic events.
+
+The actual implementation must prioritize simple APIs, explicit ownership, minimal allocations, predictable lifecycles and stable interfaces.
+
+The embedding API must not expose internal DOM or layout implementation structures.
+
+# 7. Browser Contexts, Tabs and Pages
+
+Keep browser concepts separate from web document concepts.
+
+The shell manages browser windows, tabs, user profiles, bookmarks, history interfaces, download interfaces and browser preferences.
+
+The engine manages browser contexts, pages, frames, documents, navigation state, JavaScript execution contexts and rendering state.
+
+A browser tab is not the same object as a DOM document.
+
+A browser window is not the same object as a web page.
+
+The shell maps its own tab identifiers to engine page identifiers.
+
+The engine must not maintain browser UI state.
+
+# 8. Rendering and Platform Abstraction
+
+The engine owns display list generation, paint invalidation, rasterization, compositing, rendering lifecycle and rendering resource management.
+
+The platform integration layer owns native rendering surfaces, GPU device initialization, platform-specific graphics integration, input translation and platform services through explicit host interfaces.
+
+The Swift shell owns the native window and provides the appropriate rendering surface to the engine.
+
+The engine must not require `NSWindow` or SwiftUI.
+
+Avoid unnecessary pixel copies and prefer efficient GPU resource sharing where supported.
+
+Keep graphics backends replaceable.
+

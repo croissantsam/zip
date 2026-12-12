@@ -1,0 +1,37 @@
+# Zip — Project Instructions
+
+Zip is an independent web browser engine written in Rust, with a native Swift
+macOS shell. The engine must stay platform independent, headless capable and
+embeddable. The shell consumes the engine only through `zip-ffi`.
+
+This page is the entry point. The full charter is split into parts under
+[`docs/`](docs/) so an agent reads only the parts its task needs. Section
+numbers (`§1` to `§24`) are stable: other files cite them, so never renumber a
+section.
+
+## Parts
+
+| Part | Sections | File | Read it when you ... |
+|---|---|---|---|
+| 1 | §1 | [`docs/01-ai-first-development.md`](docs/01-ai-first-development.md) | need the AI-first development rules |
+| 2 | §2–§3 | [`docs/02-project-philosophy.md`](docs/02-project-philosophy.md) | need the browser-application / web-engine split |
+| 3 | §4–§8 | [`docs/03-architecture.md`](docs/03-architecture.md) | touch crate layout, dependencies, API or rendering |
+| 4 | §9–§10 | [`docs/04-ai-first-code.md`](docs/04-ai-first-code.md) | write or change engine code |
+| 5 | §11 | [`docs/05-javascript.md`](docs/05-javascript.md) | work on JavaScript or Test262 |
+| 6 | §12–§15 | [`docs/06-runtime-memory-performance.md`](docs/06-runtime-memory-performance.md) | work on memory, threads, speed or networking |
+| 7 | §16 | [`docs/07-testing.md`](docs/07-testing.md) | add or run tests |
+| 8 | §17–§18 | [`docs/08-shell-and-ffi.md`](docs/08-shell-and-ffi.md) | touch the shell or the C ABI |
+| 9 | §19–§20 | [`docs/09-quality-and-conventions.md`](docs/09-quality-and-conventions.md) | review errors, `unsafe` or Rust style |
+| 10 | §21–§22 | [`docs/10-milestones.md`](docs/10-milestones.md) | plan work or check the definition of done |
+| 11 | §23–§24 | [`docs/11-workflow.md`](docs/11-workflow.md) | start or end a task |
+
+Start with [`AGENTS.md`](AGENTS.md). It holds the short operating rules for
+daily work.
+
+## Editing the charter
+
+- Keep the text verbatim when you move it. Update the part, not a copy.
+- Never duplicate a rule across parts. Link to it instead.
+- Add a new part only when no existing part owns the subject.
+- Update [`AGENTS.md`](AGENTS.md) too when a rule changes, and update this
+  table when a part gains or loses sections.

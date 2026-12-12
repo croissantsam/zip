@@ -1,0 +1,121 @@
+#include "zip.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static int failures = 0;
+
+static void check(int condition, const char *message) {
+    if (!condition) {
+        fprintf(stderr, "FAIL: %s\n", message);
+        failures++;
+    }
+}
+
+int main(void) {
+    check(zip_abi_version() == ZIP_ABI_VERSION, "ABI version");
+
+    ZipEngine *engine = zip_engine_create();
+    check(engine != NULL, "engine creation");
+    if (engine == NULL) {
+        return 1;
+    }
+
+    uint64_t context = 0;
+    check(zip_engine_create_context(engine, &context) == ZIP_STATUS_OK,
+          "context creation");
+    uint64_t page = 0;
+    check(zip_engine_create_page(engine, context, 800, 600, &page) ==
+              ZIP_STATUS_OK,
+          "page creation");
+
+    uint64_t navigation = 0;
+    check(zip_engine_navigate(engine, page, "about:blank", &navigation) ==
+              ZIP_STATUS_OK,
+          "navigation");
+    check(navigation != 0, "navigation identifier");
+
+    ZipEventKind expected[] = {
+        ZIP_EVENT_PAGE_CREATED,       ZIP_EVENT_NAVIGATION_STARTED,
+        ZIP_EVENT_LIFECYCLE_CHANGED,  ZIP_EVENT_NAVIGATION_COMMITTED,
+        ZIP_EVENT_LIFECYCLE_CHANGED,  ZIP_EVENT_LIFECYCLE_CHANGED,
+        ZIP_EVENT_NAVIGATION_FINISHED,
+    };
+    size_t expected_count = sizeof(expected) / sizeof(expected[0]);
+    size_t seen = 0;
+    for (;;) {
+        ZipEvent event;
+        memset(&event, 0, sizeof(event));
+        check(zip_engine_poll_event(engine, &event) == ZIP_STATUS_OK,
+              "event poll");
+        if (event.kind == ZIP_EVENT_NONE) {
+            break;
+        }
+        if (seen < expected_count) {
+            check(event.kind == expected[seen], "event order");
+        } else {
+            check(0, "too many events");
+        }
+        seen++;
+    }
+    check(seen == expected_count, "event count");
+
+    ZipPageState state;
+    memset(&state, 0, sizeof(state));
+    check(zip_engine_page_state(engine, page, &state) == ZIP_STATUS_OK,
+          "page state");
+    check(state.lifecycle == ZIP_LIFECYCLE_COMPLETE, "complete lifecycle");
+    check(state.viewport_width == 800 && state.viewport_height == 600,
+          "viewport state");
+    check(state.url_length == strlen("about:blank"), "url length");
+
+    size_t length = 0;
+    check(zip_engine_copy_page_url(engine, page, NULL, 0, &length) ==
+              ZIP_STATUS_BUFFER_TOO_SMALL,
+          "url size query");
+    check(length == strlen("about:blank"), "url size value");
+    char buffer[16];
+    check(zip_engine_copy_page_url(engine, page, buffer, sizeof(buffer),
+                                   &length) == ZIP_STATUS_OK,
+          "url copy");
+    check(strcmp(buffer, "about:blank") == 0, "url content");
+
+    check(zip_engine_set_viewport(engine, page, 1024, 768) == ZIP_STATUS_OK,
+          "viewport update");
+    ZipEvent viewport_event;
+    memset(&viewport_event, 0, sizeof(viewport_event));
+    check(zip_engine_poll_event(engine, &viewport_event) == ZIP_STATUS_OK,
+          "viewport event poll");
+    check(viewport_event.kind == ZIP_EVENT_VIEWPORT_CHANGED,
+          "viewport event kind");
+    check(viewport_event.viewport_width == 1024 &&
+              viewport_event.viewport_height == 768,
+          "viewport event size");
+
+    check(zip_engine_navigate(engine, page, "https://example.test/",
+                              &navigation) == ZIP_STATUS_UNSUPPORTED_SCHEME,
+          "unsupported scheme status");
+    const char *message = zip_engine_last_error(engine);
+    check(message != NULL && strstr(message, "unsupported URL scheme") != NULL,
+          "error message");
+
+    check(zip_engine_close_page(engine, 0) == ZIP_STATUS_INVALID_ARGUMENT,
+          "zero page identifier");
+    char invalid_utf8[] = {'a', 'n', (char)0x80, '\0'};
+    check(zip_engine_navigate(engine, page, invalid_utf8, &navigation) ==
+              ZIP_STATUS_INVALID_ARGUMENT,
+          "invalid UTF-8");
+
+    check(zip_engine_close_context(engine, context) == ZIP_STATUS_OK,
+          "context close");
+    check(zip_engine_page_state(engine, page, &state) ==
+              ZIP_STATUS_UNKNOWN_PAGE,
+          "closed page state");
+
+    zip_engine_destroy(engine);
+
+    if (failures != 0) {
+        fprintf(stderr, "%d C ABI check(s) failed\n", failures);
+    }
+    return failures == 0 ? 0 : 2;
+}

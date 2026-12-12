@@ -1,0 +1,25 @@
+[workspace]
+resolver = "2"
+members = [
+    "zip-base",
+    "zip-dom",
+    "zip-html",
+    "zip-net",
+    "zip-css",
+    "zip-engine",
+    "zip-ffi",
+    "zip-cli",
+    "tests/tools/zip-conformance",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+
+[workspace.lints.rust]
+missing_docs = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+all = "warn"

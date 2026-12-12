@@ -1,0 +1,12 @@
+[package]
+name = "zip-cli"
+description = "Headless command line browser application for the Zip engine."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+zip-engine = { path = "../zip-engine" }
+
+[lints]
+workspace = true

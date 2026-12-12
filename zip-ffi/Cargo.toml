@@ -1,0 +1,15 @@
+[package]
+name = "zip-ffi"
+description = "Stable C ABI for embedding the Zip engine."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["rlib", "staticlib", "cdylib"]
+
+[dependencies]
+zip-engine = { path = "../zip-engine" }
+
+[lints]
+workspace = true
