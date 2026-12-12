@@ -49,7 +49,7 @@ cc -std=c11 -Wall -Wextra -Werror -I zip-ffi/include \
 ```
 
 On macOS, link the static library without `-ldl`; CI adds the Linux system
-libraries. The Rust integration test drives the ABI end to end and checks
-struct sizes. The C smoke test links and runs against the real library and
+libraries. Work test-first (§16): write the failing test, then the ABI change.
+The Rust integration test drives the ABI end to end and checks struct sizes. The C smoke test links and runs against the real library and
 checks events, page state, URL copying and error mapping. Keep both current
 when the ABI changes.

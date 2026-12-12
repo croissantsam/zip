@@ -117,7 +117,8 @@ AI agents must:
 
 - Inspect existing code before modifying it.
 - Follow established architecture and conventions.
-- Add focused tests for new behavior.
+- Write the failing test before the code (test-driven development, §16).
+- Make the covering WPT or Test262 case pass when a suite covers the behavior.
 - Run tests for modified modules and affected crates.
 - Run relevant Test262 tests for JavaScript runtime changes.
 - Run relevant WPT tests for browser behavior changes.

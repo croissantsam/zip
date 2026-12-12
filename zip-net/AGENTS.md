@@ -78,4 +78,5 @@ cargo clippy -p zip-net --all-targets -- -D warnings
 
 Tests cover URL normalization, resolution, dot segments, percent encoding,
 invalid input, IPv6, BOM handling, meta charset detection and Windows-1252
-fallback. Percent and path tests sit next to the code they cover.
+fallback. Percent and path tests sit next to the code they cover. Work
+test-first (§16): write the failing test, then the code.

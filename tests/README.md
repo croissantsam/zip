@@ -30,6 +30,9 @@ compare` rejects a run whose revision differs from the expectation file.
 
 ## Policy
 
+- Work test-first. The suites are the reference for correct behavior: when a
+  case covers a behavior, that case is the test to pass. See
+  `docs/07-testing.md` (§16).
 - Pin every suite to an exact upstream commit as a submodule.
 - Never modify upstream test files to make Zip pass.
 - Track known failures in versioned expectations under `zip-expectations/`.
@@ -54,7 +57,9 @@ results format and the steps to pin a suite are in
 cargo run -p zip-conformance -- check
 
 # Run every HTML parser case of the pinned WPT checkout.
-cargo run -p zip-wpt-html-parser -- --out target/wpt.results
+# --details prints the case counts of every file to stderr.
+# --failures prints each failing case with its input and first differing line.
+cargo run -p zip-wpt-html-parser -- --out target/wpt.results --details --failures
 
 # Compare the run with the recorded expectations.
 cargo run -p zip-conformance -- compare \
@@ -70,9 +75,10 @@ JavaScript harness. Zip has no JavaScript, so the runner parses each case with
 One record is written per `.dat` file, which is the granularity WPT uses for its
 own variants. A file passes only when every case in it passes.
 
-Current state at the pinned WPT revision: 62 files and 1973 cases. 4 files pass,
-49 are recorded as known failures and 9 are recorded as not run (fragment
-parsing and the scripting flag are missing). 1044 cases fail.
+Current state at the pinned WPT revision: 62 files and 1973 cases. 5 files pass
+(33 cases, none skipped), 48 are recorded as known failures and 9 are recorded
+as not run (fragment parsing and the scripting flag are missing). 1042 cases
+fail. Every expectation names the failing or skipped case count of its file.
 
 The first run writes the results file; the expectation list starts from that
 output and is then edited by hand. Remove an entry when Zip starts to pass it:

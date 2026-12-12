@@ -59,7 +59,10 @@
 
 ### M7 — Native Shell
 
-- Swift application.
+The view plan and the per-view `zip-ffi` calls are in
+[`m7-shell-plan.md`](m7-shell-plan.md).
+
+- Swift application with SwiftUI for the browser UI.
 - FFI integration.
 - Native events.
 - Window lifecycle.
@@ -79,15 +82,16 @@
 A feature is complete when:
 
 1. Its behavior is implemented correctly.
-2. Its module boundaries remain clear.
-3. Its public interfaces are understandable.
-4. Engine and shell responsibilities remain separate.
-5. Relevant unit tests pass.
-6. Relevant Test262 tests pass when JavaScript runtime behavior is affected.
-7. Relevant WPT tests pass when browser behavior is affected.
-8. Clippy passes for affected crates.
-9. No unnecessary allocations or copies were introduced.
-10. Performance and memory impact have been evaluated when relevant.
-11. Documentation is updated when architecture changes.
-12. No unrelated code has been modified unnecessarily.
+2. A test was written first, failed, and now passes.
+3. Its module boundaries remain clear.
+4. Its public interfaces are understandable.
+5. Engine and shell responsibilities remain separate.
+6. Relevant unit tests pass.
+7. Relevant Test262 tests pass when JavaScript runtime behavior is affected.
+8. Relevant WPT tests pass when browser behavior is affected.
+9. Clippy passes for affected crates.
+10. No unnecessary allocations or copies were introduced.
+11. Performance and memory impact have been evaluated when relevant.
+12. Documentation is updated when architecture changes.
+13. No unrelated code has been modified unnecessarily.
 

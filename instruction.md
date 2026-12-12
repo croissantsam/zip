@@ -1,8 +1,12 @@
 # Zip — Project Instructions
 
 Zip is an independent web browser engine written in Rust, with a native Swift
-macOS shell. The engine must stay platform independent, headless capable and
-embeddable. The shell consumes the engine only through `zip-ffi`.
+macOS shell written in SwiftUI. The engine must stay platform independent,
+headless capable and embeddable. The shell consumes the engine only through
+`zip-ffi`.
+
+SwiftUI is the user-interface framework of the shell only. The engine must
+never depend on SwiftUI. See §17.
 
 This page is the entry point. The full charter is split into parts under
 [`docs/`](docs/) so an agent reads only the parts its task needs. Section

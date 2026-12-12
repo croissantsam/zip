@@ -43,6 +43,9 @@ count.
   any body content is handled.
 - Element and attribute names reach the DOM lowercase, and the document root is
   never attached as a child.
+- A repeated `html` or `body` start tag adds only the attributes the element does
+  not have yet, so the first value of each name wins. `merge_attributes` does
+  this; `apply_attributes` overwrites and is for a new element only.
 - Formatting elements stay in the active list after they leave the open stack.
   Reconstruction clones the name and attributes into a new element, so the
   clone is never the same node.
@@ -92,4 +95,5 @@ cargo clippy -p zip-html --all-targets -- -D warnings
 Tokenizer unit tests live in `tokenizer/tests.rs`. Parser integration tests live
 in `tests/parse.rs` and cover implied elements, optional end tags, raw text,
 comments, attributes, formatting reconstruction and adoption agency recovery.
-Add a focused test for every new parse behavior.
+Work test-first (§16): write the failing test, then the parser change. A case in
+the WPT html5lib files is the test when it covers the behavior.

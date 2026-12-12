@@ -26,7 +26,7 @@ Keep the existing crate structure unless there is a concrete technical reason to
 | `zip-ffi` | Stable C ABI |
 | `zip-cli` | Headless browser application |
 | `zip-webdriver` | WebDriver server |
-| `shell/ZipShell` | Native Swift macOS browser |
+| `shell/ZipShell` | Native macOS browser written in Swift with SwiftUI |
 
 ### Tests
 
@@ -44,7 +44,7 @@ Do not create a new crate simply to make the architecture look more modular.
 # 5. Strict Dependency Boundaries
 
 ```text
-ZipShell (Swift)
+ZipShell (Swift + SwiftUI)
       |
       v
    zip-ffi

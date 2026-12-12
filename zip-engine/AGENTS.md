@@ -51,5 +51,5 @@ cargo clippy -p zip-engine --all-targets -- -D warnings
 ```
 
 Integration tests cover event order, URL and data URL validation, document
-loading, limits, closing and shutdown. Add a focused test for every new public
-behavior.
+loading, limits, closing and shutdown. Work test-first (§16): write the failing
+test, then the code.

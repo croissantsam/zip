@@ -30,6 +30,61 @@ pub struct FileOutcome {
     pub skipped: usize,
 }
 
+/// The first line where a case dump differs from its expectation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Difference {
+    /// One-based line number in the dump, where line 1 is `#document`.
+    pub line: usize,
+    /// Expected line, or `None` when the dump is too short.
+    pub expected: Option<String>,
+    /// Actual line, or `None` when the dump is too long.
+    pub actual: Option<String>,
+}
+
+/// One case whose dump did not match its expectation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CaseFailure {
+    /// Suite-relative case file path without the `.dat` suffix.
+    pub path: String,
+    /// Zero-based index of the case in its file.
+    pub index: usize,
+    /// Input HTML of the case.
+    pub input: String,
+    /// First differing line, or `None` when only trailing newlines differ.
+    pub difference: Option<Difference>,
+}
+
+impl CaseFailure {
+    fn new(path: &str, index: usize, case: &Case, actual: &str) -> Self {
+        let expected = format!("#document\n{}", case.document);
+        Self {
+            path: path.to_owned(),
+            index,
+            input: case.data.clone(),
+            difference: first_difference(&expected, actual),
+        }
+    }
+}
+
+fn first_difference(expected: &str, actual: &str) -> Option<Difference> {
+    let mut expected_lines = expected.lines();
+    let mut actual_lines = actual.lines();
+    for line in 1.. {
+        match (expected_lines.next(), actual_lines.next()) {
+            (None, None) => return None,
+            (expected, actual) if expected == actual => {}
+            (expected, actual) => {
+                return Some(Difference {
+                    line,
+                    expected: expected.map(str::to_owned),
+                    actual: actual.map(str::to_owned),
+                });
+            }
+        }
+    }
+    None
+}
+
 /// The outcome of one full run.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RunSummary {
@@ -43,6 +98,8 @@ pub struct RunSummary {
     pub failing_cases: usize,
     /// Number of cases that were not run.
     pub skipped_cases: usize,
+    /// Every case that did not match, in path and case order.
+    pub failures: Vec<CaseFailure>,
 }
 
 impl RunSummary {
@@ -62,6 +119,25 @@ impl RunSummary {
             .iter()
             .filter(|outcome| outcome.status == ObservedStatus::Fail)
             .count()
+    }
+
+    /// Builds one line per case file with its case counts.
+    #[must_use]
+    pub fn details(&self) -> String {
+        let mut text = String::new();
+        for outcome in &self.outcomes {
+            let status = match outcome.status {
+                ObservedStatus::Pass => "pass",
+                ObservedStatus::Fail => "fail",
+                ObservedStatus::Skip => "skip",
+            };
+            let _ = writeln!(
+                text,
+                "{status} {}: {} cases, {} failed, {} skipped",
+                outcome.path, outcome.cases, outcome.failed, outcome.skipped
+            );
+        }
+        text
     }
 
     /// Builds the results file in the `zip-conformance` format.
@@ -158,6 +234,7 @@ pub fn run_suite(
     let mut cases = 0;
     let mut failing_cases = 0;
     let mut skipped_cases = 0;
+    let mut failures = Vec::new();
 
     for path in &paths {
         let text = std::fs::read_to_string(path).map_err(|error| RunError::Io {
@@ -165,13 +242,21 @@ pub fn run_suite(
             message: error.to_string(),
         })?;
         let parsed = parse_dat(&text);
+        let stem = path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .unwrap_or("case");
+        let label = format!("{CASE_DIRECTORY}/{stem}");
         let mut failed = 0;
         let mut skipped = 0;
-        for case in &parsed {
+        for (index, case) in parsed.iter().enumerate() {
             match run_case(case) {
                 CaseOutcome::Pass => {}
-                CaseOutcome::Fail => failed += 1,
                 CaseOutcome::Skip => skipped += 1,
+                CaseOutcome::Fail(actual) => {
+                    failed += 1;
+                    failures.push(CaseFailure::new(&label, index, case, &actual));
+                }
             }
         }
         let status = if failed > 0 {
@@ -181,12 +266,8 @@ pub fn run_suite(
         } else {
             ObservedStatus::Pass
         };
-        let stem = path
-            .file_stem()
-            .and_then(|stem| stem.to_str())
-            .unwrap_or("case");
         outcomes.push(FileOutcome {
-            path: format!("{CASE_DIRECTORY}/{stem}"),
+            path: label,
             status,
             cases: parsed.len(),
             failed,
@@ -203,12 +284,14 @@ pub fn run_suite(
         cases,
         failing_cases,
         skipped_cases,
+        failures,
     })
 }
 
 enum CaseOutcome {
     Pass,
-    Fail,
+    /// The dump did not match; it is kept so the failure can be described.
+    Fail(String),
     Skip,
 }
 
@@ -219,13 +302,14 @@ fn run_case(case: &Case) -> CaseOutcome {
         return CaseOutcome::Skip;
     }
     let document = parse_document(&case.data);
+    let actual = serialize_document(&document);
     // WPT compares the dump, which starts with the `#document` marker, against
     // the `#document` section prefixed with that marker.
     let expected = format!("#document\n{}", case.document);
-    if serialize_document(&document) == expected {
+    if actual == expected {
         CaseOutcome::Pass
     } else {
-        CaseOutcome::Fail
+        CaseOutcome::Fail(actual)
     }
 }
 
@@ -288,6 +372,35 @@ mod tests {
             .iter()
             .any(|observation| observation.path.ends_with("bad")
                 && observation.status == ObservedStatus::Fail));
+    }
+
+    #[test]
+    fn details_name_the_case_counts_of_every_file() {
+        let root = suite("details");
+        let summary = run_suite(&root, None, PIN).unwrap();
+        let details = summary.details();
+        assert!(
+            details.contains("pass html/syntax/parsing/resources/ok: 1 cases, 0 failed, 0 skipped")
+        );
+        assert!(details
+            .contains("fail html/syntax/parsing/resources/bad: 1 cases, 1 failed, 0 skipped"));
+        assert!(details
+            .contains("skip html/syntax/parsing/resources/fragment: 1 cases, 0 failed, 1 skipped"));
+    }
+
+    #[test]
+    fn describes_the_first_differing_line_of_a_failure() {
+        let root = suite("failure-detail");
+        let summary = run_suite(&root, Some("bad"), PIN).unwrap();
+        assert_eq!(summary.failures.len(), 1);
+        let failure = &summary.failures[0];
+        assert!(failure.path.ends_with("bad"));
+        assert_eq!(failure.index, 0);
+        assert_eq!(failure.input, "<p>One<p>Two");
+        let difference = failure.difference.as_ref().unwrap();
+        assert_eq!(difference.line, 3);
+        assert_eq!(difference.expected.as_deref(), Some("|   <body>"));
+        assert_eq!(difference.actual.as_deref(), Some("|   <head>"));
     }
 
     #[test]

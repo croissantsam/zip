@@ -28,5 +28,6 @@ cargo clippy -p zip-cli --all-targets -- -D warnings
 cargo run -p zip-cli -- about:blank
 ```
 
-Tests cover parsing, default values, event output and exit codes. Keep output
-stable and readable for scripts.
+Tests cover parsing, default values, event output and exit codes. Work
+test-first (§16): write the failing test, then the code. Keep output stable and
+readable for scripts.

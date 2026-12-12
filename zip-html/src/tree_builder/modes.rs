@@ -44,7 +44,7 @@ impl TreeBuilder {
             } => match name.as_str() {
                 "html" => {
                     let html = self.ensure_html();
-                    self.apply_attributes(html, attributes);
+                    self.merge_attributes(html, attributes);
                 }
                 "head" => {
                     let html = self.ensure_html();
@@ -116,7 +116,7 @@ impl TreeBuilder {
             } => match name.as_str() {
                 "html" => {
                     let html = self.ensure_html();
-                    self.apply_attributes(html, attributes);
+                    self.merge_attributes(html, attributes);
                 }
                 "base" | "basefont" | "bgsound" | "link" | "meta" => {
                     let element = self.create_element(&name, attributes);
@@ -168,12 +168,12 @@ impl TreeBuilder {
             } => match name.as_str() {
                 "html" => {
                     let html = self.ensure_html();
-                    self.apply_attributes(html, attributes);
+                    self.merge_attributes(html, attributes);
                 }
                 "body" => {
                     let html = self.ensure_html();
                     let body = self.ensure_body();
-                    self.apply_attributes(body, attributes);
+                    self.merge_attributes(body, attributes);
                     self.open = vec![html, body];
                     self.mode = Mode::InBody;
                 }

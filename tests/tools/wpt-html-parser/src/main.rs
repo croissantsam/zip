@@ -4,6 +4,7 @@
 //! The engine has no browser, JavaScript or rendering yet, so this binary runs
 //! the native part of WPT that `zip-html` can answer today.
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use zip_wpt_html_parser::{run_suite, RunSummary};
@@ -19,6 +20,8 @@ Options:
   --filter TEXT      Only case files whose name contains TEXT
   --out FILE         Write the results file to FILE (default: stdout)
   --revision PIN     Suite pin for the results file (default: git HEAD)
+  --details          Print the case counts of every file to stderr
+  --failures         Print every failing case and its first differing line to stderr
   -h, --help         Print this help
   -V, --version      Print the version
 
@@ -35,6 +38,8 @@ struct Options {
     filter: Option<String>,
     out: Option<PathBuf>,
     revision: Option<String>,
+    details: bool,
+    failures: bool,
 }
 
 enum Invocation {
@@ -73,6 +78,8 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
     let mut filter = None;
     let mut out = None;
     let mut revision = None;
+    let mut details = false;
+    let mut failures = false;
     let mut index = 0;
 
     while index < args.len() {
@@ -95,6 +102,14 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
                 revision = Some(value(args, index, "--revision")?.to_owned());
                 index += 2;
             }
+            "--details" => {
+                details = true;
+                index += 1;
+            }
+            "--failures" => {
+                failures = true;
+                index += 1;
+            }
             argument => return Err(format!("unexpected argument: {argument}")),
         }
     }
@@ -104,6 +119,8 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
         filter,
         out,
         revision,
+        details,
+        failures,
     }))
 }
 
@@ -122,6 +139,12 @@ fn run(options: &Options) -> Result<(), String> {
         .map_err(|error| error.to_string())?;
 
     eprintln!("{}", describe(&summary));
+    if options.details {
+        eprint!("{}", summary.details());
+    }
+    if options.failures {
+        eprint!("{}", describe_failures(&summary));
+    }
 
     let results = summary.results_file();
     match &options.out {
@@ -132,6 +155,34 @@ fn run(options: &Options) -> Result<(), String> {
             Ok(())
         }
     }
+}
+
+fn describe_failures(summary: &RunSummary) -> String {
+    let mut text = String::new();
+    for failure in &summary.failures {
+        match &failure.difference {
+            Some(difference) => {
+                let _ = writeln!(
+                    text,
+                    "{} case {}: line {} expected `{}` got `{}`",
+                    failure.path,
+                    failure.index,
+                    difference.line,
+                    difference.expected.as_deref().unwrap_or("<end of dump>"),
+                    difference.actual.as_deref().unwrap_or("<end of dump>"),
+                );
+            }
+            None => {
+                let _ = writeln!(
+                    text,
+                    "{} case {}: the dumps differ in trailing lines",
+                    failure.path, failure.index
+                );
+            }
+        }
+        let _ = writeln!(text, "  input: {}", failure.input.replace('\n', "\\n"));
+    }
+    text
 }
 
 fn describe(summary: &RunSummary) -> String {
@@ -184,6 +235,16 @@ mod tests {
                 assert!(options.filter.is_none());
                 assert!(options.out.is_none());
                 assert!(options.revision.is_none());
+                assert!(!options.details);
+                assert!(!options.failures);
+                assert!(matches!(
+                    parse(&args(&["--details"])).unwrap(),
+                    Invocation::Run(options) if options.details
+                ));
+                assert!(matches!(
+                    parse(&args(&["--failures"])).unwrap(),
+                    Invocation::Run(options) if options.failures
+                ));
             }
             _ => panic!("expected a run command"),
         }
@@ -208,6 +269,7 @@ mod tests {
                 assert_eq!(options.filter.as_deref(), Some("entities"));
                 assert_eq!(options.out, Some(std::path::PathBuf::from("r.txt")));
                 assert_eq!(options.revision.as_deref(), Some("abc"));
+                assert!(!options.details);
             }
             _ => panic!("expected a run command"),
         }

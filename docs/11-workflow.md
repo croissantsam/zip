@@ -7,18 +7,21 @@
 3. Identify whether the task belongs to the engine, shell or integration layer.
 4. Inspect the target module and its direct dependencies.
 5. Identify public interfaces and relevant tests.
-6. Understand performance and memory implications.
+6. Find the WPT or Test262 case that covers the behavior, if one exists.
+7. Understand performance and memory implications.
 
 Do not explore the entire repository unless the task requires it.
 
 ### During implementation
 
+- Work test-first (§16): write the failing test, then the code, then refactor.
 - Make the smallest coherent change.
 - Preserve existing architecture.
 - Do not rewrite unrelated code.
 - Do not create unnecessary crates or abstractions.
 - Keep interfaces explicit.
-- Add focused tests.
+- Make the covering WPT or Test262 case pass, or add a focused test when no
+  suite covers the behavior.
 - Avoid unnecessary dependencies.
 - Consider CPU, RAM, allocations and copying.
 - Never introduce shell dependencies into the engine.
@@ -26,6 +29,9 @@ Do not explore the entire repository unless the task requires it.
 - Update local documentation when necessary.
 
 ### Testing strategy
+
+Write the test before the code. Run the test that fails first, then the code
+change, then the same test again.
 
 Do not run the entire workspace test suite after every change.
 
@@ -56,6 +62,7 @@ At the end of each task, report:
 - What changed.
 - Which modules and crates were affected.
 - Whether the change belongs to the engine, shell or integration layer.
+- Which tests were written first, and that they failed before the change.
 - Which tests were executed.
 - Whether tests passed.
 - Performance and memory impact, if measured.

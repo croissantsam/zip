@@ -47,7 +47,8 @@ Rules:
 - `PATH` is relative to the suite root. It has no leading `/`, no `\`, no empty
   or dot segment and no whitespace.
 - `OWNER` is a handle that starts with `@`, such as `@html` or `@css.layout`.
-- `REASON` is free text and must not be empty.
+- `REASON` is free text and must not be empty. Name the failing or skipped
+  case count of the file, so the entry says how far the file is from passing.
 
 A path appears once per file. Add an entry only with the suite revision that
 reproduces it.

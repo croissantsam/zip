@@ -17,6 +17,9 @@ harness arrive with their milestones.
 - `serialize_document`: the `.dat` tree dump of a `zip-dom::Document`.
 - `run_suite`, `RunSummary`, `FileOutcome`, `RunError`: one suite run and its
   results file.
+- `CaseFailure`, `Difference`: every failing case, its input and its first
+  differing dump line. `--failures` prints them; `--details` prints the case
+  counts of every file.
 
 ## Invariants
 
@@ -50,4 +53,13 @@ cargo run -p zip-wpt-html-parser -- --out target/wpt.results
 
 Tests cover the `.dat` reader, the dump format and a suite run over a small
 temporary case directory. They do not need the WPT submodule. The real corpus is
-run by the command above and by CI.
+run by the command above and by CI. Work test-first (§16): write the failing
+test, then the change.
+
+`tests/expectations.rs` joins the runner with the checker: a matching
+expectation passes, a missing one fails the check, and a stale one is reported
+as an unexpected pass. Keep it current when either file format changes.
+
+Use `--details` to print the case counts of every file; the expectation entries
+name those counts. Use `--filter NAME --failures` to see the causes of one small
+case file before changing the parser.

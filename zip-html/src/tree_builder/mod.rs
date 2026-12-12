@@ -198,6 +198,22 @@ impl TreeBuilder {
         }
     }
 
+    /// Applies the attributes of a repeated `html` or `body` start tag.
+    ///
+    /// The tree construction rules add an attribute only when the element has
+    /// no attribute with that name, so the first value wins and a later value
+    /// for the same name is ignored.
+    fn merge_attributes(&mut self, node: NodeId, attributes: Vec<(String, String)>) {
+        for (name, value) in attributes {
+            if self.document.attribute(node, &name).is_some() {
+                continue;
+            }
+            self.document
+                .set_attribute(node, &name, &value)
+                .expect("tokenizer produces valid attribute names");
+        }
+    }
+
     fn append_element(&mut self, name: &str, attributes: Vec<(String, String)>) -> NodeId {
         let element = self.create_element(name, attributes);
         self.attach(self.current(), element);

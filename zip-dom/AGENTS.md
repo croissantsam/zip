@@ -60,4 +60,5 @@ cargo clippy -p zip-dom --all-targets -- -D warnings
 
 Integration tests live in `tests/dom.rs` and cover tree building, text merging,
 attribute handling, titles, insertion, removal, replacement and rejected
-mutations in both directions. Add a focused test for every new public behavior.
+mutations in both directions. Work test-first (§16): write the failing test,
+then the code.

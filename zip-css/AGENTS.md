@@ -70,5 +70,5 @@ cargo clippy -p zip-css --all-targets -- -D warnings
 ```
 
 Tests cover every token class, escapes, bad input, unbalanced blocks, several
-declarations and `!important`. Add a focused test for every new token or parse
-behavior.
+declarations and `!important`. Work test-first (§16): write the failing test,
+then the tokenizer or parser change.

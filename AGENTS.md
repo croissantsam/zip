@@ -1,13 +1,13 @@
 # Zip — Agent Instructions
 
 Zip is an independent web browser engine in Rust with a native Swift macOS
-shell. The full charter is in `instruction.md`, which links its parts under
-`docs/`.
+shell. The shell is a SwiftUI application; SwiftUI is a shell choice only.
+The full charter is in `instruction.md`, which links its parts under `docs/`.
 
 ## Hard boundaries
 
 - The engine is platform independent. It must never depend on Swift, AppKit,
-  macOS types or browser UI state.
+  SwiftUI, macOS types or browser UI state.
 - The Swift shell will consume the engine only through `zip-ffi`. No Swift code
   exists yet.
 - `zip-ffi` may depend on `zip-engine`; `zip-engine` must never depend on
@@ -63,12 +63,36 @@ Linux system libraries.
 Run focused crate tests while iterating, then the workspace checks above.
 Clippy must stay free of warnings. `missing_docs` is denied.
 
+## Test-driven development
+
+Tests come first. This rule has priority over speed of delivery.
+
+1. Write the failing test before the code. Run it and see it fail for the
+   expected reason.
+2. Write the smallest code that makes the test pass.
+3. Refactor while the test stays green.
+
+- A behavior without a test is not done. A change that only compiles is not
+  done.
+- WPT and Test262 are the standard. They are the conventional conformance
+  suites that browsers follow, so Zip follows them too.
+- When WPT or Test262 covers the behavior, that case is the test to make pass.
+  Run it before the code and again after the code.
+- When no suite covers the behavior, add a unit or integration test next to the
+  code.
+- Never edit an upstream test. Record a known failure in
+  `tests/zip-expectations/` with a reason and an owner.
+- Add the test in the same change as the code, never in a later change.
+
+See `docs/07-testing.md` (§16) for the full rules.
+
 ## Work rules
 
 - Read this file, the local `AGENTS.md`, the target module and its tests before
   editing.
 - Make the smallest coherent change. Do not refactor unrelated code.
-- Add focused tests for new behavior. Keep tests close to the code.
+- Start every behavior change with a failing test (§16). Keep tests close to the
+  code.
 - Use typed errors. Do not use `unwrap` or `expect` in production paths except
   for documented identifier-space limits that resource limits make unreachable.
 - Every `unsafe` block needs a `// SAFETY:` comment. Every public unsafe

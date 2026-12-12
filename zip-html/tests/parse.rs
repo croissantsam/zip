@@ -343,6 +343,22 @@ fn misnested_markup_never_panics() {
 }
 
 #[test]
+fn repeated_html_and_body_start_tags_keep_the_first_attribute_value() {
+    let document =
+        parse_document("<!DOCTYPE html><html xml:lang=bar lang=en><html xml:lang=foo dir=rtl>");
+    let html = child(&document, document.root(), "html");
+    assert_eq!(document.attribute(html, "xml:lang"), Some("bar"));
+    assert_eq!(document.attribute(html, "lang"), Some("en"));
+    assert_eq!(document.attribute(html, "dir"), Some("rtl"));
+    assert_eq!(names(&document, html), vec!["head", "body"]);
+
+    let document = parse_document("<body class=one><body class=two id=x>");
+    let body = body(&document);
+    assert_eq!(document.attribute(body, "class"), Some("one"));
+    assert_eq!(document.attribute(body, "id"), Some("x"));
+}
+
+#[test]
 fn duplicate_attributes_keep_the_first_value() {
     let document = parse_document("<p id=first ID=second>x");
     let body = child(&document, child(&document, document.root(), "html"), "body");

@@ -1,5 +1,29 @@
 # 16. Test Infrastructure
 
+### Test-driven development
+
+Testing is the center of the work, not an extra step at the end.
+
+1. Write the failing test first. Run it and confirm that it fails for the
+   expected reason.
+2. Write the smallest code that makes the test pass.
+3. Refactor while the test stays green.
+
+Rules:
+
+- Every behavior change starts with a test. A change without a test is not
+  complete.
+- WPT and Test262 are the reference. They are the conventional conformance
+  suites that browsers follow, so Zip follows them too. They decide what correct
+  behavior is.
+- When WPT or Test262 covers the behavior, that case is the test to pass. Run
+  it before the code and again after the code.
+- Do not write a substitute test for behavior that a suite already covers.
+- Behavior that no suite covers yet gets a unit or integration test next to the
+  code.
+- Never edit an upstream case. Record a known failure in
+  `tests/zip-expectations/` instead.
+
 ### Test262
 
 Validates ECMAScript language and built-in conformance.
@@ -33,5 +57,6 @@ The format is documented in `tests/zip-expectations/README.md`.
 
 ### Unit tests
 
-Each subsystem should be testable independently whenever practical.
+Each subsystem should be testable independently whenever practical. Write the
+unit test before the code, and keep it next to the code it covers.
 

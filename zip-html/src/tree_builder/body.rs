@@ -35,12 +35,12 @@ impl TreeBuilder {
         match name {
             "html" => {
                 let html = self.ensure_html();
-                self.apply_attributes(html, attributes);
+                self.merge_attributes(html, attributes);
                 return;
             }
             "body" => {
                 if let Some(body) = self.body {
-                    self.apply_attributes(body, attributes);
+                    self.merge_attributes(body, attributes);
                 }
                 return;
             }

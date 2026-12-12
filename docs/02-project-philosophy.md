@@ -31,6 +31,10 @@ The browser application is responsible for the browser experience and native app
 
 The macOS implementation is called `ZipShell`.
 
+`ZipShell` is a Swift application that uses SwiftUI for its user interface.
+SwiftUI is a shell choice: it shapes how the browser windows and controls are
+built, and it must not shape the engine.
+
 Its responsibilities include:
 
 - Windows and window lifecycle.

@@ -60,5 +60,6 @@ cargo run -p zip-conformance -- check
 ```
 
 Unit tests cover the file rules, the comparison outcomes and the command line.
+Work test-first (§16): write the failing test, then the change.
 `tests/expectation_flow.rs` keeps the format documented in
 `tests/zip-expectations/README.md` parseable.
