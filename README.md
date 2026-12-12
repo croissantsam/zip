@@ -48,14 +48,14 @@ change the numbers, so update the table in the same change as the code.
 
 | Suite | Scope at the pin | Passing checks | Completion |
 |---|---|---|---|
-| WPT (`4ba20c79`) | 78,095 test files | 1,369 of 1,973 html5lib parser cases (16 of 62 files) | 1.8% |
+| WPT (`4ba20c79`) | 78,095 test files | 1,401 of 1,973 html5lib parser cases (17 of 62 files) | 1.8% |
 | Test262 (`e4a5a93b`) | 54,293 test files | 0 | 0% |
 
 WPT completion is the checks that pass divided by the test files of the whole
 WPT suite at the pin. WPT counts its tests by file, so the scope is a file
 count. Only 62 of those files run today: the html5lib tree construction corpus
-of 1,973 cases, through `zip-wpt-html-parser`. 1,369 cases pass, which is 78% of
-the cases that run and 1.8% of WPT. Of the other cases, 389 fail and 215 do
+of 1,973 cases, through `zip-wpt-html-parser`. 1,401 cases pass, which is 80% of
+the cases that run and 1.8% of WPT. Of the other cases, 357 fail and 215 do
 not run yet, because fragment parsing and the scripting flag are missing. The
 number moves with each parser change. No other WPT test runs yet, because the
 browser harness does not exist. Test262 needs the V8 integration of M3.

@@ -63,6 +63,16 @@ impl TreeBuilder {
                     self.open = vec![html, head];
                     self.mode = Mode::InHead;
                 }
+                // A template counts as head content here, but it is not in the
+                // `is_head_content` list because the body mode handles it itself.
+                "template" => {
+                    self.open_head();
+                    self.process(Token::StartTag {
+                        name,
+                        attributes,
+                        self_closing: false,
+                    });
+                }
                 name if is_head_content(name) => {
                     self.open_head();
                     self.process(Token::StartTag {
