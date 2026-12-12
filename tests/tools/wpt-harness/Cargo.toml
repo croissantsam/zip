@@ -1,0 +1,15 @@
+[package]
+name = "zip-wpt-harness"
+description = "Browser test harness for the WPT testharness.js cases."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+zip-conformance = { path = "../zip-conformance" }
+zip-dom = { path = "../../../zip-dom" }
+zip-engine = { path = "../../../zip-engine" }
+zip-html = { path = "../../../zip-html" }
+
+[lints]
+workspace = true

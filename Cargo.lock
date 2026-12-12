@@ -920,6 +920,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "zip-wpt-harness"
+version = "0.1.0"
+dependencies = [
+ "zip-conformance",
+ "zip-dom",
+ "zip-engine",
+ "zip-html",
+]
+
+[[package]]
 name = "zip-wpt-html-parser"
 version = "0.1.0"
 dependencies = [
