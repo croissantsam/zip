@@ -52,6 +52,26 @@ impl ActiveFormatting {
         self.entries.retain(|&entry| entry != node);
     }
 
+    /// Returns the index of `node`, when the list holds it.
+    pub(super) fn position(&self, node: NodeId) -> Option<usize> {
+        self.entries.iter().position(|&entry| entry == node)
+    }
+
+    /// Inserts `node` at `index`, clamped to the list length.
+    pub(super) fn insert(&mut self, index: usize, node: NodeId) {
+        let index = index.min(self.entries.len());
+        self.entries.insert(index, node);
+    }
+
+    /// Replaces every entry that refers to `old` with `new`.
+    pub(super) fn replace(&mut self, old: NodeId, new: NodeId) {
+        for entry in &mut self.entries {
+            if *entry == old {
+                *entry = new;
+            }
+        }
+    }
+
     /// Returns `true` when the list holds `node`.
     pub(super) fn contains(&self, node: NodeId) -> bool {
         self.entries.contains(&node)

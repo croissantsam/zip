@@ -203,22 +203,96 @@ fn reconstructs_formatting_after_a_block_closes_the_paragraph() {
 }
 
 #[test]
-fn formatting_element_spanning_a_block_closes_in_place() {
-    // The furthest-block step of the adoption agency needs DOM child removal,
-    // which does not exist yet. Recovery keeps the block inside the formatting
-    // element and stops the formatting after the end tag.
+fn formatting_element_spanning_a_block_splits_the_block() {
     let document = parse_document("<b>one<div>two</b>three</div>");
     let body = body(&document);
-    assert_eq!(names(&document, body), vec!["b"]);
-    let bold = child(&document, body, "b");
-    assert_eq!(names(&document, bold), vec!["div"]);
+    assert_eq!(names(&document, body), vec!["b", "div"]);
+
+    let first = child(&document, body, "b");
+    assert_eq!(document.text_content(first).as_deref(), Some("one"));
+    assert!(document.node(first).unwrap().children().len() == 1);
+
+    let div = child(&document, body, "div");
+    assert_eq!(names(&document, div), vec!["b"]);
+    let copied = child(&document, div, "b");
+    assert_eq!(document.text_content(copied).as_deref(), Some("two"));
+    assert_eq!(document.text_content(div).as_deref(), Some("twothree"));
+    assert_eq!(document.text_content(body).as_deref(), Some("onetwothree"));
+}
+
+#[test]
+fn formatting_element_across_two_blocks() {
+    let document = parse_document("<b>1<div>2</div><div>3</b>4");
+    let body = body(&document);
+    // The first block stays inside the formatting element, because the second
+    // block is the furthest block when the end tag arrives.
+    assert_eq!(names(&document, body), vec!["b", "div"]);
+    assert_eq!(document.text_content(body).as_deref(), Some("1234"));
+
+    let blocks = element_children(&document, body);
+    assert_eq!(document.text_content(blocks[0]).as_deref(), Some("12"));
+    assert_eq!(names(&document, blocks[0]), vec!["div"]);
+    assert_eq!(document.text_content(blocks[1]).as_deref(), Some("34"));
+    let copied = child(&document, blocks[1], "b");
+    assert_eq!(document.text_content(copied).as_deref(), Some("3"));
+}
+
+#[test]
+fn formatting_element_across_a_paragraph() {
+    let document = parse_document("<b>1<p>2</b>3");
+    let body = body(&document);
+    assert_eq!(names(&document, body), vec!["b", "p"]);
+    let paragraph = child(&document, body, "p");
+    assert_eq!(names(&document, paragraph), vec!["b"]);
+    assert_eq!(document.text_content(paragraph).as_deref(), Some("23"));
+    assert_eq!(document.text_content(body).as_deref(), Some("123"));
+}
+
+#[test]
+fn formatting_clone_keeps_attributes() {
+    let document = parse_document("<b id=keep class=note>x<div>y</b>");
+    let body = body(&document);
+    let div = child(&document, body, "div");
+    let copied = child(&document, div, "b");
+    assert_eq!(document.attribute(copied, "id"), Some("keep"));
+    assert_eq!(document.attribute(copied, "class"), Some("note"));
+    assert_eq!(document.text_content(copied).as_deref(), Some("y"));
+}
+
+#[test]
+fn empty_block_between_formatting_and_its_end_tag() {
+    let document = parse_document("<b><div></b></div>");
+    let body = body(&document);
+    assert_eq!(names(&document, body), vec!["b", "div"]);
+    let first = child(&document, body, "b");
+    assert!(document.node(first).unwrap().children().is_empty());
+    let div = child(&document, body, "div");
+    assert_eq!(names(&document, div), vec!["b"]);
+    assert!(document
+        .node(child(&document, div, "b"))
+        .unwrap()
+        .children()
+        .is_empty());
+}
+
+#[test]
+fn nested_formatting_with_a_block_recovers() {
+    let document = parse_document("<b><i>x<div>y</b>z</i>");
+    let body = body(&document);
+    assert_eq!(names(&document, body), vec!["b", "i", "div"]);
+    assert_eq!(document.text_content(body).as_deref(), Some("xyz"));
+
+    let div = child(&document, body, "div");
+    assert_eq!(names(&document, div), vec!["i"]);
+    assert_eq!(document.text_content(div).as_deref(), Some("yz"));
+    let italic = child(&document, div, "i");
+    assert_eq!(names(&document, italic), vec!["b"]);
     assert_eq!(
         document
-            .text_content(child(&document, bold, "div"))
+            .text_content(child(&document, italic, "b"))
             .as_deref(),
-        Some("two")
+        Some("y")
     );
-    assert_eq!(document.text_content(body).as_deref(), Some("onetwothree"));
 }
 
 #[test]
@@ -241,6 +315,31 @@ fn nested_nobr_closes_the_outer_one() {
     assert_eq!(names(&document, body), vec!["nobr", "nobr"]);
     assert_eq!(document.text_content(elements[0]).as_deref(), Some("1"));
     assert_eq!(document.text_content(elements[1]).as_deref(), Some("2"));
+}
+
+#[test]
+fn misnested_markup_never_panics() {
+    let inputs = [
+        "<b>",
+        "</b>",
+        "<b></b></b>",
+        "<b><b><b><b><b>x</b></b></b></b></b>",
+        "<b><div><p></b></p>",
+        "<i><b><div><span></i></b></div>",
+        "<a><div><a>x",
+        "<b><table></b>",
+        "<b><marquee></b>",
+        "<nobr><div><nobr>x",
+        "<b><div><div><div><div>x</b>y",
+    ];
+    for input in inputs {
+        let document = parse_document(input);
+        assert_eq!(
+            document.element_name(child(&document, document.root(), "html")),
+            Some("html"),
+            "input should still produce an html element: {input}"
+        );
+    }
 }
 
 #[test]

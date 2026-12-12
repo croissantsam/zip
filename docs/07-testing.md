@@ -10,6 +10,8 @@ Validates browser APIs and web platform behavior.
 
 - Use a pinned WPT submodule.
 - Never modify upstream tests to make Zip pass.
+- Until the browser harness exists, the html5lib tree construction cases run
+  natively through `zip-wpt-html-parser`.
 - Track known failures in versioned expectations.
 - Unexpected failures must fail CI.
 - Run a fast relevant subset for pull requests.

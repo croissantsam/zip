@@ -1,6 +1,8 @@
 [submodule "tests/wpt"]
 	path = tests/wpt
 	url = https://github.com/web-platform-tests/wpt
+	shallow = true
 [submodule "tests/test262"]
 	path = tests/test262
 	url = https://github.com/tc39/test262
+	shallow = true

@@ -3,6 +3,9 @@ name: CI
 on:
   push:
   pull_request:
+  # The full conformance run also happens nightly.
+  schedule:
+    - cron: "0 4 * * *"
 
 env:
   CARGO_TERM_COLOR: always
@@ -31,6 +34,23 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Check expectation files
         run: cargo run -p zip-conformance -- check
+
+  conformance-wpt:
+    name: WPT HTML parser
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run parser cases
+        run: cargo run -p zip-wpt-html-parser -- --out target/wpt.results
+      - name: Compare with expectations
+        run: >
+          cargo run -p zip-conformance -- compare
+          --expectations tests/zip-expectations/wpt.expectations
+          --results target/wpt.results --complete
 
   c-abi:
     name: C ABI

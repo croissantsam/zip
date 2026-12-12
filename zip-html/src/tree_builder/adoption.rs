@@ -1,42 +1,197 @@
 //! The adoption agency algorithm for formatting end tags.
 //!
-//! The specification runs an outer loop of at most eight passes and moves the
-//! children of a furthest block into a clone of the formatting element. The DOM
-//! is append-only for now (`zip-dom` has no child removal), so this module
-//! implements the steps that need no reparenting: the current-node fast path,
-//! the stale-entry cleanup, the scope check, and the close with list removal.
+//! The algorithm keeps the tree balanced when a formatting element is closed in
+//! the wrong place. When a block element sits between the formatting element
+//! and its end tag, that block becomes the furthest block: its children move
+//! into a clone of the formatting element, and the clone stays open below the
+//! block.
 //!
-//! When a block sits between the formatting element and its end tag, the
-//! formatting element closes in place and the block stays inside it. The
-//! furthest-block reparenting step waits for DOM child removal.
+//! This module uses the open element stack as a `Vec` with `html` first and the
+//! current node last. The specification describes the same stack from the other
+//! end, so a node "below" another node here means a larger index.
 
+use super::rules::is_special;
 use super::TreeBuilder;
+use zip_dom::NodeId;
+
+/// Maximum number of outer loop passes, as the specification requires.
+const MAX_OUTER_PASSES: usize = 8;
+
+/// Where the replacement element goes in the list of active formatting elements.
+#[derive(Clone, Copy)]
+enum Bookmark {
+    /// At the position where the formatting element was.
+    Replace,
+    /// Directly after `anchor`.
+    After(NodeId),
+}
 
 impl TreeBuilder {
     /// Runs the adoption agency algorithm for the end tag `name`.
     pub(super) fn adoption_agency(&mut self, name: &str) {
+        if self.adoption_fast_path(name) {
+            return;
+        }
+        for _ in 0..MAX_OUTER_PASSES {
+            if !self.adoption_pass(name) {
+                return;
+            }
+        }
+    }
+
+    /// Handles the simple case: the current node is the formatting element and
+    /// it is not in the list of active formatting elements.
+    fn adoption_fast_path(&mut self, name: &str) -> bool {
         let current = self.current();
         if self.element_name(current) == Some(name) && !self.active.contains(current) {
             self.open.pop();
-            return;
+            return true;
         }
+        false
+    }
 
+    /// Runs one pass of the outer loop. Returns `true` to run another pass.
+    fn adoption_pass(&mut self, name: &str) -> bool {
         let Some(formatting_index) = self.last_formatting_index(name) else {
             self.close_element(name);
-            return;
+            return false;
         };
         let Some(formatting) = self.active.get(formatting_index) else {
-            return;
+            return false;
         };
         let Some(stack_index) = self.stack_index(formatting) else {
             self.active.remove_at(formatting_index);
-            return;
+            return false;
         };
         if !self.in_scope(formatting) {
-            return;
+            return false;
+        }
+        let Some(furthest_index) = self.furthest_block(stack_index) else {
+            self.open.truncate(stack_index);
+            self.active.remove_at(formatting_index);
+            return false;
+        };
+        let Some(common_ancestor) = stack_index.checked_sub(1).map(|index| self.open[index]) else {
+            return false;
+        };
+        let furthest = self.open[furthest_index];
+        let Some((bookmark, last_node)) =
+            self.adoption_inner_loop(furthest, furthest_index, formatting)
+        else {
+            return false;
+        };
+
+        if !self.move_subtree(common_ancestor, last_node) {
+            return false;
+        }
+        let Some(replacement) = self.clone_element(formatting) else {
+            return false;
+        };
+        let children = self
+            .document
+            .node(furthest)
+            .map(|node| node.children().to_vec())
+            .unwrap_or_default();
+        for child in children {
+            if self.document.remove_child(furthest, child).is_err()
+                || self.document.append_child(replacement, child).is_err()
+            {
+                return false;
+            }
+        }
+        if self.document.append_child(furthest, replacement).is_err() {
+            return false;
         }
 
-        self.open.truncate(stack_index);
-        self.active.remove_at(formatting_index);
+        let position = self.active.position(formatting);
+        self.active.remove(formatting);
+        let insert_at = match bookmark {
+            Bookmark::Replace => position,
+            Bookmark::After(anchor) => self.active.position(anchor).map(|index| index + 1),
+        };
+        let insert_at = insert_at.unwrap_or_else(|| self.active.len());
+        self.active.insert(insert_at, replacement);
+
+        self.remove_from_stack(formatting);
+        let Some(furthest_index) = self.stack_index(furthest) else {
+            return false;
+        };
+        self.open.insert(furthest_index + 1, replacement);
+        true
+    }
+
+    /// Runs the inner loop and returns the bookmark with the last moved node.
+    ///
+    /// Every formatting element between the furthest block and the formatting
+    /// element is cloned, and the nodes above it move into the clone.
+    fn adoption_inner_loop(
+        &mut self,
+        furthest: NodeId,
+        furthest_index: usize,
+        formatting: NodeId,
+    ) -> Option<(Bookmark, NodeId)> {
+        let mut bookmark = Bookmark::Replace;
+        let mut last_node = furthest;
+        let mut position = furthest_index;
+        let mut counter = 0_usize;
+        loop {
+            counter += 1;
+            position = position.checked_sub(1)?;
+            let node = *self.open.get(position)?;
+            if node == formatting {
+                break;
+            }
+            if counter > 3 {
+                self.active.remove(node);
+            }
+            if !self.active.contains(node) {
+                self.open.remove(position);
+                continue;
+            }
+            let replacement = self.clone_element(node)?;
+            self.active.replace(node, replacement);
+            *self.open.get_mut(position)? = replacement;
+            if last_node == furthest {
+                bookmark = Bookmark::After(replacement);
+            }
+            if !self.move_subtree(replacement, last_node) {
+                return None;
+            }
+            last_node = replacement;
+        }
+        Some((bookmark, last_node))
+    }
+
+    /// Returns the index of the first special element below `formatting_index`.
+    fn furthest_block(&self, formatting_index: usize) -> Option<usize> {
+        self.open
+            .iter()
+            .enumerate()
+            .skip(formatting_index + 1)
+            .find(|(_, &node)| self.element_name(node).is_some_and(is_special))
+            .map(|(index, _)| index)
+    }
+
+    /// Creates an element with the name and attributes of `node`.
+    fn clone_element(&mut self, node: NodeId) -> Option<NodeId> {
+        let name = self.element_name(node)?.to_owned();
+        let attributes = self.attributes_of(node);
+        Some(self.create_element(&name, attributes))
+    }
+
+    /// Moves `child` to the end of the children of `parent`.
+    ///
+    /// Returns `false` when the DOM rejects the move, so the algorithm stops
+    /// instead of leaving a half-applied tree.
+    fn move_subtree(&mut self, parent: NodeId, child: NodeId) -> bool {
+        if child == parent {
+            return false;
+        }
+        if let Some(current_parent) = self.document.node(child).and_then(|node| node.parent()) {
+            if self.document.remove_child(current_parent, child).is_err() {
+                return false;
+            }
+        }
+        self.document.append_child(parent, child).is_ok()
     }
 }

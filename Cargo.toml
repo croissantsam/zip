@@ -10,6 +10,7 @@ members = [
     "zip-ffi",
     "zip-cli",
     "tests/tools/zip-conformance",
+    "tests/tools/wpt-html-parser",
 ]
 
 [workspace.package]

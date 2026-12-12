@@ -1,0 +1,6 @@
+# zip-conformance expectations v1
+#
+# Test262 cases need the V8 integration of milestone M3, so no case runs yet.
+# Add the known failures of the first real run here.
+suite test262
+revision e4a5a93b463b02653ce963c58c9fabbfaec528d3

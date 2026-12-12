@@ -1,0 +1,65 @@
+# zip-conformance expectations v1
+#
+# Cases: html/syntax/parsing/resources/*.dat of the pinned WPT checkout.
+# Start from the output of `cargo run -p zip-wpt-html-parser` and edit by hand:
+# remove an entry when Zip starts to pass it.
+suite wpt
+revision 4ba20c796fc87ef194d6d1e58c8d9d10ac0b2ad0
+fail html/syntax/parsing/resources/adoption01 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/adoption02 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/blocks @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/comments01 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/doctype01 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/domjs-unsafe @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/entities01 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/entities02 @html parser subset does not match the html5lib tree yet
+skip html/syntax/parsing/resources/foreign-fragment @html fragment parsing is not implemented
+fail html/syntax/parsing/resources/html5test-com @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/main-element @html parser subset does not match the html5lib tree yet
+skip html/syntax/parsing/resources/math @html fragment parsing is not implemented
+fail html/syntax/parsing/resources/menuitem-element @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/namespace-sensitivity @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/noscript01 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/pending-spec-changes-plain-text-unsafe @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/pending-spec-changes @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/plain-text-unsafe @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/processing-instructions @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/quirks01 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/ruby @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/scriptdata01 @html parser subset does not match the html5lib tree yet
+skip html/syntax/parsing/resources/scripted_adoption01 @html scripting flag handling is not implemented
+skip html/syntax/parsing/resources/scripted_ark @html scripting flag handling is not implemented
+skip html/syntax/parsing/resources/scripted_foster01 @html scripting flag handling is not implemented
+skip html/syntax/parsing/resources/scripted_webkit01 @html scripting flag handling is not implemented
+fail html/syntax/parsing/resources/search-element @html parser subset does not match the html5lib tree yet
+skip html/syntax/parsing/resources/svg @html fragment parsing is not implemented
+fail html/syntax/parsing/resources/tables01 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/template @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/tests1 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/tests10 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/tests11 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/tests12 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/tests14 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/tests15 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/tests16 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/tests17 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/tests18 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/tests19 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/tests2 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/tests20 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/tests21 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/tests23 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/tests24 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/tests25 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/tests26 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/tests3 @html parser subset does not match the html5lib tree yet
+skip html/syntax/parsing/resources/tests4 @html fragment parsing is not implemented
+fail html/syntax/parsing/resources/tests5 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/tests6 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/tests7 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/tests8 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/tests9 @html parser subset does not match the html5lib tree yet
+skip html/syntax/parsing/resources/tests_innerHTML_1 @html fragment parsing is not implemented
+fail html/syntax/parsing/resources/tricky01 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/webkit01 @html parser subset does not match the html5lib tree yet
+fail html/syntax/parsing/resources/webkit02 @html parser subset does not match the html5lib tree yet

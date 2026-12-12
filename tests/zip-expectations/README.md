@@ -4,8 +4,13 @@ Versioned expectation files for the pinned WPT and Test262 suites. One file per
 suite, named `<suite>.expectations`, plus one results file per run, written by
 the suite runner.
 
-No expectation file exists yet, because no suite is pinned yet. A file appears
-together with its submodule, as described below.
+| File | Suite pin | Entries |
+|---|---|---|
+| `wpt.expectations` | WPT `4ba20c79` | 49 known failures, 9 not run |
+| `test262.expectations` | Test262 `e4a5a93b` | None yet; Test262 needs V8 (M3) |
+
+The WPT entries cover `html/syntax/parsing/resources/*.dat`, run by
+`zip-wpt-html-parser`.
 
 ## Why these files exist
 
@@ -70,15 +75,16 @@ reason.
 # Validate every expectation file and list its entries.
 cargo run -p zip-conformance -- check
 
-# Compare one run with its expectation file. A fast subset may leave entries out.
+# Run the pinned WPT parser cases, then compare the run with its expectations.
+cargo run -p zip-wpt-html-parser -- --out target/wpt.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.expectations \
-  --results target/conformance/wpt.results
+  --results target/wpt.results
 
 # Nightly full run: every recorded expectation must have a result.
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.expectations \
-  --results target/conformance/wpt.results \
+  --results target/wpt.results \
   --complete
 ```
 
@@ -92,17 +98,18 @@ for real.
 
 ## Pinning a suite
 
-The suites are exact upstream commits, never a branch:
+The suites are already added as shallow submodules pinned to one commit. The
+steps below show how, and how to change a pin:
 
 ```sh
-git submodule add https://github.com/web-platform-tests/wpt tests/wpt
-git -C tests/wpt checkout <pin>
-git -C tests/wpt log -1 --format=%H    # the value for the revision line
+git submodule add --depth 1 https://github.com/web-platform-tests/wpt tests/wpt
+git -C tests/wpt rev-parse HEAD    # the value for the revision line
 
-git submodule add https://github.com/tc39/test262 tests/test262
-git -C tests/test262 checkout <pin>
+git submodule add --depth 1 https://github.com/tc39/test262 tests/test262
+git -C tests/test262 rev-parse HEAD
 ```
 
-Then add `tests/zip-expectations/<suite>.expectations` with the same `suite`
-and `revision` values. Update the `revision` line and the submodule together;
-`zip-conformance compare` rejects a run whose pin differs.
+To move a pin, check out the new commit in the submodule, update the `revision`
+line of `<suite>.expectations` and `tests/README.md`, then run the suite again
+and adjust the entries. `zip-conformance compare` rejects a run whose pin
+differs.

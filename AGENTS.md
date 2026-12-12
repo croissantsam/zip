@@ -13,24 +13,29 @@ shell. The full charter is in `instruction.md`, which links its parts under
 - `zip-ffi` may depend on `zip-engine`; `zip-engine` must never depend on
   `zip-ffi`.
 - `zip-cli` uses only the public `zip-engine` API.
-- `zip-engine` may use `zip-dom`, `zip-html` and `zip-net`, but it must never
-  depend on `zip-ffi`.
-- Never expose internal DOM, CSS, layout or rendering structures through the
-  embedding API. Safe summaries such as the document title are allowed.
+- Never expose DOM, CSS, layout or rendering structures through the embedding
+  API. A page owns its document privately; only safe summaries such as the
+  title and document presence are public.
+- Never edit an upstream conformance test. Record a known failure in
+  `tests/zip-expectations/` instead.
 
 ## Layout
 
 | Path | Responsibility |
 |---|---|
 | `zip-base/` | Common identifiers, arenas, interned strings, units |
-| `zip-net/` | URL parsing, data URL decoding and HTML byte decoding |
+| `zip-net/` | URL parsing, data URLs, HTML byte decoding |
+| `zip-css/` | CSS tokenizer and parser |
 | `zip-dom/` | Arena-based document object model |
 | `zip-html/` | HTML tokenizer and tree builder |
 | `zip-engine/` | Contexts, pages, navigation lifecycle, events, embedding API |
 | `zip-ffi/` | C ABI and public header |
 | `zip-cli/` | Headless browser application |
+| `tests/tools/zip-conformance/` | Expectation checker for the suites |
+| `tests/tools/wpt-html-parser/` | Native runner for the WPT html5lib parser cases |
+| `tests/wpt/`, `tests/test262/` | Pinned upstream suites (read-only) |
+| `tests/zip-expectations/` | Versioned known failures |
 | `docs/` | Parts of the project charter, cited as `§N` |
-| `tests/` | Conformance suite policy, versioned expectations and the expectation checker; WPT/Test262 arrive later |
 
 ## Commands
 
@@ -39,6 +44,10 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo run -p zip-conformance -- check
+cargo run -p zip-wpt-html-parser -- --out target/wpt.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.expectations \
+  --results target/wpt.results --complete
 clang -fsyntax-only -I zip-ffi/include zip-ffi/tests/header_smoke.c
 cargo build -p zip-ffi
 cc -std=c11 -Wall -Wextra -Werror -I zip-ffi/include \
@@ -53,11 +62,6 @@ Linux system libraries.
 
 Run focused crate tests while iterating, then the workspace checks above.
 Clippy must stay free of warnings. `missing_docs` is denied.
-
-The WPT and Test262 suites are not pinned yet. When one is, its runner writes a
-results file and `zip-conformance compare` checks it against
-`tests/zip-expectations/`: an unexpected failure fails the run. Use `--complete`
-only for the full nightly run. See `tests/README.md`.
 
 ## Work rules
 
@@ -74,21 +78,30 @@ only for the full nightly run. See `tests/README.md`.
   keep caches bounded.
 - Update the local `AGENTS.md` when an interface, invariant or test command
   changes.
-- Do not modify upstream conformance tests.
 - Do not claim a behavior works without a test or measurement.
 
 ## Current milestone
 
-M0 foundation is complete: workspace, core types, embedding API, C ABI, CLI and
-CI. M1 is in progress: the DOM, HTML tokenizer and tree builder, the absolute
-URL parser, data URL decoder and HTML byte decoder exist and are tested. Each
-covers a subset, not the full specification.
+M0 foundation is complete: workspace, core types, embedding API, C ABI, CLI, CI
+and the conformance tooling.
 
-Engine navigation is synchronous. It loads `about:blank` and non-base64
-`data:text/html` URLs, and pages own parsed DOM documents. No WPT or Test262
-suite runs yet. CSS, layout, paint, JavaScript, networking, rendering surfaces
-and the shell are not implemented. Do not describe Zip as a working browser or
-a conformant HTML parser yet.
+M1 is in progress: the DOM, the HTML tokenizer and tree builder (with active
+formatting elements and the adoption agency), the absolute URL parser and the
+HTML byte decoder exist and are tested. Each covers a subset of its
+specification, not the whole of it.
+
+M2 has started with the CSS tokenizer and parser only. There is no selector
+matching, no cascade, no style computation and no layout.
+
+Conformance: the pinned WPT checkout runs its html5lib tree construction cases
+through `zip-wpt-html-parser`. At the current pin 4 of 62 case files pass, 49
+are recorded as known failures and 9 are recorded as not run. No browser harness
+and no Test262 case runs yet.
+
+Engine navigation is synchronous and accepts `about:blank` and non-base64
+`data:text/html` URLs. Network navigation arrives with M4. Paint, JavaScript,
+rendering surfaces and the shell are not implemented. Do not describe Zip as a
+working browser yet.
 
 ## Report format
 

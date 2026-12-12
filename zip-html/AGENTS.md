@@ -27,7 +27,7 @@ Everything else is private to the crate.
 | `tree_builder/modes.rs` | Before head, in head and after head handlers |
 | `tree_builder/body.rs` | In body handlers, formatting start tags |
 | `tree_builder/formatting.rs` | List of active formatting elements and reconstruction |
-| `tree_builder/adoption.rs` | Adoption agency algorithm for formatting end tags |
+| `tree_builder/adoption.rs` | Adoption agency algorithm, including the furthest-block step |
 | `tree_builder/rules.rs` | Element predicates: void, heading, formatting, scope, block, whitespace, optional end tags |
 
 Keep each file under roughly 400 lines. Split by responsibility, not by line
@@ -48,6 +48,11 @@ count.
   clone is never the same node.
 - Closing a formatting element removes it from the active list, so later text is
   not wrapped again.
+- When a block element sits between a formatting element and its end tag, the
+  block is the furthest block: the block's children move into a clone of the
+  formatting element, the clone stays open below the block, and the active list
+  holds the clone. `adoption.rs` keeps the open stack as a `Vec` with `html`
+  first, so a node "below" another node means a larger index.
 - Scope ends at `applet`, `caption`, `html`, `marquee`, `object`, `table`, `td`,
   `th` and `template`.
 - The active list has no scope markers yet: table cells, `object`, `marquee`
@@ -65,14 +70,12 @@ formatting elements with reconstruction, and the adoption agency algorithm for
 formatting end tags.
 
 The adoption agency covers the current-node fast path, the stale-entry cleanup,
-the scope check and the close with list removal. When a block sits between the
-formatting element and its end tag, the formatting element closes in place and
-the block stays inside it: moving a furthest block's children needs DOM child
-removal.
+the scope check, the close with list removal, and the furthest-block step over a
+special element. The marker entries of the active list are still absent, because
+table cells, `object`, `marquee` and templates are not parsed.
 
-Not implemented: the furthest-block step of the adoption agency, foster
-parenting, templates, foreign content, table insertion modes and the full named
-character reference table. Do not use this parser for hostile or full-web
+Not implemented: foster parenting, templates, foreign content, table insertion
+modes and the full named character reference table. Do not use this parser for hostile or full-web
 content without those protections, and do not claim full HTML support.
 
 ## Dependencies

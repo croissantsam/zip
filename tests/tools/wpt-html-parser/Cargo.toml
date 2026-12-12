@@ -1,0 +1,14 @@
+[package]
+name = "zip-wpt-html-parser"
+description = "Native runner for the WPT html5lib HTML parser cases."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+zip-conformance = { path = "../zip-conformance" }
+zip-dom = { path = "../../../zip-dom" }
+zip-html = { path = "../../../zip-html" }
+
+[lints]
+workspace = true

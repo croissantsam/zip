@@ -1,22 +1,32 @@
 # Conformance tests
 
-This directory holds the conformance test infrastructure: the policy, the
-versioned expectation files and the checker that compares a run with them.
-
-The WPT and Test262 suites are not present yet. HTML parser and engine coverage
-currently comes from focused crate tests. Test262 arrives with milestone M3.
+This directory holds the pinned conformance suites and the infrastructure that
+runs and tracks them.
 
 ```text
 tests/
-  README.md                    This policy
-  zip-expectations/            Versioned expectation files and their format
-  tools/zip-conformance/       Expectation checker (workspace crate)
-  wpt/                         Pinned WPT submodule, added with the WPT runner
-  test262/                     Pinned Test262 submodule, added with M3
+  README.md                     This policy
+  wpt/                          Pinned WPT submodule
+  test262/                      Pinned Test262 submodule
+  zip-expectations/             Versioned expectations, one file per suite
+  tools/zip-conformance/        Expectation checker (workspace crate)
+  tools/wpt-html-parser/        Native runner for the html5lib parser cases
 ```
 
-No other tooling exists yet. The suite runners, `tests/tools/wptrunner-zip/` and
-the Test262 harness, arrive with the suites they drive.
+Both suites are shallow submodules pinned to one commit. The WebDriver harness
+for the rest of WPT and the Test262 harness do not exist yet; they arrive with
+the JavaScript engine in M3.
+
+## Pins
+
+| Suite | Path | Revision | What runs today |
+|---|---|---|---|
+| WPT | `tests/wpt` | `4ba20c796fc87ef194d6d1e58c8d9d10ac0b2ad0` | `html/syntax/parsing/resources/*.dat` |
+| Test262 | `tests/test262` | `e4a5a93b463b02653ce963c58c9fabbfaec528d3` | No case; needs V8 |
+
+A pin changes in three places together: the submodule checkout, the `revision`
+line of `zip-expectations/<suite>.expectations`, and this table. `zip-conformance
+compare` rejects a run whose revision differs from the expectation file.
 
 ## Policy
 
@@ -37,10 +47,38 @@ revision and records known failures and tests that are not run. The format, the
 results format and the steps to pin a suite are in
 [`zip-expectations/README.md`](zip-expectations/README.md).
 
-## Current automated checks
+## What runs today
 
-Until the suites land, correctness is covered by crate unit and integration
-tests, the expectation files and CI:
+```sh
+# Validate the expectation files. Needs no suite checkout.
+cargo run -p zip-conformance -- check
+
+# Run every HTML parser case of the pinned WPT checkout.
+cargo run -p zip-wpt-html-parser -- --out target/wpt.results
+
+# Compare the run with the recorded expectations.
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.expectations \
+  --results target/wpt.results --complete
+```
+
+The runner reads `html/syntax/parsing/resources/*.dat`, which is the html5lib
+tree construction corpus that WPT itself drives through a browser and a
+JavaScript harness. Zip has no JavaScript, so the runner parses each case with
+`zip-html` and compares the tree dump. WPT is never modified.
+
+One record is written per `.dat` file, which is the granularity WPT uses for its
+own variants. A file passes only when every case in it passes.
+
+Current state at the pinned WPT revision: 62 files and 1973 cases. 4 files pass,
+49 are recorded as known failures and 9 are recorded as not run (fragment
+parsing and the scripting flag are missing). 1044 cases fail.
+
+The first run writes the results file; the expectation list starts from that
+output and is then edited by hand. Remove an entry when Zip starts to pass it:
+an unexpected pass is reported, and CI stays green.
+
+## Current automated checks
 
 ```sh
 cargo test --workspace
@@ -48,9 +86,6 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo run -p zip-conformance -- check
 ```
 
-The C ABI check lives in `zip-ffi/tests/header_smoke.c`. CI links it against
-the static library and runs it.
-
-Because no expectation file exists yet, `check` reports an empty directory and
-exits with `0`. When a suite is pinned, CI also runs its subset and compares the
-results. The full nightly run adds `--complete`.
+CI also runs the WPT parser cases and the comparison. The C ABI check lives in
+`zip-ffi/tests/header_smoke.c`. CI links it against the static library and runs
+it.
