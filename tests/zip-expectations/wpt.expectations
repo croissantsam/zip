@@ -32,7 +32,6 @@ fail html/syntax/parsing/resources/tests1 @html 38 of 112 cases that can run do 
 fail html/syntax/parsing/resources/tests10 @html 54 of 54 cases that can run do not match the html5lib tree yet
 fail html/syntax/parsing/resources/tests11 @html 13 of 13 cases that can run do not match the html5lib tree yet
 fail html/syntax/parsing/resources/tests12 @html 2 of 2 cases that can run do not match the html5lib tree yet
-fail html/syntax/parsing/resources/tests14 @html 1 of 7 cases that can run do not match the html5lib tree yet
 fail html/syntax/parsing/resources/tests15 @html 8 of 14 cases that can run do not match the html5lib tree yet
 fail html/syntax/parsing/resources/tests16 @html 67 of 196 cases that can run do not match the html5lib tree yet
 fail html/syntax/parsing/resources/tests17 @html 13 of 13 cases that can run do not match the html5lib tree yet

@@ -169,6 +169,22 @@ impl TreeBuilder {
         false
     }
 
+    /// Returns `true` when the open `p` element is in button scope.
+    ///
+    /// Button scope is the default scope with `button` as an extra boundary, so
+    /// a `button` above the `p` keeps it out of scope.
+    fn paragraph_in_button_scope(&self) -> bool {
+        for &candidate in self.open.iter().rev() {
+            match self.element_name(candidate) {
+                Some("p") => return true,
+                Some("button") => return false,
+                Some(name) if is_scope_boundary(name) => return false,
+                _ => {}
+            }
+        }
+        false
+    }
+
     /// Copies the name and attributes of `node` for a replacement element.
     fn attributes_of(&self, node: NodeId) -> Vec<(String, String)> {
         self.document

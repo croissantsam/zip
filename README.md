@@ -30,7 +30,7 @@ M1:
   private document. `Page` exposes only the title and document presence.
 - Conformance: the pinned WPT and Test262 checkouts live under `tests/`, and
   `zip-wpt-html-parser` runs the html5lib parser cases natively. At the current
-  pin 4 of 62 case files pass, 49 are recorded as known failures and 9 as not
+  pin 5 of 62 case files pass, 48 are recorded as known failures and 9 as not
   run. `zip-conformance` compares a run with those expectations.
 
 M2 has started with `zip-css`: a CSS tokenizer and a first stylesheet parser.
@@ -40,6 +40,38 @@ The HTML support is a subset. Foster parenting, table insertion modes, foreign
 content and the full named character reference table are missing. Network
 navigation, paint, JavaScript, rendering surfaces and the Swift shell are not
 implemented. Do not describe Zip as a working browser.
+
+## Conformance status
+
+This table is the current test result. The parser and the JavaScript engine
+change the numbers, so update the table in the same change as the code.
+
+| Suite | Scope at the pin | Passing checks | Completion |
+|---|---|---|---|
+| WPT (`4ba20c79`) | 78,095 test files | 741 of 1,973 html5lib parser cases (5 of 62 files) | 0.95% |
+| Test262 (`e4a5a93b`) | 54,293 test files | 0 | 0% |
+
+WPT completion is the checks that pass divided by the test files of the whole
+WPT suite at the pin. WPT counts its tests by file, so the scope is a file
+count. Only 62 of those files run today: the html5lib tree construction corpus
+of 1,973 cases, through `zip-wpt-html-parser`. 741 cases pass, which is 38% of
+the cases that run and 0.95% of WPT. Of the other cases, 1,017 fail and 215 do
+not run yet, because fragment parsing and the scripting flag are missing. The
+number moves with each parser change. No other WPT test runs yet, because the
+browser harness does not exist. Test262 needs the V8 integration of M3.
+
+Round to the nearest whole percent, but keep two decimal places while the value
+is below 1 percent, so a small advance still shows.
+
+The numbers come from real runs and counts, never from memory:
+
+```sh
+cargo run -p zip-wpt-html-parser -- --out target/wpt.results --details
+(cd tests/wpt && find . -path ./tools -prune -o -type f \
+  \( -name '*.html' -o -name '*.htm' -o -name '*.xhtml' \
+  -o -name '*.svg' -o -name '*.mjs' \) -print | wc -l)
+find tests/test262/test -name '*.js' -print | wc -l
+```
 
 ## Layout
 

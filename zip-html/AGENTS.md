@@ -57,7 +57,9 @@ count.
   holds the clone. `adoption.rs` keeps the open stack as a `Vec` with `html`
   first, so a node "below" another node means a larger index.
 - Scope ends at `applet`, `caption`, `html`, `marquee`, `object`, `table`, `td`,
-  `th` and `template`.
+  `th` and `template`. Button scope adds `button`.
+- A block start tag closes an open `p` only when the `p` is in button scope, so
+  a `button` above the `p` keeps it open.
 - The active list has no scope markers yet: table cells, `object`, `marquee`
   and templates are not parsed. Add markers together with the table modes.
 - No `unwrap` or `expect` in production paths, except the existing documented
@@ -78,8 +80,9 @@ special element. The marker entries of the active list are still absent, because
 table cells, `object`, `marquee` and templates are not parsed.
 
 Not implemented: foster parenting, templates, foreign content, table insertion
-modes and the full named character reference table. Do not use this parser for hostile or full-web
-content without those protections, and do not claim full HTML support.
+modes and the full named character reference table. Do not use this parser for
+hostile or full-web content without those protections, and do not claim full
+HTML support.
 
 ## Dependencies
 

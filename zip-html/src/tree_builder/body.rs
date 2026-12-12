@@ -53,7 +53,7 @@ impl TreeBuilder {
             return;
         }
 
-        if closes_paragraph(name) {
+        if closes_paragraph(name) && self.paragraph_in_button_scope() {
             self.close_element("p");
         }
         if name == "li" {

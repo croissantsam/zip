@@ -32,6 +32,15 @@ section.
 Start with [`AGENTS.md`](AGENTS.md). It holds the short operating rules for
 daily work.
 
+## Conformance status
+
+[`README.md`](README.md#conformance-status) shows the scope of the whole WPT and
+Test262 suites, the checks that pass, and a completion percentage. The
+completion number uses the whole suite as the scope and the passing checks as
+the progress, so it moves with each advance. Update it in the same change as the
+code. Section §16 owns the rule, and [`AGENTS.md`](AGENTS.md) repeats it in
+short form.
+
 ## Editing the charter
 
 - Keep the text verbatim when you move it. Update the part, not a copy.

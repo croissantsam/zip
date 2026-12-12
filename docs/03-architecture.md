@@ -36,7 +36,8 @@ tests/
   test262/
   zip-expectations/
   tools/
-    wptrunner-zip/
+    zip-conformance/
+    wpt-html-parser/
 ```
 
 Do not create a new crate simply to make the architecture look more modular.

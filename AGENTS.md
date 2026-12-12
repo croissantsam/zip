@@ -86,6 +86,19 @@ Tests come first. This rule has priority over speed of delivery.
 
 See `docs/07-testing.md` (§16) for the full rules.
 
+## Conformance status
+
+`README.md` shows how many WPT and Test262 tests pass and a completion
+percentage for each suite. Keep it true.
+
+- Show the whole suite as the scope, and the passing checks as the progress
+  number. WPT completion is the parser cases that pass divided by all WPT test
+  files, so a small advance still shows.
+- Update it in the same change that moves the numbers. A parser or JavaScript
+  advance is not done until the table matches a real run.
+- Take the numbers from the run, never from memory (§16).
+- State the new numbers in the task report.
+
 ## Work rules
 
 - Read this file, the local `AGENTS.md`, the target module and its tests before
@@ -118,7 +131,7 @@ M2 has started with the CSS tokenizer and parser only. There is no selector
 matching, no cascade, no style computation and no layout.
 
 Conformance: the pinned WPT checkout runs its html5lib tree construction cases
-through `zip-wpt-html-parser`. At the current pin 4 of 62 case files pass, 49
+through `zip-wpt-html-parser`. At the current pin 5 of 62 case files pass, 48
 are recorded as known failures and 9 are recorded as not run. No browser harness
 and no Test262 case runs yet.
 

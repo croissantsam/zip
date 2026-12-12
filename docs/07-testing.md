@@ -55,6 +55,25 @@ policy above.
 
 The format is documented in `tests/zip-expectations/README.md`.
 
+### Conformance status
+
+`README.md` reports how many WPT and Test262 tests pass and a completion
+percentage for each suite.
+
+- Report the scope of the whole suite at the pin, and use the passing checks of
+  the parts that run as the progress number. WPT completion is the parser cases
+  that pass divided by all WPT test files, so daily progress shows without
+  inflating the suite number.
+- Take the counts from a real suite run, never from memory.
+- Update `README.md` in the same change that moves the numbers. An advance is
+  not done until the table matches a real run.
+- Completion is the passing checks divided by all tests of the full pinned
+  suite, rounded to the nearest whole percent, but with two decimal places
+  while the value is below 1 percent. The test counts stay next to the
+  percentage.
+- A suite with no harness, or with no passing check yet, reports 0% and says
+  why.
+
 ### Unit tests
 
 Each subsystem should be testable independently whenever practical. Write the

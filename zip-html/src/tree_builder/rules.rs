@@ -219,6 +219,7 @@ pub(super) fn closes_paragraph(name: &str) -> bool {
                 | "ol"
                 | "p"
                 | "pre"
+                | "search"
                 | "section"
                 | "table"
                 | "ul"

@@ -359,6 +359,25 @@ fn repeated_html_and_body_start_tags_keep_the_first_attribute_value() {
 }
 
 #[test]
+fn search_start_tag_closes_an_open_paragraph() {
+    let document = parse_document("<p>foo<search>bar<p>baz");
+    let body = body(&document);
+    assert_eq!(names(&document, body), vec!["p", "search"]);
+    let search = child(&document, body, "search");
+    assert_eq!(names(&document, search), vec!["p"]);
+    assert_eq!(document.text_content(search).as_deref(), Some("barbaz"));
+}
+
+#[test]
+fn search_start_tag_keeps_a_paragraph_in_button_scope() {
+    let document = parse_document("<p><button><search>");
+    let body = body(&document);
+    let paragraph = child(&document, body, "p");
+    let button = child(&document, paragraph, "button");
+    assert_eq!(names(&document, button), vec!["search"]);
+}
+
+#[test]
 fn duplicate_attributes_keep_the_first_value() {
     let document = parse_document("<p id=first ID=second>x");
     let body = child(&document, child(&document, document.root(), "html"), "body");
