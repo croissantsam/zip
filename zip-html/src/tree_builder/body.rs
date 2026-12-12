@@ -16,7 +16,7 @@ use super::{Mode, TreeBuilder};
 use crate::token::Token;
 use zip_dom::Namespace;
 
-impl TreeBuilder {
+impl TreeBuilder<'_> {
     pub(super) fn process_in_body(&mut self, token: Token) {
         match token {
             Token::Text(text) => {

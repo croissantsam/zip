@@ -33,4 +33,7 @@ mod token;
 mod tokenizer;
 mod tree_builder;
 
-pub use tree_builder::{parse_document, parse_document_with, parse_fragment, ParseOptions};
+pub use tree_builder::{
+    parse_document, parse_document_with, parse_document_with_scripts, parse_fragment, ParseOptions,
+    ScriptRunner,
+};

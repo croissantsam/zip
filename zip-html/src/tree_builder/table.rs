@@ -9,7 +9,7 @@ use super::{Mode, TreeBuilder};
 use crate::token::Token;
 use zip_dom::NodeData;
 
-impl TreeBuilder {
+impl TreeBuilder<'_> {
     pub(super) fn process_in_table(&mut self, token: Token) {
         match token {
             Token::Text(text) => {

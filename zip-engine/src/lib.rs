@@ -5,7 +5,7 @@
 //! and drain events through [`Engine`]. Hosts never receive DOM, layout or
 //! rendering internals.
 //!
-//! # Current scope (milestone M1 in progress)
+//! # Current scope
 //!
 //! - Contexts and pages with explicit, non-reused identifiers.
 //! - Bounded contexts, pages and event queues.
@@ -16,10 +16,15 @@
 //!   document summaries such as the title; internal DOM types never cross the
 //!   API boundary.
 //! - Ordered lifecycle and navigation events.
+//! - Page scripts through V8, the JavaScript engine of milestone M3. A host
+//!   calls [`Page::run_script`]; the script runs in a fresh realm against the
+//!   page's private document and reports only a [`ScriptOutcome`]: the
+//!   completion text, the `document.write` counts and the number of nodes
+//!   added. Navigation does not run page scripts yet.
 //!
-//! Network navigation starts with milestone M4. CSS, layout, paint,
-//! JavaScript, input and rendering surfaces follow later milestones. Their
-//! types must not appear here before they exist.
+//! Network navigation starts with milestone M4. CSS, layout, paint and
+//! rendering surfaces follow later milestones. Their types must not appear
+//! here before they exist.
 
 #![forbid(unsafe_code)]
 
@@ -29,6 +34,7 @@ mod error;
 mod event;
 mod ids;
 mod page;
+mod script;
 mod url;
 
 pub use context::{BrowserContext, ContextConfig};
@@ -37,4 +43,5 @@ pub use error::EngineError;
 pub use event::EngineEvent;
 pub use ids::{ContextId, NavigationId, PageId};
 pub use page::{DocumentLifecycle, Page};
+pub use script::ScriptOutcome;
 pub use zip_base::ViewportSize;

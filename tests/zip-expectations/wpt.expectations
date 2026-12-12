@@ -5,7 +5,3 @@
 # Remove an entry, or move it to the passing side, when Zip starts to pass it.
 suite wpt
 revision 4ba20c796fc87ef194d6d1e58c8d9d10ac0b2ad0
-fail html/syntax/parsing/resources/scripted_adoption01 @html 1 of 1 cases need JavaScript: the expected tree holds a DOM change that the script makes
-fail html/syntax/parsing/resources/scripted_ark @html 1 of 1 cases need JavaScript: the expected tree holds a DOM change that the script makes
-fail html/syntax/parsing/resources/scripted_foster01 @html 2 of 2 cases need JavaScript: the expected tree holds a DOM change that the script makes
-fail html/syntax/parsing/resources/scripted_webkit01 @html 2 of 2 cases need JavaScript: the expected tree holds document.write output

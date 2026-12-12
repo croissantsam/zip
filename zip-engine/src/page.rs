@@ -1,7 +1,10 @@
 //! Page state exposed by the embedding API.
 
+use crate::error::EngineError;
 use crate::ids::{ContextId, PageId};
+use crate::script::ScriptOutcome;
 use std::fmt;
+use std::num::NonZeroU64;
 use std::sync::Arc;
 use zip_base::ViewportSize;
 use zip_dom::Document;
@@ -58,6 +61,74 @@ impl Page {
             document: None,
             title: None,
         }
+    }
+
+    /// Creates a page with a parsed HTML document but without an engine.
+    ///
+    /// This constructor lets a host drive one page directly. The page gets the
+    /// fixed diagnostic identifiers one and no URL; [`Engine`](crate::Engine)
+    /// normally creates pages and assigns their identifiers.
+    pub fn from_html(html: &str, viewport: ViewportSize) -> Self {
+        let document = zip_html::parse_document(html);
+        let title = document.title();
+        Self {
+            id: PageId::from_non_zero(NonZeroU64::MIN),
+            context_id: ContextId::from_non_zero(NonZeroU64::MIN),
+            viewport,
+            url: None,
+            lifecycle: DocumentLifecycle::Complete,
+            document: Some(document),
+            title,
+        }
+    }
+
+    /// Runs a script against the page's private document.
+    ///
+    /// The script sees a `document` global with `write`, `title`, `body`,
+    /// `createElement` and `getElementById`. It runs synchronously in a new
+    /// realm. The document stays private; the result carries only safe
+    /// summaries. Every failure is a typed [`EngineError`].
+    pub fn run_script(&mut self, source: &str) -> Result<ScriptOutcome, EngineError> {
+        if self.document.is_none() {
+            let document = zip_html::parse_document("");
+            self.title = document.title();
+            self.document = Some(document);
+            if self.lifecycle == DocumentLifecycle::Empty {
+                self.lifecycle = DocumentLifecycle::Complete;
+            }
+        }
+
+        let Some(document) = self.document.take() else {
+            return Err(EngineError::ScriptError {
+                name: "Error".to_owned(),
+                message: "page has no document".to_owned(),
+            });
+        };
+        let nodes_before = crate::script::begin(document);
+        let result = crate::script::run(source);
+        let Some(session) = crate::script::end() else {
+            self.document = Some(zip_html::parse_document(""));
+            self.title = None;
+            return Err(EngineError::ScriptError {
+                name: "Error".to_owned(),
+                message: "script session was lost".to_owned(),
+            });
+        };
+
+        self.document = Some(session.document);
+        self.title = self.document.as_ref().and_then(|document| document.title());
+        let nodes_added = self
+            .document
+            .as_ref()
+            .map_or(0, |document| document.node_count())
+            .saturating_sub(nodes_before);
+
+        Ok(ScriptOutcome {
+            completion: result?,
+            document_writes: session.writes,
+            bytes_written: session.bytes,
+            nodes_added,
+        })
     }
 
     /// Returns the page identifier.

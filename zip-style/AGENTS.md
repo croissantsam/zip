@@ -1,0 +1,93 @@
+# zip-style
+
+## Responsibility
+
+Selector matching against a document, the cascade and computed styles. It
+answers "which declaration wins for this element" and stores the value. It
+performs no layout, no painting, no value parsing and no network access.
+
+`zip-css` parses the text and matches one selector against element facts;
+`zip-style` supplies those facts from `zip-dom` and orders the declarations.
+
+## Public API
+
+- `StyleSheet::parse`, `StyleSheet`, `StyleRule`: a stylesheet with parsed
+  selectors, the declarations of each rule, and counts of the rules it skipped
+  and the at-rules it does not apply.
+- `ComputedStyles::compute`, `ComputedStyles`: the style of every node of a
+  document, with `get`, `element_count`, `ignored_properties`, `len` and
+  `is_empty`.
+- `ComputedStyle`, `PropertyId`: the computed value of one element and the known
+  property set with `ALL`, `from_name`, `name`, `is_inherited`, `initial`,
+  `index` and `COUNT`.
+
+## Module layout
+
+| File | Responsibility |
+|---|---|
+| `lib.rs` | Crate docs, module declarations, re-exports |
+| `property.rs` | `PropertyId`, inheritance and initial values |
+| `computed.rs` | `ComputedStyle`, the fixed value array |
+| `stylesheet.rs` | `StyleSheet`, `StyleRule`, rule ordering |
+| `selector.rs` | `DomFacts`, the `ElementFacts` view of a document |
+| `cascade.rs` | Collecting matched declarations and sorting them |
+| `compute.rs` | `ComputedStyles`, the single tree walk and inheritance |
+| `tests.rs` | Cascade, inheritance and skip tests |
+
+Keep each file at or below 400 lines and split by responsibility.
+
+## Invariants
+
+- A rule whose selector list is invalid is dropped as a whole and counted in
+  `StyleSheet::skipped_rules`. At-rules are counted in `at_rules` and not
+  applied.
+- The cascade weight is `!important`, then specificity, then sheet order, then
+  rule order, then declaration order. The winner is the last declaration
+  written. A selector list contributes the highest specificity among its
+  selectors that match.
+- Only the author origin exists. There is no user or user agent sheet, no
+  animation or transition layer, and no quirks mode difference.
+- A computed value is the declared text, or the property's initial value. The
+  values borrow the stylesheet text, so `ComputedStyles<'a>` lives no longer
+  than its sheets.
+- `ComputedStyle` is one fixed array of `PropertyId::COUNT` borrowed strings: it
+  allocates nothing and costs two words per property. Inheritance copies the
+  array.
+- `ComputedStyles` has one entry per node, indexed by the node slot, so lookup
+  is O(1). The tree is walked once from the root, so a parent is always computed
+  before its children and inheritance needs no second pass. Per element the
+  cascade allocates one candidate vector, reused for the whole walk.
+- A declaration for an unknown property is ignored and counted in
+  `ignored_properties`.
+- Element names and attribute names compare ignoring ASCII case on the selector
+  side; the DOM stores HTML names lowercase.
+- This crate forbids `unsafe` and has no `unwrap` or `expect` in production
+  paths.
+
+## Supported subset (start of M2)
+
+Eight properties: `display`, `visibility`, `color`, `background-color`,
+`font-size`, `font-weight`, `font-style` and `text-align`. `visibility`, `color`
+and the four font properties inherit.
+
+Not supported: value parsing or validation, shorthand expansion (`font`,
+`margin`, `background`), relative value resolution (`em`, `%`), custom
+properties (`var()`, `--x`), inheritance of `currentColor`, pseudo-classes,
+user and user agent origins, `@media` and `@layer`, and `style` attributes.
+
+## Dependencies
+
+`zip-css` and `zip-dom` only. Never depend on `zip-html`, `zip-engine`,
+`zip-ffi` or shell code.
+
+## Tests
+
+```sh
+cargo test -p zip-style
+cargo clippy -p zip-style --all-targets -- -D warnings
+```
+
+Tests build a small document and check that `#id` beats `p`, that order and
+`!important` decide ties, that `color` inherits while `display` does not, that
+every element gets a computed style, and that a rule with a pseudo-class is
+dropped. Work test-first (§16): write the failing test, then the code.

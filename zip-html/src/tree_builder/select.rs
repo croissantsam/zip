@@ -38,7 +38,7 @@ fn is_hidden_from_selectedcontent(name: &str) -> bool {
     matches!(name, "script" | "frame" | "iframe" | "embed" | "object")
 }
 
-impl TreeBuilder {
+impl TreeBuilder<'_> {
     /// The "in select" insertion mode.
     pub(super) fn process_in_select(&mut self, token: Token) {
         match token {

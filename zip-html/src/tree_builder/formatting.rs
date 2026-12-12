@@ -10,10 +10,21 @@
 use super::TreeBuilder;
 use zip_dom::NodeId;
 
+/// One entry: the element, and the attributes it had when it entered the list.
+///
+/// The specification keeps the token that created the entry, not the element
+/// itself. A script can change an element after the parser made it, and a clone
+/// of the entry then keeps the attributes of that token.
+#[derive(Clone, Debug)]
+struct Entry {
+    node: NodeId,
+    attributes: Vec<(String, String)>,
+}
+
 /// The list of active formatting elements, oldest first.
 #[derive(Debug, Default)]
 pub(super) struct ActiveFormatting {
-    entries: Vec<NodeId>,
+    entries: Vec<Entry>,
     /// Lengths to clear the list back to, one per open cell or caption.
     markers: Vec<usize>,
 }
@@ -26,19 +37,26 @@ impl ActiveFormatting {
 
     /// Returns the element at `index`.
     pub(super) fn get(&self, index: usize) -> Option<NodeId> {
-        self.entries.get(index).copied()
+        self.entries.get(index).map(|entry| entry.node)
     }
 
-    /// Replaces the element at `index`.
+    /// Returns the attributes that the element at `index` was created from.
+    pub(super) fn attributes_at(&self, index: usize) -> Option<&[(String, String)]> {
+        self.entries
+            .get(index)
+            .map(|entry| entry.attributes.as_slice())
+    }
+
+    /// Replaces the element at `index`, and keeps the attributes of the entry.
     pub(super) fn set(&mut self, index: usize, node: NodeId) {
         if let Some(entry) = self.entries.get_mut(index) {
-            *entry = node;
+            entry.node = node;
         }
     }
 
-    /// Appends an element.
-    pub(super) fn push(&mut self, node: NodeId) {
-        self.entries.push(node);
+    /// Appends an element with the attributes it was created from.
+    pub(super) fn push(&mut self, node: NodeId, attributes: Vec<(String, String)>) {
+        self.entries.push(Entry { node, attributes });
     }
 
     /// Removes the element at `index`.
@@ -50,32 +68,35 @@ impl ActiveFormatting {
 
     /// Removes every entry that refers to `node`.
     pub(super) fn remove(&mut self, node: NodeId) {
-        self.entries.retain(|&entry| entry != node);
+        self.entries.retain(|entry| entry.node != node);
     }
 
     /// Returns the index of `node`, when the list holds it.
     pub(super) fn position(&self, node: NodeId) -> Option<usize> {
-        self.entries.iter().position(|&entry| entry == node)
+        self.entries.iter().position(|entry| entry.node == node)
     }
 
-    /// Inserts `node` at `index`, clamped to the list length.
-    pub(super) fn insert(&mut self, index: usize, node: NodeId) {
+    /// Inserts an element at `index`, clamped to the list length.
+    pub(super) fn insert(&mut self, index: usize, node: NodeId, attributes: Vec<(String, String)>) {
         let index = index.min(self.entries.len());
-        self.entries.insert(index, node);
+        self.entries.insert(index, Entry { node, attributes });
     }
 
     /// Replaces every entry that refers to `old` with `new`.
+    ///
+    /// The entry keeps the attributes of the element it replaces, because they
+    /// are the attributes of the token that created it.
     pub(super) fn replace(&mut self, old: NodeId, new: NodeId) {
         for entry in &mut self.entries {
-            if *entry == old {
-                *entry = new;
+            if entry.node == old {
+                entry.node = new;
             }
         }
     }
 
     /// Returns `true` when the list holds `node`.
     pub(super) fn contains(&self, node: NodeId) -> bool {
-        self.entries.contains(&node)
+        self.position(node).is_some()
     }
 
     /// Records the current length as a marker.
@@ -99,7 +120,7 @@ impl ActiveFormatting {
     }
 }
 
-impl TreeBuilder {
+impl TreeBuilder<'_> {
     /// Adds an open formatting element to the list.
     ///
     /// The list keeps at most three entries with the same name and attributes:
@@ -109,7 +130,8 @@ impl TreeBuilder {
         if let Some(earliest) = self.earliest_duplicate(node) {
             self.active.remove(earliest);
         }
-        self.active.push(node);
+        let attributes = self.attributes_of(node);
+        self.active.push(node, attributes);
     }
 
     /// Returns the earliest entry that matches `node`, when three entries do.
@@ -127,7 +149,11 @@ impl TreeBuilder {
             if self.element_name(candidate) != Some(name.as_str()) {
                 continue;
             }
-            let mut other = self.attributes_of(candidate);
+            let mut other = self
+                .active
+                .attributes_at(index)
+                .unwrap_or_default()
+                .to_vec();
             other.sort_unstable();
             let mut expected = attributes.clone();
             expected.sort_unstable();
@@ -214,7 +240,11 @@ impl TreeBuilder {
             let Some(name) = self.element_name(node).map(str::to_owned) else {
                 break;
             };
-            let attributes = self.attributes_of(node);
+            // The clone keeps the attributes of the token that created the
+            // entry, not the attributes that the element has now.
+            let Some(attributes) = self.active.attributes_at(index).map(<[_]>::to_vec) else {
+                break;
+            };
             let element = self.append_element(&name, attributes);
             self.active.set(index, element);
             index += 1;

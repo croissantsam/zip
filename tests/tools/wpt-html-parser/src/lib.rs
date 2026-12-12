@@ -19,10 +19,12 @@
 
 mod dat;
 mod runner;
+mod script;
 mod serialize;
 
 pub use dat::{parse_dat, Case, Scripting};
 pub use runner::{
     run_suite, CaseFailure, Difference, FileOutcome, RunError, RunSummary, CASE_DIRECTORY,
 };
+pub use script::PageScripts;
 pub use serialize::serialize_document;

@@ -6,6 +6,7 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+v8.workspace = true
 zip-base = { path = "../zip-base" }
 zip-dom = { path = "../zip-dom" }
 zip-html = { path = "../zip-html" }

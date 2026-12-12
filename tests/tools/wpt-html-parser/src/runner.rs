@@ -4,12 +4,13 @@
 //! file. A file passes when every case inside it passes.
 
 use crate::dat::{parse_dat, Case, Scripting};
+use crate::script::PageScripts;
 use crate::serialize::serialize_document;
 use std::error::Error;
 use std::fmt::{self, Write as _};
 use std::path::{Path, PathBuf};
 use zip_conformance::ObservedStatus;
-use zip_html::{parse_document_with, parse_fragment, ParseOptions};
+use zip_html::{parse_document_with, parse_document_with_scripts, parse_fragment, ParseOptions};
 
 /// Directory that holds the parser cases inside the WPT checkout.
 pub const CASE_DIRECTORY: &str = "html/syntax/parsing/resources";
@@ -287,6 +288,12 @@ fn run_case(case: &Case) -> CaseOutcome {
     };
     let document = match &case.fragment {
         Some(context) => parse_fragment(&case.data, context, options),
+        // With scripting on, a `script` element of the input runs while the
+        // tree is built, as it does in the browser that WPT uses.
+        None if options.scripting => {
+            let mut runner = PageScripts;
+            parse_document_with_scripts(&case.data, options, &mut runner)
+        }
         None => parse_document_with(&case.data, options),
     };
     let actual = serialize_document(&document);

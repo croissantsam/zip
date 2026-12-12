@@ -2,11 +2,12 @@
 
 ## Responsibility
 
-CSS tokenizer and parser. It turns CSS text into tokens, qualified rules and
-declaration lists. It answers "what does the text say", never "which
-declaration wins". Selector matching, the cascade and computed styles belong to
-`zip-style`. Layout and painting belong to later crates. Nothing here reads or
-writes the DOM.
+CSS tokenizer, parser and selector matcher. It turns CSS text into tokens,
+qualified rules and declaration lists, and parses a rule prelude into a selector
+list that it can match against element facts. It answers "what does the text
+say" and "does this selector match this element", never "which declaration
+wins". The cascade and computed styles belong to `zip-style`. Layout and
+painting belong to later crates. Nothing here reads or writes the DOM.
 
 ## Public API
 
@@ -14,7 +15,13 @@ writes the DOM.
 - `decode_escapes`: decodes escapes in a token's source text on request.
 - `parse_stylesheet`, `Stylesheet`, `QualifiedRule`, `Declaration`, `AtRule`:
   the rule structure.
-- `ParseError`, `MAX_NESTING_DEPTH`: typed parse failures and the nesting bound.
+- `parse_selector_list`, `SelectorList`, `Selector`, `Combinator`,
+  `CompoundSelector`, `SimpleSelector`, `AttributeSelector`,
+  `AttributeOperator`, `Specificity`: parsed selectors.
+- `ElementFacts`: what matching needs from a caller's tree. The caller
+  implements it; this crate never sees a document.
+- `SelectorError`, `ParseError`, `MAX_NESTING_DEPTH`, `MAX_COMPOUNDS`: typed
+  failures and the two limits.
 
 ## Module layout
 
@@ -31,7 +38,12 @@ writes the DOM.
 | `parser/rule.rs` | `Stylesheet`, `QualifiedRule`, `AtRule` |
 | `parser/declaration.rs` | `Declaration`, block splitting, `!important` |
 | `parser/error.rs` | `ParseError` |
-| `tests.rs` | Tokenizer and parser tests |
+| `selector/mod.rs` | `SelectorList`, `Selector`, `Combinator`, `MAX_COMPOUNDS` |
+| `selector/simple.rs` | Simple selectors, `AttributeSelector`, `Specificity` |
+| `selector/parse.rs` | `parse_selector_list` and its token cursor |
+| `selector/matching.rs` | `ElementFacts` and the right-to-left matcher |
+| `selector/error.rs` | `SelectorError` |
+| `tests.rs` | Tokenizer, parser and selector tests |
 
 Keep each file at or below 400 lines and split by responsibility.
 
@@ -42,11 +54,16 @@ Keep each file at or below 400 lines and split by responsibility.
   when asked.
 - Rules and declarations hold `&str` slices of the input. A parse allocates one
   token vector plus one vector per rule and declaration list, and no strings.
+  A selector list owns `String` names, because escapes must be decoded.
 - Malformed input never panics and never loops forever. Bad strings, bad URLs,
   unclosed comments and unbalanced blocks produce tokens and rules the caller
-  can inspect.
+  can inspect. Bad selectors return `SelectorError`.
 - Nesting is bounded by `MAX_NESTING_DEPTH`; deeper input returns
   `ParseError::MaxNestingDepth`.
+- A complex selector holds at most `MAX_COMPOUNDS` compounds; deeper input
+  returns `SelectorError::MaxCompounds`. Matching walks the compounds from
+  right to left and is recursive, so this bound is also the recursion depth.
+  Multiple descendant combinators can backtrack, which is why the bound exists.
 - Nothing is fetched: `@import` and `url()` stay text.
 - This crate forbids `unsafe` and has no `unwrap` or `expect` in production
   paths.
@@ -54,9 +71,18 @@ Keep each file at or below 400 lines and split by responsibility.
 ## Supported subset (start of M2)
 
 Tokens follow CSS Syntax Level 3 section 4. Qualified rules keep selector text
-as an unparsed slice and a declaration list. At-rules stay raw, and an at-rule
-inside a rule block is dropped. Selectors, values and shorthand expansion are
-not parsed yet.
+and a declaration list. At-rules stay raw, and an at-rule inside a rule block is
+dropped.
+
+Selectors cover type, universal (`*`), id, class and the six attribute forms
+(`[a]`, `=`, `~=`, `|=`, `^=`, `$=`, `*=`), joined by the descendant, child,
+`+` and `~` combinators, and comma separated lists. Specificity is the count of
+ids, classes and types. Type names and attribute names compare ignoring ASCII
+case; ids, classes and attribute values compare byte for byte.
+
+Not supported, and therefore invalid: pseudo-classes and pseudo-elements,
+namespaces, the `i`/`s` attribute flags, and nesting. Values and shorthand
+expansion are not parsed either.
 
 ## Dependencies
 
@@ -70,5 +96,6 @@ cargo clippy -p zip-css --all-targets -- -D warnings
 ```
 
 Tests cover every token class, escapes, bad input, unbalanced blocks, several
-declarations and `!important`. Work test-first (§16): write the failing test,
-then the tokenizer or parser change.
+declarations, `!important`, selector parsing, specifics of specificity, and
+matching against a small in-file tree. Work test-first (§16): write the failing
+test, then the tokenizer, parser or selector change.

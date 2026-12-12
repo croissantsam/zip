@@ -14,15 +14,16 @@ tests/
 ```
 
 Both suites are shallow submodules pinned to one commit. The WebDriver harness
-for the rest of WPT and the Test262 harness do not exist yet; they arrive with
-the JavaScript engine in M3.
+for the rest of WPT does not exist yet. The Test262 runner crate (`zip-test262`)
+exists and uses V8, but no case is wired into the comparison, so its count is
+zero.
 
 ## Pins
 
 | Suite | Path | Revision | What runs today |
 |---|---|---|---|
 | WPT | `tests/wpt` | `4ba20c796fc87ef194d6d1e58c8d9d10ac0b2ad0` | `html/syntax/parsing/resources/*.dat` |
-| Test262 | `tests/test262` | `e4a5a93b463b02653ce963c58c9fabbfaec528d3` | No case; needs V8 |
+| Test262 | `tests/test262` | `e4a5a93b463b02653ce963c58c9fabbfaec528d3` | No case; the V8 runner exists |
 
 A pin changes in three places together: the submodule checkout, the `revision`
 line of `zip-expectations/<suite>.expectations`, and this table. `zip-conformance
@@ -69,16 +70,19 @@ cargo run -p zip-conformance -- compare \
 
 The runner reads `html/syntax/parsing/resources/*.dat`, which is the html5lib
 tree construction corpus that WPT itself drives through a browser and a
-JavaScript harness. Zip has no JavaScript, so the runner parses each case with
-`zip-html` and compares the tree dump. WPT is never modified.
+JavaScript harness. The runner parses each case with `zip-html` and compares the
+tree dump. A case marked `#script-on` runs its `script` elements through a small
+V8 runtime in the runner, so `document.write` output and script-made DOM changes
+behave as they do in a browser. WPT is never modified. The whole workspace uses
+one V8 version, `158.1.0`, from the root `Cargo.toml`.
 
 One record is written per `.dat` file, which is the granularity WPT uses for its
 own variants. A file passes only when every case in it passes.
 
-Current state at the pinned WPT revision: 62 files and 1973 cases. 36 files pass
-(1,835 cases) and 26 are recorded as known failures with 138 failing cases. No
-case is skipped: fragment parsing and the scripting flag exist. Every
-expectation names the failing case count of its file.
+Current state at the pinned WPT revision: 62 files and 1973 cases. All 62 files
+pass, with all 1,973 cases. No case is skipped: fragment parsing, the scripting
+flag and parse-time scripts exist. The expectation list is empty, so a failure in
+any case is reported.
 
 The first run writes the results file; the expectation list starts from that
 output and is then edited by hand. Remove an entry when Zip starts to pass it:

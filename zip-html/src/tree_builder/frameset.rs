@@ -11,7 +11,7 @@
 use super::{Mode, TreeBuilder};
 use crate::token::Token;
 
-impl TreeBuilder {
+impl TreeBuilder<'_> {
     /// Replaces the body with a frameset, when frames are still allowed.
     ///
     /// A frameset document has no body: the frameset becomes the second child of

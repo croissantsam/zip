@@ -24,7 +24,7 @@ use zip_dom::{Document, Namespace};
 #[must_use]
 pub fn parse_fragment(input: &str, context: &str, options: ParseOptions) -> Document {
     let (namespace, name) = split_context(context);
-    let mut builder = TreeBuilder::new(options);
+    let mut builder = TreeBuilder::new(options, None);
     builder.setup_fragment(namespace, &name);
 
     let raw = raw_context_text(input, namespace, &name, options.scripting);
@@ -85,7 +85,7 @@ fn raw_context_text(
     }
 }
 
-impl TreeBuilder {
+impl TreeBuilder<'_> {
     /// Creates the `html` root and the context clone, and picks the mode.
     fn setup_fragment(&mut self, namespace: Namespace, name: &str) {
         let root = self.document.create_element("html");

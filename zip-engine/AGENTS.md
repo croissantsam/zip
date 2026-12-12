@@ -14,7 +14,9 @@ AppKit, the C ABI, browser chrome, CSS, layout or rendering internals.
 - `ContextId`, `PageId`, `NavigationId`: non-zero, never reused.
 - `Page`, `DocumentLifecycle`: read-only state, document presence and title.
 - `EngineEvent`: ordered state changes.
-- `EngineError`: typed failures.
+- `EngineError`: typed failures, including `ScriptError`.
+- `Page::from_html`, `Page::run_script`, `ScriptOutcome`: one page without an
+  engine, and one script run that reports only safe summaries.
 
 `zip-engine` re-exports `ViewportSize` from `zip-base`; no other base type is
 part of the embedding API yet. DOM documents stay private to pages.
@@ -37,10 +39,17 @@ part of the embedding API yet. DOM documents stay private to pages.
   `data:text/html` URLs. Do not imply network support.
 - A page owns its parsed `zip-dom::Document`. Only safe summaries such as
   `Page::title` and `Page::has_document` are public; never expose DOM internals.
+- A script runs in a fresh V8 realm over a thread-local session that holds the
+  page document. The session is always taken back, also when the script throws.
+  V8 starts once per process.
+- A script result carries only the completion text and counts. A thrown or
+  unparsable script returns `EngineError::ScriptError`.
+- Navigation does not run page scripts. A host calls `run_script` itself.
 
 ## Dependencies
 
-`zip-base`, `zip-dom`, `zip-html` and `zip-net`. Never depend on `zip-ffi`,
+`zip-base`, `zip-dom`, `zip-html`, `zip-net` and `v8`. V8 is a cross-platform
+C++ dependency and brings no platform UI type. Never depend on `zip-ffi`,
 `zip-cli` or shell code.
 
 ## Tests
@@ -51,5 +60,6 @@ cargo clippy -p zip-engine --all-targets -- -D warnings
 ```
 
 Integration tests cover event order, URL and data URL validation, document
-loading, limits, closing and shutdown. Work test-first (§16): write the failing
-test, then the code.
+loading, limits, closing and shutdown. `tests/script.rs` covers `document.write`,
+DOM mutation, the title setter, the completion value and typed script errors.
+Work test-first (§16): write the failing test, then the code.

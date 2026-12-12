@@ -14,7 +14,7 @@ use super::{Mode, TreeBuilder};
 use crate::token::Token;
 use zip_dom::{NodeData, NodeId};
 
-impl TreeBuilder {
+impl TreeBuilder<'_> {
     /// Inserts a template element and its contents node.
     ///
     /// A template content is never a frameset, so the frameset-ok flag is

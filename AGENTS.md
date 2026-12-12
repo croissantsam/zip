@@ -7,7 +7,8 @@ The full charter is in `instruction.md`, which links its parts under `docs/`.
 ## Hard boundaries
 
 - The engine is platform independent. It must never depend on Swift, AppKit,
-  SwiftUI, macOS types or browser UI state.
+  SwiftUI, macOS types or browser UI state. V8 is a cross-platform C++
+  dependency and is allowed.
 - The Swift shell will consume the engine only through `zip-ffi`. No Swift code
   exists yet.
 - `zip-ffi` may depend on `zip-engine`; `zip-engine` must never depend on
@@ -25,7 +26,8 @@ The full charter is in `instruction.md`, which links its parts under `docs/`.
 |---|---|
 | `zip-base/` | Common identifiers, arenas, interned strings, units |
 | `zip-net/` | URL parsing, data URLs, HTML byte decoding |
-| `zip-css/` | CSS tokenizer and parser |
+| `zip-css/` | CSS tokenizer, parser and selector matcher |
+| `zip-style/` | Selector matching over a document, cascade, computed styles |
 | `zip-dom/` | Arena-based document object model |
 | `zip-html/` | HTML tokenizer and tree builder |
 | `zip-engine/` | Contexts, pages, navigation lifecycle, events, embedding API |
@@ -51,14 +53,16 @@ cargo run -p zip-conformance -- compare \
 clang -fsyntax-only -I zip-ffi/include zip-ffi/tests/header_smoke.c
 cargo build -p zip-ffi
 cc -std=c11 -Wall -Wextra -Werror -I zip-ffi/include \
-  zip-ffi/tests/header_smoke.c target/debug/libzip_ffi.a -o /tmp/zip_ffi_smoke
+  zip-ffi/tests/header_smoke.c target/debug/libzip_ffi.a \
+  -lc++ -framework CoreFoundation -o /tmp/zip_ffi_smoke
 /tmp/zip_ffi_smoke
 cargo run -p zip-cli -- about:blank
 ```
 
 The syntax check alone does not prove that the ABI links: build the static
-library and run the smoke test too. On macOS link without `-ldl`; CI adds the
-Linux system libraries.
+library and run the smoke test too. On macOS link without `-ldl`, and add
+`-lc++ -framework CoreFoundation`, because the static library carries V8. CI
+adds the Linux system libraries.
 
 Run focused crate tests while iterating, then the workspace checks above.
 Clippy must stay free of warnings. `missing_docs` is denied.
@@ -127,18 +131,25 @@ formatting elements, the adoption agency, tables, foreign content and fragment
 parsing), the absolute URL parser and the HTML byte decoder exist and are
 tested. Each covers a subset of its specification, not the whole of it.
 
-M2 has started with the CSS tokenizer and parser only. There is no selector
-matching, no cascade, no style computation and no layout.
+M2 is in progress: the CSS tokenizer, parser and selector matcher in `zip-css`,
+and the cascade and computed styles for eight properties in `zip-style`. There
+is no value parsing, no shorthand expansion and no layout.
+
+M3 has started early: `zip-engine` runs page scripts through V8 (`Page::run_script`,
+`ScriptOutcome`), and the WPT runner runs the `script` elements of its cases.
+Navigation does not run page scripts.
 
 Conformance: the pinned WPT checkout runs its html5lib tree construction cases
-through `zip-wpt-html-parser`. At the current pin 58 of 62 case files pass and 4
-are recorded as known failures. No case is skipped. No browser harness and no
-Test262 case runs yet.
+through `zip-wpt-html-parser`. At the current pin all 62 case files pass, with
+all 1,973 cases. No case is skipped and the expectation list is empty. The runner
+runs the JavaScript of the scripted cases through a small V8 runtime of its own.
+No browser harness runs yet. The `zip-test262` runner exists, but no case is
+wired into the comparison, so its count stays at zero.
 
 Engine navigation is synchronous and accepts `about:blank` and non-base64
-`data:text/html` URLs. Network navigation arrives with M4. Paint, JavaScript,
-rendering surfaces and the shell are not implemented. Do not describe Zip as a
-working browser yet.
+`data:text/html` URLs. Network navigation arrives with M4. Paint, rendering
+surfaces and the shell are not implemented. Do not describe Zip as a working
+browser yet.
 
 ## Report format
 

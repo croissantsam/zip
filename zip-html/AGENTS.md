@@ -3,19 +3,27 @@
 ## Responsibility
 
 HTML tokenizer and tree builder. It turns HTML text into a `zip_dom::Document`.
-No CSS, layout, scripting, networking, I/O or engine policy belongs here.
+No CSS, layout, networking, I/O or engine policy belongs here. The crate never
+executes a script: it calls the hook that the caller supplies.
 
 ## Public API
 
 - `parse_document`: parses a string into a `zip_dom::Document`, with scripting
   off.
-- `parse_document_with`: parses a document with `ParseOptions`.
+- `parse_document_with`: parses a document with `ParseOptions`. A `script`
+  element keeps its text and runs no script.
+- `parse_document_with_scripts`: parses a document and runs its scripts through
+  a `ScriptRunner` hook. The parser calls the hook with the document and the
+  script text at the end tag of a `script` element, and tokenizes the text the
+  hook returns (`document.write` output) where the script ended.
 - `parse_fragment`: parses the content of one context element, as an
   `innerHTML` setter does. The context is a tag name such as `div`, or a
   foreign element written as `svg path`. The returned document holds the
   fragment children directly, because a fragment has no document structure.
 - `ParseOptions`: the scripting flag. With scripting on, `noscript` holds raw
   text; with scripting off, its children are markup.
+- `ScriptRunner`: the hook that runs one script. A closure that takes
+  `&mut Document` and the source, and returns the written text, implements it.
 
 Everything else is private to the crate.
 
@@ -75,6 +83,11 @@ count.
   fragment when the open table is the clone.
 - Text is appended through `Document::append_text`, so adjacent text merges into
   one node.
+- The parser never runs a script. With a `ScriptRunner` it records the source of
+  the open `script` element, calls the hook when that element's end tag or the
+  end of the input arrives, and inserts the returned text into the tokenizer at
+  that point. The hook is a separate argument and not a `ParseOptions` field,
+  because the parser owns the document and `ParseOptions` stays `Copy`.
 - The tokenizer produces one text token per run of characters, whitespace
   included. A mode that keeps the whitespace where it is and moves the rest of
   the run elsewhere splits the run with `split_leading_whitespace`. The table
@@ -102,6 +115,13 @@ count.
 - Formatting elements stay in the active list after they leave the open stack.
   Reconstruction clones the name and attributes into a new element, so the
   clone is never the same node.
+- A list entry keeps the attributes of the token that created its element, not
+  the attributes that the element has now. A script can change an element after
+  the parser made it, and a later clone still gets the parse-time attributes.
+- Fostered content whose target is the document root is dropped: a document
+  holds one element child and no text, so the DOM rejects the insertion. A
+  `script` that removes `html` and moves the table to the document makes the
+  later table content vanish this way.
 - Closing a formatting element removes it from the active list, so later text is
   not wrapped again.
 - When a block element sits between a formatting element and its end tag, the
@@ -218,5 +238,7 @@ comments, attributes, formatting reconstruction, the select modes and adoption
 agency recovery.
 `tests/fragment.rs` covers the fragment contexts, the raw text contexts and the
 scripting flag.
+`tests/script_hook.rs` covers the script hook: the source it receives, where the
+written text goes, nested written scripts, and document changes.
 Work test-first (§16): write the failing test, then the parser change. A case in
 the WPT html5lib files is the test when it covers the behavior.

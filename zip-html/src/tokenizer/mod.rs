@@ -42,6 +42,18 @@ impl<'a> Tokenizer<'a> {
         }
     }
 
+    /// Inserts `text` at the current position, so the tokenizer reads it next.
+    ///
+    /// The tree builder uses this for the text that a script wrote with
+    /// `document.write`: the text belongs where the script ended.
+    pub(super) fn inject(&mut self, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        let position = self.position;
+        self.input.to_mut().insert_str(position, text);
+    }
+
     /// Drops a raw text state that a foreign element does not use.
     ///
     /// Raw text belongs to HTML elements: an SVG `title` keeps its markup, so

@@ -8,7 +8,7 @@ use super::{Mode, TreeBuilder};
 use crate::token::Token;
 use zip_dom::Doctype;
 
-impl TreeBuilder {
+impl TreeBuilder<'_> {
     pub(super) fn process_before_head(&mut self, token: Token) {
         // The initial mode sets quirks mode when no doctype comes first. A
         // comment, a processing instruction or whitespace does not count as
@@ -182,8 +182,14 @@ impl TreeBuilder {
                 }
                 // `noframes` belongs in the head and holds raw text like the
                 // other raw text elements there.
-                "title" | "style" | "script" | "noframes" => {
+                "title" | "style" | "noframes" => {
                     self.append_element(&name, attributes);
+                }
+                // A `script` element keeps its text, and a hook may run it when
+                // its end tag arrives.
+                "script" => {
+                    let element = self.append_element(&name, attributes);
+                    self.start_script(element);
                 }
                 "noscript" => {
                     self.append_element(&name, attributes);

@@ -1,0 +1,138 @@
+//! JavaScript execution for a page.
+//!
+//! Scripts run in a fresh V8 context against the page's private document. The
+//! document is moved into a thread-local session for the duration of the call,
+//! so bindings can mutate it without exposing any DOM type through the public
+//! API. The session is always taken back when the script finishes.
+
+mod bindings;
+mod dom;
+
+use crate::error::EngineError;
+use std::cell::RefCell;
+use std::sync::Once;
+use v8::{Local, PinScope, Value};
+use zip_dom::Document;
+
+thread_local! {
+    static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) };
+}
+
+static V8_INIT: Once = Once::new();
+
+/// The result of one script execution.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScriptOutcome {
+    /// The completion value converted to text, or `None` when it is undefined.
+    pub completion: Option<String>,
+    /// Number of `document.write` calls the script made.
+    pub document_writes: usize,
+    /// Number of bytes the script passed to `document.write`.
+    pub bytes_written: usize,
+    /// Number of DOM nodes the script created or imported.
+    pub nodes_added: usize,
+}
+
+/// Mutable state shared by the bindings during one script execution.
+pub(crate) struct Session {
+    pub(crate) document: Document,
+    pub(crate) writes: usize,
+    pub(crate) bytes: usize,
+}
+
+/// Installs `document` into the session and returns the starting node count.
+pub(crate) fn begin(document: Document) -> usize {
+    let nodes_before = document.node_count();
+    SESSION.with(|cell| {
+        *cell.borrow_mut() = Some(Session {
+            document,
+            writes: 0,
+            bytes: 0,
+        });
+    });
+    nodes_before
+}
+
+/// Removes and returns the session state after a script finishes.
+pub(crate) fn end() -> Option<Session> {
+    SESSION.with(|cell| cell.borrow_mut().take())
+}
+
+/// Reads from the current session.
+pub(crate) fn with_session<T>(read: impl FnOnce(&Session) -> T) -> Option<T> {
+    SESSION.with(|cell| cell.borrow().as_ref().map(read))
+}
+
+/// Mutates the current session.
+pub(crate) fn with_session_mut<T>(update: impl FnOnce(&mut Session) -> T) -> Option<T> {
+    SESSION.with(|cell| cell.borrow_mut().as_mut().map(update))
+}
+
+/// Runs `source` in a new V8 context and returns its completion value.
+pub(crate) fn run(source: &str) -> Result<Option<String>, EngineError> {
+    initialize_v8();
+
+    let isolate = &mut v8::Isolate::new(Default::default());
+    let handle_scope = std::pin::pin!(v8::HandleScope::new(isolate));
+    let scope = &mut handle_scope.init();
+    let context = v8::Context::new(scope, Default::default());
+    let scope = &mut v8::ContextScope::new(scope, context);
+    bindings::install(scope, context)?;
+
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+
+    let outcome = (|| -> Option<Option<String>> {
+        let source = v8::String::new(&try_catch, source)?;
+        let script = v8::Script::compile(&try_catch, source, None)?;
+        let value = script.run(&try_catch)?;
+        if value.is_undefined() {
+            return Some(None);
+        }
+        Some(Some(value.to_rust_string_lossy(&try_catch)))
+    })();
+
+    if try_catch.has_caught() || outcome.is_none() {
+        let exception = try_catch.exception();
+        let (name, message) = match exception {
+            Some(exception) => describe_exception(&try_catch, exception),
+            None => ("Error".to_owned(), "script failed".to_owned()),
+        };
+        return Err(EngineError::ScriptError { name, message });
+    }
+
+    Ok(outcome.flatten())
+}
+
+/// Starts V8 once for the process.
+fn initialize_v8() {
+    V8_INIT.call_once(|| {
+        let platform = v8::new_default_platform(0, false).make_shared();
+        v8::V8::initialize_platform(platform);
+        v8::V8::initialize();
+    });
+}
+
+/// Reads the constructor name and message of a thrown value.
+fn describe_exception(scope: &PinScope<'_, '_>, exception: Local<'_, Value>) -> (String, String) {
+    let Some(object) = exception.to_object(scope) else {
+        return ("Error".to_owned(), exception.to_rust_string_lossy(scope));
+    };
+    let name = property_string(scope, object, "name").unwrap_or_else(|| "Error".to_owned());
+    let message = property_string(scope, object, "message").unwrap_or_default();
+    (name, message)
+}
+
+/// Reads a string property from an object.
+fn property_string(
+    scope: &PinScope<'_, '_>,
+    object: Local<'_, v8::Object>,
+    name: &str,
+) -> Option<String> {
+    let key = v8::String::new(scope, name)?;
+    let value = object.get(scope, key.into())?;
+    if value.is_undefined() || value.is_null() {
+        return None;
+    }
+    Some(value.to_rust_string_lossy(scope))
+}

@@ -1,6 +1,9 @@
-//! Tests for the tokenizer and the parser.
+//! Tests for the tokenizer, the parser and selectors.
 
-use crate::{decode_escapes, parse_stylesheet, tokenize, TokenKind};
+use crate::{
+    decode_escapes, parse_selector_list, parse_stylesheet, tokenize, Combinator, ElementFacts,
+    SelectorError, Specificity, TokenKind,
+};
 
 /// Returns the token classes of one input.
 fn kinds(input: &str) -> Vec<TokenKind> {
@@ -209,4 +212,195 @@ fn stops_at_excessive_nesting() {
     input.push_str(&")".repeat(80));
     input.push_str(" { color: red }");
     assert!(parse_stylesheet(&input).is_err());
+}
+
+/// One element of a test tree, owned by [`TestTree`].
+#[derive(Default)]
+struct TestElement {
+    name: String,
+    id: Option<String>,
+    classes: Vec<String>,
+    attributes: Vec<(String, String)>,
+    parent: Option<usize>,
+}
+
+/// A minimal element tree that implements [`ElementFacts`] for tests.
+#[derive(Default)]
+struct TestTree {
+    elements: Vec<TestElement>,
+}
+
+impl TestTree {
+    /// Appends an element under `parent`.
+    fn element(&mut self, parent: Option<usize>, name: &str) -> usize {
+        let index = self.elements.len();
+        self.elements.push(TestElement {
+            name: name.to_owned(),
+            parent,
+            ..TestElement::default()
+        });
+        index
+    }
+
+    /// Sets the identifier of an element.
+    fn set_id(&mut self, node: usize, id: &str) {
+        self.elements[node].id = Some(id.to_owned());
+    }
+
+    /// Adds one class to an element.
+    fn add_class(&mut self, node: usize, class: &str) {
+        self.elements[node].classes.push(class.to_owned());
+    }
+
+    /// Sets one attribute on an element.
+    fn set_attribute(&mut self, node: usize, name: &str, value: &str) {
+        self.elements[node]
+            .attributes
+            .push((name.to_owned(), value.to_owned()));
+    }
+}
+
+impl ElementFacts for TestTree {
+    type Node = usize;
+
+    fn local_name(&self, node: Self::Node) -> Option<&str> {
+        Some(&self.elements.get(node)?.name)
+    }
+
+    fn id(&self, node: Self::Node) -> Option<&str> {
+        self.elements.get(node)?.id.as_deref()
+    }
+
+    fn attribute(&self, node: Self::Node, name: &str) -> Option<&str> {
+        self.elements
+            .get(node)?
+            .attributes
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    }
+
+    fn has_class(&self, node: Self::Node, class: &str) -> bool {
+        self.elements
+            .get(node)
+            .is_some_and(|element| element.classes.iter().any(|known| known == class))
+    }
+
+    fn parent(&self, node: Self::Node) -> Option<Self::Node> {
+        self.elements.get(node)?.parent
+    }
+
+    fn previous_sibling(&self, node: Self::Node) -> Option<Self::Node> {
+        let parent = self.parent(node)?;
+        (0..node)
+            .rev()
+            .find(|index| self.elements[*index].parent == Some(parent))
+    }
+}
+
+#[test]
+fn matches_a_descendant_selector() {
+    let mut tree = TestTree::default();
+    let outer = tree.element(None, "div");
+    let section = tree.element(Some(outer), "section");
+    let link = tree.element(Some(section), "a");
+    let loose = tree.element(None, "a");
+
+    let list = parse_selector_list("div a").expect("descendant selector");
+    assert!(list.matches(&tree, link), "a nested link matches");
+    assert!(!list.matches(&tree, loose), "a top level link does not");
+    assert!(!list.matches(&tree, section), "the section is not a link");
+}
+
+#[test]
+fn matches_child_and_sibling_combinators() {
+    let mut tree = TestTree::default();
+    let list_node = tree.element(None, "ul");
+    let first = tree.element(Some(list_node), "li");
+    let second = tree.element(Some(list_node), "li");
+    let text = tree.element(Some(first), "b");
+
+    let adjacent = parse_selector_list("li + li").expect("adjacent sibling");
+    assert!(adjacent.matches(&tree, second));
+    assert!(!adjacent.matches(&tree, first));
+
+    let children = parse_selector_list("ul > li").expect("child combinator");
+    assert!(children.matches(&tree, first));
+    assert!(
+        !children.matches(&tree, text),
+        "the grandchild does not match"
+    );
+
+    let general = parse_selector_list("li ~ li").expect("general sibling");
+    assert!(general.matches(&tree, second));
+
+    let mixed = parse_selector_list("ul > li + li").expect("mixed");
+    assert_eq!(
+        mixed.selectors()[0].combinators(),
+        &[Combinator::Child, Combinator::NextSibling]
+    );
+}
+
+#[test]
+fn matches_class_id_and_attribute_selectors() {
+    let mut tree = TestTree::default();
+    let form = tree.element(None, "form");
+    let field = tree.element(Some(form), "input");
+    let other = tree.element(Some(form), "input");
+    tree.set_id(field, "email");
+    tree.add_class(field, "field");
+    tree.set_attribute(field, "type", "text");
+    tree.set_attribute(other, "type", "submit");
+
+    let list = parse_selector_list("input[type=text].field#email").expect("compound selector");
+    assert_eq!(
+        list.selectors()[0].compounds().len(),
+        1,
+        "one compound holds all of it"
+    );
+    assert!(list.matches(&tree, field));
+    assert!(!list.matches(&tree, other));
+
+    assert!(parse_selector_list("[type~=text]")
+        .expect("includes")
+        .matches(&tree, field));
+    assert!(parse_selector_list("[type^=te]")
+        .expect("prefix")
+        .matches(&tree, field));
+    assert!(parse_selector_list("[type$=xt]")
+        .expect("suffix")
+        .matches(&tree, field));
+    assert!(parse_selector_list("[type*=ex]")
+        .expect("substring")
+        .matches(&tree, field));
+    assert!(!parse_selector_list("input[type=submit]")
+        .expect("type guard")
+        .matches(&tree, field));
+}
+
+#[test]
+fn computes_specificity() {
+    let list = parse_selector_list("#main .entry p, a[href^='http'], *").expect("selector list");
+    assert_eq!(list.len(), 3);
+    assert_eq!(list.selectors()[0].specificity(), Specificity::new(1, 1, 1));
+    assert_eq!(list.selectors()[1].specificity(), Specificity::new(0, 1, 1));
+    assert_eq!(list.selectors()[2].specificity(), Specificity::new(0, 0, 0));
+    assert_eq!(
+        list.matching_specificity(&TestTree::default(), 0),
+        None,
+        "an empty tree matches nothing"
+    );
+}
+
+#[test]
+fn rejects_unsupported_and_bad_selectors() {
+    assert_eq!(
+        parse_selector_list("p:hover").unwrap_err(),
+        SelectorError::UnsupportedPseudo
+    );
+    assert!(parse_selector_list("p::before").is_err());
+    assert!(parse_selector_list("p,").is_err());
+    assert!(parse_selector_list("").is_err());
+    assert!(parse_selector_list("p >").is_err());
+    assert!(parse_selector_list("p + + a").is_err());
 }

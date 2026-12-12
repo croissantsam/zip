@@ -48,6 +48,13 @@ pub enum EngineError {
     },
     /// All identifiers in the engine identifier space were used.
     IdSpaceExhausted,
+    /// A page script threw or failed to parse.
+    ScriptError {
+        /// Constructor name of the error, such as `TypeError`.
+        name: String,
+        /// Readable error message.
+        message: String,
+    },
 }
 
 impl fmt::Display for EngineError {
@@ -77,6 +84,13 @@ impl fmt::Display for EngineError {
                 )
             }
             Self::IdSpaceExhausted => write!(formatter, "engine identifier space exhausted"),
+            Self::ScriptError { name, message } => {
+                if message.is_empty() {
+                    write!(formatter, "{name}")
+                } else {
+                    write!(formatter, "{name}: {message}")
+                }
+            }
         }
     }
 }

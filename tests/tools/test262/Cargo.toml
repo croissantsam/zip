@@ -1,0 +1,12 @@
+[package]
+name = "zip-test262"
+description = "Native runner for the pinned Test262 ECMAScript cases."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+v8.workspace = true
+
+[lints]
+workspace = true

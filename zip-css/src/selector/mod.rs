@@ -1,0 +1,134 @@
+//! Selector parsing and matching.
+//!
+//! A selector list is parsed from the prelude of a rule and matched against
+//! element facts that the caller supplies through [`ElementFacts`]. This crate
+//! never reads a document: `zip-style` implements the trait over `zip-dom`.
+
+mod error;
+mod matching;
+mod parse;
+mod simple;
+
+pub use error::SelectorError;
+pub use matching::ElementFacts;
+pub use parse::parse_selector_list;
+pub use simple::{
+    AttributeOperator, AttributeSelector, CompoundSelector, SimpleSelector, Specificity,
+};
+
+use matching::matches;
+
+/// Largest number of compound selectors in one complex selector.
+///
+/// Deeper input returns [`SelectorError::MaxCompounds`] instead of spending
+/// unbounded time on backtracking.
+pub const MAX_COMPOUNDS: usize = 64;
+
+/// How two compound selectors are joined.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Combinator {
+    /// Whitespace: any ancestor matches the compound to the left.
+    Descendant,
+    /// `>`: the parent matches the compound to the left.
+    Child,
+    /// `+`: the previous sibling matches the compound to the left.
+    NextSibling,
+    /// `~`: one of the previous siblings matches the compound to the left.
+    SubsequentSibling,
+}
+
+/// One complex selector: compound selectors joined by combinators.
+///
+/// `compounds` and `combinators` are parallel: `combinators[i]` joins
+/// `compounds[i]` and `compounds[i + 1]`, so there is always one combinator
+/// fewer than compounds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Selector {
+    compounds: Vec<CompoundSelector>,
+    combinators: Vec<Combinator>,
+    specificity: Specificity,
+}
+
+impl Selector {
+    pub(crate) fn new(compounds: Vec<CompoundSelector>, combinators: Vec<Combinator>) -> Self {
+        let mut specificity = Specificity::default();
+        for compound in &compounds {
+            specificity = specificity.add(compound.specificity());
+        }
+        Self {
+            compounds,
+            combinators,
+            specificity,
+        }
+    }
+
+    /// Returns the compound selectors from left to right.
+    pub fn compounds(&self) -> &[CompoundSelector] {
+        &self.compounds
+    }
+
+    /// Returns the combinators between the compounds.
+    pub fn combinators(&self) -> &[Combinator] {
+        &self.combinators
+    }
+
+    /// Returns the summed specificity of every compound.
+    pub fn specificity(&self) -> Specificity {
+        self.specificity
+    }
+
+    /// Returns true when this selector matches `node`.
+    pub fn matches<F: ElementFacts>(&self, facts: &F, node: F::Node) -> bool {
+        matches(facts, node, self)
+    }
+}
+
+/// A comma separated selector list, as a rule prelude holds it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SelectorList {
+    selectors: Vec<Selector>,
+}
+
+impl SelectorList {
+    pub(crate) fn new(selectors: Vec<Selector>) -> Self {
+        Self { selectors }
+    }
+
+    /// Returns the selectors in source order.
+    pub fn selectors(&self) -> &[Selector] {
+        &self.selectors
+    }
+
+    /// Returns the number of selectors in the list.
+    pub fn len(&self) -> usize {
+        self.selectors.len()
+    }
+
+    /// Returns true when the list holds no selector.
+    pub fn is_empty(&self) -> bool {
+        self.selectors.is_empty()
+    }
+
+    /// Returns true when any selector in the list matches `node`.
+    pub fn matches<F: ElementFacts>(&self, facts: &F, node: F::Node) -> bool {
+        self.selectors
+            .iter()
+            .any(|selector| selector.matches(facts, node))
+    }
+
+    /// Returns the highest specificity of the selectors that match `node`.
+    ///
+    /// Returns `None` when no selector matches. The cascade uses this value, so
+    /// a longer list cannot lower a rule's weight.
+    pub fn matching_specificity<F: ElementFacts>(
+        &self,
+        facts: &F,
+        node: F::Node,
+    ) -> Option<Specificity> {
+        self.selectors
+            .iter()
+            .filter(|selector| selector.matches(facts, node))
+            .map(Selector::specificity)
+            .max()
+    }
+}

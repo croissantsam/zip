@@ -9,7 +9,7 @@ use super::{Mode, TreeBuilder};
 use crate::token::Token;
 use zip_dom::NodeId;
 
-impl TreeBuilder {
+impl TreeBuilder<'_> {
     /// Runs a token through the body rules and keeps the current mode.
     ///
     /// The body rules may pick a new mode from the token; the caller's mode is

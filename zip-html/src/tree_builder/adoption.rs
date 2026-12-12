@@ -26,7 +26,7 @@ enum Bookmark {
     After(NodeId),
 }
 
-impl TreeBuilder {
+impl TreeBuilder<'_> {
     /// Runs the adoption agency algorithm for the end tag `name`.
     pub(super) fn adoption_agency(&mut self, name: &str) {
         if self.adoption_fast_path(name) {
@@ -57,6 +57,15 @@ impl TreeBuilder {
             return false;
         };
         let Some(formatting) = self.active.get(formatting_index) else {
+            return false;
+        };
+        // The replacement element is created for the token of the entry, so it
+        // takes the attributes that the entry recorded.
+        let Some(formatting_attributes) = self
+            .active
+            .attributes_at(formatting_index)
+            .map(<[_]>::to_vec)
+        else {
             return false;
         };
         let Some(stack_index) = self.stack_index(formatting) else {
@@ -110,7 +119,8 @@ impl TreeBuilder {
             Bookmark::After(anchor) => self.active.position(anchor).map(|index| index + 1),
         };
         let insert_at = insert_at.unwrap_or_else(|| self.active.len());
-        self.active.insert(insert_at, replacement);
+        self.active
+            .insert(insert_at, replacement, formatting_attributes);
 
         self.remove_from_stack(formatting);
         let Some(furthest_index) = self.stack_index(furthest) else {

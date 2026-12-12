@@ -38,14 +38,58 @@ pub struct ParseOptions {
     pub scripting: bool,
 }
 
+/// Runs one script while the tree builder works.
+///
+/// The parser never runs a script itself: it calls the hook that the caller
+/// supplies when it reaches the end tag of a `script` element. The hook gets
+/// the document and the script text, and returns the text that the script
+/// wrote with `document.write`. The parser then tokenizes that text where the
+/// script ended, so the tree shows it in that place.
+///
+/// The hook is a separate argument, not a field of [`ParseOptions`], because
+/// the parser owns the document: a borrow of it cannot sit in a `Copy` value.
+pub trait ScriptRunner {
+    /// Runs `source` against `document` and returns the written text.
+    fn run_script(&mut self, document: &mut Document, source: &str) -> Option<String>;
+}
+
+impl<F> ScriptRunner for F
+where
+    F: FnMut(&mut Document, &str) -> Option<String>,
+{
+    fn run_script(&mut self, document: &mut Document, source: &str) -> Option<String> {
+        self(document, source)
+    }
+}
+
 /// Parses HTML text into a document, with scripting off.
 pub fn parse_document(input: &str) -> Document {
     parse_document_with(input, ParseOptions::default())
 }
 
 /// Parses HTML text into a document.
+///
+/// A `script` element keeps its text and runs no script. Use
+/// [`parse_document_with_scripts`] to run the scripts of the document.
 pub fn parse_document_with(input: &str, options: ParseOptions) -> Document {
-    let mut builder = TreeBuilder::new(options);
+    parse_document_with_runner(input, options, None)
+}
+
+/// Parses HTML text into a document, and runs its scripts through `runner`.
+pub fn parse_document_with_scripts(
+    input: &str,
+    options: ParseOptions,
+    runner: &mut dyn ScriptRunner,
+) -> Document {
+    parse_document_with_runner(input, options, Some(runner))
+}
+
+fn parse_document_with_runner(
+    input: &str,
+    options: ParseOptions,
+    scripts: Option<&mut dyn ScriptRunner>,
+) -> Document {
+    let mut builder = TreeBuilder::new(options, scripts);
     let mut tokenizer = Tokenizer::with_scripting(input, options.scripting);
     builder.drive(&mut tokenizer);
     builder.finish()
@@ -74,7 +118,13 @@ enum Mode {
     AfterAfterFrameset,
 }
 
-struct TreeBuilder {
+/// The open `script` element and the text it holds.
+struct ScriptFrame {
+    node: NodeId,
+    source: String,
+}
+
+struct TreeBuilder<'a> {
     document: Document,
     open: Vec<NodeId>,
     active: ActiveFormatting,
@@ -100,10 +150,16 @@ struct TreeBuilder {
     /// Whether the document holds a `selectedcontent` element, so the select
     /// contents are only copied when they can be visible.
     has_selectedcontent: bool,
+    /// Runs the script of a `script` element, when the caller supplies one.
+    scripts: Option<&'a mut dyn ScriptRunner>,
+    /// The open `script` element, which is waiting for its end tag.
+    script: Option<ScriptFrame>,
+    /// Text that a script wrote, which the tokenizer reads next.
+    script_output: String,
 }
 
-impl TreeBuilder {
-    fn new(options: ParseOptions) -> Self {
+impl<'a> TreeBuilder<'a> {
+    fn new(options: ParseOptions, scripts: Option<&'a mut dyn ScriptRunner>) -> Self {
         Self {
             document: Document::new(),
             open: Vec::new(),
@@ -122,6 +178,9 @@ impl TreeBuilder {
             fragment: None,
             mode_reset: 0,
             has_selectedcontent: false,
+            scripts,
+            script: None,
+            script_output: String::new(),
         }
     }
 
@@ -136,6 +195,13 @@ impl TreeBuilder {
             if self.current_namespace() != Namespace::Html {
                 tokenizer.cancel_raw_text();
             }
+            // Text that a script wrote is read here, where the script ended,
+            // so the tree shows it in that place and not at the end.
+            let written = std::mem::take(&mut self.script_output);
+            if !written.is_empty() {
+                tokenizer.inject(&written);
+                continue;
+            }
             if eof {
                 break;
             }
@@ -143,6 +209,13 @@ impl TreeBuilder {
     }
 
     fn process(&mut self, token: Token) {
+        // A `script` end tag and the end of the input are the points where a
+        // script runs: a script that the input never closed still runs.
+        let runs_script = match &token {
+            Token::EndTag { name } => name == "script",
+            Token::Eof => true,
+            _ => false,
+        };
         // Foreign content takes its own tokens before any insertion mode runs.
         let Some(token) = self.foreign_token(token) else {
             return;
@@ -167,6 +240,9 @@ impl TreeBuilder {
             Mode::AfterAfterBody => self.process_after_after_body(token),
             Mode::AfterFrameset => self.process_after_frameset(token),
             Mode::AfterAfterFrameset => self.process_after_after_frameset(token),
+        }
+        if runs_script {
+            self.finish_script();
         }
     }
 
@@ -518,6 +594,12 @@ impl TreeBuilder {
     fn attach_open(&mut self, child: NodeId) {
         if self.foster {
             if let Some((parent, reference)) = self.foster_location() {
+                // A document holds one element child, so fostered content
+                // cannot join it: the DOM rejects the insertion and the token
+                // is dropped.
+                if parent == self.document.root() {
+                    return;
+                }
                 if self
                     .document
                     .insert_before(parent, child, reference)
@@ -560,8 +642,20 @@ impl TreeBuilder {
     }
 
     fn append_text(&mut self, text: &str) {
+        // The text of the open `script` element is also the script source.
+        let current = self.current();
+        if let Some(script) = self.script.as_mut() {
+            if script.node == current {
+                script.source.push_str(text);
+            }
+        }
         if self.foster {
             if let Some((parent, reference)) = self.foster_location() {
+                // A document holds no text child, so fostered text that would
+                // join one is dropped, as the DOM drops it.
+                if parent == self.document.root() {
+                    return;
+                }
                 if self.insert_fostered_text(parent, reference, text) {
                     return;
                 }
@@ -601,6 +695,29 @@ impl TreeBuilder {
         }
         let node = self.document.create_text(text);
         self.document.insert_before(parent, node, reference).is_ok()
+    }
+
+    /// Records the `script` element that just opened, when a hook can run it.
+    fn start_script(&mut self, node: NodeId) {
+        if self.scripts.is_some() {
+            self.script = Some(ScriptFrame {
+                node,
+                source: String::new(),
+            });
+        }
+    }
+
+    /// Runs the script that just closed and keeps the text that it wrote.
+    fn finish_script(&mut self) {
+        let Some(frame) = self.script.take() else {
+            return;
+        };
+        let Some(runner) = self.scripts.as_mut() else {
+            return;
+        };
+        if let Some(written) = runner.run_script(&mut self.document, &frame.source) {
+            self.script_output.push_str(&written);
+        }
     }
 
     /// Records a marker in the list of active formatting elements.
