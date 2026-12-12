@@ -147,6 +147,44 @@ pub(super) fn is_mathml_text_integration_point(element: &Element) -> bool {
         && matches!(element.name(), "mi" | "mo" | "mn" | "ms" | "mtext")
 }
 
+/// Returns `true` when a foreign element is in the specification's special
+/// category.
+///
+/// Such an element keeps an end tag from closing an HTML element below it, so
+/// the walk of the body rules stops there.
+pub(super) fn is_special(element: &Element) -> bool {
+    match element.namespace() {
+        Namespace::Html => false,
+        Namespace::Svg => matches!(element.name(), "foreignObject" | "desc" | "title"),
+        Namespace::MathMl => matches!(
+            element.name(),
+            "mi" | "mo" | "mn" | "ms" | "mtext" | "annotation-xml"
+        ),
+    }
+}
+
+/// Returns the namespace prefix and local name of a foreign attribute.
+///
+/// The parser adjusts only the names in the specification's list. Every other
+/// name keeps its colon, so `xml:base` stays one name. The pinned corpus keeps
+/// that older list, which has `xlink` and `xml` but not `xml:base`.
+pub(super) fn foreign_attribute(name: &str) -> Option<(&'static str, &str)> {
+    let (prefix, local) = name.split_once(':')?;
+    match prefix {
+        "xlink"
+            if matches!(
+                local,
+                "actuate" | "arcrole" | "href" | "role" | "show" | "title" | "type"
+            ) =>
+        {
+            Some(("xlink", local))
+        }
+        "xml" if matches!(local, "lang" | "space") => Some(("xml", local)),
+        "xmlns" if local == "xlink" => Some(("xmlns", local)),
+        _ => None,
+    }
+}
+
 /// Returns the attribute name with the case adjustments of `namespace`.
 pub(super) fn adjusted_attribute(namespace: Namespace, name: &str) -> &str {
     match namespace {

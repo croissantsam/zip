@@ -5,29 +5,7 @@
 # Remove an entry, or move it to the passing side, when Zip starts to pass it.
 suite wpt
 revision 4ba20c796fc87ef194d6d1e58c8d9d10ac0b2ad0
-fail html/syntax/parsing/resources/adoption01 @html 2 of 18 cases that can run do not match the html5lib tree yet
-fail html/syntax/parsing/resources/html5test-com @html 1 of 30 cases that can run do not match the html5lib tree yet
-fail html/syntax/parsing/resources/menuitem-element @html 1 of 20 cases that can run do not match the html5lib tree yet
 fail html/syntax/parsing/resources/scripted_adoption01 @html 1 of 1 cases need JavaScript: the expected tree holds a DOM change that the script makes
 fail html/syntax/parsing/resources/scripted_ark @html 1 of 1 cases need JavaScript: the expected tree holds a DOM change that the script makes
 fail html/syntax/parsing/resources/scripted_foster01 @html 2 of 2 cases need JavaScript: the expected tree holds a DOM change that the script makes
 fail html/syntax/parsing/resources/scripted_webkit01 @html 2 of 2 cases need JavaScript: the expected tree holds document.write output
-fail html/syntax/parsing/resources/search-element @html 1 of 8 cases that can run do not match the html5lib tree yet
-fail html/syntax/parsing/resources/template @html 29 of 127 cases that can run do not match the html5lib tree yet
-fail html/syntax/parsing/resources/tests1 @html 10 of 112 cases that can run do not match the html5lib tree yet
-fail html/syntax/parsing/resources/tests10 @html 9 of 54 cases that can run do not match the html5lib tree yet
-fail html/syntax/parsing/resources/tests15 @html 5 of 14 cases that can run do not match the html5lib tree yet
-fail html/syntax/parsing/resources/tests16 @html 1 of 197 cases that can run do not match the html5lib tree yet
-fail html/syntax/parsing/resources/tests18 @html 4 of 36 cases that can run do not match the html5lib tree yet
-fail html/syntax/parsing/resources/tests19 @html 14 of 107 cases that can run do not match the html5lib tree yet
-fail html/syntax/parsing/resources/tests2 @html 6 of 63 cases that can run do not match the html5lib tree yet
-fail html/syntax/parsing/resources/tests20 @html 7 of 64 cases that can run do not match the html5lib tree yet
-fail html/syntax/parsing/resources/tests23 @html 3 of 5 cases that can run do not match the html5lib tree yet
-fail html/syntax/parsing/resources/tests26 @html 2 of 20 cases that can run do not match the html5lib tree yet
-fail html/syntax/parsing/resources/tests3 @html 4 of 24 cases that can run do not match the html5lib tree yet
-fail html/syntax/parsing/resources/tests6 @html 4 of 52 cases that can run do not match the html5lib tree yet
-fail html/syntax/parsing/resources/tests7 @html 7 of 34 cases that can run do not match the html5lib tree yet
-fail html/syntax/parsing/resources/tests9 @html 4 of 27 cases that can run do not match the html5lib tree yet
-fail html/syntax/parsing/resources/tricky01 @html 2 of 9 cases that can run do not match the html5lib tree yet
-fail html/syntax/parsing/resources/webkit01 @html 8 of 52 cases that can run do not match the html5lib tree yet
-fail html/syntax/parsing/resources/webkit02 @html 8 of 49 cases that can run do not match the html5lib tree yet

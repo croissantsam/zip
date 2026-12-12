@@ -13,11 +13,30 @@
 use super::rules::is_special;
 use super::{Mode, TreeBuilder};
 use crate::token::Token;
+use zip_dom::{NodeData, NodeId};
 
 /// The start and end tags that close a select inside a table.
 const TABLE_PARTS: [&str; 8] = [
     "caption", "table", "tbody", "tfoot", "thead", "tr", "td", "th",
 ];
+
+/// A node that a `selectedcontent` copy keeps, with the data it needs.
+enum Copied {
+    /// A text node.
+    Text(String),
+    /// An element, with its name and its attributes.
+    Element {
+        /// The tag name.
+        name: String,
+        /// The attributes, as name and value pairs.
+        attributes: Vec<(String, String)>,
+    },
+}
+
+/// Returns `true` for the elements that a `selectedcontent` copy leaves out.
+fn is_hidden_from_selectedcontent(name: &str) -> bool {
+    matches!(name, "script" | "frame" | "iframe" | "embed" | "object")
+}
 
 impl TreeBuilder {
     /// The "in select" insertion mode.
@@ -216,6 +235,109 @@ impl TreeBuilder {
     /// Returns `true` when the current open element is the HTML element `name`.
     fn is_current(&self, name: &str) -> bool {
         self.element_name(self.current()) == Some(name)
+    }
+
+    /// Copies the selected option into each select's `selectedcontent`.
+    ///
+    /// The specification copies the option when the parser has finished the
+    /// children of a select, so the parse runs this once, at its end. A
+    /// `selectedcontent` element holds the children of the selected option, and
+    /// no option leaves it empty.
+    pub(super) fn finish_selected_contents(&mut self) {
+        if !self.has_selectedcontent {
+            return;
+        }
+        let mut selects = Vec::new();
+        self.collect_named(self.document.root(), "select", &mut selects);
+        for select in selects {
+            let mut contents = Vec::new();
+            self.collect_named(select, "selectedcontent", &mut contents);
+            let Some(&content) = contents.first() else {
+                continue;
+            };
+            let mut options = Vec::new();
+            self.collect_named(select, "option", &mut options);
+            let selected = self.selected_option(&options);
+            self.clear_children(content);
+            if let Some(option) = selected {
+                for child in self.child_nodes(option) {
+                    self.clone_node(child, content);
+                }
+            }
+        }
+    }
+
+    /// Returns the option that the select shows.
+    ///
+    /// An option with a `selected` attribute wins, and the last one of them
+    /// unselects the earlier ones. Without one, the first option is selected.
+    fn selected_option(&self, options: &[NodeId]) -> Option<NodeId> {
+        let chosen = options
+            .iter()
+            .rposition(|&option| self.document.attribute(option, "selected").is_some())
+            .and_then(|index| options.get(index).copied());
+        chosen.or_else(|| options.first().copied())
+    }
+
+    /// Collects the descendants of `parent` named `name`, in tree order.
+    fn collect_named(&self, parent: NodeId, name: &str, found: &mut Vec<NodeId>) {
+        for child in self.child_nodes(parent) {
+            if self.element_name(child) == Some(name) {
+                found.push(child);
+            }
+            self.collect_named(child, name, found);
+        }
+    }
+
+    /// Returns the children of `node`, as a list that a caller may change.
+    fn child_nodes(&self, node: NodeId) -> Vec<NodeId> {
+        self.document
+            .node(node)
+            .map(|node| node.children().to_vec())
+            .unwrap_or_default()
+    }
+
+    /// Removes every child of `node`.
+    fn clear_children(&mut self, node: NodeId) {
+        for child in self.child_nodes(node) {
+            let _ = self.document.remove_child(node, child);
+        }
+    }
+
+    /// Copies `source` and its children below `target`.
+    ///
+    /// The copy keeps the text, the element names and the attributes, which is
+    /// what a `selectedcontent` element shows.
+    fn clone_node(&mut self, source: NodeId, target: NodeId) {
+        let copy = match self.document.node(source).map(|node| node.data()) {
+            Some(NodeData::Text(text)) => Copied::Text(text.clone()),
+            Some(NodeData::Element(element)) => Copied::Element {
+                name: element.name().to_owned(),
+                attributes: element
+                    .attributes()
+                    .iter()
+                    .map(|attribute| (attribute.name().to_owned(), attribute.value().to_owned()))
+                    .collect(),
+            },
+            _ => return,
+        };
+        match copy {
+            Copied::Text(text) => {
+                let _ = self.document.append_text(target, &text);
+            }
+            Copied::Element { name, attributes } => {
+                if is_hidden_from_selectedcontent(&name) {
+                    return;
+                }
+                let clone = self.create_element(&name, attributes);
+                if self.document.append_child(target, clone).is_err() {
+                    return;
+                }
+                for child in self.child_nodes(source) {
+                    self.clone_node(child, clone);
+                }
+            }
+        }
     }
 
     /// Returns `true` when the fragment context is a select element.

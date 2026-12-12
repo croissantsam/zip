@@ -9,6 +9,16 @@ pub(super) fn is_whitespace(text: &str) -> bool {
         .all(|character| character.is_ascii_whitespace())
 }
 
+/// Splits the leading run of ASCII whitespace from `text`.
+///
+/// The tokenizer produces one token per run of characters, so a mode that keeps
+/// the whitespace where it is and moves the rest of the run elsewhere splits
+/// the run first.
+pub(super) fn split_leading_whitespace(text: &str) -> (&str, &str) {
+    let rest = text.trim_start_matches(|character: char| character.is_ascii_whitespace());
+    text.split_at(text.len() - rest.len())
+}
+
 /// Returns `true` for start tags that belong in the head element.
 pub(super) fn is_head_content(name: &str) -> bool {
     matches!(
@@ -72,10 +82,22 @@ pub(super) fn is_formatting(name: &str) -> bool {
 }
 
 /// Returns `true` for elements where an element scope ends.
+///
+/// A `select` ends the default scope, so a formatting element outside it is not
+/// in scope while the select is open.
 pub(super) fn is_scope_boundary(name: &str) -> bool {
     matches!(
         name,
-        "applet" | "caption" | "html" | "marquee" | "object" | "table" | "td" | "th" | "template"
+        "applet"
+            | "caption"
+            | "html"
+            | "marquee"
+            | "object"
+            | "select"
+            | "table"
+            | "td"
+            | "th"
+            | "template"
     )
 }
 

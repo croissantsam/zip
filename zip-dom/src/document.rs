@@ -8,6 +8,15 @@ fn index(id: NodeId) -> Option<usize> {
     usize::try_from(id.get().checked_sub(1)?).ok()
 }
 
+/// Returns `true` when two optional attribute prefixes name the same one.
+fn same_prefix(left: Option<&str>, right: Option<&str>) -> bool {
+    match (left, right) {
+        (Some(left), Some(right)) => left.eq_ignore_ascii_case(right),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
 /// Owns a DOM tree.
 ///
 /// Nodes are stored in insertion order and are never deleted. [`Document::remove_child`]
@@ -241,6 +250,32 @@ impl Document {
         name: &str,
         value: &str,
     ) -> Result<(), DomError> {
+        self.set_attribute_parts(node, None, name, value)
+    }
+
+    /// Sets a namespaced attribute and keeps its prefix and local name apart.
+    ///
+    /// The HTML parser adjusts the foreign attributes it knows, so `xlink:href`
+    /// on an SVG or MathML element becomes the prefix `xlink` and the name
+    /// `href`. A tree dump shows such an attribute as `xlink href`.
+    pub fn set_attribute_with_prefix(
+        &mut self,
+        node: NodeId,
+        prefix: &str,
+        name: &str,
+        value: &str,
+    ) -> Result<(), DomError> {
+        self.set_attribute_parts(node, Some(prefix), name, value)
+    }
+
+    /// Sets an attribute with an optional namespace prefix.
+    fn set_attribute_parts(
+        &mut self,
+        node: NodeId,
+        prefix: Option<&str>,
+        name: &str,
+        value: &str,
+    ) -> Result<(), DomError> {
         if name.is_empty() {
             return Err(DomError::InvalidAttributeName);
         }
@@ -252,17 +287,17 @@ impl Document {
             return Err(DomError::NotElement(node));
         };
 
-        if let Some(existing) = element
-            .attributes
-            .iter_mut()
-            .find(|attribute| attribute.name.eq_ignore_ascii_case(name))
-        {
+        if let Some(existing) = element.attributes.iter_mut().find(|attribute| {
+            attribute.name.eq_ignore_ascii_case(name) && same_prefix(attribute.prefix(), prefix)
+        }) {
             existing.value.clear();
             existing.value.push_str(value);
         } else {
-            element
-                .attributes
-                .push(Attribute::new(name.into(), value.to_owned()));
+            let mut attribute = Attribute::new(name.into(), value.to_owned());
+            if let Some(prefix) = prefix {
+                attribute = attribute.with_prefix(prefix.into());
+            }
+            element.attributes.push(attribute);
         }
         Ok(())
     }

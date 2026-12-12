@@ -107,6 +107,7 @@ impl TreeBuilder {
 
     /// Returns a document whose root holds the fragment children.
     fn finish_fragment(mut self) -> Document {
+        self.finish_selected_contents();
         let root = self.document.root();
         let Some(clone) = self.fragment else {
             return self.document;

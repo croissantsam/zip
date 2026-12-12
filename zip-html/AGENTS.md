@@ -33,6 +33,9 @@ Everything else is private to the crate.
 | `tokenizer/tests.rs` | Tokenizer unit tests |
 | `tree_builder/mod.rs` | `parse_document`, open element stack, scope and DOM helpers |
 | `tree_builder/modes.rs` | Before head, in head and after head handlers |
+| `tree_builder/template.rs` | Template element and contents, the in template mode, foster target |
+| `tree_builder/frameset.rs` | Body replacement, the frameset and after frameset modes |
+| `tree_builder/after_body.rs` | After body and after after body modes |
 | `tree_builder/body.rs` | In body handlers, formatting start tags |
 | `tree_builder/formatting.rs` | List of active formatting elements and reconstruction |
 | `tree_builder/adoption.rs` | Adoption agency algorithm, including the furthest-block step |
@@ -55,11 +58,28 @@ count.
 - A foreign element has no HTML name: the scope checks, the implied end tags and
   the table parts count HTML elements only. `TreeBuilder::element_name` returns
   `None` for them.
+- The foreign rules take every token while the current node is foreign, except a
+  start tag or a character token at an integration point: those are HTML again.
+  An end tag at an integration point stays foreign, so `</foreignObject>` closes
+  the element.
+- An end tag in foreign content pops the element it names. When the walk reaches
+  an HTML element first, the body rules take the token, and a special element
+  above the target ignores it.
+- A breakout start tag pops the foreign elements above an HTML element or an
+  integration point, so the tag is inserted inside that integration point.
+- The parser adjusts the foreign attributes of the specification's list: the
+  prefix and the local name are stored apart, so a dump shows `xlink href` and
+  `xml lang`. The pinned corpus keeps `xml:base` as one name.
 - A fragment's stack bottom is its context clone. A mode that would pop that
   clone ignores the token and keeps its mode, and fostered content goes into the
   fragment when the open table is the clone.
 - Text is appended through `Document::append_text`, so adjacent text merges into
   one node.
+- The tokenizer produces one text token per run of characters, whitespace
+  included. A mode that keeps the whitespace where it is and moves the rest of
+  the run elsewhere splits the run with `split_leading_whitespace`. The table
+  modes do not split: a run that holds any other character is fostered whole,
+  so the text keeps its leading and trailing spaces.
 - A `<![CDATA[ ... ]]>` section reaches the tree builder as a comment token with
   a leading NUL marker. It is text when the adjusted current node is not an HTML
   element, even at an HTML integration point, and a bogus comment elsewhere. The
@@ -76,6 +96,9 @@ count.
 - A repeated `html` or `body` start tag adds only the attributes the element does
   not have yet, so the first value of each name wins. `merge_attributes` does
   this; `apply_attributes` overwrites and is for a new element only.
+- The active list holds at most three entries with the same name and
+  attributes: `push_formatting` drops the earliest of them, so a long run of one
+  formatting element does not grow the list without limit.
 - Formatting elements stay in the active list after they leave the open stack.
   Reconstruction clones the name and attributes into a new element, so the
   clone is never the same node.
@@ -123,7 +146,9 @@ keeps an open `p` open. `doctype_is_quirks` holds the list.
 A `frameset` start tag replaces the body with the frameset, and the document then
 has no body. Content before the frameset, other than whitespace, a hidden
 `input` or form and iframe markup, keeps the body and the frameset is ignored.
-In the frameset mode only nested `frameset`, `frame` and `noframes` are kept.
+In the frameset mode only nested `frameset`, `frame` and `noframes` are kept. A
+`noframes` after `</frameset>` or `</html>` still runs the head rules and keeps
+its raw text, and only then do characters keep their whitespace alone.
 
 A NUL in body text is dropped, and a NUL in raw text, RCDATA or a comment becomes
 U+FFFD. `plaintext` keeps the rest of the input as text; it has no end tag.
@@ -172,8 +197,7 @@ the context clone picks the insertion mode, a raw text context keeps the whole
 input as text, and the finished document holds the clone's children.
 
 Not implemented: the copy of the selected option into a `selectedcontent`
-element, the template insertion mode for table markup, and the full named
-character reference table. Do not use this
+element and the full named character reference table. Do not use this
 parser for hostile or full-web content without those protections, and do not
 claim full HTML support.
 

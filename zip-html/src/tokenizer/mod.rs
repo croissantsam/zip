@@ -123,17 +123,9 @@ impl<'a> Tokenizer<'a> {
     fn text_until_tag(&mut self) -> Token {
         let rest = &self.input[self.position..];
         let end = rest.find('<').unwrap_or(rest.len());
+        // A run of characters is one token, whitespace included: an insertion
+        // mode that keeps whitespace where it is splits the run itself.
         let text = &rest[..end];
-        // A leading run of whitespace is a token of its own: an insertion mode
-        // keeps whitespace in one place and moves other text to another.
-        let leading = text.len()
-            - text
-                .trim_start_matches(|character: char| character.is_ascii_whitespace())
-                .len();
-        if leading > 0 && leading < text.len() {
-            self.position += leading;
-            return Token::Text(decode_character_references(&text[..leading]));
-        }
         self.position += end;
         Token::Text(decode_character_references(text))
     }
@@ -152,7 +144,13 @@ impl<'a> Tokenizer<'a> {
         }
         let end = comment_end(rest);
         let Some((index, length)) = end else {
-            let content = rest.to_owned();
+            // A comment that reaches the end of the input keeps the dashes
+            // that started its end out of the data, as the states do.
+            let content = rest
+                .strip_suffix("--")
+                .or_else(|| rest.strip_suffix('-'))
+                .unwrap_or(rest)
+                .to_owned();
             self.position = self.input.len();
             return Token::Comment(content.replace('\0', "\u{fffd}"));
         };

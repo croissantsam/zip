@@ -214,11 +214,8 @@ fn ends_an_end_tag_at_the_quote_aware_mark() {
 }
 
 #[test]
-fn keeps_a_leading_space_in_a_text_token_of_its_own() {
-    assert_eq!(
-        tokenize(" --> x"),
-        vec![Token::Text(" ".to_owned()), Token::Text("--> x".to_owned()),]
-    );
+fn keeps_a_run_of_text_in_one_token() {
+    assert_eq!(tokenize(" --> x"), vec![Token::Text(" --> x".to_owned())]);
 }
 
 #[test]
@@ -228,8 +225,7 @@ fn handles_bogus_markup() {
         vec![
             Token::Text("a ".to_owned()),
             Token::Text("<".to_owned()),
-            Token::Text(" ".to_owned()),
-            Token::Text("b".to_owned())
+            Token::Text(" b".to_owned())
         ]
     );
     assert_eq!(

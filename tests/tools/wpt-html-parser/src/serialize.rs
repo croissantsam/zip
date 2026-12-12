@@ -76,12 +76,20 @@ fn walk(document: &Document, id: NodeId, depth: usize, lines: &mut Vec<String>) 
     lines.push(format!("|{pad}{line}"));
 
     if let NodeData::Element(element) = node.data() {
-        let mut attributes: Vec<(&str, &str)> = element
+        let mut attributes: Vec<(String, &str)> = element
             .attributes()
             .iter()
-            .map(|attribute| (attribute.name(), attribute.value()))
+            .map(|attribute| {
+                // A namespaced attribute keeps its prefix apart, and the dump
+                // joins the two with a space: `xlink href`.
+                let name = match attribute.prefix() {
+                    Some(prefix) => format!("{prefix} {}", attribute.name()),
+                    None => attribute.name().to_owned(),
+                };
+                (name, attribute.value())
+            })
             .collect();
-        attributes.sort_unstable_by(|left, right| left.0.cmp(right.0));
+        attributes.sort_unstable_by(|left, right| left.0.cmp(&right.0));
         for (name, value) in attributes {
             lines.push(format!("|{inner}{name}=\"{value}\""));
         }
@@ -161,6 +169,13 @@ mod tests {
             dump("<math><mn DefinitionUrl=foo>"),
             "#document\n| <html>\n|   <head>\n|   <body>\n|     <math math>\n\
              |       <math mn>\n|         definitionURL=\"foo\""
+        );
+        // A foreign attribute keeps its namespace prefix, and an HTML element
+        // keeps its attribute name whole.
+        assert_eq!(
+            dump("<body xlink:href=foo><svg xlink:href=foo xml:lang=en>"),
+            "#document\n| <html>\n|   <head>\n|   <body>\n|     xlink:href=\"foo\"\n\
+             |     <svg svg>\n|       xlink href=\"foo\"\n|       xml lang=\"en\""
         );
         // An HTML breakout tag leaves the foreign content.
         assert_eq!(

@@ -538,3 +538,46 @@ fn other_content_stays_inside_the_select() {
     assert_eq!(names(&document, select), vec!["div"]);
     assert_eq!(document.text_content(select).as_deref(), Some("x"));
 }
+
+/// The text run that a table fosters keeps its own leading whitespace.
+///
+/// The tokenizer produces one text token per run of characters, so the
+/// whitespace before `x` belongs to the same run and moves out of the table
+/// with it. The table itself stays empty.
+#[test]
+fn fostered_text_keeps_its_leading_whitespace() {
+    let document = parse_document("<!doctype html><table> x</table>");
+    let body = body(&document);
+    let children = document.node(body).unwrap().children().to_vec();
+    assert_eq!(children.len(), 2);
+    assert_eq!(
+        document.node(children[0]).unwrap().data().as_text(),
+        Some(" x")
+    );
+    assert_eq!(document.element_name(children[1]), Some("table"));
+    assert!(document.node(children[1]).unwrap().children().is_empty());
+}
+
+/// Two fostered text runs keep their order, and they join one text node.
+#[test]
+fn fostered_text_runs_keep_their_order() {
+    let document = parse_document("A<table><tr> B</tr> B</table>");
+    let body = body(&document);
+    let children = document.node(body).unwrap().children().to_vec();
+    assert_eq!(
+        document.node(children[0]).unwrap().data().as_text(),
+        Some("A B B")
+    );
+}
+
+/// Text that is only whitespace stays in the table, before its comment.
+#[test]
+fn whitespace_text_stays_in_the_table() {
+    let document = parse_document("<!doctype html><table>  <!--foo-->");
+    let table = child(&document, body(&document), "table");
+    let children = document.node(table).unwrap().children().to_vec();
+    assert_eq!(
+        document.node(children[0]).unwrap().data().as_text(),
+        Some("  ")
+    );
+}

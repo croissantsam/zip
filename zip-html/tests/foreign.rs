@@ -170,3 +170,108 @@ fn adjusts_the_svg_attribute_names_of_the_pinned_suite() {
     assert_eq!(document.attribute(svg, "filterres"), Some("d"));
     assert_eq!(document.attribute(svg, "viewBox"), Some("e"));
 }
+
+#[test]
+fn a_foreign_element_keeps_the_prefix_of_its_attributes() {
+    let document = parse_document("<svg xlink:href=foo xml:lang=en xmlns:xlink=x xml:base=b>");
+    let svg = child(&document, body(&document), "svg");
+    let element = document
+        .node(svg)
+        .and_then(|node| node.as_element())
+        .expect("svg element");
+    let attribute = |name: &str| {
+        element
+            .attributes()
+            .iter()
+            .find(|attribute| attribute.name() == name)
+            .unwrap_or_else(|| panic!("missing attribute {name}"))
+    };
+    assert_eq!(attribute("href").prefix(), Some("xlink"));
+    assert_eq!(attribute("href").value(), "foo");
+    assert_eq!(attribute("lang").prefix(), Some("xml"));
+    assert_eq!(attribute("lang").value(), "en");
+    assert_eq!(attribute("xlink").prefix(), Some("xmlns"));
+    // The pinned corpus keeps `xml:base` as one name, so the parser does not
+    // split it.
+    assert_eq!(attribute("xml:base").prefix(), None);
+
+    // An HTML element keeps its attribute name whole.
+    let document = parse_document("<body xlink:href=foo>");
+    let element = document
+        .node(body(&document))
+        .and_then(|node| node.as_element())
+        .expect("body element");
+    assert_eq!(element.attributes()[0].name(), "xlink:href");
+    assert_eq!(element.attributes()[0].prefix(), None);
+}
+
+#[test]
+fn a_breakout_tag_stops_at_the_integration_point() {
+    let document = parse_document("<!DOCTYPE html><svg><desc><svg><ul>a");
+    let svg = child(&document, body(&document), "svg");
+    let desc = child(&document, svg, "desc");
+    // `desc` is an integration point, so `ul` is HTML content inside it and
+    // only the inner `svg` is closed.
+    assert_eq!(names(&document, desc), vec!["svg", "ul"]);
+    let list = child(&document, desc, "ul");
+    assert_eq!(document.text_content(list).as_deref(), Some("a"));
+}
+
+#[test]
+fn an_end_tag_at_an_integration_point_closes_the_foreign_element() {
+    let document = parse_document("<svg><foreignObject></foreignObject><title>x");
+    let svg = child(&document, body(&document), "svg");
+    assert_eq!(names(&document, svg), vec!["foreignObject", "title"]);
+    let title = child(&document, svg, "title");
+    let element = document.node(title).and_then(|node| node.as_element());
+    assert_eq!(
+        element.map(zip_dom::Element::namespace),
+        Some(Namespace::Svg)
+    );
+}
+
+#[test]
+fn foreign_end_tags_close_their_own_element() {
+    let document = parse_document(
+        "<math><annotation-xml><svg><foreignObject><div></div></foreignObject><path></path></svg></annotation-xml>",
+    );
+    let math = child(&document, body(&document), "math");
+    let annotation = child(&document, math, "annotation-xml");
+    let svg = child(&document, annotation, "svg");
+    assert_eq!(names(&document, svg), vec!["foreignObject", "path"]);
+    let path = child(&document, svg, "path");
+    let element = document.node(path).and_then(|node| node.as_element());
+    assert_eq!(
+        element.map(zip_dom::Element::namespace),
+        Some(Namespace::Svg)
+    );
+}
+
+#[test]
+fn a_foreign_end_tag_that_reaches_an_html_element_runs_the_body_rules() {
+    // `</div>` reaches the HTML `div` with the SVG `foreignObject` above it.
+    // That element is in the special category, so the body ignores the token
+    // and the text stays inside the MathML `math` element.
+    let document = parse_document("<div><svg><path><foreignObject><math></div>a");
+    let div = child(&document, body(&document), "div");
+    let svg = child(&document, div, "svg");
+    let path = child(&document, svg, "path");
+    let object = child(&document, path, "foreignObject");
+    let math = child(&document, object, "math");
+    assert_eq!(document.text_content(math).as_deref(), Some("a"));
+}
+
+#[test]
+fn a_self_closing_foreign_element_ends_at_once() {
+    for (input, foreign) in [("<math/><foo>", "math"), ("<svg/><foo>", "svg")] {
+        let document = parse_document(input);
+        let body = body(&document);
+        assert_eq!(names(&document, body), vec![foreign, "foo"]);
+        let foo = child(&document, body, "foo");
+        let element = document.node(foo).and_then(|node| node.as_element());
+        assert_eq!(
+            element.map(zip_dom::Element::namespace),
+            Some(Namespace::Html)
+        );
+    }
+}

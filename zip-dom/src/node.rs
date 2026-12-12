@@ -53,17 +53,38 @@ impl Doctype {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Attribute {
     pub(crate) name: Box<str>,
+    pub(crate) prefix: Option<Box<str>>,
     pub(crate) value: String,
 }
 
 impl Attribute {
     pub(crate) fn new(name: Box<str>, value: String) -> Self {
-        Self { name, value }
+        Self {
+            name,
+            prefix: None,
+            value,
+        }
     }
 
-    /// Returns the lowercase attribute name.
+    pub(crate) fn with_prefix(mut self, prefix: Box<str>) -> Self {
+        self.prefix = Some(prefix);
+        self
+    }
+
+    /// Returns the lowercase local attribute name, without its prefix.
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// Returns the namespace prefix, such as `xlink`, when the attribute has
+    /// one.
+    ///
+    /// A foreign attribute keeps its prefix apart from its local name, so
+    /// `xlink:href` is the prefix `xlink` and the name `href`. An HTML
+    /// attribute such as `xlink:href` in an HTML element has no prefix: its
+    /// whole name stays as written.
+    pub fn prefix(&self) -> Option<&str> {
+        self.prefix.as_deref()
     }
 
     /// Returns the attribute value.
@@ -108,7 +129,9 @@ impl Element {
         &self.attributes
     }
 
-    /// Returns an attribute value. Comparison ignores ASCII case.
+    /// Returns an attribute value by local name, without its prefix.
+    ///
+    /// Comparison ignores ASCII case.
     pub fn attribute(&self, name: &str) -> Option<&str> {
         self.attributes
             .iter()

@@ -4,7 +4,7 @@
 //! cell. Content that does not belong in a table is foster parented: it goes
 //! before the table, in the parent of the table, as the specification requires.
 
-use super::rules::is_whitespace;
+use super::rules::{is_whitespace, split_leading_whitespace};
 use super::{Mode, TreeBuilder};
 use crate::token::Token;
 use zip_dom::NodeData;
@@ -83,6 +83,18 @@ impl TreeBuilder {
                     attributes,
                     self_closing,
                 }),
+                // A form in a table belongs to the table, and a document has
+                // one form element unless a template holds it.
+                "form" => {
+                    if self.form.is_some() && !self.has_open_template() {
+                        return;
+                    }
+                    let form = self.create_element("form", attributes);
+                    self.attach(self.current(), form);
+                    if !self.has_open_template() {
+                        self.form = Some(form);
+                    }
+                }
                 "input" => {
                     let hidden = attributes
                         .iter()
@@ -108,6 +120,9 @@ impl TreeBuilder {
                 "table" => {
                     let _ = self.close_table();
                 }
+                // A template end tag belongs to the head rules, and it closes
+                // the template without fostering anything.
+                "template" => self.process_in_head(Token::EndTag { name }),
                 "body" | "caption" | "col" | "colgroup" | "html" | "tbody" | "td" | "tfoot"
                 | "th" | "thead" | "tr" => {}
                 _ => self.foster_in_body(Token::EndTag { name }),
@@ -254,10 +269,17 @@ impl TreeBuilder {
     pub(super) fn process_in_column_group(&mut self, token: Token) {
         match token {
             Token::Text(text) => {
-                if is_whitespace(&text) {
-                    self.append_text(&text);
-                } else if self.leave_column_group() {
-                    self.process(Token::Text(text));
+                // The whitespace of a run stays in the column group, and the
+                // rest of it leaves the group.
+                let (leading, rest) = split_leading_whitespace(&text);
+                if !leading.is_empty() {
+                    self.append_text(leading);
+                }
+                if rest.is_empty() {
+                    return;
+                }
+                if self.column_group_open() && self.leave_column_group() {
+                    self.process(Token::Text(rest.to_owned()));
                 }
             }
             Token::Comment(text) => {
@@ -284,7 +306,7 @@ impl TreeBuilder {
                     self_closing,
                 }),
                 _ => {
-                    if self.leave_column_group() {
+                    if self.column_group_open() && self.leave_column_group() {
                         self.process(Token::StartTag {
                             name,
                             attributes,
@@ -299,7 +321,7 @@ impl TreeBuilder {
                 }
                 "col" => {}
                 _ => {
-                    if self.leave_column_group() {
+                    if self.column_group_open() && self.leave_column_group() {
                         self.process(Token::EndTag { name });
                     }
                 }
@@ -356,21 +378,30 @@ impl TreeBuilder {
     }
 
     /// Copies a token through the table mode and comes back.
+    ///
+    /// The mode is kept only when the table rules did not pick a new one, so a
+    /// template that opens or closes here is not undone.
     fn reprocess_in_table(&mut self, token: Token) {
         let mode = self.mode;
+        let resets = self.mode_reset;
         self.mode = Mode::InTable;
         self.process(token);
-        self.mode = mode;
+        if self.mode_reset == resets && self.mode == Mode::InTable {
+            self.mode = mode;
+        }
     }
 
     /// Handles a token in the body mode with foster parenting turned on.
     fn foster_in_body(&mut self, token: Token) {
         let mode = self.mode;
+        let resets = self.mode_reset;
         self.mode = Mode::InBody;
         self.foster = true;
         self.process(token);
         self.foster = false;
-        self.mode = mode;
+        if self.mode_reset == resets && self.mode == Mode::InBody {
+            self.mode = mode;
+        }
     }
 
     /// Closes the open table.
@@ -445,15 +476,20 @@ impl TreeBuilder {
     /// Leaves the column group mode, or reports that the group is the fragment
     /// context clone, which cannot be popped.
     fn leave_column_group(&mut self) -> bool {
-        if self
-            .current_element()
-            .is_some_and(|element| element.name() == "colgroup")
-            && !self.pop_current()
-        {
+        if self.column_group_open() && !self.pop_current() {
             return false;
         }
         self.mode = Mode::InTable;
         true
+    }
+
+    /// Returns `true` when the current open element is a `colgroup`.
+    ///
+    /// Only a column group can be left; inside a template the contents node
+    /// holds the columns, so a token that does not belong to the group is
+    /// ignored instead.
+    fn column_group_open(&self) -> bool {
+        self.element_name(self.current()) == Some("colgroup")
     }
 
     /// Returns `true` when an open `td` or `th` element is in table scope.

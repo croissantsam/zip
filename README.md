@@ -30,15 +30,15 @@ M1:
   private document. `Page` exposes only the title and document presence.
 - Conformance: the pinned WPT and Test262 checkouts live under `tests/`, and
   `zip-wpt-html-parser` runs the html5lib parser cases natively. At the current
-  pin 36 of 62 case files pass and 26 are recorded as known failures. Every
+  pin 58 of 62 case files pass and 4 are recorded as known failures. Every
   case runs: fragment parsing and the scripting flag exist.
   `zip-conformance` compares a run with those expectations.
 
 M2 has started with `zip-css`: a CSS tokenizer and a first stylesheet parser.
 No selector matching, cascade, style computation or layout exists yet.
 
-The HTML support is a subset. The template insertion mode for table markup and
-the full named character reference table are missing. Network navigation, paint, JavaScript, rendering surfaces and the
+The HTML support is a subset. The full named character reference table is
+missing. Network navigation, paint, JavaScript, rendering surfaces and the
 Swift shell are not implemented. Do not describe Zip as a working browser.
 
 ## Conformance status
@@ -48,17 +48,16 @@ change the numbers, so update the table in the same change as the code.
 
 | Suite | Scope at the pin | Passing checks | Completion |
 |---|---|---|---|
-| WPT (`4ba20c79`) | 78,095 test files | 1,835 of 1,973 html5lib parser cases (36 of 62 files) | 2.3% |
+| WPT (`4ba20c79`) | 78,095 test files | 1,967 of 1,973 html5lib parser cases (58 of 62 files) | 2.5% |
 | Test262 (`e4a5a93b`) | 54,293 test files | 0 | 0% |
 
 WPT completion is the checks that pass divided by the test files of the whole
 WPT suite at the pin. WPT counts its tests by file, so the scope is a file
 count. Only 62 of those files run today: the html5lib tree construction corpus
-of 1,973 cases, through `zip-wpt-html-parser`. 1,835 cases pass, which is 93% of
-the cases that run and 2.3% of WPT. The other 138 cases fail. Four of the failing
-files need JavaScript: their expected trees hold `document.write` output or a
-DOM change that the script makes. The `select` cases still fail where a button
-must copy the selected option into a `selectedcontent` element.
+of 1,973 cases, through `zip-wpt-html-parser`. 1,967 cases pass, which is 99.7%
+of the cases that run and 2.5% of WPT. The other 6 cases fail, in four files that
+need JavaScript: their expected trees hold `document.write` output or a DOM
+change that the script makes.
 The number moves with each parser change. No other WPT test runs yet, because the
 browser harness does not exist. Test262 needs the V8 integration of M3.
 

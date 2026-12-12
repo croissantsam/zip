@@ -3,13 +3,23 @@
 //! The handlers keep the implied `html`, `head` and `body` elements correct and
 //! move to the next mode when the token does not belong to the current one.
 
-use super::rules::{doctype_is_quirks, is_head_content, is_whitespace};
+use super::rules::{doctype_is_quirks, is_head_content, is_whitespace, split_leading_whitespace};
 use super::{Mode, TreeBuilder};
 use crate::token::Token;
 use zip_dom::Doctype;
 
 impl TreeBuilder {
     pub(super) fn process_before_head(&mut self, token: Token) {
+        // The initial mode sets quirks mode when no doctype comes first. A
+        // comment, a processing instruction or whitespace does not count as
+        // content and keeps the document in the mode.
+        let sets_quirks = !matches!(
+            &token,
+            Token::Doctype { .. } | Token::Comment(_) | Token::ProcessingInstruction { .. }
+        ) && !matches!(&token, Token::Text(text) if is_whitespace(text));
+        if sets_quirks && self.html.is_none() && !self.document_has_doctype() {
+            self.quirks = true;
+        }
         match token {
             Token::Doctype {
                 name,
@@ -43,14 +53,19 @@ impl TreeBuilder {
                 self.attach(parent, instruction);
             }
             Token::Text(text) => {
-                if is_whitespace(&text) {
+                // Whitespace before the html element is dropped, so only the
+                // rest of the run reaches the body.
+                let (_, rest) = split_leading_whitespace(&text);
+                if rest.is_empty() {
                     return;
                 }
                 self.enter_body();
-                self.process(Token::Text(text));
+                self.process(Token::Text(rest.to_owned()));
             }
             Token::StartTag {
-                name, attributes, ..
+                name,
+                attributes,
+                self_closing,
             } => match name.as_str() {
                 "html" => {
                     let html = self.ensure_html();
@@ -88,13 +103,17 @@ impl TreeBuilder {
                     self.apply_attributes(body, attributes);
                     self.open = vec![html, body];
                     self.mode = Mode::InBody;
+                    // An explicit body rules out a frameset document.
+                    self.frameset_ok = false;
                 }
                 _ => {
                     self.enter_body();
+                    // A self-closing `svg` or `math` element ends at once, so
+                    // the flag must survive the mode change.
                     self.process(Token::StartTag {
                         name,
                         attributes,
-                        self_closing: false,
+                        self_closing,
                     });
                 }
             },
@@ -119,12 +138,23 @@ impl TreeBuilder {
     pub(super) fn process_in_head(&mut self, token: Token) {
         match token {
             Token::Text(text) => {
-                if self.open.len() > 2 || is_whitespace(&text) {
+                // A raw text element above the head keeps its text; text that
+                // reaches the head itself belongs to the body instead, and the
+                // whitespace before it stays in the head.
+                if self.head != Some(self.current()) {
                     self.append_text(&text);
-                } else {
-                    self.leave_head();
-                    self.process(Token::Text(text));
+                    return;
                 }
+                let (leading, rest) = split_leading_whitespace(&text);
+                if rest.is_empty() {
+                    self.append_text(&text);
+                    return;
+                }
+                if !leading.is_empty() {
+                    self.append_text(leading);
+                }
+                self.leave_head();
+                self.process(Token::Text(rest.to_owned()));
             }
             Token::Comment(text) => {
                 let comment = self.document.create_comment(&text);
@@ -146,7 +176,9 @@ impl TreeBuilder {
                 }
                 "base" | "basefont" | "bgsound" | "link" | "meta" => {
                     let element = self.create_element(&name, attributes);
-                    self.attach(self.current(), element);
+                    // The body rules reach these tags inside a table, where a
+                    // head element belongs before the table.
+                    self.attach_open(element);
                 }
                 // `noframes` belongs in the head and holds raw text like the
                 // other raw text elements there.
@@ -175,7 +207,17 @@ impl TreeBuilder {
             Token::EndTag { name } => match name.as_str() {
                 "head" => self.leave_head(),
                 "template" => self.end_template(),
-                "title" | "style" | "script" | "noframes" | "noscript" => {
+                "title" | "style" | "script" | "noframes" => {
+                    self.close_element(&name);
+                    // A head element restarted after `</head>` is not on the
+                    // stack, so the head is complete again here.
+                    if self.mode == Mode::InHead
+                        && self.head.is_some_and(|head| !self.open.contains(&head))
+                    {
+                        self.mode = Mode::AfterHead;
+                    }
+                }
+                "noscript" => {
                     self.close_element(&name);
                 }
                 "body" | "html" | "br" => {
@@ -188,84 +230,6 @@ impl TreeBuilder {
         }
     }
 
-    /// The template content mode: the next token picks the mode for the content.
-    pub(super) fn process_in_template(&mut self, token: Token) {
-        match token {
-            Token::StartTag {
-                name,
-                attributes,
-                self_closing,
-            } => match name.as_str() {
-                "base" | "basefont" | "bgsound" | "link" | "meta" | "noframes" | "script"
-                | "style" | "template" | "title" => self.process_in_head(Token::StartTag {
-                    name,
-                    attributes,
-                    self_closing,
-                }),
-                "caption" | "colgroup" | "tbody" | "tfoot" | "thead" => {
-                    self.switch_template_mode(Mode::InTable);
-                    self.process(Token::StartTag {
-                        name,
-                        attributes,
-                        self_closing,
-                    });
-                }
-                "col" => {
-                    self.switch_template_mode(Mode::InColumnGroup);
-                    self.process(Token::StartTag {
-                        name,
-                        attributes,
-                        self_closing,
-                    });
-                }
-                "tr" => {
-                    self.switch_template_mode(Mode::InTableBody);
-                    self.process(Token::StartTag {
-                        name,
-                        attributes,
-                        self_closing,
-                    });
-                }
-                "td" | "th" => {
-                    self.switch_template_mode(Mode::InRow);
-                    self.process(Token::StartTag {
-                        name,
-                        attributes,
-                        self_closing,
-                    });
-                }
-                _ => {
-                    self.switch_template_mode(Mode::InBody);
-                    self.process(Token::StartTag {
-                        name,
-                        attributes,
-                        self_closing,
-                    });
-                }
-            },
-            Token::EndTag { name } => {
-                if name == "template" {
-                    self.end_template();
-                }
-            }
-            Token::Eof => {
-                if self.named_in_scope("template") {
-                    self.end_template();
-                    self.process(Token::Eof);
-                }
-            }
-            other => self.process_in_body(other),
-        }
-    }
-
-    /// Replaces the mode that belongs to the current template element.
-    fn switch_template_mode(&mut self, mode: Mode) {
-        if let Some(last) = self.template_modes.last_mut() {
-            *last = mode;
-        }
-        self.mode = mode;
-    }
-
     /// Inside a `noscript` element in the head, with scripting off.
     ///
     /// A `noscript` start tag is dropped, and content that does not belong in the
@@ -276,12 +240,20 @@ impl TreeBuilder {
             .is_some_and(|name| name == "noscript");
         match token {
             Token::Text(text) => {
-                if is_whitespace(&text) || !at_noscript {
+                if !at_noscript {
                     self.append_text(&text);
-                } else {
-                    self.leave_noscript();
-                    self.process(Token::Text(text));
+                    return;
                 }
+                let (leading, rest) = split_leading_whitespace(&text);
+                if rest.is_empty() {
+                    self.append_text(&text);
+                    return;
+                }
+                if !leading.is_empty() {
+                    self.append_text(leading);
+                }
+                self.leave_noscript();
+                self.process(Token::Text(rest.to_owned()));
             }
             Token::Comment(text) => {
                 let comment = self.document.create_comment(&text);
@@ -336,60 +308,19 @@ impl TreeBuilder {
         self.mode = Mode::InHead;
     }
 
-    /// The frameset mode: only frames, nested framesets and `noframes` are kept.
-    pub(super) fn process_in_frameset(&mut self, token: Token) {
-        match token {
-            Token::Text(text) => {
-                let text = text.replace('\0', "");
-                if is_whitespace(&text) {
-                    self.append_text(&text);
-                }
-            }
-            Token::Comment(text) => {
-                let comment = self.document.create_comment(&text);
-                self.attach(self.current(), comment);
-            }
-            Token::ProcessingInstruction { target, data } => {
-                let instruction = self.document.create_processing_instruction(&target, &data);
-                self.attach(self.current(), instruction);
-            }
-            Token::Doctype { .. } | Token::Eof => {}
-            Token::StartTag {
-                name,
-                attributes,
-                self_closing,
-            } => match name.as_str() {
-                "html" => {
-                    let html = self.ensure_html();
-                    self.merge_attributes(html, attributes);
-                }
-                "frameset" => {
-                    self.append_element("frameset", attributes);
-                }
-                "frame" => {
-                    let frame = self.create_element("frame", attributes);
-                    self.attach(self.current(), frame);
-                }
-                "noframes" => {
-                    self.append_element("noframes", attributes);
-                }
-                _ => {
-                    let _ = self_closing;
-                }
-            },
-            Token::EndTag { name } => {
-                if name == "frameset" && self.open.len() > 1 {
-                    self.open.pop();
-                }
-            }
-        }
-    }
-
     pub(super) fn process_after_head(&mut self, token: Token) {
         match token {
+            // Whitespace after the head belongs to `html`, before the body.
             Token::Text(text) => {
+                let (leading, rest) = split_leading_whitespace(&text);
+                if !leading.is_empty() {
+                    self.append_text(leading);
+                }
+                if rest.is_empty() {
+                    return;
+                }
                 self.enter_body();
-                self.process(Token::Text(text));
+                self.process(Token::Text(rest.to_owned()));
             }
             Token::Comment(text) => {
                 let comment = self.document.create_comment(&text);
@@ -415,8 +346,15 @@ impl TreeBuilder {
                     self.merge_attributes(body, attributes);
                     self.open = vec![html, body];
                     self.mode = Mode::InBody;
+                    // An explicit body rules out a frameset document.
+                    self.frameset_ok = false;
                 }
                 "head" => {}
+                // Head content that follows `</head>` goes back into the head.
+                "template" => self.restart_head_content(name, attributes, self_closing),
+                name if is_after_head_content(name) => {
+                    self.restart_head_content(name.to_owned(), attributes, self_closing)
+                }
                 _ => {
                     self.enter_body();
                     self.process(Token::StartTag {
@@ -436,4 +374,50 @@ impl TreeBuilder {
             Token::Eof => self.enter_body(),
         }
     }
+
+    /// Parses head content that follows `</head>` inside the head element.
+    ///
+    /// The head is pushed onto the open element stack for the token, then
+    /// removed again. A raw text element stays open, so the mode stays in the
+    /// head until its end tag closes it.
+    fn restart_head_content(
+        &mut self,
+        name: String,
+        attributes: Vec<(String, String)>,
+        self_closing: bool,
+    ) {
+        let html = self.ensure_html();
+        let head = self.ensure_head();
+        self.open = vec![html, head];
+        self.mode = Mode::InHead;
+        self.process(Token::StartTag {
+            name,
+            attributes,
+            self_closing,
+        });
+        // The head only lent its place in the stack; a raw text element above
+        // it stays open.
+        self.open.retain(|&node| Some(node) != self.head);
+        if self.mode == Mode::InHead && self.current() == html {
+            self.mode = Mode::AfterHead;
+        }
+    }
+}
+
+/// Returns `true` for start tags that return to the head after `</head>`.
+///
+/// A `noscript` is not in this list: after the head it belongs to the body.
+fn is_after_head_content(name: &str) -> bool {
+    matches!(
+        name,
+        "base"
+            | "basefont"
+            | "bgsound"
+            | "link"
+            | "meta"
+            | "noframes"
+            | "script"
+            | "style"
+            | "title"
+    )
 }

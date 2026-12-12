@@ -101,8 +101,44 @@ impl ActiveFormatting {
 
 impl TreeBuilder {
     /// Adds an open formatting element to the list.
+    ///
+    /// The list keeps at most three entries with the same name and attributes:
+    /// the earliest of them is dropped, so a long run of one formatting element
+    /// does not grow the list without limit.
     pub(super) fn push_formatting(&mut self, node: NodeId) {
+        if let Some(earliest) = self.earliest_duplicate(node) {
+            self.active.remove(earliest);
+        }
         self.active.push(node);
+    }
+
+    /// Returns the earliest entry that matches `node`, when three entries do.
+    ///
+    /// Only entries after the last marker count, so a cell, a caption or a
+    /// template keeps its own entries out of the comparison.
+    fn earliest_duplicate(&self, node: NodeId) -> Option<NodeId> {
+        let attributes = self.attributes_of(node);
+        let name = self.element_name(node)?.to_owned();
+        let mut matching = Vec::new();
+        for index in self.active.last_marker()..self.active.len() {
+            let Some(candidate) = self.active.get(index) else {
+                break;
+            };
+            if self.element_name(candidate) != Some(name.as_str()) {
+                continue;
+            }
+            let mut other = self.attributes_of(candidate);
+            other.sort_unstable();
+            let mut expected = attributes.clone();
+            expected.sort_unstable();
+            if other == expected {
+                matching.push(candidate);
+            }
+        }
+        if matching.len() < 3 {
+            return None;
+        }
+        matching.first().copied()
     }
 
     /// Returns the index of the last active formatting element named `name`.
@@ -117,6 +153,20 @@ impl TreeBuilder {
                     .get(index)
                     .is_some_and(|node| self.element_name(node) == Some(name))
             })
+    }
+
+    /// Returns the index of the last active formatting element named `name`,
+    /// across every marker.
+    ///
+    /// The adoption agency algorithm matches an element that an outer cell,
+    /// caption or table put below a marker, because a marker only stops the
+    /// reconstruction of formatting elements.
+    pub(super) fn last_formatting_index_across_markers(&self, name: &str) -> Option<usize> {
+        (0..self.active.len()).rev().find(|&index| {
+            self.active
+                .get(index)
+                .is_some_and(|node| self.element_name(node) == Some(name))
+        })
     }
 
     /// Returns the last active formatting element named `name`.

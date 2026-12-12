@@ -52,7 +52,7 @@ impl TreeBuilder {
 
     /// Runs one pass of the outer loop. Returns `true` to run another pass.
     fn adoption_pass(&mut self, name: &str) -> bool {
-        let Some(formatting_index) = self.last_formatting_index(name) else {
+        let Some(formatting_index) = self.last_formatting_index_across_markers(name) else {
             self.close_element(name);
             return false;
         };
@@ -81,7 +81,7 @@ impl TreeBuilder {
             return false;
         };
 
-        if !self.move_subtree(common_ancestor, last_node) {
+        if !self.insert_at_target(common_ancestor, last_node) {
             return false;
         }
         let Some(replacement) = self.clone_element(formatting) else {
@@ -177,6 +177,35 @@ impl TreeBuilder {
         let name = self.element_name(node)?.to_owned();
         let attributes = self.attributes_of(node);
         Some(self.create_element(&name, attributes))
+    }
+
+    /// Inserts `child` at the appropriate place for `target`.
+    ///
+    /// A table part holds table content only, so a node that belongs to it goes
+    /// where foster parenting puts it instead: before the table, or into the
+    /// contents node of a template inside the table.
+    fn insert_at_target(&mut self, target: NodeId, child: NodeId) -> bool {
+        if !self.is_table_part(target) {
+            if self.document.node(child).and_then(|node| node.parent()) == Some(target) {
+                return true;
+            }
+            return self.move_subtree(target, child);
+        }
+        let Some((parent, reference)) = self.foster_target_for(target) else {
+            return self.move_subtree(target, child);
+        };
+        if let Some(current_parent) = self.document.node(child).and_then(|node| node.parent()) {
+            if self.document.remove_child(current_parent, child).is_err() {
+                return false;
+            }
+        }
+        match reference {
+            Some(reference) => self
+                .document
+                .insert_before(parent, child, Some(reference))
+                .is_ok(),
+            None => self.document.append_child(parent, child).is_ok(),
+        }
     }
 
     /// Moves `child` to the end of the children of `parent`.

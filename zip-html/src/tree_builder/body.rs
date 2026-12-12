@@ -6,7 +6,8 @@
 //! end tags run the adoption agency algorithm.
 
 use super::foreign::{
-    adjusted_attribute, is_breakout, is_mathml_text_integration_point, is_svg_switch, svg_name,
+    adjusted_attribute, foreign_attribute, is_breakout, is_mathml_text_integration_point,
+    is_svg_switch, svg_name,
 };
 use super::rules::{
     closes_paragraph, is_block_start, is_formatting, is_heading, is_void, is_whitespace,
@@ -19,8 +20,6 @@ impl TreeBuilder {
     pub(super) fn process_in_body(&mut self, token: Token) {
         match token {
             Token::Text(text) => {
-                self.after_body = false;
-                self.after_html = false;
                 // A NUL in body text is a parse error, and its token is dropped.
                 let mut text = text.replace('\0', "");
                 // A `pre` or `listing` element drops one newline that directly
@@ -41,11 +40,11 @@ impl TreeBuilder {
             }
             Token::Comment(text) => {
                 let comment = self.document.create_comment(&text);
-                self.attach(self.comment_parent(), comment);
+                self.attach(self.current(), comment);
             }
             Token::ProcessingInstruction { target, data } => {
                 let instruction = self.document.create_processing_instruction(&target, &data);
-                self.attach(self.comment_parent(), instruction);
+                self.attach(self.current(), instruction);
             }
             Token::Doctype { .. } => {}
             Token::StartTag {
@@ -89,13 +88,11 @@ impl TreeBuilder {
             },
             other => other,
         };
-        if self.open.is_empty() || !self.current_is_foreign() {
+        if !self.takes_foreign_token(&token) {
             return Some(token);
         }
         match token {
             Token::Text(text) => {
-                self.after_body = false;
-                self.after_html = false;
                 // In foreign content a NUL becomes U+FFFD, and only a
                 // character that is neither NUL nor whitespace makes the
                 // document unsuitable for a frameset.
@@ -139,16 +136,45 @@ impl TreeBuilder {
                 self.pop_foreign();
                 Some(Token::EndTag { name })
             }
-            Token::EndTag { name } => {
-                self.close_foreign(&name);
-                None
-            }
+            // A template end tag closes the HTML template, together with the
+            // foreign elements above it, so it keeps its body rules.
+            Token::EndTag { name } if name == "template" => Some(Token::EndTag { name }),
+            Token::EndTag { name } => self.foreign_end_tag(&name),
             other => Some(other),
         }
     }
 
+    /// Handles an end tag in foreign content.
+    ///
+    /// The walk pops the element that the tag names. When it reaches an HTML
+    /// element first, the HTML rules of the current mode take the token, so a
+    /// special element above the target ignores it.
+    fn foreign_end_tag(&mut self, name: &str) -> Option<Token> {
+        let mut index = self.open.len();
+        while index > 1 {
+            let node = self.open[index - 1];
+            if self
+                .document
+                .element_name(node)
+                .is_some_and(|element| element.eq_ignore_ascii_case(name))
+            {
+                self.open.truncate(index - 1);
+                return None;
+            }
+            index -= 1;
+            // The previous entry takes over the walk, unless it belongs to
+            // HTML: then the body rules close it.
+            if self.element_name(self.open[index - 1]).is_some() {
+                return Some(Token::EndTag {
+                    name: name.to_owned(),
+                });
+            }
+        }
+        None
+    }
+
     /// Returns `true` when the document root already holds a doctype.
-    fn document_has_doctype(&self) -> bool {
+    pub(super) fn document_has_doctype(&self) -> bool {
         self.document
             .node(self.document.root())
             .is_some_and(|root| {
@@ -177,9 +203,19 @@ impl TreeBuilder {
         })
     }
 
-    fn start_in_body(&mut self, name: &str, attributes: Vec<(String, String)>, self_closing: bool) {
-        self.after_body = false;
-        self.after_html = false;
+    pub(super) fn start_in_body(
+        &mut self,
+        name: &str,
+        attributes: Vec<(String, String)>,
+        self_closing: bool,
+    ) {
+        // `image` is a parse error for a void `img`, so its token becomes `img`.
+        let name = if name == "image" { "img" } else { name };
+        // A select copies its selected option into the first content element,
+        // and the parse runs that copy at its end.
+        if name == "selectedcontent" {
+            self.has_selectedcontent = true;
+        }
         // `mglyph` and `malignmark` stay in the MathML namespace even inside a
         // MathML text integration point, where other tags are HTML again.
         if matches!(name, "mglyph" | "malignmark")
@@ -203,11 +239,19 @@ impl TreeBuilder {
         }
         match name {
             "html" => {
+                // Inside a template the `html` element already exists, so the
+                // token carries nothing that belongs to the document.
+                if self.has_open_template() {
+                    return;
+                }
                 let html = self.ensure_html();
                 self.merge_attributes(html, attributes);
                 return;
             }
             "body" => {
+                if self.has_open_template() {
+                    return;
+                }
                 if let Some(body) = self.body {
                     // A repeated body start tag rules out a frameset document.
                     self.frameset_ok = false;
@@ -216,6 +260,21 @@ impl TreeBuilder {
                 return;
             }
             "head" => return,
+            "form" => {
+                // A document has one form element. Inside a template the form
+                // is content, so a second form is allowed there.
+                if self.form.is_some() && !self.has_open_template() {
+                    return;
+                }
+                if self.paragraph_in_button_scope() {
+                    self.close_element("p");
+                }
+                let form = self.append_element("form", attributes);
+                if !self.has_open_template() {
+                    self.form = Some(form);
+                }
+                return;
+            }
             "template" => {
                 self.start_template(attributes);
                 return;
@@ -229,6 +288,29 @@ impl TreeBuilder {
                 return;
             }
             _ => {}
+        }
+
+        // A head start tag in the body runs the head rules, which attach the
+        // element to the current node without reconstructing the active
+        // formatting elements.
+        if matches!(
+            name,
+            "base"
+                | "basefont"
+                | "bgsound"
+                | "link"
+                | "meta"
+                | "noframes"
+                | "script"
+                | "style"
+                | "title"
+        ) {
+            self.process_in_head(Token::StartTag {
+                name: name.to_owned(),
+                attributes,
+                self_closing,
+            });
+            return;
         }
 
         // These start tags belong to a table, and the body ignores them.
@@ -249,6 +331,11 @@ impl TreeBuilder {
             return;
         }
 
+        // A second `button` closes the first one before it is inserted.
+        if name == "button" && self.named_in_scope("button") {
+            self.close_implied_end_tags(None);
+            let _ = self.close_element("button");
+        }
         // Only the start tags in the specification's list rule out a frameset.
         // A hidden input does not count as content.
         let hidden_input = name == "input"
@@ -320,11 +407,22 @@ impl TreeBuilder {
         if name == "dt" || name == "dd" {
             self.close_list_item(&["dt", "dd"]);
         }
-        if is_heading(name) {
-            self.close_openings(&["h1", "h2", "h3", "h4", "h5", "h6"]);
+        // A list item closes the paragraph that holds it, whether the item is
+        // still open or a block already broke the walk.
+        if matches!(name, "li" | "dt" | "dd") && self.paragraph_in_button_scope() {
+            self.close_element("p");
         }
-        if name == "option" {
-            self.close_openings(&["option"]);
+        // A heading start tag closes the heading that is open right now, so a
+        // heading inside a cell stays in the cell.
+        if is_heading(name) && self.element_name(self.current()).is_some_and(is_heading) {
+            self.pop_open();
+        }
+        // A new `option` or `optgroup` closes the open option only when it is
+        // the current node.
+        if matches!(name, "option" | "optgroup")
+            && self.element_name(self.current()) == Some("option")
+        {
+            self.pop_open();
         }
         if !is_block_start(name) {
             self.reconstruct_formatting();
@@ -337,31 +435,6 @@ impl TreeBuilder {
         if is_void(name) {
             self.pop_open();
         }
-    }
-
-    /// Inserts a template element and its contents node.
-    ///
-    /// Template children go into the contents node, which the tree dump shows
-    /// as `content` below the template.
-    pub(super) fn start_template(&mut self, attributes: Vec<(String, String)>) {
-        let template = self.append_element("template", attributes);
-        let contents = self.document.create_template_contents();
-        self.attach(template, contents);
-        self.open.push(contents);
-        self.push_marker();
-        self.template_modes.push(Mode::InBody);
-        self.mode = Mode::InTemplate;
-    }
-
-    /// Closes the nearest open template element and its contents node.
-    pub(super) fn end_template(&mut self) {
-        if !self.named_in_scope("template") {
-            return;
-        }
-        self.close_element("template");
-        self.clear_to_marker();
-        self.template_modes.pop();
-        self.reset_insertion_mode();
     }
 
     /// Inserts an SVG or MathML element, with its adjusted name and attributes.
@@ -380,9 +453,16 @@ impl TreeBuilder {
         let element = self.document.create_element_in(namespace, name);
         for (key, value) in attributes {
             let key = adjusted_attribute(namespace, &key);
-            self.document
-                .set_attribute_preserving_case(element, key, &value)
-                .expect("tokenizer produces valid attribute names");
+            match foreign_attribute(key) {
+                Some((prefix, local)) => self
+                    .document
+                    .set_attribute_with_prefix(element, prefix, local, &value)
+                    .expect("tokenizer produces valid attribute names"),
+                None => self
+                    .document
+                    .set_attribute_preserving_case(element, key, &value)
+                    .expect("tokenizer produces valid attribute names"),
+            }
         }
         // A foreign element inside a table uses the same insertion location
         // as any other fostered node.
@@ -390,29 +470,6 @@ impl TreeBuilder {
         if !self_closing {
             self.open.push(element);
         }
-    }
-
-    /// Replaces the body with a frameset, when frames are still allowed.
-    ///
-    /// A frameset document has no body: the frameset becomes the second child of
-    /// `html` and the open element stack holds only `html` and the frameset.
-    fn replace_body_with_frameset(&mut self, attributes: Vec<(String, String)>) {
-        if !self.frameset_ok {
-            return;
-        }
-        // A fragment of a body has no body element to replace, so the frameset
-        // is dropped, as an `innerHTML` setter does.
-        let Some(body) = self.body.take() else {
-            return;
-        };
-        let html = self.ensure_html();
-        // The body is always a child of `html` here, so removal cannot fail.
-        let _ = self.document.remove_child(html, body);
-        let frameset = self.create_element("frameset", attributes);
-        self.attach(html, frameset);
-        self.open = vec![html, frameset];
-        self.frameset = Some(frameset);
-        self.mode = Mode::InFrameset;
     }
 
     /// Inserts a formatting element and records it for reconstruction.
@@ -448,15 +505,32 @@ impl TreeBuilder {
             self.adoption_agency(name);
             return;
         }
+        if is_heading(name) {
+            self.end_heading();
+            return;
+        }
         match name {
             "template" => self.end_template(),
-            "body" => self.after_body = true,
+            "body" => {
+                if self.named_in_scope("body") {
+                    self.mode = Mode::AfterBody;
+                }
+            }
             "html" => {
-                self.after_body = true;
-                self.after_html = true;
+                if self.named_in_scope("body") {
+                    // A fragment has no document structure: `</html>` leaves
+                    // the after body mode, where a comment joins the context
+                    // clone, not the document.
+                    self.mode = if self.fragment.is_some() {
+                        Mode::AfterBody
+                    } else {
+                        Mode::AfterAfterBody
+                    };
+                }
             }
             "head" => {}
             "br" => self.start_in_body("br", Vec::new(), false),
+            "form" => self.end_form(),
             "applet" | "marquee" | "object" => {
                 if self.named_in_scope(name) {
                     self.close_implied_end_tags(None);
@@ -465,14 +539,147 @@ impl TreeBuilder {
                 }
             }
             "p" => {
-                if !self.close_element("p") {
-                    let paragraph = self.document.create_element("p");
-                    self.attach(self.current(), paragraph);
+                if self.paragraph_in_button_scope() {
+                    let _ = self.close_element("p");
+                } else {
+                    // An end tag without a paragraph inserts an empty one, then
+                    // leaves it closed again.
+                    self.append_element("p", Vec::new());
+                    self.pop_open();
                 }
             }
-            _ => {
-                self.close_element(name);
+            "li" | "dd" | "dt" => self.end_list_item(name),
+            "address" | "article" | "aside" | "blockquote" | "button" | "center" | "details"
+            | "dialog" | "dir" | "div" | "dl" | "fieldset" | "figcaption" | "figure" | "footer"
+            | "header" | "hgroup" | "listing" | "main" | "menu" | "nav" | "ol" | "pre"
+            | "search" | "section" | "summary" | "ul" => self.end_block(name),
+            _ => self.end_any_other(name),
+        }
+    }
+
+    /// Closes a form element without closing the elements above it.
+    ///
+    /// The specification removes only the form node from the stack, so content
+    /// that follows still belongs to the block around it.
+    fn end_form(&mut self) {
+        // A form inside a template is content, not the document's form, so its
+        // end tag closes it and the elements above it, as any other end tag
+        // does.
+        if self.has_open_template() {
+            let form = self
+                .open
+                .iter()
+                .rev()
+                .copied()
+                .find(|&node| self.element_name(node) == Some("form"));
+            let Some(form) = form else {
+                return;
+            };
+            self.close_implied_end_tags(None);
+            if let Some(position) = self.stack_index(form) {
+                self.open.truncate(position.max(1));
+            }
+            return;
+        }
+        // The form element pointer is cleared even when the end tag is ignored,
+        // because the document has no other form element.
+        let Some(form) = self.form.take() else {
+            return;
+        };
+        if !self.in_scope(form) {
+            return;
+        }
+        self.close_implied_end_tags(None);
+        self.open.retain(|&node| node != form);
+    }
+
+    /// Closes a list item or a definition item, when it is in scope.
+    ///
+    /// A nested `ol` or `ul` ends list item scope, so `</li>` leaves an outer
+    /// list item open.
+    fn end_list_item(&mut self, name: &str) {
+        let in_scope = if name == "li" {
+            self.in_list_item_scope(name)
+        } else {
+            self.named_in_scope(name)
+        };
+        if !in_scope {
+            return;
+        }
+        self.close_implied_end_tags(Some(name));
+        let _ = self.close_element(name);
+    }
+
+    /// Closes the nearest open heading, whatever its level.
+    ///
+    /// An end tag closes an open heading of another level, so `</h1>` closes an
+    /// `h3`, and the heading must be in scope. The walk stops at a scope
+    /// boundary, and a cell or a table keeps its own heading open.
+    fn end_heading(&mut self) {
+        let Some(position) = self.nearest_heading() else {
+            return;
+        };
+        if position == 0 || !self.in_scope(self.open[position]) {
+            return;
+        }
+        self.close_implied_end_tags(None);
+        if let Some(position) = self.nearest_heading() {
+            self.open.truncate(position);
+        }
+    }
+
+    /// Returns the position of the last open heading element.
+    fn nearest_heading(&self) -> Option<usize> {
+        self.open
+            .iter()
+            .rposition(|&node| self.element_name(node).is_some_and(is_heading))
+    }
+
+    /// Closes a block element whose end tag follows the common rules.
+    fn end_block(&mut self, name: &str) {
+        if !self.named_in_scope(name) {
+            return;
+        }
+        self.close_implied_end_tags(None);
+        let _ = self.close_element(name);
+    }
+
+    /// The fallback end tag rule: close the element unless a special element
+    /// sits above it.
+    ///
+    /// The element is matched by name in any namespace, because a foreign
+    /// element inside an HTML integration point is closed like an HTML one.
+    fn end_any_other(&mut self, name: &str) {
+        for position in (0..self.open.len()).rev() {
+            let Some(&node) = self.open.get(position) else {
+                break;
+            };
+            let matches = self.document.element_name(node) == Some(name);
+            if matches {
+                self.close_implied_end_tags(Some(name));
+                if position > 0 {
+                    self.open.truncate(position);
+                }
+                return;
+            }
+            if self.is_special_node(node) {
+                return;
             }
         }
+    }
+
+    /// Returns `true` when an open element named `name` is in list item scope.
+    fn in_list_item_scope(&self, name: &str) -> bool {
+        for &candidate in self.open.iter().rev() {
+            match self.element_name(candidate) {
+                Some(element) if element == name => return true,
+                Some("ol" | "ul") => return false,
+                _ => {}
+            }
+            if self.scope_boundary(candidate) {
+                return false;
+            }
+        }
+        false
     }
 }

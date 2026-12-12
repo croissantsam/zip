@@ -44,6 +44,10 @@ this crate's API yet.
   keep the case the caller gives, such as `foreignObject` and `viewBox`. Attribute
   lookup ignores ASCII case. Attribute order is insertion order, and
   `set_attribute` updates an existing name in place.
+- An attribute keeps an optional namespace prefix apart from its local name.
+  `set_attribute_with_prefix` stores `xlink:href` as the prefix `xlink` and the
+  name `href`; `set_attribute` and `set_attribute_preserving_case` store the
+  whole name without a prefix. `Attribute::prefix` returns it.
 - `text_content` walks the subtree without recursion and ignores comments,
   doctype data and processing instructions.
 - A processing instruction node holds a target and its data. An HTML document

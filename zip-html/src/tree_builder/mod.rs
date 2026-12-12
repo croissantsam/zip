@@ -8,14 +8,17 @@
 //! `head` and `body` elements.
 
 mod adoption;
+mod after_body;
 mod body;
 mod foreign;
 mod formatting;
 mod fragment;
+mod frameset;
 mod modes;
 mod rules;
 mod select;
 mod table;
+mod template;
 
 use crate::token::Token;
 use crate::tokenizer::Tokenizer;
@@ -65,6 +68,10 @@ enum Mode {
     InCaption,
     InSelect,
     InSelectInTable,
+    AfterBody,
+    AfterAfterBody,
+    AfterFrameset,
+    AfterAfterFrameset,
 }
 
 struct TreeBuilder {
@@ -75,18 +82,24 @@ struct TreeBuilder {
     head: Option<NodeId>,
     body: Option<NodeId>,
     mode: Mode,
-    after_body: bool,
-    after_html: bool,
     frameset_ok: bool,
     frameset: Option<NodeId>,
     quirks: bool,
     foster: bool,
     /// The insertion mode to return to for each open template element.
     template_modes: Vec<Mode>,
+    /// The one `form` element of the document, when it has one.
+    form: Option<NodeId>,
     /// Whether `noscript` holds raw text instead of markup.
     scripting: bool,
     /// The context clone of a fragment parse.
     fragment: Option<NodeId>,
+    /// Counts the mode resets, so a temporary mode can tell that the rules
+    /// inside it picked a new mode.
+    mode_reset: u32,
+    /// Whether the document holds a `selectedcontent` element, so the select
+    /// contents are only copied when they can be visible.
+    has_selectedcontent: bool,
 }
 
 impl TreeBuilder {
@@ -99,15 +112,16 @@ impl TreeBuilder {
             head: None,
             body: None,
             mode: Mode::BeforeHead,
-            after_body: false,
-            after_html: false,
             frameset_ok: true,
             frameset: None,
             quirks: false,
             foster: false,
             template_modes: Vec::new(),
+            form: None,
             scripting: options.scripting,
             fragment: None,
+            mode_reset: 0,
+            has_selectedcontent: false,
         }
     }
 
@@ -149,6 +163,10 @@ impl TreeBuilder {
             Mode::InCaption => self.process_in_caption(token),
             Mode::InSelect => self.process_in_select(token),
             Mode::InSelectInTable => self.process_in_select_in_table(token),
+            Mode::AfterBody => self.process_after_body(token),
+            Mode::AfterAfterBody => self.process_after_after_body(token),
+            Mode::AfterFrameset => self.process_after_frameset(token),
+            Mode::AfterAfterFrameset => self.process_after_after_frameset(token),
         }
     }
 
@@ -196,6 +214,7 @@ impl TreeBuilder {
 
     /// Picks the mode that matches the current open element.
     fn reset_insertion_mode(&mut self) {
+        self.mode_reset += 1;
         for (index, &node) in self.open.iter().rev().enumerate() {
             // `last` marks the first node of the stack, the bottom of it.
             let last = index + 1 == self.open.len();
@@ -246,6 +265,9 @@ impl TreeBuilder {
         let body = self.ensure_body();
         self.open = vec![html, body];
         self.mode = Mode::InBody;
+        // An implied body makes the document suitable for frames again, so a
+        // template in the head does not rule out a frameset.
+        self.frameset_ok = true;
     }
 
     fn finish(mut self) -> Document {
@@ -255,6 +277,7 @@ impl TreeBuilder {
         if self.frameset.is_none() {
             self.ensure_body();
         }
+        self.finish_selected_contents();
         self.document
     }
 
@@ -358,42 +381,51 @@ impl TreeBuilder {
             .unwrap_or(Namespace::Html)
     }
 
-    /// Returns `true` when a tag here belongs to foreign content.
+    /// Returns `true` when the foreign content rules take `token`.
     ///
-    /// Children of an SVG or MathML integration point are HTML again, so they
-    /// are handled by the body mode.
-    fn current_is_foreign(&self) -> bool {
-        !self.open.is_empty()
-            && self.current_element().is_some_and(|element| {
-                element.namespace() != Namespace::Html && !foreign::is_integration_point(element)
-            })
+    /// The children of an integration point are HTML again, so a start tag or a
+    /// character token there runs in the current insertion mode. An end tag
+    /// still uses the foreign rules, because it closes the foreign element that
+    /// holds its text.
+    fn takes_foreign_token(&self, token: &Token) -> bool {
+        if self.open.is_empty() {
+            return false;
+        }
+        self.current_element().is_some_and(|element| {
+            element.namespace() != Namespace::Html
+                && (!foreign::is_integration_point(element)
+                    || matches!(token, Token::EndTag { .. }))
+        })
     }
 
-    /// Closes every open foreign element, back to an HTML element.
-    fn pop_foreign(&mut self) {
-        while self.open.len() > 1 {
-            match self.current_element().map(Element::namespace) {
-                Some(Namespace::Html) | None => break,
-                _ => {
-                    self.open.pop();
-                }
-            }
+    /// Returns `true` when `node` is in the specification's special category.
+    ///
+    /// The category holds HTML elements by name, plus the foreign elements in
+    /// `foreign::is_special`.
+    fn is_special_node(&self, node: NodeId) -> bool {
+        let Some(element) = self.document.node(node).and_then(|node| node.as_element()) else {
+            return false;
+        };
+        match element.namespace() {
+            Namespace::Html => rules::is_special(element.name()),
+            _ => foreign::is_special(element),
         }
     }
 
-    /// Closes a foreign element by name, and the elements above it.
-    fn close_foreign(&mut self, name: &str) {
-        let found = self.open.iter().rposition(|&node| {
-            self.document
-                .element_name(node)
-                .is_some_and(|element| element.eq_ignore_ascii_case(name))
-        });
-        // A foreign element at the bottom of the stack, which is a fragment's
-        // context clone, stays open.
-        if let Some(position) = found {
-            if position > 0 {
-                self.open.truncate(position);
+    /// Closes the open foreign elements of a breakout.
+    ///
+    /// The walk stops at an HTML element or at an integration point, because the
+    /// children of an integration point are HTML again: the breakout tag is then
+    /// inserted inside it.
+    fn pop_foreign(&mut self) {
+        while self.open.len() > 1 {
+            let Some(element) = self.current_element() else {
+                break;
+            };
+            if element.namespace() == Namespace::Html || foreign::is_integration_point(element) {
+                break;
             }
+            self.open.pop();
         }
     }
 
@@ -427,32 +459,6 @@ impl TreeBuilder {
             }
             self.open.pop();
         }
-    }
-
-    /// Returns the node that receives a comment or processing instruction.
-    ///
-    /// After `</body>` those nodes belong to the `html` element, and after
-    /// `</html>` they belong to the document.
-    fn comment_parent(&self) -> NodeId {
-        // A fragment has no document structure: content belongs to the context
-        // clone, and content after `</html>` to the clone itself, where the
-        // document would take it.
-        if let Some(fragment) = self.fragment {
-            return if self.after_html {
-                fragment
-            } else {
-                self.current()
-            };
-        }
-        if self.after_html {
-            return self.document.root();
-        }
-        if self.after_body {
-            if let Some(html) = self.html {
-                return html;
-            }
-        }
-        self.current()
     }
 
     /// Copies the name and attributes of `node` for a replacement element.
@@ -527,31 +533,21 @@ impl TreeBuilder {
     /// Returns where a fostered node goes: the parent, and the node to insert
     /// before, which is `None` to append.
     ///
-    /// The node goes before the open table, in the parent of the table. A
-    /// fragment's table can be the context clone, whose only parent is the
-    /// discarded `html` root, so fostered content goes to the start of the
-    /// fragment instead, which is what an `innerHTML` setter produces.
+    /// The node goes before the open table, in the parent of the table, or into
+    /// the contents node of a template that sits inside that table.
     fn foster_location(&self) -> Option<(NodeId, Option<NodeId>)> {
         // Foster parenting moves content out of a table part only. Inside a
         // block that was already fostered, content belongs to that block.
-        if !self
-            .element_name(self.current())
-            .is_some_and(|name| matches!(name, "table" | "tbody" | "tfoot" | "thead" | "tr"))
-        {
+        if !self.is_table_part(self.current()) {
             return None;
         }
-        let table = self.open_table()?;
-        let parent = self.document.node(table)?.parent();
-        match parent {
-            Some(parent) if self.fragment.is_none() || Some(parent) != self.html => {
-                Some((parent, Some(table)))
-            }
-            _ => {
-                let fragment = self.fragment?;
-                let first = self.document.node(fragment)?.children().first().copied();
-                Some((fragment, first))
-            }
-        }
+        self.foster_target_for(self.current())
+    }
+
+    /// Returns `true` for the elements that hold table content.
+    fn is_table_part(&self, node: NodeId) -> bool {
+        self.element_name(node)
+            .is_some_and(|name| matches!(name, "table" | "tbody" | "tfoot" | "thead" | "tr"))
     }
 
     /// Returns the innermost open `table` element.
@@ -657,19 +653,6 @@ impl TreeBuilder {
             }
             if rules::is_special(&element) && !matches!(element.as_str(), "address" | "div" | "p") {
                 return;
-            }
-        }
-    }
-
-    fn close_openings(&mut self, names: &[&str]) {
-        let found = self.open.iter().rposition(|&node| {
-            self.document
-                .element_name(node)
-                .is_some_and(|element| names.contains(&element))
-        });
-        if let Some(position) = found {
-            if position > 0 {
-                self.open.truncate(position);
             }
         }
     }
