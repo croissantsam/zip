@@ -187,15 +187,13 @@ fn describe_failures(summary: &RunSummary) -> String {
 
 fn describe(summary: &RunSummary) -> String {
     format!(
-        "wpt at {}: {} files, {} cases: {} passed, {} failed, {} skipped; {} failing cases, {} skipped cases",
+        "wpt at {}: {} files, {} cases: {} passed, {} failed; {} failing cases",
         summary.revision,
         summary.outcomes.len(),
         summary.cases,
         summary.passed_files(),
         summary.failed_files(),
-        summary.outcomes.len() - summary.passed_files() - summary.failed_files(),
-        summary.failing_cases,
-        summary.skipped_cases
+        summary.failing_cases
     )
 }
 

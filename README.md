@@ -30,16 +30,17 @@ M1:
   private document. `Page` exposes only the title and document presence.
 - Conformance: the pinned WPT and Test262 checkouts live under `tests/`, and
   `zip-wpt-html-parser` runs the html5lib parser cases natively. At the current
-  pin 16 of 62 case files pass, 37 are recorded as known failures and 9 as not
-  run. `zip-conformance` compares a run with those expectations.
+  pin 22 of 62 case files pass and 40 are recorded as known failures. Every
+  case runs: fragment parsing and the scripting flag exist.
+  `zip-conformance` compares a run with those expectations.
 
 M2 has started with `zip-css`: a CSS tokenizer and a first stylesheet parser.
 No selector matching, cascade, style computation or layout exists yet.
 
-The HTML support is a subset. Foster parenting, table insertion modes, foreign
-content and the full named character reference table are missing. Network
-navigation, paint, JavaScript, rendering surfaces and the Swift shell are not
-implemented. Do not describe Zip as a working browser.
+The HTML support is a subset. The `select` insertion mode, the template
+insertion mode for table markup and the full named character reference table
+are missing. Network navigation, paint, JavaScript, rendering surfaces and the
+Swift shell are not implemented. Do not describe Zip as a working browser.
 
 ## Conformance status
 
@@ -48,16 +49,17 @@ change the numbers, so update the table in the same change as the code.
 
 | Suite | Scope at the pin | Passing checks | Completion |
 |---|---|---|---|
-| WPT (`4ba20c79`) | 78,095 test files | 1,401 of 1,973 html5lib parser cases (17 of 62 files) | 1.8% |
+| WPT (`4ba20c79`) | 78,095 test files | 1,623 of 1,973 html5lib parser cases (22 of 62 files) | 2.1% |
 | Test262 (`e4a5a93b`) | 54,293 test files | 0 | 0% |
 
 WPT completion is the checks that pass divided by the test files of the whole
 WPT suite at the pin. WPT counts its tests by file, so the scope is a file
 count. Only 62 of those files run today: the html5lib tree construction corpus
-of 1,973 cases, through `zip-wpt-html-parser`. 1,401 cases pass, which is 80% of
-the cases that run and 1.8% of WPT. Of the other cases, 357 fail and 215 do
-not run yet, because fragment parsing and the scripting flag are missing. The
-number moves with each parser change. No other WPT test runs yet, because the
+of 1,973 cases, through `zip-wpt-html-parser`. 1,623 cases pass, which is 82% of
+the cases that run and 2.1% of WPT. The other 350 cases fail. Four of the failing
+files need JavaScript: their expected trees hold `document.write` output or a
+DOM change that the script makes. One case needs the `select` insertion mode.
+The number moves with each parser change. No other WPT test runs yet, because the
 browser harness does not exist. Test262 needs the V8 integration of M3.
 
 Round to the nearest whole percent, but keep one decimal place while the value

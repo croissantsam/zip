@@ -2,6 +2,8 @@
 //!
 //! [`parse_document`] turns HTML text into a [`zip_dom::Document`]. The parser
 //! is error-tolerant: malformed markup still produces a tree.
+//! [`parse_fragment`] parses the content of one context element, as an
+//! `innerHTML` setter does.
 //!
 //! # Supported subset (milestone M1)
 //!
@@ -14,9 +16,11 @@
 //!   after an implicit close.
 //! - The adoption agency algorithm for formatting end tags, including the
 //!   furthest-block step.
+//! - Trees, tables, templates, foreign content and fragment parsing for the
+//!   cases of the html5lib corpus.
 //!
-//! Full HTML tree construction is not implemented yet. Foster parenting,
-//! templates, foreign content, table insertion modes and the full named
+//! Full HTML tree construction is not implemented yet: the `select` insertion
+//! mode, the template insertion mode for table markup and the full named
 //! character reference table are missing. Do not use this parser for hostile or
 //! full-web content without those protections.
 
@@ -28,4 +32,4 @@ mod token;
 mod tokenizer;
 mod tree_builder;
 
-pub use tree_builder::parse_document;
+pub use tree_builder::{parse_document, parse_document_with, parse_fragment, ParseOptions};

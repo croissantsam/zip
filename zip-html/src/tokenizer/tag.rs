@@ -55,6 +55,8 @@ impl<'a> Tokenizer<'a> {
             }
         }
 
+        // A foreign `title` is not raw text, so the tree builder cancels this
+        // state when the element turns out to be in a foreign namespace.
         self.begin_raw_text(&name);
         Token::StartTag {
             name,

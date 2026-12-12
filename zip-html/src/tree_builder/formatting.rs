@@ -4,9 +4,8 @@
 //! elements. When text or an inline element arrives, the list is reconstructed
 //! so the formatting continues in the new position.
 //!
-//! Scope markers are not needed yet. The specification inserts one when it
-//! enters a table cell, `object`, `marquee` or a template, and those are not
-//! parsed.
+//! A marker is a length, not an entry: it records where the list of an outer
+//! cell, caption or template ended, and reconstruction never crosses it.
 
 use super::TreeBuilder;
 use zip_dom::NodeId;
@@ -84,6 +83,14 @@ impl ActiveFormatting {
         self.markers.push(self.entries.len());
     }
 
+    /// Returns the length of the list at the last marker, or zero.
+    ///
+    /// Entries before that length belong to an outer cell, caption or table,
+    /// so reconstruction leaves them alone.
+    pub(super) fn last_marker(&self) -> usize {
+        self.markers.last().copied().unwrap_or(0)
+    }
+
     /// Drops every entry that came after the last marker.
     pub(super) fn clear_to_marker(&mut self) {
         if let Some(length) = self.markers.pop() {
@@ -119,9 +126,15 @@ impl TreeBuilder {
     /// still open. Every entry after that point is replaced by a fresh element
     /// with the same name and attributes, attached to the current node.
     pub(super) fn reconstruct_formatting(&mut self) {
+        // Entries at or before the last marker belong to an outer cell, caption
+        // or template, so they are not reconstructed here.
+        let floor = self.active.last_marker();
         let Some(last) = self.active.len().checked_sub(1) else {
             return;
         };
+        if last < floor {
+            return;
+        }
         let Some(node) = self.active.get(last) else {
             return;
         };
@@ -130,7 +143,7 @@ impl TreeBuilder {
         }
 
         let mut index = last;
-        while index > 0 {
+        while index > floor {
             index -= 1;
             if self
                 .active

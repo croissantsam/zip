@@ -3,7 +3,7 @@
 //! The tokenizer lowercases every tag name. These tables give back the names
 //! and attributes that SVG and MathML keep in their own case.
 
-use zip_dom::Namespace;
+use zip_dom::{Element, Namespace};
 
 /// Returns the SVG name for a lowercase start tag name.
 pub(super) fn svg_name(name: &str) -> &str {
@@ -109,12 +109,34 @@ pub(super) fn is_breakout(name: &str, attributes: &[(String, String)]) -> bool {
 }
 
 /// Returns `true` when children of the element are HTML content again.
-pub(super) fn is_integration_point(namespace: Namespace, name: &str) -> bool {
-    match namespace {
+///
+/// A MathML `annotation-xml` is an integration point only when its `encoding`
+/// attribute asks for HTML, so its children stay foreign otherwise.
+pub(super) fn is_integration_point(element: &Element) -> bool {
+    match element.namespace() {
         Namespace::Html => false,
-        Namespace::Svg => matches!(name, "foreignObject" | "desc" | "title"),
-        Namespace::MathMl => matches!(name, "mi" | "mo" | "mn" | "ms" | "mtext" | "annotation-xml"),
+        Namespace::Svg => matches!(element.name(), "foreignObject" | "desc" | "title"),
+        Namespace::MathMl => match element.name() {
+            "mi" | "mo" | "mn" | "ms" | "mtext" => true,
+            "annotation-xml" => element.attributes().iter().any(|attribute| {
+                attribute.name().eq_ignore_ascii_case("encoding")
+                    && (attribute.value().eq_ignore_ascii_case("text/html")
+                        || attribute
+                            .value()
+                            .eq_ignore_ascii_case("application/xhtml+xml"))
+            }),
+            _ => false,
+        },
     }
+}
+
+/// Returns `true` when the element is a MathML text integration point.
+///
+/// Its children are HTML, except for `mglyph` and `malignmark`, which stay in
+/// the MathML namespace.
+pub(super) fn is_mathml_text_integration_point(element: &Element) -> bool {
+    element.namespace() == Namespace::MathMl
+        && matches!(element.name(), "mi" | "mo" | "mn" | "ms" | "mtext")
 }
 
 /// Returns the attribute name with the case adjustments of `namespace`.

@@ -123,17 +123,17 @@ M0 foundation is complete: workspace, core types, embedding API, C ABI, CLI, CI
 and the conformance tooling.
 
 M1 is in progress: the DOM, the HTML tokenizer and tree builder (with active
-formatting elements and the adoption agency), the absolute URL parser and the
-HTML byte decoder exist and are tested. Each covers a subset of its
-specification, not the whole of it.
+formatting elements, the adoption agency, tables, foreign content and fragment
+parsing), the absolute URL parser and the HTML byte decoder exist and are
+tested. Each covers a subset of its specification, not the whole of it.
 
 M2 has started with the CSS tokenizer and parser only. There is no selector
 matching, no cascade, no style computation and no layout.
 
 Conformance: the pinned WPT checkout runs its html5lib tree construction cases
-through `zip-wpt-html-parser`. At the current pin 17 of 62 case files pass, 36
-are recorded as known failures and 9 are recorded as not run. No browser harness
-and no Test262 case runs yet.
+through `zip-wpt-html-parser`. At the current pin 22 of 62 case files pass and 40
+are recorded as known failures. No case is skipped. No browser harness and no
+Test262 case runs yet.
 
 Engine navigation is synchronous and accepts `about:blank` and non-base64
 `data:text/html` URLs. Network navigation arrives with M4. Paint, JavaScript,

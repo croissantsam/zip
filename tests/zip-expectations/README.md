@@ -6,7 +6,7 @@ the suite runner.
 
 | File | Suite pin | Entries |
 |---|---|---|
-| `wpt.expectations` | WPT `4ba20c79` | 36 known failures, 9 not run |
+| `wpt.expectations` | WPT `4ba20c79` | 40 known failures, none not run |
 | `test262.expectations` | Test262 `e4a5a93b` | None yet; Test262 needs V8 (M3) |
 
 The WPT entries cover `html/syntax/parsing/resources/*.dat`, run by

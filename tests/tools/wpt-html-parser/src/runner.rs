@@ -1,8 +1,7 @@
 //! Suite runner over the WPT parser case files.
 //!
 //! One record is written per `.dat` file, because WPT runs one variant per
-//! file. A file passes when every case inside it passes, and it is skipped when
-//! no case in it can run yet.
+//! file. A file passes when every case inside it passes.
 
 use crate::dat::{parse_dat, Case, Scripting};
 use crate::serialize::serialize_document;
@@ -10,7 +9,7 @@ use std::error::Error;
 use std::fmt::{self, Write as _};
 use std::path::{Path, PathBuf};
 use zip_conformance::ObservedStatus;
-use zip_html::parse_document;
+use zip_html::{parse_document_with, parse_fragment, ParseOptions};
 
 /// Directory that holds the parser cases inside the WPT checkout.
 pub const CASE_DIRECTORY: &str = "html/syntax/parsing/resources";
@@ -26,8 +25,6 @@ pub struct FileOutcome {
     pub cases: usize,
     /// Number of cases that failed.
     pub failed: usize,
-    /// Number of cases that were not run.
-    pub skipped: usize,
 }
 
 /// The first line where a case dump differs from its expectation.
@@ -96,8 +93,6 @@ pub struct RunSummary {
     pub cases: usize,
     /// Number of cases that failed.
     pub failing_cases: usize,
-    /// Number of cases that were not run.
-    pub skipped_cases: usize,
     /// Every case that did not match, in path and case order.
     pub failures: Vec<CaseFailure>,
 }
@@ -133,8 +128,8 @@ impl RunSummary {
             };
             let _ = writeln!(
                 text,
-                "{status} {}: {} cases, {} failed, {} skipped",
-                outcome.path, outcome.cases, outcome.failed, outcome.skipped
+                "{status} {}: {} cases, {} failed",
+                outcome.path, outcome.cases, outcome.failed
             );
         }
         text
@@ -233,7 +228,6 @@ pub fn run_suite(
     let mut outcomes = Vec::with_capacity(paths.len());
     let mut cases = 0;
     let mut failing_cases = 0;
-    let mut skipped_cases = 0;
     let mut failures = Vec::new();
 
     for path in &paths {
@@ -248,11 +242,9 @@ pub fn run_suite(
             .unwrap_or("case");
         let label = format!("{CASE_DIRECTORY}/{stem}");
         let mut failed = 0;
-        let mut skipped = 0;
         for (index, case) in parsed.iter().enumerate() {
             match run_case(case) {
                 CaseOutcome::Pass => {}
-                CaseOutcome::Skip => skipped += 1,
                 CaseOutcome::Fail(actual) => {
                     failed += 1;
                     failures.push(CaseFailure::new(&label, index, case, &actual));
@@ -261,8 +253,6 @@ pub fn run_suite(
         }
         let status = if failed > 0 {
             ObservedStatus::Fail
-        } else if skipped == parsed.len() {
-            ObservedStatus::Skip
         } else {
             ObservedStatus::Pass
         };
@@ -271,11 +261,9 @@ pub fn run_suite(
             status,
             cases: parsed.len(),
             failed,
-            skipped,
         });
         cases += parsed.len();
         failing_cases += failed;
-        skipped_cases += skipped;
     }
 
     Ok(RunSummary {
@@ -283,7 +271,6 @@ pub fn run_suite(
         outcomes,
         cases,
         failing_cases,
-        skipped_cases,
         failures,
     })
 }
@@ -292,16 +279,16 @@ enum CaseOutcome {
     Pass,
     /// The dump did not match; it is kept so the failure can be described.
     Fail(String),
-    Skip,
 }
 
 fn run_case(case: &Case) -> CaseOutcome {
-    // Fragment parsing and the scripting flag are not implemented yet, so a
-    // case that needs either cannot be judged.
-    if case.fragment.is_some() || case.scripting == Scripting::On {
-        return CaseOutcome::Skip;
-    }
-    let document = parse_document(&case.data);
+    let options = ParseOptions {
+        scripting: case.scripting == Scripting::On,
+    };
+    let document = match &case.fragment {
+        Some(context) => parse_fragment(&case.data, context, options),
+        None => parse_document_with(&case.data, options),
+    };
     let actual = serialize_document(&document);
     // WPT compares the dump, which starts with the `#document` marker, against
     // the `#document` section prefixed with that marker.
@@ -346,17 +333,15 @@ mod tests {
         let summary = run_suite(&root, None, PIN).unwrap();
         assert_eq!(summary.outcomes.len(), 3);
         assert_eq!(summary.cases, 3);
-        assert_eq!(summary.passed_files(), 1);
+        assert_eq!(summary.passed_files(), 2);
         assert_eq!(summary.failed_files(), 1);
-        assert_eq!(summary.skipped_cases, 1);
 
         let fragment = summary
             .outcomes
             .iter()
             .find(|outcome| outcome.path.ends_with("fragment"))
             .unwrap();
-        assert_eq!(fragment.status, ObservedStatus::Skip);
-        assert_eq!(fragment.skipped, 1);
+        assert_eq!(fragment.status, ObservedStatus::Pass);
     }
 
     #[test]
@@ -379,13 +364,9 @@ mod tests {
         let root = suite("details");
         let summary = run_suite(&root, None, PIN).unwrap();
         let details = summary.details();
-        assert!(
-            details.contains("pass html/syntax/parsing/resources/ok: 1 cases, 0 failed, 0 skipped")
-        );
-        assert!(details
-            .contains("fail html/syntax/parsing/resources/bad: 1 cases, 1 failed, 0 skipped"));
-        assert!(details
-            .contains("skip html/syntax/parsing/resources/fragment: 1 cases, 0 failed, 1 skipped"));
+        assert!(details.contains("pass html/syntax/parsing/resources/ok: 1 cases, 0 failed"));
+        assert!(details.contains("fail html/syntax/parsing/resources/bad: 1 cases, 1 failed"));
+        assert!(details.contains("pass html/syntax/parsing/resources/fragment: 1 cases, 0 failed"));
     }
 
     #[test]

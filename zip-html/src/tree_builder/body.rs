@@ -5,7 +5,7 @@
 //! list of active formatting elements so they can be reconstructed, and their
 //! end tags run the adoption agency algorithm.
 
-use super::foreign::{adjusted_attribute, is_breakout, svg_name};
+use super::foreign::{adjusted_attribute, is_breakout, is_mathml_text_integration_point, svg_name};
 use super::rules::{
     closes_paragraph, is_block_start, is_formatting, is_heading, is_void, is_whitespace,
 };
@@ -51,17 +51,57 @@ impl TreeBuilder {
         }
     }
 
+    /// Handles a token whose adjusted current node is a foreign element.
+    ///
+    /// Returns `None` when the token belongs to the foreign content, and the
+    /// token again when it leaves it: a breakout start tag, `</p>` or `</br>`.
+    pub(super) fn foreign_token(&mut self, token: Token) -> Option<Token> {
+        if self.open.is_empty() || !self.current_is_foreign() {
+            return Some(token);
+        }
+        match token {
+            Token::StartTag {
+                name,
+                attributes,
+                self_closing,
+            } => {
+                if is_breakout(&name, &attributes) {
+                    self.pop_foreign();
+                    Some(Token::StartTag {
+                        name,
+                        attributes,
+                        self_closing,
+                    })
+                } else {
+                    let namespace = self.current_namespace();
+                    self.push_foreign(namespace, &name, attributes, self_closing);
+                    None
+                }
+            }
+            Token::EndTag { name } if matches!(name.as_str(), "p" | "br") => {
+                self.pop_foreign();
+                Some(Token::EndTag { name })
+            }
+            Token::EndTag { name } => {
+                self.close_foreign(&name);
+                None
+            }
+            other => Some(other),
+        }
+    }
+
     fn start_in_body(&mut self, name: &str, attributes: Vec<(String, String)>, self_closing: bool) {
         self.after_body = false;
         self.after_html = false;
-        if self.current_is_foreign() {
-            if !is_breakout(name, &attributes) {
-                let namespace = self.current_namespace();
-                self.push_foreign(namespace, name, attributes, self_closing);
-                return;
-            }
-            // An HTML start tag leaves the foreign content.
-            self.pop_foreign();
+        // `mglyph` and `malignmark` stay in the MathML namespace even inside a
+        // MathML text integration point, where other tags are HTML again.
+        if matches!(name, "mglyph" | "malignmark")
+            && self
+                .current_element()
+                .is_some_and(is_mathml_text_integration_point)
+        {
+            self.push_foreign(Namespace::MathMl, name, attributes, self_closing);
+            return;
         }
         match name {
             "svg" => {
@@ -166,7 +206,7 @@ impl TreeBuilder {
             self.mode = Mode::InTable;
         }
         if is_void(name) {
-            self.open.pop();
+            self.pop_open();
         }
     }
 
@@ -229,11 +269,14 @@ impl TreeBuilder {
         if !self.frameset_ok {
             return;
         }
+        // A fragment of a body has no body element to replace, so the frameset
+        // is dropped, as an `innerHTML` setter does.
+        let Some(body) = self.body.take() else {
+            return;
+        };
         let html = self.ensure_html();
-        if let Some(body) = self.body.take() {
-            // The body is always a child of `html` here, so removal cannot fail.
-            let _ = self.document.remove_child(html, body);
-        }
+        // The body is always a child of `html` here, so removal cannot fail.
+        let _ = self.document.remove_child(html, body);
         let frameset = self.create_element("frameset", attributes);
         self.attach(html, frameset);
         self.open = vec![html, frameset];
@@ -270,10 +313,6 @@ impl TreeBuilder {
     }
 
     fn end_in_body(&mut self, name: &str) {
-        if self.current_is_foreign() {
-            self.close_foreign(name);
-            return;
-        }
         if is_formatting(name) {
             self.adoption_agency(name);
             return;

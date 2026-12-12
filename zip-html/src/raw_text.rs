@@ -12,7 +12,10 @@ pub(crate) struct RawText {
 }
 
 /// Returns the raw text state for an element name, if it is a raw text element.
-pub(crate) fn raw_text_for(name: &str) -> Option<RawText> {
+///
+/// A `noscript` element is a raw text element only when scripting is on. With
+/// scripting off its children are markup, which the tree builder parses.
+pub(crate) fn raw_text_for(name: &str, scripting: bool) -> Option<RawText> {
     match name {
         "script" | "style" => Some(RawText {
             name: name.to_owned(),
@@ -27,6 +30,11 @@ pub(crate) fn raw_text_for(name: &str) -> Option<RawText> {
         "title" | "textarea" => Some(RawText {
             name: name.to_owned(),
             decode_references: true,
+            to_end: false,
+        }),
+        "noscript" if scripting => Some(RawText {
+            name: name.to_owned(),
+            decode_references: false,
             to_end: false,
         }),
         _ => None,

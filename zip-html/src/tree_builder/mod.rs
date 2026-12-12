@@ -11,6 +11,7 @@ mod adoption;
 mod body;
 mod foreign;
 mod formatting;
+mod fragment;
 mod modes;
 mod rules;
 mod table;
@@ -19,24 +20,34 @@ use crate::token::Token;
 use crate::tokenizer::Tokenizer;
 use formatting::ActiveFormatting;
 use rules::is_scope_boundary;
-use zip_dom::{Document, Element, Namespace, NodeId};
+use zip_dom::{Document, Element, Namespace, NodeData, NodeId};
+
+pub use fragment::parse_fragment;
+
+/// Settings for one parse.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ParseOptions {
+    /// Scripting is enabled.
+    ///
+    /// With scripting on, a `noscript` element holds raw text instead of
+    /// markup. With scripting off, its children are parsed as markup.
+    pub scripting: bool,
+}
+
+/// Parses HTML text into a document, with scripting off.
+pub fn parse_document(input: &str) -> Document {
+    parse_document_with(input, ParseOptions::default())
+}
 
 /// Parses HTML text into a document.
-pub fn parse_document(input: &str) -> Document {
-    let mut builder = TreeBuilder::new();
-    let mut tokenizer = Tokenizer::new(input);
-    loop {
-        let token = tokenizer.next_token();
-        let eof = matches!(token, Token::Eof);
-        builder.process(token);
-        if eof {
-            break;
-        }
-    }
+pub fn parse_document_with(input: &str, options: ParseOptions) -> Document {
+    let mut builder = TreeBuilder::new(options);
+    let mut tokenizer = Tokenizer::with_scripting(input, options.scripting);
+    builder.drive(&mut tokenizer);
     builder.finish()
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mode {
     BeforeHead,
     InHead,
@@ -69,10 +80,14 @@ struct TreeBuilder {
     foster: bool,
     /// The insertion mode to return to for each open template element.
     template_modes: Vec<Mode>,
+    /// Whether `noscript` holds raw text instead of markup.
+    scripting: bool,
+    /// The context clone of a fragment parse.
+    fragment: Option<NodeId>,
 }
 
 impl TreeBuilder {
-    fn new() -> Self {
+    fn new(options: ParseOptions) -> Self {
         Self {
             document: Document::new(),
             open: Vec::new(),
@@ -88,10 +103,33 @@ impl TreeBuilder {
             quirks: false,
             foster: false,
             template_modes: Vec::new(),
+            scripting: options.scripting,
+            fragment: None,
+        }
+    }
+
+    /// Sends every token of `tokenizer` through the tree builder.
+    fn drive(&mut self, tokenizer: &mut Tokenizer<'_>) {
+        loop {
+            let token = tokenizer.next_token();
+            let eof = matches!(token, Token::Eof);
+            self.process(token);
+            // Raw text belongs to HTML elements only: an `svg` `title` keeps
+            // its markup, so the state that the tokenizer set is dropped.
+            if self.current_namespace() != Namespace::Html {
+                tokenizer.cancel_raw_text();
+            }
+            if eof {
+                break;
+            }
         }
     }
 
     fn process(&mut self, token: Token) {
+        // Foreign content takes its own tokens before any insertion mode runs.
+        let Some(token) = self.foreign_token(token) else {
+            return;
+        };
         match self.mode {
             Mode::BeforeHead => self.process_before_head(token),
             Mode::InHead => self.process_in_head(token),
@@ -153,23 +191,37 @@ impl TreeBuilder {
 
     /// Picks the mode that matches the current open element.
     fn reset_insertion_mode(&mut self) {
-        for node in self.open.iter().rev() {
-            let Some(name) = self.element_name(*node).map(str::to_owned) else {
+        for (index, &node) in self.open.iter().rev().enumerate() {
+            // `last` marks the first node of the stack, the bottom of it.
+            let last = index + 1 == self.open.len();
+            if self
+                .document
+                .node(node)
+                .is_some_and(|node| matches!(node.data(), NodeData::TemplateContents))
+            {
                 // A template contents node holds the node the modes belong to.
                 self.mode = self.template_modes.last().copied().unwrap_or(Mode::InBody);
                 return;
+            }
+            let Some(name) = self.element_name(node).map(str::to_owned) else {
+                // A foreign element does not pick an insertion mode.
+                continue;
             };
             self.mode = match name.as_str() {
-                "td" | "th" => Mode::InCell,
+                "td" | "th" if !last => Mode::InCell,
                 "tr" => Mode::InRow,
                 "tbody" | "thead" | "tfoot" => Mode::InTableBody,
                 "caption" => Mode::InCaption,
                 "colgroup" => Mode::InColumnGroup,
                 "table" => Mode::InTable,
                 "template" => self.template_modes.last().copied().unwrap_or(Mode::InBody),
-                "head" => Mode::InHead,
+                "head" if !last => Mode::InHead,
                 "body" => Mode::InBody,
-                "html" => Mode::BeforeHead,
+                "html" => match self.head {
+                    Some(_) => Mode::AfterHead,
+                    None => Mode::BeforeHead,
+                },
+                "frameset" => Mode::InFrameset,
                 _ => continue,
             };
             return;
@@ -204,8 +256,26 @@ impl TreeBuilder {
         *self.open.last().expect("open element stack is never empty")
     }
 
+    /// Pops the current open element, but never the last one.
+    ///
+    /// A fragment's stack bottom is the context clone, so a mode that pops the
+    /// current node must keep that clone in place.
+    fn pop_open(&mut self) {
+        if self.open.len() > 1 {
+            self.open.pop();
+        }
+    }
+
+    /// Returns the HTML element name of `node`.
+    ///
+    /// A foreign element has no HTML name: it is not an HTML scope boundary, a
+    /// table part or an implied end tag, so the scope checks skip it.
     fn element_name(&self, node: NodeId) -> Option<&str> {
-        self.document.element_name(node)
+        self.document
+            .node(node)
+            .and_then(|node| node.as_element())
+            .filter(|element| element.namespace() == Namespace::Html)
+            .map(Element::name)
     }
 
     fn on_stack(&self, node: NodeId) -> bool {
@@ -255,8 +325,14 @@ impl TreeBuilder {
     }
 
     /// Returns the namespace of the current element.
+    ///
+    /// An empty stack counts as HTML, because the implied `html` element is
+    /// created by the first token.
     fn current_namespace(&self) -> Namespace {
-        self.current_element()
+        self.open
+            .last()
+            .and_then(|&node| self.document.node(node))
+            .and_then(|node| node.as_element())
             .map(Element::namespace)
             .unwrap_or(Namespace::Html)
     }
@@ -266,10 +342,10 @@ impl TreeBuilder {
     /// Children of an SVG or MathML integration point are HTML again, so they
     /// are handled by the body mode.
     fn current_is_foreign(&self) -> bool {
-        self.current_element().is_some_and(|element| {
-            element.namespace() != Namespace::Html
-                && !foreign::is_integration_point(element.namespace(), element.name())
-        })
+        !self.open.is_empty()
+            && self.current_element().is_some_and(|element| {
+                element.namespace() != Namespace::Html && !foreign::is_integration_point(element)
+            })
     }
 
     /// Closes every open foreign element, back to an HTML element.
@@ -291,8 +367,10 @@ impl TreeBuilder {
                 .element_name(node)
                 .is_some_and(|element| element.eq_ignore_ascii_case(name))
         });
+        // A foreign element at the bottom of the stack, which is a fragment's
+        // context clone, stays open.
         if let Some(position) = found {
-            if position > 1 {
+            if position > 0 {
                 self.open.truncate(position);
             }
         }
@@ -334,6 +412,16 @@ impl TreeBuilder {
     /// After `</body>` those nodes belong to the `html` element, and after
     /// `</html>` they belong to the document.
     fn comment_parent(&self) -> NodeId {
+        // A fragment has no document structure: content belongs to the context
+        // clone, and content after `</html>` to the clone itself, where the
+        // document would take it.
+        if let Some(fragment) = self.fragment {
+            return if self.after_html {
+                fragment
+            } else {
+                self.current()
+            };
+        }
         if self.after_html {
             return self.document.root();
         }
@@ -400,15 +488,40 @@ impl TreeBuilder {
     /// Attaches a node to the current element, or before the open table when
     /// foster parenting is on.
     fn attach_open(&mut self, child: NodeId) {
-        let table = self.open_table();
         if self.foster {
-            if let Some(parent) = table.and_then(|table| self.document.node(table)?.parent()) {
-                if self.document.insert_before(parent, child, table).is_ok() {
+            if let Some((parent, reference)) = self.foster_location() {
+                if self
+                    .document
+                    .insert_before(parent, child, reference)
+                    .is_ok()
+                {
                     return;
                 }
             }
         }
         self.attach(self.current(), child);
+    }
+
+    /// Returns where a fostered node goes: the parent, and the node to insert
+    /// before, which is `None` to append.
+    ///
+    /// The node goes before the open table, in the parent of the table. A
+    /// fragment's table can be the context clone, whose only parent is the
+    /// discarded `html` root, so fostered content goes to the start of the
+    /// fragment instead, which is what an `innerHTML` setter produces.
+    fn foster_location(&self) -> Option<(NodeId, Option<NodeId>)> {
+        let table = self.open_table()?;
+        let parent = self.document.node(table)?.parent();
+        match parent {
+            Some(parent) if self.fragment.is_none() || Some(parent) != self.html => {
+                Some((parent, Some(table)))
+            }
+            _ => {
+                let fragment = self.fragment?;
+                let first = self.document.node(fragment)?.children().first().copied();
+                Some((fragment, first))
+            }
+        }
     }
 
     /// Returns the innermost open `table` element.
@@ -421,11 +534,10 @@ impl TreeBuilder {
     }
 
     fn append_text(&mut self, text: &str) {
-        let table = self.open_table();
         if self.foster {
-            if let Some(parent) = table.and_then(|table| self.document.node(table)?.parent()) {
+            if let Some((parent, reference)) = self.foster_location() {
                 let node = self.document.create_text(text);
-                if self.document.insert_before(parent, node, table).is_ok() {
+                if self.document.insert_before(parent, node, reference).is_ok() {
                     return;
                 }
             }
@@ -480,7 +592,7 @@ impl TreeBuilder {
                 break;
             };
             if names.contains(&element.as_str()) {
-                self.open.truncate(position);
+                self.open.truncate(position.max(1));
                 return;
             }
             if rules::is_special(&element) && !matches!(element.as_str(), "address" | "div" | "p") {

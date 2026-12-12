@@ -15,15 +15,30 @@ pub(crate) struct Tokenizer<'a> {
     input: &'a str,
     position: usize,
     raw: Option<RawText>,
+    scripting: bool,
 }
 
 impl<'a> Tokenizer<'a> {
+    #[cfg(test)]
     pub(crate) fn new(input: &'a str) -> Self {
+        Self::with_scripting(input, false)
+    }
+
+    pub(crate) fn with_scripting(input: &'a str, scripting: bool) -> Self {
         Self {
             input,
             position: 0,
             raw: None,
+            scripting,
         }
+    }
+
+    /// Drops a raw text state that a foreign element does not use.
+    ///
+    /// Raw text belongs to HTML elements: an SVG `title` keeps its markup, so
+    /// the tree builder cancels the state once it knows the namespace.
+    pub(super) fn cancel_raw_text(&mut self) {
+        self.raw = None;
     }
 
     pub(crate) fn next_token(&mut self) -> Token {
@@ -298,7 +313,7 @@ impl<'a> Tokenizer<'a> {
 
     /// Applies raw text state for a just-scanned start tag name.
     pub(super) fn begin_raw_text(&mut self, name: &str) {
-        if let Some(raw) = raw_text_for(name) {
+        if let Some(raw) = raw_text_for(name, self.scripting) {
             self.raw = Some(raw);
         }
     }

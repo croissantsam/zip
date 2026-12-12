@@ -110,7 +110,9 @@ impl TreeBuilder {
                 }
                 _ => {}
             },
-            Token::Eof => {}
+            // At end of input the implied `head` and `body` are created, as
+            // the specification's end-of-input rules do.
+            Token::Eof => self.enter_body(),
         }
     }
 
@@ -151,7 +153,11 @@ impl TreeBuilder {
                 }
                 "noscript" => {
                     self.append_element(&name, attributes);
-                    self.mode = Mode::InHeadNoscript;
+                    // With scripting on the element holds raw text, so the
+                    // tokenizer closes it and no separate mode is needed.
+                    if !self.scripting {
+                        self.mode = Mode::InHeadNoscript;
+                    }
                 }
                 "template" => self.start_template(attributes),
                 "head" => {}
@@ -176,7 +182,7 @@ impl TreeBuilder {
                 }
                 _ => {}
             },
-            Token::Eof => {}
+            Token::Eof => self.enter_body(),
         }
     }
 
@@ -425,7 +431,7 @@ impl TreeBuilder {
                 }
                 _ => {}
             },
-            Token::Eof => {}
+            Token::Eof => self.enter_body(),
         }
     }
 }

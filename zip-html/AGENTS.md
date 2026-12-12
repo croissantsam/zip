@@ -7,8 +7,15 @@ No CSS, layout, scripting, networking, I/O or engine policy belongs here.
 
 ## Public API
 
-- `parse_document`: the only public item. It parses a string into a
-  `zip_dom::Document`.
+- `parse_document`: parses a string into a `zip_dom::Document`, with scripting
+  off.
+- `parse_document_with`: parses a document with `ParseOptions`.
+- `parse_fragment`: parses the content of one context element, as an
+  `innerHTML` setter does. The context is a tag name such as `div`, or a
+  foreign element written as `svg path`. The returned document holds the
+  fragment children directly, because a fragment has no document structure.
+- `ParseOptions`: the scripting flag. With scripting on, `noscript` holds raw
+  text; with scripting off, its children are markup.
 
 Everything else is private to the crate.
 
@@ -30,6 +37,7 @@ Everything else is private to the crate.
 | `tree_builder/formatting.rs` | List of active formatting elements and reconstruction |
 | `tree_builder/adoption.rs` | Adoption agency algorithm, including the furthest-block step |
 | `tree_builder/foreign.rs` | SVG and MathML names, integration points, breakouts |
+| `tree_builder/fragment.rs` | Fragment setup, the context mode and the finished tree |
 | `tree_builder/table.rs` | Table insertion modes and foster parenting |
 | `tree_builder/rules.rs` | Element predicates: void, heading, formatting, scope, block, whitespace, optional end tags |
 
@@ -40,6 +48,15 @@ count.
 
 - The tokenizer never fails on input. Malformed markup produces tokens that the
   tree builder can consume; the parser is error tolerant by design.
+- Raw text belongs to HTML elements. The tokenizer sets it for a start tag, and
+  the tree builder cancels it when the element is foreign, so an SVG `title`
+  keeps its children as markup.
+- A foreign element has no HTML name: the scope checks, the implied end tags and
+  the table parts count HTML elements only. `TreeBuilder::element_name` returns
+  `None` for them.
+- A fragment's stack bottom is its context clone. A mode that would pop that
+  clone ignores the token and keeps its mode, and fostered content goes into the
+  fragment when the open table is the clone.
 - Text is appended through `Document::append_text`, so adjacent text merges into
   one node.
 - The open element stack is never empty: the `html` element is created before
@@ -129,10 +146,14 @@ A `template` element owns a contents node, which the tree dump shows as
 `</template>` closes the template and clears the active formatting list back to
 its marker.
 
-Not implemented: the template insertion mode for table markup, and fragment
-parsing. Do not use this parser for
-hostile or full-web content without those protections, and do not claim full
-HTML support.
+Fragment parsing follows the specification for every context of the corpus:
+the context clone picks the insertion mode, a raw text context keeps the whole
+input as text, and the finished document holds the clone's children.
+
+Not implemented: the `select` insertion mode, the template insertion mode for
+table markup, and the full named character reference table. Do not use this
+parser for hostile or full-web content without those protections, and do not
+claim full HTML support.
 
 ## Dependencies
 
@@ -148,5 +169,7 @@ cargo clippy -p zip-html --all-targets -- -D warnings
 Tokenizer unit tests live in `tokenizer/tests.rs`. Parser integration tests live
 in `tests/parse.rs` and cover implied elements, optional end tags, raw text,
 comments, attributes, formatting reconstruction and adoption agency recovery.
+`tests/fragment.rs` covers the fragment contexts, the raw text contexts and the
+scripting flag.
 Work test-first (§16): write the failing test, then the parser change. A case in
 the WPT html5lib files is the test when it covers the behavior.

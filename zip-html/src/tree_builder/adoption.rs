@@ -44,7 +44,7 @@ impl TreeBuilder {
     fn adoption_fast_path(&mut self, name: &str) -> bool {
         let current = self.current();
         if self.element_name(current) == Some(name) && !self.active.contains(current) {
-            self.open.pop();
+            self.pop_open();
             return true;
         }
         false
@@ -67,7 +67,7 @@ impl TreeBuilder {
             return false;
         }
         let Some(furthest_index) = self.furthest_block(stack_index) else {
-            self.open.truncate(stack_index);
+            self.open.truncate(stack_index.max(1));
             self.active.remove_at(formatting_index);
             return false;
         };
