@@ -130,3 +130,10 @@ fn find(document: &Document, name: &str) -> Option<NodeId> {
     }
     walk(document, document.root(), name)
 }
+
+#[test]
+fn a_select_context_drops_an_input() {
+    let document = parse_fragment("<input><option>", "select", ParseOptions::default());
+    let root = document.root();
+    assert_eq!(names(&document, root), vec!["option"]);
+}

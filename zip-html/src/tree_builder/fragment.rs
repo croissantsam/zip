@@ -144,6 +144,7 @@ fn fragment_mode(namespace: Namespace, name: &str) -> Mode {
         "tbody" | "thead" | "tfoot" => Mode::InTableBody,
         "caption" => Mode::InCaption,
         "colgroup" => Mode::InColumnGroup,
+        "select" => Mode::InSelect,
         "table" => Mode::InTable,
         "frameset" => Mode::InFrameset,
         "html" => Mode::BeforeHead,
@@ -176,6 +177,7 @@ mod tests {
         assert_eq!(fragment_mode(Namespace::Html, "tr"), Mode::InRow);
         assert_eq!(fragment_mode(Namespace::Html, "tbody"), Mode::InTableBody);
         assert_eq!(fragment_mode(Namespace::Html, "caption"), Mode::InCaption);
+        assert_eq!(fragment_mode(Namespace::Html, "select"), Mode::InSelect);
         assert_eq!(fragment_mode(Namespace::Html, "td"), Mode::InBody);
         assert_eq!(fragment_mode(Namespace::Html, "html"), Mode::BeforeHead);
         assert_eq!(fragment_mode(Namespace::Svg, "svg"), Mode::InBody);

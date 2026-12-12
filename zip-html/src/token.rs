@@ -12,6 +12,11 @@ pub(crate) enum Token {
     EndTag {
         name: String,
     },
+    /// A comment.
+    ///
+    /// A leading NUL marks a `<![CDATA[ ... ]]>` section, which no real
+    /// comment can hold: the tokenizer keeps the section whole, and the tree
+    /// builder decides between text and a bogus comment.
     Comment(String),
     ProcessingInstruction {
         target: String,

@@ -461,3 +461,80 @@ fn duplicate_attributes_keep_the_first_value() {
     let paragraph = child(&document, body, "p");
     assert_eq!(document.attribute(paragraph, "id"), Some("first"));
 }
+
+#[test]
+fn a_select_keeps_its_option_and_optgroup_structure() {
+    let document = parse_document("<select><option>a<option>b<optgroup><option>c");
+    let select = child(&document, body(&document), "select");
+    assert_eq!(
+        names(&document, select),
+        vec!["option", "option", "optgroup"]
+    );
+    assert_eq!(
+        names(&document, child(&document, select, "optgroup")),
+        vec!["option"]
+    );
+}
+
+#[test]
+fn an_hr_closes_the_open_option_and_optgroup() {
+    let document = parse_document("<select><optgroup><option>a<hr>");
+    let select = child(&document, body(&document), "select");
+    assert_eq!(names(&document, select), vec!["optgroup", "hr"]);
+}
+
+#[test]
+fn a_select_start_tag_closes_the_open_select() {
+    let document = parse_document("<select><button>x<select>");
+    let body = body(&document);
+    assert_eq!(names(&document, body), vec!["select"]);
+    assert_eq!(
+        names(&document, child(&document, body, "select")),
+        vec!["button"]
+    );
+}
+
+#[test]
+fn an_input_closes_the_open_select() {
+    let document = parse_document("<select><input>");
+    let body = body(&document);
+    assert_eq!(names(&document, body), vec!["select", "input"]);
+    assert!(names(&document, child(&document, body, "select")).is_empty());
+}
+
+#[test]
+fn a_special_element_keeps_the_select_open_at_an_end_tag() {
+    let document = parse_document("<select><button>x</select>y");
+    let select = child(&document, body(&document), "select");
+    assert_eq!(names(&document, select), vec!["button"]);
+    assert_eq!(
+        document
+            .text_content(child(&document, select, "button"))
+            .as_deref(),
+        Some("xy")
+    );
+}
+
+#[test]
+fn a_table_cell_closes_the_open_select() {
+    let document = parse_document("<table><tr><td><select><td>a");
+    let table = child(&document, body(&document), "table");
+    let row = child(&document, child(&document, table, "tbody"), "tr");
+    assert_eq!(names(&document, row), vec!["td", "td"]);
+}
+
+#[test]
+fn a_table_part_start_tag_is_dropped_in_a_select() {
+    let document = parse_document("<select><tr><td>");
+    let body = body(&document);
+    assert_eq!(names(&document, body), vec!["select"]);
+    assert!(names(&document, child(&document, body, "select")).is_empty());
+}
+
+#[test]
+fn other_content_stays_inside_the_select() {
+    let document = parse_document("<select><div>x</div></select>");
+    let select = child(&document, body(&document), "select");
+    assert_eq!(names(&document, select), vec!["div"]);
+    assert_eq!(document.text_content(select).as_deref(), Some("x"));
+}

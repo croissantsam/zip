@@ -179,13 +179,57 @@ fn reads_a_quoted_doctype_identifier_without_a_space() {
 }
 
 #[test]
+fn a_slash_and_a_non_letter_start_a_bogus_comment() {
+    assert_eq!(tokenize("</#"), vec![Token::Comment("#".to_owned())]);
+    assert_eq!(
+        tokenize("</ COMMENT >"),
+        vec![Token::Comment(" COMMENT ".to_owned())]
+    );
+    // `</` at end of input stays text, and `</>` names no element.
+    assert_eq!(
+        tokenize("</"),
+        vec![Token::Text("<".to_owned()), Token::Text("/".to_owned())]
+    );
+    assert_eq!(tokenize("</>"), vec![]);
+}
+
+#[test]
+fn drops_a_tag_that_never_closes() {
+    assert_eq!(tokenize("<di"), vec![]);
+    assert_eq!(tokenize("</div"), vec![]);
+    assert_eq!(tokenize("<p class=x"), vec![]);
+}
+
+#[test]
+fn ends_an_end_tag_at_the_quote_aware_mark() {
+    assert_eq!(
+        tokenize("</script foo=\">\" dd>BAR"),
+        vec![
+            Token::EndTag {
+                name: "script".to_owned(),
+            },
+            Token::Text("BAR".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn keeps_a_leading_space_in_a_text_token_of_its_own() {
+    assert_eq!(
+        tokenize(" --> x"),
+        vec![Token::Text(" ".to_owned()), Token::Text("--> x".to_owned()),]
+    );
+}
+
+#[test]
 fn handles_bogus_markup() {
     assert_eq!(
         tokenize("a < b"),
         vec![
             Token::Text("a ".to_owned()),
             Token::Text("<".to_owned()),
-            Token::Text(" b".to_owned())
+            Token::Text(" ".to_owned()),
+            Token::Text("b".to_owned())
         ]
     );
     assert_eq!(

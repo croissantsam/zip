@@ -75,8 +75,8 @@ JavaScript harness. Zip has no JavaScript, so the runner parses each case with
 One record is written per `.dat` file, which is the granularity WPT uses for its
 own variants. A file passes only when every case in it passes.
 
-Current state at the pinned WPT revision: 62 files and 1973 cases. 22 files pass
-(1,623 cases) and 40 are recorded as known failures with 350 failing cases. No
+Current state at the pinned WPT revision: 62 files and 1973 cases. 36 files pass
+(1,835 cases) and 26 are recorded as known failures with 138 failing cases. No
 case is skipped: fragment parsing and the scripting flag exist. Every
 expectation names the failing case count of its file.
 

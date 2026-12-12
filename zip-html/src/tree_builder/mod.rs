@@ -14,6 +14,7 @@ mod formatting;
 mod fragment;
 mod modes;
 mod rules;
+mod select;
 mod table;
 
 use crate::token::Token;
@@ -62,6 +63,8 @@ enum Mode {
     InCell,
     InColumnGroup,
     InCaption,
+    InSelect,
+    InSelectInTable,
 }
 
 struct TreeBuilder {
@@ -144,6 +147,8 @@ impl TreeBuilder {
             Mode::InCell => self.process_in_cell(token),
             Mode::InColumnGroup => self.process_in_column_group(token),
             Mode::InCaption => self.process_in_caption(token),
+            Mode::InSelect => self.process_in_select(token),
+            Mode::InSelectInTable => self.process_in_select_in_table(token),
         }
     }
 
@@ -212,6 +217,7 @@ impl TreeBuilder {
                 "tr" => Mode::InRow,
                 "tbody" | "thead" | "tfoot" => Mode::InTableBody,
                 "caption" => Mode::InCaption,
+                "select" => self.select_mode(),
                 "colgroup" => Mode::InColumnGroup,
                 "table" => Mode::InTable,
                 "template" => self.template_modes.last().copied().unwrap_or(Mode::InBody),
@@ -296,7 +302,7 @@ impl TreeBuilder {
             if candidate == node {
                 return true;
             }
-            if self.element_name(candidate).is_some_and(is_scope_boundary) {
+            if self.scope_boundary(candidate) {
                 return false;
             }
         }
@@ -309,14 +315,29 @@ impl TreeBuilder {
     /// a `button` above the `p` keeps it out of scope.
     fn paragraph_in_button_scope(&self) -> bool {
         for &candidate in self.open.iter().rev() {
-            match self.element_name(candidate) {
-                Some("p") => return true,
-                Some("button") => return false,
-                Some(name) if is_scope_boundary(name) => return false,
-                _ => {}
+            if self.element_name(candidate) == Some("p") {
+                return true;
+            }
+            if self.element_name(candidate) == Some("button") || self.scope_boundary(candidate) {
+                return false;
             }
         }
         false
+    }
+
+    /// Returns `true` when `node` ends an element scope.
+    ///
+    /// Besides the HTML special elements, the scope lists name the foreign
+    /// elements that are integration points, plus MathML `annotation-xml`.
+    fn scope_boundary(&self, node: NodeId) -> bool {
+        let Some(element) = self.document.node(node).and_then(|node| node.as_element()) else {
+            return false;
+        };
+        if element.namespace() == Namespace::Html {
+            return is_scope_boundary(element.name());
+        }
+        foreign::is_integration_point(element)
+            || (element.namespace() == Namespace::MathMl && element.name() == "annotation-xml")
     }
 
     /// Returns the current open element, when it is an element.
@@ -379,10 +400,11 @@ impl TreeBuilder {
     /// Returns `true` when an open element named `name` is in scope.
     fn named_in_scope(&self, name: &str) -> bool {
         for &candidate in self.open.iter().rev() {
-            match self.element_name(candidate) {
-                Some(element) if element == name => return true,
-                Some(element) if is_scope_boundary(element) => return false,
-                _ => {}
+            if self.element_name(candidate) == Some(name) {
+                return true;
+            }
+            if self.scope_boundary(candidate) {
+                return false;
             }
         }
         false
@@ -510,6 +532,14 @@ impl TreeBuilder {
     /// discarded `html` root, so fostered content goes to the start of the
     /// fragment instead, which is what an `innerHTML` setter produces.
     fn foster_location(&self) -> Option<(NodeId, Option<NodeId>)> {
+        // Foster parenting moves content out of a table part only. Inside a
+        // block that was already fostered, content belongs to that block.
+        if !self
+            .element_name(self.current())
+            .is_some_and(|name| matches!(name, "table" | "tbody" | "tfoot" | "thead" | "tr"))
+        {
+            return None;
+        }
         let table = self.open_table()?;
         let parent = self.document.node(table)?.parent();
         match parent {
@@ -536,8 +566,7 @@ impl TreeBuilder {
     fn append_text(&mut self, text: &str) {
         if self.foster {
             if let Some((parent, reference)) = self.foster_location() {
-                let node = self.document.create_text(text);
-                if self.document.insert_before(parent, node, reference).is_ok() {
+                if self.insert_fostered_text(parent, reference, text) {
                     return;
                 }
             }
@@ -545,6 +574,37 @@ impl TreeBuilder {
         self.document
             .append_text(self.current(), text)
             .expect("tree builder appends text to a container");
+    }
+
+    /// Inserts fostered text before the open table, merging it with a text node
+    /// that already sits there.
+    fn insert_fostered_text(
+        &mut self,
+        parent: NodeId,
+        reference: Option<NodeId>,
+        text: &str,
+    ) -> bool {
+        let previous = reference.and_then(|reference| {
+            let children = self.document.node(parent)?.children();
+            let position = children.iter().position(|&child| child == reference)?;
+            position
+                .checked_sub(1)
+                .and_then(|index| children.get(index).copied())
+        });
+        let existing = previous.and_then(|node| match self.document.node(node) {
+            Some(node) => match node.data() {
+                NodeData::Text(existing) => Some(existing.clone()),
+                _ => None,
+            },
+            None => None,
+        });
+        if let Some((existing, previous)) = existing.zip(previous) {
+            let combined = format!("{existing}{text}");
+            let node = self.document.create_text(&combined);
+            return self.document.replace_child(parent, node, previous).is_ok();
+        }
+        let node = self.document.create_text(text);
+        self.document.insert_before(parent, node, reference).is_ok()
     }
 
     /// Records a marker in the list of active formatting elements.

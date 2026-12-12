@@ -150,7 +150,7 @@ impl TreeBuilder {
             },
             Token::EndTag { ref name } => match name.as_str() {
                 "tbody" | "tfoot" | "thead" => {
-                    if self.named_in_scope(name) {
+                    if self.named_in_table_scope(name) {
                         let _ = self.close_section();
                     }
                 }
@@ -179,7 +179,7 @@ impl TreeBuilder {
                     self.mode = Mode::InCell;
                 }
                 "caption" | "col" | "colgroup" | "tbody" | "tfoot" | "thead" | "tr" => {
-                    if self.named_in_scope("tr") && self.close_row() {
+                    if self.named_in_table_scope("tr") && self.close_row() {
                         self.process(Token::StartTag {
                             name: name.clone(),
                             attributes: attributes.clone(),
@@ -191,17 +191,17 @@ impl TreeBuilder {
             },
             Token::EndTag { ref name } => match name.as_str() {
                 "tr" => {
-                    if self.named_in_scope("tr") {
+                    if self.named_in_table_scope("tr") {
                         let _ = self.close_row();
                     }
                 }
                 "table" => {
-                    if self.named_in_scope("tr") && self.close_row() {
+                    if self.named_in_table_scope("tr") && self.close_row() {
                         self.process(Token::EndTag { name: name.clone() });
                     }
                 }
                 "tbody" | "tfoot" | "thead" => {
-                    if self.named_in_scope(name) && self.close_row() {
+                    if self.named_in_table_scope(name) && self.close_row() {
                         self.process(Token::EndTag { name: name.clone() });
                     }
                 }
@@ -215,16 +215,18 @@ impl TreeBuilder {
         match token {
             Token::EndTag { ref name } => match name.as_str() {
                 "td" | "th" => {
-                    if self.named_in_scope(name) {
+                    if self.named_in_table_scope(name) {
                         let _ = self.close_cell();
                     }
                 }
-                "body" | "caption" | "col" | "colgroup" | "html" | "table" | "tbody" | "tfoot"
-                | "thead" | "tr" => {
-                    if self.named_in_scope(name) && self.close_cell() {
+                // The table part end tags close the cell and continue outside it.
+                "table" | "tbody" | "tfoot" | "thead" | "tr" => {
+                    if self.named_in_table_scope(name) && self.close_cell() {
                         self.process(Token::EndTag { name: name.clone() });
                     }
                 }
+                // These end tags belong outside the cell and are ignored here.
+                "body" | "caption" | "col" | "colgroup" | "html" => {}
                 _ => self.process_in_body(token),
             },
             Token::StartTag { ref name, .. }
@@ -241,7 +243,7 @@ impl TreeBuilder {
                         | "tr"
                 ) =>
             {
-                if self.cell_open() && self.close_cell() {
+                if self.cell_in_table_scope() && self.close_cell() {
                     self.process(token);
                 }
             }
@@ -254,8 +256,8 @@ impl TreeBuilder {
             Token::Text(text) => {
                 if is_whitespace(&text) {
                     self.append_text(&text);
-                } else {
-                    self.reprocess_in_table(Token::Text(text));
+                } else if self.leave_column_group() {
+                    self.process(Token::Text(text));
                 }
             }
             Token::Comment(text) => {
@@ -308,12 +310,12 @@ impl TreeBuilder {
     pub(super) fn process_in_caption(&mut self, token: Token) {
         match token {
             Token::EndTag { ref name } if name == "caption" => {
-                if self.named_in_scope("caption") {
+                if self.named_in_table_scope("caption") {
                     let _ = self.close_caption();
                 }
             }
             Token::EndTag { ref name } if name == "table" => {
-                if self.named_in_scope("caption") && self.close_caption() {
+                if self.named_in_table_scope("caption") && self.close_caption() {
                     self.process(token);
                 }
             }
@@ -345,7 +347,7 @@ impl TreeBuilder {
                         | "tr"
                 ) =>
             {
-                if self.named_in_scope("caption") && self.close_caption() {
+                if self.named_in_table_scope("caption") && self.close_caption() {
                     self.process(token);
                 }
             }
@@ -376,7 +378,7 @@ impl TreeBuilder {
     /// Returns `false` when the table is the fragment context clone: a
     /// fragment cannot close its own container, and the token is then ignored.
     fn close_table(&mut self) -> bool {
-        if !self.named_in_scope("table") || !self.close_element("table") {
+        if !self.named_in_table_scope("table") || !self.close_element("table") {
             return false;
         }
         self.reset_insertion_mode();
@@ -411,17 +413,20 @@ impl TreeBuilder {
     ///
     /// Returns `false` when the cell is the fragment context clone.
     fn close_cell(&mut self) -> bool {
-        if let Some(name) = self
-            .current_element()
-            .map(|element| element.name().to_owned())
-        {
-            if name == "td" || name == "th" {
-                if !self.close_element(&name) {
-                    return false;
-                }
-                self.clear_to_marker();
-            }
+        self.close_implied_end_tags(None);
+        let Some(position) = self.open.iter().rposition(|&node| {
+            self.element_name(node)
+                .is_some_and(|name| matches!(name, "td" | "th"))
+        }) else {
+            return false;
+        };
+        // A cell at the bottom of the stack is a fragment context clone, which
+        // cannot be popped.
+        if position == 0 {
+            return false;
         }
+        self.open.truncate(position);
+        self.clear_to_marker();
         self.mode = Mode::InRow;
         true
     }
@@ -451,13 +456,30 @@ impl TreeBuilder {
         true
     }
 
-    fn cell_open(&self) -> bool {
-        self.current_element()
-            .is_some_and(|element| matches!(element.name(), "td" | "th"))
+    /// Returns `true` when an open `td` or `th` element is in table scope.
+    fn cell_in_table_scope(&self) -> bool {
+        self.named_in_table_scope("td") || self.named_in_table_scope("th")
     }
 
     fn section_in_scope(&self) -> bool {
-        self.named_in_scope("tbody") || self.named_in_scope("tfoot") || self.named_in_scope("thead")
+        self.named_in_table_scope("tbody")
+            || self.named_in_table_scope("tfoot")
+            || self.named_in_table_scope("thead")
+    }
+
+    /// Returns `true` when an open element named `name` is in table scope.
+    ///
+    /// Table scope ends at `html`, `table` and `template` only, so a cell or a
+    /// foreign element above the table does not hide it.
+    fn named_in_table_scope(&self, name: &str) -> bool {
+        for &candidate in self.open.iter().rev() {
+            match self.element_name(candidate) {
+                Some(element) if element == name => return true,
+                Some("html" | "table" | "template") => return false,
+                _ => {}
+            }
+        }
+        false
     }
 
     /// Pops the current open element and reports whether it popped one.

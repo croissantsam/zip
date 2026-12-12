@@ -5,7 +5,9 @@
 //! list of active formatting elements so they can be reconstructed, and their
 //! end tags run the adoption agency algorithm.
 
-use super::foreign::{adjusted_attribute, is_breakout, is_mathml_text_integration_point, svg_name};
+use super::foreign::{
+    adjusted_attribute, is_breakout, is_mathml_text_integration_point, is_svg_switch, svg_name,
+};
 use super::rules::{
     closes_paragraph, is_block_start, is_formatting, is_heading, is_void, is_whitespace,
 };
@@ -20,7 +22,14 @@ impl TreeBuilder {
                 self.after_body = false;
                 self.after_html = false;
                 // A NUL in body text is a parse error, and its token is dropped.
-                let text = text.replace('\0', "");
+                let mut text = text.replace('\0', "");
+                // A `pre` or `listing` element drops one newline that directly
+                // starts its content.
+                if self.drops_leading_newline() {
+                    if let Some(rest) = text.strip_prefix('\n') {
+                        text = rest.to_owned();
+                    }
+                }
                 if text.is_empty() {
                     return;
                 }
@@ -53,13 +62,55 @@ impl TreeBuilder {
 
     /// Handles a token whose adjusted current node is a foreign element.
     ///
-    /// Returns `None` when the token belongs to the foreign content, and the
-    /// token again when it leaves it: a breakout start tag, `</p>` or `</br>`.
+    /// Returns `None` when the token belongs to the foreign content or is
+    /// dropped, and the token again when it leaves the foreign content: a
+    /// breakout start tag, `</p>` or `</br>`.
     pub(super) fn foreign_token(&mut self, token: Token) -> Option<Token> {
+        // A document holds one doctype, so a later doctype token is dropped.
+        // The initial mode creates the implied `html` lazily, so it cannot use
+        // that element to tell the first doctype from a later one.
+        if matches!(token, Token::Doctype { .. }) && self.document_has_doctype() {
+            return None;
+        }
+        // A CDATA section is text when the adjusted current node is not an HTML
+        // element, even at an HTML integration point, because the tokenizer's
+        // decision uses the same rule. Everywhere else it is a bogus comment,
+        // as the tokenizer would make for `<!` that is not a comment.
+        let token = match token {
+            Token::Comment(text) => match text.strip_prefix('\0') {
+                Some(data) => {
+                    if self.current_namespace() == Namespace::Html {
+                        Token::Comment(format!("[CDATA[{data}]]"))
+                    } else {
+                        Token::Text(data.to_owned())
+                    }
+                }
+                None => Token::Comment(text),
+            },
+            other => other,
+        };
         if self.open.is_empty() || !self.current_is_foreign() {
             return Some(token);
         }
         match token {
+            Token::Text(text) => {
+                self.after_body = false;
+                self.after_html = false;
+                // In foreign content a NUL becomes U+FFFD, and only a
+                // character that is neither NUL nor whitespace makes the
+                // document unsuitable for a frameset.
+                if text
+                    .chars()
+                    .any(|character| character != '\0' && !character.is_ascii_whitespace())
+                {
+                    self.frameset_ok = false;
+                }
+                let text = text.replace('\0', "\u{fffd}");
+                if !text.is_empty() {
+                    self.append_text(&text);
+                }
+                None
+            }
             Token::StartTag {
                 name,
                 attributes,
@@ -72,6 +123,12 @@ impl TreeBuilder {
                         attributes,
                         self_closing,
                     })
+                } else if self
+                    .current_element()
+                    .is_some_and(|element| is_svg_switch(element, &name))
+                {
+                    self.push_foreign(Namespace::Svg, "svg", attributes, self_closing);
+                    None
                 } else {
                     let namespace = self.current_namespace();
                     self.push_foreign(namespace, &name, attributes, self_closing);
@@ -90,6 +147,36 @@ impl TreeBuilder {
         }
     }
 
+    /// Returns `true` when the document root already holds a doctype.
+    fn document_has_doctype(&self) -> bool {
+        self.document
+            .node(self.document.root())
+            .is_some_and(|root| {
+                root.children().iter().any(|&child| {
+                    self.document
+                        .node(child)
+                        .is_some_and(|node| node.data().as_doctype().is_some())
+                })
+            })
+    }
+
+    /// Returns `true` when the current element drops a newline that starts its
+    /// content.
+    ///
+    /// A `pre` or `listing` element ignores one newline directly after its
+    /// start tag. While its content has no children, the next character token
+    /// is the one that the rule applies to.
+    fn drops_leading_newline(&self) -> bool {
+        self.current_element().is_some_and(|element| {
+            element.namespace() == Namespace::Html
+                && matches!(element.name(), "pre" | "listing")
+                && self
+                    .document
+                    .node(self.current())
+                    .is_some_and(|node| node.children().is_empty())
+        })
+    }
+
     fn start_in_body(&mut self, name: &str, attributes: Vec<(String, String)>, self_closing: bool) {
         self.after_body = false;
         self.after_html = false;
@@ -105,12 +192,10 @@ impl TreeBuilder {
         }
         match name {
             "svg" => {
-                self.frameset_ok = false;
                 self.push_foreign(Namespace::Svg, "svg", attributes, self_closing);
                 return;
             }
             "math" => {
-                self.frameset_ok = false;
                 self.push_foreign(Namespace::MathMl, "math", attributes, self_closing);
                 return;
             }
@@ -124,6 +209,8 @@ impl TreeBuilder {
             }
             "body" => {
                 if let Some(body) = self.body {
+                    // A repeated body start tag rules out a frameset document.
+                    self.frameset_ok = false;
                     self.merge_attributes(body, attributes);
                 }
                 return;
@@ -135,6 +222,10 @@ impl TreeBuilder {
             }
             "frameset" => {
                 self.replace_body_with_frameset(attributes);
+                return;
+            }
+            "select" => {
+                self.start_select(attributes);
                 return;
             }
             _ => {}
@@ -158,15 +249,48 @@ impl TreeBuilder {
             return;
         }
 
-        // Most content makes the document unsuitable for a frameset. A hidden
-        // input does not count as content.
-        let keeps_frameset = matches!(name, "form" | "frame" | "iframe" | "noframes" | "template")
-            || (name == "input"
-                && attributes
-                    .iter()
-                    .any(|(key, value)| key == "type" && value.eq_ignore_ascii_case("hidden")));
-        if !keeps_frameset {
+        // Only the start tags in the specification's list rule out a frameset.
+        // A hidden input does not count as content.
+        let hidden_input = name == "input"
+            && attributes
+                .iter()
+                .any(|(key, value)| key == "type" && value.eq_ignore_ascii_case("hidden"));
+        let breaks_frameset = matches!(
+            name,
+            "pre"
+                | "listing"
+                | "li"
+                | "dd"
+                | "dt"
+                | "button"
+                | "applet"
+                | "marquee"
+                | "object"
+                | "table"
+                | "area"
+                | "br"
+                | "embed"
+                | "img"
+                | "keygen"
+                | "wbr"
+                | "input"
+                | "hr"
+                | "textarea"
+                | "xmp"
+                | "iframe"
+                | "select"
+        );
+        if breaks_frameset && !hidden_input {
             self.frameset_ok = false;
+        }
+
+        // These elements push a marker, so formatting is not reconstructed
+        // across them.
+        if matches!(name, "applet" | "marquee" | "object") {
+            self.reconstruct_formatting();
+            self.append_element(name, attributes);
+            self.push_marker();
+            return;
         }
 
         if is_formatting(name) {
@@ -177,6 +301,11 @@ impl TreeBuilder {
         // In quirks mode a table does not close an open paragraph.
         let closes = closes_paragraph(name) && !(self.quirks && name == "table");
         if closes && self.paragraph_in_button_scope() {
+            self.close_element("p");
+        }
+        // `xmp` closes an open paragraph, as the block elements do, but it is
+        // not a block for formatting reconstruction.
+        if name == "xmp" && self.paragraph_in_button_scope() {
             self.close_element("p");
         }
         if matches!(name, "rb" | "rt" | "rtc" | "rp") && self.named_in_scope("ruby") {
@@ -255,7 +384,9 @@ impl TreeBuilder {
                 .set_attribute_preserving_case(element, key, &value)
                 .expect("tokenizer produces valid attribute names");
         }
-        self.attach(self.current(), element);
+        // A foreign element inside a table uses the same insertion location
+        // as any other fostered node.
+        self.attach_open(element);
         if !self_closing {
             self.open.push(element);
         }
@@ -298,11 +429,11 @@ impl TreeBuilder {
             self.reconstruct_formatting();
         } else if name == "nobr" {
             self.reconstruct_formatting();
-            if let Some(existing) = self.last_formatting_element("nobr") {
-                if self.in_scope(existing) {
-                    self.adoption_agency("nobr");
-                    self.reconstruct_formatting();
-                }
+            // A `nobr` looks for the open element, not the active list, so a
+            // marker between them does not hide the outer element.
+            if self.named_in_scope("nobr") {
+                self.adoption_agency("nobr");
+                self.reconstruct_formatting();
             }
         } else {
             self.reconstruct_formatting();
@@ -326,6 +457,13 @@ impl TreeBuilder {
             }
             "head" => {}
             "br" => self.start_in_body("br", Vec::new(), false),
+            "applet" | "marquee" | "object" => {
+                if self.named_in_scope(name) {
+                    self.close_implied_end_tags(None);
+                    let _ = self.close_element(name);
+                    self.clear_to_marker();
+                }
+            }
             "p" => {
                 if !self.close_element("p") {
                     let paragraph = self.document.create_element("p");

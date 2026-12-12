@@ -9,7 +9,8 @@
 //!
 //! - Doctype, comments, start and end tags, quoted and unquoted attributes.
 //! - Common character references, numeric references and the raw text elements
-//!   `script` and `style`, plus RCDATA `title` and `textarea`.
+//!   `script`, `style`, `xmp`, `iframe`, `noembed`, `noframes` and `plaintext`,
+//!   plus RCDATA `title` and `textarea`.
 //! - Implied `html`, `head` and `body` elements.
 //! - Common optional end tags for `p`, `li`, `dt`, `dd`, headings and `option`.
 //! - Active formatting elements with reconstruction, so formatting continues

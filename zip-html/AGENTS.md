@@ -40,6 +40,7 @@ Everything else is private to the crate.
 | `tree_builder/fragment.rs` | Fragment setup, the context mode and the finished tree |
 | `tree_builder/table.rs` | Table insertion modes and foster parenting |
 | `tree_builder/rules.rs` | Element predicates: void, heading, formatting, scope, block, whitespace, optional end tags |
+| `tree_builder/select.rs` | Select and "in select in table" insertion modes |
 
 Keep each file under roughly 400 lines. Split by responsibility, not by line
 count.
@@ -59,6 +60,15 @@ count.
   fragment when the open table is the clone.
 - Text is appended through `Document::append_text`, so adjacent text merges into
   one node.
+- A `<![CDATA[ ... ]]>` section reaches the tree builder as a comment token with
+  a leading NUL marker. It is text when the adjusted current node is not an HTML
+  element, even at an HTML integration point, and a bogus comment elsewhere. The
+  tokenizer ends the section at `]]>`, so `<` and `>` stay inside it.
+- A NUL in foreign text becomes U+FFFD and does not rule out a frameset; a NUL
+  at an HTML integration point is dropped like body text. Only a non-NUL,
+  non-whitespace character clears the frameset-ok flag there.
+- The tokenizer normalizes CR and CRLF to LF before it produces a token, and a
+  `pre` or `listing` element drops one newline that directly starts its content.
 - The open element stack is never empty: the `html` element is created before
   any body content is handled.
 - Element and attribute names reach the DOM lowercase, and the document root is
@@ -146,12 +156,24 @@ A `template` element owns a contents node, which the tree dump shows as
 `</template>` closes the template and clears the active formatting list back to
 its marker.
 
+A `select` element has its own insertion mode. A start tag closes the option or
+optgroup that it replaces, `hr` closes both, a second `select` closes the open
+one and is then dropped, and an `input` leaves the select. Every other token
+runs through the body rules, so an option keeps its text and its markup. An end
+tag closes the select through the "any other end tag" rule: an element that is
+not special may sit above it, and a special one keeps the select open. A select
+that sits inside an open table uses the "in select in table" mode, where a table
+part closes the select and then runs again in the table mode. A fragment whose
+context is a `select` keeps its context clone open, so an `input` in it is
+dropped.
+
 Fragment parsing follows the specification for every context of the corpus:
 the context clone picks the insertion mode, a raw text context keeps the whole
 input as text, and the finished document holds the clone's children.
 
-Not implemented: the `select` insertion mode, the template insertion mode for
-table markup, and the full named character reference table. Do not use this
+Not implemented: the copy of the selected option into a `selectedcontent`
+element, the template insertion mode for table markup, and the full named
+character reference table. Do not use this
 parser for hostile or full-web content without those protections, and do not
 claim full HTML support.
 
@@ -168,7 +190,8 @@ cargo clippy -p zip-html --all-targets -- -D warnings
 
 Tokenizer unit tests live in `tokenizer/tests.rs`. Parser integration tests live
 in `tests/parse.rs` and cover implied elements, optional end tags, raw text,
-comments, attributes, formatting reconstruction and adoption agency recovery.
+comments, attributes, formatting reconstruction, the select modes and adoption
+agency recovery.
 `tests/fragment.rs` covers the fragment contexts, the raw text contexts and the
 scripting flag.
 Work test-first (§16): write the failing test, then the parser change. A case in

@@ -6,13 +6,15 @@
 
 mod tag;
 
+use std::borrow::Cow;
+
 use crate::character_references::decode_character_references;
-use crate::raw_text::{find_raw_end, find_script_end, raw_text_for, RawText};
+use crate::raw_text::{find_raw_end, raw_text_for, RawText, RawTextEnd};
 use crate::token::Token;
 
 /// Streaming HTML tokenizer over decoded UTF-8 text.
 pub(crate) struct Tokenizer<'a> {
-    input: &'a str,
+    input: Cow<'a, str>,
     position: usize,
     raw: Option<RawText>,
     scripting: bool,
@@ -25,6 +27,13 @@ impl<'a> Tokenizer<'a> {
     }
 
     pub(crate) fn with_scripting(input: &'a str, scripting: bool) -> Self {
+        // Input stream preprocessing turns CR and CRLF into LF before the
+        // tokenizer sees them, so a carriage return never reaches a token.
+        let input = if input.contains('\r') {
+            Cow::Owned(input.replace("\r\n", "\n").replace('\r', "\n"))
+        } else {
+            Cow::Borrowed(input)
+        };
         Self {
             input,
             position: 0,
@@ -59,6 +68,9 @@ impl<'a> Tokenizer<'a> {
         {
             return self.doctype();
         }
+        if remaining.starts_with("<![CDATA[") {
+            return self.cdata();
+        }
         if remaining.starts_with("<!") {
             return self.bogus_comment(2);
         }
@@ -83,9 +95,17 @@ impl<'a> Tokenizer<'a> {
             return self.bogus_comment(1);
         }
         if let Some(after_slash) = remaining.strip_prefix("</") {
-            let next = after_slash.chars().next();
-            if next.is_some_and(|character| character.is_ascii_alphabetic()) {
-                return self.end_tag();
+            match after_slash.chars().next() {
+                Some(character) if character.is_ascii_alphabetic() => return self.end_tag(),
+                // `</>` names no element, so it produces no token.
+                Some('>') => {
+                    self.position += 3;
+                    return self.next_token();
+                }
+                // `</#` and `</ COMMENT >` start a bogus comment.
+                Some(_) => return self.bogus_comment(2),
+                // A `</` at end of input stays text.
+                None => {}
             }
         }
         if let Some(after_angle) = remaining.strip_prefix('<') {
@@ -104,6 +124,16 @@ impl<'a> Tokenizer<'a> {
         let rest = &self.input[self.position..];
         let end = rest.find('<').unwrap_or(rest.len());
         let text = &rest[..end];
+        // A leading run of whitespace is a token of its own: an insertion mode
+        // keeps whitespace in one place and moves other text to another.
+        let leading = text.len()
+            - text
+                .trim_start_matches(|character: char| character.is_ascii_whitespace())
+                .len();
+        if leading > 0 && leading < text.len() {
+            self.position += leading;
+            return Token::Text(decode_character_references(&text[..leading]));
+        }
         self.position += end;
         Token::Text(decode_character_references(text))
     }
@@ -179,6 +209,30 @@ impl<'a> Tokenizer<'a> {
         })
     }
 
+    /// Scans a `<![CDATA[ ... ]]>` section.
+    ///
+    /// The section ends at `]]>`, not at the first `>`, so `<` and `>` inside
+    /// it are text. The tokenizer has no namespace, so it cannot tell whether
+    /// the section is text or a bogus comment: the token is a comment that
+    /// starts with a NUL, which no real comment holds. The tree builder keeps
+    /// it as text in foreign content and as the usual comment elsewhere.
+    fn cdata(&mut self) -> Token {
+        self.position += 9;
+        let rest = &self.input[self.position..];
+        match rest.find("]]>") {
+            Some(index) => {
+                let text = rest[..index].to_owned();
+                self.position += index + 3;
+                Token::Comment(format!("\0{text}"))
+            }
+            None => {
+                let text = rest.to_owned();
+                self.position = self.input.len();
+                Token::Comment(format!("\0{text}"))
+            }
+        }
+    }
+
     fn bogus_comment(&mut self, marker: usize) -> Token {
         self.position += marker;
         let rest = &self.input[self.position..];
@@ -194,7 +248,7 @@ impl<'a> Tokenizer<'a> {
     fn doctype(&mut self) -> Token {
         self.position += 9;
         self.skip_whitespace();
-        let name = self.take_until(&[' ', '\t', '\n', '\r', '\x0c', '>']);
+        let name = self.take_lowercased(&[' ', '\t', '\n', '\r', '\x0c', '>']);
         let mut public_id = None;
         let mut system_id = None;
         self.skip_whitespace();
@@ -215,7 +269,7 @@ impl<'a> Tokenizer<'a> {
             self.position = self.input.len();
         }
         Token::Doctype {
-            name: name.to_ascii_lowercase(),
+            name,
             public_id,
             system_id,
         }
@@ -259,25 +313,32 @@ impl<'a> Tokenizer<'a> {
         let name = raw.name.clone();
         let decode = raw.decode_references;
         let to_end = raw.to_end;
+        let content = &self.input[self.position..];
         let end = if to_end {
-            self.input.len()
-        } else if name == "script" {
-            find_script_end(&self.input[self.position..])
-                .map(|offset| self.position + offset)
-                .unwrap_or(self.input.len())
+            RawTextEnd {
+                offset: content.len(),
+                cut_off: false,
+            }
         } else {
-            find_raw_end(&self.input[self.position..], &name)
-                .map(|offset| self.position + offset)
-                .unwrap_or(self.input.len())
+            find_raw_end(content, &name, name == "script").unwrap_or(RawTextEnd {
+                offset: content.len(),
+                cut_off: false,
+            })
         };
-        let mut text = &self.input[self.position..end];
+        let mut text = &content[..end.offset];
         if name == "textarea" {
             text = text
                 .strip_prefix("\r\n")
                 .or_else(|| text.strip_prefix('\n'))
                 .unwrap_or(text);
         }
-        self.position = end;
+        // A close tag cut off before its `>` is dropped with the rest of the
+        // input, so no end tag token follows the text.
+        self.position = if end.cut_off {
+            self.input.len()
+        } else {
+            self.position + end.offset
+        };
         self.raw = None;
         if text.is_empty() {
             return self.next_token();
@@ -300,15 +361,23 @@ impl<'a> Tokenizer<'a> {
         }
     }
 
-    fn take_until(&mut self, stop: &[char]) -> &'a str {
+    fn take_until(&mut self, stop: &[char]) -> String {
         let rest = &self.input[self.position..];
         let end = rest
             .char_indices()
             .find(|(_, character)| stop.contains(character))
             .map(|(index, _)| index)
             .unwrap_or(rest.len());
+        let text = rest[..end].to_owned();
         self.position += end;
-        &rest[..end]
+        text
+    }
+
+    /// Takes the text up to one of `stop`, in ASCII lowercase.
+    fn take_lowercased(&mut self, stop: &[char]) -> String {
+        let mut text = self.take_until(stop);
+        text.make_ascii_lowercase();
+        text
     }
 
     /// Applies raw text state for a just-scanned start tag name.
@@ -317,6 +386,29 @@ impl<'a> Tokenizer<'a> {
             self.raw = Some(raw);
         }
     }
+}
+
+/// Finds the `>` that ends a tag, counted from just after its name.
+///
+/// A `>` inside a quoted attribute value does not end the tag. Returns `None`
+/// when the input ends before the tag closes.
+pub(crate) fn tag_end(rest: &str) -> Option<usize> {
+    let mut quote = None;
+    for (index, character) in rest.char_indices() {
+        match quote {
+            Some(open) => {
+                if character == open {
+                    quote = None;
+                }
+            }
+            None => match character {
+                '"' | '\'' => quote = Some(character),
+                '>' => return Some(index),
+                _ => {}
+            },
+        }
+    }
+    None
 }
 
 /// Finds the end of a comment: `-->`, or the `--!>` form that also ends one.

@@ -130,6 +130,14 @@ pub(super) fn is_integration_point(element: &Element) -> bool {
     }
 }
 
+/// Returns `true` when a start tag named `svg` must use the SVG namespace.
+///
+/// Inside MathML every element stays MathML, except that `svg` in an
+/// `annotation-xml` element switches to the SVG namespace.
+pub(super) fn is_svg_switch(element: &Element, name: &str) -> bool {
+    name == "svg" && element.namespace() == Namespace::MathMl && element.name() == "annotation-xml"
+}
+
 /// Returns `true` when the element is a MathML text integration point.
 ///
 /// Its children are HTML, except for `mglyph` and `malignmark`, which stay in

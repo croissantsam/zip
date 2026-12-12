@@ -106,12 +106,17 @@ impl TreeBuilder {
     }
 
     /// Returns the index of the last active formatting element named `name`.
+    ///
+    /// The search stops at the last marker: entries before it belong to an
+    /// outer cell, caption or template and are not matched.
     pub(super) fn last_formatting_index(&self, name: &str) -> Option<usize> {
-        (0..self.active.len()).rev().find(|&index| {
-            self.active
-                .get(index)
-                .is_some_and(|node| self.element_name(node) == Some(name))
-        })
+        (self.active.last_marker()..self.active.len())
+            .rev()
+            .find(|&index| {
+                self.active
+                    .get(index)
+                    .is_some_and(|node| self.element_name(node) == Some(name))
+            })
     }
 
     /// Returns the last active formatting element named `name`.

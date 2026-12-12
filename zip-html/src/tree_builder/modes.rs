@@ -148,7 +148,9 @@ impl TreeBuilder {
                     let element = self.create_element(&name, attributes);
                     self.attach(self.current(), element);
                 }
-                "title" | "style" | "script" => {
+                // `noframes` belongs in the head and holds raw text like the
+                // other raw text elements there.
+                "title" | "style" | "script" | "noframes" => {
                     self.append_element(&name, attributes);
                 }
                 "noscript" => {
@@ -173,7 +175,7 @@ impl TreeBuilder {
             Token::EndTag { name } => match name.as_str() {
                 "head" => self.leave_head(),
                 "template" => self.end_template(),
-                "title" | "style" | "script" | "noscript" => {
+                "title" | "style" | "script" | "noframes" | "noscript" => {
                     self.close_element(&name);
                 }
                 "body" | "html" | "br" => {

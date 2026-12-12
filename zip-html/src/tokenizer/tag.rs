@@ -3,16 +3,14 @@
 //! Tag and attribute names are ASCII-lowercased. The first duplicate attribute
 //! wins. Unquoted values end at whitespace or `>`.
 
-use super::Tokenizer;
+use super::{tag_end, Tokenizer};
 use crate::character_references::decode_attribute_references;
 use crate::token::Token;
 
 impl<'a> Tokenizer<'a> {
     pub(super) fn start_tag(&mut self) -> Token {
         self.position += 1;
-        let name = self
-            .take_until(&[' ', '\t', '\n', '\r', '\x0c', '/', '>'])
-            .to_ascii_lowercase();
+        let name = self.take_lowercased(&[' ', '\t', '\n', '\r', '\x0c', '/', '>']);
         let mut attributes: Vec<(String, String)> = Vec::new();
         let mut self_closing = false;
 
@@ -20,7 +18,9 @@ impl<'a> Tokenizer<'a> {
             self.skip_whitespace();
             let rest = &self.input[self.position..];
             if rest.is_empty() {
-                break;
+                // A tag that never reaches a `>` is dropped at end of input.
+                self.position = self.input.len();
+                return self.next_token();
             }
             if rest.starts_with('>') {
                 self.position += 1;
@@ -36,9 +36,8 @@ impl<'a> Tokenizer<'a> {
                 continue;
             }
 
-            let attribute_name = self
-                .take_until(&[' ', '\t', '\n', '\r', '\x0c', '=', '/', '>'])
-                .to_ascii_lowercase();
+            let attribute_name =
+                self.take_lowercased(&[' ', '\t', '\n', '\r', '\x0c', '=', '/', '>']);
             self.skip_whitespace();
             let mut value = String::new();
             if self.input[self.position..].starts_with('=') {
@@ -83,19 +82,20 @@ impl<'a> Tokenizer<'a> {
         }
 
         let value = self.take_until(&[' ', '\t', '\n', '\r', '\x0c', '>']);
-        decode_attribute_references(value)
+        decode_attribute_references(&value)
     }
 
     pub(super) fn end_tag(&mut self) -> Token {
         self.position += 2;
-        let name = self
-            .take_until(&[' ', '\t', '\n', '\r', '\x0c', '/', '>'])
-            .to_ascii_lowercase();
-        if let Some(end) = self.input[self.position..].find('>') {
-            self.position += end + 1;
-        } else {
+        let name = self.take_lowercased(&[' ', '\t', '\n', '\r', '\x0c', '/', '>']);
+        // Attributes in an end tag are a parse error, but the tag still closes
+        // at its `>`, which a quoted value may hide.
+        let Some(end) = tag_end(&self.input[self.position..]) else {
+            // A tag that never reaches a `>` is dropped at end of input.
             self.position = self.input.len();
-        }
+            return self.next_token();
+        };
+        self.position += end + 1;
         Token::EndTag { name }
     }
 }

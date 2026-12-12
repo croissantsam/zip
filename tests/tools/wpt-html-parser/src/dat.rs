@@ -106,10 +106,11 @@ fn build_case(sections: &mut HashMap<String, String>) -> Case {
     let data = take("data").unwrap_or_default();
     let document = take("document").unwrap_or_default();
     let fragment = take("document-fragment");
-    let scripting = match (
-        sections.contains_key("script-off"),
-        sections.contains_key("script-on"),
-    ) {
+    // The markers belong to one case, so they are taken like the sections: a
+    // `#script-on` case must not make the next case script-on as well.
+    let script_off = sections.remove("script-off").is_some();
+    let script_on = sections.remove("script-on").is_some();
+    let scripting = match (script_off, script_on) {
         (true, _) => Scripting::Off,
         (false, true) => Scripting::On,
         (false, false) => Scripting::Either,
@@ -162,6 +163,18 @@ mod tests {
 
         let state = parse_dat("#data\n<noscript>\n#script-on\n#document\n| <html>\n");
         assert_eq!(state[0].scripting, Scripting::On);
+    }
+
+    #[test]
+    fn keeps_the_scripting_marker_of_each_case() {
+        let text = "#data\n<noscript>\n#script-on\n#document\n| <html>\n\n\
+                    #data\n<noscript>\n#script-off\n#document\n| <html>\n\n\
+                    #data\n<noscript>\n#script-on\n#document\n| <html>\n";
+        let cases = parse_dat(text);
+        assert_eq!(cases.len(), 3);
+        assert_eq!(cases[0].scripting, Scripting::On);
+        assert_eq!(cases[1].scripting, Scripting::Off);
+        assert_eq!(cases[2].scripting, Scripting::On);
     }
 
     #[test]
