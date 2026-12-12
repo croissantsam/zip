@@ -192,6 +192,35 @@ pub(super) fn is_special(name: &str) -> bool {
     )
 }
 
+/// Returns `true` for a doctype that puts the document in quirks mode.
+///
+/// Only the legacy doctypes of the current cases are covered; a missing doctype
+/// does not set quirks mode yet.
+pub(super) fn doctype_is_quirks(public_id: Option<&str>, system_id: Option<&str>) -> bool {
+    if system_id.is_some_and(|id| {
+        id.trim()
+            .eq_ignore_ascii_case("http://www.ibm.com/data/dtd/v11/ibmxhtml1-transitional.dtd")
+    }) {
+        return true;
+    }
+    let Some(public) = public_id else {
+        return false;
+    };
+    let public = public.trim().to_ascii_lowercase();
+    public == "html"
+        || public.starts_with("-//w3c//dtd html 3.2")
+        || public.starts_with("-//w3c//dtd html 4.0 frameset//")
+        || public.starts_with("-//w3c//dtd html 4.0 transitional//")
+}
+
+/// Returns `true` for elements that an implied end tag closes.
+pub(super) fn is_implied_end(name: &str) -> bool {
+    matches!(
+        name,
+        "dd" | "dt" | "li" | "optgroup" | "option" | "p" | "rb" | "rp" | "rt" | "rtc"
+    )
+}
+
 /// Returns `true` for the heading elements `h1` to `h6`.
 pub(super) fn is_heading(name: &str) -> bool {
     matches!(name, "h1" | "h2" | "h3" | "h4" | "h5" | "h6")
@@ -206,21 +235,31 @@ pub(super) fn closes_paragraph(name: &str) -> bool {
                 | "article"
                 | "aside"
                 | "blockquote"
+                | "center"
+                | "details"
+                | "dialog"
+                | "dir"
                 | "div"
                 | "dl"
                 | "fieldset"
+                | "figcaption"
+                | "figure"
                 | "footer"
                 | "form"
                 | "header"
                 | "hgroup"
                 | "hr"
+                | "listing"
                 | "main"
+                | "menu"
                 | "nav"
                 | "ol"
                 | "p"
+                | "plaintext"
                 | "pre"
                 | "search"
                 | "section"
+                | "summary"
                 | "table"
                 | "ul"
         )

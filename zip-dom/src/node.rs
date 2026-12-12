@@ -72,17 +72,35 @@ impl Attribute {
     }
 }
 
-/// An HTML element with ordered attributes.
+/// The namespace of an element.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Namespace {
+    /// The HTML namespace.
+    Html,
+    /// The SVG namespace.
+    Svg,
+    /// The MathML namespace.
+    MathMl,
+}
+
+/// An element with ordered attributes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Element {
     pub(crate) name: Box<str>,
+    pub(crate) namespace: Namespace,
     pub(crate) attributes: Vec<Attribute>,
 }
 
 impl Element {
-    /// Returns the lowercase element name.
+    /// Returns the local element name. HTML names are lowercase; SVG names keep
+    /// their required capitalization, such as `foreignObject`.
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// Returns the element namespace.
+    pub fn namespace(&self) -> Namespace {
+        self.namespace
     }
 
     /// Returns attributes in insertion order.
@@ -99,6 +117,37 @@ impl Element {
     }
 }
 
+/// A processing instruction kept for the html5lib tree dump.
+///
+/// An HTML document has no processing instructions; the html5lib tree
+/// construction cases show `<?target data?>` nodes, so the tree builder keeps
+/// them as their own node kind. A processing instruction never has children.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProcessingInstruction {
+    target: String,
+    data: String,
+}
+
+impl ProcessingInstruction {
+    /// Creates a processing instruction with a target and its data.
+    pub fn new(target: impl Into<String>, data: impl Into<String>) -> Self {
+        Self {
+            target: target.into(),
+            data: data.into(),
+        }
+    }
+
+    /// Returns the target name, with its original case.
+    pub fn target(&self) -> &str {
+        &self.target
+    }
+
+    /// Returns the data after the target. It can be empty.
+    pub fn data(&self) -> &str {
+        &self.data
+    }
+}
+
 /// The data held by one DOM node.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NodeData {
@@ -112,6 +161,10 @@ pub enum NodeData {
     Text(String),
     /// A comment node.
     Comment(String),
+    /// A processing instruction node.
+    ProcessingInstruction(ProcessingInstruction),
+    /// The contents of a template element.
+    TemplateContents,
 }
 
 impl NodeData {
@@ -145,6 +198,19 @@ impl NodeData {
             Self::Comment(comment) => Some(comment),
             _ => None,
         }
+    }
+
+    /// Returns the processing instruction, when this node is one.
+    pub fn as_processing_instruction(&self) -> Option<&ProcessingInstruction> {
+        match self {
+            Self::ProcessingInstruction(instruction) => Some(instruction),
+            _ => None,
+        }
+    }
+
+    /// Returns `true` for the contents of a template element.
+    pub fn is_template_contents(&self) -> bool {
+        matches!(self, Self::TemplateContents)
     }
 
     /// Returns `true` for the document root node.

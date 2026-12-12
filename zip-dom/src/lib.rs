@@ -17,5 +17,5 @@ mod node;
 
 pub use document::Document;
 pub use error::DomError;
-pub use node::{Attribute, Doctype, Element, Node, NodeData};
+pub use node::{Attribute, Doctype, Element, Namespace, Node, NodeData, ProcessingInstruction};
 pub use zip_base::NodeId;

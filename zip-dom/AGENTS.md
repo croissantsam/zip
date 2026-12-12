@@ -11,7 +11,10 @@ policy or platform code belongs here.
 - `Document`: node creation, tree mutation, attribute access, text extraction
   and the first title with ASCII whitespace collapsed. Mutations are
   `append_child`, `insert_before`, `remove_child` and `replace_child`.
-- `Node`, `NodeData`, `Element`, `Attribute`, `Doctype`: read-only node views.
+- `Node`, `NodeData`, `Element`, `Attribute`, `Doctype`,
+  `ProcessingInstruction`, `Namespace`: read-only node views.
+- `Document::create_element_in` and `Document::set_attribute_preserving_case`
+  create SVG and MathML elements, whose names keep their own case.
 - `DomError`: typed mutation failures, including `NotAChild`.
 - `NodeId` (re-exported from `zip-base`).
 
@@ -37,11 +40,15 @@ this crate's API yet.
   the new and old child; that changes nothing and succeeds.
 - `append_text` merges into a trailing text node instead of allocating a new
   one.
-- Element and attribute names are stored lowercase. Attribute lookup ignores
-  ASCII case. Attribute order is insertion order, and `set_attribute` updates an
-  existing name in place.
-- `text_content` walks the subtree without recursion and ignores comments and
-  doctype data.
+- HTML element and attribute names are stored lowercase. SVG and MathML names
+  keep the case the caller gives, such as `foreignObject` and `viewBox`. Attribute
+  lookup ignores ASCII case. Attribute order is insertion order, and
+  `set_attribute` updates an existing name in place.
+- `text_content` walks the subtree without recursion and ignores comments,
+  doctype data and processing instructions.
+- A processing instruction node holds a target and its data. An HTML document
+  has none under the DOM standard; the node exists so the html5lib tree dumps
+  of `zip-wpt-html-parser` can show `<?target data?>`. It is never a container.
 - A document holds at most `u32::MAX` nodes. Reaching that limit is the only
   documented panic; engine resource limits must keep documents far below it.
 - This crate forbids `unsafe`.

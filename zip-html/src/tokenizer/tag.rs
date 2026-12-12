@@ -4,7 +4,7 @@
 //! wins. Unquoted values end at whitespace or `>`.
 
 use super::Tokenizer;
-use crate::character_references::decode_character_references;
+use crate::character_references::decode_attribute_references;
 use crate::token::Token;
 
 impl<'a> Tokenizer<'a> {
@@ -72,7 +72,7 @@ impl<'a> Tokenizer<'a> {
             self.position += first.len_utf8();
             let rest = &self.input[self.position..];
             let end = rest.find(first).unwrap_or(rest.len());
-            let value = decode_character_references(&rest[..end]);
+            let value = decode_attribute_references(&rest[..end]);
             self.position += end;
             if self.input[self.position..].starts_with(first) {
                 self.position += first.len_utf8();
@@ -81,7 +81,7 @@ impl<'a> Tokenizer<'a> {
         }
 
         let value = self.take_until(&[' ', '\t', '\n', '\r', '\x0c', '>']);
-        decode_character_references(value)
+        decode_attribute_references(value)
     }
 
     pub(super) fn end_tag(&mut self) -> Token {

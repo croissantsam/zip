@@ -68,8 +68,8 @@ percentage for each suite.
 - Update `README.md` in the same change that moves the numbers. An advance is
   not done until the table matches a real run.
 - Completion is the passing checks divided by all tests of the full pinned
-  suite, rounded to the nearest whole percent, but with two decimal places
-  while the value is below 1 percent. The test counts stay next to the
+  suite, rounded to the nearest whole percent, but with one decimal place
+  while the value is below 10 percent. The test counts stay next to the
   percentage.
 - A suite with no harness, or with no passing check yet, reports 0% and says
   why.

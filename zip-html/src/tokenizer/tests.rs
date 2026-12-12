@@ -149,6 +149,36 @@ fn drops_the_first_textarea_newline() {
 }
 
 #[test]
+fn ends_a_comment_with_the_bang_form() {
+    assert_eq!(
+        tokenize("FOO<!-- BAR --!>BAZ"),
+        vec![
+            Token::Text("FOO".to_owned()),
+            Token::Comment(" BAR ".to_owned()),
+            Token::Text("BAZ".to_owned())
+        ]
+    );
+}
+
+#[test]
+fn closes_an_empty_comment_abruptly() {
+    assert_eq!(tokenize("<!-->"), vec![Token::Comment(String::new())]);
+    assert_eq!(tokenize("<!--->"), vec![Token::Comment(String::new())]);
+}
+
+#[test]
+fn reads_a_quoted_doctype_identifier_without_a_space() {
+    assert_eq!(
+        tokenize("<!DOCTYPE HTML PUBLIC\"-//W3C//DTD HTML 4.01//EN\"'x'>"),
+        vec![Token::Doctype {
+            name: "html".to_owned(),
+            public_id: Some("-//W3C//DTD HTML 4.01//EN".to_owned()),
+            system_id: Some("x".to_owned()),
+        }]
+    );
+}
+
+#[test]
 fn handles_bogus_markup() {
     assert_eq!(
         tokenize("a < b"),

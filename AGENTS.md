@@ -131,7 +131,7 @@ M2 has started with the CSS tokenizer and parser only. There is no selector
 matching, no cascade, no style computation and no layout.
 
 Conformance: the pinned WPT checkout runs its html5lib tree construction cases
-through `zip-wpt-html-parser`. At the current pin 5 of 62 case files pass, 48
+through `zip-wpt-html-parser`. At the current pin 16 of 62 case files pass, 37
 are recorded as known failures and 9 are recorded as not run. No browser harness
 and no Test262 case runs yet.
 

@@ -13,6 +13,10 @@ pub(crate) enum Token {
         name: String,
     },
     Comment(String),
+    ProcessingInstruction {
+        target: String,
+        data: String,
+    },
     Doctype {
         name: String,
         public_id: Option<String>,

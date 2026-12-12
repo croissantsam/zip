@@ -7,7 +7,7 @@
 mod tag;
 
 use crate::character_references::decode_character_references;
-use crate::raw_text::{find_raw_end, raw_text_for, RawText};
+use crate::raw_text::{find_raw_end, find_script_end, raw_text_for, RawText};
 use crate::token::Token;
 
 /// Streaming HTML tokenizer over decoded UTF-8 text.
@@ -44,8 +44,28 @@ impl<'a> Tokenizer<'a> {
         {
             return self.doctype();
         }
-        if remaining.starts_with("<!") || remaining.starts_with("<?") {
-            return self.bogus_comment();
+        if remaining.starts_with("<!") {
+            return self.bogus_comment(2);
+        }
+        if let Some(body) = remaining.strip_prefix("<?") {
+            // An unterminated target is dropped at end of input, as the
+            // specification discards a token whose markup never closes. A
+            // stray `?` with no target still makes a bogus comment.
+            let target_like = body
+                .chars()
+                .next()
+                .is_some_and(|character| character.is_ascii_alphabetic() || character == '_');
+            let reserved = body
+                .get(..3)
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case("xml"));
+            if !body.contains('>') && (body.is_empty() || (target_like && !reserved)) {
+                self.position = self.input.len();
+                return Token::Eof;
+            }
+            if let Some(token) = self.processing_instruction() {
+                return token;
+            }
+            return self.bogus_comment(1);
         }
         if let Some(after_slash) = remaining.strip_prefix("</") {
             let next = after_slash.chars().next();
@@ -76,19 +96,76 @@ impl<'a> Tokenizer<'a> {
     fn comment(&mut self) -> Token {
         self.position += 4;
         let rest = &self.input[self.position..];
-        if let Some(end) = rest.find("-->") {
-            let content = rest[..end].to_owned();
-            self.position += end + 3;
-            Token::Comment(content)
-        } else {
+        // `<!-->` and `<!--->` close an empty comment at once.
+        if rest.starts_with('>') {
+            self.position += 1;
+            return Token::Comment(String::new());
+        }
+        if rest.starts_with("->") {
+            self.position += 2;
+            return Token::Comment(String::new());
+        }
+        let end = comment_end(rest);
+        let Some((index, length)) = end else {
             let content = rest.to_owned();
             self.position = self.input.len();
-            Token::Comment(content)
-        }
+            return Token::Comment(content.replace('\0', "\u{fffd}"));
+        };
+        let content = rest[..index].to_owned();
+        self.position += index + length;
+        Token::Comment(content.replace('\0', "\u{fffd}"))
     }
 
-    fn bogus_comment(&mut self) -> Token {
-        self.position += 2;
+    /// Scans a `<?target data?>` sequence.
+    ///
+    /// Returns `None` when the target is not valid, or starts with `xml`, so
+    /// the caller falls back to a bogus comment. The cursor moves only on a
+    /// match.
+    fn processing_instruction(&mut self) -> Option<Token> {
+        let rest = &self.input[self.position + 2..];
+        let mut chars = rest.char_indices();
+        let (_, first) = chars.next()?;
+        if !(first.is_ascii_alphabetic() || first == '_') {
+            return None;
+        }
+        let mut end = first.len_utf8();
+        for (index, character) in chars {
+            if character.is_ascii_alphanumeric() || character == '-' || character == '_' {
+                end = index + character.len_utf8();
+            } else {
+                break;
+            }
+        }
+        let target = &rest[..end];
+        if target
+            .get(..3)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("xml"))
+        {
+            return None;
+        }
+        let after = &rest[end..];
+        let mut after_chars = after.chars();
+        let next = after_chars.next()?;
+        if !(next.is_ascii_whitespace() || next == '?' || next == '>') {
+            return None;
+        }
+
+        let data_start = end + after.len() - after.trim_start().len();
+        let data_rest = &rest[data_start..];
+        let data_end = data_rest.find('>').unwrap_or(data_rest.len());
+        let data = data_rest[..data_end]
+            .strip_suffix('?')
+            .unwrap_or(&data_rest[..data_end]);
+        let consumed = 2 + data_start + data_end + usize::from(data_end < data_rest.len());
+        self.position += consumed;
+        Some(Token::ProcessingInstruction {
+            target: target.to_owned(),
+            data: data.to_owned(),
+        })
+    }
+
+    fn bogus_comment(&mut self, marker: usize) -> Token {
+        self.position += marker;
         let rest = &self.input[self.position..];
         let end = rest.find('>').unwrap_or(rest.len());
         let content = rest[..end].to_owned();
@@ -96,7 +173,7 @@ impl<'a> Tokenizer<'a> {
         if self.input[self.position..].starts_with('>') {
             self.position += 1;
         }
-        Token::Comment(content)
+        Token::Comment(content.replace('\0', "\u{fffd}"))
     }
 
     fn doctype(&mut self) -> Token {
@@ -136,7 +213,11 @@ impl<'a> Tokenizer<'a> {
                 .chars()
                 .next()
                 .map_or(true, |character| {
-                    character.is_ascii_whitespace() || character == '>'
+                    // A quoted identifier may follow the keyword with no space.
+                    character.is_ascii_whitespace()
+                        || character == '>'
+                        || character == '"'
+                        || character == '\''
                 }),
             _ => false,
         }
@@ -162,9 +243,18 @@ impl<'a> Tokenizer<'a> {
         };
         let name = raw.name.clone();
         let decode = raw.decode_references;
-        let end = find_raw_end(&self.input[self.position..], &name)
-            .map(|offset| self.position + offset)
-            .unwrap_or(self.input.len());
+        let to_end = raw.to_end;
+        let end = if to_end {
+            self.input.len()
+        } else if name == "script" {
+            find_script_end(&self.input[self.position..])
+                .map(|offset| self.position + offset)
+                .unwrap_or(self.input.len())
+        } else {
+            find_raw_end(&self.input[self.position..], &name)
+                .map(|offset| self.position + offset)
+                .unwrap_or(self.input.len())
+        };
         let mut text = &self.input[self.position..end];
         if name == "textarea" {
             text = text
@@ -177,10 +267,12 @@ impl<'a> Tokenizer<'a> {
         if text.is_empty() {
             return self.next_token();
         }
+        // A NUL in raw text has no representation, so it becomes U+FFFD.
+        let text = text.replace('\0', "\u{fffd}");
         if decode {
-            Token::Text(decode_character_references(text))
+            Token::Text(decode_character_references(&text))
         } else {
-            Token::Text(text.to_owned())
+            Token::Text(text)
         }
     }
 
@@ -209,6 +301,16 @@ impl<'a> Tokenizer<'a> {
         if let Some(raw) = raw_text_for(name) {
             self.raw = Some(raw);
         }
+    }
+}
+
+/// Finds the end of a comment: `-->`, or the `--!>` form that also ends one.
+fn comment_end(rest: &str) -> Option<(usize, usize)> {
+    let plain = rest.find("-->").map(|index| (index, 3));
+    let bang = rest.find("--!>").map(|index| (index, 4));
+    match (plain, bang) {
+        (Some(left), Some(right)) => Some(if left.0 <= right.0 { left } else { right }),
+        (found, None) | (None, found) => found,
     }
 }
 

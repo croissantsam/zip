@@ -7,7 +7,7 @@
 //! harness at `html/syntax/parsing/resources/test.js`.
 
 use std::fmt::Write as _;
-use zip_dom::{Document, NodeData, NodeId};
+use zip_dom::{Document, Namespace, NodeData, NodeId};
 
 /// Dumps a document in the `.dat` expected tree format.
 ///
@@ -53,13 +53,24 @@ fn walk(document: &Document, id: NodeId, depth: usize, lines: &mut Vec<String>) 
             }
         }
         NodeData::Element(element) => {
-            let _ = write!(line, "<{}>", element.name());
+            let prefix = match element.namespace() {
+                Namespace::Html => "",
+                Namespace::Svg => "svg ",
+                Namespace::MathMl => "math ",
+            };
+            let _ = write!(line, "<{prefix}{}>", element.name());
         }
         NodeData::Text(text) => {
             let _ = write!(line, "\"{text}\"");
         }
         NodeData::Comment(text) => {
             let _ = write!(line, "<!-- {text} -->");
+        }
+        NodeData::TemplateContents => {
+            let _ = write!(line, "content");
+        }
+        NodeData::ProcessingInstruction(instruction) => {
+            let _ = write!(line, "<?{} {}?>", instruction.target(), instruction.data());
         }
     }
     lines.push(format!("|{pad}{line}"));
@@ -105,6 +116,57 @@ mod tests {
             dump("<!DOCTYPE html><!-- c --><p id=x class=y>"),
             "#document\n| <!DOCTYPE html>\n| <!--  c  -->\n| <html>\n|   <head>\n|   <body>\n\
              |     <p>\n|       class=\"y\"\n|       id=\"x\""
+        );
+    }
+
+    #[test]
+    fn dumps_processing_instructions() {
+        assert_eq!(
+            dump("<p><?target some data>"),
+            "#document\n| <html>\n|   <head>\n|   <body>\n|     <p>\n\
+             |       <?target some data?>"
+        );
+        // A comment or instruction after `</body>` belongs to `html`.
+        assert_eq!(
+            dump("<body></body><?x>"),
+            "#document\n| <html>\n|   <head>\n|   <body>\n|   <?x ?>"
+        );
+        // After `</html>` the instruction belongs to the document.
+        assert_eq!(
+            dump("<body></body></html><?x>"),
+            "#document\n| <html>\n|   <head>\n|   <body>\n| <?x ?>"
+        );
+        // An unterminated target is dropped, but a stray `?` is a comment.
+        assert_eq!(dump("<p><?start"), dump("<p>"));
+        assert_eq!(
+            dump("<p><? "),
+            "#document\n| <html>\n|   <head>\n|   <body>\n|     <p>\n|       <!-- ?  -->"
+        );
+        // A reserved `xml` target and a bad target stay bogus comments.
+        assert_eq!(
+            dump("<p><?xml><?a$>"),
+            "#document\n| <html>\n|   <head>\n|   <body>\n|     <p>\n\
+             |       <!-- ?xml -->\n|       <!-- ?a$ -->"
+        );
+    }
+
+    #[test]
+    fn dumps_foreign_content_with_its_namespace() {
+        assert_eq!(
+            dump("<svg><x><foreignObject><p>"),
+            "#document\n| <html>\n|   <head>\n|   <body>\n|     <svg svg>\n\
+             |       <svg x>\n|         <svg foreignObject>\n|           <p>"
+        );
+        assert_eq!(
+            dump("<math><mn DefinitionUrl=foo>"),
+            "#document\n| <html>\n|   <head>\n|   <body>\n|     <math math>\n\
+             |       <math mn>\n|         definitionURL=\"foo\""
+        );
+        // An HTML breakout tag leaves the foreign content.
+        assert_eq!(
+            dump("<svg><x><main><b>"),
+            "#document\n| <html>\n|   <head>\n|   <body>\n|     <svg svg>\n\
+             |       <svg x>\n|         <svg main>\n|     <b>"
         );
     }
 

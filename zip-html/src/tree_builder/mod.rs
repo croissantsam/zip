@@ -9,15 +9,17 @@
 
 mod adoption;
 mod body;
+mod foreign;
 mod formatting;
 mod modes;
 mod rules;
+mod table;
 
 use crate::token::Token;
 use crate::tokenizer::Tokenizer;
 use formatting::ActiveFormatting;
 use rules::is_scope_boundary;
-use zip_dom::{Document, NodeId};
+use zip_dom::{Document, Element, Namespace, NodeId};
 
 /// Parses HTML text into a document.
 pub fn parse_document(input: &str) -> Document {
@@ -38,8 +40,17 @@ pub fn parse_document(input: &str) -> Document {
 enum Mode {
     BeforeHead,
     InHead,
+    InHeadNoscript,
+    InTemplate,
     AfterHead,
     InBody,
+    InFrameset,
+    InTable,
+    InTableBody,
+    InRow,
+    InCell,
+    InColumnGroup,
+    InCaption,
 }
 
 struct TreeBuilder {
@@ -50,6 +61,14 @@ struct TreeBuilder {
     head: Option<NodeId>,
     body: Option<NodeId>,
     mode: Mode,
+    after_body: bool,
+    after_html: bool,
+    frameset_ok: bool,
+    frameset: Option<NodeId>,
+    quirks: bool,
+    foster: bool,
+    /// The insertion mode to return to for each open template element.
+    template_modes: Vec<Mode>,
 }
 
 impl TreeBuilder {
@@ -62,6 +81,13 @@ impl TreeBuilder {
             head: None,
             body: None,
             mode: Mode::BeforeHead,
+            after_body: false,
+            after_html: false,
+            frameset_ok: true,
+            frameset: None,
+            quirks: false,
+            foster: false,
+            template_modes: Vec::new(),
         }
     }
 
@@ -69,8 +95,17 @@ impl TreeBuilder {
         match self.mode {
             Mode::BeforeHead => self.process_before_head(token),
             Mode::InHead => self.process_in_head(token),
+            Mode::InHeadNoscript => self.process_in_head_noscript(token),
+            Mode::InTemplate => self.process_in_template(token),
             Mode::AfterHead => self.process_after_head(token),
             Mode::InBody => self.process_in_body(token),
+            Mode::InFrameset => self.process_in_frameset(token),
+            Mode::InTable => self.process_in_table(token),
+            Mode::InTableBody => self.process_in_table_body(token),
+            Mode::InRow => self.process_in_row(token),
+            Mode::InCell => self.process_in_cell(token),
+            Mode::InColumnGroup => self.process_in_column_group(token),
+            Mode::InCaption => self.process_in_caption(token),
         }
     }
 
@@ -116,6 +151,32 @@ impl TreeBuilder {
         self.mode = Mode::InHead;
     }
 
+    /// Picks the mode that matches the current open element.
+    fn reset_insertion_mode(&mut self) {
+        for node in self.open.iter().rev() {
+            let Some(name) = self.element_name(*node).map(str::to_owned) else {
+                // A template contents node holds the node the modes belong to.
+                self.mode = self.template_modes.last().copied().unwrap_or(Mode::InBody);
+                return;
+            };
+            self.mode = match name.as_str() {
+                "td" | "th" => Mode::InCell,
+                "tr" => Mode::InRow,
+                "tbody" | "thead" | "tfoot" => Mode::InTableBody,
+                "caption" => Mode::InCaption,
+                "colgroup" => Mode::InColumnGroup,
+                "table" => Mode::InTable,
+                "template" => self.template_modes.last().copied().unwrap_or(Mode::InBody),
+                "head" => Mode::InHead,
+                "body" => Mode::InBody,
+                "html" => Mode::BeforeHead,
+                _ => continue,
+            };
+            return;
+        }
+        self.mode = Mode::InBody;
+    }
+
     fn leave_head(&mut self) {
         self.open.truncate(1);
         self.mode = Mode::AfterHead;
@@ -132,7 +193,10 @@ impl TreeBuilder {
     fn finish(mut self) -> Document {
         self.ensure_html();
         self.ensure_head();
-        self.ensure_body();
+        // A document with a frameset has no body.
+        if self.frameset.is_none() {
+            self.ensure_body();
+        }
         self.document
     }
 
@@ -185,6 +249,102 @@ impl TreeBuilder {
         false
     }
 
+    /// Returns the current open element, when it is an element.
+    fn current_element(&self) -> Option<&Element> {
+        self.document.node(self.current())?.as_element()
+    }
+
+    /// Returns the namespace of the current element.
+    fn current_namespace(&self) -> Namespace {
+        self.current_element()
+            .map(Element::namespace)
+            .unwrap_or(Namespace::Html)
+    }
+
+    /// Returns `true` when a tag here belongs to foreign content.
+    ///
+    /// Children of an SVG or MathML integration point are HTML again, so they
+    /// are handled by the body mode.
+    fn current_is_foreign(&self) -> bool {
+        self.current_element().is_some_and(|element| {
+            element.namespace() != Namespace::Html
+                && !foreign::is_integration_point(element.namespace(), element.name())
+        })
+    }
+
+    /// Closes every open foreign element, back to an HTML element.
+    fn pop_foreign(&mut self) {
+        while self.open.len() > 1 {
+            match self.current_element().map(Element::namespace) {
+                Some(Namespace::Html) | None => break,
+                _ => {
+                    self.open.pop();
+                }
+            }
+        }
+    }
+
+    /// Closes a foreign element by name, and the elements above it.
+    fn close_foreign(&mut self, name: &str) {
+        let found = self.open.iter().rposition(|&node| {
+            self.document
+                .element_name(node)
+                .is_some_and(|element| element.eq_ignore_ascii_case(name))
+        });
+        if let Some(position) = found {
+            if position > 1 {
+                self.open.truncate(position);
+            }
+        }
+    }
+
+    /// Returns `true` when an open element named `name` is in scope.
+    fn named_in_scope(&self, name: &str) -> bool {
+        for &candidate in self.open.iter().rev() {
+            match self.element_name(candidate) {
+                Some(element) if element == name => return true,
+                Some(element) if is_scope_boundary(element) => return false,
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// Pops the elements that an implied end tag closes.
+    ///
+    /// The walk stops at the first element that is not in that set, and at an
+    /// element named `except` when one is given.
+    fn close_implied_end_tags(&mut self, except: Option<&str>) {
+        while self.open.len() > 1 {
+            let Some(&top) = self.open.last() else {
+                break;
+            };
+            let Some(name) = self.element_name(top).map(str::to_owned) else {
+                break;
+            };
+            if !rules::is_implied_end(&name) || except == Some(name.as_str()) {
+                break;
+            }
+            self.open.pop();
+        }
+    }
+
+    /// Returns the node that receives a comment or processing instruction.
+    ///
+    /// After `</body>` those nodes belong to the `html` element, and after
+    /// `</html>` they belong to the document.
+    fn comment_parent(&self) -> NodeId {
+        if self.after_html {
+            return self.document.root();
+        }
+        if self.after_body {
+            if let Some(html) = self.html {
+                return html;
+            }
+        }
+        self.current()
+    }
+
     /// Copies the name and attributes of `node` for a replacement element.
     fn attributes_of(&self, node: NodeId) -> Vec<(String, String)> {
         self.document
@@ -232,15 +392,57 @@ impl TreeBuilder {
 
     fn append_element(&mut self, name: &str, attributes: Vec<(String, String)>) -> NodeId {
         let element = self.create_element(name, attributes);
-        self.attach(self.current(), element);
+        self.attach_open(element);
         self.open.push(element);
         element
     }
 
+    /// Attaches a node to the current element, or before the open table when
+    /// foster parenting is on.
+    fn attach_open(&mut self, child: NodeId) {
+        let table = self.open_table();
+        if self.foster {
+            if let Some(parent) = table.and_then(|table| self.document.node(table)?.parent()) {
+                if self.document.insert_before(parent, child, table).is_ok() {
+                    return;
+                }
+            }
+        }
+        self.attach(self.current(), child);
+    }
+
+    /// Returns the innermost open `table` element.
+    fn open_table(&self) -> Option<NodeId> {
+        self.open
+            .iter()
+            .rev()
+            .copied()
+            .find(|&node| self.element_name(node) == Some("table"))
+    }
+
     fn append_text(&mut self, text: &str) {
+        let table = self.open_table();
+        if self.foster {
+            if let Some(parent) = table.and_then(|table| self.document.node(table)?.parent()) {
+                let node = self.document.create_text(text);
+                if self.document.insert_before(parent, node, table).is_ok() {
+                    return;
+                }
+            }
+        }
         self.document
             .append_text(self.current(), text)
             .expect("tree builder appends text to a container");
+    }
+
+    /// Records a marker in the list of active formatting elements.
+    fn push_marker(&mut self) {
+        self.active.push_marker();
+    }
+
+    /// Drops the active formatting elements above the last marker.
+    fn clear_to_marker(&mut self) {
+        self.active.clear_to_marker();
     }
 
     fn attach(&mut self, parent: NodeId, child: NodeId) {
@@ -249,6 +451,7 @@ impl TreeBuilder {
             .expect("tree builder creates valid parent and child links");
     }
 
+    /// Closes the nearest open element named `name`, without a special check.
     fn close_element(&mut self, name: &str) -> bool {
         let found = self.open.iter().rposition(|&node| {
             self.document
@@ -261,6 +464,28 @@ impl TreeBuilder {
                 true
             }
             _ => false,
+        }
+    }
+
+    /// Closes an open list item or definition item, and the elements above it.
+    ///
+    /// A special element other than `address`, `div` or `p` stops the walk, so a
+    /// `search` between the list items keeps the first item open.
+    fn close_list_item(&mut self, names: &[&str]) {
+        for position in (0..self.open.len()).rev() {
+            let Some(&node) = self.open.get(position) else {
+                break;
+            };
+            let Some(element) = self.element_name(node).map(str::to_owned) else {
+                break;
+            };
+            if names.contains(&element.as_str()) {
+                self.open.truncate(position);
+                return;
+            }
+            if rules::is_special(&element) && !matches!(element.as_str(), "address" | "div" | "p") {
+                return;
+            }
         }
     }
 

@@ -1,7 +1,7 @@
 //! Document storage and tree mutations.
 
 use crate::error::DomError;
-use crate::node::{Attribute, Doctype, Element, Node, NodeData};
+use crate::node::{Attribute, Doctype, Element, Namespace, Node, NodeData, ProcessingInstruction};
 use crate::NodeId;
 
 fn index(id: NodeId) -> Option<usize> {
@@ -58,8 +58,22 @@ impl Document {
     /// Panics only when the document reaches its `u32::MAX` node limit. Engine
     /// resource limits must make this unreachable.
     pub fn create_element(&mut self, name: &str) -> NodeId {
+        self.create_element_in(Namespace::Html, name)
+    }
+
+    /// Creates an element in `namespace`.
+    ///
+    /// HTML names become lowercase. SVG and MathML names keep the case that the
+    /// caller gives, because the tree builder adjusts the names it knows.
+    pub fn create_element_in(&mut self, namespace: Namespace, name: &str) -> NodeId {
+        let name = if namespace == Namespace::Html {
+            name.to_ascii_lowercase()
+        } else {
+            name.to_owned()
+        };
         let element = Element {
-            name: name.to_ascii_lowercase().into_boxed_str(),
+            name: name.into_boxed_str(),
+            namespace,
             attributes: Vec::new(),
         };
         self.insert(NodeData::Element(element))
@@ -78,6 +92,21 @@ impl Document {
     /// Creates a doctype node.
     pub fn create_doctype(&mut self, doctype: Doctype) -> NodeId {
         self.insert(NodeData::Doctype(doctype))
+    }
+
+    /// Creates the contents node of a template element.
+    ///
+    /// The template contents hold the children of the template, as the html5lib
+    /// tree dump shows them under `content`.
+    pub fn create_template_contents(&mut self) -> NodeId {
+        self.insert(NodeData::TemplateContents)
+    }
+
+    /// Creates a processing instruction node.
+    pub fn create_processing_instruction(&mut self, target: &str, data: &str) -> NodeId {
+        self.insert(NodeData::ProcessingInstruction(ProcessingInstruction::new(
+            target, data,
+        )))
     }
 
     /// Appends `child` to `parent`.
@@ -173,7 +202,10 @@ impl Document {
         let Some(parent_node) = self.nodes.get(parent_index) else {
             return Err(DomError::UnknownNode(parent));
         };
-        if !matches!(parent_node.data, NodeData::Document | NodeData::Element(_)) {
+        if !matches!(
+            parent_node.data,
+            NodeData::Document | NodeData::Element(_) | NodeData::TemplateContents
+        ) {
             return Err(DomError::NotContainer(parent));
         }
 
@@ -191,8 +223,24 @@ impl Document {
         Ok(child)
     }
 
-    /// Sets an attribute on an element. An existing name is updated in place.
+    /// Sets a lowercase attribute on an element. An existing name is updated in
+    /// place.
     pub fn set_attribute(&mut self, node: NodeId, name: &str, value: &str) -> Result<(), DomError> {
+        let name = name.to_ascii_lowercase();
+        self.set_attribute_preserving_case(node, &name, value)
+    }
+
+    /// Sets an attribute and keeps the case of `name`.
+    ///
+    /// SVG and MathML attributes such as `viewBox` and `definitionURL` keep
+    /// their case, so they use this method instead of
+    /// [`Document::set_attribute`].
+    pub fn set_attribute_preserving_case(
+        &mut self,
+        node: NodeId,
+        name: &str,
+        value: &str,
+    ) -> Result<(), DomError> {
         if name.is_empty() {
             return Err(DomError::InvalidAttributeName);
         }
@@ -212,10 +260,9 @@ impl Document {
             existing.value.clear();
             existing.value.push_str(value);
         } else {
-            element.attributes.push(Attribute::new(
-                name.to_ascii_lowercase().into_boxed_str(),
-                value.to_owned(),
-            ));
+            element
+                .attributes
+                .push(Attribute::new(name.into(), value.to_owned()));
         }
         Ok(())
     }
@@ -253,7 +300,7 @@ impl Document {
 
     /// Returns the concatenated text of a node and its descendants.
     ///
-    /// Comments and doctype data are ignored.
+    /// Comments, doctype data and processing instructions are ignored.
     pub fn text_content(&self, node: NodeId) -> Option<String> {
         self.node(node)?;
         let mut output = String::new();
@@ -294,7 +341,7 @@ impl Document {
         }
         if !matches!(
             self.nodes[parent_index].data,
-            NodeData::Document | NodeData::Element(_)
+            NodeData::Document | NodeData::Element(_) | NodeData::TemplateContents
         ) {
             return Err(DomError::NotContainer(parent));
         }

@@ -15,6 +15,8 @@ use zip_dom::NodeId;
 #[derive(Debug, Default)]
 pub(super) struct ActiveFormatting {
     entries: Vec<NodeId>,
+    /// Lengths to clear the list back to, one per open cell or caption.
+    markers: Vec<usize>,
 }
 
 impl ActiveFormatting {
@@ -75,6 +77,18 @@ impl ActiveFormatting {
     /// Returns `true` when the list holds `node`.
     pub(super) fn contains(&self, node: NodeId) -> bool {
         self.entries.contains(&node)
+    }
+
+    /// Records the current length as a marker.
+    pub(super) fn push_marker(&mut self) {
+        self.markers.push(self.entries.len());
+    }
+
+    /// Drops every entry that came after the last marker.
+    pub(super) fn clear_to_marker(&mut self) {
+        if let Some(length) = self.markers.pop() {
+            self.entries.truncate(length);
+        }
     }
 }
 

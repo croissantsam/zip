@@ -378,6 +378,83 @@ fn search_start_tag_keeps_a_paragraph_in_button_scope() {
 }
 
 #[test]
+fn drops_nul_characters_from_body_text() {
+    let document = parse_document("<html>a\0a");
+    assert_eq!(
+        document.text_content(body(&document)).as_deref(),
+        Some("aa")
+    );
+}
+
+#[test]
+fn a_frameset_replaces_the_body_when_no_content_came_before() {
+    let document = parse_document("<html>\0<frameset></frameset>");
+    let html = child(&document, document.root(), "html");
+    assert_eq!(names(&document, html), vec!["head", "frameset"]);
+}
+
+#[test]
+fn content_before_a_frameset_keeps_the_body() {
+    let document = parse_document("<html>a<frameset></frameset>");
+    let html = child(&document, document.root(), "html");
+    assert_eq!(names(&document, html), vec!["head", "body"]);
+    assert_eq!(document.text_content(body(&document)).as_deref(), Some("a"));
+}
+
+#[test]
+fn plaintext_keeps_the_rest_as_text_and_replaces_a_nul() {
+    let document = parse_document("<plaintext>\0x<p>");
+    let plaintext = child(&document, body(&document), "plaintext");
+    assert_eq!(
+        document.text_content(plaintext).as_deref(),
+        Some("\u{fffd}x<p>")
+    );
+}
+
+#[test]
+fn block_start_tags_close_an_open_paragraph() {
+    for name in [
+        "center",
+        "details",
+        "dialog",
+        "dir",
+        "figcaption",
+        "figure",
+        "listing",
+        "menu",
+        "summary",
+    ] {
+        let input = format!("<p>foo<{name}>bar<p>baz");
+        let document = parse_document(&input);
+        let body = body(&document);
+        assert_eq!(names(&document, body), vec!["p", name], "{name}");
+        assert_eq!(
+            names(&document, child(&document, body, name)),
+            vec!["p"],
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn ruby_text_start_tags_close_the_previous_ruby_text() {
+    let document = parse_document("<ruby>a<rt>b<rt>c</ruby>");
+    let ruby = child(&document, body(&document), "ruby");
+    assert_eq!(names(&document, ruby), vec!["rt", "rt"]);
+
+    let document = parse_document("<ruby>a<rtc>b<rt>c</ruby>");
+    let ruby = child(&document, body(&document), "ruby");
+    assert_eq!(names(&document, child(&document, ruby, "rtc")), vec!["rt"]);
+}
+
+#[test]
+fn a_quirks_doctype_keeps_a_table_inside_a_paragraph() {
+    let document = parse_document("<!DOCTYPE html PUBLIC \"html\"><p><table>");
+    let paragraph = child(&document, body(&document), "p");
+    assert_eq!(names(&document, paragraph), vec!["table"]);
+}
+
+#[test]
 fn duplicate_attributes_keep_the_first_value() {
     let document = parse_document("<p id=first ID=second>x");
     let body = child(&document, child(&document, document.root(), "html"), "body");

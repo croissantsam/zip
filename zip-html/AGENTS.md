@@ -18,7 +18,8 @@ Everything else is private to the crate.
 |---|---|
 | `lib.rs` | Crate docs, module declarations, re-exports |
 | `token.rs` | The `Token` type |
-| `character_references.rs` | Named, numeric and hex character reference decoding |
+| `character_references/mod.rs` | Named, numeric and hex character reference decoding |
+| `character_references/table.rs` | Generated WHATWG named reference table (do not edit) |
 | `raw_text.rs` | Raw text and RCDATA element matching and end scanning |
 | `tokenizer/mod.rs` | Tokenizer state, cursor, comments, doctype, raw text, main loop |
 | `tokenizer/tag.rs` | Start tag, end tag and attribute value scanning |
@@ -28,6 +29,8 @@ Everything else is private to the crate.
 | `tree_builder/body.rs` | In body handlers, formatting start tags |
 | `tree_builder/formatting.rs` | List of active formatting elements and reconstruction |
 | `tree_builder/adoption.rs` | Adoption agency algorithm, including the furthest-block step |
+| `tree_builder/foreign.rs` | SVG and MathML names, integration points, breakouts |
+| `tree_builder/table.rs` | Table insertion modes and foster parenting |
 | `tree_builder/rules.rs` | Element predicates: void, heading, formatting, scope, block, whitespace, optional end tags |
 
 Keep each file under roughly 400 lines. Split by responsibility, not by line
@@ -60,8 +63,12 @@ count.
   `th` and `template`. Button scope adds `button`.
 - A block start tag closes an open `p` only when the `p` is in button scope, so
   a `button` above the `p` keeps it open.
-- The active list has no scope markers yet: table cells, `object`, `marquee`
-  and templates are not parsed. Add markers together with the table modes.
+- `rb`, `rt`, `rtc` and `rp` close the previous ruby text when a `ruby` element
+  is in scope. `rt` and `rp` stop at an open `rtc`, so they nest inside it.
+  `close_implied_end_tags` pops the elements that an implied end tag closes.
+- The active list holds a marker per open cell or caption as a length. A close
+  truncates the list back to that length. `object`, `marquee` and templates do
+  not add markers yet.
 - No `unwrap` or `expect` in production paths, except the existing documented
   stack and DOM guard invariants.
 - This crate forbids `unsafe`.
@@ -74,13 +81,56 @@ RCDATA, implied `html`, `head` and `body`, common optional end tags, active
 formatting elements with reconstruction, and the adoption agency algorithm for
 formatting end tags.
 
+A `script` element tracks the escaped states of the specification: `<!--`
+enters the escaped state, `<script` there enters the double escaped state, and
+`-->` leaves them. `</script` closes the element only in the plain or the
+single escaped state.
+
+A comment ends at `-->` or at the `--!>` form, and `<!-->` and `<!--->` close an
+empty comment at once. A doctype identifier may follow `PUBLIC` or `SYSTEM` with
+no space.
+
+A legacy doctype puts the document in quirks mode, and a `table` start tag then
+keeps an open `p` open. `doctype_is_quirks` holds the list.
+
+A `frameset` start tag replaces the body with the frameset, and the document then
+has no body. Content before the frameset, other than whitespace, a hidden
+`input` or form and iframe markup, keeps the body and the frameset is ignored.
+In the frameset mode only nested `frameset`, `frame` and `noframes` are kept.
+
+A NUL in body text is dropped, and a NUL in raw text, RCDATA or a comment becomes
+U+FFFD. `plaintext` keeps the rest of the input as text; it has no end tag.
+
+`<?target data?>` becomes a processing instruction node, because the html5lib
+tree dumps show them. A target that is empty, starts with `xml`, or holds a
+character outside ASCII letters, digits, `-` and `_` falls back to a bogus
+comment that keeps the `?`. An unterminated target at end of input is dropped. A
+comment or instruction after `</body>` belongs to `html`, and after `</html>` to
+the document.
+
 The adoption agency covers the current-node fast path, the stale-entry cleanup,
 the scope check, the close with list removal, and the furthest-block step over a
 special element. The marker entries of the active list are still absent, because
 table cells, `object`, `marquee` and templates are not parsed.
 
-Not implemented: foster parenting, templates, foreign content, table insertion
-modes and the full named character reference table. Do not use this parser for
+Foreign content is supported for `svg` and `math`: children stay in the foreign
+namespace, the SVG and MathML names and attributes get their own case, an HTML
+start tag such as `b` or `p` leaves the foreign content, and the children of an
+integration point such as `foreignObject` are HTML again.
+
+Tables use their own insertion modes: `table`, `tbody`/`thead`/`tfoot`, `tr`,
+`td`/`th`, `colgroup` and `caption`. A cell or caption records a marker in the
+active formatting list and clears back to it when it closes. Content that does
+not belong in a table is foster parented: it goes before the table, in the
+parent of the table.
+
+A `template` element owns a contents node, which the tree dump shows as
+`content` below the template. The template children go into that node, and
+`</template>` closes the template and clears the active formatting list back to
+its marker.
+
+Not implemented: the template insertion mode for table markup, and fragment
+parsing. Do not use this parser for
 hostile or full-web content without those protections, and do not claim full
 HTML support.
 
