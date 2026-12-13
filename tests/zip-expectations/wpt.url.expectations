@@ -1,0 +1,12 @@
+# zip-conformance expectations v1
+#
+# Cases: url/resources/*.json of the pinned WPT checkout, run by zip-wpt-url.
+# The counts come from `cargo run -p zip-wpt-url -- --details`.
+# Remove an entry when Zip starts to pass it.
+suite wpt
+revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
+
+fail url/urltestdata.json @url 471 of 987 cases pass: 516 fail
+skip url/setters_tests.json @url 284 cases not run: the URL setters are not implemented
+skip url/toascii.json @url 87 cases not run: domain to ASCII is not implemented
+skip url/percent-encoding.json @url 8 cases not run: percent-encoding after a legacy encoding is not implemented

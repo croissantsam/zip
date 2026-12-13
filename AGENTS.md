@@ -47,18 +47,20 @@ is the HTML parser, and the WPT html5lib tree construction cases test it alone.
 | Path | Responsibility |
 |---|---|
 | `zip-base/` | Common identifiers, arenas, interned strings, units |
-| `zip-net/` | URL parsing, data URLs, HTML byte decoding |
+| `zip-net/` | Data URLs and HTML byte decoding; re-exports the URL brick |
 | `zip-css/` | CSS tokenizer, parser and selector matcher |
 | `zip-style/` | Selector matching over a document, cascade, computed styles |
 | `zip-dom/` | Arena-based document object model, the `TreeSink` for it, and the parse entry points |
 | `third-party/` | Bricks: one crate per spec area that a suite tests alone, each in its own repository, used by path |
 | `third-party/html5lib-parser/` | The HTML tokenizer and tree builder over any `TreeSink`, tested by the WPT html5lib parser cases |
+| `third-party/whatwg-url-parser/` | The URL parser with relative resolution, tested by the WPT `url/` cases |
 | `zip-engine/` | Contexts, pages, navigation lifecycle, events, embedding API |
 | `zip-ffi/` | C ABI and public header |
 | `zip-cli/` | Headless browser application |
 | `tests/tools/zip-conformance/` | Expectation checker for the suites |
 | `tests/tools/wpt-html-parser/` | Native runner for the WPT html5lib parser cases |
 | `tests/tools/wpt-harness/` | Browser harness for the WPT `testharness.js` cases |
+| `tests/tools/wpt-url/` | Native runner for the WPT `url/` cases |
 | `tests/wpt/`, `tests/test262/` | Pinned upstream suites (read-only) |
 | `tests/zip-expectations/` | Versioned known failures |
 | `docs/conformance-status.md` | Test status: suites, runners, counts and gaps |
@@ -83,6 +85,10 @@ cargo run -p zip-wpt-harness -- dom --out target/wpt.dom.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.dom.expectations \
   --results target/wpt.dom.results --complete
+cargo run -p zip-wpt-url -- --out target/wpt.url.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.url.expectations \
+  --results target/wpt.url.results --complete
 clang -fsyntax-only -I zip-ffi/include zip-ffi/tests/header_smoke.c
 cargo build -p zip-ffi
 cc -std=c11 -Wall -Wextra -Werror -I zip-ffi/include \
@@ -183,9 +189,10 @@ and the conformance tooling.
 M1 is in progress: the DOM, the HTML tokenizer and tree builder (with active
 formatting elements, the adoption agency, tables, foreign content and fragment
 parsing), the absolute URL parser and the HTML byte decoder exist and are
-tested. Each covers a subset of its specification, not the whole of it. The
-parser is the first brick: it lives in `third-party/html5lib-parser` and its
-suite runs there.
+tested. Each covers a subset of its specification, not the whole of it. The parser is the first brick: it lives in `third-party/html5lib-parser` and its
+suite runs there. The URL parser is the second brick: it lives in
+`third-party/whatwg-url-parser`, and `zip-wpt-url` runs the WPT `url/` cases against
+it. The chain of bricks is planned in `docs/brick-chain-plan.md`.
 
 Bricks to extract next, once their suite can test them whole: the URL parser
 against WPT `url/`, and the selector matcher against WPT `css/selectors/`.

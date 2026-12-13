@@ -1,0 +1,111 @@
+# The brick chain plan
+
+A brick is one part of the engine that one conformance suite can test to 100%.
+`third-party/html5lib-parser` is the first brick. This page plans the next
+bricks as a chain: each new brick is built on a brick that is already finished,
+and each new brick carries its own suite and its own number.
+
+## The rule for a valid link
+
+A link in the chain is valid only when all four points hold:
+
+1. Its suite tests it alone. No page, no layout, no window.
+2. Its suite passes at 100% in the brick's own repository.
+3. The brick below it is finished and frozen: it passes its suite and changes
+   only to fix a bug that its suite covers.
+4. It publishes on its own, and the brick above it pins a version.
+
+A brick never depends on the engine. A brick may depend on another published
+brick. That is the chain.
+
+## The chain
+
+| Link | Base | Suite | Measurable cases | Ready |
+|---|---|---|---|---|
+| `whatwg-url-parser` | none | WPT `url/` JSON | 1,366 cases: 987 + 284 + 87 + 8 | started |
+| `dom-tree` | `html5lib-parser` | WPT html5lib `.dat` | 1,973 cases, 62 files | planned |
+| `selector-matcher` | `html5lib-parser` + `dom-tree` | WPT `css/selectors/` | 402 files, subset to fix | blocked on a runner |
+
+## Link 1: the URL parser
+
+- Repository `third-party/whatwg-url-parser`; the crate has the same name. It
+  avoids `url-parser`, because crates.io treats that and the existing
+  `url_parser` as one name. It is used by path from `zip-net`.
+- It parses a URL with an optional base, resolves relative references, exposes
+  the setters of the `URL` interface, converts a domain to ASCII and encodes a
+  component.
+- Suite: `url/resources/urltestdata.json`, `setters_tests.json`, `toascii.json`
+  and `percent-encoding.json`, run by `tests/tools/wpt-url`.
+- Expectations: `tests/zip-expectations/wpt.url.expectations`.
+- The first measured part is `urltestdata.json`. The other three files are
+  skipped with a reason until their feature exists.
+- Done when all 1,366 cases pass, the brick's own checks pass, and it is
+  published.
+
+## Link 2: the DOM tree
+
+- Repository `third-party/dom-tree`; depends on the published `html5lib-parser`.
+- It holds the arena document, its nodes and its `TreeSink`. Nothing else.
+- Suite: the 1,973 html5lib `.dat` cases, written into this tree. A diff comes
+  from the tree, because the parser below is frozen and green.
+- Mutations stay out. They need a page, so they stay in the engine.
+- Done when all 1,973 cases pass and `zip-dom` uses the brick by path.
+
+## Link 3: the selector matcher
+
+- Repository `third-party/selector-matcher`, over a tree trait it defines
+  itself, so it depends on no tree.
+- The test harness implements the trait with `dom-tree`, and parses the test
+  HTML with `html5lib-parser`.
+- Suite: `css/selectors/`, limited to the files that only need matching. The
+  list lives in the brick's `AGENTS.md`.
+- Blocker: these files are `testharness.js` tests. The brick needs a runner.
+  - Option A: a native runner with V8 in the brick's repository.
+  - Option B: the engine harness, with the brick behind `querySelector`. The
+    numbers then live in the engine, not in the brick.
+- Decide after links 1 and 2, with the data in hand.
+
+## What cannot become a link
+
+The ten measurable steps of `dom/` cannot become links. `Range`,
+`compareDocumentPosition`, `iframe`, `style`, `getBoundingClientRect`, the
+bindings and Shadow DOM need a page, a script realm and the engine. The rule is
+short: a part that needs a page stays in the engine.
+
+`html5lib-parser` passes its 1,973 cases, but its documentation still lists
+missing parts of full HTML: the `select` insertion mode, the template mode for
+table markup and the full named character reference table. It is finished for
+its suite, not for all HTML. The freeze covers its suite.
+
+## The rules of the chain
+
+- A brick has one job and one spec area. Do not add a second concern.
+- A brick owns its types, or writes through a trait the caller implements.
+- A brick states its suite, its cases and its number in its own `AGENTS.md` and
+  `README.md`. Those numbers never go in `docs/conformance-status.md`.
+- A brick runs its own `fmt`, `clippy` and `test` in its own directory.
+- The base is frozen at a version. When it must change, raise its version and
+  run the suite of every link above it.
+- The workspace uses a brick by path. One brick uses another by published
+  version, because a path does not resolve in CI.
+- A new link adds a repository, a submodule, a CI job, a publication, a row in
+  the layout table of the root `AGENTS.md` and a line in §4 of the charter.
+
+## The order of work
+
+1. The URL parser. It validates the whole process and depends on nothing.
+2. The DOM tree. The first true chain: it sits on the frozen parser.
+3. The decision on the selector runner.
+4. The selector matcher, if the decision gives a clean runner.
+5. Stop. The rest needs a page and stays in the engine.
+
+## Status
+
+- The plan is written.
+- Link 1 exists: `third-party/whatwg-url-parser`, `tests/tools/wpt-url` and
+  `tests/zip-expectations/wpt.url.expectations`. `zip-net` uses the brick by
+  path, and the first run is recorded in `docs/conformance-status.md`.
+- Link 1 now has its repository (`croissantsam/whatwg-url-parser`), its submodule
+  entry, its own suite in that repository and a CI job in the workspace.
+- Remaining for link 1: publish the crate on crates.io, and pass the 1,366
+  cases.

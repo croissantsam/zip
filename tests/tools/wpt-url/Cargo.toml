@@ -1,0 +1,13 @@
+[package]
+name = "zip-wpt-url"
+description = "Native runner for the WPT url/ cases."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+whatwg-url-parser = { path = "../../../third-party/whatwg-url-parser" }
+zip-conformance = { path = "../zip-conformance" }
+
+[lints]
+workspace = true

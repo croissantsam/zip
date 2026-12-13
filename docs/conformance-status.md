@@ -16,7 +16,8 @@ run, never from this page.
 | Suite | Pin | What runs | Passing checks | Completion |
 |---|---|---|---|---|
 | WPT, html5lib parser cases | `3d7a5a5` | 62 case files, 1,973 cases | 1,973 cases | 2.5% of the 78,097 WPT test files |
-| WPT, `dom/` harness | `3d7a5a5` | 611 run files of 868, 56,674 tests | 36,416 tests | 64% of the 56,674 tests |
+| WPT, `url/` cases | `3d7a5a5` | 1 run file of 4, 1,366 cases | 471 cases | 34% of the 1,366 cases |
+| WPT, `dom/` harness | `3d7a5a5` | 611 run files of 868, 57,184 tests | 43,675 tests | 76% of the 57,184 tests |
 | Test262 | `e4a5a93b` | No case wired, 54,293 test files | 0 | 0% |
 
 Completion puts the whole suite in the scope and the passing checks in the
@@ -25,15 +26,16 @@ but keep one decimal place while the value is below 10 percent (§16). Keep the
 check counts next to the percentage.
 
 The check count grows when a file runs further: a file that stops on a missing
-API registers fewer tests. The `dom/` total went from 5,954 to 56,674 that way,
+API registers fewer tests. The `dom/` total went from 5,954 to 57,184 that way,
 mostly when the harness started to run each test script as a classic script,
 so the `var` globals of `dom/common.js` exist and its range matrices register
 all their permutations. Compare the passing count first; the percentage moves
 with both sides.
 
-`wpt.dom.expectations` records every failing and every skipped file, so CI fails
-on a new failure and reports a new pass. Zip runs the parser cases and part of
-`dom/` today, and nothing else of WPT.
+`wpt.dom.expectations` and `wpt.url.expectations` record every failing and
+every skipped file, so CI fails on a new failure and reports a new pass. Zip
+runs the parser cases, part of `url/` and part of `dom/` today, and nothing else
+of WPT.
 
 ## The suites
 
@@ -43,7 +45,7 @@ instead.
 
 | Suite | Path | What runs today |
 |---|---|---|
-| WPT | `tests/wpt` | `html/syntax/parsing/resources/*.dat`; `dom/` through `zip-wpt-harness` |
+| WPT | `tests/wpt` | `html/syntax/parsing/resources/*.dat`; `url/`; `dom/` through `zip-wpt-harness` |
 | Test262 | `tests/test262` | No case; the V8 runner exists |
 
 A pin changes in three places together: the submodule checkout, the `revision`
@@ -61,6 +63,7 @@ Test262 holds the ECMAScript language and built-in cases under
 |---|---|
 | `zip-conformance` | Validates expectation files and compares a run with them |
 | `zip-wpt-html-parser` | Runs the html5lib tree construction cases natively |
+| `zip-wpt-url` | Runs the `url/` cases against the URL brick |
 | `zip-wpt-harness` | Runs the `dom/` `testharness.js` cases over loopback HTTP |
 | `zip-test262` | Runs Test262 cases on V8 |
 
@@ -103,27 +106,30 @@ only when it declares a test, every test passes and no script throws.
 A test fails when the page API it calls does not exist. It times out when it
 waits for an event or a promise that never settles. The usual missing APIs:
 
-- The live range updates: every tree and data mutation must move or collapse
-  the ranges that point into it, and `normalize` is missing. This is the
-  largest group of failures now (`compareBoundaryPoints` 4,542, the data-change
-  mutations 2,574, `comparePoint` 1,364, `isPointInRange` 1,026).
-- `Node.compareDocumentPosition` (1,444) and `Node.isEqualNode`.
+- The selection: `getSelection` is missing, so the half of the range matrix
+  that also moves a selection fails (`Range-mutations-dataChange` 2,184,
+  `replaceData` 573, `deleteData` 282).
+- `Range.compareBoundaryPoints` with a `how` that does not convert to a valid
+  comparison, and with ranges in different or detached trees, must throw
+  `NotSupportedError` (2,400).
 - An `iframe` and its document: `Range-insertNode` and `Range-surroundContents`
   time out on it (1,840 each), and so do the two
-  `Document-characterSet-normalization` files.
-- Element `style`, `getBoundingClientRect`, `focus`, `animate` and `DOMParser`,
-  which the remaining events and range files call.
+  `Document-characterSet-normalization` files (654).
+- A shadow tree: `Range-cloneContents` (186) and `Range-extractContents` (186)
+  time out on `attachShadow`, and `customElements` is missing.
+- `Node.importNode` (190 in `processing-instruction-attributes`) and
+  `DocumentType` mutation.
+- `createDocument` with a null root: `documentElement` is undefined instead of
+  null, so `Document-createElementNS` fails 394 cases on an XML document.
+- Element `getBoundingClientRect`, `focus` and `animate`, which the remaining
+  events files call.
 - The interface prototype of an element that the parser built: only a created
   element gets `HTMLElement` and its per-tag interface today.
-- `Selection`, `normalize`, `outerHTML`, `moveBefore` and `adoptNode` of a
-  whole subtree.
+- `outerHTML` and `moveBefore` of a whole subtree.
 - `:has()` and the form-state pseudo-classes (`:checked`, `:disabled`,
   `:invalid`) and the `i` flag of an attribute selector, so a selector that
   uses one throws `SyntaxError`.
-- `iframe`, `window`, navigation, `getComputedStyle` and scrolling. The two
-  `Document-characterSet-normalization` files time out on the same gap.
-- `host.attachShadow` and the shadow tree, and `customElements`.
-- Historical interfaces and `DocumentType` mutation.
+- `getComputedStyle` and scrolling.
 
 The harness skips a file for one of four reasons:
 
@@ -138,6 +144,24 @@ lists every failing and every skipped file with an owner and a reason that names
 its case count. A passing file is not listed: an unexpected pass is reported and
 does not fail a run.
 
+## Part 3: the `url/` cases
+
+`zip-wpt-url` reads `url/resources/*.json` and runs each case through the
+`whatwg-url-parser` brick. One result is written per JSON file, so a file passes only
+when all of its cases pass.
+
+- `urltestdata.json` runs. A case marked `"failure": true` passes only when the
+  parse returns an error.
+- `setters_tests.json`, `toascii.json` and `percent-encoding.json` are skipped,
+  with a reason and their case count, until the brick implements the setters,
+  the domain to ASCII conversion and the legacy encoders.
+- The usual causes of failure: IDNA hosts, IPv4 and IPv6 normalization, the
+  encoding set of each component and opaque paths.
+
+The brick carries its own copy of the cases and its own unit tests, and the
+brick's repository runs them with `cargo test`. Its numbers live in its
+`AGENTS.md`.
+
 ## Test262
 
 The runner exists and uses V8, but no case is wired into the comparison. The
@@ -148,9 +172,11 @@ cannot run yet: `module`, `async`, agent blocking (`CanBlockIsFalse`,
 
 ## What does not run yet
 
-- Every WPT area except the parser case files and `dom/`: `css/`, `svg/`,
-  `mathml/`, `shadow-dom/`, `referrer-policy/`, `conformance-checkers/` and the
-  rest of `html/`.
+- Every WPT area except the parser case files, `url/` and `dom/`: `css/`,
+  `svg/`, `mathml/`, `shadow-dom/`, `referrer-policy/`,
+  `conformance-checkers/` and the rest of `html/`.
+- The `url/` setters, the domain to ASCII conversion and the percent-encoding
+  after a legacy encoding, which are recorded as skipped.
 - `.any.js`, `.window.js` and `.worker.js` files, which need the WPT test
   wrapper that turns one script-only file into a document.
 - XML documents (`.xhtml`, `.svg`, `.xml`).
@@ -165,6 +191,7 @@ cannot run yet: `module`, `async`, agent blocking (`CanBlockIsFalse`,
 | File | Suite pin |
 |---|---|
 | `wpt.expectations` | WPT `3d7a5a5` |
+| `wpt.url.expectations` | WPT `3d7a5a5` |
 | `wpt.dom.expectations` | WPT `3d7a5a5` |
 | `test262.expectations` | Test262 `e4a5a93b` |
 
@@ -204,6 +231,12 @@ cargo run -p zip-wpt-harness -- dom --out target/wpt.dom.results --details
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.dom.expectations \
   --results target/wpt.dom.results --complete
+
+# Part 3: the url cases, then compare.
+cargo run -p zip-wpt-url -- --out target/wpt.url.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.url.expectations \
+  --results target/wpt.url.results --complete
 
 # The whole-suite scope.
 (cd tests/wpt && find . -path ./tools -prune -o -type f \

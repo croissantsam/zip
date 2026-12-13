@@ -8,6 +8,7 @@ browser harness subset. A suite runner writes one results file per run.
 |---|---|---|
 | `wpt.expectations` | WPT `3d7a5a5` | No known failure, none not run |
 | `wpt.dom.expectations` | WPT `3d7a5a5` | Known failures and skips of the `dom/` cases |
+| `wpt.url.expectations` | WPT `3d7a5a5` | Known failures and skips of the `url/` cases |
 | `test262.expectations` | Test262 `e4a5a93b` | None yet; V8 exists, no case is wired in (M3) |
 
 The counts of the last run are in
@@ -15,7 +16,8 @@ The counts of the last run are in
 
 The `wpt.expectations` entries cover `html/syntax/parsing/resources/*.dat`, run
 by `zip-wpt-html-parser`. The `wpt.dom.expectations` entries cover `dom/`, run by
-`zip-wpt-harness` through `testharness.js`.
+`zip-wpt-harness` through `testharness.js`. The `wpt.url.expectations` entries
+cover `url/`, run by `zip-wpt-url` against the `whatwg-url-parser` brick.
 
 ## Why these files exist
 

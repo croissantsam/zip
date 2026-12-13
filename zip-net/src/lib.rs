@@ -1,8 +1,8 @@
 //! URL handling and HTML encoding detection.
 //!
-//! This crate is the start of `zip-net`. It currently provides an absolute URL
-//! parser with relative reference resolution, non-base64 data URL decoding and
-//! byte-to-text decoding for HTML. HTTP, TLS, cookies and caches arrive with
+//! This crate is the start of `zip-net`. It provides non-base64 data URL
+//! decoding and byte-to-text decoding for HTML, and re-exports the URL parser
+//! of the `whatwg-url-parser` brick. HTTP, TLS, cookies and caches arrive with
 //! milestone M4.
 //!
 //! # Supported encoding subset
@@ -16,8 +16,7 @@
 
 mod data;
 mod encoding;
-mod url;
 
 pub use data::{DataUrl, DataUrlError};
 pub use encoding::{DecodeError, DecodedHtml, TextEncoding, decode_html, decode_html_with_charset};
-pub use url::{Url, UrlError};
+pub use whatwg_url_parser::{Url, UrlError};

@@ -3,8 +3,8 @@
 //! Only non-base64 payloads are supported. The payload is percent-decoded to
 //! bytes; `+` is kept literally, as required for data URLs.
 
-use crate::url::Url;
 use std::fmt;
+use whatwg_url_parser::Url;
 
 /// A decoded `data:` URL.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -37,7 +37,8 @@ daily work.
 The parts of the engine that one conformance suite can test to 100% live as
 bricks under `third-party/`, each in a repository of its own and used by path.
 `third-party/html5lib-parser` is the first: it is the HTML parser, and the WPT
-html5lib tree construction cases test it alone. A brick belongs to the project:
+html5lib tree construction cases test it alone. `third-party/whatwg-url-parser` is the
+second: it is the URL parser, and the WPT `url/` cases test it alone. A brick belongs to the project:
 its code, tests and docs are yours to change, commit and push. Only the upstream
 suites and the case files they supply stay read-only. §4 owns the rules, and
 each brick carries its own `AGENTS.md`.

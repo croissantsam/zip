@@ -11,6 +11,7 @@ tests/
   zip-expectations/             Versioned expectations, one file per suite
   tools/zip-conformance/        Expectation checker (workspace crate)
   tools/wpt-html-parser/        Native runner for the html5lib parser cases
+  tools/wpt-url/                Native runner for the url/ cases
   tools/wpt-harness/            Browser harness for the dom testharness.js cases
 ```
 
@@ -27,7 +28,7 @@ uses V8, but no case is wired into the comparison yet.
 
 | Suite | Path | Revision | What runs today |
 |---|---|---|---|
-| WPT | `tests/wpt` | `3d7a5a5ccb0373abe7072dab20be08072ac99753` | `html/syntax/parsing/resources/*.dat`; `dom/` through `zip-wpt-harness` |
+| WPT | `tests/wpt` | `3d7a5a5ccb0373abe7072dab20be08072ac99753` | `html/syntax/parsing/resources/*.dat`; `url/`; `dom/` through `zip-wpt-harness` |
 | Test262 | `tests/test262` | `e4a5a93b463b02653ce963c58c9fabbfaec528d3` | No case; the V8 runner exists |
 
 A pin changes in three places together: the submodule checkout, the `revision`
@@ -77,6 +78,12 @@ cargo run -p zip-wpt-harness -- dom --out target/wpt.dom.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.dom.expectations \
   --results target/wpt.dom.results --complete
+
+# Run the url cases and compare them with their expectations.
+cargo run -p zip-wpt-url -- --out target/wpt.url.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.url.expectations \
+  --results target/wpt.url.results --complete
 ```
 
 The browser harness serves `tests/wpt` over loopback HTTP and runs

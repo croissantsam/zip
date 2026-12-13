@@ -13,6 +13,7 @@ members = [
     "tests/tools/wpt-html-parser",
     "tests/tools/test262",
     "tests/tools/wpt-harness",
+    "tests/tools/wpt-url",
 ]
 # The HTML parser lives in its own repository, under third-party.
 exclude = ["third-party"]

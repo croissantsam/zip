@@ -38,6 +38,7 @@ tests/
   tools/
     zip-conformance/
     wpt-html-parser/
+    wpt-url/
 ```
 
 Do not create a new crate simply to make the architecture look more modular.
@@ -47,7 +48,8 @@ Do not create a new crate simply to make the architecture look more modular.
 A part of the engine that one conformance suite can test to 100% becomes a
 brick: a small crate in `third-party/<name>/`, in a repository of its own, used
 by path. `third-party/html5lib-parser` is the HTML parser, and the WPT html5lib
-tree construction cases test it alone.
+tree construction cases test it alone. `third-party/whatwg-url-parser` is the URL
+parser, and the WPT `url/` cases test it alone.
 
 - The repositories belong to the project. Their code, tests and docs are
   editable and pushable. They are not vendor code: do not treat them like
@@ -64,8 +66,9 @@ tree construction cases test it alone.
 - A brick carries the metadata a release needs and publishes on crates.io, so a
   host outside Zip can use it. That keeps the interface honest.
 
-Candidates, once a suite can test them whole: the URL parser against WPT
-`url/`, and the selector matcher against WPT `css/selectors/`.
+The next candidate, once a suite can test it whole: the selector matcher
+against WPT `css/selectors/`. The chain of bricks is planned in
+[`brick-chain-plan.md`](brick-chain-plan.md).
 
 # 5. Strict Dependency Boundaries
 

@@ -56,6 +56,23 @@ jobs:
           --expectations tests/zip-expectations/wpt.expectations
           --results target/wpt.results --complete
 
+  conformance-wpt-url:
+    name: WPT url cases
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run url cases
+        run: cargo run -p zip-wpt-url -- --out target/wpt.url.results
+      - name: Compare with expectations
+        run: >
+          cargo run -p zip-conformance -- compare
+          --expectations tests/zip-expectations/wpt.url.expectations
+          --results target/wpt.url.results --complete
+
   conformance-wpt-dom:
     name: WPT dom harness
     runs-on: ubuntu-latest

@@ -642,6 +642,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "whatwg-url-parser"
+version = "0.1.0"
+
+[[package]]
 name = "which"
 version = "6.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -902,6 +906,9 @@ dependencies = [
 [[package]]
 name = "zip-net"
 version = "0.1.0"
+dependencies = [
+ "whatwg-url-parser",
+]
 
 [[package]]
 name = "zip-style"
@@ -936,6 +943,14 @@ dependencies = [
  "v8",
  "zip-conformance",
  "zip-dom",
+]
+
+[[package]]
+name = "zip-wpt-url"
+version = "0.1.0"
+dependencies = [
+ "whatwg-url-parser",
+ "zip-conformance",
 ]
 
 [[package]]

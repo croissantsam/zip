@@ -1,0 +1,487 @@
+//! Suite runner over the WPT url JSON files.
+//!
+//! One record is written per JSON file, because a file passes only when every
+//! case in it passes.
+
+use crate::json::{Json, parse as parse_json};
+use std::error::Error;
+use std::fmt::{self, Write as _};
+use std::path::{Path, PathBuf};
+use whatwg_url_parser::Url;
+use zip_conformance::ObservedStatus;
+
+/// Directory that holds the url cases inside the WPT checkout.
+pub const DATA_DIRECTORY: &str = "url/resources";
+
+/// The outcome of one JSON file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileOutcome {
+    /// Suite-relative path.
+    pub path: String,
+    /// Recorded status of the file.
+    pub status: ObservedStatus,
+    /// Number of cases in the file.
+    pub cases: usize,
+    /// Number of cases that failed.
+    pub failed: usize,
+    /// Why the file was skipped, when it was.
+    pub detail: Option<String>,
+}
+
+/// One case whose result differed from its expectation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Failure {
+    /// Suite-relative path of the case file.
+    pub path: String,
+    /// Zero-based index of the case in its file.
+    pub index: usize,
+    /// Input URL of the case.
+    pub input: String,
+    /// Base URL of the case, when it has one.
+    pub base: Option<String>,
+    /// What differed, or why the case failed.
+    pub detail: String,
+}
+
+/// The outcome of one full run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunSummary {
+    /// Pinned upstream commit of the checkout that was run.
+    pub revision: String,
+    /// One record per JSON file, in path order.
+    pub outcomes: Vec<FileOutcome>,
+    /// Number of cases in the run, including the skipped files.
+    pub cases: usize,
+    /// Number of cases that failed.
+    pub failing_cases: usize,
+    /// Number of cases in skipped files.
+    pub skipped_cases: usize,
+    /// Every case that did not match, in path and case order.
+    pub failures: Vec<Failure>,
+}
+
+impl RunSummary {
+    /// Returns the number of files that passed.
+    #[must_use]
+    pub fn passed_files(&self) -> usize {
+        self.outcomes
+            .iter()
+            .filter(|outcome| outcome.status == ObservedStatus::Pass)
+            .count()
+    }
+
+    /// Returns the number of files that failed.
+    #[must_use]
+    pub fn failed_files(&self) -> usize {
+        self.outcomes
+            .iter()
+            .filter(|outcome| outcome.status == ObservedStatus::Fail)
+            .count()
+    }
+
+    /// Returns the number of files that were skipped.
+    #[must_use]
+    pub fn skipped_files(&self) -> usize {
+        self.outcomes
+            .iter()
+            .filter(|outcome| outcome.status == ObservedStatus::Skip)
+            .count()
+    }
+
+    /// Returns the number of cases that passed.
+    #[must_use]
+    pub fn passed_cases(&self) -> usize {
+        self.cases - self.failing_cases - self.skipped_cases
+    }
+
+    /// Builds one line per case file with its case counts.
+    #[must_use]
+    pub fn details(&self) -> String {
+        let mut text = String::new();
+        for outcome in &self.outcomes {
+            let status = match outcome.status {
+                ObservedStatus::Pass => "pass",
+                ObservedStatus::Fail => "fail",
+                ObservedStatus::Skip => "skip",
+            };
+            let _ = write!(
+                text,
+                "{status} {}: {} cases, {} failed",
+                outcome.path, outcome.cases, outcome.failed
+            );
+            if let Some(detail) = &outcome.detail {
+                let _ = write!(text, ", {detail}");
+            }
+            text.push('\n');
+        }
+        text
+    }
+
+    /// Builds one line per failed case.
+    #[must_use]
+    pub fn failures(&self) -> String {
+        let mut text = String::new();
+        for failure in &self.failures {
+            let base = failure.base.as_deref().unwrap_or("<none>");
+            let _ = writeln!(
+                text,
+                "{} case {}: input `{}` base `{}`: {}",
+                failure.path, failure.index, failure.input, base, failure.detail
+            );
+        }
+        text
+    }
+
+    /// Builds the results file in the `zip-conformance` format.
+    #[must_use]
+    pub fn results_file(&self) -> String {
+        let mut text = String::from("# zip-conformance results v1\n");
+        let _ = writeln!(text, "suite wpt");
+        let _ = writeln!(text, "revision {}", self.revision);
+        for outcome in &self.outcomes {
+            let status = match outcome.status {
+                ObservedStatus::Pass => "pass",
+                ObservedStatus::Fail => "fail",
+                ObservedStatus::Skip => "skip",
+            };
+            let _ = writeln!(text, "{status} {}", outcome.path);
+        }
+        text
+    }
+}
+
+/// A case file collection or read that failed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum RunError {
+    /// A data file could not be read.
+    Io {
+        /// Path that failed.
+        path: PathBuf,
+        /// Operating system message.
+        message: String,
+    },
+    /// A data file is not valid JSON of the expected shape.
+    Format {
+        /// Path that failed.
+        path: PathBuf,
+        /// What was wrong.
+        message: String,
+    },
+}
+
+impl fmt::Display for RunError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io { path, message } => {
+                write!(formatter, "cannot read {}: {message}", path.display())
+            }
+            Self::Format { path, message } => {
+                write!(formatter, "invalid {}: {message}", path.display())
+            }
+        }
+    }
+}
+
+impl Error for RunError {}
+
+/// Runs every url case file of a WPT checkout.
+///
+/// `revision` is written to the results file.
+pub fn run_suite(suite: &Path, revision: &str) -> Result<RunSummary, RunError> {
+    let directory = suite.join(DATA_DIRECTORY);
+    let mut outcomes = Vec::new();
+    let mut cases = 0;
+    let mut failing_cases = 0;
+    let mut skipped_cases = 0;
+    let mut failures = Vec::new();
+
+    let url_tests = directory.join("urltestdata.json");
+    let text = read(&url_tests)?;
+    let json = parse_file(&url_tests, &text)?;
+    let (total, failed, case_failures) = run_url_cases(&url_tests, &json)?;
+    let status = if failed > 0 {
+        ObservedStatus::Fail
+    } else {
+        ObservedStatus::Pass
+    };
+    outcomes.push(FileOutcome {
+        path: "url/urltestdata.json".to_owned(),
+        status,
+        cases: total,
+        failed,
+        detail: None,
+    });
+    cases += total;
+    failing_cases += failed;
+    failures.extend(case_failures);
+
+    for (file, reason) in [
+        ("setters_tests.json", "the URL setters are not implemented"),
+        ("toascii.json", "domain to ASCII is not implemented"),
+        (
+            "percent-encoding.json",
+            "percent-encoding after a legacy encoding is not implemented",
+        ),
+    ] {
+        let path = directory.join(file);
+        let text = read(&path)?;
+        let json = parse_file(&path, &text)?;
+        let total = count_cases(&json);
+        outcomes.push(FileOutcome {
+            path: format!("url/{file}"),
+            status: ObservedStatus::Skip,
+            cases: total,
+            failed: 0,
+            detail: Some(reason.to_owned()),
+        });
+        cases += total;
+        skipped_cases += total;
+    }
+
+    Ok(RunSummary {
+        revision: revision.to_owned(),
+        outcomes,
+        cases,
+        failing_cases,
+        skipped_cases,
+        failures,
+    })
+}
+
+fn read(path: &Path) -> Result<String, RunError> {
+    std::fs::read_to_string(path).map_err(|error| RunError::Io {
+        path: path.to_path_buf(),
+        message: error.to_string(),
+    })
+}
+
+fn parse_file(path: &Path, text: &str) -> Result<Json, RunError> {
+    parse_json(text).map_err(|error| RunError::Format {
+        path: path.to_path_buf(),
+        message: error.to_string(),
+    })
+}
+
+/// Runs the cases of `urltestdata.json`.
+fn run_url_cases(path: &Path, json: &Json) -> Result<(usize, usize, Vec<Failure>), RunError> {
+    let entries = match json {
+        Json::Array(entries) => entries,
+        _ => {
+            return Err(RunError::Format {
+                path: path.to_path_buf(),
+                message: "expected an array".to_owned(),
+            });
+        }
+    };
+    let mut cases = 0;
+    let mut failed = 0;
+    let mut failures = Vec::new();
+    for (index, entry) in entries.iter().enumerate() {
+        let Json::Object(_) = entry else {
+            continue;
+        };
+        cases += 1;
+        let input = entry
+            .get("input")
+            .and_then(Json::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let base = match entry.get("base") {
+            Some(Json::String(text)) => Some(text.clone()),
+            _ => None,
+        };
+        if let Some(detail) = check_case(entry) {
+            failed += 1;
+            failures.push(Failure {
+                path: "url/urltestdata.json".to_owned(),
+                index,
+                input,
+                base,
+                detail,
+            });
+        }
+    }
+    Ok((cases, failed, failures))
+}
+
+/// Returns the first difference of one case, or `None` when it passes.
+fn check_case(entry: &Json) -> Option<String> {
+    let input = match entry.get("input").and_then(Json::as_str) {
+        Some(input) => input,
+        None => return Some("malformed case: missing input".to_owned()),
+    };
+    let base = entry.get("base").and_then(Json::as_str);
+    if entry.get("failure").and_then(Json::as_bool) == Some(true) {
+        return match Url::parse_with_base(base, input) {
+            Ok(url) => Some(format!("expected failure, parsed as `{url}`")),
+            Err(_) => None,
+        };
+    }
+    let url = match Url::parse_with_base(base, input) {
+        Ok(url) => url,
+        Err(error) => return Some(format!("unexpected error: {error}")),
+    };
+    let actual = [
+        ("href", url.as_str().to_owned()),
+        ("origin", origin(&url)),
+        ("protocol", format!("{}:", url.scheme())),
+        ("username", url.username().unwrap_or_default().to_owned()),
+        ("password", url.password().unwrap_or_default().to_owned()),
+        ("host", host(&url)),
+        ("hostname", url.host().unwrap_or_default().to_owned()),
+        (
+            "port",
+            url.port().map(|port| port.to_string()).unwrap_or_default(),
+        ),
+        ("pathname", url.path().to_owned()),
+        (
+            "search",
+            url.query().map(|q| format!("?{q}")).unwrap_or_default(),
+        ),
+        (
+            "hash",
+            url.fragment().map(|f| format!("#{f}")).unwrap_or_default(),
+        ),
+    ];
+    for (field, value) in actual {
+        if let Some(expected) = entry.get(field).and_then(Json::as_str) {
+            if expected != value {
+                return Some(format!("{field}: expected `{expected}` got `{value}`"));
+            }
+        }
+    }
+    None
+}
+
+/// The host and the port, as the `host` member reports them.
+fn host(url: &Url) -> String {
+    let mut host = url.host().unwrap_or_default().to_owned();
+    if let Some(port) = url.port() {
+        host.push(':');
+        host.push_str(&port.to_string());
+    }
+    host
+}
+
+/// The origin, as the `origin` member reports it.
+fn origin(url: &Url) -> String {
+    match url.scheme() {
+        "http" | "https" | "ws" | "wss" | "ftp" => {
+            let mut origin = format!("{}://", url.scheme());
+            origin.push_str(url.host().unwrap_or_default());
+            if let Some(port) = url.port() {
+                origin.push(':');
+                origin.push_str(&port.to_string());
+            }
+            origin
+        }
+        _ => "null".to_owned(),
+    }
+}
+
+/// Counts the cases of a data file.
+fn count_cases(json: &Json) -> usize {
+    match json {
+        Json::Array(items) => items
+            .iter()
+            .filter(|item| matches!(item, Json::Object(_)))
+            .count(),
+        Json::Object(entries) => entries
+            .iter()
+            .filter(|(key, _)| key != "comment")
+            .map(|(_, value)| value.as_array().len())
+            .sum(),
+        _ => 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{RunError, run_suite};
+    use std::path::PathBuf;
+    use zip_conformance::{ObservedStatus, parse_results};
+
+    const PIN: &str = "1b2c3d4e5f60718293a4b5c6d7e8f90123456789";
+
+    fn temp_suite(name: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("zip-wpt-url-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("url/resources")).unwrap();
+        std::fs::write(
+            root.join("url/resources/urltestdata.json"),
+            r#"[
+              "a comment string",
+              {"input": "https://example.test/a", "base": null,
+               "href": "https://example.test/a", "origin": "https://example.test",
+               "protocol": "https:", "username": "", "password": "",
+               "host": "example.test", "hostname": "example.test", "port": "",
+               "pathname": "/a", "search": "", "hash": ""},
+              {"input": "../c", "base": "https://example.test/a/b",
+               "href": "https://example.test/c", "origin": "https://example.test",
+               "protocol": "https:", "username": "", "password": "",
+               "host": "example.test", "hostname": "example.test", "port": "",
+               "pathname": "/c", "search": "", "hash": ""},
+              {"input": "https://example.test/a", "base": null,
+               "href": "https://example.test/wrong"},
+              {"input": "http://", "base": null, "failure": true}
+            ]"#,
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("url/resources/setters_tests.json"),
+            r#"{"comment": ["text"], "protocol": [{"href": "https://a.test/", "new_value": "http"}]}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("url/resources/toascii.json"),
+            r#"["comment", {"input": "a", "output": "a"}]"#,
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("url/resources/percent-encoding.json"),
+            r#"[{"input": "a", "output": {"utf-8": "a"}}]"#,
+        )
+        .unwrap();
+        root
+    }
+
+    #[test]
+    fn runs_the_url_cases_and_the_skipped_files() {
+        let suite = temp_suite("run");
+        let summary = run_suite(&suite, PIN).unwrap();
+        assert_eq!(summary.outcomes.len(), 4);
+        assert_eq!(summary.outcomes[0].status, ObservedStatus::Fail);
+        assert_eq!(summary.outcomes[0].cases, 4);
+        assert_eq!(summary.outcomes[0].failed, 1);
+        assert_eq!(summary.cases, 7);
+        assert_eq!(summary.passed_cases(), 3);
+        assert_eq!(summary.failing_cases, 1);
+        assert_eq!(summary.skipped_cases, 3);
+        assert_eq!(summary.passed_files(), 0);
+        assert_eq!(summary.failed_files(), 1);
+        assert_eq!(summary.skipped_files(), 3);
+        assert_eq!(summary.failures.len(), 1);
+        assert!(summary.failures[0].detail.contains("href"));
+        let _ = std::fs::remove_dir_all(suite);
+    }
+
+    #[test]
+    fn writes_results_that_the_checker_reads() {
+        let suite = temp_suite("results");
+        let summary = run_suite(&suite, PIN).unwrap();
+        let text = summary.results_file();
+        let results = parse_results(&text).unwrap();
+        assert_eq!(results.revision, PIN);
+        assert_eq!(results.observations.len(), 4);
+        let _ = std::fs::remove_dir_all(suite);
+    }
+
+    #[test]
+    fn reports_a_missing_file() {
+        let suite = temp_suite("missing");
+        std::fs::remove_file(suite.join("url/resources/urltestdata.json")).unwrap();
+        assert!(matches!(run_suite(&suite, PIN), Err(RunError::Io { .. })));
+        let _ = std::fs::remove_dir_all(suite);
+    }
+}

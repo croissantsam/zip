@@ -1,0 +1,65 @@
+# zip-wpt-url
+
+## Responsibility
+
+Runs the WPT `url/` cases against the `whatwg-url-parser` brick. It reads the JSON
+files of the pinned checkout, parses each case with the brick and compares the
+normalized components. It never writes to the WPT checkout and never changes an
+upstream file.
+
+It runs no browser, no network and no engine code.
+
+## Public API
+
+- `run_suite`: one suite run and its results file.
+- `RunSummary`, `FileOutcome`, `Failure`: the counts, the records and the first
+  difference of every failed case.
+- `RunError`: typed read and format failures.
+- `parse_json`, `Json`, `JsonError`: the JSON reader the data files need.
+
+## Invariants
+
+- One result is written per JSON file. A file passes only when every case in it
+  passes.
+- `urltestdata.json` runs. The setters, the domain to ASCII conversion and the
+  percent-encoding after a legacy encoding are skipped, with a reason and their
+  case count, until the brick implements them.
+- A case with `"failure": true` passes only when the parse returns an error.
+- The components compared are `href`, `origin`, `protocol`, `username`,
+  `password`, `host`, `hostname`, `port`, `pathname`, `search` and `hash`.
+- The origin is `scheme://host[:port]` for `http`, `https`, `ws`, `wss` and
+  `ftp`, and `null` for every other scheme.
+- Comment strings in the JSON arrays are documentation, not cases.
+- Failures are data, not errors: the binary exits `0` when the run finished,
+  and `zip-conformance compare` decides pass or fail.
+- The crate forbids `unsafe` and is not part of the engine.
+
+## Dependencies
+
+`whatwg-url-parser` and `zip-conformance`. The workspace has no JSON crate, so the
+reader is part of this crate; do not add a dependency while the line format and
+the files cover the need.
+
+## Module layout
+
+| File | Responsibility |
+|---|---|
+| `src/lib.rs` | Crate docs and re-exports |
+| `src/json.rs` | Minimal JSON reader |
+| `src/runner.rs` | Suite run, case comparison and results file |
+| `src/main.rs` | Command line |
+
+## Tests
+
+```sh
+cargo test -p zip-wpt-url
+cargo clippy -p zip-wpt-url --all-targets -- -D warnings
+cargo run -p zip-wpt-url -- --out target/wpt.url.results --details
+```
+
+The unit tests build a temporary checkout with passing, failing and
+`"failure": true` cases, and check the counts and the results round trip. They
+do not need the WPT submodule. Work test-first (§16).
+
+Use `--details` for the case counts of every file and `--failures` for the
+first difference of every failed case.
