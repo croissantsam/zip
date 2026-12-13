@@ -50,7 +50,7 @@ is the HTML parser, and the WPT html5lib tree construction cases test it alone.
 | `zip-net/` | Data URLs and HTML byte decoding; re-exports the URL brick |
 | `zip-css/` | CSS tokenizer, parser and selector matcher |
 | `zip-style/` | Selector matching over a document, cascade, computed styles |
-| `zip-dom/` | Arena-based document object model, the `TreeSink` for it, and the parse entry points |
+| `zip-dom/` | Re-exports the `dom-tree` brick for the engine, and adds the XML entry points |
 | `third-party/` | Bricks: one crate per spec area that a suite tests alone, each in its own repository, used by path |
 | `third-party/html5lib-parser/` | The HTML tokenizer and tree builder over any `TreeSink`, tested by the WPT html5lib parser cases |
 | `third-party/whatwg-url-parser/` | The URL parser with relative resolution, tested by the WPT `url/` cases |

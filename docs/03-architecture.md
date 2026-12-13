@@ -9,7 +9,8 @@ Keep the existing crate structure unless there is a concrete technical reason to
 | `zip-base` | Common types, tokens, units, interned strings, arenas |
 | `zip-net` | HTTP, TLS, cookies, cache, URL handling |
 | `html5lib-parser` | HTML tokenizer and tree builder over a tree sink. It is the first brick: it lives in `third-party/html5lib-parser`, a repository of its own, and the workspace uses it by path |
-| `zip-dom` | DOM, mutations, events, selectors |
+| `dom-tree` | DOM tree, `TreeSink` and parse entry points. It is the second brick: it lives in `third-party/dom-tree`, a repository of its own |
+| `zip-dom` | Re-exports the `dom-tree` brick for the engine, and adds the XML entry points |
 | `zip-css` | CSS tokenizer, parser, selectors, values |
 | `zip-style` | Cascade, inheritance, computed styles, invalidation |
 | `zip-layout` | Box tree, block, inline, flex, grid, tables |
