@@ -66,5 +66,5 @@ cargo run -p zip-wpt-harness -- dom --out target/wpt.dom.results --details
 cargo run -p zip-wpt-harness -- dom --failures
 ```
 
-Work test-first (§16). The unit tests build a temporary checkout with passing,
-failing and promise-created tests, and check the results round trip.
+There is no test of this tool. The suite is its check: run `zip-wpt-harness`
+and `zip-conformance compare` as above.

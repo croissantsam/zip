@@ -37,9 +37,8 @@ compare` rejects a run whose revision differs from the expectation file.
 
 ## Policy
 
-- Work test-first. The suites are the reference for correct behavior: when a
-  case covers a behavior, that case is the test to pass. See
-  `docs/07-testing.md` (§16).
+- Zip runs level 3 tests only: the suites. When a case covers a behavior,
+  that case is the test to pass. See `docs/07-testing.md` (§16).
 - Pin every suite to an exact upstream commit as a submodule.
 - Never modify upstream test files to make Zip pass.
 - Track known failures in versioned expectations under `zip-expectations/`.
@@ -103,7 +102,7 @@ one V8 version, `158.1.0`, from the root `Cargo.toml`.
 used by path, with its own suite and its own `cargo test`. A brick is Zip's own
 code. It is editable and pushable, and it is not vendor code. The pinned suites
 and the case files they supply stay read-only. A parser case that fails is
-fixed in the brick, test-first. The rules are in [`../third-party/AGENTS.md`](../third-party/AGENTS.md)
+fixed in the brick, suite first. The rules are in [`../third-party/AGENTS.md`](../third-party/AGENTS.md)
 and §4.
 
 One record is written per `.dat` file, which is the granularity WPT uses for its

@@ -30,7 +30,7 @@ the rules that every brick shares.
 - A brick runs its own checks in its own directory. The root workspace excludes
   `third-party/`, so `cargo fmt`, `clippy` and `test` with `--workspace` do not
   cover it.
-- A brick is test-first (§16) and meets the definition of done (§22) in its own
+- A brick is suite first (§16) and meets the definition of done (§22) in its own
   repository.
 - A brick keeps the metadata a release needs. It publishes on crates.io, so a
   host outside Zip can use it.

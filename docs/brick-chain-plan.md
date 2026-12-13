@@ -34,7 +34,7 @@ A review of the workspace, in the order the chain allows.
 ### 1. `dom-tree`: ready to start
 
 - Suite: the 1,973 html5lib `.dat` cases, already copied into the parser
-  brick. Its `tests/generic_sink.rs` shows how to run them over any tree.
+  brick. Its `tests/wpt.rs` shows how to run them over any tree.
 - Move: `zip-dom/src/document.rs` (854 lines), `node.rs` (580), `sink.rs`
   (148) and `error.rs` (61), with a local `NodeId`.
 - `zip-dom` uses `zip-base` only for `NodeId`, one re-export, so the brick can

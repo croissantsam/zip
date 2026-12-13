@@ -37,6 +37,5 @@ cargo test -p zip-base
 cargo clippy -p zip-base --all-targets -- -D warnings
 ```
 
-Unit tests live beside the type they cover. Work test-first (§16): write the
-failing test, then the code. Keep the crate free of allocation patterns that are
-not measured and justified.
+This crate has no test of its own. Keep it free of allocation patterns that are
+not measured and justified (§16).

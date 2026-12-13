@@ -44,7 +44,7 @@ harness arrive with their milestones.
 type). Never
 depend on the shell, on `zip-ffi`, or on network and JavaScript crates.
 `html5lib-parser` is a brick of the project: a case that fails because of the
-parser is fixed in the brick, test-first, and committed there. Run the brick's
+parser is fixed in the brick, suite first, and committed there. Run the brick's
 own tests in `third-party/html5lib-parser`.
 
 ## Tests
@@ -57,8 +57,7 @@ cargo run -p zip-wpt-html-parser -- --out target/wpt.results
 
 Tests cover the `.dat` reader, the dump format and a suite run over a small
 temporary case directory. They do not need the WPT submodule. The real corpus is
-run by the command above and by CI. Work test-first (§16): write the failing
-test, then the change.
+run by the command above and by CI. Run the case that covers the change, before and after it.
 
 `tests/expectations.rs` joins the runner with the checker: a matching
 expectation passes, a missing one fails the check, and a stale one is reported

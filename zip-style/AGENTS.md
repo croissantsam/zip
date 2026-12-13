@@ -102,7 +102,5 @@ cargo test -p zip-style
 cargo clippy -p zip-style --all-targets -- -D warnings
 ```
 
-Tests build a small document and check that `#id` beats `p`, that order and
-`!important` decide ties, that `color` inherits while `display` does not, that
-every element gets a computed style, and that a rule with a pseudo-class is
-dropped. Work test-first (§16): write the failing test, then the code.
+This crate has no test of its own. A gap is recorded in
+`docs/conformance-status.md` (§16).

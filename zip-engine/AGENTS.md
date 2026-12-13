@@ -226,7 +226,7 @@ C++ dependency and brings no platform UI type. `html5lib-parser` is a brick of
 the project, so a parser change goes into the brick and not into this crate.
 Never depend on `zip-ffi`, `zip-cli` or shell code.
 
-## Tests
+## Tests: level 3 only
 
 ```sh
 cargo test -p zip-engine
@@ -270,4 +270,4 @@ prototype of a created element. `tests/script_dataset.rs` covers the
 `tests/events.rs` covers registration, removal, the `once` and `passive`
 options, the three dispatch phases, the propagation and canceled flags,
 `CustomEvent` detail, re-entrant dispatch and listener changes during a
-dispatch. Work test-first (§16): write the failing test, then the code.
+dispatch. Run the suite case that covers the change, before and after it.

@@ -37,7 +37,7 @@ public mutation methods of the document.
 ## Dependencies
 
 - `dom-tree`, a brick of the project, by path. When the tree needs a change,
-  make it in the brick, test-first, and commit it there.
+  make it in the brick, suite first, and commit it there.
 - Dev only: `html5lib-parser` for the parse tests, and `zip-net` for the
   encoding tests.
 
@@ -57,6 +57,6 @@ cargo clippy -p zip-dom --all-targets -- -D warnings
   markup.
 - `tests/xml.rs`: the XML entry points.
 
-The suite of the tree is the brick's: `cd third-party/dom-tree && cargo test`
-runs the 1,973 html5lib tree construction cases. Work test-first (§16): write
-the failing test, then the code.
+This crate has no test of its own. The suite of the tree is the brick's:
+`cd third-party/dom-tree && cargo test` runs the 1,973 html5lib tree
+construction cases (§16).

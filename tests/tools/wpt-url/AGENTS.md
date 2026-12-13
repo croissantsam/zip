@@ -61,9 +61,8 @@ cargo clippy -p zip-wpt-url --all-targets -- -D warnings
 cargo run -p zip-wpt-url -- --out target/wpt.url.results --details
 ```
 
-The unit tests build a temporary checkout with passing, failing and
-`"failure": true` cases, and check the counts and the results round trip. They
-do not need the WPT submodule. Work test-first (§16).
+There is no test of this tool. The suite is its check: run
+`zip-wpt-url` and `zip-conformance compare` as above.
 
 Use `--details` for the case counts of every file and `--failures` for the
 first difference of every failed case.

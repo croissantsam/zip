@@ -51,9 +51,8 @@ cc -std=c11 -Wall -Wextra -Werror -I zip-ffi/include \
 
 On macOS, link the static library without `-ldl`, and add
 `-lc++ -framework CoreFoundation`, because the library carries V8. CI adds the
-Linux system libraries. Work test-first (§16): write the failing test, then the
-ABI change.
-The Rust integration test drives the ABI end to end and checks struct sizes.
+Linux system libraries. The ABI has no suite, so a change to it is checked by
+the header check and the smoke test above, and by nothing else.
 The C smoke test links and runs against the real library and checks events,
 page state, URL copying and error mapping. Keep both current when the ABI
 changes.

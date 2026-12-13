@@ -103,7 +103,7 @@ library and run the smoke test too. On macOS link without `-ldl`, and add
 `-lc++ -framework CoreFoundation`, because the static library carries V8. CI
 adds the Linux system libraries.
 
-Run focused crate tests while iterating, then the workspace checks above.
+Run the suite runners while iterating, then the workspace checks above.
 Clippy must stay free of warnings. `missing_docs` is denied.
 
 The workspace checks skip `third-party/`, because the root manifest excludes
@@ -116,26 +116,22 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-## Test-driven development
+## Tests: level 3 only
 
-Tests come first. This rule has priority over speed of delivery.
+Zip runs one level of tests: level 3, the conformance suites. Level 1 is a unit
+test and level 2 is an integration test; Zip has neither.
 
-1. Write the failing test before the code. Run it and see it fail for the
-   expected reason.
-2. Write the smallest code that makes the test pass.
-3. Refactor while the test stays green.
-
-- A behavior without a test is not done. A change that only compiles is not
-  done.
-- WPT and Test262 are the standard. They are the conventional conformance
-  suites that browsers follow, so Zip follows them too.
-- When WPT or Test262 covers the behavior, that case is the test to make pass.
-  Run it before the code and again after the code.
-- When no suite covers the behavior, add a unit or integration test next to the
-  code.
+- The suites are WPT and Test262, run by the runners in `tests/tools`. They
+  decide what correct behavior is.
+- When a suite case covers the behavior, that case is the test to pass. Run it
+  before the change and again after it.
+- Do not write a test of your own. When no case covers a behavior, it is a gap,
+  and `docs/conformance-status.md` records it.
+- Keep the two fast suites green before a commit: `url/`, and the html5lib tree
+  construction cases.
 - Never edit an upstream test. Record a known failure in
   `tests/zip-expectations/` with a reason and an owner.
-- Add the test in the same change as the code, never in a later change.
+- `cargo test` in a brick runs its suite, and it is the brick's only test.
 
 See `docs/07-testing.md` (§16) for the full rules.
 
@@ -176,7 +172,7 @@ run, and what does not run yet. It is the only place those numbers live:
   keep caches bounded.
 - Update the local `AGENTS.md` when an interface, invariant or test command
   changes.
-- When the engine needs a change in a brick, make it in the brick, test-first,
+- When the engine needs a change in a brick, make it in the brick, suite first,
   and commit it in the brick's repository. Never copy brick code into an
   engine crate or work around the dependency.
 - Do not claim a behavior works without a test or measurement.

@@ -122,9 +122,5 @@ cargo test -p zip-css
 cargo clippy -p zip-css --all-targets -- -D warnings
 ```
 
-Tests cover every token class, escapes, bad input, unbalanced blocks, several
-declarations, `!important`, selector parsing, specifics of specificity, the
-logical pseudo-classes with their forgiving and specificity rules, the
-structural ones with the `An+B` table, `:scope` with and without a scope, and
-matching against a small in-file tree. Work test-first (§16): write the failing test,
-then the tokenizer, parser or selector change.
+This crate has no test of its own. Its checks are the suites that use it, and
+a gap is recorded in `docs/conformance-status.md` (§16).

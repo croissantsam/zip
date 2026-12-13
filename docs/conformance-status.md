@@ -80,8 +80,8 @@ parses each case with `html5lib-parser` and compares the tree dump.
 The parser is the brick `third-party/html5lib-parser`, in a repository of its
 own. Its own `cargo test` runs the same cases against the copy of the pin that
 it carries. This runner is the host's copy: it reads the WPT checkout and
-reports through `zip-conformance`. A parser gap is fixed in the brick,
-test-first, and not in the runner.
+reports through `zip-conformance`. A parser gap is fixed in the brick, suite first,
+and not in the runner.
 
 - The dump follows the same harness: `#document` on the first line, one space of
   padding per level after the `|`, attributes on their own lines sorted by name,
@@ -169,8 +169,8 @@ when all of its cases pass.
   becomes a numeric character reference. All 18 cases pass.
 - Every `url/` case passes.
 
-The brick carries its own copy of the cases and its own unit tests, and the
-brick's repository runs them with `cargo test`. Its numbers live in its
+The brick carries its own copy of the cases, and the brick's repository runs
+them with `cargo test`. Its numbers live in its
 `AGENTS.md`.
 
 ## Test262

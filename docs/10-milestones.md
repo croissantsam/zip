@@ -87,9 +87,8 @@ A feature is complete when:
 3. Its module boundaries remain clear.
 4. Its public interfaces are understandable.
 5. Engine and shell responsibilities remain separate.
-6. Relevant unit tests pass.
-7. Relevant Test262 tests pass when JavaScript runtime behavior is affected.
-8. Relevant WPT tests pass when browser behavior is affected.
+6. Relevant Test262 cases pass when JavaScript runtime behavior is affected.
+7. Relevant WPT cases pass when browser behavior is affected.
 9. Clippy passes for affected crates.
 10. No unnecessary allocations or copies were introduced.
 11. Performance and memory impact have been evaluated when relevant.

@@ -1,26 +1,16 @@
 # 16. Test Infrastructure
 
-### Test-driven development
+### Test levels
 
-Testing is the center of the work, not an extra step at the end.
+Zip runs one level of tests: level 3, the conformance suites. Level 1 is a unit
+test and level 2 is an integration test; Zip has neither.
 
-1. Write the failing test first. Run it and confirm that it fails for the
-   expected reason.
-2. Write the smallest code that makes the test pass.
-3. Refactor while the test stays green.
-
-Rules:
-
-- Every behavior change starts with a test. A change without a test is not
-  complete.
-- WPT and Test262 are the reference. They are the conventional conformance
-  suites that browsers follow, so Zip follows them too. They decide what correct
-  behavior is.
-- When WPT or Test262 covers the behavior, that case is the test to pass. Run
-  it before the code and again after the code.
-- Do not write a substitute test for behavior that a suite already covers.
-- Behavior that no suite covers yet gets a unit or integration test next to the
-  code.
+- The suites are WPT and Test262, run by the runners in `tests/tools`. They
+  decide what correct behavior is.
+- When a suite case covers the behavior, that case is the test to pass. Run it
+  before the change and again after it.
+- Do not write a test of your own. A behavior with no case is a gap, and
+  `docs/conformance-status.md` records it.
 - Never edit an upstream case. Record a known failure in
   `tests/zip-expectations/` instead.
 
@@ -77,16 +67,11 @@ record of those numbers; `README.md` keeps none.
 - A suite with no harness, or with no passing check yet, reports 0% and says
   why.
 
-### Unit tests
-
-Each subsystem should be testable independently whenever practical. Write the
-unit test before the code, and keep it next to the code it covers.
-
 ### Bricks
 
 A part of the engine that one suite can test whole is a brick under
 `third-party/`, in a repository of its own (§4). The brick runs its own suite and
 its own `cargo test`, because the root workspace excludes it. A failing case
-that belongs to the brick is fixed in the brick, test-first, and committed
+that belongs to the brick is fixed in the brick, suite first, and committed
 there.
 

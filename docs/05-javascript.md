@@ -24,7 +24,7 @@ Test262 must validate ECMAScript conformance.
 - Document V8 flags affecting conformance.
 - Keep Test262 infrastructure independent from WPT.
 - Re-run relevant subsets after JavaScript runtime changes.
-- Work test-first (§16): run the failing Test262 case before the host change.
+- Run the Test262 case that covers the change, before and after it (§16).
 
 Do not assume that integrating V8 automatically makes Zip 100% Test262 compliant.
 

@@ -14,7 +14,7 @@ Do not explore the entire repository unless the task requires it.
 
 ### During implementation
 
-- Work test-first (§16): write the failing test, then the code, then refactor.
+- Run the suite case that covers the change, before and after it (§16).
 - Make the smallest coherent change.
 - Preserve existing architecture.
 - Do not rewrite unrelated code.

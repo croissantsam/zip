@@ -36,8 +36,6 @@ impl<'a> ScriptRealm<'a> {
     /// Opens a realm over a page whose document is already in the session.
     pub(crate) fn open(page: &'a mut Page) -> Result<Self, EngineError> {
         super::initialize_v8();
-        // A frame realm of an earlier page died with its isolate.
-        super::frame::clear_realms();
         let mut isolate = v8::Isolate::new(Default::default());
         let installed = {
             let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut isolate));
@@ -93,9 +91,6 @@ impl<'a> ScriptRealm<'a> {
 
 impl Drop for ScriptRealm<'_> {
     fn drop(&mut self) {
-        // The frame realms live in the isolate that this realm owns, so they go
-        // before the isolate does.
-        super::frame::clear_realms();
         if let Some(session) = super::end() {
             self.page.restore_document(session.document);
         }
