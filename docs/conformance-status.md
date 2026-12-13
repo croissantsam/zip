@@ -16,7 +16,7 @@ run, never from this page.
 | Suite | Pin | What runs | Passing checks | Completion |
 |---|---|---|---|---|
 | WPT, html5lib parser cases | `3d7a5a5` | 62 case files, 1,973 cases | 1,973 cases | 2.5% of the 78,097 WPT test files |
-| WPT, `url/` cases | `3d7a5a5` | 1 run file of 4, 1,366 cases | 584 cases | 43% of the 1,366 cases |
+| WPT, `url/` cases | `3d7a5a5` | 2 run files of 4, 1,366 cases | 671 cases | 49% of the 1,366 cases |
 | WPT, `dom/` harness | `3d7a5a5` | 611 run files of 868, 57,184 tests | 43,675 tests | 76% of the 57,184 tests |
 | Test262 | `e4a5a93b` | No case wired, 54,293 test files | 0 | 0% |
 
@@ -152,9 +152,12 @@ when all of its cases pass.
 
 - `urltestdata.json` runs. A case marked `"failure": true` passes only when the
   parse returns an error.
-- `setters_tests.json`, `toascii.json` and `percent-encoding.json` are skipped,
-  with a reason and their case count, until the brick implements the setters and
-  the legacy encoders, and exposes the domain to ASCII conversion.
+- `toascii.json` runs through the brick's `domain_to_ascii`: a case passes when
+  the result matches its `output`, or when the output is `null` and the call
+  fails. All 87 cases pass.
+- `setters_tests.json` and `percent-encoding.json` are skipped, with a reason and
+  their case count, until the brick implements the setters and the legacy
+  encoders.
 - The usual causes of failure: IPv4 normalization, IPv6 normalization, the
   encoding set of each component and opaque hosts.
 
@@ -175,8 +178,8 @@ cannot run yet: `module`, `async`, agent blocking (`CanBlockIsFalse`,
 - Every WPT area except the parser case files, `url/` and `dom/`: `css/`,
   `svg/`, `mathml/`, `shadow-dom/`, `referrer-policy/`,
   `conformance-checkers/` and the rest of `html/`.
-- The `url/` setters, the domain to ASCII conversion and the percent-encoding
-  after a legacy encoding, which are recorded as skipped.
+- The `url/` setters and the percent-encoding after a legacy encoding, which
+  are recorded as skipped.
 - `.any.js`, `.window.js` and `.worker.js` files, which need the WPT test
   wrapper that turns one script-only file into a document.
 - XML documents (`.xhtml`, `.svg`, `.xml`).

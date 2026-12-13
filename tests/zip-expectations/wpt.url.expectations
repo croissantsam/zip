@@ -8,5 +8,4 @@ revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
 
 fail url/urltestdata.json @url 584 of 987 cases pass: 403 fail
 skip url/setters_tests.json @url 284 cases not run: the URL setters are not implemented
-skip url/toascii.json @url 87 cases not run: the domain to ASCII entry point is not exposed
 skip url/percent-encoding.json @url 8 cases not run: percent-encoding after a legacy encoding is not implemented

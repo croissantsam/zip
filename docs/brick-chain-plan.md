@@ -31,14 +31,14 @@ brick. That is the chain.
 - Repository `third-party/whatwg-url-parser`; the crate has the same name. It
   avoids `url-parser`, because crates.io treats that and the existing
   `url_parser` as one name. It is used by path from `zip-net`.
-- It parses a URL with an optional base, resolves relative references, exposes
-  the setters of the `URL` interface, converts a domain to ASCII and encodes a
-  component.
+- It parses a URL with an optional base, resolves relative references, converts
+  a domain to ASCII and encodes a component. The setters of the `URL` interface
+  are planned.
 - Suite: `url/resources/urltestdata.json`, `setters_tests.json`, `toascii.json`
   and `percent-encoding.json`, run by `tests/tools/wpt-url`.
 - Expectations: `tests/zip-expectations/wpt.url.expectations`.
-- The first measured part is `urltestdata.json`. The other three files are
-  skipped with a reason until their feature exists.
+- `urltestdata.json` and `toascii.json` run. The setters and the
+  percent-encoding file are skipped with a reason until their feature exists.
 - Done when all 1,366 cases pass, the brick's own checks pass, and it is
   published.
 

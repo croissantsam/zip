@@ -7,7 +7,7 @@ use crate::json::{Json, parse as parse_json};
 use std::error::Error;
 use std::fmt::{self, Write as _};
 use std::path::{Path, PathBuf};
-use whatwg_url_parser::Url;
+use whatwg_url_parser::{Url, domain_to_ascii};
 use zip_conformance::ObservedStatus;
 
 /// Directory that holds the url cases inside the WPT checkout.
@@ -216,9 +216,28 @@ pub fn run_suite(suite: &Path, revision: &str) -> Result<RunSummary, RunError> {
     failing_cases += failed;
     failures.extend(case_failures);
 
+    let toascii = directory.join("toascii.json");
+    let text = read(&toascii)?;
+    let json = parse_file(&toascii, &text)?;
+    let (total, failed, case_failures) = run_toascii_cases(&toascii, &json)?;
+    let status = if failed > 0 {
+        ObservedStatus::Fail
+    } else {
+        ObservedStatus::Pass
+    };
+    outcomes.push(FileOutcome {
+        path: "url/toascii.json".to_owned(),
+        status,
+        cases: total,
+        failed,
+        detail: None,
+    });
+    cases += total;
+    failing_cases += failed;
+    failures.extend(case_failures);
+
     for (file, reason) in [
         ("setters_tests.json", "the URL setters are not implemented"),
-        ("toascii.json", "domain to ASCII is not implemented"),
         (
             "percent-encoding.json",
             "percent-encoding after a legacy encoding is not implemented",
@@ -303,6 +322,57 @@ fn run_url_cases(path: &Path, json: &Json) -> Result<(usize, usize, Vec<Failure>
         }
     }
     Ok((cases, failed, failures))
+}
+
+/// Runs the domain to ASCII cases of `toascii.json`.
+fn run_toascii_cases(path: &Path, json: &Json) -> Result<(usize, usize, Vec<Failure>), RunError> {
+    let entries = match json {
+        Json::Array(entries) => entries,
+        _ => {
+            return Err(RunError::Format {
+                path: path.to_path_buf(),
+                message: "expected an array".to_owned(),
+            });
+        }
+    };
+    let mut cases = 0;
+    let mut failed = 0;
+    let mut failures = Vec::new();
+    for (index, entry) in entries.iter().enumerate() {
+        let Json::Object(_) = entry else {
+            continue;
+        };
+        cases += 1;
+        let input = entry
+            .get("input")
+            .and_then(Json::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        if let Some(detail) = check_toascii_case(entry) {
+            failed += 1;
+            failures.push(Failure {
+                path: "url/toascii.json".to_owned(),
+                index,
+                input,
+                base: None,
+                detail,
+            });
+        }
+    }
+    Ok((cases, failed, failures))
+}
+
+/// Returns the first difference of one domain to ASCII case.
+fn check_toascii_case(entry: &Json) -> Option<String> {
+    let input = entry.get("input").and_then(Json::as_str)?;
+    let expected = entry.get("output")?;
+    match (domain_to_ascii(input), expected) {
+        (Ok(value), Json::String(text)) if value == *text => None,
+        (Err(_), Json::Null) => None,
+        (Ok(value), Json::String(text)) => Some(format!("expected `{text}` got `{value}`")),
+        (Ok(value), _) => Some(format!("expected failure, got `{value}`")),
+        (Err(error), _) => Some(format!("unexpected error: {error}")),
+    }
 }
 
 /// Returns the first difference of one case, or `None` when it passes.
@@ -435,7 +505,7 @@ mod tests {
         .unwrap();
         std::fs::write(
             root.join("url/resources/toascii.json"),
-            r#"["comment", {"input": "a", "output": "a"}]"#,
+            r#"["comment", {"input": "a", "output": "a"}, {"input": "b", "output": "c"}]"#,
         )
         .unwrap();
         std::fs::write(
@@ -454,15 +524,19 @@ mod tests {
         assert_eq!(summary.outcomes[0].status, ObservedStatus::Fail);
         assert_eq!(summary.outcomes[0].cases, 4);
         assert_eq!(summary.outcomes[0].failed, 1);
-        assert_eq!(summary.cases, 7);
-        assert_eq!(summary.passed_cases(), 3);
-        assert_eq!(summary.failing_cases, 1);
-        assert_eq!(summary.skipped_cases, 3);
+        assert_eq!(summary.outcomes[1].status, ObservedStatus::Fail);
+        assert_eq!(summary.outcomes[1].cases, 2);
+        assert_eq!(summary.outcomes[1].failed, 1);
+        assert_eq!(summary.cases, 8);
+        assert_eq!(summary.passed_cases(), 4);
+        assert_eq!(summary.failing_cases, 2);
+        assert_eq!(summary.skipped_cases, 2);
         assert_eq!(summary.passed_files(), 0);
-        assert_eq!(summary.failed_files(), 1);
-        assert_eq!(summary.skipped_files(), 3);
-        assert_eq!(summary.failures.len(), 1);
+        assert_eq!(summary.failed_files(), 2);
+        assert_eq!(summary.skipped_files(), 2);
+        assert_eq!(summary.failures.len(), 2);
         assert!(summary.failures[0].detail.contains("href"));
+        assert!(summary.failures[1].detail.contains("expected"));
         let _ = std::fs::remove_dir_all(suite);
     }
 
