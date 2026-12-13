@@ -7,6 +7,7 @@
 
 mod bindings;
 mod dom;
+mod events;
 mod realm;
 
 pub use realm::{ScriptEvaluation, ScriptRealm};

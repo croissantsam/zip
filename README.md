@@ -53,7 +53,12 @@ V8, the `v8` crate at version 158.1.0:
   evaluations, so globals and promise jobs persist. Both report the completion
   text, the `document.write` counts and the number of nodes added.
 - A script sees a small `document` global: `write`, `title`, `body`,
-  `createElement` and `getElementById`.
+  `createElement`, `createEvent` and `getElementById`.
+- A script sees the DOM event system: `Event`, `CustomEvent` and `EventTarget`,
+  with `addEventListener`, `removeEventListener` and `dispatchEvent`. A
+  dispatch runs the capture, target and bubble phases over the node ancestors
+  and `document`, and `preventDefault`, `stopPropagation` and
+  `stopImmediatePropagation` set the standard flags.
 - The HTML parser runs the `script` elements of a document when its host passes
   a script runner. The WPT runner passes one, so its scripted cases run.
 - Navigation does not run page scripts yet, and `zip-ffi` does not expose
@@ -71,7 +76,7 @@ change the numbers, so update the table in the same change as the code.
 | Suite | Scope at the pin | Passing checks | Completion |
 |---|---|---|---|
 | WPT (`3d7a5a5`) | 78,095 test files | 1,973 of 1,973 html5lib parser cases (62 of 62 files) | 2.5% |
-| WPT dom, harness (`3d7a5a5`) | 5,550 tests in 868 dom files | 257 pass (6 of 611 run files) | 4.6% |
+| WPT dom, harness (`3d7a5a5`) | 5,866 tests in 868 dom files | 676 pass (36 of 611 run files) | 11.5% |
 | Test262 (`e4a5a93b`) | 54,293 test files | 0 | 0% |
 
 WPT completion is the checks that pass divided by the test files of the whole
@@ -82,9 +87,9 @@ of 1,973 cases, through `zip-wpt-html-parser`. All 1,973 cases pass, which is
 the runner runs their JavaScript, so `document.write` output and the DOM changes
 that a script makes reach the tree in the same place as in a browser.
 The number moves with each parser change. The dom row counts declared tests, not
-files: 611 of its 868 files declare tests, 257 files are skipped, and 894 tests
-time out because the page APIs they wait for do not exist. Its completion is 257
-of 5,550, rounded to 4.6%. The WPT row still counts only the html5lib parser
+files: 611 of its 868 files declare tests, 257 files are skipped, and 779 tests
+time out because the page APIs they wait for do not exist. Its completion is 676
+of 5,866, rounded to 11.5%. The WPT row still counts only the html5lib parser
 cases.
 The Test262 runner crate exists and uses V8, but no case reaches the comparison
 yet, so its count stays at zero.
@@ -171,6 +176,8 @@ adds the Linux system libraries.
 - [`AGENTS.md`](AGENTS.md): short operating rules for AI agents.
 - [`docs/`](docs/): the charter, split by subject.
 - Local `AGENTS.md` files in each crate: responsibilities, invariants and tests.
+- [`docs/wpt-status.md`](docs/wpt-status.md): every WPT part that runs, the
+  counts of the last run and what does not run yet.
 - [`tests/README.md`](tests/README.md): conformance test policy.
 - [`tests/zip-expectations/README.md`](tests/zip-expectations/README.md):
   expectation and result file format.

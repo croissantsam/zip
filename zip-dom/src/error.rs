@@ -27,6 +27,10 @@ pub enum DomError {
     Cycle,
     /// The node is not an element.
     NotElement(NodeId),
+    /// The node is not text, comment or processing instruction data.
+    NotCharacterData(NodeId),
+    /// The document root cannot be cloned into a detached node.
+    CannotCloneDocument,
     /// The attribute name is empty.
     InvalidAttributeName,
 }
@@ -45,6 +49,10 @@ impl fmt::Display for DomError {
             }
             Self::Cycle => write!(formatter, "DOM mutation would create a cycle"),
             Self::NotElement(node) => write!(formatter, "DOM node {node} is not an element"),
+            Self::NotCharacterData(node) => {
+                write!(formatter, "DOM node {node} is not character data")
+            }
+            Self::CannotCloneDocument => formatter.write_str("the document root cannot be cloned"),
             Self::InvalidAttributeName => write!(formatter, "attribute name must not be empty"),
         }
     }

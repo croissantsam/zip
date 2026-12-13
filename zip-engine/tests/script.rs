@@ -156,6 +156,361 @@ fn appends_created_elements() {
 }
 
 #[test]
+fn tree_mutations_return_the_child() {
+    let mut page = page("<div id=box></div>");
+    let output = page
+        .run_script(
+            r#"
+            var box = document.getElementById('box');
+            var p = document.createElement('p');
+            var appended = box.appendChild(p) === p;
+            var removed = box.removeChild(p) === p;
+            var again = box.appendChild(p) === p;
+            box.removeChild(p).remove();
+            [appended, removed, again, box.childNodes.length, p.parentNode === null].join(",")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    assert_eq!(output, "true,true,true,0,true");
+}
+
+#[test]
+fn insert_before_places_a_child_at_the_reference() {
+    let mut page = page("<div id=box></div>");
+    let output = page
+        .run_script(
+            r#"
+            var box = document.getElementById('box');
+            var a = document.createElement('a');
+            var b = document.createElement('b');
+            var c = document.createElement('c');
+            box.appendChild(a);
+            box.appendChild(c);
+            var returned = box.insertBefore(b, c) === b;
+            var tags = [];
+            for (var i = 0; i < box.childNodes.length; i++) tags.push(box.childNodes[i].tagName);
+            var lost = box.insertBefore(a, null) === a;
+            [returned, tags.join(""), lost, box.lastChild === a].join(",")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    assert_eq!(output, "true,ABC,true,true");
+}
+
+#[test]
+fn clone_node_copies_a_node_shallow_and_deep() {
+    let mut page = page("<div id=box><p id=inner>hi</p></div>");
+    let output = page
+        .run_script(
+            r#"
+            var box = document.getElementById('box');
+            var shallow = box.cloneNode(false);
+            var deep = box.cloneNode(true);
+            [shallow.childNodes.length, deep.firstChild.tagName, deep.firstChild.textContent,
+             shallow === box, deep.parentNode === null, deep === box,
+             deep.isConnected, shallow.isConnected,
+             deep.firstChild !== box.firstChild].join(",")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    assert_eq!(output, "0,P,hi,false,true,false,false,false,true");
+}
+
+#[test]
+fn contains_and_is_connected_follow_the_tree() {
+    let mut page = page("<div id=box><p id=inner></p></div>");
+    let output = page
+        .run_script(
+            r#"
+            var box = document.getElementById('box');
+            var inner = document.getElementById('inner');
+            var loose = document.createElement('span');
+            [box.contains(box), box.contains(inner), inner.contains(box),
+             box.isConnected, inner.isConnected, loose.isConnected,
+             loose.contains(loose), box.contains(loose), box.contains(null),
+             document.body.isConnected].join(",")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    assert_eq!(
+        output,
+        "true,true,false,true,true,false,true,false,false,true"
+    );
+}
+
+#[test]
+fn the_same_node_returns_the_same_object() {
+    let mut page = page("<div id=box><p id=inner></p></div>");
+    let output = page
+        .run_script(
+            r#"
+            var box = document.getElementById('box');
+            [document.body === document.body,
+             box === document.getElementById('box'),
+             box.firstChild === document.getElementById('inner'),
+             document.getElementById('inner').parentNode === box,
+             document.body.childNodes[0] === box].join(",")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    assert_eq!(output, "true,true,true,true,true");
+}
+
+#[test]
+fn dom_errors_are_dom_exceptions() {
+    let mut page = page("<!DOCTYPE html><body></body>");
+    let output = page
+        .run_script(
+            r#"
+            var text = document.createTextNode('x');
+            var results = [];
+            function check(callback) {
+              try { callback(); results.push('no throw'); }
+              catch (error) {
+                results.push((error instanceof DOMException) + ',' + error.name + ',' + error.code);
+              }
+            }
+            check(function () { text.appendChild(document.createTextNode('y')); });
+            check(function () { document.body.removeChild(document.createElement('p')); });
+            results.join('|')
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    assert_eq!(output, "true,HierarchyRequestError,3|true,NotFoundError,8");
+}
+
+#[test]
+fn child_nodes_is_a_live_node_list() {
+    let mut page = page("<div id=box><p id=a></p></div>");
+    let output = page
+        .run_script(
+            r#"
+            var box = document.getElementById('box');
+            var list = box.childNodes;
+            var same = list === box.childNodes;
+            var isList = list instanceof NodeList;
+            var first = list[0] === document.getElementById('a');
+            var item = list.item(0) === document.getElementById('a');
+            var missing = list.item(5) === null;
+            var has = (0 in list) && !(1 in list);
+            var before = list.length;
+            box.appendChild(document.createElement('b'));
+            [same, isList, first, item, missing, has, before, list.length,
+             box.childNodes === list].join(',')
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    assert_eq!(output, "true,true,true,true,true,true,1,2,true");
+}
+
+#[test]
+fn child_node_methods_insert_and_replace() {
+    let mut page = page("<div id=box></div>");
+    let output = page
+        .run_script(
+            r#"
+            var box = document.getElementById('box');
+            var a = document.createElement('a');
+            var b = document.createElement('b');
+            var c = document.createElement('c');
+            box.appendChild(c);
+            c.before(a, 'text', b);
+            c.after(document.createElement('d'));
+            var count = box.childNodes.length;
+            c.replaceWith('x');
+            box.innerHTML + '|' + count
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    assert_eq!(output, "<a></a>text<b></b>x<d></d>|5");
+}
+
+#[test]
+fn child_nodes_have_own_indices_and_replace_child() {
+    let mut page =
+        page("<div id=target><div id=first></div><div id=second></div><div id=third></div></div>");
+    let output = page
+        .run_script(
+            r#"
+            var target = document.getElementById('target');
+            var list = target.childNodes;
+            var own = list.hasOwnProperty(0) && !list.hasOwnProperty(3);
+            var ids = Array.from(list).map(function (node) { return node.id; }).join(',');
+            target.replaceChild(target.childNodes[2], target.childNodes[1]);
+            var after = Array.from(target.childNodes).map(function (node) { return node.id; });
+            [own, ids, after.join(','), target.childNodes[3] === undefined].join('|')
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    assert_eq!(output, "true|first,second,third|first,third|true");
+}
+
+#[test]
+fn before_and_after_keep_the_argument_order() {
+    let mut page = page("<div id=box></div>");
+    let output = page
+        .run_script(
+            r#"
+            var box = document.getElementById('box');
+            var child = document.createElement('child');
+            var x = document.createElement('x');
+            var y = document.createElement('y');
+            var z = document.createElement('z');
+            box.appendChild(y);
+            box.appendChild(child);
+            box.appendChild(x);
+            child.before(x, y, z);
+            var before = box.innerHTML;
+            child.after(y, x);
+            [before, box.innerHTML].join('|')
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    assert_eq!(
+        output,
+        "<x></x><y></y><z></z><child></child>|<z></z><child></child><y></y><x></x>"
+    );
+}
+
+#[test]
+fn document_behaves_like_a_node() {
+    let mut page = page("<!DOCTYPE html><html><body><p>x</p></body></html>");
+    let output = page
+        .run_script(
+            r#"
+            var fragment = document.createDocumentFragment();
+            var comment = document.appendChild(document.createComment('c'));
+            var parts = [document.parentNode === null, document.parentElement === null,
+              document.nodeName, document.nodeValue === null,
+              document.documentElement.nodeName, document.doctype.nodeName,
+              document.documentElement.parentNode === document,
+              comment.parentNode === document,
+              fragment.nodeType, fragment.nodeName, fragment.childNodes.length].join(',');
+            document.removeChild(comment);
+            parts + '|' + document.childNodes.length
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    assert_eq!(
+        output,
+        "true,true,#document,true,HTML,html,true,true,11,#document-fragment,0|2"
+    );
+}
+
+#[test]
+fn parent_element_and_siblings_follow_the_tree() {
+    let mut page = page("<div id=box><p id=a></p><!--c--><p id=b></p></div>");
+    let output = page
+        .run_script(
+            r#"
+            var box = document.getElementById('box');
+            var a = document.getElementById('a');
+            var b = document.getElementById('b');
+            var comment = box.childNodes[1];
+            [a.parentElement === box, comment.parentElement === box,
+             a.nextSibling === comment, comment.previousSibling === a,
+             comment.nextSibling === b, a.previousSibling === null,
+             b.nextSibling === null,
+             box.parentElement === document.body].join(',')
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    assert_eq!(output, "true,true,true,true,true,true,true,true");
+}
+
+#[test]
+fn node_names_and_values_follow_the_node_kind() {
+    let mut page = page("<!DOCTYPE html><body></body>");
+    let output = page
+        .run_script(
+            r#"
+            var html = document.createElementNS('http://www.w3.org/1999/xhtml', 'i');
+            var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            var text = document.createTextNode('a');
+            text.nodeValue = 'b';
+            text.nodeValue = null;
+            var element = document.createElement('p');
+            element.nodeValue = 'ignored';
+            [html.nodeName, svg.nodeName, html.tagName, svg.tagName, text.data,
+             element.nodeValue === null, document.nodeValue === null].join(',')
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    assert_eq!(output, "I,svg,I,svg,,true,true");
+}
+
+#[test]
+fn node_constants_are_on_the_prototype() {
+    let mut page = page("<body>");
+    let output = page
+        .run_script(
+            "[Node.ELEMENT_NODE, document.body.ELEMENT_NODE, \
+             document.createTextNode('x').TEXT_NODE, Node.prototype.DOCUMENT_NODE, \
+             Node.DOCUMENT_POSITION_CONTAINS].join(',')",
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    assert_eq!(output, "1,1,3,9,8");
+}
+
+#[test]
+fn is_same_node_compares_identity() {
+    let mut page = page("<body></body>");
+    let output = page
+        .run_script(
+            r#"
+            var a = document.createElement('p');
+            var b = document.createElement('p');
+            [a.isSameNode(a), a.isSameNode(b), a.isSameNode(null)].join(',')
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    assert_eq!(output, "true,false,false");
+}
+
+#[test]
+fn inner_html_serializes_children() {
+    let mut page = page("<div id=box><p title=t>a &amp; b</p>text<!--c--></div>");
+    let output = page
+        .run_script("document.getElementById('box').innerHTML")
+        .expect("script runs")
+        .completion;
+    assert_eq!(
+        output.as_deref(),
+        Some("<p title=\"t\">a &amp; b</p>text<!--c-->")
+    );
+}
+
+#[test]
 fn failures_are_typed_engine_errors() {
     let mut page = page("");
 

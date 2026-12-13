@@ -42,7 +42,9 @@ impl<'a> ScriptRealm<'a> {
             let scope = &mut handle_scope.init();
             let context = v8::Context::new(scope, Default::default());
             let scope = &mut v8::ContextScope::new(scope, context);
-            super::bindings::install(scope, context).map(|()| Global::new(scope, context))
+            super::bindings::install(scope, context)
+                .and_then(|()| super::events::install(scope))
+                .map(|()| Global::new(scope, context))
         };
         let context = match installed {
             Ok(context) => context,

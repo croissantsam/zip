@@ -1,6 +1,6 @@
 //! Tests for selector matching, the cascade and computed styles.
 
-use crate::{ComputedStyles, PropertyId, StyleSheet};
+use crate::{query_selector, query_selector_all, ComputedStyles, PropertyId, StyleSheet};
 use zip_dom::{Document, NodeId};
 
 /// Builds `html > body > (p#x.lead, p)` with a `span` inside the first `p`.
@@ -125,6 +125,94 @@ fn later_rule_and_important_decide() {
             .map(|style| style.get(PropertyId::Color)),
         Some("blue")
     );
+}
+
+#[test]
+fn query_selector_all_returns_matches_in_document_order() {
+    let (document, sample) = sample_document();
+    let matches = query_selector_all(&document, document.root(), "p, span").expect("selector");
+    assert_eq!(matches, vec![sample.first, sample.span, sample.second]);
+}
+
+#[test]
+fn query_uses_document_order_not_arena_order() {
+    let mut document = Document::new();
+    let body = document.create_element("body");
+    let arena_first = document.create_element("p");
+    let tree_first = document.create_element("span");
+    document
+        .append_child(document.root(), body)
+        .expect("body attaches to the root");
+    document
+        .append_child(body, arena_first)
+        .expect("paragraph attaches to body");
+    document
+        .insert_before(body, tree_first, Some(arena_first))
+        .expect("span inserts before the paragraph");
+
+    assert_eq!(
+        query_selector_all(&document, body, "*").expect("selector"),
+        vec![tree_first, arena_first]
+    );
+}
+
+#[test]
+fn query_selector_returns_the_first_match() {
+    let (document, sample) = sample_document();
+    assert_eq!(
+        query_selector(&document, document.root(), "p").expect("selector"),
+        Some(sample.first)
+    );
+    assert_eq!(
+        query_selector(&document, document.root(), ".missing").expect("selector"),
+        None
+    );
+}
+
+#[test]
+fn query_selects_only_from_the_start_subtree() {
+    let (document, sample) = sample_document();
+    assert_eq!(
+        query_selector_all(&document, sample.first, "*").expect("selector"),
+        vec![sample.span]
+    );
+    assert_eq!(
+        query_selector_all(&document, sample.body, "p").expect("selector"),
+        vec![sample.first, sample.second]
+    );
+}
+
+#[test]
+fn query_does_not_match_the_start_node() {
+    let (document, sample) = sample_document();
+    assert_eq!(
+        query_selector_all(&document, sample.first, "p").expect("selector"),
+        Vec::<NodeId>::new()
+    );
+    assert_eq!(
+        query_selector(&document, sample.first, "p").expect("selector"),
+        None
+    );
+}
+
+#[test]
+fn query_matches_ancestors_outside_the_subtree() {
+    let (document, sample) = sample_document();
+    assert_eq!(
+        query_selector(&document, sample.first, ".lead span").expect("selector"),
+        Some(sample.span)
+    );
+    assert_eq!(
+        query_selector(&document, sample.body, "html body p").expect("selector"),
+        Some(sample.first)
+    );
+}
+
+#[test]
+fn query_reports_invalid_selectors() {
+    let (document, _) = sample_document();
+    assert!(query_selector(&document, document.root(), "p:hover").is_err());
+    assert!(query_selector_all(&document, document.root(), "").is_err());
 }
 
 #[test]

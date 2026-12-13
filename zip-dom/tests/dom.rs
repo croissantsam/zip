@@ -1,6 +1,6 @@
 //! Public DOM mutation and traversal tests.
 
-use zip_dom::{Doctype, Document, DomError};
+use zip_dom::{Attribute, Doctype, Document, DomError, NodeId};
 
 fn children(document: &Document, node: zip_dom::NodeId) -> Vec<zip_dom::NodeId> {
     match document.node(node) {
@@ -255,4 +255,169 @@ fn replaces_a_child_in_place() {
         children(&document, parent),
         vec![replacement, second, attached]
     );
+}
+
+#[test]
+fn document_fragments_hold_detached_children() {
+    let mut document = Document::new();
+    let fragment = document.create_fragment();
+    assert_ne!(fragment, document.root());
+    assert!(document
+        .node(fragment)
+        .unwrap()
+        .data()
+        .is_document_fragment());
+    assert_eq!(document.node(fragment).unwrap().parent(), None);
+
+    let text = document.append_text(fragment, "fragment").unwrap();
+    let element = document.create_element("span");
+    document.append_child(fragment, element).unwrap();
+
+    assert_eq!(
+        document.node(fragment).unwrap().children().to_vec(),
+        vec![text, element]
+    );
+    assert_eq!(document.text_content(fragment).as_deref(), Some("fragment"));
+    assert_eq!(document.node(text).unwrap().parent(), Some(fragment));
+
+    document.remove_child(fragment, element).unwrap();
+    assert_eq!(document.node(element).unwrap().parent(), None);
+    document.append_child(fragment, element).unwrap();
+    assert_eq!(document.node(element).unwrap().parent(), Some(fragment));
+}
+
+#[test]
+fn clone_node_copies_shallow_and_deep() {
+    let mut document = Document::new();
+    let outer = document.create_element("div");
+    document.set_attribute(outer, "id", "outer").unwrap();
+    document.append_child(document.root(), outer).unwrap();
+    let inner = document.create_element("p");
+    document.set_attribute(inner, "class", "text").unwrap();
+    document.append_child(outer, inner).unwrap();
+    document.append_text(inner, "hi").unwrap();
+
+    let shallow = document.clone_node(outer, false).unwrap();
+    assert_ne!(shallow, outer);
+    assert_eq!(document.node(shallow).unwrap().parent(), None);
+    assert!(document.node(shallow).unwrap().children().is_empty());
+    assert_eq!(document.attribute(shallow, "id"), Some("outer"));
+
+    let deep = document.clone_node(outer, true).unwrap();
+    assert_ne!(deep, outer);
+    assert_eq!(document.node(deep).unwrap().children().len(), 1);
+    let copied_inner = document.node(deep).unwrap().children()[0];
+    assert_ne!(copied_inner, inner);
+    assert_eq!(document.element_name(copied_inner), Some("p"));
+    assert_eq!(document.attribute(copied_inner, "class"), Some("text"));
+    assert_eq!(document.text_content(copied_inner).as_deref(), Some("hi"));
+    let source_text = document.node(inner).unwrap().children()[0];
+    let copied_text = document.node(copied_inner).unwrap().children()[0];
+    assert_ne!(source_text, copied_text);
+}
+
+#[test]
+fn clone_node_copies_each_node_kind() {
+    let mut document = Document::new();
+    let doctype = document.create_doctype(Doctype::with_ids(
+        "html",
+        Some("public".to_owned()),
+        Some("system".to_owned()),
+    ));
+    let comment = document.create_comment("note");
+    let text = document.create_text("body");
+    let fragment = document.create_fragment();
+
+    let doctype_copy = document.clone_node(doctype, false).unwrap();
+    let copied = document.node(doctype_copy).unwrap().data();
+    assert_eq!(copied.as_doctype().unwrap().public_id(), Some("public"));
+    let comment_copy = document.clone_node(comment, false).unwrap();
+    assert_eq!(
+        document.node(comment_copy).unwrap().data().as_comment(),
+        Some("note")
+    );
+    let text_copy = document.clone_node(text, false).unwrap();
+    assert_eq!(
+        document.node(text_copy).unwrap().data().as_text(),
+        Some("body")
+    );
+    let fragment_copy = document.clone_node(fragment, false).unwrap();
+    assert!(document
+        .node(fragment_copy)
+        .unwrap()
+        .data()
+        .is_document_fragment());
+
+    assert!(matches!(
+        document.clone_node(document.root(), true),
+        Err(DomError::CannotCloneDocument)
+    ));
+}
+
+#[test]
+fn set_data_replaces_character_data() {
+    let mut document = Document::new();
+    let text = document.create_text("before");
+    let comment = document.create_comment("before");
+    document.set_character_data(text, "after").unwrap();
+    document.set_character_data(comment, "after").unwrap();
+    assert_eq!(document.node(text).unwrap().data().as_text(), Some("after"));
+    assert_eq!(
+        document.node(comment).unwrap().data().as_comment(),
+        Some("after")
+    );
+
+    let element = document.create_element("div");
+    assert!(matches!(
+        document.set_character_data(element, "x"),
+        Err(DomError::NotCharacterData(_))
+    ));
+    let missing = NodeId::from_raw(999).unwrap();
+    assert!(matches!(
+        document.set_character_data(missing, "x"),
+        Err(DomError::UnknownNode(_))
+    ));
+}
+
+#[test]
+fn attribute_nodes_attach_replace_and_remove() {
+    let mut document = Document::new();
+    let element = document.create_element("a");
+    document
+        .set_attribute_node(element, Attribute::new("href", "one"))
+        .unwrap();
+    let attribute = document.attribute_node(element, "HREF").unwrap();
+    assert_eq!(attribute.name(), "href");
+    assert_eq!(attribute.value(), "one");
+
+    // A new attribute node with the same local name replaces the old one in place.
+    document
+        .set_attribute_node(element, Attribute::new("href", "two"))
+        .unwrap();
+    assert_eq!(
+        document
+            .node(element)
+            .unwrap()
+            .as_element()
+            .unwrap()
+            .attributes()
+            .len(),
+        1
+    );
+    assert_eq!(document.attribute(element, "href"), Some("two"));
+
+    document.remove_attribute(element, "HREF").unwrap();
+    assert_eq!(document.attribute(element, "href"), None);
+    // Removing an attribute that is not there is not an error.
+    document.remove_attribute(element, "href").unwrap();
+
+    let text = document.create_text("x");
+    assert!(matches!(
+        document.set_attribute_node(text, Attribute::new("id", "x")),
+        Err(DomError::NotElement(_))
+    ));
+    assert!(matches!(
+        document.remove_attribute(text, "id"),
+        Err(DomError::NotElement(_))
+    ));
 }

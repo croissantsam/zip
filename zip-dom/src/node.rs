@@ -58,11 +58,16 @@ pub struct Attribute {
 }
 
 impl Attribute {
-    pub(crate) fn new(name: Box<str>, value: String) -> Self {
+    /// Creates an attribute with a name and value and no namespace prefix.
+    ///
+    /// The name keeps the case that the caller gives. HTML attributes are
+    /// lowercase, so callers lower the name as [`Document::set_attribute`](crate::Document::set_attribute)
+    /// does.
+    pub fn new(name: impl Into<Box<str>>, value: impl Into<String>) -> Self {
         Self {
-            name,
+            name: name.into(),
             prefix: None,
-            value,
+            value: value.into(),
         }
     }
 
@@ -169,6 +174,11 @@ impl ProcessingInstruction {
     pub fn data(&self) -> &str {
         &self.data
     }
+
+    /// Replaces the data after the target.
+    pub fn set_data(&mut self, data: &str) {
+        self.data = data.to_owned();
+    }
 }
 
 /// The data held by one DOM node.
@@ -233,6 +243,15 @@ impl NodeData {
 
     /// Returns `true` for the contents of a template element.
     pub fn is_template_contents(&self) -> bool {
+        matches!(self, Self::TemplateContents)
+    }
+
+    /// Returns `true` for a document fragment node.
+    ///
+    /// A document fragment and a template's contents node share this container
+    /// kind, because the DOM defines `template.content` as a document
+    /// fragment.
+    pub fn is_document_fragment(&self) -> bool {
         matches!(self, Self::TemplateContents)
     }
 

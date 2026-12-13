@@ -10,6 +10,9 @@
 //! - Selector matching covers type, universal, id, class and attribute
 //!   selectors with the four combinators. Pseudo-classes and pseudo-elements
 //!   are not supported, and a rule that uses one is dropped.
+//! - [`query_selector`] and [`query_selector_all`] match a selector against
+//!   the descendants of a start node, in tree order. Matching reads the whole
+//!   document, so a selector can name an ancestor outside the subtree.
 //! - The cascade covers the author origin, `!important`, specificity and the
 //!   order of appearance. There is no user or user agent origin yet.
 //! - Computed styles keep the declared value text for a fixed set of known
@@ -24,6 +27,7 @@ mod cascade;
 mod compute;
 mod computed;
 mod property;
+mod query;
 mod selector;
 mod stylesheet;
 
@@ -33,6 +37,7 @@ mod tests;
 pub use compute::ComputedStyles;
 pub use computed::ComputedStyle;
 pub use property::PropertyId;
+pub use query::{query_selector, query_selector_all};
 pub use stylesheet::{StyleRule, StyleSheet};
 
 pub use zip_css::{

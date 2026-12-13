@@ -103,12 +103,23 @@ impl Document {
         self.insert(NodeData::Doctype(doctype))
     }
 
+    /// Creates a document fragment.
+    ///
+    /// A document fragment is a detached container that holds children. It is
+    /// the same container kind as a template's contents node, because the DOM
+    /// defines `template.content` as a document fragment. Its children move
+    /// with it when it is attached again.
+    pub fn create_fragment(&mut self) -> NodeId {
+        self.insert(NodeData::TemplateContents)
+    }
+
     /// Creates the contents node of a template element.
     ///
     /// The template contents hold the children of the template, as the html5lib
-    /// tree dump shows them under `content`.
+    /// tree dump shows them under `content`. A document fragment uses the same
+    /// container kind, so it is created with [`Document::create_fragment`].
     pub fn create_template_contents(&mut self) -> NodeId {
-        self.insert(NodeData::TemplateContents)
+        self.create_fragment()
     }
 
     /// Creates a processing instruction node.
@@ -203,6 +214,38 @@ impl Document {
         Ok(())
     }
 
+    /// Copies `node`, and its descendants when `deep` is true, into a new
+    /// detached node of the same document.
+    ///
+    /// The copy keeps the node kind: an element keeps its namespace, its name
+    /// case and its attributes, and text, comments, doctype data and processing
+    /// instructions keep their values. The returned node has no parent, so it
+    /// must be attached before it joins the tree. The document root returns
+    /// [`DomError::CannotCloneDocument`].
+    pub fn clone_node(&mut self, node: NodeId, deep: bool) -> Result<NodeId, DomError> {
+        if node == self.root {
+            return Err(DomError::CannotCloneDocument);
+        }
+        let node_index = index(node).ok_or(DomError::UnknownNode(node))?;
+        let (data, children) = {
+            let Some(source) = self.nodes.get(node_index) else {
+                return Err(DomError::UnknownNode(node));
+            };
+            let children = if deep {
+                source.children.clone()
+            } else {
+                Vec::new()
+            };
+            (source.data.clone(), children)
+        };
+        let cloned = self.insert(data);
+        for child in children {
+            let child_clone = self.clone_node(child, true)?;
+            self.append_child(cloned, child_clone)?;
+        }
+        Ok(cloned)
+    }
+
     /// Appends text, merging with a trailing text node when possible.
     ///
     /// Returns the text node identifier.
@@ -230,6 +273,28 @@ impl Document {
         let child = self.create_text(text);
         self.append_child(parent, child)?;
         Ok(child)
+    }
+
+    /// Replaces the data of a text, comment or processing instruction node.
+    ///
+    /// Other node kinds keep their data, so they return
+    /// [`DomError::NotCharacterData`].
+    pub fn set_character_data(&mut self, node: NodeId, text: &str) -> Result<(), DomError> {
+        let index = index(node).ok_or(DomError::UnknownNode(node))?;
+        let Some(current) = self.nodes.get_mut(index) else {
+            return Err(DomError::UnknownNode(node));
+        };
+        match &mut current.data {
+            NodeData::Text(data) | NodeData::Comment(data) => {
+                *data = text.to_owned();
+                Ok(())
+            }
+            NodeData::ProcessingInstruction(instruction) => {
+                instruction.set_data(text);
+                Ok(())
+            }
+            _ => Err(DomError::NotCharacterData(node)),
+        }
     }
 
     /// Sets a lowercase attribute on an element. An existing name is updated in
@@ -293,12 +358,69 @@ impl Document {
             existing.value.clear();
             existing.value.push_str(value);
         } else {
-            let mut attribute = Attribute::new(name.into(), value.to_owned());
+            let mut attribute = Attribute::new(name, value);
             if let Some(prefix) = prefix {
                 attribute = attribute.with_prefix(prefix.into());
             }
             element.attributes.push(attribute);
         }
+        Ok(())
+    }
+
+    /// Sets a whole attribute node on an element.
+    ///
+    /// The attribute keeps the prefix and value it holds. A new attribute with
+    /// the same local name and prefix replaces the old one in place, so the
+    /// attribute order does not change.
+    pub fn set_attribute_node(
+        &mut self,
+        node: NodeId,
+        attribute: Attribute,
+    ) -> Result<(), DomError> {
+        let node_index = index(node).ok_or(DomError::UnknownNode(node))?;
+        let Some(entry) = self.nodes.get_mut(node_index) else {
+            return Err(DomError::UnknownNode(node));
+        };
+        let NodeData::Element(element) = &mut entry.data else {
+            return Err(DomError::NotElement(node));
+        };
+        if let Some(existing) = element.attributes.iter_mut().find(|candidate| {
+            candidate.name.eq_ignore_ascii_case(attribute.name())
+                && same_prefix(candidate.prefix(), attribute.prefix())
+        }) {
+            *existing = attribute;
+        } else {
+            element.attributes.push(attribute);
+        }
+        Ok(())
+    }
+
+    /// Returns an attribute node from an element.
+    ///
+    /// The lookup ignores ASCII case and matches the local name, without its
+    /// prefix.
+    pub fn attribute_node(&self, node: NodeId, name: &str) -> Option<&Attribute> {
+        self.node(node)?
+            .as_element()?
+            .attributes
+            .iter()
+            .find(|attribute| attribute.name.eq_ignore_ascii_case(name))
+    }
+
+    /// Removes an attribute from an element.
+    ///
+    /// Removing a name that is not there changes nothing and succeeds.
+    pub fn remove_attribute(&mut self, node: NodeId, name: &str) -> Result<(), DomError> {
+        let node_index = index(node).ok_or(DomError::UnknownNode(node))?;
+        let Some(entry) = self.nodes.get_mut(node_index) else {
+            return Err(DomError::UnknownNode(node));
+        };
+        let NodeData::Element(element) = &mut entry.data else {
+            return Err(DomError::NotElement(node));
+        };
+        element
+            .attributes
+            .retain(|attribute| !attribute.name.eq_ignore_ascii_case(name));
         Ok(())
     }
 

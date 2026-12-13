@@ -14,6 +14,9 @@ tests/
   tools/wpt-harness/            Browser harness for the dom testharness.js cases
 ```
 
+[`../docs/wpt-status.md`](../docs/wpt-status.md) reports every WPT part that
+runs, the counts of the last run and what does not run yet.
+
 Both suites are shallow submodules pinned to one commit. There is no WebDriver
 harness yet. `zip-wpt-harness` runs the `testharness.js` document cases of
 `dom/` over loopback HTTP. The Test262 runner crate (`zip-test262`) exists and
@@ -77,8 +80,9 @@ cargo run -p zip-conformance -- compare \
 
 The browser harness serves `tests/wpt` over loopback HTTP and runs
 `testharness.js` through `zip-engine`. At the current pin it records 868 dom
-files: 6 pass, 605 fail and 257 skip. Every failure and skip is recorded in
-`wpt.dom.expectations`.
+files: 36 pass, 575 fail and 257 skip. Every failure and skip is recorded in
+`wpt.dom.expectations`. The per-directory counts are in
+[`../docs/wpt-status.md`](../docs/wpt-status.md).
 
 The runner reads `html/syntax/parsing/resources/*.dat`, which is the html5lib
 tree construction corpus that WPT itself drives through a browser and a

@@ -8,17 +8,42 @@ use v8::{
     FunctionCallbackArguments, Local, MapFnTo, Name, Object, PinScope, PropertyCallbackArguments,
     ReturnValue, Value,
 };
-use zip_dom::{DomError, NodeId};
+use zip_dom::{DomError, Namespace, NodeId};
 
 /// The JavaScript classes behind the node wrappers.
 const CLASSES: &str = r#"
 (function () {
   'use strict';
+
   function Node() { throw new TypeError('Illegal constructor'); }
   function CharacterData() { throw new TypeError('Illegal constructor'); }
   function Element() { throw new TypeError('Illegal constructor'); }
   function Comment() { throw new TypeError('Illegal constructor'); }
   function Text() { throw new TypeError('Illegal constructor'); }
+  function NodeList() { throw new TypeError('Illegal constructor'); }
+
+  function DOMException(message, name) {
+    this.message = message === undefined ? '' : String(message);
+    this.name = name === undefined ? 'Error' : String(name);
+  }
+  DOMException.prototype = Object.create(Error.prototype);
+  Object.defineProperty(DOMException.prototype, 'constructor', {
+    value: DOMException, writable: true, configurable: true
+  });
+
+  var CODES = {
+    IndexSizeError: 1, HierarchyRequestError: 3, WrongDocumentError: 4,
+    InvalidCharacterError: 5, NoModificationAllowedError: 7, NotFoundError: 8,
+    NotSupportedError: 9, InvalidStateError: 11, SyntaxError: 12,
+    InvalidModificationError: 13, NamespaceError: 14, InvalidAccessError: 15,
+    TypeMismatchError: 17, SecurityError: 18, NetworkError: 19, AbortError: 20,
+    QuotaExceededError: 22, TimeoutError: 23, InvalidNodeTypeError: 24,
+    DataCloneError: 25
+  };
+  Object.defineProperty(DOMException.prototype, 'code', {
+    get: function () { return CODES[this.name] || 0; },
+    configurable: true
+  });
 
   CharacterData.prototype = Object.create(Node.prototype);
   Object.defineProperty(CharacterData.prototype, 'constructor', {
@@ -46,30 +71,214 @@ const CLASSES: &str = r#"
     get: function () { return globalThis.document; },
     configurable: true
   });
+  Object.defineProperty(Node.prototype, 'nodeValue', {
+    get: function () { return globalThis.__zipNodeRead(this, 'nodeValue'); },
+    configurable: true
+  });
+  Object.defineProperty(Node.prototype, 'parentElement', {
+    get: function () { return globalThis.__zipNodeRead(this, 'parentElement'); },
+    configurable: true
+  });
+  Object.defineProperty(Node.prototype, 'previousSibling', {
+    get: function () { return globalThis.__zipNodeRead(this, 'previousSibling'); },
+    configurable: true
+  });
+  Object.defineProperty(Node.prototype, 'nextSibling', {
+    get: function () { return globalThis.__zipNodeRead(this, 'nextSibling'); },
+    configurable: true
+  });
+  Object.defineProperty(Node.prototype, 'isConnected', {
+    get: function () { return globalThis.__zipNodeRead(this, 'isConnected'); },
+    configurable: true
+  });
 
-  Node.ELEMENT_NODE = 1;
-  Node.ATTRIBUTE_NODE = 2;
-  Node.TEXT_NODE = 3;
-  Node.CDATA_SECTION_NODE = 4;
-  Node.ENTITY_REFERENCE_NODE = 5;
-  Node.ENTITY_NODE = 6;
-  Node.PROCESSING_INSTRUCTION_NODE = 7;
-  Node.COMMENT_NODE = 8;
-  Node.DOCUMENT_NODE = 9;
-  Node.DOCUMENT_TYPE_NODE = 10;
-  Node.DOCUMENT_FRAGMENT_NODE = 11;
-  Node.NOTATION_NODE = 12;
+  var childLists = new WeakMap();
+  var listMethods = Object.create(null);
+  listMethods.keys = Array.prototype.keys;
+  listMethods.entries = Array.prototype.entries;
+  listMethods.forEach = Array.prototype.forEach;
+  if (Array.prototype.values) {
+    listMethods.values = Array.prototype.values;
+  }
+  function childList(node) {
+    var existing = childLists.get(node);
+    if (existing) {
+      return existing;
+    }
+    var target = Object.create(NodeList.prototype);
+    target.item = function (index) { return globalThis.__zipChildAt(node, index); };
+    var list = new Proxy(target, {
+      get: function (object, key) {
+        if (key === 'length') {
+          return globalThis.__zipChildCount(node);
+        }
+        if (key === 'item') {
+          return object.item;
+        }
+        if (typeof key === 'string' && /^\d+$/.test(key)) {
+          var child = globalThis.__zipChildAt(node, Number(key));
+          return child === null ? undefined : child;
+        }
+        if (key === Symbol.iterator) {
+          return Array.prototype[Symbol.iterator];
+        }
+        if (listMethods[key] !== undefined) {
+          return listMethods[key];
+        }
+        return object[key];
+      },
+      has: function (object, key) {
+        if (key === 'length') {
+          return true;
+        }
+        if (typeof key === 'string' && /^\d+$/.test(key)) {
+          return Number(key) < globalThis.__zipChildCount(node);
+        }
+        return key in object;
+      },
+      getOwnPropertyDescriptor: function (object, key) {
+        if (key === 'length') {
+          return { value: globalThis.__zipChildCount(node), writable: false,
+                   enumerable: false, configurable: true };
+        }
+        if (typeof key === 'string' && /^\d+$/.test(key)) {
+          var index = Number(key);
+          if (index >= globalThis.__zipChildCount(node)) {
+            return undefined;
+          }
+          return { value: globalThis.__zipChildAt(node, index), writable: false,
+                   enumerable: true, configurable: true };
+        }
+        return Object.getOwnPropertyDescriptor(object, key);
+      }
+    });
+    childLists.set(node, list);
+    return list;
+  }
+  Object.defineProperty(Node.prototype, 'childNodes', {
+    get: function () { return childList(this); },
+    configurable: true
+  });
+
+  function convertNodes(node, args) {
+    var nodes = [];
+    var document = node.ownerDocument;
+    for (var index = 0; index < args.length; index++) {
+      var value = args[index];
+      if (value instanceof Node) {
+        nodes.push(value);
+      } else {
+        nodes.push(document.createTextNode(String(value)));
+      }
+    }
+    return nodes;
+  }
+
+  function nextNotIn(node, nodes) {
+    var next = node.nextSibling;
+    while (next && nodes.indexOf(next) !== -1) {
+      next = next.nextSibling;
+    }
+    return next;
+  }
+
+  function insertNodes(parent, nodes, reference) {
+    var fragment = parent.ownerDocument.createDocumentFragment();
+    for (var index = 0; index < nodes.length; index++) {
+      fragment.appendChild(nodes[index]);
+    }
+    while (fragment.firstChild) {
+      parent.insertBefore(fragment.firstChild, reference);
+    }
+  }
+
+  Object.defineProperty(Node.prototype, 'before', {
+    value: function () {
+      var parent = this.parentNode;
+      if (!parent) {
+        return;
+      }
+      var nodes = convertNodes(this, arguments);
+      var reference = nodes.indexOf(this) === -1 ? this : nextNotIn(this, nodes);
+      insertNodes(parent, nodes, reference);
+    },
+    writable: true,
+    configurable: true
+  });
+
+  Object.defineProperty(Node.prototype, 'after', {
+    value: function () {
+      var parent = this.parentNode;
+      if (!parent) {
+        return;
+      }
+      var nodes = convertNodes(this, arguments);
+      insertNodes(parent, nodes, nextNotIn(this, nodes));
+    },
+    writable: true,
+    configurable: true
+  });
+
+  Object.defineProperty(Node.prototype, 'replaceWith', {
+    value: function () {
+      var parent = this.parentNode;
+      if (!parent) {
+        return;
+      }
+      var nodes = convertNodes(this, arguments);
+      var reference = nextNotIn(this, nodes);
+      if (nodes.indexOf(this) === -1) {
+        parent.removeChild(this);
+      }
+      insertNodes(parent, nodes, reference);
+    },
+    writable: true,
+    configurable: true
+  });
+
+  Object.defineProperty(Element.prototype, 'innerHTML', {
+    get: function () { return globalThis.__zipInnerHTML(this); },
+    configurable: true
+  });
+
+  var NODE_TYPES = [
+    ['ELEMENT_NODE', 1], ['ATTRIBUTE_NODE', 2], ['TEXT_NODE', 3],
+    ['CDATA_SECTION_NODE', 4], ['ENTITY_REFERENCE_NODE', 5], ['ENTITY_NODE', 6],
+    ['PROCESSING_INSTRUCTION_NODE', 7], ['COMMENT_NODE', 8], ['DOCUMENT_NODE', 9],
+    ['DOCUMENT_TYPE_NODE', 10], ['DOCUMENT_FRAGMENT_NODE', 11], ['NOTATION_NODE', 12]
+  ];
+  var POSITIONS = [
+    ['DOCUMENT_POSITION_DISCONNECTED', 1], ['DOCUMENT_POSITION_PRECEDING', 2],
+    ['DOCUMENT_POSITION_FOLLOWING', 4], ['DOCUMENT_POSITION_CONTAINS', 8],
+    ['DOCUMENT_POSITION_CONTAINED_BY', 16],
+    ['DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC', 32]
+  ];
+  function defineConstants(target, values) {
+    for (var index = 0; index < values.length; index++) {
+      Object.defineProperty(target, values[index][0], {
+        value: values[index][1], writable: false, enumerable: true, configurable: false
+      });
+    }
+  }
+  defineConstants(Node, NODE_TYPES);
+  defineConstants(Node.prototype, NODE_TYPES);
+  defineConstants(Node, POSITIONS);
+  defineConstants(Node.prototype, POSITIONS);
 
   globalThis.Node = Node;
   globalThis.CharacterData = CharacterData;
   globalThis.Element = Element;
   globalThis.Comment = Comment;
   globalThis.Text = Text;
+  globalThis.NodeList = NodeList;
+  globalThis.DOMException = DOMException;
+  globalThis.__zipNodeCache = Object.create(null);
   globalThis.__zipPrototypes = {
     node: Node.prototype,
     element: Element.prototype,
     text: Text.prototype,
-    comment: Comment.prototype
+    comment: Comment.prototype,
+    domException: DOMException.prototype
   };
 })();
 "#;
@@ -80,6 +289,7 @@ pub(crate) fn install(
     context: Local<'_, v8::Context>,
 ) -> Result<(), EngineError> {
     install_classes(scope)?;
+    install_node_methods(scope)?;
     let document = document_object(scope);
     let global = context.global(scope);
     let key = string(scope, "document").ok_or_else(|| error("cannot allocate document"))?;
@@ -100,6 +310,26 @@ fn install_classes(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
     Ok(())
 }
 
+/// Adds the tree methods that every node wrapper shares to `Node.prototype`.
+fn install_node_methods(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
+    let node =
+        prototype_object(scope, "node").ok_or_else(|| error("cannot find the Node prototype"))?;
+    set_function(scope, node, "appendChild", node_append_child);
+    set_function(scope, node, "removeChild", node_remove_child);
+    set_function(scope, node, "insertBefore", node_insert_before);
+    set_function(scope, node, "remove", node_remove);
+    set_function(scope, node, "cloneNode", node_clone);
+    set_function(scope, node, "contains", node_contains);
+    set_function(scope, node, "isSameNode", node_is_same);
+    set_function(scope, node, "replaceChild", node_replace_child);
+    let global = scope.get_current_context().global(scope);
+    set_function(scope, global, "__zipNodeRead", node_read);
+    set_function(scope, global, "__zipChildAt", child_at);
+    set_function(scope, global, "__zipChildCount", child_count);
+    set_function(scope, global, "__zipInnerHTML", inner_html);
+    Ok(())
+}
+
 /// Builds a typed error for a host binding failure.
 fn error(message: &str) -> EngineError {
     EngineError::ScriptError {
@@ -114,12 +344,36 @@ fn string<'s>(scope: &PinScope<'s, '_>, value: &str) -> Option<Local<'s, v8::Str
 }
 
 /// Builds the `document` object.
+///
+/// The document is the wrapper of the root node, so it has the node
+/// properties and methods and stays the same object across reads.
 fn document_object<'s>(scope: &mut PinScope<'s, '_>) -> Local<'s, Object> {
-    let document = Object::new(scope);
+    let Some(root) = with_session(|session| session.document.root()) else {
+        return Object::new(scope);
+    };
+    let document = node_object(scope, root);
     set_function(scope, document, "write", document_write);
     set_function(scope, document, "createElement", document_create_element);
+    set_function(
+        scope,
+        document,
+        "createElementNS",
+        document_create_element_ns,
+    );
     set_function(scope, document, "createComment", document_create_comment);
     set_function(scope, document, "createTextNode", document_create_text);
+    set_function(
+        scope,
+        document,
+        "createProcessingInstruction",
+        document_create_processing_instruction,
+    );
+    set_function(
+        scope,
+        document,
+        "createDocumentFragment",
+        document_create_fragment,
+    );
     set_function(
         scope,
         document,
@@ -134,6 +388,13 @@ fn document_object<'s>(scope: &mut PinScope<'s, '_>) -> Local<'s, Object> {
         document_set_title,
     );
     set_getter(scope, document, "body", document_get_body);
+    set_getter(scope, document, "doctype", document_get_doctype);
+    set_getter(
+        scope,
+        document,
+        "documentElement",
+        document_get_document_element,
+    );
     document
 }
 
@@ -181,8 +442,15 @@ fn set_getter_setter(
 }
 
 /// Builds a node wrapper for `node`.
+///
+/// A node keeps one wrapper for as long as the realm lives, so two reads of the
+/// same node compare equal in a script.
 fn node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s, Object> {
+    if let Some(object) = cached_node(scope, node) {
+        return object;
+    }
     let object = Object::new(scope);
+    remember_node(scope, node, object);
     if let Some(key) = string(scope, "__node") {
         let id = v8::Number::new(scope, f64::from(node.get())).into();
         object.set(scope, key.into(), id);
@@ -196,7 +464,6 @@ fn node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s, Obje
     set_getter(scope, object, "nodeType", node_get_type);
     set_getter(scope, object, "nodeName", node_get_name);
     set_getter(scope, object, "parentNode", node_get_parent);
-    set_getter(scope, object, "childNodes", node_get_children);
     set_getter(scope, object, "firstChild", node_get_first_child);
     set_getter(scope, object, "lastChild", node_get_last_child);
     match kind {
@@ -209,15 +476,31 @@ fn node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s, Obje
                 element_set_text,
             );
             set_getter(scope, object, "tagName", element_get_tag);
-            set_function(scope, object, "appendChild", element_append_child);
+            set_getter_setter(scope, object, "id", element_get_id, element_set_id);
             set_function(scope, object, "setAttribute", element_set_attribute);
             set_function(scope, object, "getAttribute", element_get_attribute);
         }
         Some(dom::NodeKind::Text | dom::NodeKind::Comment) => {
             set_getter(scope, object, "data", character_get_data);
-            set_getter(scope, object, "nodeValue", character_get_data);
+            set_getter_setter(
+                scope,
+                object,
+                "nodeValue",
+                character_get_data,
+                character_set_data,
+            );
             set_getter(scope, object, "textContent", character_get_data);
             set_getter(scope, object, "length", character_get_length);
+        }
+        Some(dom::NodeKind::ProcessingInstruction) => {
+            set_getter(scope, object, "data", character_get_data);
+            set_getter_setter(
+                scope,
+                object,
+                "nodeValue",
+                character_get_data,
+                character_set_data,
+            );
         }
         _ => {}
     }
@@ -226,11 +509,59 @@ fn node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s, Obje
 
 /// Reads the prototype for `kind` from the class table.
 fn prototype<'s>(scope: &PinScope<'s, '_>, kind: dom::NodeKind) -> Option<Local<'s, v8::Value>> {
-    let global = scope.get_current_context().global(scope);
-    let key = string(scope, "__zipPrototypes")?;
-    let prototypes = global.get(scope, key.into())?.to_object(scope)?;
+    let prototypes = prototypes_object(scope)?;
     let key = string(scope, kind.prototype_name())?;
     prototypes.get(scope, key.into())
+}
+
+/// Reads one prototype object from the class table.
+fn prototype_object<'s>(scope: &PinScope<'s, '_>, name: &str) -> Option<Local<'s, Object>> {
+    let prototypes = prototypes_object(scope)?;
+    let key = string(scope, name)?;
+    prototypes.get(scope, key.into())?.to_object(scope)
+}
+
+/// Reads the class table from the current global.
+fn prototypes_object<'s>(scope: &PinScope<'s, '_>) -> Option<Local<'s, Object>> {
+    let global = scope.get_current_context().global(scope);
+    let key = string(scope, "__zipPrototypes")?;
+    global.get(scope, key.into())?.to_object(scope)
+}
+
+/// Reads the per-realm wrapper cache.
+fn node_cache<'s>(scope: &PinScope<'s, '_>) -> Option<Local<'s, Object>> {
+    let global = scope.get_current_context().global(scope);
+    let key = string(scope, "__zipNodeCache")?;
+    global.get(scope, key.into())?.to_object(scope)
+}
+
+/// Returns the existing wrapper for `node`, when the realm has one.
+fn cached_node<'s>(scope: &PinScope<'s, '_>, node: NodeId) -> Option<Local<'s, Object>> {
+    let cache = node_cache(scope)?;
+    let key: Local<'_, v8::Value> = v8::Number::new(scope, f64::from(node.get())).into();
+    let value = cache.get(scope, key)?;
+    if value.is_null_or_undefined() {
+        return None;
+    }
+    value.to_object(scope)
+}
+
+/// Stores the wrapper for `node` in the realm's cache.
+fn remember_node(scope: &PinScope<'_, '_>, node: NodeId, object: Local<'_, Object>) {
+    let Some(cache) = node_cache(scope) else {
+        return;
+    };
+    let key: Local<'_, v8::Value> = v8::Number::new(scope, f64::from(node.get())).into();
+    cache.set(scope, key, object.into());
+}
+
+/// Reads a node argument. A null or undefined value gives `None`.
+fn node_argument(scope: &PinScope<'_, '_>, value: Local<'_, Value>) -> Option<NodeId> {
+    if value.is_null_or_undefined() {
+        return None;
+    }
+    let object = value.to_object(scope)?;
+    node_from_object(scope, object)
 }
 
 /// Reads the node identifier stored on a wrapper.
@@ -241,9 +572,50 @@ fn node_from_object(scope: &PinScope<'_, '_>, object: Local<'_, Object>) -> Opti
     NodeId::from_raw(number as u32)
 }
 
-/// Turns a DOM failure into a JavaScript `TypeError`.
+/// Turns a DOM failure into the matching JavaScript `DOMException`.
 fn throw_dom_error(scope: &PinScope<'_, '_>, error: DomError) {
-    throw_type_error(scope, &error.to_string());
+    let name = dom_error_name(&error);
+    if name == "TypeError" {
+        throw_type_error(scope, &error.to_string());
+        return;
+    }
+    throw_dom_exception(scope, name, &error.to_string());
+}
+
+/// Returns the DOMException name that a DOM failure raises.
+fn dom_error_name(error: &DomError) -> &'static str {
+    match error {
+        DomError::UnknownNode(_) | DomError::NotAChild { .. } => "NotFoundError",
+        DomError::NotContainer(_)
+        | DomError::AlreadyAttached(_)
+        | DomError::CannotAttachRoot
+        | DomError::Cycle => "HierarchyRequestError",
+        DomError::NotElement(_) => "TypeError",
+        DomError::InvalidAttributeName => "InvalidCharacterError",
+        DomError::NotCharacterData(_) => "NoModificationAllowedError",
+        _ => "NotSupportedError",
+    }
+}
+
+/// Throws a `DOMException` with `name` and `message`.
+fn throw_dom_exception(scope: &PinScope<'_, '_>, name: &str, message: &str) {
+    let Some(prototype) = prototype_object(scope, "domException") else {
+        throw_type_error(scope, message);
+        return;
+    };
+    let exception = Object::new(scope);
+    exception.set_prototype(scope, prototype.into());
+    if let Some(key) = string(scope, "message") {
+        if let Some(value) = string(scope, message) {
+            exception.set(scope, key.into(), value.into());
+        }
+    }
+    if let Some(key) = string(scope, "name") {
+        if let Some(value) = string(scope, name) {
+            exception.set(scope, key.into(), value.into());
+        }
+    }
+    scope.throw_exception(exception.into());
 }
 
 /// Throws a JavaScript `TypeError` with `message`.
@@ -289,6 +661,28 @@ fn document_create_element(
     }
 }
 
+fn document_create_element_ns(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let namespace = namespace(&arguments.get(0).to_rust_string_lossy(scope));
+    let name = arguments.get(1).to_rust_string_lossy(scope);
+    let node = with_session_mut(|session| session.document.create_element_in(namespace, &name));
+    if let Some(node) = node {
+        return_value.set(node_object(scope, node).into());
+    }
+}
+
+/// Maps a namespace URI to the namespaces the DOM knows.
+fn namespace(uri: &str) -> Namespace {
+    match uri {
+        "http://www.w3.org/2000/svg" => Namespace::Svg,
+        "http://www.w3.org/1998/Math/MathML" => Namespace::MathMl,
+        _ => Namespace::Html,
+    }
+}
+
 fn document_create_comment(
     scope: &mut PinScope<'_, '_>,
     arguments: FunctionCallbackArguments<'_>,
@@ -308,6 +702,32 @@ fn document_create_text(
 ) {
     let text = arguments.get(0).to_rust_string_lossy(scope);
     let node = with_session_mut(|session| session.document.create_text(&text));
+    if let Some(node) = node {
+        return_value.set(node_object(scope, node).into());
+    }
+}
+
+fn document_create_processing_instruction(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let target = arguments.get(0).to_rust_string_lossy(scope);
+    let data = arguments.get(1).to_rust_string_lossy(scope);
+    let node = with_session_mut(|session| {
+        dom::create_processing_instruction(&mut session.document, &target, &data)
+    });
+    if let Some(node) = node {
+        return_value.set(node_object(scope, node).into());
+    }
+}
+
+fn document_create_fragment(
+    scope: &mut PinScope<'_, '_>,
+    _arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let node = with_session_mut(|session| dom::create_fragment(&mut session.document));
     if let Some(node) = node {
         return_value.set(node_object(scope, node).into());
     }
@@ -369,6 +789,32 @@ fn document_get_body(
     }
 }
 
+fn document_get_doctype(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    _arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let node = with_session(|session| dom::doctype(&session.document));
+    match node {
+        Some(Some(node)) => return_value.set(node_object(scope, node).into()),
+        Some(None) | None => return_value.set(v8::null(scope).into()),
+    }
+}
+
+fn document_get_document_element(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    _arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let node = with_session(|session| dom::document_element(&session.document));
+    match node {
+        Some(Some(node)) => return_value.set(node_object(scope, node).into()),
+        Some(None) | None => return_value.set(v8::null(scope).into()),
+    }
+}
+
 fn node_get_type(
     scope: &mut PinScope<'_, '_>,
     _name: Local<'_, Name>,
@@ -414,33 +860,6 @@ fn node_get_parent(
         Some(parent) => return_value.set(node_object(scope, parent).into()),
         None => return_value.set(v8::null(scope).into()),
     }
-}
-
-fn node_get_children(
-    scope: &mut PinScope<'_, '_>,
-    _name: Local<'_, Name>,
-    arguments: PropertyCallbackArguments<'_>,
-    mut return_value: ReturnValue<'_, Value>,
-) {
-    let Some(node) = node_from_object(scope, arguments.holder()) else {
-        return;
-    };
-    let children = with_session(|session| {
-        session
-            .document
-            .node(node)
-            .map(|node| node.children().to_vec())
-    })
-    .flatten()
-    .unwrap_or_default();
-    let length = i32::try_from(children.len()).unwrap_or(i32::MAX);
-    let array = v8::Array::new(scope, length);
-    for (index, child) in children.into_iter().enumerate() {
-        let key = v8::Integer::new(scope, i32::try_from(index).unwrap_or(i32::MAX)).into();
-        let child = node_object(scope, child);
-        array.set(scope, key, child.into());
-    }
-    return_value.set(array.into());
 }
 
 fn node_get_first_child(
@@ -505,6 +924,28 @@ fn character_get_data(
     }
 }
 
+fn character_set_data(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    value: Local<'_, Value>,
+    arguments: PropertyCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, ()>,
+) {
+    let Some(node) = node_from_object(scope, arguments.holder()) else {
+        return;
+    };
+    let text = if value.is_null() {
+        String::new()
+    } else {
+        value.to_rust_string_lossy(scope)
+    };
+    if let Some(Err(error)) =
+        with_session_mut(|session| dom::set_character_data(&mut session.document, node, &text))
+    {
+        throw_dom_error(scope, error);
+    }
+}
+
 fn character_get_length(
     scope: &mut PinScope<'_, '_>,
     _name: Local<'_, Name>,
@@ -549,7 +990,11 @@ fn element_set_text(
     let Some(node) = node_from_object(scope, arguments.holder()) else {
         return;
     };
-    let text = value.to_rust_string_lossy(scope);
+    let text = if value.is_null() {
+        String::new()
+    } else {
+        value.to_rust_string_lossy(scope)
+    };
     if let Some(Err(error)) =
         with_session_mut(|session| dom::set_text_content(&mut session.document, node, &text))
     {
@@ -566,40 +1011,327 @@ fn element_get_tag(
     let Some(node) = node_from_object(scope, arguments.holder()) else {
         return;
     };
-    let name = with_session(|session| {
-        session
-            .document
-            .element_name(node)
-            .unwrap_or_default()
-            .to_ascii_uppercase()
-    })
-    .unwrap_or_default();
+    let name = with_session(|session| dom::tag_name(&session.document, node)).unwrap_or_default();
     if let Some(name) = string(scope, &name) {
         return_value.set(name.into());
     }
 }
 
-fn element_append_child(
+fn element_get_id(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_from_object(scope, arguments.holder()) else {
+        return;
+    };
+    let value = with_session(|session| {
+        session
+            .document
+            .attribute(node, "id")
+            .unwrap_or_default()
+            .to_owned()
+    })
+    .unwrap_or_default();
+    if let Some(value) = string(scope, &value) {
+        return_value.set(value.into());
+    }
+}
+
+fn element_set_id(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    value: Local<'_, Value>,
+    arguments: PropertyCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, ()>,
+) {
+    let Some(node) = node_from_object(scope, arguments.holder()) else {
+        return;
+    };
+    let value = value.to_rust_string_lossy(scope);
+    if let Some(Err(error)) =
+        with_session_mut(|session| session.document.set_attribute(node, "id", &value))
+    {
+        throw_dom_error(scope, error);
+    }
+}
+
+fn node_append_child(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(parent) = node_from_object(scope, arguments.this()) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let Some(child) = node_argument(scope, arguments.get(0)) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    match with_session_mut(|session| dom::insert_before(&mut session.document, parent, child, None))
+    {
+        Some(Ok(())) => return_value.set(node_object(scope, child).into()),
+        Some(Err(error)) => throw_dom_error(scope, error),
+        None => {}
+    }
+}
+
+fn node_remove_child(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(parent) = node_from_object(scope, arguments.this()) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let Some(child) = node_argument(scope, arguments.get(0)) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    match with_session_mut(|session| session.document.remove_child(parent, child)) {
+        Some(Ok(())) => return_value.set(node_object(scope, child).into()),
+        Some(Err(error)) => throw_dom_error(scope, error),
+        None => {}
+    }
+}
+
+fn node_insert_before(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(parent) = node_from_object(scope, arguments.this()) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let Some(child) = node_argument(scope, arguments.get(0)) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let reference_value = arguments.get(1);
+    let reference = if reference_value.is_null_or_undefined() {
+        None
+    } else {
+        match node_argument(scope, reference_value) {
+            Some(node) => Some(node),
+            None => {
+                throw_type_error(scope, "not a DOM node");
+                return;
+            }
+        }
+    };
+    match with_session_mut(|session| {
+        dom::insert_before(&mut session.document, parent, child, reference)
+    }) {
+        Some(Ok(())) => return_value.set(node_object(scope, child).into()),
+        Some(Err(error)) => throw_dom_error(scope, error),
+        None => {}
+    }
+}
+
+fn node_remove(
     scope: &mut PinScope<'_, '_>,
     arguments: FunctionCallbackArguments<'_>,
     _return_value: ReturnValue<'_, Value>,
 ) {
-    let Some(parent) = node_from_object(scope, arguments.this()) else {
-        throw_type_error(scope, "not a DOM element");
+    let Some(node) = node_from_object(scope, arguments.this()) else {
+        throw_type_error(scope, "not a DOM node");
         return;
     };
-    let child = arguments
-        .get(0)
-        .to_object(scope)
-        .and_then(|object| node_from_object(scope, object));
-    let Some(child) = child else {
-        throw_type_error(scope, "not a DOM element");
-        return;
-    };
-    if let Some(Err(error)) =
-        with_session_mut(|session| session.document.append_child(parent, child))
-    {
+    if let Some(Err(error)) = with_session_mut(|session| dom::remove(&mut session.document, node)) {
         throw_dom_error(scope, error);
+    }
+}
+
+fn node_clone(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_from_object(scope, arguments.this()) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let deep = arguments.get(0).boolean_value(scope);
+    match with_session_mut(|session| dom::clone_node(&mut session.document, node, deep)) {
+        Some(Ok(clone)) => return_value.set(node_object(scope, clone).into()),
+        Some(Err(error)) => throw_dom_error(scope, error),
+        None => {}
+    }
+}
+
+fn node_contains(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_from_object(scope, arguments.this()) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let found = match node_argument(scope, arguments.get(0)) {
+        Some(other) => {
+            with_session(|session| dom::contains(&session.document, node, other)).unwrap_or(false)
+        }
+        None => false,
+    };
+    return_value.set(v8::Boolean::new(scope, found).into());
+}
+
+fn node_is_same(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_from_object(scope, arguments.this()) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let same = node_argument(scope, arguments.get(0)) == Some(node);
+    return_value.set(v8::Boolean::new(scope, same).into());
+}
+
+fn node_replace_child(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(parent) = node_from_object(scope, arguments.this()) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let Some(new_child) = node_argument(scope, arguments.get(0)) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let Some(old_child) = node_argument(scope, arguments.get(1)) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    match with_session_mut(|session| {
+        dom::replace_child(&mut session.document, parent, new_child, old_child)
+    }) {
+        Some(Ok(())) => return_value.set(node_object(scope, old_child).into()),
+        Some(Err(error)) => throw_dom_error(scope, error),
+        None => {}
+    }
+}
+
+/// Reads one node property for a JavaScript getter on `Node.prototype`.
+fn node_read(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_argument(scope, arguments.get(0)) else {
+        return;
+    };
+    match arguments.get(1).to_rust_string_lossy(scope).as_str() {
+        "nodeValue" => {
+            let value = with_session(|session| {
+                dom::character_data(&session.document, node).map(str::to_owned)
+            })
+            .flatten();
+            match value {
+                Some(value) => {
+                    if let Some(value) = string(scope, &value) {
+                        return_value.set(value.into());
+                    }
+                }
+                None => return_value.set(v8::null(scope).into()),
+            }
+        }
+        "parentElement" => {
+            let parent =
+                with_session(|session| dom::parent_element(&session.document, node)).flatten();
+            match parent {
+                Some(parent) => return_value.set(node_object(scope, parent).into()),
+                None => return_value.set(v8::null(scope).into()),
+            }
+        }
+        "previousSibling" | "nextSibling" => {
+            let next = arguments.get(1).to_rust_string_lossy(scope) == "nextSibling";
+            let sibling =
+                with_session(|session| dom::sibling(&session.document, node, next)).flatten();
+            match sibling {
+                Some(sibling) => return_value.set(node_object(scope, sibling).into()),
+                None => return_value.set(v8::null(scope).into()),
+            }
+        }
+        "isConnected" => {
+            let connected =
+                with_session(|session| dom::is_connected(&session.document, node)).unwrap_or(false);
+            return_value.set(v8::Boolean::new(scope, connected).into());
+        }
+        _ => {}
+    }
+}
+
+/// Returns the child at `index`, or null when the index is out of range.
+fn child_at(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_argument(scope, arguments.get(0)) else {
+        return_value.set(v8::null(scope).into());
+        return;
+    };
+    let index = arguments.get(1).number_value(scope).unwrap_or(-1.0);
+    let child = if index < 0.0 {
+        None
+    } else {
+        let index = index as usize;
+        with_session(|session| {
+            session
+                .document
+                .node(node)
+                .and_then(|node| node.children().get(index).copied())
+        })
+        .flatten()
+    };
+    match child {
+        Some(child) => return_value.set(node_object(scope, child).into()),
+        None => return_value.set(v8::null(scope).into()),
+    }
+}
+
+/// Returns the number of children of a node.
+fn child_count(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let count = node_argument(scope, arguments.get(0))
+        .and_then(|node| {
+            with_session(|session| {
+                session
+                    .document
+                    .node(node)
+                    .map(|node| node.children().len())
+            })
+            .flatten()
+        })
+        .unwrap_or(0);
+    return_value.set(v8::Integer::new(scope, i32::try_from(count).unwrap_or(i32::MAX)).into());
+}
+
+/// Returns the serialized children of a node.
+fn inner_html(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_argument(scope, arguments.get(0)) else {
+        return;
+    };
+    let markup =
+        with_session(|session| dom::inner_html(&session.document, node)).unwrap_or_default();
+    if let Some(markup) = string(scope, &markup) {
+        return_value.set(markup.into());
     }
 }
 

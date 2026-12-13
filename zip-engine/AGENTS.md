@@ -20,6 +20,9 @@ AppKit, the C ABI, browser chrome, CSS, layout or rendering internals.
 - `Page::open_script_realm`, `ScriptRealm`, `ScriptEvaluation`: a realm that
   stays open across evaluations and reports one safe summary per evaluation.
 
+The event system is part of the script surface, not of this API: page scripts
+see `Event`, `CustomEvent` and `EventTarget`.
+
 `zip-engine` re-exports `ViewportSize` from `zip-base`; no other base type is
 part of the embedding API yet. DOM documents stay private to pages.
 
@@ -41,6 +44,14 @@ part of the embedding API yet. DOM documents stay private to pages.
   `data:text/html` URLs. Do not imply network support.
 - A page owns its parsed `zip-dom::Document`. Only safe summaries such as
   `Page::title` and `Page::has_document` are public; never expose DOM internals.
+- A script sees one wrapper object per node for the life of its realm, so two
+  reads of the same node compare equal. `document` is the wrapper of the root
+  node, so it has the node methods and properties too.
+- `childNodes` is a live `NodeList`: it reads the tree on each access, keeps
+  one object per node, and reports indices, `length`, `item` and the array
+  iteration helpers.
+- A rejected DOM mutation throws a `DOMException` with the name and legacy code
+  that the DOM standard gives. A value that is not a node throws a `TypeError`.
 - A script runs in a V8 realm over a thread-local session that holds the page
   document. `open_script_realm` keeps the realm open, so globals and promise
   jobs persist. V8 runs pending promise jobs after each evaluation. Only one
@@ -48,6 +59,14 @@ part of the embedding API yet. DOM documents stay private to pages.
   also after an error. V8 starts once per process.
 - A script result carries only the completion text and counts. A thrown or
   unparsable script returns `EngineError::ScriptError`.
+- Page scripts get the DOM event system. `Event` and `CustomEvent` carry the
+  type, the phase, the target and the propagation and canceled flags.
+  Listeners live in the realm and are keyed by target identity, so every
+  wrapper of one node shares a list and the document node shares the list of
+  the `document` global. A dispatch runs capture, target and bubble phases and
+  resets its propagation flags when it ends. A listener added during a dispatch
+  waits for the next one; a listener removed during a dispatch is skipped. A
+  listener that throws has no effect on the rest of the dispatch.
 - Navigation does not run page scripts. A host calls `run_script` itself.
 
 ## Dependencies
@@ -65,7 +84,15 @@ cargo clippy -p zip-engine --all-targets -- -D warnings
 
 Integration tests cover event order, URL and data URL validation, document
 loading, limits, closing and shutdown. `tests/script.rs` covers `document.write`,
-DOM mutation, comment and text nodes, the title setter, the completion value,
+DOM mutation, the tree methods (`appendChild`, `removeChild`, `insertBefore`,
+`replaceChild`, `remove`, `cloneNode`, `contains`, `isSameNode`), the
+`ChildNode` methods (`before`, `after`, `replaceWith`), node wrapper identity,
+the live `NodeList`, `DOMException` names and codes, the document as a node,
+`innerHTML` serialization, comment and text nodes, the title setter, the
+completion value,
 typed script errors and the persistent script realm: shared globals, promise
-jobs between evaluations, per-evaluation counts and recovery after a throw. Work test-first (§16): write
-the failing test, then the code.
+jobs between evaluations, per-evaluation counts and recovery after a throw.
+`tests/events.rs` covers registration, removal, the `once` and `passive`
+options, the three dispatch phases, the propagation and canceled flags,
+`CustomEvent` detail, re-entrant dispatch and listener changes during a
+dispatch. Work test-first (§16): write the failing test, then the code.

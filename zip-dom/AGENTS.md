@@ -11,11 +11,20 @@ policy or platform code belongs here.
 - `Document`: node creation, tree mutation, attribute access, text extraction
   and the first title with ASCII whitespace collapsed. Mutations are
   `append_child`, `insert_before`, `remove_child` and `replace_child`.
+- `Document::create_fragment` creates a document fragment, and
+  `Document::clone_node(node, deep)` copies a node into a new detached node.
+  `Document::set_character_data` replaces the data of a text, comment or
+  processing instruction node.
+- `Document::set_attribute_node`, `Document::attribute_node` and
+  `Document::remove_attribute` work with whole attribute nodes. `Attribute::new`
+  builds one, and its `name`, `prefix` and `value` are public.
 - `Node`, `NodeData`, `Element`, `Attribute`, `Doctype`,
   `ProcessingInstruction`, `Namespace`: read-only node views.
+  `NodeData::is_document_fragment` is true for a fragment container.
 - `Document::create_element_in` and `Document::set_attribute_preserving_case`
   create SVG and MathML elements, whose names keep their own case.
-- `DomError`: typed mutation failures, including `NotAChild`.
+- `DomError`: typed mutation failures, including `NotAChild`,
+  `NotCharacterData` and `CannotCloneDocument`.
 - `NodeId` (re-exported from `zip-base`).
 
 `zip-dom` re-exports `NodeId` from `zip-base`; no other base type is part of
@@ -40,6 +49,18 @@ this crate's API yet.
   the new and old child; that changes nothing and succeeds.
 - `append_text` merges into a trailing text node instead of allocating a new
   one.
+- A document fragment is a detached container that holds children. It shares
+  the `TemplateContents` container kind, because the DOM defines
+  `template.content` as a document fragment. `create_template_contents` and
+  `create_fragment` therefore create the same node kind.
+- `clone_node` returns a detached node with the same data: elements keep their
+  namespace, name case and attributes, and text, comments, doctype data and
+  processing instructions keep their values. A deep clone copies the
+  descendants too. Cloning the document root returns
+  `DomError::CannotCloneDocument`.
+- `set_attribute_node` replaces an attribute with the same local name and prefix
+  in place, so the attribute order does not change. `remove_attribute` succeeds
+  when the name is absent and returns `DomError::NotElement` for a non-element.
 - HTML element and attribute names are stored lowercase. SVG and MathML names
   keep the case the caller gives, such as `foreignObject` and `viewBox`. Attribute
   lookup ignores ASCII case. Attribute order is insertion order, and
@@ -71,5 +92,6 @@ cargo clippy -p zip-dom --all-targets -- -D warnings
 
 Integration tests live in `tests/dom.rs` and cover tree building, text merging,
 attribute handling, titles, insertion, removal, replacement and rejected
-mutations in both directions. Work test-first (§16): write the failing test,
-then the code.
+mutations in both directions. They also cover document fragments, deep and
+shallow cloning, character data replacement and attribute nodes. Work
+test-first (§16): write the failing test, then the code.
