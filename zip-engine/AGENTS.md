@@ -149,7 +149,9 @@ part of the embedding API yet. DOM documents stay private to pages.
 
 `src/script/` keeps one page API area per module: `range`, `mutation`,
 `collections`, `iterator`, `traversal`, `events`, `attrs`, `tokens`,
-`namespaces`, `implementation`, `interfaces`, `processing` and `dataset`. A
+`namespaces`, `implementation`, `interfaces`, `processing`, `dataset`,
+`order` (document order, `isEqualNode`), `style` (`CSSStyleDeclaration`) and
+`parser` (`DOMParser`). A
 module offers `install(scope)` for its
 classes and globals and `install_document(scope, object)` for its `document`
 methods; `bindings` calls both. A module owns its file and its test file under
@@ -161,6 +163,21 @@ stays private to the session.
 A module that runs after another one can redefine the same property. Keep the
 `install` order and the `install_document` order the same, and do not leave two
 definitions of one method: delete the stub when the real one arrives.
+
+A module whose `install_document` compiles JavaScript must do it once per
+realm, because a test creates documents by the hundred. `bindings` marks the
+realm (`__zipRealmSurface`) after the first document and then calls only the
+`install_document` functions that set a function on the object; `range`,
+`iterator` and `processing` compile, so they run once. The class table and the
+node cache belong to the realm, never to one document.
+
+`range` keeps a journal of the tree and data mutations of the realm with an
+absolute index, and a range replays it from its last read. A range costs its
+reads, not its age. The journal is capped at 8,000 records: a range that falls
+behind loses the oldest ones, which is the documented limit. A wrapper that
+records a mutation must not walk the live child list for a first or last child;
+`fastIndexOf` reads `firstChild`, `lastChild` or the length instead, or 10,000
+appends cost a minute.
 
 `src/script/bindings/` holds the shared Node and Element surface, one file per
 responsibility: `support` (session reads, throws, property setters), `wrapper`

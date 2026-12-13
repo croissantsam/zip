@@ -254,3 +254,97 @@ fn static_range_keeps_its_boundary_points() {
         "true,1,true,3,false,true,true|TypeError,IndexSizeError,InvalidNodeTypeError"
     );
 }
+
+#[test]
+fn a_live_range_follows_the_tree_and_the_data() {
+    let mut page = page("<div id=c><b>x</b><i>y</i></div>");
+    let output = run(
+        &mut page,
+        r#"
+        var c = document.getElementById("c");
+        var range = document.createRange();
+        range.setStart(c, 1);
+        range.setEnd(c, 2);
+        c.insertBefore(document.createElement("u"), c.firstChild);
+        var afterInsert = range.startOffset + "," + range.endOffset;
+        c.removeChild(c.firstChild);
+        var afterRemove = range.startOffset + "," + range.endOffset;
+        var inside = document.createRange();
+        inside.selectNodeContents(c.lastChild);
+        c.removeChild(c.lastChild);
+        [afterInsert, afterRemove, inside.collapsed,
+         inside.startContainer === c, inside.startOffset].join("|")
+        "#,
+    );
+    assert_eq!(output, "2,3|1,2|true|true|1");
+}
+
+#[test]
+fn a_data_change_moves_the_boundaries_of_a_live_range() {
+    let mut page = page("<p id=p></p>");
+    let output = run(
+        &mut page,
+        r#"
+        var text = document.createTextNode("abcdef");
+        document.getElementById("p").appendChild(text);
+        var range = document.createRange();
+        range.setStart(text, 4);
+        range.setEnd(text, 6);
+        text.deleteData(0, 2);
+        var deleted = range.startOffset + "," + range.endOffset;
+        text.insertData(1, "XY");
+        var inserted = range.startOffset + "," + range.endOffset;
+        text.appendData("!");
+        var appended = range.startOffset + "," + range.endOffset;
+        [deleted, inserted, appended, range.toString()].join("|")
+        "#,
+    );
+    assert_eq!(output, "2,4|4,6|4,6|ef");
+}
+
+#[test]
+fn split_text_moves_the_boundary_to_the_new_node() {
+    let mut page = page("<p id=p></p>");
+    let output = run(
+        &mut page,
+        r#"
+        var text = document.createTextNode("abcdef");
+        document.getElementById("p").appendChild(text);
+        var range = document.createRange();
+        range.setStart(text, 1);
+        range.setEnd(text, 4);
+        var atCut = document.createRange();
+        atCut.setStart(text, 2);
+        atCut.setEnd(text, 2);
+        var tail = text.splitText(2);
+        [text.data, tail.data, range.startContainer === text, range.startOffset,
+         range.endContainer === tail, range.endOffset,
+         atCut.startContainer === text, atCut.startOffset].join("|")
+        "#,
+    );
+    assert_eq!(output, "ab|cdef|true|1|true|2|true|2");
+}
+
+#[test]
+fn normalize_merges_the_text_nodes_and_moves_the_range() {
+    let mut page = page("<p id=p></p>");
+    let output = run(
+        &mut page,
+        r#"
+        var p = document.getElementById("p");
+        var first = document.createTextNode("ab");
+        var empty = document.createTextNode("");
+        var last = document.createTextNode("cd");
+        p.appendChild(first);
+        p.appendChild(empty);
+        p.appendChild(last);
+        var range = document.createRange();
+        range.setStart(first, 1);
+        range.setEnd(last, 1);
+        p.normalize();
+        [p.childNodes.length, p.firstChild.data, range.startContainer === p.firstChild,
+         range.startOffset, range.endContainer === p.firstChild, range.endOffset].join("|")
+        "#,
+    );
+    assert_eq!(output, "1|abcd|true|1|true|3");
+}

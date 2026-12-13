@@ -2,7 +2,7 @@
 #
 # Cases: dom/ of the pinned WPT checkout, run by zip-wpt-harness.
 # The counts come from `cargo run -p zip-wpt-harness -- dom --details`.
-# The 158 passing files are not listed: an unexpected pass is reported and
+# The 166 passing files are not listed: an unexpected pass is reported and
 # does not fail a run. Remove an entry when Zip starts to pass it.
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
@@ -404,7 +404,6 @@ skip dom/nodes/Node-cloneNode-external-stylesheet-no-bc.sub.html @dom not run: n
 skip dom/nodes/Node-cloneNode-on-inactive-document-crash.html @dom not run: not a testharness test
 fail dom/nodes/Node-cloneNode-svg.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/nodes/Node-cloneNode.html @dom 2 of 135 tests pass: 133 failed, 0 timed out, harness status 0
-fail dom/nodes/Node-compareDocumentPosition.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 skip dom/nodes/Node-contains-xml.xml @dom not run: XML document parsing is not implemented
 fail dom/nodes/Node-insertBefore.html @dom 13 of 40 tests pass: 27 failed, 0 timed out, harness status 0
 fail dom/nodes/Node-isConnected-shadow-dom.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
@@ -438,7 +437,6 @@ fail dom/nodes/ParentNode-querySelector-All-scope.html @dom 6 of 8 tests pass: 2
 fail dom/nodes/ParentNode-querySelector-All.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
 fail dom/nodes/ParentNode-querySelector-basic-has.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/ParentNode-querySelector-case-insensitive.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/nodes/ParentNode-querySelector-dupe-id.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/ParentNode-querySelector-escapes.html @dom 62 of 68 tests pass: 6 failed, 0 timed out, harness status 0
 fail dom/nodes/ParentNode-querySelector-host-pseudo-class.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/ParentNode-querySelector-hyphen-prefix.html @dom 3 of 4 tests pass: 1 failed, 0 timed out, harness status 0
@@ -461,7 +459,6 @@ skip dom/nodes/ProcessingInstruction-literal-1.xhtml @dom not run: XML document 
 skip dom/nodes/ProcessingInstruction-literal-2.xhtml @dom not run: XML document parsing is not implemented
 skip dom/nodes/SameObject-collections.window.js @dom not run: script-only test needs the WPT test wrapper
 fail dom/nodes/Text-constructor.html @dom 0 of 16 tests pass: 15 failed, 1 timed out, harness status 2
-fail dom/nodes/Text-splitText.html @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
 fail dom/nodes/Text-wholeText.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/adoption.window.js @dom not run: script-only test needs the WPT test wrapper
 fail dom/nodes/append-on-Document.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
@@ -703,7 +700,6 @@ fail dom/ranges/Range-collapse.html @dom 0 tests declared: 0 failed, 0 timed out
 fail dom/ranges/Range-commonAncestorContainer.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 skip dom/ranges/Range-compareBoundaryPoints-crash.html @dom not run: not a testharness test
 fail dom/ranges/Range-compareBoundaryPoints.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
-fail dom/ranges/Range-comparePoint.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 fail dom/ranges/Range-deleteContents-around-shadow.html @dom 0 of 9 tests pass: 9 failed, 0 timed out, harness status 0
 fail dom/ranges/Range-deleteContents-around-shadow.tentative.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/ranges/Range-deleteContents-in-ShadowRoot.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
@@ -718,7 +714,6 @@ fail dom/ranges/Range-in-shadow-after-the-shadow-removed.html @dom 0 tests decla
 skip dom/ranges/Range-insertNode-multiple-document-children-crash.html @dom not run: not a testharness test
 fail dom/ranges/Range-insertNode.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 fail dom/ranges/Range-intersectsNode-shadow.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/ranges/Range-intersectsNode.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 fail dom/ranges/Range-isPointInRange.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 fail dom/ranges/Range-mutations-appendChild.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 fail dom/ranges/Range-mutations-appendData.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
@@ -733,7 +728,6 @@ fail dom/ranges/Range-mutations-replaceData.html @dom 0 tests declared: 0 failed
 fail dom/ranges/Range-mutations-splitText.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 skip dom/ranges/Range-selectNode-cross-document-crash.html @dom not run: not a testharness test
 fail dom/ranges/Range-selectNode.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
-fail dom/ranges/Range-set.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 fail dom/ranges/Range-surroundContents.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 skip dom/ranges/Range-test-iframe.html @dom not run: not a testharness test
 fail dom/ranges/StaticRange-constructor.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
@@ -768,13 +762,11 @@ skip dom/slot-recalc.html @dom not run: not a testharness test
 fail dom/svg-insert-crash.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
 
 # dom/traversal
-fail dom/traversal/NodeIterator-removal.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 fail dom/traversal/NodeIterator.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 fail dom/traversal/TreeWalker-acceptNode-filter-cross-realm-null-browsing-context.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, 1 script errors
 fail dom/traversal/TreeWalker-acceptNode-filter-cross-realm.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
 skip dom/traversal/TreeWalker-nextNode-detached-currentNode.window.js @dom not run: script-only test needs the WPT test wrapper
 fail dom/traversal/TreeWalker-realm.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/traversal/TreeWalker.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 
 # dom/traversal/support
 skip dom/traversal/support/TreeWalker-acceptNode-filter-cross-realm-null-browsing-context-subframe.html @dom not run: not a testharness test

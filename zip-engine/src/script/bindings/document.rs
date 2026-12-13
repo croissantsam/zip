@@ -12,6 +12,7 @@
 use super::super::dom;
 use super::super::{with_session, with_session_mut};
 use super::support::*;
+use super::wrapper;
 use super::wrapper::*;
 use v8::{
     FunctionCallbackArguments, Local, Name, Object, PinScope, PropertyCallbackArguments,
@@ -82,7 +83,22 @@ pub(crate) fn document_object_for<'s>(
     scope: &mut PinScope<'s, '_>,
     root: NodeId,
 ) -> Local<'s, Object> {
-    install_classes(scope);
+    // The wrapper is cached by node, and the installers below compile their
+    // JavaScript, so a second call for the same root must return the cached
+    // object without installing anything again. `ownerDocument` reads this on
+    // every call, and a test file reads it many times per test.
+    if let Some(existing) = wrapper::cached_node(scope, root)
+        && is_document_object(scope, existing)
+    {
+        return existing;
+    }
+    // The classes and the module hooks belong to the realm, not to one
+    // document, and they compile their JavaScript. A second document must not
+    // install them again: `dom/common.js` creates two documents per test.
+    let realm_installed = realm_surface(scope);
+    if !realm_installed {
+        install_classes(scope);
+    }
     let document = node_object(scope, root);
     set_prototype_to_document(scope, document);
     set_function(scope, document, "write", document_write);
@@ -138,40 +154,98 @@ pub(crate) fn document_object_for<'s>(
         document_get_document_element,
     );
     install_parent_node(scope, document);
-    let global = scope.get_current_context().global(scope);
-    set_function(scope, global, "__zipNewDocument", document_new);
-    set_function(scope, global, "__zipDocumentObject", document_of_node);
-    set_function(
-        scope,
-        global,
-        "__zipCreateHTMLDocument",
-        create_html_document,
-    );
-    set_function(scope, global, "__zipCreateDocument", create_document);
-    set_function(
-        scope,
-        global,
-        "__zipCreateDocumentType",
-        create_document_type,
-    );
+    if !realm_installed {
+        let global = scope.get_current_context().global(scope);
+        set_function(scope, global, "__zipNewDocument", document_new);
+        set_function(scope, global, "__zipDocumentObject", document_of_node);
+        set_function(
+            scope,
+            global,
+            "__zipCreateHTMLDocument",
+            create_html_document,
+        );
+        set_function(scope, global, "__zipCreateDocument", create_document);
+        set_function(
+            scope,
+            global,
+            "__zipCreateDocumentType",
+            create_document_type,
+        );
+        // These three compile JavaScript, and what they install belongs to the
+        // realm, not to one document.
+        super::super::range::install_document(scope, document);
+        super::super::iterator::install_document(scope, document);
+        super::super::processing::install_document(scope, document);
+        mark_realm_surface(scope);
+    }
+    // These only set functions on the object, so every document gets them.
+    super::super::mutation::install_document(scope, document);
+    super::super::selection::install_document(scope, document);
+    super::super::collections::install_document(scope, document);
+    super::super::tokens::install_document(scope, document);
+    super::super::attrs::install_document(scope, document);
+    super::super::namespaces::install_document(scope, document);
+    super::super::implementation::install_document(scope, document);
+    super::super::interfaces::install_document(scope, document);
+    super::super::dataset::install_document(scope, document);
+    super::super::order::install_document(scope, document);
+    super::super::style::install_document(scope, document);
+    super::super::parser::install_document(scope, document);
     super::super::traversal::install_factory(
         scope,
         document,
         "createTreeWalker",
         "__zipCreateTreeWalker",
     );
-    super::super::range::install_document(scope, document);
-    super::super::mutation::install_document(scope, document);
-    super::super::collections::install_document(scope, document);
-    super::super::iterator::install_document(scope, document);
-    super::super::tokens::install_document(scope, document);
-    super::super::attrs::install_document(scope, document);
-    super::super::namespaces::install_document(scope, document);
-    super::super::implementation::install_document(scope, document);
-    super::super::processing::install_document(scope, document);
-    super::super::interfaces::install_document(scope, document);
-    super::super::dataset::install_document(scope, document);
+    super::super::traversal::install_factory(scope, document, "createRange", "__zipCreateRange");
+    mark_document_object(scope, document);
     document
+}
+
+/// The name of the property that marks the realm surface as installed.
+const REALM_SURFACE: &str = "__zipRealmSurface";
+
+/// The name of the property that marks a wrapper as a built document object.
+const DOCUMENT_OBJECT: &str = "__zipDocumentObjectBuilt";
+
+/// Returns whether `object` already carries the document methods.
+///
+/// A root node can have a plain wrapper, for example the one the parser creates
+/// before it hands the root over, so the cache alone does not say that the
+/// document object is ready.
+fn is_document_object(scope: &mut PinScope<'_, '_>, object: Local<'_, Object>) -> bool {
+    let Some(key) = string(scope, DOCUMENT_OBJECT) else {
+        return false;
+    };
+    object
+        .get(scope, key.into())
+        .is_some_and(|value| value.is_true())
+}
+
+/// Marks `object` as a built document object.
+fn mark_document_object(scope: &mut PinScope<'_, '_>, object: Local<'_, Object>) {
+    if let Some(key) = string(scope, DOCUMENT_OBJECT) {
+        object.set(scope, key.into(), v8::Boolean::new(scope, true).into());
+    }
+}
+
+/// Returns whether the realm classes and module hooks are already installed.
+fn realm_surface(scope: &mut PinScope<'_, '_>) -> bool {
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, REALM_SURFACE) else {
+        return false;
+    };
+    global
+        .get(scope, key.into())
+        .is_some_and(|value| value.is_true())
+}
+
+/// Marks the realm classes and module hooks as installed.
+fn mark_realm_surface(scope: &mut PinScope<'_, '_>) {
+    let global = scope.get_current_context().global(scope);
+    if let Some(key) = string(scope, REALM_SURFACE) {
+        global.set(scope, key.into(), v8::Boolean::new(scope, true).into());
+    }
 }
 
 /// Runs the `Document` constructor: a new, empty XML document.

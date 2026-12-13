@@ -41,9 +41,11 @@ pub(crate) fn install(
     install_classes(scope)?;
     super::traversal::install(scope)?;
     super::range::install(scope)?;
+    super::selection::install(scope)?;
     super::mutation::install(scope)?;
     super::collections::install(scope)?;
     super::iterator::install(scope)?;
+    super::move_before::install(scope)?;
     super::tokens::install(scope)?;
     super::attrs::install(scope)?;
     super::namespaces::install(scope)?;
@@ -51,6 +53,9 @@ pub(crate) fn install(
     super::processing::install(scope)?;
     super::interfaces::install(scope)?;
     super::dataset::install(scope)?;
+    super::order::install(scope)?;
+    super::style::install(scope)?;
+    super::parser::install(scope)?;
     node::install_node_methods(scope)?;
     let document = document::document_object(scope);
     let global = context.global(scope);

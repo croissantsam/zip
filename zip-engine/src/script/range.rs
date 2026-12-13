@@ -196,8 +196,8 @@ const CLASSES: &str = r#"
 
   function makeRangeLike(range, start, end) {
     var made = new Range();
-    made.__start = start;
-    made.__end = end;
+    at(made, 'start', start.node, start.offset);
+    at(made, 'end', end.node, end.offset);
     return made;
   }
 
@@ -376,6 +376,162 @@ const CLASSES: &str = r#"
     return tail;
   }
 
+  // Live ranges. Each mutation is appended to one log, and a range applies the
+  // records that happened since its last read. Cost then follows the reads of a
+  // range, not the number of ranges alive at the same time, which the range
+  // matrices make very large.
+  var log = [];
+  // The log is capped, so one long script cannot grow it without bound. `base`
+  // is the absolute index of `log[0]`: a range counts records with one absolute
+  // number, so dropping the oldest records costs it nothing but the records it
+  // never read, which is the documented limit of the module. Counting from a
+  // per-generation zero instead would make every range replay the whole log
+  // after each drop.
+  var base = 0;
+  var LOG_LIMIT = 8000;
+
+  function push(record) {
+    log.push(record);
+    if (log.length >= LOG_LIMIT) {
+      log.length = 0;
+      base += LOG_LIMIT;
+    }
+  }
+
+  function inserted(parent, index, count) {
+    push({ kind: 1, parent: parent, index: index, count: count });
+  }
+
+  function removed(parent, index, node) {
+    push({ kind: 2, parent: parent, index: index, node: node });
+  }
+
+  function replacedData(node, offset, count, added) {
+    push({ kind: 3, node: node, offset: offset, count: count, added: added });
+  }
+
+  function splitted(node, offset, tail) {
+    push({ kind: 4, node: node, offset: offset, tail: tail });
+  }
+
+  function merged(node, sibling, offset) {
+    push({ kind: 5, node: node, sibling: sibling, offset: offset });
+  }
+
+  function applyInserted(range, record) {
+    var parent = record.parent;
+    if (range.__start.node === parent && range.__start.offset > record.index) {
+      range.__start.offset += record.count;
+    }
+    if (range.__end.node === parent && range.__end.offset > record.index) {
+      range.__end.offset += record.count;
+    }
+  }
+
+  function applyRemoved(range, record) {
+    var parent = record.parent;
+    var index = record.index;
+    var collapse = function (point) {
+      if (isInclusiveAncestor(record.node, point.node)) {
+        point.node = parent;
+        point.offset = index;
+        return;
+      }
+      if (point.node === parent && point.offset > index) {
+        point.offset -= 1;
+      }
+    };
+    collapse(range.__start);
+    collapse(range.__end);
+  }
+
+  function applyData(range, record) {
+    var adjust = function (point) {
+      if (point.node !== record.node || point.offset <= record.offset) {
+        return;
+      }
+      if (point.offset <= record.offset + record.count) {
+        point.offset = record.offset;
+        return;
+      }
+      point.offset = point.offset - record.count + record.added;
+    };
+    adjust(range.__start);
+    adjust(range.__end);
+  }
+
+  function applySplit(range, record) {
+    var move = function (point) {
+      if (point.node !== record.node || point.offset <= record.offset) {
+        return;
+      }
+      point.node = record.tail;
+      point.offset -= record.offset;
+    };
+    move(range.__start);
+    move(range.__end);
+  }
+
+  function applyMerged(range, record) {
+    var move = function (point) {
+      if (point.node !== record.sibling) {
+        return;
+      }
+      point.node = record.node;
+      point.offset += record.offset;
+    };
+    move(range.__start);
+    move(range.__end);
+  }
+
+  // Applies the mutations that happened since the last read of `range`.
+  function sync(range) {
+    var end = base + log.length;
+    if (range.__sync === undefined) {
+      range.__sync = end;
+      return;
+    }
+    if (range.__sync < base) {
+      // The records this range never read are gone; it starts at the oldest
+      // record that is still here.
+      range.__sync = base;
+    }
+    while (range.__sync < end) {
+      var record = log[range.__sync - base];
+      range.__sync += 1;
+      if (record.kind === 1) {
+        applyInserted(range, record);
+      } else if (record.kind === 2) {
+        applyRemoved(range, record);
+      } else if (record.kind === 3) {
+        applyData(range, record);
+      } else if (record.kind === 4) {
+        applySplit(range, record);
+      } else {
+        applyMerged(range, record);
+      }
+    }
+  }
+
+  // Sets one boundary point, after the mutations that the caller already saw.
+  // The records up to this point are dropped for this range.
+  function at(range, which, node, offset) {
+    if (which === 'start') {
+      range.__start = { node: node, offset: offset };
+    } else {
+      range.__end = { node: node, offset: offset };
+    }
+    range.__sync = base + log.length;
+  }
+
+  globalThis.__zipRangeUpdates = {
+    inserted: inserted,
+    removed: removed,
+    replacedData: replacedData,
+    splitted: splitted,
+    merged: merged
+  };
+
   function selectNode(range, node) {
     if (node.nodeType === 10) {
       throw fail('InvalidNodeTypeError', 'The node is a doctype.');
@@ -385,41 +541,42 @@ const CLASSES: &str = r#"
       throw fail('InvalidNodeTypeError', 'The node has no parent.');
     }
     var index = indexOf(node);
-    range.__start = { node: parent, offset: index };
-    range.__end = { node: parent, offset: index + 1 };
+    at(range, 'start', parent, index);
+    at(range, 'end', parent, index + 1);
   }
 
   function Range() {
     if (!(this instanceof Range)) {
       throw new TypeError('Illegal constructor');
     }
-    this.__start = { node: document, offset: 0 };
-    this.__end = { node: document, offset: 0 };
+    at(this, 'start', document, 0);
+    at(this, 'end', document, 0);
   }
   Object.defineProperty(Range.prototype, Symbol.toStringTag, {
     value: 'Range', configurable: true
   });
   Object.defineProperty(Range.prototype, 'startContainer', {
-    get: function () { return this.__start.node; }, configurable: true
+    get: function () { sync(this); return this.__start.node; }, configurable: true
   });
   Object.defineProperty(Range.prototype, 'startOffset', {
-    get: function () { return this.__start.offset; }, configurable: true
+    get: function () { sync(this); return this.__start.offset; }, configurable: true
   });
   Object.defineProperty(Range.prototype, 'endContainer', {
-    get: function () { return this.__end.node; }, configurable: true
+    get: function () { sync(this); return this.__end.node; }, configurable: true
   });
   Object.defineProperty(Range.prototype, 'endOffset', {
-    get: function () { return this.__end.offset; }, configurable: true
+    get: function () { sync(this); return this.__end.offset; }, configurable: true
   });
   Object.defineProperty(Range.prototype, 'collapsed', {
     get: function () {
+      sync(this);
       return this.__start.node === this.__end.node &&
              this.__start.offset === this.__end.offset;
     },
     configurable: true
   });
   Object.defineProperty(Range.prototype, 'commonAncestorContainer', {
-    get: function () { return commonAncestor(this); }, configurable: true
+    get: function () { sync(this); return commonAncestor(this); }, configurable: true
   });
 
   var CONSTANTS = [
@@ -436,34 +593,36 @@ const CLASSES: &str = r#"
 
   var METHODS = {
     setStart: function (node, offset) {
+      sync(this);
       var container = classify(node);
       offset = toUnsignedLong(offset);
       checkBoundaryPoint(container, offset);
       var point = { node: container, offset: offset };
       if (rootOf(this.__start.node) !== rootOf(container)) {
-        this.__start = point;
-        this.__end = point;
+        at(this, 'start', point.node, point.offset);
+        at(this, 'end', point.node, point.offset);
         return;
       }
       if (comparePoints(container, offset, this.__end.node, this.__end.offset) > 0) {
-        this.__end = point;
+        at(this, 'end', point.node, point.offset);
       }
-      this.__start = point;
+      at(this, 'start', point.node, point.offset);
     },
     setEnd: function (node, offset) {
+      sync(this);
       var container = classify(node);
       offset = toUnsignedLong(offset);
       checkBoundaryPoint(container, offset);
       var point = { node: container, offset: offset };
       if (rootOf(this.__start.node) !== rootOf(container)) {
-        this.__start = point;
-        this.__end = point;
+        at(this, 'start', point.node, point.offset);
+        at(this, 'end', point.node, point.offset);
         return;
       }
       if (comparePoints(container, offset, this.__start.node, this.__start.offset) < 0) {
-        this.__start = point;
+        at(this, 'start', point.node, point.offset);
       }
-      this.__end = point;
+      at(this, 'end', point.node, point.offset);
     },
     setStartBefore: function (node) {
       var container = classify(node);
@@ -499,9 +658,9 @@ const CLASSES: &str = r#"
     },
     collapse: function (toStart) {
       if (toStart === true) {
-        this.__end = this.__start;
+        at(this, 'end', this.__start.node, this.__start.offset);
       } else {
-        this.__start = this.__end;
+        at(this, 'start', this.__end.node, this.__end.offset);
       }
     },
     selectNode: function (node) {
@@ -512,10 +671,11 @@ const CLASSES: &str = r#"
       if (container.nodeType === 10) {
         throw fail('InvalidNodeTypeError', 'The node is a doctype.');
       }
-      this.__start = { node: container, offset: 0 };
-      this.__end = { node: container, offset: nodeLength(container) };
+      at(this, 'start', container, 0);
+      at(this, 'end', container, nodeLength(container));
     },
     comparePoint: function (node, offset) {
+      sync(this);
       var container = classify(node);
       offset = toUnsignedLong(offset);
       if (rootOf(container) !== rootOf(this.__start.node)) {
@@ -531,6 +691,7 @@ const CLASSES: &str = r#"
       return 0;
     },
     compareBoundaryPoints: function (how, sourceRange) {
+      sync(this);
       if (how !== 0 && how !== 1 && how !== 2 && how !== 3) {
         throw new TypeError('The comparison value is not a valid constant.');
       }
@@ -560,6 +721,7 @@ const CLASSES: &str = r#"
       );
     },
     isPointInRange: function (node, offset) {
+      sync(this);
       var container = classify(node);
       offset = toUnsignedLong(offset);
       if (rootOf(container) !== rootOf(this.__start.node)) {
@@ -570,6 +732,7 @@ const CLASSES: &str = r#"
              comparePoints(container, offset, this.__end.node, this.__end.offset) <= 0;
     },
     intersectsNode: function (node) {
+      sync(this);
       var container = classify(node);
       if (rootOf(container) !== rootOf(this.__start.node)) {
         return false;
@@ -583,6 +746,7 @@ const CLASSES: &str = r#"
              comparePoints(parent, offset + 1, this.__start.node, this.__start.offset) > 0;
     },
     deleteContents: function () {
+      sync(this);
       if (this.collapsed) {
         return;
       }
@@ -599,7 +763,9 @@ const CLASSES: &str = r#"
             startNode.removeChild(children[index]);
           }
         }
-        this.__end = { node: startNode, offset: startOffset };
+        // The standard collapses the range at the start, after the change.
+        at(this, 'start', startNode, startOffset);
+        at(this, 'end', startNode, startOffset);
         return;
       }
       var parts = partialChildren(this);
@@ -612,10 +778,11 @@ const CLASSES: &str = r#"
       containedChildren(this, parts.common, parts.first, parts.last).forEach(function (child) {
         parts.common.removeChild(child);
       });
-      this.__start = { node: startNode, offset: startOffset };
-      this.__end = { node: startNode, offset: startOffset };
+      at(this, 'start', startNode, startOffset);
+      at(this, 'end', startNode, startOffset);
     },
     extractContents: function () {
+      sync(this);
       var fragment = document.createDocumentFragment();
       if (this.collapsed) {
         return fragment;
@@ -637,7 +804,9 @@ const CLASSES: &str = r#"
             fragment.appendChild(children[startOffset]);
           }
         }
-        this.__end = { node: startNode, offset: startOffset };
+        // The standard collapses the range at the start, after the change.
+        at(this, 'start', startNode, startOffset);
+        at(this, 'end', startNode, startOffset);
         return fragment;
       }
       var parts = partialChildren(this);
@@ -654,11 +823,12 @@ const CLASSES: &str = r#"
         moveBefore(parts.last, endNode, endOffset, lastClone);
         fragment.appendChild(lastClone);
       }
-      this.__start = { node: startNode, offset: startOffset };
-      this.__end = { node: startNode, offset: startOffset };
+      at(this, 'start', startNode, startOffset);
+      at(this, 'end', startNode, startOffset);
       return fragment;
     },
     cloneContents: function () {
+      sync(this);
       var fragment = document.createDocumentFragment();
       if (this.collapsed) {
         return fragment;
@@ -697,6 +867,7 @@ const CLASSES: &str = r#"
       return fragment;
     },
     insertNode: function (node) {
+      sync(this);
       var inserted = classify(node);
       var startNode = this.__start.node;
       var startOffset = this.__start.offset;
@@ -731,11 +902,12 @@ const CLASSES: &str = r#"
       newOffset += inserted.nodeType === 11 ? nodeLength(inserted) : 1;
       parent.insertBefore(inserted, referenceNode);
       if (this.collapsed) {
-        this.__start = { node: parent, offset: newOffset };
+        at(this, 'start', parent, newOffset);
       }
-      this.__end = { node: parent, offset: newOffset };
+      at(this, 'end', parent, newOffset);
     },
     surroundContents: function (newParent) {
+      sync(this);
       var parent = classify(newParent);
       if (parent.nodeType === 9 || parent.nodeType === 10 || parent.nodeType === 11) {
         throw fail('InvalidNodeTypeError', 'The new parent cannot wrap content.');
@@ -754,10 +926,12 @@ const CLASSES: &str = r#"
       selectNode(this, parent);
     },
     cloneRange: function () {
+      sync(this);
       return makeRangeLike(this, this.__start, this.__end);
     },
     detach: function () {},
     toString: function () {
+      sync(this);
       var output = '';
       var root = rootOf(this.__start.node);
       var node = root;
@@ -798,8 +972,8 @@ const CLASSES: &str = r#"
     var endOffset = toUnsignedLong(init.endOffset);
     checkBoundaryPoint(startContainer, startOffset);
     checkBoundaryPoint(endContainer, endOffset);
-    this.__start = { node: startContainer, offset: startOffset };
-    this.__end = { node: endContainer, offset: endOffset };
+    at(this, 'start', startContainer, startOffset);
+    at(this, 'end', endContainer, endOffset);
   }
   Object.defineProperty(StaticRange.prototype, Symbol.toStringTag, {
     value: 'StaticRange', configurable: true
@@ -816,6 +990,7 @@ const CLASSES: &str = r#"
   });
   Object.defineProperty(StaticRange.prototype, 'collapsed', {
     get: function () {
+      sync(this);
       return this.__start.node === this.__end.node &&
              this.__start.offset === this.__end.offset;
     },
@@ -827,6 +1002,249 @@ const CLASSES: &str = r#"
   };
   globalThis.Range = Range;
   globalThis.StaticRange = StaticRange;
+})();
+"#;
+
+/// Wires the live range updates into the tree and data methods.
+///
+/// The wrappers run after the real method, so a boundary point sees the tree
+/// as it is once the change happened. They chain over the wrappers that the
+/// iterator module installs, because `install_document` runs after it.
+const LIVE: &str = r#"
+(function () {
+  'use strict';
+
+  var updates = globalThis.__zipRangeUpdates;
+  var prototypes = globalThis.__zipPrototypes;
+  if (!updates || !prototypes) {
+    return;
+  }
+  var nodeProto = prototypes.node;
+  var characterProto = Object.getPrototypeOf(prototypes.text);
+  var textProto = prototypes.text;
+
+  function indexOf(node) {
+    var parent = node.parentNode;
+    if (parent === null) {
+      return -1;
+    }
+    var siblings = parent.childNodes;
+    for (var index = 0; index < siblings.length; index++) {
+      if (siblings[index] === node) {
+        return index;
+      }
+    }
+    return -1;
+  }
+
+  // `indexOf` walks the live child list, so a node that is first or last costs
+  // one read instead. Appending 10 000 children one by one otherwise walks
+  // every earlier sibling for each of them.
+  function fastIndexOf(parent, node) {
+    if (parent.firstChild === node) {
+      return 0;
+    }
+    if (parent.lastChild === node) {
+      return parent.childNodes.length - 1;
+    }
+    return indexOf(node);
+  }
+
+  function movingNodes(node) {
+    if (!node || typeof node !== 'object') {
+      return [];
+    }
+    if (node.nodeType === 11) {
+      var children = [];
+      var child = node.firstChild;
+      while (child !== null) {
+        children.push(child);
+        child = child.nextSibling;
+      }
+      return children;
+    }
+    return [node];
+  }
+
+  function wrapTree(name, before, after) {
+    var original = nodeProto[name];
+    if (typeof original !== 'function' || original.__zipRangeWrap) {
+      return;
+    }
+    var wrapped = function () {
+      var state = before ? before(this, arguments) : null;
+      var result = original.apply(this, arguments);
+      if (after) {
+        after(this, arguments, state);
+      }
+      return result;
+    };
+    wrapped.__zipRangeWrap = true;
+    Object.defineProperty(nodeProto, name, {
+      value: wrapped, writable: true, configurable: true
+    });
+  }
+
+  function afterInsert(self, args, state) {
+    if (!state || state.moved.length === 0) {
+      return;
+    }
+    var index = fastIndexOf(self, state.moved[0]);
+    if (index >= 0) {
+      updates.inserted(self, index, state.moved.length);
+    }
+  }
+
+  wrapTree('appendChild', function (self, args) {
+    return { moved: movingNodes(args[0]) };
+  }, afterInsert);
+  wrapTree('insertBefore', function (self, args) {
+    return { moved: movingNodes(args[0]) };
+  }, afterInsert);
+  wrapTree('removeChild', function (self, args) {
+    return { index: fastIndexOf(self, args[0]), node: args[0] };
+  }, function (self, args, state) {
+    if (state.index >= 0) {
+      updates.removed(self, state.index, state.node);
+    }
+  });
+  wrapTree('remove', function (self) {
+    var parent = self.parentNode;
+    return parent === null
+      ? null
+      : { parent: parent, index: fastIndexOf(parent, self), node: self };
+  }, function (self, args, state) {
+    if (state) {
+      updates.removed(state.parent, state.index, state.node);
+    }
+  });
+  wrapTree('replaceChild', function (self, args) {
+    return {
+      index: fastIndexOf(self, args[1]),
+      removed: args[1],
+      moved: movingNodes(args[0])
+    };
+  }, function (self, args, state) {
+    if (state.index < 0) {
+      return;
+    }
+    updates.removed(self, state.index, state.removed);
+    if (state.moved.length > 0) {
+      updates.inserted(self, state.index, state.moved.length);
+    }
+  });
+
+  function toCount(value) {
+    var number = Number(value);
+    if (!isFinite(number) || number <= 0) {
+      return 0;
+    }
+    return Math.floor(number);
+  }
+
+  function wrapData(name, describe) {
+    var original = characterProto[name];
+    if (typeof original !== 'function' || original.__zipRangeWrap) {
+      return;
+    }
+    var wrapped = function () {
+      var state = describe(this, arguments);
+      var result = original.apply(this, arguments);
+      updates.replacedData(this, state.offset, state.count, state.added);
+      return result;
+    };
+    wrapped.__zipRangeWrap = true;
+    Object.defineProperty(characterProto, name, {
+      value: wrapped, writable: true, configurable: true
+    });
+  }
+
+  wrapData('insertData', function (self, args) {
+    return { offset: toCount(args[0]), count: 0, added: String(args[1]).length };
+  });
+  wrapData('deleteData', function (self, args) {
+    return { offset: toCount(args[0]), count: toCount(args[1]), added: 0 };
+  });
+  wrapData('replaceData', function (self, args) {
+    return {
+      offset: toCount(args[0]),
+      count: toCount(args[1]),
+      added: String(args[2]).length
+    };
+  });
+  wrapData('appendData', function (self) {
+    return { offset: self.length, count: 0, added: String(arguments[1]).length };
+  });
+
+  var dataDescriptor = Object.getOwnPropertyDescriptor(characterProto, 'data');
+  if (dataDescriptor && typeof dataDescriptor.set === 'function' && !dataDescriptor.set.__zipRangeWrap) {
+    Object.defineProperty(characterProto, 'data', {
+      get: dataDescriptor.get,
+      set: function (value) {
+        var before = this.length;
+        dataDescriptor.set.call(this, value);
+        updates.replacedData(this, 0, before, String(value).length);
+      },
+      enumerable: dataDescriptor.enumerable,
+      configurable: true
+    });
+  }
+
+  if (typeof textProto.splitText !== 'function') {
+    Object.defineProperty(textProto, 'splitText', {
+      value: function (offset) {
+        if (this.nodeType !== 3) {
+          throw new TypeError('The node is not a text node.');
+        }
+        var index = toCount(offset);
+        if (index > this.length) {
+          throw new DOMException('The offset is larger than the data.', 'IndexSizeError');
+        }
+        var text = this.data;
+        var tail = this.ownerDocument.createTextNode(text.slice(index));
+        globalThis.__zipSetData(this, text.slice(0, index));
+        if (this.parentNode !== null) {
+          this.parentNode.insertBefore(tail, this.nextSibling);
+        }
+        updates.splitted(this, index, tail);
+        return tail;
+      }, writable: true, configurable: true
+    });
+  }
+
+  if (typeof nodeProto.normalize !== 'function') {
+    var normalizeNode = function (context) {
+      var node = context.firstChild;
+      while (node !== null) {
+        if (node.nodeType === 3) {
+          if (node.length === 0) {
+            var nextEmpty = node.nextSibling;
+            context.removeChild(node);
+            node = nextEmpty;
+            continue;
+          }
+          var next = node.nextSibling;
+          if (next !== null && next.nodeType === 3) {
+            var length = node.length;
+            globalThis.__zipSetData(node, node.data + next.data);
+            updates.merged(node, next, length);
+            context.removeChild(next);
+            continue;
+          }
+          node = next;
+          continue;
+        }
+        if (node.nodeType === 1 || node.nodeType === 11) {
+          normalizeNode(node);
+        }
+        node = node.nextSibling;
+      }
+    };
+    Object.defineProperty(nodeProto, 'normalize', {
+      value: function () { normalizeNode(this); },
+      writable: true, configurable: true
+    });
+  }
 })();
 "#;
 
@@ -844,5 +1262,10 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
 
 /// Adds `document.createRange` to the `document` object.
 pub(crate) fn install_document(scope: &mut PinScope<'_, '_>, document: Local<'_, Object>) {
+    if let Some(source) = v8::String::new(scope, LIVE) {
+        if let Some(script) = v8::Script::compile(scope, source, None) {
+            script.run(scope);
+        }
+    }
     super::traversal::install_factory(scope, document, "createRange", "__zipCreateRange");
 }
