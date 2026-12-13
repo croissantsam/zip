@@ -22,9 +22,54 @@ brick. That is the chain.
 
 | Link | Base | Suite | Measurable cases | Ready |
 |---|---|---|---|---|
-| `whatwg-url-parser` | none | WPT `url/` JSON | 1,366 cases: 987 + 284 + 87 + 8 | started |
-| `dom-tree` | `html5lib-parser` | WPT html5lib `.dat` | 1,973 cases, 62 files | planned |
+| `whatwg-url-parser` | none | WPT `url/` JSON | 1,376 cases: 987 + 284 + 87 + 18 | done |
+| `dom-tree` | `html5lib-parser` | WPT html5lib `.dat` | 1,973 cases, 62 files | started |
 | `selector-matcher` | `html5lib-parser` + `dom-tree` | WPT `css/selectors/` | 402 files, subset to fix | blocked on a runner |
+| `css-syntax` | none | `css-parsing-tests` JSON | not pinned | blocked on the suite |
+
+## The candidate bricks, after the latest code
+
+A review of the workspace, in the order the chain allows.
+
+### 1. `dom-tree`: ready to start
+
+- Suite: the 1,973 html5lib `.dat` cases, already copied into the parser
+  brick. Its `tests/generic_sink.rs` shows how to run them over any tree.
+- Move: `zip-dom/src/document.rs` (854 lines), `node.rs` (580), `sink.rs`
+  (148) and `error.rs` (61), with a local `NodeId`.
+- `zip-dom` uses `zip-base` only for `NodeId`, one re-export, so the brick can
+  drop the engine dependency.
+- Keep the encoding step and the XML parts out: the brick proves the tree, and
+  the suite covers the tree.
+- The brick parses with `html5lib-parser` and compares the tree with the
+  expected serialization of each case.
+
+### 2. `selector-matcher`: close, blocked on a runner
+
+- The split exists already: `zip-css/src/selector/` (parse 384 lines, simple
+  434, matching 366) with the `ElementFacts` trait. `zip-css` reads no
+  document.
+- Suite: `css/selectors/*.html`, which are `testharness.js` tests with
+  `querySelector` and `matches`.
+- A native runner needs the test HTML parsed with `dom-tree` and a small V8
+  runtime, as the parser brick does for its scripted cases. With the engine
+  harness the numbers live in the engine, so it is not a brick.
+- Needs `dom-tree` first: that is the chain rule.
+
+### 3. `css-syntax`: the suite is missing
+
+- WPT `css/css-syntax/*.html` tests the CSSOM through script, and `charset/`
+  needs a network stack.
+- The component-value cases are the JSON files of `css-parsing-tests`, which
+  the pinned WPT checkout does not hold. A link needs that suite pinned first.
+
+### Not bricks
+
+- `encoding` and the `data:` URL processor: WPT tests the JavaScript API, not
+  the byte decoder.
+- `URLSearchParams`: the suite is `url/urlencoded-parser.any.js`, script only.
+- `zip-base`: no suite.
+
 
 ## Link 1: the URL parser
 
