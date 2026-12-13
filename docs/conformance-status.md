@@ -16,7 +16,7 @@ run, never from this page.
 | Suite | Pin | What runs | Passing checks | Completion |
 |---|---|---|---|---|
 | WPT, html5lib parser cases | `3d7a5a5` | 62 case files, 1,973 cases | 1,973 cases | 2.5% of the 78,097 WPT test files |
-| WPT, `url/` cases | `3d7a5a5` | 3 run files of 4, 1,366 cases | 1,151 cases | 84% of the 1,366 cases |
+| WPT, `url/` cases | `3d7a5a5` | 3 run files of 4, 1,366 cases | 1,179 cases | 86% of the 1,366 cases |
 | WPT, `dom/` harness | `3d7a5a5` | 611 run files of 868, 57,624 tests | 48,749 tests | 85% of the 57,624 tests |
 | Test262 | `e4a5a93b` | No case wired, 54,293 test files | 0 | 0% |
 
@@ -152,7 +152,7 @@ does not fail a run.
 when all of its cases pass.
 
 - `urltestdata.json` runs. A case marked `"failure": true` passes only when the
-  parse returns an error. 805 of 987 cases pass, and 182 fail.
+  parse returns an error. 833 of 987 cases pass, and 154 fail.
 - `setters_tests.json` runs through the brick's setters: a case parses `href`,
   applies its setter with `new_value` and compares the members of `expected`.
   259 of 284 cases pass, and 25 fail.
@@ -161,8 +161,8 @@ when all of its cases pass.
   fails. All 87 cases pass.
 - `percent-encoding.json` is skipped, with a reason and its case count, until
   the brick implements the legacy encoders.
-- The usual causes of failure: opaque paths, some `file:` path rules and the
-  encoding sets of a few components.
+- The usual causes of failure: opaque paths, whitespace in opaque components
+  and the encoding sets of a few components.
 
 The brick carries its own copy of the cases and its own unit tests, and the
 brick's repository runs them with `cargo test`. Its numbers live in its
