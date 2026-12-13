@@ -71,8 +71,11 @@ part of the embedding API yet. DOM documents stay private to pages.
   and is left empty.
 - `Element` has an `innerHTML` setter. It parses the markup with the element
   as context, so `innerHTML` on a `table` keeps its `tbody` insert, and it
-  replaces the children. `textContent` reads on any node except a document,
-  which returns `null`.
+  replaces the children. `textContent` follows the node kind: character data
+  (a processing instruction included) reads and writes its own data, a document
+  and a doctype read `null` and ignore the write, and an element or a fragment
+  joins the text of its text descendants. `Text.wholeText` joins the data of
+  adjacent text siblings.
 - `new Text`, `new Comment` and `new DocumentFragment` make nodes. A document
   fragment has the `DocumentFragment` prototype, which inherits `Node`.
 - `NodeFilter`, `document.createTreeWalker` and `document.createNodeIterator`
@@ -120,6 +123,14 @@ part of the embedding API yet. DOM documents stay private to pages.
   `WeakMap` from its host, so `zip-dom` keeps no shadow edge and a tree walk
   sees only the light tree. `attachShadow` takes `open` and `closed`, and a
   `closed` root stays invisible through `shadowRoot`.
+- A frame document has its frame's window: `contentDocument.defaultView ===
+  contentWindow`, `contentWindow.document === contentDocument` and
+  `contentWindow.frameElement === frame`. It runs its `script` elements once
+  when it is built, in tree order. The realm stays shared with the page, so a
+  call through a frame window installs that frame's globals and document and
+  keeps what the call writes per frame: this emulates a per-window realm, it is
+  not one, and a test that needs two true realms (the `Range-insertNode` and
+  `Range-surroundContents` matrix) still fails.
 - An `iframe` builds its document on the first read of `contentDocument`, and
   fires one `load` per source on the element and on its window. The writes of
   `appendChild`, `insertBefore` and `replaceChild` are wrapped on
@@ -147,6 +158,10 @@ part of the embedding API yet. DOM documents stay private to pages.
   its attributes.
 - A rejected DOM mutation throws a `DOMException` with the name and legacy code
   that the DOM standard gives. A value that is not a node throws a `TypeError`.
+- `appendChild`, `insertBefore` and `replaceChild` run the DOM pre-insertion
+  validity checks in their standard order before any write, so the parent kind,
+  the inclusive-ancestor rule and the reference-child rule win in that order.
+  A doctype may go before the root element, as a standard document has it.
 - The global object is the window: `window` and `self` point back to it, so
   `window.document` and `window === globalThis` hold.
 - The session holds one `zip_dom::Document` arena and several document roots in
@@ -171,6 +186,17 @@ part of the embedding API yet. DOM documents stay private to pages.
   resets its propagation flags when it ends. A listener added during a dispatch
   waits for the next one; a listener removed during a dispatch is skipped. A
   listener that throws has no effect on the rest of the dispatch.
+- The event classes follow the UI Events surface: `UIEvent`, `FocusEvent`,
+  `MouseEvent`, `WheelEvent`, `KeyboardEvent` and `CompositionEvent` copy their
+  members into the base event state, so every getter and the dispatch behave the
+  same. `document.createEvent` accepts the 19 legacy aliases and returns an
+  uninitialized event. The window is an event target: it ends the path of a
+  document event, `window.event` is `[Replaceable]` and set only during a
+  dispatch, and touch and wheel listeners on window, document, documentElement
+  and body are passive by default. An `on*` handler attribute is a listener
+  added at the position of its assignment; a body or frameset forwards it to
+  the window, and `onload` on an element is stored only, because `frame` calls
+  it itself.
 - Navigation does not run page scripts. A host calls `run_script` itself.
 
 ## Script modules

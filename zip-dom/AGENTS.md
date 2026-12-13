@@ -31,8 +31,12 @@ them: nodes in one arena, `NodeId` is the one-based slot, a node has at most one
 parent, the parent chain never cycles, and `NodeId` stays valid for the
 document's life.
 
-This crate adds no invariant of its own. The XML parser writes only through the
-public mutation methods of the document.
+The XML parser writes only through the public mutation methods of the document.
+It normalizes line ends (`\r\n` and `\r` read back as `\n`) in text and CDATA,
+reads a literal tab or line break in an attribute value back as one space,
+applies the XML `Name` rules to element and attribute names, and never expands
+an entity declared in the internal subset. It is bounded by a depth limit and
+never panics on malformed input.
 
 ## Dependencies
 

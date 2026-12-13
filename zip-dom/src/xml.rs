@@ -10,6 +10,12 @@
 //! The parser writes into a document root the caller gives, so the engine
 //! parses straight into its session store and copies nothing. A CDATA section
 //! becomes a text node, because this crate has no CDATA node kind yet.
+//!
+//! The parser follows the line-end and attribute-value normalization rules of
+//! XML 1.0: `\r\n` and `\r` read back as `\n`, and a literal line break or tab
+//! of an attribute value reads back as one space. The internal subset of a
+//! doctype is read and skipped, but the entities it declares are not expanded,
+//! so a reference to one is a parse error here.
 
 use crate::{Doctype, Document, NodeId};
 
@@ -287,14 +293,24 @@ impl Parser<'_, '_> {
     }
 
     /// Reads a text run and decodes its references.
+    ///
+    /// XML replaces `\r\n` and `\r` with one `\n`, and the sequence `]]>` may
+    /// not appear in character data.
     fn text(&mut self) -> Option<String> {
         let mut text = String::new();
         loop {
+            if self.starts_with("]]>") {
+                return None;
+            }
             match self.peek()? {
                 '<' => return Some(text),
                 '&' => {
                     self.bump();
                     text.push(self.reference()?);
+                }
+                '\r' => {
+                    self.line_end()?;
+                    text.push('\n');
                 }
                 character => {
                     self.bump();
@@ -305,6 +321,10 @@ impl Parser<'_, '_> {
     }
 
     /// Reads one entity or character reference after its `&`.
+    ///
+    /// An entity declared in the internal subset is not expanded: a
+    /// non-validating parser reads the subset but does not build the entity
+    /// table, so the reference is not well formed here.
     fn reference(&mut self) -> Option<char> {
         let end = self.source[self.position..].find(';')? + self.position;
         let name = &self.source[self.position..end];
@@ -339,12 +359,22 @@ impl Parser<'_, '_> {
     }
 
     /// Reads a CDATA section as a text node.
+    ///
+    /// `Document` has no CDATA node kind, so the section becomes text: the
+    /// characters reach the tree, and the node stays a text node.
     fn cdata(&mut self) -> Option<NodeId> {
         self.expect("<![CDATA[")?;
         let end = self.source[self.position..].find("]]>")? + self.position;
         let text = &self.source[self.position..end];
         self.position = end + 3;
-        Some(self.document.create_text(text))
+        // A CDATA section keeps its markup characters but still follows the
+        // line-end rule of XML: `\r\n` and `\r` become one `\n`.
+        let text = if text.contains('\r') {
+            text.replace("\r\n", "\n").replace('\r', "\n")
+        } else {
+            text.to_owned()
+        };
+        Some(self.document.create_text(&text))
     }
 
     /// Reads a processing instruction.
@@ -377,9 +407,11 @@ impl Parser<'_, '_> {
             system_id = Some(self.quoted()?);
         }
         self.skip_whitespace();
-        if self.starts_with("[") {
-            let end = self.source[self.position..].find("]>")? + self.position;
-            self.position = end + 1;
+        // The internal subset is skipped whole: it may declare entities and
+        // hold `]` or `>` inside a quoted literal, so a scan counts the
+        // brackets and steps over each quoted value.
+        if self.eat("[") {
+            self.internal_subset()?;
         }
         self.skip_whitespace();
         self.expect(">")?;
@@ -390,6 +422,35 @@ impl Parser<'_, '_> {
             optional(system_id),
         );
         Some(self.document.create_doctype(doctype))
+    }
+
+    /// Skips an internal subset after its `[`, up to the `]` that closes it.
+    fn internal_subset(&mut self) -> Option<()> {
+        let mut depth = 1usize;
+        while let Some(character) = self.bump() {
+            match character {
+                '"' | '\'' => self.skip_literal(character)?,
+                '[' => depth += 1,
+                ']' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some(());
+                    }
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// Skips the rest of a quoted literal, after its opening quote.
+    fn skip_literal(&mut self, quote: char) -> Option<()> {
+        while let Some(character) = self.bump() {
+            if character == quote {
+                return Some(());
+            }
+        }
+        None
     }
 
     /// Skips the XML declaration up to its `?>`.
@@ -412,6 +473,9 @@ impl Parser<'_, '_> {
     }
 
     /// Reads an attribute value, which may hold references but not `<`.
+    ///
+    /// XML normalizes a literal line break and a tab of an attribute value to
+    /// one space, so `a="x\ny"` reads back as `x y`.
     fn attribute_value(&mut self) -> Option<String> {
         let quote = self.bump()?;
         if quote != '"' && quote != '\'' {
@@ -429,6 +493,10 @@ impl Parser<'_, '_> {
                     self.bump();
                     value.push(self.reference()?);
                 }
+                '\r' | '\n' | '\t' => {
+                    self.line_end();
+                    value.push(' ');
+                }
                 character => {
                     self.bump();
                     value.push(character);
@@ -437,17 +505,26 @@ impl Parser<'_, '_> {
         }
     }
 
-    /// Reads a name.
-    fn name(&mut self) -> Option<String> {
-        let start = self.position;
-        while let Some(character) = self.peek() {
-            let valid = character.is_alphanumeric() || matches!(character, '_' | '-' | '.' | ':');
-            if !valid {
-                break;
-            }
+    /// Reads one line end, as `\r\n`, `\r` or `\n`.
+    fn line_end(&mut self) -> Option<()> {
+        let character = self.bump()?;
+        if character == '\r' && self.peek() == Some('\n') {
             self.bump();
         }
-        (self.position > start).then(|| self.source[start..self.position].to_owned())
+        Some(())
+    }
+
+    /// Reads an XML `Name`: a name start character, then name characters.
+    fn name(&mut self) -> Option<String> {
+        let start = self.position;
+        if !self.peek().is_some_and(is_name_start) {
+            return None;
+        }
+        self.bump();
+        while self.peek().is_some_and(is_name_char) {
+            self.bump();
+        }
+        Some(self.source[start..self.position].to_owned())
     }
 
     /// Skips whitespace.
@@ -495,6 +572,28 @@ impl Parser<'_, '_> {
     fn at_end(&self) -> bool {
         self.position >= self.source.len()
     }
+}
+
+/// XML's `NameStartChar` production, narrowed to the ranges that a web page
+/// uses: letters, `_`, `:` and the non-ASCII ranges of the production.
+fn is_name_start(character: char) -> bool {
+    character == ':'
+        || character == '_'
+        || character.is_ascii_alphabetic()
+        || matches!(character as u32,
+            0xC0..=0xD6 | 0xD8..=0xF6 | 0xF8..=0x2FF | 0x370..=0x37D | 0x37F..=0x1FFF
+            | 0x200C..=0x200D | 0x2070..=0x218F | 0x2C00..=0x2FEF | 0x3001..=0xD7FF
+            | 0xF900..=0xFDCF | 0xFDF0..=0xFFFD | 0x10000..=0xEFFFF)
+}
+
+/// XML's `NameChar` production: a name start character, a digit, `-`, `.`,
+/// `\u{B7}` or one of the two combining ranges.
+fn is_name_char(character: char) -> bool {
+    is_name_start(character)
+        || character.is_ascii_digit()
+        || character == '-'
+        || character == '.'
+        || matches!(character as u32, 0xB7 | 0x300..=0x36F | 0x203F..=0x2040)
 }
 
 /// Splits a qualified name into its prefix and its local name.

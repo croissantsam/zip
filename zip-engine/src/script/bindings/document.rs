@@ -128,9 +128,17 @@ const CLASSES: &str = r#"
   });
 
   // The page document is the document of the window. A document a script makes
-  // has no browsing context, so its view is null.
+  // has no browsing context, so its view is null. A document of an `iframe`
+  // gets the window of its frame from the frame module, which knows the frame
+  // that built it; the hook is absent in a realm without frames.
   Object.defineProperty(Document.prototype, 'defaultView', {
-    get: function () { return this === globalThis.document ? globalThis : null; },
+    get: function () {
+      if (this === globalThis.document) {
+        return globalThis;
+      }
+      var read = globalThis.__zipDefaultViewOf;
+      return typeof read === 'function' ? read(this) : null;
+    },
     configurable: true
   });
 
@@ -572,6 +580,21 @@ fn create_document(
     }
 }
 
+/// Reports whether the XML document at `root` is an XHTML document.
+///
+/// The store keeps only the HTML and XML kinds, so an XML document whose
+/// document element is in the XHTML namespace is an XHTML document, as the
+/// content type says. An HTML document answers `true` here too; a caller that
+/// needs to tell them apart reads `is_html_document` first.
+pub(crate) fn is_xhtml_document(document: &zip_dom::Document, root: NodeId) -> bool {
+    document.document_element_of(root).is_some_and(|element| {
+        document.node(element).is_some_and(|node| {
+            matches!(node.data(), zip_dom::NodeData::Element(element)
+                if element.namespace_uri() == XHTML_NAMESPACE)
+        })
+    })
+}
+
 /// Notes the content type the creator asked for.
 ///
 /// `document.contentType` reads it before the store, because the store knows
@@ -817,15 +840,35 @@ pub(crate) fn document_create_element(
         return;
     }
     let root = root_of_receiver(scope, arguments.this());
-    let html = root
-        .and_then(|root| with_session(|session| session.document.is_html_document(root)))
-        .unwrap_or(true);
-    let node = with_session_mut(|session| {
-        if html {
-            session.document.create_element(&name)
-        } else {
-            session.document.create_element_ns("", None, &name)
-        }
+    // `createElement` gives an HTML element in an HTML document, and also in
+    // an XHTML document; only the lowercasing of the name belongs to an HTML
+    // document alone. An XML document makes a null-namespace element.
+    enum Kind {
+        Html,
+        Xhtml,
+        Xml,
+    }
+    let kind = root
+        .and_then(|root| {
+            with_session(|session| {
+                let document = &session.document;
+                if document.is_html_document(root) {
+                    Some(Kind::Html)
+                } else if is_xhtml_document(document, root) {
+                    Some(Kind::Xhtml)
+                } else {
+                    Some(Kind::Xml)
+                }
+            })
+        })
+        .flatten()
+        .unwrap_or(Kind::Html);
+    let node = with_session_mut(|session| match kind {
+        Kind::Html => session.document.create_element(&name),
+        Kind::Xhtml => session
+            .document
+            .create_element_ns(XHTML_NAMESPACE, None, &name),
+        Kind::Xml => session.document.create_element_ns("", None, &name),
     });
     if let Some(node) = node {
         let object = node_object(scope, node);
@@ -1170,12 +1213,7 @@ pub(crate) fn document_get_content_type(
         if content_type != "application/xml" {
             return Some(content_type);
         }
-        let xhtml = document.document_element_of(root).is_some_and(|element| {
-            document.node(element).is_some_and(|node| {
-                matches!(node.data(), zip_dom::NodeData::Element(element)
-                    if element.namespace_uri() == XHTML_NAMESPACE)
-            })
-        });
+        let xhtml = is_xhtml_document(document, root);
         Some(if xhtml {
             "application/xhtml+xml"
         } else {

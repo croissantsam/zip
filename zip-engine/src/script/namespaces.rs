@@ -9,13 +9,14 @@
 //! standard wants `InvalidCharacterError` for a bad name and `NamespaceError`
 //! for a prefix without a namespace. The tree only stores the result.
 
+use super::attrs;
 use super::bindings::{
     node_from_object, set_function, string, throw_dom_error, throw_dom_exception,
 };
 use super::{with_session, with_session_mut};
 use crate::error::EngineError;
-use v8::{FunctionCallbackArguments, Local, Object, PinScope, ReturnValue, Value};
-use zip_dom::{Document, NodeData, NodeId};
+use v8::{Array, FunctionCallbackArguments, Local, Object, PinScope, ReturnValue, Value};
+use zip_dom::{Attribute, Document, NodeData, NodeId};
 
 /// The XML namespace URI, which always uses the `xml` prefix.
 const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
@@ -104,6 +105,12 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
         lookup_namespace_uri,
     );
     set_function(scope, global, "__zipLookupPrefix", lookup_prefix);
+    set_function(
+        scope,
+        global,
+        "__zipQualifiedNameParts",
+        qualified_name_parts,
+    );
     set_function(
         scope,
         global,
@@ -209,6 +216,49 @@ fn element_argument(scope: &mut PinScope<'_, '_>, value: Local<'_, Value>) -> Op
     node_from_object(scope, object)
 }
 
+/// Splits a qualified name for `document.createAttributeNS`, and checks it.
+///
+/// The result is `[localName, prefix or null, namespace or null]`, so the
+/// JavaScript side stores the same parts that an attribute in the tree holds.
+fn qualified_name_parts(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let namespace = namespace_argument(scope, arguments.get(0));
+    let qualified = arguments.get(1).to_rust_string_lossy(scope);
+    let (prefix, local) = match parse_qualified_name(&namespace, &qualified) {
+        Ok(parts) => parts,
+        Err(name) => {
+            throw_dom_exception(scope, name, "the name or the namespace is not valid");
+            return;
+        }
+    };
+    let result = Array::new(scope, 3);
+    let Some(local) = string(scope, &local) else {
+        return;
+    };
+    result.set_index(scope, 0, local.into());
+    let prefix = match prefix {
+        Some(prefix) => match string(scope, &prefix) {
+            Some(prefix) => prefix.into(),
+            None => return,
+        },
+        None => v8::null(scope).into(),
+    };
+    result.set_index(scope, 1, prefix);
+    let namespace = if namespace.is_empty() {
+        v8::null(scope).into()
+    } else {
+        match string(scope, &namespace) {
+            Some(namespace) => namespace.into(),
+            None => return,
+        }
+    };
+    result.set_index(scope, 2, namespace);
+    return_value.set(result.into());
+}
+
 fn set_attribute_ns(
     scope: &mut PinScope<'_, '_>,
     arguments: FunctionCallbackArguments<'_>,
@@ -248,10 +298,8 @@ fn get_attribute_ns(
     let namespace = namespace_argument(scope, arguments.get(1));
     let local = arguments.get(2).to_rust_string_lossy(scope);
     let value = with_session(|session| {
-        session
-            .document
-            .attribute_ns(node, &namespace, &local)
-            .map(str::to_owned)
+        find_ns(&session.document, node, &namespace, &local)
+            .map(|attribute| attribute.value().to_owned())
     })
     .flatten();
     match value.and_then(|value| string(scope, &value)) {
@@ -270,11 +318,15 @@ fn remove_attribute_ns(
     };
     let namespace = namespace_argument(scope, arguments.get(1));
     let local = arguments.get(2).to_rust_string_lossy(scope);
-    let result = with_session_mut(|session| {
-        session
-            .document
-            .remove_attribute_ns(node, &namespace, &local)
-    });
+    let removed = with_session(|session| {
+        find_ns(&session.document, node, &namespace, &local)
+            .map(|attribute| attribute.name().to_owned())
+    })
+    .flatten();
+    let Some(name) = removed else {
+        return;
+    };
+    let result = with_session_mut(|session| session.document.remove_attribute(node, &name));
     if let Some(Err(error)) = result {
         throw_dom_error(scope, error);
     }
@@ -290,14 +342,31 @@ fn has_attribute_ns(
     };
     let namespace = namespace_argument(scope, arguments.get(1));
     let local = arguments.get(2).to_rust_string_lossy(scope);
-    let found = with_session(|session| {
-        session
-            .document
-            .attribute_ns(node, &namespace, &local)
-            .is_some()
-    })
-    .unwrap_or(false);
+    let found =
+        with_session(|session| find_ns(&session.document, node, &namespace, &local).is_some())
+            .unwrap_or(false);
     return_value.set(v8::Boolean::new(scope, found).into());
+}
+
+/// Finds one attribute of an element by namespace and local name.
+///
+/// The namespace is the one the page sees, so `xmlns`, `xmlns:*`, `xlink:*`
+/// and `xml:*` match on a foreign element even though the parser stores them
+/// without a namespace.
+fn find_ns<'a>(
+    document: &'a Document,
+    node: NodeId,
+    namespace: &str,
+    local: &str,
+) -> Option<&'a Attribute> {
+    let element = document.node(node)?.as_element()?;
+    element.attributes().iter().find(|attribute| {
+        attribute.name() == local
+            && attrs::namespace_of_attribute(document, node, attribute)
+                .as_deref()
+                .unwrap_or_default()
+                == namespace
+    })
 }
 
 /// Reads a node argument, which may be any node.

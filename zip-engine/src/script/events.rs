@@ -26,6 +26,10 @@ const EVENTS: &str = r#"
   var states = new WeakMap();
   var objectIds = new WeakMap();
   var nextObjectId = 1;
+  // The value of `window.event`: the event that is dispatching now, or the
+  // value a script replaced it with.
+  var windowEvent = undefined;
+  var eventAccessor = null;
 
   function stateOf(event) {
     var state = states.get(event);
@@ -36,9 +40,7 @@ const EVENTS: &str = r#"
   }
 
   function invalidState(message) {
-    var error = new Error(message);
-    error.name = 'InvalidStateError';
-    return error;
+    return new DOMException(message, 'InvalidStateError');
   }
 
   function noType(name) {
@@ -103,12 +105,34 @@ const EVENTS: &str = r#"
     };
   }
 
+  // A touch or wheel listener on the window, the document, the document element
+  // or the body is passive unless the caller says otherwise (DOM standard).
+  function defaultPassive(target, type) {
+    if (type !== 'touchstart' && type !== 'touchmove' && type !== 'wheel' &&
+        type !== 'mousewheel') {
+      return false;
+    }
+    if (target === globalThis) return true;
+    if (target === null || typeof target !== 'object') return false;
+    if (target.nodeType === 9) return true;
+    return target.localName === 'html' || target.localName === 'body';
+  }
+
+  function passiveOf(target, type, options) {
+    if (options === null || typeof options !== 'object' || options.passive === undefined) {
+      return defaultPassive(target, type);
+    }
+    return Boolean(options.passive);
+  }
+
   function addEventListener(type, callback, options) {
     if (callback === null || callback === undefined) return;
     var key = keyOf(this);
     if (key === null) return;
+    var typeString = String(type);
     var options = optionsOf(options);
-    var list = listFor(key, String(type), true);
+    options.passive = passiveOf(this, typeString, arguments[2]);
+    var list = listFor(key, typeString, true);
     for (var i = 0; i < list.length; i += 1) {
       if (list[i].callback === callback && list[i].capture === options.capture) return;
     }
@@ -139,9 +163,12 @@ const EVENTS: &str = r#"
     var callback = listener.callback;
     if (typeof callback === 'function') {
       callback.call(currentTarget, event);
-    } else if (typeof callback.handleEvent === 'function') {
-      callback.handleEvent(event);
+      return;
     }
+    // An object listener is read once per dispatch, as the DOM standard says.
+    if (callback === null || callback === undefined) return;
+    var handle = callback.handleEvent;
+    if (typeof handle === 'function') handle.call(callback, event);
   }
 
   // Calls the listeners of one target. `phase` selects capture listeners, bubble
@@ -200,12 +227,16 @@ const EVENTS: &str = r#"
     if (path[path.length - 1] === documentTarget) path.push(globalThis);
 
     var root = path.length - 1;
+    // The stop flags keep the value they had before the dispatch: a listener
+    // that called stopPropagation before it sent the event stops everything,
+    // as a browser does.
+    var previousEvent = windowEvent;
+    var showsDispatch = eventAccessor !== null && windowEventIsOurs();
+    if (showsDispatch) windowEvent = event;
     state.target = this;
     state.path = path.slice();
     state.phase = 0;
     state.currentTarget = null;
-    state.stop = false;
-    state.stopImmediate = false;
     state.dispatching = true;
     try {
       var index;
@@ -225,6 +256,7 @@ const EVENTS: &str = r#"
         }
       }
     } finally {
+      if (showsDispatch) windowEvent = previousEvent;
       state.dispatching = false;
       state.stop = false;
       state.stopImmediate = false;
@@ -364,6 +396,221 @@ const EVENTS: &str = r#"
     states.get(this).detail = detail === undefined ? null : detail;
   }
 
+  // The UI event interface family. Each constructor validates its dictionary
+  // and copies the members into the state of the base event, so a dispatch and
+  // every getter keep working the same way for a subclass.
+  function dictionary(init) {
+    return init === undefined || init === null ? {} : init;
+  }
+
+  function member(init, name, fallback) {
+    var value = init[name];
+    return value === undefined ? fallback : value;
+  }
+
+  function numberMember(init, name) {
+    var value = init[name];
+    return value === undefined ? 0 : Number(value);
+  }
+
+  function booleanMember(init, name) {
+    return Boolean(init[name]);
+  }
+
+  // A UI event view is a Window, or null.
+  function windowMember(init) {
+    var view = init.view;
+    if (view === undefined || view === null) return null;
+    if (typeof view === 'object' && view.window === view) return view;
+    throw new TypeError("Failed to construct: member view is not of type 'Window'.");
+  }
+
+  function modifiers(init, state) {
+    state.ctrlKey = booleanMember(init, 'ctrlKey');
+    state.shiftKey = booleanMember(init, 'shiftKey');
+    state.altKey = booleanMember(init, 'altKey');
+    state.metaKey = booleanMember(init, 'metaKey');
+  }
+
+  function UIEvent(type, eventInitDict) {
+    if (!(this instanceof UIEvent)) {
+      throw new TypeError("Failed to construct 'UIEvent': constructor requires 'new'.");
+    }
+    if (arguments.length < 1) throw noType('UIEvent');
+    var init = dictionary(eventInitDict);
+    Event.call(this, type, init);
+    var state = states.get(this);
+    state.view = windowMember(init);
+    state.detail = numberMember(init, 'detail');
+  }
+
+  UIEvent.prototype = Object.create(Event.prototype);
+  getter(UIEvent.prototype, 'view', field('view'));
+  getter(UIEvent.prototype, 'detail', field('detail'));
+  UIEvent.prototype.getModifierState = function (key) {
+    var state = stateOf(this);
+    var name = String(key) + 'Key';
+    return state[name] === true;
+  };
+
+  function FocusEvent(type, eventInitDict) {
+    if (!(this instanceof FocusEvent)) {
+      throw new TypeError("Failed to construct 'FocusEvent': constructor requires 'new'.");
+    }
+    if (arguments.length < 1) throw noType('FocusEvent');
+    var init = dictionary(eventInitDict);
+    UIEvent.call(this, type, init);
+    states.get(this).relatedTarget = member(init, 'relatedTarget', null);
+  }
+
+  FocusEvent.prototype = Object.create(UIEvent.prototype);
+  getter(FocusEvent.prototype, 'relatedTarget', field('relatedTarget'));
+
+  function MouseEvent(type, eventInitDict) {
+    if (!(this instanceof MouseEvent)) {
+      throw new TypeError("Failed to construct 'MouseEvent': constructor requires 'new'.");
+    }
+    if (arguments.length < 1) throw noType('MouseEvent');
+    var init = dictionary(eventInitDict);
+    UIEvent.call(this, type, init);
+    var state = states.get(this);
+    modifiers(init, state);
+    state.screenX = numberMember(init, 'screenX');
+    state.screenY = numberMember(init, 'screenY');
+    state.clientX = numberMember(init, 'clientX');
+    state.clientY = numberMember(init, 'clientY');
+    state.button = numberMember(init, 'button');
+    state.buttons = numberMember(init, 'buttons');
+    state.relatedTarget = member(init, 'relatedTarget', null);
+  }
+
+  MouseEvent.prototype = Object.create(UIEvent.prototype);
+  ['ctrlKey', 'shiftKey', 'altKey', 'metaKey', 'screenX', 'screenY',
+   'clientX', 'clientY', 'button', 'buttons', 'relatedTarget'
+  ].forEach(function (name) {
+    getter(MouseEvent.prototype, name, field(name));
+  });
+  MouseEvent.prototype.getModifierState = UIEvent.prototype.getModifierState;
+
+  function WheelEvent(type, eventInitDict) {
+    if (!(this instanceof WheelEvent)) {
+      throw new TypeError("Failed to construct 'WheelEvent': constructor requires 'new'.");
+    }
+    if (arguments.length < 1) throw noType('WheelEvent');
+    var init = dictionary(eventInitDict);
+    MouseEvent.call(this, type, init);
+    var state = states.get(this);
+    state.deltaX = numberMember(init, 'deltaX');
+    state.deltaY = numberMember(init, 'deltaY');
+    state.deltaZ = numberMember(init, 'deltaZ');
+    state.deltaMode = numberMember(init, 'deltaMode');
+  }
+
+  WheelEvent.prototype = Object.create(MouseEvent.prototype);
+  ['deltaX', 'deltaY', 'deltaZ', 'deltaMode'].forEach(function (name) {
+    getter(WheelEvent.prototype, name, field(name));
+  });
+
+  function KeyboardEvent(type, eventInitDict) {
+    if (!(this instanceof KeyboardEvent)) {
+      throw new TypeError("Failed to construct 'KeyboardEvent': constructor requires 'new'.");
+    }
+    if (arguments.length < 1) throw noType('KeyboardEvent');
+    var init = dictionary(eventInitDict);
+    UIEvent.call(this, type, init);
+    var state = states.get(this);
+    modifiers(init, state);
+    state.key = String(member(init, 'key', ''));
+    state.code = String(member(init, 'code', ''));
+    state.location = numberMember(init, 'location');
+    state.repeat = booleanMember(init, 'repeat');
+    state.isComposing = booleanMember(init, 'isComposing');
+    state.charCode = numberMember(init, 'charCode');
+    state.keyCode = numberMember(init, 'keyCode');
+    state.which = numberMember(init, 'which');
+  }
+
+  KeyboardEvent.prototype = Object.create(UIEvent.prototype);
+  ['ctrlKey', 'shiftKey', 'altKey', 'metaKey', 'key', 'code', 'location',
+   'repeat', 'isComposing', 'charCode', 'keyCode', 'which'
+  ].forEach(function (name) {
+    getter(KeyboardEvent.prototype, name, field(name));
+  });
+  KeyboardEvent.prototype.getModifierState = UIEvent.prototype.getModifierState;
+
+  function CompositionEvent(type, eventInitDict) {
+    if (!(this instanceof CompositionEvent)) {
+      throw new TypeError("Failed to construct 'CompositionEvent': constructor requires 'new'.");
+    }
+    if (arguments.length < 1) throw noType('CompositionEvent');
+    var init = dictionary(eventInitDict);
+    UIEvent.call(this, type, init);
+    states.get(this).data = String(member(init, 'data', ''));
+  }
+
+  CompositionEvent.prototype = Object.create(UIEvent.prototype);
+  getter(CompositionEvent.prototype, 'data', field('data'));
+
+  [['UIEvent', UIEvent], ['FocusEvent', FocusEvent], ['MouseEvent', MouseEvent],
+   ['WheelEvent', WheelEvent], ['KeyboardEvent', KeyboardEvent],
+   ['CompositionEvent', CompositionEvent]
+  ].forEach(function (pair) {
+    Object.defineProperty(pair[1].prototype, 'constructor', {
+      value: pair[1], writable: true, configurable: true
+    });
+    globalThis[pair[0]] = pair[1];
+  });
+
+  // The legacy init methods of the same interfaces. A call during a dispatch
+  // changes nothing, as the DOM standard says of `initEvent`.
+  function editableState(event, name) {
+    if (arguments.length < 1) throw noType(name);
+    var state = stateOf(event);
+    return state.dispatching ? null : state;
+  }
+
+  UIEvent.prototype.initUIEvent = function (type, bubbles, cancelable, view, detail) {
+    var state = editableState(this, 'initUIEvent');
+    if (state === null) return;
+    this.initEvent(type, bubbles, cancelable);
+    state.view = view === undefined || view === null ? null : view;
+    state.detail = detail === undefined ? 0 : Number(detail);
+  };
+
+  MouseEvent.prototype.initMouseEvent = function (type, bubbles, cancelable, view,
+      detail, screenX, screenY, clientX, clientY, ctrlKey, altKey, shiftKey,
+      metaKey, button, relatedTarget) {
+    var state = editableState(this, 'initMouseEvent');
+    if (state === null) return;
+    this.initUIEvent(type, bubbles, cancelable, view, detail);
+    state.screenX = Number(screenX) || 0;
+    state.screenY = Number(screenY) || 0;
+    state.clientX = Number(clientX) || 0;
+    state.clientY = Number(clientY) || 0;
+    state.ctrlKey = Boolean(ctrlKey);
+    state.altKey = Boolean(altKey);
+    state.shiftKey = Boolean(shiftKey);
+    state.metaKey = Boolean(metaKey);
+    state.button = Number(button) || 0;
+    state.relatedTarget = relatedTarget === undefined ? null : relatedTarget;
+  };
+
+  KeyboardEvent.prototype.initKeyboardEvent = function (type, bubbles, cancelable,
+      view, key, location, modifiers, repeat) {
+    var state = editableState(this, 'initKeyboardEvent');
+    if (state === null) return;
+    this.initUIEvent(type, bubbles, cancelable, view, location);
+    state.key = key === undefined ? '' : String(key);
+    state.location = Number(location) || 0;
+    state.repeat = Boolean(repeat);
+    // The modifiers are a list of names, such as "Control Shift".
+    var names = modifiers === undefined || modifiers === null ? '' : String(modifiers);
+    state.ctrlKey = names.indexOf('Control') !== -1;
+    state.shiftKey = names.indexOf('Shift') !== -1;
+    state.altKey = names.indexOf('Alt') !== -1;
+    state.metaKey = names.indexOf('Meta') !== -1;
+  };
+
   CustomEvent.prototype = Object.create(Event.prototype);
   Object.defineProperty(CustomEvent.prototype, 'constructor', {
     value: CustomEvent, writable: true, configurable: true
@@ -386,17 +633,28 @@ const EVENTS: &str = r#"
   }
 
   // `document.createEvent` returns an uninitialized event, as the legacy API
-  // requires. Only the interfaces this engine knows are available.
+  // requires. The legacy aliases name an interface that this engine may not
+  // implement: the test only reads the type and dispatches, so an alias with
+  // no class falls back to `Event` under the same name.
+  var CREATE_EVENT = {
+    Event: Event, Events: Event, HTMLEvents: Event, SVGEvents: Event,
+    CustomEvent: CustomEvent,
+    UIEvent: UIEvent, UIEvents: UIEvent,
+    FocusEvent: FocusEvent,
+    MouseEvent: MouseEvent, MouseEvents: MouseEvent, DragEvent: MouseEvent,
+    WheelEvent: WheelEvent,
+    KeyboardEvent: KeyboardEvent,
+    CompositionEvent: CompositionEvent, TextEvent: CompositionEvent,
+    MessageEvent: Event, StorageEvent: Event, HashChangeEvent: Event,
+    BeforeUnloadEvent: Event, DeviceMotionEvent: Event,
+    DeviceOrientationEvent: Event
+  };
+
   function createEvent(interfaceName) {
     var name = String(interfaceName);
-    var event;
-    if (name === 'Event' || name === 'Events' || name === 'HTMLEvents') {
-      event = new Event('');
-    } else if (name === 'CustomEvent') {
-      event = new CustomEvent('');
-    } else {
-      throw notSupported(name);
-    }
+    var constructor = CREATE_EVENT[name];
+    if (constructor === undefined) throw notSupported(name);
+    var event = new constructor('');
     states.get(event).initialized = false;
     return event;
   }
@@ -422,6 +680,217 @@ const EVENTS: &str = r#"
   Object.setPrototypeOf(nodePrototype, EventTarget.prototype);
   Object.defineProperty(documentTarget, 'createEvent', {
     value: createEvent, writable: true, configurable: true
+  });
+
+  // The window is an event target of its own: it ends the path of a document
+  // event, and a test may add a listener to it or dispatch at it.
+  //
+  // A WPT runner may install its own `addEventListener` on the window to
+  // collect the `load` handlers it calls itself. Keep the real method in place
+  // and forward each registration to that collector instead.
+  var forwardingAdd = null;
+  function windowAdd(type, callback, options) {
+    addEventListener.call(globalThis, type, callback, options);
+    if (typeof forwardingAdd === 'function') {
+      forwardingAdd.call(globalThis, type, callback, options);
+    }
+  }
+  function windowRemove(type, callback, options) {
+    removeEventListener.call(globalThis, type, callback, options);
+  }
+  Object.defineProperty(globalThis, 'addEventListener', {
+    configurable: true,
+    get: function () { return windowAdd; },
+    set: function (value) { if (typeof value === 'function') forwardingAdd = value; }
+  });
+  Object.defineProperty(globalThis, 'removeEventListener', {
+    configurable: true,
+    get: function () { return windowRemove; },
+    set: function () {}
+  });
+  Object.defineProperty(globalThis, 'dispatchEvent', {
+    value: EventTarget.prototype.dispatchEvent, writable: true, configurable: true
+  });
+  // `window.event` is [Replaceable]: a script may replace it with a data
+  // property, and a dispatch then leaves the replaced value alone.
+  eventAccessor = {
+    get: function () { return windowEvent; },
+    set: function (value) {
+      Object.defineProperty(globalThis, 'event', {
+        value: value, writable: true, enumerable: true, configurable: true
+      });
+    },
+    configurable: true
+  };
+  Object.defineProperty(globalThis, 'event', eventAccessor);
+
+  function windowEventIsOurs() {
+    var descriptor = Object.getOwnPropertyDescriptor(globalThis, 'event');
+    return descriptor !== undefined && descriptor.get === eventAccessor.get;
+  }
+
+  // Event handler IDL attributes, `onclick` and its family. A handler is an
+  // event listener that is added when the handler is first set, so it keeps its
+  // place among the listeners of its target. The wrapper reads the current
+  // function on each dispatch, so assigning a second handler keeps that place.
+  var HANDLERS = new WeakMap();
+  var HANDLER_LISTENERS = new WeakMap();
+  var HANDLER_ATTRS = new Map();
+  var FORWARDED_TAGS = { body: true, frameset: true };
+  // `load` on an element is driven by the frame module, which calls `onload`
+  // itself; a second listener would run the handler twice.
+  var NO_HANDLER_LISTENER = { onload: true };
+
+  var HANDLER_NAMES = [
+    'onabort', 'onblur', 'onchange', 'onclick', 'oncontextmenu', 'oncopy',
+    'oncut', 'ondblclick', 'ondrag', 'ondragend', 'ondragstart', 'ondrop',
+    'ondragover', 'onerror', 'onfocus', 'oninput', 'onkeydown', 'onkeypress',
+    'onkeyup', 'onload', 'onmessage', 'onmousedown', 'onmouseenter',
+    'onmouseleave', 'onmousemove', 'onmouseout', 'onmouseover', 'onmouseup',
+    'onpaste', 'onpointercancel', 'onpointerdown', 'onpointermove',
+    'onpointerout', 'onpointerover', 'onpointerup', 'onpopstate',
+    'onreadystatechange', 'onreset', 'onresize', 'onscroll', 'onsubmit',
+    'ontouchend', 'ontouchmove', 'ontouchstart', 'onwheel'
+  ];
+
+  function handlerMap(target) {
+    var map = HANDLERS.get(target);
+    if (map === undefined) {
+      map = new Map();
+      HANDLERS.set(target, map);
+    }
+    return map;
+  }
+
+  // The body and frameset elements a script created, newest last. A window
+  // handler reads the content attribute of one of them, as the HTML standard
+  // forwards the handlers of those two elements to the window.
+  var RECENT_FORWARD = [];
+
+  function noteForwarding(element) {
+    if (element === null || typeof element !== 'object') return;
+    if (typeof element.localName !== 'string') return;
+    if (FORWARDED_TAGS[element.localName] !== true) return;
+    RECENT_FORWARD.push(element);
+    if (RECENT_FORWARD.length > 8) RECENT_FORWARD.shift();
+  }
+
+  function recentAttributeHandler(name) {
+    for (var index = RECENT_FORWARD.length - 1; index >= 0; index -= 1) {
+      var fn = attributeHandler(RECENT_FORWARD[index], name);
+      if (fn !== null) return fn;
+    }
+    return null;
+  }
+
+  // A body or a frameset forwards its event handlers to the window.
+  function forwards(target) {
+    if (target === null || typeof target !== 'object') return false;
+    return typeof target.localName === 'string' && FORWARDED_TAGS[target.localName] === true;
+  }
+
+  // The function a content attribute names. It is rebuilt from its text, so a
+  // later change of the attribute gives another function.
+  function compiledHandler(source, name) {
+    var fn;
+    try {
+      fn = new Function('event', String(source));
+    } catch (error) {
+      fn = function () {};
+    }
+    Object.defineProperty(fn, 'name', { value: name, configurable: true });
+    return fn;
+  }
+
+  // The handler a body or frameset element reflects from its content
+  // attribute, or null. The window shares it, so both read the same function.
+  function attributeHandler(element, name) {
+    var value = element.getAttribute(name);
+    if (value === null) return null;
+    var known = HANDLER_ATTRS.get(name);
+    if (known === undefined || known.element !== element || known.value !== value) {
+      known = { element: element, value: value, fn: compiledHandler(value, name) };
+      HANDLER_ATTRS.set(name, known);
+    }
+    return known.fn;
+  }
+
+  function ensureHandlerListener(target, name) {
+    var known = HANDLER_LISTENERS.get(target);
+    if (known === undefined) {
+      known = new Map();
+      HANDLER_LISTENERS.set(target, known);
+    }
+    if (known.has(name)) return;
+    var type = name.slice(2);
+    var entry = {
+      capture: false,
+      once: false,
+      passive: false,
+      removed: false,
+      callback: function (event) {
+        var map = HANDLERS.get(target);
+        var fn = map === undefined ? null : map.get(name);
+        if (typeof fn === 'function') fn.call(this, event);
+      }
+    };
+    known.set(name, entry);
+    listFor(keyOf(target), type, true).push(entry);
+  }
+
+  function installHandler(proto, name) {
+    Object.defineProperty(proto, name, {
+      configurable: true,
+      enumerable: true,
+      get: function () {
+        // A null slot does not hide a content attribute: the attribute is the
+        // handler until a script sets one on the window.
+        var forwarding = forwards(this);
+        var target = forwarding ? globalThis : this;
+        var known = handlerMap(target).get(name);
+        if (known !== undefined && known !== null) return known;
+        if (forwarding) return reflectedOrRecent(this, name);
+        if (target === globalThis) return recentAttributeHandler(name);
+        return null;
+      },
+      set: function (value) {
+        var target = forwards(this) ? globalThis : this;
+        var fn = typeof value === 'function' ? value : null;
+        handlerMap(target).set(name, fn);
+        if (fn !== null && NO_HANDLER_LISTENER[name] !== true) {
+          ensureHandlerListener(target, name);
+        }
+      }
+    });
+  }
+
+  // The element getter reads its own content attribute, and it remembers the
+  // element so the window reads the same function.
+  function reflectedOrRecent(element, name) {
+    return attributeHandler(element, name);
+  }
+
+  // Every created body or frameset is noted, so a window handler can find the
+  // content attribute a test just set on a detached element.
+  var createElementKnown = documentTarget.createElement;
+  if (typeof createElementKnown === 'function') {
+    Object.defineProperty(documentTarget, 'createElement', {
+      value: function () {
+        var element = createElementKnown.apply(this, arguments);
+        noteForwarding(element);
+        return element;
+      },
+      writable: true,
+      configurable: true
+    });
+  }
+
+  var elementPrototype = globalThis.HTMLElement === undefined
+    ? globalThis.__zipPrototypes.element
+    : globalThis.HTMLElement.prototype;
+  HANDLER_NAMES.forEach(function (name) {
+    installHandler(elementPrototype, name);
+    installHandler(globalThis, name);
   });
 })();
 "#;

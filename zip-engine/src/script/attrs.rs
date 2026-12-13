@@ -719,12 +719,69 @@ const CLASSES: &str = r#"
     return null;
   };
 
-  globalThis.__zipCreateAttribute = function (name) {
-    var qualified = checkName(name).toLowerCase();
+  // An HTML document without its own element is still an HTML document: the
+  // content type says so, and `inHtmlDocument` reads the tree, which is empty.
+  function isHtmlDocument(doc) {
+    return doc !== null && doc !== undefined && doc.nodeType === 9
+      && doc.contentType === 'text/html';
+  }
+
+  function documentOfCall(receiver) {
+    if (receiver !== null && receiver !== undefined && receiver.nodeType === 9) {
+      return receiver;
+    }
+    return globalThis.document;
+  }
+
+  function detached(info) {
     var attr = Object.create(Attr.prototype);
-    STATE.set(attr, { element: null, name: qualified, value: '' });
+    STATE.set(attr, {
+      element: null,
+      name: info.prefix === null ? info.localName : info.prefix + ':' + info.localName,
+      value: '',
+      localName: info.localName,
+      prefix: info.prefix,
+      namespaceURI: info.namespaceURI
+    });
     ATTR_BRAND.add(attr);
     return attr;
+  }
+
+  // `createAttribute` takes the name as it stands: it splits nothing and
+  // applies no namespace rule, so `:` stays a local name.
+  globalThis.__zipCreateAttribute = function (name) {
+    var qualified = checkName(name);
+    if (isHtmlDocument(documentOfCall(this))) {
+      qualified = qualified.toLowerCase();
+    }
+    return detached({ localName: qualified, prefix: null, namespaceURI: null });
+  };
+
+  // A qualified name is checked against its namespace before the parts are
+  // stored, so a bad name or a prefix without a namespace throws here.
+  globalThis.__zipCreateAttributeNS = function (namespace, qualifiedName) {
+    var uri = namespace === null || namespace === undefined ? '' : String(namespace);
+    var document_ = documentOfCall(this);
+    var parts = globalThis.__zipQualifiedNameParts(uri, String(qualifiedName));
+    var local = parts[0];
+    var prefix = parts[1];
+    var nameNamespace = parts[2];
+    if (prefix === null && nameNamespace === XHTML_NS && isHtmlDocument(document_)) {
+      local = local.toLowerCase();
+    }
+    return detached({ localName: local, prefix: prefix, namespaceURI: nameNamespace });
+  };
+
+  // `document.importNode` refuses an attribute, because an attribute has no
+  // identifier in the store. Its copy is a clone of the attribute.
+  globalThis.__zipWrapImportNode = function (document_) {
+    var host = document_.importNode;
+    document_.importNode = function importNode(node, options) {
+      if (node !== null && typeof node === 'object' && ATTR_BRAND.has(node)) {
+        return node.cloneNode();
+      }
+      return host.call(this, node, options);
+    };
   };
 })();
 "#;
@@ -745,9 +802,35 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
     Ok(())
 }
 
-/// Adds `createAttribute` to the `document` object.
+/// Adds `createAttribute`, `createAttributeNS` and the `importNode` rule for an
+/// attribute to the `document` object.
 pub(crate) fn install_document(scope: &mut PinScope<'_, '_>, document: Local<'_, Object>) {
     super::traversal::install_factory(scope, document, "createAttribute", "__zipCreateAttribute");
+    super::traversal::install_factory(
+        scope,
+        document,
+        "createAttributeNS",
+        "__zipCreateAttributeNS",
+    );
+    wrap_import_node(scope, document);
+}
+
+/// Wraps `document.importNode` so that it accepts an attribute.
+///
+/// The wrapper is pure JavaScript and keeps the host function for every other
+/// node, because those copies belong to the store.
+fn wrap_import_node(scope: &mut PinScope<'_, '_>, document: Local<'_, Object>) {
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = v8::String::new(scope, "__zipWrapImportNode") else {
+        return;
+    };
+    let Some(wrapper) = global
+        .get(scope, key.into())
+        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    else {
+        return;
+    };
+    wrapper.call(scope, global.into(), &[document.into()]);
 }
 
 /// Reads the element behind the first argument of a host function.
@@ -774,6 +857,22 @@ const FOREIGN_NAMESPACES: [&str; 2] = [
     "http://www.w3.org/2000/svg",
     "http://www.w3.org/1998/Math/MathML",
 ];
+
+/// Returns the namespace the page sees for one attribute of `node`.
+///
+/// The element decides whether the reserved-prefix rule applies, so the caller
+/// passes the element and not the attribute alone.
+pub(super) fn namespace_of_attribute(
+    document: &Document,
+    node: NodeId,
+    attribute: &Attribute,
+) -> Option<String> {
+    let foreign = document
+        .node(node)
+        .and_then(|node| node.as_element())
+        .is_some_and(|element| FOREIGN_NAMESPACES.contains(&element.namespace_uri()));
+    attribute_namespace(attribute, foreign)
+}
 
 /// Returns the namespace of one attribute, with the XML namespaces rule.
 ///

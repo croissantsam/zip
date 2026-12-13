@@ -17,7 +17,7 @@ run, never from this page.
 |---|---|---|---|---|
 | WPT, html5lib parser cases | `3d7a5a5` | 62 case files, 1,973 cases | 1,973 cases | 2.5% of the 78,097 WPT test files |
 | WPT, `url/` cases | `3d7a5a5` | 4 run files, 1,376 cases | 1,376 cases | 100% of the 1,376 cases |
-| WPT, `dom/` harness | `3d7a5a5` | 611 run files of 868, 61,011 tests | 53,032 tests | 87% of the 61,011 tests |
+| WPT, `dom/` harness | `3d7a5a5` | 611 run files of 868, 61,011 tests | 55,153 tests | 90% of the 61,011 tests |
 | Test262 | `e4a5a93b` | No case wired, 54,293 test files | 0 | 0% |
 
 Completion puts the whole suite in the scope and the passing checks in the
@@ -26,11 +26,11 @@ but keep one decimal place while the value is below 10 percent (§16). Keep the
 check counts next to the percentage.
 
 The check count grows when a file runs further: a file that stops on a missing
-API registers fewer tests. The `dom/` total went from 5,954 to 61,011 that way,
-mostly when the harness started to run each test script as a classic script,
-so the `var` globals of `dom/common.js` exist and its range matrices register
-all their permutations. Compare the passing count first; the percentage moves
-with both sides.
+API registers fewer tests. The `dom/` total grew that way, mostly when the
+harness started to run each test script as a classic script, so the `var`
+globals of `dom/common.js` exist and its range matrices register all their
+permutations. Compare the passing count first; the percentage moves with both
+sides.
 
 `wpt.dom.expectations` and `wpt.url.expectations` record every failing and
 every skipped file, so CI fails on a new failure and reports a new pass. Zip
@@ -106,39 +106,40 @@ only when it declares a test, every test passes and no script throws.
 A test fails when the page API it calls does not exist. It times out when it
 waits for an event or a promise that never settles. The usual missing APIs:
 
-- The scripts of a frame document do not run. A frame loads its `src` through
-  the loader of its host, but nothing executes inside it, so a test that calls
-  `iframe.contentWindow.setupRangeTests()` waits for ever. This costs
-  `Range-insertNode` and `Range-surroundContents` (1,840 each) and the three
-  range-content files (496 timed out).
-- No XML parser: `Document-createElementNS` (394) and `Document-createElement`
-  (101) load an XML document that stays empty, and the two
-  `Document-characterSet-normalization` files (636) read a frame resource the
-  WPT server generates (`encoding.py`), which no file of the suite holds.
-- The selector engine misses cases that the frame-loaded suite exercises:
-  `ParentNode-querySelector-All` (587) and `Element-webkitMatchesSelector`
-  (141).
-- `Attr` is not a `Node`: it has no `cloneNode`, `importNode(attr)` refuses it,
-  and an SVG `xmlns:xlink` attribute reads a null namespace
-  (`processing-instruction-attributes` 190, its clone and range file 85).
-- The parser gives 1 attribute instead of 7 for `name="p" ><lol` in XML, and
-  truncates the data of `a=">"` (`processing-instruction-attributes`).
-- `element.createValueRange` of the tentative `OpaqueRange` suite is missing
-  (158 in 16 files).
-- `HTMLElement.click()` (63 in 8 files), `input.setSelectionRange` (16),
-  `:focus-within` in the selector engine (12), `customElements` (7),
-  `getComputedStyle` (13) and `Element.animate` (4).
-- A shadow tree exists, but has no slots, no `assignedSlot`, no flattened tree,
-  and no `querySelector` or `getElementById` of its own.
-- The interface prototype of an element that the parser built: only a created
-  element gets `HTMLElement` and its per-tag interface today.
-- `:has()` and the form-state pseudo-classes (`:checked`, `:disabled`,
-  `:invalid`) and the `i` flag of an attribute selector, so a selector that
-  uses one throws `SyntaxError`.
+- A frame shares the realm of its page. The engine emulates a frame window,
+  with that frame's globals and document, but a case that needs two true realms
+  still fails: `Range-insertNode` and `Range-surroundContents` move a node
+  between two frames and compare the trees.
+- The two `Document-characterSet-normalization` files read a resource that the
+  WPT server generates from `encoding.py`. The checkout does not hold it, so
+  they cannot pass here.
+- The selector matcher lacks `:has()`, a namespace prefix on an attribute
+  (`[*|title]`) and `:scope` in a detached SVG document. This costs
+  `ParentNode-querySelector-All`, `Element-matches` and
+  `Element-webkitMatchesSelector`.
+- A range clone of a character-data node appends the tail inside the clone,
+  which costs `processing-instruction-attributes-clone-and-range`.
+- `tagName` uppercases in an XHTML document (`Document-createElement`), and
+  `createElementNS` still misses some name-validation cases.
+- `replaceChildren` is not implemented, and `append` and `prepend` fail on a
+  created HTML document whose `body` is null.
+- `HTMLElement.click()` and its activation behavior are missing, which is most
+  of `Event-dispatch-click`.
+- `element.createValueRange` of the tentative `OpaqueRange` suite is missing.
+- The range mutations still miss cases: `insertBefore`, `appendChild`,
+  `splitText`, `cloneRange` and `selectNode`.
+- `moveBefore` does not update the form owner.
+- `Element.attributes`: `toggleAttribute` is missing, and an `Attr` is not a
+  node.
+- `MutationObserver` misses some childList records.
+- A shadow tree has no slots, no `assignedSlot` and no flattened tree;
+  `XPathResult` and `window.frames` are missing; and some
+  `DOMImplementation.createDocument` cases fail.
 
 The harness skips a file for one of four reasons:
 
-- XML document parsing is not implemented (`.xhtml`, `.svg`, `.xml`).
+- The harness does not load an XML source as a test document (`.xhtml`,
+  `.svg`, `.xml`).
 - A script-only test needs the WPT test wrapper (`.any.js`, `.window.js`,
   `.worker.js`).
 - It is not a `testharness.js` test.
@@ -280,21 +281,18 @@ When a change moves a count:
 
 ## Where the work is
 
-In order of what moves the number most, with the measured cost of each:
+In order of what moves the number most:
 
-1. The live range updates and `normalize`: about 10,000 tests, counted above.
-   A range must follow every insert, remove and data change.
-2. `Node.compareDocumentPosition` (1,444) and `Node.isEqualNode`.
-3. `iframe` and its document: 3,680 timed-out tests, mostly
-   `Range-insertNode` and `Range-surroundContents`.
-4. Element `style`, `getBoundingClientRect`, `focus` and `animate`, which the
-   events files call.
-5. `DOMParser` and the XML sources of the processing-instruction files.
-6. The interface prototype of a parsed element, so
-   `document.body instanceof HTMLBodyElement` holds. Today only a created
-   element gets its interface.
-7. `moveBefore`, `outerHTML`, `Selection` and `importNode`.
-8. Shadow DOM (`attachShadow`) and `customElements`.
-9. A WPT wrapper for `.any.js` and `.window.js`, so more files run.
-10. XML document parsing, so the skipped `.xhtml`, `.svg` and `.xml` files run.
-11. Wiring Test262 into the comparison, so it reports a real number.
+1. A true second realm for a frame, so the range insert and surround matrices
+   run. It is the largest gap left in `dom/`.
+2. The remaining range mutations, `cloneRange` and `selectNode` cases.
+3. The three selector gaps above, which hold back the query and match files.
+4. `HTMLElement.click()` and its activation behavior.
+5. `replaceChildren`, `append` and `prepend` on a created document, and
+   `toggleAttribute`.
+6. The form owner of `moveBefore` and the childList records of
+   `MutationObserver`.
+7. Shadow DOM slots and the flattened tree, `XPathResult` and `window.frames`.
+8. A WPT wrapper for `.any.js` and `.window.js`, so more files run.
+9. Wiring Test262 into the comparison, so it reports a real number.
+10. The skipped `.xhtml`, `.svg` and `.xml` files, so they run as documents.
