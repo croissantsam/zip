@@ -24,7 +24,11 @@ jobs between steps.
 
 - The server binds `127.0.0.1` only and refuses paths with `..` or empty
   segments, so a test cannot read outside the checkout.
-- Test files and their scripts are loaded over HTTP, never from the file system.
+- Test files and their scripts are loaded over HTTP. The engine reads nothing
+  for a frame: the runner gives the page a frame loader, which reads the frame's
+  `src` inside the checkout and nothing else. A frame URL is either absolute on
+  the server or relative to the test file; a path with `..`, or one that is not
+  a file, gives an empty frame document.
 - There is one result per test file, in path order. A file passes only when it
   declared at least one test, every test passed and no script threw.
 - A file the harness cannot run yet is a `skip` with a reason. A file with a
@@ -50,7 +54,7 @@ jobs between steps.
 | `src/http.rs` | Loopback server and HTTP client |
 | `src/scripts.rs` | Script extraction and URL resolution |
 | `src/harness.js` | Window globals, timer queue, result collector, first failure |
-| `src/runner.rs` | Suite run, report parsing and results file |
+| `src/runner.rs` | Suite run, frame source loader, report parsing and results file |
 | `src/main.rs` | Command line |
 
 ## Commands

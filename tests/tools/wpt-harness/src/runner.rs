@@ -210,7 +210,7 @@ pub fn run_suite(suite: &Path, directory: &str, revision: &str) -> Result<RunSum
     for candidate in candidates {
         let outcome = match candidate.kind {
             Kind::Skip(reason) => skipped(&candidate.path, reason),
-            Kind::Document => run_document(&server, &candidate.path),
+            Kind::Document => run_document(&server, suite, &candidate.path),
         };
         outcomes.push(outcome);
     }
@@ -285,7 +285,10 @@ fn parse_report(text: &str) -> Option<Report> {
 }
 
 /// Loads one test file over the server, runs its scripts and records it.
-fn run_document(server: &Server, path: &str) -> FileOutcome {
+///
+/// A frame inside the file asks for its `src` through the host loader, which
+/// reads the suite: the engine never opens a file or a socket for it.
+fn run_document(server: &Server, suite: &Path, path: &str) -> FileOutcome {
     let html = match server.get(path) {
         Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
         Err(error) => return failure(path, format!("cannot load the test file: {error}")),
@@ -326,6 +329,13 @@ fn run_document(server: &Server, path: &str) -> FileOutcome {
     };
 
     let mut page = Page::from_html(&html, ViewportSize::new(1024, 768));
+    let root = suite.to_path_buf();
+    let base = Path::new(path)
+        .parent()
+        .map_or_else(PathBuf::new, Path::to_path_buf);
+    page.set_frame_loader(Some(Box::new(move |url: &str| {
+        frame_source(&root, &base, url)
+    })));
     let mut realm = match page.open_script_realm() {
         Ok(realm) => realm,
         Err(error) => return failure(path, format!("cannot open a script realm: {error}")),
@@ -336,6 +346,41 @@ fn run_document(server: &Server, path: &str) -> FileOutcome {
         Ok((report, first_failure)) => classify(path, report, first_failure),
         Err(detail) => failure(path, detail),
     }
+}
+
+/// Reads the document of a frame from the suite, or returns `None`.
+///
+/// A frame URL is either absolute on the suite server or relative to the test
+/// file. The path must stay inside the suite, and the file must exist; nothing
+/// here touches the network.
+fn frame_source(root: &Path, base: &Path, url: &str) -> Option<String> {
+    let url = url.trim();
+    let path = url
+        .strip_prefix("http://127.0.0.1")
+        .or_else(|| url.strip_prefix("http://web-platform.test:8000"))
+        .map_or(url, |rest| {
+            rest.split_once('/').map_or("", |(_, path)| path)
+        });
+    let path = path.split(['?', '#']).next().unwrap_or("");
+    if path.contains('\\') {
+        return None;
+    }
+    let mut file = if path.starts_with('/') {
+        root.to_path_buf()
+    } else {
+        root.join(base)
+    };
+    for segment in path.trim_start_matches('/').split('/') {
+        if segment.is_empty() || segment == "." {
+            continue;
+        }
+        if segment == ".." {
+            return None;
+        }
+        file.push(segment);
+    }
+    let bytes = std::fs::read(file).ok()?;
+    Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// Runs one test file in an open realm and returns its report.

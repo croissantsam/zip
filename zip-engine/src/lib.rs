@@ -43,6 +43,6 @@ pub use engine::{Engine, EngineConfig, PageConfig};
 pub use error::EngineError;
 pub use event::EngineEvent;
 pub use ids::{ContextId, NavigationId, PageId};
-pub use page::{DocumentLifecycle, Page};
+pub use page::{DocumentLifecycle, FrameLoader, Page};
 pub use script::{ScriptEvaluation, ScriptOutcome, ScriptRealm};
 pub use zip_base::ViewportSize;

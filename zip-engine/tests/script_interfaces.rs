@@ -123,3 +123,73 @@ fn the_interface_constructors_are_not_callable() {
     drop(realm);
     assert_eq!(output, "span");
 }
+
+#[test]
+fn focus_moves_the_active_element_and_fires_its_events() {
+    let mut page = page("<button id=first></button><button id=second></button>");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let output = realm
+        .eval(
+            r#"
+            var seen = [];
+            document.addEventListener("focusin", function (event) {
+              seen.push(event.type + ":" + event.target.id);
+            });
+            document.addEventListener("focusout", function (event) {
+              seen.push(event.type + ":" + event.target.id);
+            });
+            var first = document.getElementById("first");
+            var second = document.getElementById("second");
+            var before = document.activeElement === document.body;
+            first.focus();
+            var afterFirst = [document.activeElement === first, seen.join(",")].join("|");
+            second.focus();
+            var afterSecond = [document.activeElement === second, seen.join(",")].join("|");
+            second.blur();
+            [
+              String(before),
+              afterFirst,
+              afterSecond,
+              document.activeElement === document.body,
+              seen.join(",")
+            ].join("||")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    drop(realm);
+    assert_eq!(
+        output,
+        "true||true|focusin:first||\
+         true|focusin:first,focusout:first,focusin:second||true||\
+         focusin:first,focusout:first,focusin:second,focusout:second"
+    );
+}
+
+#[test]
+fn an_element_outside_the_document_cannot_take_the_focus() {
+    let mut page = page("<button id=host></button>");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let output = realm
+        .eval(
+            r#"
+            var seen = [];
+            document.addEventListener("focusin", function () { seen.push("in"); });
+            var host = document.getElementById("host");
+            var detached = document.createElement("button");
+            detached.focus();
+            var untouched = document.activeElement === document.body;
+            detached.blur();
+            host.focus();
+            host.blur();
+            host.blur();
+            [untouched, seen.join(","), document.activeElement === document.body].join("|")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    drop(realm);
+    assert_eq!(output, "true|in|true");
+}

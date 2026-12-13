@@ -56,6 +56,28 @@ thread_local! {
     static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) };
 }
 
+thread_local! {
+    static FRAME_LOADER: RefCell<Option<crate::page::FrameLoader>> = const { RefCell::new(None) };
+}
+
+/// Sets the loader that a frame uses for its `src`.
+///
+/// The loader belongs to the thread, because a realm borrows the document the
+/// same way. A host sets it before it opens the realm; `None` means that no
+/// frame can load anything.
+pub(crate) fn set_frame_loader(loader: Option<crate::page::FrameLoader>) {
+    FRAME_LOADER.with(|cell| *cell.borrow_mut() = loader);
+}
+
+/// Loads the source of a frame resource through the host's loader.
+///
+/// `None` means the host has no such resource, and the frame keeps an empty
+/// document. Nothing here reads the network or the file system: the host owns
+/// both.
+pub(crate) fn load_frame_source(url: &str) -> Option<String> {
+    FRAME_LOADER.with(|cell| cell.borrow_mut().as_mut().and_then(|loader| loader(url)))
+}
+
 static V8_INIT: Once = Once::new();
 
 /// The result of one script execution.

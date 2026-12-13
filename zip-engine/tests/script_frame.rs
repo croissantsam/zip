@@ -190,3 +190,67 @@ fn a_frame_added_inside_a_fragment_fires_load() {
     );
     assert_eq!(output, "0|1");
 }
+
+#[test]
+fn a_frame_reads_its_source_through_the_host_loader() {
+    let mut page = page("<body></body>");
+    page.set_frame_loader(Some(Box::new(|url: &str| {
+        (url == "child.html").then(|| "<p id=inner>hi</p>".to_owned())
+    })));
+    let output = eval(
+        &mut page,
+        r#"
+        var frame = document.createElement("iframe");
+        var loads = 0;
+        frame.onload = function () { loads += 1; };
+        frame.src = "child.html";
+        document.body.appendChild(frame);
+        [
+          frame.contentDocument.getElementById("inner").textContent,
+          loads
+        ].join("|")
+        "#,
+    );
+    assert_eq!(output, "hi|1");
+}
+
+#[test]
+fn a_source_the_host_does_not_have_gives_an_empty_document() {
+    let mut page = page("<body></body>");
+    page.set_frame_loader(Some(Box::new(|_url: &str| None)));
+    let output = eval(
+        &mut page,
+        r#"
+        var frame = document.createElement("iframe");
+        var loads = 0;
+        frame.onload = function () { loads += 1; };
+        frame.src = "missing.html";
+        document.body.appendChild(frame);
+        [
+          frame.contentDocument.body.textContent,
+          frame.contentDocument.documentElement.localName,
+          loads
+        ].join("|")
+        "#,
+    );
+    assert_eq!(output, "|html|1");
+}
+
+#[test]
+fn the_loaded_document_is_stable_between_two_reads() {
+    let mut page = page("<body></body>");
+    page.set_frame_loader(Some(Box::new(|_url: &str| Some("<p>once</p>".to_owned()))));
+    let output = eval(
+        &mut page,
+        r#"
+        var frame = document.createElement("iframe");
+        frame.src = "child.html";
+        document.body.appendChild(frame);
+        [
+          frame.contentDocument === frame.contentDocument,
+          frame.contentDocument.querySelector("p").textContent
+        ].join("|")
+        "#,
+    );
+    assert_eq!(output, "true|once");
+}

@@ -14,8 +14,9 @@
 //! The parser builds its elements before any script runs, so a parsed element
 //! keeps `Element.prototype`. Only the two creators give an interface.
 
+use super::bindings::{set_getter, string};
 use crate::error::EngineError;
-use v8::{Local, Object, PinScope};
+use v8::{Function, Local, Name, Object, PinScope, PropertyCallbackArguments, ReturnValue, Value};
 
 /// The interface objects, their tag map and the two creator wrappers.
 const CLASSES: &str = r#"
@@ -189,6 +190,62 @@ const CLASSES: &str = r#"
     define(document, method, wrapper);
   }
 
+  // Focus is a state of the realm, not of the tree: one element per document is
+  // active, and `document.activeElement` falls back to `body`. The map is a
+  // WeakMap so a document that no script keeps can go away.
+  var ACTIVE = new WeakMap();
+
+  function activeOf(document) {
+    var element = ACTIVE.get(document);
+    return element === undefined ? document.body : element;
+  }
+
+  function fireFocusEvent(node, type, bubbles) {
+    var event = new Event(type, { bubbles: bubbles, composed: true });
+    node.dispatchEvent(event);
+  }
+
+  globalThis.__zipActiveElement = activeOf;
+  globalThis.__zipSetFocus = function (element, focused) {
+    var document = element.ownerDocument;
+    var previous = activeOf(document);
+    if (focused) {
+      if (previous === element) return;
+      // `body` is the default and is not a focusable element, so it does not
+      // get a `blur` when the first element takes the focus.
+      if (previous !== null && previous !== undefined && previous !== document.body) {
+        fireFocusEvent(previous, 'blur', false);
+        fireFocusEvent(previous, 'focusout', true);
+      }
+      ACTIVE.set(document, element);
+      fireFocusEvent(element, 'focus', false);
+      fireFocusEvent(element, 'focusin', true);
+      return;
+    }
+    if (previous !== element) return;
+    ACTIVE.delete(document);
+    fireFocusEvent(element, 'blur', false);
+    fireFocusEvent(element, 'focusout', true);
+  };
+
+  function focus() {
+    var document = this.ownerDocument;
+    // An element outside the document cannot take the focus.
+    if (!document || typeof document.contains !== 'function' || !document.contains(this)) {
+      return;
+    }
+    globalThis.__zipSetFocus(this, true);
+  }
+
+  function blur() {
+    globalThis.__zipSetFocus(this, false);
+  }
+
+  // A parsed element keeps `Element.prototype`, so the method goes there and not
+  // on `HTMLElement.prototype`, where the HTML standard puts it.
+  define(Element.prototype, 'focus', focus);
+  define(Element.prototype, 'blur', blur);
+
   globalThis.__zipAdoptInterfaces = function (document) {
     wrap(document, 'createElement', 'createElement', 1);
     wrap(document, 'createElementNS', 'createElementNS', 2);
@@ -208,8 +265,43 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
     Ok(())
 }
 
+/// Reads `document.activeElement`.
+///
+/// The focus lives in the JavaScript of the module, so this getter asks
+/// `__zipActiveElement` for the element of the document it was read from.
+fn document_get_active_element(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let holder = arguments.holder();
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, "__zipActiveElement") else {
+        return;
+    };
+    let Some(function) = global.get(scope, key.into()) else {
+        return;
+    };
+    if !function.is_function() {
+        return;
+    }
+    let function = function.cast::<Function>();
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    if let Some(value) = function.call(&try_catch, global.into(), &[holder.into()]) {
+        return_value.set(value);
+    }
+}
+
 /// Gives the two `document` creators the interface of the element they make.
 pub(crate) fn install_document(scope: &mut PinScope<'_, '_>, document: Local<'_, Object>) {
+    set_getter(
+        scope,
+        document,
+        "activeElement",
+        document_get_active_element,
+    );
     let global = scope.get_current_context().global(scope);
     let Some(key) = v8::String::new(scope, "__zipAdoptInterfaces") else {
         return;

@@ -4,14 +4,15 @@
 //! the first read of `contentDocument` or `contentWindow`, so `document` and
 //! the element bindings stay unchanged.
 //!
-//! Navigation is not part of this engine yet: a frame with a `src` other than
-//! `about:blank` gets an empty HTML document, and its `load` event says that
-//! the frame is ready, not that the resource arrived. A `srcdoc` is parsed,
-//! because its text needs no request.
+//! A `srcdoc` is parsed directly. A `src` asks the host for its source through
+//! [`super::load_frame_source`], because the engine reads no file and opens no
+//! socket itself; a source the host does not have gives an empty HTML document,
+//! and the `load` event then says that the frame is ready, not that the resource
+//! arrived.
 
-use super::bindings::{error, string};
+use super::bindings::{error, set_function, string};
 use crate::error::EngineError;
-use v8::PinScope;
+use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
 
 /// The frame surface of one realm.
 ///
@@ -38,8 +39,9 @@ const FRAMES: &str = r#"
   var FIRED = new WeakMap();
   var PENDING = new WeakMap();
 
-  // The source of a frame decides its content: a `srcdoc` is parsed, and every
-  // other source gives an empty document, because no request is made.
+  // The source of a frame decides its content: a `srcdoc` is parsed, and a
+  // `src` asks the host for the text. A source the host does not have gives an
+  // empty document.
   function sourceOf(frame) {
     var srcdoc = frame.getAttribute('srcdoc');
     if (srcdoc !== null) {
@@ -49,9 +51,23 @@ const FRAMES: &str = r#"
     return src === null ? '' : 'src:' + src;
   }
 
+  function textOf(source) {
+    if (source.slice(0, 7) === 'srcdoc:') {
+      return source.slice(7);
+    }
+    if (source.slice(0, 4) !== 'src:') {
+      return '';
+    }
+    var url = source.slice(4);
+    if (url === '' || url === 'about:blank') {
+      return '';
+    }
+    var loaded = globalThis.__zipLoadFrameSource(url);
+    return typeof loaded === 'string' ? loaded : '';
+  }
+
   function buildDocument(source) {
-    var text = source.slice(0, 7) === 'srcdoc:' ? source.slice(7) : '';
-    return globalThis.__zipDocumentObject(globalThis.__zipParseHTML(text));
+    return globalThis.__zipDocumentObject(globalThis.__zipParseHTML(textOf(source)));
   }
 
   function reset(frame, source) {
@@ -130,15 +146,22 @@ const FRAMES: &str = r#"
   function fire(frame, source) {
     var window_ = windowOf(frame);
     var event = new Event('load');
-    frame.dispatchEvent(event);
-    window_.dispatchEvent(new Event('load'));
-    var handler = frame.onload;
-    if (typeof handler === 'function') {
-      handler.call(frame, event);
-    }
-    var windowHandler = window_.onload;
-    if (typeof windowHandler === 'function') {
-      windowHandler.call(window_, new Event('load'));
+    // A handler that runs here can set the source of another frame. `load` is a
+    // task in a browser, so that second frame waits for this one to finish.
+    FIRING += 1;
+    try {
+      frame.dispatchEvent(event);
+      window_.dispatchEvent(new Event('load'));
+      var handler = frame.onload;
+      if (typeof handler === 'function') {
+        handler.call(frame, event);
+      }
+      var windowHandler = window_.onload;
+      if (typeof windowHandler === 'function') {
+        windowHandler.call(window_, new Event('load'));
+      }
+    } finally {
+      FIRING -= 1;
     }
   }
 
@@ -146,6 +169,9 @@ const FRAMES: &str = r#"
   // one the event waits for a microtask, so a handler that the test sets right
   // after the insertion still sees it. A frame that leaves the document before
   // the microtask fires nothing, and fires when it comes back.
+  // The number of `load` handlers that are running now.
+  var FIRING = 0;
+
   function schedule(frame) {
     var source = sourceOf(frame);
     if (PENDING.get(frame) === source || FIRED.get(frame) === source) {
@@ -154,7 +180,7 @@ const FRAMES: &str = r#"
     if (!frame.isConnected) {
       return;
     }
-    if (typeof frame.onload === 'function') {
+    if (typeof frame.onload === 'function' && FIRING === 0) {
       if (SOURCES.get(frame) !== source) {
         reset(frame, source);
       }
@@ -319,5 +345,24 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
     script
         .run(scope)
         .ok_or_else(|| error("cannot install the frame classes"))?;
+    let global = scope.get_current_context().global(scope);
+    set_function(scope, global, "__zipLoadFrameSource", load_frame_source);
     Ok(())
+}
+
+/// Runs `__zipLoadFrameSource`: the text of a frame source, or undefined.
+///
+/// The engine reads nothing itself, so a host that sets no loader, or that does
+/// not know the URL, gives undefined and the frame stays empty.
+fn load_frame_source(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let url = arguments.get(0).to_rust_string_lossy(scope);
+    if let Some(text) = super::load_frame_source(&url)
+        && let Some(value) = string(scope, &text)
+    {
+        return_value.set(value.into());
+    }
 }

@@ -116,6 +116,26 @@ part of the embedding API yet. DOM documents stay private to pages.
   journal and `getRangeAt` returns the same object. `moveBefore` validates like
   the DOM standard, then removes and inserts, so observers and ranges see two
   records and the moved element keeps no focus or animation state.
+- A shadow root is a `DocumentFragment` of the same document, held by a
+  `WeakMap` from its host, so `zip-dom` keeps no shadow edge and a tree walk
+  sees only the light tree. `attachShadow` takes `open` and `closed`, and a
+  `closed` root stays invisible through `shadowRoot`.
+- An `iframe` builds its document on the first read of `contentDocument`, and
+  fires one `load` per source on the element and on its window. The writes of
+  `appendChild`, `insertBefore` and `replaceChild` are wrapped on
+  `Element.prototype` and `Fragment.prototype`, not on `Node.prototype`,
+  because `node::install_node_methods` runs after the modules and would replace
+  a wrapper there. A frame asks its host for the bytes of its `src` through
+  `Page::set_frame_loader` (`FrameLoader`): the engine never reads a file or a
+  socket itself, and a host that gives `None` leaves the frame empty. A frame
+  runs no script and has no navigation.
+- `load` is never fired from inside another `load`: `frame` counts the handlers
+  that are running (`FIRING`) and sends the next one to a microtask, so a test
+  that sets the source of a second frame inside its handler sees the outer one
+  finish first.
+- The store keeps only an HTML or XML kind, so a document notes the content
+  type its creator asked for (`__zipContentType`). Without it a `parsererror`
+  document, whose element is in the XHTML namespace, would call itself XHTML.
 - `HTMLElement`, `HTMLUnknownElement` and the per-tag interfaces exist, and
   `document.createElement` and `createElementNS` give a created element the
   prototype of its interface. An element the parser built keeps
@@ -159,8 +179,9 @@ part of the embedding API yet. DOM documents stay private to pages.
 `collections`, `iterator`, `traversal`, `events`, `attrs`, `tokens`,
 `namespaces`, `implementation`, `interfaces`, `processing`, `dataset`,
 `order` (document order, `isEqualNode`), `style` (`CSSStyleDeclaration`),
-`parser` (`DOMParser`), `selection` (`Selection`, `getSelection`) and
-`move_before` (`Node.moveBefore`). A
+`parser` (`DOMParser`), `selection` (`Selection`, `getSelection`),
+`move_before` (`Node.moveBefore`), `shadow` (`attachShadow`, `ShadowRoot`) and
+`frame` (the `iframe` document, its window and its `load`). A
 module offers `install(scope)` for its
 classes and globals and `install_document(scope, object)` for its `document`
 methods; `bindings` calls both. A module owns its file and its test file under

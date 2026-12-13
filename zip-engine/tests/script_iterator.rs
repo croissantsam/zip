@@ -123,3 +123,34 @@ fn node_iterator_retargets_its_reference_when_a_removal_happens_in_a_filter() {
     drop(realm);
     assert_eq!(output, "true,true,true,true,true,false,true");
 }
+
+#[test]
+fn node_iterator_treats_only_filter_accept_as_an_acceptance() {
+    let mut page = page("<div id=root><p id=a></p></div>");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let output = realm
+        .eval(
+            r#"
+            var root = document.getElementById("root");
+            function collect(iterator) {
+              var seen = [];
+              var node;
+              while ((node = iterator.nextNode())) { seen.push(node.nodeName); }
+              return seen.join(",");
+            }
+            var falsy = document.createNodeIterator(root, NodeFilter.SHOW_ALL, function () { return false; });
+            var first = falsy.nextNode();
+            var state = [first === null, falsy.referenceNode === root, falsy.pointerBeforeReferenceNode].join(",");
+            var zero = collect(document.createNodeIterator(root, NodeFilter.SHOW_ALL, function () { return 0; }));
+            var reject = collect(document.createNodeIterator(root, NodeFilter.SHOW_ALL, function () { return NodeFilter.FILTER_REJECT; }));
+            var skip = collect(document.createNodeIterator(root, NodeFilter.SHOW_ALL, function () { return NodeFilter.FILTER_SKIP; }));
+            var accept = collect(document.createNodeIterator(root, NodeFilter.SHOW_ALL, function () { return true; }));
+            [state, zero, reject, skip, accept].join("|")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    drop(realm);
+    assert_eq!(output, "true,true,true||||DIV,P");
+}

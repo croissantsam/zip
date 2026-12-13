@@ -37,6 +37,12 @@ impl fmt::Display for DocumentLifecycle {
 /// A web page owned by the engine.
 ///
 /// A page is not a DOM document, but it owns one after a navigation commits.
+/// The function a host gives to load the source of a frame.
+///
+/// It receives the URL of the frame and returns the text to parse, or `None`
+/// when the host has no such resource.
+pub type FrameLoader = Box<dyn FnMut(&str) -> Option<String>>;
+
 /// The document is an internal implementation detail; embedders can read safe
 /// summary information such as the title through this type.
 #[derive(Debug)]
@@ -103,6 +109,17 @@ impl Page {
         };
         crate::script::begin(document);
         ScriptRealm::open(self)
+    }
+
+    /// Sets the function that loads the source of a frame.
+    ///
+    /// A frame with a `src` gives the URL to this function and parses the text
+    /// it returns; `None` means that the resource does not exist, and the frame
+    /// keeps an empty document. The engine never reads a file or a socket
+    /// itself, so the host keeps that power. The loader belongs to the thread:
+    /// set it before `open_script_realm`, and replace it for the next page.
+    pub fn set_frame_loader(&mut self, loader: Option<FrameLoader>) {
+        crate::script::set_frame_loader(loader);
     }
 
     /// Runs a script against the page's private document.

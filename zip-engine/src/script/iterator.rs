@@ -49,8 +49,10 @@ const CLASSES: &str = r#"
       var result = typeof filter === 'function'
         ? filter(node)
         : filter.acceptNode(node);
-      var value = Number(result);
-      return value === 2 || value === 3 ? value : 1;
+      // The DOM standard accepts only `FILTER_ACCEPT`. A filter that returns
+      // `false`, `0`, `undefined` or `FILTER_REJECT` skips the node; a
+      // `NodeIterator` has no rejected subtree, so reject and skip are equal.
+      return Number(result) === 1 ? 1 : 3;
     } finally {
       iterator.__active = false;
     }
