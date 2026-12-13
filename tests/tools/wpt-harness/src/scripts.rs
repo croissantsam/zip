@@ -22,7 +22,7 @@ pub(crate) struct Extraction {
 
 /// Extracts the scripts of `html`, relative to `test_path`.
 pub(crate) fn extract(html: &str, test_path: &str) -> Extraction {
-    let document = zip_html::parse_document(html);
+    let document = zip_dom::parse_document(html);
     let mut extraction = Extraction::default();
     let mut stack = vec![document.root()];
     while let Some(current) = stack.pop() {

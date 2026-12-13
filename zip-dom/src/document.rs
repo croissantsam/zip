@@ -9,14 +9,6 @@ fn index(id: NodeId) -> Option<usize> {
 }
 
 /// Returns `true` when two optional attribute prefixes name the same one.
-fn same_prefix(left: Option<&str>, right: Option<&str>) -> bool {
-    match (left, right) {
-        (Some(left), Some(right)) => left.eq_ignore_ascii_case(right),
-        (None, None) => true,
-        _ => false,
-    }
-}
-
 /// Owns a DOM tree.
 ///
 /// Nodes are stored in insertion order and are never deleted. [`Document::remove_child`]
@@ -83,7 +75,7 @@ impl Document {
         let element = Element {
             name: name.into_boxed_str(),
             namespace,
-            attributes: Vec::new(),
+            attributes: None,
         };
         self.insert(NodeData::Element(element))
     }
@@ -352,17 +344,14 @@ impl Document {
             return Err(DomError::NotElement(node));
         };
 
-        if let Some(existing) = element.attributes.iter_mut().find(|attribute| {
-            attribute.name.eq_ignore_ascii_case(name) && same_prefix(attribute.prefix(), prefix)
-        }) {
-            existing.value.clear();
-            existing.value.push_str(value);
+        if let Some(existing) = element.attribute_mut(name, prefix) {
+            existing.set_value(value);
         } else {
             let mut attribute = Attribute::new(name, value);
             if let Some(prefix) = prefix {
                 attribute = attribute.with_prefix(prefix.into());
             }
-            element.attributes.push(attribute);
+            element.insert_attribute(attribute);
         }
         Ok(())
     }
@@ -384,14 +373,7 @@ impl Document {
         let NodeData::Element(element) = &mut entry.data else {
             return Err(DomError::NotElement(node));
         };
-        if let Some(existing) = element.attributes.iter_mut().find(|candidate| {
-            candidate.name.eq_ignore_ascii_case(attribute.name())
-                && same_prefix(candidate.prefix(), attribute.prefix())
-        }) {
-            *existing = attribute;
-        } else {
-            element.attributes.push(attribute);
-        }
+        element.insert_attribute(attribute);
         Ok(())
     }
 
@@ -402,7 +384,7 @@ impl Document {
     pub fn attribute_node(&self, node: NodeId, name: &str) -> Option<&Attribute> {
         self.node(node)?
             .as_element()?
-            .attributes
+            .attributes()
             .iter()
             .find(|attribute| attribute.name.eq_ignore_ascii_case(name))
     }
@@ -418,9 +400,7 @@ impl Document {
         let NodeData::Element(element) = &mut entry.data else {
             return Err(DomError::NotElement(node));
         };
-        element
-            .attributes
-            .retain(|attribute| !attribute.name.eq_ignore_ascii_case(name));
+        element.remove_attribute(name);
         Ok(())
     }
 
@@ -432,6 +412,13 @@ impl Document {
     /// Returns an element name.
     pub fn element_name(&self, node: NodeId) -> Option<&str> {
         self.node(node)?.as_element().map(Element::name)
+    }
+
+    /// Returns an element namespace.
+    ///
+    /// A node that is not an element returns `None`.
+    pub fn element_namespace(&self, node: NodeId) -> Option<Namespace> {
+        self.node(node)?.as_element().map(Element::namespace)
     }
 
     /// Returns the text of the first `title` element in tree order.
@@ -506,12 +493,18 @@ impl Document {
             return Err(DomError::AlreadyAttached(child));
         }
 
-        let mut ancestor = Some(parent_index);
-        while let Some(current) = ancestor {
-            if current == child_index {
-                return Err(DomError::Cycle);
+        // A node with no children is nobody's ancestor, so the walk up from the
+        // parent can be skipped. The parser attaches a new element to the
+        // current element, which makes this the common case, and the walk would
+        // cost one step per level of nesting.
+        if !self.nodes[child_index].children.is_empty() {
+            let mut ancestor = Some(parent_index);
+            while let Some(current) = ancestor {
+                if current == child_index {
+                    return Err(DomError::Cycle);
+                }
+                ancestor = self.nodes[current].parent.and_then(index);
             }
-            ancestor = self.nodes[current].parent.and_then(index);
         }
         Ok((parent_index, child_index))
     }
@@ -549,5 +542,54 @@ impl Document {
 impl Default for Document {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Document;
+    use crate::Namespace;
+
+    #[test]
+    fn rejects_a_cycle_that_a_leaf_check_cannot_see() {
+        let mut document = Document::new();
+        let outer = document.create_element("div");
+        let inner = document.create_element("span");
+        document.append_child(outer, inner).expect("span joins div");
+        // `outer` has a child, so the parent walk still runs, and it sees that
+        // `outer` is an ancestor of `inner`.
+        assert_eq!(
+            document.append_child(inner, outer),
+            Err(crate::DomError::Cycle)
+        );
+    }
+
+    #[test]
+    fn keeps_a_node_small() {
+        // The DOM is the bulk of the memory a parse keeps, so its size per node
+        // is a budget, not an accident. Raise it on purpose or not at all.
+        let node = std::mem::size_of::<crate::Node>();
+        assert!(node <= 72, "Node grew to {node} bytes");
+    }
+
+    #[test]
+    fn attaches_a_leaf_child() {
+        let mut document = Document::new();
+        let parent = document.create_element("div");
+        let child = document.create_element("span");
+        assert!(document.append_child(parent, child).is_ok());
+        assert!(document.append_child(parent, child).is_err());
+    }
+
+    #[test]
+    fn reports_the_element_namespace() {
+        let mut document = Document::new();
+        let svg = document.create_element_in(Namespace::Svg, "svg");
+        let html = document.create_element("div");
+        let text = document.create_text("x");
+        assert_eq!(document.element_namespace(svg), Some(Namespace::Svg));
+        assert_eq!(document.element_namespace(html), Some(Namespace::Html));
+        assert_eq!(document.element_namespace(text), None);
+        assert_eq!(document.element_namespace(document.root()), None);
     }
 }

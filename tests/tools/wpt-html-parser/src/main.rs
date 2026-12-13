@@ -2,7 +2,7 @@
 //! file.
 //!
 //! The engine has no browser, JavaScript or rendering yet, so this binary runs
-//! the native part of WPT that `zip-html` can answer today.
+//! the native part of WPT that `html5lib-parser` can answer today.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -26,7 +26,7 @@ Options:
   -V, --version      Print the version
 
 The runner reads html/syntax/parsing/resources/*.dat from the checkout, parses
-each case with zip-html and compares the tree dump. Exit code 0 means the run
+each case with html5lib-parser and compares the tree dump. Exit code 0 means the run
 finished; the comparison with the expectations decides pass or fail:
 
   cargo run -p zip-conformance -- compare \\

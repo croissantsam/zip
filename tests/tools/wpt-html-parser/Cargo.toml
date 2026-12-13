@@ -9,7 +9,7 @@ rust-version.workspace = true
 v8.workspace = true
 zip-conformance = { path = "../zip-conformance" }
 zip-dom = { path = "../../../zip-dom" }
-zip-html = { path = "../../../zip-html" }
+html5lib-parser = { path = "../../../third-party/html5lib-parser" }
 
 [lints]
 workspace = true

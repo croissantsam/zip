@@ -88,6 +88,10 @@ expansion are not parsed either.
 
 None. Never depend on `zip-dom`, `zip-engine`, `zip-ffi` or shell code.
 
+This crate is a brick candidate: a WPT selector suite could test the tokenizer
+and the selector matcher whole, with no document and no engine. It becomes a
+brick under `third-party/` only when that suite runs. Until then it stays here.
+
 ## Tests
 
 ```sh

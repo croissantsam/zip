@@ -2,7 +2,7 @@
 //!
 //! WPT runs the html5lib cases in a browser, where a `script` element of the
 //! input runs while the parser builds the tree. The runner has no browser, so
-//! this module gives `zip-html` the hook it needs, backed by V8 and by the
+//! this module gives `html5lib-parser` the hook it needs, backed by V8 and by the
 //! small DOM surface that `html/syntax/parsing/resources/scripted_*.dat` uses.
 //!
 //! `document.write` during parsing writes into the token stream, not into the
@@ -12,12 +12,12 @@
 use std::cell::RefCell;
 use std::sync::Once;
 
+use html5lib_parser::ScriptRunner;
 use v8::{
     FunctionCallback, FunctionCallbackArguments, Local, MapFnTo, Object, PinScope, ReturnValue,
     Value,
 };
 use zip_dom::{Document, NodeId};
-use zip_html::ScriptRunner;
 
 thread_local! {
     static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) };
@@ -35,7 +35,7 @@ struct Session {
 #[derive(Debug, Default)]
 pub struct PageScripts;
 
-impl ScriptRunner for PageScripts {
+impl ScriptRunner<Document> for PageScripts {
     fn run_script(&mut self, document: &mut Document, source: &str) -> Option<String> {
         let owned = std::mem::replace(document, Document::new());
         SESSION.with(|cell| {
@@ -543,8 +543,9 @@ const PRELUDE: &str = r#"
 #[cfg(test)]
 mod tests {
     use super::PageScripts;
+    use html5lib_parser::ParseOptions;
+    use zip_dom::parse_document_with_scripts;
     use zip_dom::{Document, NodeId};
-    use zip_html::{parse_document_with_scripts, ParseOptions};
 
     fn parse(input: &str) -> Document {
         let mut runner = PageScripts;

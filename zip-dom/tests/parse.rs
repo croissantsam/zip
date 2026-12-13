@@ -1,7 +1,7 @@
 //! Public HTML parser tests.
 
+use zip_dom::parse_document;
 use zip_dom::{Document, NodeId};
-use zip_html::parse_document;
 
 fn element_children(document: &Document, parent: NodeId) -> Vec<NodeId> {
     match document.node(parent) {

@@ -403,8 +403,11 @@ pub(crate) fn set_text_content(
 /// `document` before it is attached. The returned count is the number of source
 /// nodes that were copied.
 pub(crate) fn write_html(document: &mut Document, html: &str) -> Result<usize, DomError> {
-    let fragment =
-        zip_html::parse_fragment(html, "body", zip_html::ParseOptions { scripting: true });
+    let fragment = zip_dom::parse_fragment(
+        html,
+        "body",
+        html5lib_parser::ParseOptions { scripting: true },
+    );
     let target = find_element(document, "body").unwrap_or_else(|| document.root());
     let source_root = fragment.root();
     let children: Vec<NodeId> = fragment

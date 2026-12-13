@@ -23,9 +23,13 @@ M1:
 
 - `zip-net`: absolute URL parsing with relative resolution, data URLs, and
   HTML byte decoding.
-- `zip-dom`: arena-based document object model with insert, remove and replace.
-- `zip-html`: HTML tokenizer and tree builder with active formatting elements
-  and the adoption agency.
+- `zip-dom`: arena-based document object model with insert, remove and replace,
+  plus `parse_document` and `parse_fragment`, which run the parser into it.
+- `html5lib-parser`: HTML tokenizer and tree builder with active formatting
+  elements and the adoption agency. It writes through the `TreeSink` trait and
+  has no dependencies, so another project can supply its own tree. It is
+  published on crates.io as `html5lib-parser`, and it is the first brick of
+  `third-party/`: its own repository, used by path, tested by its own suite.
 - The engine parses `about:blank` and non-base64 `data:text/html` URLs into a
   private document. `Page` exposes only the title and document presence.
 - Conformance: the pinned WPT and Test262 checkouts live under `tests/`, and
@@ -76,7 +80,9 @@ zip-net/       URL parsing, data URLs, HTML decoding
 zip-css/       CSS tokenizer and parser
 zip-style/     Selector matching, cascade and computed styles
 zip-dom/       Document object model
-zip-html/      HTML tokenizer and tree builder
+third-party/   Bricks: crates a suite tests whole, each in its own repository
+third-party/html5lib-parser/
+                      HTML tokenizer and tree builder (first brick)
 zip-engine/    Engine embedding API
 zip-ffi/       C ABI used by external embedders
 zip-cli/       Headless browser application
@@ -90,13 +96,14 @@ The dependency direction is one way:
 zip-cli ─┐
          ├─> zip-engine ─> zip-base
 zip-ffi ─┘             ├─> zip-net
-                       ├─> zip-dom
-                       ├─> zip-html ─> zip-dom ─> zip-base
+                       ├─> zip-dom ─> html5lib-parser
                        └─> v8
 
 zip-style ─> zip-css, zip-dom ─> zip-base
 
-zip-css                         (no dependencies)
+zip-dom ─> html5lib-parser, zip-base
+
+zip-css, html5lib-parser        (no dependencies)
 ```
 
 `zip-engine` must never depend on `zip-ffi`, and no engine crate may depend on
@@ -142,3 +149,7 @@ adds the Linux system libraries.
 - [`tests/README.md`](tests/README.md): conformance test policy.
 - [`tests/zip-expectations/README.md`](tests/zip-expectations/README.md):
   expectation and result file format.
+
+## License
+
+MIT. See [`LICENSE`](LICENSE).

@@ -1,7 +1,7 @@
 //! Foreign content, CDATA sections and the newline rules around them.
 
+use zip_dom::parse_document;
 use zip_dom::{Document, Namespace, NodeId};
-use zip_html::parse_document;
 
 fn element_children(document: &Document, parent: NodeId) -> Vec<NodeId> {
     match document.node(parent) {

@@ -245,7 +245,7 @@ impl Engine {
             lifecycle: DocumentLifecycle::Loading,
         });
 
-        let document = zip_html::parse_document(target.html.as_deref().unwrap_or_default());
+        let document = zip_dom::parse_document(target.html.as_deref().unwrap_or_default());
         page.title = document.title();
         page.document = Some(document);
         page.url = Some(target.url.clone());

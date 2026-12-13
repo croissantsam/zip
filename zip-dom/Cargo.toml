@@ -7,6 +7,10 @@ rust-version.workspace = true
 
 [dependencies]
 zip-base = { path = "../zip-base" }
+html5lib-parser = { path = "../third-party/html5lib-parser" }
+
+[dev-dependencies]
+zip-net = { path = "../zip-net" }
 
 [lints]
 workspace = true

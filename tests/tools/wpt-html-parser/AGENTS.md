@@ -5,7 +5,7 @@
 Runs the html5lib tree construction cases of the pinned WPT checkout. WPT drives
 `html/syntax/parsing/resources/*.dat` through a browser and a JavaScript
 harness; Zip has no JavaScript, so this crate reads the same files, parses each
-case with `zip-html` and compares the tree dump. It never writes to the WPT
+case with `html5lib-parser` and compares the tree dump. It never writes to the WPT
 checkout and never changes an upstream file.
 
 It runs no other part of WPT. Browser APIs, layout, rendering and the WebDriver
@@ -35,13 +35,17 @@ harness arrive with their milestones.
 - One result per `.dat` file, in the `zip-conformance` results format. Failures
   are data, not errors: the binary exits `0` when the run finished, and
   `zip-conformance compare` decides pass or fail.
-- The crate reads its input through `zip-html`'s public API only. It forbids
+- The crate reads its input through `html5lib-parser`'s public API only. It forbids
   `unsafe` and does not belong to the engine.
 
 ## Dependencies
 
-`zip-html`, `zip-dom` and `zip-conformance` (for the results status type). Never
+`html5lib-parser`, `zip-dom` and `zip-conformance` (for the results status
+type). Never
 depend on the shell, on `zip-ffi`, or on network and JavaScript crates.
+`html5lib-parser` is a brick of the project: a case that fails because of the
+parser is fixed in the brick, test-first, and committed there. Run the brick's
+own tests in `third-party/html5lib-parser`.
 
 ## Tests
 

@@ -1,7 +1,8 @@
 //! Fragment parsing and the scripting flag.
 
+use html5lib_parser::ParseOptions;
+use zip_dom::{parse_document, parse_document_with, parse_fragment};
 use zip_dom::{Document, NodeId};
-use zip_html::{parse_document, parse_document_with, parse_fragment, ParseOptions};
 
 fn children(document: &Document, parent: NodeId) -> Vec<NodeId> {
     document

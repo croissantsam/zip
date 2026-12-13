@@ -20,6 +20,28 @@ The full charter is in `instruction.md`, which links its parts under `docs/`.
 - Never edit an upstream conformance test. Record a known failure in
   `tests/zip-expectations/` instead.
 
+## Third-party bricks
+
+`third-party/` holds the parts of the engine that one conformance suite can
+test to 100%. Each part is a small crate in a repository of its own, and the
+workspace uses it by path. `third-party/html5lib-parser` is the first brick: it
+is the HTML parser, and the WPT html5lib tree construction cases test it alone.
+
+- These repositories belong to the project. Change their code, tests and docs
+  freely, then commit and push them. They are Zip's own bricks, not vendor
+  code. `tests/wpt` and `tests/test262` stay read-only upstream, and the case
+  files a brick copies from them stay read-only inside the brick.
+- A brick depends on nothing from the engine. It takes and returns its own
+  types, or writes through a trait the caller implements, so any host can use
+  it.
+- A brick names its suite in its own `AGENTS.md`: which cases run, which do
+  not, and why.
+- A brick holds one spec area and one job. Export a part as a brick only when
+  it is testable with no page, layout or window. A part that needs the engine
+  stays in the engine.
+- A brick is excluded from the root workspace, so the workspace checks do not
+  cover it. Run its own commands.
+
 ## Layout
 
 | Path | Responsibility |
@@ -28,8 +50,9 @@ The full charter is in `instruction.md`, which links its parts under `docs/`.
 | `zip-net/` | URL parsing, data URLs, HTML byte decoding |
 | `zip-css/` | CSS tokenizer, parser and selector matcher |
 | `zip-style/` | Selector matching over a document, cascade, computed styles |
-| `zip-dom/` | Arena-based document object model |
-| `zip-html/` | HTML tokenizer and tree builder |
+| `zip-dom/` | Arena-based document object model, the `TreeSink` for it, and the parse entry points |
+| `third-party/` | Bricks: one crate per spec area that a suite tests alone, each in its own repository, used by path |
+| `third-party/html5lib-parser/` | The HTML tokenizer and tree builder over any `TreeSink`, tested by the WPT html5lib parser cases |
 | `zip-engine/` | Contexts, pages, navigation lifecycle, events, embedding API |
 | `zip-ffi/` | C ABI and public header |
 | `zip-cli/` | Headless browser application |
@@ -72,6 +95,16 @@ adds the Linux system libraries.
 
 Run focused crate tests while iterating, then the workspace checks above.
 Clippy must stay free of warnings. `missing_docs` is denied.
+
+The workspace checks skip `third-party/`, because the root manifest excludes
+it. A brick runs its own checks in its own directory:
+
+```sh
+cd third-party/html5lib-parser
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
 
 ## Test-driven development
 
@@ -133,6 +166,9 @@ run, and what does not run yet. It is the only place those numbers live:
   keep caches bounded.
 - Update the local `AGENTS.md` when an interface, invariant or test command
   changes.
+- When the engine needs a change in a brick, make it in the brick, test-first,
+  and commit it in the brick's repository. Never copy brick code into an
+  engine crate or work around the dependency.
 - Do not claim a behavior works without a test or measurement.
 
 ## Current milestone
@@ -143,7 +179,12 @@ and the conformance tooling.
 M1 is in progress: the DOM, the HTML tokenizer and tree builder (with active
 formatting elements, the adoption agency, tables, foreign content and fragment
 parsing), the absolute URL parser and the HTML byte decoder exist and are
-tested. Each covers a subset of its specification, not the whole of it.
+tested. Each covers a subset of its specification, not the whole of it. The
+parser is the first brick: it lives in `third-party/html5lib-parser` and its
+suite runs there.
+
+Bricks to extract next, once their suite can test them whole: the URL parser
+against WPT `url/`, and the selector matcher against WPT `css/selectors/`.
 
 M2 is in progress: the CSS tokenizer, parser and selector matcher in `zip-css`,
 and the cascade and computed styles for eight properties in `zip-style`. There

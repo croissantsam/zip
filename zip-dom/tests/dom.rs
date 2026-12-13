@@ -321,8 +321,8 @@ fn clone_node_copies_each_node_kind() {
     let mut document = Document::new();
     let doctype = document.create_doctype(Doctype::with_ids(
         "html",
-        Some("public".to_owned()),
-        Some("system".to_owned()),
+        Some("public".into()),
+        Some("system".into()),
     ));
     let comment = document.create_comment("note");
     let text = document.create_text("body");

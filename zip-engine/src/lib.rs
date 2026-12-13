@@ -11,7 +11,7 @@
 //! - Bounded contexts, pages and event queues.
 //! - Absolute URL parsing through `zip-net` for navigation validation.
 //! - Synchronous navigation for `about:blank` and non-base64 `data:text/html`
-//!   URLs, with HTML parsing through `zip-html`.
+//!   URLs, with HTML parsing through `html5lib-parser`.
 //! - Pages own their parsed `zip-dom` document. Embedders can read only safe
 //!   document summaries such as the title; internal DOM types never cross the
 //!   API boundary.

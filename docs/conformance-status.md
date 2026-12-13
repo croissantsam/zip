@@ -65,7 +65,13 @@ exits `0` when it finished, even when cases failed: failures are data.
 
 `zip-wpt-html-parser` reads `html/syntax/parsing/resources/*.dat`. WPT itself
 drives those files through a browser and `test.js`. Zip reads the same files,
-parses each case with `zip-html` and compares the tree dump.
+parses each case with `html5lib-parser` and compares the tree dump.
+
+The parser is the brick `third-party/html5lib-parser`, in a repository of its
+own. Its own `cargo test` runs the same cases against the copy of the pin that
+it carries. This runner is the host's copy: it reads the WPT checkout and
+reports through `zip-conformance`. A parser gap is fixed in the brick,
+test-first, and not in the runner.
 
 - The dump follows the same harness: `#document` on the first line, one space of
   padding per level after the `|`, attributes on their own lines sorted by name,

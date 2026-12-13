@@ -3,7 +3,7 @@
 //! The WPT checkout holds the html5lib tree construction corpus in
 //! `html/syntax/parsing/resources/*.dat`. WPT itself drives those files through
 //! a browser and a JavaScript harness; Zip has no JavaScript yet, so this crate
-//! reads the same files, parses the input with `zip-html` and compares the tree
+//! reads the same files, parses the input with `html5lib-parser` and compares the tree
 //! with the expected dump from the file.
 //!
 //! The file format is the one described in

@@ -26,6 +26,10 @@ policy or platform code belongs here.
 - `DomError`: typed mutation failures, including `NotAChild`,
   `NotCharacterData` and `CannotCloneDocument`.
 - `NodeId` (re-exported from `zip-base`).
+- `parse_document`, `parse_document_with`, `parse_document_with_scripts` and
+  `parse_fragment` run `html5lib-parser` into a new `Document`. They are thin
+  wrappers over `html5lib_parser::parse_into` and its two neighbours; the tree
+  itself stays parser free.
 
 `zip-dom` re-exports `NodeId` from `zip-base`; no other base type is part of
 this crate's API yet.
@@ -80,8 +84,14 @@ this crate's API yet.
 
 ## Dependencies
 
-`zip-base` only. Never depend on `zip-html`, `zip-engine`, `zip-ffi` or shell
-code.
+`zip-base`, and `html5lib-parser`, which `src/sink.rs` and `src/parse.rs` use and
+no other module does. `Document` implements the `html5lib_parser::TreeSink`
+trait, and the compiler allows that implementation only in the crate that
+defines `Document`, so the parser cannot leave this crate's dependency list.
+`src/parse.rs` holds the entry points that call the parser.
+`html5lib-parser` is a brick of the project: when the document needs a parser
+change, make it in the brick, test-first, and commit it there.
+Never depend on `zip-engine`, `zip-ffi` or shell code.
 
 ## Tests
 
@@ -93,5 +103,10 @@ cargo clippy -p zip-dom --all-targets -- -D warnings
 Integration tests live in `tests/dom.rs` and cover tree building, text merging,
 attribute handling, titles, insertion, removal, replacement and rejected
 mutations in both directions. They also cover document fragments, deep and
-shallow cloning, character data replacement and attribute nodes. Work
-test-first (§16): write the failing test, then the code.
+shallow cloning, character data replacement and attribute nodes.
+
+The parser entry points have their own tests: `tests/parse.rs`,
+`tests/foreign.rs`, `tests/fragment.rs`, `tests/raw_text.rs` and
+`tests/script_hook.rs` parse real markup and read the tree back, and
+`src/parse.rs` tests the sink through the trait alone. Work test-first (§16):
+write the failing test, then the code.

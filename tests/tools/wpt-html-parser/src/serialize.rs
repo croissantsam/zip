@@ -103,7 +103,7 @@ fn walk(document: &Document, id: NodeId, depth: usize, lines: &mut Vec<String>) 
 #[cfg(test)]
 mod tests {
     use super::serialize_document;
-    use zip_html::parse_document;
+    use zip_dom::parse_document;
 
     fn dump(input: &str) -> String {
         serialize_document(&parse_document(input))

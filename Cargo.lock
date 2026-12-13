@@ -197,6 +197,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "html5lib-parser"
+version = "0.1.0"
+
+[[package]]
 name = "icu_calendar"
 version = "2.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -871,17 +875,19 @@ version = "0.1.0"
 name = "zip-dom"
 version = "0.1.0"
 dependencies = [
+ "html5lib-parser",
  "zip-base",
+ "zip-net",
 ]
 
 [[package]]
 name = "zip-engine"
 version = "0.1.0"
 dependencies = [
+ "html5lib-parser",
  "v8",
  "zip-base",
  "zip-dom",
- "zip-html",
  "zip-net",
 ]
 
@@ -890,14 +896,6 @@ name = "zip-ffi"
 version = "0.1.0"
 dependencies = [
  "zip-engine",
-]
-
-[[package]]
-name = "zip-html"
-version = "0.1.0"
-dependencies = [
- "zip-dom",
- "zip-net",
 ]
 
 [[package]]
@@ -923,20 +921,20 @@ dependencies = [
 name = "zip-wpt-harness"
 version = "0.1.0"
 dependencies = [
+ "html5lib-parser",
  "zip-conformance",
  "zip-dom",
  "zip-engine",
- "zip-html",
 ]
 
 [[package]]
 name = "zip-wpt-html-parser"
 version = "0.1.0"
 dependencies = [
+ "html5lib-parser",
  "v8",
  "zip-conformance",
  "zip-dom",
- "zip-html",
 ]
 
 [[package]]

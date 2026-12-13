@@ -8,7 +8,7 @@ Keep the existing crate structure unless there is a concrete technical reason to
 |---|---|
 | `zip-base` | Common types, tokens, units, interned strings, arenas |
 | `zip-net` | HTTP, TLS, cookies, cache, URL handling |
-| `zip-html` | HTML tokenizer and tree builder |
+| `html5lib-parser` | HTML tokenizer and tree builder over a tree sink. It is the first brick: it lives in `third-party/html5lib-parser`, a repository of its own, and the workspace uses it by path |
 | `zip-dom` | DOM, mutations, events, selectors |
 | `zip-css` | CSS tokenizer, parser, selectors, values |
 | `zip-style` | Cascade, inheritance, computed styles, invalidation |
@@ -41,6 +41,31 @@ tests/
 ```
 
 Do not create a new crate simply to make the architecture look more modular.
+
+### Third-party bricks
+
+A part of the engine that one conformance suite can test to 100% becomes a
+brick: a small crate in `third-party/<name>/`, in a repository of its own, used
+by path. `third-party/html5lib-parser` is the HTML parser, and the WPT html5lib
+tree construction cases test it alone.
+
+- The repositories belong to the project. Their code, tests and docs are
+  editable and pushable. They are not vendor code: do not treat them like
+  `tests/wpt` and `tests/test262`, which stay read-only.
+- A brick depends on nothing from the engine. It owns its types, or writes
+  through a trait the caller implements, so any host can use it.
+- A brick names its suite in its own `AGENTS.md` and `README.md`: the cases that
+  run, the cases that do not, and the reason.
+- A brick holds one spec area and one job. Do not add a second concern to it.
+- Extract a part as a brick only when a suite can test it with no page, layout,
+  window or engine. The rest stays in the engine crates.
+- The root workspace excludes `third-party/`, so the workspace checks do not
+  cover a brick. Each brick documents its own commands.
+- A brick carries the metadata a release needs and publishes on crates.io, so a
+  host outside Zip can use it. That keeps the interface honest.
+
+Candidates, once a suite can test them whole: the URL parser against WPT
+`url/`, and the selector matcher against WPT `css/selectors/`.
 
 # 5. Strict Dependency Boundaries
 

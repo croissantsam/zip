@@ -5,31 +5,44 @@ use crate::NodeId;
 /// Document type metadata from a doctype token.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Doctype {
-    name: String,
-    public_id: Option<String>,
-    system_id: Option<String>,
+    name: Box<str>,
+    /// Both identifiers in one box, because most doctypes have neither and the
+    /// two options would cost sixteen bytes on every node in the tree.
+    ids: Option<Box<DoctypeIds>>,
+}
+
+/// The public and system identifiers of a doctype.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct DoctypeIds {
+    public_id: Option<Box<str>>,
+    system_id: Option<Box<str>>,
 }
 
 impl Doctype {
     /// Creates a doctype with a name and no identifiers.
-    pub fn new(name: impl Into<String>) -> Self {
+    pub fn new(name: impl Into<Box<str>>) -> Self {
         Self {
             name: name.into(),
-            public_id: None,
-            system_id: None,
+            ids: None,
         }
     }
 
     /// Creates a doctype with optional public and system identifiers.
     pub fn with_ids(
-        name: impl Into<String>,
-        public_id: Option<String>,
-        system_id: Option<String>,
+        name: impl Into<Box<str>>,
+        public_id: Option<Box<str>>,
+        system_id: Option<Box<str>>,
     ) -> Self {
         Self {
             name: name.into(),
-            public_id,
-            system_id,
+            ids: if public_id.is_none() && system_id.is_none() {
+                None
+            } else {
+                Some(Box::new(DoctypeIds {
+                    public_id,
+                    system_id,
+                }))
+            },
         }
     }
 
@@ -40,12 +53,12 @@ impl Doctype {
 
     /// Returns the public identifier, when present.
     pub fn public_id(&self) -> Option<&str> {
-        self.public_id.as_deref()
+        self.ids.as_ref()?.public_id.as_deref()
     }
 
     /// Returns the system identifier, when present.
     pub fn system_id(&self) -> Option<&str> {
-        self.system_id.as_deref()
+        self.ids.as_ref()?.system_id.as_deref()
     }
 }
 
@@ -92,6 +105,12 @@ impl Attribute {
         self.prefix.as_deref()
     }
 
+    /// Replaces the attribute value.
+    pub(crate) fn set_value(&mut self, value: &str) {
+        self.value.clear();
+        self.value.push_str(value);
+    }
+
     /// Returns the attribute value.
     pub fn value(&self) -> &str {
         &self.value
@@ -114,7 +133,12 @@ pub enum Namespace {
 pub struct Element {
     pub(crate) name: Box<str>,
     pub(crate) namespace: Namespace,
-    pub(crate) attributes: Vec<Attribute>,
+    /// The attributes, or `None` when the element has none.
+    ///
+    /// An option keeps the common case at eight bytes instead of a vector's
+    /// twenty-four, which matters because a page holds many elements and few
+    /// attributes.
+    pub(crate) attributes: Option<Box<[Attribute]>>,
 }
 
 impl Element {
@@ -131,14 +155,82 @@ impl Element {
 
     /// Returns attributes in insertion order.
     pub fn attributes(&self) -> &[Attribute] {
-        &self.attributes
+        self.attributes.as_deref().unwrap_or_default()
+    }
+
+    /// Returns the attribute with `name` and `prefix`, to change in place.
+    pub(crate) fn attribute_mut(
+        &mut self,
+        name: &str,
+        prefix: Option<&str>,
+    ) -> Option<&mut Attribute> {
+        self.attributes
+            .as_deref_mut()?
+            .iter_mut()
+            .find(|attribute| {
+                attribute.name.eq_ignore_ascii_case(name) && attribute.prefix() == prefix
+            })
+    }
+
+    /// Adds `attribute`, or replaces the one with the same name and prefix.
+    pub(crate) fn insert_attribute(&mut self, attribute: Attribute) {
+        let existing = self.attributes.as_deref().unwrap_or_default();
+        let position = existing.iter().position(|candidate| {
+            candidate.name.eq_ignore_ascii_case(attribute.name())
+                && candidate.prefix() == attribute.prefix()
+        });
+        match position {
+            Some(position) => {
+                if let Some(attributes) = self.attributes.as_deref_mut() {
+                    attributes[position] = attribute;
+                }
+            }
+            // Copying into a vector and then boxing it would allocate twice.
+            // Most elements carry no attribute or one, so a box built straight
+            // from the items is both smaller and faster.
+            None => {
+                self.attributes = Some(match existing {
+                    [] => Box::new([attribute]),
+                    [one] => Box::new([one.clone(), attribute]),
+                    [one, two] => Box::new([one.clone(), two.clone(), attribute]),
+                    _ => {
+                        let mut attributes = existing.to_vec();
+                        attributes.push(attribute);
+                        attributes.into_boxed_slice()
+                    }
+                });
+            }
+        }
+    }
+
+    /// Removes the attribute named `name`, and changes nothing when it is absent.
+    pub(crate) fn remove_attribute(&mut self, name: &str) {
+        let Some(attributes) = self.attributes.as_deref() else {
+            return;
+        };
+        if !attributes
+            .iter()
+            .any(|attribute| attribute.name.eq_ignore_ascii_case(name))
+        {
+            return;
+        }
+        let kept: Vec<Attribute> = attributes
+            .iter()
+            .filter(|attribute| !attribute.name.eq_ignore_ascii_case(name))
+            .cloned()
+            .collect();
+        self.attributes = if kept.is_empty() {
+            None
+        } else {
+            Some(kept.into_boxed_slice())
+        };
     }
 
     /// Returns an attribute value by local name, without its prefix.
     ///
     /// Comparison ignores ASCII case.
     pub fn attribute(&self, name: &str) -> Option<&str> {
-        self.attributes
+        self.attributes()
             .iter()
             .find(|attribute| attribute.name.eq_ignore_ascii_case(name))
             .map(Attribute::value)
@@ -152,13 +244,13 @@ impl Element {
 /// them as their own node kind. A processing instruction never has children.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProcessingInstruction {
-    target: String,
-    data: String,
+    target: Box<str>,
+    data: Box<str>,
 }
 
 impl ProcessingInstruction {
     /// Creates a processing instruction with a target and its data.
-    pub fn new(target: impl Into<String>, data: impl Into<String>) -> Self {
+    pub fn new(target: impl Into<Box<str>>, data: impl Into<Box<str>>) -> Self {
         Self {
             target: target.into(),
             data: data.into(),
@@ -177,7 +269,7 @@ impl ProcessingInstruction {
 
     /// Replaces the data after the target.
     pub fn set_data(&mut self, data: &str) {
-        self.data = data.to_owned();
+        self.data = data.into();
     }
 }
 

@@ -13,7 +13,8 @@
 ### M1 — HTML and DOM
 
 - HTML tokenizer.
-- Tree builder.
+- Tree builder. It is the first brick: `third-party/html5lib-parser`, a
+  repository of its own, tested by the WPT html5lib tree construction cases.
 - DOM.
 - URL and encoding.
 
@@ -94,4 +95,8 @@ A feature is complete when:
 11. Performance and memory impact have been evaluated when relevant.
 12. Documentation is updated when architecture changes.
 13. No unrelated code has been modified unnecessarily.
+
+A brick in `third-party/` meets the same list in its own repository, with its
+own suite (§4). A parser change is made in the brick, never in a copy of its
+code in an engine crate.
 

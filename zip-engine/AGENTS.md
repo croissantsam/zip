@@ -71,9 +71,10 @@ part of the embedding API yet. DOM documents stay private to pages.
 
 ## Dependencies
 
-`zip-base`, `zip-dom`, `zip-html`, `zip-net` and `v8`. V8 is a cross-platform
-C++ dependency and brings no platform UI type. Never depend on `zip-ffi`,
-`zip-cli` or shell code.
+`zip-base`, `zip-dom`, `html5lib-parser`, `zip-net` and `v8`. V8 is a cross-platform
+C++ dependency and brings no platform UI type. `html5lib-parser` is a brick of
+the project, so a parser change goes into the brick and not into this crate.
+Never depend on `zip-ffi`, `zip-cli` or shell code.
 
 ## Tests
 

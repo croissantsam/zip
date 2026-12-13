@@ -6,11 +6,12 @@
 use crate::dat::{parse_dat, Case, Scripting};
 use crate::script::PageScripts;
 use crate::serialize::serialize_document;
+use html5lib_parser::ParseOptions;
 use std::error::Error;
 use std::fmt::{self, Write as _};
 use std::path::{Path, PathBuf};
 use zip_conformance::ObservedStatus;
-use zip_html::{parse_document_with, parse_document_with_scripts, parse_fragment, ParseOptions};
+use zip_dom::{parse_document_with, parse_document_with_scripts, parse_fragment};
 
 /// Directory that holds the parser cases inside the WPT checkout.
 pub const CASE_DIRECTORY: &str = "html/syntax/parsing/resources";

@@ -86,11 +86,18 @@ The browser harness serves `tests/wpt` over loopback HTTP and runs
 
 The runner reads `html/syntax/parsing/resources/*.dat`, which is the html5lib
 tree construction corpus that WPT itself drives through a browser and a
-JavaScript harness. The runner parses each case with `zip-html` and compares the
+JavaScript harness. The runner parses each case with `html5lib-parser` and compares the
 tree dump. A case marked `#script-on` runs its `script` elements through a small
 V8 runtime in the runner, so `document.write` output and script-made DOM changes
 behave as they do in a browser. WPT is never modified. The whole workspace uses
 one V8 version, `158.1.0`, from the root `Cargo.toml`.
+
+`html5lib-parser` is the first brick of `third-party/`: a repository of its own,
+used by path, with its own suite and its own `cargo test`. A brick is Zip's own
+code. It is editable and pushable, and it is not vendor code. The pinned suites
+and the case files they supply stay read-only. A parser case that fails is
+fixed in the brick, test-first. The rules are in [`../third-party/AGENTS.md`](../third-party/AGENTS.md)
+and §4.
 
 One record is written per `.dat` file, which is the granularity WPT uses for its
 own variants. A file passes only when every case in it passes.

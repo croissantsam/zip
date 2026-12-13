@@ -77,7 +77,7 @@ user and user agent origins, `@media` and `@layer`, and `style` attributes.
 
 ## Dependencies
 
-`zip-css` and `zip-dom` only. Never depend on `zip-html`, `zip-engine`,
+`zip-css` and `zip-dom` only. Never depend on `html5lib-parser`, `zip-engine`,
 `zip-ffi` or shell code.
 
 ## Tests

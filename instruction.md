@@ -32,6 +32,16 @@ section.
 Start with [`AGENTS.md`](AGENTS.md). It holds the short operating rules for
 daily work.
 
+## Third-party bricks
+
+The parts of the engine that one conformance suite can test to 100% live as
+bricks under `third-party/`, each in a repository of its own and used by path.
+`third-party/html5lib-parser` is the first: it is the HTML parser, and the WPT
+html5lib tree construction cases test it alone. A brick belongs to the project:
+its code, tests and docs are yours to change, commit and push. Only the upstream
+suites and the case files they supply stay read-only. §4 owns the rules, and
+each brick carries its own `AGENTS.md`.
+
 ## Conformance status
 
 [`docs/conformance-status.md`](docs/conformance-status.md) shows the scope of

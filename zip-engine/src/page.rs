@@ -69,7 +69,7 @@ impl Page {
     /// fixed diagnostic identifiers one and no URL; [`Engine`](crate::Engine)
     /// normally creates pages and assigns their identifiers.
     pub fn from_html(html: &str, viewport: ViewportSize) -> Self {
-        let document = zip_html::parse_document(html);
+        let document = zip_dom::parse_document(html);
         let title = document.title();
         Self {
             id: PageId::from_non_zero(NonZeroU64::MIN),
@@ -126,7 +126,7 @@ impl Page {
     /// Creates the empty document that a page script needs, when missing.
     pub(crate) fn ensure_script_document(&mut self) {
         if self.document.is_none() {
-            let document = zip_html::parse_document("");
+            let document = zip_dom::parse_document("");
             self.title = document.title();
             self.document = Some(document);
             if self.lifecycle == DocumentLifecycle::Empty {
