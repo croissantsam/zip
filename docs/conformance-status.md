@@ -16,7 +16,7 @@ run, never from this page.
 | Suite | Pin | What runs | Passing checks | Completion |
 |---|---|---|---|---|
 | WPT, html5lib parser cases | `3d7a5a5` | 62 case files, 1,973 cases | 1,973 cases | 2.5% of the 78,097 WPT test files |
-| WPT, `dom/` harness | `3d7a5a5` | 611 run files of 868, 5,866 tests | 676 tests | 11.5% of the 5,866 tests |
+| WPT, `dom/` harness | `3d7a5a5` | 611 run files of 868, 5,928 tests | 959 tests | 16% of the 5,928 tests |
 | Test262 | `e4a5a93b` | No case wired, 54,293 test files | 0 | 0% |
 
 Completion puts the whole suite in the scope and the passing checks in the
@@ -96,8 +96,10 @@ only when it declares a test, every test passes and no script throws.
 A test fails when the page API it calls does not exist. It times out when it
 waits for an event or a promise that never settles. The usual missing APIs:
 
-- `Element.querySelector`, `querySelectorAll`, `matches`, `closest`, `classList`
-  and the `HTMLCollection` object.
+- `Element.classList` and the `HTMLCollection` object.
+- `:has()` and the form-state pseudo-classes (`:checked`, `:disabled`,
+  `:invalid`), namespaces and the `i` flag of an attribute selector, so a
+  selector that uses one throws `SyntaxError`.
 - The remaining `Node` and `Document` methods, `MutationObserver` and
   `Range`/`Selection`.
 - `iframe`, `window`, navigation, `getComputedStyle` and scrolling.

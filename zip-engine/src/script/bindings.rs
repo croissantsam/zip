@@ -62,6 +62,185 @@ const CLASSES: &str = r#"
     value: Text, writable: true, configurable: true
   });
 
+  function rememberCharacterData(node, text, stored) {
+    Object.defineProperty(node, '__zipData', {
+      value: text, writable: true, enumerable: false, configurable: true
+    });
+    Object.defineProperty(node, '__zipStored', {
+      value: stored, writable: true, enumerable: false, configurable: true
+    });
+  }
+  function characterData(node) {
+    var stored = globalThis.__zipNodeRead(node, 'nodeValue');
+    if (stored === undefined || stored === null) {
+      stored = '';
+    }
+    if (Object.prototype.hasOwnProperty.call(node, '__zipData') && node.__zipStored === stored) {
+      return node.__zipData;
+    }
+    rememberCharacterData(node, stored, stored);
+    return stored;
+  }
+  function setCharacterData(node, text) {
+    globalThis.__zipSetData(node, text);
+    var stored = globalThis.__zipNodeRead(node, 'nodeValue');
+    rememberCharacterData(node, text, stored === undefined || stored === null ? '' : stored);
+  }
+  function toUnsignedLong(value) {
+    var number = Number(value);
+    if (!isFinite(number)) {
+      return 0;
+    }
+    number = Math.trunc(number) % 4294967296;
+    return number < 0 ? number + 4294967296 : number;
+  }
+  function indexSizeError() {
+    return new DOMException(
+      'The offset is larger than the data length.', 'IndexSizeError'
+    );
+  }
+  function editData(node, offset, count, data) {
+    var text = characterData(node);
+    if (offset > text.length) {
+      throw indexSizeError();
+    }
+    var end = Math.min(offset + count, text.length);
+    setCharacterData(node, text.substring(0, offset) + data + text.substring(end));
+  }
+  function requireArguments(name, required, given) {
+    if (given < required) {
+      throw new TypeError(
+        "Failed to execute '" + name + "': " + required +
+        ' arguments required, but only ' + given + ' present.'
+      );
+    }
+  }
+
+  function staticList(nodes) {
+    var list = Object.create(NodeList.prototype);
+    for (var index = 0; index < nodes.length; index++) {
+      Object.defineProperty(list, index, {
+        value: nodes[index], writable: false, enumerable: true, configurable: true
+      });
+    }
+    Object.defineProperty(list, 'length', {
+      value: nodes.length, writable: false, enumerable: false, configurable: true
+    });
+    Object.defineProperty(list, 'item', {
+      value: function (index) {
+        return index >= 0 && index < nodes.length ? nodes[index] : null;
+      },
+      writable: true, configurable: true
+    });
+    var ARRAY_METHODS = [
+      'forEach', 'keys', 'values', 'entries', Symbol.iterator
+    ];
+    for (var method = 0; method < ARRAY_METHODS.length; method++) {
+      Object.defineProperty(list, ARRAY_METHODS[method], {
+        value: Array.prototype[ARRAY_METHODS[method]], configurable: true
+      });
+    }
+    return list;
+  }
+
+  var parentNodeMethods = {
+    querySelector: function (selector) {
+      requireArguments('querySelector', 1, arguments.length);
+      var found = globalThis.__zipQuerySelector(this, String(selector));
+      return found === undefined ? null : found;
+    },
+    querySelectorAll: function (selector) {
+      requireArguments('querySelectorAll', 1, arguments.length);
+      return staticList(globalThis.__zipQueryAll(this, String(selector)));
+    }
+  };
+  globalThis.__zipParentNode = parentNodeMethods;
+  var PARENT_NODE_NAMES = ['querySelector', 'querySelectorAll'];
+  for (var parentName = 0; parentName < PARENT_NODE_NAMES.length; parentName++) {
+    Object.defineProperty(Element.prototype, PARENT_NODE_NAMES[parentName], {
+      value: parentNodeMethods[PARENT_NODE_NAMES[parentName]],
+      writable: true, configurable: true
+    });
+  }
+
+  var elementMethods = {
+    matches: function (selector) {
+      requireArguments('matches', 1, arguments.length);
+      return globalThis.__zipMatches(this, String(selector)) === true;
+    },
+    closest: function (selector) {
+      requireArguments('closest', 1, arguments.length);
+      var found = globalThis.__zipClosest(this, String(selector));
+      return found === undefined ? null : found;
+    }
+  };
+  Object.defineProperty(Element.prototype, 'matches', {
+    value: elementMethods.matches, writable: true, configurable: true
+  });
+  Object.defineProperty(Element.prototype, 'webkitMatchesSelector', {
+    value: elementMethods.matches, writable: true, configurable: true
+  });
+  Object.defineProperty(Element.prototype, 'closest', {
+    value: elementMethods.closest, writable: true, configurable: true
+  });
+
+  var DATA_GETTERS = ['data', 'nodeValue', 'textContent'];
+  for (var index = 0; index < DATA_GETTERS.length; index++) {
+    Object.defineProperty(CharacterData.prototype, DATA_GETTERS[index], {
+      get: function () { return characterData(this); },
+      set: function (value) {
+        setCharacterData(this, value === null ? '' : String(value));
+      },
+      configurable: true
+    });
+  }
+  Object.defineProperty(CharacterData.prototype, 'length', {
+    get: function () { return characterData(this).length; },
+    configurable: true
+  });
+
+  Object.defineProperty(CharacterData.prototype, 'substringData', {
+    value: function (offset, count) {
+      requireArguments('substringData', 2, arguments.length);
+      var text = characterData(this);
+      var start = toUnsignedLong(offset);
+      if (start > text.length) {
+        throw indexSizeError();
+      }
+      var end = Math.min(start + toUnsignedLong(count), text.length);
+      return text.substring(start, end);
+    },
+    writable: true, configurable: true
+  });
+  Object.defineProperty(CharacterData.prototype, 'appendData', {
+    value: function (data) {
+      requireArguments('appendData', 1, arguments.length);
+      setCharacterData(this, characterData(this) + String(data));
+    },
+    writable: true, configurable: true
+  });
+  Object.defineProperty(CharacterData.prototype, 'insertData', {
+    value: function (offset, data) {
+      requireArguments('insertData', 2, arguments.length);
+      editData(this, toUnsignedLong(offset), 0, String(data));
+    },
+    writable: true, configurable: true
+  });
+  Object.defineProperty(CharacterData.prototype, 'deleteData', {
+    value: function (offset, count) {
+      requireArguments('deleteData', 2, arguments.length);
+      editData(this, toUnsignedLong(offset), toUnsignedLong(count), '');
+    },
+    writable: true, configurable: true
+  });
+  Object.defineProperty(CharacterData.prototype, 'replaceData', {
+    value: function (offset, count, data) {
+      requireArguments('replaceData', 3, arguments.length);
+      editData(this, toUnsignedLong(offset), toUnsignedLong(count), String(data));
+    },
+    writable: true, configurable: true
+  });
+
   Object.defineProperty(Node.prototype, 'hasChildNodes', {
     value: function () { return this.childNodes.length > 0; },
     writable: true,
@@ -324,6 +503,11 @@ fn install_node_methods(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError>
     set_function(scope, node, "replaceChild", node_replace_child);
     let global = scope.get_current_context().global(scope);
     set_function(scope, global, "__zipNodeRead", node_read);
+    set_function(scope, global, "__zipSetData", node_set_data);
+    set_function(scope, global, "__zipQuerySelector", node_query_selector);
+    set_function(scope, global, "__zipQueryAll", node_query_all);
+    set_function(scope, global, "__zipMatches", node_matches);
+    set_function(scope, global, "__zipClosest", node_closest);
     set_function(scope, global, "__zipChildAt", child_at);
     set_function(scope, global, "__zipChildCount", child_count);
     set_function(scope, global, "__zipInnerHTML", inner_html);
@@ -395,7 +579,34 @@ fn document_object<'s>(scope: &mut PinScope<'s, '_>) -> Local<'s, Object> {
         "documentElement",
         document_get_document_element,
     );
+    install_parent_node(scope, document);
     document
+}
+
+/// Adds the `ParentNode` queries to a document or fragment wrapper.
+///
+/// The functions live once in the class table and are copied here, so the
+/// document and every fragment share the Element prototype's implementation.
+fn install_parent_node(scope: &mut PinScope<'_, '_>, object: Local<'_, Object>) {
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, "__zipParentNode") else {
+        return;
+    };
+    let Some(methods) = global
+        .get(scope, key.into())
+        .and_then(|it| it.to_object(scope))
+    else {
+        return;
+    };
+    for name in ["querySelector", "querySelectorAll"] {
+        let Some(name_key) = string(scope, name) else {
+            continue;
+        };
+        let Some(value) = methods.get(scope, name_key.into()) else {
+            continue;
+        };
+        object.set(scope, name_key.into(), value);
+    }
 }
 
 /// Adds a method to an object.
@@ -480,20 +691,15 @@ fn node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s, Obje
             set_function(scope, object, "setAttribute", element_set_attribute);
             set_function(scope, object, "getAttribute", element_get_attribute);
         }
-        Some(dom::NodeKind::Text | dom::NodeKind::Comment) => {
-            set_getter(scope, object, "data", character_get_data);
+        Some(dom::NodeKind::Text | dom::NodeKind::Comment) => {}
+        Some(dom::NodeKind::ProcessingInstruction) => {
             set_getter_setter(
                 scope,
                 object,
-                "nodeValue",
+                "data",
                 character_get_data,
                 character_set_data,
             );
-            set_getter(scope, object, "textContent", character_get_data);
-            set_getter(scope, object, "length", character_get_length);
-        }
-        Some(dom::NodeKind::ProcessingInstruction) => {
-            set_getter(scope, object, "data", character_get_data);
             set_getter_setter(
                 scope,
                 object,
@@ -729,7 +935,9 @@ fn document_create_fragment(
 ) {
     let node = with_session_mut(|session| dom::create_fragment(&mut session.document));
     if let Some(node) = node {
-        return_value.set(node_object(scope, node).into());
+        let object = node_object(scope, node);
+        install_parent_node(scope, object);
+        return_value.set(object.into());
     }
 }
 
@@ -946,22 +1154,108 @@ fn character_set_data(
     }
 }
 
-fn character_get_length(
+fn node_set_data(
     scope: &mut PinScope<'_, '_>,
-    _name: Local<'_, Name>,
-    arguments: PropertyCallbackArguments<'_>,
-    mut return_value: ReturnValue<'_, Value>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
 ) {
-    let Some(node) = node_from_object(scope, arguments.holder()) else {
+    let Some(node) = node_argument(scope, arguments.get(0)) else {
+        throw_type_error(scope, "not a DOM node");
         return;
     };
-    let length = with_session(|session| {
-        dom::character_data(&session.document, node)
-            .and_then(|data| i32::try_from(data.encode_utf16().count()).ok())
-    })
-    .flatten()
-    .unwrap_or(0);
-    return_value.set(v8::Integer::new(scope, length).into());
+    let text = arguments.get(1).to_rust_string_lossy(scope);
+    if let Some(Err(error)) =
+        with_session_mut(|session| dom::set_character_data(&mut session.document, node, &text))
+    {
+        throw_dom_error(scope, error);
+    }
+}
+
+fn node_query_selector(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_argument(scope, arguments.get(0)) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let selector = arguments.get(1).to_rust_string_lossy(scope);
+    let found =
+        with_session(|session| zip_style::query_selector(&session.document, node, &selector));
+    match found {
+        Some(Ok(Some(found))) => return_value.set(node_object(scope, found).into()),
+        Some(Ok(None)) => return_value.set(v8::null(scope).into()),
+        Some(Err(error)) => throw_syntax_error(scope, &error),
+        None => {}
+    }
+}
+
+fn node_query_all(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_argument(scope, arguments.get(0)) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let selector = arguments.get(1).to_rust_string_lossy(scope);
+    let found =
+        with_session(|session| zip_style::query_selector_all(&session.document, node, &selector));
+    match found {
+        Some(Ok(nodes)) => {
+            let array = v8::Array::new(scope, nodes.len() as i32);
+            for (index, child) in nodes.iter().enumerate() {
+                let object = node_object(scope, *child);
+                array.set_index(scope, index as u32, object.into());
+            }
+            return_value.set(array.into());
+        }
+        Some(Err(error)) => throw_syntax_error(scope, &error),
+        None => {}
+    }
+}
+
+fn node_matches(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_argument(scope, arguments.get(0)) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let selector = arguments.get(1).to_rust_string_lossy(scope);
+    match with_session(|session| zip_style::matches(&session.document, node, &selector)) {
+        Some(Ok(found)) => return_value.set(v8::Boolean::new(scope, found).into()),
+        Some(Err(error)) => throw_syntax_error(scope, &error),
+        None => {}
+    }
+}
+
+fn node_closest(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_argument(scope, arguments.get(0)) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let selector = arguments.get(1).to_rust_string_lossy(scope);
+    let found = with_session(|session| zip_style::closest(&session.document, node, &selector));
+    match found {
+        Some(Ok(Some(found))) => return_value.set(node_object(scope, found).into()),
+        Some(Ok(None)) => return_value.set(v8::null(scope).into()),
+        Some(Err(error)) => throw_syntax_error(scope, &error),
+        None => {}
+    }
+}
+
+/// Throws the `SyntaxError` that a bad selector raises in the DOM.
+fn throw_syntax_error(scope: &PinScope<'_, '_>, error: &zip_style::SelectorError) {
+    throw_dom_exception(scope, "SyntaxError", &error.to_string());
 }
 
 fn element_get_text(

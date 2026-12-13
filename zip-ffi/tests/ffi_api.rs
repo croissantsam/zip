@@ -1,12 +1,12 @@
 //! End-to-end tests for the public C ABI.
 
-use std::ffi::{c_char, CStr, CString};
+use std::ffi::{CStr, CString, c_char};
 use std::ptr;
 use zip_ffi::{
+    ZipDocumentLifecycle, ZipEngine, ZipEvent, ZipEventKind, ZipPageState, ZipStatus,
     zip_engine_close_context, zip_engine_copy_page_url, zip_engine_create,
     zip_engine_create_context, zip_engine_create_page, zip_engine_destroy, zip_engine_last_error,
     zip_engine_navigate, zip_engine_page_state, zip_engine_poll_event, zip_engine_set_viewport,
-    ZipDocumentLifecycle, ZipEngine, ZipEvent, ZipEventKind, ZipPageState, ZipStatus,
 };
 
 fn empty_event() -> ZipEvent {

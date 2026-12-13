@@ -17,9 +17,11 @@ painting belong to later crates. Nothing here reads or writes the DOM.
   the rule structure.
 - `parse_selector_list`, `SelectorList`, `Selector`, `Combinator`,
   `CompoundSelector`, `SimpleSelector`, `AttributeSelector`,
-  `AttributeOperator`, `Specificity`: parsed selectors.
+  `AttributeOperator`, `PseudoClass`, `Specificity`: parsed selectors.
 - `ElementFacts`: what matching needs from a caller's tree. The caller
-  implements it; this crate never sees a document.
+  implements it; this crate never sees a document. It answers the local name,
+  the id and attributes, the previous and next element sibling, the element
+  index, the index among the same type, and whether the element is empty.
 - `SelectorError`, `ParseError`, `MAX_NESTING_DEPTH`, `MAX_COMPOUNDS`: typed
   failures and the two limits.
 
@@ -80,9 +82,30 @@ Selectors cover type, universal (`*`), id, class and the six attribute forms
 ids, classes and types. Type names and attribute names compare ignoring ASCII
 case; ids, classes and attribute values compare byte for byte.
 
-Not supported, and therefore invalid: pseudo-classes and pseudo-elements,
-namespaces, the `i`/`s` attribute flags, and nesting. Values and shorthand
-expansion are not parsed either.
+The logical pseudo-classes `:is()`, `:not()` and `:where()` take a nested
+selector list and match full selectors, so `:is(.a .b)` looks at ancestors.
+`:is()` and `:where()` are forgiving: an argument that fails to parse is
+dropped. `:not()` is not forgiving. A list with no valid argument is invalid.
+Specificity is the highest specificity among the arguments, and zero for
+`:where()`.
+
+The structural pseudo-classes are `:first-child`, `:last-child`,
+`:nth-child()`, `:nth-of-type()` and `:empty`. They count element siblings
+only, so a text node between two elements changes no index. `AnPlusB` parses
+the `An+B` argument: `odd`, `even`, `5`, `n`, `2n+1`, `-n+3` and `-2n-1`.
+An element with no parent counts as the first child, as a browser does for a
+detached one. `:empty` ignores comments, processing instructions and empty
+text, but not whitespace.
+
+`:scope` matches the element a selector is scoped to. `querySelector`,
+`matches` and `closest` pass their start node as the scope; a selector with no
+scope, such as a stylesheet rule, treats the root element as the scope.
+
+`:hover`, `:active` and `:focus` parse and never match, because there is no
+input or focus yet. Every other pseudo-class and every pseudo-element
+(`:checked`, `:has()`, `:scope`, `::before`) is invalid, as are namespaces,
+the `i`/`s` attribute flags and nesting. Values and shorthand expansion are not
+parsed either.
 
 ## Dependencies
 
@@ -100,6 +123,8 @@ cargo clippy -p zip-css --all-targets -- -D warnings
 ```
 
 Tests cover every token class, escapes, bad input, unbalanced blocks, several
-declarations, `!important`, selector parsing, specifics of specificity, and
-matching against a small in-file tree. Work test-first (§16): write the failing
-test, then the tokenizer, parser or selector change.
+declarations, `!important`, selector parsing, specifics of specificity, the
+logical pseudo-classes with their forgiving and specificity rules, the
+structural ones with the `An+B` table, `:scope` with and without a scope, and
+matching against a small in-file tree. Work test-first (§16): write the failing test,
+then the tokenizer, parser or selector change.

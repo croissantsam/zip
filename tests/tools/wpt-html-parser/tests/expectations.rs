@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 use zip_conformance::{compare, parse_expectations, parse_results};
-use zip_wpt_html_parser::{run_suite, CASE_DIRECTORY};
+use zip_wpt_html_parser::{CASE_DIRECTORY, run_suite};
 
 const PIN: &str = "1b2c3d4e5f60718293a4b5c6d7e8f90123456789";
 
@@ -71,10 +71,12 @@ fn recorded_expectations_match_the_run() {
     assert!(comparison.unexpected_passes.is_empty());
     assert!(comparison.unexpected_failures.is_empty());
     // The passing file needs no entry at all.
-    assert!(!expected
-        .entries
-        .iter()
-        .any(|entry| entry.path == matching_path));
+    assert!(
+        !expected
+            .entries
+            .iter()
+            .any(|entry| entry.path == matching_path)
+    );
 }
 
 #[test]

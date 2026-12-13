@@ -18,7 +18,7 @@ mod expectations;
 mod format;
 mod results;
 
-pub use compare::{compare, CompareError, Comparison};
-pub use expectations::{parse_expectations, Expectation, ExpectationFile, ExpectedStatus};
+pub use compare::{CompareError, Comparison, compare};
+pub use expectations::{Expectation, ExpectationFile, ExpectedStatus, parse_expectations};
 pub use format::FormatError;
-pub use results::{parse_results, Observation, ObservedStatus, ResultFile};
+pub use results::{Observation, ObservedStatus, ResultFile, parse_results};

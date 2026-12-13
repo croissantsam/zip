@@ -230,9 +230,11 @@ fn closing_a_context_closes_its_pages() {
     engine.close_context(context).unwrap();
     let events = drain(&mut engine);
     assert_eq!(events.len(), 2);
-    assert!(events
-        .iter()
-        .all(|event| matches!(event, EngineEvent::PageClosed { .. })));
+    assert!(
+        events
+            .iter()
+            .all(|event| matches!(event, EngineEvent::PageClosed { .. }))
+    );
     assert!(engine.page(first).is_none());
     assert!(engine.page(second).is_none());
     assert!(engine.context(context).is_none());

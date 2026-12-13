@@ -3,7 +3,7 @@
 //! One record is written per `.dat` file, because WPT runs one variant per
 //! file. A file passes when every case inside it passes.
 
-use crate::dat::{parse_dat, Case, Scripting};
+use crate::dat::{Case, Scripting, parse_dat};
 use crate::script::PageScripts;
 use crate::serialize::serialize_document;
 use html5lib_parser::ParseOptions;
@@ -310,9 +310,9 @@ fn run_case(case: &Case) -> CaseOutcome {
 
 #[cfg(test)]
 mod tests {
-    use super::{run_suite, RunError, CASE_DIRECTORY};
+    use super::{CASE_DIRECTORY, RunError, run_suite};
     use std::path::PathBuf;
-    use zip_conformance::{parse_results, ObservedStatus};
+    use zip_conformance::{ObservedStatus, parse_results};
 
     const PIN: &str = "1b2c3d4e5f60718293a4b5c6d7e8f90123456789";
 
@@ -360,11 +360,13 @@ mod tests {
         assert_eq!(results.suite, "wpt");
         assert_eq!(results.revision, PIN);
         assert_eq!(results.observations.len(), 3);
-        assert!(results
-            .observations
-            .iter()
-            .any(|observation| observation.path.ends_with("bad")
-                && observation.status == ObservedStatus::Fail));
+        assert!(
+            results
+                .observations
+                .iter()
+                .any(|observation| observation.path.ends_with("bad")
+                    && observation.status == ObservedStatus::Fail)
+        );
     }
 
     #[test]

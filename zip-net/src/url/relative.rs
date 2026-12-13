@@ -3,7 +3,7 @@
 use super::authority::is_special_scheme;
 use super::percent;
 use super::{
-    is_valid_scheme, parse_absolute, path, split_once_optional, validate_reference, Url, UrlError,
+    Url, UrlError, is_valid_scheme, parse_absolute, path, split_once_optional, validate_reference,
 };
 use std::borrow::Cow;
 

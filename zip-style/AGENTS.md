@@ -17,6 +17,9 @@ performs no layout, no painting, no value parsing and no network access.
 - `ComputedStyles::compute`, `ComputedStyles`: the style of every node of a
   document, with `get`, `element_count`, `ignored_properties`, `len` and
   `is_empty`.
+- `query_selector`, `query_selector_all`, `matches`, `closest`: the selector
+  queries of the DOM API over one document, with the same matcher as the
+  cascade. A bad selector returns `SelectorError`.
 - `ComputedStyle`, `PropertyId`: the computed value of one element and the known
   property set with `ALL`, `from_name`, `name`, `is_inherited`, `initial`,
   `index` and `COUNT`.
@@ -29,7 +32,8 @@ performs no layout, no painting, no value parsing and no network access.
 | `property.rs` | `PropertyId`, inheritance and initial values |
 | `computed.rs` | `ComputedStyle`, the fixed value array |
 | `stylesheet.rs` | `StyleSheet`, `StyleRule`, rule ordering |
-| `selector.rs` | `DomFacts`, the `ElementFacts` view of a document |
+| `selector.rs` | `DomFacts`, the `ElementFacts` view of a document: name, attributes, siblings, position and emptiness |
+| `query.rs` | The four selector queries over one document |
 | `cascade.rs` | Collecting matched declarations and sorting them |
 | `compute.rs` | `ComputedStyles`, the single tree walk and inheritance |
 | `tests.rs` | Cascade, inheritance and skip tests |
@@ -40,11 +44,22 @@ Keep each file at or below 400 lines and split by responsibility.
 
 - A rule whose selector list is invalid is dropped as a whole and counted in
   `StyleSheet::skipped_rules`. At-rules are counted in `at_rules` and not
-  applied.
+  applied. `:is()`, `:not()`, `:where()`, `:first-child`, `:last-child`,
+  `:nth-child()`, `:nth-of-type()`, `:empty` and `:scope` are valid selectors,
+  and so are `:hover`, `:active` and `:focus`, which never match. A rule with any other
+  pseudo-class or a pseudo-element is still dropped.
 - The cascade weight is `!important`, then specificity, then sheet order, then
   rule order, then declaration order. The winner is the last declaration
   written. A selector list contributes the highest specificity among its
   selectors that match.
+- A query matches against the whole document and returns descendants of the
+  start node only, in tree order, without the start node. `matches` tests one
+  node. `closest` starts at the node and walks up the parent chain. The
+  supported pseudo-classes are the logical and structural ones, `:scope`, and
+  `:hover`, `:active` and `:focus`, which never match. A query scopes `:scope`
+  to its start element, the document scopes it to the root element, and a
+  fragment has no element scope. Any other one fails to parse and
+  the caller sees `SelectorError::UnsupportedPseudo`.
 - Only the author origin exists. There is no user or user agent sheet, no
   animation or transition layer, and no quirks mode difference.
 - A computed value is the declared text, or the property's initial value. The

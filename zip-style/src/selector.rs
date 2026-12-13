@@ -1,7 +1,7 @@
 //! Element facts for a `zip-dom` document.
 
 use zip_css::ElementFacts;
-use zip_dom::{Document, NodeId};
+use zip_dom::{Document, NodeData, NodeId};
 
 /// Reads the facts that selector matching needs from a document.
 pub(crate) struct DomFacts<'a> {
@@ -44,5 +44,69 @@ impl ElementFacts for DomFacts<'_> {
             .rev()
             .copied()
             .find(|sibling| self.document.element_name(*sibling).is_some())
+    }
+
+    fn next_sibling(&self, node: Self::Node) -> Option<Self::Node> {
+        let parent = self.document.node(node)?.parent()?;
+        let children = self.document.node(parent)?.children();
+        let position = children.iter().position(|child| *child == node)?;
+        children[position + 1..]
+            .iter()
+            .copied()
+            .find(|sibling| self.document.element_name(*sibling).is_some())
+    }
+
+    fn element_index(&self, node: Self::Node) -> Option<u32> {
+        self.document.element_name(node)?;
+        let Some(parent) = self.document.node(node)?.parent() else {
+            return Some(1);
+        };
+        let mut index = 0;
+        for child in self.document.node(parent)?.children() {
+            if self.document.element_name(*child).is_some() {
+                index += 1;
+                if *child == node {
+                    return Some(index);
+                }
+            }
+        }
+        None
+    }
+
+    fn same_type_index(&self, node: Self::Node) -> Option<u32> {
+        let name = self.document.element_name(node)?;
+        let Some(parent) = self.document.node(node)?.parent() else {
+            return Some(1);
+        };
+        let mut index = 0;
+        for child in self.document.node(parent)?.children() {
+            if self
+                .document
+                .element_name(*child)
+                .is_some_and(|found| found.eq_ignore_ascii_case(name))
+            {
+                index += 1;
+                if *child == node {
+                    return Some(index);
+                }
+            }
+        }
+        None
+    }
+
+    fn is_empty(&self, node: Self::Node) -> bool {
+        if self.document.element_name(node).is_none() {
+            return false;
+        }
+        let Some(current) = self.document.node(node) else {
+            return false;
+        };
+        current.children().iter().all(|child| {
+            match self.document.node(*child).map(|child| child.data()) {
+                Some(NodeData::Comment(_)) | Some(NodeData::ProcessingInstruction(_)) => true,
+                Some(NodeData::Text(text)) => text.is_empty(),
+                _ => false,
+            }
+        })
     }
 }

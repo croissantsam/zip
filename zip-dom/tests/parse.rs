@@ -147,11 +147,13 @@ fn keeps_void_elements_and_ignores_self_closing_on_regular_elements() {
     assert_eq!(names(&document, body), vec!["br", "img", "div"]);
     let div = child(&document, body, "div");
     assert_eq!(document.text_content(div).as_deref(), Some("inside"));
-    assert!(document
-        .node(child(&document, body, "br"))
-        .unwrap()
-        .children()
-        .is_empty());
+    assert!(
+        document
+            .node(child(&document, body, "br"))
+            .unwrap()
+            .children()
+            .is_empty()
+    );
 }
 
 #[test]
@@ -178,11 +180,13 @@ fn misnested_formatting_end_tags_recover() {
     assert_eq!(names(&document, body), vec!["b"]);
     let bold = child(&document, body, "b");
     assert_eq!(names(&document, bold), vec!["i"]);
-    assert!(document
-        .node(child(&document, bold, "i"))
-        .unwrap()
-        .children()
-        .is_empty());
+    assert!(
+        document
+            .node(child(&document, bold, "i"))
+            .unwrap()
+            .children()
+            .is_empty()
+    );
 }
 
 #[test]
@@ -268,11 +272,13 @@ fn empty_block_between_formatting_and_its_end_tag() {
     assert!(document.node(first).unwrap().children().is_empty());
     let div = child(&document, body, "div");
     assert_eq!(names(&document, div), vec!["b"]);
-    assert!(document
-        .node(child(&document, div, "b"))
-        .unwrap()
-        .children()
-        .is_empty());
+    assert!(
+        document
+            .node(child(&document, div, "b"))
+            .unwrap()
+            .children()
+            .is_empty()
+    );
 }
 
 #[test]

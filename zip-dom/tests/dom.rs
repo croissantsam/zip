@@ -262,11 +262,13 @@ fn document_fragments_hold_detached_children() {
     let mut document = Document::new();
     let fragment = document.create_fragment();
     assert_ne!(fragment, document.root());
-    assert!(document
-        .node(fragment)
-        .unwrap()
-        .data()
-        .is_document_fragment());
+    assert!(
+        document
+            .node(fragment)
+            .unwrap()
+            .data()
+            .is_document_fragment()
+    );
     assert_eq!(document.node(fragment).unwrap().parent(), None);
 
     let text = document.append_text(fragment, "fragment").unwrap();
@@ -342,11 +344,13 @@ fn clone_node_copies_each_node_kind() {
         Some("body")
     );
     let fragment_copy = document.clone_node(fragment, false).unwrap();
-    assert!(document
-        .node(fragment_copy)
-        .unwrap()
-        .data()
-        .is_document_fragment());
+    assert!(
+        document
+            .node(fragment_copy)
+            .unwrap()
+            .data()
+            .is_document_fragment()
+    );
 
     assert!(matches!(
         document.clone_node(document.root(), true),

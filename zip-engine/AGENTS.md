@@ -50,6 +50,21 @@ part of the embedding API yet. DOM documents stay private to pages.
 - `childNodes` is a live `NodeList`: it reads the tree on each access, keeps
   one object per node, and reports indices, `length`, `item` and the array
   iteration helpers.
+- `CharacterData` (`Text` and `Comment`) has `data`, `nodeValue`, `textContent`,
+  `length`, `substringData`, `appendData`, `insertData`, `deleteData` and
+  `replaceData`. Offsets and counts follow the WebIDL `unsigned long` rule, so
+  `-1` becomes 4294967295 and a huge count clamps at the data length. An offset
+  past the length throws `IndexSizeError` with code 1; a missing argument throws
+  `TypeError`; extra arguments are ignored. A wrapper keeps the JavaScript
+  string, so a lone surrogate survives a round trip, while the document stores
+  its UTF-8 form. Each read of a character node compares the stored copy with
+  the document, so a change made outside the bindings, such as the text merge of
+  `document.write`, reaches the script.
+- `Element`, `Document` and a document fragment have `querySelector` and
+  `querySelectorAll`. `Element` also has `matches`, `closest` and the legacy
+  `webkitMatchesSelector` alias. A bad selector throws a `SyntaxError`
+  `DOMException` with code 12, and a missing argument throws `TypeError`.
+  `querySelectorAll` returns a static `NodeList`.
 - A rejected DOM mutation throws a `DOMException` with the name and legacy code
   that the DOM standard gives. A value that is not a node throws a `TypeError`.
 - A script runs in a V8 realm over a thread-local session that holds the page
@@ -71,7 +86,9 @@ part of the embedding API yet. DOM documents stay private to pages.
 
 ## Dependencies
 
-`zip-base`, `zip-dom`, `html5lib-parser`, `zip-net` and `v8`. V8 is a cross-platform
+`zip-base`, `zip-dom`, `html5lib-parser`, `zip-net`, `zip-style` and `v8`.
+`zip-style` is used only for the selector queries of the page scripts, so the
+DOM API and the cascade share one matcher. V8 is a cross-platform
 C++ dependency and brings no platform UI type. `html5lib-parser` is a brick of
 the project, so a parser change goes into the brick and not into this crate.
 Never depend on `zip-ffi`, `zip-cli` or shell code.
@@ -93,6 +110,12 @@ the live `NodeList`, `DOMException` names and codes, the document as a node,
 completion value,
 typed script errors and the persistent script realm: shared globals, promise
 jobs between evaluations, per-evaluation counts and recovery after a throw.
+`tests/script.rs` also covers the `CharacterData` surface: the `data` setter
+with `null`, `undefined` and a number, the UTF-16 `length`, the five edit
+methods and their bounds errors, and the stored copy after `document.write`
+merges text into a node. It covers the selector methods: the static `NodeList`
+of `querySelectorAll`, `matches`, `closest`, and the `SyntaxError` and
+`TypeError` cases.
 `tests/events.rs` covers registration, removal, the `once` and `passive`
 options, the three dispatch phases, the propagation and canceled flags,
 `CustomEvent` detail, re-entrant dispatch and listener changes during a

@@ -2,7 +2,7 @@
 #
 # Cases: dom/ of the pinned WPT checkout, run by zip-wpt-harness.
 # The counts come from `cargo run -p zip-wpt-harness -- dom --details`.
-# The 36 passing files are not listed: an unexpected pass is reported and
+# The 66 passing files are not listed: an unexpected pass is reported and
 # does not fail a run. Remove an entry when Zip starts to pass it.
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
@@ -26,16 +26,16 @@ skip dom/abort/timeout.any.js @dom not run: script-only test needs the WPT test 
 fail dom/attributes-are-nodes.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
 
 # dom/collections
-fail dom/collections/HTMLCollection-as-prototype.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 1
+fail dom/collections/HTMLCollection-as-prototype.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/collections/HTMLCollection-delete.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/collections/HTMLCollection-detached-root-gc.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
 fail dom/collections/HTMLCollection-empty-name.html @dom 0 of 7 tests pass: 7 failed, 0 timed out, harness status 0
 fail dom/collections/HTMLCollection-iterator.html @dom 3 of 6 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/collections/HTMLCollection-live-item-removal.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 skip dom/collections/HTMLCollection-live-mutations.window.js @dom not run: script-only test needs the WPT test wrapper
-fail dom/collections/HTMLCollection-own-props.html @dom 0 of 8 tests pass: 1 failed, 7 timed out, harness status 1
+fail dom/collections/HTMLCollection-own-props.html @dom 0 of 8 tests pass: 8 failed, 0 timed out, harness status 0
 fail dom/collections/HTMLCollection-supported-property-indices.html @dom 0 of 7 tests pass: 7 failed, 0 timed out, harness status 0
-fail dom/collections/HTMLCollection-supported-property-names.html @dom 0 of 6 tests pass: 2 failed, 4 timed out, harness status 1
+fail dom/collections/HTMLCollection-supported-property-names.html @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
 skip dom/collections/childnodes-messagechannel-crash.html @dom not run: not a testharness test
 fail dom/collections/domstringmap-supported-property-names.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
 fail dom/collections/namednodemap-supported-property-names.html @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
@@ -55,9 +55,9 @@ skip dom/events/AddEventListenerOptions-signal.any.js @dom not run: script-only 
 fail dom/events/Body-FrameSet-Event-Handlers.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, 1 script errors
 skip dom/events/Event-constructors.any.js @dom not run: script-only test needs the WPT test wrapper
 fail dom/events/Event-dispatch-bubble-canceled.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/events/Event-dispatch-bubbles-false.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
-fail dom/events/Event-dispatch-bubbles-true.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
-fail dom/events/Event-dispatch-click.html @dom 0 of 33 tests pass: 33 failed, 0 timed out, harness status 0
+fail dom/events/Event-dispatch-bubbles-false.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
+fail dom/events/Event-dispatch-bubbles-true.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
+fail dom/events/Event-dispatch-click.html @dom 0 of 33 tests pass: 32 failed, 1 timed out, harness status 2
 fail dom/events/Event-dispatch-click.tentative.html @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
 fail dom/events/Event-dispatch-detached-input-and-change.html @dom 0 of 12 tests pass: 12 failed, 0 timed out, harness status 0
 fail dom/events/Event-dispatch-handlers-changed.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
@@ -65,24 +65,23 @@ skip dom/events/Event-dispatch-listener-order.window.js @dom not run: script-onl
 fail dom/events/Event-dispatch-multiple-cancelBubble.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/Event-dispatch-multiple-stopPropagation.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/Event-dispatch-omitted-capture.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/events/Event-dispatch-on-disabled-elements.html @dom 0 of 9 tests pass: 9 failed, 0 timed out, harness status 0
-fail dom/events/Event-dispatch-order-at-target.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
-fail dom/events/Event-dispatch-order.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
+fail dom/events/Event-dispatch-on-disabled-elements.html @dom 3 of 9 tests pass: 6 failed, 0 timed out, harness status 0
+fail dom/events/Event-dispatch-order-at-target.html @dom 3 of 5 tests pass: 2 failed, 0 timed out, harness status 0
+fail dom/events/Event-dispatch-order.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
 fail dom/events/Event-dispatch-other-document.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/Event-dispatch-propagation-stopped.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/events/Event-dispatch-redispatch.html @dom 0 of 3 tests pass: 0 failed, 3 timed out, 1 script errors
+fail dom/events/Event-dispatch-redispatch.html @dom 0 of 3 tests pass: 1 failed, 2 timed out, harness status 2
 fail dom/events/Event-dispatch-reenter.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/Event-dispatch-single-activation-behavior.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 fail dom/events/Event-dispatch-target-moved.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/Event-dispatch-target-removed.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/events/Event-dispatch-throwing-multiple-globals.html @dom 0 of 2 tests pass: 1 failed, 1 timed out, harness status 1
+fail dom/events/Event-dispatch-throwing-multiple-globals.html @dom 0 of 2 tests pass: 0 failed, 2 timed out, harness status 2
 fail dom/events/Event-dispatch-throwing.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/events/Event-init-while-dispatching.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
+fail dom/events/Event-init-while-dispatching.html @dom 2 of 5 tests pass: 3 failed, 0 timed out, harness status 0
 skip dom/events/Event-isTrusted.any.js @dom not run: script-only test needs the WPT test wrapper
-fail dom/events/Event-propagation.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
-fail dom/events/Event-stopImmediatePropagation.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, 1 script errors
-fail dom/events/Event-stopPropagation-cancel-bubbling.html @dom 0 of 6 tests pass: 5 failed, 1 timed out, harness status 2
-fail dom/events/Event-subclasses-constructors.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
+fail dom/events/Event-propagation.html @dom 0 of 7 tests pass: 1 failed, 6 timed out, harness status 1
+fail dom/events/Event-stopPropagation-cancel-bubbling.html @dom 3 of 6 tests pass: 2 failed, 1 timed out, harness status 2
+fail dom/events/Event-subclasses-constructors.html @dom 12 of 49 tests pass: 37 failed, 0 timed out, harness status 0
 fail dom/events/Event-timestamp-cross-realm-getter.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/Event-timestamp-high-resolution.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
 skip dom/events/Event-timestamp-high-resolution.https.html @dom not run: needs HTTPS or server templating
@@ -96,13 +95,13 @@ skip dom/events/EventListener-incumbent-global-2.sub.html @dom not run: needs HT
 skip dom/events/EventListener-incumbent-global-subframe-1.sub.html @dom not run: needs HTTPS or server templating
 skip dom/events/EventListener-incumbent-global-subframe-2.sub.html @dom not run: needs HTTPS or server templating
 skip dom/events/EventListener-incumbent-global-subsubframe.sub.html @dom not run: needs HTTPS or server templating
-fail dom/events/EventListener-invoke-legacy.html @dom 0 of 6 tests pass: 1 failed, 5 timed out, harness status 1
-fail dom/events/EventListenerOptions-capture.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
+fail dom/events/EventListener-invoke-legacy.html @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
+fail dom/events/EventListenerOptions-capture.html @dom 3 of 4 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/EventTarget-add-listener-platform-object.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, 1 script errors
 skip dom/events/EventTarget-add-remove-listener.any.js @dom not run: script-only test needs the WPT test wrapper
 skip dom/events/EventTarget-addEventListener.any.js @dom not run: script-only test needs the WPT test wrapper
 skip dom/events/EventTarget-constructible.any.js @dom not run: script-only test needs the WPT test wrapper
-fail dom/events/EventTarget-dispatchEvent.html @dom 1 of 25 tests pass: 24 failed, 0 timed out, harness status 0
+fail dom/events/EventTarget-dispatchEvent.html @dom 4 of 25 tests pass: 21 failed, 0 timed out, harness status 0
 skip dom/events/EventTarget-removeEventListener.any.js @dom not run: script-only test needs the WPT test wrapper
 fail dom/events/EventTarget-window-constructor.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/KeyEvent-initKeyEvent.html @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
@@ -117,10 +116,10 @@ skip dom/events/event-global-set-before-handleEvent-lookup.window.js @dom not ru
 fail dom/events/event-global.html @dom 0 of 8 tests pass: 8 failed, 0 timed out, harness status 0
 skip dom/events/event-global.worker.js @dom not run: script-only test needs the WPT test wrapper
 fail dom/events/event-handler-attribute-replace-preserves-passive.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/events/event-listener-not-fully-active-adopted-node.html @dom 0 of 5 tests pass: 1 failed, 4 timed out, harness status 1
-fail dom/events/event-listener-not-fully-active-callback.html @dom 0 of 4 tests pass: 1 failed, 3 timed out, harness status 1
-fail dom/events/event-listener-not-fully-active-navigated.html @dom 0 of 3 tests pass: 1 failed, 2 timed out, harness status 1
-fail dom/events/event-listener-not-fully-active-target.html @dom 0 of 16 tests pass: 1 failed, 15 timed out, harness status 1
+fail dom/events/event-listener-not-fully-active-adopted-node.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
+fail dom/events/event-listener-not-fully-active-callback.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
+fail dom/events/event-listener-not-fully-active-navigated.html @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
+fail dom/events/event-listener-not-fully-active-target.html @dom 0 of 16 tests pass: 16 failed, 0 timed out, harness status 0
 fail dom/events/focus-event-document-move.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
 fail dom/events/handler-count.html @dom 0 of 2 tests pass: 0 failed, 2 timed out, harness status 2
 skip dom/events/keypress-dispatch-crash.html @dom not run: not a testharness test
@@ -173,8 +172,8 @@ fail dom/events/non-cancelable-when-passive/passive-wheel-event-listener-on-wind
 fail dom/events/non-cancelable-when-passive/synthetic-events-cancelable.html @dom 0 of 12 tests pass: 12 failed, 0 timed out, harness status 0
 
 # dom/events
-fail dom/events/passive-by-default-non-node.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/events/passive-by-default.html @dom 0 of 8 tests pass: 8 failed, 0 timed out, 1 script errors
+fail dom/events/passive-by-default-non-node.html @dom 1 of 2 tests pass: 1 failed, 0 timed out, harness status 0
+fail dom/events/passive-by-default.html @dom 56 of 100 tests pass: 44 failed, 0 timed out, harness status 1
 fail dom/events/pointer-event-document-move.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 fail dom/events/preventDefault-during-activation-behavior.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/events/relatedTarget.window.js @dom not run: script-only test needs the WPT test wrapper
@@ -192,9 +191,9 @@ fail dom/events/scrolling/iframe-chains.html @dom 0 of 1 tests pass: 1 failed, 0
 fail dom/events/scrolling/input-text-scroll-event-when-using-arrow-keys.html @dom 0 tests declared: the testharness reported an error
 fail dom/events/scrolling/save-iframe-scroll-offset-when-display-none.html @dom 0 tests declared: the testharness reported an error
 skip dom/events/scrolling/save-iframe-scroll-offset-when-display-none.sub.html @dom not run: needs HTTPS or server templating
-fail dom/events/scrolling/scroll-cross-origin-iframes.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
+fail dom/events/scrolling/scroll-cross-origin-iframes.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
 skip dom/events/scrolling/scroll-cross-origin-iframes.sub.html @dom not run: needs HTTPS or server templating
-fail dom/events/scrolling/scroll-event-fired-to-element.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
+fail dom/events/scrolling/scroll-event-fired-to-element.html @dom 1 of 4 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/events/scrolling/scroll-event-fired-to-iframe.html @dom 0 of 4 tests pass: 0 failed, 4 timed out, harness status 2
 fail dom/events/scrolling/scroll-event-not-fired-on-ancestor-style-change.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/scrolling/scroll-events-fired-once-per-frame-across-display-none.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
@@ -218,10 +217,10 @@ fail dom/events/scrolling/scrollend-event-for-user-scroll.html @dom 0 tests decl
 fail dom/events/scrolling/scrollend-event-handler-content-attributes.html @dom 0 tests declared: the testharness reported an error
 fail dom/events/scrolling/scrollend-event-not-fired-after-removing-scroller.tentative.html @dom 0 tests declared: the testharness reported an error
 fail dom/events/scrolling/scrollend-event-not-fired-on-no-scroll.html @dom 0 tests declared: the testharness reported an error
-fail dom/events/scrolling/scrollend-fires-to-text-input.html @dom 0 of 5 tests pass: 1 failed, 4 timed out, harness status 1
+fail dom/events/scrolling/scrollend-fires-to-text-input.html @dom 0 of 5 tests pass: 0 failed, 5 timed out, harness status 1
 fail dom/events/scrolling/scrollend-with-snap-on-fractional-offset.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 fail dom/events/scrolling/visibility-hidden-scrolls.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/events/scrolling/wheel-event-composed.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
+fail dom/events/scrolling/wheel-event-composed.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
 fail dom/events/scrolling/wheel-event-no-scroll-after-prevent-default.html @dom 0 tests declared: the testharness reported an error
 fail dom/events/scrolling/wheel-event-transactions-basic.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 fail dom/events/scrolling/wheel-event-transactions-multiple-action-chains.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
@@ -242,13 +241,13 @@ fail dom/events/window-event-restored-after-throwing-onerror.html @dom 0 of 1 te
 
 # dom
 fail dom/historical-mutation-events.html @dom 1 of 10 tests pass: 9 failed, 0 timed out, harness status 0
-fail dom/historical.html @dom 28 of 80 tests pass: 52 failed, 0 timed out, harness status 0
+fail dom/historical.html @dom 48 of 80 tests pass: 32 failed, 0 timed out, harness status 0
 skip dom/idlharness.any.js @dom not run: script-only test needs the WPT test wrapper
 skip dom/idlharness.window.js @dom not run: script-only test needs the WPT test wrapper
-fail dom/interface-objects.html @dom 1 of 23 tests pass: 22 failed, 0 timed out, harness status 0
+fail dom/interface-objects.html @dom 9 of 23 tests pass: 14 failed, 0 timed out, harness status 0
 
 # dom/lists
-fail dom/lists/DOMTokenList-Iterable.html @dom 0 tests declared: the testharness reported an error
+fail dom/lists/DOMTokenList-Iterable.html @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
 fail dom/lists/DOMTokenList-coverage-for-attributes.html @dom 140 of 175 tests pass: 35 failed, 0 timed out, harness status 1
 fail dom/lists/DOMTokenList-iteration.html @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
 fail dom/lists/DOMTokenList-stringifier.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
@@ -257,13 +256,6 @@ fail dom/lists/DOMTokenList-value.html @dom 0 of 1 tests pass: 1 failed, 0 timed
 # dom/nodes
 skip dom/nodes/Attr-prefix-xhtml.xhtml @dom not run: XML document parsing is not implemented
 fail dom/nodes/Attr-prefix.html @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
-fail dom/nodes/CharacterData-appendData.html @dom 0 of 14 tests pass: 14 failed, 0 timed out, harness status 0
-fail dom/nodes/CharacterData-data.html @dom 0 of 16 tests pass: 16 failed, 0 timed out, harness status 0
-fail dom/nodes/CharacterData-deleteData.html @dom 0 of 18 tests pass: 18 failed, 0 timed out, harness status 0
-fail dom/nodes/CharacterData-insertData.html @dom 0 of 18 tests pass: 18 failed, 0 timed out, harness status 0
-fail dom/nodes/CharacterData-replaceData.html @dom 0 of 34 tests pass: 34 failed, 0 timed out, harness status 0
-fail dom/nodes/CharacterData-substringData.html @dom 0 of 28 tests pass: 28 failed, 0 timed out, harness status 0
-fail dom/nodes/CharacterData-surrogates.html @dom 0 of 8 tests pass: 8 failed, 0 timed out, harness status 0
 fail dom/nodes/Comment-constructor.html @dom 0 of 16 tests pass: 15 failed, 1 timed out, harness status 2
 skip dom/nodes/Comment-in-doctype.xhtml @dom not run: XML document parsing is not implemented
 fail dom/nodes/DOMImplementation-createDocument-no-browsing-context.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
@@ -290,19 +282,19 @@ skip dom/nodes/Document-constructor-xml.xml @dom not run: XML document parsing i
 fail dom/nodes/Document-constructor.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
 
 # dom/nodes/Document-contentType/contentType
-fail dom/nodes/Document-contentType/contentType/contenttype_bmp.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/Document-contentType/contentType/contenttype_css.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
+fail dom/nodes/Document-contentType/contentType/contenttype_bmp.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
+fail dom/nodes/Document-contentType/contentType/contenttype_css.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
 fail dom/nodes/Document-contentType/contentType/contenttype_datauri_02.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
-fail dom/nodes/Document-contentType/contentType/contenttype_gif.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/Document-contentType/contentType/contenttype_html.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/Document-contentType/contentType/contenttype_javascripturi.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/Document-contentType/contentType/contenttype_jpg.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/Document-contentType/contentType/contenttype_mimeheader_01.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/Document-contentType/contentType/contenttype_mimeheader_02.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/Document-contentType/contentType/contenttype_mimeheader_03.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/Document-contentType/contentType/contenttype_png.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/Document-contentType/contentType/contenttype_txt.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/Document-contentType/contentType/contenttype_xml.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
+fail dom/nodes/Document-contentType/contentType/contenttype_gif.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
+fail dom/nodes/Document-contentType/contentType/contenttype_html.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
+fail dom/nodes/Document-contentType/contentType/contenttype_javascripturi.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
+fail dom/nodes/Document-contentType/contentType/contenttype_jpg.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
+fail dom/nodes/Document-contentType/contentType/contenttype_mimeheader_01.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
+fail dom/nodes/Document-contentType/contentType/contenttype_mimeheader_02.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
+fail dom/nodes/Document-contentType/contentType/contenttype_mimeheader_03.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
+fail dom/nodes/Document-contentType/contentType/contenttype_png.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
+fail dom/nodes/Document-contentType/contentType/contenttype_txt.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
+fail dom/nodes/Document-contentType/contentType/contenttype_xml.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
 fail dom/nodes/Document-contentType/contentType/createDocument.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/Document-contentType/contentType/createHTMLDocument.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/Document-contentType/contentType/xhr_responseType_document.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
@@ -367,16 +359,15 @@ skip dom/nodes/Document-createProcessingInstruction-xhtml.xhtml @dom not run: XM
 fail dom/nodes/Document-createProcessingInstruction.html @dom 1 of 49 tests pass: 48 failed, 0 timed out, harness status 0
 fail dom/nodes/Document-createTreeWalker.html @dom 1 of 5 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/nodes/Document-doctype.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/nodes/Document-getElementById.html @dom 0 of 18 tests pass: 2 failed, 16 timed out, harness status 1
-fail dom/nodes/Document-getElementsByClassName.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 1
+fail dom/nodes/Document-getElementById.html @dom 5 of 18 tests pass: 13 failed, 0 timed out, harness status 0
+fail dom/nodes/Document-getElementsByClassName.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/Document-getElementsByTagName-xhtml.xhtml @dom not run: XML document parsing is not implemented
-fail dom/nodes/Document-getElementsByTagName.html @dom 1 of 18 tests pass: 8 failed, 9 timed out, harness status 1
-fail dom/nodes/Document-getElementsByTagNameNS.html @dom 0 of 14 tests pass: 2 failed, 12 timed out, harness status 1
+fail dom/nodes/Document-getElementsByTagName.html @dom 1 of 18 tests pass: 17 failed, 0 timed out, harness status 0
+fail dom/nodes/Document-getElementsByTagNameNS.html @dom 0 of 14 tests pass: 14 failed, 0 timed out, harness status 0
 fail dom/nodes/Document-implementation.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/Document-importNode.html @dom 0 of 7 tests pass: 7 failed, 0 timed out, harness status 0
 fail dom/nodes/DocumentFragment-constructor.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/DocumentFragment-getElementById.html @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
-fail dom/nodes/DocumentFragment-querySelectorAll-after-modification.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, 1 script errors
 skip dom/nodes/DocumentType-literal-xhtml.xhtml @dom not run: XML document parsing is not implemented
 fail dom/nodes/DocumentType-literal.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/DocumentType-remove.html @dom 0 tests declared: the testharness reported an error
@@ -397,8 +388,7 @@ skip dom/nodes/Element-childElementCount-xhtml.xhtml @dom not run: XML document 
 fail dom/nodes/Element-childElementCount.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/Element-children.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/Element-classlist.html @dom 3 of 24 tests pass: 21 failed, 0 timed out, 1 script errors
-fail dom/nodes/Element-closest-null-selectors.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/nodes/Element-closest.html @dom 0 of 29 tests pass: 29 failed, 0 timed out, harness status 0
+fail dom/nodes/Element-closest.html @dom 27 of 29 tests pass: 2 failed, 0 timed out, harness status 0
 skip dom/nodes/Element-firstElementChild-entity-xhtml.xhtml @dom not run: XML document parsing is not implemented
 skip dom/nodes/Element-firstElementChild-entity.svg @dom not run: XML document parsing is not implemented
 skip dom/nodes/Element-firstElementChild-namespace-svg.svg @dom not run: XML document parsing is not implemented
@@ -407,11 +397,11 @@ fail dom/nodes/Element-firstElementChild-namespace.html @dom 0 of 1 tests pass: 
 skip dom/nodes/Element-firstElementChild-svg.svg @dom not run: XML document parsing is not implemented
 skip dom/nodes/Element-firstElementChild-xhtml.xhtml @dom not run: XML document parsing is not implemented
 fail dom/nodes/Element-firstElementChild.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/Element-getElementsByClassName.html @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 1
+fail dom/nodes/Element-getElementsByClassName.html @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
 skip dom/nodes/Element-getElementsByTagName-change-document-HTMLNess-iframe.xml @dom not run: XML document parsing is not implemented
 fail dom/nodes/Element-getElementsByTagName-change-document-HTMLNess.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
-fail dom/nodes/Element-getElementsByTagName.html @dom 0 tests declared: the testharness reported an error
-fail dom/nodes/Element-getElementsByTagNameNS.html @dom 0 tests declared: the testharness reported an error
+fail dom/nodes/Element-getElementsByTagName.html @dom 0 of 19 tests pass: 19 failed, 0 timed out, harness status 0
+fail dom/nodes/Element-getElementsByTagNameNS.html @dom 0 of 16 tests pass: 16 failed, 0 timed out, harness status 0
 fail dom/nodes/Element-hasAttribute.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/Element-hasAttributes.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/Element-insertAdjacentElement.html @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
@@ -419,10 +409,9 @@ fail dom/nodes/Element-insertAdjacentText.html @dom 0 of 6 tests pass: 6 failed,
 skip dom/nodes/Element-lastElementChild-svg.svg @dom not run: XML document parsing is not implemented
 skip dom/nodes/Element-lastElementChild-xhtml.xhtml @dom not run: XML document parsing is not implemented
 fail dom/nodes/Element-lastElementChild.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/Element-matches-active-pseudo-class.html @dom 1 of 4 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/nodes/Element-matches-complex-nth-last-of-type.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/Element-matches-disabled-pseudo-class.html @dom 0 of 11 tests pass: 11 failed, 0 timed out, harness status 0
-fail dom/nodes/Element-matches-namespaced-elements.html @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
+fail dom/nodes/Element-matches-namespaced-elements.html @dom 4 of 6 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/Element-matches.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
 skip dom/nodes/Element-nextElementSibling-svg.svg @dom not run: XML document parsing is not implemented
 skip dom/nodes/Element-nextElementSibling-xhtml.xhtml @dom not run: XML document parsing is not implemented
@@ -430,7 +419,6 @@ fail dom/nodes/Element-nextElementSibling.html @dom 0 of 1 tests pass: 1 failed,
 skip dom/nodes/Element-previousElementSibling-svg.svg @dom not run: XML document parsing is not implemented
 skip dom/nodes/Element-previousElementSibling-xhtml.xhtml @dom not run: XML document parsing is not implemented
 fail dom/nodes/Element-previousElementSibling.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/Element-querySelectorAll-context-element.html @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/nodes/Element-removeAttribute.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/Element-removeAttributeNS.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/Element-setAttribute.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
@@ -439,14 +427,14 @@ skip dom/nodes/Element-siblingElement-null-svg.svg @dom not run: XML document pa
 skip dom/nodes/Element-siblingElement-null-xhtml.xhtml @dom not run: XML document parsing is not implemented
 fail dom/nodes/Element-siblingElement-null.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/Element-tagName-adopt.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/Element-tagName.html @dom 2 of 6 tests pass: 4 failed, 0 timed out, harness status 0
+fail dom/nodes/Element-tagName.html @dom 3 of 6 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/nodes/Element-webkitMatchesSelector.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
 fail dom/nodes/MutationObserver-attributes.html @dom 0 of 34 tests pass: 34 failed, 0 timed out, 1 script errors
 fail dom/nodes/MutationObserver-callback-arguments.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/MutationObserver-callback-order.window.js @dom not run: script-only test needs the WPT test wrapper
 fail dom/nodes/MutationObserver-callback-tricky.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/nodes/MutationObserver-characterData.html @dom 0 of 12 tests pass: 12 failed, 0 timed out, 1 script errors
-fail dom/nodes/MutationObserver-childList.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, 1 script errors
+fail dom/nodes/MutationObserver-characterData.html @dom 0 of 23 tests pass: 23 failed, 0 timed out, harness status 0
+fail dom/nodes/MutationObserver-childList.html @dom 0 of 40 tests pass: 40 failed, 0 timed out, harness status 0
 fail dom/nodes/MutationObserver-cross-realm-callback-report-exception.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 fail dom/nodes/MutationObserver-disconnect.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/MutationObserver-document.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
@@ -459,27 +447,27 @@ fail dom/nodes/MutationObserver-textContent.html @dom 0 of 1 tests pass: 0 faile
 skip dom/nodes/MutationObserver-transient-registered-observers.window.js @dom not run: script-only test needs the WPT test wrapper
 skip dom/nodes/MutationObserver-xml-parser.xhtml @dom not run: XML document parsing is not implemented
 skip dom/nodes/Node-appendChild-cereactions-vs-script.window.js @dom not run: script-only test needs the WPT test wrapper
-fail dom/nodes/Node-appendChild.html @dom 1 of 5 tests pass: 4 failed, 0 timed out, harness status 0
-fail dom/nodes/Node-baseURI.html @dom 2 of 9 tests pass: 7 failed, 0 timed out, harness status 0
-fail dom/nodes/Node-childNodes.html @dom 1 of 6 tests pass: 5 failed, 0 timed out, harness status 0
+fail dom/nodes/Node-appendChild.html @dom 8 of 11 tests pass: 3 failed, 0 timed out, harness status 0
+fail dom/nodes/Node-baseURI.html @dom 4 of 9 tests pass: 5 failed, 0 timed out, harness status 0
+fail dom/nodes/Node-childNodes.html @dom 5 of 6 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/Node-cloneNode-XMLDocument.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/Node-cloneNode-document-allow-declarative-shadow-roots.window.js @dom not run: script-only test needs the WPT test wrapper
 fail dom/nodes/Node-cloneNode-document-with-doctype.html @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
 skip dom/nodes/Node-cloneNode-external-stylesheet-no-bc.sub.html @dom not run: needs HTTPS or server templating
 skip dom/nodes/Node-cloneNode-on-inactive-document-crash.html @dom not run: not a testharness test
-fail dom/nodes/Node-cloneNode-svg.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
-fail dom/nodes/Node-cloneNode.html @dom 0 of 135 tests pass: 135 failed, 0 timed out, harness status 0
+fail dom/nodes/Node-cloneNode-svg.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
+fail dom/nodes/Node-cloneNode.html @dom 2 of 135 tests pass: 133 failed, 0 timed out, harness status 0
 fail dom/nodes/Node-compareDocumentPosition.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 skip dom/nodes/Node-contains-xml.xml @dom not run: XML document parsing is not implemented
 fail dom/nodes/Node-contains.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
-fail dom/nodes/Node-insertBefore.html @dom 3 of 40 tests pass: 37 failed, 0 timed out, 1 script errors
+fail dom/nodes/Node-insertBefore.html @dom 13 of 40 tests pass: 27 failed, 0 timed out, harness status 0
 fail dom/nodes/Node-isConnected-shadow-dom.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/nodes/Node-isConnected.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
+fail dom/nodes/Node-isConnected.html @dom 1 of 2 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/Node-isEqualNode-iframe1.xml @dom not run: XML document parsing is not implemented
 skip dom/nodes/Node-isEqualNode-iframe2.xml @dom not run: XML document parsing is not implemented
 skip dom/nodes/Node-isEqualNode-xhtml.xhtml @dom not run: XML document parsing is not implemented
 fail dom/nodes/Node-isEqualNode.html @dom 0 of 9 tests pass: 9 failed, 0 timed out, harness status 0
-fail dom/nodes/Node-isSameNode.html @dom 0 of 9 tests pass: 9 failed, 0 timed out, harness status 0
+fail dom/nodes/Node-isSameNode.html @dom 5 of 9 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/nodes/Node-lookupNamespaceURI.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 skip dom/nodes/Node-lookupPrefix.xhtml @dom not run: XML document parsing is not implemented
 fail dom/nodes/Node-mutation-adoptNode.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
@@ -487,12 +475,12 @@ skip dom/nodes/Node-nodeName-xhtml.xhtml @dom not run: XML document parsing is n
 fail dom/nodes/Node-normalize-2.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/Node-normalize.html @dom 0 of 8 tests pass: 8 failed, 0 timed out, harness status 0
 skip dom/nodes/Node-parentNode-iframe.html @dom not run: not a testharness test
-fail dom/nodes/Node-parentNode.html @dom 0 of 5 tests pass: 4 failed, 1 timed out, harness status 2
+fail dom/nodes/Node-parentNode.html @dom 4 of 5 tests pass: 0 failed, 1 timed out, harness status 2
 fail dom/nodes/Node-properties.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
-fail dom/nodes/Node-removeChild.html @dom 1 of 28 tests pass: 27 failed, 0 timed out, harness status 0
-fail dom/nodes/Node-replaceChild.html @dom 1 of 29 tests pass: 28 failed, 0 timed out, 1 script errors
+fail dom/nodes/Node-removeChild.html @dom 10 of 28 tests pass: 18 failed, 0 timed out, harness status 0
+fail dom/nodes/Node-replaceChild.html @dom 7 of 29 tests pass: 22 failed, 0 timed out, harness status 0
 fail dom/nodes/Node-textContent.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
-fail dom/nodes/NodeList-Iterable.html @dom 6 of 8 tests pass: 2 failed, 0 timed out, harness status 0
+fail dom/nodes/NodeList-Iterable.html @dom 7 of 8 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/NodeList-live-mutations.window.js @dom not run: script-only test needs the WPT test wrapper
 fail dom/nodes/NodeList-static-length-getter-tampered-1.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/NodeList-static-length-getter-tampered-2.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
@@ -501,58 +489,40 @@ fail dom/nodes/NodeList-static-length-getter-tampered-indexOf-1.html @dom 0 of 1
 fail dom/nodes/NodeList-static-length-getter-tampered-indexOf-2.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/NodeList-static-length-getter-tampered-indexOf-3.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/NonDocumentTypeChildNode-sibling-element.html @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
-fail dom/nodes/ParentNode-append.html @dom 0 of 17 tests pass: 17 failed, 0 timed out, 1 script errors
+fail dom/nodes/ParentNode-append.html @dom 0 of 25 tests pass: 25 failed, 0 timed out, harness status 0
 fail dom/nodes/ParentNode-children.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/ParentNode-prepend.html @dom 0 of 15 tests pass: 15 failed, 0 timed out, 1 script errors
+fail dom/nodes/ParentNode-prepend.html @dom 0 of 22 tests pass: 22 failed, 0 timed out, harness status 0
 fail dom/nodes/ParentNode-properties.html @dom 0 of 12 tests pass: 12 failed, 0 timed out, harness status 0
-fail dom/nodes/ParentNode-querySelector-All-comma-selector.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 skip dom/nodes/ParentNode-querySelector-All-content.html @dom not run: not a testharness test
-fail dom/nodes/ParentNode-querySelector-All-multiple-not.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/ParentNode-querySelector-All-scope.html @dom 0 of 8 tests pass: 8 failed, 0 timed out, harness status 0
+fail dom/nodes/ParentNode-querySelector-All-scope.html @dom 6 of 8 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/ParentNode-querySelector-All.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
-fail dom/nodes/ParentNode-querySelector-argument-stringification.html @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/nodes/ParentNode-querySelector-attribute-change.html @dom 0 of 7 tests pass: 7 failed, 0 timed out, harness status 0
 fail dom/nodes/ParentNode-querySelector-basic-has.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/ParentNode-querySelector-case-insensitive.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/ParentNode-querySelector-class-change.html @dom 0 of 6 tests pass: 1 failed, 5 timed out, harness status 1
 fail dom/nodes/ParentNode-querySelector-dupe-id.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/nodes/ParentNode-querySelector-empty-attribute-value.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/nodes/ParentNode-querySelector-escapes.html @dom 0 of 68 tests pass: 68 failed, 0 timed out, harness status 0
+fail dom/nodes/ParentNode-querySelector-escapes.html @dom 62 of 68 tests pass: 6 failed, 0 timed out, harness status 0
 fail dom/nodes/ParentNode-querySelector-external-siblings.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/nodes/ParentNode-querySelector-host-pseudo-class.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/ParentNode-querySelector-hyphen-prefix.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
+fail dom/nodes/ParentNode-querySelector-hyphen-prefix.html @dom 3 of 4 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/ParentNode-querySelector-innerHTML.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/ParentNode-querySelector-invalid-comment-like.html @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
-fail dom/nodes/ParentNode-querySelector-is-nested-pseudo-class.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/nodes/ParentNode-querySelector-last-child-combinator.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/ParentNode-querySelector-matches.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
 skip dom/nodes/ParentNode-querySelector-multiple-attributes-xml.xhtml @dom not run: XML document parsing is not implemented
 fail dom/nodes/ParentNode-querySelector-namespace-tagname-attribute.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
-fail dom/nodes/ParentNode-querySelector-nested-nth-child.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/ParentNode-querySelector-nested.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/ParentNode-querySelector-nth-of-type-complex.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/ParentNode-querySelector-orphan-scope.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/ParentNode-querySelector-parent-context.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/ParentNode-querySelector-scope-numeric-id.xhtml @dom not run: XML document parsing is not implemented
-fail dom/nodes/ParentNode-querySelector-scope.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/nodes/ParentNode-querySelector-shadowroot-nth-child.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/ParentNode-querySelector-svg-not-root.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/ParentNode-querySelector-tag-case.html @dom 1 of 6 tests pass: 5 failed, 0 timed out, harness status 0
 skip dom/nodes/ParentNode-querySelector-underscore-local-name.xhtml @dom not run: XML document parsing is not implemented
 skip dom/nodes/ParentNode-querySelector-xml-capitalization.window.js @dom not run: script-only test needs the WPT test wrapper
 fail dom/nodes/ParentNode-querySelectorAll-case-insensitive-attribute-flag.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/ParentNode-querySelectorAll-namespace.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 fail dom/nodes/ParentNode-querySelectorAll-nested-not-has.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/ParentNode-querySelectorAll-not-descendant.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/ParentNode-querySelectorAll-removed-elements.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, 1 script errors
 fail dom/nodes/ParentNode-querySelectorAll-scope-change.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/ParentNode-querySelectorAll-scope-colon-id-class.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/nodes/ParentNode-querySelectorAll-svg-append.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/nodes/ParentNode-querySelectorAll-svg-class.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
+fail dom/nodes/ParentNode-querySelectorAll-svg-append.html @dom 1 of 2 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/ParentNode-querySelectors-exclusive.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, 1 script errors
 fail dom/nodes/ParentNode-querySelectors-namespaces.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, 1 script errors
-fail dom/nodes/ParentNode-querySelectors-space-and-dash-attribute-value.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/nodes/ParentNode-replaceChildren.html @dom 0 of 14 tests pass: 14 failed, 0 timed out, 1 script errors
+fail dom/nodes/ParentNode-replaceChildren.html @dom 0 of 31 tests pass: 31 failed, 0 timed out, harness status 0
 skip dom/nodes/ProcessingInstruction-escapes-1.xhtml @dom not run: XML document parsing is not implemented
 skip dom/nodes/ProcessingInstruction-in-doctype.xhtml @dom not run: XML document parsing is not implemented
 skip dom/nodes/ProcessingInstruction-literal-1.xhtml @dom not run: XML document parsing is not implemented
@@ -564,12 +534,12 @@ fail dom/nodes/Text-wholeText.html @dom 0 of 1 tests pass: 1 failed, 0 timed out
 skip dom/nodes/adoption.window.js @dom not run: script-only test needs the WPT test wrapper
 fail dom/nodes/append-on-Document.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 fail dom/nodes/attach-shadow-realm-after-adoption.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
-fail dom/nodes/attr-identity-preserved-across-gc.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
-fail dom/nodes/attr-realm-preserved-across-adoption.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
+fail dom/nodes/attr-identity-preserved-across-gc.html @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
+fail dom/nodes/attr-realm-preserved-across-adoption.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/attributes-namednodemap-cross-document.window.js @dom not run: script-only test needs the WPT test wrapper
 fail dom/nodes/attributes-namednodemap.html @dom 0 of 8 tests pass: 8 failed, 0 timed out, harness status 0
-fail dom/nodes/attributes.html @dom 4 of 67 tests pass: 63 failed, 0 timed out, harness status 0
-fail dom/nodes/case.html @dom 5 of 285 tests pass: 280 failed, 0 timed out, harness status 0
+fail dom/nodes/attributes.html @dom 5 of 67 tests pass: 62 failed, 0 timed out, harness status 0
+fail dom/nodes/case.html @dom 15 of 285 tests pass: 270 failed, 0 timed out, harness status 0
 
 # dom/nodes/crashtests
 skip dom/nodes/crashtests/adopt-shadow-host-with-live-collection.html @dom not run: not a testharness test
@@ -585,11 +555,11 @@ skip dom/nodes/crashtests/replaceWith-blur-cross-document-crash.html @dom not ru
 
 # dom/nodes
 fail dom/nodes/create-element-realm-after-adoption.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
-fail dom/nodes/getElementById-namespaced-id.html @dom 0 of 4 tests pass: 1 failed, 3 timed out, harness status 1
+fail dom/nodes/getElementById-namespaced-id.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
 skip dom/nodes/getElementsByClassName-10.xml @dom not run: XML document parsing is not implemented
 skip dom/nodes/getElementsByClassName-11.xml @dom not run: XML document parsing is not implemented
 fail dom/nodes/getElementsByClassName-32.html @dom 1 of 4 tests pass: 3 failed, 0 timed out, harness status 0
-fail dom/nodes/getElementsByClassName-whitespace-class-names.html @dom 0 tests declared: the testharness reported an error
+fail dom/nodes/getElementsByClassName-whitespace-class-names.html @dom 0 of 26 tests pass: 26 failed, 0 timed out, harness status 0
 fail dom/nodes/insert-adjacent.html @dom 1 of 14 tests pass: 13 failed, 0 timed out, harness status 0
 skip dom/nodes/insertBefore-iframe-crash.html @dom not run: not a testharness test
 
@@ -600,7 +570,7 @@ fail dom/nodes/insertion-removing-steps/Node-appendChild-script-and-button-from-
 fail dom/nodes/insertion-removing-steps/Node-appendChild-script-and-custom-from-fragment.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 fail dom/nodes/insertion-removing-steps/Node-appendChild-script-and-default-style-meta-from-fragment.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/insertion-removing-steps/Node-appendChild-script-and-div-from-fragment.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/insertion-removing-steps/Node-appendChild-script-and-iframe.html @dom 0 of 4 tests pass: 1 failed, 3 timed out, harness status 1
+fail dom/nodes/insertion-removing-steps/Node-appendChild-script-and-iframe.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/nodes/insertion-removing-steps/Node-appendChild-script-and-source-from-fragment.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/insertion-removing-steps/Node-appendChild-script-and-style.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
 fail dom/nodes/insertion-removing-steps/Node-appendChild-script-in-script.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
@@ -611,7 +581,7 @@ fail dom/nodes/insertion-removing-steps/Node-appendChild-three-scripts-from-frag
 fail dom/nodes/insertion-removing-steps/Node-appendChild-three-scripts.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/insertion-removing-steps/blur-event.window.js @dom not run: script-only test needs the WPT test wrapper
 skip dom/nodes/insertion-removing-steps/change-event.window.js @dom not run: script-only test needs the WPT test wrapper
-fail dom/nodes/insertion-removing-steps/frame-post-connection-steps.html @dom 0 of 4 tests pass: 1 failed, 3 timed out, harness status 1
+fail dom/nodes/insertion-removing-steps/frame-post-connection-steps.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
 skip dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.js @dom not run: script-only test needs the WPT test wrapper
 skip dom/nodes/insertion-removing-steps/insertion-removing-steps-script.window.js @dom not run: script-only test needs the WPT test wrapper
 fail dom/nodes/insertion-removing-steps/later-script-removed-by-earlier-script.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
@@ -621,7 +591,7 @@ skip dom/nodes/insertion-removing-steps/script-does-not-run-on-child-removal.win
 skip dom/nodes/live-collections-batched-mutations.window.js @dom not run: script-only test needs the WPT test wrapper
 
 # dom/nodes/moveBefore
-fail dom/nodes/moveBefore/Node-moveBefore.html @dom 2 of 32 tests pass: 11 failed, 19 timed out, 1 script errors
+fail dom/nodes/moveBefore/Node-moveBefore.html @dom 2 of 32 tests pass: 30 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/active-style-update.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 1
 fail dom/nodes/moveBefore/child-style-preserve.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/chrome-338071841-crash.html @dom not run: not a testharness test
@@ -633,7 +603,7 @@ fail dom/nodes/moveBefore/continue-css-transition-left-pseudo.html @dom 0 of 1 t
 fail dom/nodes/moveBefore/continue-css-transition-left.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/continue-css-transition-transform-pseudo.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/continue-css-transition-transform.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/moveBefore/css-animation-commit-styles.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
+fail dom/nodes/moveBefore/css-animation-commit-styles.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
 fail dom/nodes/moveBefore/css-transition-cross-document.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/css-transition-cross-shadow.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/css-transition-to-disconnected-document.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
@@ -642,17 +612,17 @@ fail dom/nodes/moveBefore/custom-element-move-reactions.html @dom 0 of 7 tests p
 fail dom/nodes/moveBefore/dialog-moveBefore-shadow-root.html @dom 0 of 7 tests pass: 4 failed, 3 timed out, harness status 1
 fail dom/nodes/moveBefore/fieldset-child-blur-event.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/fieldset-child-date-input-blur-event.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/moveBefore/fire-focusin-focusout.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
+fail dom/nodes/moveBefore/fire-focusin-focusout.html @dom 0 of 5 tests pass: 1 failed, 4 timed out, harness status 1
 skip dom/nodes/moveBefore/focus-preserve-render.html @dom not run: not a testharness test
 fail dom/nodes/moveBefore/focus-preserve.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/focus-within.html @dom 0 of 5 tests pass: 1 failed, 4 timed out, harness status 1
 fail dom/nodes/moveBefore/form-associated-custom-element-reset.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 fail dom/nodes/moveBefore/form-owner-after-move.html @dom 0 of 28 tests pass: 28 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/fullscreen-preserve.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/moveBefore/hover-style-update.html @dom 0 of 2 tests pass: 1 failed, 1 timed out, harness status 1
+fail dom/nodes/moveBefore/hover-style-update.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/iframe-document-preserve.window.js @dom not run: script-only test needs the WPT test wrapper
 skip dom/nodes/moveBefore/input-moveBefore-crash.html @dom not run: not a testharness test
-fail dom/nodes/moveBefore/listed-form-element-reset.html @dom 0 of 6 tests pass: 2 failed, 4 timed out, harness status 1
+fail dom/nodes/moveBefore/listed-form-element-reset.html @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/live-range-updates.html @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/modal-dialog.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/moveBefore-as-flex-item.html @dom not run: not a testharness test
@@ -668,7 +638,7 @@ fail dom/nodes/moveBefore/moveBefore-from-light-to-shadow.html @dom 0 of 1 tests
 fail dom/nodes/moveBefore/moveBefore-id-map.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/moveBefore-iframe-crash.html @dom not run: not a testharness test
 skip dom/nodes/moveBefore/moveBefore-image-map-crash.html @dom not run: not a testharness test
-fail dom/nodes/moveBefore/moveBefore-image-map.html @dom 0 of 3 tests pass: 1 failed, 2 timed out, harness status 1
+fail dom/nodes/moveBefore/moveBefore-image-map.html @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/moveBefore-img-fallback-shadow-detach.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/moveBefore-img-usemap-crash.html @dom not run: not a testharness test
 skip dom/nodes/moveBefore/moveBefore-input-list-target-inserted-crash.html @dom not run: not a testharness test
@@ -686,16 +656,16 @@ fail dom/nodes/moveBefore/moveBefore-optgroup.html @dom 0 of 3 tests pass: 3 fai
 fail dom/nodes/moveBefore/moveBefore-option-recalc-style.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/moveBefore-out-of-flow-sibling-crash.html @dom not run: not a testharness test
 fail dom/nodes/moveBefore/moveBefore-parent-slot-changed-detach.html @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
-fail dom/nodes/moveBefore/moveBefore-radio-groups.html @dom 0 of 8 tests pass: 1 failed, 7 timed out, harness status 1
+fail dom/nodes/moveBefore/moveBefore-radio-groups.html @dom 0 of 8 tests pass: 8 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/moveBefore-range-iframe-crash.html @dom not run: not a testharness test
 fail dom/nodes/moveBefore/moveBefore-scroll-marker.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/moveBefore-scroll-offset-preserve.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/moveBefore-select-hr-crash.html @dom not run: not a testharness test
 fail dom/nodes/moveBefore/moveBefore-selector-matching.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/moveBefore-shadow-boundary-id-change.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
-fail dom/nodes/moveBefore/moveBefore-shadow-host-id-map.html @dom 0 of 4 tests pass: 1 failed, 3 timed out, harness status 1
+fail dom/nodes/moveBefore/moveBefore-shadow-host-id-map.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/moveBefore-shadow-inside.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/moveBefore/moveBefore-shadow-root.html @dom 0 of 5 tests pass: 2 failed, 3 timed out, harness status 1
+fail dom/nodes/moveBefore/moveBefore-shadow-root.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/moveBefore-size-query.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/moveBefore-slot.html @dom not run: not a testharness test
 skip dom/nodes/moveBefore/moveBefore-slotted-element-crash.html @dom not run: not a testharness test
@@ -711,7 +681,7 @@ fail dom/nodes/moveBefore/pointer-events.html @dom 0 of 1 tests pass: 1 failed, 
 fail dom/nodes/moveBefore/popover-preserve.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/preserve-render-blocking-script.html @dom 1 of 1 tests pass: 0 failed, 0 timed out, 1 script errors
 fail dom/nodes/moveBefore/preserve-render-blocking-style.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, 2 script errors
-fail dom/nodes/moveBefore/relevant-mutations.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
+fail dom/nodes/moveBefore/relevant-mutations.html @dom 0 of 2 tests pass: 1 failed, 1 timed out, harness status 1
 
 # dom/nodes/moveBefore/resources
 skip dom/nodes/moveBefore/resources/moveBefore-iframe.html @dom not run: not a testharness test
@@ -722,33 +692,33 @@ fail dom/nodes/moveBefore/script-move-before.html @dom 0 of 2 tests pass: 2 fail
 fail dom/nodes/moveBefore/select-option-optgroup.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/selection-preserve.html @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/slotchange-events.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
-fail dom/nodes/moveBefore/style-applies.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 1
-fail dom/nodes/moveBefore/stylesheet-cascade-order.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 1
-fail dom/nodes/moveBefore/stylesheet-no-refetch.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 1
+fail dom/nodes/moveBefore/style-applies.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
+fail dom/nodes/moveBefore/stylesheet-cascade-order.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
+fail dom/nodes/moveBefore/stylesheet-no-refetch.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/throws-exception.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 
 # dom/nodes
 fail dom/nodes/name-validation.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
-fail dom/nodes/namespaced-attribute-mutations.html @dom 0 of 24 tests pass: 18 failed, 6 timed out, harness status 1
+fail dom/nodes/namespaced-attribute-mutations.html @dom 0 of 24 tests pass: 24 failed, 0 timed out, harness status 0
 skip dom/nodes/node-appendchild-crash.html @dom not run: not a testharness test
-fail dom/nodes/node-creation-realm.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
+fail dom/nodes/node-creation-realm.html @dom 0 of 13 tests pass: 13 failed, 0 timed out, harness status 0
 fail dom/nodes/node-realm-adoption-after-frame-removal.html @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/nodes/node-realm-mixed-across-adoption.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
-fail dom/nodes/node-realm-preserved-across-adoption.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
-fail dom/nodes/node-realm-preserved-across-frameless-adoption.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
+fail dom/nodes/node-realm-preserved-across-adoption.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
+fail dom/nodes/node-realm-preserved-across-frameless-adoption.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/nodes/post-connection-steps-shadow-tree.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/prepend-on-Document.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 fail dom/nodes/processing-instruction-attributes-clone-and-range.html @dom 0 of 136 tests pass: 136 failed, 0 timed out, harness status 0
 fail dom/nodes/processing-instruction-attributes-greater-than.html @dom 0 of 21 tests pass: 21 failed, 0 timed out, harness status 0
 fail dom/nodes/processing-instruction-attributes.html @dom 0 of 755 tests pass: 755 failed, 0 timed out, harness status 0
-fail dom/nodes/query-target-in-load-event.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, 1 script errors
+fail dom/nodes/query-target-in-load-event.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
 skip dom/nodes/query-target-in-load-event.part.html @dom not run: not a testharness test
 fail dom/nodes/querySelector-empty-id.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/querySelector-id-nth-child.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
+fail dom/nodes/querySelector-id-nth-child.html @dom 1 of 2 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/querySelector-mixed-case.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/remove-and-adopt-thcrash.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/remove-from-shadow-host-and-adopt-into-iframe.html @dom not run: not a testharness test
-fail dom/nodes/remove-next-sibling-during-replace-with.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, 1 script errors
+fail dom/nodes/remove-next-sibling-during-replace-with.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/remove-unscopable.html @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
 skip dom/nodes/replaceWith-document-element-crash.html @dom not run: not a testharness test
 fail dom/nodes/rootNode.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
@@ -800,11 +770,11 @@ fail dom/ranges/Range-attribute-nodes.html @dom 0 of 26 tests pass: 26 failed, 0
 fail dom/ranges/Range-attributes.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/ranges/Range-cloneContents-around-shadow.html @dom 0 of 9 tests pass: 9 failed, 0 timed out, harness status 0
 fail dom/ranges/Range-cloneContents-around-shadow.tentative.html @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
-fail dom/ranges/Range-cloneContents-in-ShadowRoot.html @dom 0 of 4 tests pass: 1 failed, 3 timed out, harness status 1
+fail dom/ranges/Range-cloneContents-in-ShadowRoot.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/ranges/Range-cloneContents.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 fail dom/ranges/Range-cloneRange.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 fail dom/ranges/Range-collapse.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
-fail dom/ranges/Range-commonAncestorContainer-2.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
+fail dom/ranges/Range-commonAncestorContainer-2.html @dom 1 of 6 tests pass: 5 failed, 0 timed out, harness status 0
 fail dom/ranges/Range-commonAncestorContainer.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 skip dom/ranges/Range-compareBoundaryPoints-crash.html @dom not run: not a testharness test
 fail dom/ranges/Range-compareBoundaryPoints.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
@@ -813,14 +783,14 @@ fail dom/ranges/Range-comparePoint.html @dom 0 tests declared: 0 failed, 0 timed
 fail dom/ranges/Range-constructor.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/ranges/Range-deleteContents-around-shadow.html @dom 0 of 9 tests pass: 9 failed, 0 timed out, harness status 0
 fail dom/ranges/Range-deleteContents-around-shadow.tentative.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/ranges/Range-deleteContents-in-ShadowRoot.html @dom 0 of 4 tests pass: 1 failed, 3 timed out, harness status 1
+fail dom/ranges/Range-deleteContents-in-ShadowRoot.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/ranges/Range-deleteContents.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 fail dom/ranges/Range-detach.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/ranges/Range-expand-shadow.tentative.html @dom 0 of 13 tests pass: 13 failed, 0 timed out, harness status 1
 fail dom/ranges/Range-extractContents-around-shadow.html @dom 0 of 9 tests pass: 9 failed, 0 timed out, harness status 0
 fail dom/ranges/Range-extractContents-around-shadow.tentative.html @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/ranges/Range-extractContents-dynamic-end.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/ranges/Range-extractContents-in-ShadowRoot.html @dom 0 of 4 tests pass: 1 failed, 3 timed out, harness status 1
+fail dom/ranges/Range-extractContents-in-ShadowRoot.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/ranges/Range-extractContents.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 fail dom/ranges/Range-in-shadow-after-the-shadow-removed.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 skip dom/ranges/Range-insertNode-multiple-document-children-crash.html @dom not run: not a testharness test
@@ -891,9 +861,9 @@ fail dom/traversal/TreeWalker-currentNode.html @dom 0 of 4 tests pass: 4 failed,
 skip dom/traversal/TreeWalker-nextNode-detached-currentNode.window.js @dom not run: script-only test needs the WPT test wrapper
 fail dom/traversal/TreeWalker-previousNodeLastChildReject.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/traversal/TreeWalker-previousSiblingLastChildSkip.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/traversal/TreeWalker-realm.html @dom 0 of 2 tests pass: 1 failed, 1 timed out, harness status 1
+fail dom/traversal/TreeWalker-realm.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/traversal/TreeWalker-traversal-reject.html @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
-fail dom/traversal/TreeWalker-traversal-skip-most.html @dom 0 tests declared: the testharness reported an error
+fail dom/traversal/TreeWalker-traversal-skip-most.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/traversal/TreeWalker-traversal-skip.html @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
 fail dom/traversal/TreeWalker-walking-outside-a-tree.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/traversal/TreeWalker.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors

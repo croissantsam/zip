@@ -12,4 +12,4 @@ mod http;
 pub mod runner;
 mod scripts;
 
-pub use runner::{run_suite, FileOutcome, RunError, RunSummary};
+pub use runner::{FileOutcome, RunError, RunSummary, run_suite};

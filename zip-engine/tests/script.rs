@@ -511,6 +511,209 @@ fn inner_html_serializes_children() {
 }
 
 #[test]
+fn character_data_methods_edit_the_text_in_utf16_code_units() {
+    let mut page = page("");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let output = realm
+        .eval(
+            r#"
+            var text = document.createTextNode("test");
+            var out = [];
+            out.push(text.length);
+            text.appendData("bar");
+            out.push(text.data);
+            text.insertData(4, "X");
+            out.push(text.data);
+            text.deleteData(0, 4);
+            out.push(text.data);
+            text.replaceData(0, 1, "yo");
+            out.push(text.data);
+            out.push(text.substringData(1, 2));
+
+            text.data = null;
+            out.push(text.data, text.length);
+            text.data = undefined;
+            out.push(text.data, text.length);
+            text.data = 0;
+            out.push(text.data);
+
+            text.data = "🌠 test 🌠 TEST";
+            out.push(text.length, text.substringData(5, 8));
+
+            text.data = "test";
+            text.appendData(null);
+            out.push(text.data);
+
+            text.data = "test";
+            text.insertData(-0x100000000 + 2, "X");
+            out.push(text.data);
+            text.data = "test";
+            text.deleteData(2, -1);
+            out.push(text.data);
+            text.data = "test";
+            out.push(
+              text.substringData(-0x100000000 + 2, 1),
+              text.substringData(2, 0x100000000 + 1)
+            );
+
+            function domThrown(call) {
+              try { call(); return "none"; } catch (error) { return error.name + "/" + error.code; }
+            }
+            function typeThrown(call) {
+              try { call(); return "none"; } catch (error) {
+                return error instanceof TypeError ? "TypeError" : error.name;
+              }
+            }
+            out.push(domThrown(function () { text.substringData(5, 0); }));
+            out.push(domThrown(function () { text.insertData(-1, "x"); }));
+            out.push(domThrown(function () { text.deleteData(0, 0); }));
+            out.push(typeThrown(function () { text.appendData(); }));
+            out.push(typeThrown(function () { text.substringData(0); }));
+            out.push(typeThrown(function () { text.replaceData(0, 1); }));
+
+            var comment = document.createComment("hi");
+            comment.data = "yo";
+            out.push(comment.data, comment.nodeValue, comment.length);
+            out.join("|")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    assert_eq!(
+        output,
+        "4|testbar|testXbar|Xbar|yobar|ob||0|undefined|9|0|15|st 🌠 TE|testnull|teXst|te|s|s\
+         |IndexSizeError/1|IndexSizeError/1|none|TypeError|TypeError|TypeError|yo|yo|2"
+    );
+}
+
+#[test]
+fn character_data_cache_follows_the_document() {
+    let mut page = page("<body></body>");
+    let output = page
+        .run_script(
+            r#"
+            var text = document.createTextNode('a');
+            document.body.appendChild(text);
+            var before = text.data;
+            document.write('b');
+            [before, text.data, text.length].join('|')
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    assert_eq!(output, "a|ab|2");
+}
+
+#[test]
+fn query_selector_methods_find_descendants() {
+    let mut page = page("<div id=house><p class=lead>a</p><p>b<span id=deep>c</span></p></div>");
+    let output = page
+        .run_script(
+            r#"
+            var house = document.getElementById('house');
+            var all = house.querySelectorAll('p');
+            [
+              all.length, all[0].textContent, all[1] === house.lastChild,
+              all instanceof NodeList, all.item(1) === house.lastChild, all.item(2),
+              house.querySelectorAll('section').length,
+              house.querySelector('#deep').id,
+              document.querySelector('p') === all[0],
+              document.querySelectorAll('p').length,
+              house.querySelector('.missing'),
+              Array.prototype.map.call(all, function (node) { return node.tagName; }).join('-')
+            ].join(',')
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    // `Array.prototype.join` writes a null entry as an empty field.
+    assert_eq!(output, "2,a,true,true,true,,0,deep,true,2,,P-P");
+}
+
+#[test]
+fn matches_and_closest_walk_the_tree() {
+    let mut page = page("<div id=house class=outer><p class=lead><span id=deep></span></p></div>");
+    let output = page
+        .run_script(
+            r#"
+            var deep = document.getElementById('deep');
+            var lead = deep.parentNode;
+            [
+              lead.matches('p.lead'), lead.matches('div p'), lead.matches('.outer > p'),
+              lead.matches('span'), lead.webkitMatchesSelector('p'),
+              deep.closest('p') === lead, deep.closest('#house').id,
+              deep.closest('span') === deep, deep.closest('.missing'),
+              document.body.closest('body') !== null
+            ].join(',')
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    assert_eq!(output, "true,true,true,false,true,true,house,true,,true");
+}
+
+#[test]
+fn scope_matches_the_query_start() {
+    let mut page = page("<div id=house><p id=lead><span></span></p><p></p></div>");
+    let output = page
+        .run_script(
+            r#"
+            var house = document.getElementById('house');
+            var lead = document.getElementById('lead');
+            [
+              house.querySelectorAll(':scope > p').length,
+              house.querySelectorAll(':scope > span').length,
+              document.querySelector(':scope').tagName,
+              lead.matches(':scope'),
+              lead.closest(':scope') === lead,
+              lead.querySelectorAll(':scope').length,
+              document.body.querySelectorAll(':scope > div').length
+            ].join(',')
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    assert_eq!(output, "2,0,HTML,true,true,0,1");
+}
+
+#[test]
+fn selector_methods_reject_invalid_input() {
+    let mut page = page("<div></div>");
+    let output = page
+        .run_script(
+            r#"
+            var out = [];
+            function nameOf(call) {
+              try { call(); return 'none'; } catch (error) {
+                return error instanceof DOMException ? error.name + '/' + error.code : error.name;
+              }
+            }
+            out.push(nameOf(function () { document.querySelector(''); }));
+            out.push(nameOf(function () { document.querySelectorAll('p:checked'); }));
+            out.push(nameOf(function () { document.body.matches('##'); }));
+            out.push(nameOf(function () { document.body.closest(''); }));
+            out.push(nameOf(function () { document.querySelector(); }));
+            out.push(nameOf(function () { document.body.matches(); }));
+            out.push(document.querySelectorAll(':hover, :active, :focus').length);
+            out.push(document.body.matches(':focus'));
+            out.join(',')
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    assert_eq!(
+        output,
+        "SyntaxError/12,SyntaxError/12,SyntaxError/12,SyntaxError/12,TypeError,TypeError,0,false"
+    );
+}
+
+#[test]
 fn failures_are_typed_engine_errors() {
     let mut page = page("");
 

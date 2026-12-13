@@ -1,8 +1,8 @@
 //! Tests for the tokenizer, the parser and selectors.
 
 use crate::{
-    decode_escapes, parse_selector_list, parse_stylesheet, tokenize, Combinator, ElementFacts,
-    SelectorError, Specificity, TokenKind,
+    Combinator, ElementFacts, SelectorError, Specificity, TokenKind, decode_escapes,
+    parse_selector_list, parse_stylesheet, tokenize,
 };
 
 /// Returns the token classes of one input.
@@ -296,6 +296,54 @@ impl ElementFacts for TestTree {
             .rev()
             .find(|index| self.elements[*index].parent == Some(parent))
     }
+
+    fn next_sibling(&self, node: Self::Node) -> Option<Self::Node> {
+        let parent = self.parent(node)?;
+        (node + 1..self.elements.len()).find(|index| self.elements[*index].parent == Some(parent))
+    }
+
+    fn element_index(&self, node: Self::Node) -> Option<u32> {
+        self.local_name(node)?;
+        let Some(parent) = self.parent(node) else {
+            return Some(1);
+        };
+        let mut index = 0;
+        for candidate in 0..self.elements.len() {
+            if self.elements[candidate].parent == Some(parent) {
+                index += 1;
+                if candidate == node {
+                    return Some(index);
+                }
+            }
+        }
+        None
+    }
+
+    fn same_type_index(&self, node: Self::Node) -> Option<u32> {
+        let name = self.local_name(node)?;
+        let Some(parent) = self.parent(node) else {
+            return Some(1);
+        };
+        let mut index = 0;
+        for candidate in 0..self.elements.len() {
+            let element = &self.elements[candidate];
+            if element.parent == Some(parent) && element.name.eq_ignore_ascii_case(name) {
+                index += 1;
+                if candidate == node {
+                    return Some(index);
+                }
+            }
+        }
+        None
+    }
+
+    fn is_empty(&self, node: Self::Node) -> bool {
+        self.local_name(node).is_some()
+            && !self
+                .elements
+                .iter()
+                .any(|element| element.parent == Some(node))
+    }
 }
 
 #[test]
@@ -361,21 +409,31 @@ fn matches_class_id_and_attribute_selectors() {
     assert!(list.matches(&tree, field));
     assert!(!list.matches(&tree, other));
 
-    assert!(parse_selector_list("[type~=text]")
-        .expect("includes")
-        .matches(&tree, field));
-    assert!(parse_selector_list("[type^=te]")
-        .expect("prefix")
-        .matches(&tree, field));
-    assert!(parse_selector_list("[type$=xt]")
-        .expect("suffix")
-        .matches(&tree, field));
-    assert!(parse_selector_list("[type*=ex]")
-        .expect("substring")
-        .matches(&tree, field));
-    assert!(!parse_selector_list("input[type=submit]")
-        .expect("type guard")
-        .matches(&tree, field));
+    assert!(
+        parse_selector_list("[type~=text]")
+            .expect("includes")
+            .matches(&tree, field)
+    );
+    assert!(
+        parse_selector_list("[type^=te]")
+            .expect("prefix")
+            .matches(&tree, field)
+    );
+    assert!(
+        parse_selector_list("[type$=xt]")
+            .expect("suffix")
+            .matches(&tree, field)
+    );
+    assert!(
+        parse_selector_list("[type*=ex]")
+            .expect("substring")
+            .matches(&tree, field)
+    );
+    assert!(
+        !parse_selector_list("input[type=submit]")
+            .expect("type guard")
+            .matches(&tree, field)
+    );
 }
 
 #[test]
@@ -393,9 +451,223 @@ fn computes_specificity() {
 }
 
 #[test]
+fn matches_negation_and_logical_pseudo_classes() {
+    let mut tree = TestTree::default();
+    let form = tree.element(None, "form");
+    let text = tree.element(Some(form), "input");
+    let submit = tree.element(Some(form), "input");
+    let fieldset = tree.element(Some(form), "fieldset");
+    tree.add_class(fieldset, "wide");
+    tree.set_attribute(text, "type", "text");
+    tree.set_attribute(submit, "type", "submit");
+
+    let not = parse_selector_list(":not([type=text])").expect("not");
+    assert!(!not.matches(&tree, text));
+    assert!(not.matches(&tree, submit));
+
+    let is = parse_selector_list(":is([type=text], fieldset.wide)").expect("is");
+    assert!(is.matches(&tree, text));
+    assert!(is.matches(&tree, fieldset));
+    assert!(!is.matches(&tree, submit));
+
+    let logical = parse_selector_list("form :where(input, fieldset)").expect("where");
+    assert!(logical.matches(&tree, text));
+    assert!(logical.matches(&tree, fieldset));
+
+    let nested = parse_selector_list("input:not(:is([type=submit]))").expect("nested");
+    assert!(nested.matches(&tree, text));
+    assert!(!nested.matches(&tree, submit));
+
+    let complex = parse_selector_list("form > :not(div)").expect("not with a child combinator");
+    assert!(complex.matches(&tree, text));
+
+    let twice = parse_selector_list("input:not([type=text]):not([type=submit])").expect("twice");
+    assert!(!twice.matches(&tree, text));
+    assert!(!twice.matches(&tree, submit));
+}
+
+#[test]
+fn logical_pseudo_specificity_follows_the_arguments() {
+    let list = parse_selector_list(":is(#main, .entry), :where(#main, .entry), :not(.a)")
+        .expect("selector list");
+    assert_eq!(list.selectors()[0].specificity(), Specificity::new(1, 0, 0));
+    assert_eq!(list.selectors()[1].specificity(), Specificity::new(0, 0, 0));
+    assert_eq!(list.selectors()[2].specificity(), Specificity::new(0, 1, 0));
+
+    let mixed = parse_selector_list("p:is(.a, #b)").expect("mixed");
+    assert_eq!(
+        mixed.selectors()[0].specificity(),
+        Specificity::new(1, 0, 1)
+    );
+
+    let where_only = parse_selector_list("p:where(#b)").expect("where only");
+    assert_eq!(
+        where_only.selectors()[0].specificity(),
+        Specificity::new(0, 0, 1)
+    );
+}
+
+#[test]
+fn forgiving_lists_drop_bad_arguments() {
+    let mut tree = TestTree::default();
+    let paragraph = tree.element(None, "p");
+    let span = tree.element(None, "span");
+
+    let is = parse_selector_list(":is(p, :checked)").expect("is is forgiving");
+    assert!(is.matches(&tree, paragraph));
+    assert!(!is.matches(&tree, span));
+
+    let logical = parse_selector_list(":where(span, ::before)").expect("where is forgiving");
+    assert!(logical.matches(&tree, span));
+    assert!(!logical.matches(&tree, paragraph));
+
+    assert_eq!(
+        parse_selector_list(":not(p, :checked)").unwrap_err(),
+        SelectorError::UnsupportedPseudo,
+        "not is not forgiving"
+    );
+    assert!(parse_selector_list(":is()").is_err());
+    assert!(parse_selector_list(":not()").is_err());
+    assert_eq!(
+        parse_selector_list(":has(p)").unwrap_err(),
+        SelectorError::UnsupportedPseudo
+    );
+}
+
+/// Builds `ul > 10 × li` and returns the tree with the children.
+fn ten_children() -> (TestTree, Vec<usize>) {
+    let mut tree = TestTree::default();
+    let list = tree.element(None, "ul");
+    let mut children = Vec::new();
+    for _ in 0..10 {
+        children.push(tree.element(Some(list), "li"));
+    }
+    (tree, children)
+}
+
+/// Returns the zero-based indices of the children that `selector` matches.
+fn matched_indices(tree: &TestTree, children: &[usize], selector: &str) -> Vec<usize> {
+    let list = parse_selector_list(selector).expect("selector");
+    (0..children.len())
+        .filter(|index| list.matches(tree, children[*index]))
+        .collect()
+}
+
+#[test]
+fn nth_child_parses_an_plus_b() {
+    let (tree, children) = ten_children();
+    let cases: [(&str, &[usize]); 11] = [
+        ("odd", &[0, 2, 4, 6, 8]),
+        ("even", &[1, 3, 5, 7, 9]),
+        ("3", &[2]),
+        ("n", &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
+        ("2n", &[1, 3, 5, 7, 9]),
+        ("2n+1", &[0, 2, 4, 6, 8]),
+        ("-n+3", &[0, 1, 2]),
+        ("3n-2", &[0, 3, 6, 9]),
+        ("-2n+4", &[1, 3]),
+        (" 2n + 1 ", &[0, 2, 4, 6, 8]),
+        ("+2n+1", &[0, 2, 4, 6, 8]),
+    ];
+    for (argument, expected) in cases {
+        let selector = format!(":nth-child({argument})");
+        assert_eq!(
+            matched_indices(&tree, &children, &selector),
+            expected,
+            "{argument}"
+        );
+    }
+}
+
+#[test]
+fn rejects_bad_an_plus_b() {
+    for argument in ["", "n+", "2 n", "foo", "2n-", "1.5", "n+1n", "--n"] {
+        let selector = format!(":nth-child({argument})");
+        assert!(
+            parse_selector_list(&selector).is_err(),
+            "{argument} is not an An+B value"
+        );
+    }
+}
+
+#[test]
+fn scope_matches_the_scope_element() {
+    let mut tree = TestTree::default();
+    let outer = tree.element(None, "div");
+    let inner = tree.element(Some(outer), "section");
+
+    let scoped = parse_selector_list(":scope > section").expect("selector");
+    let selector = &scoped.selectors()[0];
+    assert!(selector.matches_with_scope(&tree, inner, Some(outer)));
+    assert!(!selector.matches_with_scope(&tree, inner, Some(inner)));
+    assert!(
+        selector.matches_with_scope(&tree, inner, None),
+        "without a scope, :scope is the root element, which is the parent here"
+    );
+
+    let plain = parse_selector_list(":scope").expect("selector");
+    assert!(plain.matches_with_scope(&tree, outer, Some(outer)));
+    assert!(!plain.matches_with_scope(&tree, inner, Some(outer)));
+    assert!(plain.matches(&tree, outer), "the root is the default scope");
+    assert!(!plain.matches(&tree, inner));
+
+    let negated = parse_selector_list(":not(:scope)").expect("selector");
+    assert!(!negated.matches_with_scope(&tree, outer, Some(outer)));
+    assert!(negated.matches_with_scope(&tree, inner, Some(outer)));
+}
+
+#[test]
+fn matches_first_last_of_type_and_empty() {
+    let mut tree = TestTree::default();
+    let list = tree.element(None, "ul");
+    let first = tree.element(Some(list), "li");
+    let second = tree.element(Some(list), "li");
+    let paragraph = tree.element(Some(list), "p");
+    let third = tree.element(Some(list), "li");
+
+    let first_child = parse_selector_list(":first-child").expect("first-child");
+    assert!(first_child.matches(&tree, first));
+    assert!(!first_child.matches(&tree, second));
+
+    let last_child = parse_selector_list(":last-child").expect("last-child");
+    assert!(last_child.matches(&tree, third));
+    assert!(!last_child.matches(&tree, second));
+
+    let of_type = parse_selector_list("li:nth-of-type(2)").expect("nth-of-type");
+    assert!(of_type.matches(&tree, second));
+    assert!(!of_type.matches(&tree, paragraph));
+    assert!(!of_type.matches(&tree, third));
+
+    let empty = parse_selector_list(":empty").expect("empty");
+    assert!(empty.matches(&tree, paragraph));
+    assert!(empty.matches(&tree, first));
+    assert!(!empty.matches(&tree, list));
+
+    let mixed = parse_selector_list("li:first-child:not(:last-child)").expect("mixed");
+    assert!(mixed.matches(&tree, first));
+    assert!(!mixed.matches(&tree, third));
+}
+
+#[test]
+fn state_pseudo_classes_never_match() {
+    let mut tree = TestTree::default();
+    let button = tree.element(None, "button");
+    for name in ["hover", "active", "focus"] {
+        let selector = format!("button:{name}");
+        let list = parse_selector_list(&selector).expect("a valid selector");
+        assert!(!list.matches(&tree, button), "{name} never matches");
+        assert_eq!(
+            list.selectors()[0].specificity(),
+            Specificity::new(0, 1, 1),
+            "{name} counts as a pseudo-class"
+        );
+    }
+}
+
+#[test]
 fn rejects_unsupported_and_bad_selectors() {
     assert_eq!(
-        parse_selector_list("p:hover").unwrap_err(),
+        parse_selector_list("p:checked").unwrap_err(),
         SelectorError::UnsupportedPseudo
     );
     assert!(parse_selector_list("p::before").is_err());

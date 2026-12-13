@@ -13,6 +13,8 @@
 //! - [`query_selector`] and [`query_selector_all`] match a selector against
 //!   the descendants of a start node, in tree order. Matching reads the whole
 //!   document, so a selector can name an ancestor outside the subtree.
+//! - [`matches`] tests one node and [`closest`] walks up from a node, so the
+//!   DOM selector methods share the same matcher as the cascade.
 //! - The cascade covers the author origin, `!important`, specificity and the
 //!   order of appearance. There is no user or user agent origin yet.
 //! - Computed styles keep the declared value text for a fixed set of known
@@ -37,7 +39,7 @@ mod tests;
 pub use compute::ComputedStyles;
 pub use computed::ComputedStyle;
 pub use property::PropertyId;
-pub use query::{query_selector, query_selector_all};
+pub use query::{closest, matches, query_selector, query_selector_all};
 pub use stylesheet::{StyleRule, StyleSheet};
 
 pub use zip_css::{

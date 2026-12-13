@@ -4,9 +4,9 @@
 //! passes when every test it declares passes and no script threw. A file that
 //! the harness cannot run yet is recorded as a skip with a reason.
 
-use crate::discover::{discover, Kind};
+use crate::discover::{Kind, discover};
 use crate::http::Server;
-use crate::scripts::{extract, PageScript};
+use crate::scripts::{PageScript, extract};
 use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -307,7 +307,7 @@ fn run_document(server: &Server, path: &str) -> FileOutcome {
                 let text = match server.get(&source) {
                     Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
                     Err(error) => {
-                        return failure(path, format!("cannot load the script {source}: {error}"))
+                        return failure(path, format!("cannot load the script {source}: {error}"));
                     }
                 };
                 if source.ends_with("resources/testharness.js") {
@@ -317,7 +317,7 @@ fn run_document(server: &Server, path: &str) -> FileOutcome {
                 }
             }
             PageScript::Unresolved(source) => {
-                return failure(path, format!("cannot serve the script {source}"))
+                return failure(path, format!("cannot serve the script {source}"));
             }
         }
     }
@@ -467,7 +467,7 @@ fn js_string(value: &str) -> String {
 mod tests {
     use super::{js_string, parse_report, run_suite};
     use std::path::PathBuf;
-    use zip_conformance::{parse_results, ObservedStatus};
+    use zip_conformance::{ObservedStatus, parse_results};
 
     const PIN: &str = "1b2c3d4e5f60718293a4b5c6d7e8f90123456789";
 
@@ -524,16 +524,20 @@ var __tests = [], __state = [], __results = [];
         assert_eq!(results.suite, "wpt");
         assert_eq!(results.revision, PIN);
         assert_eq!(results.observations.len(), 2);
-        assert!(results
-            .observations
-            .iter()
-            .any(|observation| observation.path == "dom/pass.html"
-                && observation.status == ObservedStatus::Pass));
-        assert!(results
-            .observations
-            .iter()
-            .any(|observation| observation.path == "dom/fail.html"
-                && observation.status == ObservedStatus::Fail));
+        assert!(
+            results
+                .observations
+                .iter()
+                .any(|observation| observation.path == "dom/pass.html"
+                    && observation.status == ObservedStatus::Pass)
+        );
+        assert!(
+            results
+                .observations
+                .iter()
+                .any(|observation| observation.path == "dom/fail.html"
+                    && observation.status == ObservedStatus::Fail)
+        );
 
         let passing = summary
             .outcomes

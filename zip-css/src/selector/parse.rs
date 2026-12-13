@@ -3,9 +3,9 @@
 use crate::decode_escapes;
 use crate::selector::error::SelectorError;
 use crate::selector::simple::{
-    AttributeOperator, AttributeSelector, CompoundSelector, SimpleSelector,
+    AnPlusB, AttributeOperator, AttributeSelector, CompoundSelector, PseudoClass, SimpleSelector,
 };
-use crate::selector::{Combinator, Selector, SelectorList, MAX_COMPOUNDS};
+use crate::selector::{Combinator, MAX_COMPOUNDS, Selector, SelectorList};
 use crate::token::{Token, TokenKind};
 use crate::tokenize;
 
@@ -123,7 +123,11 @@ impl<'t, 'a> Parser<'t, 'a> {
                     simples.push(SimpleSelector::Attribute(attribute));
                     index = next;
                 }
-                TokenKind::Colon => return Err(SelectorError::UnsupportedPseudo),
+                TokenKind::Colon => {
+                    let (pseudo, next) = self.parse_pseudo(index)?;
+                    simples.push(SimpleSelector::Pseudo(pseudo));
+                    index = next;
+                }
                 _ => break,
             }
             first = false;
@@ -135,6 +139,67 @@ impl<'t, 'a> Parser<'t, 'a> {
             });
         }
         Ok((CompoundSelector::new(simples), index))
+    }
+
+    /// Parses a pseudo-class after its `:`.
+    ///
+    /// The bare forms are `:first-child`, `:last-child`, `:empty` and the three
+    /// state classes that never match yet. The functional forms are `:is()`,
+    /// `:not()`, `:where()`, `:nth-child()` and `:nth-of-type()`. Anything else
+    /// stays an error.
+    fn parse_pseudo(&self, colon: usize) -> Result<(PseudoClass, usize), SelectorError> {
+        let Some(token) = self.items.get(colon + 1) else {
+            return Err(SelectorError::UnexpectedEnd);
+        };
+        if token.kind == TokenKind::Ident {
+            let name = decode_ident(token.text).to_ascii_lowercase();
+            let pseudo = match name.as_str() {
+                "first-child" => PseudoClass::FirstChild,
+                "last-child" => PseudoClass::LastChild,
+                "empty" => PseudoClass::Empty,
+                "scope" => PseudoClass::Scope,
+                "hover" | "active" | "focus" => PseudoClass::Never,
+                _ => return Err(SelectorError::UnsupportedPseudo),
+            };
+            return Ok((pseudo, colon + 2));
+        }
+        let Some(name) = token.function_name() else {
+            return Err(SelectorError::UnsupportedPseudo);
+        };
+        let (start, closing) = self.function_body(colon + 1)?;
+        let arguments = &self.items[start..closing];
+        let pseudo = match name.to_ascii_lowercase().as_str() {
+            "is" => PseudoClass::Is(parse_arguments(arguments, true)?),
+            "where" => PseudoClass::Where(parse_arguments(arguments, true)?),
+            "not" => PseudoClass::Not(parse_arguments(arguments, false)?),
+            "nth-child" => PseudoClass::NthChild(parse_an_plus_b(arguments)?),
+            "nth-of-type" => PseudoClass::NthOfType(parse_an_plus_b(arguments)?),
+            _ => return Err(SelectorError::UnsupportedPseudo),
+        };
+        Ok((pseudo, closing + 1))
+    }
+
+    /// Returns the token range inside the function that opens at `open`.
+    ///
+    /// The range excludes both parentheses. A function token opens a
+    /// parenthesis, so nesting is counted on `Function` and `(` alike.
+    fn function_body(&self, open: usize) -> Result<(usize, usize), SelectorError> {
+        let mut depth = 1_usize;
+        let mut index = open + 1;
+        while let Some(token) = self.items.get(index) {
+            match token.kind {
+                TokenKind::Function | TokenKind::LeftParen => depth += 1,
+                TokenKind::RightParen => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Ok((open + 1, index));
+                    }
+                }
+                _ => {}
+            }
+            index += 1;
+        }
+        Err(SelectorError::UnexpectedEnd)
     }
 
     /// Parses an attribute selector after the `[`.
@@ -226,6 +291,56 @@ impl<'t, 'a> Parser<'t, 'a> {
         }
         (index, saw_space)
     }
+}
+
+/// Parses the `An+B` argument of `:nth-child()` or `:nth-of-type()`.
+fn parse_an_plus_b(items: &[Token<'_>]) -> Result<AnPlusB, SelectorError> {
+    let mut text = String::new();
+    for token in items {
+        text.push_str(token.text);
+    }
+    AnPlusB::parse(&text).ok_or(SelectorError::UnexpectedToken)
+}
+
+/// Parses the arguments of a logical pseudo-class.
+///
+/// A forgiving list drops the argument that fails to parse, as `:is()` and
+/// `:where()` require. `:not()` passes `false`, so one bad argument makes the
+/// whole list invalid.
+fn parse_arguments(items: &[Token<'_>], forgiving: bool) -> Result<SelectorList, SelectorError> {
+    let mut selectors = Vec::new();
+    let mut start = 0;
+    let mut depth = 0_usize;
+    let mut index = 0;
+    while index <= items.len() {
+        let boundary = index == items.len();
+        let kind = items.get(index).map(|token| token.kind);
+        match kind {
+            Some(TokenKind::Function | TokenKind::LeftParen) => depth += 1,
+            Some(TokenKind::RightParen) => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        if boundary || (depth == 0 && kind == Some(TokenKind::Comma)) {
+            let parsed = Parser {
+                items: &items[start..index],
+            }
+            .parse_list();
+            match parsed {
+                Ok(list) => selectors.extend(list.selectors().iter().cloned()),
+                Err(_) if forgiving => {}
+                Err(error) => return Err(error),
+            }
+            if boundary {
+                break;
+            }
+            start = index + 1;
+        }
+        index += 1;
+    }
+    if selectors.is_empty() {
+        return Err(SelectorError::EmptySelector);
+    }
+    Ok(SelectorList::new(selectors))
 }
 
 /// Decodes the escapes of one identifier only when it holds a backslash.

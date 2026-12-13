@@ -11,6 +11,7 @@ zip-base = { path = "../zip-base" }
 zip-dom = { path = "../zip-dom" }
 html5lib-parser = { path = "../third-party/html5lib-parser" }
 zip-net = { path = "../zip-net" }
+zip-style = { path = "../zip-style" }
 
 [lints]
 workspace = true

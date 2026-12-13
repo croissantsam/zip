@@ -19,5 +19,5 @@ mod encoding;
 mod url;
 
 pub use data::{DataUrl, DataUrlError};
-pub use encoding::{decode_html, decode_html_with_charset, DecodeError, DecodedHtml, TextEncoding};
+pub use encoding::{DecodeError, DecodedHtml, TextEncoding, decode_html, decode_html_with_charset};
 pub use url::{Url, UrlError};

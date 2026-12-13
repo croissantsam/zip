@@ -1,6 +1,8 @@
 //! Tests for selector matching, the cascade and computed styles.
 
-use crate::{query_selector, query_selector_all, ComputedStyles, PropertyId, StyleSheet};
+use crate::{
+    ComputedStyles, PropertyId, StyleSheet, closest, matches, query_selector, query_selector_all,
+};
 use zip_dom::{Document, NodeId};
 
 /// Builds `html > body > (p#x.lead, p)` with a `span` inside the first `p`.
@@ -211,14 +213,168 @@ fn query_matches_ancestors_outside_the_subtree() {
 #[test]
 fn query_reports_invalid_selectors() {
     let (document, _) = sample_document();
-    assert!(query_selector(&document, document.root(), "p:hover").is_err());
+    assert!(query_selector(&document, document.root(), "p:checked").is_err());
     assert!(query_selector_all(&document, document.root(), "").is_err());
+}
+
+#[test]
+fn a_query_only_returns_elements() {
+    let mut document = Document::new();
+    let body = document.create_element("body");
+    document
+        .append_child(document.root(), body)
+        .expect("body attaches to the root");
+    document.append_text(body, "text").expect("text attaches");
+    let paragraph = document.create_element("p");
+    document
+        .append_child(body, paragraph)
+        .expect("paragraph attaches to body");
+
+    assert_eq!(
+        query_selector_all(&document, body, ":not(svg)").expect("selector"),
+        vec![paragraph],
+        "a text node is never returned"
+    );
+    assert_eq!(
+        query_selector(&document, body, ":not(svg)").expect("selector"),
+        Some(paragraph)
+    );
+}
+
+#[test]
+fn scope_is_the_query_start() {
+    let (document, sample) = sample_document();
+
+    assert_eq!(
+        query_selector_all(&document, sample.body, ":scope > p").expect("selector"),
+        vec![sample.first, sample.second]
+    );
+    assert_eq!(
+        query_selector(&document, sample.first, ":scope").expect("selector"),
+        None,
+        "a query never returns its own start node"
+    );
+    assert_eq!(
+        query_selector(&document, document.root(), ":scope").expect("selector"),
+        Some(sample.html),
+        "a query from the document scopes to the root element"
+    );
+    assert!(matches(&document, sample.span, ":scope").expect("selector"));
+    assert_eq!(
+        closest(&document, sample.span, ":scope").expect("selector"),
+        Some(sample.span)
+    );
+}
+
+#[test]
+fn nth_child_counts_element_siblings_only() {
+    let mut document = Document::new();
+    let body = document.create_element("body");
+    document
+        .append_child(document.root(), body)
+        .expect("body attaches to the root");
+    let first = document.create_element("p");
+    document.append_child(body, first).expect("first paragraph");
+    document.append_text(body, "text").expect("text attaches");
+    let second = document.create_element("p");
+    document
+        .append_child(body, second)
+        .expect("second paragraph");
+    let comment = document.create_comment("note");
+    document
+        .append_child(body, comment)
+        .expect("comment attaches");
+    let third = document.create_element("p");
+    document.append_child(body, third).expect("third paragraph");
+
+    assert!(matches(&document, first, ":first-child").expect("selector"));
+    assert!(!matches(&document, second, ":first-child").expect("selector"));
+    assert!(matches(&document, second, ":nth-child(2)").expect("selector"));
+    assert!(matches(&document, third, ":last-child").expect("selector"));
+    assert!(matches(&document, third, ":nth-of-type(3)").expect("selector"));
+    assert!(!matches(&document, second, ":nth-of-type(3)").expect("selector"));
+}
+
+#[test]
+fn empty_ignores_comments_but_not_whitespace() {
+    let mut document = Document::new();
+    let host = document.create_element("div");
+    document
+        .append_child(document.root(), host)
+        .expect("host attaches to the root");
+    let comment = document.create_comment("note");
+    document
+        .append_child(host, comment)
+        .expect("comment attaches");
+    assert!(matches(&document, host, ":empty").expect("selector"));
+
+    document.append_text(host, " ").expect("space attaches");
+    assert!(!matches(&document, host, ":empty").expect("selector"));
+}
+
+#[test]
+fn the_root_element_is_a_first_child() {
+    let mut document = Document::new();
+    let html = document.create_element("html");
+    document
+        .append_child(document.root(), html)
+        .expect("html attaches to the root");
+
+    assert!(matches(&document, html, ":first-child").expect("selector"));
+    assert!(matches(&document, html, ":last-child").expect("selector"));
+    assert!(matches(&document, html, ":nth-child(1)").expect("selector"));
+}
+
+#[test]
+fn matches_tests_one_node() {
+    let (document, sample) = sample_document();
+    assert!(matches(&document, sample.first, "p.lead").expect("selector"));
+    assert!(!matches(&document, sample.second, "p.lead").expect("selector"));
+    assert!(matches(&document, sample.span, ".lead span").expect("selector"));
+    assert!(!matches(&document, sample.span, "body > span").expect("selector"));
+    assert!(matches(&document, sample.span, "p, span").expect("selector"));
+}
+
+#[test]
+fn matches_reports_invalid_selectors() {
+    let (document, sample) = sample_document();
+    assert!(matches(&document, sample.first, "p:checked").is_err());
+    assert!(matches(&document, sample.first, "").is_err());
+}
+
+#[test]
+fn closest_walks_up_from_the_node() {
+    let (document, sample) = sample_document();
+    assert_eq!(
+        closest(&document, sample.span, "span").expect("selector"),
+        Some(sample.span)
+    );
+    assert_eq!(
+        closest(&document, sample.span, "p").expect("selector"),
+        Some(sample.first)
+    );
+    assert_eq!(
+        closest(&document, sample.span, ".lead").expect("selector"),
+        Some(sample.first)
+    );
+    assert_eq!(
+        closest(&document, sample.span, "body").expect("selector"),
+        Some(sample.body)
+    );
+    assert_eq!(
+        closest(&document, sample.span, ".missing").expect("selector"),
+        None
+    );
+    assert_eq!(
+        closest(&document, sample.first, "p:checked").expect_err("invalid"),
+        zip_css::SelectorError::UnsupportedPseudo
+    );
 }
 
 #[test]
 fn drops_rules_with_unsupported_selectors() {
     let sheet =
-        StyleSheet::parse("p:hover { color: red } span { color: blue }").expect("stylesheet");
+        StyleSheet::parse("p:checked { color: red } span { color: blue }").expect("stylesheet");
     assert_eq!(sheet.rules().len(), 1);
     assert_eq!(sheet.skipped_rules(), 1);
 

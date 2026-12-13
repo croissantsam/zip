@@ -13,7 +13,7 @@
 //! ```
 
 use crate::format::{
-    is_owner, is_relative_path, is_revision, is_suite_name, take_token, FormatError,
+    FormatError, is_owner, is_relative_path, is_revision, is_suite_name, take_token,
 };
 use std::collections::HashSet;
 
@@ -186,7 +186,7 @@ fn parse_entry<'a>(
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_expectations, Expectation, ExpectationFile, ExpectedStatus};
+    use super::{Expectation, ExpectationFile, ExpectedStatus, parse_expectations};
     use crate::format::FormatError;
 
     const PIN: &str = "8f2a1c0d9e4b3a2f1c0d9e4b3a2f1c0d9e4b3a2f";

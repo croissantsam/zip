@@ -13,7 +13,8 @@ pub use error::SelectorError;
 pub use matching::ElementFacts;
 pub use parse::parse_selector_list;
 pub use simple::{
-    AttributeOperator, AttributeSelector, CompoundSelector, SimpleSelector, Specificity,
+    AnPlusB, AttributeOperator, AttributeSelector, CompoundSelector, PseudoClass, SimpleSelector,
+    Specificity,
 };
 
 use matching::matches;
@@ -78,8 +79,22 @@ impl Selector {
     }
 
     /// Returns true when this selector matches `node`.
+    ///
+    /// `:scope` stands for the root element here. A query that knows its scope
+    /// calls [`Selector::matches_with_scope`].
     pub fn matches<F: ElementFacts>(&self, facts: &F, node: F::Node) -> bool {
-        matches(facts, node, self)
+        self.matches_with_scope(facts, node, None)
+    }
+
+    /// Returns true when this selector matches `node`, with `scope` for
+    /// `:scope`.
+    pub fn matches_with_scope<F: ElementFacts>(
+        &self,
+        facts: &F,
+        node: F::Node,
+        scope: Option<F::Node>,
+    ) -> bool {
+        matches(facts, node, self, scope)
     }
 }
 
@@ -111,9 +126,20 @@ impl SelectorList {
 
     /// Returns true when any selector in the list matches `node`.
     pub fn matches<F: ElementFacts>(&self, facts: &F, node: F::Node) -> bool {
+        self.matches_with_scope(facts, node, None)
+    }
+
+    /// Returns true when any selector in the list matches `node`, with `scope`
+    /// for `:scope`.
+    pub fn matches_with_scope<F: ElementFacts>(
+        &self,
+        facts: &F,
+        node: F::Node,
+        scope: Option<F::Node>,
+    ) -> bool {
         self.selectors
             .iter()
-            .any(|selector| selector.matches(facts, node))
+            .any(|selector| selector.matches_with_scope(facts, node, scope))
     }
 
     /// Returns the highest specificity of the selectors that match `node`.

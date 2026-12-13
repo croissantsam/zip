@@ -22,9 +22,9 @@ mod runner;
 mod script;
 mod serialize;
 
-pub use dat::{parse_dat, Case, Scripting};
+pub use dat::{Case, Scripting, parse_dat};
 pub use runner::{
-    run_suite, CaseFailure, Difference, FileOutcome, RunError, RunSummary, CASE_DIRECTORY,
+    CASE_DIRECTORY, CaseFailure, Difference, FileOutcome, RunError, RunSummary, run_suite,
 };
 pub use script::PageScripts;
 pub use serialize::serialize_document;

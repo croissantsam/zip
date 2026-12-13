@@ -16,8 +16,11 @@
 //! - [`parse_stylesheet`] builds qualified rules with declaration lists and
 //!   keeps at-rules raw for a later milestone.
 //! - [`parse_selector_list`] parses the selector prelude into compound
-//!   selectors and combinators. [`ElementFacts`] lets a caller match them
-//!   against its own tree without this crate seeing a document.
+//!   selectors and combinators, including the logical pseudo-classes `:is()`,
+//!   `:not()` and `:where()` and the structural ones (`:first-child`,
+//!   `:last-child`, `:nth-child()`, `:nth-of-type()`, `:empty`).
+//!   [`ElementFacts`] lets a caller match them against its own tree without
+//!   this crate seeing a document.
 //! - No value is computed and nothing is fetched. `@import` and `url()` stay
 //!   text.
 
@@ -31,11 +34,11 @@ mod tokenizer;
 #[cfg(test)]
 mod tests;
 
-pub use parser::{parse_stylesheet, AtRule, Declaration, ParseError, QualifiedRule, Stylesheet};
+pub use parser::{AtRule, Declaration, ParseError, QualifiedRule, Stylesheet, parse_stylesheet};
 pub use selector::{
-    parse_selector_list, AttributeOperator, AttributeSelector, Combinator, CompoundSelector,
-    ElementFacts, Selector, SelectorError, SelectorList, SimpleSelector, Specificity,
-    MAX_COMPOUNDS,
+    AnPlusB, AttributeOperator, AttributeSelector, Combinator, CompoundSelector, ElementFacts,
+    MAX_COMPOUNDS, PseudoClass, Selector, SelectorError, SelectorList, SimpleSelector, Specificity,
+    parse_selector_list,
 };
 pub use token::{Token, TokenKind, Tokens};
 pub use tokenizer::{decode_escapes, tokenize};

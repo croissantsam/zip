@@ -8,8 +8,8 @@
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -134,11 +134,7 @@ fn resolve(root: &Path, path: &str) -> Option<PathBuf> {
         }
         file.push(segment);
     }
-    if file.is_file() {
-        Some(file)
-    } else {
-        None
-    }
+    if file.is_file() { Some(file) } else { None }
 }
 
 /// Returns the content type for a file the harness serves.
