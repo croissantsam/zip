@@ -16,7 +16,7 @@ run, never from this page.
 | Suite | Pin | What runs | Passing checks | Completion |
 |---|---|---|---|---|
 | WPT, html5lib parser cases | `3d7a5a5` | 62 case files, 1,973 cases | 1,973 cases | 2.5% of the 78,097 WPT test files |
-| WPT, `url/` cases | `3d7a5a5` | 3 run files of 4, 1,366 cases | 1,358 cases | 99% of the 1,366 cases |
+| WPT, `url/` cases | `3d7a5a5` | 4 run files, 1,376 cases | 1,376 cases | 100% of the 1,376 cases |
 | WPT, `dom/` harness | `3d7a5a5` | 611 run files of 868, 61,011 tests | 53,032 tests | 87% of the 61,011 tests |
 | Test262 | `e4a5a93b` | No case wired, 54,293 test files | 0 | 0% |
 
@@ -163,10 +163,11 @@ when all of its cases pass.
 - `toascii.json` runs through the brick's `domain_to_ascii`: a case passes when
   the result matches its `output`, or when the output is `null` and the call
   fails. All 87 cases pass.
-- `percent-encoding.json` is skipped, with a reason and its case count, until
-  the brick implements the legacy encoders.
-- Every constructor and setter case passes. The 8 percent-encoding cases do
-  not run yet.
+- `percent-encoding.json` builds `?value#value` and compares the query with
+  the value in its encoding, and the fragment with its UTF-8 value. A legacy
+  encoding comes from `encoding_rs`, and a character that it cannot hold
+  becomes a numeric character reference. All 18 cases pass.
+- Every `url/` case passes.
 
 The brick carries its own copy of the cases and its own unit tests, and the
 brick's repository runs them with `cargo test`. Its numbers live in its
@@ -185,8 +186,6 @@ cannot run yet: `module`, `async`, agent blocking (`CanBlockIsFalse`,
 - Every WPT area except the parser case files, `url/` and `dom/`: `css/`,
   `svg/`, `mathml/`, `shadow-dom/`, `referrer-policy/`,
   `conformance-checkers/` and the rest of `html/`.
-- The percent-encoding after a legacy encoding in `url/`, which is recorded as
-  skipped.
 - `.any.js`, `.window.js` and `.worker.js` files, which need the WPT test
   wrapper that turns one script-only file into a document.
 - XML documents (`.xhtml`, `.svg`, `.xml`).

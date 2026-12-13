@@ -5,5 +5,3 @@
 # Remove an entry when Zip starts to pass it.
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
-
-skip url/percent-encoding.json @url 8 cases not run: percent-encoding after a legacy encoding is not implemented

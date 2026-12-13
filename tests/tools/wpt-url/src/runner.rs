@@ -7,7 +7,7 @@ use crate::json::{Json, parse as parse_json};
 use std::error::Error;
 use std::fmt::{self, Write as _};
 use std::path::{Path, PathBuf};
-use whatwg_url_parser::{Url, domain_to_ascii};
+use whatwg_url_parser::{Encoding, Url, domain_to_ascii};
 use zip_conformance::ObservedStatus;
 
 /// Directory that holds the url cases inside the WPT checkout.
@@ -193,7 +193,6 @@ pub fn run_suite(suite: &Path, revision: &str) -> Result<RunSummary, RunError> {
     let mut outcomes = Vec::new();
     let mut cases = 0;
     let mut failing_cases = 0;
-    let mut skipped_cases = 0;
     let mut failures = Vec::new();
 
     let url_tests = directory.join("urltestdata.json");
@@ -259,23 +258,30 @@ pub fn run_suite(suite: &Path, revision: &str) -> Result<RunSummary, RunError> {
     let percent = directory.join("percent-encoding.json");
     let text = read(&percent)?;
     let json = parse_file(&percent, &text)?;
-    let total = count_cases(&json);
+    let (total, failed, case_failures) = run_percent_encoding_cases(&percent, &json)?;
+    let status = if failed > 0 {
+        ObservedStatus::Fail
+    } else {
+        ObservedStatus::Pass
+    };
     outcomes.push(FileOutcome {
         path: "url/percent-encoding.json".to_owned(),
-        status: ObservedStatus::Skip,
+        status,
         cases: total,
-        failed: 0,
-        detail: Some("percent-encoding after a legacy encoding is not implemented".to_owned()),
+        failed,
+        detail: None,
     });
     cases += total;
-    skipped_cases += total;
+    failing_cases += failed;
+    failures.extend(case_failures);
 
     Ok(RunSummary {
         revision: revision.to_owned(),
         outcomes,
         cases,
         failing_cases,
-        skipped_cases,
+        // Every case file runs, so no case is skipped.
+        skipped_cases: 0,
         failures,
     })
 }
@@ -372,6 +378,99 @@ fn run_toascii_cases(path: &Path, json: &Json) -> Result<(usize, usize, Vec<Fail
         }
     }
     Ok((cases, failed, failures))
+}
+
+/// Runs the percent-encoding cases, which encode a query with the encoding
+/// of the page that holds the URL. The fragment always uses UTF-8.
+fn run_percent_encoding_cases(
+    path: &Path,
+    json: &Json,
+) -> Result<(usize, usize, Vec<Failure>), RunError> {
+    let entries = match json {
+        Json::Array(entries) => entries,
+        _ => {
+            return Err(RunError::Format {
+                path: path.to_path_buf(),
+                message: "expected an array".to_owned(),
+            });
+        }
+    };
+    let mut cases = 0;
+    let mut failed = 0;
+    let mut failures = Vec::new();
+    for (index, entry) in entries.iter().enumerate() {
+        let Json::Object(_) = entry else {
+            continue;
+        };
+        let input = entry
+            .get("input")
+            .and_then(Json::as_str)
+            .unwrap_or_default();
+        let Some(Json::Object(outputs)) = entry.get("output") else {
+            continue;
+        };
+        let utf8 = outputs
+            .iter()
+            .find(|(name, _)| name == "utf-8")
+            .and_then(|(_, value)| value.as_str());
+        for (name, value) in outputs {
+            let Some(want) = value.as_str() else {
+                continue;
+            };
+            let Some(encoding) = encoding_by_name(name) else {
+                continue;
+            };
+            cases += 1;
+            let reference = format!("?{input}#{input}");
+            let detail = match Url::parse_with_base_and_encoding(
+                Some("https://example.net/"),
+                &reference,
+                encoding,
+            ) {
+                Ok(url) => {
+                    let query = url.query().unwrap_or_default();
+                    let fragment = url.fragment().unwrap_or_default();
+                    if query != want {
+                        Some(format!("{name} query: expected `{want}` got `{query}`"))
+                    } else if Some(fragment) != utf8 {
+                        Some(format!(
+                            "{name} fragment: expected `{}` got `{fragment}`",
+                            utf8.unwrap_or_default()
+                        ))
+                    } else {
+                        None
+                    }
+                }
+                Err(error) => Some(format!("{name}: unexpected error: {error}")),
+            };
+            if let Some(detail) = detail {
+                failed += 1;
+                failures.push(Failure {
+                    path: "url/percent-encoding.json".to_owned(),
+                    index,
+                    input: input.to_owned(),
+                    base: Some("https://example.net/".to_owned()),
+                    detail,
+                });
+            }
+        }
+    }
+    Ok((cases, failed, failures))
+}
+
+/// Returns the encoding that a name in `percent-encoding.json` means.
+fn encoding_by_name(name: &str) -> Option<&'static Encoding> {
+    Some(match name {
+        "big5" => encoding_rs::BIG5,
+        "euc-kr" => encoding_rs::EUC_KR,
+        "gb18030" => encoding_rs::GB18030,
+        "iso-2022-jp" => encoding_rs::ISO_2022_JP,
+        "iso-8859-2" => encoding_rs::ISO_8859_2,
+        "shift_jis" => encoding_rs::SHIFT_JIS,
+        "utf-8" => encoding_rs::UTF_8,
+        "windows-1252" => encoding_rs::WINDOWS_1252,
+        _ => return None,
+    })
 }
 
 /// Runs the setter cases of `setters_tests.json`.
@@ -554,22 +653,6 @@ fn host(url: &Url) -> String {
     host
 }
 
-/// Counts the cases of a data file.
-fn count_cases(json: &Json) -> usize {
-    match json {
-        Json::Array(items) => items
-            .iter()
-            .filter(|item| matches!(item, Json::Object(_)))
-            .count(),
-        Json::Object(entries) => entries
-            .iter()
-            .filter(|(key, _)| key != "comment")
-            .map(|(_, value)| value.as_array().len())
-            .sum(),
-        _ => 0,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::{RunError, run_suite};
@@ -624,7 +707,7 @@ mod tests {
     }
 
     #[test]
-    fn runs_the_url_cases_and_the_skipped_file() {
+    fn runs_all_four_case_files() {
         let suite = temp_suite("run");
         let summary = run_suite(&suite, PIN).unwrap();
         assert_eq!(summary.outcomes.len(), 4);
@@ -637,14 +720,16 @@ mod tests {
         assert_eq!(summary.outcomes[2].status, ObservedStatus::Pass);
         assert_eq!(summary.outcomes[2].cases, 1);
         assert_eq!(summary.outcomes[2].failed, 0);
-        assert_eq!(summary.outcomes[3].status, ObservedStatus::Skip);
+        assert_eq!(summary.outcomes[3].status, ObservedStatus::Pass);
+        assert_eq!(summary.outcomes[3].cases, 1);
+        assert_eq!(summary.outcomes[3].failed, 0);
         assert_eq!(summary.cases, 8);
-        assert_eq!(summary.passed_cases(), 5);
+        assert_eq!(summary.passed_cases(), 6);
         assert_eq!(summary.failing_cases, 2);
-        assert_eq!(summary.skipped_cases, 1);
-        assert_eq!(summary.passed_files(), 1);
+        assert_eq!(summary.skipped_cases, 0);
+        assert_eq!(summary.passed_files(), 2);
         assert_eq!(summary.failed_files(), 2);
-        assert_eq!(summary.skipped_files(), 1);
+        assert_eq!(summary.skipped_files(), 0);
         assert_eq!(summary.failures.len(), 2);
         assert!(summary.failures[0].detail.contains("href"));
         assert!(summary.failures[1].detail.contains("expected"));
