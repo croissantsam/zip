@@ -5,8 +5,8 @@
 //! the text that the hook returns at that point.
 
 use html5lib_parser::ParseOptions;
-use zip_dom::{parse_document_with, parse_document_with_scripts};
 use zip_dom::{Document, NodeId};
+use zip_dom::{parse_document_with, parse_document_with_scripts};
 
 fn children(document: &Document, parent: NodeId) -> Vec<NodeId> {
     document

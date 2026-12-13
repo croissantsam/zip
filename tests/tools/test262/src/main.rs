@@ -168,7 +168,7 @@ fn run(options: &Options) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse, Invocation};
+    use super::{Invocation, parse};
 
     fn args(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| (*value).to_owned()).collect()

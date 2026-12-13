@@ -66,6 +66,10 @@ is the HTML parser, and the WPT html5lib tree construction cases test it alone.
 
 ## Commands
 
+The workspace is edition 2024, so every command below needs Rust 1.85 or newer.
+An older compiler stops with `error: edition 2024 requires rustc 1.85 or newer`.
+`rust-version = "1.85"` in the root manifest states the same minimum.
+
 ```sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings

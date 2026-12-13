@@ -129,7 +129,7 @@ fn take_value<'a>(args: &'a [String], index: usize, option: &str) -> Result<&'a 
 
 #[cfg(test)]
 mod tests {
-    use super::{parse, Command};
+    use super::{Command, parse};
     use std::path::PathBuf;
 
     fn args(values: &[&str]) -> Vec<String> {

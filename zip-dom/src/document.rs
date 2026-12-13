@@ -1,8 +1,8 @@
 //! Document storage and tree mutations.
 
+use crate::NodeId;
 use crate::error::DomError;
 use crate::node::{Attribute, Doctype, Element, Namespace, Node, NodeData, ProcessingInstruction};
-use crate::NodeId;
 
 fn index(id: NodeId) -> Option<usize> {
     usize::try_from(id.get().checked_sub(1)?).ok()

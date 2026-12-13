@@ -88,7 +88,7 @@ fn classify(name: &str) -> Option<Kind> {
 
 #[cfg(test)]
 mod tests {
-    use super::{classify, discover, Kind};
+    use super::{Kind, classify, discover};
     use std::path::PathBuf;
 
     #[test]

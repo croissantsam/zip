@@ -1,6 +1,6 @@
 //! Opaque engine handle and error storage.
 
-use crate::status::{status_for, ZipStatus};
+use crate::status::{ZipStatus, status_for};
 use std::ffi::CString;
 use zip_engine::{Engine, EngineConfig, EngineError};
 

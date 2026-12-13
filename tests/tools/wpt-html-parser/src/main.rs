@@ -7,7 +7,7 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
-use zip_wpt_html_parser::{run_suite, RunSummary};
+use zip_wpt_html_parser::{RunSummary, run_suite};
 
 const HELP: &str = "\
 Zip WPT HTML parser runner (milestone M1)
@@ -219,7 +219,7 @@ fn read_revision(suite: &Path) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse, Invocation};
+    use super::{Invocation, parse};
 
     fn args(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| (*value).to_owned()).collect()

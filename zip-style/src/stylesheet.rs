@@ -1,6 +1,6 @@
 //! A stylesheet with parsed selectors, ready for the cascade.
 
-use zip_css::{parse_selector_list, parse_stylesheet, Declaration, ParseError, SelectorList};
+use zip_css::{Declaration, ParseError, SelectorList, parse_selector_list, parse_stylesheet};
 
 /// One style rule: its selector list and the declarations of its block.
 #[derive(Clone, Debug)]

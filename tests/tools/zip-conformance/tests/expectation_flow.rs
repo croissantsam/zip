@@ -1,6 +1,6 @@
 //! End-to-end check of the format documented in `tests/zip-expectations/README.md`.
 
-use zip_conformance::{compare, parse_expectations, parse_results, ExpectedStatus};
+use zip_conformance::{ExpectedStatus, compare, parse_expectations, parse_results};
 
 const EXPECTATIONS: &str = "\
 # zip-conformance expectations v1

@@ -1,9 +1,9 @@
 //! Navigation, event polling and page data exports.
 
-use crate::event::{map_event, map_lifecycle, ZipEvent, ZipPageState};
-use crate::handle::{engine_mut, ZipEngine};
+use crate::event::{ZipEvent, ZipPageState, map_event, map_lifecycle};
+use crate::handle::{ZipEngine, engine_mut};
 use crate::status::ZipStatus;
-use std::ffi::{c_char, CStr};
+use std::ffi::{CStr, c_char};
 use std::ptr;
 use zip_engine::{EngineError, PageId};
 
@@ -14,7 +14,7 @@ use zip_engine::{EngineError, PageId};
 /// `engine` must point to a live handle. `url` must be null or point to a
 /// NUL-terminated UTF-8 string. `out_navigation_id` must be null or point to
 /// writable storage for one `uint64_t`.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn zip_engine_navigate(
     engine: *mut ZipEngine,
     page_id: u64,
@@ -61,7 +61,7 @@ pub unsafe extern "C" fn zip_engine_navigate(
 ///
 /// `engine` must point to a live handle. `out_event` must be null or point to
 /// writable storage for one [`ZipEvent`].
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn zip_engine_poll_event(
     engine: *mut ZipEngine,
     out_event: *mut ZipEvent,
@@ -92,7 +92,7 @@ pub unsafe extern "C" fn zip_engine_poll_event(
 ///
 /// `engine` must point to a live handle. `out_state` must be null or point to
 /// writable storage for one [`ZipPageState`].
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn zip_engine_page_state(
     engine: *mut ZipEngine,
     page_id: u64,
@@ -139,7 +139,7 @@ pub unsafe extern "C" fn zip_engine_page_state(
 /// `engine` must point to a live handle. `out_length` must be null or point to
 /// writable storage for one `size_t`. `buffer` must be null or point to
 /// writable storage for `capacity` bytes.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn zip_engine_copy_page_url(
     engine: *mut ZipEngine,
     page_id: u64,
@@ -198,7 +198,7 @@ pub unsafe extern "C" fn zip_engine_copy_page_url(
 /// # Safety
 ///
 /// `engine` must be null or point to a live handle.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn zip_engine_last_error(engine: *const ZipEngine) -> *const c_char {
     if engine.is_null() {
         return ptr::null();

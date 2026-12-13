@@ -278,7 +278,7 @@ fn windows_1252_character(byte: u8) -> char {
 
 #[cfg(test)]
 mod tests {
-    use super::{decode_html, decode_html_with_charset, DecodeError, TextEncoding};
+    use super::{DecodeError, TextEncoding, decode_html, decode_html_with_charset};
 
     #[test]
     fn strips_utf8_bom() {

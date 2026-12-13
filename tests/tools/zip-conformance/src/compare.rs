@@ -144,9 +144,9 @@ pub fn compare(
 
 #[cfg(test)]
 mod tests {
-    use super::{compare, CompareError, Comparison};
-    use crate::expectations::{parse_expectations, Expectation, ExpectationFile, ExpectedStatus};
-    use crate::results::{parse_results, Observation, ObservedStatus, ResultFile};
+    use super::{CompareError, Comparison, compare};
+    use crate::expectations::{Expectation, ExpectationFile, ExpectedStatus, parse_expectations};
+    use crate::results::{Observation, ObservedStatus, ResultFile, parse_results};
 
     const PIN: &str = "8f2a1c0d9e4b3a2f1c0d9e4b3a2f1c0d9e4b3a2f";
 

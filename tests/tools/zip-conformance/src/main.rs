@@ -10,7 +10,7 @@ use std::fmt::Write as _;
 use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
-use zip_conformance::{compare, parse_expectations, parse_results, ExpectedStatus};
+use zip_conformance::{ExpectedStatus, compare, parse_expectations, parse_results};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();

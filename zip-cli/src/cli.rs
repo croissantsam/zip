@@ -100,7 +100,7 @@ fn parse_viewport(value: &str) -> Result<ViewportSize, ParseError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse, Command, Options};
+    use super::{Command, Options, parse};
     use zip_engine::ViewportSize;
 
     fn args(values: &[&str]) -> Vec<String> {

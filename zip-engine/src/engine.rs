@@ -3,7 +3,7 @@
 use crate::context::{BrowserContext, ContextConfig};
 use crate::error::EngineError;
 use crate::event::EngineEvent;
-use crate::ids::{allocate, ContextId, NavigationId, PageId};
+use crate::ids::{ContextId, NavigationId, PageId, allocate};
 use crate::page::{DocumentLifecycle, Page};
 use crate::url::prepare_navigation;
 use std::collections::{HashMap, VecDeque};

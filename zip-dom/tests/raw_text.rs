@@ -1,8 +1,8 @@
 //! Raw text elements, script escaping and malformed markup at end of input.
 
 use html5lib_parser::ParseOptions;
-use zip_dom::{parse_document, parse_document_with};
 use zip_dom::{Document, NodeId};
+use zip_dom::{parse_document, parse_document_with};
 
 fn children(document: &Document, parent: NodeId) -> Vec<NodeId> {
     document

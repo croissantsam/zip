@@ -92,7 +92,7 @@ pub(crate) fn resolve(test_path: &str, source: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{extract, resolve, PageScript};
+    use super::{PageScript, extract, resolve};
 
     #[test]
     fn resolves_absolute_relative_and_external_sources() {

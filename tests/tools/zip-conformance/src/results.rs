@@ -13,7 +13,7 @@
 //! skip css/selectors/has.html runner does not support selectors yet
 //! ```
 
-use crate::format::{is_relative_path, is_revision, is_suite_name, take_token, FormatError};
+use crate::format::{FormatError, is_relative_path, is_revision, is_suite_name, take_token};
 use std::collections::{HashMap, HashSet};
 
 /// The outcome of one test in a suite run.
@@ -165,7 +165,7 @@ impl ResultFile {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_results, Observation, ObservedStatus, ResultFile};
+    use super::{Observation, ObservedStatus, ResultFile, parse_results};
     use crate::format::FormatError;
 
     const PIN: &str = "8f2a1c0d9e4b3a2f1c0d9e4b3a2f1c0d9e4b3a2f";

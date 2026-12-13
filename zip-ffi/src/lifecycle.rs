@@ -1,11 +1,11 @@
 //! Engine, context and page lifecycle exports.
 
-use crate::handle::{engine_mut, ZipEngine};
+use crate::handle::{ZipEngine, engine_mut};
 use crate::status::ZipStatus;
 use zip_engine::{ContextConfig, ContextId, PageConfig, PageId, ViewportSize};
 
 /// Returns the ABI version of this library.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn zip_abi_version() -> u32 {
     crate::ZIP_ABI_VERSION
 }
@@ -14,7 +14,7 @@ pub extern "C" fn zip_abi_version() -> u32 {
 ///
 /// Returns an owned handle, or null if allocation fails. Release the handle
 /// with [`zip_engine_destroy`].
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn zip_engine_create() -> *mut ZipEngine {
     Box::into_raw(Box::new(ZipEngine::new()))
 }
@@ -25,7 +25,7 @@ pub extern "C" fn zip_engine_create() -> *mut ZipEngine {
 ///
 /// `engine` must be null or a pointer returned by [`zip_engine_create`] that
 /// has not been destroyed before.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn zip_engine_destroy(engine: *mut ZipEngine) {
     if engine.is_null() {
         return;
@@ -40,7 +40,7 @@ pub unsafe extern "C" fn zip_engine_destroy(engine: *mut ZipEngine) {
 ///
 /// `engine` must point to a live handle. `out_context_id` must be null or
 /// point to writable storage for one `uint64_t`.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn zip_engine_create_context(
     engine: *mut ZipEngine,
     out_context_id: *mut u64,
@@ -70,7 +70,7 @@ pub unsafe extern "C" fn zip_engine_create_context(
 /// # Safety
 ///
 /// `engine` must point to a live handle.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn zip_engine_close_context(
     engine: *mut ZipEngine,
     context_id: u64,
@@ -96,7 +96,7 @@ pub unsafe extern "C" fn zip_engine_close_context(
 ///
 /// `engine` must point to a live handle. `out_page_id` must be null or point
 /// to writable storage for one `uint64_t`.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn zip_engine_create_page(
     engine: *mut ZipEngine,
     context_id: u64,
@@ -135,7 +135,7 @@ pub unsafe extern "C" fn zip_engine_create_page(
 /// # Safety
 ///
 /// `engine` must point to a live handle.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn zip_engine_close_page(engine: *mut ZipEngine, page_id: u64) -> ZipStatus {
     // SAFETY: The caller guarantees a live handle for the duration of the call.
     let engine = match unsafe { engine_mut(engine) } {
@@ -157,7 +157,7 @@ pub unsafe extern "C" fn zip_engine_close_page(engine: *mut ZipEngine, page_id: 
 /// # Safety
 ///
 /// `engine` must point to a live handle.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn zip_engine_set_viewport(
     engine: *mut ZipEngine,
     page_id: u64,

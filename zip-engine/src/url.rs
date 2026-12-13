@@ -2,7 +2,7 @@
 
 use crate::error::EngineError;
 use std::sync::Arc;
-use zip_net::{decode_html_with_charset, DataUrl, DataUrlError, Url};
+use zip_net::{DataUrl, DataUrlError, Url, decode_html_with_charset};
 
 /// A validated navigation target.
 pub(crate) struct NavigationTarget {
