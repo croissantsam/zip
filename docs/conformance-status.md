@@ -16,7 +16,7 @@ run, never from this page.
 | Suite | Pin | What runs | Passing checks | Completion |
 |---|---|---|---|---|
 | WPT, html5lib parser cases | `3d7a5a5` | 62 case files, 1,973 cases | 1,973 cases | 2.5% of the 78,097 WPT test files |
-| WPT, `url/` cases | `3d7a5a5` | 1 run file of 4, 1,366 cases | 471 cases | 34% of the 1,366 cases |
+| WPT, `url/` cases | `3d7a5a5` | 1 run file of 4, 1,366 cases | 584 cases | 43% of the 1,366 cases |
 | WPT, `dom/` harness | `3d7a5a5` | 611 run files of 868, 57,184 tests | 43,675 tests | 76% of the 57,184 tests |
 | Test262 | `e4a5a93b` | No case wired, 54,293 test files | 0 | 0% |
 
@@ -153,10 +153,10 @@ when all of its cases pass.
 - `urltestdata.json` runs. A case marked `"failure": true` passes only when the
   parse returns an error.
 - `setters_tests.json`, `toascii.json` and `percent-encoding.json` are skipped,
-  with a reason and their case count, until the brick implements the setters,
-  the domain to ASCII conversion and the legacy encoders.
-- The usual causes of failure: IDNA hosts, IPv4 and IPv6 normalization, the
-  encoding set of each component and opaque paths.
+  with a reason and their case count, until the brick implements the setters and
+  the legacy encoders, and exposes the domain to ASCII conversion.
+- The usual causes of failure: IPv4 normalization, IPv6 normalization, the
+  encoding set of each component and opaque hosts.
 
 The brick carries its own copy of the cases and its own unit tests, and the
 brick's repository runs them with `cargo test`. Its numbers live in its
