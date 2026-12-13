@@ -885,3 +885,16 @@ fn tree_walker_skips_rejected_subtrees_and_needs_a_node_root() {
     drop(realm);
     assert_eq!(output, "c1,b2|TypeError|true");
 }
+
+#[test]
+fn window_and_self_are_the_global_object() {
+    let mut page = page("<html><body></body></html>");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let output = realm
+        .eval("window === globalThis && self === window && window.document === document")
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    drop(realm);
+    assert_eq!(output, "true");
+}

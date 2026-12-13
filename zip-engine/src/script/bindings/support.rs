@@ -1,0 +1,150 @@
+//! Shared helpers of the bindings: the session reads, the error and throw helpers and the property setters.
+//!
+//! See `super` for the feature-module contract.
+
+use super::super::dom;
+use super::super::with_session;
+use super::wrapper::*;
+use crate::error::EngineError;
+use v8::{
+    AccessorNameGetterCallback, AccessorNameSetterCallback, FunctionCallback, Local, MapFnTo,
+    Object, PinScope,
+};
+use zip_dom::{DomError, NodeId};
+/// Reads one character node's data from the session.
+pub(crate) fn session_data(node: NodeId) -> Option<String> {
+    with_session(|session| dom::character_data(&session.document, node).map(str::to_owned))
+        .flatten()
+}
+/// Reads the children of one node from the session.
+pub(crate) fn session_children(node: NodeId) -> Vec<NodeId> {
+    with_session(|session| {
+        session
+            .document
+            .node(node)
+            .map(|node| node.children().to_vec())
+    })
+    .flatten()
+    .unwrap_or_default()
+}
+/// Reads the siblings of one node from the session.
+pub(crate) fn session_siblings(node: NodeId) -> (Option<NodeId>, Option<NodeId>) {
+    with_session(|session| {
+        (
+            dom::sibling(&session.document, node, false),
+            dom::sibling(&session.document, node, true),
+        )
+    })
+    .unwrap_or((None, None))
+}
+/// Reads the node a just-inserted wrapper stands for, if it is still attached.
+pub(crate) fn inserted_nodes(child: NodeId) -> Vec<NodeId> {
+    let fragment = with_session(|session| dom::kind(&session.document, child)).flatten()
+        == Some(dom::NodeKind::TemplateContents);
+    if fragment {
+        session_children(child)
+    } else {
+        vec![child]
+    }
+}
+/// Builds a typed error for a host binding failure.
+pub(crate) fn error(message: &str) -> EngineError {
+    EngineError::ScriptError {
+        name: "Error".to_owned(),
+        message: message.to_owned(),
+    }
+}
+/// Allocates a V8 string.
+pub(crate) fn string<'s>(scope: &PinScope<'s, '_>, value: &str) -> Option<Local<'s, v8::String>> {
+    v8::String::new(scope, value)
+}
+/// Adds a method to an object.
+pub(crate) fn set_function(
+    scope: &mut PinScope<'_, '_>,
+    object: Local<'_, Object>,
+    name: &str,
+    callback: impl MapFnTo<FunctionCallback>,
+) {
+    let Some(key) = string(scope, name) else {
+        return;
+    };
+    let Some(function) = v8::Function::new(scope, callback) else {
+        return;
+    };
+    object.set(scope, key.into(), function.into());
+}
+/// Adds a read-only accessor to an object.
+pub(crate) fn set_getter(
+    scope: &mut PinScope<'_, '_>,
+    object: Local<'_, Object>,
+    name: &str,
+    getter: impl MapFnTo<AccessorNameGetterCallback>,
+) {
+    let Some(key) = string(scope, name) else {
+        return;
+    };
+    object.set_accessor(scope, key.into(), getter);
+}
+/// Adds a read-write accessor to an object.
+pub(crate) fn set_getter_setter(
+    scope: &mut PinScope<'_, '_>,
+    object: Local<'_, Object>,
+    name: &str,
+    getter: impl MapFnTo<AccessorNameGetterCallback>,
+    setter: impl MapFnTo<AccessorNameSetterCallback>,
+) {
+    let Some(key) = string(scope, name) else {
+        return;
+    };
+    object.set_accessor_with_setter(scope, key.into(), getter, setter);
+}
+/// Turns a DOM failure into the matching JavaScript `DOMException`.
+pub(crate) fn throw_dom_error(scope: &PinScope<'_, '_>, error: DomError) {
+    let name = dom_error_name(&error);
+    if name == "TypeError" {
+        throw_type_error(scope, &error.to_string());
+        return;
+    }
+    throw_dom_exception(scope, name, &error.to_string());
+}
+/// Returns the `DOMException` name of a DOM failure.
+pub(crate) fn dom_error_name(error: &DomError) -> &'static str {
+    match error {
+        DomError::UnknownNode(_) | DomError::NotAChild { .. } => "NotFoundError",
+        DomError::NotContainer(_)
+        | DomError::AlreadyAttached(_)
+        | DomError::CannotAttachRoot
+        | DomError::Cycle => "HierarchyRequestError",
+        DomError::NotElement(_) => "TypeError",
+        DomError::InvalidAttributeName => "InvalidCharacterError",
+        DomError::NotCharacterData(_) => "NoModificationAllowedError",
+        _ => "NotSupportedError",
+    }
+}
+/// Throws a `DOMException` with `name` and `message`.
+pub(crate) fn throw_dom_exception(scope: &PinScope<'_, '_>, name: &str, message: &str) {
+    let Some(prototype) = prototype_object(scope, "domException") else {
+        throw_type_error(scope, message);
+        return;
+    };
+    let exception = Object::new(scope);
+    exception.set_prototype(scope, prototype.into());
+    if let Some(key) = string(scope, "message") {
+        if let Some(value) = string(scope, message) {
+            exception.set(scope, key.into(), value.into());
+        }
+    }
+    if let Some(key) = string(scope, "name") {
+        if let Some(value) = string(scope, name) {
+            exception.set(scope, key.into(), value.into());
+        }
+    }
+    scope.throw_exception(exception.into());
+}
+/// Throws a JavaScript `TypeError` with `message`.
+pub(crate) fn throw_type_error(scope: &PinScope<'_, '_>, message: &str) {
+    if let Some(message) = string(scope, message) {
+        let exception = v8::Exception::type_error(scope, message);
+        scope.throw_exception(exception);
+    }
+}

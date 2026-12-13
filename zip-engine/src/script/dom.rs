@@ -62,10 +62,14 @@ pub(crate) fn node_name(document: &Document, node: NodeId) -> String {
     match data {
         NodeData::Document => "#document".to_owned(),
         NodeData::Doctype(doctype) => doctype.name().to_owned(),
-        NodeData::Element(element) => match element.namespace() {
-            Namespace::Html => element.name().to_ascii_uppercase(),
-            _ => element.name().to_owned(),
-        },
+        NodeData::Element(element) => {
+            let name = element.qualified_name();
+            if element.namespace_uri() == Namespace::Html.uri() {
+                name.to_ascii_uppercase()
+            } else {
+                name.to_owned()
+            }
+        }
         NodeData::Text(_) => "#text".to_owned(),
         NodeData::Comment(_) => "#comment".to_owned(),
         NodeData::ProcessingInstruction(instruction) => instruction.target().to_owned(),
@@ -104,6 +108,22 @@ pub(crate) fn tag_name(document: &Document, node: NodeId) -> String {
         name.to_ascii_uppercase()
     } else {
         name
+    }
+}
+
+/// Returns the attribute name to store for `name` on `node`.
+///
+/// The DOM standard lowercases the name of an attribute set on an element in
+/// the HTML namespace. A namespaced attribute keeps its case.
+pub(crate) fn attribute_name(document: &Document, node: NodeId, name: &str) -> String {
+    let html = document
+        .node(node)
+        .and_then(|node| node.data().as_element())
+        .is_some_and(|element| element.namespace_uri() == Namespace::Html.uri());
+    if html {
+        name.to_ascii_lowercase()
+    } else {
+        name.to_owned()
     }
 }
 
@@ -520,20 +540,33 @@ fn clone_into(
         NodeData::Document => return Err(DomError::CannotAttachRoot),
         NodeData::Doctype(doctype) => document.create_doctype(doctype),
         NodeData::Element(element) => {
-            let cloned = document.create_element_in(element.namespace(), element.name());
+            let cloned = document.create_element_ns(
+                element.namespace_uri(),
+                element.prefix(),
+                element.name(),
+            );
             for attribute in element.attributes() {
-                match attribute.prefix() {
-                    Some(prefix) => document.set_attribute_with_prefix(
+                match attribute.namespace() {
+                    Some(namespace) => document.set_attribute_ns(
                         cloned,
-                        prefix,
+                        namespace,
+                        attribute.prefix(),
                         attribute.name(),
                         attribute.value(),
                     )?,
-                    None => document.set_attribute_preserving_case(
-                        cloned,
-                        attribute.name(),
-                        attribute.value(),
-                    )?,
+                    None => match attribute.prefix() {
+                        Some(prefix) => document.set_attribute_with_prefix(
+                            cloned,
+                            prefix,
+                            attribute.name(),
+                            attribute.value(),
+                        )?,
+                        None => document.set_attribute_preserving_case(
+                            cloned,
+                            attribute.name(),
+                            attribute.value(),
+                        )?,
+                    },
                 }
             }
             cloned

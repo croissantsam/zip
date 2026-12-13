@@ -350,10 +350,16 @@ fn run_realm(
     evaluate(realm, harness)?;
     evaluate(realm, "__zipHarness.collect();")?;
     for script in sources {
-        evaluate(
-            realm,
-            &format!("__zipHarness.runScript({});", js_string(script)),
-        )?;
+        // A test script runs as a classic script, so its top-level `var`
+        // declarations become globals that the next script can read. An `eval`
+        // would keep them in its own scope.
+        if let Err(error) = realm.eval(script) {
+            let message = error.to_string();
+            evaluate(
+                realm,
+                &format!("__zipHarness.scriptError({});", js_string(&message)),
+            )?;
+        }
     }
     evaluate(realm, "__zipHarness.load();")?;
 

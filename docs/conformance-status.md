@@ -16,7 +16,7 @@ run, never from this page.
 | Suite | Pin | What runs | Passing checks | Completion |
 |---|---|---|---|---|
 | WPT, html5lib parser cases | `3d7a5a5` | 62 case files, 1,973 cases | 1,973 cases | 2.5% of the 78,097 WPT test files |
-| WPT, `dom/` harness | `3d7a5a5` | 611 run files of 868, 7,398 tests | 3,573 tests | 48% of the 7,398 tests |
+| WPT, `dom/` harness | `3d7a5a5` | 611 run files of 868, 56,674 tests | 36,416 tests | 64% of the 56,674 tests |
 | Test262 | `e4a5a93b` | No case wired, 54,293 test files | 0 | 0% |
 
 Completion puts the whole suite in the scope and the passing checks in the
@@ -25,8 +25,11 @@ but keep one decimal place while the value is below 10 percent (§16). Keep the
 check counts next to the percentage.
 
 The check count grows when a file runs further: a file that stops on a missing
-API registers fewer tests. The `dom/` total went from 5,954 to 7,398 that way.
-Compare the passing count first; the percentage moves with both sides.
+API registers fewer tests. The `dom/` total went from 5,954 to 56,674 that way,
+mostly when the harness started to run each test script as a classic script,
+so the `var` globals of `dom/common.js` exist and its range matrices register
+all their permutations. Compare the passing count first; the percentage moves
+with both sides.
 
 `wpt.dom.expectations` records every failing and every skipped file, so CI fails
 on a new failure and reports a new pass. Zip runs the parser cases and part of
@@ -100,16 +103,20 @@ only when it declares a test, every test passes and no script throws.
 A test fails when the page API it calls does not exist. It times out when it
 waits for an event or a promise that never settles. The usual missing APIs:
 
-- A second document store: `new Document()`, `createHTMLDocument`, a real
-  `createDocument`, `adoptNode` across documents, and `DOMParser`. The helpers
-  of `dom/common.js` need them, so the `dom/ranges` matrices, `NodeIterator`
-  and `TreeWalker` wait on this one item.
-- Processing instruction attributes: the pseudo-attribute parsing the two
-  `processing-instruction-attributes` files check.
-- `Selection`, `normalize`, `outerHTML`, `moveBefore` and `Node.cloneNode`
-  beyond the shallow cases.
-- `dataset`, `adoptNode` of a whole subtree, and the constructor names of the
-  HTML element interfaces (`HTMLElement`, `HTMLSpanElement`, ...).
+- The live range updates: every tree and data mutation must move or collapse
+  the ranges that point into it, and `normalize` is missing. This is the
+  largest group of failures now (`compareBoundaryPoints` 4,542, the data-change
+  mutations 2,574, `comparePoint` 1,364, `isPointInRange` 1,026).
+- `Node.compareDocumentPosition` (1,444) and `Node.isEqualNode`.
+- An `iframe` and its document: `Range-insertNode` and `Range-surroundContents`
+  time out on it (1,840 each), and so do the two
+  `Document-characterSet-normalization` files.
+- Element `style`, `getBoundingClientRect`, `focus`, `animate` and `DOMParser`,
+  which the remaining events and range files call.
+- The interface prototype of an element that the parser built: only a created
+  element gets `HTMLElement` and its per-tag interface today.
+- `Selection`, `normalize`, `outerHTML`, `moveBefore` and `adoptNode` of a
+  whole subtree.
 - `:has()` and the form-state pseudo-classes (`:checked`, `:disabled`,
   `:invalid`) and the `i` flag of an attribute selector, so a selector that
   uses one throws `SyntaxError`.
@@ -233,22 +240,19 @@ When a change moves a count:
 
 In order of what moves the number most, with the measured cost of each:
 
-1. Processing instruction attributes: 755 tests in
-   `dom/nodes/processing-instruction-attributes.html` and 136 more in its
-   clone-and-range file. Parse the pseudo-attributes of the data and keep them
-   on the node, so a clone copies them.
-2. A second document store: `new Document()`, `createHTMLDocument`,
-   `createDocument`, then `DOMParser`. `dom/common.js` builds its node lists
-   from them, so the `dom/ranges` matrices and the `NodeIterator` and
-   `TreeWalker` files wait on this item alone.
-3. The rest of `createElementNS` and `createElement`: 405 and 101 tests, which
-   need the HTML element constructor names and the `iframe` documents those
-   files load.
-4. `Node.cloneNode` (131 tests), `dataset`, `moveBefore`, `outerHTML` and
-   `Selection`.
-5. Shadow DOM (`attachShadow`) and `customElements`.
-6. `iframe`, `window` and the rest of the page APIs, which also clears the 654
-   timed-out tests of `Document-characterSet-normalization`.
-7. A WPT wrapper for `.any.js` and `.window.js`, so more files run.
-8. XML document parsing, so the skipped `.xhtml`, `.svg` and `.xml` files run.
-9. Wiring Test262 into the comparison, so it reports a real number.
+1. The live range updates and `normalize`: about 10,000 tests, counted above.
+   A range must follow every insert, remove and data change.
+2. `Node.compareDocumentPosition` (1,444) and `Node.isEqualNode`.
+3. `iframe` and its document: 3,680 timed-out tests, mostly
+   `Range-insertNode` and `Range-surroundContents`.
+4. Element `style`, `getBoundingClientRect`, `focus` and `animate`, which the
+   events files call.
+5. `DOMParser` and the XML sources of the processing-instruction files.
+6. The interface prototype of a parsed element, so
+   `document.body instanceof HTMLBodyElement` holds. Today only a created
+   element gets its interface.
+7. `moveBefore`, `outerHTML`, `Selection` and `importNode`.
+8. Shadow DOM (`attachShadow`) and `customElements`.
+9. A WPT wrapper for `.any.js` and `.window.js`, so more files run.
+10. XML document parsing, so the skipped `.xhtml`, `.svg` and `.xml` files run.
+11. Wiring Test262 into the comparison, so it reports a real number.

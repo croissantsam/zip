@@ -129,3 +129,75 @@ fn named_node_map_holds_attribute_nodes() {
     drop(realm);
     assert_eq!(output, "null|true|a|id,a,b|NotFoundError|a|2|2");
 }
+
+#[test]
+fn attribute_names_lower_in_an_html_document_and_keep_their_namespace() {
+    let mut page = page("<div id=host></div>");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let output = realm
+        .eval(
+            r#"
+            var host = document.getElementById("host");
+            host.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", "v");
+            var namespaced = host.attributes[1];
+            var toggled = host.toggleAttribute("MIXED", true);
+            [
+              namespaced.namespaceURI,
+              namespaced.prefix,
+              namespaced.localName,
+              namespaced.name,
+              namespaced.value,
+              toggled,
+              host.hasAttribute("mixed"),
+              host.getAttributeNode("mixed").name,
+              host.getAttributeNames().join(",")
+            ].join("|")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    drop(realm);
+    assert_eq!(
+        output,
+        "http://www.w3.org/1999/xlink|xlink|href|xlink:href|v|true|true|mixed|id,xlink:href,mixed"
+    );
+}
+
+#[test]
+fn a_cloned_element_keeps_the_names_and_namespaces_of_its_attributes() {
+    let mut page = page("<div id=host></div>");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let output = realm
+        .eval(
+            r#"
+            var host = document.getElementById("host");
+            host.setAttribute("a", "b");
+            host.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", "v");
+            var copy = host.cloneNode();
+            var rows = [];
+            for (var index = 0; index < copy.attributes.length; index++) {
+              var attribute = copy.attributes[index];
+              rows.push([
+                attribute.name, String(attribute.prefix), attribute.value,
+                String(attribute.ownerElement === copy)
+              ].join(":"));
+            }
+            [
+              copy.attributes === host.attributes,
+              copy.attributes.length,
+              rows.join(","),
+              copy.getAttribute("a"),
+              copy.getAttribute("xlink:href")
+            ].join("|")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    drop(realm);
+    assert_eq!(
+        output,
+        "false|3|id:null:host:true,a:null:b:true,xlink:href:xlink:v:true|b|v"
+    );
+}

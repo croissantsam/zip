@@ -22,6 +22,22 @@ const CLASSES: &str = r#"
     value: 'DOMImplementation', configurable: true
   });
   DOMImplementation.prototype.hasFeature = function () { return true; };
+  DOMImplementation.prototype.createHTMLDocument = function (title) {
+    var name = title === undefined ? '' : String(title);
+    return globalThis.__zipCreateHTMLDocument(name);
+  };
+  DOMImplementation.prototype.createDocument = function (namespace, qualifiedName, doctype) {
+    var uri = namespace === undefined || namespace === null ? '' : String(namespace);
+    var name = qualifiedName === undefined || qualifiedName === null ? '' : String(qualifiedName);
+    return globalThis.__zipCreateDocument(uri, name, doctype === undefined ? null : doctype);
+  };
+  DOMImplementation.prototype.createDocumentType = function (name, publicId, systemId) {
+    return globalThis.__zipCreateDocumentType(
+      String(name),
+      publicId === undefined || publicId === null ? '' : String(publicId),
+      systemId === undefined || systemId === null ? '' : String(systemId)
+    );
+  };
 
   var instance = null;
   globalThis.DOMImplementation = DOMImplementation;

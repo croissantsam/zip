@@ -6,8 +6,9 @@
 //! promise jobs after each evaluation, so a `promise_test` can make progress
 //! between steps.
 //!
-//! The Rust runner calls these functions in order: `start`, `collect`,
-//! `runScript` for each test script, `load`, then `step` until it returns
+//! The Rust runner calls these functions in order: `start`, `collect`, one
+//! script evaluation per test script (`scriptError` on a throw), `load`, then
+//! `step` until it returns
 //! `"0"`, and finally `report` and `error`. `report` returns one comma
 //! separated line:
 //!
@@ -179,8 +180,9 @@
       }
     },
 
-    runScript: function (source) {
-      evaluate(source);
+    scriptError: function (message) {
+      state.scriptErrors.push(String(message));
+      recordFailure('script: ' + message);
     },
 
     load: function () {

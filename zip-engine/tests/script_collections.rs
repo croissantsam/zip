@@ -100,3 +100,39 @@ fn tag_and_class_queries_are_live_collections() {
     drop(realm);
     assert_eq!(output, "1,2,true|2,3,true|0|0");
 }
+
+#[test]
+fn tag_queries_match_html_names_without_case_and_other_namespaces_exactly() {
+    let mut page = page("<div id=root></div>");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let output = realm
+        .eval(
+            r#"
+            var XHTML = "http://www.w3.org/1999/xhtml";
+            var SVG = "http://www.w3.org/2000/svg";
+            var root = document.getElementById("root");
+            root.appendChild(document.createElement("div"));
+            root.appendChild(document.createElementNS(XHTML, "span"));
+            root.appendChild(document.createElementNS(SVG, "DIV"));
+            root.appendChild(document.createElementNS(SVG, "div"));
+            root.appendChild(document.createElement("a\u00c7"));
+            root.appendChild(document.createElementNS("", "x"));
+            [
+              root.getElementsByTagName("DiV").length,
+              root.getElementsByTagName("div").length,
+              root.getElementsByTagName("SPAN").length,
+              root.getElementsByTagNameNS(SVG, "div").length,
+              root.getElementsByTagNameNS(SVG, "DIV").length,
+              root.getElementsByTagNameNS(null, "div").length,
+              root.getElementsByTagName("A\u00c7").length,
+              root.getElementsByTagNameNS("", "*").length,
+              root.getElementsByTagNameNS("*", "*").length
+            ].join("|")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    drop(realm);
+    assert_eq!(output, "1|2|1|1|1|0|1|1|6");
+}

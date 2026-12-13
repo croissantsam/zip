@@ -322,14 +322,17 @@ impl Element {
             .as_mut_slice()
             .iter_mut()
             .find(|attribute| {
-                in_namespace(attribute, namespace_uri) && attribute.name.eq_ignore_ascii_case(name)
+                in_namespace(attribute, namespace_uri) && attribute.name.as_ref() == name
             })
     }
 
     /// Returns the attribute with `namespace_uri` and `name`.
+    ///
+    /// The local name compares exactly, because a namespaced attribute keeps
+    /// its case.
     pub(crate) fn attribute_in(&self, namespace_uri: &str, name: &str) -> Option<&Attribute> {
         self.attributes().iter().find(|attribute| {
-            in_namespace(attribute, namespace_uri) && attribute.name.eq_ignore_ascii_case(name)
+            in_namespace(attribute, namespace_uri) && attribute.name.as_ref() == name
         })
     }
 
@@ -341,8 +344,7 @@ impl Element {
         let kept: Vec<Attribute> = attributes
             .iter()
             .filter(|attribute| {
-                !(in_namespace(attribute, namespace_uri)
-                    && attribute.name.eq_ignore_ascii_case(name))
+                !(in_namespace(attribute, namespace_uri) && attribute.name.as_ref() == name)
             })
             .cloned()
             .collect();

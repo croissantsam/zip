@@ -1,0 +1,322 @@
+//! The element accessors: text, tag, name parts, id, class, `innerHTML` and attributes.
+//!
+//! See `super` for the feature-module contract.
+
+use super::super::dom;
+use super::super::{with_session, with_session_mut};
+use super::support::*;
+use super::wrapper::*;
+use v8::{
+    FunctionCallbackArguments, Local, Name, PinScope, PropertyCallbackArguments, ReturnValue, Value,
+};
+use zip_dom::NodeId;
+/// Reads `textContent` of an element.
+pub(crate) fn element_get_text(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_from_object(scope, arguments.holder()) else {
+        return;
+    };
+    let text =
+        with_session(|session| dom::text_content(&session.document, node)).unwrap_or_default();
+    if let Some(text) = string(scope, &text) {
+        return_value.set(text.into());
+    }
+}
+/// Writes `textContent` of an element.
+pub(crate) fn element_set_text(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    value: Local<'_, Value>,
+    arguments: PropertyCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, ()>,
+) {
+    let Some(node) = node_from_object(scope, arguments.holder()) else {
+        return;
+    };
+    let text = if value.is_null() {
+        String::new()
+    } else {
+        value.to_rust_string_lossy(scope)
+    };
+    let observing = super::super::mutation::observing(scope);
+    let before = if observing {
+        session_children(node)
+    } else {
+        Vec::new()
+    };
+    match with_session_mut(|session| dom::set_text_content(&mut session.document, node, &text)) {
+        Some(Ok(())) => {
+            if observing {
+                let after = session_children(node);
+                super::super::mutation::announce_child_list(
+                    scope, node, &after, &before, None, None,
+                );
+            }
+        }
+        Some(Err(error)) => throw_dom_error(scope, error),
+        None => {}
+    }
+}
+/// Reads `tagName`.
+pub(crate) fn element_get_tag(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_from_object(scope, arguments.holder()) else {
+        return;
+    };
+    let name = with_session(|session| dom::tag_name(&session.document, node)).unwrap_or_default();
+    if let Some(name) = string(scope, &name) {
+        return_value.set(name.into());
+    }
+}
+/// Reads `namespaceURI`.
+pub(crate) fn element_get_namespace_uri(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_from_object(scope, arguments.holder()) else {
+        return;
+    };
+    let uri = with_session(|session| {
+        session
+            .document
+            .element_namespace_uri(node)
+            .filter(|uri| !uri.is_empty())
+            .map(str::to_owned)
+    })
+    .flatten();
+    match uri.and_then(|uri| string(scope, &uri)) {
+        Some(uri) => return_value.set(uri.into()),
+        None => return_value.set(v8::null(scope).into()),
+    }
+}
+/// Reads `prefix`.
+pub(crate) fn element_get_prefix(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_from_object(scope, arguments.holder()) else {
+        return;
+    };
+    let prefix = with_session(|session| {
+        let element = session.document.node(node)?.data().as_element()?;
+        element.prefix().map(str::to_owned)
+    })
+    .flatten();
+    match prefix.and_then(|prefix| string(scope, &prefix)) {
+        Some(prefix) => return_value.set(prefix.into()),
+        None => return_value.set(v8::null(scope).into()),
+    }
+}
+/// Reads `localName`.
+pub(crate) fn element_get_local_name(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_from_object(scope, arguments.holder()) else {
+        return;
+    };
+    let name = with_session(|session| {
+        let element = session.document.node(node)?.data().as_element()?;
+        Some(element.name().to_owned())
+    })
+    .flatten();
+    if let Some(name) = name.and_then(|name| string(scope, &name)) {
+        return_value.set(name.into());
+    }
+}
+/// Reads `id`.
+pub(crate) fn element_get_id(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_from_object(scope, arguments.holder()) else {
+        return;
+    };
+    let value = with_session(|session| {
+        session
+            .document
+            .attribute(node, "id")
+            .unwrap_or_default()
+            .to_owned()
+    })
+    .unwrap_or_default();
+    if let Some(value) = string(scope, &value) {
+        return_value.set(value.into());
+    }
+}
+/// Writes `id`.
+pub(crate) fn element_set_id(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    value: Local<'_, Value>,
+    arguments: PropertyCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, ()>,
+) {
+    let Some(node) = node_from_object(scope, arguments.holder()) else {
+        return;
+    };
+    let value = value.to_rust_string_lossy(scope);
+    write_attribute(scope, node, "id", &value, "id");
+}
+/// Reads `className`.
+pub(crate) fn element_get_class(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_from_object(scope, arguments.holder()) else {
+        return;
+    };
+    let value = with_session(|session| {
+        session
+            .document
+            .attribute(node, "class")
+            .unwrap_or_default()
+            .to_owned()
+    })
+    .unwrap_or_default();
+    if let Some(value) = string(scope, &value) {
+        return_value.set(value.into());
+    }
+}
+/// Writes `className`.
+pub(crate) fn element_set_class(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    value: Local<'_, Value>,
+    arguments: PropertyCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, ()>,
+) {
+    let Some(node) = node_from_object(scope, arguments.holder()) else {
+        return;
+    };
+    let value = value.to_rust_string_lossy(scope);
+    write_attribute(scope, node, "class", &value, "class");
+}
+/// Returns the serialized children of a node.
+pub(crate) fn inner_html(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_argument(scope, arguments.get(0)) else {
+        return;
+    };
+    let markup =
+        with_session(|session| dom::inner_html(&session.document, node)).unwrap_or_default();
+    if let Some(markup) = string(scope, &markup) {
+        return_value.set(markup.into());
+    }
+}
+/// Runs `setAttribute`.
+pub(crate) fn element_set_attribute(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_from_object(scope, arguments.this()) else {
+        return;
+    };
+    let name = arguments.get(0).to_rust_string_lossy(scope);
+    let value = arguments.get(1).to_rust_string_lossy(scope);
+    let name = with_session(|session| dom::attribute_name(&session.document, node, &name))
+        .unwrap_or_else(|| name.to_ascii_lowercase());
+    write_attribute(scope, node, &name, &value, &name.to_ascii_lowercase());
+}
+/// Writes one attribute and announces the change to the observers.
+pub(crate) fn write_attribute(
+    scope: &mut PinScope<'_, '_>,
+    node: NodeId,
+    name: &str,
+    value: &str,
+    record_name: &str,
+) {
+    let observing = super::super::mutation::observing(scope);
+    let old = if observing {
+        with_session(|session| session.document.attribute(node, name).map(str::to_owned)).flatten()
+    } else {
+        None
+    };
+    match with_session_mut(|session| session.document.set_attribute(node, name, value)) {
+        Some(Ok(())) => {
+            if observing {
+                super::super::mutation::announce_attribute(
+                    scope,
+                    node,
+                    record_name,
+                    old.as_deref(),
+                );
+            }
+        }
+        Some(Err(error)) => throw_dom_error(scope, error),
+        None => {}
+    }
+}
+/// Replaces the children of an element with a parsed HTML fragment.
+pub(crate) fn set_inner_html(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_argument(scope, arguments.get(0)) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let html = arguments.get(1).to_rust_string_lossy(scope);
+    let observing = super::super::mutation::observing(scope);
+    let before = if observing {
+        session_children(node)
+    } else {
+        Vec::new()
+    };
+    match with_session_mut(|session| dom::set_inner_html(&mut session.document, node, &html)) {
+        Some(Ok(())) => {
+            if observing {
+                let after = session_children(node);
+                super::super::mutation::announce_child_list(
+                    scope, node, &after, &before, None, None,
+                );
+            }
+        }
+        Some(Err(error)) => throw_dom_error(scope, error),
+        None => {}
+    }
+}
+/// Runs `getAttribute`.
+pub(crate) fn element_get_attribute(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_from_object(scope, arguments.this()) else {
+        return;
+    };
+    let name = arguments.get(0).to_rust_string_lossy(scope);
+    let value = with_session(|session| session.document.attribute(node, &name).map(str::to_owned));
+    match value {
+        Some(Some(value)) => {
+            if let Some(value) = string(scope, &value) {
+                return_value.set(value.into());
+            }
+        }
+        Some(None) => return_value.set(v8::null(scope).into()),
+        None => {}
+    }
+}

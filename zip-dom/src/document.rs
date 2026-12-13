@@ -10,7 +10,22 @@ fn index(id: NodeId) -> Option<usize> {
     usize::try_from(id.get().checked_sub(1)?).ok()
 }
 
-/// Returns `true` when two optional attribute prefixes name the same one.
+/// The kind of one document root.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    /// A document whose content type is `text/html`.
+    Html,
+    /// A document whose content type is `application/xml`.
+    Xml,
+}
+
+/// One document root of the store.
+#[derive(Clone, Copy, Debug)]
+struct Root {
+    id: NodeId,
+    kind: Kind,
+}
+
 /// Owns a DOM tree.
 ///
 /// Nodes are stored in insertion order and are never deleted. [`Document::remove_child`]
@@ -19,10 +34,16 @@ fn index(id: NodeId) -> Option<usize> {
 /// node can be attached again. A node has at most one parent. The document
 /// supports at most `u32::MAX` nodes; engine resource limits must keep
 /// documents far below that bound.
+///
+/// The store holds several document roots: [`Document::root`] is the page
+/// document, and [`Document::create_document`] adds another one in the same
+/// arena. Every root shares the arena, so a node identifier is unique across
+/// the whole store and a wrapper carries nothing but that identifier.
 #[derive(Debug)]
 pub struct Document {
     nodes: Vec<Node>,
     root: NodeId,
+    roots: Vec<Root>,
 }
 
 impl Document {
@@ -36,6 +57,10 @@ impl Document {
                 children: Vec::new(),
             }],
             root,
+            roots: vec![Root {
+                id: root,
+                kind: Kind::Html,
+            }],
         }
     }
 
@@ -52,6 +77,152 @@ impl Document {
     /// Returns the number of nodes in the document.
     pub fn node_count(&self) -> usize {
         self.nodes.len()
+    }
+
+    /// Creates another document root in the same store.
+    ///
+    /// `html` picks the kind, which sets the content type and whether
+    /// `createElement` lowers a name. The new root has no children and no
+    /// parent, like any other node, and its identifier is unique in the store.
+    pub fn create_document(&mut self, html: bool) -> NodeId {
+        let id = self.insert(NodeData::Document);
+        self.roots.push(Root {
+            id,
+            kind: if html { Kind::Html } else { Kind::Xml },
+        });
+        id
+    }
+
+    /// Returns `true` when `node` is a document root.
+    pub fn is_document_root(&self, node: NodeId) -> bool {
+        self.roots.iter().any(|root| root.id == node)
+    }
+
+    /// Returns `true` when `node` is a document root of an HTML document.
+    pub fn is_html_document(&self, node: NodeId) -> bool {
+        self.roots
+            .iter()
+            .any(|root| root.id == node && root.kind == Kind::Html)
+    }
+
+    /// Returns the content type of a document root.
+    ///
+    /// A node that is not a root returns `None`.
+    pub fn content_type(&self, node: NodeId) -> Option<&'static str> {
+        self.roots
+            .iter()
+            .find(|root| root.id == node)
+            .map(|root| match root.kind {
+                Kind::Html => "text/html",
+                Kind::Xml => "application/xml",
+            })
+    }
+
+    /// Returns the top node of the tree that holds `node`.
+    ///
+    /// A detached node is its own top node, so the caller checks it with
+    /// [`Document::is_document_root`].
+    pub fn root_of(&self, node: NodeId) -> Option<NodeId> {
+        let mut current = node;
+        loop {
+            let parent = self.node(current)?.parent();
+            match parent {
+                Some(parent) => current = parent,
+                None => return Some(current),
+            }
+        }
+    }
+
+    /// Returns the document root that holds `node`, when it is attached to one.
+    pub fn document_of(&self, node: NodeId) -> Option<NodeId> {
+        let top = self.root_of(node)?;
+        self.is_document_root(top).then_some(top)
+    }
+
+    /// Returns the root element of `root`, when it has one.
+    pub fn document_element_of(&self, root: NodeId) -> Option<NodeId> {
+        self.children_of_kind(root, |data| matches!(data, NodeData::Element(_)))
+    }
+
+    /// Returns the doctype child of `root`, when it has one.
+    pub fn doctype_of(&self, root: NodeId) -> Option<NodeId> {
+        self.children_of_kind(root, |data| matches!(data, NodeData::Doctype(_)))
+    }
+
+    /// Returns the first element of the tree under `root` with `name`.
+    pub fn find_element_of(&self, root: NodeId, name: &str) -> Option<NodeId> {
+        self.find_in(root, |document, node| {
+            document
+                .element_name(node)
+                .is_some_and(|found| found.eq_ignore_ascii_case(name))
+        })
+    }
+
+    /// Returns the first element of the tree under `root` with an `id`.
+    pub fn find_by_id_of(&self, root: NodeId, id: &str) -> Option<NodeId> {
+        self.find_in(root, |document, node| {
+            document.attribute(node, "id") == Some(id)
+        })
+    }
+
+    /// Returns the text of the first `title` element under `root`.
+    pub fn title_of(&self, root: NodeId) -> Option<String> {
+        let title = self.find_element_of(root, "title")?;
+        let text = self.text_content(title)?;
+        Some(text.split_ascii_whitespace().collect::<Vec<_>>().join(" "))
+    }
+
+    /// Sets the text of the first `title` element under `root`.
+    ///
+    /// A document with no `title` element gets one in its `head`, or under the
+    /// root when it has no `head`.
+    pub fn set_title_of(&mut self, root: NodeId, title: &str) -> Result<(), DomError> {
+        if let Some(existing) = self.find_element_of(root, "title") {
+            let children: Vec<NodeId> = self
+                .node(existing)
+                .map(|node| node.children().to_vec())
+                .unwrap_or_default();
+            for child in children {
+                self.remove_child(existing, child)?;
+            }
+            self.append_text(existing, title)?;
+            return Ok(());
+        }
+
+        let parent = self.find_element_of(root, "head").unwrap_or(root);
+        let element = self.create_element("title");
+        self.append_child(parent, element)?;
+        self.append_text(element, title)?;
+        Ok(())
+    }
+
+    /// Returns the first child of `root` whose data the test accepts.
+    fn children_of_kind(
+        &self,
+        root: NodeId,
+        matches: impl Fn(&NodeData) -> bool,
+    ) -> Option<NodeId> {
+        self.node(root)?
+            .children()
+            .iter()
+            .copied()
+            .find(|child| self.node(*child).is_some_and(|node| matches(node.data())))
+    }
+
+    /// Walks the tree under `root` in tree order and returns the first match.
+    fn find_in(&self, root: NodeId, matches: impl Fn(&Document, NodeId) -> bool) -> Option<NodeId> {
+        let mut stack = vec![root];
+        while let Some(current) = stack.pop() {
+            if matches(self, current) {
+                return Some(current);
+            }
+            if let Some(node) = self.node(current) {
+                for child in node.children().iter().rev() {
+                    stack.push(*child);
+                }
+            }
+        }
+        None
     }
 
     /// Creates an HTML element with a lowercase name.
@@ -86,19 +257,16 @@ impl Document {
     /// Creates an element with a namespace URI, a prefix and a local name.
     ///
     /// The caller has already validated and split the qualified name. An empty
-    /// `namespace_uri` means no namespace. A local name in the HTML namespace
-    /// is lowercase, as `createElementNS` requires.
+    /// `namespace_uri` means no namespace. The local name keeps the case that
+    /// the caller gives, also in the HTML namespace: `createElementNS` keeps
+    /// `SPAN` while `createElement` lowers it before it gets here.
     pub fn create_element_ns(
         &mut self,
         namespace_uri: &str,
         prefix: Option<&str>,
         local_name: &str,
     ) -> NodeId {
-        let name = if namespace_uri == Namespace::Html.uri() {
-            local_name.to_ascii_lowercase()
-        } else {
-            local_name.to_owned()
-        };
+        let name = local_name.to_owned();
         let element = Element {
             name: name.into_boxed_str(),
             namespace: Namespace::from_uri(namespace_uri),
@@ -246,7 +414,7 @@ impl Document {
     /// must be attached before it joins the tree. The document root returns
     /// [`DomError::CannotCloneDocument`].
     pub fn clone_node(&mut self, node: NodeId, deep: bool) -> Result<NodeId, DomError> {
-        if node == self.root {
+        if self.is_document_root(node) {
             return Err(DomError::CannotCloneDocument);
         }
         let node_index = index(node).ok_or(DomError::UnknownNode(node))?;
@@ -528,25 +696,9 @@ impl Document {
         self.node(node)?.as_element().map(Element::namespace)
     }
 
-    /// Returns the text of the first `title` element in tree order.
+    /// Returns the text of the first `title` element of the page document.
     pub fn title(&self) -> Option<String> {
-        let mut stack = vec![self.root];
-        while let Some(current) = stack.pop() {
-            if self
-                .element_name(current)
-                .is_some_and(|name| name.eq_ignore_ascii_case("title"))
-            {
-                let text = self.text_content(current)?;
-                return Some(text.split_ascii_whitespace().collect::<Vec<_>>().join(" "));
-            }
-            let Some(node) = self.node(current) else {
-                continue;
-            };
-            for child in node.children().iter().rev() {
-                stack.push(*child);
-            }
-        }
-        None
+        self.title_of(self.root)
     }
 
     /// Returns the concatenated text of a node and its descendants.
@@ -584,7 +736,7 @@ impl Document {
         if self.nodes.get(child_index).is_none() {
             return Err(DomError::UnknownNode(child));
         }
-        if child == self.root {
+        if self.is_document_root(child) {
             return Err(DomError::CannotAttachRoot);
         }
         if child == parent {

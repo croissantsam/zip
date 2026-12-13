@@ -68,8 +68,7 @@ const CLASSES: &str = r#"
   }
 
   function isHtmlElement(element) {
-    var tag = element.nodeName;
-    return typeof tag === 'string' && tag === tag.toUpperCase();
+    return element.nodeType === 1 && element.namespaceURI === XHTML_NS;
   }
 
   function supportedNames(list) {
@@ -277,19 +276,54 @@ const CLASSES: &str = r#"
     return found;
   }
 
-  function matchesTag(element, wanted) {
-    var tag = element.nodeName;
-    return tag === wanted || String(tag).toLowerCase() === wanted.toLowerCase();
+  // `nodeName` uppercases an HTML name, so the qualified name comes from the
+  // local name and the prefix.
+  function qualifiedName(element) {
+    var prefix = element.prefix;
+    if (prefix === null || prefix === undefined || prefix === '') {
+      return element.localName;
+    }
+    return prefix + ':' + element.localName;
   }
 
+  // Only ASCII letters fold: a name such as `aÇ` keeps its `Ç`.
+  function asciiLowercase(value) {
+    return value.replace(/[A-Z]/g, function (letter) {
+      return letter.toLowerCase();
+    });
+  }
+
+  // In an HTML document the argument is lowercased and an element in the HTML
+  // namespace matches that name. An element in another namespace must match the
+  // argument exactly, so a query keeps the case an SVG or MathML tree uses.
+  function matchesTag(element, wanted) {
+    var name = qualifiedName(element);
+    if (typeof name !== 'string') {
+      return false;
+    }
+    if (element.namespaceURI === XHTML_NS) {
+      return name === asciiLowercase(wanted);
+    }
+    return name === wanted;
+  }
+
+  // An empty namespace string means the null namespace, and an element with no
+  // namespace reports null.
   function matchesNamespace(element, namespace) {
     if (namespace === '*') {
       return true;
     }
-    if (isHtmlElement(element)) {
-      return namespace === XHTML_NS;
+    var actual = element.namespaceURI;
+    if (actual === undefined) {
+      actual = null;
     }
-    return namespace === SVG_NS || namespace === MATHML_NS || namespace !== XHTML_NS;
+    if (actual === '') {
+      actual = null;
+    }
+    if (namespace === null || namespace === undefined || namespace === '') {
+      return actual === null;
+    }
+    return actual === String(namespace);
   }
 
   function matchesClasses(element, tokens) {
@@ -321,11 +355,11 @@ const CLASSES: &str = r#"
     getElementsByTagNameNS: function (namespace, localName) {
       requireArgument('getElementsByTagNameNS', arguments.length);
       var root = this;
-      var space = String(namespace);
+      var space = namespace === undefined ? null : namespace;
       var local = String(localName);
       return collectionFrom(function () {
         return descendants(root, function (element) {
-          var named = local === '*' || matchesTag(element, local);
+          var named = local === '*' || element.localName === local;
           return named && matchesNamespace(element, space);
         });
       });

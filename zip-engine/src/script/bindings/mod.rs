@@ -1,0 +1,78 @@
+//! V8 bindings for the small DOM surface exposed to page scripts.
+//!
+//! The bindings are split by responsibility: `support` holds the shared
+//! helpers, `wrapper` the node objects, `document`, `node`, `tree`, `query`
+//! and `element` the callbacks the realm installs, and `classes.js` the
+//! JavaScript classes behind the wrappers. `install` is the only entry point.
+
+use crate::error::EngineError;
+use v8::{Local, PinScope};
+
+mod document;
+mod element;
+mod node;
+mod query;
+mod support;
+mod tree;
+mod wrapper;
+
+pub(crate) use support::{error, set_function, set_getter, string};
+pub(crate) use support::{throw_dom_error, throw_dom_exception};
+pub(crate) use wrapper::{node_from_object, node_object};
+
+/// The JavaScript classes behind the node wrappers.
+const CLASSES: &str = include_str!("classes.js");
+
+/// Installs the JavaScript classes behind the node wrappers.
+fn install_classes(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
+    let source = string(scope, CLASSES).ok_or_else(|| error("cannot allocate the DOM classes"))?;
+    let script = v8::Script::compile(scope, source, None)
+        .ok_or_else(|| error("cannot compile the DOM classes"))?;
+    script
+        .run(scope)
+        .ok_or_else(|| error("cannot install the DOM classes"))?;
+    Ok(())
+}
+/// Installs the realm globals: the classes, the feature modules and the `document` object.
+pub(crate) fn install(
+    scope: &mut PinScope<'_, '_>,
+    context: Local<'_, v8::Context>,
+) -> Result<(), EngineError> {
+    install_classes(scope)?;
+    super::traversal::install(scope)?;
+    super::range::install(scope)?;
+    super::mutation::install(scope)?;
+    super::collections::install(scope)?;
+    super::iterator::install(scope)?;
+    super::tokens::install(scope)?;
+    super::attrs::install(scope)?;
+    super::namespaces::install(scope)?;
+    super::implementation::install(scope)?;
+    super::processing::install(scope)?;
+    super::interfaces::install(scope)?;
+    super::dataset::install(scope)?;
+    node::install_node_methods(scope)?;
+    let document = document::document_object(scope);
+    let global = context.global(scope);
+    install_global(scope, global, "document", document.into())?;
+    install_global(scope, global, "window", global.into())?;
+    install_global(scope, global, "self", global.into())
+}
+
+/// Sets one property of the global object.
+///
+/// `window` and `self` point back to the global object, as the HTML standard
+/// says, so a script reaches `window.document` and `window` identity from the
+/// same object.
+fn install_global(
+    scope: &mut PinScope<'_, '_>,
+    global: Local<'_, v8::Object>,
+    name: &str,
+    value: Local<'_, v8::Value>,
+) -> Result<(), EngineError> {
+    let key = string(scope, name).ok_or_else(|| error("cannot allocate a global name"))?;
+    global
+        .set(scope, key.into(), value)
+        .map(|_| ())
+        .ok_or_else(|| error("cannot install a global"))
+}

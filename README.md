@@ -109,6 +109,19 @@ zip-css, html5lib-parser        (no dependencies)
 `zip-engine` must never depend on `zip-ffi`, and no engine crate may depend on
 the shell or on macOS types.
 
+## Libraries we develop
+
+Some parts of the engine are small crates of their own. Each one is published
+and has its own GitHub repository, so any project can use it without Zip.
+
+| Crate | What it does | Source |
+|---|---|---|
+| `html5lib-parser` | HTML tokenizer and tree builder, over any `TreeSink` | [github.com/croissantsam/html5lib-parser](https://github.com/croissantsam/html5lib-parser) ([crates.io](https://crates.io/crates/html5lib-parser)) |
+
+More libraries will come: the URL parser against WPT `url/`, and the selector
+matcher against WPT `css/selectors/`, are the next candidates. The wrapper
+crates `zip-*` are part of the engine and are not new libraries.
+
 ## Build and test
 
 ```sh
@@ -142,6 +155,8 @@ adds the Linux system libraries.
 ## Documentation
 
 - [`AGENTS.md`](AGENTS.md): short operating rules for AI agents.
+- [github.com/croissantsam/html5lib-parser](https://github.com/croissantsam/html5lib-parser):
+  the HTML parser library we publish.
 - [`docs/`](docs/): the charter, split by subject.
 - Local `AGENTS.md` files in each crate: responsibilities, invariants and tests.
 - [`docs/conformance-status.md`](docs/conformance-status.md): every test suite,

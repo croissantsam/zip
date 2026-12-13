@@ -42,7 +42,7 @@ use crate::error::EngineError;
 use std::cell::RefCell;
 use std::sync::Once;
 use v8::{Local, PinScope, Value};
-use zip_dom::Document;
+use zip_dom::{Document, NodeId};
 
 thread_local! {
     static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) };
@@ -66,6 +66,9 @@ pub struct ScriptOutcome {
 /// Mutable state shared by the bindings during one script execution.
 pub(crate) struct Session {
     pub(crate) document: Document,
+    /// The root of the page document. Every other document root of the store
+    /// was made by a script, and the page root is the one the host loaded.
+    pub(crate) page: NodeId,
     pub(crate) writes: usize,
     pub(crate) bytes: usize,
 }
@@ -73,9 +76,11 @@ pub(crate) struct Session {
 /// Installs `document` into the session and returns the starting node count.
 pub(crate) fn begin(document: Document) -> usize {
     let nodes_before = document.node_count();
+    let page = document.root();
     SESSION.with(|cell| {
         *cell.borrow_mut() = Some(Session {
             document,
+            page,
             writes: 0,
             bytes: 0,
         });

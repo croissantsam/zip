@@ -68,8 +68,14 @@ const CLASSES: &str = r#"
     return hasAttributeNS(element(this), ns(namespace), String(localName));
   });
   define(Element.prototype, 'getAttributeNodeNS', function (namespace, localName) {
-    var value = getAttributeNS(element(this), ns(namespace), String(localName));
-    return value === null ? null : { name: String(localName), value: value };
+    var node = element(this);
+    var uri = ns(namespace);
+    var local = String(localName);
+    if (getAttributeNS(node, uri, local) === null) {
+      return null;
+    }
+    var build = globalThis.__zipAttributeNodeNS;
+    return build === undefined ? null : build(node, uri, local);
   });
 
   define(Node.prototype, 'lookupNamespaceURI', function (prefix) {

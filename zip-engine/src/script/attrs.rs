@@ -24,6 +24,7 @@ const CLASSES: &str = r#"
   'use strict';
 
   var INDEX_LIMIT = 4294967295;
+  var XHTML_NS = 'http://www.w3.org/1999/xhtml';
 
   var STATE = new WeakMap();
   var OWNED = new WeakMap();
@@ -35,6 +36,20 @@ const CLASSES: &str = r#"
   function rowsOf(element) {
     var rows = globalThis.__zipAttributeList(element);
     return rows === null ? null : rows;
+  }
+
+  // An HTML document lowercases an attribute name; any other document keeps
+  // the case it is given.
+  function inHtmlDocument(node) {
+    var doc = node.nodeType === 9 ? node : node.ownerDocument;
+    if (!doc || doc.documentElement === null) {
+      return false;
+    }
+    return doc.documentElement.namespaceURI === XHTML_NS;
+  }
+
+  function attributeName(element, qualified) {
+    return inHtmlDocument(element) ? qualified.toLowerCase() : qualified;
   }
 
   function requireElement(element) {
@@ -101,7 +116,7 @@ const CLASSES: &str = r#"
     if (state.element === null) {
       return state.value;
     }
-    var stored = globalThis.__zipAttributeGet(state.element, state.name, false);
+    var stored = globalThis.__zipAttributeGet(state.element, infoOf(attr).name, false);
     return stored === null ? '' : stored;
   }
 
@@ -112,26 +127,44 @@ const CLASSES: &str = r#"
       state.value = text;
       return;
     }
-    globalThis.__zipAttributeSet(state.element, state.name, text);
+    globalThis.__zipAttributeSet(state.element, infoOf(attr).name, text);
   }
 
+  // An attribute created by a namespace lookup holds only its local name, so
+  // the stored row is found by the local name when the qualified name misses.
   function infoOf(attr) {
     var state = stateOf(attr);
     if (state.element !== null) {
       var rows = rowsOf(state.element) || [];
-      for (var index = 0; index < rows.length; index++) {
+      var index;
+      for (index = 0; index < rows.length; index++) {
         if (rows[index][0] === state.name) {
-          return { localName: rows[index][1], prefix: rows[index][2] };
+          return storedRow(rows[index]);
+        }
+      }
+      for (index = 0; index < rows.length; index++) {
+        if (rows[index][1] === state.name) {
+          return storedRow(rows[index]);
         }
       }
     }
     var colon = state.name.indexOf(':');
     if (colon === -1) {
-      return { localName: state.name, prefix: null };
+      return {
+        name: state.name, localName: state.name, prefix: null, namespaceURI: null
+      };
     }
     return {
+      name: state.name,
       localName: state.name.slice(colon + 1),
-      prefix: state.name.slice(0, colon)
+      prefix: state.name.slice(0, colon),
+      namespaceURI: null
+    };
+  }
+
+  function storedRow(row) {
+    return {
+      name: row[0], localName: row[1], prefix: row[2], namespaceURI: row[4]
     };
   }
 
@@ -150,11 +183,11 @@ const CLASSES: &str = r#"
   }
 
   accessor(Attr.prototype, 'nodeType', function () { stateOf(this); return 2; });
-  accessor(Attr.prototype, 'nodeName', function () { return stateOf(this).name; });
-  accessor(Attr.prototype, 'name', function () { return stateOf(this).name; });
+  accessor(Attr.prototype, 'nodeName', function () { return infoOf(this).name; });
+  accessor(Attr.prototype, 'name', function () { return infoOf(this).name; });
   accessor(Attr.prototype, 'localName', function () { return infoOf(this).localName; });
   accessor(Attr.prototype, 'prefix', function () { return infoOf(this).prefix; });
-  accessor(Attr.prototype, 'namespaceURI', function () { stateOf(this); return null; });
+  accessor(Attr.prototype, 'namespaceURI', function () { return infoOf(this).namespaceURI; });
   accessor(Attr.prototype, 'specified', function () { stateOf(this); return true; });
   accessor(Attr.prototype, 'ownerElement', function () { return stateOf(this).element; });
   accessor(
@@ -499,7 +532,7 @@ const CLASSES: &str = r#"
   });
 
   method(elementProto, 'hasAttribute', function (name) {
-    var qualified = checkName(name);
+    var qualified = attributeName(this, checkName(name));
     requireElement(this);
     return globalThis.__zipAttributeGet(this, qualified, false) !== null;
   });
@@ -518,7 +551,7 @@ const CLASSES: &str = r#"
       return null;
     }
     var rows = requireElement(this);
-    return findAttribute(this, rows, qualified, false);
+    return findAttribute(this, rows, attributeName(this, qualified), false);
   });
 
   method(elementProto, 'setAttributeNode', function (attr) {
@@ -532,7 +565,7 @@ const CLASSES: &str = r#"
   });
 
   method(elementProto, 'removeAttribute', function (name) {
-    var qualified = checkName(name);
+    var qualified = attributeName(this, checkName(name));
     requireElement(this);
     if (globalThis.__zipAttributeRemove(this, qualified)) {
       forget(this, qualified);
@@ -540,7 +573,7 @@ const CLASSES: &str = r#"
   });
 
   method(elementProto, 'toggleAttribute', function (qualifiedName, force) {
-    var qualified = checkName(qualifiedName);
+    var qualified = attributeName(this, checkName(qualifiedName));
     requireElement(this);
     var present = globalThis.__zipAttributeGet(this, qualified, false) !== null;
     if (force === undefined) {
@@ -567,6 +600,23 @@ const CLASSES: &str = r#"
 
   globalThis.Attr = Attr;
   globalThis.NamedNodeMap = NamedNodeMap;
+  // Returns the `Attr` of the stored attribute with `namespace` and `local`,
+  // or null. The local name compares exactly, because a namespaced attribute
+  // keeps its case.
+  globalThis.__zipAttributeNodeNS = function (element, namespace, local) {
+    var rows = requireElement(element);
+    var wanted = namespace === null || namespace === undefined || namespace === ''
+      ? null
+      : String(namespace);
+    for (var index = 0; index < rows.length; index++) {
+      var stored = rows[index][4] === '' ? null : rows[index][4];
+      if (rows[index][1] === String(local) && stored === wanted) {
+        return attributeFor(element, rows[index][0]);
+      }
+    }
+    return null;
+  };
+
   globalThis.__zipCreateAttribute = function (name) {
     var qualified = checkName(name).toLowerCase();
     var attr = Object.create(Attr.prototype);
@@ -661,6 +711,7 @@ fn attribute_list(
                         attribute.name().to_owned(),
                         attribute.prefix().map(str::to_owned),
                         attribute.value().to_owned(),
+                        attribute.namespace().map(str::to_owned),
                     )
                 })
                 .collect::<Vec<_>>(),
@@ -671,17 +722,18 @@ fn attribute_list(
         return;
     };
     let array = Array::new(scope, rows.len() as i32);
-    for (index, (qualified, local, prefix, value)) in rows.into_iter().enumerate() {
-        let entry = Array::new(scope, 4);
-        let prefix = match prefix {
-            Some(prefix) => string(scope, &prefix).map(Into::into),
+    for (index, (qualified, local, prefix, value, namespace)) in rows.into_iter().enumerate() {
+        let entry = Array::new(scope, 5);
+        let optional = |value: Option<String>| match value {
+            Some(value) => string(scope, &value).map(Into::into),
             None => Some(v8::null(scope).into()),
         };
-        let (Some(qualified), Some(local), Some(prefix), Some(value)) = (
+        let (Some(qualified), Some(local), Some(prefix), Some(value), Some(namespace)) = (
             string(scope, &qualified),
             string(scope, &local),
-            prefix,
+            optional(prefix),
             string(scope, &value),
+            optional(namespace),
         ) else {
             continue;
         };
@@ -689,6 +741,7 @@ fn attribute_list(
         entry.set_index(scope, 1, local.into());
         entry.set_index(scope, 2, prefix);
         entry.set_index(scope, 3, value.into());
+        entry.set_index(scope, 4, namespace);
         array.set_index(scope, index as u32, entry.into());
     }
     return_value.set(array.into());

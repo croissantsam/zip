@@ -104,8 +104,30 @@ part of the embedding API yet. DOM documents stay private to pages.
 - `Element.classList` is a live `DOMTokenList` that rewrites the `class`
   attribute through `className`. `DOMImplementation` exists, and `hasFeature`
   returns true for every argument, as the DOM standard now says.
+- `Element.dataset` is a live `DOMStringMap` over the `data-*` attributes.
+- A processing instruction keeps no attribute table: its attributes are a view
+  of its `data`, parsed on each read and written back on each change. A clone
+  copies the data, so it copies the attributes too.
+- `HTMLElement`, `HTMLUnknownElement` and the per-tag interfaces exist, and
+  `document.createElement` and `createElementNS` give a created element the
+  prototype of its interface. An element the parser built keeps
+  `Element.prototype`.
+- `setAttribute` lowercases the name on an element in the HTML namespace, and
+  `nodeName` returns the HTML-uppercased qualified name. A namespaced attribute
+  keeps its case, and the `*NS` methods compare the local name exactly.
+- A clone keeps the namespace URI and the prefix of its element and of each of
+  its attributes.
 - A rejected DOM mutation throws a `DOMException` with the name and legacy code
   that the DOM standard gives. A value that is not a node throws a `TypeError`.
+- The global object is the window: `window` and `self` point back to it, so
+  `window.document` and `window === globalThis` hold.
+- The session holds one `zip_dom::Document` arena and several document roots in
+  it, so a `NodeId` stays unique for the whole realm and a wrapper still carries
+  only its identifier. `Document::create_document(html)` adds a root;
+  `ownerDocument` walks to the root of the tree. `new Document()`,
+  `document.implementation.createHTMLDocument`, `createDocument` and
+  `createCDATASection` use it, and the `document` methods live on
+  `Document.prototype`, which inherits `Node.prototype`.
 - A script runs in a V8 realm over a thread-local session that holds the page
   document. `open_script_realm` keeps the realm open, so globals and promise
   jobs persist. V8 runs pending promise jobs after each evaluation. Only one
@@ -127,7 +149,8 @@ part of the embedding API yet. DOM documents stay private to pages.
 
 `src/script/` keeps one page API area per module: `range`, `mutation`,
 `collections`, `iterator`, `traversal`, `events`, `attrs`, `tokens`,
-`namespaces` and `implementation`. A module offers `install(scope)` for its
+`namespaces`, `implementation`, `interfaces`, `processing` and `dataset`. A
+module offers `install(scope)` for its
 classes and globals and `install_document(scope, object)` for its `document`
 methods; `bindings` calls both. A module owns its file and its test file under
 `tests/`. It uses the `pub(crate)` helpers of `bindings` to build or read a
@@ -138,6 +161,14 @@ stays private to the session.
 A module that runs after another one can redefine the same property. Keep the
 `install` order and the `install_document` order the same, and do not leave two
 definitions of one method: delete the stub when the real one arrives.
+
+`src/script/bindings/` holds the shared Node and Element surface, one file per
+responsibility: `support` (session reads, throws, property setters), `wrapper`
+(the object and the cache of one node), `document` (the `document` object and
+its creators), `node` (node reads and the `Node.prototype` table), `tree` (the
+tree writes), `query` (the selectors) and `element` (the accessors).
+`classes.js` holds the JavaScript classes; `include_str!` keeps it a plain
+file. Only `mod.rs` re-exports a helper for a feature module.
 
 ## Dependencies
 
@@ -185,6 +216,10 @@ attribute, the qualified name and the three lookup methods.
 `tests/script_attrs.rs` covers `Attr`, the live `NamedNodeMap` and the simple
 attribute methods. `tests/script_tokens.rs` covers `classList` and its errors.
 `tests/script_implementation.rs` covers `document.implementation`.
+`tests/script_processing.rs` covers the pseudo-attributes of a processing
+instruction and their writes. `tests/script_interfaces.rs` covers the interface
+prototype of a created element. `tests/script_dataset.rs` covers the
+`DOMStringMap` reads, writes and errors.
 `tests/events.rs` covers registration, removal, the `once` and `passive`
 options, the three dispatch phases, the propagation and canceled flags,
 `CustomEvent` detail, re-entrant dispatch and listener changes during a

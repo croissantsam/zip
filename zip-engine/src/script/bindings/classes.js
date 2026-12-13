@@ -1,0 +1,477 @@
+(function () {
+  'use strict';
+
+  function Node() { throw new TypeError('Illegal constructor'); }
+  function CharacterData() { throw new TypeError('Illegal constructor'); }
+  function Element() { throw new TypeError('Illegal constructor'); }
+  function Comment(data) {
+    if (!(this instanceof Comment)) { throw new TypeError('Illegal constructor'); }
+    return globalThis.__zipConstructNode('comment', data);
+  }
+  function Text(data) {
+    if (!(this instanceof Text)) { throw new TypeError('Illegal constructor'); }
+    return globalThis.__zipConstructNode('text', data);
+  }
+  function DocumentFragment() {
+    if (!(this instanceof DocumentFragment)) { throw new TypeError('Illegal constructor'); }
+    return globalThis.__zipConstructNode('fragment', undefined);
+  }
+  function NodeList() { throw new TypeError('Illegal constructor'); }
+
+  function DOMException(message, name) {
+    this.message = message === undefined ? '' : String(message);
+    this.name = name === undefined ? 'Error' : String(name);
+  }
+  DOMException.prototype = Object.create(Error.prototype);
+  Object.defineProperty(DOMException.prototype, 'constructor', {
+    value: DOMException, writable: true, configurable: true
+  });
+
+  var CODES = {
+    IndexSizeError: 1, HierarchyRequestError: 3, WrongDocumentError: 4,
+    InvalidCharacterError: 5, NoModificationAllowedError: 7, NotFoundError: 8,
+    NotSupportedError: 9, InvalidStateError: 11, SyntaxError: 12,
+    InvalidModificationError: 13, NamespaceError: 14, InvalidAccessError: 15,
+    TypeMismatchError: 17, SecurityError: 18, NetworkError: 19, AbortError: 20,
+    QuotaExceededError: 22, TimeoutError: 23, InvalidNodeTypeError: 24,
+    DataCloneError: 25
+  };
+  Object.defineProperty(DOMException.prototype, 'code', {
+    get: function () { return CODES[this.name] || 0; },
+    configurable: true
+  });
+
+  CharacterData.prototype = Object.create(Node.prototype);
+  Object.defineProperty(CharacterData.prototype, 'constructor', {
+    value: CharacterData, writable: true, configurable: true
+  });
+  DocumentFragment.prototype = Object.create(Node.prototype);
+  Object.defineProperty(DocumentFragment.prototype, 'constructor', {
+    value: DocumentFragment, writable: true, configurable: true
+  });
+  Element.prototype = Object.create(Node.prototype);
+  Object.defineProperty(Element.prototype, 'constructor', {
+    value: Element, writable: true, configurable: true
+  });
+  Comment.prototype = Object.create(CharacterData.prototype);
+  Object.defineProperty(Comment.prototype, 'constructor', {
+    value: Comment, writable: true, configurable: true
+  });
+  Text.prototype = Object.create(CharacterData.prototype);
+  Object.defineProperty(Text.prototype, 'constructor', {
+    value: Text, writable: true, configurable: true
+  });
+
+  function rememberCharacterData(node, text, stored) {
+    Object.defineProperty(node, '__zipData', {
+      value: text, writable: true, enumerable: false, configurable: true
+    });
+    Object.defineProperty(node, '__zipStored', {
+      value: stored, writable: true, enumerable: false, configurable: true
+    });
+  }
+  function characterData(node) {
+    var stored = globalThis.__zipNodeRead(node, 'nodeValue');
+    if (stored === undefined || stored === null) {
+      stored = '';
+    }
+    if (Object.prototype.hasOwnProperty.call(node, '__zipData') && node.__zipStored === stored) {
+      return node.__zipData;
+    }
+    rememberCharacterData(node, stored, stored);
+    return stored;
+  }
+  function setCharacterData(node, text) {
+    globalThis.__zipSetData(node, text);
+    var stored = globalThis.__zipNodeRead(node, 'nodeValue');
+    rememberCharacterData(node, text, stored === undefined || stored === null ? '' : stored);
+  }
+  function toUnsignedLong(value) {
+    var number = Number(value);
+    if (!isFinite(number)) {
+      return 0;
+    }
+    number = Math.trunc(number) % 4294967296;
+    return number < 0 ? number + 4294967296 : number;
+  }
+  function indexSizeError() {
+    return new DOMException(
+      'The offset is larger than the data length.', 'IndexSizeError'
+    );
+  }
+  function editData(node, offset, count, data) {
+    var text = characterData(node);
+    if (offset > text.length) {
+      throw indexSizeError();
+    }
+    var end = Math.min(offset + count, text.length);
+    setCharacterData(node, text.substring(0, offset) + data + text.substring(end));
+  }
+  function requireArguments(name, required, given) {
+    if (given < required) {
+      throw new TypeError(
+        "Failed to execute '" + name + "': " + required +
+        ' arguments required, but only ' + given + ' present.'
+      );
+    }
+  }
+
+  function staticList(nodes) {
+    var list = Object.create(NodeList.prototype);
+    for (var index = 0; index < nodes.length; index++) {
+      Object.defineProperty(list, index, {
+        value: nodes[index], writable: false, enumerable: true, configurable: true
+      });
+    }
+    Object.defineProperty(list, 'length', {
+      value: nodes.length, writable: false, enumerable: false, configurable: true
+    });
+    Object.defineProperty(list, 'item', {
+      value: function (index) {
+        return index >= 0 && index < nodes.length ? nodes[index] : null;
+      },
+      writable: true, configurable: true
+    });
+    var ARRAY_METHODS = [
+      'forEach', 'keys', 'values', 'entries', Symbol.iterator
+    ];
+    for (var method = 0; method < ARRAY_METHODS.length; method++) {
+      Object.defineProperty(list, ARRAY_METHODS[method], {
+        value: Array.prototype[ARRAY_METHODS[method]], configurable: true
+      });
+    }
+    return list;
+  }
+
+  var parentNodeMethods = {
+    querySelector: function (selector) {
+      requireArguments('querySelector', 1, arguments.length);
+      var found = globalThis.__zipQuerySelector(this, String(selector));
+      return found === undefined ? null : found;
+    },
+    querySelectorAll: function (selector) {
+      requireArguments('querySelectorAll', 1, arguments.length);
+      return staticList(globalThis.__zipQueryAll(this, String(selector)));
+    },
+    append: function () {
+      insertNodes(this, convertNodes(this, arguments), null);
+    },
+    prepend: function () {
+      insertNodes(this, convertNodes(this, arguments), this.firstChild);
+    }
+  };
+  globalThis.__zipParentNode = parentNodeMethods;
+  var PARENT_NODE_NAMES = ['querySelector', 'querySelectorAll', 'append', 'prepend'];
+  for (var parentName = 0; parentName < PARENT_NODE_NAMES.length; parentName++) {
+    Object.defineProperty(Element.prototype, PARENT_NODE_NAMES[parentName], {
+      value: parentNodeMethods[PARENT_NODE_NAMES[parentName]],
+      writable: true, configurable: true
+    });
+  }
+
+  var elementMethods = {
+    matches: function (selector) {
+      requireArguments('matches', 1, arguments.length);
+      return globalThis.__zipMatches(this, String(selector)) === true;
+    },
+    closest: function (selector) {
+      requireArguments('closest', 1, arguments.length);
+      var found = globalThis.__zipClosest(this, String(selector));
+      return found === undefined ? null : found;
+    }
+  };
+  Object.defineProperty(Element.prototype, 'matches', {
+    value: elementMethods.matches, writable: true, configurable: true
+  });
+  Object.defineProperty(Element.prototype, 'webkitMatchesSelector', {
+    value: elementMethods.matches, writable: true, configurable: true
+  });
+  Object.defineProperty(Element.prototype, 'closest', {
+    value: elementMethods.closest, writable: true, configurable: true
+  });
+
+  var DATA_GETTERS = ['data', 'nodeValue', 'textContent'];
+  for (var index = 0; index < DATA_GETTERS.length; index++) {
+    Object.defineProperty(CharacterData.prototype, DATA_GETTERS[index], {
+      get: function () { return characterData(this); },
+      set: function (value) {
+        setCharacterData(this, value === null ? '' : String(value));
+      },
+      configurable: true
+    });
+  }
+  Object.defineProperty(CharacterData.prototype, 'length', {
+    get: function () { return characterData(this).length; },
+    configurable: true
+  });
+
+  Object.defineProperty(CharacterData.prototype, 'substringData', {
+    value: function (offset, count) {
+      requireArguments('substringData', 2, arguments.length);
+      var text = characterData(this);
+      var start = toUnsignedLong(offset);
+      if (start > text.length) {
+        throw indexSizeError();
+      }
+      var end = Math.min(start + toUnsignedLong(count), text.length);
+      return text.substring(start, end);
+    },
+    writable: true, configurable: true
+  });
+  Object.defineProperty(CharacterData.prototype, 'appendData', {
+    value: function (data) {
+      requireArguments('appendData', 1, arguments.length);
+      setCharacterData(this, characterData(this) + String(data));
+    },
+    writable: true, configurable: true
+  });
+  Object.defineProperty(CharacterData.prototype, 'insertData', {
+    value: function (offset, data) {
+      requireArguments('insertData', 2, arguments.length);
+      editData(this, toUnsignedLong(offset), 0, String(data));
+    },
+    writable: true, configurable: true
+  });
+  Object.defineProperty(CharacterData.prototype, 'deleteData', {
+    value: function (offset, count) {
+      requireArguments('deleteData', 2, arguments.length);
+      editData(this, toUnsignedLong(offset), toUnsignedLong(count), '');
+    },
+    writable: true, configurable: true
+  });
+  Object.defineProperty(CharacterData.prototype, 'replaceData', {
+    value: function (offset, count, data) {
+      requireArguments('replaceData', 3, arguments.length);
+      editData(this, toUnsignedLong(offset), toUnsignedLong(count), String(data));
+    },
+    writable: true, configurable: true
+  });
+
+  Object.defineProperty(Node.prototype, 'hasChildNodes', {
+    value: function () { return this.childNodes.length > 0; },
+    writable: true,
+    configurable: true
+  });
+  Object.defineProperty(Node.prototype, 'ownerDocument', {
+    get: function () { return globalThis.document; },
+    configurable: true
+  });
+  Object.defineProperty(Node.prototype, 'nodeValue', {
+    get: function () { return globalThis.__zipNodeRead(this, 'nodeValue'); },
+    configurable: true
+  });
+  Object.defineProperty(Node.prototype, 'parentElement', {
+    get: function () { return globalThis.__zipNodeRead(this, 'parentElement'); },
+    configurable: true
+  });
+  Object.defineProperty(Node.prototype, 'previousSibling', {
+    get: function () { return globalThis.__zipNodeRead(this, 'previousSibling'); },
+    configurable: true
+  });
+  Object.defineProperty(Node.prototype, 'nextSibling', {
+    get: function () { return globalThis.__zipNodeRead(this, 'nextSibling'); },
+    configurable: true
+  });
+  Object.defineProperty(Node.prototype, 'textContent', {
+    get: function () { return globalThis.__zipNodeRead(this, 'textContent'); },
+    configurable: true
+  });
+  Object.defineProperty(Node.prototype, 'isConnected', {
+    get: function () { return globalThis.__zipNodeRead(this, 'isConnected'); },
+    configurable: true
+  });
+
+  var childLists = new WeakMap();
+  var listMethods = Object.create(null);
+  listMethods.keys = Array.prototype.keys;
+  listMethods.entries = Array.prototype.entries;
+  listMethods.forEach = Array.prototype.forEach;
+  if (Array.prototype.values) {
+    listMethods.values = Array.prototype.values;
+  }
+  function childList(node) {
+    var existing = childLists.get(node);
+    if (existing) {
+      return existing;
+    }
+    var target = Object.create(NodeList.prototype);
+    target.item = function (index) { return globalThis.__zipChildAt(node, index); };
+    var list = new Proxy(target, {
+      get: function (object, key) {
+        if (key === 'length') {
+          return globalThis.__zipChildCount(node);
+        }
+        if (key === 'item') {
+          return object.item;
+        }
+        if (typeof key === 'string' && /^\d+$/.test(key)) {
+          var child = globalThis.__zipChildAt(node, Number(key));
+          return child === null ? undefined : child;
+        }
+        if (key === Symbol.iterator) {
+          return Array.prototype[Symbol.iterator];
+        }
+        if (listMethods[key] !== undefined) {
+          return listMethods[key];
+        }
+        return object[key];
+      },
+      has: function (object, key) {
+        if (key === 'length') {
+          return true;
+        }
+        if (typeof key === 'string' && /^\d+$/.test(key)) {
+          return Number(key) < globalThis.__zipChildCount(node);
+        }
+        return key in object;
+      },
+      getOwnPropertyDescriptor: function (object, key) {
+        if (key === 'length') {
+          return { value: globalThis.__zipChildCount(node), writable: false,
+                   enumerable: false, configurable: true };
+        }
+        if (typeof key === 'string' && /^\d+$/.test(key)) {
+          var index = Number(key);
+          if (index >= globalThis.__zipChildCount(node)) {
+            return undefined;
+          }
+          return { value: globalThis.__zipChildAt(node, index), writable: false,
+                   enumerable: true, configurable: true };
+        }
+        return Object.getOwnPropertyDescriptor(object, key);
+      }
+    });
+    childLists.set(node, list);
+    return list;
+  }
+  Object.defineProperty(Node.prototype, 'childNodes', {
+    get: function () { return childList(this); },
+    configurable: true
+  });
+
+  function convertNodes(node, args) {
+    var nodes = [];
+    var document = node.ownerDocument;
+    for (var index = 0; index < args.length; index++) {
+      var value = args[index];
+      if (value instanceof Node) {
+        nodes.push(value);
+      } else {
+        nodes.push(document.createTextNode(String(value)));
+      }
+    }
+    return nodes;
+  }
+
+  function nextNotIn(node, nodes) {
+    var next = node.nextSibling;
+    while (next && nodes.indexOf(next) !== -1) {
+      next = next.nextSibling;
+    }
+    return next;
+  }
+
+  function insertNodes(parent, nodes, reference) {
+    var fragment = parent.ownerDocument.createDocumentFragment();
+    for (var index = 0; index < nodes.length; index++) {
+      fragment.appendChild(nodes[index]);
+    }
+    while (fragment.firstChild) {
+      parent.insertBefore(fragment.firstChild, reference);
+    }
+  }
+
+  Object.defineProperty(Node.prototype, 'before', {
+    value: function () {
+      var parent = this.parentNode;
+      if (!parent) {
+        return;
+      }
+      var nodes = convertNodes(this, arguments);
+      var reference = nodes.indexOf(this) === -1 ? this : nextNotIn(this, nodes);
+      insertNodes(parent, nodes, reference);
+    },
+    writable: true,
+    configurable: true
+  });
+
+  Object.defineProperty(Node.prototype, 'after', {
+    value: function () {
+      var parent = this.parentNode;
+      if (!parent) {
+        return;
+      }
+      var nodes = convertNodes(this, arguments);
+      insertNodes(parent, nodes, nextNotIn(this, nodes));
+    },
+    writable: true,
+    configurable: true
+  });
+
+  Object.defineProperty(Node.prototype, 'replaceWith', {
+    value: function () {
+      var parent = this.parentNode;
+      if (!parent) {
+        return;
+      }
+      var nodes = convertNodes(this, arguments);
+      var reference = nextNotIn(this, nodes);
+      if (nodes.indexOf(this) === -1) {
+        parent.removeChild(this);
+      }
+      insertNodes(parent, nodes, reference);
+    },
+    writable: true,
+    configurable: true
+  });
+
+  Object.defineProperty(Element.prototype, 'innerHTML', {
+    get: function () { return globalThis.__zipInnerHTML(this); },
+    set: function (value) {
+      globalThis.__zipSetInnerHTML(this, value === null ? '' : String(value));
+    },
+    configurable: true
+  });
+
+  var NODE_TYPES = [
+    ['ELEMENT_NODE', 1], ['ATTRIBUTE_NODE', 2], ['TEXT_NODE', 3],
+    ['CDATA_SECTION_NODE', 4], ['ENTITY_REFERENCE_NODE', 5], ['ENTITY_NODE', 6],
+    ['PROCESSING_INSTRUCTION_NODE', 7], ['COMMENT_NODE', 8], ['DOCUMENT_NODE', 9],
+    ['DOCUMENT_TYPE_NODE', 10], ['DOCUMENT_FRAGMENT_NODE', 11], ['NOTATION_NODE', 12]
+  ];
+  var POSITIONS = [
+    ['DOCUMENT_POSITION_DISCONNECTED', 1], ['DOCUMENT_POSITION_PRECEDING', 2],
+    ['DOCUMENT_POSITION_FOLLOWING', 4], ['DOCUMENT_POSITION_CONTAINS', 8],
+    ['DOCUMENT_POSITION_CONTAINED_BY', 16],
+    ['DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC', 32]
+  ];
+  function defineConstants(target, values) {
+    for (var index = 0; index < values.length; index++) {
+      Object.defineProperty(target, values[index][0], {
+        value: values[index][1], writable: false, enumerable: true, configurable: false
+      });
+    }
+  }
+  defineConstants(Node, NODE_TYPES);
+  defineConstants(Node.prototype, NODE_TYPES);
+  defineConstants(Node, POSITIONS);
+  defineConstants(Node.prototype, POSITIONS);
+
+  globalThis.Node = Node;
+  globalThis.CharacterData = CharacterData;
+  globalThis.Element = Element;
+  globalThis.Comment = Comment;
+  globalThis.Text = Text;
+  globalThis.DocumentFragment = DocumentFragment;
+  globalThis.NodeList = NodeList;
+  globalThis.DOMException = DOMException;
+  globalThis.__zipNodeCache = Object.create(null);
+  globalThis.__zipPrototypes = {
+    node: Node.prototype,
+    element: Element.prototype,
+    text: Text.prototype,
+    comment: Comment.prototype,
+    fragment: DocumentFragment.prototype,
+    domException: DOMException.prototype
+  };
+})();
