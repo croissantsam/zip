@@ -730,3 +730,158 @@ fn failures_are_typed_engine_errors() {
         other => panic!("expected a syntax error, got {other:?}"),
     }
 }
+
+#[test]
+fn append_and_prepend_take_nodes_and_strings() {
+    let mut page = page("<div id=host></div>");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let output = realm
+        .eval(
+            r#"
+            var host = document.getElementById("host");
+            var first = document.createElement("b");
+            var last = document.createElement("i");
+            host.append(first, "tail");
+            host.prepend("head", last);
+            var fragment = document.createDocumentFragment();
+            fragment.append("x", document.createElement("u"));
+            var documentFragmentLength = fragment.childNodes.length;
+            host.appendChild(fragment);
+            [
+              host.childNodes.length,
+              host.firstChild.data,
+              host.lastChild.nodeName,
+              host.childNodes[3].data,
+              host.querySelector("i").previousSibling.data,
+              documentFragmentLength,
+              fragment.childNodes.length
+            ].join(",")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    drop(realm);
+    assert_eq!(output, "6,head,U,tail,head,2,0");
+}
+
+#[test]
+fn inner_html_setter_replaces_children_in_the_element_context() {
+    let mut page = page("<div id=host><span>old</span></div><table id=table></table>");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let output = realm
+        .eval(
+            r#"
+            var host = document.getElementById("host");
+            host.innerHTML = "<p>one</p>two";
+            var afterSet = host.innerHTML;
+            var text = host.textContent;
+            var table = document.getElementById("table");
+            table.innerHTML = "<tr><td>cell</td></tr>";
+            var rowName = table.firstChild.nodeName;
+            var div = document.createElement("div");
+            div.innerHTML = "<tr><td>cell";
+            var divText = div.textContent;
+            host.innerHTML = "";
+            var emptied = host.childNodes.length;
+            host.innerHTML = null;
+            var nullText = host.textContent;
+            [afterSet, text, rowName, divText, emptied, nullText].join("|")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    drop(realm);
+    assert_eq!(output, "<p>one</p>two|onetwo|TBODY|cell|0|");
+}
+
+#[test]
+fn text_comment_and_document_fragment_constructors_make_nodes() {
+    let mut page = page("");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let output = realm
+        .eval(
+            r#"
+            var text = new Text("hello");
+            var empty = new Text();
+            var comment = new Comment("note");
+            var fragment = new DocumentFragment();
+            fragment.append(new Text("a"), "b");
+            [
+              text.data, text.length, text.nodeType,
+              text instanceof Text, text instanceof CharacterData, text instanceof Node,
+              empty.data,
+              comment.data, comment.nodeType, comment instanceof Comment,
+              fragment.nodeType, fragment instanceof DocumentFragment,
+              fragment.childNodes.length, fragment.textContent
+            ].join(",")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    drop(realm);
+    assert_eq!(output, "hello,5,3,true,true,true,,note,8,true,11,true,2,ab");
+}
+
+#[test]
+fn tree_walker_walks_and_filters_the_tree() {
+    let mut page = page("<div id=root><p id=a><span id=b></span></p><!--c--></div>");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let output = realm
+        .eval(
+            r#"
+            var root = document.getElementById("root");
+            var walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, {
+              acceptNode: function (node) {
+                return node.id === "b" ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+              }
+            });
+            var seen = [];
+            while (walker.nextNode()) {
+              seen.push(walker.currentNode.id || walker.currentNode.nodeName);
+            }
+            var plain = document.createTreeWalker(root);
+            plain.firstChild();
+            var first = plain.currentNode.id;
+            var parent = plain.parentNode().id;
+            [
+              seen.join(","), first, parent,
+              NodeFilter.SHOW_ELEMENT, plain.toString(), plain.filter === null
+            ].join("|")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    drop(realm);
+    assert_eq!(output, "a|a|root|1|[object TreeWalker]|true");
+}
+
+#[test]
+fn tree_walker_skips_rejected_subtrees_and_needs_a_node_root() {
+    let mut page = page("<div id=root><div id=b1><div id=c1></div></div><div id=b2></div></div>");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let output = realm
+        .eval(
+            r#"
+            var root = document.getElementById("root");
+            var walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, function (node) {
+              return node.id === "b1" ? NodeFilter.FILTER_SKIP : NodeFilter.FILTER_ACCEPT;
+            });
+            var seen = [];
+            var node;
+            while ((node = walker.nextNode())) { seen.push(node.id); }
+            var threw = "";
+            try { document.createTreeWalker(null); } catch (error) { threw = error.name; }
+            var walker2 = document.createTreeWalker(root, 0, null);
+            [seen.join(","), threw, walker2.nextNode() === null].join("|")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    drop(realm);
+    assert_eq!(output, "c1,b2|TypeError|true");
+}

@@ -34,6 +34,7 @@ impl NodeKind {
             Self::Element => "element",
             Self::Text => "text",
             Self::Comment => "comment",
+            Self::TemplateContents => "fragment",
             _ => "node",
         }
     }
@@ -98,9 +99,11 @@ pub(crate) fn tag_name(document: &Document, node: NodeId) -> String {
     else {
         return String::new();
     };
-    match element.namespace() {
-        Namespace::Html => element.name().to_ascii_uppercase(),
-        _ => element.name().to_owned(),
+    let name = element.qualified_name();
+    if element.namespace_uri() == Namespace::Html.uri() {
+        name.to_ascii_uppercase()
+    } else {
+        name
     }
 }
 
@@ -312,15 +315,32 @@ pub(crate) fn is_connected(document: &Document, node: NodeId) -> bool {
 
 /// Inserts `child` into `parent` before `reference`.
 ///
-/// A `reference` of `None` appends. A child that is already attached is moved,
-/// as the DOM pre-insert algorithm requires. A cycle is rejected before the
-/// child moves, so a failed insert leaves the tree unchanged.
+/// A `reference` of `None` appends. A document fragment inserts its children
+/// and is left empty, as the DOM pre-insert algorithm requires. A child that is
+/// already attached is moved. A cycle is rejected before the child moves, so a
+/// failed insert leaves the tree unchanged.
 pub(crate) fn insert_before(
     document: &mut Document,
     parent: NodeId,
     child: NodeId,
     reference: Option<NodeId>,
 ) -> Result<(), DomError> {
+    if kind(document, child) == Some(NodeKind::TemplateContents) {
+        if reference == Some(child) {
+            return Ok(());
+        }
+        if contains(document, child, parent) {
+            return Err(DomError::Cycle);
+        }
+        let children: Vec<NodeId> = document
+            .node(child)
+            .map(|node| node.children().to_vec())
+            .unwrap_or_default();
+        for item in children {
+            insert_before(document, parent, item, reference)?;
+        }
+        return Ok(());
+    }
     if reference == Some(child) {
         return Ok(());
     }
@@ -420,6 +440,50 @@ pub(crate) fn write_html(document: &mut Document, html: &str) -> Result<usize, D
         import_node(&fragment, child, document, target, &mut copied)?;
     }
     Ok(copied)
+}
+
+/// Replaces the children of `node` with `html` parsed in its context.
+///
+/// The context element decides how the markup parses, so `innerHTML` on a
+/// `table` keeps a `tr` child. The fragment parses in its own document and
+/// every node is then copied into `document`.
+pub(crate) fn set_inner_html(
+    document: &mut Document,
+    node: NodeId,
+    html: &str,
+) -> Result<(), DomError> {
+    let context = fragment_context(document, node);
+    let fragment = zip_dom::parse_fragment(
+        html,
+        &context,
+        html5lib_parser::ParseOptions { scripting: true },
+    );
+    let children: Vec<NodeId> = document
+        .node(node)
+        .map(|node| node.children().to_vec())
+        .unwrap_or_default();
+    for child in children {
+        document.remove_child(node, child)?;
+    }
+    let mut copied = 0;
+    let source_root = fragment.root();
+    import_node(&fragment, source_root, document, node, &mut copied)?;
+    Ok(())
+}
+
+/// Returns the parser context for the children of `node`.
+fn fragment_context(document: &Document, node: NodeId) -> String {
+    match document
+        .node(node)
+        .and_then(|node| node.data().as_element())
+    {
+        Some(element) => match element.namespace() {
+            Namespace::Html => element.name().to_owned(),
+            Namespace::Svg => format!("svg {}", element.name()),
+            Namespace::MathMl => format!("math {}", element.name()),
+        },
+        None => "div".to_owned(),
+    }
 }
 
 /// Replaces the document title, creating the `title` element when missing.

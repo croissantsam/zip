@@ -8,7 +8,7 @@ use v8::{
     FunctionCallbackArguments, Local, MapFnTo, Name, Object, PinScope, PropertyCallbackArguments,
     ReturnValue, Value,
 };
-use zip_dom::{DomError, Namespace, NodeId};
+use zip_dom::{DomError, NodeId};
 
 /// The JavaScript classes behind the node wrappers.
 const CLASSES: &str = r#"
@@ -18,8 +18,18 @@ const CLASSES: &str = r#"
   function Node() { throw new TypeError('Illegal constructor'); }
   function CharacterData() { throw new TypeError('Illegal constructor'); }
   function Element() { throw new TypeError('Illegal constructor'); }
-  function Comment() { throw new TypeError('Illegal constructor'); }
-  function Text() { throw new TypeError('Illegal constructor'); }
+  function Comment(data) {
+    if (!(this instanceof Comment)) { throw new TypeError('Illegal constructor'); }
+    return globalThis.__zipConstructNode('comment', data);
+  }
+  function Text(data) {
+    if (!(this instanceof Text)) { throw new TypeError('Illegal constructor'); }
+    return globalThis.__zipConstructNode('text', data);
+  }
+  function DocumentFragment() {
+    if (!(this instanceof DocumentFragment)) { throw new TypeError('Illegal constructor'); }
+    return globalThis.__zipConstructNode('fragment', undefined);
+  }
   function NodeList() { throw new TypeError('Illegal constructor'); }
 
   function DOMException(message, name) {
@@ -48,6 +58,10 @@ const CLASSES: &str = r#"
   CharacterData.prototype = Object.create(Node.prototype);
   Object.defineProperty(CharacterData.prototype, 'constructor', {
     value: CharacterData, writable: true, configurable: true
+  });
+  DocumentFragment.prototype = Object.create(Node.prototype);
+  Object.defineProperty(DocumentFragment.prototype, 'constructor', {
+    value: DocumentFragment, writable: true, configurable: true
   });
   Element.prototype = Object.create(Node.prototype);
   Object.defineProperty(Element.prototype, 'constructor', {
@@ -152,10 +166,16 @@ const CLASSES: &str = r#"
     querySelectorAll: function (selector) {
       requireArguments('querySelectorAll', 1, arguments.length);
       return staticList(globalThis.__zipQueryAll(this, String(selector)));
+    },
+    append: function () {
+      insertNodes(this, convertNodes(this, arguments), null);
+    },
+    prepend: function () {
+      insertNodes(this, convertNodes(this, arguments), this.firstChild);
     }
   };
   globalThis.__zipParentNode = parentNodeMethods;
-  var PARENT_NODE_NAMES = ['querySelector', 'querySelectorAll'];
+  var PARENT_NODE_NAMES = ['querySelector', 'querySelectorAll', 'append', 'prepend'];
   for (var parentName = 0; parentName < PARENT_NODE_NAMES.length; parentName++) {
     Object.defineProperty(Element.prototype, PARENT_NODE_NAMES[parentName], {
       value: parentNodeMethods[PARENT_NODE_NAMES[parentName]],
@@ -264,6 +284,10 @@ const CLASSES: &str = r#"
   });
   Object.defineProperty(Node.prototype, 'nextSibling', {
     get: function () { return globalThis.__zipNodeRead(this, 'nextSibling'); },
+    configurable: true
+  });
+  Object.defineProperty(Node.prototype, 'textContent', {
+    get: function () { return globalThis.__zipNodeRead(this, 'textContent'); },
     configurable: true
   });
   Object.defineProperty(Node.prototype, 'isConnected', {
@@ -417,6 +441,9 @@ const CLASSES: &str = r#"
 
   Object.defineProperty(Element.prototype, 'innerHTML', {
     get: function () { return globalThis.__zipInnerHTML(this); },
+    set: function (value) {
+      globalThis.__zipSetInnerHTML(this, value === null ? '' : String(value));
+    },
     configurable: true
   });
 
@@ -449,6 +476,7 @@ const CLASSES: &str = r#"
   globalThis.Element = Element;
   globalThis.Comment = Comment;
   globalThis.Text = Text;
+  globalThis.DocumentFragment = DocumentFragment;
   globalThis.NodeList = NodeList;
   globalThis.DOMException = DOMException;
   globalThis.__zipNodeCache = Object.create(null);
@@ -457,6 +485,7 @@ const CLASSES: &str = r#"
     element: Element.prototype,
     text: Text.prototype,
     comment: Comment.prototype,
+    fragment: DocumentFragment.prototype,
     domException: DOMException.prototype
   };
 })();
@@ -468,6 +497,18 @@ pub(crate) fn install(
     context: Local<'_, v8::Context>,
 ) -> Result<(), EngineError> {
     install_classes(scope)?;
+    super::traversal::install(scope)?;
+    super::range::install(scope)?;
+    super::mutation::install(scope)?;
+    super::collections::install(scope)?;
+    super::iterator::install(scope)?;
+    super::tokens::install(scope)?;
+    super::attrs::install(scope)?;
+    super::namespaces::install(scope)?;
+    super::implementation::install(scope)?;
+    super::processing::install(scope)?;
+    super::interfaces::install(scope)?;
+    super::dataset::install(scope)?;
     install_node_methods(scope)?;
     let document = document_object(scope);
     let global = context.global(scope);
@@ -511,11 +552,53 @@ fn install_node_methods(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError>
     set_function(scope, global, "__zipChildAt", child_at);
     set_function(scope, global, "__zipChildCount", child_count);
     set_function(scope, global, "__zipInnerHTML", inner_html);
+    set_function(scope, global, "__zipSetInnerHTML", set_inner_html);
+    set_function(scope, global, "__zipConstructNode", construct_node);
     Ok(())
 }
 
+/// Reads one character node's data from the session.
+fn session_data(node: NodeId) -> Option<String> {
+    with_session(|session| dom::character_data(&session.document, node).map(str::to_owned))
+        .flatten()
+}
+
+/// Reads the children of a node from the session.
+fn session_children(node: NodeId) -> Vec<NodeId> {
+    with_session(|session| {
+        session
+            .document
+            .node(node)
+            .map(|node| node.children().to_vec())
+    })
+    .flatten()
+    .unwrap_or_default()
+}
+
+/// Reads a node's previous and next sibling from the session.
+fn session_siblings(node: NodeId) -> (Option<NodeId>, Option<NodeId>) {
+    with_session(|session| {
+        (
+            dom::sibling(&session.document, node, false),
+            dom::sibling(&session.document, node, true),
+        )
+    })
+    .unwrap_or((None, None))
+}
+
+/// Reads the nodes that one insert of `child` adds to a parent.
+fn inserted_nodes(child: NodeId) -> Vec<NodeId> {
+    let fragment = with_session(|session| dom::kind(&session.document, child)).flatten()
+        == Some(dom::NodeKind::TemplateContents);
+    if fragment {
+        session_children(child)
+    } else {
+        vec![child]
+    }
+}
+
 /// Builds a typed error for a host binding failure.
-fn error(message: &str) -> EngineError {
+pub(crate) fn error(message: &str) -> EngineError {
     EngineError::ScriptError {
         name: "Error".to_owned(),
         message: message.to_owned(),
@@ -523,7 +606,7 @@ fn error(message: &str) -> EngineError {
 }
 
 /// Allocates a V8 string.
-fn string<'s>(scope: &PinScope<'s, '_>, value: &str) -> Option<Local<'s, v8::String>> {
+pub(crate) fn string<'s>(scope: &PinScope<'s, '_>, value: &str) -> Option<Local<'s, v8::String>> {
     v8::String::new(scope, value)
 }
 
@@ -580,6 +663,18 @@ fn document_object<'s>(scope: &mut PinScope<'s, '_>) -> Local<'s, Object> {
         document_get_document_element,
     );
     install_parent_node(scope, document);
+    super::traversal::install_factory(scope, document, "createTreeWalker", "__zipCreateTreeWalker");
+    super::range::install_document(scope, document);
+    super::mutation::install_document(scope, document);
+    super::collections::install_document(scope, document);
+    super::iterator::install_document(scope, document);
+    super::tokens::install_document(scope, document);
+    super::attrs::install_document(scope, document);
+    super::namespaces::install_document(scope, document);
+    super::implementation::install_document(scope, document);
+    super::processing::install_document(scope, document);
+    super::interfaces::install_document(scope, document);
+    super::dataset::install_document(scope, document);
     document
 }
 
@@ -587,7 +682,7 @@ fn document_object<'s>(scope: &mut PinScope<'s, '_>) -> Local<'s, Object> {
 ///
 /// The functions live once in the class table and are copied here, so the
 /// document and every fragment share the Element prototype's implementation.
-fn install_parent_node(scope: &mut PinScope<'_, '_>, object: Local<'_, Object>) {
+pub(crate) fn install_parent_node(scope: &mut PinScope<'_, '_>, object: Local<'_, Object>) {
     let global = scope.get_current_context().global(scope);
     let Some(key) = string(scope, "__zipParentNode") else {
         return;
@@ -598,7 +693,7 @@ fn install_parent_node(scope: &mut PinScope<'_, '_>, object: Local<'_, Object>) 
     else {
         return;
     };
-    for name in ["querySelector", "querySelectorAll"] {
+    for name in ["querySelector", "querySelectorAll", "append", "prepend"] {
         let Some(name_key) = string(scope, name) else {
             continue;
         };
@@ -610,7 +705,7 @@ fn install_parent_node(scope: &mut PinScope<'_, '_>, object: Local<'_, Object>) 
 }
 
 /// Adds a method to an object.
-fn set_function(
+pub(crate) fn set_function(
     scope: &mut PinScope<'_, '_>,
     object: Local<'_, Object>,
     name: &str,
@@ -626,7 +721,7 @@ fn set_function(
 }
 
 /// Adds a read-only accessor to an object.
-fn set_getter(
+pub(crate) fn set_getter(
     scope: &mut PinScope<'_, '_>,
     object: Local<'_, Object>,
     name: &str,
@@ -639,7 +734,7 @@ fn set_getter(
 }
 
 /// Adds a read-write accessor to an object.
-fn set_getter_setter(
+pub(crate) fn set_getter_setter(
     scope: &mut PinScope<'_, '_>,
     object: Local<'_, Object>,
     name: &str,
@@ -656,7 +751,7 @@ fn set_getter_setter(
 ///
 /// A node keeps one wrapper for as long as the realm lives, so two reads of the
 /// same node compare equal in a script.
-fn node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s, Object> {
+pub(crate) fn node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s, Object> {
     if let Some(object) = cached_node(scope, node) {
         return object;
     }
@@ -687,7 +782,17 @@ fn node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s, Obje
                 element_set_text,
             );
             set_getter(scope, object, "tagName", element_get_tag);
+            set_getter(scope, object, "namespaceURI", element_get_namespace_uri);
+            set_getter(scope, object, "prefix", element_get_prefix);
+            set_getter(scope, object, "localName", element_get_local_name);
             set_getter_setter(scope, object, "id", element_get_id, element_set_id);
+            set_getter_setter(
+                scope,
+                object,
+                "className",
+                element_get_class,
+                element_set_class,
+            );
             set_function(scope, object, "setAttribute", element_set_attribute);
             set_function(scope, object, "getAttribute", element_get_attribute);
         }
@@ -721,7 +826,10 @@ fn prototype<'s>(scope: &PinScope<'s, '_>, kind: dom::NodeKind) -> Option<Local<
 }
 
 /// Reads one prototype object from the class table.
-fn prototype_object<'s>(scope: &PinScope<'s, '_>, name: &str) -> Option<Local<'s, Object>> {
+pub(crate) fn prototype_object<'s>(
+    scope: &PinScope<'s, '_>,
+    name: &str,
+) -> Option<Local<'s, Object>> {
     let prototypes = prototypes_object(scope)?;
     let key = string(scope, name)?;
     prototypes.get(scope, key.into())?.to_object(scope)
@@ -762,7 +870,7 @@ fn remember_node(scope: &PinScope<'_, '_>, node: NodeId, object: Local<'_, Objec
 }
 
 /// Reads a node argument. A null or undefined value gives `None`.
-fn node_argument(scope: &PinScope<'_, '_>, value: Local<'_, Value>) -> Option<NodeId> {
+pub(crate) fn node_argument(scope: &PinScope<'_, '_>, value: Local<'_, Value>) -> Option<NodeId> {
     if value.is_null_or_undefined() {
         return None;
     }
@@ -771,7 +879,10 @@ fn node_argument(scope: &PinScope<'_, '_>, value: Local<'_, Value>) -> Option<No
 }
 
 /// Reads the node identifier stored on a wrapper.
-fn node_from_object(scope: &PinScope<'_, '_>, object: Local<'_, Object>) -> Option<NodeId> {
+pub(crate) fn node_from_object(
+    scope: &PinScope<'_, '_>,
+    object: Local<'_, Object>,
+) -> Option<NodeId> {
     let key = string(scope, "__node")?;
     let value = object.get(scope, key.into())?;
     let number = value.number_value(scope)?;
@@ -779,7 +890,7 @@ fn node_from_object(scope: &PinScope<'_, '_>, object: Local<'_, Object>) -> Opti
 }
 
 /// Turns a DOM failure into the matching JavaScript `DOMException`.
-fn throw_dom_error(scope: &PinScope<'_, '_>, error: DomError) {
+pub(crate) fn throw_dom_error(scope: &PinScope<'_, '_>, error: DomError) {
     let name = dom_error_name(&error);
     if name == "TypeError" {
         throw_type_error(scope, &error.to_string());
@@ -804,7 +915,7 @@ fn dom_error_name(error: &DomError) -> &'static str {
 }
 
 /// Throws a `DOMException` with `name` and `message`.
-fn throw_dom_exception(scope: &PinScope<'_, '_>, name: &str, message: &str) {
+pub(crate) fn throw_dom_exception(scope: &PinScope<'_, '_>, name: &str, message: &str) {
     let Some(prototype) = prototype_object(scope, "domException") else {
         throw_type_error(scope, message);
         return;
@@ -825,7 +936,7 @@ fn throw_dom_exception(scope: &PinScope<'_, '_>, name: &str, message: &str) {
 }
 
 /// Throws a JavaScript `TypeError` with `message`.
-fn throw_type_error(scope: &PinScope<'_, '_>, message: &str) {
+pub(crate) fn throw_type_error(scope: &PinScope<'_, '_>, message: &str) {
     if let Some(message) = string(scope, message) {
         let exception = v8::Exception::type_error(scope, message);
         scope.throw_exception(exception);
@@ -861,6 +972,14 @@ fn document_create_element(
     mut return_value: ReturnValue<'_, Value>,
 ) {
     let name = arguments.get(0).to_rust_string_lossy(scope);
+    if !super::namespaces::is_valid_name(&name) {
+        throw_dom_exception(
+            scope,
+            "InvalidCharacterError",
+            "the tag name is not a valid name",
+        );
+        return;
+    }
     let node = with_session_mut(|session| session.document.create_element(&name));
     if let Some(node) = node {
         return_value.set(node_object(scope, node).into());
@@ -872,20 +991,28 @@ fn document_create_element_ns(
     arguments: FunctionCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
-    let namespace = namespace(&arguments.get(0).to_rust_string_lossy(scope));
-    let name = arguments.get(1).to_rust_string_lossy(scope);
-    let node = with_session_mut(|session| session.document.create_element_in(namespace, &name));
+    let namespace_value = arguments.get(0);
+    let namespace = if namespace_value.is_null_or_undefined() {
+        String::new()
+    } else {
+        namespace_value.to_rust_string_lossy(scope)
+    };
+    let qualified = arguments.get(1).to_rust_string_lossy(scope);
+    let (prefix, local_name) = match super::namespaces::parse_qualified_name(&namespace, &qualified)
+    {
+        Ok(parts) => parts,
+        Err(name) => {
+            throw_dom_exception(scope, name, "the name or the namespace is not valid");
+            return;
+        }
+    };
+    let node = with_session_mut(|session| {
+        session
+            .document
+            .create_element_ns(&namespace, prefix.as_deref(), &local_name)
+    });
     if let Some(node) = node {
         return_value.set(node_object(scope, node).into());
-    }
-}
-
-/// Maps a namespace URI to the namespaces the DOM knows.
-fn namespace(uri: &str) -> Namespace {
-    match uri {
-        "http://www.w3.org/2000/svg" => Namespace::Svg,
-        "http://www.w3.org/1998/Math/MathML" => Namespace::MathMl,
-        _ => Namespace::Html,
     }
 }
 
@@ -1047,7 +1174,19 @@ fn node_get_name(
     let Some(node) = node_from_object(scope, arguments.holder()) else {
         return;
     };
-    let name = with_session(|session| dom::node_name(&session.document, node)).unwrap_or_default();
+    let name = with_session(|session| {
+        if session
+            .document
+            .node(node)
+            .and_then(|node| node.data().as_element())
+            .is_some()
+        {
+            dom::tag_name(&session.document, node)
+        } else {
+            dom::node_name(&session.document, node)
+        }
+    })
+    .unwrap_or_default();
     if let Some(name) = string(scope, &name) {
         return_value.set(name.into());
     }
@@ -1147,10 +1286,16 @@ fn character_set_data(
     } else {
         value.to_rust_string_lossy(scope)
     };
-    if let Some(Err(error)) =
-        with_session_mut(|session| dom::set_character_data(&mut session.document, node, &text))
-    {
-        throw_dom_error(scope, error);
+    let observing = super::mutation::observing(scope);
+    let old = if observing { session_data(node) } else { None };
+    match with_session_mut(|session| dom::set_character_data(&mut session.document, node, &text)) {
+        Some(Ok(())) => {
+            if observing {
+                super::mutation::announce_character_data(scope, node, old.as_deref());
+            }
+        }
+        Some(Err(error)) => throw_dom_error(scope, error),
+        None => {}
     }
 }
 
@@ -1164,10 +1309,16 @@ fn node_set_data(
         return;
     };
     let text = arguments.get(1).to_rust_string_lossy(scope);
-    if let Some(Err(error)) =
-        with_session_mut(|session| dom::set_character_data(&mut session.document, node, &text))
-    {
-        throw_dom_error(scope, error);
+    let observing = super::mutation::observing(scope);
+    let old = if observing { session_data(node) } else { None };
+    match with_session_mut(|session| dom::set_character_data(&mut session.document, node, &text)) {
+        Some(Ok(())) => {
+            if observing {
+                super::mutation::announce_character_data(scope, node, old.as_deref());
+            }
+        }
+        Some(Err(error)) => throw_dom_error(scope, error),
+        None => {}
     }
 }
 
@@ -1289,10 +1440,21 @@ fn element_set_text(
     } else {
         value.to_rust_string_lossy(scope)
     };
-    if let Some(Err(error)) =
-        with_session_mut(|session| dom::set_text_content(&mut session.document, node, &text))
-    {
-        throw_dom_error(scope, error);
+    let observing = super::mutation::observing(scope);
+    let before = if observing {
+        session_children(node)
+    } else {
+        Vec::new()
+    };
+    match with_session_mut(|session| dom::set_text_content(&mut session.document, node, &text)) {
+        Some(Ok(())) => {
+            if observing {
+                let after = session_children(node);
+                super::mutation::announce_child_list(scope, node, &after, &before, None, None);
+            }
+        }
+        Some(Err(error)) => throw_dom_error(scope, error),
+        None => {}
     }
 }
 
@@ -1307,6 +1469,68 @@ fn element_get_tag(
     };
     let name = with_session(|session| dom::tag_name(&session.document, node)).unwrap_or_default();
     if let Some(name) = string(scope, &name) {
+        return_value.set(name.into());
+    }
+}
+
+fn element_get_namespace_uri(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_from_object(scope, arguments.holder()) else {
+        return;
+    };
+    let uri = with_session(|session| {
+        session
+            .document
+            .element_namespace_uri(node)
+            .filter(|uri| !uri.is_empty())
+            .map(str::to_owned)
+    })
+    .flatten();
+    match uri.and_then(|uri| string(scope, &uri)) {
+        Some(uri) => return_value.set(uri.into()),
+        None => return_value.set(v8::null(scope).into()),
+    }
+}
+
+fn element_get_prefix(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_from_object(scope, arguments.holder()) else {
+        return;
+    };
+    let prefix = with_session(|session| {
+        let element = session.document.node(node)?.data().as_element()?;
+        element.prefix().map(str::to_owned)
+    })
+    .flatten();
+    match prefix.and_then(|prefix| string(scope, &prefix)) {
+        Some(prefix) => return_value.set(prefix.into()),
+        None => return_value.set(v8::null(scope).into()),
+    }
+}
+
+fn element_get_local_name(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_from_object(scope, arguments.holder()) else {
+        return;
+    };
+    let name = with_session(|session| {
+        let element = session.document.node(node)?.data().as_element()?;
+        Some(element.name().to_owned())
+    })
+    .flatten();
+    if let Some(name) = name.and_then(|name| string(scope, &name)) {
         return_value.set(name.into());
     }
 }
@@ -1344,11 +1568,43 @@ fn element_set_id(
         return;
     };
     let value = value.to_rust_string_lossy(scope);
-    if let Some(Err(error)) =
-        with_session_mut(|session| session.document.set_attribute(node, "id", &value))
-    {
-        throw_dom_error(scope, error);
+    write_attribute(scope, node, "id", &value, "id");
+}
+
+fn element_get_class(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_from_object(scope, arguments.holder()) else {
+        return;
+    };
+    let value = with_session(|session| {
+        session
+            .document
+            .attribute(node, "class")
+            .unwrap_or_default()
+            .to_owned()
+    })
+    .unwrap_or_default();
+    if let Some(value) = string(scope, &value) {
+        return_value.set(value.into());
     }
+}
+
+fn element_set_class(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    value: Local<'_, Value>,
+    arguments: PropertyCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, ()>,
+) {
+    let Some(node) = node_from_object(scope, arguments.holder()) else {
+        return;
+    };
+    let value = value.to_rust_string_lossy(scope);
+    write_attribute(scope, node, "class", &value, "class");
 }
 
 fn node_append_child(
@@ -1364,9 +1620,25 @@ fn node_append_child(
         throw_type_error(scope, "not a DOM node");
         return;
     };
+    let observing = super::mutation::observing(scope);
+    let added = if observing {
+        inserted_nodes(child)
+    } else {
+        Vec::new()
+    };
+    let previous = if observing {
+        session_siblings(child).0
+    } else {
+        None
+    };
     match with_session_mut(|session| dom::insert_before(&mut session.document, parent, child, None))
     {
-        Some(Ok(())) => return_value.set(node_object(scope, child).into()),
+        Some(Ok(())) => {
+            if observing {
+                super::mutation::announce_child_list(scope, parent, &added, &[], previous, None);
+            }
+            return_value.set(node_object(scope, child).into());
+        }
         Some(Err(error)) => throw_dom_error(scope, error),
         None => {}
     }
@@ -1385,8 +1657,19 @@ fn node_remove_child(
         throw_type_error(scope, "not a DOM node");
         return;
     };
+    let observing = super::mutation::observing(scope);
+    let (previous, next) = if observing {
+        session_siblings(child)
+    } else {
+        (None, None)
+    };
     match with_session_mut(|session| session.document.remove_child(parent, child)) {
-        Some(Ok(())) => return_value.set(node_object(scope, child).into()),
+        Some(Ok(())) => {
+            if observing {
+                super::mutation::announce_child_list(scope, parent, &[], &[child], previous, next);
+            }
+            return_value.set(node_object(scope, child).into());
+        }
         Some(Err(error)) => throw_dom_error(scope, error),
         None => {}
     }
@@ -1417,10 +1700,33 @@ fn node_insert_before(
             }
         }
     };
+    let observing = super::mutation::observing(scope);
+    let added = if observing {
+        inserted_nodes(child)
+    } else {
+        Vec::new()
+    };
+    let previous = if observing {
+        session_siblings(child).0
+    } else {
+        None
+    };
     match with_session_mut(|session| {
         dom::insert_before(&mut session.document, parent, child, reference)
     }) {
-        Some(Ok(())) => return_value.set(node_object(scope, child).into()),
+        Some(Ok(())) => {
+            if observing {
+                super::mutation::announce_child_list(
+                    scope,
+                    parent,
+                    &added,
+                    &[],
+                    previous,
+                    reference,
+                );
+            }
+            return_value.set(node_object(scope, child).into());
+        }
         Some(Err(error)) => throw_dom_error(scope, error),
         None => {}
     }
@@ -1435,8 +1741,25 @@ fn node_remove(
         throw_type_error(scope, "not a DOM node");
         return;
     };
-    if let Some(Err(error)) = with_session_mut(|session| dom::remove(&mut session.document, node)) {
-        throw_dom_error(scope, error);
+    let observing = super::mutation::observing(scope);
+    let removed = if observing {
+        with_session(|session| session.document.node(node).and_then(|node| node.parent())).flatten()
+    } else {
+        None
+    };
+    let (previous, next) = if observing {
+        session_siblings(node)
+    } else {
+        (None, None)
+    };
+    match with_session_mut(|session| dom::remove(&mut session.document, node)) {
+        Some(Ok(())) => {
+            if let Some(parent) = removed {
+                super::mutation::announce_child_list(scope, parent, &[], &[node], previous, next);
+            }
+        }
+        Some(Err(error)) => throw_dom_error(scope, error),
+        None => {}
     }
 }
 
@@ -1505,10 +1828,33 @@ fn node_replace_child(
         throw_type_error(scope, "not a DOM node");
         return;
     };
+    let observing = super::mutation::observing(scope);
+    let added = if observing {
+        inserted_nodes(new_child)
+    } else {
+        Vec::new()
+    };
+    let (previous, next) = if observing {
+        session_siblings(old_child)
+    } else {
+        (None, None)
+    };
     match with_session_mut(|session| {
         dom::replace_child(&mut session.document, parent, new_child, old_child)
     }) {
-        Some(Ok(())) => return_value.set(node_object(scope, old_child).into()),
+        Some(Ok(())) => {
+            if observing {
+                super::mutation::announce_child_list(
+                    scope,
+                    parent,
+                    &added,
+                    &[old_child],
+                    previous,
+                    next,
+                );
+            }
+            return_value.set(node_object(scope, old_child).into());
+        }
         Some(Err(error)) => throw_dom_error(scope, error),
         None => {}
     }
@@ -1553,6 +1899,18 @@ fn node_read(
             match sibling {
                 Some(sibling) => return_value.set(node_object(scope, sibling).into()),
                 None => return_value.set(v8::null(scope).into()),
+            }
+        }
+        "textContent" => {
+            let kind = with_session(|session| dom::kind(&session.document, node)).flatten();
+            if kind == Some(dom::NodeKind::Document) {
+                return_value.set(v8::null(scope).into());
+                return;
+            }
+            let text = with_session(|session| dom::text_content(&session.document, node))
+                .unwrap_or_default();
+            if let Some(text) = string(scope, &text) {
+                return_value.set(text.into());
             }
         }
         "isConnected" => {
@@ -1639,10 +1997,90 @@ fn element_set_attribute(
     };
     let name = arguments.get(0).to_rust_string_lossy(scope);
     let value = arguments.get(1).to_rust_string_lossy(scope);
-    if let Some(Err(error)) =
-        with_session_mut(|session| session.document.set_attribute(node, &name, &value))
-    {
-        throw_dom_error(scope, error);
+    write_attribute(scope, node, &name, &value, &name.to_ascii_lowercase());
+}
+
+/// Writes one attribute and announces the change to the observers.
+fn write_attribute(
+    scope: &mut PinScope<'_, '_>,
+    node: NodeId,
+    name: &str,
+    value: &str,
+    record_name: &str,
+) {
+    let observing = super::mutation::observing(scope);
+    let old = if observing {
+        with_session(|session| session.document.attribute(node, name).map(str::to_owned)).flatten()
+    } else {
+        None
+    };
+    match with_session_mut(|session| session.document.set_attribute(node, name, value)) {
+        Some(Ok(())) => {
+            if observing {
+                super::mutation::announce_attribute(scope, node, record_name, old.as_deref());
+            }
+        }
+        Some(Err(error)) => throw_dom_error(scope, error),
+        None => {}
+    }
+}
+
+/// Creates a `Text`, `Comment` or `DocumentFragment` node for a constructor.
+fn construct_node(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let kind = arguments.get(0).to_rust_string_lossy(scope);
+    let data_value = arguments.get(1);
+    let data = if data_value.is_undefined() {
+        String::new()
+    } else {
+        data_value.to_rust_string_lossy(scope)
+    };
+    let node = with_session_mut(|session| match kind.as_str() {
+        "text" => Some(session.document.create_text(&data)),
+        "comment" => Some(session.document.create_comment(&data)),
+        "fragment" => Some(dom::create_fragment(&mut session.document)),
+        _ => None,
+    });
+    let Some(Some(node)) = node else {
+        throw_type_error(scope, "unknown node constructor");
+        return;
+    };
+    let object = node_object(scope, node);
+    if kind == "fragment" {
+        install_parent_node(scope, object);
+    }
+    return_value.set(object.into());
+}
+
+/// Replaces the children of an element with a parsed HTML fragment.
+fn set_inner_html(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_argument(scope, arguments.get(0)) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let html = arguments.get(1).to_rust_string_lossy(scope);
+    let observing = super::mutation::observing(scope);
+    let before = if observing {
+        session_children(node)
+    } else {
+        Vec::new()
+    };
+    match with_session_mut(|session| dom::set_inner_html(&mut session.document, node, &html)) {
+        Some(Ok(())) => {
+            if observing {
+                let after = session_children(node);
+                super::mutation::announce_child_list(scope, node, &after, &before, None, None);
+            }
+        }
+        Some(Err(error)) => throw_dom_error(scope, error),
+        None => {}
     }
 }
 

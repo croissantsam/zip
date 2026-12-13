@@ -2,7 +2,9 @@
 
 use crate::NodeId;
 use crate::error::DomError;
-use crate::node::{Attribute, Doctype, Element, Namespace, Node, NodeData, ProcessingInstruction};
+use crate::node::{
+    Attribute, Doctype, Element, ElementName, Namespace, Node, NodeData, ProcessingInstruction,
+};
 
 fn index(id: NodeId) -> Option<usize> {
     usize::try_from(id.get().checked_sub(1)?).ok()
@@ -75,6 +77,35 @@ impl Document {
         let element = Element {
             name: name.into_boxed_str(),
             namespace,
+            name_extra: None,
+            attributes: None,
+        };
+        self.insert(NodeData::Element(element))
+    }
+
+    /// Creates an element with a namespace URI, a prefix and a local name.
+    ///
+    /// The caller has already validated and split the qualified name. An empty
+    /// `namespace_uri` means no namespace. A local name in the HTML namespace
+    /// is lowercase, as `createElementNS` requires.
+    pub fn create_element_ns(
+        &mut self,
+        namespace_uri: &str,
+        prefix: Option<&str>,
+        local_name: &str,
+    ) -> NodeId {
+        let name = if namespace_uri == Namespace::Html.uri() {
+            local_name.to_ascii_lowercase()
+        } else {
+            local_name.to_owned()
+        };
+        let element = Element {
+            name: name.into_boxed_str(),
+            namespace: Namespace::from_uri(namespace_uri),
+            name_extra: Some(Box::new(ElementName {
+                namespace_uri: namespace_uri.into(),
+                prefix: prefix.map(Into::into),
+            })),
             attributes: None,
         };
         self.insert(NodeData::Element(element))
@@ -354,6 +385,82 @@ impl Document {
             element.insert_attribute(attribute);
         }
         Ok(())
+    }
+
+    /// Sets an attribute with a namespace, a prefix and a local name.
+    ///
+    /// An existing attribute with the same namespace and local name takes the
+    /// new value and keeps its place in the attribute order.
+    pub fn set_attribute_ns(
+        &mut self,
+        node: NodeId,
+        namespace_uri: &str,
+        prefix: Option<&str>,
+        local_name: &str,
+        value: &str,
+    ) -> Result<(), DomError> {
+        let node_index = index(node).ok_or(DomError::UnknownNode(node))?;
+        let Some(entry) = self.nodes.get_mut(node_index) else {
+            return Err(DomError::UnknownNode(node));
+        };
+        let NodeData::Element(element) = &mut entry.data else {
+            return Err(DomError::NotElement(node));
+        };
+        if let Some(existing) = element.attribute_in_mut(namespace_uri, local_name) {
+            existing.set_value(value);
+            return Ok(());
+        }
+        let mut attribute = Attribute::new(local_name, value);
+        if let Some(prefix) = prefix {
+            attribute = attribute.with_prefix(prefix.into());
+        }
+        if !namespace_uri.is_empty() {
+            attribute = attribute.with_namespace(namespace_uri.into());
+        }
+        element.insert_attribute(attribute);
+        Ok(())
+    }
+
+    /// Removes an attribute by namespace and local name. A missing attribute
+    /// changes nothing.
+    pub fn remove_attribute_ns(
+        &mut self,
+        node: NodeId,
+        namespace_uri: &str,
+        local_name: &str,
+    ) -> Result<(), DomError> {
+        let node_index = index(node).ok_or(DomError::UnknownNode(node))?;
+        let Some(entry) = self.nodes.get_mut(node_index) else {
+            return Err(DomError::UnknownNode(node));
+        };
+        let NodeData::Element(element) = &mut entry.data else {
+            return Err(DomError::NotElement(node));
+        };
+        element.remove_attribute_in(namespace_uri, local_name);
+        Ok(())
+    }
+
+    /// Returns the value of the attribute with a namespace and local name.
+    pub fn attribute_ns(
+        &self,
+        node: NodeId,
+        namespace_uri: &str,
+        local_name: &str,
+    ) -> Option<&str> {
+        let element = self.node(node)?.data().as_element()?;
+        element
+            .attribute_in(namespace_uri, local_name)
+            .map(Attribute::value)
+    }
+
+    /// Returns the namespace URI of an element.
+    pub fn element_namespace_uri(&self, node: NodeId) -> Option<&str> {
+        Some(self.node(node)?.data().as_element()?.namespace_uri())
+    }
+
+    /// Returns the qualified name of an element, with its prefix.
+    pub fn element_qualified_name(&self, node: NodeId) -> Option<String> {
+        Some(self.node(node)?.data().as_element()?.qualified_name())
     }
 
     /// Sets a whole attribute node on an element.

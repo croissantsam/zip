@@ -1,0 +1,256 @@
+//! Public `Range` and `StaticRange` tests: boundary points, text and contents.
+
+use zip_engine::{Page, ViewportSize};
+
+fn page(html: &str) -> Page {
+    Page::from_html(html, ViewportSize::default())
+}
+
+fn run(page: &mut Page, source: &str) -> String {
+    page.run_script(source)
+        .expect("script runs")
+        .completion
+        .expect("a completion")
+}
+
+#[test]
+fn a_new_range_starts_collapsed_at_the_document() {
+    let mut page = page("<p id=p>text</p>");
+    let output = run(
+        &mut page,
+        r#"
+        var range = new Range();
+        var made = document.createRange();
+        var before = [
+          range.startContainer === document, range.startOffset,
+          range.endContainer === document, range.endOffset,
+          range.collapsed, range.commonAncestorContainer === document,
+          range instanceof Range, made instanceof Range
+        ].join(",");
+        var p = document.getElementById("p");
+        range.selectNodeContents(p);
+        var selected = [
+          range.collapsed, range.startContainer === p, range.startOffset,
+          range.endOffset, range.commonAncestorContainer === p
+        ].join(",");
+        var copy = range.cloneRange();
+        var same = copy.startContainer === range.startContainer &&
+                   copy.endOffset === range.endOffset &&
+                   copy !== range;
+        range.detach();
+        var afterDetach = range.endOffset;
+        [before, selected, same, afterDetach].join("|")
+        "#,
+    );
+    assert_eq!(
+        output,
+        "true,0,true,0,true,true,true,true|false,true,0,1,true|true|1"
+    );
+}
+
+#[test]
+fn a_range_stringifies_the_text_between_its_boundary_points() {
+    let mut page = page(
+        "<div id=test>Test div</div>\n<div id=another>Another div</div>\n<div id=last>Last div</div>",
+    );
+    let output = run(
+        &mut page,
+        r#"
+        var range = document.createRange();
+        var testDiv = document.getElementById("test");
+        range.selectNodeContents(testDiv);
+        var whole = range.toString();
+        var text = testDiv.childNodes[0];
+        range.setStart(text, 5);
+        range.setEnd(text, 7);
+        var inner = range.toString();
+        var collapsed = range.collapsed;
+        var another = document.getElementById("another");
+        range.setStart(testDiv, 0);
+        range.setEnd(another, 0);
+        var across = range.toString();
+        [whole, inner, collapsed, across].join("|")
+        "#,
+    );
+    assert_eq!(output, "Test div|di|false|Test div\n");
+}
+
+#[test]
+fn delete_contents_cuts_both_ends_and_the_middle() {
+    let mut page = page("<p id=p>abc<em>def</em>ghi</p>");
+    let output = run(
+        &mut page,
+        r#"
+        var p = document.getElementById("p");
+        var text = p.firstChild;
+        var range = document.createRange();
+        range.setStart(text, 1);
+        range.setEnd(text, 2);
+        range.deleteContents();
+        var one = p.textContent;
+        var collapsed = range.collapsed && range.startOffset === 1;
+        range.setStart(p.firstChild, 1);
+        range.setEnd(p.lastChild, 1);
+        range.deleteContents();
+        [one, collapsed, p.innerHTML, range.toString()].join("|")
+        "#,
+    );
+    assert_eq!(output, "acdefghi|true|ahi|");
+}
+
+#[test]
+fn extract_and_clone_contents_build_a_fragment() {
+    let mut page = page("<div id=host><p>abc<em>def</em>ghi</p><p>jkl</p></div>");
+    let output = run(
+        &mut page,
+        r#"
+        var host = document.getElementById("host");
+        var p = host.firstChild;
+        var text = p.firstChild;
+        var range = document.createRange();
+        range.setStart(text, 1);
+        range.setEnd(host.childNodes[1], 0);
+        var clone = range.cloneContents();
+        var cloned = document.createElement("div");
+        cloned.appendChild(clone);
+        var before = host.innerHTML;
+        var extracted = range.extractContents();
+        var box = document.createElement("div");
+        box.appendChild(extracted);
+        [before, cloned.innerHTML, host.innerHTML, box.innerHTML, range.collapsed].join("|")
+        "#,
+    );
+    assert_eq!(
+        output,
+        "<p>abc<em>def</em>ghi</p><p>jkl</p>|<p>bc<em>def</em>ghi</p><p></p>|<p>a</p><p>jkl</p>|<p>bc<em>def</em>ghi</p><p></p>|true"
+    );
+}
+
+#[test]
+fn insert_node_splits_the_start_text_node() {
+    let mut page = page("<p id=p>abcd</p>");
+    let output = run(
+        &mut page,
+        r#"
+        var p = document.getElementById("p");
+        var range = document.createRange();
+        range.setStart(p.firstChild, 2);
+        range.collapse(true);
+        var em = document.createElement("em");
+        em.textContent = "X";
+        range.insertNode(em);
+        [p.innerHTML, range.startContainer === p, range.startOffset, range.endOffset].join("|")
+        "#,
+    );
+    assert_eq!(output, "ab<em>X</em>cd|true|2|2");
+}
+
+#[test]
+fn surround_contents_wraps_the_selection() {
+    let mut page = page("<p id=p>abcd</p>");
+    let output = run(
+        &mut page,
+        r#"
+        var p = document.getElementById("p");
+        var text = p.firstChild;
+        var range = document.createRange();
+        range.setStart(text, 1);
+        range.setEnd(text, 3);
+        var em = document.createElement("em");
+        range.surroundContents(em);
+        var wrapped = p.innerHTML;
+        var selected = range.startContainer === p && range.startOffset === 1 &&
+                       range.endOffset === 2;
+        var threw = "";
+        var outer = document.createElement("b");
+        outer.appendChild(document.createElement("i"));
+        var second = document.createRange();
+        second.setStart(p, 0);
+        second.setEnd(p, p.childNodes.length);
+        try { second.surroundContents(document.createElement("i")); }
+        catch (error) { threw = error.name; }
+        [wrapped, selected, threw].join("|")
+        "#,
+    );
+    assert_eq!(output, "a<em>bc</em>d|true|");
+}
+
+#[test]
+fn ranges_compare_points_and_boundaries() {
+    let mut page = page("<p id=p>abc</p><p id=q>def</p>");
+    let output = run(
+        &mut page,
+        r#"
+        var p = document.getElementById("p");
+        var q = document.getElementById("q");
+        var range = document.createRange();
+        range.setStart(p.firstChild, 1);
+        range.setEnd(q.firstChild, 2);
+        var points = [
+          range.comparePoint(p.firstChild, 0),
+          range.comparePoint(p.firstChild, 1),
+          range.comparePoint(q.firstChild, 2),
+          range.comparePoint(q.firstChild, 0),
+          range.isPointInRange(p.firstChild, 2),
+          range.isPointInRange(p, 0),
+          range.intersectsNode(p),
+          range.intersectsNode(q),
+          range.commonAncestorContainer === document.body
+        ].join(",");
+        var other = document.createRange();
+        other.selectNodeContents(q);
+        var compared = [
+          range.compareBoundaryPoints(Range.START_TO_START, other),
+          range.compareBoundaryPoints(Range.END_TO_END, other),
+          range.compareBoundaryPoints(Range.START_TO_END, other),
+          range.compareBoundaryPoints(Range.END_TO_START, other),
+          Range.START_TO_START, Range.END_TO_START
+        ].join(",");
+        var threw = "";
+        try { range.compareBoundaryPoints(9, other); }
+        catch (error) { threw = error.name; }
+        [points, compared, threw].join("|")
+        "#,
+    );
+    assert_eq!(
+        output,
+        "-1,0,0,0,true,false,true,true,true|-1,-1,1,-1,0,3|TypeError"
+    );
+}
+
+#[test]
+fn static_range_keeps_its_boundary_points() {
+    let mut page = page("<!doctype html><p id=p>abcd</p>");
+    let output = run(
+        &mut page,
+        r#"
+        var text = document.getElementById("p").firstChild;
+        var range = new StaticRange({
+          startContainer: text, startOffset: 1,
+          endContainer: text, endOffset: 3
+        });
+        var kept = [
+          range.startContainer === text, range.startOffset,
+          range.endContainer === text, range.endOffset,
+          range.collapsed, "startOffset" in Object.getPrototypeOf(range),
+          range instanceof StaticRange
+        ].join(",");
+        var threw = [];
+        try { new StaticRange(); } catch (error) { threw.push(error.name); }
+        var missing = document.createElement("p");
+        try {
+          new StaticRange({ startContainer: text, startOffset: 9,
+                            endContainer: text, endOffset: 1 });
+        } catch (error) { threw.push(error.name); }
+        try {
+          new StaticRange({ startContainer: document.doctype, startOffset: 0,
+                            endContainer: text, endOffset: 1 });
+        } catch (error) { threw.push(error.name); }
+        [kept, threw.join(",")].join("|")
+        "#,
+    );
+    assert_eq!(
+        output,
+        "true,1,true,3,false,true,true|TypeError,IndexSizeError,InvalidNodeTypeError"
+    );
+}

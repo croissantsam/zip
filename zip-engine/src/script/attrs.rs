@@ -1,0 +1,805 @@
+//! `Attr`, `NamedNodeMap` and the attribute methods of `Element`.
+//!
+//! The feature-module contract is in [`super`]. The `Attr` objects and the
+//! `NamedNodeMap` live in JavaScript; this module registers the few host
+//! functions that read or write one attribute, so every write still reaches
+//! the document and announces itself to the observers.
+//!
+//! An attribute node has no identifier in the document, so its identity stays
+//! in the realm: one `Attr` object per element and qualified name until the
+//! attribute is removed. The element wrapper is the key, so a second wrapper
+//! of the same element gets its own `Attr` objects.
+
+use super::bindings::{error, node_from_object, set_function, string};
+use super::dom::{self, NodeKind};
+use super::mutation;
+use super::{with_session, with_session_mut};
+use crate::error::EngineError;
+use v8::{Array, FunctionCallbackArguments, Local, Object, PinScope, ReturnValue, Value};
+use zip_dom::{Attribute, Document, NodeId};
+
+/// The `Attr` class, the `NamedNodeMap` proxy and the element methods.
+const CLASSES: &str = r#"
+(function () {
+  'use strict';
+
+  var INDEX_LIMIT = 4294967295;
+
+  var STATE = new WeakMap();
+  var OWNED = new WeakMap();
+  var MAPS = new WeakMap();
+  var ELEMENTS = new WeakMap();
+  var ATTR_BRAND = new WeakSet();
+  var MAP_BRAND = new WeakSet();
+
+  function rowsOf(element) {
+    var rows = globalThis.__zipAttributeList(element);
+    return rows === null ? null : rows;
+  }
+
+  function requireElement(element) {
+    var rows = rowsOf(element);
+    if (rows === null) {
+      throw new TypeError('Illegal invocation');
+    }
+    return rows;
+  }
+
+  function checkName(name) {
+    var qualified = String(name);
+    if (qualified === '') {
+      throw new DOMException(
+        "The qualified name provided ('') is empty.", 'InvalidCharacterError'
+      );
+    }
+    return qualified;
+  }
+
+  function isIndex(key) {
+    if (typeof key !== 'string') {
+      return false;
+    }
+    var number = Number(key);
+    if (!isFinite(number) || Math.floor(number) !== number) {
+      return false;
+    }
+    if (number < 0 || number >= INDEX_LIMIT) {
+      return false;
+    }
+    return String(number) === key;
+  }
+
+  function toUnsignedLong(value) {
+    var number = Number(value);
+    if (!isFinite(number)) {
+      return 0;
+    }
+    number = Math.trunc(number) % 4294967296;
+    return number < 0 ? number + 4294967296 : number;
+  }
+
+  // ----- Attr -----
+
+  function Attr() { throw new TypeError('Illegal constructor'); }
+  Object.defineProperty(Attr.prototype, 'constructor', {
+    value: Attr, writable: true, configurable: true
+  });
+  Object.defineProperty(Attr.prototype, Symbol.toStringTag, {
+    value: 'Attr', configurable: true
+  });
+
+  function stateOf(attr) {
+    var state = STATE.get(attr);
+    if (!state) {
+      throw new TypeError('Illegal invocation');
+    }
+    return state;
+  }
+
+  function valueOf(attr) {
+    var state = stateOf(attr);
+    if (state.element === null) {
+      return state.value;
+    }
+    var stored = globalThis.__zipAttributeGet(state.element, state.name, false);
+    return stored === null ? '' : stored;
+  }
+
+  function setValue(attr, value) {
+    var state = stateOf(attr);
+    var text = String(value);
+    if (state.element === null) {
+      state.value = text;
+      return;
+    }
+    globalThis.__zipAttributeSet(state.element, state.name, text);
+  }
+
+  function infoOf(attr) {
+    var state = stateOf(attr);
+    if (state.element !== null) {
+      var rows = rowsOf(state.element) || [];
+      for (var index = 0; index < rows.length; index++) {
+        if (rows[index][0] === state.name) {
+          return { localName: rows[index][1], prefix: rows[index][2] };
+        }
+      }
+    }
+    var colon = state.name.indexOf(':');
+    if (colon === -1) {
+      return { localName: state.name, prefix: null };
+    }
+    return {
+      localName: state.name.slice(colon + 1),
+      prefix: state.name.slice(0, colon)
+    };
+  }
+
+  function accessor(target, name, get, set) {
+    var descriptor = { get: get, enumerable: true, configurable: true };
+    if (set) {
+      descriptor.set = set;
+    }
+    Object.defineProperty(target, name, descriptor);
+  }
+
+  function method(target, name, value) {
+    Object.defineProperty(target, name, {
+      value: value, writable: true, enumerable: true, configurable: true
+    });
+  }
+
+  accessor(Attr.prototype, 'nodeType', function () { stateOf(this); return 2; });
+  accessor(Attr.prototype, 'nodeName', function () { return stateOf(this).name; });
+  accessor(Attr.prototype, 'name', function () { return stateOf(this).name; });
+  accessor(Attr.prototype, 'localName', function () { return infoOf(this).localName; });
+  accessor(Attr.prototype, 'prefix', function () { return infoOf(this).prefix; });
+  accessor(Attr.prototype, 'namespaceURI', function () { stateOf(this); return null; });
+  accessor(Attr.prototype, 'specified', function () { stateOf(this); return true; });
+  accessor(Attr.prototype, 'ownerElement', function () { return stateOf(this).element; });
+  accessor(
+    Attr.prototype,
+    'value',
+    function () { return valueOf(this); },
+    function (value) { setValue(this, value); }
+  );
+  accessor(
+    Attr.prototype,
+    'nodeValue',
+    function () { return valueOf(this); },
+    function (value) { setValue(this, value); }
+  );
+  accessor(
+    Attr.prototype,
+    'textContent',
+    function () { return valueOf(this); },
+    function (value) { setValue(this, value); }
+  );
+
+  function ownedMap(element) {
+    var map = OWNED.get(element);
+    if (!map) {
+      map = new Map();
+      OWNED.set(element, map);
+    }
+    return map;
+  }
+
+  function attributeFor(element, qualified) {
+    var map = ownedMap(element);
+    var key = qualified.toLowerCase();
+    var existing = map.get(key);
+    if (existing) {
+      return existing;
+    }
+    var attr = Object.create(Attr.prototype);
+    STATE.set(attr, { element: element, name: qualified, value: '' });
+    ATTR_BRAND.add(attr);
+    map.set(key, attr);
+    return attr;
+  }
+
+  function forget(element, qualified) {
+    var map = OWNED.get(element);
+    if (map) {
+      map.delete(qualified.toLowerCase());
+    }
+  }
+
+  function findAttribute(element, rows, qualified, exact) {
+    var wanted = exact ? qualified : qualified.toLowerCase();
+    for (var index = 0; index < rows.length; index++) {
+      var name = exact ? rows[index][0] : rows[index][0].toLowerCase();
+      if (name === wanted) {
+        return attributeFor(element, rows[index][0]);
+      }
+    }
+    return null;
+  }
+
+  function adopt(element, attr) {
+    if (!ATTR_BRAND.has(attr)) {
+      throw new TypeError('Illegal invocation');
+    }
+    var state = stateOf(attr);
+    if (state.element !== null && state.element !== element) {
+      throw new DOMException(
+        'The attribute is already in use by another element.', 'InUseAttributeError'
+      );
+    }
+    var value = valueOf(attr);
+    var map = ownedMap(element);
+    var key = state.name.toLowerCase();
+    var previous = map.has(key) ? map.get(key) : null;
+    globalThis.__zipAttributeSet(element, state.name, value);
+    state.element = element;
+    state.value = '';
+    map.set(key, attr);
+    return previous;
+  }
+
+  function detach(element, attr) {
+    if (!ATTR_BRAND.has(attr)) {
+      throw new TypeError('Illegal invocation');
+    }
+    var state = stateOf(attr);
+    if (state.element !== element) {
+      throw new DOMException(
+        'The attribute is not an attribute of this element.', 'NotFoundError'
+      );
+    }
+    var value = valueOf(attr);
+    globalThis.__zipAttributeRemove(element, state.name);
+    forget(element, state.name);
+    state.element = null;
+    state.value = value;
+    return attr;
+  }
+
+  // ----- NamedNodeMap -----
+
+  function NamedNodeMap() { throw new TypeError('Illegal constructor'); }
+  Object.defineProperty(NamedNodeMap.prototype, 'constructor', {
+    value: NamedNodeMap, writable: true, configurable: true
+  });
+  Object.defineProperty(NamedNodeMap.prototype, Symbol.toStringTag, {
+    value: 'NamedNodeMap', configurable: true
+  });
+
+  function mapElement(map) {
+    var element = ELEMENTS.get(map);
+    if (!element) {
+      throw new TypeError('Illegal invocation');
+    }
+    return element;
+  }
+
+  function mapRows(map) {
+    return requireElement(mapElement(map));
+  }
+
+  method(NamedNodeMap.prototype, 'item', function (index) {
+    var rows = mapRows(this);
+    var position = toUnsignedLong(index);
+    if (position >= rows.length) {
+      return null;
+    }
+    return attributeFor(mapElement(this), rows[position][0]);
+  });
+
+  method(NamedNodeMap.prototype, 'getNamedItem', function (name) {
+    var element = mapElement(this);
+    return findAttribute(element, requireElement(element), String(name), false);
+  });
+
+  method(NamedNodeMap.prototype, 'getNamedItemNS', function (namespace, localName) {
+    var element = mapElement(this);
+    if (namespace === null || namespace === '') {
+      return findAttribute(element, requireElement(element), String(localName), true);
+    }
+    return null;
+  });
+
+  method(NamedNodeMap.prototype, 'setNamedItem', function (attr) {
+    return adopt(mapElement(this), attr);
+  });
+
+  method(NamedNodeMap.prototype, 'setNamedItemNS', function (attr) {
+    return adopt(mapElement(this), attr);
+  });
+
+  function removeNamed(map, namespace, localName, namespaced) {
+    var element = mapElement(map);
+    var rows = requireElement(element);
+    var attribute = namespaced
+      ? NamedNodeMap.prototype.getNamedItemNS.call(map, namespace, localName)
+      : findAttribute(element, rows, String(localName), false);
+    if (attribute === null) {
+      throw new DOMException(
+        'No attribute with that name is present.', 'NotFoundError'
+      );
+    }
+    var state = stateOf(attribute);
+    var value = valueOf(attribute);
+    globalThis.__zipAttributeRemove(element, state.name);
+    forget(element, state.name);
+    state.element = null;
+    state.value = value;
+    return attribute;
+  }
+
+  method(NamedNodeMap.prototype, 'removeNamedItem', function (name) {
+    return removeNamed(this, null, name, false);
+  });
+
+  method(NamedNodeMap.prototype, 'removeNamedItemNS', function (namespace, localName) {
+    return removeNamed(this, namespace, localName, true);
+  });
+
+  method(NamedNodeMap.prototype, 'forEach', function (callback, thisArg) {
+    if (typeof callback !== 'function') {
+      throw new TypeError('The callback is not a function.');
+    }
+    var rows = mapRows(this);
+    var element = mapElement(this);
+    for (var index = 0; index < rows.length; index++) {
+      callback.call(thisArg, attributeFor(element, rows[index][0]), index, this);
+    }
+  });
+
+  method(NamedNodeMap.prototype, Symbol.iterator, function () {
+    var items = [];
+    var rows = mapRows(this);
+    var element = mapElement(this);
+    for (var index = 0; index < rows.length; index++) {
+      items.push(attributeFor(element, rows[index][0]));
+    }
+    return items[Symbol.iterator]();
+  });
+
+  accessor(NamedNodeMap.prototype, 'length', function () { return mapRows(this).length; });
+
+  var mapHandler = {
+    get: function (target, key, receiver) {
+      if (key === 'length') {
+        return mapRows(receiver).length;
+      }
+      var rows = mapRows(receiver);
+      if (isIndex(key)) {
+        var position = Number(key);
+        if (position >= rows.length) {
+          return undefined;
+        }
+        return attributeFor(mapElement(receiver), rows[position][0]);
+      }
+      if (typeof key === 'string') {
+        if (Reflect.getOwnPropertyDescriptor(target, key) ||
+            key in NamedNodeMap.prototype) {
+          return Reflect.get(target, key, receiver);
+        }
+        var found = findAttribute(mapElement(receiver), rows, key, false);
+        if (found !== null) {
+          return found;
+        }
+      }
+      return Reflect.get(target, key, receiver);
+    },
+    has: function (target, key) {
+      if (key === 'length' || isIndex(key)) {
+        return true;
+      }
+      if (typeof key === 'string' && nameSupported(target, key)) {
+        return true;
+      }
+      return Reflect.has(target, key);
+    },
+    set: function (target, key, value, receiver) {
+      if (receiver === proxyOf(target) && supportedKey(target, key)) {
+        return false;
+      }
+      return Reflect.set(target, key, value);
+    },
+    deleteProperty: function (target, key) {
+      return !supportedKey(target, key) && Reflect.deleteProperty(target, key);
+    },
+    ownKeys: function (target) {
+      return supportedKeys(target);
+    },
+    getOwnPropertyDescriptor: function (target, key) {
+      if (!supportedKey(target, key) && !isIndexKey(target, key)) {
+        return Reflect.getOwnPropertyDescriptor(target, key);
+      }
+      var element = ELEMENTS.get(target);
+      var rows = element === undefined ? [] : requireElement(element);
+      if (isIndex(key)) {
+        var position = Number(key);
+        if (position >= rows.length) {
+          return undefined;
+        }
+        return {
+          value: attributeFor(element, rows[position][0]),
+          writable: false, enumerable: true, configurable: true
+        };
+      }
+      var found = findAttribute(element, rows, key, false);
+      if (found === null) {
+        return undefined;
+      }
+      return { value: found, writable: false, enumerable: false, configurable: true };
+    }
+  };
+
+  function proxyOf(target) {
+    var element = ELEMENTS.get(target);
+    return element === undefined ? null : MAPS.get(element);
+  }
+
+  function isIndexKey(target, key) {
+    if (!isIndex(key)) {
+      return false;
+    }
+    var element = ELEMENTS.get(target);
+    return element !== undefined && Number(key) < requireElement(element).length;
+  }
+
+  function supportedKey(target, key) {
+    if (isIndexKey(target, key)) {
+      return true;
+    }
+    if (typeof key !== 'string' || key === '') {
+      return false;
+    }
+    var element = ELEMENTS.get(target);
+    if (element === undefined) {
+      return false;
+    }
+    return findAttribute(element, requireElement(element), key, false) !== null;
+  }
+
+  function supportedKeys(target) {
+    var keys = [];
+    var element = ELEMENTS.get(target);
+    if (element === undefined) {
+      return Reflect.ownKeys(target);
+    }
+    var rows = requireElement(element);
+    for (var index = 0; index < rows.length; index++) {
+      keys.push(String(index));
+    }
+    var extra = Reflect.ownKeys(target);
+    for (index = 0; index < extra.length; index++) {
+      if (keys.indexOf(extra[index]) === -1) {
+        keys.push(extra[index]);
+      }
+    }
+    return keys;
+  }
+
+  function namedMap(element) {
+    var existing = MAPS.get(element);
+    if (existing) {
+      return existing;
+    }
+    var target = Object.create(NamedNodeMap.prototype);
+    var proxy = new Proxy(target, mapHandler);
+    MAPS.set(element, proxy);
+    ELEMENTS.set(proxy, element);
+    ELEMENTS.set(target, element);
+    MAP_BRAND.add(proxy);
+    return proxy;
+  }
+
+  // ----- Element -----
+
+  var elementProto = Element.prototype;
+
+  accessor(elementProto, 'attributes', function () {
+    requireElement(this);
+    return namedMap(this);
+  });
+
+  method(elementProto, 'hasAttribute', function (name) {
+    var qualified = checkName(name);
+    requireElement(this);
+    return globalThis.__zipAttributeGet(this, qualified, false) !== null;
+  });
+
+  method(elementProto, 'hasAttributes', function () {
+    return requireElement(this).length > 0;
+  });
+
+  method(elementProto, 'getAttributeNames', function () {
+    return requireElement(this).map(function (row) { return row[0]; });
+  });
+
+  method(elementProto, 'getAttributeNode', function (name) {
+    var qualified = String(name);
+    if (qualified === '') {
+      return null;
+    }
+    var rows = requireElement(this);
+    return findAttribute(this, rows, qualified, false);
+  });
+
+  method(elementProto, 'setAttributeNode', function (attr) {
+    requireElement(this);
+    return adopt(this, attr);
+  });
+
+  method(elementProto, 'removeAttributeNode', function (attr) {
+    requireElement(this);
+    return detach(this, attr);
+  });
+
+  method(elementProto, 'removeAttribute', function (name) {
+    var qualified = checkName(name);
+    requireElement(this);
+    if (globalThis.__zipAttributeRemove(this, qualified)) {
+      forget(this, qualified);
+    }
+  });
+
+  method(elementProto, 'toggleAttribute', function (qualifiedName, force) {
+    var qualified = checkName(qualifiedName);
+    requireElement(this);
+    var present = globalThis.__zipAttributeGet(this, qualified, false) !== null;
+    if (force === undefined) {
+      if (present) {
+        globalThis.__zipAttributeRemove(this, qualified);
+        forget(this, qualified);
+        return false;
+      }
+      globalThis.__zipAttributeSet(this, qualified, '');
+      return true;
+    }
+    if (force) {
+      if (!present) {
+        globalThis.__zipAttributeSet(this, qualified, '');
+      }
+      return true;
+    }
+    if (present) {
+      globalThis.__zipAttributeRemove(this, qualified);
+      forget(this, qualified);
+    }
+    return false;
+  });
+
+  globalThis.Attr = Attr;
+  globalThis.NamedNodeMap = NamedNodeMap;
+  globalThis.__zipCreateAttribute = function (name) {
+    var qualified = checkName(name).toLowerCase();
+    var attr = Object.create(Attr.prototype);
+    STATE.set(attr, { element: null, name: qualified, value: '' });
+    ATTR_BRAND.add(attr);
+    return attr;
+  };
+})();
+"#;
+
+/// Installs the attribute classes and globals into the realm.
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
+    let global = scope.get_current_context().global(scope);
+    set_function(scope, global, "__zipAttributeList", attribute_list);
+    set_function(scope, global, "__zipAttributeGet", attribute_get);
+    set_function(scope, global, "__zipAttributeSet", attribute_set);
+    set_function(scope, global, "__zipAttributeRemove", attribute_remove);
+    let source = string(scope, CLASSES).ok_or_else(|| error("cannot allocate the attributes"))?;
+    let script = v8::Script::compile(scope, source, None)
+        .ok_or_else(|| error("cannot compile the attributes"))?;
+    script
+        .run(scope)
+        .ok_or_else(|| error("cannot install the attributes"))?;
+    Ok(())
+}
+
+/// Adds `createAttribute` to the `document` object.
+pub(crate) fn install_document(scope: &mut PinScope<'_, '_>, document: Local<'_, Object>) {
+    super::traversal::install_factory(scope, document, "createAttribute", "__zipCreateAttribute");
+}
+
+/// Reads the element behind the first argument of a host function.
+fn element_argument(
+    scope: &PinScope<'_, '_>,
+    arguments: &FunctionCallbackArguments<'_>,
+) -> Option<NodeId> {
+    let object = arguments.get(0).to_object(scope)?;
+    let node = node_from_object(scope, object)?;
+    let kind = with_session(|session| dom::kind(&session.document, node)).flatten()?;
+    (kind == NodeKind::Element).then_some(node)
+}
+
+/// Returns the qualified name of an attribute, with its prefix.
+fn qualified_name(attribute: &Attribute) -> String {
+    match attribute.prefix() {
+        Some(prefix) => format!("{prefix}:{}", attribute.name()),
+        None => attribute.name().to_owned(),
+    }
+}
+
+/// Finds one attribute of an element by qualified name.
+fn find<'a>(
+    document: &'a Document,
+    node: NodeId,
+    name: &str,
+    exact: bool,
+) -> Option<&'a Attribute> {
+    let element = document.node(node)?.as_element()?;
+    element.attributes().iter().find(|attribute| {
+        let qualified = qualified_name(attribute);
+        if exact {
+            qualified == name
+        } else {
+            qualified.eq_ignore_ascii_case(name)
+        }
+    })
+}
+
+/// Says whether a name holds anything.
+fn is_present(document: &Document, node: NodeId, name: &str, exact: bool) -> bool {
+    find(document, node, name, exact).is_some()
+}
+
+/// Lists the attributes of one element for the realm.
+fn attribute_list(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = element_argument(scope, &arguments) else {
+        return;
+    };
+    let rows = with_session(|session| {
+        let element = session.document.node(node)?.as_element()?;
+        Some(
+            element
+                .attributes()
+                .iter()
+                .map(|attribute| {
+                    (
+                        qualified_name(attribute),
+                        attribute.name().to_owned(),
+                        attribute.prefix().map(str::to_owned),
+                        attribute.value().to_owned(),
+                    )
+                })
+                .collect::<Vec<_>>(),
+        )
+    })
+    .flatten();
+    let Some(rows) = rows else {
+        return;
+    };
+    let array = Array::new(scope, rows.len() as i32);
+    for (index, (qualified, local, prefix, value)) in rows.into_iter().enumerate() {
+        let entry = Array::new(scope, 4);
+        let prefix = match prefix {
+            Some(prefix) => string(scope, &prefix).map(Into::into),
+            None => Some(v8::null(scope).into()),
+        };
+        let (Some(qualified), Some(local), Some(prefix), Some(value)) = (
+            string(scope, &qualified),
+            string(scope, &local),
+            prefix,
+            string(scope, &value),
+        ) else {
+            continue;
+        };
+        entry.set_index(scope, 0, qualified.into());
+        entry.set_index(scope, 1, local.into());
+        entry.set_index(scope, 2, prefix);
+        entry.set_index(scope, 3, value.into());
+        array.set_index(scope, index as u32, entry.into());
+    }
+    return_value.set(array.into());
+}
+
+/// Reads one attribute value, or null when the attribute is absent.
+fn attribute_get(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = element_argument(scope, &arguments) else {
+        return;
+    };
+    let name = arguments.get(1).to_rust_string_lossy(scope);
+    let exact = arguments.get(2).boolean_value(scope);
+    let value = with_session(|session| {
+        find(&session.document, node, &name, exact).map(|attribute| attribute.value().to_owned())
+    })
+    .flatten();
+    match value.and_then(|value| string(scope, &value)) {
+        Some(value) => return_value.set(value.into()),
+        None => return_value.set(v8::null(scope).into()),
+    }
+}
+
+/// Writes one attribute, and announces the change to the observers.
+fn attribute_set(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = element_argument(scope, &arguments) else {
+        return;
+    };
+    let name = arguments.get(1).to_rust_string_lossy(scope);
+    let value = arguments.get(2).to_rust_string_lossy(scope);
+    let record_name = name.to_ascii_lowercase();
+    let observing = mutation::observing(scope);
+    let old = if observing {
+        with_session(|session| {
+            find(&session.document, node, &name, false)
+                .map(|attribute| attribute.value().to_owned())
+        })
+        .flatten()
+    } else {
+        None
+    };
+    let written = with_session_mut(|session| match name.split_once(':') {
+        Some((prefix, local)) if !prefix.is_empty() && !local.is_empty() => session
+            .document
+            .set_attribute_with_prefix(node, prefix, local, &value),
+        _ => session.document.set_attribute(node, &name, &value),
+    });
+    match written {
+        Some(Ok(())) => {
+            if observing {
+                mutation::announce_attribute(scope, node, &record_name, old.as_deref());
+            }
+        }
+        Some(Err(error)) => super::bindings::throw_dom_error(scope, error),
+        None => {}
+    }
+}
+
+/// Removes one attribute, and announces the change to the observers.
+fn attribute_remove(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = element_argument(scope, &arguments) else {
+        return;
+    };
+    let name = arguments.get(1).to_rust_string_lossy(scope);
+    let exact = arguments.get(2).boolean_value(scope);
+    let present =
+        with_session(|session| is_present(&session.document, node, &name, exact)).unwrap_or(false);
+    if !present {
+        return_value.set(v8::Boolean::new(scope, false).into());
+        return;
+    }
+    let observing = mutation::observing(scope);
+    let old = if observing {
+        with_session(|session| {
+            find(&session.document, node, &name, exact)
+                .map(|attribute| attribute.value().to_owned())
+        })
+        .flatten()
+    } else {
+        None
+    };
+    let local = with_session(|session| {
+        find(&session.document, node, &name, exact).map(|attribute| attribute.name().to_owned())
+    })
+    .flatten()
+    .unwrap_or_else(|| name.clone());
+    let removed = with_session_mut(|session| session.document.remove_attribute(node, &local));
+    match removed {
+        Some(Ok(())) => {
+            if observing {
+                mutation::announce_attribute(
+                    scope,
+                    node,
+                    &name.to_ascii_lowercase(),
+                    old.as_deref(),
+                );
+            }
+            return_value.set(v8::Boolean::new(scope, true).into());
+        }
+        Some(Err(error)) => super::bindings::throw_dom_error(scope, error),
+        None => {}
+    }
+}

@@ -65,6 +65,45 @@ part of the embedding API yet. DOM documents stay private to pages.
   `webkitMatchesSelector` alias. A bad selector throws a `SyntaxError`
   `DOMException` with code 12, and a missing argument throws `TypeError`.
   `querySelectorAll` returns a static `NodeList`.
+- `Element`, `Document` and a document fragment have `append` and `prepend`,
+  which take nodes and strings. A document fragment passed to
+  `appendChild`, `insertBefore`, `append` or `prepend` inserts its children
+  and is left empty.
+- `Element` has an `innerHTML` setter. It parses the markup with the element
+  as context, so `innerHTML` on a `table` keeps its `tbody` insert, and it
+  replaces the children. `textContent` reads on any node except a document,
+  which returns `null`.
+- `new Text`, `new Comment` and `new DocumentFragment` make nodes. A document
+  fragment has the `DocumentFragment` prototype, which inherits `Node`.
+- `NodeFilter`, `document.createTreeWalker` and `document.createNodeIterator`
+  exist, with the traversal methods of each. The traversal runs in JavaScript
+  over the node wrappers, because the document stays private to the session. A
+  filter that calls back into its walker throws `InvalidStateError`.
+- `document.createRange` and `new Range()` exist, with the boundary methods,
+  the content methods and the `StaticRange` constructor. A range updates on the
+  tree mutations it can see.
+- `MutationObserver` and `MutationRecord` exist. The queue lives in JavaScript;
+  the bindings call `announce_child_list`, `announce_attribute` or
+  `announce_character_data` after a successful write, and `observing` keeps a
+  write cheap when no observer is registered. The callback runs as a
+  microtask.
+- `HTMLCollection` is live and has `length`, `item`, `namedItem`, indices,
+  names and iteration. `children`, `firstElementChild`, `lastElementChild`,
+  `childElementCount`, `nextElementSibling` and `previousElementSibling` read
+  the tree on each access. `getElementsByTagName`, `getElementsByTagNameNS` and
+  `getElementsByClassName` return an `HTMLCollection`.
+- An element keeps its namespace URI and its prefix in `zip-dom`, so
+  `namespaceURI`, `prefix`, `localName` and the qualified `tagName` come from
+  the node. `createElement` and the parser give the XHTML namespace;
+  `createElementNS` validates the qualified name and throws
+  `InvalidCharacterError` or `NamespaceError`.
+- `Element.attributes`, `Attr` and `NamedNodeMap` live in JavaScript, over four
+  host functions that read and write the `zip-dom` attributes. Every one of
+  those writes goes through `mutation::announce_attribute`, so an observer
+  still sees it.
+- `Element.classList` is a live `DOMTokenList` that rewrites the `class`
+  attribute through `className`. `DOMImplementation` exists, and `hasFeature`
+  returns true for every argument, as the DOM standard now says.
 - A rejected DOM mutation throws a `DOMException` with the name and legacy code
   that the DOM standard gives. A value that is not a node throws a `TypeError`.
 - A script runs in a V8 realm over a thread-local session that holds the page
@@ -83,6 +122,22 @@ part of the embedding API yet. DOM documents stay private to pages.
   waits for the next one; a listener removed during a dispatch is skipped. A
   listener that throws has no effect on the rest of the dispatch.
 - Navigation does not run page scripts. A host calls `run_script` itself.
+
+## Script modules
+
+`src/script/` keeps one page API area per module: `range`, `mutation`,
+`collections`, `iterator`, `traversal`, `events`, `attrs`, `tokens`,
+`namespaces` and `implementation`. A module offers `install(scope)` for its
+classes and globals and `install_document(scope, object)` for its `document`
+methods; `bindings` calls both. A module owns its file and its test file under
+`tests/`. It uses the `pub(crate)` helpers of `bindings` to build or read a
+wrapper, and never edits another module. The feature modules keep their classes
+in JavaScript because those only need the `Node` surface, and the document
+stays private to the session.
+
+A module that runs after another one can redefine the same property. Keep the
+`install` order and the `install_document` order the same, and do not leave two
+definitions of one method: delete the stub when the real one arrives.
 
 ## Dependencies
 
@@ -115,7 +170,21 @@ with `null`, `undefined` and a number, the UTF-16 `length`, the five edit
 methods and their bounds errors, and the stored copy after `document.write`
 merges text into a node. It covers the selector methods: the static `NodeList`
 of `querySelectorAll`, `matches`, `closest`, and the `SyntaxError` and
-`TypeError` cases.
+`TypeError` cases. It covers `append` and `prepend` with nodes and strings, the
+fragment that inserts its children, the `innerHTML` setter with its context
+parse, the `Text`, `Comment` and `DocumentFragment` constructors, and
+`TreeWalker` with a rejecting and a skipping filter.
+`tests/script_range.rs` covers the range boundary methods, the content
+methods, the error names and `StaticRange`. `tests/script_mutation.rs` covers
+the record types, the option validation, the microtask callback and two
+observers on one mutation. `tests/script_collections.rs` covers the live
+`HTMLCollection`, its names and the element children. `tests/script_iterator.rs`
+covers `NodeIterator` traversal and the removal during filtering.
+`tests/script_namespaces.rs` covers the namespace of an element and of an
+attribute, the qualified name and the three lookup methods.
+`tests/script_attrs.rs` covers `Attr`, the live `NamedNodeMap` and the simple
+attribute methods. `tests/script_tokens.rs` covers `classList` and its errors.
+`tests/script_implementation.rs` covers `document.implementation`.
 `tests/events.rs` covers registration, removal, the `once` and `passive`
 options, the three dispatch phases, the propagation and canceled flags,
 `CustomEvent` detail, re-entrant dispatch and listener changes during a

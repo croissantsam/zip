@@ -1,0 +1,319 @@
+//! `DOMTokenList` and `Element.classList`.
+//!
+//! The feature-module contract is in [`super`]. The list is a `Proxy` over a
+//! plain object: every read splits the attribute value again, so the list stays
+//! live, and one list is cached per element. The attribute is read and written
+//! with `getAttribute` and `setAttribute`, so a `classList` change announces
+//! itself to `MutationObserver` like any other attribute write.
+
+use crate::error::EngineError;
+use v8::{Local, Object, PinScope};
+
+/// The JavaScript class, the live proxy and the `classList` getter.
+const CLASSES: &str = r#"
+(function () {
+  'use strict';
+
+  var INDEX_LIMIT = 4294967295;
+  var STATE = new WeakMap();
+  var LISTS = new WeakMap();
+
+  function DOMTokenList() { throw new TypeError('Illegal constructor'); }
+  Object.defineProperty(DOMTokenList.prototype, Symbol.toStringTag, {
+    value: 'DOMTokenList', configurable: true
+  });
+
+  function whitespace(code) {
+    return code === 9 || code === 10 || code === 12 || code === 13 || code === 32;
+  }
+
+  function split(value) {
+    var tokens = [];
+    var start = -1;
+    var i;
+    function take(token) {
+      if (tokens.indexOf(token) === -1) { tokens.push(token); }
+    }
+    for (i = 0; i < value.length; i++) {
+      if (whitespace(value.charCodeAt(i))) {
+        if (start >= 0) { take(value.slice(start, i)); start = -1; }
+      } else if (start < 0) {
+        start = i;
+      }
+    }
+    if (start >= 0) { take(value.slice(start)); }
+    return tokens;
+  }
+
+  function attribute(state) {
+    var value = state.element.getAttribute(state.attribute);
+    return value === null ? '' : value;
+  }
+
+  function tokensOf(state) {
+    return split(attribute(state));
+  }
+
+  // The update steps: nothing to write when the attribute is absent and the
+  // token set is empty; otherwise the attribute takes the serialized set.
+  function update(state, tokens) {
+    if (tokens.length === 0 && state.element.getAttribute(state.attribute) === null) {
+      return;
+    }
+    state.element.setAttribute(state.attribute, tokens.join(' '));
+  }
+
+  function requireList(list) {
+    var state = STATE.get(list);
+    if (state === undefined) { throw new TypeError('Illegal invocation'); }
+    return state;
+  }
+
+  function isEmpty(value) {
+    return value === '';
+  }
+
+  function hasWhitespace(value) {
+    for (var i = 0; i < value.length; i++) {
+      if (whitespace(value.charCodeAt(i))) { return true; }
+    }
+    return false;
+  }
+
+  function syntaxError() {
+    return new DOMException('The token provided must not be empty.', 'SyntaxError');
+  }
+
+  function invalidCharacterError() {
+    return new DOMException(
+      'The token provided contains whitespace.', 'InvalidCharacterError');
+  }
+
+  function token(argument) {
+    var value = String(argument);
+    if (isEmpty(value)) { throw syntaxError(); }
+    if (hasWhitespace(value)) { throw invalidCharacterError(); }
+    return value;
+  }
+
+  // `replace` validates both tokens, and every empty token reports before any
+  // token with whitespace.
+  function tokenPair(first, second) {
+    var left = String(first);
+    var right = String(second);
+    if (isEmpty(left) || isEmpty(right)) { throw syntaxError(); }
+    if (hasWhitespace(left) || hasWhitespace(right)) { throw invalidCharacterError(); }
+    return [left, right];
+  }
+
+  function toUnsignedLong(value) {
+    var number = Number(value);
+    if (!isFinite(number) || number === 0) { return 0; }
+    number = Math.trunc(number) % 4294967296;
+    return number < 0 ? number + 4294967296 : number;
+  }
+
+  function isIndex(key) {
+    if (typeof key !== 'string') { return false; }
+    if (key === '' || String(toUnsignedLong(key)) !== key) { return false; }
+    return Number(key) < INDEX_LIMIT;
+  }
+
+  function item(index) {
+    var tokens = tokensOf(requireList(this));
+    var position = toUnsignedLong(index);
+    return position < tokens.length ? tokens[position] : null;
+  }
+
+  // `contains` does not validate the token: an empty or spaced token is
+  // simply absent from the list.
+  function contains(argument) {
+    var tokens = tokensOf(requireList(this));
+    return tokens.indexOf(String(argument)) !== -1;
+  }
+
+  function add() {
+    var state = requireList(this);
+    var wanted = [];
+    var i;
+    for (i = 0; i < arguments.length; i++) { wanted.push(token(arguments[i])); }
+    var next = tokensOf(state);
+    for (i = 0; i < wanted.length; i++) {
+      if (next.indexOf(wanted[i]) === -1) { next.push(wanted[i]); }
+    }
+    update(state, next);
+  }
+
+  function remove() {
+    var state = requireList(this);
+    var unwanted = [];
+    var i;
+    for (i = 0; i < arguments.length; i++) { unwanted.push(token(arguments[i])); }
+    var next = tokensOf(state).filter(function (value) {
+      return unwanted.indexOf(value) === -1;
+    });
+    update(state, next);
+  }
+
+  function toggle(argument, force) {
+    var state = requireList(this);
+    var value = token(argument);
+    var tokens = tokensOf(state);
+    var present = tokens.indexOf(value) !== -1;
+    var wanted = force === undefined ? !present : Boolean(force);
+    if (wanted === present) { return present; }
+    var next = tokens.slice();
+    if (wanted) {
+      next.push(value);
+    } else {
+      next.splice(next.indexOf(value), 1);
+    }
+    update(state, next);
+    return wanted;
+  }
+
+  function replace(argument, replacement) {
+    var state = requireList(this);
+    var pair = tokenPair(argument, replacement);
+    var value = pair[0];
+    var other = pair[1];
+    var tokens = tokensOf(state);
+    var position = tokens.indexOf(value);
+    if (position === -1) { return false; }
+    // The token takes the place of `token` in the ordered set, and the set
+    // keeps the first occurrence of each name.
+    var next = [];
+    for (var i = 0; i < tokens.length; i++) {
+      var candidate = tokens[i] === value ? other : tokens[i];
+      if (next.indexOf(candidate) === -1) { next.push(candidate); }
+    }
+    update(state, next);
+    return true;
+  }
+
+  function supports() {
+    throw new TypeError('No supported tokens.');
+  }
+
+  var methods = {
+    item: item,
+    contains: contains,
+    add: add,
+    remove: remove,
+    toggle: toggle,
+    replace: replace,
+    supports: supports,
+    toString: function () { return attribute(requireList(this)); }
+  };
+  Object.keys(methods).forEach(function (name) {
+    Object.defineProperty(DOMTokenList.prototype, name, {
+      value: methods[name], writable: true, configurable: true
+    });
+  });
+
+  // An iterable interface takes `entries`, `forEach`, `keys`, `values` and
+  // `@@iterator` from `Array.prototype`; the proxy supplies the indices.
+  var ITERABLE = ['entries', 'forEach', 'keys', 'values'];
+  ITERABLE.forEach(function (name) {
+    Object.defineProperty(DOMTokenList.prototype, name, {
+      value: Array.prototype[name], writable: true, configurable: true
+    });
+  });
+  Object.defineProperty(DOMTokenList.prototype, Symbol.iterator, {
+    value: typeof Array.prototype.values === 'function'
+      ? Array.prototype.values
+      : Array.prototype[Symbol.iterator],
+    writable: true, configurable: true
+  });
+  Object.defineProperty(DOMTokenList.prototype, 'length', {
+    get: function () { return tokensOf(requireList(this)).length; },
+    configurable: true
+  });
+  Object.defineProperty(DOMTokenList.prototype, 'value', {
+    get: function () { return attribute(requireList(this)); },
+    set: function (given) {
+      var state = requireList(this);
+      state.element.setAttribute(state.attribute, String(given));
+    },
+    configurable: true
+  });
+
+  function createList(element, name) {
+    var target = Object.create(DOMTokenList.prototype);
+    function live() { return tokensOf(STATE.get(list)); }
+    var list = new Proxy(target, {
+      get: function (self, key, receiver) {
+        if (isIndex(key)) {
+          var tokens = live();
+          return Number(key) < tokens.length ? tokens[Number(key)] : undefined;
+        }
+        return Reflect.get(self, key, receiver);
+      },
+      has: function (self, key) {
+        if (isIndex(key)) { return Number(key) < live().length; }
+        return Reflect.has(self, key);
+      },
+      set: function (self, key, value, receiver) {
+        if (isIndex(key) && Number(key) < live().length) { return false; }
+        return Reflect.set(self, key, value, receiver);
+      },
+      deleteProperty: function (self, key) {
+        if (isIndex(key) && Number(key) < live().length) { return false; }
+        return Reflect.deleteProperty(self, key);
+      },
+      ownKeys: function (self) {
+        var keys = [];
+        var tokens = live();
+        for (var i = 0; i < tokens.length; i++) { keys.push(String(i)); }
+        return keys.concat(Reflect.ownKeys(self));
+      },
+      getOwnPropertyDescriptor: function (self, key) {
+        if (isIndex(key)) {
+          var tokens = live();
+          if (Number(key) < tokens.length) {
+            return {
+              value: tokens[Number(key)],
+              writable: false, enumerable: true, configurable: true
+            };
+          }
+          return undefined;
+        }
+        var descriptor = Reflect.getOwnPropertyDescriptor(self, key);
+        if (descriptor !== undefined) { descriptor.configurable = true; }
+        return descriptor;
+      }
+    });
+    STATE.set(list, { element: element, attribute: name });
+    return list;
+  }
+
+  Object.defineProperty(globalThis.__zipPrototypes.element, 'classList', {
+    get: function () {
+      var list = LISTS.get(this);
+      if (list !== undefined) { return list; }
+      list = createList(this, 'class');
+      LISTS.set(this, list);
+      return list;
+    },
+    // An assignment is ignored, so a strict-mode write does not throw.
+    set: function () {},
+    enumerable: true,
+    configurable: true
+  });
+})();
+"#;
+
+/// Installs the `DOMTokenList` class and the `classList` getter.
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
+    let error = || EngineError::ScriptError {
+        name: "Error".to_owned(),
+        message: "cannot install the token list class".to_owned(),
+    };
+    let source = v8::String::new(scope, CLASSES).ok_or_else(error)?;
+    let script = v8::Script::compile(scope, source, None).ok_or_else(error)?;
+    script.run(scope).ok_or_else(error)?;
+    Ok(())
+}
+
+/// Adds nothing to `document`: `DOMTokenList` is reached through `classList`.
+pub(crate) fn install_document(_scope: &mut PinScope<'_, '_>, _document: Local<'_, Object>) {}

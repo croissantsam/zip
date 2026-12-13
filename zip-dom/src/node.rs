@@ -67,6 +67,11 @@ impl Doctype {
 pub struct Attribute {
     pub(crate) name: Box<str>,
     pub(crate) prefix: Option<Box<str>>,
+    /// The namespace URI, or `None` when the attribute has no namespace.
+    ///
+    /// The HTML parser gives no namespace to the attributes it sees; only a
+    /// script call such as `setAttributeNS` gives one.
+    pub(crate) namespace: Option<Box<str>>,
     pub(crate) value: String,
 }
 
@@ -80,6 +85,7 @@ impl Attribute {
         Self {
             name: name.into(),
             prefix: None,
+            namespace: None,
             value: value.into(),
         }
     }
@@ -89,9 +95,37 @@ impl Attribute {
         self
     }
 
+    /// Gives the attribute a namespace URI.
+    pub(crate) fn with_namespace(mut self, namespace: Box<str>) -> Self {
+        self.namespace = Some(namespace);
+        self
+    }
+
+    /// Returns the attribute namespace URI, when it has one.
+    ///
+    /// An attribute of an HTML tree has no namespace, even when its name holds
+    /// a colon.
+    pub fn namespace(&self) -> Option<&str> {
+        self.namespace.as_deref()
+    }
+
     /// Returns the lowercase local attribute name, without its prefix.
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// Returns true when `name` is this attribute's qualified name.
+    pub(crate) fn has_qualified_name(&self, name: &str) -> bool {
+        let Some(prefix) = self.prefix() else {
+            return self.name.eq_ignore_ascii_case(name);
+        };
+        let bytes = name.as_bytes();
+        if bytes.len() != prefix.len() + 1 + self.name.len() {
+            return false;
+        }
+        bytes[..prefix.len()].eq_ignore_ascii_case(prefix.as_bytes())
+            && bytes[prefix.len()] == b':'
+            && bytes[prefix.len() + 1..].eq_ignore_ascii_case(self.name.as_bytes())
     }
 
     /// Returns the namespace prefix, such as `xlink`, when the attribute has
@@ -117,6 +151,22 @@ impl Attribute {
     }
 }
 
+/// Returns true when `attribute` is in `namespace_uri`.
+///
+/// An empty URI matches an attribute with no namespace.
+fn in_namespace(attribute: &Attribute, namespace_uri: &str) -> bool {
+    attribute.namespace().unwrap_or_default() == namespace_uri
+}
+
+/// The HTML namespace URI.
+pub const HTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
+
+/// The SVG namespace URI.
+pub const SVG_NAMESPACE: &str = "http://www.w3.org/2000/svg";
+
+/// The MathML namespace URI.
+pub const MATHML_NAMESPACE: &str = "http://www.w3.org/1998/Math/MathML";
+
 /// The namespace of an element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Namespace {
@@ -128,17 +178,79 @@ pub enum Namespace {
     MathMl,
 }
 
+impl Namespace {
+    /// Returns the namespace URI of the namespace.
+    pub fn uri(self) -> &'static str {
+        match self {
+            Self::Html => HTML_NAMESPACE,
+            Self::Svg => SVG_NAMESPACE,
+            Self::MathMl => MATHML_NAMESPACE,
+        }
+    }
+
+    /// Returns the namespace with this URI.
+    ///
+    /// A URI that the tree builder never sees maps to [`Namespace::Html`].
+    /// Callers that keep a foreign URI store it apart, on the element itself.
+    pub fn from_uri(uri: &str) -> Self {
+        match uri {
+            SVG_NAMESPACE => Self::Svg,
+            MATHML_NAMESPACE => Self::MathMl,
+            _ => Self::Html,
+        }
+    }
+}
+
+/// The qualified-name parts a script can give to an element.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ElementName {
+    pub(crate) namespace_uri: Box<str>,
+    pub(crate) prefix: Option<Box<str>>,
+}
+
+impl ElementName {
+    /// Returns the namespace URI.
+    pub fn namespace_uri(&self) -> &str {
+        &self.namespace_uri
+    }
+
+    /// Returns the prefix, when the qualified name has one.
+    pub fn prefix(&self) -> Option<&str> {
+        self.prefix.as_deref()
+    }
+}
+
 /// An element with ordered attributes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Element {
     pub(crate) name: Box<str>,
     pub(crate) namespace: Namespace,
+    /// The namespace URI and prefix a script gave, which the three
+    /// tree-builder namespaces do not cover.
+    ///
+    /// Both sit behind one box, so a parsed element pays nothing for them and
+    /// a node keeps its size budget.
+    pub(crate) name_extra: Option<Box<ElementName>>,
     /// The attributes, or `None` when the element has none.
     ///
-    /// An option keeps the common case at eight bytes instead of a vector's
+    /// The box keeps the common case at eight bytes instead of a vector's
     /// twenty-four, which matters because a page holds many elements and few
     /// attributes.
-    pub(crate) attributes: Option<Box<[Attribute]>>,
+    pub(crate) attributes: Option<Box<Attributes>>,
+}
+
+/// The attributes of one element, in insertion order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Attributes(Box<[Attribute]>);
+
+impl Attributes {
+    fn as_slice(&self) -> &[Attribute] {
+        &self.0
+    }
+
+    fn as_mut_slice(&mut self) -> &mut [Attribute] {
+        &mut self.0
+    }
 }
 
 impl Element {
@@ -153,9 +265,34 @@ impl Element {
         self.namespace
     }
 
+    /// Returns the namespace URI of the element.
+    pub fn namespace_uri(&self) -> &str {
+        match self.name_extra.as_deref() {
+            Some(extra) => extra.namespace_uri(),
+            None => self.namespace.uri(),
+        }
+    }
+
+    /// Returns the namespace prefix of a qualified name, when it has one.
+    pub fn prefix(&self) -> Option<&str> {
+        self.name_extra.as_deref()?.prefix()
+    }
+
+    /// Returns the qualified name: the prefix, a colon and the local name when
+    /// the element has a prefix, and the local name otherwise.
+    pub fn qualified_name(&self) -> String {
+        match self.prefix() {
+            Some(prefix) => format!("{prefix}:{}", self.name),
+            None => self.name.to_string(),
+        }
+    }
+
     /// Returns attributes in insertion order.
     pub fn attributes(&self) -> &[Attribute] {
-        self.attributes.as_deref().unwrap_or_default()
+        self.attributes
+            .as_deref()
+            .map(Attributes::as_slice)
+            .unwrap_or_default()
     }
 
     /// Returns the attribute with `name` and `prefix`, to change in place.
@@ -166,15 +303,65 @@ impl Element {
     ) -> Option<&mut Attribute> {
         self.attributes
             .as_deref_mut()?
+            .as_mut_slice()
             .iter_mut()
             .find(|attribute| {
                 attribute.name.eq_ignore_ascii_case(name) && attribute.prefix() == prefix
             })
     }
 
+    /// Returns the attribute with `namespace_uri` and `name`, to change in
+    /// place. An empty `namespace_uri` matches an attribute with no namespace.
+    pub(crate) fn attribute_in_mut(
+        &mut self,
+        namespace_uri: &str,
+        name: &str,
+    ) -> Option<&mut Attribute> {
+        self.attributes
+            .as_deref_mut()?
+            .as_mut_slice()
+            .iter_mut()
+            .find(|attribute| {
+                in_namespace(attribute, namespace_uri) && attribute.name.eq_ignore_ascii_case(name)
+            })
+    }
+
+    /// Returns the attribute with `namespace_uri` and `name`.
+    pub(crate) fn attribute_in(&self, namespace_uri: &str, name: &str) -> Option<&Attribute> {
+        self.attributes().iter().find(|attribute| {
+            in_namespace(attribute, namespace_uri) && attribute.name.eq_ignore_ascii_case(name)
+        })
+    }
+
+    /// Removes the attribute with `namespace_uri` and `name`.
+    pub(crate) fn remove_attribute_in(&mut self, namespace_uri: &str, name: &str) {
+        let Some(attributes) = self.attributes.as_deref().map(Attributes::as_slice) else {
+            return;
+        };
+        let kept: Vec<Attribute> = attributes
+            .iter()
+            .filter(|attribute| {
+                !(in_namespace(attribute, namespace_uri)
+                    && attribute.name.eq_ignore_ascii_case(name))
+            })
+            .cloned()
+            .collect();
+        self.attributes = if kept.len() == attributes.len() {
+            self.attributes.take()
+        } else if kept.is_empty() {
+            None
+        } else {
+            Some(Box::new(Attributes(kept.into_boxed_slice())))
+        };
+    }
+
     /// Adds `attribute`, or replaces the one with the same name and prefix.
     pub(crate) fn insert_attribute(&mut self, attribute: Attribute) {
-        let existing = self.attributes.as_deref().unwrap_or_default();
+        let existing = self
+            .attributes
+            .as_deref()
+            .map(Attributes::as_slice)
+            .unwrap_or_default();
         let position = existing.iter().position(|candidate| {
             candidate.name.eq_ignore_ascii_case(attribute.name())
                 && candidate.prefix() == attribute.prefix()
@@ -182,14 +369,14 @@ impl Element {
         match position {
             Some(position) => {
                 if let Some(attributes) = self.attributes.as_deref_mut() {
-                    attributes[position] = attribute;
+                    attributes.as_mut_slice()[position] = attribute;
                 }
             }
             // Copying into a vector and then boxing it would allocate twice.
             // Most elements carry no attribute or one, so a box built straight
             // from the items is both smaller and faster.
             None => {
-                self.attributes = Some(match existing {
+                self.attributes = Some(Box::new(Attributes(match existing {
                     [] => Box::new([attribute]),
                     [one] => Box::new([one.clone(), attribute]),
                     [one, two] => Box::new([one.clone(), two.clone(), attribute]),
@@ -198,14 +385,14 @@ impl Element {
                         attributes.push(attribute);
                         attributes.into_boxed_slice()
                     }
-                });
+                })));
             }
         }
     }
 
     /// Removes the attribute named `name`, and changes nothing when it is absent.
     pub(crate) fn remove_attribute(&mut self, name: &str) {
-        let Some(attributes) = self.attributes.as_deref() else {
+        let Some(attributes) = self.attributes.as_deref().map(Attributes::as_slice) else {
             return;
         };
         if !attributes
@@ -222,17 +409,19 @@ impl Element {
         self.attributes = if kept.is_empty() {
             None
         } else {
-            Some(kept.into_boxed_slice())
+            Some(Box::new(Attributes(kept.into_boxed_slice())))
         };
     }
 
-    /// Returns an attribute value by local name, without its prefix.
+    /// Returns an attribute value by qualified name.
     ///
+    /// `href` matches an attribute whose local name is `href`, and `x:href`
+    /// matches one whose prefix `x` and name `href` make that qualified name.
     /// Comparison ignores ASCII case.
     pub fn attribute(&self, name: &str) -> Option<&str> {
         self.attributes()
             .iter()
-            .find(|attribute| attribute.name.eq_ignore_ascii_case(name))
+            .find(|attribute| attribute.has_qualified_name(name))
             .map(Attribute::value)
     }
 }

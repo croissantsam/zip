@@ -1,0 +1,513 @@
+//! Element and attribute namespaces for page scripts.
+//!
+//! The feature-module contract is in [`super`]. This module adds the namespace
+//! accessors of `Element`, the `*NS` attribute methods and the namespace
+//! lookup methods of `Node`. The classes stay in JavaScript and call the
+//! bindings of this module, which own the name rules and reach the document.
+//!
+//! A qualified name is checked here, before anything reaches the tree: the DOM
+//! standard wants `InvalidCharacterError` for a bad name and `NamespaceError`
+//! for a prefix without a namespace. The tree only stores the result.
+
+use super::bindings::{
+    node_from_object, set_function, string, throw_dom_error, throw_dom_exception,
+};
+use super::{with_session, with_session_mut};
+use crate::error::EngineError;
+use v8::{FunctionCallbackArguments, Local, Object, PinScope, ReturnValue, Value};
+use zip_dom::{Document, NodeData, NodeId};
+
+/// The XML namespace URI, which always uses the `xml` prefix.
+const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
+
+/// The namespace URI of the `xmlns` attributes.
+const XMLNS_NAMESPACE: &str = "http://www.w3.org/2000/xmlns/";
+
+/// The JavaScript side: the prototype methods that call the bindings.
+const CLASSES: &str = r#"
+(function () {
+  'use strict';
+
+  function element(value) {
+    if (value === null || typeof value !== 'object' || value.nodeType !== 1) {
+      throw new TypeError("The value must be an element.");
+    }
+    return value;
+  }
+  function ns(value) {
+    if (value === null || value === undefined) {
+      return '';
+    }
+    return String(value);
+  }
+
+  var setAttributeNS = globalThis.__zipSetAttributeNS;
+  var getAttributeNS = globalThis.__zipGetAttributeNS;
+  var removeAttributeNS = globalThis.__zipRemoveAttributeNS;
+  var hasAttributeNS = globalThis.__zipHasAttributeNS;
+  var lookupNamespaceURI = globalThis.__zipLookupNamespaceURI;
+  var lookupPrefix = globalThis.__zipLookupPrefix;
+  var isDefaultNamespace = globalThis.__zipIsDefaultNamespace;
+
+  function define(target, name, value) {
+    Object.defineProperty(target, name, {
+      value: value, writable: true, configurable: true
+    });
+  }
+
+  define(Element.prototype, 'setAttributeNS', function (namespace, qualifiedName, value) {
+    setAttributeNS(element(this), ns(namespace), String(qualifiedName), String(value));
+  });
+  define(Element.prototype, 'getAttributeNS', function (namespace, localName) {
+    return getAttributeNS(element(this), ns(namespace), String(localName));
+  });
+  define(Element.prototype, 'removeAttributeNS', function (namespace, localName) {
+    removeAttributeNS(element(this), ns(namespace), String(localName));
+  });
+  define(Element.prototype, 'hasAttributeNS', function (namespace, localName) {
+    return hasAttributeNS(element(this), ns(namespace), String(localName));
+  });
+  define(Element.prototype, 'getAttributeNodeNS', function (namespace, localName) {
+    var value = getAttributeNS(element(this), ns(namespace), String(localName));
+    return value === null ? null : { name: String(localName), value: value };
+  });
+
+  define(Node.prototype, 'lookupNamespaceURI', function (prefix) {
+    return lookupNamespaceURI(this, prefix === null || prefix === undefined ? null : String(prefix));
+  });
+  define(Node.prototype, 'lookupPrefix', function (namespace) {
+    return lookupPrefix(this, ns(namespace));
+  });
+  define(Node.prototype, 'isDefaultNamespace', function (namespace) {
+    return isDefaultNamespace(this, ns(namespace));
+  });
+})();
+"#;
+
+/// Installs the namespace bindings and the prototype methods.
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
+    let global = scope.get_current_context().global(scope);
+    set_function(scope, global, "__zipSetAttributeNS", set_attribute_ns);
+    set_function(scope, global, "__zipGetAttributeNS", get_attribute_ns);
+    set_function(scope, global, "__zipRemoveAttributeNS", remove_attribute_ns);
+    set_function(scope, global, "__zipHasAttributeNS", has_attribute_ns);
+    set_function(
+        scope,
+        global,
+        "__zipLookupNamespaceURI",
+        lookup_namespace_uri,
+    );
+    set_function(scope, global, "__zipLookupPrefix", lookup_prefix);
+    set_function(
+        scope,
+        global,
+        "__zipIsDefaultNamespace",
+        is_default_namespace,
+    );
+    let error = || EngineError::ScriptError {
+        name: "Error".to_owned(),
+        message: "cannot install the namespace bindings".to_owned(),
+    };
+    let source = v8::String::new(scope, CLASSES).ok_or_else(error)?;
+    let script = v8::Script::compile(scope, source, None).ok_or_else(error)?;
+    script.run(scope).ok_or_else(error)?;
+    Ok(())
+}
+
+/// Adds the namespace methods to the `document` object.
+///
+/// `document.createElementNS` is a binding of `bindings`, which owns the
+/// document, so this module adds nothing here.
+pub(crate) fn install_document(_scope: &mut PinScope<'_, '_>, _document: Local<'_, Object>) {}
+
+/// Splits and checks a qualified name against a namespace URI.
+///
+/// The namespace is already the empty string when the caller passed `null` or
+/// `undefined`. A bad name gives `InvalidCharacterError` and a prefix without a
+/// namespace gives `NamespaceError`, as the DOM standard says.
+pub(crate) fn parse_qualified_name(
+    namespace: &str,
+    qualified: &str,
+) -> Result<(Option<String>, String), &'static str> {
+    let (prefix, local) = match qualified.split_once(':') {
+        Some((prefix, local)) => {
+            if prefix.is_empty() || local.is_empty() {
+                return Err("InvalidCharacterError");
+            }
+            (Some(prefix), local)
+        }
+        None => (None, qualified),
+    };
+    if !is_name(local) {
+        return Err("InvalidCharacterError");
+    }
+    if prefix.is_some() && namespace.is_empty() {
+        return Err("NamespaceError");
+    }
+    if prefix == Some("xml") && namespace != XML_NAMESPACE {
+        return Err("NamespaceError");
+    }
+    let is_xmlns = qualified == "xmlns" || prefix == Some("xmlns");
+    if is_xmlns && namespace != XMLNS_NAMESPACE {
+        return Err("NamespaceError");
+    }
+    if namespace == XMLNS_NAMESPACE && !is_xmlns {
+        return Err("NamespaceError");
+    }
+    Ok((prefix.map(str::to_owned), local.to_owned()))
+}
+
+/// Returns true when `name` matches the XML `Name` production.
+///
+/// `document.createElement` accepts a name with a colon; only
+/// `createElementNS` applies the namespace rules of a qualified name.
+pub(crate) fn is_valid_name(name: &str) -> bool {
+    is_name(name)
+}
+
+/// Returns true when `name` matches the XML `Name` production.
+fn is_name(name: &str) -> bool {
+    let mut characters = name.chars();
+    let Some(first) = characters.next() else {
+        return false;
+    };
+    is_name_start(first) && characters.all(is_name_character)
+}
+
+/// Returns true for a character that may start a name.
+fn is_name_start(character: char) -> bool {
+    character.is_ascii_alphabetic() || character == '_' || character == ':' || !character.is_ascii()
+}
+
+/// Returns true for a character that may follow the first name character.
+fn is_name_character(character: char) -> bool {
+    is_name_start(character)
+        || character.is_ascii_digit()
+        || matches!(character, '-' | '.' | '\u{B7}')
+        || ('\u{300}'..='\u{36F}').contains(&character)
+        || ('\u{203F}'..='\u{2040}').contains(&character)
+}
+
+/// Reads a namespace argument: `null` and `undefined` mean no namespace.
+fn namespace_argument(scope: &PinScope<'_, '_>, value: Local<'_, Value>) -> String {
+    if value.is_null_or_undefined() {
+        String::new()
+    } else {
+        value.to_rust_string_lossy(scope)
+    }
+}
+
+/// Reads the element of the first argument.
+fn element_argument(scope: &mut PinScope<'_, '_>, value: Local<'_, Value>) -> Option<NodeId> {
+    let object = value.to_object(scope)?;
+    node_from_object(scope, object)
+}
+
+fn set_attribute_ns(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = element_argument(scope, arguments.get(0)) else {
+        return;
+    };
+    let namespace = namespace_argument(scope, arguments.get(1));
+    let qualified = arguments.get(2).to_rust_string_lossy(scope);
+    let value = arguments.get(3).to_rust_string_lossy(scope);
+    let (prefix, local) = match parse_qualified_name(&namespace, &qualified) {
+        Ok(parts) => parts,
+        Err(name) => {
+            throw_dom_exception(scope, name, "the name or the namespace is not valid");
+            return;
+        }
+    };
+    let result = with_session_mut(|session| {
+        session
+            .document
+            .set_attribute_ns(node, &namespace, prefix.as_deref(), &local, &value)
+    });
+    if let Some(Err(error)) = result {
+        throw_dom_error(scope, error);
+    }
+}
+
+fn get_attribute_ns(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = element_argument(scope, arguments.get(0)) else {
+        return;
+    };
+    let namespace = namespace_argument(scope, arguments.get(1));
+    let local = arguments.get(2).to_rust_string_lossy(scope);
+    let value = with_session(|session| {
+        session
+            .document
+            .attribute_ns(node, &namespace, &local)
+            .map(str::to_owned)
+    })
+    .flatten();
+    match value.and_then(|value| string(scope, &value)) {
+        Some(value) => return_value.set(value.into()),
+        None => return_value.set(v8::null(scope).into()),
+    }
+}
+
+fn remove_attribute_ns(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = element_argument(scope, arguments.get(0)) else {
+        return;
+    };
+    let namespace = namespace_argument(scope, arguments.get(1));
+    let local = arguments.get(2).to_rust_string_lossy(scope);
+    let result = with_session_mut(|session| {
+        session
+            .document
+            .remove_attribute_ns(node, &namespace, &local)
+    });
+    if let Some(Err(error)) = result {
+        throw_dom_error(scope, error);
+    }
+}
+
+fn has_attribute_ns(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = element_argument(scope, arguments.get(0)) else {
+        return;
+    };
+    let namespace = namespace_argument(scope, arguments.get(1));
+    let local = arguments.get(2).to_rust_string_lossy(scope);
+    let found = with_session(|session| {
+        session
+            .document
+            .attribute_ns(node, &namespace, &local)
+            .is_some()
+    })
+    .unwrap_or(false);
+    return_value.set(v8::Boolean::new(scope, found).into());
+}
+
+/// Reads a node argument, which may be any node.
+fn node_argument(scope: &mut PinScope<'_, '_>, value: Local<'_, Value>) -> Option<NodeId> {
+    let object = value.to_object(scope)?;
+    node_from_object(scope, object)
+}
+
+fn lookup_namespace_uri(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_argument(scope, arguments.get(0)) else {
+        return;
+    };
+    let prefix = arguments.get(1);
+    let prefix = if prefix.is_null_or_undefined() {
+        None
+    } else {
+        // An empty prefix asks for the default namespace, like `null`.
+        let prefix = prefix.to_rust_string_lossy(scope);
+        if prefix.is_empty() {
+            None
+        } else {
+            Some(prefix)
+        }
+    };
+    let found = with_session(|session| {
+        locate_namespace(&session.document, node, prefix.as_deref()).map(|uri| uri.to_owned())
+    })
+    .flatten();
+    match found.and_then(|uri| string(scope, &uri)) {
+        Some(uri) => return_value.set(uri.into()),
+        None => return_value.set(v8::null(scope).into()),
+    }
+}
+
+fn lookup_prefix(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_argument(scope, arguments.get(0)) else {
+        return;
+    };
+    let namespace = namespace_argument(scope, arguments.get(1));
+    let found =
+        with_session(|session| locate_prefix(&session.document, node, &namespace)).flatten();
+    match found.and_then(|prefix| string(scope, &prefix)) {
+        Some(prefix) => return_value.set(prefix.into()),
+        None => return_value.set(v8::null(scope).into()),
+    }
+}
+
+fn is_default_namespace(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_argument(scope, arguments.get(0)) else {
+        return;
+    };
+    let namespace = namespace_argument(scope, arguments.get(1));
+    let matches = with_session(|session| {
+        locate_namespace(&session.document, node, None).unwrap_or_default() == namespace
+    })
+    .unwrap_or(false);
+    return_value.set(v8::Boolean::new(scope, matches).into());
+}
+
+/// Finds the namespace URI that `prefix` names, from `node` upwards.
+///
+/// `None` asks for the default namespace. A node that is not an element starts
+/// at its parent element, as the DOM standard says. The walk only moves through
+/// elements, so it always ends.
+fn locate_namespace<'a>(
+    document: &'a Document,
+    node: NodeId,
+    prefix: Option<&str>,
+) -> Option<&'a str> {
+    // The two built-in prefixes answer only inside a tree, so a fragment or an
+    // empty document has no namespace for them.
+    let first = starting_element(document, node)?;
+    match prefix {
+        Some("xml") => return Some(XML_NAMESPACE),
+        Some("xmlns") => return Some(XMLNS_NAMESPACE),
+        _ => {}
+    }
+    let mut current = Some(first);
+    while let Some(id) = current {
+        let element = document.node(id)?.data().as_element()?;
+        if element.prefix() == prefix && !element.namespace_uri().is_empty() {
+            return Some(element.namespace_uri());
+        }
+        let name = prefix.unwrap_or("xmlns");
+        if let Some(attribute) = element.attributes().iter().find(|attribute| {
+            attribute.namespace() == Some(XMLNS_NAMESPACE) && attribute.name() == name
+        }) {
+            return Some(attribute.value());
+        }
+        current = parent_element(document, id);
+    }
+    None
+}
+
+/// Finds a prefix that declares `namespace`, from `node` upwards.
+fn locate_prefix(document: &Document, node: NodeId, namespace: &str) -> Option<String> {
+    if namespace.is_empty() {
+        return None;
+    }
+    let mut current = starting_element(document, node);
+    while let Some(id) = current {
+        let element = document.node(id)?.data().as_element()?;
+        if element.namespace_uri() == namespace {
+            if let Some(prefix) = element.prefix() {
+                return Some(prefix.to_owned());
+            }
+        }
+        for attribute in element.attributes() {
+            if attribute.namespace() == Some(XMLNS_NAMESPACE)
+                && attribute.value() == namespace
+                && attribute.prefix() == Some("xmlns")
+            {
+                return Some(attribute.name().to_owned());
+            }
+        }
+        current = parent_element(document, id);
+    }
+    None
+}
+
+/// Returns the element a lookup starts at: the node itself when it is an
+/// element, its document element when it is a document, and its parent element
+/// otherwise.
+fn starting_element(document: &Document, node: NodeId) -> Option<NodeId> {
+    let data = document.node(node)?.data();
+    match data {
+        NodeData::Element(_) => Some(node),
+        NodeData::Document => document_element(document, node),
+        // A doctype and a fragment stand outside any tree of elements.
+        NodeData::Doctype(_) => None,
+        _ if data.is_document_fragment() || data.is_template_contents() => None,
+        _ => {
+            let parent = document.node(node)?.parent()?;
+            if matches!(document.node(parent)?.data(), NodeData::Element(_)) {
+                Some(parent)
+            } else if document.node(parent)?.data().is_document() {
+                document_element(document, parent)
+            } else {
+                None
+            }
+        }
+    }
+}
+
+/// Returns the first element child of a document.
+fn document_element(document: &Document, document_node: NodeId) -> Option<NodeId> {
+    document
+        .node(document_node)?
+        .children()
+        .iter()
+        .copied()
+        .find(|child| {
+            matches!(
+                document.node(*child).map(|node| node.data()),
+                Some(NodeData::Element(_))
+            )
+        })
+}
+
+/// Returns the parent of an element, when the parent is itself an element.
+fn parent_element(document: &Document, node: NodeId) -> Option<NodeId> {
+    let parent = document.node(node)?.parent()?;
+    match document.node(parent)?.data() {
+        NodeData::Element(_) => Some(parent),
+        _ => None,
+    }
+}
+
+/// Keeps the constants alive for the tests of this module.
+#[cfg(test)]
+mod tests {
+    use super::{is_name, parse_qualified_name};
+
+    /// The HTML namespace URI.
+    const HTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
+
+    #[test]
+    fn a_name_needs_a_name_start_character() {
+        assert!(is_name("div"));
+        assert!(is_name("_a"));
+        assert!(is_name("a"));
+        assert!(!is_name("1foo"));
+        assert!(!is_name(""));
+        assert!(!is_name("fo o"));
+    }
+
+    #[test]
+    fn a_qualified_name_checks_the_namespace() {
+        assert_eq!(
+            parse_qualified_name(HTML_NAMESPACE, "div"),
+            Ok((None, "div".to_owned()))
+        );
+        assert_eq!(
+            parse_qualified_name("urn:x", "p:a"),
+            Ok((Some("p".to_owned()), "a".to_owned()))
+        );
+        assert_eq!(parse_qualified_name("", "p:a"), Err("NamespaceError"));
+        assert_eq!(
+            parse_qualified_name("urn:x", "1a"),
+            Err("InvalidCharacterError")
+        );
+        assert_eq!(
+            parse_qualified_name("urn:x", ":a"),
+            Err("InvalidCharacterError")
+        );
+    }
+}

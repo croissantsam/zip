@@ -1,0 +1,452 @@
+//! `HTMLCollection` and the live element children of `ParentNode`.
+//!
+//! The feature-module contract is in [`super`]. The collection is a `Proxy`
+//! over a plain object: every read walks the tree, so the collection stays
+//! live, and no node list is cached. The supported names follow the DOM
+//! standard: the `id` of every element, then the `name` of every HTML element,
+//! in tree order and without duplicates.
+
+use crate::error::EngineError;
+use v8::{Local, Object, PinScope};
+
+/// The JavaScript classes, the collection proxy and the element getters.
+const CLASSES: &str = r#"
+(function () {
+  'use strict';
+
+  var XHTML_NS = 'http://www.w3.org/1999/xhtml';
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+  var MATHML_NS = 'http://www.w3.org/1998/Math/MathML';
+  var INDEX_LIMIT = 4294967295;
+
+  var BRAND = new WeakSet();
+  var ITEMS = new WeakMap();
+  var ELEMENT_CHILDREN = new WeakMap();
+
+  function HTMLCollection() { throw new TypeError('Illegal constructor'); }
+  Object.defineProperty(HTMLCollection.prototype, Symbol.toStringTag, {
+    value: 'HTMLCollection', configurable: true
+  });
+
+  function toUnsignedLong(value) {
+    var number = Number(value);
+    if (!isFinite(number)) {
+      return 0;
+    }
+    number = Math.trunc(number) % 4294967296;
+    return number < 0 ? number + 4294967296 : number;
+  }
+
+  function requireArgument(name, given) {
+    if (given < 1) {
+      throw new TypeError(
+        "Failed to execute '" + name + "': 1 argument required, but only 0 present."
+      );
+    }
+  }
+
+  function itemsOf(collection) {
+    var items = ITEMS.get(collection);
+    if (!items) {
+      throw new TypeError('Illegal invocation');
+    }
+    return items();
+  }
+
+  function isIndex(key) {
+    if (typeof key !== 'string') {
+      return false;
+    }
+    var number = Number(key);
+    if (!isFinite(number) || Math.floor(number) !== number) {
+      return false;
+    }
+    if (number < 0 || number >= INDEX_LIMIT) {
+      return false;
+    }
+    return String(number) === key;
+  }
+
+  function isHtmlElement(element) {
+    var tag = element.nodeName;
+    return typeof tag === 'string' && tag === tag.toUpperCase();
+  }
+
+  function supportedNames(list) {
+    var names = [];
+    for (var index = 0; index < list.length; index++) {
+      var element = list[index];
+      var id = element.getAttribute('id');
+      if (id && names.indexOf(id) === -1) {
+        names.push(id);
+      }
+      if (isHtmlElement(element)) {
+        var name = element.getAttribute('name');
+        if (name && names.indexOf(name) === -1) {
+          names.push(name);
+        }
+      }
+    }
+    return names;
+  }
+
+  function findNamed(list, name) {
+    if (typeof name !== 'string' || name === '') {
+      return null;
+    }
+    for (var index = 0; index < list.length; index++) {
+      if (list[index].getAttribute('id') === name) {
+        return list[index];
+      }
+    }
+    for (var other = 0; other < list.length; other++) {
+      if (isHtmlElement(list[other]) && list[other].getAttribute('name') === name) {
+        return list[other];
+      }
+    }
+    return null;
+  }
+
+  function collectionFrom(items) {
+    var target = Object.create(HTMLCollection.prototype);
+    var proxy = new Proxy(target, {
+      get: function (object, key, receiver) {
+        if (receiver !== proxy) {
+          var own = Reflect.getOwnPropertyDescriptor(receiver, key);
+          if (own) {
+            return own.value;
+          }
+        }
+        if (key === Symbol.iterator) {
+          return HTMLCollection.prototype[Symbol.iterator];
+        }
+        if (!isIndex(key) && Reflect.getOwnPropertyDescriptor(object, key)) {
+          return Reflect.get(object, key, receiver);
+        }
+        if (key === 'length') {
+          if (!BRAND.has(receiver)) {
+            throw new TypeError('Illegal invocation');
+          }
+          return items().length;
+        }
+        if (isIndex(key)) {
+          var list = items();
+          var index = Number(key);
+          return index < list.length ? list[index] : undefined;
+        }
+        if (typeof key === 'string' && key !== '') {
+          var found = findNamed(items(), key);
+          if (found !== null) {
+            return found;
+          }
+        }
+        return Reflect.get(object, key, receiver);
+      },
+      has: function (object, key) {
+        if (key === 'length' || key === 'item' || key === 'namedItem') {
+          return true;
+        }
+        if (isIndex(key)) {
+          return Number(key) < items().length;
+        }
+        if (typeof key === 'string' && key !== '') {
+          return findNamed(items(), key) !== null;
+        }
+        return Reflect.has(object, key);
+      },
+      set: function (object, key, value, receiver) {
+        var supported = isIndex(key) ||
+          (typeof key === 'string' && findNamed(items(), key) !== null);
+        if (supported && receiver === proxy) {
+          return false;
+        }
+        if (receiver !== proxy) {
+          return Reflect.defineProperty(receiver, key, {
+            value: value, writable: true, enumerable: true, configurable: true
+          });
+        }
+        return Reflect.set(object, key, value);
+      },
+      deleteProperty: function (object, key) {
+        if (isIndex(key) && Number(key) < items().length) {
+          return false;
+        }
+        if (typeof key === 'string' && findNamed(items(), key) !== null) {
+          return false;
+        }
+        return Reflect.deleteProperty(object, key);
+      },
+      ownKeys: function (object) {
+        var list = items();
+        var keys = [];
+        var index;
+        for (index = 0; index < list.length; index++) {
+          keys.push(String(index));
+        }
+        var names = supportedNames(list);
+        for (index = 0; index < names.length; index++) {
+          keys.push(names[index]);
+        }
+        var extra = Reflect.ownKeys(object);
+        for (index = 0; index < extra.length; index++) {
+          if (keys.indexOf(extra[index]) === -1) {
+            keys.push(extra[index]);
+          }
+        }
+        return keys;
+      },
+      getOwnPropertyDescriptor: function (object, key) {
+        if (isIndex(key)) {
+          var list = items();
+          var index = Number(key);
+          if (index >= list.length) {
+            return undefined;
+          }
+          return {
+            value: list[index], writable: false, enumerable: true, configurable: true
+          };
+        }
+        if (typeof key === 'string' && findNamed(items(), key) !== null) {
+          return {
+            value: findNamed(items(), key), writable: false, enumerable: false,
+            configurable: true
+          };
+        }
+        return Reflect.getOwnPropertyDescriptor(object, key);
+      },
+      defineProperty: function (object, key, descriptor) {
+        if (isIndex(key)) {
+          return false;
+        }
+        if (typeof key === 'string' && findNamed(items(), key) !== null) {
+          return false;
+        }
+        return Reflect.defineProperty(object, key, descriptor);
+      }
+    });
+    BRAND.add(proxy);
+    ITEMS.set(proxy, items);
+    return proxy;
+  }
+
+  Object.defineProperty(HTMLCollection.prototype, 'length', {
+    get: function () { return itemsOf(this).length; }, configurable: true
+  });
+  Object.defineProperty(HTMLCollection.prototype, 'item', {
+    value: function (index) {
+      var list = itemsOf(this);
+      var number = toUnsignedLong(index);
+      return number < list.length ? list[number] : null;
+    },
+    writable: true, configurable: true
+  });
+  Object.defineProperty(HTMLCollection.prototype, 'namedItem', {
+    value: function (name) { return findNamed(itemsOf(this), String(name)); },
+    writable: true, configurable: true
+  });
+  Object.defineProperty(HTMLCollection.prototype, Symbol.iterator, {
+    value: function () { return itemsOf(this).slice()[Symbol.iterator](); },
+    writable: true, configurable: true
+  });
+
+  function elementChildren(node) {
+    var children = [];
+    var child = node.firstChild;
+    while (child !== null) {
+      if (child.nodeType === 1) {
+        children.push(child);
+      }
+      child = child.nextSibling;
+    }
+    return children;
+  }
+
+  function descendants(root, test) {
+    var found = [];
+    function walk(node) {
+      var child = node.firstChild;
+      while (child !== null) {
+        if (child.nodeType === 1 && test(child)) {
+          found.push(child);
+        }
+        walk(child);
+        child = child.nextSibling;
+      }
+    }
+    walk(root);
+    return found;
+  }
+
+  function matchesTag(element, wanted) {
+    var tag = element.nodeName;
+    return tag === wanted || String(tag).toLowerCase() === wanted.toLowerCase();
+  }
+
+  function matchesNamespace(element, namespace) {
+    if (namespace === '*') {
+      return true;
+    }
+    if (isHtmlElement(element)) {
+      return namespace === XHTML_NS;
+    }
+    return namespace === SVG_NS || namespace === MATHML_NS || namespace !== XHTML_NS;
+  }
+
+  function matchesClasses(element, tokens) {
+    var attribute = element.getAttribute('class');
+    if (attribute === null) {
+      return false;
+    }
+    var parts = String(attribute).split(/[\t\n\f\r ]+/);
+    for (var index = 0; index < tokens.length; index++) {
+      if (parts.indexOf(tokens[index]) === -1) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  var queries = {
+    getElementsByTagName: function (name) {
+      requireArgument('getElementsByTagName', arguments.length);
+      var root = this;
+      var wanted = String(name);
+      return collectionFrom(function () {
+        if (wanted === '*') {
+          return descendants(root, function () { return true; });
+        }
+        return descendants(root, function (element) { return matchesTag(element, wanted); });
+      });
+    },
+    getElementsByTagNameNS: function (namespace, localName) {
+      requireArgument('getElementsByTagNameNS', arguments.length);
+      var root = this;
+      var space = String(namespace);
+      var local = String(localName);
+      return collectionFrom(function () {
+        return descendants(root, function (element) {
+          var named = local === '*' || matchesTag(element, local);
+          return named && matchesNamespace(element, space);
+        });
+      });
+    },
+    getElementsByClassName: function (names) {
+      requireArgument('getElementsByClassName', arguments.length);
+      var root = this;
+      var tokens = String(names).split(/[\t\n\f\r ]+/).filter(function (token) {
+        return token !== '';
+      });
+      return collectionFrom(function () {
+        if (tokens.length === 0) {
+          return [];
+        }
+        return descendants(root, function (element) {
+          return matchesClasses(element, tokens);
+        });
+      });
+    }
+  };
+
+  var NODE = globalThis.__zipPrototypes.node;
+  var ELEMENT = globalThis.__zipPrototypes.element;
+
+  Object.keys(queries).forEach(function (name) {
+    Object.defineProperty(ELEMENT, name, {
+      value: queries[name], writable: true, configurable: true
+    });
+  });
+
+  Object.defineProperty(NODE, 'children', {
+    get: function () {
+      var node = this;
+      var existing = ELEMENT_CHILDREN.get(node);
+      if (existing) {
+        return existing;
+      }
+      var collection = collectionFrom(function () { return elementChildren(node); });
+      ELEMENT_CHILDREN.set(node, collection);
+      return collection;
+    },
+    configurable: true
+  });
+  Object.defineProperty(NODE, 'childElementCount', {
+    get: function () { return elementChildren(this).length; }, configurable: true
+  });
+  Object.defineProperty(NODE, 'firstElementChild', {
+    get: function () {
+      var list = elementChildren(this);
+      return list.length ? list[0] : null;
+    },
+    configurable: true
+  });
+  Object.defineProperty(NODE, 'lastElementChild', {
+    get: function () {
+      var list = elementChildren(this);
+      return list.length ? list[list.length - 1] : null;
+    },
+    configurable: true
+  });
+  Object.defineProperty(NODE, 'nextElementSibling', {
+    get: function () {
+      var sibling = this.nextSibling;
+      while (sibling !== null && sibling.nodeType !== 1) {
+        sibling = sibling.nextSibling;
+      }
+      return sibling;
+    },
+    configurable: true
+  });
+  Object.defineProperty(NODE, 'previousElementSibling', {
+    get: function () {
+      var sibling = this.previousSibling;
+      while (sibling !== null && sibling.nodeType !== 1) {
+        sibling = sibling.previousSibling;
+      }
+      return sibling;
+    },
+    configurable: true
+  });
+
+  globalThis.__zipCollectionDocumentMethods = queries;
+  globalThis.HTMLCollection = HTMLCollection;
+})();
+"#;
+
+/// Installs the collection classes and the element getters into the realm.
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
+    let error = || EngineError::ScriptError {
+        name: "Error".to_owned(),
+        message: "cannot install the collection classes".to_owned(),
+    };
+    let source = v8::String::new(scope, CLASSES).ok_or_else(error)?;
+    let script = v8::Script::compile(scope, source, None).ok_or_else(error)?;
+    script.run(scope).ok_or_else(error)?;
+    Ok(())
+}
+
+/// Adds the collection queries to the `document` object.
+pub(crate) fn install_document(scope: &mut PinScope<'_, '_>, document: Local<'_, Object>) {
+    let global = scope.get_current_context().global(scope);
+    let Some(table_key) = v8::String::new(scope, "__zipCollectionDocumentMethods") else {
+        return;
+    };
+    let Some(table) = global
+        .get(scope, table_key.into())
+        .and_then(|it| it.to_object(scope))
+    else {
+        return;
+    };
+    for name in [
+        "getElementsByTagName",
+        "getElementsByTagNameNS",
+        "getElementsByClassName",
+    ] {
+        let Some(key) = v8::String::new(scope, name) else {
+            continue;
+        };
+        let Some(value) = table.get(scope, key.into()) else {
+            continue;
+        };
+        document.set(scope, key.into(), value);
+    }
+}

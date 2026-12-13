@@ -4,11 +4,37 @@
 //! is moved into a thread-local session while the realm is open, so bindings
 //! can mutate it without exposing any DOM type through the public API. The
 //! session is always taken back when the realm is dropped.
+//!
+//! # Feature modules
+//!
+//! One page API area is one module: `range`, `mutation`, `collections`,
+//! `iterator`, `traversal`, `events`, `attrs`, `tokens`, `namespaces`,
+//! `implementation`, `interfaces`, `processing` and `dataset`. A module holds
+//! everything the area needs and owns its own file and test file. It offers:
+//!
+//! - `install(scope)`: compile its JavaScript classes and add its globals.
+//! - `install_document(scope, document)`: add its `document` methods.
+//!
+//! `bindings` calls both and owns the shared Node and Element surface. A module
+//! uses the `pub(crate)` helpers of `bindings` to build or read a wrapper, and
+//! never edits another module.
 
+mod attrs;
 mod bindings;
+mod collections;
+mod dataset;
 mod dom;
 mod events;
+mod implementation;
+mod interfaces;
+mod iterator;
+mod mutation;
+mod namespaces;
+mod processing;
+mod range;
 mod realm;
+mod tokens;
+mod traversal;
 
 pub use realm::{ScriptEvaluation, ScriptRealm};
 
