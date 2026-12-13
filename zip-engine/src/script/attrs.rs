@@ -190,6 +190,18 @@ const CLASSES: &str = r#"
   accessor(Attr.prototype, 'namespaceURI', function () { return infoOf(this).namespaceURI; });
   accessor(Attr.prototype, 'specified', function () { stateOf(this); return true; });
   accessor(Attr.prototype, 'ownerElement', function () { return stateOf(this).element; });
+  // An attribute is not in the node tree, so it has no root to walk to. The
+  // document that made it is noted on the wrapper, and the page document is the
+  // fallback, as in `documentOf` of `bindings::document`.
+  function ownerOf(attr) {
+    stateOf(attr);
+    return attr.__zipOwner === undefined ? globalThis.document : attr.__zipOwner;
+  }
+  accessor(Attr.prototype, 'ownerDocument', function () { return ownerOf(this); });
+  accessor(Attr.prototype, 'baseURI', function () {
+    var doc = ownerOf(this);
+    return doc === null || doc === undefined ? null : doc.URL;
+  });
   accessor(
     Attr.prototype,
     'value',

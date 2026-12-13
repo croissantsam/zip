@@ -71,9 +71,17 @@ fn create_html_document_has_a_doctype_a_head_and_a_body() {
               doc.documentElement.localName,
               doc.head.localName,
               doc.body.localName,
-              doc.head.firstChild === null,
+              doc.head.firstChild.localName,
+              doc.head.firstChild.textContent,
               doc.contentType,
-              doc === document
+              doc === document,
+              doc.compatMode,
+              doc.characterSet,
+              doc.charset,
+              doc.inputEncoding,
+              doc.URL,
+              doc.documentURI,
+              doc.location === null
             ].join(",")
             "#,
         )
@@ -81,7 +89,10 @@ fn create_html_document_has_a_doctype_a_head_and_a_body() {
         .completion
         .expect("a completion");
     drop(realm);
-    assert_eq!(output, "true,2,html,html,head,body,true,text/html,false");
+    assert_eq!(
+        output,
+        "true,2,html,html,head,body,title,,text/html,false,CSS1Compat,UTF-8,UTF-8,UTF-8,about:blank,about:blank,true"
+    );
 }
 
 #[test]
@@ -238,4 +249,231 @@ fn create_document_type_makes_a_detached_doctype() {
         .expect("a completion");
     drop(realm);
     assert_eq!(output, "10,html,true,true,1,true,application/xml");
+}
+
+#[test]
+fn create_document_ignores_a_null_root_name() {
+    let mut page = page("<div id=root></div>");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let output = realm
+        .eval(
+            r#"
+            var nulls = document.implementation.createDocument(null, null, null);
+            var empty = document.implementation.createDocument("", "", null);
+            var spaced = document.implementation.createDocument("http://example.com/", null);
+            [
+              nulls.documentElement === null,
+              nulls.childNodes.length,
+              nulls.contentType,
+              Object.getPrototypeOf(nulls) === XMLDocument.prototype,
+              empty.documentElement === null,
+              spaced.documentElement === null,
+              nulls.nodeName
+            ].join(",")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    drop(realm);
+    assert_eq!(output, "true,0,application/xml,true,true,true,#document");
+}
+
+#[test]
+fn create_document_takes_the_doctype_it_is_given() {
+    let mut page = page("<div id=root></div>");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let output = realm
+        .eval(
+            r#"
+            var doctype = document.implementation.createDocumentType("html", "p", "s");
+            var doc = document.implementation.createDocument(null, null, doctype);
+            var first = [
+              doc.doctype === doctype,
+              doctype.parentNode === doc,
+              doc.childNodes.length,
+              doc.doctype.name,
+              doc.doctype.publicId,
+              doc.doctype.systemId
+            ].join(",");
+            var again = document.implementation.createDocument(null, null, doctype);
+            [
+              first,
+              again.doctype === doctype,
+              doctype.parentNode === again,
+              doc.childNodes.length,
+              again.childNodes.length
+            ].join(",")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    drop(realm);
+    assert_eq!(output, "true,true,1,html,p,s,true,true,0,1");
+}
+
+#[test]
+fn create_document_type_accepts_an_empty_name() {
+    let mut page = page("<div id=root></div>");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let output = realm
+        .eval(
+            r#"
+            var names = ["", "1foo", ":foo", "foo:", "f:oo"];
+            var accepted = [];
+            for (var index = 0; index < names.length; index++) {
+              accepted.push(document.implementation.createDocumentType(names[index], "pb", "sy").name);
+            }
+            var thrown = [];
+            var bad = ["foo>", "edi:a ", "foo bar"];
+            for (var index = 0; index < bad.length; index++) {
+              try {
+                document.implementation.createDocumentType(bad[index], "", "");
+                thrown.push("none");
+              } catch (error) {
+                thrown.push(error.name);
+              }
+            }
+            [accepted.join("|"), thrown.join(",")].join(",")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    drop(realm);
+    assert_eq!(
+        output,
+        "|1foo|:foo|foo:|f:oo,InvalidCharacterError,InvalidCharacterError,InvalidCharacterError"
+    );
+}
+
+#[test]
+fn a_detached_doctype_reports_the_document_that_made_it() {
+    let mut page = page("<div id=root></div>");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let output = realm
+        .eval(
+            r#"
+            var other = document.implementation.createHTMLDocument("");
+            var doctype = other.implementation.createDocumentType("html", "", "");
+            var fromOther = other.createElement("p");
+            var fromPage = document.createElement("p");
+            [
+              doctype.ownerDocument === other,
+              doctype.nodeType,
+              fromOther.ownerDocument === other,
+              fromPage.ownerDocument === document,
+              fromOther.firstChild === null
+            ].join(",")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    drop(realm);
+    assert_eq!(output, "true,10,true,true,true");
+}
+
+#[test]
+fn the_doctype_interface_names_its_parts() {
+    let mut page = page("<!DOCTYPE html PUBLIC \"STAFF\" \"staffNS.dtd\"><div id=root></div>");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let output = realm
+        .eval(
+            r#"
+            var doctype = document.doctype;
+            var made = document.implementation.createDocumentType("x", "a", "b");
+            var threw = "";
+            try { new DocumentType(); } catch (error) { threw = error.name; }
+            [
+              doctype instanceof DocumentType,
+              doctype instanceof Node,
+              doctype.name,
+              doctype.publicId,
+              doctype.systemId,
+              Object.prototype.toString.call(doctype),
+              made.name,
+              made.publicId,
+              made.systemId,
+              threw
+            ].join(",")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    drop(realm);
+    assert_eq!(
+        output,
+        "true,true,html,STAFF,staffNS.dtd,[object DocumentType],x,a,b,TypeError"
+    );
+}
+
+#[test]
+fn import_node_copies_without_moving_the_source() {
+    let mut page = page("<body><p id=one>text</p></body>");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let output = realm
+        .eval(
+            r#"
+            var source = document.getElementById("one");
+            source.setAttribute("data-x", "1");
+            var shallow = document.importNode(source);
+            var deep = document.importNode(source, true);
+            var threw = "";
+            try { document.importNode(document); } catch (error) { threw = error.name; }
+            var noNode = "";
+            try { document.importNode(null); } catch (error) { noNode = error.name; }
+            [
+              shallow !== source,
+              shallow.nodeName,
+              shallow.getAttribute("data-x"),
+              shallow.firstChild === null,
+              deep.firstChild.data,
+              deep.ownerDocument === document,
+              source.parentNode === document.body,
+              source.firstChild.data,
+              threw,
+              noNode
+            ].join(",")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    drop(realm);
+    assert_eq!(
+        output,
+        "true,P,1,true,text,true,true,text,NotSupportedError,TypeError"
+    );
+}
+
+#[test]
+fn import_node_copies_a_doctype_and_a_processing_instruction() {
+    let mut page = page("<div id=root></div>");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let output = realm
+        .eval(
+            r#"
+            var doctype = document.implementation.createDocumentType("html", "p", "s");
+            var copiedType = document.importNode(doctype, true);
+            var instruction = document.implementation.createDocument("", "").createProcessingInstruction("target", 'a="b"');
+            var copiedInstruction = document.importNode(instruction, true);
+            [
+              copiedType !== doctype,
+              copiedType.name,
+              copiedType.publicId,
+              copiedType.systemId,
+              copiedType.parentNode === null,
+              copiedInstruction.target,
+              copiedInstruction.data
+            ].join(",")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    drop(realm);
+    assert_eq!(output, "true,html,p,s,true,target,a=\"b\"");
 }

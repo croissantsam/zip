@@ -108,6 +108,14 @@ part of the embedding API yet. DOM documents stay private to pages.
 - A processing instruction keeps no attribute table: its attributes are a view
   of its `data`, parsed on each read and written back on each change. A clone
   copies the data, so it copies the attributes too.
+- An `Attr` is still not a `Node`: it has its own prototype in `attrs` and no
+  `cloneNode`. It does have `ownerDocument` and `baseURI`, which read the
+  document noted on the wrapper (`__zipOwner`) and fall back to the page
+  document; without them the four WPT cases of a detached attribute failed.
+- `Selection` holds exactly one `Range` of `range`, so it inherits the live
+  journal and `getRangeAt` returns the same object. `moveBefore` validates like
+  the DOM standard, then removes and inserts, so observers and ranges see two
+  records and the moved element keeps no focus or animation state.
 - `HTMLElement`, `HTMLUnknownElement` and the per-tag interfaces exist, and
   `document.createElement` and `createElementNS` give a created element the
   prototype of its interface. An element the parser built keeps
@@ -150,8 +158,9 @@ part of the embedding API yet. DOM documents stay private to pages.
 `src/script/` keeps one page API area per module: `range`, `mutation`,
 `collections`, `iterator`, `traversal`, `events`, `attrs`, `tokens`,
 `namespaces`, `implementation`, `interfaces`, `processing`, `dataset`,
-`order` (document order, `isEqualNode`), `style` (`CSSStyleDeclaration`) and
-`parser` (`DOMParser`). A
+`order` (document order, `isEqualNode`), `style` (`CSSStyleDeclaration`),
+`parser` (`DOMParser`), `selection` (`Selection`, `getSelection`) and
+`move_before` (`Node.moveBefore`). A
 module offers `install(scope)` for its
 classes and globals and `install_document(scope, object)` for its `document`
 methods; `bindings` calls both. A module owns its file and its test file under

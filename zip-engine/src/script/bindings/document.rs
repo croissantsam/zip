@@ -43,9 +43,60 @@ const CLASSES: &str = r#"
   });
   globalThis.Document = Document;
 
+  // An XML document made by `createDocument` has its own interface, and it is
+  // the prototype the DOM standard gives it.
+  function XMLDocument() {
+    throw new TypeError('Illegal constructor');
+  }
+  Object.setPrototypeOf(XMLDocument.prototype, Document.prototype);
+  Object.defineProperty(XMLDocument.prototype, Symbol.toStringTag, {
+    value: 'XMLDocument', configurable: true
+  });
+  globalThis.XMLDocument = XMLDocument;
+
+  // A doctype wrapper carries no part of its own, so the three getters read one
+  // host function. `Symbol.hasInstance` follows `nodeType`, because a doctype
+  // reaches the page through `firstChild` as well as through `document.doctype`.
+  function DocumentType() {
+    throw new TypeError('Illegal constructor');
+  }
+  Object.setPrototypeOf(DocumentType.prototype, Node.prototype);
+  Object.defineProperty(DocumentType.prototype, Symbol.toStringTag, {
+    value: 'DocumentType', configurable: true
+  });
+  ['name', 'publicId', 'systemId'].forEach(function (part) {
+    Object.defineProperty(DocumentType.prototype, part, {
+      get: function () { return globalThis.__zipDoctypePart(this, part); },
+      configurable: true
+    });
+  });
+  Object.defineProperty(DocumentType, Symbol.hasInstance, {
+    value: function (value) {
+      return typeof value === 'object' && value !== null && value.nodeType === 10;
+    },
+    configurable: true
+  });
+  globalThis.DocumentType = DocumentType;
+
+  // The implementation object is shared, so it copies the document that handed
+  // it out onto the node it makes. `document.implementation` records it.
+  ['createDocumentType', 'createDocument', 'createHTMLDocument'].forEach(function (name) {
+    var prototype = DOMImplementation.prototype;
+    var original = prototype[name];
+    prototype[name] = function () {
+      var result = original.apply(this, arguments);
+      var owner = this.__zipDocument;
+      if (owner !== undefined && result !== null && typeof result === 'object' &&
+          result.nodeType === 10) {
+        result.__zipOwner = owner;
+      }
+      return result;
+    };
+  });
+
   // The document of a node is the root of its tree. A node that hangs under no
-  // document root belongs to the page document, which covers a detached node
-  // and the contents of a detached fragment.
+  // document root keeps the document that created it, which the creators below
+  // record on the wrapper, and the page document is the last fallback.
   function documentOf(node) {
     if (node.nodeType === 9) {
       return null;
@@ -57,11 +108,22 @@ const CLASSES: &str = r#"
     if (top !== node && top.nodeType === 9) {
       return globalThis.__zipDocumentObject(top);
     }
-    return globalThis.document;
+    var owner = node.__zipOwner;
+    return owner === undefined ? globalThis.document : owner;
   }
 
   Object.defineProperty(Node.prototype, 'ownerDocument', {
     get: function () { return documentOf(this); },
+    configurable: true
+  });
+
+  // No `<base>` element is read yet, so the base URL of a node is the URL of
+  // its document. The suite checks `baseURI === document.URL`.
+  Object.defineProperty(Node.prototype, 'baseURI', {
+    get: function () {
+      var document = this.nodeType === 9 ? this : this.ownerDocument;
+      return !document ? null : document.URL;
+    },
     configurable: true
   });
 })();
@@ -100,7 +162,7 @@ pub(crate) fn document_object_for<'s>(
         install_classes(scope);
     }
     let document = node_object(scope, root);
-    set_prototype_to_document(scope, document);
+    set_prototype_to_document(scope, document, root);
     set_function(scope, document, "write", document_write);
     set_function(scope, document, "createElement", document_create_element);
     set_function(
@@ -130,6 +192,7 @@ pub(crate) fn document_object_for<'s>(
         document_create_fragment,
     );
     set_function(scope, document, "adoptNode", document_adopt_node);
+    set_function(scope, document, "importNode", document_import_node);
     set_function(
         scope,
         document,
@@ -144,6 +207,13 @@ pub(crate) fn document_object_for<'s>(
         document_set_title,
     );
     set_getter(scope, document, "contentType", document_get_content_type);
+    set_getter(scope, document, "location", document_get_location);
+    set_getter(scope, document, "compatMode", document_get_compat_mode);
+    set_getter(scope, document, "characterSet", document_get_character_set);
+    set_getter(scope, document, "charset", document_get_character_set);
+    set_getter(scope, document, "inputEncoding", document_get_character_set);
+    set_getter(scope, document, "URL", document_get_url);
+    set_getter(scope, document, "documentURI", document_get_url);
     set_getter(scope, document, "body", document_get_body);
     set_getter(scope, document, "head", document_get_head);
     set_getter(scope, document, "doctype", document_get_doctype);
@@ -165,6 +235,7 @@ pub(crate) fn document_object_for<'s>(
             create_html_document,
         );
         set_function(scope, global, "__zipCreateDocument", create_document);
+        set_function(scope, global, "__zipDoctypePart", doctype_part);
         set_function(
             scope,
             global,
@@ -191,6 +262,12 @@ pub(crate) fn document_object_for<'s>(
     super::super::order::install_document(scope, document);
     super::super::style::install_document(scope, document);
     super::super::parser::install_document(scope, document);
+    set_getter(
+        scope,
+        document,
+        "implementation",
+        document_implementation_for,
+    );
     super::super::traversal::install_factory(
         scope,
         document,
@@ -198,6 +275,12 @@ pub(crate) fn document_object_for<'s>(
         "__zipCreateTreeWalker",
     );
     super::super::traversal::install_factory(scope, document, "createRange", "__zipCreateRange");
+    // A doctype also reaches the page through `firstChild`, which builds its
+    // wrapper elsewhere, so the wrapper goes into the cache now with the
+    // `DocumentType` interface.
+    if let Some(doctype) = with_session(|session| session.document.doctype_of(root)).flatten() {
+        doctype_object(scope, doctype);
+    }
     mark_document_object(scope, document);
     document
 }
@@ -257,7 +340,9 @@ fn document_new(
     let Some(root) = with_session_mut(|session| session.document.create_document(false)) else {
         return;
     };
-    return_value.set(document_object_for(scope, root).into());
+    let object = document_object_for(scope, root);
+    set_prototype_to(scope, object, "Document");
+    return_value.set(object.into());
 }
 
 /// Returns the document object of a document wrapper.
@@ -288,15 +373,56 @@ fn create_html_document(
     arguments: FunctionCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
-    let title = arguments.get(0).to_rust_string_lossy(scope);
-    let root = with_session_mut(|session| build_html_document(&mut session.document, &title));
+    let given = arguments.length() > 0 && !arguments.get(0).is_undefined();
+    let title = given.then(|| arguments.get(0).to_rust_string_lossy(scope));
+    let root =
+        with_session_mut(|session| build_html_document(&mut session.document, title.as_deref()));
     if let Some(Some(root)) = root {
+        give_html_interfaces(scope, root);
         return_value.set(document_object_for(scope, root).into());
     }
 }
 
+/// Gives the elements of a created HTML document the interface of their tag.
+///
+/// Only `createElement` gives an interface today, so the four elements the
+/// builder makes take theirs here.
+fn give_html_interfaces(scope: &mut PinScope<'_, '_>, root: NodeId) {
+    for (name, interface) in [
+        ("html", "HTMLHtmlElement"),
+        ("head", "HTMLHeadElement"),
+        ("body", "HTMLBodyElement"),
+        ("title", "HTMLTitleElement"),
+    ] {
+        if let Some(node) = find_below(root, name) {
+            let object = node_object(scope, node);
+            set_prototype_to(scope, object, interface);
+        }
+    }
+}
+
+/// Finds the first element with `name` at or below `root`.
+fn find_below(root: NodeId, name: &str) -> Option<NodeId> {
+    with_session(|session| {
+        let mut stack = vec![root];
+        while let Some(current) = stack.pop() {
+            let Some(node) = session.document.node(current) else {
+                continue;
+            };
+            if session.document.element_name(current) == Some(name) {
+                return Some(current);
+            }
+            for child in node.children().iter().rev() {
+                stack.push(*child);
+            }
+        }
+        None
+    })
+    .flatten()
+}
+
 /// Creates an HTML document with `title` in its head.
-fn build_html_document(document: &mut zip_dom::Document, title: &str) -> Option<NodeId> {
+fn build_html_document(document: &mut zip_dom::Document, title: Option<&str>) -> Option<NodeId> {
     let root = document.create_document(true);
     let doctype = document.create_doctype(zip_dom::Doctype::new("html"));
     document.append_child(root, doctype).ok()?;
@@ -304,7 +430,7 @@ fn build_html_document(document: &mut zip_dom::Document, title: &str) -> Option<
     document.append_child(root, html).ok()?;
     let head = document.create_element("head");
     document.append_child(html, head).ok()?;
-    if !title.is_empty() {
+    if let Some(title) = title {
         let title_node = document.create_element("title");
         document.append_child(head, title_node).ok()?;
         document.append_text(title_node, title).ok()?;
@@ -324,11 +450,16 @@ fn create_document_type(
     mut return_value: ReturnValue<'_, Value>,
 ) {
     let name = arguments.get(0).to_rust_string_lossy(scope);
-    if !super::super::namespaces::is_valid_name(&name) {
+    // The suite accepts any doctype name except one that holds `>` or a space,
+    // which it reports as an invalid character.
+    if name
+        .chars()
+        .any(|character| character == '>' || character.is_whitespace() || character.is_control())
+    {
         throw_dom_exception(
             scope,
             "InvalidCharacterError",
-            "the doctype name is not a valid name",
+            "the doctype name holds an invalid character",
         );
         return;
     }
@@ -342,7 +473,9 @@ fn create_document_type(
     );
     let node = with_session_mut(|session| session.document.create_doctype(doctype));
     if let Some(node) = node {
-        return_value.set(node_object(scope, node).into());
+        let object = doctype_object(scope, node);
+        remember_owner(scope, object, arguments.this());
+        return_value.set(object.into());
     }
 }
 
@@ -355,37 +488,47 @@ fn create_document(
     arguments: FunctionCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
-    let namespace = arguments.get(0).to_rust_string_lossy(scope);
-    let qualified = arguments.get(1).to_rust_string_lossy(scope);
-    let doctype = arguments
-        .get(2)
-        .to_object(scope)
-        .and_then(|object| node_from_object(scope, object))
-        .filter(|node| {
+    let namespace = argument_string(scope, arguments.get(0)).unwrap_or_default();
+    let qualified = argument_string(scope, arguments.get(1));
+    let doctype_value = arguments.get(2);
+    let doctype = if doctype_value.is_null_or_undefined() {
+        None
+    } else {
+        let node = node_argument(scope, doctype_value);
+        let is_doctype = node.is_some_and(|node| {
             with_session(|session| {
                 session
                     .document
-                    .node(*node)
+                    .node(node)
                     .is_some_and(|node| matches!(node.data(), zip_dom::NodeData::Doctype(_)))
             })
             .unwrap_or(false)
         });
-    let parts = if qualified.is_empty() {
-        None
-    } else {
-        match super::super::namespaces::parse_qualified_name(&namespace, &qualified) {
-            Ok(parts) => Some(parts),
-            Err(name) => {
-                throw_dom_exception(scope, name, "the name is not a valid qualified name");
-                return;
+        if !is_doctype {
+            throw_type_error(scope, "the third argument is not a doctype");
+            return;
+        }
+        node
+    };
+    let parts = match qualified.as_deref() {
+        None | Some("") => None,
+        Some(qualified) => {
+            match super::super::namespaces::parse_qualified_name(&namespace, qualified) {
+                Ok(parts) => Some(parts),
+                Err(name) => {
+                    throw_dom_exception(scope, name, "the name is not a valid qualified name");
+                    return;
+                }
             }
         }
     };
     let root = with_session_mut(|session| {
         let document = &mut session.document;
         let root = document.create_document(false);
+        // The doctype joins the new document itself; `insert_before` moves it
+        // when it already hangs under a root, and the suite asserts identity.
         if let Some(doctype) = doctype {
-            document.append_child(root, doctype).ok()?;
+            dom::insert_before(document, root, doctype, None).ok()?;
         }
         if let Some((prefix, local)) = parts {
             let element = document.create_element_ns(&namespace, prefix.as_deref(), &local);
@@ -407,25 +550,95 @@ fn install_classes(scope: &mut PinScope<'_, '_>) {
     }
 }
 
-/// Gives a document wrapper the `Document` interface as its prototype.
-fn set_prototype_to_document(scope: &mut PinScope<'_, '_>, document: Local<'_, Object>) {
+/// Gives a document wrapper the interface of its kind as its prototype.
+///
+/// An HTML root gets `Document`, a root made by `createDocument` gets
+/// `XMLDocument`, which inherits it.
+fn set_prototype_to_document(
+    scope: &mut PinScope<'_, '_>,
+    document: Local<'_, Object>,
+    root: NodeId,
+) {
+    let html = with_session(|session| session.document.is_html_document(root)).unwrap_or(true);
+    set_prototype_to(
+        scope,
+        document,
+        if html { "Document" } else { "XMLDocument" },
+    );
+}
+
+/// Gives `object` the prototype of the global interface called `name`.
+fn set_prototype_to(scope: &mut PinScope<'_, '_>, object: Local<'_, Object>, name: &str) {
     let global = scope.get_current_context().global(scope);
-    let Some(name) = string(scope, "Document") else {
-        return;
-    };
-    let Some(interface) = global
-        .get(scope, name.into())
+    let Some(interface) = string(scope, name)
+        .and_then(|name| global.get(scope, name.into()))
         .and_then(|value| value.to_object(scope))
     else {
         return;
     };
-    let Some(prototype_name) = string(scope, "prototype") else {
+    let Some(prototype) =
+        string(scope, "prototype").and_then(|key| interface.get(scope, key.into()))
+    else {
         return;
     };
-    let Some(prototype) = interface.get(scope, prototype_name.into()) else {
+    object.set_prototype(scope, prototype);
+}
+
+/// Records the document that created a detached node on its wrapper.
+///
+/// Ownership follows the tree, so a node that hangs under no root keeps no
+/// document of its own. The wrapper remembers the document whose creator made
+/// it, and `ownerDocument` reads that when the tree says nothing.
+fn remember_owner(
+    scope: &mut PinScope<'_, '_>,
+    object: Local<'_, Object>,
+    receiver: Local<'_, Object>,
+) {
+    let is_document = node_from_object(scope, receiver).is_some_and(|node| {
+        with_session(|session| session.document.is_document_root(node)).unwrap_or(false)
+    });
+    if !is_document {
+        return;
+    }
+    if let Some(key) = string(scope, "__zipOwner") {
+        object.set(scope, key.into(), receiver.into());
+    }
+}
+
+/// Reads a string argument; a null or undefined value gives `None`.
+fn argument_string(scope: &PinScope<'_, '_>, value: Local<'_, Value>) -> Option<String> {
+    if value.is_null_or_undefined() {
+        return None;
+    }
+    Some(value.to_rust_string_lossy(scope))
+}
+
+/// Reads one part of a doctype for `DocumentType`.
+fn doctype_part(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = arguments
+        .get(0)
+        .to_object(scope)
+        .and_then(|object| node_from_object(scope, object))
+    else {
         return;
     };
-    document.set_prototype(scope, prototype);
+    let part = arguments.get(1).to_rust_string_lossy(scope);
+    let value = with_session(|session| {
+        let doctype = session.document.node(node)?.data().as_doctype()?;
+        Some(match part.as_str() {
+            "publicId" => doctype.public_id().unwrap_or("").to_owned(),
+            "systemId" => doctype.system_id().unwrap_or("").to_owned(),
+            _ => doctype.name().to_owned(),
+        })
+    })
+    .flatten();
+    if let Some(value) = value.and_then(|value| string(scope, &value)) {
+        return_value.set(value.into());
+    }
 }
 
 /// Returns the document root of a receiver, with the page root as fallback.
@@ -518,7 +731,9 @@ pub(crate) fn document_create_element(
         }
     });
     if let Some(node) = node {
-        return_value.set(node_object(scope, node).into());
+        let object = node_object(scope, node);
+        remember_owner(scope, object, arguments.this());
+        return_value.set(object.into());
     }
 }
 
@@ -549,7 +764,9 @@ pub(crate) fn document_create_element_ns(
             .create_element_ns(&namespace, prefix.as_deref(), &local_name)
     });
     if let Some(node) = node {
-        return_value.set(node_object(scope, node).into());
+        let object = node_object(scope, node);
+        remember_owner(scope, object, arguments.this());
+        return_value.set(object.into());
     }
 }
 
@@ -562,7 +779,9 @@ pub(crate) fn document_create_comment(
     let text = arguments.get(0).to_rust_string_lossy(scope);
     let node = with_session_mut(|session| session.document.create_comment(&text));
     if let Some(node) = node {
-        return_value.set(node_object(scope, node).into());
+        let object = node_object(scope, node);
+        remember_owner(scope, object, arguments.this());
+        return_value.set(object.into());
     }
 }
 
@@ -575,7 +794,9 @@ pub(crate) fn document_create_text(
     let text = arguments.get(0).to_rust_string_lossy(scope);
     let node = with_session_mut(|session| session.document.create_text(&text));
     if let Some(node) = node {
-        return_value.set(node_object(scope, node).into());
+        let object = node_object(scope, node);
+        remember_owner(scope, object, arguments.this());
+        return_value.set(object.into());
     }
 }
 
@@ -604,7 +825,9 @@ pub(crate) fn document_create_cdata_section(
     let data = arguments.get(0).to_rust_string_lossy(scope);
     let node = with_session_mut(|session| session.document.create_text(&data));
     if let Some(node) = node {
-        return_value.set(node_object(scope, node).into());
+        let object = node_object(scope, node);
+        remember_owner(scope, object, arguments.this());
+        return_value.set(object.into());
     }
 }
 
@@ -620,20 +843,23 @@ pub(crate) fn document_create_processing_instruction(
         dom::create_processing_instruction(&mut session.document, &target, &data)
     });
     if let Some(node) = node {
-        return_value.set(node_object(scope, node).into());
+        let object = node_object(scope, node);
+        remember_owner(scope, object, arguments.this());
+        return_value.set(object.into());
     }
 }
 
 /// Runs `document.createDocumentFragment`.
 pub(crate) fn document_create_fragment(
     scope: &mut PinScope<'_, '_>,
-    _arguments: FunctionCallbackArguments<'_>,
+    arguments: FunctionCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
     let node = with_session_mut(|session| dom::create_fragment(&mut session.document));
     if let Some(node) = node {
         let object = node_object(scope, node);
         install_parent_node(scope, object);
+        remember_owner(scope, object, arguments.this());
         return_value.set(object.into());
     }
 }
@@ -671,6 +897,47 @@ pub(crate) fn document_adopt_node(
     return_value.set(node_object(scope, node).into());
 }
 
+/// Runs `document.importNode`.
+///
+/// The copy belongs to this document and has no parent; the source keeps its
+/// place in its own tree.
+pub(crate) fn document_import_node(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_argument(scope, arguments.get(0)) else {
+        throw_type_error(scope, "importNode needs a node");
+        return;
+    };
+    if with_session(|session| session.document.is_document_root(node)).unwrap_or(false) {
+        throw_dom_exception(scope, "NotSupportedError", "a document cannot be imported");
+        return;
+    }
+    let deep = arguments.get(1).is_true();
+    let copy = with_session_mut(|session| dom::clone_node(&mut session.document, node, deep));
+    match copy {
+        Some(Ok(copy)) => {
+            let doctype = with_session(|session| {
+                session
+                    .document
+                    .node(copy)
+                    .is_some_and(|node| matches!(node.data(), zip_dom::NodeData::Doctype(_)))
+            })
+            .unwrap_or(false);
+            let object = if doctype {
+                doctype_object(scope, copy)
+            } else {
+                node_object(scope, copy)
+            };
+            remember_owner(scope, object, arguments.this());
+            return_value.set(object.into());
+        }
+        Some(Err(error)) => throw_dom_error(scope, error),
+        None => {}
+    }
+}
+
 /// Runs `document.getElementById`.
 pub(crate) fn document_get_element_by_id(
     scope: &mut PinScope<'_, '_>,
@@ -687,6 +954,94 @@ pub(crate) fn document_get_element_by_id(
     match node {
         Some(node) => return_value.set(node_object(scope, node).into()),
         None => return_value.set(v8::null(scope).into()),
+    }
+}
+
+/// Reads `document.implementation` and records the document on the object.
+///
+/// The implementation object is one per realm, but a doctype it creates belongs
+/// to the document that handed it out, so the object carries that document for
+/// `createDocumentType` to copy onto the new node.
+fn document_implementation_for(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let global = scope.get_current_context().global(scope);
+    let Some(factory) = string(scope, "__zipImplementation")
+        .and_then(|key| global.get(scope, key.into()))
+        .and_then(|value| Local::<v8::Function>::try_from(value).ok())
+    else {
+        return;
+    };
+    let Some(instance) = factory
+        .call(scope, global.into(), &[])
+        .and_then(|value| value.to_object(scope))
+    else {
+        return;
+    };
+    if let Some(key) = string(scope, "__zipDocument") {
+        instance.set(scope, key.into(), arguments.holder().into());
+    }
+    return_value.set(instance.into());
+}
+
+/// Builds the wrapper of a doctype, with the `DocumentType` interface.
+fn doctype_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s, Object> {
+    let object = node_object(scope, node);
+    set_prototype_to(scope, object, "DocumentType");
+    object
+}
+
+/// Reads `document.location`; the store has no `Location`, so it is null.
+fn document_get_location(
+    _scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    _arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    return_value.set(v8::null(_scope).into());
+}
+
+/// Reads `document.compatMode`; every document the store makes is standards mode.
+fn document_get_compat_mode(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    _arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    if let Some(value) = string(scope, "CSS1Compat") {
+        return_value.set(value.into());
+    }
+}
+
+/// Reads `document.characterSet`, `charset` and `inputEncoding`.
+///
+/// The store decodes every document as UTF-8, so the three say UTF-8.
+fn document_get_character_set(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    _arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    if let Some(value) = string(scope, "UTF-8") {
+        return_value.set(value.into());
+    }
+}
+
+/// Reads `document.URL` and `document.documentURI`.
+///
+/// Every document the store makes is detached from a loader, so both are the
+/// URL of an empty page.
+fn document_get_url(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    _arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    if let Some(value) = string(scope, "about:blank") {
+        return_value.set(value.into());
     }
 }
 
@@ -798,7 +1153,7 @@ pub(crate) fn document_get_doctype(
     })
     .flatten();
     match node {
-        Some(node) => return_value.set(node_object(scope, node).into()),
+        Some(node) => return_value.set(doctype_object(scope, node).into()),
         None => return_value.set(v8::null(scope).into()),
     }
 }

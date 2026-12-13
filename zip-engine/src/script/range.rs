@@ -132,6 +132,16 @@ const CLASSES: &str = r#"
     number = Math.trunc(number) % 4294967296;
     return number < 0 ? number + 4294967296 : number;
   }
+  // WebIDL converts an `unsigned short` argument this way: NaN, the zeros and
+  // the infinities become +0, and the other numbers wrap modulo 2^16.
+  function toUnsignedShort(value) {
+    var number = Number(value);
+    if (!isFinite(number) || number === 0) {
+      return 0;
+    }
+    number = Math.trunc(number) % 65536;
+    return number < 0 ? number + 65536 : number;
+  }
   function fail(name, message) {
     return new DOMException(message, name);
   }
@@ -691,12 +701,17 @@ const CLASSES: &str = r#"
       return 0;
     },
     compareBoundaryPoints: function (how, sourceRange) {
-      sync(this);
-      if (how !== 0 && how !== 1 && how !== 2 && how !== 3) {
-        throw new TypeError('The comparison value is not a valid constant.');
-      }
       if (!(sourceRange instanceof Range)) {
         throw new TypeError('The source is not a Range.');
+      }
+      sync(this);
+      sync(sourceRange);
+      how = toUnsignedShort(how);
+      if (how !== 0 && how !== 1 && how !== 2 && how !== 3) {
+        throw fail(
+          'NotSupportedError',
+          'The comparison value is not one of the four constants.'
+        );
       }
       if (rootOf(this.__start.node) !== rootOf(sourceRange.__start.node)) {
         throw fail('WrongDocumentError', 'The ranges are in different trees.');

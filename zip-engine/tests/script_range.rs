@@ -214,7 +214,7 @@ fn ranges_compare_points_and_boundaries() {
     );
     assert_eq!(
         output,
-        "-1,0,0,0,true,false,true,true,true|-1,-1,1,-1,0,3|TypeError"
+        "-1,0,0,0,true,false,true,true,true|-1,-1,1,-1,0,3|NotSupportedError"
     );
 }
 
@@ -347,4 +347,90 @@ fn normalize_merges_the_text_nodes_and_moves_the_range() {
         "#,
     );
     assert_eq!(output, "1|abcd|true|1|true|3");
+}
+
+#[test]
+fn compare_boundary_points_converts_how_like_an_unsigned_short() {
+    let mut page = page("<p id=p>abcd</p>");
+    let output = run(
+        &mut page,
+        r#"
+        var text = document.getElementById("p").firstChild;
+        var range = document.createRange();
+        range.setStart(text, 0);
+        range.setEnd(text, 4);
+        var other = document.createRange();
+        other.setStart(text, 2);
+        other.setEnd(text, 4);
+        var cases = [
+          [0, -1], ["0", -1], [null, -1], [false, -1], ["", -1], [NaN, -1],
+          [undefined, -1], [65536, -1], ["6.5536e4", -1], [-65536, -1],
+          [Infinity, -1], [-Infinity, -1], [0.5, -1], [-0.5, -1],
+          ["quasit", -1],
+          [true, 1], [1, 1], [1.5, 1], [65537, 1],
+          [2, 0], ["2", 0], [2.5, 0], [65538, 0],
+          [3, -1], ["3", -1], [3.5, -1], [65539, -1],
+          [4, "NotSupportedError"], [-1, "NotSupportedError"],
+          [5, "NotSupportedError"], [65535, "NotSupportedError"],
+          [72.5, "NotSupportedError"], [-72.5, "NotSupportedError"],
+          [4.5, "NotSupportedError"]
+        ];
+        var results = cases.map(function (pair) {
+          try {
+            return range.compareBoundaryPoints(pair[0], other);
+          } catch (error) {
+            return error.name;
+          }
+        });
+        var expected = cases.map(function (pair) { return pair[1]; });
+        [results.join(","), results.join(",") === expected.join(",")].join("|")
+        "#,
+    );
+    let (results, equal) = output.split_once('|').expect("two parts");
+    assert_eq!(equal, "true", "results were {results}");
+}
+
+#[test]
+fn compare_boundary_points_reads_the_argument_range_first() {
+    let mut page = page("<p id=p>abcd</p>");
+    let output = run(
+        &mut page,
+        r#"
+        var text = document.getElementById("p").firstChild;
+        var range = document.createRange();
+        range.setStart(text, 1);
+        range.setEnd(text, 3);
+        var other = document.createRange();
+        other.setStart(text, 2);
+        other.setEnd(text, 4);
+        text.insertData(0, "xy");
+        var compared = [
+          range.compareBoundaryPoints(Range.START_TO_START, other),
+          range.compareBoundaryPoints(Range.END_TO_END, other)
+        ].join(",");
+        [compared, range.startOffset, range.endOffset,
+         other.startOffset, other.endOffset].join("|")
+        "#,
+    );
+    assert_eq!(output, "-1,-1|3|5|4|6");
+}
+
+#[test]
+fn compare_boundary_points_rejects_two_documents() {
+    let mut page = page("<p id=p>abcd</p>");
+    let output = run(
+        &mut page,
+        r#"
+        var range = document.createRange();
+        range.selectNodeContents(document.getElementById("p"));
+        var foreign = document.implementation.createHTMLDocument("x");
+        var other = foreign.createRange();
+        other.selectNodeContents(foreign.body);
+        var threw = "";
+        try { range.compareBoundaryPoints(Range.START_TO_START, other); }
+        catch (error) { threw = error.name + "," + error.code; }
+        [threw, range.compareBoundaryPoints(0, range)].join("|")
+        "#,
+    );
+    assert_eq!(output, "WrongDocumentError,4|0");
 }

@@ -201,3 +201,27 @@ fn a_cloned_element_keeps_the_names_and_namespaces_of_its_attributes() {
         "false|3|id:null:host:true,a:null:b:true,xlink:href:xlink:v:true|b|v"
     );
 }
+
+#[test]
+fn an_attribute_knows_its_document_and_base_url() {
+    let mut page = page("<div id=host title=hello></div>");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let output = realm
+        .eval(
+            r#"
+            var detached = document.createAttribute("class");
+            var attached = document.getElementById("host").getAttributeNode("title");
+            [
+              detached.ownerDocument === document,
+              detached.baseURI === document.URL,
+              attached.ownerDocument === document,
+              attached.baseURI === document.URL
+            ].join("|")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    drop(realm);
+    assert_eq!(output, "true|true|true|true");
+}
