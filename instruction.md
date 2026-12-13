@@ -34,12 +34,13 @@ daily work.
 
 ## Conformance status
 
-[`README.md`](README.md#conformance-status) shows the scope of the whole WPT and
-Test262 suites, the checks that pass, and a completion percentage. The
-completion number uses the whole suite as the scope and the passing checks as
-the progress, so it moves with each advance. Update it in the same change as the
-code. Section §16 owns the rule, and [`AGENTS.md`](AGENTS.md) repeats it in
-short form.
+[`docs/conformance-status.md`](docs/conformance-status.md) shows the scope of
+the whole WPT and Test262 suites, the checks that pass, a completion percentage for each,
+and the gaps that remain. The completion number uses the whole suite as the
+scope and the passing checks as the progress, so it moves with each advance. It
+is the only record of the numbers. Update it in the same change as the code.
+Section §16 owns the rule, and [`AGENTS.md`](AGENTS.md) repeats it in short
+form.
 
 ## Editing the charter
 

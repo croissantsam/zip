@@ -14,13 +14,14 @@ tests/
   tools/wpt-harness/            Browser harness for the dom testharness.js cases
 ```
 
-[`../docs/wpt-status.md`](../docs/wpt-status.md) reports every WPT part that
-runs, the counts of the last run and what does not run yet.
+[`../docs/conformance-status.md`](../docs/conformance-status.md) reports every
+test part that runs, the counts of the last run, every known gap and how to reproduce the
+numbers.
 
 Both suites are shallow submodules pinned to one commit. There is no WebDriver
 harness yet. `zip-wpt-harness` runs the `testharness.js` document cases of
 `dom/` over loopback HTTP. The Test262 runner crate (`zip-test262`) exists and
-uses V8, but no case is wired into the comparison, so its count is zero.
+uses V8, but no case is wired into the comparison yet.
 
 ## Pins
 
@@ -79,10 +80,9 @@ cargo run -p zip-conformance -- compare \
 ```
 
 The browser harness serves `tests/wpt` over loopback HTTP and runs
-`testharness.js` through `zip-engine`. At the current pin it records 868 dom
-files: 36 pass, 575 fail and 257 skip. Every failure and skip is recorded in
-`wpt.dom.expectations`. The per-directory counts are in
-[`../docs/wpt-status.md`](../docs/wpt-status.md).
+`testharness.js` through `zip-engine`. Every failure and skip is recorded in
+`wpt.dom.expectations`. The counts of the last run are in
+[`../docs/conformance-status.md`](../docs/conformance-status.md).
 
 The runner reads `html/syntax/parsing/resources/*.dat`, which is the html5lib
 tree construction corpus that WPT itself drives through a browser and a
@@ -95,10 +95,11 @@ one V8 version, `158.1.0`, from the root `Cargo.toml`.
 One record is written per `.dat` file, which is the granularity WPT uses for its
 own variants. A file passes only when every case in it passes.
 
-Current state at the pinned WPT revision: 62 files and 1973 cases. All 62 files
-pass, with all 1,973 cases. No case is skipped: fragment parsing, the scripting
-flag and parse-time scripts exist. The expectation list is empty, so a failure in
-any case is reported.
+Current state at the pinned WPT revision: every case file passes, with every
+case in them. No case is skipped: fragment parsing, the scripting flag and
+parse-time scripts exist. The expectation list is empty, so a failure in any
+case is reported. The counts are in
+[`../docs/conformance-status.md`](../docs/conformance-status.md).
 
 The first run writes the results file; the expectation list starts from that
 output and is then edited by hand. Remove an entry when Zip starts to pass it:

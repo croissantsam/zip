@@ -38,6 +38,7 @@ The full charter is in `instruction.md`, which links its parts under `docs/`.
 | `tests/tools/wpt-harness/` | Browser harness for the WPT `testharness.js` cases |
 | `tests/wpt/`, `tests/test262/` | Pinned upstream suites (read-only) |
 | `tests/zip-expectations/` | Versioned known failures |
+| `docs/conformance-status.md` | Test status: suites, runners, counts and gaps |
 | `docs/` | Parts of the project charter, cited as `§N` |
 
 ## Commands
@@ -97,14 +98,22 @@ See `docs/07-testing.md` (§16) for the full rules.
 
 ## Conformance status
 
-`README.md` shows how many WPT and Test262 tests pass and a completion
-percentage for each suite. Keep it true.
+`docs/conformance-status.md` holds every part of the WPT and Test262 suites that
+runs, with the counts and completion percentage of the last
+run, and what does not run yet. It is the only place those numbers live:
+`README.md` carries none. Keep it true and keep it simple.
 
 - Show the whole suite as the scope, and the passing checks as the progress
   number. WPT completion is the parser cases that pass divided by all WPT test
   files, so a small advance still shows.
+- Keep one count table, the one in "The record" at the top of the page. Do not
+  repeat a count in another section of the page.
 - Update it in the same change that moves the numbers. A parser or JavaScript
-  advance is not done until the table matches a real run.
+  advance is not done until the page matches a real run.
+- Update every record together, or the change is not done:
+  - the count table in `docs/conformance-status.md`,
+  - the `tests/zip-expectations/` entries.
+- Never put a result table back in `README.md`.
 - Take the numbers from the run, never from memory (§16).
 - State the new numbers in the task report.
 
@@ -147,15 +156,13 @@ Page scripts get `Event`, `CustomEvent` and `EventTarget` with `dispatchEvent`
 over the node ancestors and `document`. Navigation does not run page scripts.
 
 Conformance: the pinned WPT checkout runs its html5lib tree construction cases
-through `zip-wpt-html-parser`. At the current pin all 62 case files pass, with
-all 1,973 cases. No case is skipped and the expectation list is empty. The runner
-runs the JavaScript of the scripted cases through a small V8 runtime of its own.
-`zip-wpt-harness` runs the `testharness.js` cases of `dom/` over loopback HTTP.
-At the current pin 36 of 611 run files pass and 676 of 5,866 tests pass; 575
-files fail, 257 files are skipped and 779 tests time out because the page APIs
-they wait for do not exist. The baseline lives in
+through `zip-wpt-html-parser`, including the JavaScript of the scripted cases
+through a small V8 runtime of its own. `zip-wpt-harness` runs the
+`testharness.js` cases of `dom/` over loopback HTTP; the page APIs that Zip
+lacks are the usual cause of a failure or a time out. The baseline lives in
 `tests/zip-expectations/wpt.dom.expectations`. The `zip-test262` runner exists,
-but no case is wired into the comparison, so its count stays at zero.
+but no case is wired into the comparison. The counts live in
+`docs/conformance-status.md`.
 
 Engine navigation is synchronous and accepts `about:blank` and non-base64
 `data:text/html` URLs. Network navigation arrives with M4. Paint, rendering

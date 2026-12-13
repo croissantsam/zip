@@ -29,10 +29,10 @@ M1:
 - The engine parses `about:blank` and non-base64 `data:text/html` URLs into a
   private document. `Page` exposes only the title and document presence.
 - Conformance: the pinned WPT and Test262 checkouts live under `tests/`, and
-  `zip-wpt-html-parser` runs the html5lib parser cases natively. At the current
-  pin all 62 case files pass, and all 1,973 cases in them pass. Every case
+  `zip-wpt-html-parser` runs the html5lib parser cases natively. Every case
   runs: fragment parsing, the scripting flag and parse-time scripts exist.
-  `zip-conformance` compares a run with those expectations.
+  `zip-conformance` compares a run with the recorded expectations. The counts
+  are in [`docs/conformance-status.md`](docs/conformance-status.md).
 
 M2 is in progress:
 
@@ -67,45 +67,6 @@ V8, the `v8` crate at version 158.1.0:
 The HTML support is a subset. The full named character reference table is
 missing. Network navigation, paint, rendering surfaces and the Swift shell are
 not implemented. Do not describe Zip as a working browser.
-
-## Conformance status
-
-This table is the current test result. The parser and the JavaScript engine
-change the numbers, so update the table in the same change as the code.
-
-| Suite | Scope at the pin | Passing checks | Completion |
-|---|---|---|---|
-| WPT (`3d7a5a5`) | 78,095 test files | 1,973 of 1,973 html5lib parser cases (62 of 62 files) | 2.5% |
-| WPT dom, harness (`3d7a5a5`) | 5,866 tests in 868 dom files | 676 pass (36 of 611 run files) | 11.5% |
-| Test262 (`e4a5a93b`) | 54,293 test files | 0 | 0% |
-
-WPT completion is the checks that pass divided by the test files of the whole
-WPT suite at the pin. WPT counts its tests by file, so the scope is a file
-count. Only 62 of those files run today: the html5lib tree construction corpus
-of 1,973 cases, through `zip-wpt-html-parser`. All 1,973 cases pass, which is
-100% of the cases that run and 2.5% of WPT. The four scripted files are included:
-the runner runs their JavaScript, so `document.write` output and the DOM changes
-that a script makes reach the tree in the same place as in a browser.
-The number moves with each parser change. The dom row counts declared tests, not
-files: 611 of its 868 files declare tests, 257 files are skipped, and 779 tests
-time out because the page APIs they wait for do not exist. Its completion is 676
-of 5,866, rounded to 11.5%. The WPT row still counts only the html5lib parser
-cases.
-The Test262 runner crate exists and uses V8, but no case reaches the comparison
-yet, so its count stays at zero.
-
-Round to the nearest whole percent, but keep one decimal place while the value
-is below 10 percent, so a small advance still shows.
-
-The numbers come from real runs and counts, never from memory:
-
-```sh
-cargo run -p zip-wpt-html-parser -- --out target/wpt.results --details
-(cd tests/wpt && find . -path ./tools -prune -o -type f \
-  \( -name '*.html' -o -name '*.htm' -o -name '*.xhtml' \
-  -o -name '*.svg' -o -name '*.mjs' \) -print | wc -l)
-find tests/test262/test -name '*.js' -print | wc -l
-```
 
 ## Layout
 
@@ -176,8 +137,8 @@ adds the Linux system libraries.
 - [`AGENTS.md`](AGENTS.md): short operating rules for AI agents.
 - [`docs/`](docs/): the charter, split by subject.
 - Local `AGENTS.md` files in each crate: responsibilities, invariants and tests.
-- [`docs/wpt-status.md`](docs/wpt-status.md): every WPT part that runs, the
-  counts of the last run and what does not run yet.
+- [`docs/conformance-status.md`](docs/conformance-status.md): every test suite,
+  runner, count and known gap.
 - [`tests/README.md`](tests/README.md): conformance test policy.
 - [`tests/zip-expectations/README.md`](tests/zip-expectations/README.md):
   expectation and result file format.

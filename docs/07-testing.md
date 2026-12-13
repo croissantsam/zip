@@ -57,16 +57,19 @@ The format is documented in `tests/zip-expectations/README.md`.
 
 ### Conformance status
 
-`README.md` reports how many WPT and Test262 tests pass and a completion
-percentage for each suite.
+`docs/conformance-status.md` reports how many WPT and Test262 tests pass, the
+completion percentage of each suite, and what does not run yet. It is the only
+record of those numbers; `README.md` keeps none.
 
 - Report the scope of the whole suite at the pin, and use the passing checks of
   the parts that run as the progress number. WPT completion is the parser cases
   that pass divided by all WPT test files, so daily progress shows without
   inflating the suite number.
 - Take the counts from a real suite run, never from memory.
-- Update `README.md` in the same change that moves the numbers. An advance is
-  not done until the table matches a real run.
+- Keep one count table in `docs/conformance-status.md`, at the top of the
+  page. Do not repeat a count in another section of it.
+- Update `docs/conformance-status.md` in the same change that moves the
+  numbers. An advance is not done until the table matches a real run.
 - Completion is the passing checks divided by all tests of the full pinned
   suite, rounded to the nearest whole percent, but with one decimal place
   while the value is below 10 percent. The test counts stay next to the

@@ -4,11 +4,14 @@ Versioned expectation files for the pinned WPT and Test262 suites. The main file
 is named `<suite>.expectations`; WPT also has `wpt.dom.expectations` for the
 browser harness subset. A suite runner writes one results file per run.
 
-| File | Suite pin | Entries |
+| File | Suite pin | Contents |
 |---|---|---|
 | `wpt.expectations` | WPT `3d7a5a5` | No known failure, none not run |
-| `wpt.dom.expectations` | WPT `3d7a5a5` | 575 known failures, 257 not run |
+| `wpt.dom.expectations` | WPT `3d7a5a5` | Known failures and skips of the `dom/` cases |
 | `test262.expectations` | Test262 `e4a5a93b` | None yet; V8 exists, no case is wired in (M3) |
+
+The counts of the last run are in
+[`../docs/conformance-status.md`](../docs/conformance-status.md).
 
 The `wpt.expectations` entries cover `html/syntax/parsing/resources/*.dat`, run
 by `zip-wpt-html-parser`. The `wpt.dom.expectations` entries cover `dom/`, run by
