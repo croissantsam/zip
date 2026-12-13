@@ -30,6 +30,8 @@ pub struct FileOutcome {
     pub timeouts: usize,
     /// Why the file was skipped or how it failed.
     pub detail: Option<String>,
+    /// Name and message of the first test, script or timer that failed.
+    pub first_failure: Option<String>,
 }
 
 /// The outcome of one full run.
@@ -104,7 +106,28 @@ impl RunSummary {
             if let Some(detail) = &outcome.detail {
                 text.push_str(&format!(" ({detail})"));
             }
+            if let Some(failure) = &outcome.first_failure {
+                text.push_str(&format!("; first failure: {failure}"));
+            }
             text.push('\n');
+        }
+        text
+    }
+
+    /// Builds one line per failed file with its first failure message.
+    #[must_use]
+    pub fn failures(&self) -> String {
+        let mut text = String::new();
+        for outcome in &self.outcomes {
+            if outcome.status != ObservedStatus::Fail {
+                continue;
+            }
+            let reason = outcome
+                .first_failure
+                .as_deref()
+                .or(outcome.detail.as_deref())
+                .unwrap_or("no detail");
+            text.push_str(&format!("fail {}: {reason}\n", outcome.path));
         }
         text
     }
@@ -207,6 +230,7 @@ fn skipped(path: &str, reason: &str) -> FileOutcome {
         failed: 0,
         timeouts: 0,
         detail: Some(reason.to_owned()),
+        first_failure: None,
     }
 }
 
@@ -220,6 +244,7 @@ fn failure(path: &str, detail: String) -> FileOutcome {
         failed: 0,
         timeouts: 0,
         detail: Some(detail),
+        first_failure: None,
     }
 }
 
@@ -308,7 +333,7 @@ fn run_document(server: &Server, path: &str) -> FileOutcome {
     let result = run_realm(&mut realm, path, &harness, &sources);
     drop(realm);
     match result {
-        Ok(report) => classify(path, report),
+        Ok((report, first_failure)) => classify(path, report, first_failure),
         Err(detail) => failure(path, detail),
     }
 }
@@ -319,7 +344,7 @@ fn run_realm(
     path: &str,
     harness: &str,
     sources: &[String],
-) -> Result<Report, String> {
+) -> Result<(Report, Option<String>), String> {
     evaluate(realm, include_str!("harness.js"))?;
     evaluate(realm, &format!("__zipHarness.start({});", js_string(path)))?;
     evaluate(realm, harness)?;
@@ -335,11 +360,14 @@ fn run_realm(
     const MAX_STEPS: usize = 10_000;
     for _ in 0..MAX_STEPS {
         if evaluate(realm, "__zipHarness.step();")?.as_deref() != Some("1") {
-            let report = evaluate(realm, "__zipHarness.report();")?;
-            return report
+            let report = evaluate(realm, "__zipHarness.report();")?
                 .as_deref()
                 .and_then(parse_report)
-                .ok_or_else(|| "the test scripts returned no report".to_owned());
+                .ok_or_else(|| "the test scripts returned no report".to_owned())?;
+            let first_failure = evaluate(realm, "__zipHarness.error();")?
+                .filter(|text| !text.trim().is_empty())
+                .map(|text| one_line(&text));
+            return Ok((report, first_failure));
         }
     }
     Err(format!(
@@ -356,7 +384,7 @@ fn evaluate(realm: &mut ScriptRealm<'_>, source: &str) -> Result<Option<String>,
 }
 
 /// Classifies a file from its report.
-fn classify(path: &str, report: Report) -> FileOutcome {
+fn classify(path: &str, report: Report, first_failure: Option<String>) -> FileOutcome {
     let harness_error = report.harness_status == 1 || report.harness_status == 2;
     let detail = if !report.harness {
         Some("testharness.js did not load".to_owned())
@@ -390,7 +418,26 @@ fn classify(path: &str, report: Report) -> FileOutcome {
         failed: report.failed,
         timeouts: report.timeouts,
         detail,
+        first_failure,
     }
+}
+
+/// Returns `text` as one short line for a log.
+fn one_line(text: &str) -> String {
+    const LIMIT: usize = 300;
+    let mut out = String::with_capacity(text.len().min(LIMIT));
+    for character in text.chars() {
+        if out.len() >= LIMIT {
+            out.push_str("...");
+            break;
+        }
+        out.push(if character.is_control() {
+            ' '
+        } else {
+            character
+        });
+    }
+    out
 }
 
 /// Escapes `value` as one JavaScript string literal.
@@ -429,10 +476,13 @@ function setup() {}
 function add_test_state_callback(callback) { __state.push(callback); }
 function add_result_callback(callback) { __results.push(callback); }
 function test(func, name) {
-  var current = {name: name, index: __tests.length, status: 3};
+  var current = {name: name, index: __tests.length, status: 3, message: null};
   __tests.push(current);
   __state.forEach(function(callback) { callback(current); });
-  try { func(); current.status = 0; } catch (error) { current.status = 1; }
+  try { func(); current.status = 0; } catch (error) {
+    current.status = 1;
+    current.message = String(error);
+  }
   __results.forEach(function(callback) { callback(current); });
 }
 function assert_true(value, message) {
@@ -498,6 +548,25 @@ var __tests = [], __state = [], __results = [];
             .find(|outcome| outcome.path == "dom/fail.html")
             .unwrap();
         assert_eq!(failing.failed, 1);
+    }
+
+    #[test]
+    fn reports_the_first_failure_message() {
+        let root = temp_suite("first-failure");
+        let summary = run_suite(&root, "dom", PIN).unwrap();
+        let failing = summary
+            .outcomes
+            .iter()
+            .find(|outcome| outcome.path == "dom/fail.html")
+            .unwrap();
+        let failure = failing.first_failure.as_deref().expect("a failure message");
+        assert!(failure.contains("fails"), "{failure}");
+        assert!(failure.contains("assert_true failed"), "{failure}");
+        assert!(
+            summary.failures().contains("dom/fail.html"),
+            "{}",
+            summary.failures()
+        );
     }
 
     #[test]

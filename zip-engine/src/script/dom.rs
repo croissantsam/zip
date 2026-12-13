@@ -2,6 +2,82 @@
 
 use zip_dom::{Document, DomError, NodeData, NodeId};
 
+/// The kind of one DOM node, as the script bindings see it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NodeKind {
+    Document,
+    Doctype,
+    Element,
+    Text,
+    Comment,
+    ProcessingInstruction,
+    TemplateContents,
+}
+
+impl NodeKind {
+    /// Returns the DOM `nodeType` number.
+    pub(crate) fn number(self) -> i32 {
+        match self {
+            Self::Document => 9,
+            Self::Doctype => 10,
+            Self::Element => 1,
+            Self::Text => 3,
+            Self::Comment => 8,
+            Self::ProcessingInstruction => 7,
+            Self::TemplateContents => 11,
+        }
+    }
+
+    /// Returns the name of this kind in the wrapper prototype table.
+    pub(crate) fn prototype_name(self) -> &'static str {
+        match self {
+            Self::Element => "element",
+            Self::Text => "text",
+            Self::Comment => "comment",
+            _ => "node",
+        }
+    }
+}
+
+/// Returns the kind of `node`, or `None` when the identifier is unknown.
+pub(crate) fn kind(document: &Document, node: NodeId) -> Option<NodeKind> {
+    let data = document.node(node)?.data();
+    Some(match data {
+        NodeData::Document => NodeKind::Document,
+        NodeData::Doctype(_) => NodeKind::Doctype,
+        NodeData::Element(_) => NodeKind::Element,
+        NodeData::Text(_) => NodeKind::Text,
+        NodeData::Comment(_) => NodeKind::Comment,
+        NodeData::ProcessingInstruction(_) => NodeKind::ProcessingInstruction,
+        NodeData::TemplateContents => NodeKind::TemplateContents,
+    })
+}
+
+/// Returns the DOM `nodeName` of `node`.
+pub(crate) fn node_name(document: &Document, node: NodeId) -> String {
+    let Some(data) = document.node(node).map(|node| node.data()) else {
+        return String::new();
+    };
+    match data {
+        NodeData::Document => "#document".to_owned(),
+        NodeData::Doctype(doctype) => doctype.name().to_owned(),
+        NodeData::Element(_) => document
+            .element_name(node)
+            .unwrap_or_default()
+            .to_ascii_uppercase(),
+        NodeData::Text(_) => "#text".to_owned(),
+        NodeData::Comment(_) => "#comment".to_owned(),
+        NodeData::ProcessingInstruction(instruction) => instruction.target().to_owned(),
+        NodeData::TemplateContents => "#document-fragment".to_owned(),
+    }
+}
+
+/// Returns the `data` of a text or comment node.
+pub(crate) fn character_data(document: &Document, node: NodeId) -> Option<&str> {
+    let data = document.node(node)?.data();
+    data.as_text().or_else(|| data.as_comment())
+}
+
 /// Finds the first element with `name` in tree order.
 pub(crate) fn find_element(document: &Document, name: &str) -> Option<NodeId> {
     visit(document, |document, node| {

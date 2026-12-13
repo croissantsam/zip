@@ -18,7 +18,8 @@ Options:
   --suite DIR        WPT checkout (default: tests/wpt)
   --out FILE         Write the results file to FILE (default: stdout)
   --revision PIN     Suite pin for the results file (default: git HEAD)
-  --details          Print the test counts of every file to stderr
+  --details          Print the test counts and first failure of every file
+  --failures         Print the first failure of each failed file to stderr
   -h, --help         Print this help
   -V, --version      Print the version
 
@@ -37,6 +38,7 @@ struct Options {
     out: Option<PathBuf>,
     revision: Option<String>,
     details: bool,
+    failures: bool,
 }
 
 enum Invocation {
@@ -76,6 +78,7 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
     let mut out = None;
     let mut revision = None;
     let mut details = false;
+    let mut failures = false;
     let mut index = 0;
 
     while index < args.len() {
@@ -98,6 +101,10 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
                 details = true;
                 index += 1;
             }
+            "--failures" => {
+                failures = true;
+                index += 1;
+            }
             argument if argument.starts_with('-') => {
                 return Err(format!("unexpected argument: {argument}"));
             }
@@ -118,6 +125,7 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
         out,
         revision,
         details,
+        failures,
     }))
 }
 
@@ -149,6 +157,9 @@ fn run(options: &Options) -> Result<(), String> {
     );
     if options.details {
         eprint!("{}", summary.details());
+    }
+    if options.failures {
+        eprint!("{}", summary.failures());
     }
 
     let results = summary.results_file();
@@ -199,6 +210,7 @@ mod tests {
             "--revision",
             "abc",
             "--details",
+            "--failures",
         ]))
         .unwrap()
         {
@@ -207,6 +219,7 @@ mod tests {
                 assert_eq!(options.out, Some(std::path::PathBuf::from("r.txt")));
                 assert_eq!(options.revision.as_deref(), Some("abc"));
                 assert!(options.details);
+                assert!(options.failures);
             }
             _ => panic!("expected a run command"),
         }

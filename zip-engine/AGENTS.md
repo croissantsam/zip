@@ -65,7 +65,7 @@ cargo clippy -p zip-engine --all-targets -- -D warnings
 
 Integration tests cover event order, URL and data URL validation, document
 loading, limits, closing and shutdown. `tests/script.rs` covers `document.write`,
-DOM mutation, the title setter, the completion value, typed script errors and
-the persistent script realm: shared globals, promise jobs between evaluations,
-per-evaluation counts and recovery after a throw. Work test-first (§16): write
+DOM mutation, comment and text nodes, the title setter, the completion value,
+typed script errors and the persistent script realm: shared globals, promise
+jobs between evaluations, per-evaluation counts and recovery after a throw. Work test-first (§16): write
 the failing test, then the code.

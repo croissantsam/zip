@@ -77,7 +77,7 @@ cargo run -p zip-conformance -- compare \
 
 The browser harness serves `tests/wpt` over loopback HTTP and runs
 `testharness.js` through `zip-engine`. At the current pin it records 868 dom
-files: 4 pass, 607 fail and 257 skip. Every failure and skip is recorded in
+files: 6 pass, 605 fail and 257 skip. Every failure and skip is recorded in
 `wpt.dom.expectations`.
 
 The runner reads `html/syntax/parsing/resources/*.dat`, which is the html5lib

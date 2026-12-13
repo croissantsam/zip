@@ -150,7 +150,7 @@ through `zip-wpt-html-parser`. At the current pin all 62 case files pass, with
 all 1,973 cases. No case is skipped and the expectation list is empty. The runner
 runs the JavaScript of the scripted cases through a small V8 runtime of its own.
 `zip-wpt-harness` runs the `testharness.js` cases of `dom/` over loopback HTTP.
-At the current pin 4 of 611 run files pass and 225 of 5,396 tests pass; 607 files
+At the current pin 6 of 611 run files pass and 257 of 5,550 tests pass; 605 files
 fail, 257 files are skipped and 894 tests time out because the page APIs they
 wait for do not exist. The baseline lives in
 `tests/zip-expectations/wpt.dom.expectations`. The `zip-test262` runner exists,

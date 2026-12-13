@@ -7,7 +7,7 @@ browser harness subset. A suite runner writes one results file per run.
 | File | Suite pin | Entries |
 |---|---|---|
 | `wpt.expectations` | WPT `3d7a5a5` | No known failure, none not run |
-| `wpt.dom.expectations` | WPT `3d7a5a5` | 607 known failures, 257 not run |
+| `wpt.dom.expectations` | WPT `3d7a5a5` | 605 known failures, 257 not run |
 | `test262.expectations` | Test262 `e4a5a93b` | None yet; V8 exists, no case is wired in (M3) |
 
 The `wpt.expectations` entries cover `html/syntax/parsing/resources/*.dat`, run

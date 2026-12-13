@@ -8,9 +8,12 @@
 //!
 //! The Rust runner calls these functions in order: `start`, `collect`,
 //! `runScript` for each test script, `load`, then `step` until it returns
-//! `"0"`, and finally `report`. `report` returns one comma separated line:
+//! `"0"`, and finally `report` and `error`. `report` returns one comma
+//! separated line:
 //!
 //! `harness,total,passed,failed,timeouts,notrun,script_errors,harness_status`
+//!
+//! `error` returns the first failure message, or an empty string.
 
 (function () {
   'use strict';
@@ -27,6 +30,7 @@
     total: 0,
     seen: Object.create(null),
     scriptErrors: [],
+    firstFailure: null,
     harnessLoaded: false,
     harnessStatus: -1
   };
@@ -89,11 +93,18 @@
     try { document.defaultView = globalThis; } catch (error) {}
   }
 
+  function recordFailure(text) {
+    if (state.firstFailure === null) {
+      state.firstFailure = String(text);
+    }
+  }
+
   function evaluate(source) {
     try {
       (0, eval)(source);
     } catch (error) {
       state.scriptErrors.push(String(error));
+      recordFailure('script: ' + error);
     }
   }
 
@@ -148,9 +159,11 @@
             break;
           case 1:
             state.failed += 1;
+            recordFailure((test.name || 'test') + ': ' + (test.message || 'no message'));
             break;
           case 2:
             state.timeouts += 1;
+            recordFailure((test.name || 'test') + ': timed out');
             break;
           default:
             state.notrun += 1;
@@ -176,6 +189,7 @@
           state.loadHandlers[index]();
         } catch (error) {
           state.scriptErrors.push(String(error));
+          recordFailure('load: ' + error);
         }
       }
     },
@@ -197,6 +211,7 @@
           batch[index].callback();
         } catch (error) {
           state.scriptErrors.push(String(error));
+          recordFailure('timer: ' + error);
         }
       }
       return '1';
@@ -204,6 +219,10 @@
 
     report: function () {
       return report();
+    },
+
+    error: function () {
+      return state.firstFailure || '';
     }
   };
 })();

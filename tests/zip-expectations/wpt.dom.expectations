@@ -336,7 +336,6 @@ skip dom/nodes/Document-contentType/resources/blob.xml @dom not run: XML documen
 fail dom/nodes/Document-createAttribute.html @dom 0 tests declared: the testharness reported an error
 skip dom/nodes/Document-createCDATASection-xhtml.xhtml @dom not run: XML document parsing is not implemented
 fail dom/nodes/Document-createCDATASection.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, 1 script errors
-fail dom/nodes/Document-createComment.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 
 # dom/nodes/Document-createElement-namespace-tests
 skip dom/nodes/Document-createElement-namespace-tests/bare_mathml.html @dom not run: not a testharness test
@@ -388,7 +387,6 @@ skip dom/nodes/Document-createEvent-touchevent.window.js @dom not run: script-on
 skip dom/nodes/Document-createEvent.https.html @dom not run: needs HTTPS or server templating
 skip dom/nodes/Document-createProcessingInstruction-xhtml.xhtml @dom not run: XML document parsing is not implemented
 fail dom/nodes/Document-createProcessingInstruction.html @dom 1 of 49 tests pass: 48 failed, 0 timed out, harness status 0
-fail dom/nodes/Document-createTextNode.html @dom 0 tests declared: 0 failed, 0 timed out, 1 script errors
 fail dom/nodes/Document-createTreeWalker.html @dom 1 of 5 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/nodes/Document-doctype.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/Document-getElementById.html @dom 0 of 18 tests pass: 2 failed, 16 timed out, harness status 1

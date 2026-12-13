@@ -76,6 +76,36 @@ fn a_script_realm_stays_usable_after_a_throw() {
 }
 
 #[test]
+fn creates_comment_and_text_nodes() {
+    let mut page = page("<div id=log></div>");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let output = realm
+        .eval(
+            r#"
+            var c = document.createComment("hi");
+            var t = document.createTextNode("hi");
+            [
+              c.nodeType, c.nodeName, c.data, c.nodeValue, c.textContent, c.length,
+              c.hasChildNodes(), c.childNodes.length, c.firstChild === null, c.lastChild === null,
+              c.ownerDocument === document,
+              c instanceof Comment, c instanceof CharacterData, c instanceof Node,
+              t.nodeType, t.nodeName, t.data, t.length,
+              t instanceof Text, t instanceof CharacterData, t instanceof Node,
+              document.createComment(null).data, document.createTextNode(undefined).data
+            ].join(",")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    drop(realm);
+    assert_eq!(
+        output,
+        "8,#comment,hi,hi,hi,2,false,0,true,true,true,true,true,true,3,#text,hi,2,true,true,true,null,undefined"
+    );
+}
+
+#[test]
 fn only_one_realm_can_be_open_on_a_thread() {
     let mut first = page("");
     let mut second = page("");

@@ -5,8 +5,8 @@
 Runs the WPT `testharness.js` document cases against the Zip engine. It serves
 one WPT checkout over a loopback HTTP server, loads each document test over that
 server, extracts its scripts, and runs `testharness.js` plus the test scripts
-through `zip_engine::Page::run_script`. It writes one record per test file in the
-`zip-conformance` results format.
+through `zip_engine::Page::open_script_realm`. It writes one record per test file
+in the `zip-conformance` results format.
 
 It runs no network navigation, no rendering and no worker tests. It owns no
 script engine: V8 belongs to `zip-engine`. The runner keeps one script realm
@@ -16,7 +16,8 @@ jobs between steps.
 ## Public API
 
 - `run_suite(suite, directory, revision)`: run one suite-relative directory.
-- `RunSummary`, `FileOutcome`: per-file counts and the results file.
+- `RunSummary`, `FileOutcome`: per-file counts, the first failure and the
+  results file.
 - `RunError`: typed start and read failures.
 
 ## Invariants
@@ -31,6 +32,9 @@ jobs between steps.
 - `testharnessreport.js` is not run: it reports only to a parent browser.
   The harness disables `testharness.js` output and reads results with
   `add_result_callback` and `add_test_state_callback`.
+- The harness keeps the name and message of the first failed test, thrown
+  script or timer. `--details` appends it to the file line, and `--failures`
+  prints one line per failed file.
 - Timers run shortest delay first, and promise jobs run after each evaluation.
   A `promise_test` can therefore make progress between steps. A test that waits
   for a page API the engine lacks still times out.
@@ -45,7 +49,7 @@ jobs between steps.
 | `src/discover.rs` | Recursive file discovery and skip classification |
 | `src/http.rs` | Loopback server and HTTP client |
 | `src/scripts.rs` | Script extraction and URL resolution |
-| `src/harness.js` | Window globals, timer queue and result collector |
+| `src/harness.js` | Window globals, timer queue, result collector, first failure |
 | `src/runner.rs` | Suite run, report parsing and results file |
 | `src/main.rs` | Command line |
 
@@ -55,6 +59,7 @@ jobs between steps.
 cargo test -p zip-wpt-harness
 cargo clippy -p zip-wpt-harness --all-targets -- -D warnings
 cargo run -p zip-wpt-harness -- dom --out target/wpt.dom.results --details
+cargo run -p zip-wpt-harness -- dom --failures
 ```
 
 Work test-first (§16). The unit tests build a temporary checkout with passing,
