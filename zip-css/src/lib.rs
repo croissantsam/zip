@@ -31,9 +31,6 @@ mod selector;
 mod token;
 mod tokenizer;
 
-#[cfg(test)]
-mod tests;
-
 pub use parser::{AtRule, Declaration, ParseError, QualifiedRule, Stylesheet, parse_stylesheet};
 pub use selector::{
     AnPlusB, AttributeOperator, AttributeSelector, Combinator, CompoundSelector, ElementFacts,

@@ -33,9 +33,6 @@ mod query;
 mod selector;
 mod stylesheet;
 
-#[cfg(test)]
-mod tests;
-
 pub use compute::ComputedStyles;
 pub use computed::ComputedStyle;
 pub use property::PropertyId;

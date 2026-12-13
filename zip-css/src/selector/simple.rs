@@ -53,6 +53,26 @@ pub enum PseudoClass {
     NthChild(AnPlusB),
     /// `:nth-of-type(An+B)`: its position among the siblings of its type.
     NthOfType(AnPlusB),
+    /// `:nth-last-child(An+B)`: its position counted from the last sibling.
+    NthLastChild(AnPlusB),
+    /// `:nth-last-of-type(An+B)`: its position among the siblings of its type,
+    /// counted from the last one.
+    NthLastOfType(AnPlusB),
+    /// `:first-of-type`: the first sibling with the same type.
+    FirstOfType,
+    /// `:last-of-type`: the last sibling with the same type.
+    LastOfType,
+    /// `:only-child`: the only element child of its parent.
+    OnlyChild,
+    /// `:only-of-type`: the only sibling with the same type.
+    OnlyOfType,
+    /// `:enabled`: a form control that is not disabled.
+    Enabled,
+    /// `:disabled`: a form control that is disabled, directly or through a
+    /// disabled `fieldset` ancestor.
+    Disabled,
+    /// `:checked`: a checked `input` or a selected `option`.
+    Checked,
     /// `:empty`: no element child and no text with data.
     Empty,
     /// `:scope`: the element the selector is scoped to.
@@ -198,22 +218,38 @@ pub enum AttributeOperator {
 
 /// An attribute selector, such as `[type=text]`.
 ///
-/// Values are compared byte for byte. The case-insensitive `i` flag is not
-/// supported: a selector that uses one is invalid here.
+/// Values are compared byte for byte unless the `i` flag asks for a comparison
+/// that ignores ASCII case. The `s` flag spells the default out.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AttributeSelector {
     name: String,
     operator: AttributeOperator,
     value: String,
+    ignore_case: bool,
 }
 
 impl AttributeSelector {
     pub(crate) fn new(name: String, operator: AttributeOperator, value: String) -> Self {
+        Self::with_case(name, operator, value, false)
+    }
+
+    pub(crate) fn with_case(
+        name: String,
+        operator: AttributeOperator,
+        value: String,
+        ignore_case: bool,
+    ) -> Self {
         Self {
             name,
             operator,
             value,
+            ignore_case,
         }
+    }
+
+    /// Returns true when the `i` flag asks for a comparison that ignores case.
+    pub fn ignores_case(&self) -> bool {
+        self.ignore_case
     }
 
     /// Returns the attribute name without brackets, as written.
@@ -239,22 +275,85 @@ impl AttributeSelector {
         let expected = self.value.as_str();
         match self.operator {
             AttributeOperator::Exists => true,
-            AttributeOperator::Equals => actual == expected,
+            AttributeOperator::Equals => equal(actual, expected, self.ignore_case),
             AttributeOperator::Includes => {
                 !expected.is_empty()
                     && !expected.contains(char::is_whitespace)
-                    && actual.split_ascii_whitespace().any(|word| word == expected)
+                    && actual
+                        .split_ascii_whitespace()
+                        .any(|word| equal(word, expected, self.ignore_case))
             }
-            AttributeOperator::DashMatch => {
-                actual == expected
-                    || actual
-                        .strip_prefix(expected)
-                        .is_some_and(|rest| rest.starts_with('-'))
+            AttributeOperator::DashMatch => dash_match(actual, expected, self.ignore_case),
+            AttributeOperator::Prefix => {
+                !expected.is_empty() && prefix(actual, expected, self.ignore_case)
             }
-            AttributeOperator::Prefix => !expected.is_empty() && actual.starts_with(expected),
-            AttributeOperator::Suffix => !expected.is_empty() && actual.ends_with(expected),
-            AttributeOperator::Substring => !expected.is_empty() && actual.contains(expected),
+            AttributeOperator::Suffix => {
+                !expected.is_empty() && suffix(actual, expected, self.ignore_case)
+            }
+            AttributeOperator::Substring => {
+                !expected.is_empty() && substring(actual, expected, self.ignore_case)
+            }
         }
+    }
+}
+
+/// Compares two values, ignoring ASCII case when the selector asks for it.
+fn equal(actual: &str, expected: &str, ignore_case: bool) -> bool {
+    if ignore_case {
+        actual.eq_ignore_ascii_case(expected)
+    } else {
+        actual == expected
+    }
+}
+
+/// `[attr|=value]`: equal, or the value and a dash at the start.
+fn dash_match(actual: &str, expected: &str, ignore_case: bool) -> bool {
+    if equal(actual, expected, ignore_case) {
+        return true;
+    }
+    if ignore_case {
+        let actual = actual.as_bytes();
+        let expected = expected.as_bytes();
+        actual.len() > expected.len()
+            && actual[..expected.len()].eq_ignore_ascii_case(expected)
+            && actual[expected.len()] == b'-'
+    } else {
+        actual
+            .strip_prefix(expected)
+            .is_some_and(|rest| rest.starts_with('-'))
+    }
+}
+
+/// `[attr^=value]`: starts with the value.
+fn prefix(actual: &str, expected: &str, ignore_case: bool) -> bool {
+    if ignore_case {
+        actual.len() >= expected.len()
+            && actual.as_bytes()[..expected.len()].eq_ignore_ascii_case(expected.as_bytes())
+    } else {
+        actual.starts_with(expected)
+    }
+}
+
+/// `[attr$=value]`: ends with the value.
+fn suffix(actual: &str, expected: &str, ignore_case: bool) -> bool {
+    if ignore_case {
+        actual.len() >= expected.len()
+            && actual.as_bytes()[actual.len() - expected.len()..]
+                .eq_ignore_ascii_case(expected.as_bytes())
+    } else {
+        actual.ends_with(expected)
+    }
+}
+
+/// `[attr*=value]`: contains the value.
+fn substring(actual: &str, expected: &str, ignore_case: bool) -> bool {
+    if ignore_case {
+        actual
+            .as_bytes()
+            .windows(expected.len())
+            .any(|window| window.eq_ignore_ascii_case(expected.as_bytes()))
+    } else {
+        actual.contains(expected)
     }
 }
 

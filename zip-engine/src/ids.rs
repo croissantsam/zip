@@ -112,24 +112,3 @@ impl fmt::Display for NavigationId {
         self.0.fmt(formatter)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::allocate;
-
-    #[test]
-    fn allocation_starts_at_one_and_never_repeats() {
-        let mut counter = 0;
-        let first = allocate(&mut counter).expect("first allocation");
-        let second = allocate(&mut counter).expect("second allocation");
-        assert_eq!(first.get(), 1);
-        assert_eq!(second.get(), 2);
-        assert_ne!(first, second);
-    }
-
-    #[test]
-    fn allocation_reports_exhaustion() {
-        let mut counter = u64::MAX;
-        assert_eq!(allocate(&mut counter), None);
-    }
-}

@@ -156,8 +156,15 @@ impl<'t, 'a> Parser<'t, 'a> {
             let pseudo = match name.as_str() {
                 "first-child" => PseudoClass::FirstChild,
                 "last-child" => PseudoClass::LastChild,
+                "first-of-type" => PseudoClass::FirstOfType,
+                "last-of-type" => PseudoClass::LastOfType,
+                "only-child" => PseudoClass::OnlyChild,
+                "only-of-type" => PseudoClass::OnlyOfType,
                 "empty" => PseudoClass::Empty,
                 "scope" => PseudoClass::Scope,
+                "enabled" => PseudoClass::Enabled,
+                "disabled" => PseudoClass::Disabled,
+                "checked" => PseudoClass::Checked,
                 "hover" | "active" | "focus" => PseudoClass::Never,
                 _ => return Err(SelectorError::UnsupportedPseudo),
             };
@@ -174,6 +181,8 @@ impl<'t, 'a> Parser<'t, 'a> {
             "not" => PseudoClass::Not(parse_arguments(arguments, false)?),
             "nth-child" => PseudoClass::NthChild(parse_an_plus_b(arguments)?),
             "nth-of-type" => PseudoClass::NthOfType(parse_an_plus_b(arguments)?),
+            "nth-last-child" => PseudoClass::NthLastChild(parse_an_plus_b(arguments)?),
+            "nth-last-of-type" => PseudoClass::NthLastOfType(parse_an_plus_b(arguments)?),
             _ => return Err(SelectorError::UnsupportedPseudo),
         };
         Ok((pseudo, closing + 1))
@@ -235,13 +244,35 @@ impl<'t, 'a> Parser<'t, 'a> {
             }
             _ => return Err(SelectorError::UnexpectedToken),
         };
-        let (closing, _) = self.skip_trivia(value_index + 1);
+        let (after_value, _) = self.skip_trivia(value_index + 1);
+        let (ignore_case, after_flag) = self.parse_attribute_flag(after_value)?;
+        let (closing, _) = self.skip_trivia(after_flag);
         match self.items.get(closing) {
-            Some(token) if token.kind == TokenKind::RightBracket => {
-                Ok((AttributeSelector::new(name, operator, value), closing + 1))
-            }
+            Some(token) if token.kind == TokenKind::RightBracket => Ok((
+                AttributeSelector::with_case(name, operator, value, ignore_case),
+                closing + 1,
+            )),
             None => Err(SelectorError::UnexpectedEnd),
             Some(_) => Err(SelectorError::UnexpectedToken),
+        }
+    }
+
+    /// Parses the optional `i` or `s` flag that follows the value.
+    ///
+    /// `i` asks for a comparison that ignores ASCII case, `s` spells the
+    /// default out. Anything else is left where it is, for the caller to
+    /// reject.
+    fn parse_attribute_flag(&self, index: usize) -> Result<(bool, usize), SelectorError> {
+        let Some(token) = self.items.get(index) else {
+            return Ok((false, index));
+        };
+        if token.kind != TokenKind::Ident {
+            return Ok((false, index));
+        }
+        match decode_ident(token.text).to_ascii_lowercase().as_str() {
+            "i" => Ok((true, index + 1)),
+            "s" => Ok((false, index + 1)),
+            _ => Ok((false, index)),
         }
     }
 

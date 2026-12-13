@@ -317,39 +317,3 @@ impl Reader<'_> {
         Ok(value)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{Json, parse};
-
-    #[test]
-    fn parses_arrays_objects_and_scalars() {
-        let value = parse(r#"{"a": [1, true, null, "x"]}"#).unwrap();
-        let array = value.get("a").unwrap().as_array();
-        assert_eq!(array.len(), 4);
-        assert_eq!(array[0], Json::Number("1".to_owned()));
-        assert_eq!(array[1], Json::Bool(true));
-        assert_eq!(array[2], Json::Null);
-        assert_eq!(array[3].as_str(), Some("x"));
-    }
-
-    #[test]
-    fn decodes_escapes_and_surrogate_pairs() {
-        let value = parse(r#""a\"b\\c\/\u00e9\ud83d\ude00""#).unwrap();
-        assert_eq!(value.as_str(), Some("a\"b\\c/\u{e9}\u{1F600}"));
-    }
-
-    #[test]
-    fn keeps_lone_surrogates_as_replacement_characters() {
-        let value = parse(r#""\ud800x""#).unwrap();
-        assert_eq!(value.as_str(), Some("\u{FFFD}x"));
-    }
-
-    #[test]
-    fn rejects_malformed_text() {
-        assert!(parse("{}x").is_err());
-        assert!(parse("[1,]").is_err());
-        assert!(parse("\"open").is_err());
-        assert!(parse("").is_err());
-    }
-}

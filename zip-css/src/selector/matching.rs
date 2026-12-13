@@ -187,8 +187,180 @@ impl PseudoClass {
             Self::NthOfType(an_plus_b) => facts
                 .same_type_index(node)
                 .is_some_and(|index| an_plus_b.matches(index)),
+            Self::NthLastChild(an_plus_b) => {
+                reverse_index(facts, node).is_some_and(|index| an_plus_b.matches(index))
+            }
+            Self::NthLastOfType(an_plus_b) => {
+                reverse_type_index(facts, node).is_some_and(|index| an_plus_b.matches(index))
+            }
+            Self::FirstOfType => facts.same_type_index(node) == Some(1),
+            Self::LastOfType => {
+                facts.local_name(node).is_some() && !has_same_type_after(facts, node)
+            }
+            Self::OnlyChild => {
+                facts.element_index(node) == Some(1) && facts.next_sibling(node).is_none()
+            }
+            Self::OnlyOfType => {
+                facts.same_type_index(node) == Some(1) && !has_same_type_after(facts, node)
+            }
+            Self::Enabled => is_form_control(facts, node) && !is_disabled(facts, node),
+            Self::Disabled => is_disabled(facts, node),
+            Self::Checked => is_checked(facts, node),
             Self::Empty => facts.is_empty(node),
             Self::Never => false,
         }
+    }
+}
+
+/// Returns the position of `node` among its element siblings, counted from the
+/// last one.
+///
+/// `element_index` counts from the first one; the two agree for an element with
+/// no parent, as a browser does for a detached element.
+fn reverse_index<F: ElementFacts>(facts: &F, node: F::Node) -> Option<u32> {
+    facts.local_name(node)?;
+    let mut index = 1;
+    let mut sibling = facts.next_sibling(node);
+    while let Some(current) = sibling {
+        index += 1;
+        sibling = facts.next_sibling(current);
+    }
+    Some(index)
+}
+
+/// Returns the position of `node` among the siblings of its type, counted from
+/// the last one.
+fn reverse_type_index<F: ElementFacts>(facts: &F, node: F::Node) -> Option<u32> {
+    let name = facts.local_name(node)?.to_owned();
+    let mut index = 1;
+    let mut sibling = facts.next_sibling(node);
+    while let Some(current) = sibling {
+        if facts
+            .local_name(current)
+            .is_some_and(|known| known.eq_ignore_ascii_case(&name))
+        {
+            index += 1;
+        }
+        sibling = facts.next_sibling(current);
+    }
+    Some(index)
+}
+
+/// Returns true when a later sibling carries the same type as `node`.
+///
+/// The suffix is kept because matching is ASCII case-insensitive on type names.
+fn has_same_type_after<F: ElementFacts>(facts: &F, node: F::Node) -> bool {
+    let Some(name) = facts.local_name(node) else {
+        return false;
+    };
+    let name = name.to_owned();
+    let mut sibling = facts.next_sibling(node);
+    while let Some(current) = sibling {
+        if facts
+            .local_name(current)
+            .is_some_and(|known| known.eq_ignore_ascii_case(&name))
+        {
+            return true;
+        }
+        sibling = facts.next_sibling(current);
+    }
+    false
+}
+
+/// Returns true when the element is a control that knows `:disabled`.
+///
+/// The set is the one of the HTML standard for the disabled state: `button`,
+/// `input`, `select`, `textarea`, `optgroup`, `option` and `fieldset`.
+fn is_form_control<F: ElementFacts>(facts: &F, node: F::Node) -> bool {
+    facts.local_name(node).is_some_and(|name| {
+        matches!(
+            name.to_ascii_lowercase().as_str(),
+            "button" | "input" | "select" | "textarea" | "optgroup" | "option" | "fieldset"
+        )
+    })
+}
+
+/// Returns true when the element is disabled.
+///
+/// A control is disabled by its own `disabled` attribute, by a disabled
+/// `fieldset` ancestor, or by a disabled `optgroup` parent for an `option`. A
+/// control inside the first `legend` child of a disabled fieldset escapes it,
+/// as the HTML standard says.
+fn is_disabled<F: ElementFacts>(facts: &F, node: F::Node) -> bool {
+    if !is_form_control(facts, node) {
+        return false;
+    }
+    if facts.attribute(node, "disabled").is_some() {
+        return true;
+    }
+    if facts
+        .local_name(node)
+        .is_some_and(|name| name.eq_ignore_ascii_case("option"))
+        && facts.parent(node).is_some_and(|parent| {
+            facts
+                .local_name(parent)
+                .is_some_and(|name| name.eq_ignore_ascii_case("optgroup"))
+                && facts.attribute(parent, "disabled").is_some()
+        })
+    {
+        return true;
+    }
+    let mut ancestor = facts.parent(node);
+    while let Some(current) = ancestor {
+        let is_disabled_fieldset = facts
+            .local_name(current)
+            .is_some_and(|name| name.eq_ignore_ascii_case("fieldset"))
+            && facts.attribute(current, "disabled").is_some();
+        if is_disabled_fieldset && !inside_first_legend(facts, node, current) {
+            return true;
+        }
+        ancestor = facts.parent(current);
+    }
+    false
+}
+
+/// Returns true when `node` sits inside the first `legend` child of `fieldset`.
+fn inside_first_legend<F: ElementFacts>(facts: &F, node: F::Node, fieldset: F::Node) -> bool {
+    let mut current = node;
+    let mut child = None;
+    while let Some(parent) = facts.parent(current) {
+        if parent == fieldset {
+            child = Some(current);
+            break;
+        }
+        current = parent;
+    }
+    let Some(child) = child else {
+        return false;
+    };
+    if !facts
+        .local_name(child)
+        .is_some_and(|name| name.eq_ignore_ascii_case("legend"))
+    {
+        return false;
+    }
+    let mut sibling = facts.previous_sibling(child);
+    while let Some(previous) = sibling {
+        if facts
+            .local_name(previous)
+            .is_some_and(|name| name.eq_ignore_ascii_case("legend"))
+        {
+            return false;
+        }
+        sibling = facts.previous_sibling(previous);
+    }
+    true
+}
+
+/// Returns true when the element is a checked `input` or a selected `option`.
+fn is_checked<F: ElementFacts>(facts: &F, node: F::Node) -> bool {
+    match facts
+        .local_name(node)
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("input") => facts.attribute(node, "checked").is_some(),
+        Some("option") => facts.attribute(node, "selected").is_some(),
+        _ => false,
     }
 }

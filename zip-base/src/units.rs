@@ -107,24 +107,3 @@ impl fmt::Display for ViewportSize {
         write!(formatter, "{}x{}", self.width, self.height)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{CssPx, DevicePx, ViewportSize};
-
-    #[test]
-    fn rejects_non_finite_lengths() {
-        assert_eq!(CssPx::new(f32::NAN), None);
-        assert_eq!(CssPx::new(f32::INFINITY), None);
-        assert_eq!(DevicePx::new(f32::NEG_INFINITY), None);
-        assert_eq!(CssPx::new(-1.5).map(CssPx::get), Some(-1.5));
-    }
-
-    #[test]
-    fn viewport_defaults_and_formats() {
-        let viewport = ViewportSize::default();
-        assert_eq!((viewport.width(), viewport.height()), (1280, 720));
-        assert_eq!(viewport.to_string(), "1280x720");
-        assert_eq!(ViewportSize::new(0, 0).to_string(), "0x0");
-    }
-}

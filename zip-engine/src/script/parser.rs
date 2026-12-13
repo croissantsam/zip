@@ -1,10 +1,10 @@
 //! `DOMParser`.
 //!
 //! The feature-module contract is in [`super`]. `text/html` parses through the
-//! HTML parser into a new document root of the session store. The XML types
-//! have no parser in this project, so `parseFromString` gives a document that
-//! holds a `parsererror` element and nothing else: the caller sees that the
-//! parse did not happen.
+//! HTML parser into a new document root of the session store, and the XML types
+//! parse through [`zip_dom::xml`]. A text that is not well formed gives a
+//! document that holds a `parsererror` element and nothing else: the caller
+//! sees that the parse did not happen.
 
 use super::bindings::{error, node_object, set_function, string};
 use super::with_session_mut;
@@ -37,13 +37,16 @@ const CLASSES: &str = r#"
       if (XML_TYPES.indexOf(kind) === -1) {
         throw new TypeError("'" + kind + "' is not a valid content type");
       }
-      var error = globalThis.__zipDocumentObject(globalThis.__zipParseXMLError());
-      // No XML parser here, so the result is the error document. It still
-      // reports the type the caller asked for, not the namespace of its element.
-      Object.defineProperty(error, '__zipContentType', {
+      var parsed = globalThis.__zipParseXML(String(text));
+      var document_ = globalThis.__zipDocumentObject(
+        parsed === null ? globalThis.__zipParseXMLError() : parsed
+      );
+      // The result reports the type the caller asked for, not the namespace of
+      // its element: a `parsererror` element is in the XHTML namespace.
+      Object.defineProperty(document_, '__zipContentType', {
         value: kind, configurable: true
       });
-      return error;
+      return document_;
     },
     writable: true,
     configurable: true
@@ -66,6 +69,7 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
         .ok_or_else(|| error("cannot install the DOM parser"))?;
     let global = scope.get_current_context().global(scope);
     set_function(scope, global, "__zipParseHTML", parse_html);
+    set_function(scope, global, "__zipParseXML", parse_xml);
     set_function(scope, global, "__zipParseXMLError", parse_xml_error);
     Ok(())
 }
@@ -93,6 +97,30 @@ fn parse_html(
     .flatten();
     if let Some(root) = root {
         return_value.set(node_object(scope, root).into());
+    }
+}
+
+/// Parses XML text into a new XML document of the session store.
+///
+/// Returns the wrapper of the new root, or null when the text is not well
+/// formed. A failed parse leaves an empty document root in the store, because
+/// the parser writes the tree as it reads it.
+fn parse_xml(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let text = arguments.get(0).to_rust_string_lossy(scope);
+    let root = with_session_mut(|session| {
+        let root = session.document.create_document(false);
+        zip_dom::xml::parse_xml_into(&mut session.document, root, &text).map(|()| root)
+    })
+    .flatten();
+    if let Some(root) = root {
+        return_value.set(node_object(scope, root).into());
+    } else {
+        // `undefined` would slip past the `null` check of the class.
+        return_value.set(v8::null(scope).into());
     }
 }
 

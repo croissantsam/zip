@@ -25,6 +25,7 @@ const CLASSES: &str = r#"
 
   var INDEX_LIMIT = 4294967295;
   var XHTML_NS = 'http://www.w3.org/1999/xhtml';
+  var XMLNS_NS = 'http://www.w3.org/2000/xmlns/';
 
   var STATE = new WeakMap();
   var OWNED = new WeakMap();
@@ -96,6 +97,10 @@ const CLASSES: &str = r#"
   // ----- Attr -----
 
   function Attr() { throw new TypeError('Illegal constructor'); }
+  // An attribute is a node: the suite checks `instanceof Node`, `cloneNode` and
+  // `parentNode`. It has no place in the tree, so every accessor that reads one
+  // says so here instead of reaching the store.
+  Attr.prototype = Object.create(Node.prototype);
   Object.defineProperty(Attr.prototype, 'constructor', {
     value: Attr, writable: true, configurable: true
   });
@@ -132,6 +137,27 @@ const CLASSES: &str = r#"
 
   // An attribute created by a namespace lookup holds only its local name, so
   // the stored row is found by the local name when the qualified name misses.
+  // Splits a qualified name into its parts. `xmlns` and `xmlns:*` belong to the
+  // XMLNS namespace even when the parser stored them without one, because the
+  // XML namespaces rule says so and the suite checks it.
+  function splitName(name) {
+    if (name === 'xmlns') {
+      return { localName: 'xmlns', prefix: null, namespaceURI: XMLNS_NS };
+    }
+    if (name.slice(0, 6) === 'xmlns:') {
+      return { localName: name.slice(6), prefix: 'xmlns', namespaceURI: XMLNS_NS };
+    }
+    var colon = name.indexOf(':');
+    if (colon === -1) {
+      return { localName: name, prefix: null, namespaceURI: null };
+    }
+    return {
+      localName: name.slice(colon + 1),
+      prefix: name.slice(0, colon),
+      namespaceURI: null
+    };
+  }
+
   function infoOf(attr) {
     var state = stateOf(attr);
     if (state.element !== null) {
@@ -148,17 +174,16 @@ const CLASSES: &str = r#"
         }
       }
     }
-    var colon = state.name.indexOf(':');
-    if (colon === -1) {
-      return {
-        name: state.name, localName: state.name, prefix: null, namespaceURI: null
-      };
-    }
+    // A detached attribute keeps the parts its copy recorded, so a clone of a
+    // namespaced attribute stays namespaced.
+    var parts = splitName(state.name);
     return {
       name: state.name,
-      localName: state.name.slice(colon + 1),
-      prefix: state.name.slice(0, colon),
-      namespaceURI: null
+      localName: state.localName === undefined ? parts.localName : state.localName,
+      prefix: state.prefix === undefined ? parts.prefix : state.prefix,
+      namespaceURI: state.namespaceURI === undefined
+        ? parts.namespaceURI
+        : state.namespaceURI
     };
   }
 
@@ -220,6 +245,71 @@ const CLASSES: &str = r#"
     function () { return valueOf(this); },
     function (value) { setValue(this, value); }
   );
+
+  // An attribute has no parent and no child: it is not in the tree.
+  accessor(Attr.prototype, 'parentNode', function () { stateOf(this); return null; });
+  accessor(Attr.prototype, 'parentElement', function () { stateOf(this); return null; });
+  accessor(Attr.prototype, 'firstChild', function () { stateOf(this); return null; });
+  accessor(Attr.prototype, 'lastChild', function () { stateOf(this); return null; });
+  accessor(Attr.prototype, 'previousSibling', function () { stateOf(this); return null; });
+  accessor(Attr.prototype, 'nextSibling', function () { stateOf(this); return null; });
+  accessor(Attr.prototype, 'childNodes', function () { stateOf(this); return []; });
+
+  method(Attr.prototype, 'hasChildNodes', function () { stateOf(this); return false; });
+  method(Attr.prototype, 'isSameNode', function (other) { return this === other; });
+  method(Attr.prototype, 'normalize', function () { stateOf(this); });
+
+  // Copies the attribute without its element: name, value and namespace stay.
+  method(Attr.prototype, 'cloneNode', function () {
+    var info = infoOf(this);
+    var copy = Object.create(Attr.prototype);
+    STATE.set(copy, {
+      element: null,
+      name: info.name,
+      value: valueOf(this),
+      localName: info.localName,
+      prefix: info.prefix,
+      namespaceURI: info.namespaceURI
+    });
+    ATTR_BRAND.add(copy);
+    if (this.__zipOwner !== undefined) {
+      copy.__zipOwner = this.__zipOwner;
+    }
+    return copy;
+  });
+
+  method(Attr.prototype, 'isEqualNode', function (other) {
+    if (other === null || other === undefined) {
+      return false;
+    }
+    if (!ATTR_BRAND.has(this) || !ATTR_BRAND.has(other)) {
+      return false;
+    }
+    var mine = infoOf(this);
+    var theirs = infoOf(other);
+    return mine.name === theirs.name
+      && mine.prefix === theirs.prefix
+      && mine.namespaceURI === theirs.namespaceURI
+      && valueOf(this) === valueOf(other);
+  });
+
+  // A node write on an attribute is refused, as the DOM standard says.
+  method(Attr.prototype, 'appendChild', function () {
+    stateOf(this);
+    throw new DOMException('An attribute has no children.', 'HierarchyRequestError');
+  });
+  method(Attr.prototype, 'insertBefore', function () {
+    stateOf(this);
+    throw new DOMException('An attribute has no children.', 'HierarchyRequestError');
+  });
+  method(Attr.prototype, 'removeChild', function () {
+    stateOf(this);
+    throw new DOMException('An attribute has no children.', 'NotFoundError');
+  });
+  method(Attr.prototype, 'replaceChild', function () {
+    stateOf(this);
+    throw new DOMException('An attribute has no children.', 'HierarchyRequestError');
+  });
 
   function ownedMap(element) {
     var map = OWNED.get(element);
@@ -671,6 +761,34 @@ fn element_argument(
     (kind == NodeKind::Element).then_some(node)
 }
 
+/// The namespaces of the reserved prefixes, in the order the XML namespaces
+/// rule gives them.
+const RESERVED_NAMESPACES: [(&str, &str); 3] = [
+    ("xmlns", "http://www.w3.org/2000/xmlns/"),
+    ("xlink", "http://www.w3.org/1999/xlink"),
+    ("xml", "http://www.w3.org/XML/1998/namespace"),
+];
+
+/// Returns the namespace of one attribute, with the XML namespaces rule.
+///
+/// The parser stores `xmlns`, `xmlns:*`, `xlink:*` and `xml:*` without a
+/// namespace, and only an element in SVG or MathML carries one, as the HTML
+/// standard says. So the view adds the namespace for a foreign element only: a
+/// `xml:lang` on a `div` stays a plain attribute, as the suite checks.
+fn attribute_namespace(attribute: &Attribute, foreign: bool) -> Option<String> {
+    if let Some(namespace) = attribute.namespace() {
+        return Some(namespace.to_owned());
+    }
+    if !foreign {
+        return None;
+    }
+    let qualified = qualified_name(attribute);
+    RESERVED_NAMESPACES.iter().find_map(|(prefix, namespace)| {
+        let named = qualified == *prefix || qualified.starts_with(&format!("{prefix}:"));
+        named.then(|| (*namespace).to_owned())
+    })
+}
+
 /// Returns the qualified name of an attribute, with its prefix.
 fn qualified_name(attribute: &Attribute) -> String {
     match attribute.prefix() {
@@ -713,6 +831,7 @@ fn attribute_list(
     };
     let rows = with_session(|session| {
         let element = session.document.node(node)?.as_element()?;
+        let foreign = FOREIGN_NAMESPACES.contains(&element.namespace_uri());
         Some(
             element
                 .attributes()
@@ -723,7 +842,7 @@ fn attribute_list(
                         attribute.name().to_owned(),
                         attribute.prefix().map(str::to_owned),
                         attribute.value().to_owned(),
-                        attribute.namespace().map(str::to_owned),
+                        attribute_namespace(attribute, foreign),
                     )
                 })
                 .collect::<Vec<_>>(),

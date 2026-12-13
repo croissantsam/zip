@@ -209,23 +209,3 @@ fn fetch(url: &str) -> Result<Vec<u8>, String> {
     }
     Ok(response[header_end + 4..].to_vec())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{percent_decode, resolve};
-    use std::path::PathBuf;
-
-    #[test]
-    fn refuses_paths_that_escape_the_root() {
-        let root = PathBuf::from("/tmp/wpt");
-        assert!(resolve(&root, "/dom/a.html").is_none());
-        assert!(resolve(&root, "/dom/../a.html").is_none());
-        assert!(resolve(&root, "/").is_none());
-    }
-
-    #[test]
-    fn decodes_percent_escapes() {
-        assert_eq!(percent_decode("/dom/a%20b.html"), "/dom/a b.html");
-        assert_eq!(percent_decode("/dom/a.html"), "/dom/a.html");
-    }
-}

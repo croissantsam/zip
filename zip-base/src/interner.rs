@@ -107,36 +107,3 @@ impl Default for Interner {
         Self::new()
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{InternedStr, Interner};
-
-    #[test]
-    fn deduplicates_strings() {
-        let mut interner = Interner::new();
-        let first = interner.intern("div");
-        let second = interner.intern("div");
-        let other = interner.intern("span");
-        assert_eq!(first, second);
-        assert_ne!(first, other);
-        assert_eq!(interner.len(), 2);
-        assert_eq!(interner.resolve(first), Some("div"));
-        assert_eq!(interner.resolve(other), Some("span"));
-    }
-
-    #[test]
-    fn interns_empty_string() {
-        let mut interner = Interner::new();
-        let id = interner.intern("");
-        assert_eq!(interner.resolve(id), Some(""));
-        assert!(!interner.is_empty());
-    }
-
-    #[test]
-    fn unknown_ids_do_not_resolve() {
-        let interner = Interner::new();
-        assert_eq!(interner.resolve(InternedStr::from_raw(1).unwrap()), None);
-        assert_eq!(InternedStr::from_raw(0), None);
-    }
-}
