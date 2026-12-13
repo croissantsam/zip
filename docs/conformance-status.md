@@ -16,8 +16,8 @@ run, never from this page.
 | Suite | Pin | What runs | Passing checks | Completion |
 |---|---|---|---|---|
 | WPT, html5lib parser cases | `3d7a5a5` | 62 case files, 1,973 cases | 1,973 cases | 2.5% of the 78,097 WPT test files |
-| WPT, `url/` cases | `3d7a5a5` | 3 run files of 4, 1,366 cases | 1,341 cases | 98% of the 1,366 cases |
-| WPT, `dom/` harness | `3d7a5a5` | 611 run files of 868, 57,701 tests | 50,479 tests | 87% of the 57,701 tests |
+| WPT, `url/` cases | `3d7a5a5` | 3 run files of 4, 1,366 cases | 1,358 cases | 99% of the 1,366 cases |
+| WPT, `dom/` harness | `3d7a5a5` | 611 run files of 868, 61,011 tests | 53,032 tests | 87% of the 61,011 tests |
 | Test262 | `e4a5a93b` | No case wired, 54,293 test files | 0 | 0% |
 
 Completion puts the whole suite in the scope and the passing checks in the
@@ -26,7 +26,7 @@ but keep one decimal place while the value is below 10 percent (§16). Keep the
 check counts next to the percentage.
 
 The check count grows when a file runs further: a file that stops on a missing
-API registers fewer tests. The `dom/` total went from 5,954 to 57,701 that way,
+API registers fewer tests. The `dom/` total went from 5,954 to 61,011 that way,
 mostly when the harness started to run each test script as a classic script,
 so the `var` globals of `dom/common.js` exist and its range matrices register
 all their permutations. Compare the passing count first; the percentage moves
@@ -106,29 +106,32 @@ only when it declares a test, every test passes and no script throws.
 A test fails when the page API it calls does not exist. It times out when it
 waits for an event or a promise that never settles. The usual missing APIs:
 
-- A frame with a real document: `iframe` has a `contentDocument` and its `load`
-  event, but no navigation, so a frame with `src` or `srcdoc` holds an empty
-  document. `Range-insertNode` and `Range-surroundContents` (1,840 each),
-  `Document-createElementNS` (394), the two
-  `Document-characterSet-normalization` files (636) and
-  `Document-createElement` (101) all read a document the frame never loads.
-- The three range-content files still time out: `cloneContents` (186),
-  `extractContents` (186) and `deleteContents` (124) stop on a null clone in the
-  test's own DOM comparison, not on a missing API.
+- The scripts of a frame document do not run. A frame loads its `src` through
+  the loader of its host, but nothing executes inside it, so a test that calls
+  `iframe.contentWindow.setupRangeTests()` waits for ever. This costs
+  `Range-insertNode` and `Range-surroundContents` (1,840 each) and the three
+  range-content files (496 timed out).
+- No XML parser: `Document-createElementNS` (394) and `Document-createElement`
+  (101) load an XML document that stays empty, and the two
+  `Document-characterSet-normalization` files (636) read a frame resource the
+  WPT server generates (`encoding.py`), which no file of the suite holds.
+- The selector engine misses cases that the frame-loaded suite exercises:
+  `ParentNode-querySelector-All` (587) and `Element-webkitMatchesSelector`
+  (141).
 - `Attr` is not a `Node`: it has no `cloneNode`, `importNode(attr)` refuses it,
   and an SVG `xmlns:xlink` attribute reads a null namespace
   (`processing-instruction-attributes` 190, its clone and range file 85).
 - The parser gives 1 attribute instead of 7 for `name="p" ><lol` in XML, and
   truncates the data of `a=">"` (`processing-instruction-attributes`).
+- `element.createValueRange` of the tentative `OpaqueRange` suite is missing
+  (158 in 16 files).
+- `HTMLElement.click()` (63 in 8 files), `input.setSelectionRange` (16),
+  `:focus-within` in the selector engine (12), `customElements` (7),
+  `getComputedStyle` (13) and `Element.animate` (4).
 - A shadow tree exists, but has no slots, no `assignedSlot`, no flattened tree,
   and no `querySelector` or `getElementById` of its own.
-- `NodeIterator` loses one step when the filter returns false (108).
-- `customElements`, `getComputedStyle`, `focus`, `animate`, `dialog` and
-  `popover`: 80 files fail on a function that does not exist, and the
-  `moveBefore` files now fail on these instead of on `moveBefore`.
 - The interface prototype of an element that the parser built: only a created
   element gets `HTMLElement` and its per-tag interface today.
-- `outerHTML` of a whole subtree.
 - `:has()` and the form-state pseudo-classes (`:checked`, `:disabled`,
   `:invalid`) and the `i` flag of an attribute selector, so a selector that
   uses one throws `SyntaxError`.
@@ -153,17 +156,17 @@ does not fail a run.
 when all of its cases pass.
 
 - `urltestdata.json` runs. A case marked `"failure": true` passes only when the
-  parse returns an error. 982 of 987 cases pass, and 5 fail.
+  parse returns an error. 987 of 987 cases pass, and none fail.
 - `setters_tests.json` runs through the brick's setters: a case parses `href`,
   applies its setter with `new_value` and compares the members of `expected`.
-  272 of 284 cases pass, and 12 fail.
+  284 of 284 cases pass, and none fail.
 - `toascii.json` runs through the brick's `domain_to_ascii`: a case passes when
   the result matches its `output`, or when the output is `null` and the call
   fails. All 87 cases pass.
 - `percent-encoding.json` is skipped, with a reason and its case count, until
   the brick implements the legacy encoders.
-- The usual causes of failure: one host escape in a path, a few `file:`
-  corner cases and some setter cases.
+- Every constructor and setter case passes. The 8 percent-encoding cases do
+  not run yet.
 
 The brick carries its own copy of the cases and its own unit tests, and the
 brick's repository runs them with `cargo test`. Its numbers live in its
