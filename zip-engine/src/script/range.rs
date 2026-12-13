@@ -1191,19 +1191,31 @@ const LIVE: &str = r#"
     return { offset: self.length, count: 0, added: String(arguments[1]).length };
   });
 
-  var dataDescriptor = Object.getOwnPropertyDescriptor(characterProto, 'data');
-  if (dataDescriptor && typeof dataDescriptor.set === 'function' && !dataDescriptor.set.__zipRangeWrap) {
-    Object.defineProperty(characterProto, 'data', {
-      get: dataDescriptor.get,
-      set: function (value) {
-        var before = this.length;
-        dataDescriptor.set.call(this, value);
-        updates.replacedData(this, 0, before, String(value).length);
-      },
-      enumerable: dataDescriptor.enumerable,
+  // `data`, `nodeValue` and `textContent` replace the whole data of a character
+  // data node, so the journal needs the old length and the new one. Each one is
+  // an own accessor of `CharacterData.prototype`, so each one is wrapped: a
+  // write through `nodeValue` or `textContent` used to move no range.
+  function wrapDataAccessor(name) {
+    var descriptor = Object.getOwnPropertyDescriptor(characterProto, name);
+    if (!descriptor || typeof descriptor.set !== 'function' || descriptor.set.__zipRangeWrap) {
+      return;
+    }
+    var setter = function (value) {
+      var before = this.length;
+      descriptor.set.call(this, value);
+      updates.replacedData(this, 0, before, value === null ? 0 : String(value).length);
+    };
+    setter.__zipRangeWrap = true;
+    Object.defineProperty(characterProto, name, {
+      get: descriptor.get,
+      set: setter,
+      enumerable: descriptor.enumerable,
       configurable: true
     });
   }
+  wrapDataAccessor('data');
+  wrapDataAccessor('nodeValue');
+  wrapDataAccessor('textContent');
 
   if (typeof textProto.splitText !== 'function') {
     Object.defineProperty(textProto, 'splitText', {

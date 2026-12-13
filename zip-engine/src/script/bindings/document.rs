@@ -126,6 +126,24 @@ const CLASSES: &str = r#"
     },
     configurable: true
   });
+
+  // The page document is the document of the window. A document a script makes
+  // has no browsing context, so its view is null.
+  Object.defineProperty(Document.prototype, 'defaultView', {
+    get: function () { return this === globalThis.document ? globalThis : null; },
+    configurable: true
+  });
+
+  // A document cannot go through `Node.prototype.cloneNode`, which copies one
+  // node into the tree it already belongs to. The copy of a document is a new
+  // document root, so the host builds it.
+  Object.defineProperty(Document.prototype, 'cloneNode', {
+    value: function (deep) {
+      return globalThis.__zipCloneDocument(this, deep === true);
+    },
+    writable: true,
+    configurable: true
+  });
 })();
 "#;
 
@@ -235,6 +253,7 @@ pub(crate) fn document_object_for<'s>(
             create_html_document,
         );
         set_function(scope, global, "__zipCreateDocument", create_document);
+        set_function(scope, global, "__zipCloneDocument", clone_document);
         set_function(scope, global, "__zipDoctypePart", doctype_part);
         set_function(
             scope,
@@ -284,6 +303,9 @@ pub(crate) fn document_object_for<'s>(
     mark_document_object(scope, document);
     document
 }
+
+/// The namespace URI of the HTML elements.
+const XHTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
 
 /// The name of the property that marks the realm surface as installed.
 const REALM_SURFACE: &str = "__zipRealmSurface";
@@ -537,6 +559,81 @@ fn create_document(
         Some(root)
     });
     if let Some(Some(root)) = root {
+        let document = document_object_for(scope, root);
+        // The store only knows HTML and XML, so the creator notes the type it
+        // asked for: an XML document in the XHTML namespace is XHTML.
+        let content_type = if namespace == XHTML_NAMESPACE {
+            "application/xhtml+xml"
+        } else {
+            "application/xml"
+        };
+        record_content_type(scope, document, content_type);
+        return_value.set(document.into());
+    }
+}
+
+/// Notes the content type the creator asked for.
+///
+/// `document.contentType` reads it before the store, because the store knows
+/// only HTML and XML: without it a document that holds a `parsererror` element
+/// in the XHTML namespace would report itself as XHTML.
+pub(crate) fn record_content_type(
+    scope: &mut PinScope<'_, '_>,
+    document: Local<'_, Object>,
+    content_type: &str,
+) {
+    let (Some(key), Some(value)) = (
+        string(scope, "__zipContentType"),
+        string(scope, content_type),
+    ) else {
+        return;
+    };
+    document.set(scope, key.into(), value.into());
+}
+
+/// Runs `Document.prototype.cloneNode`: a new document root, with a copy of
+/// every child when `deep` is true.
+///
+/// The store refuses to clone a document root, so the copy is built here: the
+/// new root keeps the HTML or XML kind of the source, and each child goes
+/// through the store's clone and then joins the new root. No wrapper is copied,
+/// so the copy shares no node with the source.
+fn clone_document(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(object) = arguments.get(0).to_object(scope) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let Some(source) = node_from_object(scope, object) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let deep = arguments.get(1).boolean_value(scope);
+    let copy = with_session_mut(|session| {
+        let document = &mut session.document;
+        if !document.is_document_root(source) {
+            return None;
+        }
+        let html = document.is_html_document(source);
+        let children: Vec<NodeId> = if deep {
+            document
+                .node(source)
+                .map(|node| node.children().to_vec())
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let root = document.create_document(html);
+        for child in children {
+            let clone = document.clone_node(child, true).ok()?;
+            dom::insert_before(document, root, clone, None).ok()?;
+        }
+        Some(root)
+    });
+    if let Some(Some(root)) = copy {
         return_value.set(document_object_for(scope, root).into());
     }
 }
@@ -1052,11 +1149,40 @@ pub(crate) fn document_get_content_type(
     arguments: PropertyCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
-    let root = root_of_receiver(scope, arguments.holder());
+    let holder = arguments.holder();
+    let noted = string(scope, "__zipContentType")
+        .and_then(|key| holder.get(scope, key.into()))
+        .filter(|value| value.is_string())
+        .map(|value| value.to_rust_string_lossy(scope));
+    if let Some(content_type) = noted {
+        if let Some(value) = string(scope, &content_type) {
+            return_value.set(value.into());
+        }
+        return;
+    }
+    let root = root_of_receiver(scope, holder);
     let content_type = with_session(|session| {
-        root.and_then(|root| session.document.content_type(root))
-            .unwrap_or("text/html")
+        let root = root?;
+        let document = &session.document;
+        let content_type = document.content_type(root)?;
+        // An XML document whose element is in the XHTML namespace is an XHTML
+        // document. The store only knows HTML and XML.
+        if content_type != "application/xml" {
+            return Some(content_type);
+        }
+        let xhtml = document.document_element_of(root).is_some_and(|element| {
+            document.node(element).is_some_and(|node| {
+                matches!(node.data(), zip_dom::NodeData::Element(element)
+                    if element.namespace_uri() == XHTML_NAMESPACE)
+            })
+        });
+        Some(if xhtml {
+            "application/xhtml+xml"
+        } else {
+            content_type
+        })
     })
+    .flatten()
     .unwrap_or("text/html");
     if let Some(content_type) = string(scope, content_type) {
         return_value.set(content_type.into());

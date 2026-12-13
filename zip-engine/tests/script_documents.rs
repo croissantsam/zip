@@ -477,3 +477,124 @@ fn import_node_copies_a_doctype_and_a_processing_instruction() {
     drop(realm);
     assert_eq!(output, "true,html,p,s,true,target,a=\"b\"");
 }
+
+#[test]
+fn create_document_with_a_root_name_builds_the_root() {
+    let mut page = page("<div id=root></div>");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let output = realm
+        .eval(
+            r#"
+            var foo = document.implementation.createDocument(null, "foo", null);
+            var svg = document.implementation.createDocument(null, "svg", null);
+            var html = document.implementation.createDocument(
+              "http://www.w3.org/1999/xhtml", "html", null);
+            [
+              foo.documentElement.localName,
+              String(foo.documentElement.namespaceURI),
+              foo.documentElement.ownerDocument === foo,
+              svg.documentElement.localName,
+              html.documentElement.namespaceURI,
+              Object.getPrototypeOf(foo) === XMLDocument.prototype
+            ].join(",")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    drop(realm);
+    assert_eq!(
+        output,
+        "foo,null,true,svg,http://www.w3.org/1999/xhtml,true"
+    );
+}
+
+#[test]
+fn create_document_reports_its_view_and_content_type() {
+    let mut page = page("<div id=root></div>");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let output = realm
+        .eval(
+            r#"
+            var xml = document.implementation.createDocument(null, null, null);
+            var xhtml = document.implementation.createDocument(
+              "http://www.w3.org/1999/xhtml", "html", null);
+            [
+              xml.defaultView === null,
+              xhtml.contentType,
+              xhtml.documentElement.namespaceURI,
+              document.defaultView === window
+            ].join(",")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    drop(realm);
+    assert_eq!(
+        output,
+        "true,application/xhtml+xml,http://www.w3.org/1999/xhtml,true"
+    );
+}
+
+#[test]
+fn a_document_clone_copies_its_children() {
+    let mut page = page("<div id=root></div>");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let output = realm
+        .eval(
+            r#"
+            var doc = document.implementation.createHTMLDocument("t");
+            var shallow = doc.cloneNode(false);
+            var clone = doc.cloneNode(true);
+            [
+              shallow.childNodes.length,
+              shallow.constructor === Document,
+              clone !== doc,
+              clone.childNodes.length,
+              clone.firstChild.nodeType,
+              clone.firstChild.name,
+              clone.documentElement.localName,
+              clone.documentElement.ownerDocument === clone,
+              clone.constructor === Document,
+              doc.title
+            ].join(",")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    drop(realm);
+    assert_eq!(output, "0,true,true,2,10,html,html,true,true,t");
+}
+
+#[test]
+fn an_xml_document_clone_keeps_its_interface_and_doctype() {
+    let mut page = page("<div id=root></div>");
+    let mut realm = page.open_script_realm().expect("realm opens");
+    let output = realm
+        .eval(
+            r#"
+            var empty = document.implementation.createDocument("namespace", "", null);
+            var clone = empty.cloneNode(true);
+            var doctype = document.implementation.createDocumentType("name", "p", "s");
+            var withDoctype = document.implementation.createDocument("namespace", "", doctype);
+            var doctypeClone = withDoctype.cloneNode(true);
+            [
+              clone.constructor === XMLDocument,
+              clone.childNodes.length,
+              doctypeClone.childNodes.length,
+              doctypeClone.firstChild.nodeType,
+              doctypeClone.firstChild.name,
+              doctypeClone.firstChild.publicId,
+              doctypeClone.firstChild.systemId,
+              doctypeClone.doctype === doctypeClone.firstChild
+            ].join(",")
+            "#,
+        )
+        .expect("script runs")
+        .completion
+        .expect("a completion");
+    drop(realm);
+    assert_eq!(output, "true,0,1,10,name,p,s,true");
+}

@@ -37,7 +37,13 @@ const CLASSES: &str = r#"
       if (XML_TYPES.indexOf(kind) === -1) {
         throw new TypeError("'" + kind + "' is not a valid content type");
       }
-      return globalThis.__zipDocumentObject(globalThis.__zipParseXMLError());
+      var error = globalThis.__zipDocumentObject(globalThis.__zipParseXMLError());
+      // No XML parser here, so the result is the error document. It still
+      // reports the type the caller asked for, not the namespace of its element.
+      Object.defineProperty(error, '__zipContentType', {
+        value: kind, configurable: true
+      });
+      return error;
     },
     writable: true,
     configurable: true

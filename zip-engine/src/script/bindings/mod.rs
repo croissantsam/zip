@@ -49,11 +49,13 @@ pub(crate) fn install(
     super::tokens::install(scope)?;
     super::attrs::install(scope)?;
     super::namespaces::install(scope)?;
+    super::frame::install(scope)?;
     super::implementation::install(scope)?;
     super::processing::install(scope)?;
     super::interfaces::install(scope)?;
     super::dataset::install(scope)?;
     super::order::install(scope)?;
+    super::shadow::install(scope)?;
     super::style::install(scope)?;
     super::parser::install(scope)?;
     node::install_node_methods(scope)?;

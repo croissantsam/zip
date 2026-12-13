@@ -434,3 +434,51 @@ fn compare_boundary_points_rejects_two_documents() {
     );
     assert_eq!(output, "WrongDocumentError,4|0");
 }
+
+#[test]
+fn a_text_write_clamps_the_offsets_of_a_live_range() {
+    let mut page = page("<p id=p>text</p>");
+    let output = run(
+        &mut page,
+        r#"
+        var p = document.getElementById("p");
+        var text = p.firstChild;
+        function bounds(range) { return range.startOffset + ":" + range.endOffset; }
+
+        // A write through `textContent` shortens the data under a range.
+        var shorter = document.createRange();
+        shorter.setStart(text, 0);
+        shorter.setEnd(text, 4);
+        text.textContent = "x";
+        var afterShorter = bounds(shorter);
+
+        // A write through `data` empties the data.
+        var other = document.createTextNode("text");
+        p.appendChild(other);
+        var inside = document.createRange();
+        inside.setStart(other, 1);
+        inside.setEnd(other, 3);
+        other.data = "";
+        var afterEmpty = bounds(inside);
+
+        // A write through `nodeValue` grows the data: a valid offset stays.
+        var third = document.createTextNode("ab");
+        p.appendChild(third);
+        var grown = document.createRange();
+        grown.setStart(third, 1);
+        grown.setEnd(third, 2);
+        third.nodeValue = "abcd";
+        var afterGrown = bounds(grown);
+
+        // A range that surrounds the element keeps its own boundaries.
+        var around = document.createRange();
+        around.setStart(p, 0);
+        around.setEnd(p, 2);
+        text.textContent = "";
+        var afterAround = bounds(around);
+
+        [afterShorter, afterEmpty, afterGrown, afterAround].join("|")
+        "#,
+    );
+    assert_eq!(output, "0:0|0:0|0:0|0:2");
+}

@@ -10,7 +10,7 @@
 //! One page API area is one module: `range`, `mutation`, `collections`,
 //! `iterator`, `traversal`, `events`, `attrs`, `tokens`, `namespaces`,
 //! `implementation`, `interfaces`, `processing`, `dataset`, `order`, `style`,
-//! `parser`, `selection` and `move_before`. A module holds everything the area needs and owns its own
+//! `parser`, `selection`, `move_before`, `shadow` and `frame`. A module holds everything the area needs and owns its own
 //! file and test file. It offers:
 //!
 //! - `install(scope)`: compile its JavaScript classes and add its globals.
@@ -26,6 +26,7 @@ mod collections;
 mod dataset;
 mod dom;
 mod events;
+mod frame;
 mod implementation;
 mod interfaces;
 mod iterator;
@@ -38,6 +39,7 @@ mod processing;
 mod range;
 mod realm;
 mod selection;
+mod shadow;
 mod style;
 mod tokens;
 mod traversal;
