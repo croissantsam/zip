@@ -6,6 +6,6 @@
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
 
-fail url/urltestdata.json @url 724 of 987 cases pass: 263 fail
-fail url/setters_tests.json @url 249 of 284 cases pass: 35 fail
+fail url/urltestdata.json @url 805 of 987 cases pass: 182 fail
+fail url/setters_tests.json @url 259 of 284 cases pass: 25 fail
 skip url/percent-encoding.json @url 8 cases not run: percent-encoding after a legacy encoding is not implemented
