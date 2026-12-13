@@ -23,7 +23,7 @@ brick. That is the chain.
 | Link | Base | Suite | Measurable cases | Ready |
 |---|---|---|---|---|
 | `whatwg-url-parser` | none | WPT `url/` JSON | 1,376 cases: 987 + 284 + 87 + 18 | done |
-| `dom-tree` | `html5lib-parser` | WPT html5lib `.dat` | 1,973 cases, 62 files | started |
+| `dom-tree` | `html5lib-parser` | WPT html5lib `.dat` | 1,973 cases, 62 files | done, first publish pending |
 | `selector-matcher` | `html5lib-parser` + `dom-tree` | WPT `css/selectors/` | 402 files, subset to fix | blocked on a runner |
 | `css-syntax` | none | `css-parsing-tests` JSON | not pinned | blocked on the suite |
 

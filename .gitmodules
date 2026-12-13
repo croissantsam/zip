@@ -12,3 +12,6 @@
 [submodule "third-party/whatwg-url-parser"]
 	path = third-party/whatwg-url-parser
 	url = https://github.com/croissantsam/whatwg-url-parser
+[submodule "third-party/dom-tree"]
+	path = third-party/dom-tree
+	url = https://github.com/croissantsam/dom-tree

@@ -153,6 +153,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "dom-tree"
+version = "0.1.0"
+dependencies = [
+ "html5lib-parser",
+]
+
+[[package]]
 name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -778,7 +785,7 @@ dependencies = [
 
 [[package]]
 name = "whatwg-url-parser"
-version = "0.1.2"
+version = "0.1.4"
 dependencies = [
  "encoding_rs",
  "idna",
@@ -1020,8 +1027,8 @@ version = "0.1.0"
 name = "zip-dom"
 version = "0.1.0"
 dependencies = [
+ "dom-tree",
  "html5lib-parser",
- "zip-base",
  "zip-net",
 ]
 
