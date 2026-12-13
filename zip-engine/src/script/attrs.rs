@@ -769,6 +769,12 @@ const RESERVED_NAMESPACES: [(&str, &str); 3] = [
     ("xml", "http://www.w3.org/XML/1998/namespace"),
 ];
 
+/// The namespaces where an attribute name is adjusted: SVG and MathML.
+const FOREIGN_NAMESPACES: [&str; 2] = [
+    "http://www.w3.org/2000/svg",
+    "http://www.w3.org/1998/Math/MathML",
+];
+
 /// Returns the namespace of one attribute, with the XML namespaces rule.
 ///
 /// The parser stores `xmlns`, `xmlns:*`, `xlink:*` and `xml:*` without a
