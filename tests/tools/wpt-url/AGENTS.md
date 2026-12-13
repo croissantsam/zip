@@ -21,9 +21,11 @@ It runs no browser, no network and no engine code.
 
 - One result is written per JSON file. A file passes only when every case in it
   passes.
-- `urltestdata.json` and `toascii.json` run. The setters and the percent-encoding
-  after a legacy encoding are skipped, with a reason and their case count, until
-  the brick implements them.
+- `urltestdata.json`, `setters_tests.json` and `toascii.json` run. The
+  percent-encoding after a legacy encoding is skipped, with a reason and its
+  case count, until the brick implements it.
+- A setter case parses `href`, applies the setter of its group with
+  `new_value` and compares the members of `expected`.
 - A `toascii.json` case passes when `domain_to_ascii` matches its `output`, or
   when the output is null and the call fails.
 - A case with `"failure": true` passes only when the parse returns an error.

@@ -236,27 +236,39 @@ pub fn run_suite(suite: &Path, revision: &str) -> Result<RunSummary, RunError> {
     failing_cases += failed;
     failures.extend(case_failures);
 
-    for (file, reason) in [
-        ("setters_tests.json", "the URL setters are not implemented"),
-        (
-            "percent-encoding.json",
-            "percent-encoding after a legacy encoding is not implemented",
-        ),
-    ] {
-        let path = directory.join(file);
-        let text = read(&path)?;
-        let json = parse_file(&path, &text)?;
-        let total = count_cases(&json);
-        outcomes.push(FileOutcome {
-            path: format!("url/{file}"),
-            status: ObservedStatus::Skip,
-            cases: total,
-            failed: 0,
-            detail: Some(reason.to_owned()),
-        });
-        cases += total;
-        skipped_cases += total;
-    }
+    let setters = directory.join("setters_tests.json");
+    let text = read(&setters)?;
+    let json = parse_file(&setters, &text)?;
+    let (total, failed, case_failures) = run_setter_cases(&setters, &json)?;
+    let status = if failed > 0 {
+        ObservedStatus::Fail
+    } else {
+        ObservedStatus::Pass
+    };
+    outcomes.push(FileOutcome {
+        path: "url/setters_tests.json".to_owned(),
+        status,
+        cases: total,
+        failed,
+        detail: None,
+    });
+    cases += total;
+    failing_cases += failed;
+    failures.extend(case_failures);
+
+    let percent = directory.join("percent-encoding.json");
+    let text = read(&percent)?;
+    let json = parse_file(&percent, &text)?;
+    let total = count_cases(&json);
+    outcomes.push(FileOutcome {
+        path: "url/percent-encoding.json".to_owned(),
+        status: ObservedStatus::Skip,
+        cases: total,
+        failed: 0,
+        detail: Some("percent-encoding after a legacy encoding is not implemented".to_owned()),
+    });
+    cases += total;
+    skipped_cases += total;
 
     Ok(RunSummary {
         revision: revision.to_owned(),
@@ -362,6 +374,103 @@ fn run_toascii_cases(path: &Path, json: &Json) -> Result<(usize, usize, Vec<Fail
     Ok((cases, failed, failures))
 }
 
+/// Runs the setter cases of `setters_tests.json`.
+fn run_setter_cases(path: &Path, json: &Json) -> Result<(usize, usize, Vec<Failure>), RunError> {
+    let entries = match json {
+        Json::Object(entries) => entries,
+        _ => {
+            return Err(RunError::Format {
+                path: path.to_path_buf(),
+                message: "expected an object".to_owned(),
+            });
+        }
+    };
+    let mut cases = 0;
+    let mut failed = 0;
+    let mut failures = Vec::new();
+    for (setter, group) in entries {
+        if setter == "comment" {
+            continue;
+        }
+        for entry in group.as_array() {
+            let Json::Object(_) = entry else {
+                continue;
+            };
+            if let Some(detail) = check_setter_case(setter, entry) {
+                failed += 1;
+                failures.push(Failure {
+                    path: "url/setters_tests.json".to_owned(),
+                    index: cases,
+                    input: entry
+                        .get("new_value")
+                        .and_then(Json::as_str)
+                        .unwrap_or_default()
+                        .to_owned(),
+                    base: entry.get("href").and_then(Json::as_str).map(str::to_owned),
+                    detail,
+                });
+            }
+            cases += 1;
+        }
+    }
+    Ok((cases, failed, failures))
+}
+
+/// Applies one setter and returns its first difference.
+fn check_setter_case(setter: &str, entry: &Json) -> Option<String> {
+    let href = entry.get("href").and_then(Json::as_str)?;
+    let new_value = entry.get("new_value").and_then(Json::as_str)?;
+    let expected = match entry.get("expected") {
+        Some(expected) => expected,
+        None => return Some("malformed case: missing expected".to_owned()),
+    };
+    let mut url = match Url::parse(href) {
+        Ok(url) => url,
+        Err(error) => return Some(format!("base `{href}` does not parse: {error}")),
+    };
+    match setter {
+        "protocol" => url.set_protocol(new_value),
+        "username" => url.set_username(new_value),
+        "password" => url.set_password(new_value),
+        "host" => url.set_host(new_value),
+        "hostname" => url.set_hostname(new_value),
+        "port" => url.set_port(new_value),
+        "pathname" => url.set_pathname(new_value),
+        "search" => url.set_search(new_value),
+        "hash" => url.set_hash(new_value),
+        "href" => url.set_href(new_value),
+        other => return Some(format!("unknown setter `{other}`")),
+    }
+    let actual = [
+        ("href", url.as_str().to_owned()),
+        ("protocol", format!("{}:", url.scheme())),
+        ("username", url.username().unwrap_or_default().to_owned()),
+        ("password", url.password().unwrap_or_default().to_owned()),
+        ("host", host(&url)),
+        ("hostname", url.host().unwrap_or_default().to_owned()),
+        (
+            "port",
+            url.port().map(|port| port.to_string()).unwrap_or_default(),
+        ),
+        ("pathname", url.path().to_owned()),
+        (
+            "search",
+            match url.query() {
+                Some(query) if !query.is_empty() => format!("?{query}"),
+                _ => String::new(),
+            },
+        ),
+        (
+            "hash",
+            match url.fragment() {
+                Some(fragment) if !fragment.is_empty() => format!("#{fragment}"),
+                _ => String::new(),
+            },
+        ),
+    ];
+    compare_fields(expected, &actual)
+}
+
 /// Returns the first difference of one domain to ASCII case.
 fn check_toascii_case(entry: &Json) -> Option<String> {
     let input = entry.get("input").and_then(Json::as_str)?;
@@ -407,13 +516,24 @@ fn check_case(entry: &Json) -> Option<String> {
         ("pathname", url.path().to_owned()),
         (
             "search",
-            url.query().map(|q| format!("?{q}")).unwrap_or_default(),
+            match url.query() {
+                Some(query) if !query.is_empty() => format!("?{query}"),
+                _ => String::new(),
+            },
         ),
         (
             "hash",
-            url.fragment().map(|f| format!("#{f}")).unwrap_or_default(),
+            match url.fragment() {
+                Some(fragment) if !fragment.is_empty() => format!("#{fragment}"),
+                _ => String::new(),
+            },
         ),
     ];
+    compare_fields(entry, &actual)
+}
+
+/// Returns the first field that differs from the expected object.
+fn compare_fields<const N: usize>(entry: &Json, actual: &[(&str, String); N]) -> Option<String> {
     for (field, value) in actual {
         if let Some(expected) = entry.get(field).and_then(Json::as_str) {
             if expected != value {
@@ -500,7 +620,10 @@ mod tests {
         .unwrap();
         std::fs::write(
             root.join("url/resources/setters_tests.json"),
-            r#"{"comment": ["text"], "protocol": [{"href": "https://a.test/", "new_value": "http"}]}"#,
+            r#"{"comment": ["text"], "protocol": [
+              {"href": "https://a.test/", "new_value": "http",
+               "expected": {"href": "http://a.test/"}}
+            ]}"#,
         )
         .unwrap();
         std::fs::write(
@@ -517,7 +640,7 @@ mod tests {
     }
 
     #[test]
-    fn runs_the_url_cases_and_the_skipped_files() {
+    fn runs_the_url_cases_and_the_skipped_file() {
         let suite = temp_suite("run");
         let summary = run_suite(&suite, PIN).unwrap();
         assert_eq!(summary.outcomes.len(), 4);
@@ -527,13 +650,17 @@ mod tests {
         assert_eq!(summary.outcomes[1].status, ObservedStatus::Fail);
         assert_eq!(summary.outcomes[1].cases, 2);
         assert_eq!(summary.outcomes[1].failed, 1);
+        assert_eq!(summary.outcomes[2].status, ObservedStatus::Pass);
+        assert_eq!(summary.outcomes[2].cases, 1);
+        assert_eq!(summary.outcomes[2].failed, 0);
+        assert_eq!(summary.outcomes[3].status, ObservedStatus::Skip);
         assert_eq!(summary.cases, 8);
-        assert_eq!(summary.passed_cases(), 4);
+        assert_eq!(summary.passed_cases(), 5);
         assert_eq!(summary.failing_cases, 2);
-        assert_eq!(summary.skipped_cases, 2);
-        assert_eq!(summary.passed_files(), 0);
+        assert_eq!(summary.skipped_cases, 1);
+        assert_eq!(summary.passed_files(), 1);
         assert_eq!(summary.failed_files(), 2);
-        assert_eq!(summary.skipped_files(), 2);
+        assert_eq!(summary.skipped_files(), 1);
         assert_eq!(summary.failures.len(), 2);
         assert!(summary.failures[0].detail.contains("href"));
         assert!(summary.failures[1].detail.contains("expected"));

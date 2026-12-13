@@ -6,6 +6,6 @@
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
 
-fail url/urltestdata.json @url 584 of 987 cases pass: 403 fail
-skip url/setters_tests.json @url 284 cases not run: the URL setters are not implemented
+fail url/urltestdata.json @url 614 of 987 cases pass: 373 fail
+fail url/setters_tests.json @url 223 of 284 cases pass: 61 fail
 skip url/percent-encoding.json @url 8 cases not run: percent-encoding after a legacy encoding is not implemented
