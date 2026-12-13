@@ -308,8 +308,8 @@ impl ElementFacts for TestTree {
             return Some(1);
         };
         let mut index = 0;
-        for candidate in 0..self.elements.len() {
-            if self.elements[candidate].parent == Some(parent) {
+        for (candidate, element) in self.elements.iter().enumerate() {
+            if element.parent == Some(parent) {
                 index += 1;
                 if candidate == node {
                     return Some(index);
@@ -325,8 +325,7 @@ impl ElementFacts for TestTree {
             return Some(1);
         };
         let mut index = 0;
-        for candidate in 0..self.elements.len() {
-            let element = &self.elements[candidate];
+        for (candidate, element) in self.elements.iter().enumerate() {
             if element.parent == Some(parent) && element.name.eq_ignore_ascii_case(name) {
                 index += 1;
                 if candidate == node {
