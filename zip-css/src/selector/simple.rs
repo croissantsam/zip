@@ -5,10 +5,8 @@ use crate::selector::{Selector, SelectorList};
 /// A simple selector: the smallest selector that matches on its own.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SimpleSelector {
-    /// `*`, which matches every element.
-    Universal,
-    /// A type name such as `p`, compared ignoring ASCII case.
-    Type(String),
+    /// A type selector: `p`, `*`, `ns|div`, `*|div` or `|div`.
+    Type(TypeSelector),
     /// `#id`, compared byte for byte.
     Id(String),
     /// `.class`, compared byte for byte.
@@ -23,12 +21,110 @@ impl SimpleSelector {
     /// Returns the specificity this simple selector adds.
     pub fn specificity(&self) -> Specificity {
         match self {
-            Self::Universal => Specificity::new(0, 0, 0),
-            Self::Type(_) => Specificity::new(0, 0, 1),
+            Self::Type(selector) => {
+                if selector.local_name().is_some() {
+                    Specificity::new(0, 0, 1)
+                } else {
+                    Specificity::new(0, 0, 0)
+                }
+            }
             Self::Id(_) => Specificity::new(1, 0, 0),
             Self::Class(_) | Self::Attribute(_) => Specificity::new(0, 1, 0),
             Self::Pseudo(pseudo) => pseudo.specificity(),
         }
+    }
+}
+
+/// A namespace qualifier on a type or attribute selector.
+///
+/// Zip declares no namespace prefix, so a parser builds only the three bare
+/// forms. [`Namespace::Named`] is here for a caller that resolves a declared
+/// prefix itself.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Namespace {
+    /// No prefix. A type selector then follows any namespace, because Zip
+    /// declares no default namespace; an attribute selector then means an
+    /// attribute with no namespace.
+    #[default]
+    Default,
+    /// `*|`: any namespace.
+    Any,
+    /// `|`: no namespace.
+    None,
+    /// `prefix|`: the namespace a caller declares for that prefix.
+    Named(String),
+}
+
+impl Namespace {
+    /// Returns true when an element or attribute namespace fits this qualifier.
+    ///
+    /// `uri` is `None` when the item has no namespace.
+    pub fn matches(&self, uri: Option<&str>) -> bool {
+        match self {
+            Self::Default | Self::Any => true,
+            Self::None => uri.is_none_or(str::is_empty),
+            Self::Named(name) => uri == Some(name.as_str()),
+        }
+    }
+
+    /// Returns true when the qualifier is written without a prefix.
+    pub fn is_default(&self) -> bool {
+        matches!(self, Self::Default)
+    }
+}
+
+/// A type selector and its namespace qualifier.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TypeSelector {
+    namespace: Namespace,
+    local_name: Option<String>,
+}
+
+impl TypeSelector {
+    pub(crate) fn new(namespace: Namespace, local_name: Option<String>) -> Self {
+        Self {
+            namespace,
+            local_name,
+        }
+    }
+
+    /// Returns the namespace qualifier.
+    pub fn namespace(&self) -> &Namespace {
+        &self.namespace
+    }
+
+    /// Returns the type name, or `None` for `*`.
+    pub fn local_name(&self) -> Option<&str> {
+        self.local_name.as_deref()
+    }
+
+    /// Returns true when the name is `*`.
+    pub fn is_universal(&self) -> bool {
+        self.local_name.is_none()
+    }
+}
+
+/// The argument of `:has()`: relative selectors, anchored to the subject.
+///
+/// Each selector starts with an implicit or explicit `:scope` compound, so the
+/// matcher can run it over the subtree of the subject with the usual engine.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HasSelector {
+    selectors: Vec<Selector>,
+    specificity: Specificity,
+}
+
+impl HasSelector {
+    pub(crate) fn new(selectors: Vec<Selector>, specificity: Specificity) -> Self {
+        Self {
+            selectors,
+            specificity,
+        }
+    }
+
+    /// Returns the anchored selectors, in source order.
+    pub fn selectors(&self) -> &[Selector] {
+        &self.selectors
     }
 }
 
@@ -73,6 +169,20 @@ pub enum PseudoClass {
     Disabled,
     /// `:checked`: a checked `input` or a selected `option`.
     Checked,
+    /// `:root`: the document element.
+    Root,
+    /// `:link`: an `a` or `area` with an `href` attribute.
+    Link,
+    /// `:visited`: no page has a browsing history, so it never matches.
+    Visited,
+    /// `:target`: the page has no URL fragment, so it never matches.
+    Target,
+    /// `:lang(en)`: the element language, from the nearest `lang` ancestor.
+    Lang(Vec<String>),
+    /// A pseudo-element such as `::before`: it selects no element.
+    PseudoElement,
+    /// `:has(...)`: a relative selector matches inside the element.
+    Has(HasSelector),
     /// `:empty`: no element child and no text with data.
     Empty,
     /// `:scope`: the element the selector is scoped to.
@@ -105,6 +215,8 @@ impl PseudoClass {
                 .map(Selector::specificity)
                 .max()
                 .unwrap_or_default(),
+            Self::Has(has) => has.specificity,
+            Self::PseudoElement => Specificity::new(0, 0, 1),
             _ => Specificity::new(0, 1, 0),
         }
     }
@@ -222,6 +334,7 @@ pub enum AttributeOperator {
 /// that ignores ASCII case. The `s` flag spells the default out.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AttributeSelector {
+    namespace: Namespace,
     name: String,
     operator: AttributeOperator,
     value: String,
@@ -230,21 +343,28 @@ pub struct AttributeSelector {
 
 impl AttributeSelector {
     pub(crate) fn new(name: String, operator: AttributeOperator, value: String) -> Self {
-        Self::with_case(name, operator, value, false)
+        Self::with_case(Namespace::Default, name, operator, value, false)
     }
 
     pub(crate) fn with_case(
+        namespace: Namespace,
         name: String,
         operator: AttributeOperator,
         value: String,
         ignore_case: bool,
     ) -> Self {
         Self {
+            namespace,
             name,
             operator,
             value,
             ignore_case,
         }
+    }
+
+    /// Returns the namespace qualifier.
+    pub fn namespace(&self) -> &Namespace {
+        &self.namespace
     }
 
     /// Returns true when the `i` flag asks for a comparison that ignores case.

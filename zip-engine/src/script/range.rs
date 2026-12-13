@@ -542,10 +542,9 @@ const CLASSES: &str = r#"
     merged: merged
   };
 
+  // A doctype may be selected: the boundary points land in its parent, so no
+  // point is ever inside the doctype itself.
   function selectNode(range, node) {
-    if (node.nodeType === 10) {
-      throw fail('InvalidNodeTypeError', 'The node is a doctype.');
-    }
     var parent = node.parentNode;
     if (parent === null) {
       throw fail('InvalidNodeTypeError', 'The node has no parent.');
@@ -826,17 +825,33 @@ const CLASSES: &str = r#"
       }
       var parts = partialChildren(this);
       if (parts.first !== null) {
-        var firstClone = parts.first.cloneNode(false);
-        moveAfter(parts.first, startNode, startOffset, firstClone);
-        fragment.appendChild(firstClone);
+        // A partially contained character-data node is cloned into the
+        // fragment with only its tail: it can hold no child of its own.
+        if (isCharacter(parts.first)) {
+          fragment.appendChild(
+            cloneWithData(parts.first, data(parts.first).slice(startOffset))
+          );
+          parts.first.data = data(parts.first).slice(0, startOffset);
+        } else {
+          var firstClone = parts.first.cloneNode(false);
+          moveAfter(parts.first, startNode, startOffset, firstClone);
+          fragment.appendChild(firstClone);
+        }
       }
       containedChildren(this, parts.common, parts.first, parts.last).forEach(function (child) {
         fragment.appendChild(child);
       });
       if (parts.last !== null) {
-        var lastClone = parts.last.cloneNode(false);
-        moveBefore(parts.last, endNode, endOffset, lastClone);
-        fragment.appendChild(lastClone);
+        if (isCharacter(parts.last)) {
+          fragment.appendChild(
+            cloneWithData(parts.last, data(parts.last).slice(0, endOffset))
+          );
+          parts.last.data = data(parts.last).slice(endOffset);
+        } else {
+          var lastClone = parts.last.cloneNode(false);
+          moveBefore(parts.last, endNode, endOffset, lastClone);
+          fragment.appendChild(lastClone);
+        }
       }
       at(this, 'start', startNode, startOffset);
       at(this, 'end', startNode, startOffset);
@@ -867,17 +882,29 @@ const CLASSES: &str = r#"
       }
       var parts = partialChildren(this);
       if (parts.first !== null) {
-        var firstClone = parts.first.cloneNode(false);
-        cloneAfter(parts.first, startNode, startOffset, firstClone);
-        fragment.appendChild(firstClone);
+        if (isCharacter(parts.first)) {
+          fragment.appendChild(
+            cloneWithData(parts.first, data(parts.first).slice(startOffset))
+          );
+        } else {
+          var firstClone = parts.first.cloneNode(false);
+          cloneAfter(parts.first, startNode, startOffset, firstClone);
+          fragment.appendChild(firstClone);
+        }
       }
       containedChildren(this, parts.common, parts.first, parts.last).forEach(function (child) {
         fragment.appendChild(child.cloneNode(true));
       });
       if (parts.last !== null) {
-        var lastClone = parts.last.cloneNode(false);
-        cloneBefore(parts.last, endNode, endOffset, lastClone);
-        fragment.appendChild(lastClone);
+        if (isCharacter(parts.last)) {
+          fragment.appendChild(
+            cloneWithData(parts.last, data(parts.last).slice(0, endOffset))
+          );
+        } else {
+          var lastClone = parts.last.cloneNode(false);
+          cloneBefore(parts.last, endNode, endOffset, lastClone);
+          fragment.appendChild(lastClone);
+        }
       }
       return fragment;
     },
@@ -1012,8 +1039,17 @@ const CLASSES: &str = r#"
     configurable: true
   });
 
+  // `document.createRange` roots the range at the document it was called on,
+  // which is not always the page document: a test makes one per document.
   globalThis.__zipCreateRange = function () {
-    return new Range();
+    var made = new Range();
+    var doc = this;
+    if (doc === null || doc === undefined || typeof doc !== 'object' || doc.nodeType !== 9) {
+      doc = document;
+    }
+    at(made, 'start', doc, 0);
+    at(made, 'end', doc, 0);
+    return made;
   };
   globalThis.Range = Range;
   globalThis.StaticRange = StaticRange;
@@ -1100,8 +1136,34 @@ const LIVE: &str = r#"
     });
   }
 
+  // A move is a removal and then an insertion, and the spec updates live
+  // ranges for both steps: a point inside the moved node collapses to its old
+  // parent before the insertion shifts the offsets of the new one.
+  function movingState(node) {
+    var moved = movingNodes(node);
+    var removed = [];
+    for (var index = 0; index < moved.length; index++) {
+      var parent = moved[index].parentNode;
+      if (parent !== null) {
+        removed.push({
+          parent: parent,
+          index: fastIndexOf(parent, moved[index]),
+          node: moved[index]
+        });
+      }
+    }
+    return { moved: moved, removed: removed };
+  }
+
   function afterInsert(self, args, state) {
-    if (!state || state.moved.length === 0) {
+    if (!state) {
+      return;
+    }
+    for (var step = 0; step < state.removed.length; step++) {
+      var record = state.removed[step];
+      updates.removed(record.parent, record.index, record.node);
+    }
+    if (state.moved.length === 0) {
       return;
     }
     var index = fastIndexOf(self, state.moved[0]);
@@ -1111,10 +1173,10 @@ const LIVE: &str = r#"
   }
 
   wrapTree('appendChild', function (self, args) {
-    return { moved: movingNodes(args[0]) };
+    return movingState(args[0]);
   }, afterInsert);
   wrapTree('insertBefore', function (self, args) {
-    return { moved: movingNodes(args[0]) };
+    return movingState(args[0]);
   }, afterInsert);
   wrapTree('removeChild', function (self, args) {
     return { index: fastIndexOf(self, args[0]), node: args[0] };
@@ -1134,16 +1196,26 @@ const LIVE: &str = r#"
     }
   });
   wrapTree('replaceChild', function (self, args) {
-    return {
-      index: fastIndexOf(self, args[1]),
-      removed: args[1],
-      moved: movingNodes(args[0])
-    };
+    var index = fastIndexOf(self, args[1]);
+    // Replacing a node with itself changes nothing, so it moves no range.
+    if (args[0] === args[1]) {
+      return { index: index, replaced: args[1], moved: [], removed: [], noop: true };
+    }
+    var state = movingState(args[0]);
+    state.index = index;
+    state.replaced = args[1];
+    return state;
   }, function (self, args, state) {
-    if (state.index < 0) {
+    if (state.index < 0 || state.noop) {
       return;
     }
-    updates.removed(self, state.index, state.removed);
+    // The replaced child leaves first, then the inserted node leaves its old
+    // parent, then it arrives.
+    updates.removed(self, state.index, state.replaced);
+    for (var step = 0; step < state.removed.length; step++) {
+      var record = state.removed[step];
+      updates.removed(record.parent, record.index, record.node);
+    }
     if (state.moved.length > 0) {
       updates.inserted(self, state.index, state.moved.length);
     }
@@ -1232,8 +1304,10 @@ const LIVE: &str = r#"
         globalThis.__zipSetData(this, text.slice(0, index));
         if (this.parentNode !== null) {
           this.parentNode.insertBefore(tail, this.nextSibling);
+          // Only a node with a parent moves the range points: a detached node
+          // keeps its boundaries where they are, as the suite measures.
+          updates.splitted(this, index, tail);
         }
-        updates.splitted(this, index, tail);
         return tail;
       }, writable: true, configurable: true
     });

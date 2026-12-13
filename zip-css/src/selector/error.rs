@@ -18,6 +18,8 @@ pub enum SelectorError {
     UnexpectedToken,
     /// A pseudo-class or pseudo-element is not supported yet.
     UnsupportedPseudo,
+    /// A namespace prefix is used that no `@namespace` rule declares.
+    UnsupportedNamespace,
     /// One complex selector has more compound selectors than the limit.
     MaxCompounds {
         /// Largest number of compound selectors in one complex selector.
@@ -36,6 +38,9 @@ impl fmt::Display for SelectorError {
                     formatter,
                     "pseudo-classes and pseudo-elements are not supported"
                 )
+            }
+            Self::UnsupportedNamespace => {
+                write!(formatter, "a namespace prefix must be declared")
             }
             Self::MaxCompounds { limit } => {
                 write!(

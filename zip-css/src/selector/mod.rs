@@ -13,8 +13,8 @@ pub use error::SelectorError;
 pub use matching::ElementFacts;
 pub use parse::parse_selector_list;
 pub use simple::{
-    AnPlusB, AttributeOperator, AttributeSelector, CompoundSelector, PseudoClass, SimpleSelector,
-    Specificity,
+    AnPlusB, AttributeOperator, AttributeSelector, CompoundSelector, HasSelector, Namespace,
+    PseudoClass, SimpleSelector, Specificity, TypeSelector,
 };
 
 use matching::matches;

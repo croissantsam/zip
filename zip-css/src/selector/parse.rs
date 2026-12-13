@@ -3,7 +3,8 @@
 use crate::decode_escapes;
 use crate::selector::error::SelectorError;
 use crate::selector::simple::{
-    AnPlusB, AttributeOperator, AttributeSelector, CompoundSelector, PseudoClass, SimpleSelector,
+    AnPlusB, AttributeOperator, AttributeSelector, CompoundSelector, HasSelector, Namespace,
+    PseudoClass, SimpleSelector, Specificity, TypeSelector,
 };
 use crate::selector::{Combinator, MAX_COMPOUNDS, Selector, SelectorList};
 use crate::token::{Token, TokenKind};
@@ -12,8 +13,8 @@ use crate::tokenize;
 /// Parses a comma separated selector list.
 ///
 /// The input is the prelude of a qualified rule, for example `p.note > a`.
-/// Pseudo-classes, pseudo-elements, namespaces and the case-insensitive
-/// attribute flag are not supported, and any of them makes the list invalid.
+/// A namespace prefix that nobody declares, a pseudo-element the matcher does
+/// not know and a malformed term make the list invalid.
 pub fn parse_selector_list(input: &str) -> Result<SelectorList, SelectorError> {
     let tokens = tokenize(input);
     Parser {
@@ -63,7 +64,16 @@ impl<'t, 'a> Parser<'t, 'a> {
             let (after_trivia, saw_space) = self.skip_trivia(index);
             let (combinator, next) = match self.items.get(after_trivia).map(|token| token.kind) {
                 None | Some(TokenKind::Comma) => break,
-                Some(TokenKind::Delim('>')) => (Combinator::Child, after_trivia + 1),
+                // `>>` is the legacy spelling of the descendant combinator, and
+                // a suite case still uses it.
+                Some(TokenKind::Delim('>')) => {
+                    let next = self.skip_trivia(after_trivia + 1).0;
+                    if self.items.get(next).is_some_and(|token| token.kind == TokenKind::Delim('>')) {
+                        (Combinator::Descendant, self.skip_trivia(next + 1).0)
+                    } else {
+                        (Combinator::Child, after_trivia + 1)
+                    }
+                }
                 Some(TokenKind::Delim('+')) => (Combinator::NextSibling, after_trivia + 1),
                 Some(TokenKind::Delim('~')) => (Combinator::SubsequentSibling, after_trivia + 1),
                 Some(_) if saw_space => (Combinator::Descendant, after_trivia),
@@ -93,13 +103,10 @@ impl<'t, 'a> Parser<'t, 'a> {
                 break;
             };
             match token.kind {
-                TokenKind::Ident if first => {
-                    simples.push(SimpleSelector::Type(decode_ident(token.text)));
-                    index += 1;
-                }
-                TokenKind::Delim('*') if first => {
-                    simples.push(SimpleSelector::Universal);
-                    index += 1;
+                TokenKind::Ident | TokenKind::Delim('*') | TokenKind::Delim('|') if first => {
+                    let (selector, next) = self.parse_type(index)?;
+                    simples.push(SimpleSelector::Type(selector));
+                    index = next;
                 }
                 TokenKind::Hash { id: true } => {
                     simples.push(SimpleSelector::Id(decode_ident(
@@ -141,6 +148,47 @@ impl<'t, 'a> Parser<'t, 'a> {
         Ok((CompoundSelector::new(simples), index))
     }
 
+    /// Parses a type selector that starts at `start`, with its namespace.
+    ///
+    /// The three bare forms are `div`, `*|div` and `|div`. A prefix that looks
+    /// like a declared namespace is rejected, because Zip declares none.
+    fn parse_type(&self, start: usize) -> Result<(TypeSelector, usize), SelectorError> {
+        let (namespace, index) = self.parse_namespace(start)?;
+        let Some(token) = self.items.get(index) else {
+            return Err(SelectorError::UnexpectedEnd);
+        };
+        let (local_name, next) = match token.kind {
+            TokenKind::Ident => (Some(decode_ident(token.text)), index + 1),
+            TokenKind::Delim('*') => (None, index + 1),
+            _ => return Err(SelectorError::UnexpectedToken),
+        };
+        Ok((TypeSelector::new(namespace, local_name), next))
+    }
+
+    /// Parses an optional namespace prefix before a type or attribute name.
+    ///
+    /// It reports the qualifier and the index of the name. A pipe that starts
+    /// an operator (`|=`) names no namespace, and a prefix needs an identifier
+    /// or `*` after the pipe.
+    fn parse_namespace(&self, start: usize) -> Result<(Namespace, usize), SelectorError> {
+        let Some(token) = self.items.get(start) else {
+            return Err(SelectorError::UnexpectedEnd);
+        };
+        let pipe = self.items.get(start + 1).map(|token| token.kind);
+        let after_pipe = self.items.get(start + 2).map(|token| token.kind);
+        let names_a_namespace = matches!(after_pipe, Some(TokenKind::Ident | TokenKind::Delim('*')));
+        match token.kind {
+            TokenKind::Delim('*') if pipe == Some(TokenKind::Delim('|')) && names_a_namespace => {
+                Ok((Namespace::Any, start + 2))
+            }
+            TokenKind::Delim('|') if names_a_namespace => Ok((Namespace::None, start + 1)),
+            TokenKind::Ident if pipe == Some(TokenKind::Delim('|')) && names_a_namespace => {
+                Err(SelectorError::UnsupportedNamespace)
+            }
+            _ => Ok((Namespace::Default, start)),
+        }
+    }
+
     /// Parses a pseudo-class after its `:`.
     ///
     /// The bare forms are `:first-child`, `:last-child`, `:empty` and the three
@@ -151,6 +199,22 @@ impl<'t, 'a> Parser<'t, 'a> {
         let Some(token) = self.items.get(colon + 1) else {
             return Err(SelectorError::UnexpectedEnd);
         };
+        // `::before` and its three companions select no element, so they parse
+        // and never match. Any other two-colon name stays an error.
+        if token.kind == TokenKind::Colon {
+            let Some(name) = self.items.get(colon + 2) else {
+                return Err(SelectorError::UnexpectedEnd);
+            };
+            if name.kind == TokenKind::Ident
+                && matches!(
+                    decode_ident(name.text).to_ascii_lowercase().as_str(),
+                    "before" | "after" | "first-line" | "first-letter" | "selection"
+                )
+            {
+                return Ok((PseudoClass::PseudoElement, colon + 3));
+            }
+            return Err(SelectorError::UnsupportedPseudo);
+        }
         if token.kind == TokenKind::Ident {
             let name = decode_ident(token.text).to_ascii_lowercase();
             let pseudo = match name.as_str() {
@@ -162,10 +226,18 @@ impl<'t, 'a> Parser<'t, 'a> {
                 "only-of-type" => PseudoClass::OnlyOfType,
                 "empty" => PseudoClass::Empty,
                 "scope" => PseudoClass::Scope,
+                "root" => PseudoClass::Root,
+                "link" => PseudoClass::Link,
+                "visited" => PseudoClass::Visited,
+                "target" => PseudoClass::Target,
                 "enabled" => PseudoClass::Enabled,
                 "disabled" => PseudoClass::Disabled,
                 "checked" => PseudoClass::Checked,
                 "hover" | "active" | "focus" => PseudoClass::Never,
+                // The one-colon spelling of a pseudo-element.
+                "before" | "after" | "first-line" | "first-letter" => {
+                    PseudoClass::PseudoElement
+                }
                 _ => return Err(SelectorError::UnsupportedPseudo),
             };
             return Ok((pseudo, colon + 2));
@@ -179,6 +251,8 @@ impl<'t, 'a> Parser<'t, 'a> {
             "is" => PseudoClass::Is(parse_arguments(arguments, true)?),
             "where" => PseudoClass::Where(parse_arguments(arguments, true)?),
             "not" => PseudoClass::Not(parse_arguments(arguments, false)?),
+            "lang" => PseudoClass::Lang(parse_language(arguments)?),
+            "has" => PseudoClass::Has(parse_has(arguments)?),
             "nth-child" => PseudoClass::NthChild(parse_an_plus_b(arguments)?),
             "nth-of-type" => PseudoClass::NthOfType(parse_an_plus_b(arguments)?),
             "nth-last-child" => PseudoClass::NthLastChild(parse_an_plus_b(arguments)?),
@@ -215,6 +289,7 @@ impl<'t, 'a> Parser<'t, 'a> {
     fn parse_attribute(&self, start: usize) -> Result<(AttributeSelector, usize), SelectorError> {
         // A `[` always opens a bracket token, so the name follows directly.
         let (index, _) = self.skip_trivia(start);
+        let (namespace, index) = self.parse_namespace(index)?;
         let Some(name) = self.items.get(index) else {
             return Err(SelectorError::UnexpectedEnd);
         };
@@ -249,7 +324,7 @@ impl<'t, 'a> Parser<'t, 'a> {
         let (closing, _) = self.skip_trivia(after_flag);
         match self.items.get(closing) {
             Some(token) if token.kind == TokenKind::RightBracket => Ok((
-                AttributeSelector::with_case(name, operator, value, ignore_case),
+                AttributeSelector::with_case(namespace, name, operator, value, ignore_case),
                 closing + 1,
             )),
             None => Err(SelectorError::UnexpectedEnd),
@@ -295,6 +370,24 @@ impl<'t, 'a> Parser<'t, 'a> {
             None => Err(SelectorError::UnexpectedEnd),
             Some(_) => Err(SelectorError::UnexpectedToken),
         }
+    }
+
+    /// Reads the combinator that opens a relative selector.
+    ///
+    /// No combinator means the descendant one, which is what `:has(.a)` asks
+    /// for.
+    fn leading_combinator(&self) -> Result<(Combinator, usize), SelectorError> {
+        let (index, _) = self.skip_trivia(0);
+        let Some(token) = self.items.get(index) else {
+            return Err(SelectorError::EmptySelector);
+        };
+        let combinator = match token.kind {
+            TokenKind::Delim('>') => Combinator::Child,
+            TokenKind::Delim('+') => Combinator::NextSibling,
+            TokenKind::Delim('~') => Combinator::SubsequentSibling,
+            _ => return Ok((Combinator::Descendant, index)),
+        };
+        Ok((combinator, index + 1))
     }
 
     /// Skips comments only.
@@ -372,6 +465,87 @@ fn parse_arguments(items: &[Token<'_>], forgiving: bool) -> Result<SelectorList,
         return Err(SelectorError::EmptySelector);
     }
     Ok(SelectorList::new(selectors))
+}
+
+/// Parses the language list of `:lang()`, lowercased for comparison.
+///
+/// A language is an identifier or a string, and a comma separates the values.
+fn parse_language(items: &[Token<'_>]) -> Result<Vec<String>, SelectorError> {
+    let mut values = Vec::new();
+    for token in items {
+        match token.kind {
+            TokenKind::Whitespace | TokenKind::Comment | TokenKind::Comma => {}
+            TokenKind::Ident => values.push(decode_ident(token.text).to_ascii_lowercase()),
+            TokenKind::String { unclosed: false } => {
+                let text = token.text.get(1..token.text.len() - 1).unwrap_or("");
+                values.push(decode_escapes(text).to_ascii_lowercase());
+            }
+            _ => return Err(SelectorError::UnexpectedToken),
+        }
+    }
+    if values.is_empty() {
+        return Err(SelectorError::EmptySelector);
+    }
+    Ok(values)
+}
+
+/// Parses the relative selector list of `:has()`.
+///
+/// Each argument is anchored to the subject, so `:has(> a)` becomes
+/// `:scope > a`. The matcher then runs the usual engine over the subtree and
+/// the following siblings of the subject.
+fn parse_has(items: &[Token<'_>]) -> Result<HasSelector, SelectorError> {
+    let mut selectors = Vec::new();
+    let mut specificity = Specificity::default();
+    for argument in split_arguments(items) {
+        if argument.is_empty() {
+            return Err(SelectorError::EmptySelector);
+        }
+        let parser = Parser { items: argument };
+        let (combinator, start) = parser.leading_combinator()?;
+        let (selector, end) = parser.parse_complex(start)?;
+        if parser.skip_trivia(end).0 != argument.len() {
+            return Err(SelectorError::UnexpectedToken);
+        }
+        specificity = specificity.max(selector.specificity());
+        selectors.push(anchor(combinator, selector));
+    }
+    if selectors.is_empty() {
+        return Err(SelectorError::EmptySelector);
+    }
+    Ok(HasSelector::new(selectors, specificity))
+}
+
+/// Adds a `:scope` compound in front of `selector`, joined by `combinator`.
+fn anchor(combinator: Combinator, selector: Selector) -> Selector {
+    let scope = CompoundSelector::new(vec![SimpleSelector::Pseudo(PseudoClass::Scope)]);
+    let mut compounds = Vec::with_capacity(selector.compounds().len() + 1);
+    compounds.push(scope);
+    compounds.extend(selector.compounds().iter().cloned());
+    let mut combinators = Vec::with_capacity(selector.combinators().len() + 1);
+    combinators.push(combinator);
+    combinators.extend(selector.combinators().iter().copied());
+    Selector::new(compounds, combinators)
+}
+
+/// Splits a token slice at the commas that are outside any function.
+fn split_arguments<'t, 'a>(items: &'t [Token<'a>]) -> Vec<&'t [Token<'a>]> {
+    let mut parts = Vec::new();
+    let mut start = 0;
+    let mut depth = 0_usize;
+    for (index, token) in items.iter().enumerate() {
+        match token.kind {
+            TokenKind::Function | TokenKind::LeftParen => depth += 1,
+            TokenKind::RightParen => depth = depth.saturating_sub(1),
+            TokenKind::Comma if depth == 0 => {
+                parts.push(&items[start..index]);
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&items[start..]);
+    parts
 }
 
 /// Decodes the escapes of one identifier only when it holds a backslash.

@@ -4,8 +4,11 @@
 //! rightmost compound must match the element, then the combinators decide which
 //! ancestors or siblings must match the compounds to its left.
 
-use crate::selector::simple::{CompoundSelector, PseudoClass, SimpleSelector};
+use crate::selector::simple::{CompoundSelector, Namespace, PseudoClass, SimpleSelector};
 use crate::selector::{Combinator, Selector};
+
+/// The namespace of the `xml:lang` attribute.
+const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
 
 /// Element facts that selector matching needs.
 ///
@@ -18,6 +21,30 @@ pub trait ElementFacts {
 
     /// Returns the local element name, or `None` when the node is not an element.
     fn local_name(&self, node: Self::Node) -> Option<&str>;
+
+    /// Returns the element namespace URI, or `None` when the element has none
+    /// or the node is not an element.
+    fn namespace_uri(&self, node: Self::Node) -> Option<&str>;
+
+    /// Returns an attribute value by namespace and local name.
+    ///
+    /// `namespace` is `None` for an attribute with no namespace. The name
+    /// compares ignoring ASCII case in an HTML document and exactly otherwise.
+    fn attribute_in(
+        &self,
+        node: Self::Node,
+        namespace: Option<&str>,
+        local_name: &str,
+    ) -> Option<&str>;
+
+    /// Returns an attribute value by local name, in any namespace.
+    fn attribute_any_namespace(&self, node: Self::Node, local_name: &str) -> Option<&str>;
+
+    /// Returns the first element child, or `None` when there is none.
+    fn first_child(&self, node: Self::Node) -> Option<Self::Node>;
+
+    /// Returns true when `node` is the document element, so `:root` matches.
+    fn is_document_element(&self, node: Self::Node) -> bool;
 
     /// Returns the `id` attribute value.
     fn id(&self, node: Self::Node) -> Option<&str>;
@@ -145,16 +172,28 @@ fn matches_simple<F: ElementFacts>(
     scope: Option<F::Node>,
 ) -> bool {
     match simple {
-        // `*` matches every element, so a node that is not an element matches nothing.
-        SimpleSelector::Universal => facts.local_name(node).is_some(),
-        SimpleSelector::Type(name) => facts
-            .local_name(node)
-            .is_some_and(|known| known.eq_ignore_ascii_case(name)),
+        // A type selector matches an element of the namespace it names. `*`
+        // names no type, so it matches every element of that namespace, and a
+        // node that is not an element matches nothing.
+        SimpleSelector::Type(selector) => facts.local_name(node).is_some_and(|name| {
+            selector.namespace().matches(facts.namespace_uri(node))
+                && selector
+                    .local_name()
+                    .is_none_or(|expected| name.eq_ignore_ascii_case(expected))
+        }),
         SimpleSelector::Id(id) => facts.id(node) == Some(id.as_str()),
         SimpleSelector::Class(class) => facts.has_class(node, class),
-        SimpleSelector::Attribute(attribute) => facts
-            .attribute(node, attribute.name())
-            .is_some_and(|value| attribute.matches(value)),
+        SimpleSelector::Attribute(attribute) => {
+            let value = match attribute.namespace() {
+                Namespace::Any => facts.attribute_any_namespace(node, attribute.name()),
+                Namespace::None => facts.attribute_in(node, None, attribute.name()),
+                Namespace::Named(uri) => facts.attribute_in(node, Some(uri), attribute.name()),
+                // An unprefixed attribute selector means the default namespace,
+                // which Zip never declares, so the name alone decides.
+                Namespace::Default => facts.attribute(node, attribute.name()),
+            };
+            value.is_some_and(|value| attribute.matches(value))
+        }
         SimpleSelector::Pseudo(pseudo) => pseudo.matches_node(facts, node, scope),
     }
 }
@@ -207,9 +246,109 @@ impl PseudoClass {
             Self::Disabled => is_disabled(facts, node),
             Self::Checked => is_checked(facts, node),
             Self::Empty => facts.is_empty(node),
+            Self::Root => facts.is_document_element(node),
+            Self::Link => {
+                facts.local_name(node).is_some_and(|name| {
+                    name.eq_ignore_ascii_case("a") || name.eq_ignore_ascii_case("area")
+                }) && facts.attribute(node, "href").is_some()
+            }
+            // Zip keeps no browsing history and no URL fragment, so neither
+            // pseudo-class can match here.
+            Self::Visited | Self::Target => false,
+            Self::Lang(languages) => language_of(facts, node).is_some_and(|value| {
+                languages
+                    .iter()
+                    .any(|language| language_matches(value, language))
+            }),
+            Self::PseudoElement => false,
+            Self::Has(has) => has
+                .selectors()
+                .iter()
+                .any(|selector| matches_in_subtree(facts, node, selector, Some(node))),
             Self::Never => false,
         }
     }
+}
+
+/// Returns the language of an element, from its nearest `lang` ancestor.
+///
+/// The `lang` attribute and its `xml:lang` form both count, and the nearest one
+/// wins, as Selectors Level 4 says.
+fn language_of<F: ElementFacts>(facts: &F, node: F::Node) -> Option<&str> {
+    let mut current = Some(node);
+    while let Some(element) = current {
+        if let Some(value) = facts
+            .attribute(element, "lang")
+            .or_else(|| facts.attribute_in(element, Some(XML_NAMESPACE), "lang"))
+        {
+            return Some(value);
+        }
+        current = facts.parent(element);
+    }
+    None
+}
+
+/// Returns true when a `lang` value fits one argument of `:lang()`.
+///
+/// The value matches when it is the language, or when it starts with it and a
+/// dash, so `:lang(en)` matches `en-US`.
+fn language_matches(value: &str, language: &str) -> bool {
+    value.eq_ignore_ascii_case(language)
+        || (value.len() > language.len()
+            && value.as_bytes()[..language.len()].eq_ignore_ascii_case(language.as_bytes())
+            && value.as_bytes()[language.len()] == b'-')
+}
+
+/// Returns true when an anchored selector of `:has()` matches beside `subject`.
+///
+/// A descendant of the subject and a following sibling can start the match, so
+/// `:has(> a)`, `:has(a)` and `:has(+ a)` all resolve. The anchored `:scope`
+/// compound decides the relationship when the matcher walks back.
+fn matches_in_subtree<F: ElementFacts>(
+    facts: &F,
+    subject: F::Node,
+    selector: &Selector,
+    scope: Option<F::Node>,
+) -> bool {
+    let mut sibling = facts.next_sibling(subject);
+    while let Some(current) = sibling {
+        if matches_at(facts, current, selector, scope) {
+            return true;
+        }
+        sibling = facts.next_sibling(current);
+    }
+    let mut child = facts.first_child(subject);
+    while let Some(current) = child {
+        if matches_at(facts, current, selector, scope) {
+            return true;
+        }
+        child = facts.next_sibling(current);
+    }
+    false
+}
+
+/// Returns true when `node` or one of its descendants matches `selector`.
+fn matches_at<F: ElementFacts>(
+    facts: &F,
+    node: F::Node,
+    selector: &Selector,
+    scope: Option<F::Node>,
+) -> bool {
+    let compounds = selector.compounds();
+    let Some(last) = compounds.len().checked_sub(1) else {
+        return false;
+    };
+    if match_from(facts, node, compounds, selector.combinators(), last, scope) {
+        return true;
+    }
+    let mut child = facts.first_child(node);
+    while let Some(current) = child {
+        if matches_at(facts, current, selector, scope) {
+            return true;
+        }
+        child = facts.next_sibling(current);
+    }
+    false
 }
 
 /// Returns the position of `node` among its element siblings, counted from the

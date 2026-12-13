@@ -7,6 +7,7 @@
 
 use crate::error::EngineError;
 use v8::{Local, PinScope};
+use zip_dom::NodeId;
 
 mod document;
 mod element;
@@ -38,6 +39,18 @@ pub(crate) fn install(
     scope: &mut PinScope<'_, '_>,
     context: Local<'_, v8::Context>,
 ) -> Result<(), EngineError> {
+    install_with_root(scope, context, None)
+}
+
+/// Installs the realm globals against the document root `root`.
+///
+/// A frame runs its own realm over its own document, so it passes its root. A
+/// realm without a root is the page realm, and the session names its document.
+pub(crate) fn install_with_root(
+    scope: &mut PinScope<'_, '_>,
+    context: Local<'_, v8::Context>,
+    root: Option<NodeId>,
+) -> Result<(), EngineError> {
     install_classes(scope)?;
     super::traversal::install(scope)?;
     super::range::install(scope)?;
@@ -59,7 +72,10 @@ pub(crate) fn install(
     super::style::install(scope)?;
     super::parser::install(scope)?;
     node::install_node_methods(scope)?;
-    let document = document::document_object(scope);
+    let document = match root {
+        Some(root) => document::document_object_for(scope, root),
+        None => document::document_object(scope),
+    };
     let global = context.global(scope);
     install_global(scope, global, "document", document.into())?;
     install_global(scope, global, "window", global.into())?;

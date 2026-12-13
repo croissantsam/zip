@@ -34,8 +34,8 @@ mod tokenizer;
 pub use parser::{AtRule, Declaration, ParseError, QualifiedRule, Stylesheet, parse_stylesheet};
 pub use selector::{
     AnPlusB, AttributeOperator, AttributeSelector, Combinator, CompoundSelector, ElementFacts,
-    MAX_COMPOUNDS, PseudoClass, Selector, SelectorError, SelectorList, SimpleSelector, Specificity,
-    parse_selector_list,
+    HasSelector, MAX_COMPOUNDS, Namespace, PseudoClass, Selector, SelectorError, SelectorList,
+    SimpleSelector, Specificity, TypeSelector, parse_selector_list,
 };
 pub use token::{Token, TokenKind, Tokens};
 pub use tokenizer::{decode_escapes, tokenize};

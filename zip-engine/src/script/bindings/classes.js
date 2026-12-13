@@ -158,16 +158,39 @@
     },
     prepend: function () {
       insertNodes(this, convertNodes(this, arguments), this.firstChild);
+    },
+    // The nodes are collected in a fragment first, then every child goes, then
+    // the fragment lands. Collecting moves them out of their parent, so the
+    // insertion checks still see a node that would hold its own parent.
+    replaceChildren: function () {
+      var nodes = convertNodes(this, arguments);
+      var fragment = this.ownerDocument.createDocumentFragment();
+      for (var index = 0; index < nodes.length; index++) {
+        fragment.appendChild(nodes[index]);
+      }
+      while (this.firstChild) {
+        this.removeChild(this.firstChild);
+      }
+      while (fragment.firstChild) {
+        this.insertBefore(fragment.firstChild, null);
+      }
     }
   };
   globalThis.__zipParentNode = parentNodeMethods;
-  var PARENT_NODE_NAMES = ['querySelector', 'querySelectorAll', 'append', 'prepend'];
+  var PARENT_NODE_NAMES = ['querySelector', 'querySelectorAll', 'append', 'prepend', 'replaceChildren'];
   for (var parentName = 0; parentName < PARENT_NODE_NAMES.length; parentName++) {
     Object.defineProperty(Element.prototype, PARENT_NODE_NAMES[parentName], {
       value: parentNodeMethods[PARENT_NODE_NAMES[parentName]],
       writable: true, configurable: true
     });
   }
+
+  // A document fragment is a ParentNode too. Its object is built by the host,
+  // which copies only the names of its own table, so the method goes on the
+  // prototype here.
+  Object.defineProperty(DocumentFragment.prototype, 'replaceChildren', {
+    value: parentNodeMethods.replaceChildren, writable: true, configurable: true
+  });
 
   var elementMethods = {
     matches: function (selector) {

@@ -2,7 +2,66 @@
 
 use crate::error::EngineError;
 use crate::page::Page;
-use v8::{Global, Local, OwnedIsolate};
+use std::cell::RefCell;
+use v8::{Context, Global, Local, Object, OwnedIsolate, PinScope};
+use zip_dom::NodeId;
+
+thread_local! {
+    /// The realms of the frame documents of the open page realm, by document
+    /// root. A frame realm lives as long as the page realm that owns it.
+    static FRAME_REALMS: RefCell<Vec<(u32, Global<Context>)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Opens the realm of a frame document, or returns the one it already has.
+///
+/// Every frame document gets its own V8 context over the shared session, so
+/// `contentWindow` is a real window of a real realm: its globals, its
+/// prototypes and its node wrappers belong to the frame, as a browser gives one
+/// realm per window. Both realms see one document arena, so a `NodeId` stays
+/// unique across them.
+pub(crate) fn open_frame_realm<'s>(
+    scope: &mut PinScope<'s, '_>,
+    root: NodeId,
+) -> Result<Local<'s, Object>, EngineError> {
+    let existing = FRAME_REALMS.with(|cell| cell.borrow().iter().position(|(id, _)| *id == root.get()));
+    if let Some(index) = existing {
+        let context = FRAME_REALMS.with(|cell| Local::new(scope, &cell.borrow()[index].1));
+        return Ok(context.global(scope));
+    }
+    let context = Context::new(scope, Default::default());
+    let global = {
+        let scope = &mut v8::ContextScope::new(scope, context);
+        context.set_security_token(context.global(scope).into());
+        super::bindings::install_with_root(scope, context, Some(root))?;
+        super::events::install(scope)?;
+        context.global(scope)
+    };
+    let handle = Global::new(scope, context);
+    FRAME_REALMS.with(|cell| cell.borrow_mut().push((root.get(), handle)));
+    Ok(global)
+}
+
+/// Runs `source` in the realm of the frame document `root`.
+///
+/// A script of a frame that throws leaves no trace, as a browser reports the
+/// error and still loads the document.
+pub(crate) fn eval_in_frame_realm(scope: &mut PinScope<'_, '_>, root: NodeId, source: &str) {
+    let index = FRAME_REALMS.with(|cell| cell.borrow().iter().position(|(id, _)| *id == root.get()));
+    let Some(index) = index else {
+        return;
+    };
+    let context = FRAME_REALMS.with(|cell| Local::new(scope, &cell.borrow()[index].1));
+    let scope = &mut v8::ContextScope::new(scope, context);
+    let _ = super::eval_in_scope(scope, source);
+}
+
+/// Releases the frame realms of the thread.
+///
+/// The contexts belong to the page isolate, so they go away before it does. A
+/// dropped `Global` frees its V8 handle, so the contexts are released here.
+pub(crate) fn close_frame_realms() {
+    FRAME_REALMS.with(|cell| cell.borrow_mut().clear());
+}
 
 /// The result of one evaluation in a [`ScriptRealm`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -91,6 +150,7 @@ impl<'a> ScriptRealm<'a> {
 
 impl Drop for ScriptRealm<'_> {
     fn drop(&mut self) {
+        super::realm::close_frame_realms();
         if let Some(session) = super::end() {
             self.page.restore_document(session.document);
         }

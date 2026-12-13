@@ -2,7 +2,9 @@
 //!
 //! The feature-module contract is in [`super`]. The nested document is built on
 //! the first read of `contentDocument` or `contentWindow`, so `document` and
-//! the element bindings stay unchanged.
+//! the element bindings stay unchanged. A frame document gets a realm of its
+//! own in the isolate of the page, so its window is a real window of a real
+//! realm, as a browser gives one realm per window.
 //!
 //! A `srcdoc` is parsed directly. A `src` asks the host for its source through
 //! [`super::load_frame_source`], because the engine reads no file and opens no
@@ -13,6 +15,7 @@
 use super::bindings::{error, set_function, string};
 use crate::error::EngineError;
 use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
+use zip_dom::NodeId;
 
 /// The frame surface of one realm.
 ///
@@ -35,12 +38,20 @@ const FRAMES: &str = r#"
 
   var DOCUMENTS = new WeakMap();
   var WINDOWS = new WeakMap();
+  // The root of the document of a frame, so a script runs in its own realm.
+  var ROOTS = new WeakMap();
   // The frame that built a document, so `document.defaultView` reaches the
   // window of the frame before anything else reads `contentWindow`.
   var FRAMES_OF = new WeakMap();
   var SOURCES = new WeakMap();
   var FIRED = new WeakMap();
   var PENDING = new WeakMap();
+  var SCRIPTED = new WeakSet();
+
+  // The page helpers a frame document may call. A frame realm is separate, so
+  // the timers of the page are copied into it, and they run on its queue.
+  var TIMERS = ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval',
+                'queueMicrotask'];
 
   // The source of a frame decides its content: a `srcdoc` is parsed, and a
   // `src` asks the host for the text. A source the host does not have gives an
@@ -69,25 +80,57 @@ const FRAMES: &str = r#"
     return typeof loaded === 'string' ? loaded : '';
   }
 
-  // An XML, SVG or XHTML resource is parsed as XML, like a browser does; any
-  // other source is HTML. A source the XML parser rejects falls back to HTML,
-  // which gives the document a `body` that a test can still walk.
-  function buildDocument(source) {
+  // Parses the source into a document of the session store and opens the realm
+  // of the frame over it. A frame owns one realm per document, as a browser
+  // gives one realm per window, so its scripts, its globals and its node
+  // wrappers belong to the frame and not to the page.
+  function buildFrame(frame, source) {
     var url = source.slice(0, 4) === 'src:' ? source.slice(4) : '';
     var path = url.split('?')[0].split('#')[0];
+    var text = textOf(source);
+    var parsed = null;
+    // An XML, SVG or XHTML resource is parsed as XML, like a browser does; a
+    // source that the XML parser rejects falls back to HTML, which gives the
+    // document a `body` that a test can still walk.
     if (/\.(xml|svg|xhtml)$/i.test(path)) {
-      var parsed = globalThis.__zipParseXML(textOf(source));
-      if (parsed !== null && parsed !== undefined) {
-        return globalThis.__zipDocumentObject(parsed);
+      parsed = globalThis.__zipParseXML(text);
+    }
+    if (parsed === null || parsed === undefined) {
+      parsed = globalThis.__zipParseHTML(text);
+    }
+    if (parsed === null || parsed === undefined) {
+      return false;
+    }
+    // The page reaches `ownerDocument` and `defaultView` through an object of
+    // its own realm, so that object carries the frame too.
+    FRAMES_OF.set(globalThis.__zipDocumentObject(parsed), frame);
+    var window_ = globalThis.__zipOpenFrameRealm(parsed.__node);
+    if (window_ === undefined || window_ === null) {
+      return false;
+    }
+    var document_ = window_.document;
+    window_.parent = globalThis;
+    window_.top = globalThis;
+    window_.frameElement = frame;
+    for (var index = 0; index < TIMERS.length; index++) {
+      var name = TIMERS[index];
+      if (typeof globalThis[name] === 'function' && typeof window_[name] !== 'function') {
+        window_[name] = globalThis[name];
       }
     }
-    return globalThis.__zipDocumentObject(globalThis.__zipParseHTML(textOf(source)));
+    WINDOWS.set(frame, window_);
+    DOCUMENTS.set(frame, document_);
+    ROOTS.set(frame, parsed.__node);
+    FRAMES_OF.set(document_, frame);
+    runScripts(frame);
+    return true;
   }
 
   function reset(frame, source) {
     SOURCES.set(frame, source);
     DOCUMENTS.delete(frame);
     WINDOWS.delete(frame);
+    ROOTS.delete(frame);
     FIRED.delete(frame);
   }
 
@@ -98,107 +141,20 @@ const FRAMES: &str = r#"
     if (SOURCES.get(frame) !== source) {
       reset(frame, source);
     }
+    if (DOCUMENTS.get(frame) === undefined && !buildFrame(frame, source)) {
+      return null;
+    }
     var document_ = DOCUMENTS.get(frame);
-    if (document_ === undefined) {
-      document_ = buildDocument(source);
-      DOCUMENTS.set(frame, document_);
-      // A second frame of the same source gets its own document, and the first
-      // entry stays: the map only answers a document that a caller holds.
-      FRAMES_OF.set(document_, frame);
-      runScripts(frame, document_);
-    }
-    return document_;
+    return document_ === undefined ? null : document_;
   }
 
-  // The values the scripts of a frame leave on the realm globals. A browser
-  // gives each frame a realm of its own; this engine runs every document in the
-  // page realm, so a call through the window of a frame installs the values
-  // that frame wrote, and moves back what the call wrote when it ends.
-  var STATES = new WeakMap();
-  var SCRIPTED = new WeakSet();
-
-  function stateOf(frame) {
-    var state = STATES.get(frame);
-    if (state === undefined) {
-      state = { values: Object.create(null) };
-      STATES.set(frame, state);
-    }
-    return state;
-  }
-
-  // The own data properties of the realm global, which are the variables a
-  // script can read.
-  function realmValues() {
-    var names = Object.getOwnPropertyNames(globalThis);
-    var values = Object.create(null);
-    for (var index = 0; index < names.length; index++) {
-      var name = names[index];
-      if (name === 'document' || name === 'window' || name === 'self') {
-        continue;
-      }
-      try {
-        values[name] = globalThis[name];
-      } catch (problem) {
-        // A global with a throwing reader keeps no value of its own.
-      }
-    }
-    return values;
-  }
-
-  // Runs `body` as the scripts of `frame` see the realm: its last values, its
-  // document and its window. The values the body changes become the values of
-  // the frame, and the realm gets its own values back.
-  function withFrame(frame, body) {
-    var window_ = windowOf(frame);
-    var state = stateOf(frame);
-    var before = realmValues();
-    var savedDocument = globalThis.document;
-    var savedWindow = globalThis.window;
-    var savedSelf = globalThis.self;
-    for (var name in state.values) {
-      try {
-        globalThis[name] = state.values[name];
-      } catch (problem) {
-        // A name the realm refuses keeps no value of the frame.
-      }
-    }
-    globalThis.document = documentOf(frame);
-    globalThis.window = window_;
-    globalThis.self = window_;
-    try {
-      return body();
-    } finally {
-      var after = realmValues();
-      for (var key in after) {
-        if (after[key] === before[key]) {
-          continue;
-        }
-        state.values[key] = after[key];
-        if (key in before) {
-          try {
-            globalThis[key] = before[key];
-          } catch (problem) {
-            // A frozen name keeps the value the body wrote.
-          }
-        } else {
-          try {
-            delete globalThis[key];
-          } catch (problem) {
-            // A name a script declared stays where the declaration put it.
-          }
-        }
-      }
-      globalThis.document = savedDocument;
-      globalThis.window = savedWindow;
-      globalThis.self = savedSelf;
-    }
-  }
-
-  // Runs the scripts of a frame document once, in tree order, as the parser of
-  // a browser does. A script that throws leaves no trace here: a browser reports
-  // the error and loads the document.
-  function runScripts(frame, document_) {
-    if (SCRIPTED.has(document_)) {
+  // Runs the scripts of a frame document once, in tree order, in the realm of
+  // its frame, as the parser of a browser does. A script that throws leaves no
+  // trace here: a browser reports the error and loads the document.
+  function runScripts(frame) {
+    var document_ = DOCUMENTS.get(frame);
+    var root = ROOTS.get(frame);
+    if (document_ === undefined || root === undefined || SCRIPTED.has(document_)) {
       return;
     }
     SCRIPTED.add(document_);
@@ -219,110 +175,18 @@ const FRAMES: &str = r#"
       if (typeof text !== 'string' || text.replace(/\s/g, '') === '') {
         continue;
       }
-      withFrame(frame, function () {
-        globalThis.__zipRunFrameScript(text);
-      });
+      globalThis.__zipEvalInFrame(root, text);
     }
   }
 
-  // The window of a frame inherits the page window, so it has the timers and
-  // the event methods of the page, and its own `document`, `parent`, `top` and
-  // `frameElement`. A call through the window runs as its frame: the property
-  // of the frame that a script wrote wins, and a function runs with the frame
-  // values installed.
+  // The window of a frame is the global object of its own realm, so its
+  // `document`, its prototypes and its event target belong to the frame.
   function windowOf(frame) {
-    var window_ = WINDOWS.get(frame);
-    if (window_ !== undefined) {
-      return window_;
+    if (documentOf(frame) === null) {
+      return null;
     }
-    var target = Object.create(globalThis);
-    var bound = new Map();
-    window_ = new Proxy(target, {
-      get: function (object, key) {
-        if (key === 'document') {
-          return documentOf(frame);
-        }
-        var state = STATES.get(frame);
-        // A value the scripts of the frame wrote wins over the realm value, and
-        // a function of the frame runs as its frame, however it got here.
-        var value = state !== undefined && key in state.values
-          ? state.values[key]
-          : object[key];
-        if (key === 'window' || key === 'self' || key === 'parent' || key === 'top' ||
-            key === 'frameElement' || typeof value !== 'function') {
-          return value;
-        }
-        // A class or a constructor keeps its identity: a test asserts
-        // `exception.constructor === win.DOMException`, and a wrapper of the
-        // constructor would not be that. A helper of the page starts with a
-        // lowercase letter, as `setupRangeTests` does, and runs as the frame.
-        if (/^[A-Z]/.test(String(value.name))) {
-          return value;
-        }
-        var cached = bound.get(key);
-        if (cached !== undefined && cached.value === value) {
-          return cached.call;
-        }
-        var call = new Proxy(value, {
-          apply: function (callable, thisArgument, arguments_) {
-            return withFrame(frame, function () {
-              return Reflect.apply(callable, thisArgument, arguments_);
-            });
-          }
-        });
-        bound.set(key, { value: value, call: call });
-        return call;
-      },
-      set: function (object, key, value) {
-        if (key === 'window' || key === 'self' || key === 'parent' || key === 'top' ||
-            key === 'frameElement') {
-          object[key] = value;
-          return true;
-        }
-        stateOf(frame).values[key] = value;
-        return true;
-      }
-    });
-    target.window = window_;
-    target.self = window_;
-    target.parent = globalThis;
-    target.top = globalThis;
-    target.frameElement = frame;
-    // The page window has no event target of its own, so the window of a
-    // frame keeps its own listeners: only `load` reaches it today.
-    var listeners = [];
-    target.addEventListener = function (type, listener) {
-      if (typeof listener === 'function' || (listener && typeof listener.handleEvent === 'function')) {
-        listeners.push({ type: String(type), listener: listener });
-      }
-    };
-    target.removeEventListener = function (type, listener) {
-      listeners = listeners.filter(function (entry) {
-        return entry.type !== String(type) || entry.listener !== listener;
-      });
-    };
-    target.dispatchEvent = function (event) {
-      var type = String(event.type);
-      var copy = listeners.slice();
-      for (var index = 0; index < copy.length; index++) {
-        if (copy[index].type !== type) {
-          continue;
-        }
-        var listener = copy[index].listener;
-        try {
-          if (typeof listener === 'function') {
-            listener.call(window_, event);
-          } else {
-            listener.handleEvent(event);
-          }
-        } catch (problem) {
-          setTimeout(function () { throw problem; }, 0);
-        }
-      }
-      return true;
-    };
-    WINDOWS.set(frame, window_);
-    return window_;
+    var window_ = WINDOWS.get(frame);
+    return window_ === undefined ? null : window_;
   }
 
   function fire(frame, source) {
@@ -337,14 +201,16 @@ const FRAMES: &str = r#"
     try {
       frame.dispatchEvent(event);
       if (window_ !== undefined) {
-        window_.dispatchEvent(new Event('load'));
+        // The event belongs to the realm of the frame, so its event target
+        // knows it.
+        window_.dispatchEvent(new window_.Event('load'));
       }
       var handler = frame.onload;
       if (typeof handler === 'function') {
         handler.call(frame, event);
       }
       if (window_ !== undefined && typeof window_.onload === 'function') {
-        window_.onload.call(window_, new Event('load'));
+        window_.onload.call(window_, new window_.Event('load'));
       }
     } finally {
       FIRING -= 1;
@@ -543,22 +409,50 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
         .ok_or_else(|| error("cannot install the frame classes"))?;
     let global = scope.get_current_context().global(scope);
     set_function(scope, global, "__zipLoadFrameSource", load_frame_source);
-    set_function(scope, global, "__zipRunFrameScript", run_frame_script);
+    set_function(scope, global, "__zipOpenFrameRealm", open_frame_realm);
+    set_function(scope, global, "__zipEvalInFrame", eval_in_frame);
     Ok(())
 }
 
-/// Runs `__zipRunFrameScript`: one script of a frame document.
+/// Runs `__zipOpenFrameRealm`: the window of a frame document, or undefined.
 ///
-/// The script runs in the page realm, with the values and the document of its
-/// frame installed by the JavaScript of the module. A script that throws is
-/// ignored: a browser reports the error and still loads the frame.
-fn run_frame_script(
+/// A frame gets one realm per document root. The realm installs the same
+/// bindings against that document, in the isolate of the page.
+fn open_frame_realm(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(root) = arguments
+        .get(0)
+        .uint32_value(scope)
+        .and_then(NodeId::from_raw)
+    else {
+        return;
+    };
+    if let Ok(global) = super::realm::open_frame_realm(scope, root) {
+        return_value.set(global.into());
+    }
+}
+
+/// Runs `__zipEvalInFrame`: one script of a frame document, in its realm.
+///
+/// A script that throws is ignored: a browser reports the error and still
+/// loads the frame.
+fn eval_in_frame(
     scope: &mut PinScope<'_, '_>,
     arguments: FunctionCallbackArguments<'_>,
     _return_value: ReturnValue<'_, Value>,
 ) {
-    let source = arguments.get(0).to_rust_string_lossy(scope);
-    let _ = super::eval_in_scope(scope, &source);
+    let Some(root) = arguments
+        .get(0)
+        .uint32_value(scope)
+        .and_then(NodeId::from_raw)
+    else {
+        return;
+    };
+    let source = arguments.get(1).to_rust_string_lossy(scope);
+    super::realm::eval_in_frame_realm(scope, root, &source);
 }
 
 /// Runs `__zipLoadFrameSource`: the text of a frame source, or undefined.

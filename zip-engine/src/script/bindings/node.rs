@@ -135,7 +135,7 @@ pub(crate) fn node_get_name(
             .and_then(|node| node.data().as_element())
             .is_some()
         {
-            dom::tag_name(&session.document, node)
+            tag_name(&session.document, node)
         } else {
             dom::node_name(&session.document, node)
         }

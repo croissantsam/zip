@@ -674,14 +674,24 @@ const CLASSES: &str = r#"
     }
   });
 
+  // `toggleAttribute` looks at the qualified name over the whole attribute
+  // list, namespaces included, so it removes the first attribute whose name
+  // matches even when that attribute is in a namespace.
   method(elementProto, 'toggleAttribute', function (qualifiedName, force) {
     var qualified = attributeName(this, checkName(qualifiedName));
-    requireElement(this);
-    var present = globalThis.__zipAttributeGet(this, qualified, false) !== null;
+    var rows = requireElement(this);
+    var stored = null;
+    for (var index = 0; index < rows.length; index++) {
+      if (rows[index][0] === qualified) {
+        stored = rows[index][0];
+        break;
+      }
+    }
+    var present = stored !== null;
     if (force === undefined) {
       if (present) {
-        globalThis.__zipAttributeRemove(this, qualified);
-        forget(this, qualified);
+        globalThis.__zipAttributeRemove(this, stored);
+        forget(this, stored);
         return false;
       }
       globalThis.__zipAttributeSet(this, qualified, '');
@@ -694,8 +704,8 @@ const CLASSES: &str = r#"
       return true;
     }
     if (present) {
-      globalThis.__zipAttributeRemove(this, qualified);
-      forget(this, qualified);
+      globalThis.__zipAttributeRemove(this, stored);
+      forget(this, stored);
     }
     return false;
   });
