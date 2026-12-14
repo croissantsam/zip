@@ -37,6 +37,7 @@ network access.
 | `selector.rs` | `DomFacts`, the `ElementFacts` view of a document: name, attributes, siblings, position and emptiness |
 | `query.rs` | The four selector queries over one document |
 | `shorthand.rs` | Reads the value of a shorthand into the longhands the crate keeps |
+| `value.rs` | Reads one value: a keyword filter, a border or background part, a length, a color |
 | `cascade.rs` | Collecting matched declarations, expanding shorthands and sorting them |
 | `compute.rs` | `ComputedStyles`, the single tree walk, inline `style` and inheritance |
 | `tests.rs` | Cascade, inheritance and skip tests |
@@ -117,15 +118,21 @@ Keep each file at or below 400 lines and split by responsibility.
 
 ## Supported subset (start of M2)
 
-Thirty-four properties: `display`, `visibility`, `color`, `background-color`,
+Forty-seven properties: `display`, `visibility`, `color`, `background-color`,
 `font-size`, `font-weight`, `font-style`, `text-align`, `width`, `height`, the
 four `margin-*`, the four `padding-*`, `border-width`, `border-style`,
 `border-color`, `border-radius`, `background-image`, `position`, `top`,
 `right`, `bottom`, `left`, `float`, `overflow`, `line-height`,
-`letter-spacing`, `word-spacing` and `white-space`. The three border longhands
+`letter-spacing`, `word-spacing`, `white-space`, `text-indent`,
+`text-decoration-line`, `text-decoration-color`, `text-decoration-style`,
+`text-decoration-thickness`, `text-shadow`, `outline-width`, `outline-style`,
+`outline-color`, `outline-offset`, `box-shadow`, `overflow-wrap` and
+`word-break`. The three border longhands
 hold one uniform value each: four sides that differ, or a `border-top`
-shorthand, set the uniform value or nothing. `visibility`, `color` and the four
-font properties inherit; the rest do not. The size and spacing properties keep
+shorthand, set the uniform value or nothing. `visibility`, `color`, the four
+font properties, `text-indent`, the four `text-decoration-*` properties,
+`text-shadow`, `overflow-wrap` and `word-break` inherit; the rest do not.
+`text-decoration` and `outline` are shorthands of those longhands. The size and spacing properties keep
 their declared text like every other property: `width` and `height` start at
 `auto`, the margins and paddings at `0px`, the offsets at `auto`, `position` at
 `static`, `float` at `none` and `overflow` at `visible`.

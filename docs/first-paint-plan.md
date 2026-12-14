@@ -144,13 +144,28 @@ never from reading the code.
 
 | Run | Cases | Pass | Fail | Skip |
 |---|---|---|---|---|
-| `css/`, engine against engine | 18,990 | 716 | 1,602 | 16,672 |
-| `css/css-text`, engine against engine | 1,547 | 131 | 226 | 1,190 |
+| `css/`, engine against engine | 18,990 | 701 | 1,656 | 16,633 |
+| `css/css-text`, engine against engine | 1,547 | 124 | 233 | 1,190 |
 
-- Full run: 716 pass, 1,602 fail and 16,672 skip with reason 8,543 `text`,
-  4,086 `script`, 2,970 `resource`, 1,056 `blank` and 17 `no-reference`. The
-  expectation file comes from that run, 18,274 entries, and `compare
-  --complete` says `18274 expected outcomes matched`.
+- Full run: 701 pass, 1,656 fail and 16,633 skip with reason 8,543 `text`,
+  4,086 `script`, 1,653 `resource`, 1,317 `element`, 1,017 `blank` and 17
+  `no-reference`. The expectation file comes from that run, 18,289 entries, and
+  `compare --complete` says `18289 expected outcomes matched`.
+- That run is 15 passes below the one before it, and the movement is known: 19
+  files moved up, 34 down, and 34 `blank` skips became honest fails. The losses
+  are pages that now paint a decoration, an outline or a shadow, and disagree
+  with their reference because the engine still ignores `text-decoration-inset`
+  (6 files), `text-underline-offset` (2), `border-shape` (4), trailing spaces of
+  `pre-wrap` (3) and the tab width of `justify` (1). A pass that came from two
+  pages painting the same wrong thing is not progress; the number may fall while
+  the engine gets more exact.
+- The decoration, the outline and the box shadow now paint, so a page that
+  declares one no longer matches a reference by painting nothing at all.
+- The comparator reads a resource skip in two: `resource` names a file the
+  harness cannot find (1,653), and `element` names an image, a frame or an
+  inline `svg` that the engine cannot paint (1,317). A `blank` pair is a skip
+  only when both images are uniform and the same color, which moved 34 files to
+  a measured fail.
 - Text is laid out in the metrics of Ahem, the test font of WPT: each glyph is
   a filled square of the font size, so the engine draws it exactly without
   reading a font file. A page whose text names another font keeps the `text`
@@ -257,10 +272,11 @@ never from reading the code.
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance-status.md` says which scope it uses.
-- The full run of the pin gives 716 pass, 1,602 fail and 16,672 skip: 1,056
-  pairs paint one color (`blank`), 8,543 have text in another font, 2,970 need a
-  resource, 4,086 run a script and 17 lack the reference file. 716 of 18,990
-  files is 3.8%, and every other file carries a stated reason, as §16 requires.
+- The full run of the pin gives 701 pass, 1,656 fail and 16,633 skip: 1,017
+  pairs paint the same single color (`blank`), 8,543 have text in another font,
+  1,653 need a resource, 1,317 hold an element the engine cannot paint, 4,086
+  run a script and 17 lack the reference file. 701 of 18,990 files is 3.7%, and
+  every other file carries a stated reason, as §16 requires.
 
 ## Risks
 

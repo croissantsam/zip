@@ -389,11 +389,23 @@ pub(crate) fn node_contains(
         throw_type_error(scope, "not a DOM node");
         return;
     };
-    let found = match node_argument(scope, arguments.get(0)) {
+    // The argument is required and nullable: a missing argument is a TypeError,
+    // `null` and `undefined` are valid and name no node, and any other value
+    // that is not a node is a TypeError too.
+    if arguments.length() == 0 {
+        throw_type_error(scope, "1 argument required, but only 0 present");
+        return;
+    }
+    let argument = arguments.get(0);
+    let found = match node_argument(scope, argument) {
         Some(other) => {
             with_session(|session| dom::contains(&session.document, node, other)).unwrap_or(false)
         }
-        None => false,
+        None if argument.is_null_or_undefined() => false,
+        None => {
+            throw_type_error(scope, "parameter 1 is not of type 'Node'");
+            return;
+        }
     };
     return_value.set(v8::Boolean::new(scope, found).into());
 }
@@ -407,7 +419,22 @@ pub(crate) fn node_is_same(
         throw_type_error(scope, "not a DOM node");
         return;
     };
-    let same = node_argument(scope, arguments.get(0)) == Some(node);
+    // `otherNode` is a required, nullable `Node`, as `contains` takes: a
+    // missing argument throws, a value that is not a node throws, and `null`
+    // names no node.
+    if arguments.length() == 0 {
+        throw_type_error(scope, "1 argument required, but only 0 present");
+        return;
+    }
+    let argument = arguments.get(0);
+    let same = match node_argument(scope, argument) {
+        Some(other) => other == node,
+        None if argument.is_null_or_undefined() => false,
+        None => {
+            throw_type_error(scope, "parameter 1 is not of type 'Node'");
+            return;
+        }
+    };
     return_value.set(v8::Boolean::new(scope, same).into());
 }
 /// Runs `__zipReplaceAll`: "replace all with node within this".

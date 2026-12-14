@@ -3,8 +3,8 @@
 ## Responsibility
 
 URL parsing, relative reference resolution, HTML byte decoding and the HTTP/1.1
-client of a page request. TLS, cookies, connection pools and caches arrive with
-milestone M4 and belong here when implemented.
+client of a page request, with the cookie jar and the cache that client owns.
+TLS and connection pools belong here when implemented.
 
 ## Public API
 
@@ -19,8 +19,15 @@ milestone M4 and belong here when implemented.
   text decoding.
 - `Client`, `HttpRequest`, `HttpResponse`, `HttpError`: one HTTP/1.1 request
   over one connection, and the response it reads. `Client` follows redirects
-  and answers a `data:` URL itself, without a socket. It owns no cookie, no
-  cache and no promise: the engine decides what a page sees.
+  and answers a `data:` URL itself, without a socket. It owns the cookie jar
+  and the cache of one page, behind a `RefCell` because the network trait of
+  `zip-js` lends it immutably. It owns no promise: the engine decides what a
+  page sees.
+- `CookieJar`, `StoreOutcome`, `SameSite`: RFC 6265 storage and the `Cookie`
+  field of a request. The crate does not re-export them yet; the page binding of
+  `document.cookie` needs `CookieJar::cookie_string`.
+- `HttpCache`, `CacheLookup`: the stored responses of one page, freshness, and
+  validation by `ETag` or `Last-Modified`.
 
 ## Supported subset
 
@@ -56,6 +63,17 @@ milestone M4 and belong here when implemented.
   keep the method and the body; `303` also turns any other method except
   `HEAD` into `GET`. `Authorization` is dropped when a redirect leaves the
   origin. Header section 64 KiB, body 64 MiB and 20 redirects are the limits.
+- Cookies: `Set-Cookie` parsing covers `Domain`, `Path`, `Expires`, `Max-Age`,
+  `Secure`, `HttpOnly` and `SameSite`; the field of a request is built with the
+  RFC 6265 order and match rules. A secure cookie needs `https`, which the
+  client cannot reach yet, so it stays in the jar and is never sent. A public
+  suffix list is not pinned, so `Domain=com` is not rejected. `SameSite` is
+  kept and not applied: a page has one origin here. 3,000 cookies is the cap.
+- Cache: one entry per URL for `GET`, 200 entries, freshness from
+  `Cache-Control: max-age` and `Age`, `no-store`, `no-cache`, `ETag`,
+  `Last-Modified` and a `304`. A page never sees a `304`: it gets the stored
+  response. `Vary` is stored and not applied, and a response without
+  `Cache-Control` is never fresh, so it always validates.
 - A `data:` URL is answered by the client, not by a socket: status `200`, the
   media type of the URL and its charset as `content-type`, the length as
   `content-length`, and the decoded payload as the body. `text/plain` without a
@@ -67,7 +85,8 @@ Not implemented: IDNA conversion, so hosts must be ASCII; `file:` host rules;
 full opaque path rules beyond merging a relative reference into the base path;
 base64 data payloads; `https:` and TLS; connection reuse; content coding
 (gzip, deflate, brotli), because the client sends no `Accept-Encoding`;
-`Upgrade` and WebSocket; HTTP/2.
+`Upgrade` and WebSocket; HTTP/2; a public suffix list; `Vary` matching;
+heuristic freshness; `document.cookie`, which needs the page binding.
 
 ## Invariants
 
@@ -97,8 +116,8 @@ base64 data payloads; `https:` and TLS; connection reuse; content coding
 | `src/http.rs` | `Client`, `HttpError`, the connection and the redirect rule |
 | `src/http/request.rs` | `HttpRequest` and its wire form |
 | `src/http/response.rs` | Status line, field lines, body framing, chunked decoding |
-| `src/cookie.rs` | Cookie storage; milestone M4 |
-| `src/cache.rs` | HTTP cache; milestone M4 |
+| `src/cookie.rs` | `CookieJar`: RFC 6265 storage, the `Cookie` field, `document.cookie` |
+| `src/cache.rs` | `HttpCache`: stored responses, freshness, `304` validation |
 
 ## Dependencies
 
@@ -117,8 +136,16 @@ This crate has no test of its own. The byte decoder and the data URLs are
 checked through the suites that use them, and a gap is recorded in
 `docs/conformance-status.md` (§16).
 
-The HTTP client is checked by the WPT `fetch/h1-parsing/` and
-`fetch/content-length/` cases through `zip-wpt-harness`. Those cases reach the
+The HTTP client, the jar and the cache are checked by the WPT
+`fetch/h1-parsing/`, `fetch/content-length/`, `cookies/` and
+`fetch/http-cache/` cases through `zip-wpt-harness`. Those cases reach the
 client only through `fetch()` in `zip-js`, so they cannot run while the page
 binding is missing; the run and its expectation live in
 `tests/zip-expectations/wpt.fetch.expectations`.
+
+Both mid-2026 runs show the jar and the cache working under WPT only when the
+case needs no page API: the `cookies/` files read `document.cookie`, and the
+`fetch/http-cache/` files call `btoa`, so both suites sit at zero passing files
+while the transport is right. Measure a change to the jar or the cache with a
+throw-away example that serves `Set-Cookie` and `Cache-Control` over a loopback
+listener, and delete it after the run.

@@ -111,7 +111,9 @@ fn visible(color: Option<[u8; 4]>) -> Option<[u8; 4]> {
 /// gradient cover the whole border box, which is what `background-clip:
 /// border-box` means, and the border frame paints over them.
 fn paint_box(image: &mut RgbaImage, block: &zip_layout::BlockBox) {
-    let frame = Rect::of_box(block);
+    // A box inside a clipping ancestor paints only the part of itself that the
+    // clip keeps; a box that clips its own content is not clipped by itself.
+    let frame = Rect::of_box(block).clip(block.clip);
     if frame.is_empty() {
         return;
     }
@@ -144,7 +146,7 @@ fn paint_box(image: &mut RgbaImage, block: &zip_layout::BlockBox) {
 /// Paints only the shadow of one box, for a box whose background reached the
 /// canvas and therefore does not paint itself.
 fn paint_shadow(image: &mut RgbaImage, block: &zip_layout::BlockBox) {
-    let frame = Rect::of_box(block);
+    let frame = Rect::of_box(block).clip(block.clip);
     if let Some(shadow) = block.shadow {
         shadow::paint(image, frame, frame.radius(block.border_radius), &shadow);
     }

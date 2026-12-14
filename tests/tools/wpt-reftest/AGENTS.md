@@ -11,17 +11,18 @@ It never writes to the WPT checkout and never changes an upstream case.
 ## Current state
 
 The engine paints a white canvas, the root or body background and the
-background of block boxes at any depth, so a case reaches the comparison when
-neither page runs a script, needs a resource, or holds text. The full run of
-`css/` gives 284 pass, 834 fail and 17,872 skip. On `css/css-color` the 270
-cases give 18 fail and 252 skip; on `css/css-backgrounds` the 575 cases give 9
-pass, 14 fail and 552 skip; on `css/css-borders` the 228 cases give 36 pass, 34
-fail and 158 skip. `--verify-passes --jobs 4` replays all 284 passes in 55 s:
-28 are confirmed and 256 are disproved, so a pass here is a candidate until the
-browser agrees. Two engine renders can agree on the same wrong page.
+background of block boxes at any depth, with borders, gradients, corner radii,
+text in Ahem metrics, outlines, box shadows and text decoration, so a case
+reaches the comparison when neither page runs a script, needs a resource or an
+element the engine cannot paint, or holds text in another font. The full run of
+`css/` gives 701 pass, 1,656 fail and 16,633 skip. On `css/css-images` the 503
+cases give 20 pass, 45 fail and 438 skip; on `css/css-text` the 1,547 cases give
+124 pass, 233 fail and 1,190 skip. `--verify-passes --jobs 4` replays the passes
+with Chromium: a pass is a candidate until the browser agrees, because two
+engine renders can agree on the same wrong page.
 
-A blank pair is a skip, never a pass: two uniform images are equal whatever the
-engine paints, so counting them would inflate the number.
+A blank pair is a skip, never a pass, and only when both images are uniform and
+the same color: two uniform images of different colors are a measured fail.
 
 `--chromium` makes a real browser paint the reference page. The engine's render
 of the test page is then compared with Chromium's screenshot, which catches the
@@ -77,8 +78,12 @@ case a reftest cannot catch on its own: two pages with the same wrong color.
   tree, so only a real `link` element counts. A link inside a comment, a style
   or a script is text, and a misspelled element such as one upstream `<line>`
   is not a link. The parser drops nothing else the runner needs.
-- A comparison of two uniform images is a skip with reason `blank`, in both
-  modes. Never a pass, never a failure.
+- A comparison of two uniform images is a skip with reason `blank` in both
+  modes only when they hold the same color. Two uniform images of different
+  colors are a failure, because the pair disagrees.
+- A skip names what it needs: `text` (a font other than Ahem), `script`,
+  `resource` (a file the harness cannot find), `element` (an image, a frame or
+  an inline `svg` that the engine cannot paint), `blank` and `no-reference`.
 - The Chromium reference is the reference page painted by the browser, not the
   test page: the semantics of `match` and `mismatch` stay WPT's.
 - A screenshot is cached as PNG under `--references`, one file per reference

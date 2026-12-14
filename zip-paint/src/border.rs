@@ -62,7 +62,131 @@ fn paint_frame(
         BorderStyle::Solid => solid(image, frame, width, color, radius),
         BorderStyle::Dashed => pattern(image, frame, width, color, radius, true),
         BorderStyle::Dotted => pattern(image, frame, width, color, radius, false),
+        BorderStyle::Double => double(image, frame, width, color, radius),
+        BorderStyle::Groove => carved(image, frame, width, color, radius, true),
+        BorderStyle::Ridge => carved(image, frame, width, color, radius, false),
+        BorderStyle::Inset => bevel(image, frame, width, color, radius, true),
+        BorderStyle::Outset => bevel(image, frame, width, color, radius, false),
     }
+}
+
+/// Paints a `double` frame: two bands of a third of the width, a gap between.
+fn double(image: &mut RgbaImage, frame: Rect, width: u32, color: [u8; 4], radius: f32) {
+    let band = (width / 3).max(1);
+    solid(image, frame, band, color, radius);
+    let gap = band;
+    let inner = width.saturating_sub(2 * band);
+    let edge = (2 * band).min(frame.width / 2).min(frame.height / 2);
+    if inner == 0 || gap == 0 || edge == 0 {
+        return;
+    }
+    let inside = Rect {
+        x: frame.x + edge as i32,
+        y: frame.y + edge as i32,
+        width: frame.width.saturating_sub(2 * edge),
+        height: frame.height.saturating_sub(2 * edge),
+    };
+    if inside.is_empty() {
+        return;
+    }
+    solid(image, inside, inner, color, 0.0);
+}
+
+/// Paints a `groove` or a `ridge`: two bands, one dark and one light.
+///
+/// A groove looks carved, so its outer band is dark on the top and the left and
+/// light on the other two sides; a ridge is the same frame with the tones
+/// swapped.
+fn carved(
+    image: &mut RgbaImage,
+    frame: Rect,
+    width: u32,
+    color: [u8; 4],
+    radius: f32,
+    groove: bool,
+) {
+    let light = tint(color, 1.2);
+    let dark = tint(color, 0.8);
+    let half = (width / 2).max(1);
+    let (outer, inner) = if groove {
+        ((dark, light), (light, dark))
+    } else {
+        ((light, dark), (dark, light))
+    };
+    sides(image, frame, half, radius, outer.0, outer.1);
+    let edge = half.min(frame.width / 2).min(frame.height / 2);
+    if edge == 0 {
+        return;
+    }
+    let inside = Rect {
+        x: frame.x + edge as i32,
+        y: frame.y + edge as i32,
+        width: frame.width.saturating_sub(2 * edge),
+        height: frame.height.saturating_sub(2 * edge),
+    };
+    let rest = width.saturating_sub(half);
+    if rest > 0 && !inside.is_empty() {
+        sides(image, inside, rest, 0.0, inner.0, inner.1);
+    }
+}
+
+/// Paints an `inset` or an `outset`: one band, two tones by side.
+fn bevel(image: &mut RgbaImage, frame: Rect, width: u32, color: [u8; 4], radius: f32, inset: bool) {
+    let light = tint(color, 1.2);
+    let dark = tint(color, 0.8);
+    let (top_left, bottom_right) = if inset { (dark, light) } else { (light, dark) };
+    sides(image, frame, width, radius, top_left, bottom_right);
+}
+
+/// Fills the four bands of a frame with two colors: `top_left` for the top and
+/// the left side, `bottom_right` for the bottom and the right one.
+fn sides(
+    image: &mut RgbaImage,
+    frame: Rect,
+    width: u32,
+    radius: f32,
+    top_left: [u8; 4],
+    bottom_right: [u8; 4],
+) {
+    let band = width.min(frame.height).min(frame.width);
+    if band == 0 || frame.is_empty() {
+        return;
+    }
+    let top = Rect {
+        height: band,
+        ..frame
+    };
+    let bottom = Rect {
+        y: frame.y + (frame.height - band) as i32,
+        height: band,
+        ..frame
+    };
+    rect::fill(image, frame, top, top_left, radius);
+    rect::fill(image, frame, bottom, bottom_right, radius);
+    let middle = frame.height.saturating_sub(band.saturating_mul(2));
+    if middle == 0 {
+        return;
+    }
+    let left = Rect {
+        x: frame.x,
+        y: frame.y + band as i32,
+        width: band,
+        height: middle,
+    };
+    let right = Rect {
+        x: frame.x + (frame.width - band) as i32,
+        y: frame.y + band as i32,
+        width: band,
+        height: middle,
+    };
+    rect::fill(image, frame, left, top_left, radius);
+    rect::fill(image, frame, right, bottom_right, radius);
+}
+
+/// Returns a color with each channel scaled and clamped.
+fn tint(color: [u8; 4], factor: f32) -> [u8; 4] {
+    let scale = |channel: u8| (f32::from(channel) * factor).clamp(0.0, 255.0).round() as u8;
+    [scale(color[0]), scale(color[1]), scale(color[2]), color[3]]
 }
 
 /// Paints a solid frame: four bands that meet at the corners.

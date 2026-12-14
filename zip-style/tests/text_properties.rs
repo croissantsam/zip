@@ -129,6 +129,91 @@ fn text_properties_inherit() {
 }
 
 #[test]
+fn text_underline_offset_takes_auto_or_a_non_negative_length() {
+    let document = parse_document(
+        "<div style=\"text-underline-offset: 3px\">a</div>\
+         <p style=\"text-underline-offset: -2px\">b</p>",
+    );
+    let empty: [&StyleSheet<'_>; 0] = [];
+    let styles = ComputedStyles::compute(&document, &empty);
+    assert!(holds(
+        style_of(&document, &styles, "div"),
+        PropertyId::TextUnderlineOffset,
+        "3px"
+    ));
+    // A negative offset is invalid, so the declaration is dropped.
+    assert!(holds(
+        style_of(&document, &styles, "p"),
+        PropertyId::TextUnderlineOffset,
+        "auto"
+    ));
+}
+
+#[test]
+fn text_decoration_inset_keeps_one_or_two_lengths() {
+    let document = parse_document(
+        "<div style=\"text-decoration-inset: 2px 10%\">a</div>\
+         <p style=\"text-decoration-inset: 1px 2px 3px\">b</p>",
+    );
+    let empty: [&StyleSheet<'_>; 0] = [];
+    let styles = ComputedStyles::compute(&document, &empty);
+    assert!(holds(
+        style_of(&document, &styles, "div"),
+        PropertyId::TextDecorationInset,
+        "2px 10%"
+    ));
+    assert!(holds(
+        style_of(&document, &styles, "p"),
+        PropertyId::TextDecorationInset,
+        "auto"
+    ));
+}
+
+#[test]
+fn tab_size_takes_a_number_or_a_length() {
+    let document = parse_document(
+        "<div style=\"tab-size: 4\">a</div><p style=\"tab-size: 2em\">b</p>\
+         <b style=\"tab-size: -1\">c</b>",
+    );
+    let empty: [&StyleSheet<'_>; 0] = [];
+    let styles = ComputedStyles::compute(&document, &empty);
+    assert!(holds(
+        style_of(&document, &styles, "div"),
+        PropertyId::TabSize,
+        "4"
+    ));
+    assert!(holds(
+        style_of(&document, &styles, "p"),
+        PropertyId::TabSize,
+        "2em"
+    ));
+    assert!(holds(
+        style_of(&document, &styles, "b"),
+        PropertyId::TabSize,
+        "8"
+    ));
+}
+
+#[test]
+fn text_align_last_filters_and_inherits() {
+    let document = parse_document(
+        "<div style=\"text-align-last: justify; text-underline-offset: 2px; tab-size: 3\">\
+         <span>x</span></div><p style=\"text-align-last: middle\">y</p>",
+    );
+    let empty: [&StyleSheet<'_>; 0] = [];
+    let styles = ComputedStyles::compute(&document, &empty);
+    let span = style_of(&document, &styles, "span");
+    assert!(holds(span, PropertyId::TextAlignLast, "justify"));
+    assert!(holds(span, PropertyId::TextUnderlineOffset, "2px"));
+    assert!(holds(span, PropertyId::TabSize, "3"));
+    assert!(holds(
+        style_of(&document, &styles, "p"),
+        PropertyId::TextAlignLast,
+        "auto"
+    ));
+}
+
+#[test]
 fn outline_and_box_shadow_do_not_inherit() {
     let document = parse_document(
         "<div style=\"outline: 2px solid blue; outline-offset: 4px; \

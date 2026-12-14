@@ -107,6 +107,9 @@ impl Page {
     /// Drop it to write its document changes back to the page. Only one realm
     /// can be open on a thread at a time. The document stays private.
     pub fn open_script_realm(&mut self) -> Result<ScriptRealm<'_>, EngineError> {
+        // `document.cookie` needs the address of the page: a host with a cookie
+        // store gives the realm the committed URL before it opens.
+        zip_js::set_document_url(self.url.as_deref().unwrap_or(""));
         ScriptRealm::open(self).map_err(EngineError::from)
     }
 

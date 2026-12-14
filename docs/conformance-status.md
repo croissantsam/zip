@@ -17,9 +17,9 @@ run, never from this page.
 |---|---|---|---|---|
 | WPT, html5lib parser cases | `3d7a5a5` | 62 case files, 1,973 cases | 1,973 cases | 2.5% of the 78,097 WPT test files |
 | WPT, `url/` cases | `3d7a5a5` | 4 run files, 1,376 cases | 1,376 cases | 100% of the 1,376 cases |
-| WPT, `dom/` harness | `3d7a5a5` | 731 run files of 868, 61,627 tests | 59,743 tests | 97% of the 61,627 tests |
-| WPT, `fetch/` harness | `3d7a5a5` | 75 run files of 326 recorded, 1,313 tests | 610 tests | 46% of the 1,313 tests |
-| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 716 pass, 1,602 fail, 16,672 skip | 716 case files | 3.8% of the 18,990 reftest files |
+| WPT, `dom/` harness | `3d7a5a5` | 731 run files of 868, 61,627 tests | 59,975 tests | 97% of the 61,627 tests |
+| WPT, `fetch/` harness | `3d7a5a5` | 75 run files of 341 recorded, 1,315 tests | 726 tests | 55% of the 1,315 tests |
+| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 701 pass, 1,656 fail, 16,633 skip | 701 case files | 3.7% of the 18,990 reftest files |
 | Test262 | `e4a5a93b` | No case wired, 54,293 test files | 0 | 0% |
 
 Completion puts the whole suite in the scope and the passing checks in the
@@ -42,8 +42,11 @@ today, and nothing else of WPT.
 
 The `fetch/` row counts the five directories that run end to end today:
 `fetch/api/headers/`, `fetch/api/basic/`, `fetch/api/redirect/`,
-`fetch/content-length/` and `fetch/h1-parsing/`. `wpt.fetch.expectations`
-holds all 326 recorded files of the network scope, so the row grows as the rest
+`fetch/content-length/` and `fetch/h1-parsing/`. `fetch/http-cache/` runs too
+and sits outside the row with `cookies/`, because both wait on page APIs:
+their files read `btoa`, `document.cookie` or `location.hostname`, and none of
+those bindings exists yet. `wpt.fetch.expectations`
+holds all 341 recorded files of the network scope, so the row grows as the rest
 of that list starts to run; it is not the whole of `fetch/` yet. A run of `fetch
 ` as one directory also reaches files with no entry, so it is not a complete
 run until that list covers them.
@@ -147,17 +150,24 @@ waits for an event or a promise that never settles. The usual missing APIs:
 - A range clone of a character-data node appends the tail inside the clone,
   which costs 32 of the 136 checks of
   `processing-instruction-attributes-clone-and-range`.
+- A method that `frame.rs` wraps must report the parameter count of the method
+  it wraps, because a case reads `parent.moveBefore.length > 1` to pick the
+  arguments it passes. The wrapper carries that count now.
 - `createElementNS` still misses name-validation cases (24 of 51 checks of
-  `Document-createElement-namespace`), and `attributes.html` fails 22 of 67
+  `Document-createElement-namespace`), and `attributes.html` fails 18 of 67
   checks, the first of them on the `style` reflection of an element.
-- `moveBefore` does not update the form owner, which is the whole of
-  `moveBefore/form-owner-after-move`.
+- `moveBefore` now updates the form owner and carries the value and the
+  selection of a control across the move. 24 of the 28 checks of
+  `moveBefore/form-owner-after-move` still fail, and about 20 files of that
+  directory wait for the CSS animation and transition timeline.
 - `AbortController` and `AbortSignal` exist. `dom/abort` still fails 4 files: two
   need `window.iframe` for a named frame, one needs a trusted event, and one
   assertion of `AbortSignal.any` fails.
-- `Observable`, `EventTarget.when` and `XPathResult` are missing, which is 32
-  files of `dom/observable`, 2 XPath files, and it also costs
-  `MutationObserver` cases.
+- `Observable` and `EventTarget.when` exist: 15 of the 30 files of
+  `dom/observable` pass whole. One file stays in timeout because a
+  `setInterval` that fires more than once does not settle the timer driver of
+  the harness, not because of the API.
+- `XPathResult` is missing, which is 2 files and 20 checks.
 - `element.createValueRange` of the tentative `OpaqueRange` suite is missing, so
   its 21 files fail whole.
 - A shadow tree has no slots, no `assignedSlot` and no flattened tree, which
@@ -336,12 +346,15 @@ In order of what moves the number most:
 
 1. The encoding resource of the WPT server, which holds the 636 checks of the
    two `Document-characterSet-normalization` files.
-2. `Observable` and `EventTarget.when`, 32 files of `dom/observable`, then
-   `XPathResult`, 2 files.
-3. `element.createValueRange`, 21 files of the tentative `OpaqueRange` suite.
-4. `moveBefore` and the form owner (28 checks), `createElementNS` validation
-   (24) and the `style` reflection of `attributes.html` (22).
-5. The XML leftovers above: the tag match, the node name, `lookupPrefix`, and
-   `CDATASection` with its node type in the brick.
-6. Shadow DOM slots and the flattened tree, and `window.frames`.
+2. The long tail of `dom/nodes`: 264 of the 367 failing files lose only one or
+   two checks, and 56 of them declare no test at all because the first line of
+   their script throws. One file lost that way is worth 50 checks or more.
+3. The named access on `window`, so `window.frames`, `window.targetDiv` and the
+   id of an element resolve. One fix covers many files across `dom/`.
+4. `element.createValueRange`, 21 files of the tentative `OpaqueRange` suite,
+   and `XPathResult`, 2 files.
+5. The XML leftovers above: the tag match, `lookupPrefix`, and `CDATASection`
+   with its node type in the brick.
+6. Shadow DOM slots and the flattened tree, `customElements`, and the timer
+   driver of the harness for a repeating interval.
 7. Wiring Test262 into the comparison, so it reports a real number.

@@ -13,6 +13,14 @@
 //! Two details of the standard that the tests check: a header value that holds
 //! NUL, CR or LF throws `SyntaxError` from `setRequestHeader`, and `send` on a
 //! request that is not open throws `InvalidStateError`.
+//!
+//! `send` fires `loadstart` when it sets the send flag. `abort` follows the
+//! state table of the standard: it does nothing in the unsent state, or in the
+//! opened state while the send flag is unset; it returns to the unsent state
+//! silently from the done state; and it ends a request in flight with a
+//! `readystatechange` to done, the upload `abort` and `loadend` while the
+//! upload is incomplete, then `abort` and `loadend`. A request in flight stops
+//! only if the host exposes a cancel bridge (the `fetch` path owns it).
 
 use crate::ScriptError;
 use crate::bindings::{error, string};
@@ -88,13 +96,16 @@ const CLASSES: &str = r#"
   function fire(request, type) {
     var state = stateOf(request);
     var event = { type: type, target: request, currentTarget: request };
-    state.listeners.slice().forEach(function (listener) {
-      try {
-        listener.call(request, event);
-      } catch (error) {
-        // A listener that throws has no effect on the rest of the dispatch.
-      }
-    });
+    var list = state.listeners.get(type);
+    if (list !== undefined) {
+      list.slice().forEach(function (listener) {
+        try {
+          listener.call(request, event);
+        } catch (error) {
+          // A listener that throws has no effect on the rest of the dispatch.
+        }
+      });
+    }
     var handler = request['on' + type];
     if (typeof handler === 'function') {
       try {
@@ -110,6 +121,58 @@ const CLASSES: &str = r#"
     fire(request, 'readystatechange');
   }
 
+  // The upload object of a request: one listener list, and the handlers that
+  // the upload cases attach. It is made on the first read of `upload`, so a
+  // request that never reads it does no work for it.
+  function makeUpload() {
+    var listeners = new Map();
+    return {
+      __listeners: listeners,
+      addEventListener: function (type, listener) {
+        if (typeof listener !== 'function') return;
+        var key = String(type);
+        var list = listeners.get(key);
+        if (list === undefined) {
+          list = [];
+          listeners.set(key, list);
+        }
+        list.push(listener);
+      },
+      removeEventListener: function (type, listener) {
+        var list = listeners.get(String(type));
+        if (list === undefined) return;
+        var index = list.indexOf(listener);
+        if (index !== -1) list.splice(index, 1);
+      }
+    };
+  }
+
+  function fireUpload(request, type) {
+    var upload = request.__upload;
+    if (upload === undefined) {
+      return;
+    }
+    var event = { type: type, target: upload, currentTarget: upload };
+    var list = upload.__listeners.get(type);
+    if (list !== undefined) {
+      list.slice().forEach(function (listener) {
+        try {
+          listener.call(upload, event);
+        } catch (error) {
+          // A listener that throws has no effect on the rest of the dispatch.
+        }
+      });
+    }
+    var handler = upload['on' + type];
+    if (typeof handler === 'function') {
+      try {
+        handler.call(upload, event);
+      } catch (error) {
+        // Same rule as above.
+      }
+    }
+  }
+
   function XMLHttpRequest() {
     if (!new.target) {
       throw new TypeError("Failed to construct 'XMLHttpRequest': use 'new'");
@@ -120,11 +183,12 @@ const CLASSES: &str = r#"
       statusText: '',
       text: '',
       headers: [],
-      listeners: [],
+      listeners: new Map(),
       method: null,
       url: null,
       headers_sent: [],
       sent: false,
+      upload_complete: false,
       id: -1
     });
   }
@@ -161,8 +225,13 @@ const CLASSES: &str = r#"
       throw domException('The request is not open', 'InvalidStateError');
     }
     state.sent = true;
+    state.upload_complete = false;
+    fire(this, 'loadstart');
+    fireUpload(this, 'loadstart');
     if (typeof globalThis.__zipFetchStart !== 'function') {
+      state.sent = false;
       fire(this, 'error');
+      fire(this, 'loadend');
       return;
     }
     var flat = '';
@@ -183,6 +252,7 @@ const CLASSES: &str = r#"
       if (record.sent !== true) {
         return;
       }
+      record.upload_complete = true;
       setReadyState(request, 2);
       if (ok !== true) {
         setReadyState(request, 4);
@@ -201,23 +271,55 @@ const CLASSES: &str = r#"
     });
   };
 
+  // The state table of the standard. A request in the unsent state, or opened
+  // with the send flag unset, keeps its state and fires nothing. A finished
+  // request returns to unsent without an event: it did not abort.
   XMLHttpRequest.prototype.abort = function abort() {
     var state = stateOf(this);
-    state.sent = false;
+    if (state.readyState === 0) {
+      return;
+    }
+    if (state.readyState === 1 && state.sent !== true) {
+      return;
+    }
+    if (state.readyState === 4) {
+      state.sent = false;
+      state.readyState = 0;
+      return;
+    }
     if (state.id >= 0) {
+      if (typeof globalThis.__zipFetchCancel === 'function') {
+        globalThis.__zipFetchCancel(state.id);
+      }
       globalThis.__zipXhrPending.delete(state.id);
       state.id = -1;
     }
-    if (state.readyState > 0) {
-      setReadyState(this, 4);
-      state.status = 0;
-      state.statusText = '';
-      state.text = '';
-      fire(this, 'abort');
-      fire(this, 'loadend');
+    state.sent = false;
+    setReadyState(this, 4);
+    if (state.upload_complete !== true) {
+      fireUpload(this, 'abort');
+      fireUpload(this, 'loadend');
     }
+    fire(this, 'abort');
+    fire(this, 'loadend');
     state.readyState = 0;
+    state.status = 0;
+    state.statusText = '';
+    state.text = '';
+    state.headers = [];
   };
+
+  Object.defineProperty(XMLHttpRequest.prototype, 'upload', {
+    get: function () {
+      if (this.__upload === undefined) {
+        Object.defineProperty(this, '__upload', {
+          value: makeUpload(), writable: false, configurable: false
+        });
+      }
+      return this.__upload;
+    },
+    configurable: true
+  });
 
   XMLHttpRequest.prototype.getResponseHeader = function getResponseHeader(name) {
     var state = stateOf(this);
@@ -240,18 +342,23 @@ const CLASSES: &str = r#"
   };
 
   XMLHttpRequest.prototype.addEventListener = function addEventListener(type, listener) {
+    if (typeof listener !== 'function') return;
     var state = stateOf(this);
-    if (typeof listener === 'function') {
-      state.listeners.push(listener);
+    var key = String(type);
+    var list = state.listeners.get(key);
+    if (list === undefined) {
+      list = [];
+      state.listeners.set(key, list);
     }
+    list.push(listener);
   };
 
   XMLHttpRequest.prototype.removeEventListener = function removeEventListener(type, listener) {
     var state = stateOf(this);
-    var index = state.listeners.indexOf(listener);
-    if (index !== -1) {
-      state.listeners.splice(index, 1);
-    }
+    var list = state.listeners.get(String(type));
+    if (list === undefined) return;
+    var index = list.indexOf(listener);
+    if (index !== -1) list.splice(index, 1);
   };
 
   ['readyState', 'status', 'statusText', 'responseText'].forEach(function (name) {

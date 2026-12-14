@@ -8,15 +8,15 @@
 //! parent's inherits the parent size. Resolving the same declaration a second
 //! time would multiply a relative size, as `body { font-size: 2em }` shows.
 
+mod value;
+
 use crate::{Decoration, color, pixel};
+use value::{
+    MEDIUM, NORMAL_LINE_HEIGHT, decoration, font_size, inset, line_height, spacing, tab_size,
+    underline_offset,
+};
 use zip_dom::{Document, NodeId};
 use zip_style::{ComputedStyle, ComputedStyles, PropertyId};
-
-/// Font size of `medium`, the initial value, in CSS pixels.
-const MEDIUM: f32 = 16.0;
-
-/// Multiplier of `line-height: normal`.
-const NORMAL_LINE_HEIGHT: f32 = 1.2;
 
 /// How `white-space` treats spaces, line feeds and wrapping.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,6 +70,15 @@ impl WhiteSpace {
     }
 }
 
+/// One `text-decoration-inset` value: a pixel length or a share of the line.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Inset {
+    /// A length in CSS pixels.
+    Px(f32),
+    /// A fraction of the line width.
+    Percent(f32),
+}
+
 /// The style of one stretch of inline text.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct TextStyle {
@@ -85,14 +94,14 @@ pub(super) struct TextStyle {
     pub(super) color: [u8; 4],
     /// How the text treats white space.
     pub(super) white_space: WhiteSpace,
-    /// True when a word wider than its line breaks inside a word, from
-    /// `overflow-wrap: break-word` or `anywhere`.
-    pub(super) break_words: bool,
-    /// True when any word breaks between two characters, from
-    /// `word-break: break-all`.
-    pub(super) break_all: bool,
     /// Decoration lines of this text, from `text-decoration-*`.
     pub(super) decoration: Option<Decoration>,
+    /// Number of character cells between two tab stops, from `tab-size`.
+    tab_size: f32,
+    /// Vertical offset of the underline and the overline, in CSS pixels.
+    underline_offset: f32,
+    /// `[start, end]` shortening of the decoration lines.
+    inset: [Inset; 2],
 }
 
 impl TextStyle {
@@ -106,23 +115,52 @@ impl TextStyle {
                 word_spacing: 0.0,
                 color: [0, 0, 0, 255],
                 white_space: WhiteSpace::Normal,
-                break_words: false,
-                break_all: false,
                 decoration: None,
+                tab_size: 8.0,
+                underline_offset: 0.0,
+                inset: [Inset::Px(0.0), Inset::Px(0.0)],
             };
         };
         let color = color::parse(style.get(PropertyId::Color)).unwrap_or([0, 0, 0, 255]);
+        let decoration = decoration(style, color, font_size).map(|mut decoration| {
+            decoration.offset =
+                underline_offset(style.get(PropertyId::TextUnderlineOffset), font_size);
+            decoration
+        });
         Self {
             font_size,
             line_height: line_height(style.get(PropertyId::LineHeight), font_size),
-            letter_spacing: spacing(style.get(PropertyId::LetterSpacing)),
-            word_spacing: spacing(style.get(PropertyId::WordSpacing)),
+            letter_spacing: spacing(style.get(PropertyId::LetterSpacing), font_size),
+            word_spacing: spacing(style.get(PropertyId::WordSpacing), font_size),
             color,
             white_space: WhiteSpace::read(style.get(PropertyId::WhiteSpace)),
-            break_words: breaks(style.get(PropertyId::OverflowWrap), &["break-word", "anywhere"]),
-            break_all: breaks(style.get(PropertyId::WordBreak), &["break-all"]),
-            decoration: decoration(style, color, font_size),
+            decoration,
+            tab_size: tab_size(style.get(PropertyId::TabSize), font_size),
+            underline_offset: underline_offset(
+                style.get(PropertyId::TextUnderlineOffset),
+                font_size,
+            ),
+            inset: inset(style.get(PropertyId::TextDecorationInset)),
         }
+    }
+
+    /// The advance of a tab written at `position` of its line box.
+    ///
+    /// A tab reaches the next tab stop, and the stops sit every `tab_size`
+    /// character cells from the start of the line box, as CSS says. The
+    /// position includes the `text-indent` of the line.
+    pub(super) fn tab_advance(self, position: f32) -> f32 {
+        let stop = (self.tab_size * self.font_size).max(1.0);
+        let next = ((position / stop).floor() + 1.0) * stop;
+        (next - position).max(0.0)
+    }
+
+    /// Resolves the shortening of the decoration lines against a line width.
+    pub(super) fn resolved_inset(self, width: f32) -> [f32; 2] {
+        self.inset.map(|value| match value {
+            Inset::Px(pixels) => pixels.max(0.0),
+            Inset::Percent(share) => (width * share).max(0.0),
+        })
     }
 
     /// The advance of one glyph: the font size plus the letter spacing.
@@ -196,112 +234,6 @@ fn resolve_size(
     (font_size(&text, parent), text)
 }
 
-/// Reads a font size, relative to the parent size when it has no pixel unit.
-fn font_size(text: &str, parent: f32) -> f32 {
-    let text = text.trim();
-    if let Some(pixels) = pixel(text) {
-        return pixels.max(0.0);
-    }
-    if let Some(percent) = text.strip_suffix('%') {
-        if let Ok(value) = percent.trim().parse::<f32>() {
-            return (parent * value / 100.0).max(0.0);
-        }
-    }
-    if let Some(em) = text.strip_suffix("em") {
-        if let Ok(value) = em.trim().parse::<f32>() {
-            return (parent * value).max(0.0);
-        }
-    }
-    if text.eq_ignore_ascii_case("xx-small") {
-        9.0
-    } else if text.eq_ignore_ascii_case("x-small") {
-        10.0
-    } else if text.eq_ignore_ascii_case("small") {
-        13.0
-    } else if text.eq_ignore_ascii_case("large") {
-        18.0
-    } else if text.eq_ignore_ascii_case("x-large") {
-        24.0
-    } else if text.eq_ignore_ascii_case("xx-large") {
-        32.0
-    } else if text.eq_ignore_ascii_case("smaller") {
-        parent * 0.8
-    } else if text.eq_ignore_ascii_case("larger") {
-        parent * 1.2
-    } else if text.eq_ignore_ascii_case("medium") || text.is_empty() {
-        MEDIUM
-    } else {
-        parent
-    }
-}
-
-/// Reads a `line-height` against the font size of its element.
-fn line_height(text: &str, font_size: f32) -> f32 {
-    let text = text.trim();
-    if text.eq_ignore_ascii_case("normal") || text.is_empty() {
-        return font_size * NORMAL_LINE_HEIGHT;
-    }
-    if let Some(pixels) = pixel(text) {
-        return pixels.max(0.0);
-    }
-    if let Some(percent) = text.strip_suffix('%') {
-        if let Ok(value) = percent.trim().parse::<f32>() {
-            return (font_size * value / 100.0).max(0.0);
-        }
-    }
-    if let Ok(factor) = text.parse::<f32>() {
-        // A number without a unit multiplies the font size, as CSS says.
-        return (font_size * factor).max(0.0);
-    }
-    font_size * NORMAL_LINE_HEIGHT
-}
-
-/// Reads `letter-spacing` or `word-spacing`: a pixel length or nothing.
-fn spacing(text: &str) -> f32 {
-    pixel(text.trim()).unwrap_or(0.0)
-}
-
-/// Reports whether a property holds one of the given keywords.
-fn breaks(text: &str, keywords: &[&str]) -> bool {
-    text.split_whitespace()
-        .any(|word| keywords.iter().any(|keyword| word.eq_ignore_ascii_case(keyword)))
-}
-
-/// Reads the decoration lines of one stretch of text.
-///
-/// A `currentcolor` decoration takes the color of the text itself, which is
-/// close to CSS: the declaring element owns the color, and an inherited
-/// decoration on a child uses the child color.
-fn decoration(style: &ComputedStyle<'_>, color: [u8; 4], font_size: f32) -> Option<Decoration> {
-    let line = style.get(PropertyId::TextDecorationLine);
-    let underline = breaks(line, &["underline"]);
-    let overline = breaks(line, &["overline"]);
-    let line_through = breaks(line, &["line-through"]);
-    if !(underline || overline || line_through) {
-        return None;
-    }
-    let declared = style.get(PropertyId::TextDecorationColor).trim();
-    let color = if declared.eq_ignore_ascii_case("currentcolor") {
-        color
-    } else {
-        color::parse(declared).unwrap_or(color)
-    };
-    let automatic = (font_size / 10.0).ceil().max(1.0);
-    let thickness = match style.get(PropertyId::TextDecorationThickness).trim() {
-        text if text.eq_ignore_ascii_case("auto") || text.eq_ignore_ascii_case("from-font") => {
-            automatic
-        }
-        text => pixel(text).map_or(automatic, |value| value.max(1.0)),
-    };
-    Some(Decoration {
-        underline,
-        overline,
-        line_through,
-        color,
-        thickness,
-    })
-}
-
 /// How a line is placed in the content box of its block.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Alignment {
@@ -315,29 +247,48 @@ pub(super) enum Alignment {
     Justify,
 }
 
+/// Reads `text-align-last`, when it names an alignment of its own.
+///
+/// `auto` and a value the reader does not know keep the alignment of the other
+/// lines, which is what `auto` means.
+pub(super) fn last_alignment(style: Option<&ComputedStyle<'_>>) -> Option<Alignment> {
+    let style = style?;
+    let text = style.get(PropertyId::TextAlignLast);
+    if text.eq_ignore_ascii_case("auto") {
+        return None;
+    }
+    Some(Alignment::read(text))
+}
+
+impl Alignment {
+    /// Reads an alignment keyword; an unknown one starts at the left.
+    fn read(text: &str) -> Self {
+        let text = text.trim();
+        if text.eq_ignore_ascii_case("center") {
+            Self::Center
+        } else if text.eq_ignore_ascii_case("right") || text.eq_ignore_ascii_case("end") {
+            Self::Right
+        } else if text.eq_ignore_ascii_case("justify") {
+            Self::Justify
+        } else {
+            Self::Left
+        }
+    }
+}
+
 /// Reads `text-align`.
 pub(super) fn alignment(style: Option<&ComputedStyle<'_>>) -> Alignment {
-    let Some(style) = style else {
-        return Alignment::Left;
-    };
-    let text = style.get(PropertyId::TextAlign);
-    if text.eq_ignore_ascii_case("center") {
-        Alignment::Center
-    } else if text.eq_ignore_ascii_case("right") || text.eq_ignore_ascii_case("end") {
-        Alignment::Right
-    } else if text.eq_ignore_ascii_case("justify") {
-        Alignment::Justify
-    } else {
-        Alignment::Left
+    match style {
+        Some(style) => Alignment::read(style.get(PropertyId::TextAlign)),
+        None => Alignment::Left,
     }
 }
 
 /// Reads `text-indent` of the first line of a block of the given width.
 ///
-/// A pixel length and a percentage of the content width are read, and a
-/// negative value moves the line to the left, as CSS allows. An `em` value
-/// needs the font size of the block and stays zero for now.
-pub(super) fn text_indent(style: Option<&ComputedStyle<'_>>, width: f32) -> f32 {
+/// A pixel length, a percentage of the content width and an `em` length are
+/// read, and a negative value moves the line to the left, as CSS allows.
+pub(super) fn text_indent(style: Option<&ComputedStyle<'_>>, width: f32, font_size: f32) -> f32 {
     let Some(style) = style else {
         return 0.0;
     };
@@ -347,6 +298,9 @@ pub(super) fn text_indent(style: Option<&ComputedStyle<'_>>, width: f32) -> f32 
         if let Ok(value) = percent.trim().parse::<f32>() {
             return width * value / 100.0;
         }
+    }
+    if first.ends_with("em") {
+        return spacing(first, font_size);
     }
     pixel(first).unwrap_or(0.0)
 }

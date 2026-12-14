@@ -12,8 +12,10 @@ use super::tree::*;
 use super::wrapper::*;
 use crate::ScriptError;
 use v8::{
-    FunctionCallbackArguments, Local, Name, PinScope, PropertyCallbackArguments, ReturnValue, Value,
+    FunctionCallbackArguments, Local, Name, Object, PinScope, PropertyCallbackArguments,
+    ReturnValue, Value,
 };
+use zip_dom::NodeId;
 /// Adds the tree methods that every node wrapper shares to `Node.prototype`.
 pub(crate) fn install_node_methods(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let node =
@@ -24,6 +26,7 @@ pub(crate) fn install_node_methods(scope: &mut PinScope<'_, '_>) -> Result<(), S
     set_function(scope, node, "remove", node_remove);
     set_function(scope, node, "cloneNode", node_clone);
     set_function(scope, node, "contains", node_contains);
+    set_function(scope, node, "getRootNode", node_get_root_node);
     set_function(scope, node, "isSameNode", node_is_same);
     set_function(scope, node, "replaceChild", node_replace_child);
     let global = scope.get_current_context().global(scope);
@@ -57,10 +60,14 @@ const TEXT_SURFACE: &str = r#"
   'use strict';
 
   var descriptor = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent');
+  // The setter takes `null` and `undefined` for the empty string, as the
+  // nullable DOMString of the standard says, so neither writes the text
+  // "null" or "undefined" into a node.
   Object.defineProperty(Node.prototype, 'textContent', {
     get: descriptor.get,
     set: function (value) {
-      globalThis.__zipSetTextContent(this, value === null ? null : String(value));
+      var empty = value === null || value === undefined;
+      globalThis.__zipSetTextContent(this, empty ? null : String(value));
     },
     configurable: true
   });
@@ -129,6 +136,7 @@ pub(crate) fn node_get_name(
     let Some(node) = node_from_object(scope, arguments.holder()) else {
         return;
     };
+    let owner = owner_is_html(scope, arguments.holder());
     let name = with_session(|session| {
         if session
             .document
@@ -136,7 +144,12 @@ pub(crate) fn node_get_name(
             .and_then(|node| node.data().as_element())
             .is_some()
         {
-            tag_name(&session.document, node)
+            // A wrapper that recorded no owner document falls back to the root
+            // of the node, which is what `tagName` reads.
+            match owner {
+                Some(_) => dom::element_node_name(&session.document, node, owner),
+                None => tag_name(&session.document, node),
+            }
         } else {
             dom::node_name(&session.document, node)
         }
@@ -145,6 +158,105 @@ pub(crate) fn node_get_name(
     if let Some(name) = string(scope, &name) {
         return_value.set(name.into());
     }
+}
+
+/// Reads the kind of the document that made the wrapper.
+///
+/// A detached node has no root to ask, so the wrapper records the document it
+/// came from. `tagName` already reads it that way; `nodeName` follows it so a
+/// detached element of an XML document keeps the case of its name.
+fn owner_is_html(scope: &mut PinScope<'_, '_>, holder: Local<'_, Object>) -> Option<bool> {
+    let key = v8::String::new(scope, "__zipOwner")?;
+    let owner = holder.get(scope, key.into())?;
+    if !owner.is_object() {
+        return None;
+    }
+    let owner = owner.to_object(scope)?;
+    let node = node_from_object(scope, owner)?;
+    with_session(|session| session.document.is_html_document(node))
+}
+
+/// Runs `getRootNode`.
+///
+/// The walk follows the parents. With `composed` true it hops from a shadow
+/// root to its host and keeps walking, so a node of a shadow tree answers the
+/// document that holds the host.
+pub(crate) fn node_get_root_node(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_from_object(scope, arguments.this()) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let composed = composed_option(scope, arguments.get(0));
+    let mut current = node;
+    loop {
+        while let Some(parent) = parent_of(current) {
+            current = parent;
+        }
+        if !composed {
+            break;
+        }
+        match shadow_host(scope, current) {
+            Some(host) => current = host,
+            None => break,
+        }
+    }
+    return_value.set(node_object(scope, current).into());
+}
+
+/// Returns the parent of `node`, or `None` when it has none.
+fn parent_of(node: NodeId) -> Option<NodeId> {
+    with_session(|session| session.document.node(node).and_then(|node| node.parent())).flatten()
+}
+
+/// Returns the host of a shadow root, or `None` for any other node.
+///
+/// The shadow tree lives in the script realm, not in the node tree, so the
+/// host comes from the `host` getter of the shadow root wrapper. A plain
+/// fragment has no such getter, which is the answer for every other node.
+fn shadow_host(scope: &mut PinScope<'_, '_>, node: NodeId) -> Option<NodeId> {
+    let fragment = with_session(|session| {
+        session
+            .document
+            .node(node)
+            .map(|node| node.data().is_document_fragment())
+    })
+    .flatten()
+    .unwrap_or(false);
+    if !fragment {
+        return None;
+    }
+    let object = node_object(scope, node);
+    let key = string(scope, "host")?;
+    let host = object.get(scope, key.into())?;
+    if !host.is_object() {
+        return None;
+    }
+    let host = host.to_object(scope)?;
+    node_from_object(scope, host)
+}
+
+/// Reads the `composed` member of the dictionary of `getRootNode`.
+///
+/// A missing argument, a `null` and a non-object give false, as an absent
+/// dictionary member does.
+fn composed_option(scope: &mut PinScope<'_, '_>, value: Local<'_, Value>) -> bool {
+    if !value.is_object() {
+        return false;
+    }
+    let Some(object) = value.to_object(scope) else {
+        return false;
+    };
+    let Some(key) = string(scope, "composed") else {
+        return false;
+    };
+    object
+        .get(scope, key.into())
+        .map(|value| value.is_true())
+        .unwrap_or(false)
 }
 /// Reads `parentNode`.
 pub(crate) fn node_get_parent(

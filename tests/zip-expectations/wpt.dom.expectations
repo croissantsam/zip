@@ -2,7 +2,7 @@
 #
 # Cases: dom/ of the pinned WPT checkout, run by zip-wpt-harness.
 # The counts come from `cargo run -p zip-wpt-harness -- dom --details`.
-# The 333 passing files are not listed: an unexpected pass is reported and
+# The 364 passing files are not listed: an unexpected pass is reported and
 # does not fail a run. Remove an entry when Zip starts to pass it.
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
@@ -168,8 +168,6 @@ fail dom/historical.html @dom 79 of 80 tests pass: 1 failed, 0 timed out, harnes
 skip dom/idlharness.any.js @dom not run: runs only in a worker
 skip dom/idlharness.window.js @dom not run: needs the WPT variant wrapper
 fail dom/interface-objects.html @dom 0 of 2 tests pass: 1 failed, 1 timed out, harness status 0
-# dom/lists
-fail dom/lists/DOMTokenList-coverage-for-attributes.html @dom 167 of 175 tests pass: 8 failed, 0 timed out, harness status 0
 # dom/nodes
 fail dom/nodes/DOMImplementation-createDocument-no-browsing-context.html @dom 3 of 5 tests pass: 2 failed, 0 timed out, harness status 0
 skip dom/nodes/DOMImplementation-createDocument-with-null-browsing-context-crash.html @dom not run: not a testharness test
@@ -285,14 +283,12 @@ fail dom/nodes/Node-isEqualNode.html @dom 8 of 9 tests pass: 1 failed, 0 timed o
 fail dom/nodes/Node-lookupNamespaceURI.html @dom 70 of 75 tests pass: 5 failed, 0 timed out, harness status 0
 fail dom/nodes/Node-lookupPrefix.xhtml @dom 4 of 11 tests pass: 7 failed, 0 timed out, harness status 0
 fail dom/nodes/Node-mutation-adoptNode.html @dom 1 of 2 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/Node-nodeName-xhtml.xhtml @dom 6 of 7 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/Node-normalize.html @dom 7 of 8 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/Node-parentNode-iframe.html @dom not run: not a testharness test
 fail dom/nodes/Node-parentNode.html @dom 4 of 5 tests pass: 0 failed, 1 timed out, harness status 0
 fail dom/nodes/Node-properties.html @dom 724 of 726 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/Node-removeChild.html @dom 19 of 28 tests pass: 9 failed, 0 timed out, harness status 0
 fail dom/nodes/Node-replaceChild.html @dom 26 of 29 tests pass: 3 failed, 0 timed out, harness status 0
-fail dom/nodes/Node-textContent.html @dom 77 of 81 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/nodes/NodeList-live-mutations.window.js @dom 3 of 4 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/NodeList-static-length-getter-tampered-2.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/NodeList-static-length-getter-tampered-3.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
@@ -310,7 +306,7 @@ fail dom/nodes/adoption.window.js @dom 2 of 6 tests pass: 4 failed, 0 timed out,
 fail dom/nodes/attach-shadow-realm-after-adoption.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
 fail dom/nodes/attr-realm-preserved-across-adoption.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/attributes-namednodemap-cross-document.window.js @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/nodes/attributes.html @dom 45 of 67 tests pass: 22 failed, 0 timed out, harness status 0
+fail dom/nodes/attributes.html @dom 49 of 67 tests pass: 18 failed, 0 timed out, harness status 0
 # dom/nodes/crashtests
 skip dom/nodes/crashtests/adopt-shadow-host-with-live-collection.html @dom not run: not a testharness test
 skip dom/nodes/crashtests/attribute-index-when-no-attributes.html @dom not run: not a testharness test
@@ -349,7 +345,7 @@ fail dom/nodes/insertion-removing-steps/insertion-removing-steps-script.window.j
 # dom/nodes
 fail dom/nodes/live-collections-batched-mutations.window.js @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 # dom/nodes/moveBefore
-fail dom/nodes/moveBefore/Node-moveBefore.html @dom 26 of 32 tests pass: 6 failed, 0 timed out, harness status 0
+fail dom/nodes/moveBefore/Node-moveBefore.html @dom 28 of 32 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/active-style-update.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/child-style-preserve.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/chrome-338071841-crash.html @dom not run: not a testharness test
@@ -372,15 +368,15 @@ fail dom/nodes/moveBefore/fieldset-child-blur-event.html @dom 0 of 1 tests pass:
 fail dom/nodes/moveBefore/fieldset-child-date-input-blur-event.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/fire-focusin-focusout.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/focus-preserve-render.html @dom not run: not a testharness test
-fail dom/nodes/moveBefore/focus-preserve.html @dom 1 of 5 tests pass: 4 failed, 0 timed out, harness status 0
+fail dom/nodes/moveBefore/focus-preserve.html @dom 2 of 5 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/focus-within.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/form-associated-custom-element-reset.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
-fail dom/nodes/moveBefore/form-owner-after-move.html @dom 0 of 28 tests pass: 28 failed, 0 timed out, harness status 0
+fail dom/nodes/moveBefore/form-owner-after-move.html @dom 4 of 28 tests pass: 24 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/fullscreen-preserve.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/hover-style-update.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/iframe-document-preserve.window.js @dom 2 of 7 tests pass: 0 failed, 5 timed out, harness status 0
 skip dom/nodes/moveBefore/input-moveBefore-crash.html @dom not run: not a testharness test
-fail dom/nodes/moveBefore/listed-form-element-reset.html @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
+fail dom/nodes/moveBefore/listed-form-element-reset.html @dom 2 of 6 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/live-range-updates.html @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/modal-dialog.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/moveBefore-as-flex-item.html @dom not run: not a testharness test
@@ -469,42 +465,26 @@ skip dom/nodes/remove-from-shadow-host-and-adopt-into-iframe.html @dom not run: 
 fail dom/nodes/remove-next-sibling-during-replace-with.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/remove-unscopable.html @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
 skip dom/nodes/replaceWith-document-element-crash.html @dom not run: not a testharness test
-fail dom/nodes/rootNode.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
 fail dom/nodes/svg-template-querySelector.html @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
 # dom/observable/tentative/crashtests
-fail dom/observable/tentative/crashtests/observable-gc.any.js @dom 0 of 8 tests pass: 8 failed, 0 timed out, harness status 0
 fail dom/observable/tentative/crashtests/observable-takeUntil-toArray.any.js @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 # dom/observable/tentative
 fail dom/observable/tentative/idlharness.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-catch.any.js @dom 0 of 9 tests pass: 9 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-constructor.any.js @dom 0 of 44 tests pass: 44 failed, 0 timed out, harness status 0
+fail dom/observable/tentative/observable-catch.any.js @dom 8 of 9 tests pass: 1 failed, 0 timed out, harness status 0
+fail dom/observable/tentative/observable-constructor.any.js @dom 38 of 44 tests pass: 6 failed, 0 timed out, harness status 0
 fail dom/observable/tentative/observable-constructor.window.js @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-drop.any.js @dom 0 of 7 tests pass: 7 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-event-target-incumbent.html @dom 0 of 4 tests pass: 1 failed, 3 timed out, harness status 0
+fail dom/observable/tentative/observable-event-target-incumbent.html @dom 0 of 4 tests pass: 0 failed, 4 timed out, harness status 0
 fail dom/observable/tentative/observable-event-target-window-realm.window.js @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-event-target.any.js @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-event-target.window.js @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-every.any.js @dom 0 of 10 tests pass: 10 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-filter.any.js @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-finally.any.js @dom 0 of 10 tests pass: 10 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-find.any.js @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-first.any.js @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-flatMap.any.js @dom 0 of 7 tests pass: 7 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-forEach.any.js @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-forEach.window.js @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
+fail dom/observable/tentative/observable-finally.any.js @dom 9 of 10 tests pass: 1 failed, 0 timed out, harness status 0
+fail dom/observable/tentative/observable-forEach.window.js @dom 1 of 2 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/observable/tentative/observable-from-iterable-abort-incumbent.html @dom 0 of 4 tests pass: 0 failed, 4 timed out, harness status 0
-fail dom/observable/tentative/observable-from.any.js @dom 0 of 48 tests pass: 48 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-inspect.any.js @dom 0 of 13 tests pass: 13 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-last.any.js @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-map.any.js @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
+fail dom/observable/tentative/observable-from.any.js @dom 31 of 48 tests pass: 15 failed, 2 timed out, harness status 0
+fail dom/observable/tentative/observable-inspect.any.js @dom 11 of 13 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/observable/tentative/observable-map.window.js @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-reduce.any.js @dom 0 of 8 tests pass: 8 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-some.any.js @dom 0 of 7 tests pass: 7 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-switchMap.any.js @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-take.any.js @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-takeUntil.any.js @dom 0 of 12 tests pass: 12 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-takeUntil.window.js @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-toArray.any.js @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
+fail dom/observable/tentative/observable-take.any.js @dom 5 of 6 tests pass: 1 failed, 0 timed out, harness status 0
+fail dom/observable/tentative/observable-takeUntil.any.js @dom 0 of 12 tests pass: 0 failed, 12 timed out, harness status 0
+fail dom/observable/tentative/observable-takeUntil.window.js @dom 1 of 2 tests pass: 1 failed, 0 timed out, harness status 0
+fail dom/observable/tentative/observable-toArray.any.js @dom 5 of 6 tests pass: 1 failed, 0 timed out, harness status 0
 # dom/observable/tentative/resources
 skip dom/observable/tentative/resources/focus-frame.html @dom not run: not a testharness test
 skip dom/observable/tentative/resources/navigate-abort-frame.html @dom not run: not a testharness test

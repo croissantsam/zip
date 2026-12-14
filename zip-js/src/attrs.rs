@@ -49,7 +49,13 @@ const CLASSES: &str = r#"
     return doc.documentElement.namespaceURI === XHTML_NS;
   }
 
+  // The name methods lowercase their argument only for an element of the HTML
+  // namespace inside an HTML document. A foreign element in an HTML document
+  // keeps the case of its attribute names.
   function attributeName(element, qualified) {
+    if (element.namespaceURI !== XHTML_NS) {
+      return qualified;
+    }
     return inHtmlDocument(element) ? qualified.toLowerCase() : qualified;
   }
 
@@ -138,7 +144,7 @@ const CLASSES: &str = r#"
     if (state.element === null) {
       return state.value;
     }
-    var stored = globalThis.__zipAttributeGet(state.element, infoOf(attr).name, false);
+    var stored = globalThis.__zipAttributeGet(state.element, infoOf(attr).name, true);
     return stored === null ? '' : stored;
   }
 
@@ -361,21 +367,33 @@ const CLASSES: &str = r#"
     return attr;
   }
 
-  // A removal empties the cache entry of the attribute that went away, found by
-  // the qualified name the caller has, and leaves the entries of the other
-  // attributes in place.
-  function forget(element, qualified) {
+  // The attribute that a removal takes away leaves the cache before the store
+  // write, so it can read its value one last time. The node itself survives: an
+  // `Attr` the page still holds keeps its value and loses its owner, so
+  // `ownerElement` reads null afterwards.
+  function surrender(element, qualified) {
     var map = OWNED.get(element);
     if (!map) {
       return;
     }
     var wanted = qualified.toLowerCase();
+    var found = null;
     map.forEach(function (attr, key) {
+      if (found !== null) {
+        return;
+      }
       var state = STATE.get(attr);
       if (state !== undefined && String(state.name).toLowerCase() === wanted) {
-        map.delete(key);
+        found = { attr: attr, key: key };
       }
     });
+    if (found === null) {
+      return;
+    }
+    var state = STATE.get(found.attr);
+    state.value = valueOf(found.attr);
+    state.element = null;
+    map.delete(found.key);
   }
 
   function findAttribute(element, rows, qualified, exact) {
@@ -404,14 +422,16 @@ const CLASSES: &str = r#"
       );
     }
     var info = infoOf(attr);
-    var previous = findAttribute(element, requireElement(element), info.name, false);
+    var namespace = info.namespaceURI === null || info.namespaceURI === undefined
+      ? ''
+      : info.namespaceURI;
+    // The attribute it replaces is the one of the same namespace and local
+    // name, compared exactly: `FOOBAR` and `foobar` are two attributes.
+    var previous = globalThis.__zipAttributeNodeNS(element, namespace, info.localName);
     if (previous === attr) {
       return attr;
     }
     var previousValue = previous === null ? null : valueOf(previous);
-    var namespace = info.namespaceURI === null || info.namespaceURI === undefined
-      ? ''
-      : info.namespaceURI;
     globalThis.__zipAttributeSetNode(element, info.localName, info.prefix, namespace, valueOf(attr));
     state.element = element;
     state.value = '';
@@ -475,7 +495,9 @@ const CLASSES: &str = r#"
     }
     var value = valueOf(attr);
     globalThis.__zipAttributeRemove(element, state.name);
-    forget(element, state.name);
+    ownedMap(element).delete(identityKey(
+      [state.name, infoOf(attr).localName, infoOf(attr).prefix, '',
+       infoOf(attr).namespaceURI || '']));
     state.element = null;
     state.value = value;
     return attr;
@@ -514,7 +536,7 @@ const CLASSES: &str = r#"
 
   method(NamedNodeMap.prototype, 'getNamedItem', function (name) {
     var element = mapElement(this);
-    return findAttribute(element, requireElement(element), String(name), false);
+    return findAttribute(element, requireElement(element), attributeName(element, String(name)), true);
   });
 
   method(NamedNodeMap.prototype, 'getNamedItemNS', function (namespace, localName) {
@@ -538,7 +560,7 @@ const CLASSES: &str = r#"
     var rows = requireElement(element);
     var attribute = namespaced
       ? NamedNodeMap.prototype.getNamedItemNS.call(map, namespace, localName)
-      : findAttribute(element, rows, String(localName), false);
+      : findAttribute(element, rows, attributeName(element, String(localName)), true);
     if (attribute === null) {
       throw new DOMException(
         'No attribute with that name is present.', 'NotFoundError'
@@ -547,9 +569,11 @@ const CLASSES: &str = r#"
     var state = stateOf(attribute);
     var value = valueOf(attribute);
     globalThis.__zipAttributeRemove(element, state.name);
-    forget(element, state.name);
     state.element = null;
     state.value = value;
+    ownedMap(element).delete(identityKey(
+      [state.name, infoOf(attribute).localName, infoOf(attribute).prefix, '',
+       infoOf(attribute).namespaceURI || '']));
     return attribute;
   }
 
@@ -726,7 +750,7 @@ const CLASSES: &str = r#"
   method(elementProto, 'hasAttribute', function (name) {
     var qualified = attributeName(this, checkName(name));
     requireElement(this);
-    return globalThis.__zipAttributeGet(this, qualified, false) !== null;
+    return globalThis.__zipAttributeGet(this, qualified, true) !== null;
   });
 
   method(elementProto, 'hasAttributes', function () {
@@ -743,7 +767,7 @@ const CLASSES: &str = r#"
       return null;
     }
     var rows = requireElement(this);
-    return findAttribute(this, rows, attributeName(this, qualified), false);
+    return findAttribute(this, rows, attributeName(this, qualified), true);
   });
 
   method(elementProto, 'setAttributeNode', function (attr) {
@@ -764,9 +788,8 @@ const CLASSES: &str = r#"
   method(elementProto, 'removeAttribute', function (name) {
     var qualified = attributeName(this, checkName(name));
     requireElement(this);
-    if (globalThis.__zipAttributeRemove(this, qualified)) {
-      forget(this, qualified);
-    }
+    surrender(this, qualified);
+    globalThis.__zipAttributeRemove(this, qualified);
   });
 
   // `toggleAttribute` looks at the qualified name over the whole attribute
@@ -786,8 +809,8 @@ const CLASSES: &str = r#"
     var present = stored !== null;
     if (force === undefined) {
       if (present) {
+        surrender(this, stored);
         globalThis.__zipAttributeRemove(this, stored);
-        forget(this, stored);
         return false;
       }
       globalThis.__zipAttributeSet(this, qualified, '');
@@ -800,8 +823,8 @@ const CLASSES: &str = r#"
       return true;
     }
     if (present) {
+      surrender(this, stored);
       globalThis.__zipAttributeRemove(this, stored);
-      forget(this, stored);
     }
     return false;
   });

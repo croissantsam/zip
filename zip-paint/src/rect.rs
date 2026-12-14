@@ -33,6 +33,26 @@ impl Rect {
         }
     }
 
+    /// Intersects the rectangle with a clip rectangle from layout.
+    ///
+    /// The clip is `left`, `top`, `right`, `bottom` in viewport pixels. A clip
+    /// that leaves nothing gives an empty rectangle, which paints nothing.
+    pub(crate) fn clip(self, clip: Option<[f32; 4]>) -> Self {
+        let Some([left, top, right, bottom]) = clip else {
+            return self;
+        };
+        let x0 = self.x.max(left.round() as i32);
+        let y0 = self.y.max(top.round() as i32);
+        let x1 = (self.x + self.width as i32).min(right.round() as i32);
+        let y1 = (self.y + self.height as i32).min(bottom.round() as i32);
+        Self {
+            x: x0,
+            y: y0,
+            width: (x1 - x0).max(0) as u32,
+            height: (y1 - y0).max(0) as u32,
+        }
+    }
+
     /// Reports whether the rectangle covers no pixel.
     pub(crate) fn is_empty(self) -> bool {
         self.width == 0 || self.height == 0

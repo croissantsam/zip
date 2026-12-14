@@ -44,6 +44,37 @@ impl RequestId {
     }
 }
 
+/// What a page asks the client to do with a redirect.
+///
+/// `Follow` is the default of the Fetch standard. `Manual` returns the redirect
+/// response so the page makes it an opaque redirect, and `Error` fails the
+/// request. The transport follows or stops; the page decides what the response
+/// means.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RedirectMode {
+    /// Follows the chain, up to the limit of the client.
+    #[default]
+    Follow,
+    /// Returns the redirect response, for the page to make opaque.
+    Manual,
+    /// Fails the request instead of following it.
+    Error,
+}
+
+impl RedirectMode {
+    /// Reads the `redirect` member of a `RequestInit`.
+    ///
+    /// The script side refuses any other value, so an unknown one here can only
+    /// come from a host: it reads as the default.
+    fn parse(value: &str) -> Self {
+        match value {
+            "manual" => Self::Manual,
+            "error" => Self::Error,
+            _ => Self::Follow,
+        }
+    }
+}
+
 /// One request a page makes, already resolved against its base URL.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Request {
@@ -55,6 +86,8 @@ pub struct Request {
     pub headers: Vec<(String, String)>,
     /// Request body, empty for a body-less method.
     pub body: Vec<u8>,
+    /// What to do with a redirect response.
+    pub redirect: RedirectMode,
 }
 
 /// One response the host received.
@@ -68,6 +101,10 @@ pub struct Response {
     pub headers: Vec<(String, String)>,
     /// Decoded response body.
     pub body: Vec<u8>,
+    /// URL of the response: the last hop of a redirect chain.
+    pub url: String,
+    /// Whether at least one redirect was followed.
+    pub redirected: bool,
 }
 
 /// Why a request produced no response.
@@ -155,10 +192,9 @@ pub(crate) fn take_finished() -> Vec<(RequestId, Result<Response, NetError>)> {
 
 /// Stops one request on the network of this thread.
 ///
-/// The `AbortSignal` bindings that call it arrive with the abort cases of
-/// `fetch/api/abort`, which are not wired yet, so nothing in this crate calls
-/// it today.
-#[allow(dead_code)]
+/// The `AbortSignal` of `fetch` calls it through `__zipFetchCancel`. A response
+/// that arrives after the stop is dropped, so the promise a page abandoned is
+/// never settled.
 pub fn cancel(id: RequestId) {
     NETWORK.with(|cell| {
         if let Some(network) = cell.borrow().as_ref() {
@@ -178,7 +214,23 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
         .ok_or_else(|| crate::bindings::error("cannot install the network classes"))?;
     let global = scope.get_current_context().global(scope);
     crate::bindings::set_function(scope, global, "__zipFetchStart", fetch_start);
+    crate::bindings::set_function(scope, global, "__zipFetchCancel", fetch_cancel);
     Ok(())
+}
+
+/// Runs `__zipFetchCancel`: stops one request of the page.
+///
+/// The identifier comes from `__zipFetchStart`. One the host already answered,
+/// or one no host gave, is ignored.
+fn fetch_cancel(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let Some(raw) = arguments.get(0).uint32_value(scope) else {
+        return;
+    };
+    cancel(RequestId::new(u64::from(raw)));
 }
 
 /// Runs `__zipFetchStart`: starts one page request and returns its identifier.
@@ -203,11 +255,13 @@ fn fetch_start(
             .map(|character| character as u32 as u8)
             .collect()
     };
+    let redirect = RedirectMode::parse(&arguments.get(4).to_rust_string_lossy(scope));
     let request = Request {
         method,
         url,
         headers: parse_headers(&headers),
         body,
+        redirect,
     };
     let identifier = match start(request) {
         Ok(id) => id.get() as i32,
@@ -250,15 +304,25 @@ pub(crate) fn settle(
     let Ok(function) = v8::Local::<v8::Function>::try_from(value) else {
         return;
     };
-    let (ok, status, status_text, headers, body) = match result {
+    let (ok, status, status_text, headers, body, url, redirected) = match result {
         Ok(response) => (
             true,
             response.status as i32,
             response.status_text,
             flatten_headers(&response.headers),
             latin1(&response.body),
+            response.url,
+            response.redirected,
         ),
-        Err(_) => (false, 0, String::new(), String::new(), String::new()),
+        Err(_) => (
+            false,
+            0,
+            String::new(),
+            String::new(),
+            String::new(),
+            String::new(),
+            false,
+        ),
     };
     let id_value = Integer::new(scope, id.get() as i32);
     let status_value = Integer::new(scope, status);
@@ -271,6 +335,9 @@ pub(crate) fn settle(
     let Some(body_value) = v8::String::new(scope, &body) else {
         return;
     };
+    let Some(url_value) = v8::String::new(scope, &url) else {
+        return;
+    };
     let arguments = [
         id_value.into(),
         v8::Boolean::new(scope, ok).into(),
@@ -278,6 +345,8 @@ pub(crate) fn settle(
         status_text.into(),
         headers_value.into(),
         body_value.into(),
+        url_value.into(),
+        v8::Boolean::new(scope, redirected).into(),
     ];
     function.call(scope, global.into(), &arguments);
 }

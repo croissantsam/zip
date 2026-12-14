@@ -1,0 +1,188 @@
+//! The small readers of one text style: a size, a height, a spacing, a tab
+//! stop, a decoration.
+
+use super::Inset;
+use crate::{Decoration, color, pixel};
+use zip_style::{ComputedStyle, PropertyId};
+
+/// Font size of `medium`, the initial value, in CSS pixels.
+pub(super) const MEDIUM: f32 = 16.0;
+/// Multiplier of `line-height: normal`.
+pub(super) const NORMAL_LINE_HEIGHT: f32 = 1.2;
+
+/// Reads a font size, relative to the parent size when it has no pixel unit.
+pub(super) fn font_size(text: &str, parent: f32) -> f32 {
+    let text = text.trim();
+    if let Some(pixels) = pixel(text) {
+        return pixels.max(0.0);
+    }
+    if let Some(percent) = text.strip_suffix('%') {
+        if let Ok(value) = percent.trim().parse::<f32>() {
+            return (parent * value / 100.0).max(0.0);
+        }
+    }
+    if let Some(em) = text.strip_suffix("em") {
+        if let Ok(value) = em.trim().parse::<f32>() {
+            return (parent * value).max(0.0);
+        }
+    }
+    if text.eq_ignore_ascii_case("xx-small") {
+        9.0
+    } else if text.eq_ignore_ascii_case("x-small") {
+        10.0
+    } else if text.eq_ignore_ascii_case("small") {
+        13.0
+    } else if text.eq_ignore_ascii_case("large") {
+        18.0
+    } else if text.eq_ignore_ascii_case("x-large") {
+        24.0
+    } else if text.eq_ignore_ascii_case("xx-large") {
+        32.0
+    } else if text.eq_ignore_ascii_case("smaller") {
+        parent * 0.8
+    } else if text.eq_ignore_ascii_case("larger") {
+        parent * 1.2
+    } else if text.eq_ignore_ascii_case("medium") || text.is_empty() {
+        MEDIUM
+    } else {
+        parent
+    }
+}
+
+/// Reads a `line-height` against the font size of its element.
+pub(super) fn line_height(text: &str, font_size: f32) -> f32 {
+    let text = text.trim();
+    if text.eq_ignore_ascii_case("normal") || text.is_empty() {
+        return font_size * NORMAL_LINE_HEIGHT;
+    }
+    if let Some(pixels) = pixel(text) {
+        return pixels.max(0.0);
+    }
+    if let Some(percent) = text.strip_suffix('%') {
+        if let Ok(value) = percent.trim().parse::<f32>() {
+            return (font_size * value / 100.0).max(0.0);
+        }
+    }
+    if let Ok(factor) = text.parse::<f32>() {
+        // A number without a unit multiplies the font size, as CSS says.
+        return (font_size * factor).max(0.0);
+    }
+    font_size * NORMAL_LINE_HEIGHT
+}
+
+/// Reads `letter-spacing` or `word-spacing`: a pixel length or an `em`.
+///
+/// An `em` resolves against the font size of the element, as CSS says, and
+/// `normal` is zero.
+pub(super) fn spacing(text: &str, font_size: f32) -> f32 {
+    let text = text.trim();
+    if let Some(pixels) = pixel(text) {
+        return pixels;
+    }
+    if let Some(em) = text.strip_suffix("em") {
+        if let Ok(value) = em.trim().parse::<f32>() {
+            return font_size * value;
+        }
+    }
+    0.0
+}
+
+/// Reports whether a property holds one of the given keywords.
+pub(super) fn breaks(text: &str, keywords: &[&str]) -> bool {
+    text.split_whitespace().any(|word| {
+        keywords
+            .iter()
+            .any(|keyword| word.eq_ignore_ascii_case(keyword))
+    })
+}
+
+/// Reads the decoration lines of one stretch of text.
+///
+/// A `currentcolor` decoration takes the color of the text itself, which is
+/// close to CSS: the declaring element owns the color, and an inherited
+/// decoration on a child uses the child color.
+pub(super) fn decoration(
+    style: &ComputedStyle<'_>,
+    color: [u8; 4],
+    font_size: f32,
+) -> Option<Decoration> {
+    let line = style.get(PropertyId::TextDecorationLine);
+    let underline = breaks(line, &["underline"]);
+    let overline = breaks(line, &["overline"]);
+    let line_through = breaks(line, &["line-through"]);
+    if !(underline || overline || line_through) {
+        return None;
+    }
+    let declared = style.get(PropertyId::TextDecorationColor).trim();
+    let color = if declared.eq_ignore_ascii_case("currentcolor") {
+        color
+    } else {
+        color::parse(declared).unwrap_or(color)
+    };
+    let automatic = (font_size / 10.0).ceil().max(1.0);
+    let thickness = match style.get(PropertyId::TextDecorationThickness).trim() {
+        text if text.eq_ignore_ascii_case("auto") || text.eq_ignore_ascii_case("from-font") => {
+            automatic
+        }
+        text => pixel(text).map_or(automatic, |value| value.max(1.0)),
+    };
+    Some(Decoration {
+        underline,
+        overline,
+        line_through,
+        color,
+        thickness,
+        offset: 0.0,
+        inset: [0.0, 0.0],
+    })
+}
+
+/// Reads `text-underline-offset`: `auto` or a length, never below zero.
+pub(super) fn underline_offset(text: &str, font_size: f32) -> f32 {
+    let text = text.trim();
+    if text.eq_ignore_ascii_case("auto") || text.is_empty() {
+        return 0.0;
+    }
+    spacing(text, font_size).max(0.0)
+}
+
+/// Reads a `tab-size`: a number of character cells or a pixel length.
+///
+/// A pixel length becomes a number of cells against the font size, because a
+/// cell of Ahem is the font size wide.
+pub(super) fn tab_size(text: &str, font_size: f32) -> f32 {
+    let text = text.trim();
+    if let Some(pixels) = pixel(text) {
+        return if font_size > 0.0 {
+            (pixels / font_size).max(1.0)
+        } else {
+            8.0
+        };
+    }
+    if let Ok(cells) = text.parse::<f32>() {
+        return cells.max(1.0);
+    }
+    8.0
+}
+
+/// Reads `text-decoration-inset`: one or two values, start then end.
+pub(super) fn inset(text: &str) -> [Inset; 2] {
+    let mut parts = text.split_whitespace();
+    let first = parts.next().map_or(Inset::Px(0.0), inset_value);
+    let second = parts.next().map_or(first, inset_value);
+    [first, second]
+}
+
+/// Reads one `text-decoration-inset` value.
+pub(super) fn inset_value(text: &str) -> Inset {
+    let text = text.trim();
+    if text.eq_ignore_ascii_case("auto") || text.is_empty() {
+        return Inset::Px(0.0);
+    }
+    if let Some(percent) = text.strip_suffix('%') {
+        if let Ok(value) = percent.trim().parse::<f32>() {
+            return Inset::Percent(value / 100.0);
+        }
+    }
+    Inset::Px(pixel(text).unwrap_or(0.0))
+}

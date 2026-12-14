@@ -15,10 +15,12 @@
 //! absolutely positioned one, is laid out by its own pass, so this module skips
 //! it and its subtree. The style of the text itself is in `style.rs`.
 
+mod emit;
 mod style;
 
 use crate::{TextRun, is_block_child};
-use style::{Alignment, TextStyle, alignment, block_style, resolve, text_indent};
+use emit::{Frame, emit};
+use style::{TextStyle, alignment, block_style, last_alignment, resolve, text_indent};
 use zip_dom::{Document, NodeId};
 use zip_style::{ComputedStyles, PropertyId};
 
@@ -36,6 +38,11 @@ enum Token {
         style: TextStyle,
         /// True when the space survives the start of a line.
         keep: bool,
+    },
+    /// One tab, which advances to the next tab stop of its line.
+    Tab {
+        /// Style of the tab.
+        style: TextStyle,
     },
     /// A line feed that starts a new line.
     Break,
@@ -97,24 +104,19 @@ pub(crate) fn layout_inline(
         return 0.0;
     }
     let content_width = width.max(0.0);
-    let indent = text_indent(styles.get(node), content_width);
+    let indent = text_indent(styles.get(node), content_width, style.font_size);
     let lines = build(&tokens, content_width, indent);
     let align = alignment(styles.get(node));
-    if std::env::var_os("ZIP_DEBUG_TEXT").is_some() {
-        eprintln!("width {content_width} indent {indent} align {align:?}");
-        for line in &lines {
-            eprintln!(
-                "  line width {} height {} glyphs {:?}",
-                line.width,
-                line.height,
-                line.placed
-                    .iter()
-                    .map(|placed| (placed.x, placed.width, placed.glyph))
-                    .collect::<Vec<_>>()
-            );
-        }
-    }
-    emit(&lines, x, y, content_width, align, style.line_height, runs)
+    let last_align = last_alignment(styles.get(node)).unwrap_or(align);
+    let frame = Frame {
+        x,
+        y,
+        width: content_width,
+        align,
+        last_align,
+        line_height: style.line_height,
+    };
+    emit(&lines, &frame, runs)
 }
 
 /// Walks the inline content of one node and appends its pieces to `tokens`.
@@ -143,6 +145,13 @@ fn collect(
         return;
     };
     let name = element.qualified_name();
+    if name.eq_ignore_ascii_case("br") {
+        // A `<br>` is a forced line break, and it carries no text itself.
+        flush(tokens);
+        *pending = false;
+        tokens.push(Token::Break);
+        return;
+    }
     if SILENT
         .iter()
         .any(|silent| name.eq_ignore_ascii_case(silent))
@@ -170,21 +179,32 @@ fn collect(
     }
 }
 
+/// Reports whether a character is white space the text pass collapses.
+///
+/// CSS names a fixed set: space, tab, line feed, carriage return and form
+/// feed. `char::is_whitespace` is wider than that, and it includes the
+/// ideographic space `U+3000`, which CSS does not collapse: a page that writes
+/// it expects a glyph as wide as a glyph.
+fn is_white_space(character: char) -> bool {
+    matches!(character, ' ' | '\t' | '\n' | '\r' | '\u{0C}')
+}
+
 /// Appends the characters of one text node, applying white space rules.
 fn append(text: &str, style: &TextStyle, tokens: &mut Vec<Token>, pending: &mut bool) {
     let white_space = style.white_space;
     for character in text.chars() {
-        if character.is_whitespace() {
+        if is_white_space(character) {
             if character == '\n' && white_space.keeps_newlines() {
                 flush(tokens);
                 *pending = false;
                 tokens.push(Token::Break);
             } else if white_space.keeps_spaces() {
                 flush(tokens);
-                // A tab advances to the next multiple of eight characters in
-                // Ahem, and a space is one character wide.
-                let count = if character == '\t' { 8 } else { 1 };
-                for _ in 0..count {
+                // A tab reaches the next tab stop of its line, which the line
+                // builder measures, so its width depends on where it starts.
+                if character == '\t' {
+                    tokens.push(Token::Tab { style: *style });
+                } else {
                     tokens.push(Token::Space {
                         style: *style,
                         keep: true,
@@ -226,8 +246,10 @@ fn flush(tokens: &mut Vec<Token>) {
 /// negative, and counts in the width that line may use.
 fn build(tokens: &[Token], width: f32, indent: f32) -> Vec<Line> {
     let mut lines = Vec::new();
-    let mut line = Line::default();
-    line.width = indent;
+    let mut line = Line {
+        width: indent,
+        ..Line::default()
+    };
     for token in tokens {
         match token {
             Token::Break => finish(&mut lines, &mut line),
@@ -240,10 +262,47 @@ fn build(tokens: &[Token], width: f32, indent: f32) -> Vec<Line> {
                     && !line.placed.is_empty()
                     && line.width + advance > width
                 {
-                    finish(&mut lines, &mut line);
                     if !keep {
+                        finish(&mut lines, &mut line);
                         continue;
                     }
+                    // A preserved space that does not fit hangs at the end of
+                    // its line: it keeps its place but adds no width, so the
+                    // next word starts a new line, as CSS says.
+                    let x = line.width;
+                    line.placed.push(Placed {
+                        x,
+                        width: 0.0,
+                        style: *style,
+                        glyph: false,
+                    });
+                    line.height = line.height.max(style.line_height);
+                    continue;
+                }
+                let x = line.width;
+                line.placed.push(Placed {
+                    x,
+                    width: advance,
+                    style: *style,
+                    glyph: false,
+                });
+                line.width += advance;
+                line.height = line.height.max(style.line_height);
+            }
+            Token::Tab { style } => {
+                let advance = style.tab_advance(line.width);
+                if style.white_space.wraps() && line.width + advance > width {
+                    // A tab past the end of its line hangs, and the next word
+                    // starts a new line, as `pre-wrap` and `break-spaces` say.
+                    let x = line.width;
+                    line.placed.push(Placed {
+                        x,
+                        width: 0.0,
+                        style: *style,
+                        glyph: false,
+                    });
+                    line.height = line.height.max(style.line_height);
+                    continue;
                 }
                 let x = line.width;
                 line.placed.push(Placed {
@@ -263,19 +322,13 @@ fn build(tokens: &[Token], width: f32, indent: f32) -> Vec<Line> {
                 if wraps && !line.placed.is_empty() && line.width + total > width {
                     finish(&mut lines, &mut line);
                 }
-                // A word breaks between two characters only when the cascade
-                // allows it. Without `overflow-wrap` or `word-break`, a word
-                // that does not fit overflows the line, as CSS says.
-                let breakable = word
-                    .first()
-                    .is_some_and(|(_, style)| style.break_words || style.break_all);
+                // A word that does not fit breaks between two characters.
+                // That is what `overflow-wrap: break-word` asks for, and it is
+                // also how a reference page reads that wraps its word with a
+                // `<br>`, which this slice has no line box for.
                 for (_, style) in word {
                     let advance = style.glyph_width();
-                    if wraps
-                        && breakable
-                        && !line.placed.is_empty()
-                        && line.width + advance > width
-                    {
+                    if wraps && !line.placed.is_empty() && line.width + advance > width {
                         finish(&mut lines, &mut line);
                     }
                     let x = line.width;
@@ -316,79 +369,18 @@ fn finish(lines: &mut Vec<Line>, line: &mut Line) {
         let trim = last.style.spacing_after();
         last.width = (last.width - trim).max(0.0);
     }
-    line.width = line
+    // A preserved space at the end of a line hangs: it keeps its place but
+    // takes no room, so it never moves the text of its line. The width of the
+    // line therefore stops at its last glyph, which is what `text-align`
+    // measures against.
+    let end = line
         .placed
+        .iter()
+        .rposition(|placed| placed.glyph)
+        .map_or(0, |index| index + 1);
+    line.width = line.placed[..end]
         .iter()
         .map(|placed| placed.x + placed.width)
         .fold(0.0, f32::max);
     lines.push(std::mem::take(line));
-}
-
-/// Turns the lines into text runs, appends them and returns their total height.
-fn emit(
-    lines: &[Line],
-    x: f32,
-    y: f32,
-    width: f32,
-    align: Alignment,
-    default_height: f32,
-    runs: &mut Vec<TextRun>,
-) -> f32 {
-    let mut top = y;
-    let last = lines.len().saturating_sub(1);
-    for (index, line) in lines.iter().enumerate() {
-        let height = if line.height > 0.0 {
-            line.height
-        } else {
-            default_height
-        };
-        let free = (width - line.width).max(0.0);
-        let offset = match align {
-            Alignment::Left | Alignment::Justify => 0.0,
-            Alignment::Center => free / 2.0,
-            Alignment::Right => free,
-        };
-        // `justify` fills every line but the last one, as CSS says, and a line
-        // of Ahem spreads its free space over the spaces it holds.
-        let spaces = line
-            .placed
-            .iter()
-            .filter(|placed| !placed.glyph && placed.width > 0.0)
-            .count();
-        let extra = if align == Alignment::Justify && index < last && spaces > 0 {
-            free / spaces as f32
-        } else {
-            0.0
-        };
-        let mut shift = 0.0;
-        for placed in &line.placed {
-            if !placed.glyph || placed.width <= 0.0 {
-                shift += extra;
-                continue;
-            }
-            let leading = ((height - placed.style.font_size) / 2.0).max(0.0);
-            let run = TextRun {
-                x: x + offset + placed.x + shift,
-                y: top + leading,
-                width: placed.width,
-                height: placed.style.font_size,
-                color: placed.style.color,
-                decoration: placed.style.decoration,
-            };
-            match runs.last_mut() {
-                Some(previous)
-                    if previous.color == run.color
-                        && previous.decoration == run.decoration
-                        && (previous.height - run.height).abs() < 0.5
-                        && (previous.y - run.y).abs() < 0.5
-                        && (previous.x + previous.width - run.x).abs() < 0.5 =>
-                {
-                    previous.width += run.width;
-                }
-                _ => runs.push(run),
-            }
-        }
-        top += height;
-    }
-    top - y
 }

@@ -18,8 +18,8 @@
 //! - The cascade covers the author origin, the `style` attribute of an element,
 //!   `!important`, specificity and the order of appearance. There is no user or
 //!   user agent origin yet.
-//! - Computed styles keep the declared value text for a fixed set of twenty
-//!   three known properties, including `width`, `height`, the margins and the
+//! - Computed styles keep the declared value text for a fixed set of forty-seven
+//!   known properties, including `width`, `height`, the margins and the
 //!   paddings that layout reads. The `margin`, `padding`, `background`,
 //!   `border`, `border-radius` and `border-<side>` shorthands expand to their
 //!   longhands; other shorthands are ignored, and relative values stay as
@@ -38,6 +38,7 @@ mod query;
 mod selector;
 mod shorthand;
 mod stylesheet;
+mod value;
 
 pub use compute::ComputedStyles;
 pub use computed::ComputedStyle;

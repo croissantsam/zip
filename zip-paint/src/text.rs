@@ -24,9 +24,12 @@ use zip_layout::TextRun;
 /// does.
 pub(crate) fn paint(image: &mut RgbaImage, runs: &[TextRun]) {
     for run in runs {
-        let Some(area) = area(run) else {
+        let Some(area) = area(run).map(|area| area.clip(run.clip)) else {
             continue;
         };
+        if area.is_empty() {
+            continue;
+        }
         rect::paint(image, area, run.color);
     }
     crate::decor::paint(image, runs);

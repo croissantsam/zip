@@ -62,20 +62,29 @@ pub(crate) fn open_frame_realm<'s>(
         let context = FRAME_REALMS.with(|cell| Local::new(scope, &cell.borrow()[index].1));
         return Ok(context.global(scope));
     }
-    let context = Context::new(scope, Default::default());
+    let options = v8::ContextOptions {
+        global_template: Some(super::named::global_template(scope)),
+        ..Default::default()
+    };
+    let context = Context::new(scope, options);
     let global = {
         let scope = &mut v8::ContextScope::new(scope, context);
         if let Some(token) = origin_token(scope) {
             context.set_security_token(token);
         }
         super::bindings::install_with_root(scope, context, Some(root))?;
+        super::named::install(scope)?;
         super::url_api::install(scope)?;
         super::search_params::install(scope)?;
         super::blob::install(scope)?;
+        super::encode::install(scope)?;
+        super::cookie::install(scope)?;
         super::net::install(scope)?;
         super::xhr::install(scope)?;
         super::events::install(scope)?;
         super::abort::install(scope)?;
+        super::observable::install(scope)?;
+        super::xpath::install(scope)?;
         context.global(scope)
     };
     let handle = Global::new(scope, context);
@@ -246,7 +255,11 @@ impl<'a> ScriptRealm<'a> {
         let installed = {
             let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut isolate));
             let scope = &mut handle_scope.init();
-            let context = v8::Context::new(scope, Default::default());
+            let options = v8::ContextOptions {
+                global_template: Some(super::named::global_template(scope)),
+                ..Default::default()
+            };
+            let context = v8::Context::new(scope, options);
             let scope = &mut v8::ContextScope::new(scope, context);
             // A frame realm shares this token, so a frame reaches the page and
             // the page reaches a frame, as two documents of one origin do.
@@ -254,13 +267,18 @@ impl<'a> ScriptRealm<'a> {
                 context.set_security_token(token);
             }
             let installed = super::bindings::install(scope, context)
+                .and_then(|()| super::named::install(scope))
                 .and_then(|()| super::url_api::install(scope))
                 .and_then(|()| super::search_params::install(scope))
                 .and_then(|()| super::blob::install(scope))
+                .and_then(|()| super::encode::install(scope))
+                .and_then(|()| super::cookie::install(scope))
                 .and_then(|()| super::net::install(scope))
                 .and_then(|()| super::xhr::install(scope))
                 .and_then(|()| super::events::install(scope))
-                .and_then(|()| super::abort::install(scope));
+                .and_then(|()| super::abort::install(scope))
+                .and_then(|()| super::observable::install(scope))
+                .and_then(|()| super::xpath::install(scope));
             if installed.is_ok() {
                 // A frame realm builds the wrapper of a page node in this
                 // context, so it needs this one from the page realm.

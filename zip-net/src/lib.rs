@@ -2,8 +2,8 @@
 //!
 //! This crate provides the URL parser of the `whatwg-url-parser` brick, the
 //! HTTP/1.1 client that carries a page request, non-base64 data URL decoding
-//! and byte-to-text decoding for HTML. TLS, cookies, connection pools and
-//! caches arrive with milestone M4.
+//! and byte-to-text decoding for HTML. A client holds a cookie jar and a
+//! response cache. TLS and connection pools arrive with milestone M4.
 //!
 //! # Supported encoding subset
 //!
@@ -16,8 +16,8 @@
 //!
 //! `http:` over one TCP connection per request, a response with a status line,
 //! field lines, `Content-Length`, chunked or close-delimited bodies, and
-//! redirects. `https:`, connection reuse, cookies and caches are not
-//! implemented. See [`http`] for the exact rules.
+//! redirects, a cookie jar and a response cache. `https:` and connection
+//! reuse are not implemented. See [`http`] for the exact rules.
 
 #![forbid(unsafe_code)]
 
@@ -29,5 +29,5 @@ mod http;
 
 pub use data::{DataUrl, DataUrlError};
 pub use encoding::{DecodeError, DecodedHtml, TextEncoding, decode_html, decode_html_with_charset};
-pub use http::{Client, HttpError, HttpRequest, HttpResponse};
+pub use http::{Client, Fetched, HttpError, HttpRequest, HttpResponse, RedirectPolicy};
 pub use whatwg_url_parser::{Url, UrlError};

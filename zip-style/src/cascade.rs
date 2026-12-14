@@ -33,6 +33,7 @@ use crate::property::PropertyId;
 use crate::selector::DomFacts;
 use crate::shorthand;
 use crate::stylesheet::StyleSheet;
+use crate::value;
 use zip_css::{Declaration, Specificity};
 use zip_dom::NodeId;
 
@@ -157,7 +158,7 @@ fn push<'a>(
     }
 
     if name.eq_ignore_ascii_case("background") {
-        let parts = shorthand::background(value);
+        let parts = value::background(value);
         if let Some(color) = parts.color {
             add(PropertyId::BackgroundColor, color, 0);
         }
@@ -190,7 +191,7 @@ fn push<'a>(
     if name.eq_ignore_ascii_case("text-decoration") {
         // The shorthand fills the four longhands, and a part it omits takes its
         // initial value, as CSS resets it.
-        let parts = shorthand::text_decoration(value);
+        let parts = value::text_decoration(value);
         let properties = [
             (
                 PropertyId::TextDecorationLine,
@@ -225,7 +226,7 @@ fn push<'a>(
 
     if name.eq_ignore_ascii_case("outline") {
         // A width, a style and a color in any order; an omitted part resets.
-        let parts = shorthand::outline(value);
+        let parts = value::outline(value);
         let properties = [
             (
                 PropertyId::OutlineWidth,
@@ -249,7 +250,7 @@ fn push<'a>(
     if let Some(property) = border_longhand(name) {
         // The computed style holds one uniform value, so the top side wins and
         // the other three are dropped instead of guessed.
-        if let Some(value) = shorthand::top_side(value) {
+        if let Some(value) = value::top_side(value) {
             add(property, value, 0);
         }
         return 0;
@@ -258,7 +259,7 @@ fn push<'a>(
     if name.eq_ignore_ascii_case("border-radius") {
         // `border-radius` is a shorthand of four corners; the crate keeps one
         // uniform radius, so the first corner wins.
-        if let Some(value) = shorthand::top_side(value) {
+        if let Some(value) = value::top_side(value) {
             add(PropertyId::BorderRadius, value, 0);
         }
         return 0;
@@ -421,6 +422,14 @@ fn text_property(name: &str) -> Option<PropertyId> {
         Some(PropertyId::OverflowWrap)
     } else if name.eq_ignore_ascii_case("word-break") {
         Some(PropertyId::WordBreak)
+    } else if name.eq_ignore_ascii_case("text-underline-offset") {
+        Some(PropertyId::TextUnderlineOffset)
+    } else if name.eq_ignore_ascii_case("text-decoration-inset") {
+        Some(PropertyId::TextDecorationInset)
+    } else if name.eq_ignore_ascii_case("tab-size") {
+        Some(PropertyId::TabSize)
+    } else if name.eq_ignore_ascii_case("text-align-last") {
+        Some(PropertyId::TextAlignLast)
     } else {
         None
     }
@@ -433,11 +442,15 @@ fn text_value(property: PropertyId, value: &str) -> Option<&str> {
         PropertyId::LetterSpacing | PropertyId::WordSpacing => shorthand::spacing(value),
         PropertyId::WhiteSpace => shorthand::white_space(value),
         PropertyId::TextAlign => shorthand::text_align(value),
-        PropertyId::TextDecorationLine => shorthand::decoration_line(value),
-        PropertyId::TextDecorationStyle => shorthand::decoration_style(value),
-        PropertyId::OutlineStyle => shorthand::outline_style(value),
-        PropertyId::OverflowWrap => shorthand::overflow_wrap(value),
-        PropertyId::WordBreak => shorthand::word_break(value),
+        PropertyId::TextDecorationLine => value::decoration_line(value),
+        PropertyId::TextDecorationStyle => value::decoration_style(value),
+        PropertyId::OutlineStyle => value::outline_style(value),
+        PropertyId::OverflowWrap => value::overflow_wrap(value),
+        PropertyId::WordBreak => value::word_break(value),
+        PropertyId::TextUnderlineOffset => value::text_underline_offset(value),
+        PropertyId::TextDecorationInset => value::text_decoration_inset(value),
+        PropertyId::TabSize => value::tab_size(value),
+        PropertyId::TextAlignLast => value::text_align_last(value),
         // These keep their declared text: layout resolves the lengths, the
         // colors and the shadow list, and `currentcolor` stays as written.
         PropertyId::TextIndent
@@ -473,7 +486,7 @@ const BORDER_SIDES: [&str; 4] = ["border-top", "border-right", "border-bottom", 
 /// The parts come in any order: one width, one style and one color. A part the
 /// value omits takes its initial value, as CSS resets it.
 fn push_border<'a>(add: &mut impl FnMut(PropertyId, &'a str, usize), value: &'a str) {
-    let parts = shorthand::border(value);
+    let parts = value::border(value);
     add(
         PropertyId::BorderWidth,
         parts.width.unwrap_or(PropertyId::BorderWidth.initial()),

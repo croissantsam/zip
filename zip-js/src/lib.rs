@@ -8,11 +8,11 @@
 //! # Feature modules
 //!
 //! One page API area is one module: `range`, `mutation`, `collections`,
-//! `iterator`, `traversal`, `events`, `abort`, `attrs`, `tokens`, `namespaces`,
-//! `implementation`, `interfaces`, `processing`, `dataset`, `order`, `style`,
-//! `parser`, `selection`, `move_before`, `shadow`, `frame`, `net`, `url_api`,
-//! `blob` and `xhr`. A module holds everything the area needs and owns its own
-//! file and test file. It offers:
+//! `iterator`, `traversal`, `events`, `abort`, `observable`, `attrs`, `tokens`,
+//! `namespaces`, `implementation`, `interfaces`, `processing`, `dataset`,
+//! `order`, `style`, `parser`, `selection`, `move_before`, `shadow`, `frame`,
+//! `net`, `url_api`, `blob`, `xhr`, `cookie` and `encode`. A module holds everything the area
+//! needs and owns its own file and test file. It offers:
 //!
 //! - `install(scope)`: compile its JavaScript classes and add its globals.
 //! - `install_document(scope, document)`: add its `document` methods.
@@ -28,8 +28,10 @@ mod attrs;
 mod bindings;
 mod blob;
 mod collections;
+mod cookie;
 mod dataset;
 mod dom;
+mod encode;
 mod events;
 mod frame;
 mod implementation;
@@ -37,8 +39,10 @@ mod interfaces;
 mod iterator;
 mod move_before;
 mod mutation;
+mod named;
 mod namespaces;
 mod net;
+mod observable;
 mod order;
 mod parser;
 mod processing;
@@ -52,7 +56,9 @@ mod tokens;
 mod traversal;
 mod url_api;
 mod xhr;
+mod xpath;
 
+pub use cookie::{CookieBridge, set_bridge, set_document_url};
 pub use net::{NetError, Network, Request, RequestId, Response, set_network};
 pub use realm::{ScriptEvaluation, ScriptRealm};
 

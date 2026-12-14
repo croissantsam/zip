@@ -298,7 +298,21 @@ const CLASSES: &str = r#"
     return host !== null && host !== undefined && host.isConnected === true;
   }
 
+  // The form a listed form element belongs to: the `form` attribute names a
+  // form by id in the root of the element, and an ancestor `form` is the
+  // default. A move changes the answer, so the getter reads the tree each time.
   function formOwner(element) {
+    var id = element.getAttribute('form');
+    if (id !== null && id !== '') {
+      var document = element.ownerDocument;
+      var root = element.getRootNode === undefined ? document : element.getRootNode();
+      if (root === null || root === undefined) return null;
+      var named = root.getElementById === undefined ? null : root.getElementById(id);
+      if (named !== null && named !== undefined && named.localName === 'form') {
+        return named;
+      }
+      return null;
+    }
     var node = element.parentNode;
     while (node !== null && node !== undefined) {
       if (node.localName === 'form') return node;
@@ -476,6 +490,109 @@ const CLASSES: &str = r#"
     this.setAttribute('name', String(value));
   });
   reflect(PROTOTYPES.button, 'type', 'submit');
+
+  // A listed form element reads the form it belongs to, and the answer follows
+  // a move. The getter sits on `Element.prototype` because a parsed element
+  // keeps that prototype, as `focus` and `click` do. An element that is not a
+  // listed form element has no `form` property at all.
+  var LISTED_FORM = {
+    button: true, fieldset: true, input: true, object: true, output: true,
+    select: true, textarea: true
+  };
+  getter(Element.prototype, 'form', function () {
+    if (LISTED_FORM[this.localName] !== true) return undefined;
+    return formOwner(this);
+  });
+
+  // The value of a text control and its selection. The state lives here in
+  // WeakMaps keyed by the wrapper, so no tree field carries it and a control
+  // keeps its selection across a move.
+  var VALUES = new WeakMap();
+  var SELECTIONS = new WeakMap();
+
+  function defaultValue(element) {
+    if (element.localName === 'textarea') {
+      var text = element.textContent;
+      return text === null || text === undefined ? '' : String(text);
+    }
+    var attribute = element.getAttribute('value');
+    return attribute === null ? '' : String(attribute);
+  }
+
+  function controlValue(element) {
+    var stored = VALUES.get(element);
+    return stored === undefined ? defaultValue(element) : stored;
+  }
+
+  function selectionOf(element) {
+    var text = controlValue(element);
+    var selection = SELECTIONS.get(element);
+    if (selection === undefined) {
+      return { start: text.length, end: text.length, direction: 'none' };
+    }
+    return selection;
+  }
+
+  function clamp(value, limit) {
+    var number = Number(value);
+    if (number !== number || number < 0) return 0;
+    return number > limit ? limit : number;
+  }
+
+  function setSelection(element, start, end, direction) {
+    var text = controlValue(element);
+    SELECTIONS.set(element, {
+      start: clamp(start, text.length),
+      end: clamp(end, text.length),
+      direction: direction === undefined ? 'none' : String(direction)
+    });
+  }
+
+  function installControl(prototype) {
+    if (prototype === undefined) return;
+    getter(prototype, 'value', function () { return controlValue(this); });
+    setter(prototype, 'value', function (value) {
+      var text = value === null || value === undefined ? '' : String(value);
+      VALUES.set(this, text);
+      setSelection(this, text.length, text.length, 'none');
+    });
+    getter(prototype, 'selectionStart', function () {
+      return selectionOf(this).start;
+    });
+    setter(prototype, 'selectionStart', function (value) {
+      var selection = selectionOf(this);
+      setSelection(this, value, Math.max(selection.end, clamp(value, controlValue(this).length)),
+        selection.direction);
+    });
+    getter(prototype, 'selectionEnd', function () {
+      return selectionOf(this).end;
+    });
+    setter(prototype, 'selectionEnd', function (value) {
+      var selection = selectionOf(this);
+      setSelection(this, Math.min(selection.start, clamp(value, controlValue(this).length)), value,
+        selection.direction);
+    });
+    getter(prototype, 'selectionDirection', function () {
+      return selectionOf(this).direction;
+    });
+    setter(prototype, 'selectionDirection', function (value) {
+      var selection = selectionOf(this);
+      setSelection(this, selection.start, selection.end, value);
+    });
+    define(prototype, 'setSelectionRange', function (start, end, direction) {
+      if (arguments.length < 2) {
+        throw new TypeError(
+          '2 arguments required, but only ' + arguments.length + ' present.');
+      }
+      setSelection(this, start, end, direction);
+    });
+    define(prototype, 'select', function () {
+      setSelection(this, 0, controlValue(this).length, 'none');
+    });
+  }
+
+  installControl(PROTOTYPES.input);
+  installControl(PROTOTYPES.textarea);
 
   // A parsed element keeps `Element.prototype`, so `click()` goes there as
   // `focus` and `blur` do.

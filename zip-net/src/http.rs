@@ -25,6 +25,8 @@
 //!   otherwise. No transfer coding other than `chunked` is supported.
 //! - Content coding: none. The client sends no `Accept-Encoding`, so a server
 //!   has no reason to compress.
+//! - Redirects: followed up to the client limit, or stopped at the first hop
+//!   when the page asks for `manual` or `error` and decides itself.
 //!
 //! The parser follows the WPT `fetch/h1-parsing/` and `fetch/content-length/`
 //! cases. `docs/conformance-status.md` records what runs.
@@ -39,8 +41,9 @@ use std::cell::RefCell;
 use std::fmt;
 use std::io::{BufReader, Write};
 use std::net::{TcpStream, ToSocketAddrs};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use whatwg_url_parser::UrlError;
+use whatwg_url_parser::{Url, UrlError};
 
 pub use request::HttpRequest;
 pub use response::HttpResponse;
@@ -95,21 +98,56 @@ impl From<DataUrlError> for HttpError {
     }
 }
 
+/// What the client does with a response that redirects.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RedirectPolicy {
+    /// Follows the chain, up to the limit of the client.
+    #[default]
+    Follow,
+    /// Returns the first hop as it came, so the page decides what it means.
+    Stop,
+}
+
+/// One response, with the URL that produced it.
+///
+/// The URL differs from the request URL when a redirect was followed, and the
+/// page reports both through `Response.url` and `Response.redirected`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fetched {
+    /// The response the page sees.
+    pub response: HttpResponse,
+    /// The URL of the response: the last hop of the chain.
+    pub url: Url,
+    /// Whether at least one redirect was followed.
+    pub redirected: bool,
+}
+
+impl Fetched {
+    /// Wraps a response that was not redirected.
+    fn new(response: HttpResponse, url: Url) -> Self {
+        Self {
+            response,
+            url,
+            redirected: false,
+        }
+    }
+}
+
 /// An HTTP/1.1 client for page requests.
 ///
 /// One client serves one page. It keeps the cookies that page received and the
 /// responses its cache may reuse, so both outlive a call to [`Client::send`].
 /// It opens one connection per request and holds none between calls.
 ///
-/// The jar and the cache sit behind a [`RefCell`]: the engine sends the requests
-/// of one page one at a time from the same thread, and the trait of `zip-js`
-/// lends the client the way it took it.
+/// The jar and the cache sit behind a lock so the engine can read the cookies
+/// of a page from the thread that runs its scripts, while the worker thread
+/// sends them. A [`RefCell`] would refuse the second thread.
 #[derive(Clone, Debug)]
 pub struct Client {
     timeout: Duration,
     max_redirects: usize,
     max_body_bytes: usize,
-    cookies: RefCell<CookieJar>,
+    cookies: Arc<Mutex<CookieJar>>,
     cache: RefCell<HttpCache>,
 }
 
@@ -127,7 +165,7 @@ impl Client {
             timeout: Duration::from_secs(30),
             max_redirects: 20,
             max_body_bytes: 64 * 1024 * 1024,
-            cookies: RefCell::new(CookieJar::new()),
+            cookies: Arc::new(Mutex::new(CookieJar::new())),
             cache: RefCell::new(HttpCache::new()),
         }
     }
@@ -150,6 +188,34 @@ impl Client {
         self
     }
 
+    /// Returns the cookies the jar sends for `url`.
+    ///
+    /// The form is the one `document.cookie` has: `name=value` pairs separated
+    /// by `; `, without the `HttpOnly` cookies a script may not read.
+    #[must_use]
+    pub fn cookies_for(&self, url: &str) -> String {
+        let Ok(url) = Url::parse(url) else {
+            return String::new();
+        };
+        self.cookies
+            .lock()
+            .map(|jar| jar.cookie_string(&url))
+            .unwrap_or_default()
+    }
+
+    /// Stores one `Set-Cookie` field against `url`.
+    ///
+    /// The page binding of `document.cookie` writes through it, and so does the
+    /// response of a request.
+    pub fn store_cookie(&self, url: &str, field: &str) {
+        let Ok(url) = Url::parse(url) else {
+            return;
+        };
+        if let Ok(mut jar) = self.cookies.lock() {
+            jar.store(&url, field);
+        }
+    }
+
     /// Sends `request` and reads the response, following redirects.
     ///
     /// A `301`, `302` or `303` turns a `POST` into a body-less `GET`; `307` and
@@ -166,12 +232,39 @@ impl Client {
     /// Every failure is an [`HttpError`]: a scheme other than `http`, a
     /// request that is not HTTP, a connection failure, bytes that are not an
     /// HTTP/1.1 response, a body over the limit, or too long a redirect chain.
-    pub fn send(&self, mut request: HttpRequest) -> Result<HttpResponse, HttpError> {
+    pub fn send(&self, request: HttpRequest) -> Result<HttpResponse, HttpError> {
+        self.send_with(request, RedirectPolicy::Follow)
+            .map(|fetched| fetched.response)
+    }
+
+    /// Sends `request` and reports the URL that answered.
+    ///
+    /// [`RedirectPolicy::Stop`] returns the first redirect as it came, with no
+    /// hop followed and no cache entry: the page decides what the response
+    /// means. [`RedirectPolicy::Follow`] behaves like [`Client::send`] and
+    /// reports the last URL of the chain.
+    ///
+    /// # Errors
+    ///
+    /// Every failure is an [`HttpError`], as for [`Client::send`].
+    pub fn send_with(
+        &self,
+        mut request: HttpRequest,
+        policy: RedirectPolicy,
+    ) -> Result<Fetched, HttpError> {
         // A `data:` URL needs no socket: the client decodes it and answers as
         // the user agent that owns the bytes. `fetch/api/basic/scheme-data`
         // checks the status, the content type and the body.
         if request.url().scheme() == "data" {
-            return data_response(&request, self.max_body_bytes);
+            let response = data_response(&request, self.max_body_bytes)?;
+            return Ok(Fetched::new(response, request.url().clone()));
+        }
+        // A page that stops at the first redirect decides what its response
+        // means, and a stored entry is the end of a chain, so neither the
+        // cache nor a second hop takes part.
+        if policy == RedirectPolicy::Stop {
+            let response = self.send_once(&request)?;
+            return Ok(Fetched::new(response, request.url().clone()));
         }
         let mut stale = false;
         if cacheable(&request) {
@@ -179,7 +272,9 @@ impl Client {
             // cache again, and one `RefCell` cannot be lent twice.
             let lookup = self.cache.borrow_mut().lookup(&request);
             match lookup {
-                CacheLookup::Fresh(response) => return Ok(*response),
+                CacheLookup::Fresh(response) => {
+                    return Ok(Fetched::new(*response, request.url().clone()));
+                }
                 CacheLookup::Stale => {
                     stale = true;
                     request = self.cache.borrow().conditional(&request);
@@ -188,24 +283,35 @@ impl Client {
             }
         }
         let mut hops = 0;
+        let mut redirected = false;
         let response = loop {
             let response = self.send_once(&request)?;
             let Some(next) = redirect(&request, &response)? else {
                 break response;
             };
             hops += 1;
+            redirected = true;
             if hops > self.max_redirects {
                 return Err(HttpError::TooManyRedirects);
             }
             request = next;
         };
+        let url = request.url().clone();
         if !cacheable(&request) {
-            return Ok(response);
+            return Ok(Fetched {
+                response,
+                url,
+                redirected,
+            });
         }
         // A page never sees a `304`: it is the validation of a stored response.
         if stale && response.status == 304 {
             if let Some(stored) = self.cache.borrow_mut().validated(&request, &response) {
-                return Ok(stored);
+                return Ok(Fetched {
+                    response: stored,
+                    url,
+                    redirected,
+                });
             }
             // The entry left the cache, so the validator means nothing here:
             // ask once more without it rather than hand the page a `304`.
@@ -214,10 +320,18 @@ impl Client {
             plain.remove_header("if-modified-since");
             let response = self.send_once(&plain)?;
             self.cache.borrow_mut().store(&plain, &response);
-            return Ok(response);
+            return Ok(Fetched {
+                response,
+                url,
+                redirected,
+            });
         }
         self.cache.borrow_mut().store(&request, &response);
-        Ok(response)
+        Ok(Fetched {
+            response,
+            url,
+            redirected,
+        })
     }
 
     /// Sends one request, without following a redirect.
@@ -235,7 +349,12 @@ impl Client {
         // A page cannot set `Cookie` itself, so a value that is already there
         // came from the jar of a redirect hop: keep the one the jar sends.
         if request.header("cookie").is_none() {
-            if let Some(value) = self.cookies.borrow().header_for(url) {
+            let sent = self
+                .cookies
+                .lock()
+                .ok()
+                .and_then(|jar| jar.header_for(url));
+            if let Some(value) = sent {
                 request = request.with_header("Cookie", &value);
             }
         }
@@ -258,7 +377,9 @@ impl Client {
         // cookie of its own, stored against the URL that answered.
         for (name, value) in &response.headers {
             if name.eq_ignore_ascii_case("set-cookie") {
-                self.cookies.borrow_mut().store(&url, value);
+                if let Ok(mut jar) = self.cookies.lock() {
+                    jar.store(&url, value);
+                }
             }
         }
         Ok(response)

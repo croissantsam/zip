@@ -1,16 +1,18 @@
 //! `iframe`: the nested document, its window and its `load` event.
 //!
-//! The feature-module contract is in [`super`]. The nested document is built on
-//! the first read of `contentDocument` or `contentWindow`, so `document` and
-//! the element bindings stay unchanged. A frame document gets a realm of its
-//! own in the isolate of the page, so its window is a real window of a real
-//! realm, as a browser gives one realm per window.
+//! The feature-module contract is in [`super`]. A frame with no resource to
+//! read, which is a frame with no `src`, an empty one or `about:blank`, has its
+//! document at once. A frame with a `src` gets one when its load runs, and
+//! `contentDocument` stays `null` until then, as a browser reports it. So
+//! `document` and the element bindings stay unchanged. A frame document gets a
+//! realm of its own in the isolate of the page, so its window is a real window
+//! of a real realm, as a browser gives one realm per window.
 //!
 //! A `srcdoc` is parsed directly. A `src` asks the host for its source through
 //! [`super::load_frame_source`], because the engine reads no file and opens no
-//! socket itself; a source the host does not have gives an empty HTML document,
-//! and the `load` event then says that the frame is ready, not that the resource
-//! arrived.
+//! socket itself. A source the host does not have gives no document at all: the
+//! `load` event still fires, because a browser reports a failed load with one,
+//! but the frame stays empty.
 
 use super::bindings::{error, set_function, string};
 use crate::ScriptError;
@@ -77,7 +79,9 @@ const FRAMES: &str = r#"
       return '';
     }
     var loaded = globalThis.__zipLoadFrameSource(url);
-    return typeof loaded === 'string' ? loaded : '';
+    // A source the host does not have is not an empty document: the frame
+    // keeps no document, and `contentDocument` reports null.
+    return typeof loaded === 'string' ? loaded : null;
   }
 
   // Parses the source into a document of the session store and opens the realm
@@ -88,6 +92,9 @@ const FRAMES: &str = r#"
     var url = source.slice(0, 4) === 'src:' ? source.slice(4) : '';
     var path = url.split('?')[0].split('#')[0];
     var text = textOf(source);
+    if (text === null) {
+      return false;
+    }
     var parsed = null;
     // An XML, SVG or XHTML resource is parsed as XML, like a browser does; a
     // source that the XML parser rejects falls back to HTML, which gives the
@@ -133,6 +140,29 @@ const FRAMES: &str = r#"
     WINDOWS.delete(frame);
     ROOTS.delete(frame);
     FIRED.delete(frame);
+  }
+
+  // A frame that reads no resource has its document at once: a frame with no
+  // `src`, an empty one, `about:blank` or a `srcdoc`. Any other frame waits for
+  // its load.
+  function immediate(frame) {
+    if (frame.getAttribute('srcdoc') !== null) {
+      return true;
+    }
+    var src = frame.getAttribute('src');
+    return src === null || src === '' || src === 'about:blank';
+  }
+
+  // The document a frame already has. It never builds one, so a frame that is
+  // still loading reports null. Drops the old content when the frame reached
+  // another source, as a navigation would.
+  function built(frame) {
+    var source = sourceOf(frame);
+    if (SOURCES.get(frame) !== source) {
+      reset(frame, source);
+    }
+    var document_ = DOCUMENTS.get(frame);
+    return document_ === undefined ? null : document_;
   }
 
   // Drops the old content when the frame reaches another source, as a
@@ -183,7 +213,7 @@ const FRAMES: &str = r#"
   // The window of a frame is the global object of its own realm, so its
   // `document`, its prototypes and its event target belong to the frame.
   function windowOf(frame) {
-    if (documentOf(frame) === null) {
+    if (built(frame) === null) {
       return null;
     }
     var window_ = WINDOWS.get(frame);
@@ -191,9 +221,13 @@ const FRAMES: &str = r#"
   }
 
   function fire(frame, source) {
-    // The window of a frame is built on demand, with its own realm and its
-    // classes. A frame that nobody reads, such as a clone of a page in a test,
-    // must not pay for that: only an existing window hears its `load`.
+    // The load of a frame builds its document, so a handler that runs now
+    // already reads it. A source the host does not have builds none, and the
+    // frame stays empty.
+    documentOf(frame);
+    // The window of a frame is built with its own realm and its classes. A
+    // frame that nobody reads, such as a clone of a page in a test, must not
+    // pay for that: only an existing window hears its `load`.
     var window_ = WINDOWS.get(frame);
     var event = new Event('load');
     // A handler that runs here can set the source of another frame. `load` is a
@@ -322,6 +356,18 @@ const FRAMES: &str = r#"
       return result;
     };
     wrapped.__zipFrameWrap = true;
+    // A case reads `length` to count the parameters of a method, as
+    // `parent.moveBefore.length > 1` does, so the wrapper reports the count of
+    // the function it wraps. It is read at call time because a module rewrites
+    // the method when it installs.
+    Object.defineProperty(wrapped, 'length', {
+      get: function () {
+        var current = TREE[name];
+        var call = typeof current === 'function' ? current : original;
+        return call === null ? 0 : call.length;
+      },
+      configurable: true
+    });
     Object.defineProperty(target, name, {
       value: wrapped, writable: true, configurable: true
     });
@@ -358,13 +404,24 @@ const FRAMES: &str = r#"
 
   Object.defineProperty(ELEMENT, 'contentDocument', {
     get: function () {
-      return this.localName === 'iframe' ? documentOf(this) : null;
+      if (this.localName !== 'iframe') {
+        return null;
+      }
+      // A frame that reads no resource has its document; a frame with a `src`
+      // reports the one its load built, or null while it loads.
+      return immediate(this) ? documentOf(this) : built(this);
     },
     configurable: true
   });
   Object.defineProperty(ELEMENT, 'contentWindow', {
     get: function () {
-      return this.localName === 'iframe' ? windowOf(this) : null;
+      if (this.localName !== 'iframe') {
+        return null;
+      }
+      if (immediate(this)) {
+        documentOf(this);
+      }
+      return windowOf(this);
     },
     configurable: true
   });

@@ -52,14 +52,23 @@ fn paint_group(image: &mut RgbaImage, group: &[TextRun], decoration: &Decoration
     if decoration.color[3] == 0 {
         return;
     }
-    let left = first.x.round() as i32;
-    let right = (last.x + last.width).round() as i32;
+    // `text-decoration-inset` shortens the line at its start and its end, and
+    // `text-underline-offset` moves the underline down and the overline up.
+    let inset = decoration.inset;
+    let left = (first.x + inset[0].max(0.0)).round() as i32;
+    let right = (last.x + last.width - inset[1].max(0.0)).round() as i32;
     let width = (right - left).max(0) as u32;
     let top = first.y.round() as i32;
     let height = first.height.max(0.0).round() as u32;
     if width == 0 || height == 0 {
         return;
     }
+    let clip = first.clip;
+    let offset = if decoration.offset.is_finite() {
+        decoration.offset.round() as i32
+    } else {
+        0
+    };
     let thickness = thickness(decoration, height);
     // Ahem has its ascent at 0.8 of the em, so the alphabetic baseline sits
     // there. An underline starts at the baseline and hangs below it, which is
@@ -69,28 +78,62 @@ fn paint_group(image: &mut RgbaImage, group: &[TextRun], decoration: &Decoration
     let underline = baseline;
     let middle = top + (height as f32 * STRIKE).round() as i32;
     if decoration.overline {
-        line(image, left, top, width, thickness, decoration.color);
+        line(
+            image,
+            left,
+            top - offset,
+            width,
+            thickness,
+            decoration.color,
+            clip,
+        );
     }
     if decoration.underline {
-        line(image, left, underline, width, thickness, decoration.color);
+        line(
+            image,
+            left,
+            underline + offset,
+            width,
+            thickness,
+            decoration.color,
+            clip,
+        );
     }
     if decoration.line_through {
-        line(image, left, middle, width, thickness, decoration.color);
+        line(
+            image,
+            left,
+            middle,
+            width,
+            thickness,
+            decoration.color,
+            clip,
+        );
     }
 }
 
-/// Paints one horizontal line, clipped to the image.
-fn line(image: &mut RgbaImage, x: i32, y: i32, width: u32, thickness: u32, color: [u8; 4]) {
-    rect::paint(
-        image,
-        Rect {
-            x,
-            y,
-            width,
-            height: thickness,
-        },
-        color,
-    );
+/// Paints one horizontal line, clipped to the image and to the clip of its run.
+#[allow(clippy::too_many_arguments)]
+fn line(
+    image: &mut RgbaImage,
+    x: i32,
+    y: i32,
+    width: u32,
+    thickness: u32,
+    color: [u8; 4],
+    clip: Option<[f32; 4]>,
+) {
+    let area = Rect {
+        x,
+        y,
+        width,
+        height: thickness,
+    }
+    .clip(clip);
+    if area.is_empty() {
+        return;
+    }
+    rect::paint(image, area, color);
 }
 
 /// Returns the painted thickness of the lines in pixels.

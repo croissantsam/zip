@@ -7,9 +7,11 @@ boxes of its block children, in viewport coordinates. It reads `width`,
 `height`, the four `margin-*` and the four `padding-*` from the `<style>` sheets
 of the document, plus `display` to decide which child is a block, `position`,
 the four offsets and `overflow` to place it, `font-size`, `line-height`,
-`letter-spacing`, `word-spacing`, `white-space`, `text-align` and `color` for
-the text, and `border-style`, `border-radius`, `background-color` and
-`background-image` for what the painter draws.
+`letter-spacing`, `word-spacing`, `white-space`, `text-align`, `text-indent`,
+`overflow-wrap`, `word-break`, the four `text-decoration-*` properties and
+`color` for the text, and `border-style`, `border-radius`, `background-color`,
+`background-image`, `box-shadow` and the four `outline-*` properties for what
+the painter draws.
 
 It produces geometry only. It never writes pixels, never reads a window and
 never touches a script.
@@ -32,7 +34,9 @@ never touches a script.
   border is read from `border-width`, `border-style` and `border-color`, and
   exists only when the style is not `none` and the width is positive. When the
   four sides differ, the top side wins.
-- A length is a pixel value, a percentage or `auto`. A percentage of a width,
+- A length is a pixel value, a percentage, `auto`, or a font-relative unit:
+  `em` is one font size of its element, `ch` is one `em` because every Ahem
+  glyph advances one em, and `rem` is the sixteen pixel root size. A percentage of a width,
   of a margin or of a padding resolves against the width of the containing block
   content box; a percentage of a height resolves against the height of that box,
   which must be definite, and against the viewport on the root. A declared length
@@ -89,8 +93,34 @@ never touches a script.
   lays out as `left`. `letter-spacing` adds to every character and
   `word-spacing` to every space.
 - A text run is a rectangle in viewport coordinates: `x`, `y` at the top of its
-  line box, `width`, the font size as `height`, and the computed `color`. Runs
-  follow their box through a `position` shift.
+  line box, `width`, the font size as `height`, the computed `color` and its
+  `decoration`, when `text-decoration-line` names a line. Runs follow their box
+  through a `position` shift.
+- `text-indent` moves the first line of a block, counts in the width that line
+  may use, and takes a pixel length, a percentage of the content width or an
+  `em`. `text-align: justify` spreads the free space of a line over its spaces
+  and leaves the last line alone.
+- `letter-spacing` is not added after the last glyph of a line.
+  `overflow-wrap: break-word` or `anywhere` and `word-break: break-all` break
+  inside a word that does not fit. A `<br>` starts a new line, and a tab in
+  `pre`, `pre-wrap` or `break-spaces` is eight character cells.
+- `border_style` keeps the style the painter must draw: `Solid`, `Dashed`,
+  `Dotted`, or `None`. A style the painter does not draw yet becomes `Solid`.
+- `outline` holds the width, the offset, the color and the style of a declared
+  outline, and is absent when the style is `none` or the width is zero. It takes
+  no room in layout. `shadow` holds the first `box-shadow` layer: offset, blur,
+  spread and color, and no `inset` shadow.
+- `border_style` keeps every style the cascade accepts: `Solid`, `Dashed`,
+  `Dotted`, `Double`, `Groove`, `Ridge`, `Inset` and `Outset`.
+- `clips` is true when `overflow` is not `visible`, because there is no scroll,
+  so `hidden`, `clip`, `auto` and `scroll` all clip. `clip` is the rectangle
+  that the content of a box keeps: the padding box of the nearest clipping
+  ancestor, intersected with the clips outside it. The box that clips is not
+  clipped by itself, only its descendants and its runs. A box or a run belongs
+  to a clipping box when its whole rectangle lies in the padding box, which is
+  exact for a page whose clipping box holds its children.
+- `Decoration::offset` comes from `text-underline-offset` and
+  `Decoration::inset` from `text-decoration-inset`; both default to zero.
 - Children stack inside the content box of their parent, at any depth, and a
   parent box comes before its descendants in `children()`, so that order is a
   paint order.
@@ -112,7 +142,9 @@ computed styles. Never add `zip-engine`: the dependency goes the other way.
 | `src/lib.rs` | Boxes, the layout pass and the style reads |
 | `src/color.rs` | Reads a color in every CSS form, and the gradient forms of `background-image` |
 | `src/text.rs` | Inline text in Ahem metrics: tokens, lines, wrapping, alignment |
-| `src/text/style.rs` | Reads the text properties of one element: size, line height, spacing, whitespace |
+| `src/text/style.rs` | Reads the text properties of one element: size, line height, spacing, whitespace, indent, decoration |
+| `src/shadow.rs` | Reads `box-shadow` and `outline-*` into the values the painter draws |
+| `src/clip.rs` | The clip rectangle of an overflowing box, for its descendants and its runs |
 
 ## Commands
 

@@ -149,13 +149,16 @@ pub(crate) fn parse_qualified_name(
 
 /// Splits and checks the qualified name of an attribute against a namespace.
 ///
-/// An attribute local name takes the XML `Name` production, as the attribute
-/// methods have always checked it here.
+/// An attribute local name takes the wide rule of
+/// [`attrs::is_valid_attribute_name`]: every character except a null, an ASCII
+/// whitespace, `/`, `=` and `>`. The XML `Name` production was wider than the
+/// standard for the attribute methods, so `setAttributeNS` refused names such
+/// as `a\u{1}` that the suite accepts.
 fn parse_attribute_qualified_name(
     namespace: &str,
     qualified: &str,
 ) -> Result<(Option<String>, String), &'static str> {
-    parse_qualified(namespace, qualified, is_name)
+    parse_qualified(namespace, qualified, attrs::is_valid_attribute_name)
 }
 
 /// Splits a qualified name into its parts, and checks each part.
@@ -238,29 +241,6 @@ fn is_valid_prefix(name: &str) -> bool {
                 && character != '/'
                 && character != '>'
         })
-}
-
-/// Returns true when `name` matches the XML `Name` production.
-fn is_name(name: &str) -> bool {
-    let mut characters = name.chars();
-    let Some(first) = characters.next() else {
-        return false;
-    };
-    is_name_start(first) && characters.all(is_name_character)
-}
-
-/// Returns true for a character that may start a name.
-fn is_name_start(character: char) -> bool {
-    character.is_ascii_alphabetic() || character == '_' || character == ':' || !character.is_ascii()
-}
-
-/// Returns true for a character that may follow the first name character.
-fn is_name_character(character: char) -> bool {
-    is_name_start(character)
-        || character.is_ascii_digit()
-        || matches!(character, '-' | '.' | '\u{B7}')
-        || ('\u{300}'..='\u{36F}').contains(&character)
-        || ('\u{203F}'..='\u{2040}').contains(&character)
 }
 
 /// Reads a namespace argument: `null` and `undefined` mean no namespace.

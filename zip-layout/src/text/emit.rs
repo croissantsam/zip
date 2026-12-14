@@ -1,0 +1,96 @@
+//! Turns the lines of one block into text runs.
+//!
+//! A run is a rectangle in viewport coordinates, plus its color and its
+//! decoration. `justify` fills every line but the last one, and
+//! `text-align-last` may place that last line on its own.
+
+use super::Line;
+use super::style::Alignment;
+use crate::TextRun;
+
+/// Where the lines of one block are placed.
+pub(super) struct Frame {
+    /// Left edge of the content box.
+    pub x: f32,
+    /// Top edge of the content box.
+    pub y: f32,
+    /// Width of the content box.
+    pub width: f32,
+    /// Alignment of the lines but the last one.
+    pub align: Alignment,
+    /// Alignment of the last line.
+    pub last_align: Alignment,
+    /// Height of a line box that carries no text of its own.
+    pub line_height: f32,
+}
+
+/// Turns the lines into text runs, appends them and returns their total height.
+pub(super) fn emit(lines: &[Line], frame: &Frame, runs: &mut Vec<TextRun>) -> f32 {
+    let (x, y, width) = (frame.x, frame.y, frame.width);
+    let (align, last_align, default_height) = (frame.align, frame.last_align, frame.line_height);
+    let mut top = y;
+    let last = lines.len().saturating_sub(1);
+    for (index, line) in lines.iter().enumerate() {
+        let height = if line.height > 0.0 {
+            line.height
+        } else {
+            default_height
+        };
+        let current = if index == last { last_align } else { align };
+        let free = (width - line.width).max(0.0);
+        let offset = match current {
+            Alignment::Left | Alignment::Justify => 0.0,
+            Alignment::Center => free / 2.0,
+            Alignment::Right => free,
+        };
+        // `justify` fills every line but the last one, as CSS says, and a line
+        // of Ahem spreads its free space over the spaces it holds.
+        let spaces = line
+            .placed
+            .iter()
+            .filter(|placed| !placed.glyph && placed.width > 0.0)
+            .count();
+        let extra = if current == Alignment::Justify && spaces > 0 {
+            free / spaces as f32
+        } else {
+            0.0
+        };
+        let mut shift = 0.0;
+        for placed in &line.placed {
+            if !placed.glyph || placed.width <= 0.0 {
+                shift += extra;
+                continue;
+            }
+            let leading = ((height - placed.style.font_size) / 2.0).max(0.0);
+            let mut decoration = placed.style.decoration;
+            if let Some(decoration) = decoration.as_mut() {
+                // A percentage inset is a share of the line, which is the
+                // closest the slice gets to the width of the inline box.
+                decoration.inset = placed.style.resolved_inset(line.width);
+            }
+            let run = TextRun {
+                x: x + offset + placed.x + shift,
+                y: top + leading,
+                width: placed.width,
+                height: placed.style.font_size,
+                color: placed.style.color,
+                decoration,
+                clip: None,
+            };
+            match runs.last_mut() {
+                Some(previous)
+                    if previous.color == run.color
+                        && previous.decoration == run.decoration
+                        && (previous.height - run.height).abs() < 0.5
+                        && (previous.y - run.y).abs() < 0.5
+                        && (previous.x + previous.width - run.x).abs() < 0.5 =>
+                {
+                    previous.width += run.width;
+                }
+                _ => runs.push(run),
+            }
+        }
+        top += height;
+    }
+    top - y
+}

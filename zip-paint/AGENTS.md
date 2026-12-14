@@ -47,6 +47,23 @@ one geometry produces the same pixels in any host.
   gap, both starting at the corner of their side. A style the painter does not
   draw yet, such as `double`, `groove`, `ridge`, `inset` or `outset`, paints
   solid.
+- A box paints its `shadow` first, behind its background: the shadow box is
+offset, grown by `spread`, blurred when `blur` is positive and clipped to its
+corner radius.
+- An `outline` paints after the border, as a frame of its width `offset` pixels
+outside the border box, clipped to the canvas. It takes no room, so it may fall
+past the edge.
+- A `double` border paints two bands a third of the width apart by a gap. A
+  `groove` or a `ridge` paints a band of two tones per side, the dark one on
+  top and left for a groove and swapped for a ridge. An `inset` or an `outset`
+  paints one band, dark on top and left for an inset. A tone is the color with
+  each channel scaled by 0.8 or 1.2 and clamped.
+- A `clip` from layout restricts what a box or a run paints: the painted
+  rectangle is intersected with it, and an empty intersection paints nothing.
+- A run with a `decoration` paints its lines after its glyphs: `underline` at the
+bottom of the run, `overline` at the top, `line_through` in the middle, of the
+run width and the declared thickness. `offset` moves the underline down and the
+overline up, and `inset` shortens the line at its start and its end.
 - Each `TextRun` of the layout paints as a filled rectangle in its color: a
 glyph of Ahem, the test font of WPT, is exactly a square of the font size, so
 the box of the run is the glyph. Runs paint after every box, and a run of a zero

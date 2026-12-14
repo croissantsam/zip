@@ -3,7 +3,9 @@
 /// A property that has a computed value.
 ///
 /// The set is fixed: a declaration for any other property is ignored by the
-/// cascade. Shorthands such as `font` and `margin` are not expanded yet.
+/// cascade. The `margin`, `padding`, `border`, `background`, `font`,
+/// `text-decoration` and `outline` shorthands expand in `shorthand.rs` and
+/// `value.rs` before the cascade orders the declarations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PropertyId {
     /// `display`
@@ -100,6 +102,14 @@ pub enum PropertyId {
     OverflowWrap,
     /// `word-break`
     WordBreak,
+    /// `text-underline-offset`
+    TextUnderlineOffset,
+    /// `text-decoration-inset`
+    TextDecorationInset,
+    /// `tab-size`
+    TabSize,
+    /// `text-align-last`
+    TextAlignLast,
 }
 
 impl PropertyId {
@@ -152,6 +162,10 @@ impl PropertyId {
         Self::BoxShadow,
         Self::OverflowWrap,
         Self::WordBreak,
+        Self::TextUnderlineOffset,
+        Self::TextDecorationInset,
+        Self::TabSize,
+        Self::TextAlignLast,
     ];
 
     /// Returns the identifier of one property by its CSS name, ignoring ASCII
@@ -212,6 +226,10 @@ impl PropertyId {
             Self::BoxShadow => "box-shadow",
             Self::OverflowWrap => "overflow-wrap",
             Self::WordBreak => "word-break",
+            Self::TextUnderlineOffset => "text-underline-offset",
+            Self::TextDecorationInset => "text-decoration-inset",
+            Self::TabSize => "tab-size",
+            Self::TextAlignLast => "text-align-last",
         }
     }
 
@@ -258,7 +276,11 @@ impl PropertyId {
             | Self::TextDecorationThickness
             | Self::TextShadow
             | Self::OverflowWrap
-            | Self::WordBreak => true,
+            | Self::WordBreak
+            | Self::TextUnderlineOffset
+            | Self::TextDecorationInset
+            | Self::TabSize
+            | Self::TextAlignLast => true,
             Self::Visibility
             | Self::Color
             | Self::FontSize
@@ -317,6 +339,10 @@ impl PropertyId {
             Self::BoxShadow => "none",
             Self::OverflowWrap => "normal",
             Self::WordBreak => "normal",
+            Self::TextUnderlineOffset => "auto",
+            Self::TextDecorationInset => "auto",
+            Self::TabSize => "8",
+            Self::TextAlignLast => "auto",
         }
     }
 
@@ -328,5 +354,5 @@ impl PropertyId {
 
 impl PropertyId {
     /// Number of known properties.
-    pub const COUNT: usize = 47;
+    pub const COUNT: usize = 51;
 }

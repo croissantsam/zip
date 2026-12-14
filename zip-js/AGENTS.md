@@ -24,6 +24,9 @@ CSS layout or the shell.
   transport under `fetch`. The host starts a request and reports its response;
   this crate owns the promise. Nothing here opens a socket.
 - `ScriptRealm::pump`: one step of the network side of the event loop.
+- `CookieBridge`, `set_bridge`, `set_document_url`: the cookie store that
+  `document.cookie` asks. The jar stays in the host; this crate only declares
+  the two calls and keeps the URL of the page.
 - A feature module installs through `install` and `install_document`. Those
   helpers stay `pub(crate)`, and a host uses only the items above.
 
@@ -162,6 +165,15 @@ a  plain `location` object. The setters go back through the brick, so a value
   tokens by identity, so a token per realm throws `TypeError: no access` on the
   first cross-realm read. `close_frame_realms` drops every frame realm with the
   page realm.
+- `document.cookie` reads and writes through `CookieBridge`, which the host
+  installs with `set_bridge`. The accessor uses `set_document_url`, the
+  committed URL that the engine sets when it opens the realm, and falls back to
+  `location.href`. A read hides `HttpOnly` cookies; the jar, not the binding,
+  applies the attribute rules of RFC 6265. With no bridge a read gives `""` and
+  a write does nothing. `document.URL` and the page location come from the same
+  URL, and a realm whose host gives no `location` still gets one.
+- `btoa` and `atob` work on one byte per code point. A code unit above U+00FF
+  and a character outside the base64 alphabet throw `InvalidCharacterError`.
 - An `iframe` builds its document on the first read of `contentDocument`, and
   fires one `load` per source on the element and on its window. The writes of
   `appendChild`, `insertBefore` and `replaceChild` are wrapped on
@@ -239,7 +251,9 @@ a  plain `location` object. The setters go back through the brick, so a value
 `move_before` (`Node.moveBefore`), `shadow` (`attachShadow`, `ShadowRoot`),
 `net` (`Headers`, `Request`, `Response`, `fetch`), `url_api` (`URL`),
 `search_params` (`URLSearchParams`, `URL.prototype.searchParams`),
-`blob` (`Blob`, `TextDecoder`, `TextEncoder`), `xhr` (`XMLHttpRequest`) and
+`blob` (`Blob`, `TextDecoder`, `TextEncoder`), `xhr` (`XMLHttpRequest`),
+`cookie` (`document.cookie`, `document.URL`, the page location) and
+`encode` (`btoa`, `atob`) and
 `frame` (the `iframe` document, its window and its `load`). A
 module offers `install(scope)` for its
 classes and globals and `install_document(scope, object)` for its `document`

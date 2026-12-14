@@ -541,12 +541,17 @@ fn compare_case(
     if contains_ci(test, "<script") || contains_ci(&reference_text, "<script") {
         return Outcome::Skip(SCRIPT.to_owned());
     }
-    let need = page_need(test_probe, test, suite, case_path)
-        .or_else(|| page_need(&reference_probe, &reference_text, suite, reference));
-    match need {
-        Some(Need::Resource) => return Outcome::Skip(RESOURCE.to_owned()),
-        Some(Need::Unpainted) => return Outcome::Skip(UNPAINTED.to_owned()),
-        None => {}
+    let needs = [
+        page_need(test_probe, test, suite, case_path),
+        page_need(&reference_probe, &reference_text, suite, reference),
+    ];
+    // A file the harness cannot read is the stronger claim about the pair, so
+    // it wins over a paint gap on the other page.
+    if needs.contains(&Some(Need::Resource)) {
+        return Outcome::Skip(RESOURCE.to_owned());
+    }
+    if needs.contains(&Some(Need::Unpainted)) {
+        return Outcome::Skip(UNPAINTED.to_owned());
     }
     if !text_is_drawable(test_probe, &reference_probe) {
         return Outcome::Skip(TEXT.to_owned());

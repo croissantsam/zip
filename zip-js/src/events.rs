@@ -64,10 +64,16 @@ const EVENTS: &str = r#"
     return 'object:' + extra;
   }
 
-  function parentOf(target) {
+  // The next target up the path. A shadow root has no parent node, so a
+  // composed event crosses it to its host and a plain one stops there, as the
+  // event path of the DOM standard says.
+  function parentOf(target, composed) {
     if (target === null || target === undefined || target === documentTarget) return null;
     var parent = target.parentNode;
-    return parent === undefined ? null : parent;
+    if (parent !== null && parent !== undefined) return parent;
+    if (!composed) return null;
+    var host = target.host;
+    return host === null || host === undefined ? null : host;
   }
 
   // A node of a shadow tree has no window of its own, so `window.event` stays
@@ -110,12 +116,20 @@ const EVENTS: &str = r#"
 
   function optionsOf(options) {
     if (options === null || typeof options !== 'object') {
-      return { capture: Boolean(options), once: false, passive: false };
+      return { capture: Boolean(options), once: false, passive: false, signal: undefined };
+    }
+    var signal = options.signal;
+    // The dictionary member is an `AbortSignal`, so a null value is not
+    // convertible and the call throws before anything is added, even when the
+    // callback is null too.
+    if (signal === null) {
+      throw new TypeError('The signal member of the options is not an AbortSignal.');
     }
     return {
       capture: Boolean(options.capture),
       once: Boolean(options.once),
-      passive: Boolean(options.passive)
+      passive: Boolean(options.passive),
+      signal: signal
     };
   }
 
@@ -148,17 +162,28 @@ const EVENTS: &str = r#"
     var options = optionsOf(options);
     options.passive = passiveOf(this, typeString, arguments[2]);
     if (callback === null || callback === undefined) return;
+    // A signal that is already aborted adds nothing, and a signal that aborts
+    // later removes the listener, as `add an event listener` says.
+    var signal = options.signal;
+    var linked = signal !== undefined && signal !== null;
+    if (linked && signal.aborted) return;
     var list = listFor(key, typeString, true);
     for (var i = 0; i < list.length; i += 1) {
       if (list[i].callback === callback && list[i].capture === options.capture) return;
     }
-    list.push({
+    var entry = {
       callback: callback,
       capture: options.capture,
       once: options.once,
       passive: options.passive,
       removed: false
-    });
+    };
+    list.push(entry);
+    if (linked && typeof signal.addEventListener === 'function') {
+      signal.addEventListener('abort', function () {
+        removeListener(key, typeString, entry);
+      }, { once: true });
+    }
   }
 
   // Removing a listener reads only `capture`: the other members of the options
@@ -267,10 +292,10 @@ const EVENTS: &str = r#"
     if (keyOf(this) === null) return true;
 
     var path = [this];
-    var current = parentOf(this);
+    var current = parentOf(this, state.composed);
     while (current !== null && current !== undefined) {
       path.push(current);
-      current = parentOf(current);
+      current = parentOf(current, state.composed);
     }
     // The window is the last target of the page document, as the DOM path has
     // it. A document a script made has no window of its own.

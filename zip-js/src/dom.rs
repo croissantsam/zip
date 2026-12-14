@@ -55,6 +55,39 @@ pub(crate) fn kind(document: &Document, node: NodeId) -> Option<NodeKind> {
     })
 }
 
+/// Returns the `nodeName` of an element, with the case rule of its document.
+///
+/// An element of the HTML namespace reports its name in upper case only when
+/// its document is an HTML document. A detached element made by an XML
+/// document keeps the case of the source, as `createElementNS` wrote it, so
+/// `owner_is_html` carries the kind of the document its wrapper recorded.
+pub(crate) fn element_node_name(
+    document: &Document,
+    node: NodeId,
+    owner_is_html: Option<bool>,
+) -> String {
+    let Some(element) = document
+        .node(node)
+        .and_then(|node| node.data().as_element())
+    else {
+        return String::new();
+    };
+    let name = element.qualified_name();
+    if element.namespace_uri() != Namespace::Html.uri() {
+        return name;
+    }
+    let html = document
+        .document_of(node)
+        .map(|root| document.is_html_document(root))
+        .or(owner_is_html)
+        .unwrap_or(true);
+    if html {
+        name.to_ascii_uppercase()
+    } else {
+        name
+    }
+}
+
 /// Returns the DOM `nodeName` of `node`.
 pub(crate) fn node_name(document: &Document, node: NodeId) -> String {
     let Some(data) = document.node(node).map(|node| node.data()) else {

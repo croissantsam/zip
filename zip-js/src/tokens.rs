@@ -9,7 +9,7 @@
 use crate::ScriptError;
 use v8::{Local, Object, PinScope};
 
-/// The JavaScript class, the live proxy and the `classList` getter.
+/// The JavaScript class, the live proxy and the token-list getters.
 const CLASSES: &str = r#"
 (function () {
   'use strict';
@@ -287,18 +287,64 @@ const CLASSES: &str = r#"
     return list;
   }
 
-  Object.defineProperty(globalThis.__zipPrototypes.element, 'classList', {
-    get: function () {
-      var list = LISTS.get(this);
-      if (list !== undefined) { return list; }
-      list = createList(this, 'class');
-      LISTS.set(this, list);
-      return list;
-    },
-    // An assignment is ignored, so a strict-mode write does not throw.
-    set: function () {},
-    enumerable: true,
-    configurable: true
+  // The list of one element and one attribute, made on the first read and kept
+  // live afterwards.
+  function listOf(element, attribute) {
+    var lists = LISTS.get(element);
+    if (lists === undefined) {
+      lists = Object.create(null);
+      LISTS.set(element, lists);
+    }
+    var list = lists[attribute];
+    if (list === undefined) {
+      list = createList(element, attribute);
+      lists[attribute] = list;
+    }
+    return list;
+  }
+
+  function defineTokenList(name, attribute, supported) {
+    Object.defineProperty(globalThis.__zipPrototypes.element, name, {
+      get: function () {
+        // The getter is on `Element.prototype`, so an element that the
+        // interface does not cover reads `undefined` and not a list.
+        if (!supported(this)) { return undefined; }
+        return listOf(this, attribute);
+      },
+      // An assignment is ignored, so a strict-mode write does not throw.
+      set: function () {},
+      enumerable: true,
+      configurable: true
+    });
+  }
+
+  var HTML = 'http://www.w3.org/1999/xhtml';
+  var SVG = 'http://www.w3.org/2000/svg';
+  var MATHML = 'http://www.w3.org/1998/Math/MathML';
+  function isOneOf(element, names) {
+    return names.indexOf(element.localName) !== -1;
+  }
+
+  // `classList` is on every element, in every namespace.
+  defineTokenList('classList', 'class', function () { return true; });
+  // `relList` follows the link elements of HTML, and `a` in SVG and MathML,
+  // as the HTML and SVG standards split it.
+  defineTokenList('relList', 'rel', function (element) {
+    if (isOneOf(element, ['a']) &&
+        (element.namespaceURI === SVG || element.namespaceURI === MATHML)) {
+      return true;
+    }
+    return element.namespaceURI === HTML &&
+           isOneOf(element, ['a', 'area', 'link']);
+  });
+  defineTokenList('htmlFor', 'for', function (element) {
+    return element.namespaceURI === HTML && isOneOf(element, ['output']);
+  });
+  defineTokenList('sandbox', 'sandbox', function (element) {
+    return element.namespaceURI === HTML && isOneOf(element, ['iframe']);
+  });
+  defineTokenList('sizes', 'sizes', function (element) {
+    return element.namespaceURI === HTML && isOneOf(element, ['link']);
   });
 })();
 "#;
