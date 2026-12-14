@@ -15,14 +15,21 @@
 //! when `border-style` is neither `none` nor `hidden` and the width is positive,
 //! and a `currentcolor` border takes the computed `color` of the element.
 //!
-//! A block with `height: auto` takes its content height: the sum of its block
-//! children, each with its top and bottom margin, plus its vertical padding and
-//! borders. Margins collapse between adjacent siblings, where the larger of the
-//! bottom and the top margin wins, and between a parent and its first child,
-//! when the parent has no border and no padding on that side. The bottom margin
-//! of a last child does not collapse with the parent bottom margin yet. Inline
-//! content is not laid out, so a block that holds only inline children still
-//! has a content height of zero.
+//! A block with `height: auto` takes its content height: the lines of its own
+//! inline content, then the sum of its block children, each with its top and
+//! bottom margin, plus its vertical padding and borders. Margins collapse
+//! between adjacent siblings, where the larger of the bottom and the top margin
+//! wins, and between a parent and its first child, when the parent has no
+//! border and no padding on that side. The bottom margin of a last child does
+//! not collapse with the parent bottom margin yet.
+//!
+//! The inline content of a block is laid out in Ahem metrics, in `text.rs`. Ahem
+//! is the test font of WPT: a glyph is a filled square of the font size and a
+//! space is empty, so no font file is read. White space is collapsed as
+//! `white-space` says, a word that does not fit starts a new line, `line-height`
+//! sizes the line box, `text-align` shifts the line, and the glyphs leave as
+//! [`TextRun`]s that the painter fills. The text of a block follows its block
+//! children, which is exact while a block child starts every content group.
 //!
 //! A length may be a pixel value, a percentage or `auto`. A percentage of a
 //! `width`, of a `margin-*` or of a `padding-*` resolves against the width of
@@ -51,6 +58,8 @@
 #![forbid(unsafe_code)]
 
 mod color;
+mod shadow;
+mod text;
 
 pub use color::Gradient;
 
@@ -191,6 +200,54 @@ pub struct BlockBox {
     /// Background gradient of the box, when the cascade declares a
     /// `linear-gradient` the reader understands.
     pub gradient: Option<Gradient>,
+    /// Outer shadow of the box, when `box-shadow` declares one the reader
+    /// understands.
+    pub shadow: Option<BoxShadow>,
+    /// Outline of the box, when `outline-style` is not `none`.
+    pub outline: Option<Outline>,
+}
+
+/// A shadow of a box, in viewport pixels from the box.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BoxShadow {
+    /// Offset of the shadow to the right, in CSS pixels.
+    pub x: f32,
+    /// Offset of the shadow down, in CSS pixels.
+    pub y: f32,
+    /// Blur radius, in CSS pixels. Zero is a sharp edge.
+    pub blur: f32,
+    /// Spread radius, in CSS pixels.
+    pub spread: f32,
+    /// Color as 8-bit sRGB with straight alpha.
+    pub color: [u8; 4],
+}
+
+/// An outline drawn around a box, outside its border.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Outline {
+    /// Width of the line, in CSS pixels.
+    pub width: f32,
+    /// Distance from the border box, in CSS pixels.
+    pub offset: f32,
+    /// Color as 8-bit sRGB with straight alpha.
+    pub color: [u8; 4],
+    /// Style of the line, from `outline-style`.
+    pub style: BorderStyle,
+}
+
+/// The decoration lines of one text run.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Decoration {
+    /// A line under the text.
+    pub underline: bool,
+    /// A line over the text.
+    pub overline: bool,
+    /// A line through the middle of the text.
+    pub line_through: bool,
+    /// Color of the lines as 8-bit sRGB with straight alpha.
+    pub color: [u8; 4],
+    /// Thickness of the lines, in CSS pixels.
+    pub thickness: f32,
 }
 
 /// The border styles a box can carry.
@@ -217,6 +274,41 @@ pub struct Layout {
     root: Option<BlockBox>,
     body: Option<BlockBox>,
     children: Vec<BlockBox>,
+    text: Vec<TextRun>,
+}
+
+/// One stretch of text, in viewport coordinates.
+///
+/// The page draws Ahem, the test font of WPT: every glyph is a filled square
+/// of the font size and a space is empty. A run therefore carries the box of a
+/// stretch of characters and its color, not any glyph outline, and the painter
+/// fills that box. `height` is the font size, and `y` is the top of the line
+/// box, so a run can be shorter than its line.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TextRun {
+    /// Distance from the left edge of the viewport to the first glyph.
+    pub x: f32,
+    /// Distance from the top edge of the viewport to the top of the run.
+    pub y: f32,
+    /// Width of the run: one font size per character, spacing included.
+    pub width: f32,
+    /// Height of the run, which is the font size.
+    pub height: f32,
+    /// Color as 8-bit sRGB with straight alpha.
+    pub color: [u8; 4],
+    /// Decoration lines of the run, when `text-decoration-line` declares one.
+    pub decoration: Option<Decoration>,
+}
+
+/// The boxes and the text runs of the page being laid out.
+///
+/// The two travel together because one shift moves both: a relative box
+/// displaces its text with it, and so does an absolutely positioned one.
+struct Flow<'a> {
+    /// Block boxes, in paint order.
+    boxes: &'a mut Vec<BlockBox>,
+    /// Text runs, in paint order.
+    runs: &'a mut Vec<TextRun>,
 }
 
 impl Layout {
@@ -241,6 +333,17 @@ impl Layout {
     #[must_use]
     pub fn children(&self) -> &[BlockBox] {
         &self.children
+    }
+
+    /// Returns the text runs of the page, in document order.
+    ///
+    /// A run holds the box of a stretch of Ahem glyphs and its color, because a
+    /// glyph of Ahem is a filled square. The painter draws the runs after every
+    /// block box, which is exact while no later box covers an earlier line of
+    /// text.
+    #[must_use]
+    pub fn text(&self) -> &[TextRun] {
+        &self.text
     }
 }
 
@@ -297,16 +400,36 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
         width: metrics.content_width,
         height: body_height,
     };
-    let content_height = layout_children(
-        document,
-        body,
-        &styles,
-        content,
-        collapse_first,
-        containing,
-        &mut children,
-    );
-    let content_height = body_height.unwrap_or(content_height);
+    let mut runs = Vec::new();
+    // The inline content of the body follows its block children. A page that
+    // mixes the two keeps the text after the blocks, which is exact only when
+    // a block starts every content group.
+    let (children_height, text_height) = {
+        let mut flow = Flow {
+            boxes: &mut children,
+            runs: &mut runs,
+        };
+        let children_height = layout_children(
+            document,
+            body,
+            &styles,
+            content,
+            collapse_first,
+            containing,
+            &mut flow,
+        );
+        let text_height = text::layout_inline(
+            document,
+            &styles,
+            body,
+            content.x,
+            content.y + children_height,
+            content.width,
+            flow.runs,
+        );
+        (children_height, text_height)
+    };
+    let content_height = body_height.unwrap_or(children_height + text_height);
 
     let box_width = metrics.content_width
         + metrics.padding_left
@@ -325,6 +448,8 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
         border_style: border_kind(body_style),
         border_radius: radius(body_style, box_width, box_height),
         gradient: gradient(body_style, box_width, box_height),
+        shadow: shadow::box_shadow(body_style),
+        outline: shadow::outline(body_style),
     };
 
     let root =
@@ -334,6 +459,7 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
         root,
         body: Some(body_box),
         children,
+        text: runs,
     }
 }
 
@@ -360,6 +486,8 @@ fn html_box(style: Option<&ComputedStyle<'_>>, viewport: ViewportSize, body: Blo
         border_style: border_kind(style),
         border_radius: radius(style, width, height),
         gradient: gradient(style, width, height),
+        shadow: shadow::box_shadow(style),
+        outline: shadow::outline(style),
     }
 }
 
@@ -381,7 +509,7 @@ fn layout_children(
     content: ContentRect,
     collapse_first: bool,
     containing: Containing,
-    boxes: &mut Vec<BlockBox>,
+    flow: &mut Flow<'_>,
 ) -> f32 {
     let mut top = content.y;
     let mut pending_bottom: f32 = 0.0;
@@ -408,18 +536,20 @@ fn layout_children(
             // Out of the flow: it gives no height to the parent and no place
             // to its siblings, and it does not collapse a margin with them.
             layout_absolute(
-                document, *child, styles, child_top, content, containing, boxes,
+                document, *child, styles, child_top, content, containing, flow,
             );
             continue;
         }
-        let start = boxes.len();
+        let start = flow.boxes.len();
+        let run_start = flow.runs.len();
         let height = layout_block(
-            document, *child, styles, child_top, content, containing, boxes,
+            document, *child, styles, child_top, content, containing, flow,
         );
         if scheme(style) == Scheme::Relative {
             let offsets = offsets(style, content.width, content.height);
             let (dx, dy) = relative_delta(&offsets);
-            shift(&mut boxes[start..], dx, dy);
+            shift(&mut flow.boxes[start..], dx, dy);
+            shift_runs(&mut flow.runs[run_start..], dx, dy);
         }
         top = child_top + height;
         pending_bottom = vertical_margin(style, PropertyId::MarginBottom, content.width);
@@ -439,7 +569,7 @@ fn layout_block(
     border_top: f32,
     parent: ContentRect,
     containing: Containing,
-    boxes: &mut Vec<BlockBox>,
+    flow: &mut Flow<'_>,
 ) -> f32 {
     let style = styles.get(node);
     let metrics = horizontal(style, parent.width, 0.0);
@@ -448,8 +578,8 @@ fn layout_block(
         + metrics.padding_left
         + metrics.padding_right
         + 2.0 * metrics.border_width;
-    let index = boxes.len();
-    boxes.push(BlockBox {
+    let index = flow.boxes.len();
+    flow.boxes.push(BlockBox {
         x,
         y: border_top,
         width,
@@ -460,6 +590,8 @@ fn layout_block(
         border_style: border_kind(style),
         border_radius: 0.0,
         gradient: None,
+        shadow: shadow::box_shadow(style),
+        outline: shadow::outline(style),
     });
 
     let collapse_first = metrics.border_width == 0.0 && metrics.padding_top == 0.0;
@@ -481,19 +613,28 @@ fn layout_block(
         width: metrics.content_width,
         height: used_height(style, parent.height),
     };
-    let content_height = layout_children(
+    let children_height = layout_children(
         document,
         node,
         styles,
         content,
         collapse_first,
         inside,
-        boxes,
+        flow,
     );
-    let content_height = content.height.unwrap_or(content_height);
+    let text_height = text::layout_inline(
+        document,
+        styles,
+        node,
+        content.x,
+        content.y + children_height,
+        content.width,
+        flow.runs,
+    );
+    let content_height = content.height.unwrap_or(children_height + text_height);
     let height =
         content_height + metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
-    if let Some(block) = boxes.get_mut(index) {
+    if let Some(block) = flow.boxes.get_mut(index) {
         block.height = height;
         block.gradient = gradient(style, width, height);
         block.border_radius = radius(style, width, height);
@@ -514,7 +655,7 @@ fn layout_absolute(
     static_top: f32,
     parent: ContentRect,
     containing: Containing,
-    boxes: &mut Vec<BlockBox>,
+    flow: &mut Flow<'_>,
 ) {
     let style = styles.get(node);
     let base = containing.width;
@@ -545,8 +686,9 @@ fn layout_absolute(
     let box_width = content_width + edges_x;
     let declared_height = used_height(style, containing.height);
 
-    let index = boxes.len();
-    boxes.push(BlockBox {
+    let index = flow.boxes.len();
+    let run_start = flow.runs.len();
+    flow.boxes.push(BlockBox {
         x: parent.x + margin_left,
         y: static_top,
         width: box_width,
@@ -557,6 +699,8 @@ fn layout_absolute(
         border_style: border_kind(style),
         border_radius: 0.0,
         gradient: None,
+        shadow: shadow::box_shadow(style),
+        outline: shadow::outline(style),
     });
 
     let inside = Containing {
@@ -571,14 +715,23 @@ fn layout_absolute(
         width: content_width,
         height: declared_height,
     };
-    let content_height = layout_children(document, node, styles, content, false, inside, boxes);
+    let children_height = layout_children(document, node, styles, content, false, inside, flow);
+    let text_height = text::layout_inline(
+        document,
+        styles,
+        node,
+        content.x,
+        content.y + children_height,
+        content.width,
+        flow.runs,
+    );
     let height = match declared_height {
         Some(value) => value,
         None => match (offsets.top, offsets.bottom, containing.height) {
             (Some(top), Some(bottom), Some(base)) => {
                 (base - top - bottom - edges_y - margin_top - margin_bottom).max(0.0)
             }
-            _ => content_height,
+            _ => children_height + text_height + edges_y,
         },
     };
 
@@ -596,8 +749,11 @@ fn layout_absolute(
         (None, None) => static_top,
     };
 
-    let provisional = boxes.get(index).map_or((x, y), |block| (block.x, block.y));
-    if let Some(block) = boxes.get_mut(index) {
+    let provisional = flow
+        .boxes
+        .get(index)
+        .map_or((x, y), |block| (block.x, block.y));
+    if let Some(block) = flow.boxes.get_mut(index) {
         block.x = x;
         block.y = y;
         block.width = box_width;
@@ -606,7 +762,12 @@ fn layout_absolute(
         block.border_radius = radius(style, box_width, height);
     }
     shift(
-        &mut boxes[index + 1..],
+        &mut flow.boxes[index + 1..],
+        x - provisional.0,
+        y - provisional.1,
+    );
+    shift_runs(
+        &mut flow.runs[run_start..],
         x - provisional.0,
         y - provisional.1,
     );
@@ -675,6 +836,17 @@ fn shift(boxes: &mut [BlockBox], dx: f32, dy: f32) {
     for block in boxes {
         block.x += dx;
         block.y += dy;
+    }
+}
+
+/// Moves a run of text runs by the same shift, so text follows its box.
+fn shift_runs(runs: &mut [TextRun], dx: f32, dy: f32) {
+    if dx == 0.0 && dy == 0.0 {
+        return;
+    }
+    for run in runs {
+        run.x += dx;
+        run.y += dy;
     }
 }
 
@@ -770,7 +942,11 @@ fn first_block_child(
 /// `zip-style` has no user agent stylesheet, so `display` starts at `inline`.
 /// A `div` counts as a block box, because the user agent makes it one; any
 /// other element needs a declared `display: block`.
-fn is_block_child(document: &Document, node: NodeId, styles: &ComputedStyles<'_>) -> bool {
+pub(crate) fn is_block_child(
+    document: &Document,
+    node: NodeId,
+    styles: &ComputedStyles<'_>,
+) -> bool {
     let Some(element) = document
         .node(node)
         .and_then(|node| node.data().as_element())
@@ -1001,7 +1177,7 @@ fn used_height(style: Option<&ComputedStyle<'_>>, base: Option<f32>) -> Option<f
 }
 
 /// Reads a CSS pixel length: a number with `px`, or a bare zero.
-fn pixel(value: &str) -> Option<f32> {
+pub(crate) fn pixel(value: &str) -> Option<f32> {
     let value = value.trim();
     if value == "0" {
         return Some(0.0);

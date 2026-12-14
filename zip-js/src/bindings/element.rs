@@ -38,7 +38,9 @@ pub(crate) fn element_set_text(
     let Some(node) = node_from_object(scope, arguments.holder()) else {
         return;
     };
-    let text = if value.is_null() {
+    // `textContent` is a nullable string, so `null` and `undefined` both empty
+    // the node; only another value becomes text.
+    let text = if value.is_null() || value.is_undefined() {
         String::new()
     } else {
         value.to_rust_string_lossy(scope)

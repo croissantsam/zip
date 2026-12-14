@@ -136,7 +136,17 @@ impl HttpNetwork {
     /// an empty timer queue.
     #[must_use]
     pub fn pending(&self) -> bool {
-        self.next.load(Ordering::Relaxed) > self.settled.load(Ordering::Relaxed)
+        self.started() > self.settled()
+    }
+
+    /// Returns how many requests a page started.
+    fn started(&self) -> u64 {
+        self.next.load(Ordering::Relaxed)
+    }
+
+    /// Returns how many responses a realm took.
+    fn settled(&self) -> u64 {
+        self.settled.load(Ordering::Relaxed)
     }
 
     /// Lends one network to several pages.
@@ -232,19 +242,12 @@ fn worker(jobs: Receiver<Job>, shared: Arc<Shared>, base: Option<Url>) {
 
 /// Sends one page request through the HTTP client.
 fn send(client: &Client, base: Option<&Url>, request: &Request) -> Result<Response, NetError> {
-    let debug = std::env::var_os("ZIP_NET_DEBUG").is_some();
     let url = match base {
-        Some(base) => base.join(&request.url).map_err(|error| {
-            if debug {
-                eprintln!("zip-net join {} + {}: {error}", base.as_str(), request.url);
-            }
-            NetError::Failed(error.to_string())
-        })?,
+        Some(base) => base
+            .join(&request.url)
+            .map_err(|error| NetError::Failed(error.to_string()))?,
         None => Url::parse(&request.url).map_err(|_| NetError::UnsupportedUrl)?,
     };
-    if debug {
-        eprintln!("zip-net send {} {}", request.method, url.as_str());
-    }
     let mut http = HttpRequest::new(&request.method, url.as_str())
         .map_err(|error| NetError::Failed(error.to_string()))?;
     for (name, value) in &request.headers {
@@ -253,18 +256,14 @@ fn send(client: &Client, base: Option<&Url>, request: &Request) -> Result<Respon
     if !request.body.is_empty() {
         http = http.with_body(request.body.clone());
     }
-    let response = client.send(http).map_err(|error| {
-        if debug {
-            eprintln!("zip-net send failed for {}: {error}", url.as_str());
-        }
-        NetError::Failed(error.to_string())
-    })?;
     let HttpResponse {
         status,
         status_text,
         headers,
         body,
-    } = response;
+    } = client
+        .send(http)
+        .map_err(|error| NetError::Failed(error.to_string()))?;
     Ok(Response {
         status,
         status_text,

@@ -13,6 +13,13 @@
 //!
 //! A page also keeps its skip when the href carries another scheme, leaves the
 //! suite, or names a missing file.
+//!
+//! A `@font-face` that names Ahem, the test font of WPT, is removed from every
+//! sheet. Every Ahem glyph is a filled square of the font size, so the engine
+//! draws that font from its own metrics and never loads the `.ttf` the rule
+//! points at. Removing the rule is what keeps its `url()` from turning into a
+//! `resource` skip. A `@font-face` of any other family stays, and its `url()`
+//! keeps the page out of the comparison.
 
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -164,6 +171,7 @@ fn style_block(suite: &Path, base: &Path, block: &str, stack: &mut Vec<PathBuf>)
     let inner = open + 1;
     let end = find_ci(&block[inner..], "</style").map_or(block.len(), |offset| inner + offset);
     let css = resolve_imports(suite, base, &block[inner..end], stack, 0);
+    let css = strip_ahem_font_faces(&css);
     format!("{}{css}{}", &block[..inner], &block[end..])
 }
 
@@ -190,7 +198,7 @@ fn resolve_imports(
         let end = at + semi + 1;
         let statement = &css[at..end];
         match import_target(statement) {
-            Some((href, Media::DoesNotApply)) => {}
+            Some((_, Media::DoesNotApply)) => {}
             Some((href, Media::Applies)) => {
                 let nested = read_sheet(suite, base, href, stack, depth + 1);
                 out.push_str(nested.as_deref().unwrap_or(statement));
@@ -331,7 +339,7 @@ fn read_sheet(
         .map_or_else(|| base.to_path_buf(), Path::to_path_buf);
     let resolved = resolve_imports(suite, &parent, &css, stack, depth);
     stack.pop();
-    Some(resolved)
+    Some(strip_ahem_font_faces(&resolved))
 }
 
 /// Returns the text of a `data:text/css` URL.
@@ -365,13 +373,10 @@ fn percent_decode(text: &str) -> String {
     while index < bytes.len() {
         if bytes[index] == b'%' && index + 2 < bytes.len() {
             let hex = std::str::from_utf8(&bytes[index + 1..index + 3]).ok();
-            match hex.and_then(|hex| u8::from_str_radix(hex, 16).ok()) {
-                Some(byte) => {
-                    out.push(byte);
-                    index += 3;
-                    continue;
-                }
-                None => {}
+            if let Some(byte) = hex.and_then(|hex| u8::from_str_radix(hex, 16).ok()) {
+                out.push(byte);
+                index += 3;
+                continue;
             }
         }
         out.push(bytes[index]);
@@ -490,6 +495,57 @@ fn attributes(element: &str) -> Vec<(&str, &str)> {
         }
     }
     pairs
+}
+
+/// Removes every `@font-face` rule that names Ahem from one sheet.
+///
+/// The engine draws Ahem from its own metrics, so the font file the rule names
+/// is never needed, and its `url()` must not count as a missing resource. A
+/// rule of another family is kept as written.
+fn strip_ahem_font_faces(css: &str) -> String {
+    let mut out = String::with_capacity(css.len());
+    let mut pos = 0;
+    while let Some(offset) = find_ci(&css[pos..], "@font-face") {
+        let at = pos + offset;
+        out.push_str(&css[pos..at]);
+        let Some(open) = css[at..].find('{') else {
+            out.push_str(&css[at..]);
+            return out;
+        };
+        let body = at + open;
+        let Some(close) = css[body..].find('}') else {
+            out.push_str(&css[at..]);
+            return out;
+        };
+        let end = body + close + 1;
+        if !names_ahem_family(&css[body..end]) {
+            out.push_str(&css[at..end]);
+        }
+        pos = end;
+    }
+    out.push_str(css.get(pos..).unwrap_or_default());
+    out
+}
+
+/// Reports whether the body of one `@font-face` rule names Ahem.
+fn names_ahem_family(body: &str) -> bool {
+    for part in body.split(';') {
+        let part = part.rsplit_once('{').map_or(part, |(_, rule)| rule);
+        let Some((name, value)) = part.split_once(':') else {
+            continue;
+        };
+        if !name
+            .trim()
+            .trim_start_matches('{')
+            .eq_ignore_ascii_case("font-family")
+        {
+            continue;
+        }
+        return value
+            .split(['"', '\'', ',', ' ', '\n', '\t'])
+            .any(|family| family.eq_ignore_ascii_case("ahem"));
+    }
+    false
 }
 
 /// Returns the index of `needle` in `haystack`, ignoring ASCII case.

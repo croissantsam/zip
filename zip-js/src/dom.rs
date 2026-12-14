@@ -35,6 +35,7 @@ impl NodeKind {
             Self::Text => "text",
             Self::Comment => "comment",
             Self::TemplateContents => "fragment",
+            Self::ProcessingInstruction => "processingInstruction",
             _ => "node",
         }
     }

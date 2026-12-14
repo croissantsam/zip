@@ -91,11 +91,12 @@ fn read_head<R: BufRead>(reader: &mut R) -> Result<Head, HttpError> {
     let mut lines = Lines {
         reader,
         remaining: MAX_HEADER_BYTES,
+        last_bare_lf: false,
     };
     let line = lines
         .next()?
         .ok_or(HttpError::InvalidResponse("the response is empty"))?;
-    let (status, status_text) = parse_status_line(&line)?;
+    let (status, status_text) = parse_status_line(&line.bytes)?;
 
     let mut headers = Vec::new();
     // A connection that closes at the end of the field section ends the
@@ -103,32 +104,60 @@ fn read_head<R: BufRead>(reader: &mut R) -> Result<Head, HttpError> {
     // `status-code.py` reply of `HTTP/1.1 200` plus one field line and no blank
     // line relies on it, so end of file ends the loop like a blank line does.
     while let Some(line) = lines.next()? {
-        if line.is_empty() {
+        if line.bytes.is_empty() {
+            // The blank line ends the field section. A lone LF does not end it:
+            // `h1-parsing.tentative.html` reads `LF at <leading>` as a message
+            // it must reject, because the end of the head is ambiguous.
+            if line.bare_lf {
+                return Err(HttpError::InvalidResponse(
+                    "the field section ends with a lone LF",
+                ));
+            }
             break;
         }
         if headers.len() >= MAX_HEADER_LINES {
             return Err(HttpError::InvalidResponse("too many header fields"));
         }
-        headers.push(parse_header_line(&line)?);
+        headers.push(parse_header_line(&line.bytes)?);
     }
     Ok((status, status_text, headers))
+}
+
+/// One line of the head, without its terminator.
+struct Line {
+    bytes: Vec<u8>,
+    /// The line ended with a lone `\n`, not with `\r\n`.
+    bare_lf: bool,
 }
 
 /// Reads lines that end with `\r\n` or with a lone `\n`, inside a byte budget.
 struct Lines<'a, R: BufRead> {
     reader: &'a mut R,
     remaining: usize,
+    /// The line just read ended with a lone `\n`.
+    last_bare_lf: bool,
 }
 
 impl<R: BufRead> Lines<'_, R> {
     /// Returns the next line without its terminator, or `None` at end of file.
-    fn next(&mut self) -> Result<Option<Vec<u8>>, HttpError> {
-        read_line(self.reader, &mut self.remaining)
+    fn next(&mut self) -> Result<Option<Line>, HttpError> {
+        let line = read_line(self.reader, &mut self.remaining, self.last_bare_lf)?;
+        self.last_bare_lf = line.as_ref().is_some_and(|line| line.bare_lf);
+        Ok(line)
     }
 }
 
 /// Reads one line without its terminator, or `None` at end of file.
-fn read_line<R: BufRead>(reader: &mut R, budget: &mut usize) -> Result<Option<Vec<u8>>, HttpError> {
+///
+/// A lone `\n` ends a line, as RFC 9112 allows a recipient to accept. Two
+/// sequences stay errors because the end of the line is then ambiguous: a
+/// `\r` that follows a lone `\n`, and a `\r` inside the line. The caller
+/// passes `after_bare_lf` from the line before.
+fn read_line<R: BufRead>(
+    reader: &mut R,
+    budget: &mut usize,
+    after_bare_lf: bool,
+) -> Result<Option<Line>, HttpError> {
     let mut line = Vec::new();
     let read = reader.read_until(b'\n', &mut line).map_err(io_error)?;
     if read == 0 {
@@ -145,16 +174,23 @@ fn read_line<R: BufRead>(reader: &mut R, budget: &mut usize) -> Result<Option<Ve
             "the response ended inside a line",
         ));
     }
-    if line.last() == Some(&b'\n') {
+    // A `\r` at the start of this line, right after a lone `\n`, is a bare CR:
+    // the LF already ended the line before it.
+    if after_bare_lf && line.len() > 1 && line[0] == b'\r' {
+        return Err(HttpError::InvalidResponse("a bare CR follows a lone LF"));
+    }
+    line.pop();
+    let bare_lf = line.last() != Some(&b'\r');
+    if !bare_lf {
         line.pop();
-        if line.last() == Some(&b'\r') {
-            line.pop();
-        }
     }
     if line.contains(&b'\r') {
         return Err(HttpError::InvalidResponse("a bare CR ends the line"));
     }
-    Ok(Some(line))
+    Ok(Some(Line {
+        bytes: line,
+        bare_lf,
+    }))
 }
 
 /// Parses one status line.
@@ -351,9 +387,9 @@ fn read_chunked<R: BufRead>(reader: &mut R, max_body: usize) -> Result<Vec<u8>, 
     let mut body = Vec::new();
     loop {
         let mut budget = MAX_CHUNK_LINE;
-        let line = read_line(reader, &mut budget)?
+        let line = read_line(reader, &mut budget, false)?
             .ok_or(HttpError::InvalidResponse("the chunked body ended early"))?;
-        let size = chunk_size(&line)?;
+        let size = chunk_size(&line.bytes)?;
         if size == 0 {
             read_trailers(reader)?;
             return Ok(body);
@@ -372,10 +408,10 @@ fn read_chunked<R: BufRead>(reader: &mut R, max_body: usize) -> Result<Vec<u8>, 
             }
         })?;
         let mut budget = MAX_CHUNK_LINE;
-        let line = read_line(reader, &mut budget)?.ok_or(HttpError::InvalidResponse(
+        let line = read_line(reader, &mut budget, false)?.ok_or(HttpError::InvalidResponse(
             "a chunk is not followed by a line end",
         ))?;
-        if !line.is_empty() {
+        if !line.bytes.is_empty() {
             return Err(HttpError::InvalidResponse(
                 "a chunk is not followed by a line end",
             ));
@@ -387,13 +423,13 @@ fn read_chunked<R: BufRead>(reader: &mut R, max_body: usize) -> Result<Vec<u8>, 
 fn read_trailers<R: BufRead>(reader: &mut R) -> Result<(), HttpError> {
     loop {
         let mut budget = MAX_CHUNK_LINE;
-        let line = read_line(reader, &mut budget)?.ok_or(HttpError::InvalidResponse(
+        let line = read_line(reader, &mut budget, false)?.ok_or(HttpError::InvalidResponse(
             "the trailer section ended early",
         ))?;
-        if line.is_empty() {
+        if line.bytes.is_empty() {
             return Ok(());
         }
-        parse_header_line(&line)?;
+        parse_header_line(&line.bytes)?;
     }
 }
 

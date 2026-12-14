@@ -13,9 +13,12 @@
 //!
 //! The parser follows the line-end and attribute-value normalization rules of
 //! XML 1.0: `\r\n` and `\r` read back as `\n`, and a literal line break or tab
-//! of an attribute value reads back as one space. The internal subset of a
-//! doctype is read and skipped, but the entities it declares are not expanded,
-//! so a reference to one is a parse error here.
+//! of an attribute value reads back as one space. A general entity of the
+//! internal subset is expanded, and its replacement text goes back into the
+//! input, so the markup it may hold is parsed as markup. A parameter entity and
+//! an external entity are skipped, as a non-validating parser does.
+
+use std::borrow::Cow;
 
 use crate::{Doctype, Document, NodeId};
 
@@ -28,14 +31,20 @@ const DEPTH_LIMIT: usize = 512;
 /// The namespace of the `xml` prefix, which needs no declaration.
 const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
 
-/// Parses `input` into a new document.
+/// How many entity references one parse may expand.
 ///
-/// Returns `None` when the text is not well formed. The document keeps the
-/// default kind of [`Document::new`], which is HTML: a caller that needs
-/// `application/xml` parses into its own root with [`parse_xml_into`].
+/// A recursive declaration such as `<!ENTITY a "&a;">` would otherwise read
+/// for ever, because each expansion puts the reference back into the input.
+const EXPANSION_LIMIT: usize = 64;
+
+/// Parses `input` into a new XML document.
+///
+/// Returns `None` when the text is not well formed. The root is the XML kind of
+/// [`Document::new_xml`], so the content type is `application/xml` and an
+/// element name keeps its case.
 #[must_use]
 pub fn parse_xml(input: &str) -> Option<Document> {
-    let mut document = Document::new();
+    let mut document = Document::new_xml();
     let root = document.root();
     parse_xml_into(&mut document, root, input)?;
     Some(document)
@@ -51,11 +60,13 @@ pub fn parse_xml_into(document: &mut Document, root: NodeId, input: &str) -> Opt
         return None;
     }
     let mut parser = Parser {
-        source: input,
+        source: Cow::Borrowed(input),
         position: 0,
         document,
         root,
         scope: Vec::new(),
+        entities: Vec::new(),
+        expanded: 0,
     };
     parser.document()
 }
@@ -63,13 +74,25 @@ pub fn parse_xml_into(document: &mut Document, root: NodeId, input: &str) -> Opt
 /// One `prefix` to `uri` binding; the empty prefix is the default namespace.
 type Binding = (String, String);
 
+/// One decoded reference, read after its `&`.
+enum Reference {
+    /// The single character that a predefined or numeric reference names.
+    Character(char),
+    /// The replacement text of a general entity of the internal subset.
+    Entity(String),
+}
+
 /// The state of one parse.
 struct Parser<'a, 'd> {
-    source: &'a str,
+    source: Cow<'a, str>,
     position: usize,
     document: &'d mut Document,
     root: NodeId,
     scope: Vec<Binding>,
+    /// The general entities of the internal subset, by name.
+    entities: Vec<(String, String)>,
+    /// How many entity references the parse expanded so far.
+    expanded: usize,
 }
 
 impl Parser<'_, '_> {
@@ -306,7 +329,12 @@ impl Parser<'_, '_> {
                 '<' => return Some(text),
                 '&' => {
                     self.bump();
-                    text.push(self.reference()?);
+                    match self.reference()? {
+                        Reference::Character(character) => text.push(character),
+                        // The replacement text goes back into the input, so the
+                        // markup it may hold is read as markup.
+                        Reference::Entity(value) => self.expand(&value)?,
+                    }
                 }
                 '\r' => {
                     self.line_end()?;
@@ -322,28 +350,52 @@ impl Parser<'_, '_> {
 
     /// Reads one entity or character reference after its `&`.
     ///
-    /// An entity declared in the internal subset is not expanded: a
-    /// non-validating parser reads the subset but does not build the entity
-    /// table, so the reference is not well formed here.
-    fn reference(&mut self) -> Option<char> {
+    /// The five predefined entities, a numeric reference and a general entity
+    /// of the internal subset are read. A name that none of them declares is a
+    /// parse error.
+    fn reference(&mut self) -> Option<Reference> {
         let end = self.source[self.position..].find(';')? + self.position;
-        let name = &self.source[self.position..end];
+        let name = self.source[self.position..end].to_owned();
         self.position = end + 1;
-        match name {
+        let character = match name.as_str() {
             "lt" => Some('<'),
             "gt" => Some('>'),
             "amp" => Some('&'),
             "quot" => Some('"'),
             "apos" => Some('\''),
-            _ => {
-                let digits = name.strip_prefix('#')?;
-                let code = match digits.strip_prefix('x') {
-                    Some(hex) => u32::from_str_radix(hex, 16).ok()?,
-                    None => digits.parse().ok()?,
-                };
-                char::from_u32(code).filter(|character| *character != '\0')
-            }
+            _ => None,
+        };
+        if let Some(character) = character {
+            return Some(Reference::Character(character));
         }
+        if let Some(digits) = name.strip_prefix('#') {
+            let code = match digits.strip_prefix('x') {
+                Some(hex) => u32::from_str_radix(hex, 16).ok()?,
+                None => digits.parse().ok()?,
+            };
+            let character = char::from_u32(code).filter(|character| *character != '\0')?;
+            return Some(Reference::Character(character));
+        }
+        let (_, value) = self
+            .entities
+            .iter()
+            .find(|(declared, _)| *declared == name)?;
+        Some(Reference::Entity(value.clone()))
+    }
+
+    /// Puts `value` back into the input at the read position.
+    ///
+    /// The parse reads the replacement text next, so markup it holds becomes
+    /// part of the tree and a nested reference is resolved in turn.
+    fn expand(&mut self, value: &str) -> Option<()> {
+        self.expanded += 1;
+        if self.expanded > EXPANSION_LIMIT {
+            return None;
+        }
+        self.source
+            .to_mut()
+            .replace_range(self.position..self.position, value);
+        Some(())
     }
 
     /// Reads a comment.
@@ -424,23 +476,85 @@ impl Parser<'_, '_> {
         Some(self.document.create_doctype(doctype))
     }
 
-    /// Skips an internal subset after its `[`, up to the `]` that closes it.
+    /// Reads an internal subset after its `[`, up to the `]` that closes it.
+    ///
+    /// A general entity declaration joins the entity table of this parse.
+    /// Every other declaration, and a parameter or external entity, is skipped.
     fn internal_subset(&mut self) -> Option<()> {
-        let mut depth = 1usize;
-        while let Some(character) = self.bump() {
-            match character {
-                '"' | '\'' => self.skip_literal(character)?,
-                '[' => depth += 1,
-                ']' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        return Some(());
-                    }
-                }
+        loop {
+            self.skip_whitespace();
+            if self.eat("]") {
+                return Some(());
+            }
+            if self.at_end() {
+                return None;
+            }
+            if self.starts_with("<!ENTITY") {
+                self.entity_declaration()?;
+            } else if self.starts_with("<!--") {
+                self.skip_comment()?;
+            } else if self.eat("%") {
+                // A parameter entity reference is not expanded here, so its
+                // name and terminator are stepped over.
+                self.name()?;
+                self.expect(";")?;
+            } else if self.starts_with("<!") || self.starts_with("<?") || self.starts_with("<") {
+                self.skip_markup_declaration()?;
+            } else {
+                // A malformed subset still ends at its `]`, so the loop reads
+                // one character and tries again.
+                self.bump()?;
+            }
+        }
+    }
+
+    /// Skips one comment of the internal subset.
+    fn skip_comment(&mut self) -> Option<()> {
+        self.expect("<!--")?;
+        let end = self.source[self.position..].find("-->")? + self.position;
+        self.position = end + 3;
+        Some(())
+    }
+
+    /// Reads one `<!ENTITY name "value">` declaration of the internal subset.
+    ///
+    /// An entity with an external identifier, and a parameter entity, are
+    /// skipped: this parser reads no other resource and expands no parameter.
+    fn entity_declaration(&mut self) -> Option<()> {
+        self.expect("<!ENTITY")?;
+        self.skip_whitespace();
+        if self.peek() == Some('%') {
+            return self.skip_markup_declaration();
+        }
+        let name = self.name()?;
+        self.skip_whitespace();
+        if self.starts_with("SYSTEM") || self.starts_with("PUBLIC") {
+            return self.skip_markup_declaration();
+        }
+        let value = self.quoted()?;
+        self.skip_whitespace();
+        self.expect(">")?;
+        if !self.entities.iter().any(|(declared, _)| *declared == name) {
+            self.entities.push((name, value));
+        }
+        Some(())
+    }
+
+    /// Skips one markup declaration up to its closing `>`, over its literals.
+    fn skip_markup_declaration(&mut self) -> Option<()> {
+        loop {
+            match self.bump()? {
+                '"' | '\'' => self.skip_literal_quote()?,
+                '>' => return Some(()),
                 _ => {}
             }
         }
-        None
+    }
+
+    /// Skips the literal that starts with the last character read.
+    fn skip_literal_quote(&mut self) -> Option<()> {
+        let quote = self.source[..self.position].chars().next_back()?;
+        self.skip_literal(quote)
     }
 
     /// Skips the rest of a quoted literal, after its opening quote.
@@ -491,7 +605,12 @@ impl Parser<'_, '_> {
                 }
                 '&' => {
                     self.bump();
-                    value.push(self.reference()?);
+                    match self.reference()? {
+                        Reference::Character(character) => value.push(character),
+                        // A replacement text inside an attribute value is
+                        // literal: its markup is not read as markup here.
+                        Reference::Entity(entity) => value.push_str(&entity),
+                    }
                 }
                 '\r' | '\n' | '\t' => {
                     self.line_end();

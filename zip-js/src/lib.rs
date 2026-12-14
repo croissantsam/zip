@@ -8,9 +8,10 @@
 //! # Feature modules
 //!
 //! One page API area is one module: `range`, `mutation`, `collections`,
-//! `iterator`, `traversal`, `events`, `attrs`, `tokens`, `namespaces`,
+//! `iterator`, `traversal`, `events`, `abort`, `attrs`, `tokens`, `namespaces`,
 //! `implementation`, `interfaces`, `processing`, `dataset`, `order`, `style`,
-//! `parser`, `selection`, `move_before`, `shadow`, `frame` and `net`. A module holds everything the area needs and owns its own
+//! `parser`, `selection`, `move_before`, `shadow`, `frame`, `net`, `url_api`,
+//! `blob` and `xhr`. A module holds everything the area needs and owns its own
 //! file and test file. It offers:
 //!
 //! - `install(scope)`: compile its JavaScript classes and add its globals.
@@ -22,8 +23,10 @@
 
 #![forbid(unsafe_code)]
 
+mod abort;
 mod attrs;
 mod bindings;
+mod blob;
 mod collections;
 mod dataset;
 mod dom;
@@ -41,11 +44,14 @@ mod parser;
 mod processing;
 mod range;
 mod realm;
+mod search_params;
 mod selection;
 mod shadow;
 mod style;
 mod tokens;
 mod traversal;
+mod url_api;
+mod xhr;
 
 pub use net::{NetError, Network, Request, RequestId, Response, set_network};
 pub use realm::{ScriptEvaluation, ScriptRealm};

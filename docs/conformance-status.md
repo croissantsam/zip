@@ -17,8 +17,9 @@ run, never from this page.
 |---|---|---|---|---|
 | WPT, html5lib parser cases | `3d7a5a5` | 62 case files, 1,973 cases | 1,973 cases | 2.5% of the 78,097 WPT test files |
 | WPT, `url/` cases | `3d7a5a5` | 4 run files, 1,376 cases | 1,376 cases | 100% of the 1,376 cases |
-| WPT, `dom/` harness | `3d7a5a5` | 731 run files of 868, 61,644 tests | 58,340 tests | 95% of the 61,644 tests |
-| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 403 pass, 918 fail, 17,669 skip | 403 case files | 2.1% of the 18,990 reftest files |
+| WPT, `dom/` harness | `3d7a5a5` | 731 run files of 868, 61,627 tests | 59,743 tests | 97% of the 61,627 tests |
+| WPT, `fetch/` harness | `3d7a5a5` | 75 run files of 326 recorded, 1,313 tests | 610 tests | 46% of the 1,313 tests |
+| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 716 pass, 1,602 fail, 16,672 skip | 716 case files | 3.8% of the 18,990 reftest files |
 | Test262 | `e4a5a93b` | No case wired, 54,293 test files | 0 | 0% |
 
 Completion puts the whole suite in the scope and the passing checks in the
@@ -36,8 +37,16 @@ Compare the passing count first; the percentage moves with both sides.
 
 `wpt.dom.expectations` and `wpt.url.expectations` record every failing and
 every skipped file, so CI fails on a new failure and reports a new pass. Zip
-runs the parser cases, part of `url/` and part of `dom/` today, and nothing else
-of WPT.
+runs the parser cases, part of `url/`, part of `dom/` and part of `fetch/`
+today, and nothing else of WPT.
+
+The `fetch/` row counts the five directories that run end to end today:
+`fetch/api/headers/`, `fetch/api/basic/`, `fetch/api/redirect/`,
+`fetch/content-length/` and `fetch/h1-parsing/`. `wpt.fetch.expectations`
+holds all 326 recorded files of the network scope, so the row grows as the rest
+of that list starts to run; it is not the whole of `fetch/` yet. A run of `fetch
+` as one directory also reaches files with no entry, so it is not a complete
+run until that list covers them.
 
 ## The suites
 
@@ -47,7 +56,7 @@ instead.
 
 | Suite | Path | What runs today |
 |---|---|---|
-| WPT | `tests/wpt` | `html/syntax/parsing/resources/*.dat`; `url/`; `dom/` through `zip-wpt-harness` |
+| WPT | `tests/wpt` | `html/syntax/parsing/resources/*.dat`; `url/`; `dom/` and part of `fetch/` through `zip-wpt-harness` |
 | Test262 | `tests/test262` | No case; the V8 runner exists |
 
 A pin changes in three places together: the submodule checkout, the `revision`
@@ -109,46 +118,51 @@ only when it declares a test, every test passes and no script throws.
 A test fails when the page API it calls does not exist. It times out when it
 waits for an event or a promise that never settles. The usual missing APIs:
 
-- A frame has a realm of its own. One node now has one wrapper for the whole
-  page, built in the realm that owns the node, so a page that reads a node of a
-  frame gets an object of the frame's prototypes. The harness resolves `..` in a
-  frame source, so a frame loads `../common.js` and the five Range content and
-  move matrices run instead of timing out. The failures left in those matrices
-  are range algorithm bugs: the hierarchy check of `insertNode` and the text
-  split of `surroundContents`.
+- A frame has a realm of its own and one node has one wrapper for the whole
+  page, so a frame loads `../common.js`. The five Range content and move
+  matrices now pass whole, and no case times out.
+- `DOMException` carries its legacy constants, and they are enumerable, because
+  `dom/common.js` names the code of a thrown exception with `for (var prop in
+  e)`. Without them, 482 checks of `Range-surroundContents` reported the wrong
+  error.
 - The three `TreeWalker` realm files still fail: they need a realm for a
   document that no `iframe` owns.
 - The harness loads `.xhtml`, `.svg` and `.xml` as test documents through the
-  XML parser. A support document with no harness is a skip, not a failure. The
-  failures left in that slice come from the page document root being HTML kind,
-  so the content type and the case-sensitive tag matching stay HTML; internal
-  subset entities are not expanded; `CDATASection`, `lookupPrefix` and
-  `document.location` are missing; and the XML parser queues no mutation record.
+  XML parser, and the document root is XML kind, so an element name keeps its
+  case and the content type is XML. Of the 80 XML files under `dom/nodes`, 38
+  pass and 8 fail. A support document with no harness is a skip, not a failure.
+  What is left: `matchesTag` lowercases the argument for every element, a node
+  name ignores the kind of the root, `lookupPrefix` and `window.frames` are
+  missing, `document.contains()` with no argument does not throw,
+  `CDATASection` needs a node type in the `dom-tree` brick, and the XML parser
+  queues no mutation record.
 - The two `Document-characterSet-normalization` files read a resource that the
   WPT server generates from `encoding.py`. The checkout does not hold it, so
-  they cannot pass here.
+  they cannot pass until the harness server builds it. They hold 636 of the
+  failing checks.
 - The selector matcher lacks `:has()`, `:target` and `:scope` in a detached SVG
   document, and a lone surrogate in a selector does not match the replaced
-  character the document stores. This costs `ParentNode-querySelector-All`,
-  `Element-matches` and `Element-webkitMatchesSelector`.
+  character the document stores. That is one check each in `Element-matches`
+  and `ParentNode-querySelector-All`.
 - A range clone of a character-data node appends the tail inside the clone,
-  which costs `processing-instruction-attributes-clone-and-range`.
-- `createElementNS` still misses some name-validation cases, and an attribute
-  table keyed by name cannot hold two attributes of one local name in two
-  namespaces (`attributes.html`, `Element-setAttributeNodeNS`).
-- `replaceChildren` removes and inserts in two steps, so one `MutationRecord`
-  does not carry both the removed and the added nodes.
-- `HTMLElement.click()` and its activation behavior exist. `Event-dispatch-click`
-  now needs `javascript:` URL activation and the `load` and `DOMContentLoaded`
-  events of a navigation.
-- `element.createValueRange` of the tentative `OpaqueRange` suite is missing.
-- The range mutations still miss cases: `insertBefore` and `appendChild`.
-- `moveBefore` does not update the form owner.
-- `Element.attributes`: `toggleAttribute` is missing, and an `Attr` is not a
-  node.
-- `MutationObserver` misses some childList records.
-- A shadow tree has no slots, no `assignedSlot` and no flattened tree;
-  `XPathResult` and `window.frames` are missing; and some
+  which costs 32 of the 136 checks of
+  `processing-instruction-attributes-clone-and-range`.
+- `createElementNS` still misses name-validation cases (24 of 51 checks of
+  `Document-createElement-namespace`), and `attributes.html` fails 22 of 67
+  checks, the first of them on the `style` reflection of an element.
+- `moveBefore` does not update the form owner, which is the whole of
+  `moveBefore/form-owner-after-move`.
+- `AbortController` and `AbortSignal` exist. `dom/abort` still fails 4 files: two
+  need `window.iframe` for a named frame, one needs a trusted event, and one
+  assertion of `AbortSignal.any` fails.
+- `Observable`, `EventTarget.when` and `XPathResult` are missing, which is 32
+  files of `dom/observable`, 2 XPath files, and it also costs
+  `MutationObserver` cases.
+- `element.createValueRange` of the tentative `OpaqueRange` suite is missing, so
+  its 21 files fail whole.
+- A shadow tree has no slots, no `assignedSlot` and no flattened tree, which
+  costs the range and event files that walk one.
+- `MutationObserver` misses some childList records, and some
   `DOMImplementation.createDocument` cases fail.
 
 The harness skips a file for one of four reasons:
@@ -211,9 +225,11 @@ cannot run yet: `module`, `async`, agent blocking (`CanBlockIsFalse`,
   real browser paint the reference page so the comparison is not the engine
   against itself. A comparison of two uniform images is a skip, never a pass:
   it would prove nothing. The engine paints a white canvas and, for every block
-  box, its background, its gradient, its border and its corner radius, and it
-  reads a local stylesheet of the suite, so the passing files are in the record
-  above and every other file carries a reason. The slice is planned in
+  box, its background, its gradient, its border and its corner radius; it lays
+  out text in the metrics of the Ahem test font, which is why a page whose text
+  names another font keeps the `text` skip; and it reads a local stylesheet of
+  the suite. The passing files are in the record above and every other file
+  carries a reason. The slice is planned in
   [`first-paint-plan.md`](first-paint-plan.md).
 
 ## The expectation files
@@ -318,16 +334,14 @@ When a change moves a count:
 
 In order of what moves the number most:
 
-1. The remaining range algorithms: the hierarchy check of `insertNode` and the
-   text split of `surroundContents`. The two matrices hold 1,316 of the failing
-   checks, the largest gap left in `dom/`.
-2. The realm of a document that no `iframe` owns, for the three `TreeWalker`
-   realm files.
-3. The three selector gaps above, which hold back the query and match files.
-4. The XML document root: a root kind in the `dom-tree` brick, so the content
-   type and the tag matching follow the XML source, plus `CDATASection`,
-   `lookupPrefix` and `document.location`.
-5. The form owner of `moveBefore` and the childList records of
-   `MutationObserver`.
-6. Shadow DOM slots and the flattened tree, `XPathResult` and `window.frames`.
+1. The encoding resource of the WPT server, which holds the 636 checks of the
+   two `Document-characterSet-normalization` files.
+2. `Observable` and `EventTarget.when`, 32 files of `dom/observable`, then
+   `XPathResult`, 2 files.
+3. `element.createValueRange`, 21 files of the tentative `OpaqueRange` suite.
+4. `moveBefore` and the form owner (28 checks), `createElementNS` validation
+   (24) and the `style` reflection of `attributes.html` (22).
+5. The XML leftovers above: the tag match, the node name, `lookupPrefix`, and
+   `CDATASection` with its node type in the brick.
+6. Shadow DOM slots and the flattened tree, and `window.frames`.
 7. Wiring Test262 into the comparison, so it reports a real number.

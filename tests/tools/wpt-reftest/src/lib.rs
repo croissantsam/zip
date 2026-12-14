@@ -13,8 +13,12 @@
 //! inside a comment or a script is not a link.
 //!
 //! A case is a skip, never a pass, when the comparison cannot mean anything:
-//! a page runs a script, a page needs a resource, a page has text, the engine
-//! produces no image, or both pages paint one color. The last rule matters:
+//! a page runs a script, a page needs a resource the harness cannot read, a page
+//! holds an element the engine cannot paint, a page has text in a font the
+//! engine cannot draw, the engine produces no image, or both pages paint one
+//! color. Ahem, the test font of WPT, is drawable: every glyph is a filled
+//! square of the font size, so the engine needs no font file. The last rule
+//! matters:
 //! two blank images are equal, and counting them as a pass would inflate the
 //! conformance number without testing anything.
 //!
@@ -23,7 +27,9 @@
 //! checks, so a page whose only resource is such a sheet renders. A media query
 //! for `print` is dropped, because it never paints this render, and a query the
 //! reader cannot evaluate leaves the tag as written. An image, a font, a frame,
-//! a canvas and a missing file keep the `resource` skip.
+//! a canvas and a missing file keep the `resource` skip. An element whose file
+//! the suite has keeps a skip too, but a different one: the file is there and
+//! the painter is what is missing, so the reason says so.
 //!
 //! A `fuzzy` annotation relaxes the comparison for one case. WPT writes it in
 //! a `<meta name="fuzzy">` element, and some tests put it on the link itself;
@@ -47,7 +53,7 @@ mod tree;
 pub use chromium::Chrome;
 
 use resources::inline_stylesheets;
-use tree::Probe;
+use tree::{Fonts, Probe};
 
 /// Directory under the suite root that holds the reftest scope.
 pub const DEFAULT_SCOPE: &str = "css";
@@ -64,18 +70,29 @@ pub const NO_RENDER: &str = "1 case not rendered: the engine produced no image";
 /// Reason recorded when the reference file does not exist.
 const NO_REFERENCE: &str = "1 case not rendered: the reference file is missing";
 
-/// Reason recorded when either page paints one color, so a comparison is
-/// meaningless. A blank pair must never count as a pass.
-const BLANK: &str = "1 case not rendered: both pages paint one color";
+/// Reason recorded when both pages paint the same one color, so the comparison
+/// is meaningless. A blank pair must never count as a pass.
+const BLANK: &str = "1 case not rendered: both pages paint the same color";
 
 /// Reason recorded when either page runs a script.
 const SCRIPT: &str = "1 case not rendered: a page runs a script";
 
-/// Reason recorded when either page needs a resource the engine cannot load.
-/// A local stylesheet is inlined before this check, so it never reaches it.
+/// Reason recorded when either page names a file the harness cannot read: a
+/// missing file, a remote URL, a sheet it cannot inline, or a `url()` it cannot
+/// resolve. A local stylesheet is inlined before this check, so it never
+/// reaches it.
 const RESOURCE: &str = "1 case not rendered: a page needs a resource";
 
-/// Reason recorded when either page has text, which no layout paints yet.
+/// Reason recorded when either page holds an element the engine cannot paint:
+/// an image the harness has on disk, an inline `<svg>` or `<canvas>`, a `data:`
+/// image, a frame or a media element. The file is not the problem, the painter
+/// is, so the skip says so instead of blaming a resource.
+const UNPAINTED: &str = "1 case not rendered: a page holds an element the engine cannot paint";
+
+/// Reason recorded when either page has text the engine cannot draw.
+///
+/// The text of a page is drawable when it is in Ahem, the test font; another
+/// font, or no font at all, keeps the page out of the comparison.
 const TEXT: &str = "1 case not rendered: a page has text";
 
 /// Reason recorded when Chromium could not render the reference page.
@@ -215,7 +232,7 @@ pub fn run_suite(
             let probe = parse_into(Probe::new(), &rewritten, ParseOptions::default());
             (rewritten, probe)
         };
-        let outcome = compare_case(suite, &reference, &test, &test_probe, &link, chrome);
+        let outcome = compare_case(suite, &path, &reference, &test, &test_probe, &link, chrome);
         cases.push(Case {
             path,
             reference: Some(reference),
@@ -505,6 +522,7 @@ fn parse_range(text: &str, name: &str) -> Option<usize> {
 /// a pass.
 fn compare_case(
     suite: &Path,
+    case_path: &str,
     reference: &str,
     test: &str,
     test_probe: &Probe,
@@ -523,10 +541,14 @@ fn compare_case(
     if contains_ci(test, "<script") || contains_ci(&reference_text, "<script") {
         return Outcome::Skip(SCRIPT.to_owned());
     }
-    if needs_resource(test_probe, test) || needs_resource(&reference_probe, &reference_text) {
-        return Outcome::Skip(RESOURCE.to_owned());
+    let need = page_need(test_probe, test, suite, case_path)
+        .or_else(|| page_need(&reference_probe, &reference_text, suite, reference));
+    match need {
+        Some(Need::Resource) => return Outcome::Skip(RESOURCE.to_owned()),
+        Some(Need::Unpainted) => return Outcome::Skip(UNPAINTED.to_owned()),
+        None => {}
     }
-    if test_probe.has_text() || reference_probe.has_text() {
+    if !text_is_drawable(test_probe, &reference_probe) {
         return Outcome::Skip(TEXT.to_owned());
     }
 
@@ -557,7 +579,10 @@ fn compare_case(
     };
 
     let difference = compare_pixels(&left, &right);
-    if left.is_uniform() && right.is_uniform() {
+    // Two blank images of the same color are equal and prove nothing. Two blank
+    // images of different colors do prove something: the engine paints a page
+    // the reference does not, and the comparison must report it.
+    if left.is_uniform() && right.is_uniform() && left.first_pixel() == right.first_pixel() {
         return Outcome::Skip(BLANK.to_owned());
     }
 
@@ -616,6 +641,14 @@ impl<'a> Pixels<'a> {
         }
     }
 
+    /// Returns the color of the first pixel of the image.
+    fn first_pixel(&self) -> [u8; 4] {
+        self.bytes
+            .get(..4)
+            .and_then(|pixel| <[u8; 4]>::try_from(pixel).ok())
+            .unwrap_or([0, 0, 0, 255])
+    }
+
     /// Reports whether every pixel of the image has the same color.
     fn is_uniform(&self) -> bool {
         let mut pixels = self.bytes.chunks_exact(4);
@@ -626,16 +659,78 @@ impl<'a> Pixels<'a> {
     }
 }
 
-/// Reports whether a page needs a resource the engine cannot load.
+/// Reports whether the text of both pages can be painted.
+///
+/// The engine draws Ahem, the test font of WPT: every glyph is a filled square
+/// of the font size, so an exact Ahem layout is an exact image. A page with
+/// text renders only when at least one `font` or `font-family` declaration it
+/// carries names Ahem, and none names another family. Any other family keeps
+/// the `text` skip: the engine has no metrics for it and would paint squares
+/// for letters that are not squares.
+///
+/// Both pages of a pair must pass the rule, even the descriptive paragraph the
+/// two files share. Letting a page with no font declaration through was tried
+/// and reverted: it painted that paragraph as squares and turned 30 of the 31
+/// passes of `css-text/white-space` into passes that Chromium disproved.
+fn text_is_drawable(test: &Probe, reference: &Probe) -> bool {
+    [test, reference]
+        .into_iter()
+        .all(|probe| !probe.has_text() || probe.fonts() == Fonts::AhemOnly)
+}
+
+/// Why a page cannot be compared, when a resource keeps it out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Need {
+    /// A file the harness cannot read.
+    Resource,
+    /// A file it can read, or an element with no file, that the engine cannot
+    /// paint.
+    Unpainted,
+}
+
+/// Returns why a page cannot be compared, from a resource the runner cannot
+/// use.
 ///
 /// The page is the rewritten one, so a local sheet is already inlined and its
-/// `link` is gone. A leftover `@import` or `url()` names an image, a font or a
-/// sheet the runner could not read.
-fn needs_resource(probe: &Probe, html: &str) -> bool {
-    probe.has_resource()
-        || probe.has_stylesheet_link()
-        || contains_ci(html, "url(")
-        || contains_ci(html, "@import")
+/// `link` is gone. An element comes first: a page that holds an `<img>` whose
+/// file is on disk is a paint gap, not a missing file, and the two reasons must
+/// stay apart in `docs/conformance-status.md`. A leftover `@import` or `url()`
+/// names an image, a font or a sheet the runner could not read, so it stays a
+/// resource.
+fn page_need(probe: &Probe, html: &str, suite: &Path, page: &str) -> Option<Need> {
+    if let Some(need) = element_need(probe, suite, page) {
+        return Some(need);
+    }
+    let unread =
+        probe.has_stylesheet_link() || contains_ci(html, "url(") || contains_ci(html, "@import");
+    unread.then_some(Need::Resource)
+}
+
+/// Returns why the resource elements of a page keep it out, when one does.
+///
+/// A `src` that names a file the suite has is [`Need::Unpainted`], and so is an
+/// inline `<svg>` or `<canvas>`, which needs no file. A `src` that is missing,
+/// remote or empty is [`Need::Resource`], because the runner cannot know what
+/// the page would paint.
+fn element_need(probe: &Probe, suite: &Path, page: &str) -> Option<Need> {
+    let mut present = false;
+    for source in probe.resource_sources() {
+        present = true;
+        let Some(source) = source else {
+            continue;
+        };
+        if source.starts_with("data:") {
+            continue;
+        }
+        if source.contains("://") || source.starts_with("//") {
+            return Some(Need::Resource);
+        }
+        match resolve(page, &source) {
+            Some(path) if suite.join(&path).is_file() => {}
+            _ => return Some(Need::Resource),
+        }
+    }
+    present.then_some(Need::Unpainted)
 }
 
 /// How far two images are apart.

@@ -8,8 +8,12 @@
 //!
 //! The Rust runner calls these functions in order: `start`, `collect`, one
 //! script evaluation per test script (`scriptError` on a throw), `load`, then
-//! `step` until it returns
-//! `"0"`, and finally `report` and `error`. `report` returns one comma
+//! one loop turn at a time, and finally `report` and `error`. One turn asks
+//! `nextDelay`, runs `step` when that delay is zero, and reads `pending`,
+//! which is the number of declared tests that have no result yet. The file ends
+//! when `pending` is zero. A timer with a delay runs only after a few turns
+//! with no other progress, because testharness arms a ten second global timeout
+//! that must not fire before a promise chain can finish the test. `report` returns one comma
 //! separated line:
 //!
 //! `harness,total,passed,failed,timeouts,notrun,script_errors,harness_status`
@@ -150,15 +154,20 @@
   }
 
   globalThis.__zipHarness = {
-    start: function (testPath) {
+    start: function (testPath, origin) {
+      // `location` carries the real origin of the server, port included, so a
+      // relative URL resolves against the document a browser would see.
+      var base = origin || 'http://127.0.0.1';
+      var scheme = base.split('//')[0];
+      var host = base.split('//')[1];
       globalThis.location = {
-        href: 'http://127.0.0.1/' + testPath,
+        href: base + '/' + testPath,
         pathname: '/' + testPath,
         search: '',
         hash: '',
-        protocol: 'http:',
-        host: '127.0.0.1',
-        origin: 'http://127.0.0.1'
+        protocol: scheme,
+        host: host,
+        origin: base
       };
     },
 
@@ -202,6 +211,16 @@
           if (status && typeof status.status === 'number') {
             state.harnessStatus = status.status;
           }
+          // The message of an ERROR status names the exception that aborted
+          // the run, which no per-test callback reports. An abort without one
+          // still leaves the stack of the throw, so keep both.
+          if (status && status.status === 2) {
+            var detail = status.message ? String(status.message) : 'no message';
+            if (status.stack) {
+              detail += ' | ' + String(status.stack).slice(0, 300);
+            }
+            recordFailure('harness: ' + detail);
+          }
         });
       }
     },
@@ -237,6 +256,19 @@
       }
     },
 
+    // Delay of the timer that `step` would run next, or -1 when the queue is
+    // empty. A browser fires a 10 second timer after 10 seconds, so the runner
+    // must not fire it while a promise chain can still finish the test.
+    nextDelay: function () {
+      var delay = -1;
+      for (var index = 0; index < state.timers.length; index += 1) {
+        if (delay === -1 || state.timers[index].delay < delay) {
+          delay = state.timers[index].delay;
+        }
+      }
+      return String(delay);
+    },
+
     step: function () {
       if (state.timers.length === 0) {
         return '0';
@@ -262,6 +294,20 @@
 
     report: function () {
       return report();
+    },
+
+    // Tests that testharness has started and not finished yet. A file is done
+    // when this is zero: a timer queue that is empty says nothing about a test
+    // that is waiting on a promise.
+    pending: function () {
+      return Math.max(0, state.total - state.results);
+    },
+
+    // The loop state, for the runner: declared tests, finished tests, queued
+    // timers, tests the harness has not started, and its final status.
+    debug: function () {
+      return [state.total, state.results, state.timers.length,
+              state.notrun, state.harnessStatus].join(',');
     },
 
     error: function () {

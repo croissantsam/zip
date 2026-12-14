@@ -23,7 +23,12 @@ one geometry produces the same pixels in any host.
 - The `background-color` and the `background-image` of the same box propagate
   together: the canvas takes the color first, then the gradient, and the
   gradient keeps the line of the box it comes from. A gradient of a box smaller
-  than the viewport does not repeat yet.
+  than the viewport does not repeat yet, and neither does a `background-repeat`.
+- A gradient is linear or radial, and either form can repeat: a repeating
+  gradient folds the sample point back into the interval of its stops. Only the
+  first layer of a `background-image` list is painted. The reader refuses a
+  form it does not know (`conic-gradient`, a corner position in `em`), so the
+  box paints its color alone.
 - Each block box paints its background over its border box, then its gradient,
   then its border frame inside that box, on the four sides, in `border_width`
   pixels. A box with a zero side, or no border color, paints no border.
@@ -42,7 +47,12 @@ one geometry produces the same pixels in any host.
   gap, both starting at the corner of their side. A style the painter does not
   draw yet, such as `double`, `groove`, `ridge`, `inset` or `outset`, paints
   solid.
-- Text and images are not painted.
+- Each `TextRun` of the layout paints as a filled rectangle in its color: a
+glyph of Ahem, the test font of WPT, is exactly a square of the font size, so
+the box of the run is the glyph. Runs paint after every box, and a run of a zero
+side or a clear color paints nothing. A later box that covers an earlier line
+would paint over it, which CSS would not do.
+- Images and any font other than Ahem are not painted.
 
 ## Dependencies
 

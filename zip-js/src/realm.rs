@@ -69,8 +69,13 @@ pub(crate) fn open_frame_realm<'s>(
             context.set_security_token(token);
         }
         super::bindings::install_with_root(scope, context, Some(root))?;
+        super::url_api::install(scope)?;
+        super::search_params::install(scope)?;
+        super::blob::install(scope)?;
         super::net::install(scope)?;
+        super::xhr::install(scope)?;
         super::events::install(scope)?;
+        super::abort::install(scope)?;
         context.global(scope)
     };
     let handle = Global::new(scope, context);
@@ -249,8 +254,13 @@ impl<'a> ScriptRealm<'a> {
                 context.set_security_token(token);
             }
             let installed = super::bindings::install(scope, context)
+                .and_then(|()| super::url_api::install(scope))
+                .and_then(|()| super::search_params::install(scope))
+                .and_then(|()| super::blob::install(scope))
                 .and_then(|()| super::net::install(scope))
-                .and_then(|()| super::events::install(scope));
+                .and_then(|()| super::xhr::install(scope))
+                .and_then(|()| super::events::install(scope))
+                .and_then(|()| super::abort::install(scope));
             if installed.is_ok() {
                 // A frame realm builds the wrapper of a page node in this
                 // context, so it needs this one from the page realm.
@@ -277,10 +287,10 @@ impl<'a> ScriptRealm<'a> {
     /// Advances the network of the page by one step and returns the number of
     /// responses it took.
     ///
-    /// The page network arrives with milestone M4. Until the `fetch` bindings
-    /// exist, the realm starts no request, so this returns zero; the call is
-    /// here so a host runs one step of the same event loop for network work and
-    /// for timers, and so the harness has a stable place to drive it.
+    /// A host runs this between timer steps, in the same loop, so a `fetch`
+    /// resolves on the wire and its promise settles in the realm. A response
+    /// arrives on the worker of the network and waits here for a turn of the
+    /// isolate, because V8 must not be entered from another thread.
     pub fn pump(&mut self) -> usize {
         let finished = super::net::take_finished();
         if finished.is_empty() {
@@ -293,18 +303,6 @@ impl<'a> ScriptRealm<'a> {
         let scope = &mut v8::ContextScope::new(scope, context);
         for (id, result) in finished {
             super::net::settle(scope, id, result);
-        }
-        if std::env::var_os("ZIP_NET_DEBUG").is_some() {
-            if let Some(source) = v8::String::new(
-                scope,
-                "String(globalThis.__zipTestCount) + '|' + String(globalThis.__zipHarness && globalThis.__zipHarness.report()) + '|' + String(globalThis.__zipStatusMessage) + '|done=' + String(globalThis.__zipDoneCount)",
-            ) {
-                let state = v8::Script::compile(scope, source, None)
-                    .and_then(|script| script.run(scope));
-                if let Some(state) = state {
-                    eprintln!("zip-net pump: {}", state.to_rust_string_lossy(scope));
-                }
-            }
         }
         count
     }

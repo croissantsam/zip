@@ -18,9 +18,9 @@ milestone M4 and belong here when implemented.
   `TextEncoding`: BOM, transport charset and `<meta charset>` detection plus
   text decoding.
 - `Client`, `HttpRequest`, `HttpResponse`, `HttpError`: one HTTP/1.1 request
-  over one connection, and the response it reads. `Client` follows redirects.
-  It owns no cookie, no cache and no promise: the engine decides what a page
-  sees.
+  over one connection, and the response it reads. `Client` follows redirects
+  and answers a `data:` URL itself, without a socket. It owns no cookie, no
+  cache and no promise: the engine decides what a page sees.
 
 ## Supported subset
 
@@ -40,8 +40,11 @@ milestone M4 and belong here when implemented.
   comments, scripts and styles are skipped during the scan.
 
 - HTTP: `http:` over one TCP connection per request, with `Connection: close`.
-  A line ends with `\r\n` or with a lone `\n`; a bare `CR`, a folded field
-  line and a line cut by the end of the file are errors. The field section
+  A line ends with `\r\n` or with a lone `\n`; a bare `CR`, a `\r` that
+  follows a lone `\n`, a blank line that ends the field section with a lone
+  `\n`, a folded field line and a line cut by the end of the file are errors.
+  The two `\n` rules keep an ambiguous line end from splitting a message, as
+  `h1-parsing.tentative.html` and `lone-cr.window.js` require. The field section
   also ends at the end of the connection, so a server that closes after its
   last field line sends a complete response with no body; `status-code.py` of
   the `h1-parsing` cases relies on it. The status code is one to three digits, 0 to 999, and an
@@ -53,6 +56,12 @@ milestone M4 and belong here when implemented.
   keep the method and the body; `303` also turns any other method except
   `HEAD` into `GET`. `Authorization` is dropped when a redirect leaves the
   origin. Header section 64 KiB, body 64 MiB and 20 redirects are the limits.
+- A `data:` URL is answered by the client, not by a socket: status `200`, the
+  media type of the URL and its charset as `content-type`, the length as
+  `content-length`, and the decoded payload as the body. `text/plain` without a
+  charset is `text/plain;charset=US-ASCII`, as the URL standard says. `HEAD`
+  keeps the fields and drops the body. A base64 payload returns
+  `HttpError::DataUrl` until the decoder supports it.
 
 Not implemented: IDNA conversion, so hosts must be ASCII; `file:` host rules;
 full opaque path rules beyond merging a relative reference into the base path;

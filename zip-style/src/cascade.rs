@@ -6,9 +6,10 @@
 //! sheet order, then rule order, then declaration order. The winner is the last
 //! declaration written.
 //!
-//! The `margin`, `padding`, `background`, `border`, `border-radius` and
-//! `border-<side>` shorthands are expanded here, so the rest of the crate sees
-//! one declaration per longhand. The value reads live in [`crate::shorthand`].
+//! The `margin`, `padding`, `background`, `border`, `border-radius`,
+//! `border-<side>`, `text-decoration` and `outline` shorthands are expanded
+//! here, so the rest of the crate sees one declaration per longhand. The value
+//! reads live in [`crate::shorthand`].
 //!
 //! The computed style keeps one uniform value per border longhand, so a value
 //! that names four sides that differ is reduced to its top side, and a
@@ -19,6 +20,13 @@
 //! `overflow-x`/`overflow-y` as shorthands. Their readers live in
 //! [`crate::shorthand`], so a value the layout cannot resolve is dropped before
 //! it reaches the computed style.
+//!
+//! The text properties — `line-height`, `letter-spacing`, `word-spacing`,
+//! `white-space`, `text-align`, `text-indent`, `text-decoration-*`,
+//! `text-shadow`, `outline-*`, `box-shadow`, `overflow-wrap` and `word-break` —
+//! pass the same gate, and the simple form of `font` fills the size, the line
+//! height, the weight and the style. `text-decoration` and `outline` expand to
+//! their longhands, with the initial value of a part they omit.
 
 use crate::computed::ComputedStyle;
 use crate::property::PropertyId;
@@ -159,6 +167,85 @@ fn push<'a>(
         return 0;
     }
 
+    if name.eq_ignore_ascii_case("font") {
+        // The simple form `[style] [weight] size[/line-height] family` fills
+        // the font longhands the crate keeps. The family is dropped: the engine
+        // draws Ahem and no other font.
+        let parts = shorthand::font(value);
+        if let Some(size) = parts.size {
+            add(PropertyId::FontSize, size, 0);
+            if let Some(line) = parts.line_height {
+                add(PropertyId::LineHeight, line, 1);
+            }
+            if let Some(weight) = parts.weight {
+                add(PropertyId::FontWeight, weight, 2);
+            }
+            if let Some(style) = parts.style {
+                add(PropertyId::FontStyle, style, 3);
+            }
+        }
+        return 0;
+    }
+
+    if name.eq_ignore_ascii_case("text-decoration") {
+        // The shorthand fills the four longhands, and a part it omits takes its
+        // initial value, as CSS resets it.
+        let parts = shorthand::text_decoration(value);
+        let properties = [
+            (
+                PropertyId::TextDecorationLine,
+                parts
+                    .line
+                    .unwrap_or(PropertyId::TextDecorationLine.initial()),
+            ),
+            (
+                PropertyId::TextDecorationStyle,
+                parts
+                    .style
+                    .unwrap_or(PropertyId::TextDecorationStyle.initial()),
+            ),
+            (
+                PropertyId::TextDecorationColor,
+                parts
+                    .color
+                    .unwrap_or(PropertyId::TextDecorationColor.initial()),
+            ),
+            (
+                PropertyId::TextDecorationThickness,
+                parts
+                    .thickness
+                    .unwrap_or(PropertyId::TextDecorationThickness.initial()),
+            ),
+        ];
+        for (offset, (property, part)) in properties.into_iter().enumerate() {
+            add(property, part, offset);
+        }
+        return 0;
+    }
+
+    if name.eq_ignore_ascii_case("outline") {
+        // A width, a style and a color in any order; an omitted part resets.
+        let parts = shorthand::outline(value);
+        let properties = [
+            (
+                PropertyId::OutlineWidth,
+                parts.width.unwrap_or(PropertyId::OutlineWidth.initial()),
+            ),
+            (
+                PropertyId::OutlineStyle,
+                parts.style.unwrap_or(PropertyId::OutlineStyle.initial()),
+            ),
+            (
+                PropertyId::OutlineColor,
+                parts.color.unwrap_or(PropertyId::OutlineColor.initial()),
+            ),
+        ];
+        for (offset, (property, part)) in properties.into_iter().enumerate() {
+            add(property, part, offset);
+        }
+        return 0;
+    }
+
     if let Some(property) = border_longhand(name) {
         // The computed style holds one uniform value, so the top side wins and
         // the other three are dropped instead of guessed.
@@ -241,6 +328,16 @@ fn push<'a>(
         return 0;
     }
 
+    if let Some(property) = text_property(name) {
+        let Some(value) = text_value(property, value) else {
+            // The property is known, so an unreadable value is dropped without
+            // counting it as an unknown property.
+            return 0;
+        };
+        add(property, value, 0);
+        return 0;
+    }
+
     match PropertyId::from_name(name) {
         Some(property) => {
             add(property, value, 0);
@@ -283,6 +380,75 @@ fn flow_property(name: &str) -> Option<PropertyId> {
         Some(PropertyId::Overflow)
     } else {
         None
+    }
+}
+
+/// Returns the text property that a declaration names.
+fn text_property(name: &str) -> Option<PropertyId> {
+    if name.eq_ignore_ascii_case("line-height") {
+        Some(PropertyId::LineHeight)
+    } else if name.eq_ignore_ascii_case("letter-spacing") {
+        Some(PropertyId::LetterSpacing)
+    } else if name.eq_ignore_ascii_case("word-spacing") {
+        Some(PropertyId::WordSpacing)
+    } else if name.eq_ignore_ascii_case("white-space") {
+        Some(PropertyId::WhiteSpace)
+    } else if name.eq_ignore_ascii_case("text-align") {
+        Some(PropertyId::TextAlign)
+    } else if name.eq_ignore_ascii_case("text-indent") {
+        Some(PropertyId::TextIndent)
+    } else if name.eq_ignore_ascii_case("text-decoration-line") {
+        Some(PropertyId::TextDecorationLine)
+    } else if name.eq_ignore_ascii_case("text-decoration-color") {
+        Some(PropertyId::TextDecorationColor)
+    } else if name.eq_ignore_ascii_case("text-decoration-style") {
+        Some(PropertyId::TextDecorationStyle)
+    } else if name.eq_ignore_ascii_case("text-decoration-thickness") {
+        Some(PropertyId::TextDecorationThickness)
+    } else if name.eq_ignore_ascii_case("text-shadow") {
+        Some(PropertyId::TextShadow)
+    } else if name.eq_ignore_ascii_case("outline-width") {
+        Some(PropertyId::OutlineWidth)
+    } else if name.eq_ignore_ascii_case("outline-style") {
+        Some(PropertyId::OutlineStyle)
+    } else if name.eq_ignore_ascii_case("outline-color") {
+        Some(PropertyId::OutlineColor)
+    } else if name.eq_ignore_ascii_case("outline-offset") {
+        Some(PropertyId::OutlineOffset)
+    } else if name.eq_ignore_ascii_case("box-shadow") {
+        Some(PropertyId::BoxShadow)
+    } else if name.eq_ignore_ascii_case("overflow-wrap") {
+        Some(PropertyId::OverflowWrap)
+    } else if name.eq_ignore_ascii_case("word-break") {
+        Some(PropertyId::WordBreak)
+    } else {
+        None
+    }
+}
+
+/// Reads the value of one text property, in the forms the text pass resolves.
+fn text_value(property: PropertyId, value: &str) -> Option<&str> {
+    match property {
+        PropertyId::LineHeight => shorthand::line_height(value),
+        PropertyId::LetterSpacing | PropertyId::WordSpacing => shorthand::spacing(value),
+        PropertyId::WhiteSpace => shorthand::white_space(value),
+        PropertyId::TextAlign => shorthand::text_align(value),
+        PropertyId::TextDecorationLine => shorthand::decoration_line(value),
+        PropertyId::TextDecorationStyle => shorthand::decoration_style(value),
+        PropertyId::OutlineStyle => shorthand::outline_style(value),
+        PropertyId::OverflowWrap => shorthand::overflow_wrap(value),
+        PropertyId::WordBreak => shorthand::word_break(value),
+        // These keep their declared text: layout resolves the lengths, the
+        // colors and the shadow list, and `currentcolor` stays as written.
+        PropertyId::TextIndent
+        | PropertyId::TextDecorationColor
+        | PropertyId::TextDecorationThickness
+        | PropertyId::TextShadow
+        | PropertyId::OutlineWidth
+        | PropertyId::OutlineColor
+        | PropertyId::OutlineOffset
+        | PropertyId::BoxShadow => Some(value),
+        _ => None,
     }
 }
 

@@ -108,8 +108,9 @@ impl<'a> ComputedStyles<'a> {
     }
 }
 
-/// Replaces `currentcolor` in `border-color` and `background-color` with the
-/// computed `color` of the same element.
+/// Replaces `currentcolor` in `border-color`, `background-color`,
+/// `text-decoration-color` and `outline-color` with the computed `color` of the
+/// same element.
 ///
 /// CSS resolves the keyword where the value is used, so an inherited `color`
 /// reaches the border and the background of every descendant.
@@ -120,7 +121,12 @@ fn resolve_current_color(style: &mut ComputedStyle<'_>) {
     } else {
         color
     };
-    for property in [PropertyId::BorderColor, PropertyId::BackgroundColor] {
+    for property in [
+        PropertyId::BorderColor,
+        PropertyId::BackgroundColor,
+        PropertyId::TextDecorationColor,
+        PropertyId::OutlineColor,
+    ] {
         if style.get(property).eq_ignore_ascii_case("currentcolor") {
             style.set(property, color);
         }

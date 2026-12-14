@@ -160,7 +160,7 @@ dependencies = [
 
 [[package]]
 name = "dom-tree"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "html5lib-parser",
 ]
@@ -1114,6 +1114,7 @@ dependencies = [
  "html5lib-parser",
  "v8",
  "zip-dom",
+ "zip-net",
  "zip-style",
 ]
 

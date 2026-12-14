@@ -28,6 +28,35 @@ pub(crate) fn paint(
     if width == 0 || frame.is_empty() || style == BorderStyle::None {
         return;
     }
+    paint_frame(image, frame, width, color, style, radius);
+}
+
+/// Paints a frame of `width` pixels inside `frame`, with square corners.
+///
+/// The outline uses this path: its frame lies outside the box, so the corner
+/// radius of the box does not clip it.
+pub(crate) fn frame(
+    image: &mut RgbaImage,
+    frame: Rect,
+    width: u32,
+    color: [u8; 4],
+    style: BorderStyle,
+) {
+    paint_frame(image, frame, width, color, style, 0.0);
+}
+
+/// Paints the four bands of a frame, clipped by the radius of `frame`.
+fn paint_frame(
+    image: &mut RgbaImage,
+    frame: Rect,
+    width: u32,
+    color: [u8; 4],
+    style: BorderStyle,
+    radius: f32,
+) {
+    if width == 0 || frame.is_empty() {
+        return;
+    }
     match style {
         BorderStyle::None => {}
         BorderStyle::Solid => solid(image, frame, width, color, radius),

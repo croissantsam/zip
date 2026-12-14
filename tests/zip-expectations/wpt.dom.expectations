@@ -8,17 +8,15 @@ suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
 
 # dom/abort
-fail dom/abort/AbortSignal.any.js @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 skip dom/abort/abort-signal-any-crash.html @dom not run: not a testharness test
-fail dom/abort/abort-signal-any.any.js @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
+fail dom/abort/abort-signal-any.any.js @dom 13 of 14 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/abort/abort-signal-timeout.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 # dom/abort/crashtests
 skip dom/abort/crashtests/any-on-abort.html @dom not run: not a testharness test
 skip dom/abort/crashtests/timeout-close.html @dom not run: not a testharness test
 # dom/abort
-fail dom/abort/event.any.js @dom 0 of 16 tests pass: 16 failed, 0 timed out, harness status 0
+fail dom/abort/event.any.js @dom 15 of 16 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/abort/reason-constructor.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/abort/timeout.any.js @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
 # dom
 fail dom/attributes-are-nodes.html @dom 1 of 4 tests pass: 3 failed, 0 timed out, harness status 0
 # dom/collections
@@ -31,7 +29,7 @@ skip dom/crashtests/append-child-recurse.html @dom not run: not a testharness te
 skip dom/crashtests/appendChild-document.html @dom not run: not a testharness test
 skip dom/crashtests/normalize-crash.html @dom not run: not a testharness test
 # dom/events
-fail dom/events/AddEventListenerOptions-signal.any.js @dom 0 of 11 tests pass: 11 failed, 0 timed out, harness status 0
+fail dom/events/AddEventListenerOptions-signal.any.js @dom 4 of 11 tests pass: 7 failed, 0 timed out, harness status 0
 fail dom/events/Event-dispatch-listener-order.window.js @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/Event-dispatch-on-disabled-elements.html @dom 4 of 9 tests pass: 2 failed, 3 timed out, harness status 0
 fail dom/events/Event-dispatch-redispatch.html @dom 0 of 3 tests pass: 1 failed, 2 timed out, harness status 0
@@ -49,7 +47,7 @@ skip dom/events/EventListener-incumbent-global-subsubframe.sub.html @dom not run
 fail dom/events/EventListener-invoke-legacy.html @dom 0 of 6 tests pass: 2 failed, 4 timed out, harness status 0
 fail dom/events/EventTarget-add-listener-platform-object.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 0
 fail dom/events/click-on-absolute-pseudo.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/events/event-global-event-targets.html @dom 3 of 5 tests pass: 2 failed, 0 timed out, harness status 0
+fail dom/events/event-global-event-targets.html @dom 4 of 5 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/event-global-extra.window.js @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
 fail dom/events/event-global-is-still-set-when-coercing-beforeunload-result.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/event-global-is-still-set-when-reporting-exception-onerror.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
@@ -57,7 +55,7 @@ fail dom/events/event-global.html @dom 5 of 8 tests pass: 2 failed, 1 timed out,
 skip dom/events/event-global.worker.js @dom not run: needs a worker runtime
 fail dom/events/event-listener-not-fully-active-adopted-node.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
 fail dom/events/event-listener-not-fully-active-callback.html @dom 2 of 4 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/events/event-listener-not-fully-active-navigated.html @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
+fail dom/events/event-listener-not-fully-active-navigated.html @dom 0 of 3 tests pass: 1 failed, 2 timed out, harness status 0
 fail dom/events/event-listener-not-fully-active-target.html @dom 0 of 16 tests pass: 16 failed, 0 timed out, harness status 0
 fail dom/events/focus-event-document-move.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 0
 fail dom/events/handler-count.html @dom 0 of 2 tests pass: 0 failed, 2 timed out, harness status 0
@@ -65,11 +63,11 @@ skip dom/events/keypress-dispatch-crash.html @dom not run: not a testharness tes
 fail dom/events/mouse-event-retarget.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/no-focus-events-at-clicking-editable-content-in-link.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 # dom/events/non-cancelable-when-passive
-fail dom/events/non-cancelable-when-passive/non-passive-mousewheel-event-listener-on-body.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/events/non-cancelable-when-passive/non-passive-mousewheel-event-listener-on-div.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/events/non-cancelable-when-passive/non-passive-mousewheel-event-listener-on-document.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/events/non-cancelable-when-passive/non-passive-mousewheel-event-listener-on-root.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/events/non-cancelable-when-passive/non-passive-mousewheel-event-listener-on-window.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
+fail dom/events/non-cancelable-when-passive/non-passive-mousewheel-event-listener-on-body.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
+fail dom/events/non-cancelable-when-passive/non-passive-mousewheel-event-listener-on-div.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
+fail dom/events/non-cancelable-when-passive/non-passive-mousewheel-event-listener-on-document.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
+fail dom/events/non-cancelable-when-passive/non-passive-mousewheel-event-listener-on-root.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
+fail dom/events/non-cancelable-when-passive/non-passive-mousewheel-event-listener-on-window.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
 fail dom/events/non-cancelable-when-passive/non-passive-touchmove-event-listener-on-body.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/non-cancelable-when-passive/non-passive-touchmove-event-listener-on-div.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/non-cancelable-when-passive/non-passive-touchmove-event-listener-on-document.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
@@ -80,16 +78,16 @@ fail dom/events/non-cancelable-when-passive/non-passive-touchstart-event-listene
 fail dom/events/non-cancelable-when-passive/non-passive-touchstart-event-listener-on-document.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/non-cancelable-when-passive/non-passive-touchstart-event-listener-on-root.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/non-cancelable-when-passive/non-passive-touchstart-event-listener-on-window.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/events/non-cancelable-when-passive/non-passive-wheel-event-listener-on-body.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/events/non-cancelable-when-passive/non-passive-wheel-event-listener-on-div.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/events/non-cancelable-when-passive/non-passive-wheel-event-listener-on-document.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/events/non-cancelable-when-passive/non-passive-wheel-event-listener-on-root.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/events/non-cancelable-when-passive/non-passive-wheel-event-listener-on-window.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/events/non-cancelable-when-passive/passive-mousewheel-event-listener-on-body.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/events/non-cancelable-when-passive/passive-mousewheel-event-listener-on-div.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/events/non-cancelable-when-passive/passive-mousewheel-event-listener-on-document.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/events/non-cancelable-when-passive/passive-mousewheel-event-listener-on-root.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/events/non-cancelable-when-passive/passive-mousewheel-event-listener-on-window.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
+fail dom/events/non-cancelable-when-passive/non-passive-wheel-event-listener-on-body.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
+fail dom/events/non-cancelable-when-passive/non-passive-wheel-event-listener-on-div.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
+fail dom/events/non-cancelable-when-passive/non-passive-wheel-event-listener-on-document.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
+fail dom/events/non-cancelable-when-passive/non-passive-wheel-event-listener-on-root.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
+fail dom/events/non-cancelable-when-passive/non-passive-wheel-event-listener-on-window.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
+fail dom/events/non-cancelable-when-passive/passive-mousewheel-event-listener-on-body.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
+fail dom/events/non-cancelable-when-passive/passive-mousewheel-event-listener-on-div.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
+fail dom/events/non-cancelable-when-passive/passive-mousewheel-event-listener-on-document.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
+fail dom/events/non-cancelable-when-passive/passive-mousewheel-event-listener-on-root.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
+fail dom/events/non-cancelable-when-passive/passive-mousewheel-event-listener-on-window.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
 fail dom/events/non-cancelable-when-passive/passive-touchmove-event-listener-on-body.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/non-cancelable-when-passive/passive-touchmove-event-listener-on-div.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/non-cancelable-when-passive/passive-touchmove-event-listener-on-document.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
@@ -100,11 +98,11 @@ fail dom/events/non-cancelable-when-passive/passive-touchstart-event-listener-on
 fail dom/events/non-cancelable-when-passive/passive-touchstart-event-listener-on-document.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/non-cancelable-when-passive/passive-touchstart-event-listener-on-root.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/non-cancelable-when-passive/passive-touchstart-event-listener-on-window.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/events/non-cancelable-when-passive/passive-wheel-event-listener-on-body.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/events/non-cancelable-when-passive/passive-wheel-event-listener-on-div.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/events/non-cancelable-when-passive/passive-wheel-event-listener-on-document.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/events/non-cancelable-when-passive/passive-wheel-event-listener-on-root.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/events/non-cancelable-when-passive/passive-wheel-event-listener-on-window.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
+fail dom/events/non-cancelable-when-passive/passive-wheel-event-listener-on-body.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
+fail dom/events/non-cancelable-when-passive/passive-wheel-event-listener-on-div.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
+fail dom/events/non-cancelable-when-passive/passive-wheel-event-listener-on-document.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
+fail dom/events/non-cancelable-when-passive/passive-wheel-event-listener-on-root.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
+fail dom/events/non-cancelable-when-passive/passive-wheel-event-listener-on-window.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
 # dom/events
 fail dom/events/passive-by-default.html @dom 100 of 100 tests pass: 0 failed, 0 timed out, harness status 0
 fail dom/events/pointer-event-document-move.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
@@ -169,7 +167,7 @@ fail dom/events/webkit-transition-end-event.html @dom 0 tests declared: 0 failed
 fail dom/historical.html @dom 79 of 80 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/idlharness.any.js @dom not run: runs only in a worker
 skip dom/idlharness.window.js @dom not run: needs the WPT variant wrapper
-fail dom/interface-objects.html @dom 19 of 23 tests pass: 4 failed, 0 timed out, harness status 0
+fail dom/interface-objects.html @dom 0 of 2 tests pass: 1 failed, 1 timed out, harness status 0
 # dom/lists
 fail dom/lists/DOMTokenList-coverage-for-attributes.html @dom 167 of 175 tests pass: 8 failed, 0 timed out, harness status 0
 # dom/nodes
@@ -256,15 +254,12 @@ fail dom/nodes/Document-getElementsByTagName-xhtml.xhtml @dom 7 of 10 tests pass
 fail dom/nodes/Document-implementation.html @dom 1 of 2 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/DocumentFragment-getElementById.html @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
 fail dom/nodes/Element-closest.html @dom 27 of 29 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/nodes/Element-firstElementChild-entity-xhtml.xhtml @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
-fail dom/nodes/Element-firstElementChild-entity.svg @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
 skip dom/nodes/Element-getElementsByTagName-change-document-HTMLNess-iframe.xml @dom not run: not a testharness test
 fail dom/nodes/Element-getElementsByTagName-change-document-HTMLNess.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 0
 fail dom/nodes/Element-matches.html @dom 668 of 669 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/Element-webkitMatchesSelector.html @dom 668 of 669 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/MutationObserver-attributes.html @dom 38 of 42 tests pass: 1 failed, 3 timed out, harness status 0
 fail dom/nodes/MutationObserver-callback-order.window.js @dom 1 of 3 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/nodes/MutationObserver-characterData.html @dom 22 of 23 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/MutationObserver-childList.html @dom 22 of 40 tests pass: 11 failed, 7 timed out, harness status 0
 fail dom/nodes/MutationObserver-cross-realm-callback-report-exception.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
 fail dom/nodes/MutationObserver-document.html @dom 1 of 4 tests pass: 3 failed, 0 timed out, harness status 0
@@ -294,10 +289,10 @@ fail dom/nodes/Node-nodeName-xhtml.xhtml @dom 6 of 7 tests pass: 1 failed, 0 tim
 fail dom/nodes/Node-normalize.html @dom 7 of 8 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/Node-parentNode-iframe.html @dom not run: not a testharness test
 fail dom/nodes/Node-parentNode.html @dom 4 of 5 tests pass: 0 failed, 1 timed out, harness status 0
-fail dom/nodes/Node-properties.html @dom 722 of 726 tests pass: 4 failed, 0 timed out, harness status 0
+fail dom/nodes/Node-properties.html @dom 724 of 726 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/Node-removeChild.html @dom 19 of 28 tests pass: 9 failed, 0 timed out, harness status 0
 fail dom/nodes/Node-replaceChild.html @dom 26 of 29 tests pass: 3 failed, 0 timed out, harness status 0
-fail dom/nodes/Node-textContent.html @dom 73 of 81 tests pass: 8 failed, 0 timed out, harness status 0
+fail dom/nodes/Node-textContent.html @dom 77 of 81 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/nodes/NodeList-live-mutations.window.js @dom 3 of 4 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/NodeList-static-length-getter-tampered-2.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/NodeList-static-length-getter-tampered-3.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
@@ -383,7 +378,7 @@ fail dom/nodes/moveBefore/form-associated-custom-element-reset.html @dom 0 tests
 fail dom/nodes/moveBefore/form-owner-after-move.html @dom 0 of 28 tests pass: 28 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/fullscreen-preserve.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/hover-style-update.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/nodes/moveBefore/iframe-document-preserve.window.js @dom 2 of 7 tests pass: 5 failed, 0 timed out, harness status 0
+fail dom/nodes/moveBefore/iframe-document-preserve.window.js @dom 2 of 7 tests pass: 0 failed, 5 timed out, harness status 0
 skip dom/nodes/moveBefore/input-moveBefore-crash.html @dom not run: not a testharness test
 fail dom/nodes/moveBefore/listed-form-element-reset.html @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/live-range-updates.html @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
@@ -462,7 +457,7 @@ fail dom/nodes/node-realm-mixed-across-adoption.html @dom 0 of 4 tests pass: 4 f
 fail dom/nodes/node-realm-preserved-across-adoption.html @dom 1 of 5 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/nodes/node-realm-preserved-across-frameless-adoption.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/nodes/post-connection-steps-shadow-tree.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/processing-instruction-attributes-clone-and-range.html @dom 84 of 136 tests pass: 52 failed, 0 timed out, harness status 0
+fail dom/nodes/processing-instruction-attributes-clone-and-range.html @dom 104 of 136 tests pass: 32 failed, 0 timed out, harness status 0
 fail dom/nodes/processing-instruction-attributes.html @dom 753 of 755 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/query-target-in-load-event.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 0
 skip dom/nodes/query-target-in-load-event.part.html @dom not run: not a testharness test
@@ -485,7 +480,7 @@ fail dom/observable/tentative/observable-catch.any.js @dom 0 of 9 tests pass: 9 
 fail dom/observable/tentative/observable-constructor.any.js @dom 0 of 44 tests pass: 44 failed, 0 timed out, harness status 0
 fail dom/observable/tentative/observable-constructor.window.js @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/observable/tentative/observable-drop.any.js @dom 0 of 7 tests pass: 7 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-event-target-incumbent.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
+fail dom/observable/tentative/observable-event-target-incumbent.html @dom 0 of 4 tests pass: 1 failed, 3 timed out, harness status 0
 fail dom/observable/tentative/observable-event-target-window-realm.window.js @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/observable/tentative/observable-event-target.any.js @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/observable/tentative/observable-event-target.window.js @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
@@ -497,7 +492,7 @@ fail dom/observable/tentative/observable-first.any.js @dom 0 of 5 tests pass: 5 
 fail dom/observable/tentative/observable-flatMap.any.js @dom 0 of 7 tests pass: 7 failed, 0 timed out, harness status 0
 fail dom/observable/tentative/observable-forEach.any.js @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
 fail dom/observable/tentative/observable-forEach.window.js @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-from-iterable-abort-incumbent.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
+fail dom/observable/tentative/observable-from-iterable-abort-incumbent.html @dom 0 of 4 tests pass: 0 failed, 4 timed out, harness status 0
 fail dom/observable/tentative/observable-from.any.js @dom 0 of 48 tests pass: 48 failed, 0 timed out, harness status 0
 fail dom/observable/tentative/observable-inspect.any.js @dom 0 of 13 tests pass: 13 failed, 0 timed out, harness status 0
 fail dom/observable/tentative/observable-last.any.js @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
@@ -514,25 +509,18 @@ fail dom/observable/tentative/observable-toArray.any.js @dom 0 of 6 tests pass: 
 skip dom/observable/tentative/resources/focus-frame.html @dom not run: not a testharness test
 skip dom/observable/tentative/resources/navigate-abort-frame.html @dom not run: not a testharness test
 # dom/ranges
-fail dom/ranges/Range-attribute-nodes.html @dom 25 of 26 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/ranges/Range-cloneContents-around-shadow.html @dom 19 of 25 tests pass: 6 failed, 0 timed out, harness status 0
 fail dom/ranges/Range-cloneContents-around-shadow.tentative.html @dom 2 of 5 tests pass: 3 failed, 0 timed out, harness status 0
-fail dom/ranges/Range-cloneContents.html @dom 177 of 187 tests pass: 10 failed, 0 timed out, harness status 0
 skip dom/ranges/Range-compareBoundaryPoints-crash.html @dom not run: not a testharness test
 fail dom/ranges/Range-deleteContents-around-shadow.tentative.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/ranges/Range-deleteContents.html @dom 114 of 125 tests pass: 11 failed, 0 timed out, harness status 0
 fail dom/ranges/Range-expand-shadow.tentative.html @dom 0 of 13 tests pass: 13 failed, 0 timed out, harness status 0
 fail dom/ranges/Range-extractContents-around-shadow.html @dom 38 of 44 tests pass: 6 failed, 0 timed out, harness status 0
 fail dom/ranges/Range-extractContents-around-shadow.tentative.html @dom 4 of 7 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/ranges/Range-extractContents-dynamic-end.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/ranges/Range-extractContents.html @dom 173 of 187 tests pass: 14 failed, 0 timed out, harness status 0
 fail dom/ranges/Range-in-shadow-after-the-shadow-removed.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
 skip dom/ranges/Range-insertNode-multiple-document-children-crash.html @dom not run: not a testharness test
-fail dom/ranges/Range-insertNode.html @dom 1132 of 1840 tests pass: 708 failed, 0 timed out, harness status 0
 skip dom/ranges/Range-selectNode-cross-document-crash.html @dom not run: not a testharness test
-fail dom/ranges/Range-surroundContents.html @dom 1232 of 1840 tests pass: 608 failed, 0 timed out, harness status 0
 skip dom/ranges/Range-test-iframe.html @dom not run: not a testharness test
-fail dom/ranges/StaticRange-constructor.html @dom 14 of 17 tests pass: 3 failed, 0 timed out, harness status 0
 # dom/ranges/crashtests
 skip dom/ranges/crashtests/Range-deleteContents-when-selecting-shadow-root-all-children.html @dom not run: not a testharness test
 skip dom/ranges/crashtests/Range-setEnd-to-node-removed-by-extractContents.html @dom not run: not a testharness test

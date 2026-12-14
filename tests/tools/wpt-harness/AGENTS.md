@@ -52,6 +52,17 @@ runs promise jobs between steps and page network work advances.
   a document to the end of the stream; `fetch/content-length/content-length.html`
   needs that cut. A longer one goes out unchanged, so the client sees a short
   body.
+- One loop turn pumps the network, asks `nextDelay`, runs `step` only when
+  that delay is zero, and reads `pending`, the count of declared tests without a
+  result. The file ends when `pending` is zero, not when the timer queue is
+  empty: a test can wait on a promise.
+- A timer with a delay runs only after five turns without progress. testharness
+  arms one ten second global timeout per run, and running it at once ended every
+  `fetch` file at its first response, with every test counted as a timeout.
+  Delays are compressed, so their order is kept but their wall-clock time is
+  not.
+- A file whose tests stop settling after 400 quiet turns ends with those tests
+  counted as timeouts, and the first failure line says how many never finished.
 - Timers run shortest delay first, and promise jobs run after each evaluation.
   A `promise_test` can therefore make progress between steps. A test that waits
   for a page API the engine lacks still times out.
@@ -66,11 +77,21 @@ runs promise jobs between steps and page network work advances.
   only helpers outside that rule; a case uses the suite's own handler when it
   has one. A handler that writes through `response.writer` owns the whole
   reply, status line included.
+- A handler may return a body, `(headers, body)` or `(status, headers, body)`,
+  as the WPT server takes them, and reads `request.GET`, `request.POST`,
+  `request.headers`, `request.method` and `request.body`.
+- `request.server.stash` keeps a value between two requests of one test. Each
+  handler runs in a new process, so the value is a file in a stash directory
+  the server makes for the run and removes when it stops.
 - The server listens on two loopback ports, and the second port is a second
-  origin. `{{ports[http][0]}}` and `{{ports[http][1]}}` name them. Every host
-  substitution is `127.0.0.1`, because this machine has no `web-platform.test`
-  DNS: a case that needs a second host name fails, and a case that needs a
-  second origin uses the second port.
+  origin. `{{ports[http][0]}}` and `{{ports[http][1]}}` name them.
+- `{{host}}` is `localhost`, because this machine has no `web-platform.test`
+  DNS. `get_host_info()` derives `127.0.0.1` from it for the remote host, and
+  `127.0.0.1` resolves here, so a cross-origin case gets two real origins;
+  `www1.127.0.0.1`, which that script would otherwise build, resolves nowhere.
+  Every other host substitution is `127.0.0.1` (the `SECOND_HOST` constant).
+- The origin reaches the page, so the `location` the harness installs carries
+  the real port and a relative URL resolves against it.
 - One `.any.js` file gets the `self.GLOBAL` object of a window run, so
   `self.GLOBAL.isWorker()` answers. A `.window.js` file gets the window
   document without it, as the WPT server builds it.

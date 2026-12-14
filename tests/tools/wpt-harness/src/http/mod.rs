@@ -23,6 +23,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+/// The host name of every document of a run.
+///
+/// `localhost` resolves on a machine with no WPT DNS, and `get_host_info()`
+/// turns it into `127.0.0.1` for the remote host, so a cross-origin case gets a
+/// real second origin. `www1.127.0.0.1`, which the same script would otherwise
+/// build, resolves nowhere on this machine.
+pub(crate) const HOST: &str = "localhost";
+
+/// The host name of the second host, used where a case needs two names.
+pub(crate) const SECOND_HOST: &str = "127.0.0.1";
+
 /// The two loopback ports of one server.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Ports {
@@ -50,6 +61,8 @@ impl Ports {
 pub(crate) struct Server {
     address: SocketAddr,
     ports: Ports,
+    /// The directory that holds the stash values of the handlers.
+    stash: PathBuf,
     stop: Arc<AtomicBool>,
     threads: Vec<JoinHandle<()>>,
 }
@@ -63,16 +76,26 @@ impl Server {
             first: first_address.port(),
             second: second_address.port(),
         };
+        // A handler keeps a value between two requests in the stash, and each
+        // handler runs in a new process: the value lives in this directory,
+        // named after the first port so two servers cannot share one.
+        let stash = std::env::temp_dir().join(format!("zip-wpt-stash-{}", ports.first));
+        std::fs::create_dir_all(&stash)
+            .map_err(|error| format!("cannot create the handler stash: {error}"))?;
         let stop = Arc::new(AtomicBool::new(false));
         let mut threads = Vec::with_capacity(2);
         for listener in [first_listener, second_listener] {
             let flag = Arc::clone(&stop);
             let root = root.clone();
-            threads.push(thread::spawn(move || serve(&listener, &root, ports, &flag)));
+            let stash = stash.clone();
+            threads.push(thread::spawn(move || {
+                serve(&listener, &root, ports, &stash, &flag)
+            }));
         }
         Ok(Self {
             address: first_address,
             ports,
+            stash,
             stop,
             threads,
         })
@@ -84,9 +107,9 @@ impl Server {
         fetch(&url)
     }
 
-    /// Returns the origin of the first port, such as `http://127.0.0.1:8000`.
+    /// Returns the origin of the first port, such as `http://localhost:8000`.
     pub(crate) fn origin(&self) -> String {
-        format!("http://127.0.0.1:{}", self.ports.first)
+        format!("http://{HOST}:{}", self.ports.first)
     }
 }
 
@@ -109,16 +132,16 @@ impl HarnessServer {
         Server::start(suite.to_path_buf()).map(|server| Self { server })
     }
 
-    /// Returns the origin of the first port, such as `http://127.0.0.1:8000`.
+    /// Returns the origin of the first port, such as `http://localhost:8000`.
     #[must_use]
     pub fn origin(&self) -> String {
-        format!("http://127.0.0.1:{}", self.server.ports.first)
+        format!("http://{HOST}:{}", self.server.ports.first)
     }
 
     /// Returns the origin of the second port, which is a second origin.
     #[must_use]
     pub fn second_origin(&self) -> String {
-        format!("http://127.0.0.1:{}", self.server.ports.second)
+        format!("http://{HOST}:{}", self.server.ports.second)
     }
 }
 
@@ -132,6 +155,7 @@ impl Drop for Server {
         for thread in self.threads.drain(..) {
             let _ = thread.join();
         }
+        let _ = std::fs::remove_dir_all(&self.stash);
     }
 }
 
@@ -149,11 +173,11 @@ fn listen() -> Result<(TcpListener, SocketAddr), String> {
 }
 
 /// Accepts connections until `stop` is set.
-fn serve(listener: &TcpListener, root: &Path, ports: Ports, stop: &AtomicBool) {
+fn serve(listener: &TcpListener, root: &Path, ports: Ports, stash: &Path, stop: &AtomicBool) {
     while !stop.load(Ordering::Relaxed) {
         match listener.accept() {
             Ok((stream, _)) => {
-                let _ = handle(stream, root, ports);
+                let _ = handle(stream, root, ports, stash);
             }
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                 thread::sleep(Duration::from_millis(1));
@@ -189,7 +213,7 @@ impl Request {
 }
 
 /// Reads one request and answers it.
-fn handle(mut stream: TcpStream, root: &Path, ports: Ports) -> std::io::Result<()> {
+fn handle(mut stream: TcpStream, root: &Path, ports: Ports, stash: &Path) -> std::io::Result<()> {
     // A listener in non-blocking mode can hand back sockets that are also
     // non-blocking; force the per-connection mode the request loop expects.
     stream.set_nonblocking(false)?;
@@ -197,7 +221,7 @@ fn handle(mut stream: TcpStream, root: &Path, ports: Ports) -> std::io::Result<(
     let Some(request) = read_request(&mut stream)? else {
         return Ok(());
     };
-    let reply = handlers::respond(root, &request, ports);
+    let reply = handlers::respond(root, &request, ports, stash);
     stream.write_all(&reply)?;
     stream.flush()
 }

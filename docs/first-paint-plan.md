@@ -77,8 +77,9 @@ In the slice:
 
 Out of the slice:
 
-- Text, text layout, line boxes, font loading and shaping. A page with text is
-  a skip at first.
+- Text outside Ahem: font loading, shaping and rasterization. Ahem itself is
+  laid out and painted, because its metrics are fixed and its glyphs are
+  squares.
 - Images, borders, outlines, shadows, rounded corners, `overflow`.
 - Floats, positioning, flex, grid, tables, columns.
 - Scripts, animations, transitions, `reftest-wait`.
@@ -143,13 +144,27 @@ never from reading the code.
 
 | Run | Cases | Pass | Fail | Skip |
 |---|---|---|---|---|
-| `css/`, engine against engine | 18,990 | 403 | 918 | 17,669 |
-| `css/css-borders`, engine against engine | 228 | 34 | 44 | 150 |
+| `css/`, engine against engine | 18,990 | 716 | 1,602 | 16,672 |
+| `css/css-text`, engine against engine | 1,547 | 131 | 226 | 1,190 |
 
-- Full run: 403 pass, 918 fail and 17,669 skip with reason 7,926 `text`, 4,760
-  `resource`, 4,086 `script`, 880 `blank` and 17 `no-reference`. The
-  expectation file comes from that run, 18,587 entries, and `compare
-  --complete` says `18587 expected outcomes matched`.
+- Full run: 716 pass, 1,602 fail and 16,672 skip with reason 8,543 `text`,
+  4,086 `script`, 2,970 `resource`, 1,056 `blank` and 17 `no-reference`. The
+  expectation file comes from that run, 18,274 entries, and `compare
+  --complete` says `18274 expected outcomes matched`.
+- Text is laid out in the metrics of Ahem, the test font of WPT: each glyph is
+  a filled square of the font size, so the engine draws it exactly without
+  reading a font file. A page whose text names another font keeps the `text`
+  skip, because the engine would draw squares for letters.
+- A local `/fonts/Ahem.css` is inserted and its `@font-face` is dropped, so the
+  `url()` of the font file no longer counts as a missing resource. That moved
+  1,788 files from `resource` to a measured result, and the `text` count grew
+  because those pages now reach the text rule.
+- The cascade reads `line-height`, `letter-spacing`, `word-spacing`,
+  `white-space` and the simple `font` shorthand.
+- Fails grew with the passes: a page that now renders can also disagree. Only a
+  pass that a real browser confirms proves anything, and Chromium is a weak
+  judge of a text page, because it draws the descriptive text of the case with
+  a real font where the engine draws squares.
 - A local `<link rel="stylesheet">` and a local `@import` become a `style`
   element before the checks, so a page whose only resource is a local sheet now
   renders. That moved two counts as well: a page that stopped at `resource` now
@@ -183,9 +198,9 @@ never from reading the code.
 4. **Keep `--chromium` on a filtered subset as the color oracle. Done.** The
    official number stays the engine against itself, because a screenshot
    brings the browser's own font raster and its own bugs.
-5. **Paint text.** It is the largest skip left by far, and it needs font
-   metrics, line breaking and shaping. It is a slice of its own, not a step of
-   this one.
+5. **Paint text. Started.** Ahem, the test font, is laid out and painted, so
+   the deterministic text cases run. A real font needs metrics, shaping and
+   rasterization, and stays out of this slice.
 
 ## Verification of this state
 
@@ -242,10 +257,10 @@ never from reading the code.
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance-status.md` says which scope it uses.
-- The full run of the pin gives 403 pass, 918 fail and 17,669 skip: 880 pairs
-  paint one color (`blank`), 7,926 have text, 4,760 need a resource, 4,086 run a
-  script and 17 lack the reference file. 403 of 18,990 files is 2.1%, and every
-  other file carries a stated reason, as §16 requires.
+- The full run of the pin gives 716 pass, 1,602 fail and 16,672 skip: 1,056
+  pairs paint one color (`blank`), 8,543 have text in another font, 2,970 need a
+  resource, 4,086 run a script and 17 lack the reference file. 716 of 18,990
+  files is 3.8%, and every other file carries a stated reason, as §16 requires.
 
 ## Risks
 

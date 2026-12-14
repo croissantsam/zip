@@ -66,6 +66,40 @@ pub enum PropertyId {
     Float,
     /// `overflow`
     Overflow,
+    /// `line-height`
+    LineHeight,
+    /// `letter-spacing`
+    LetterSpacing,
+    /// `word-spacing`
+    WordSpacing,
+    /// `white-space`
+    WhiteSpace,
+    /// `text-indent`
+    TextIndent,
+    /// `text-decoration-line`
+    TextDecorationLine,
+    /// `text-decoration-color`
+    TextDecorationColor,
+    /// `text-decoration-style`
+    TextDecorationStyle,
+    /// `text-decoration-thickness`
+    TextDecorationThickness,
+    /// `text-shadow`
+    TextShadow,
+    /// `outline-width`
+    OutlineWidth,
+    /// `outline-style`
+    OutlineStyle,
+    /// `outline-color`
+    OutlineColor,
+    /// `outline-offset`
+    OutlineOffset,
+    /// `box-shadow`
+    BoxShadow,
+    /// `overflow-wrap`
+    OverflowWrap,
+    /// `word-break`
+    WordBreak,
 }
 
 impl PropertyId {
@@ -101,6 +135,23 @@ impl PropertyId {
         Self::Left,
         Self::Float,
         Self::Overflow,
+        Self::LineHeight,
+        Self::LetterSpacing,
+        Self::WordSpacing,
+        Self::WhiteSpace,
+        Self::TextIndent,
+        Self::TextDecorationLine,
+        Self::TextDecorationColor,
+        Self::TextDecorationStyle,
+        Self::TextDecorationThickness,
+        Self::TextShadow,
+        Self::OutlineWidth,
+        Self::OutlineStyle,
+        Self::OutlineColor,
+        Self::OutlineOffset,
+        Self::BoxShadow,
+        Self::OverflowWrap,
+        Self::WordBreak,
     ];
 
     /// Returns the identifier of one property by its CSS name, ignoring ASCII
@@ -144,6 +195,23 @@ impl PropertyId {
             Self::Left => "left",
             Self::Float => "float",
             Self::Overflow => "overflow",
+            Self::LineHeight => "line-height",
+            Self::LetterSpacing => "letter-spacing",
+            Self::WordSpacing => "word-spacing",
+            Self::WhiteSpace => "white-space",
+            Self::TextIndent => "text-indent",
+            Self::TextDecorationLine => "text-decoration-line",
+            Self::TextDecorationColor => "text-decoration-color",
+            Self::TextDecorationStyle => "text-decoration-style",
+            Self::TextDecorationThickness => "text-decoration-thickness",
+            Self::TextShadow => "text-shadow",
+            Self::OutlineWidth => "outline-width",
+            Self::OutlineStyle => "outline-style",
+            Self::OutlineColor => "outline-color",
+            Self::OutlineOffset => "outline-offset",
+            Self::BoxShadow => "box-shadow",
+            Self::OverflowWrap => "overflow-wrap",
+            Self::WordBreak => "word-break",
         }
     }
 
@@ -173,7 +241,24 @@ impl PropertyId {
             | Self::Bottom
             | Self::Left
             | Self::Float
-            | Self::Overflow => false,
+            | Self::Overflow
+            | Self::OutlineWidth
+            | Self::OutlineStyle
+            | Self::OutlineColor
+            | Self::OutlineOffset
+            | Self::BoxShadow => false,
+            Self::LineHeight
+            | Self::LetterSpacing
+            | Self::WordSpacing
+            | Self::WhiteSpace
+            | Self::TextIndent
+            | Self::TextDecorationLine
+            | Self::TextDecorationColor
+            | Self::TextDecorationStyle
+            | Self::TextDecorationThickness
+            | Self::TextShadow
+            | Self::OverflowWrap
+            | Self::WordBreak => true,
             Self::Visibility
             | Self::Color
             | Self::FontSize
@@ -215,6 +300,23 @@ impl PropertyId {
             Self::Top | Self::Right | Self::Bottom | Self::Left => "auto",
             Self::Float => "none",
             Self::Overflow => "visible",
+            Self::LineHeight => "normal",
+            Self::LetterSpacing => "normal",
+            Self::WordSpacing => "normal",
+            Self::WhiteSpace => "normal",
+            Self::TextIndent => "0px",
+            Self::TextDecorationLine => "none",
+            Self::TextDecorationColor => "currentcolor",
+            Self::TextDecorationStyle => "solid",
+            Self::TextDecorationThickness => "auto",
+            Self::TextShadow => "none",
+            Self::OutlineWidth => "0px",
+            Self::OutlineStyle => "none",
+            Self::OutlineColor => "currentcolor",
+            Self::OutlineOffset => "0px",
+            Self::BoxShadow => "none",
+            Self::OverflowWrap => "normal",
+            Self::WordBreak => "normal",
         }
     }
 
@@ -226,5 +328,5 @@ impl PropertyId {
 
 impl PropertyId {
     /// Number of known properties.
-    pub const COUNT: usize = 30;
+    pub const COUNT: usize = 47;
 }

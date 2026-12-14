@@ -336,15 +336,26 @@ const CLASSES: &str = r#"
     configurable: true
   });
 
-  // A processing instruction wrapper uses the `Node` prototype, so the class
-  // answers `instanceof` through the node type of the value.
+  // A processing instruction is character data, so its prototype sits on
+  // `CharacterData.prototype` and it inherits `deleteData`, `substringData`
+  // and the other data methods, as the standard says. The class also answers
+  // `instanceof` through the node type of the value.
   function ProcessingInstruction() {
     throw new TypeError('Illegal constructor');
   }
-  ProcessingInstruction.prototype = Object.create(nodeProto);
+  var CHARACTER_DATA = globalThis.CharacterData !== undefined &&
+    globalThis.CharacterData.prototype !== undefined
+    ? globalThis.CharacterData.prototype
+    : nodeProto;
+  ProcessingInstruction.prototype = Object.create(CHARACTER_DATA);
   Object.defineProperty(ProcessingInstruction.prototype, 'constructor', {
     value: ProcessingInstruction, writable: true, configurable: true
   });
+  // The wrapper builder reads this table, so a node of type 7 now takes this
+  // prototype and inherits the character-data methods.
+  if (prototypes) {
+    prototypes.processingInstruction = ProcessingInstruction.prototype;
+  }
   Object.defineProperty(ProcessingInstruction.prototype, Symbol.toStringTag, {
     value: 'ProcessingInstruction', configurable: true
   });

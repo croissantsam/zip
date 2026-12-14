@@ -337,25 +337,45 @@ const CLASSES: &str = r#"
     return map;
   }
 
-  function attributeFor(element, qualified) {
+  // The identity of an `Attr` is its stored attribute: one namespace and one
+  // local name. The qualified name is not enough, because an element can hold
+  // "attr" in two namespaces at once, and each one is a node of its own.
+  function identityKey(row) {
+    var namespace = row[4] === null || row[4] === undefined || row[4] === ''
+      ? ''
+      : String(row[4]);
+    return namespace + '\u0000' + String(row[1]);
+  }
+
+  function attributeFor(element, row) {
     var map = ownedMap(element);
-    var key = qualified.toLowerCase();
+    var key = identityKey(row);
     var existing = map.get(key);
     if (existing) {
       return existing;
     }
     var attr = Object.create(Attr.prototype);
-    STATE.set(attr, { element: element, name: qualified, value: '' });
+    STATE.set(attr, { element: element, name: row[0], value: '' });
     ATTR_BRAND.add(attr);
     map.set(key, attr);
     return attr;
   }
 
+  // A removal empties the cache entry of the attribute that went away, found by
+  // the qualified name the caller has, and leaves the entries of the other
+  // attributes in place.
   function forget(element, qualified) {
     var map = OWNED.get(element);
-    if (map) {
-      map.delete(qualified.toLowerCase());
+    if (!map) {
+      return;
     }
+    var wanted = qualified.toLowerCase();
+    map.forEach(function (attr, key) {
+      var state = STATE.get(attr);
+      if (state !== undefined && String(state.name).toLowerCase() === wanted) {
+        map.delete(key);
+      }
+    });
   }
 
   function findAttribute(element, rows, qualified, exact) {
@@ -363,7 +383,7 @@ const CLASSES: &str = r#"
     for (var index = 0; index < rows.length; index++) {
       var name = exact ? rows[index][0] : rows[index][0].toLowerCase();
       if (name === wanted) {
-        return attributeFor(element, rows[index][0]);
+        return attributeFor(element, rows[index]);
       }
     }
     return null;
@@ -395,7 +415,8 @@ const CLASSES: &str = r#"
     globalThis.__zipAttributeSetNode(element, info.localName, info.prefix, namespace, valueOf(attr));
     state.element = element;
     state.value = '';
-    ownedMap(element).set(info.name.toLowerCase(), attr);
+    ownedMap(element).set(
+      identityKey([info.name, info.localName, info.prefix, '', namespace]), attr);
     if (previous !== null) {
       var previousState = stateOf(previous);
       previousState.element = null;
@@ -430,7 +451,8 @@ const CLASSES: &str = r#"
     globalThis.__zipAttributeSetNS(element, namespace, info.prefix, info.localName, value);
     state.element = element;
     state.value = '';
-    ownedMap(element).set(info.name.toLowerCase(), attr);
+    ownedMap(element).set(
+      identityKey([info.name, info.localName, info.prefix, '', namespace]), attr);
     if (previous !== null) {
       // The replaced attribute keeps its value and loses its element, so it can
       // join another element later.
@@ -487,7 +509,7 @@ const CLASSES: &str = r#"
     if (position >= rows.length) {
       return null;
     }
-    return attributeFor(mapElement(this), rows[position][0]);
+    return attributeFor(mapElement(this), rows[position]);
   });
 
   method(NamedNodeMap.prototype, 'getNamedItem', function (name) {
@@ -546,7 +568,7 @@ const CLASSES: &str = r#"
     var rows = mapRows(this);
     var element = mapElement(this);
     for (var index = 0; index < rows.length; index++) {
-      callback.call(thisArg, attributeFor(element, rows[index][0]), index, this);
+      callback.call(thisArg, attributeFor(element, rows[index]), index, this);
     }
   });
 
@@ -555,7 +577,7 @@ const CLASSES: &str = r#"
     var rows = mapRows(this);
     var element = mapElement(this);
     for (var index = 0; index < rows.length; index++) {
-      items.push(attributeFor(element, rows[index][0]));
+      items.push(attributeFor(element, rows[index]));
     }
     return items[Symbol.iterator]();
   });
@@ -573,7 +595,7 @@ const CLASSES: &str = r#"
         if (position >= rows.length) {
           return undefined;
         }
-        return attributeFor(mapElement(receiver), rows[position][0]);
+        return attributeFor(mapElement(receiver), rows[position]);
       }
       if (typeof key === 'string') {
         if (Reflect.getOwnPropertyDescriptor(target, key) ||
@@ -620,7 +642,7 @@ const CLASSES: &str = r#"
           return undefined;
         }
         return {
-          value: attributeFor(element, rows[position][0]),
+          value: attributeFor(element, rows[position]),
           writable: false, enumerable: true, configurable: true
         };
       }
@@ -797,7 +819,7 @@ const CLASSES: &str = r#"
     for (var index = 0; index < rows.length; index++) {
       var stored = rows[index][4] === '' ? null : rows[index][4];
       if (rows[index][1] === String(local) && stored === wanted) {
-        return attributeFor(element, rows[index][0]);
+        return attributeFor(element, rows[index]);
       }
     }
     return null;

@@ -70,6 +70,20 @@ Keep each file at or below 400 lines and split by responsibility.
   computed style has one uniform slot per longhand. `border-top` sets the
   uniform value; `border-right`, `border-bottom` and `border-left` apply nothing,
   because the uniform value would be a guess about the other three sides.
+- The text properties keep their declared text and reject a form layout cannot
+  use: `line-height` takes `normal`, a number, a `px` or a `%` value, and a
+  negative one is dropped; `letter-spacing` and `word-spacing` take `normal` or
+  a `px` value, negative included; `white-space` takes its six keywords. A
+  `font` shorthand of the simple form (`[italic] [bold] 16px/24px family`)
+  fills `font-size`, `line-height`, `font-weight` and `font-style`; the family
+  is read and dropped, because the engine draws Ahem only.
+- The flow properties keep their declared text and reject a form layout cannot
+  use: `position` takes `static`, `relative`, `absolute`, `fixed` and `sticky`;
+  `top`, `right`, `bottom` and `left` take `auto`, a pixel length or a
+  percentage; `float` takes `left`, `right`, `none` and the two logical values;
+  `overflow` takes `visible`, `hidden`, `clip`, `auto` and `scroll` and keeps the
+  horizontal value of the two-value form. `inset` expands to the four offsets,
+  and `overflow-x`/`overflow-y` write the same single slot, so the last one wins.
 - `currentcolor` in `border-color` and `background-color` becomes the computed
   `color` of the same element, so an inherited colour reaches the border and
   the background. It is not resolved anywhere else.
@@ -103,15 +117,18 @@ Keep each file at or below 400 lines and split by responsibility.
 
 ## Supported subset (start of M2)
 
-Twenty-one properties: `display`, `visibility`, `color`, `background-color`,
+Thirty-four properties: `display`, `visibility`, `color`, `background-color`,
 `font-size`, `font-weight`, `font-style`, `text-align`, `width`, `height`, the
-four `margin-*`, the four `padding-*`, and `border-width`, `border-style` and
-`border-color`. The three border longhands hold one uniform value each: four
-sides that differ, or a `border-top` shorthand, set the uniform value or
-nothing. `visibility`, `color` and the four
+four `margin-*`, the four `padding-*`, `border-width`, `border-style`,
+`border-color`, `border-radius`, `background-image`, `position`, `top`,
+`right`, `bottom`, `left`, `float`, `overflow`, `line-height`,
+`letter-spacing`, `word-spacing` and `white-space`. The three border longhands
+hold one uniform value each: four sides that differ, or a `border-top`
+shorthand, set the uniform value or nothing. `visibility`, `color` and the four
 font properties inherit; the rest do not. The size and spacing properties keep
 their declared text like every other property: `width` and `height` start at
-`auto`, the margins and paddings at `0px`.
+`auto`, the margins and paddings at `0px`, the offsets at `auto`, `position` at
+`static`, `float` at `none` and `overflow` at `visible`.
 
 Not supported: value parsing or validation, the other shorthands such as
 `font`, per-side computed border values, relative value resolution (`em`, `%`),

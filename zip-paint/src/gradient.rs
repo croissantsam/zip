@@ -63,5 +63,140 @@ fn raster(image: &mut RgbaImage, area: Rect, line: Rect, gradient: &Gradient, ra
 
 /// Paints a linear gradient along its line, through the center of the box.
 fn linear(image: &mut RgbaImage, area: Rect, line: Rect, gradient: &Gradient, radius: f32) {
-    if just a placeholder {}
+    let width = line.width as f32;
+    let height = line.height as f32;
+    let radians = f64::from(gradient.angle_deg).to_radians();
+    let (sin, cos) = radians.sin_cos();
+    // The angle grows clockwise from `to top`, and the image grows downwards.
+    let across = sin as f32;
+    let down = -cos as f32;
+    let length = width * across.abs() + height * down.abs();
+    if length.is_nan() || length <= 0.0 {
+        return;
+    }
+    let center_x = line.x as f32 + width / 2.0;
+    let center_y = line.y as f32 + height / 2.0;
+
+    paint_area(image, area, line, radius, |x, y| {
+        let pixel_x = x as f32 + 0.5;
+        let pixel_y = y as f32 + 0.5;
+        let offset = (pixel_x - center_x) * across + (pixel_y - center_y) * down;
+        sample(gradient, 0.5 + offset / length)
+    });
+}
+
+/// Paints a radial gradient from the center of its box to its ending shape.
+///
+/// The distance is normalized by the radius of each axis, so a circle in device
+/// pixels and an ellipse that keeps the aspect of the box both give a distance
+/// of 1 on their ending shape.
+fn radial(image: &mut RgbaImage, area: Rect, line: Rect, gradient: &Gradient, radius: f32) {
+    let Some(shape) = gradient.radial_geometry() else {
+        return;
+    };
+    let width = line.width as f32;
+    let height = line.height as f32;
+    let center_x = line.x as f32 + shape.center_x * width;
+    let center_y = line.y as f32 + shape.center_y * height;
+    let radius_x = shape.radius_x * width;
+    let radius_y = shape.radius_y * height;
+    if radius_x.is_nan() || radius_y.is_nan() || radius_x <= 0.0 || radius_y <= 0.0 {
+        return;
+    }
+
+    paint_area(image, area, line, radius, |x, y| {
+        let across = (x as f32 + 0.5 - center_x) / radius_x;
+        let down = (y as f32 + 0.5 - center_y) / radius_y;
+        sample(gradient, across.hypot(down))
+    });
+}
+
+/// Paints every pixel of `area` that the rounded corners of `line` keep.
+fn paint_area(
+    image: &mut RgbaImage,
+    area: Rect,
+    line: Rect,
+    radius: f32,
+    color: impl Fn(i64, i64) -> [u8; 4],
+) {
+    for row in 0..area.height {
+        for column in 0..area.width {
+            let x = i64::from(area.x) + i64::from(column);
+            let y = i64::from(area.y) + i64::from(row);
+            if !rect::inside(area, 0.0, x, y) {
+                continue;
+            }
+            if radius > 0.0 && !rect::inside(line, radius, x, y) {
+                continue;
+            }
+            let (Ok(px), Ok(py)) = (u32::try_from(x), u32::try_from(y)) else {
+                continue;
+            };
+            rect::set(image, px, py, color(x, y));
+        }
+    }
+}
+
+/// Returns the color of a gradient at one position, between 0 and 1.
+///
+/// A position outside the first and last stop takes their color. A repeating
+/// gradient first moves the position back into the span of its stops, so the
+/// same sequence covers the whole line or ray.
+fn sample(gradient: &Gradient, position: f32) -> [u8; 4] {
+    let stops = gradient.stops();
+    let Some(first) = stops.first() else {
+        return [0, 0, 0, 0];
+    };
+    let last = stops.last().copied().unwrap_or(*first);
+    let mut position = if position.is_finite() { position } else { 0.0 };
+    if gradient.is_repeating() {
+        let span = last.position - first.position;
+        if span.is_nan() || span <= 0.0 {
+            return last.color;
+        }
+        position = first.position + (position - first.position).rem_euclid(span);
+    } else {
+        position = position.clamp(0.0, 1.0);
+    }
+    if position <= first.position {
+        return first.color;
+    }
+    for pair in stops.windows(2) {
+        let (from, to) = (pair[0], pair[1]);
+        if position <= to.position {
+            let span = to.position - from.position;
+            let ratio = if span > 0.0 {
+                (position - from.position) / span
+            } else {
+                1.0
+            };
+            return mix(from.color, to.color, ratio);
+        }
+    }
+    last.color
+}
+
+/// Interpolates two colors in premultiplied sRGB.
+///
+/// The result is straight alpha again, rounded once per channel.
+fn mix(from: [u8; 4], to: [u8; 4], ratio: f32) -> [u8; 4] {
+    let ratio = if ratio.is_finite() {
+        ratio.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let from_alpha = f32::from(from[3]);
+    let to_alpha = f32::from(to[3]);
+    let alpha = from_alpha + (to_alpha - from_alpha) * ratio;
+    if alpha <= 0.0 {
+        return [0, 0, 0, 0];
+    }
+    let mut color = [0_u8; 4];
+    for (index, channel) in color.iter_mut().take(3).enumerate() {
+        let value = f32::from(from[index]) * from_alpha * (1.0 - ratio)
+            + f32::from(to[index]) * to_alpha * ratio;
+        *channel = (value / alpha).round().clamp(0.0, 255.0) as u8;
+    }
+    color[3] = alpha.round().clamp(0.0, 255.0) as u8;
+    color
 }

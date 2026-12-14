@@ -1,0 +1,214 @@
+//! `URL`: the page view of the URL parser.
+//!
+//! The feature-module contract is in [`super`]. The parsing belongs to the
+//! `whatwg-url-parser` brick, which `zip-net` re-exports, so this module adds
+//! no URL rule of its own: it bridges one parse and one setter to JavaScript and
+//! the class keeps the fields.
+//!
+//! The bridge returns the eleven fields of a parsed URL in one string, with a
+//! NUL between them. A URL cannot hold a NUL in any component, so the form is
+//! unambiguous. A failure is `null`, and the constructor throws `TypeError`, as
+//! the standard says.
+//!
+//! A base that is not a string is read through its `href` when it has one. The
+//! harness gives a page a plain `location` object, and a browser turns one into
+//! the href of the location.
+
+use crate::ScriptError;
+use crate::bindings::{error, set_function, string};
+use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
+use zip_net::Url;
+
+/// The `URL` class of one realm.
+const CLASSES: &str = r#"
+(function () {
+  'use strict';
+
+  if (globalThis.__zipUrlClasses === true) {
+    return;
+  }
+  globalThis.__zipUrlClasses = true;
+
+  var FIELDS = ['href', 'origin', 'protocol', 'username', 'password', 'host',
+                'hostname', 'port', 'pathname', 'search', 'hash'];
+  var PARTS = new WeakMap();
+
+  function partsOf(object) {
+    var parts = PARTS.get(object);
+    if (parts === undefined) {
+      throw new TypeError('Illegal invocation');
+    }
+    return parts;
+  }
+
+  function split(flat) {
+    var fields = flat.split('\u0000');
+    var parts = {};
+    for (var index = 0; index < FIELDS.length; index++) {
+      parts[FIELDS[index]] = fields[index] === undefined ? '' : fields[index];
+    }
+    return parts;
+  }
+
+  function baseText(base) {
+    if (base === undefined || base === null) {
+      return null;
+    }
+    if (typeof base === 'string') {
+      return base;
+    }
+    if (typeof base.href === 'string') {
+      return base.href;
+    }
+    return String(base);
+  }
+
+  function URL(input, base) {
+    if (!new.target) {
+      throw new TypeError("Failed to construct 'URL': use 'new'");
+    }
+    var flat = globalThis.__zipUrlParse(String(input), baseText(base));
+    if (typeof flat !== 'string') {
+      throw new TypeError("Failed to construct 'URL': Invalid URL");
+    }
+    PARTS.set(this, split(flat));
+  }
+
+  FIELDS.forEach(function (name) {
+    Object.defineProperty(URL.prototype, name, {
+      get: function () { return partsOf(this)[name]; },
+      set: function (value) {
+        if (name === 'origin') {
+          return;
+        }
+        var parts = partsOf(this);
+        if (name === 'href') {
+          var flat = globalThis.__zipUrlParse(String(value), null);
+          if (typeof flat === 'string') {
+            PARTS.set(this, split(flat));
+          }
+          return;
+        }
+        var next = globalThis.__zipUrlSet(parts.href, name, String(value));
+        if (typeof next === 'string') {
+          PARTS.set(this, split(next));
+        }
+      },
+      configurable: true
+    });
+  });
+
+  URL.prototype.toString = function toString() {
+    return partsOf(this).href;
+  };
+  URL.prototype.toJSON = function toJSON() {
+    return partsOf(this).href;
+  };
+  URL.canParse = function canParse(input, base) {
+    if (arguments.length < 1) {
+      return false;
+    }
+    return typeof globalThis.__zipUrlParse(String(input), baseText(base)) === 'string';
+  };
+  Object.defineProperty(URL.prototype, Symbol.toStringTag, {
+    value: 'URL', configurable: true
+  });
+
+  globalThis.URL = URL;
+})();
+"#;
+
+/// The eleven fields of a parsed URL, with a NUL between them.
+fn flatten(url: &Url) -> String {
+    let scheme = url.scheme();
+    let hostname = url.host().unwrap_or("");
+    let host = match url.port() {
+        Some(port) => format!("{hostname}:{port}"),
+        None => hostname.to_owned(),
+    };
+    let fields = [
+        url.as_str().to_owned(),
+        url.origin().unwrap_or_else(|| "null".to_owned()),
+        format!("{scheme}:"),
+        url.username().unwrap_or("").to_owned(),
+        url.password().unwrap_or("").to_owned(),
+        host,
+        hostname.to_owned(),
+        url.port().map(|port| port.to_string()).unwrap_or_default(),
+        url.path().to_owned(),
+        url.query()
+            .map(|query| format!("?{query}"))
+            .unwrap_or_default(),
+        url.fragment()
+            .map(|fragment| format!("#{fragment}"))
+            .unwrap_or_default(),
+    ];
+    fields.join("\0")
+}
+
+/// Installs `URL` and its bridge into the realm.
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    let source = string(scope, CLASSES).ok_or_else(|| error("cannot allocate the URL class"))?;
+    let script = v8::Script::compile(scope, source, None)
+        .ok_or_else(|| error("cannot compile the URL class"))?;
+    script
+        .run(scope)
+        .ok_or_else(|| error("cannot install the URL class"))?;
+    let global = scope.get_current_context().global(scope);
+    set_function(scope, global, "__zipUrlParse", url_parse);
+    set_function(scope, global, "__zipUrlSet", url_set);
+    Ok(())
+}
+
+/// Runs `__zipUrlParse`: the fields of `input` against `base`, or `null`.
+fn url_parse(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let input = arguments.get(0).to_rust_string_lossy(scope);
+    let base_value = arguments.get(1);
+    let base = if base_value.is_null_or_undefined() {
+        None
+    } else {
+        Some(base_value.to_rust_string_lossy(scope))
+    };
+    let base = base.as_deref().filter(|base| !base.is_empty());
+    if let Ok(url) = Url::parse_with_base(base, &input)
+        && let Some(flat) = string(scope, &flatten(&url))
+    {
+        return_value.set(flat.into());
+    }
+}
+
+/// Runs `__zipUrlSet`: the fields after one setter, or `null`.
+///
+/// A setter with a value the component cannot hold leaves the URL unchanged,
+/// so the fields come back as they were, as the standard says.
+fn url_set(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let href = arguments.get(0).to_rust_string_lossy(scope);
+    let part = arguments.get(1).to_rust_string_lossy(scope);
+    let value = arguments.get(2).to_rust_string_lossy(scope);
+    let Ok(mut url) = Url::parse(&href) else {
+        return;
+    };
+    match part.as_str() {
+        "protocol" => url.set_protocol(&value),
+        "username" => url.set_username(&value),
+        "password" => url.set_password(&value),
+        "host" => url.set_host(&value),
+        "hostname" => url.set_hostname(&value),
+        "port" => url.set_port(&value),
+        "pathname" => url.set_pathname(&value),
+        "search" => url.set_search(&value),
+        "hash" => url.set_hash(&value),
+        _ => return,
+    }
+    if let Some(flat) = string(scope, &flatten(&url)) {
+        return_value.set(flat.into());
+    }
+}

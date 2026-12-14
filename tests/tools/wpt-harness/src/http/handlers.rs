@@ -7,12 +7,12 @@
 //! holds no handler for it.
 
 use super::python;
-use super::{Ports, Request, percent_decode, resolve};
+use super::{HOST, Ports, Request, SECOND_HOST, percent_decode, resolve};
 use std::path::Path;
 use std::time::Duration;
 
 /// Answers one request with the bytes to write on the wire.
-pub(crate) fn respond(root: &Path, request: &Request, ports: Ports) -> Vec<u8> {
+pub(crate) fn respond(root: &Path, request: &Request, ports: Ports, stash: &Path) -> Vec<u8> {
     let path = percent_decode(request.path());
     let Some(file) = resolve(root, &path) else {
         return not_found();
@@ -21,7 +21,7 @@ pub(crate) fn respond(root: &Path, request: &Request, ports: Ports) -> Vec<u8> {
         // An `.asis` file is a reply already written: status line, headers and
         // body go out byte for byte, as the WPT server sends them.
         Some("asis") => std::fs::read(&file).unwrap_or_else(|_| not_found()),
-        Some("py") => python::run(&file, request),
+        Some("py") => python::run(&file, request, stash),
         _ => static_file(&file, request, ports),
     }
 }
@@ -144,16 +144,17 @@ fn replacement(key: &str, request: &Request, ports: Ports) -> String {
             .unwrap_or_default();
     }
     match key {
-        // Every name is this one host: the suite resolves `web-platform.test`
-        // and its subdomains through DNS, and this machine has none. A case
-        // that needs a second name fails here rather than passing by accident.
-        "host" => "127.0.0.1".to_owned(),
-        "location" => format!("http://127.0.0.1:{port}{}", request.path()),
+        // The suite resolves `web-platform.test` and its subdomains through
+        // DNS, and this machine has none. `localhost` resolves here, and
+        // `get_host_info()` derives `127.0.0.1` from it for the remote host, so
+        // a case that needs two names gets two origins.
+        "host" => HOST.to_owned(),
+        "location" => format!("http://{HOST}:{port}{}", request.path()),
         "scheme" => "http".to_owned(),
         "path" => request.path().to_owned(),
         "query" => request.query().to_owned(),
-        "url" => format!("http://127.0.0.1:{port}{}", request.target),
-        key if key.starts_with("domains[") || key.starts_with("hosts[") => "127.0.0.1".to_owned(),
+        "url" => format!("http://{HOST}:{port}{}", request.target),
+        key if key.starts_with("domains[") || key.starts_with("hosts[") => SECOND_HOST.to_owned(),
         _ => String::new(),
     }
 }

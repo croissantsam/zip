@@ -240,9 +240,6 @@ pub(crate) fn settle(
     id: RequestId,
     result: Result<Response, NetError>,
 ) {
-    let debug = std::env::var_os("ZIP_NET_DEBUG").is_some();
-    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
-    let scope = &mut try_catch.init();
     let global = scope.get_current_context().global(scope);
     let Some(key) = v8::String::new(scope, "__zipNetSettle") else {
         return;
@@ -282,21 +279,7 @@ pub(crate) fn settle(
         headers_value.into(),
         body_value.into(),
     ];
-    if debug {
-        eprintln!(
-            "zip-net settle {id:?}: ok={ok} status={status} headers={} body={}",
-            headers.len(),
-            body.len()
-        );
-    }
-    let called = function.call(scope, global.into(), &arguments);
-    if debug && (called.is_none() || scope.has_caught()) {
-        let exception = scope
-            .exception()
-            .map(|value| value.to_rust_string_lossy(&*scope))
-            .unwrap_or_else(|| "no exception".to_owned());
-        eprintln!("zip-net settle {id:?} failed: {exception}");
-    }
+    function.call(scope, global.into(), &arguments);
 }
 
 /// Writes a header list in the host form: `name`, NUL, `value`, newline.

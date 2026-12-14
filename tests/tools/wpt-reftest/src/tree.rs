@@ -24,6 +24,53 @@ const RESOURCES: [&str; 9] = [
     "img", "image", "canvas", "svg", "iframe", "video", "audio", "object", "embed",
 ];
 
+/// Words of a `font` or `font-family` value that name no family.
+///
+/// A family name never starts with a digit, so a size, a weight and a line
+/// height are told apart by their first character as well.
+const FONT_WORDS: [&str; 29] = [
+    "normal",
+    "italic",
+    "oblique",
+    "bold",
+    "bolder",
+    "lighter",
+    "small-caps",
+    "ultra-condensed",
+    "extra-condensed",
+    "condensed",
+    "semi-condensed",
+    "semi-expanded",
+    "expanded",
+    "extra-expanded",
+    "ultra-expanded",
+    "serif",
+    "sans-serif",
+    "monospace",
+    "cursive",
+    "fantasy",
+    "system-ui",
+    "ui-serif",
+    "ui-sans-serif",
+    "ui-monospace",
+    "ui-rounded",
+    "math",
+    "emoji",
+    "fangsong",
+    "important",
+];
+
+/// How the pages of a reftest name their fonts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Fonts {
+    /// The pages name Ahem, and name no other family.
+    AhemOnly,
+    /// A page names a family other than Ahem, so its glyphs are unknown.
+    Other,
+    /// The pages name no family at all.
+    None,
+}
+
 /// A tree with the document at index 0.
 #[derive(Debug, Default)]
 pub(crate) struct Probe {
@@ -95,15 +142,31 @@ impl Probe {
         false
     }
 
-    /// Reports whether the page holds an element that needs a resource.
-    pub(crate) fn has_resource(&self) -> bool {
-        self.nodes.iter().any(|node| {
-            node.name.as_deref().is_some_and(|name| {
-                RESOURCES
+    /// Returns the source of every element that needs a resource.
+    ///
+    /// The source is `Some` for an element that names a file, and `None` for
+    /// an inline `<svg>` or `<canvas>`, which needs no file. A `src` wins over
+    /// a `href`, and `data` covers an `<object>` that carries its document.
+    pub(crate) fn resource_sources(&self) -> Vec<Option<String>> {
+        self.nodes
+            .iter()
+            .filter_map(|node| {
+                let name = node.name.as_deref()?;
+                if !RESOURCES
                     .iter()
                     .any(|resource| name.eq_ignore_ascii_case(resource))
+                {
+                    return None;
+                }
+                let source = ["src", "href", "data"].into_iter().find_map(|wanted| {
+                    node.attributes
+                        .iter()
+                        .find(|(name, _)| name.eq_ignore_ascii_case(wanted))
+                        .map(|(_, value)| value.clone())
+                });
+                Some(source)
             })
-        })
+            .collect()
     }
 
     /// Reports whether a `link` element names a stylesheet.
@@ -120,10 +183,86 @@ impl Probe {
         })
     }
 
+    /// Returns how the page names its fonts.
+    ///
+    /// Only the `font` and `font-family` declarations of the `<style>` blocks
+    /// and of the `style` attributes are read: this probe has no cascade and no
+    /// selector matching. A family declared anywhere else, in a class of a
+    /// linked sheet for instance, is invisible here, and the page then names no
+    /// Ahem and keeps its `text` skip.
+    pub(crate) fn fonts(&self) -> Fonts {
+        let mut ahem = false;
+        let mut other = false;
+        for (index, node) in self.nodes.iter().enumerate() {
+            if node
+                .name
+                .as_deref()
+                .is_some_and(|name| name.eq_ignore_ascii_case("style"))
+            {
+                for child in &node.children {
+                    if let Some(text) = self.nodes[*child].text.as_deref() {
+                        classify_fonts(text, &mut ahem, &mut other);
+                    }
+                }
+            }
+            if let Some(style) = self.attribute(index, "style") {
+                classify_fonts(style, &mut ahem, &mut other);
+            }
+        }
+        match (ahem, other) {
+            (_, true) => Fonts::Other,
+            (true, false) => Fonts::AhemOnly,
+            (false, false) => Fonts::None,
+        }
+    }
+
     fn push(&mut self, node: Node) -> usize {
         self.nodes.push(node);
         self.nodes.len() - 1
     }
+}
+
+/// Adds the font families named by one list of declarations to `ahem` and
+/// `other`.
+///
+/// A declaration block is split on `;`, and the selector or the brace in front
+/// of a property is dropped, so `div { font: 25px/1 Ahem }` reads as `font`.
+fn classify_fonts(declarations: &str, ahem: &mut bool, other: &mut bool) {
+    for part in declarations.split(';') {
+        let part = part.rsplit_once('{').map_or(part, |(_, rule)| rule);
+        let Some((name, value)) = part.split_once(':') else {
+            continue;
+        };
+        let name = name.trim();
+        if !name.eq_ignore_ascii_case("font") && !name.eq_ignore_ascii_case("font-family") {
+            continue;
+        }
+        for family in value.split(['"', '\'', ',', ' ', '\n', '\t', '\r']) {
+            let family = family.trim();
+            if family.is_empty() || names_no_family(family) {
+                continue;
+            }
+            if family.eq_ignore_ascii_case("ahem") {
+                *ahem = true;
+            } else {
+                *other = true;
+            }
+        }
+    }
+}
+
+/// Reports whether one word of a font value is a size, a weight or a generic
+/// family rather than a family name.
+fn names_no_family(word: &str) -> bool {
+    if FONT_WORDS
+        .iter()
+        .any(|known| word.eq_ignore_ascii_case(known))
+    {
+        return true;
+    }
+    word.chars()
+        .next()
+        .is_some_and(|first| first.is_ascii_digit() || first == '.' || first == '/')
 }
 
 impl TreeSink for Probe {

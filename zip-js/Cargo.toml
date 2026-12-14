@@ -8,6 +8,7 @@ rust-version.workspace = true
 [dependencies]
 v8.workspace = true
 zip-dom = { path = "../zip-dom" }
+zip-net = { path = "../zip-net" }
 html5lib-parser = { path = "../third-party/html5lib-parser" }
 zip-style = { path = "../zip-style" }
 

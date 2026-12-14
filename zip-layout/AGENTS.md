@@ -5,9 +5,11 @@
 Turns a parsed document and a viewport into block boxes: the `body` box and the
 boxes of its block children, in viewport coordinates. It reads `width`,
 `height`, the four `margin-*` and the four `padding-*` from the `<style>` sheets
-of the document, plus `display` to decide which child is a block, and
-`border-style`, `border-radius`, `background-color` and `background-image` for
-what the painter draws.
+of the document, plus `display` to decide which child is a block, `position`,
+the four offsets and `overflow` to place it, `font-size`, `line-height`,
+`letter-spacing`, `word-spacing`, `white-space`, `text-align` and `color` for
+the text, and `border-style`, `border-radius`, `background-color` and
+`background-image` for what the painter draws.
 
 It produces geometry only. It never writes pixels, never reads a window and
 never touches a script.
@@ -18,7 +20,9 @@ never touches a script.
 - `Layout`: `root()`, `body()` and `children()`, painted in that order.
   `root()` is the `html` box; CSS paints its background on the canvas, and the
   body background reaches the canvas only when the root has none.
-- `BlockBox`: `x`, `y`, `width`, `height` and the optional `background`.
+- `BlockBox`: the border box (`x`, `y`, `width`, `height`), the optional
+  `background`, the border (`border_width`, `border_color`, `border_style`), the
+  `border_radius` and the optional `gradient`.
 - `BODY_MARGIN`: the 8 pixel default margin of the body, in CSS pixels.
 
 ## Invariants
@@ -45,15 +49,48 @@ never touches a script.
   radius stays square for now.
 - `background-color` reads a hex triplet or pair with or without alpha, `rgb()`,
   `rgba()`, `hsl()`, `hsla()`, the 148 named colors and `transparent`.
-  `background-image` reads a `linear-gradient` with its direction and its stops.
-  A form the reader does not know paints nothing, never a wrong color.
+  `background-image` reads the first layer of the list: a `linear-gradient`, a
+  `repeating-linear-gradient`, or a `radial-gradient` with its shape, its size,
+  its centre and its stops. A form the reader does not know paints nothing,
+  never a wrong color.
+- `position: relative` keeps the box in the flow and moves the box and its whole
+  subtree by `top`/`left`, or by `bottom`/`right` in the negative direction. The
+  flow does not move.
+- `position: absolute` takes the box out of the flow: it adds no height to its
+  parent, takes no room from its siblings, and collapses no first-child margin.
+  It is placed against the padding box of the nearest positioned ancestor, or
+  against the viewport when there is none. `fixed` counts as `absolute` against
+  the viewport. `sticky` counts as `static`, because there is no scroll.
+- An absolutely positioned box anchors with `left` + `right` and `width: auto`
+  for its width, and with `top` + `bottom` and `height: auto` for its height. A
+  side of `auto` keeps the static position. A percentage offset resolves against
+  the containing block, and `bottom` against an automatic height counts as
+  `auto`.
+- No float, no `z-index` and no stacking context: paint order stays document
+  order. `position: relative` on `body` or `html` is not applied, and `vh`, `vw`
+  and `calc()` are not read.
 - A `div` is a block child, and any other element needs `display: block`,
   because `zip-style` has no user agent stylesheet.
 - A zero margin counts as undeclared: `zip-style` cannot tell it from the
   initial `0px`.
 - A body or block child with `height: auto` takes the used height of its
-  children, margins included. Inline content is not laid out, so it adds
-  nothing.
+  children, margins included, and of its own text lines.
+- Text is laid out in the metrics of Ahem, the test font of WPT: one em of
+  advance per character, a filled square of the font size per glyph, a space
+  that paints nothing. No font file is read, so text in any other font is not
+  drawn correctly and the runner keeps it as a `text` skip.
+- Whitespace collapses: a run of spaces and a line break count as one space, a
+  space at the start of a line is dropped. `white-space: pre` keeps everything,
+  `pre-wrap` keeps and wraps, `nowrap` never wraps, `pre-line` keeps the line
+  breaks.
+- A line breaks at the content width of its block, on a space when there is
+  one. `line-height` sets the height of a line box (`normal` is 1.2 times the
+  font size), and `text-align` moves the line inside the content box; `justify`
+  lays out as `left`. `letter-spacing` adds to every character and
+  `word-spacing` to every space.
+- A text run is a rectangle in viewport coordinates: `x`, `y` at the top of its
+  line box, `width`, the font size as `height`, and the computed `color`. Runs
+  follow their box through a `position` shift.
 - Children stack inside the content box of their parent, at any depth, and a
   parent box comes before its descendants in `children()`, so that order is a
   paint order.
@@ -73,7 +110,9 @@ computed styles. Never add `zip-engine`: the dependency goes the other way.
 | Path | Role |
 |---|---|
 | `src/lib.rs` | Boxes, the layout pass and the style reads |
-| `src/color.rs` | Reads a color in every CSS form, and a `linear-gradient` |
+| `src/color.rs` | Reads a color in every CSS form, and the gradient forms of `background-image` |
+| `src/text.rs` | Inline text in Ahem metrics: tokens, lines, wrapping, alignment |
+| `src/text/style.rs` | Reads the text properties of one element: size, line height, spacing, whitespace |
 
 ## Commands
 

@@ -11,10 +11,10 @@
 //! read: a layer that paints nothing is a fact, and a later layer would paint
 //! a color the first one hides.
 //!
-//! The reader refuses a conic gradient, an image layer, an ellipse with two
-//! explicit radii, a stop position in pixels on a radial gradient, and a
-//! `calc()` value. Every reader is total: a form it does not support returns
-//! `None`, so a box paints nothing rather than a wrong color.
+//! The reader refuses a conic gradient, an image layer, a stop position in
+//! pixels on an elliptical gradient, and a `calc()` value. Every reader is
+//! total: a form it does not support returns `None`, so a box paints nothing
+//! rather than a wrong color.
 
 use crate::pixel;
 
@@ -243,6 +243,7 @@ fn parse_radial(args: &str, width: f32, height: f32, repeating: bool) -> Option<
         _ => Some(first),
     };
     let shape = radial_shape(prelude.unwrap_or(""), width, height)?;
+    let ray = radial_ray(shape, width, height);
     let first_stop = usize::from(prelude.is_some());
     if parts.len().saturating_sub(first_stop) < 2 {
         return None;
@@ -255,7 +256,7 @@ fn parse_radial(args: &str, width: f32, height: f32, repeating: bool) -> Option<
         let (color_text, rest) = split_stop(part)?;
         let color = parse(color_text)?;
         let position = match rest.split_whitespace().next() {
-            Some(text) => Some(stop_fraction(text)?),
+            Some(text) => Some(stop_offset(text, ray)?),
             None => None,
         };
         *colors.get_mut(count)? = Some(color);
@@ -277,11 +278,32 @@ fn parse_radial(args: &str, width: f32, height: f32, repeating: bool) -> Option<
     })
 }
 
-/// Reads one stop position as a fraction of the ray: a percentage only.
+/// Reads one stop position as a fraction of the ray.
 fn stop_fraction(text: &str) -> Option<f32> {
     let number = text.trim().strip_suffix('%')?;
     let value: f32 = number.trim().parse().ok()?;
     value.is_finite().then(|| value / 100.0)
+}
+
+/// Reads one stop position: a percentage always, and a pixel length only when
+/// the ray has one length in pixels.
+fn stop_offset(text: &str, ray: Option<f32>) -> Option<f32> {
+    if let Some(fraction) = stop_fraction(text) {
+        return Some(fraction);
+    }
+    let pixels = pixel(text)?;
+    let ray = ray?;
+    (ray > 0.0).then_some(pixels / ray)
+}
+
+/// Returns the length of the ray in pixels when the ending shape is a circle.
+///
+/// An ellipse has a ray of its own for each direction, so a pixel stop
+/// position has no single fraction there and stays unread.
+fn radial_ray(shape: Radial, width: f32, height: f32) -> Option<f32> {
+    let across = shape.radius_x * width;
+    let down = shape.radius_y * height;
+    ((across - down).abs() <= 0.5).then_some(across)
 }
 
 /// Reads the prelude of a radial gradient: the ending shape and its centre.
@@ -299,7 +321,8 @@ fn radial_shape(text: &str, width: f32, height: f32) -> Option<Radial> {
 
     let mut circle = false;
     let mut size = RadialSize::FarthestCorner;
-    let mut radius = None;
+    let mut lengths = [0.0_f32; 2];
+    let mut count = 0;
     for token in shape_text.split_ascii_whitespace() {
         if token.eq_ignore_ascii_case("circle") {
             circle = true;
@@ -308,22 +331,17 @@ fn radial_shape(text: &str, width: f32, height: f32) -> Option<Radial> {
         } else if let Some(keyword) = RadialSize::read(token) {
             size = keyword;
         } else {
-            let pixels = pixel(token)?;
-            // A second radius makes the form one the painter cannot draw.
-            if radius.replace(pixels).is_some() {
-                return None;
-            }
+            *lengths.get_mut(count)? = pixel(token)?;
+            count += 1;
         }
     }
 
-    // A single radius names a circle, as CSS says.
-    if radius.is_some() {
-        circle = true;
-    }
-    let (radius_x, radius_y) = match radius {
-        Some(pixels) if pixels > 0.0 => (pixels / width, pixels / height),
-        Some(_) => return None,
-        None => radial_radii(center_x, center_y, circle, size, width, height)?,
+    let (radius_x, radius_y) = match (circle, count) {
+        // One radius names a circle, as CSS says.
+        (_, 1) => (lengths[0] / width, lengths[0] / height),
+        (true, 2) => return None,
+        (false, 2) => (lengths[0] / width, lengths[1] / height),
+        _ => radial_radii(center_x, center_y, circle, size, width, height)?,
     };
     if !(radius_x.is_finite() && radius_y.is_finite()) || radius_x <= 0.0 || radius_y <= 0.0 {
         return None;
@@ -389,32 +407,51 @@ fn radial_radii(
 
 /// Reads the centre of a radial gradient, as fractions of the box.
 ///
-/// One value names the horizontal position and keeps the centre vertical;
-/// `center` names the middle of its axis.
+/// One value names its own axis and leaves the other at the middle, so `left`
+/// is `0` across and `0.5` down. Two values may name the vertical axis first,
+/// as `top left` does.
 fn radial_center(text: Option<&str>, width: f32, height: f32) -> Option<(f32, f32)> {
     let Some(text) = text else {
         return Some((0.5, 0.5));
     };
-    let mut values = text.split_ascii_whitespace();
-    let first = values.next()?;
-    let second = values.next();
-    if values.next().is_some() {
-        return None;
+    let values: Vec<&str> = text.split_ascii_whitespace().collect();
+    match values.as_slice() {
+        [] => None,
+        [only] => {
+            if is_vertical(only) {
+                Some((0.5, axis_fraction(only, height)?))
+            } else {
+                Some((axis_fraction(only, width)?, 0.5))
+            }
+        }
+        [first, second] => {
+            if is_vertical(first) && !is_vertical(second) {
+                Some((axis_fraction(second, width)?, axis_fraction(first, height)?))
+            } else {
+                Some((axis_fraction(first, width)?, axis_fraction(second, height)?))
+            }
+        }
+        _ => None,
     }
-    let across = position_fraction(first, width)?;
-    let down = match second {
-        Some(value) => position_fraction(value, height)?,
-        None => 0.5,
-    };
-    Some((across, down))
 }
 
-/// Reads one position of a radial centre: `center`, a percentage or a pixel
-/// length along one axis.
-fn position_fraction(text: &str, length: f32) -> Option<f32> {
+/// Reports whether a position keyword names the vertical axis.
+fn is_vertical(text: &str) -> bool {
+    text.eq_ignore_ascii_case("top") || text.eq_ignore_ascii_case("bottom")
+}
+
+/// Reads one position of a radial centre: a side keyword, `center`, a
+/// percentage or a pixel length along one axis.
+fn axis_fraction(text: &str, length: f32) -> Option<f32> {
     let text = text.trim();
     if text.eq_ignore_ascii_case("center") {
         return Some(0.5);
+    }
+    if text.eq_ignore_ascii_case("left") || text.eq_ignore_ascii_case("top") {
+        return Some(0.0);
+    }
+    if text.eq_ignore_ascii_case("right") || text.eq_ignore_ascii_case("bottom") {
+        return Some(1.0);
     }
     if let Some(number) = text.strip_suffix('%') {
         let value: f32 = number.trim().parse().ok()?;

@@ -42,7 +42,9 @@ CSS layout or the shell.
 - `fetch()` starts through `Network` and returns a pending promise. The host
   settles it from `ScriptRealm::pump`, which drains the finished queue and calls
   `__zipNetSettle`. A host with no network rejects every request with
-  `TypeError: Failed to fetch`, and a script never blocks on a socket.
+  `TypeError: Failed to fetch`, and a script never blocks on a socket. A
+  request keeps `redirect` and `keepalive` as page options: `keepalive` is
+  accepted and read back, and the host still follows a redirect on its own.
 - A body crosses the host boundary as one code point per byte, so binary
   content survives without an array buffer handle. `TextEncoder` and
   `TextDecoder` do not exist in the isolate, so `src/net.js` carries its own
@@ -138,6 +140,17 @@ CSS layout or the shell.
   `WeakMap` from its host, so `zip-dom` keeps no shadow edge and a tree walk
   sees only the light tree. `attachShadow` takes `open` and `closed`, and a
   `closed` root stays invisible through `shadowRoot`.
+- `URL` reads the `whatwg-url-parser` brick through `zip-net`, and the bridge
+  returns the eleven fields of a parse in one NUL-separated string. A base is
+  a string, or an object whose `href` is one, because the harness gives a page
+a  plain `location` object. The setters go back through the brick, so a value
+  a component cannot hold leaves the URL unchanged. A `searchParams` view of a
+  URL rewrites its `search` on every mutation, and it re-reads that `search`
+  when the URL changed under it.
+- `XMLHttpRequest` starts through the same host bridge as `fetch` and settles
+  through the same call. A header value keeps no leading or trailing HTTP
+  whitespace before it is checked, so a lone LF or CR is accepted and NUL, CR
+  and LF inside a value throw `SyntaxError`.
 - A frame document has its frame's window: `contentDocument.defaultView ===
   contentWindow`, `contentWindow.document === contentDocument` and
   `contentWindow.frameElement === frame`. It runs its `script` elements once
@@ -224,7 +237,9 @@ CSS layout or the shell.
 `order` (document order, `isEqualNode`), `style` (`CSSStyleDeclaration`),
 `parser` (`DOMParser`), `selection` (`Selection`, `getSelection`),
 `move_before` (`Node.moveBefore`), `shadow` (`attachShadow`, `ShadowRoot`),
-`net` (`Headers`, `Request`, `Response`, `fetch`) and
+`net` (`Headers`, `Request`, `Response`, `fetch`), `url_api` (`URL`),
+`search_params` (`URLSearchParams`, `URL.prototype.searchParams`),
+`blob` (`Blob`, `TextDecoder`, `TextEncoder`), `xhr` (`XMLHttpRequest`) and
 `frame` (the `iframe` document, its window and its `load`). A
 module offers `install(scope)` for its
 classes and globals and `install_document(scope, object)` for its `document`
@@ -263,7 +278,11 @@ file. Only `lib.rs` re-exports a helper for a feature module.
 
 ## Dependencies
 
-`zip-dom`, `zip-style`, `html5lib-parser` and `v8`. `zip-style` is used only
+`zip-dom`, `zip-style`, `zip-net`, `html5lib-parser` and `v8`. `zip-net` is
+used only for the URL parser of `URL`: it is pure parsing, so it crosses no
+I/O boundary and opens no socket. A page request still reaches the network
+only through the `Network` trait that the engine implements, so this crate
+owns no socket, no cache and no cookie. `zip-style` is used only
 for the selector queries of the page scripts, so the DOM API and the cascade
 share one matcher. V8 is a cross-platform C++ dependency and brings no platform
 UI type. `html5lib-parser` is a brick of the project, so a parser change goes

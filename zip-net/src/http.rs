@@ -1,8 +1,9 @@
 //! The HTTP/1.1 client behind a page request.
 //!
 //! This module sends one request to one origin and reads one response. It owns
-//! no promise, no cookie and no cache: it is the transport under the network
-//! trait of `zip-js`, and the engine decides what a page sees.
+//! the cookie jar and the cache of one page, and no promise: it is the
+//! transport under the network trait of `zip-js`, and the engine decides what a
+//! page sees.
 //!
 //! # Supported subset
 //!
@@ -31,6 +32,10 @@
 mod request;
 mod response;
 
+use crate::cache::{CacheLookup, HttpCache};
+use crate::cookie::CookieJar;
+use crate::data::{DataUrl, DataUrlError};
+use std::cell::RefCell;
 use std::fmt;
 use std::io::{BufReader, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -57,6 +62,8 @@ pub enum HttpError {
     TooManyRedirects,
     /// The response body is larger than the client allows.
     BodyTooLarge,
+    /// A `data:` URL that the client cannot decode yet.
+    DataUrl(DataUrlError),
 }
 
 impl fmt::Display for HttpError {
@@ -69,6 +76,7 @@ impl fmt::Display for HttpError {
             Self::Io(reason) => write!(formatter, "connection failed: {reason}"),
             Self::TooManyRedirects => formatter.write_str("too many redirects"),
             Self::BodyTooLarge => formatter.write_str("the response body is too large"),
+            Self::DataUrl(error) => write!(formatter, "invalid data URL: {error}"),
         }
     }
 }
@@ -81,15 +89,28 @@ impl From<UrlError> for HttpError {
     }
 }
 
+impl From<DataUrlError> for HttpError {
+    fn from(error: DataUrlError) -> Self {
+        Self::DataUrl(error)
+    }
+}
+
 /// An HTTP/1.1 client for page requests.
 ///
-/// One client serves one page. It holds only its limits: no connection, no
-/// cookie and no cache outlives a call to [`Client::send`].
+/// One client serves one page. It keeps the cookies that page received and the
+/// responses its cache may reuse, so both outlive a call to [`Client::send`].
+/// It opens one connection per request and holds none between calls.
+///
+/// The jar and the cache sit behind a [`RefCell`]: the engine sends the requests
+/// of one page one at a time from the same thread, and the trait of `zip-js`
+/// lends the client the way it took it.
 #[derive(Clone, Debug)]
 pub struct Client {
     timeout: Duration,
     max_redirects: usize,
     max_body_bytes: usize,
+    cookies: RefCell<CookieJar>,
+    cache: RefCell<HttpCache>,
 }
 
 impl Default for Client {
@@ -106,6 +127,8 @@ impl Client {
             timeout: Duration::from_secs(30),
             max_redirects: 20,
             max_body_bytes: 64 * 1024 * 1024,
+            cookies: RefCell::new(CookieJar::new()),
+            cache: RefCell::new(HttpCache::new()),
         }
     }
 
@@ -134,35 +157,90 @@ impl Client {
     /// except `HEAD` into `GET`, as the Fetch standard says. An `Authorization`
     /// header is dropped when a redirect leaves the origin.
     ///
+    /// A `GET` reads and writes the cache of the page. A fresh entry answers
+    /// the request with no socket; a stale one sends a conditional request, and
+    /// a `304 Not Modified` hands the page the stored response instead.
+    ///
     /// # Errors
     ///
     /// Every failure is an [`HttpError`]: a scheme other than `http`, a
     /// request that is not HTTP, a connection failure, bytes that are not an
     /// HTTP/1.1 response, a body over the limit, or too long a redirect chain.
     pub fn send(&self, mut request: HttpRequest) -> Result<HttpResponse, HttpError> {
+        // A `data:` URL needs no socket: the client decodes it and answers as
+        // the user agent that owns the bytes. `fetch/api/basic/scheme-data`
+        // checks the status, the content type and the body.
+        if request.url().scheme() == "data" {
+            return data_response(&request, self.max_body_bytes);
+        }
+        let mut stale = false;
+        if cacheable(&request) {
+            // The borrow ends before the match body: `conditional` takes the
+            // cache again, and one `RefCell` cannot be lent twice.
+            let lookup = self.cache.borrow_mut().lookup(&request);
+            match lookup {
+                CacheLookup::Fresh(response) => return Ok(*response),
+                CacheLookup::Stale => {
+                    stale = true;
+                    request = self.cache.borrow().conditional(&request);
+                }
+                CacheLookup::Miss => {}
+            }
+        }
         let mut hops = 0;
-        loop {
+        let response = loop {
             let response = self.send_once(&request)?;
             let Some(next) = redirect(&request, &response)? else {
-                return Ok(response);
+                break response;
             };
             hops += 1;
             if hops > self.max_redirects {
                 return Err(HttpError::TooManyRedirects);
             }
             request = next;
+        };
+        if !cacheable(&request) {
+            return Ok(response);
         }
+        // A page never sees a `304`: it is the validation of a stored response.
+        if stale && response.status == 304 {
+            if let Some(stored) = self.cache.borrow_mut().validated(&request, &response) {
+                return Ok(stored);
+            }
+            // The entry left the cache, so the validator means nothing here:
+            // ask once more without it rather than hand the page a `304`.
+            let mut plain = request.clone();
+            plain.remove_header("if-none-match");
+            plain.remove_header("if-modified-since");
+            let response = self.send_once(&plain)?;
+            self.cache.borrow_mut().store(&plain, &response);
+            return Ok(response);
+        }
+        self.cache.borrow_mut().store(&request, &response);
+        Ok(response)
     }
 
     /// Sends one request, without following a redirect.
+    ///
+    /// The request gains the `Cookie` field of its own URL, and every
+    /// `Set-Cookie` field of the response goes into the jar of the page.
     fn send_once(&self, request: &HttpRequest) -> Result<HttpResponse, HttpError> {
+        let mut request = request.clone();
         let url = request.url();
         if url.scheme() != "http" {
             return Err(HttpError::UnsupportedScheme);
         }
-        let host = url.host().ok_or(HttpError::UnsupportedScheme)?;
+        let host = url.host().ok_or(HttpError::UnsupportedScheme)?.to_owned();
         let port = url.port().unwrap_or(80);
-        let stream = connect(host, port, self.timeout)?;
+        // A page cannot set `Cookie` itself, so a value that is already there
+        // came from the jar of a redirect hop: keep the one the jar sends.
+        if request.header("cookie").is_none() {
+            if let Some(value) = self.cookies.borrow().header_for(url) {
+                request = request.with_header("Cookie", &value);
+            }
+        }
+        let url = request.url().clone();
+        let stream = connect(&host, port, self.timeout)?;
         stream
             .set_read_timeout(Some(self.timeout))
             .map_err(io_error)?;
@@ -175,8 +253,64 @@ impl Client {
         writer.write_all(&bytes).map_err(io_error)?;
 
         let mut reader = BufReader::new(stream);
-        response::read(&mut reader, request.method(), self.max_body_bytes)
+        let response = response::read(&mut reader, request.method(), self.max_body_bytes)?;
+        // A `Set-Cookie` field never combines with another, so each one is a
+        // cookie of its own, stored against the URL that answered.
+        for (name, value) in &response.headers {
+            if name.eq_ignore_ascii_case("set-cookie") {
+                self.cookies.borrow_mut().store(&url, value);
+            }
+        }
+        Ok(response)
     }
+}
+
+/// Reports whether a request may read and write the cache.
+///
+/// Only a `GET` without a `no-store` request directive takes part. A page that
+/// asks for a fresh copy bypasses the stored one, as RFC 9111 says.
+fn cacheable(request: &HttpRequest) -> bool {
+    request.method().eq_ignore_ascii_case("GET")
+        && !request.header("cache-control").is_some_and(|value| {
+            value
+                .split(',')
+                .any(|directive| directive.trim().eq_ignore_ascii_case("no-store"))
+        })
+}
+
+/// Builds the response that a `data:` URL stands for.
+///
+/// The status is always `200 OK` and the content type is the media type of the
+/// URL with its charset. A `HEAD` request gets the same fields and no body.
+/// Base64 payloads are refused until the decoder supports them.
+fn data_response(request: &HttpRequest, max_body: usize) -> Result<HttpResponse, HttpError> {
+    let Some(data) = DataUrl::parse(request.url())? else {
+        return Err(HttpError::UnsupportedScheme);
+    };
+    if data.bytes().len() > max_body {
+        return Err(HttpError::BodyTooLarge);
+    }
+    // A `text/plain` data URL defaults to US-ASCII, as the URL standard says;
+    // any other media type carries a charset only when the URL names one.
+    let content_type = match (data.mime_type(), data.charset()) {
+        ("text/plain", None) => "text/plain;charset=US-ASCII".to_owned(),
+        (mime, None) => mime.to_owned(),
+        (mime, Some(charset)) => format!("{mime};charset={charset}"),
+    };
+    let body = if request.method().eq_ignore_ascii_case("HEAD") {
+        Vec::new()
+    } else {
+        data.bytes().to_vec()
+    };
+    Ok(HttpResponse {
+        status: 200,
+        status_text: "OK".to_owned(),
+        headers: vec![
+            ("content-type".to_owned(), content_type),
+            ("content-length".to_owned(), data.bytes().len().to_string()),
+        ],
+        body,
+    })
 }
 
 /// Connects to one origin, trying every resolved address.

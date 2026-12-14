@@ -57,6 +57,97 @@ const CLASSES: &str = r#"
     var children = node.childNodes;
     return index < children.length ? children[index] : null;
   }
+  function isElement(node) {
+    return node.nodeType === 1;
+  }
+  function isDoctype(node) {
+    return node.nodeType === 10;
+  }
+  function childrenWhere(node, test) {
+    var children = node.childNodes;
+    var found = [];
+    for (var i = 0; i < children.length; i++) {
+      if (test(children[i])) {
+        found.push(children[i]);
+      }
+    }
+    return found;
+  }
+  // The pre-insertion validity of the standard, in its order, so a rejection
+  // happens before the tree changes. `insertBefore` runs the same checks in the
+  // same order; this copy exists only because `insertNode` splits a text node
+  // before it inserts, and a split is a change.
+  function preInsertFailure(node, parent, child) {
+    var parentType = parent.nodeType;
+    if (parentType !== 1 && parentType !== 9 && parentType !== 11) {
+      return 'HierarchyRequestError';
+    }
+    if (isInclusiveAncestor(node, parent)) {
+      return 'HierarchyRequestError';
+    }
+    if (child !== null && child.parentNode !== parent) {
+      return 'NotFoundError';
+    }
+    var type = node.nodeType;
+    if (type !== 1 && type !== 3 && type !== 4 && type !== 7 && type !== 8 &&
+        type !== 10 && type !== 11) {
+      return 'HierarchyRequestError';
+    }
+    if ((isText(node) && parentType === 9) || (type === 10 && parentType !== 9)) {
+      return 'HierarchyRequestError';
+    }
+    if (parentType !== 9) {
+      return null;
+    }
+    var trailing = function () {
+      if (child === null) {
+        return [];
+      }
+      var siblings = parent.childNodes;
+      var after = [];
+      for (var i = indexOf(child) + 1; i < siblings.length; i++) {
+        after.push(siblings[i]);
+      }
+      return after;
+    };
+    if (type === 11) {
+      if (childrenWhere(node, isElement).length > 1) {
+        return 'HierarchyRequestError';
+      }
+      if (childrenWhere(node, isText).length > 0) {
+        return 'HierarchyRequestError';
+      }
+      if (childrenWhere(node, isElement).length === 1) {
+        if (childrenWhere(parent, isElement).length > 0) {
+          return 'HierarchyRequestError';
+        }
+        if (child !== null && isDoctype(child)) {
+          return 'HierarchyRequestError';
+        }
+        if (trailing().some(isDoctype)) {
+          return 'HierarchyRequestError';
+        }
+      }
+    } else if (type === 1) {
+      if (childrenWhere(parent, isElement).length > 0) {
+        return 'HierarchyRequestError';
+      }
+      if (child !== null && isDoctype(child)) {
+        return 'HierarchyRequestError';
+      }
+      if (trailing().some(isDoctype)) {
+        return 'HierarchyRequestError';
+      }
+    } else if (type === 10) {
+      if (childrenWhere(parent, isDoctype).length > 0) {
+        return 'HierarchyRequestError';
+      }
+      if (child !== null && childrenWhere(parent, isElement).length > 0) {
+        return 'HierarchyRequestError';
+      }
+    }
+    return null;
+  }
   function isInclusiveAncestor(ancestor, node) {
     var current = node;
     while (current !== null) {
@@ -148,9 +239,22 @@ const CLASSES: &str = r#"
   function fail(name, message) {
     return new DOMException(message, name);
   }
+  // A node is a node in every realm: a page that holds a node of a frame, or a
+  // frame that holds a node of the page, gets the wrapper of the other realm,
+  // and `instanceof` answers false for it. The node type is the portable test.
+  function isNodeValue(value) {
+    if (value === null || typeof value !== 'object') {
+      return false;
+    }
+    if (value instanceof Node) {
+      return true;
+    }
+    var type = value.nodeType;
+    return typeof type === 'number' && type >= 1 && type <= 12;
+  }
   function classify(what) {
     var node = what;
-    if (node === null || typeof node !== 'object' || !(node instanceof Node)) {
+    if (!isNodeValue(node)) {
       throw new TypeError('The value must be a node.');
     }
     return node;
@@ -334,12 +438,15 @@ const CLASSES: &str = r#"
     }
   }
 
+  // A boundary character-data node is cloned even when the slice is empty.
+  //
+  // The standard clones the partially contained child and sets its data to the
+  // substring, and a substring of length zero is still a node: a range that
+  // ends at offset 0 of a text node leaves an empty text node in the fragment,
+  // as the suite checks. Dropping it changes the child count of the clone.
   function cloneAfter(root, node, offset, target) {
     if (isCharacter(node)) {
-      var tail = data(node).slice(offset);
-      if (tail.length > 0) {
-        target.appendChild(cloneWithData(node, tail));
-      }
+      target.appendChild(cloneWithData(node, data(node).slice(offset)));
     } else {
       var children = node.childNodes;
       for (var index = offset; index < children.length; index++) {
@@ -367,10 +474,7 @@ const CLASSES: &str = r#"
       });
     }
     if (isCharacter(node)) {
-      var head = data(node).slice(0, offset);
-      if (head.length > 0) {
-        target.appendChild(cloneWithData(node, head));
-      }
+      target.appendChild(cloneWithData(node, data(node).slice(0, offset)));
     } else {
       var children = node.childNodes;
       for (var index = 0; index < offset; index++) {
@@ -379,7 +483,32 @@ const CLASSES: &str = r#"
     }
   }
 
+  // The point a range collapses to once its content is removed.
+  //
+  // The standard keeps the start when the start node is an ancestor container
+  // of the end node, and otherwise names the ancestor of the start node that
+  // sits just above the end node. The point is read before the tree changes.
+  function collapsePoint(startNode, startOffset, endNode) {
+    if (startNode === endNode || isInclusiveAncestor(startNode, endNode)) {
+      return { node: startNode, offset: startOffset };
+    }
+    var reference = startNode;
+    while (reference.parentNode !== null &&
+           !isInclusiveAncestor(reference.parentNode, endNode)) {
+      reference = reference.parentNode;
+    }
+    return { node: reference.parentNode, offset: indexOf(reference) + 1 };
+  }
+  // Splits a character-data node the way the standard does.
+  //
+  // `splitText` owns the move of every live boundary point past the cut; a
+  // manual data write would report a data replacement instead, and that record
+  // collapses a point that sits past the cut to the offset of the write, which
+  // is 0 here.
   function splitAt(node, offset) {
+    if (typeof node.splitText === 'function') {
+      return node.splitText(offset);
+    }
     var text = data(node);
     var tail = node.ownerDocument.createTextNode(text.slice(offset));
     node.data = text.slice(0, offset);
@@ -811,6 +940,7 @@ const CLASSES: &str = r#"
         at(this, 'end', startNode, startOffset);
         return;
       }
+      var point = collapsePoint(startNode, startOffset, endNode);
       var parts = partialChildren(this);
       if (parts.first !== null) {
         deleteAfter(parts.first, startNode, startOffset);
@@ -821,8 +951,8 @@ const CLASSES: &str = r#"
       containedChildren(this, parts.common, parts.first, parts.last).forEach(function (child) {
         parts.common.removeChild(child);
       });
-      at(this, 'start', startNode, startOffset);
-      at(this, 'end', startNode, startOffset);
+      at(this, 'start', point.node, point.offset);
+      at(this, 'end', point.node, point.offset);
     },
     extractContents: function () {
       sync(this);
@@ -852,6 +982,7 @@ const CLASSES: &str = r#"
         at(this, 'end', startNode, startOffset);
         return fragment;
       }
+      var point = collapsePoint(startNode, startOffset, endNode);
       var parts = partialChildren(this);
       if (parts.first !== null) {
         // A partially contained character-data node is cloned into the
@@ -882,8 +1013,8 @@ const CLASSES: &str = r#"
           fragment.appendChild(lastClone);
         }
       }
-      at(this, 'start', startNode, startOffset);
-      at(this, 'end', startNode, startOffset);
+      at(this, 'start', point.node, point.offset);
+      at(this, 'end', point.node, point.offset);
       return fragment;
     },
     cloneContents: function () {
@@ -948,20 +1079,22 @@ const CLASSES: &str = r#"
       if (isText(startNode) && startNode.parentNode === null) {
         throw fail('HierarchyRequestError', 'The start node has no parent.');
       }
-      if (inserted.nodeType === 9) {
-        throw fail('HierarchyRequestError', 'A document cannot be inserted.');
+      // The start node itself is the one case the pre-insertion check cannot
+      // see: the node splits it and then moves into its own parent.
+      if (inserted === startNode) {
+        throw fail('HierarchyRequestError', 'The node is the start node.');
       }
       var referenceNode = isText(startNode) ? startNode : childAt(startNode, startOffset);
       var parent = referenceNode !== null ? referenceNode.parentNode : startNode;
-      if (isInclusiveAncestor(inserted, parent)) {
-        throw fail('HierarchyRequestError', 'The node contains the parent.');
-      }
-      var parentType = parent.nodeType;
-      if (parentType !== 1 && parentType !== 9 && parentType !== 11) {
-        throw fail('HierarchyRequestError', 'The parent cannot hold children.');
+      var failure = preInsertFailure(inserted, parent, referenceNode);
+      if (failure !== null) {
+        throw fail(failure, 'The node cannot be inserted there.');
       }
       if (isText(startNode)) {
         referenceNode = splitAt(startNode, startOffset);
+        // The split moved this range's boundary points that sat past the cut.
+        sync(this);
+        parent = referenceNode.parentNode;
       }
       if (inserted === referenceNode) {
         referenceNode = referenceNode.nextSibling;
@@ -972,27 +1105,40 @@ const CLASSES: &str = r#"
       var newOffset = referenceNode === null ? nodeLength(parent) : indexOf(referenceNode);
       newOffset += inserted.nodeType === 11 ? nodeLength(inserted) : 1;
       parent.insertBefore(inserted, referenceNode);
+      // A range that is collapsed here moves its end only: the start stays on
+      // the head of a split text node, as the standard says. The test is the
+      // one of the standard, after the removal and the insertion.
       if (this.collapsed) {
-        at(this, 'start', parent, newOffset);
+        at(this, 'end', parent, newOffset);
       }
-      at(this, 'end', parent, newOffset);
     },
     surroundContents: function (newParent) {
       sync(this);
       var parent = classify(newParent);
-      if (parent.nodeType === 9 || parent.nodeType === 10 || parent.nodeType === 11) {
-        throw fail('InvalidNodeTypeError', 'The new parent cannot wrap content.');
-      }
+      // The standard tests the range before it tests the new parent: a range
+      // with a partially contained element answers InvalidStateError even when
+      // the new parent is a document, a doctype or a fragment, which answers
+      // InvalidNodeTypeError on its own.
       var parts = partialChildren(this);
       if ((parts.first !== null && !isText(parts.first)) ||
           (parts.last !== null && !isText(parts.last))) {
         throw fail('InvalidStateError', 'A non-text node is partially contained.');
+      }
+      if (parent.nodeType === 9 || parent.nodeType === 10 || parent.nodeType === 11) {
+        throw fail('InvalidNodeTypeError', 'The new parent cannot wrap content.');
       }
       var fragment = this.extractContents();
       while (parent.firstChild !== null) {
         parent.removeChild(parent.firstChild);
       }
       this.insertNode(parent);
+      // The standard appends the fragment here, and a node that cannot hold
+      // children throws then. The check raises the same error as the append,
+      // in the realm of the range, and leaves the tree in the same state.
+      var parentType = parent.nodeType;
+      if (parentType !== 1 && parentType !== 11) {
+        throw fail('HierarchyRequestError', 'The new parent cannot hold the content.');
+      }
       parent.appendChild(fragment);
       selectNode(this, parent);
     },
@@ -1039,10 +1185,21 @@ const CLASSES: &str = r#"
     if (!(startContainer instanceof Node) || !(endContainer instanceof Node)) {
       throw new TypeError('The boundary points need nodes.');
     }
+    // Every member of the dictionary is required: an absent one is a conversion
+    // failure, which is a TypeError, and not the zero a missing number becomes.
+    if (init.startOffset === undefined || init.endOffset === undefined) {
+      throw new TypeError('The boundary points need offsets.');
+    }
     var startOffset = toUnsignedLong(init.startOffset);
     var endOffset = toUnsignedLong(init.endOffset);
-    checkBoundaryPoint(startContainer, startOffset);
-    checkBoundaryPoint(endContainer, endOffset);
+    // A static range is a pair of numbers, not a live boundary point: the
+    // standard takes the offsets as they come, and only a live range checks
+    // them against the node it reads. The node type is still checked, because
+    // a doctype or an attribute is no container at all.
+    if (startContainer.nodeType === 2 || startContainer.nodeType === 10 ||
+        endContainer.nodeType === 2 || endContainer.nodeType === 10) {
+      throw fail('InvalidNodeTypeError', 'The container cannot hold a boundary point.');
+    }
     at(this, 'start', startContainer, startOffset);
     at(this, 'end', endContainer, endOffset);
   }

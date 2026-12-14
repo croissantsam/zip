@@ -5,10 +5,11 @@
 //! background, its border, its corner radius and its gradient. That keeps the
 //! paint step testable on its own.
 //!
-//! Composite steps that paint styles, text and images, and the display list
-//! that orders them, arrive with later milestones. This slice paints the
-//! background, the background gradient and the border of each block box, with
-//! the corner radius of the box clipping all three.
+//! Composite steps that paint styles, images and a real font, and the display
+//! list that orders them, arrive with later milestones. This slice paints the
+//! background, the background gradient, the border and the text of each box,
+//! with the corner radius of the box clipping the three box layers. The text is
+//! Ahem, the test font of WPT, whose glyphs are filled squares.
 //!
 //! What layout fills decides what a box paints: a zero radius is square, no
 //! gradient keeps the color, and a border style of `none` paints nothing. A
@@ -18,9 +19,13 @@
 #![forbid(unsafe_code)]
 
 mod border;
+mod decor;
 mod gradient;
 mod image;
+mod outline;
 mod rect;
+mod shadow;
+mod text;
 
 pub use image::RgbaImage;
 
@@ -33,14 +38,16 @@ use zip_layout::Layout;
 /// The canvas is white, then takes the background of the root box over the
 /// whole canvas, or the body background when the root box has none, which is
 /// what CSS propagates. Each box then paints its background color, its
-/// `linear-gradient`, and its border frame, in that order, in `border_width`
-/// pixels, and a translucent color blends over what is below it.
+/// gradient, linear or radial, and its border frame, in that order, in
+/// `border_width` pixels, and a translucent color blends over what is below
+/// it.
 ///
 /// A corner radius clips the background, the gradient and the border of its
 /// box. A `dashed` or a `dotted` border paints its pattern along each side; a
-/// solid one fills its four bands. Text and images are not painted. Returns
-/// `None` when the viewport has a zero side or the buffer does not fit in
-/// memory.
+/// solid one fills its four bands. The text runs of the page paint last, after
+/// every box: Ahem, the test font, draws each glyph as a filled square. Images
+/// are not painted. Returns `None` when the viewport has a zero side or the
+/// buffer does not fit in memory.
 #[must_use]
 pub fn paint(layout: &Layout, viewport: ViewportSize) -> Option<RgbaImage> {
     let mut image = RgbaImage::filled(viewport.width(), viewport.height(), RgbaImage::WHITE)?;
@@ -74,10 +81,21 @@ pub fn paint(layout: &Layout, viewport: ViewportSize) -> Option<RgbaImage> {
         && let Some(body) = layout.body()
     {
         paint_box(&mut image, &body);
+    } else if let Some(body) = layout.body() {
+        // The body background reached the canvas, so its box does not paint a
+        // second time; its shadow still belongs to the page.
+        paint_shadow(&mut image, &body);
+    }
+    if let Some(root) = layout.root() {
+        // The root background reached the canvas too, so only its shadow paints.
+        paint_shadow(&mut image, &root);
     }
     for child in layout.children() {
         paint_box(&mut image, child);
     }
+    // Text paints over the boxes, because a box paints its background before
+    // its own text and a later sibling does not overlap an earlier one.
+    text::paint(&mut image, layout.text());
     Some(image)
 }
 
@@ -99,21 +117,35 @@ fn paint_box(image: &mut RgbaImage, block: &zip_layout::BlockBox) {
     }
     let radius = frame.radius(block.border_radius);
 
+    if let Some(shadow) = block.shadow {
+        shadow::paint(image, frame, radius, &shadow);
+    }
     if let Some(background) = visible(block.background) {
         rect::fill(image, frame, frame, background, radius);
     }
     if let Some(gradient) = block.gradient {
         gradient::paint(image, frame, &gradient, radius);
     }
-    let Some(color) = visible(block.border_color) else {
-        return;
-    };
-    border::paint(
-        image,
-        frame,
-        block.border_width,
-        color,
-        block.border_style,
-        radius,
-    );
+    if let Some(color) = visible(block.border_color) {
+        border::paint(
+            image,
+            frame,
+            block.border_width,
+            color,
+            block.border_style,
+            radius,
+        );
+    }
+    if let Some(outline) = block.outline {
+        outline::paint(image, frame, &outline);
+    }
+}
+
+/// Paints only the shadow of one box, for a box whose background reached the
+/// canvas and therefore does not paint itself.
+fn paint_shadow(image: &mut RgbaImage, block: &zip_layout::BlockBox) {
+    let frame = Rect::of_box(block);
+    if let Some(shadow) = block.shadow {
+        shadow::paint(image, frame, frame.radius(block.border_radius), &shadow);
+    }
 }

@@ -62,10 +62,15 @@
     return new Uint8Array(bytes);
   }
 
-  // UTF-8 without TextDecoder. A malformed sequence becomes U+FFFD.
+  // UTF-8 without TextDecoder. A malformed sequence becomes U+FFFD. One
+  // leading byte order mark is not part of the text, as the UTF-8 decode
+  // algorithm of the Encoding standard says.
   function decodeUtf8(bytes) {
     var text = '';
     var index = 0;
+    if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
+      index = 3;
+    }
     while (index < bytes.length) {
       var byte = bytes[index];
       var code = 0xfffd;
@@ -620,6 +625,7 @@
     var method = 'GET';
     var state = { list: [], guard: 'request' };
     var mode = init.mode === undefined ? 'cors' : String(init.mode);
+    var keepalive = init.keepalive === true;
     if (input instanceof Request) {
       var source = REQUESTS.get(input);
       url = source.url;
@@ -628,6 +634,7 @@
         state.list.push([source.state.list[index][0], source.state.list[index][1]]);
       }
       mode = source.mode;
+      keepalive = source.keepalive === true;
     } else {
       url = String(input);
     }
@@ -642,6 +649,7 @@
       url: url,
       method: method,
       mode: mode,
+      keepalive: keepalive,
       state: state,
       bodyUsed: false,
       buffer: toBodyBytes(init.body)
@@ -660,6 +668,10 @@
   });
   Object.defineProperty(Request.prototype, 'mode', {
     get: function () { return REQUESTS.get(this).mode; },
+    configurable: true
+  });
+  Object.defineProperty(Request.prototype, 'keepalive', {
+    get: function () { return REQUESTS.get(this).keepalive === true; },
     configurable: true
   });
   Object.defineProperty(Request.prototype, 'headers', {
@@ -826,30 +838,6 @@
   }
 
   function fetch(input, init) {
-    if (globalThis.__zipTestCount === undefined && typeof globalThis.promise_test === 'function') {
-      var innerPromiseTest = globalThis.promise_test;
-      globalThis.__zipTestCount = 0;
-      globalThis.promise_test = function () {
-        globalThis.__zipTestCount += 1;
-        var test = innerPromiseTest.apply(this, arguments);
-        if (test && typeof test.done === 'function') {
-          var innerDone = test.done;
-          test.done = function () {
-            globalThis.__zipDoneCount = (globalThis.__zipDoneCount || 0) + 1;
-            return innerDone.apply(this, arguments);
-          };
-        }
-        return test;
-      };
-      globalThis.__zipDoneCount = 0;
-      try {
-        globalThis.add_completion_callback(function (_tests, status) {
-          globalThis.__zipStatusMessage = String(status && (status.message || status.status));
-        });
-      } catch (error) {
-        globalThis.__zipStatusMessage = 'no callback: ' + error;
-      }
-    }
     return new Promise(function (resolve, reject) {
       var request;
       try {
@@ -876,6 +864,17 @@
 
   // The host calls this once for each finished request.
   globalThis.__zipNetSettle = function (id, ok, status, statusText, flatHeaders, bodyText) {
+    // `XMLHttpRequest` starts through the same bridge, so it takes its own
+    // identifiers first.
+    var xhr = globalThis.__zipXhrPending;
+    if (xhr !== undefined && xhr !== null) {
+      var settle = xhr.get(id);
+      if (settle !== undefined) {
+        xhr.delete(id);
+        settle(ok, status, statusText, flatHeaders, bodyText);
+        return;
+      }
+    }
     var pending = PENDING.get(id);
     if (pending === undefined) {
       return;

@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 /// The driver that gives a handler the WPT request and response objects.
 const DRIVER: &str = r#"
-import sys, types, urllib.parse
+import hashlib, os, pickle, sys, types, urllib.parse
 
 # A handler imports `wptserve.utils` for its byte helpers. The real package
 # pulls in the whole server, which needs Python modules this machine lacks, so
@@ -61,6 +61,8 @@ class MultiDict:
         return iter([name for name, _ in self.pairs])
     def keys(self):
         return [name for name, _ in self.pairs]
+    def items(self):
+        return list(self.pairs)
 
 class Headers:
     def __init__(self):
@@ -88,6 +90,45 @@ class Writer:
     def flush(self):
         pass
 
+def _pairs(text):
+    pairs = []
+    for pair in text.split(b'&'):
+        if not pair:
+            continue
+        name, _, value = pair.partition(b'=')
+        pairs.append((urllib.parse.unquote_to_bytes(name),
+                      urllib.parse.unquote_to_bytes(value.replace(b'+', b' '))))
+    return pairs
+
+# The WPT stash keeps a value between two requests of one test. Each handler
+# runs in a new process, so the value lives in a file named by its token.
+class Stash:
+    def __init__(self, directory):
+        self.directory = directory
+    def _path(self, key):
+        if isinstance(key, str):
+            key = key.encode()
+        return os.path.join(self.directory, hashlib.sha1(key).hexdigest())
+    def take(self, key):
+        path = self._path(key)
+        try:
+            with open(path, 'rb') as handle:
+                raw = handle.read()
+        except (IOError, OSError):
+            return None
+        self.delete(key)
+        return pickle.loads(raw)
+    def put(self, key, value):
+        with open(self._path(key), 'wb') as handle:
+            handle.write(pickle.dumps(value))
+    def set(self, key, value):
+        self.put(key, value)
+    def delete(self, key):
+        try:
+            os.remove(self._path(key))
+        except OSError:
+            pass
+
 class Request:
     def __init__(self, method, target, headers, body):
         self.method = method
@@ -98,15 +139,9 @@ class Request:
         path, _, query = target.partition('?')
         self.path = path
         self.query = query
-        pairs = []
-        for pair in query.split('&'):
-            if not pair:
-                continue
-            name, _, value = pair.partition('=')
-            pairs.append((urllib.parse.unquote_to_bytes(name),
-                          urllib.parse.unquote_to_bytes(value.replace('+', ' '))))
-        self.GET = MultiDict(pairs)
-        self.POST = MultiDict([])
+        self.GET = MultiDict(_pairs(query.encode('latin-1')))
+        self.POST = MultiDict(_pairs(body))
+        self.server = types.SimpleNamespace(stash=Stash(sys.argv[2]))
 
 class Response:
     def __init__(self):
@@ -138,7 +173,14 @@ result = namespace["main"](request, response)
 
 extra = []
 if isinstance(result, tuple):
-    extra, result = result
+    # A handler returns `(headers, body)` or `(status, headers, body)`, as the
+    # WPT server takes both.
+    if len(result) == 3:
+        response.status, extra, result = result
+    elif len(result) == 2:
+        extra, result = result
+    else:
+        raise ValueError("the handler returned %d values" % len(result))
 elif result is None:
     result = b""
 if isinstance(result, str):
@@ -182,8 +224,8 @@ sys.stdout.buffer.flush()
 ///
 /// A handler that is missing, that throws, or that takes longer than the
 /// timeout gives a `500` reply, so one broken case cannot stop a run.
-pub(crate) fn run(file: &Path, request: &Request) -> Vec<u8> {
-    match invoke(file, request) {
+pub(crate) fn run(file: &Path, request: &Request, stash: &Path) -> Vec<u8> {
+    match invoke(file, request, stash) {
         Ok(bytes) => bytes,
         Err(message) => {
             let body = format!("the harness could not run the handler: {message}\n");
@@ -197,11 +239,12 @@ pub(crate) fn run(file: &Path, request: &Request) -> Vec<u8> {
 }
 
 /// Starts `python3` with the driver and the handler.
-fn invoke(file: &Path, request: &Request) -> Result<Vec<u8>, String> {
+fn invoke(file: &Path, request: &Request, stash: &Path) -> Result<Vec<u8>, String> {
     let mut child = Command::new("python3")
         .arg("-c")
         .arg(DRIVER)
         .arg(file)
+        .arg(stash)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

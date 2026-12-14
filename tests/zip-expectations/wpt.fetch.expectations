@@ -12,6 +12,21 @@ revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
 # run time declares 0 and says so.
 
 # fetch/api
+skip cookies/attributes/resources/secure-non-secure-child.html @net.cookies a support page under resources/, not a test; the harness runs it
+skip cookies/origin-bound-cookies/resources/scheme-bound-cookies-window.html @net.cookies a support page under resources/, not a test; the harness runs it
+skip cookies/partitioned-cookies/resources/ancestor-chain-same-site-to-cross-site-embed.html @net.cookies a support page under resources/, not a test; the harness runs it
+skip cookies/partitioned-cookies/resources/partitioned-cookies-cross-site-embed.html @net.cookies a support page under resources/, not a test; the harness runs it
+skip cookies/partitioned-cookies/resources/partitioned-cookies-cross-site-window.html @net.cookies a support page under resources/, not a test; the harness runs it
+skip cookies/partitioned-cookies/resources/partitioned-cookies-samesite-attributes-embed.html @net.cookies a support page under resources/, not a test; the harness runs it
+skip cookies/partitioned-cookies/resources/partitioned-cookies-top-level-redirect.html @net.cookies a support page under resources/, not a test; the harness runs it
+skip cookies/samesite/resources/cross-site-frame-with-sandboxed-embed.html @net.cookies a support page under resources/, not a test; the harness runs it
+skip cookies/samesite/resources/same-site-none-embed.html @net.cookies a support page under resources/, not a test; the harness runs it
+skip cookies/third-party-cookies/resources/third-party-cookies-cross-site-embed.html @net.cookies a support page under resources/, not a test; the harness runs it
+skip cookies/third-party-cookies/resources/third-party-cookies-cross-site-embedder-opener.html @net.cookies a support page under resources/, not a test; the harness runs it
+skip cookies/third-party-cookies/resources/third-party-cookies-cross-site-embedder.html @net.cookies a support page under resources/, not a test; the harness runs it
+skip cookies/third-party-cookies/resources/third-party-cookies-cross-site-popup-opener.html @net.cookies a support page under resources/, not a test; the harness runs it
+skip cookies/third-party-cookies/resources/third-party-cookies-cross-site-popup-verify.html @net.cookies a support page under resources/, not a test; the harness runs it
+skip cookies/third-party-cookies/resources/third-party-cookies-cross-site-popup.html @net.cookies a support page under resources/, not a test; the harness runs it
 fail fetch/api/abort/cache.https.any.js @net.fetch 2 declared cases; needs an HTTPS server and no fetch()
 fail fetch/api/abort/destroyed-context.html @net.fetch 1 declared case; no fetch()
 fail fetch/api/abort/general.any.js @net.fetch 31 declared cases; no fetch()
@@ -26,7 +41,6 @@ fail fetch/api/basic/fetch-in-popup-from-iframe.html @net.fetch 1 declared case;
 fail fetch/api/basic/gc.any.js @net.fetch 6 declared cases; no fetch()
 fail fetch/api/basic/header-value-combining.any.js @net.fetch 1 declared case; no fetch()
 fail fetch/api/basic/header-value-null-byte.any.js @net.fetch 1 declared case; no fetch()
-fail fetch/api/basic/historical.any.js @net.fetch 3 declared cases; no fetch()
 fail fetch/api/basic/http-response-code.any.js @net.fetch 1 declared case; no fetch()
 skip fetch/api/basic/integrity.sub.any.js @net.fetch 2 declared cases; sub test included by another file
 fail fetch/api/basic/keepalive.any.js @net.fetch 2 declared cases; no fetch()
@@ -94,20 +108,10 @@ fail fetch/api/credentials/authentication-basic.any.js @net.fetch 1 declared cas
 fail fetch/api/credentials/authentication-redirection-stored-credentials.window.js @net.fetch 2 declared cases; no fetch()
 fail fetch/api/credentials/authentication-redirection.any.js @net.fetch 3 declared cases; no fetch()
 fail fetch/api/credentials/cookies.any.js @net.fetch 1 declared case; no fetch()
-fail fetch/api/headers/header-forbidden-compression-dictionary.tentative.any.js @net.fetch 3 declared cases; no fetch()
-fail fetch/api/headers/header-setcookie.any.js @net.fetch 24 declared cases; no fetch()
 fail fetch/api/headers/header-values-last-event-id.any.js @net.fetch 1 declared case; no fetch()
 fail fetch/api/headers/header-values-normalize.any.js @net.fetch 2 declared cases; no fetch()
 fail fetch/api/headers/header-values.any.js @net.fetch 4 declared cases; no fetch()
-fail fetch/api/headers/headers-basic.any.js @net.fetch 22 declared cases; no fetch()
-fail fetch/api/headers/headers-casing.any.js @net.fetch 4 declared cases; no fetch()
-fail fetch/api/headers/headers-combine.any.js @net.fetch 6 declared cases; no fetch()
-fail fetch/api/headers/headers-errors.any.js @net.fetch 13 declared cases; no fetch()
-fail fetch/api/headers/headers-forbidden-override.any.js @net.fetch 2 declared cases; no fetch()
 fail fetch/api/headers/headers-no-cors.any.js @net.fetch 3 declared cases; no fetch()
-fail fetch/api/headers/headers-normalize.any.js @net.fetch 3 declared cases; no fetch()
-fail fetch/api/headers/headers-record.any.js @net.fetch 13 declared cases; no fetch()
-fail fetch/api/headers/headers-structure.any.js @net.fetch 1 declared case; no fetch()
 fail fetch/api/idlharness.https.any.js @net.fetch run-time cases from its data; needs an HTTPS server and no fetch()
 fail fetch/api/policies/csp-blocked-worker.html @net.fetch run-time cases from its data; no fetch()
 fail fetch/api/policies/csp-blocked.html @net.fetch run-time cases from its data; no fetch()
@@ -215,7 +219,6 @@ fail fetch/api/response/response-stream-with-broken-then.any.js @net.fetch 6 dec
 
 # fetch/content-length
 fail fetch/content-length/api-and-duplicate-headers.any.js @net.http 2 declared cases; no HTTP client
-fail fetch/content-length/content-length.html @net.http run-time cases from its data; no HTTP client
 fail fetch/content-length/parsing.window.js @net.http 2 declared cases; no HTTP client
 fail fetch/content-length/too-long.window.js @net.http 1 declared case; no HTTP client
 
@@ -276,28 +279,28 @@ fail fetch/http-cache/vary.any.js @net.http run-time cases from its data; no HTT
 # cookies
 skip cookies/attributes/attributes-ctl.sub.html @net.cookies run-time cases from its data; needs HTTPS or server templating
 skip cookies/attributes/domain.sub.html @net.cookies 1 declared case; needs HTTPS or server templating
-fail cookies/attributes/expires.html @net.cookies run-time cases from its data; no document.cookie and no jar
-fail cookies/attributes/httponly-overwrite.https.window.js @net.cookies 1 declared case; needs an HTTPS server and no document.cookie and no jar
-fail cookies/attributes/invalid.html @net.cookies run-time cases from its data; no document.cookie and no jar
-fail cookies/attributes/max-age.html @net.cookies run-time cases from its data; no document.cookie and no jar
-fail cookies/attributes/path-redirect.html @net.cookies run-time cases from its data; no document.cookie and no jar
-fail cookies/attributes/path.html @net.cookies run-time cases from its data; no document.cookie and no jar
-fail cookies/attributes/secure-non-secure.html @net.cookies 1 declared case; no document.cookie and no jar
+fail cookies/attributes/expires.html @net.cookies run-time cases from its data; no document.cookie; the jar is wired, the page binding is not
+fail cookies/attributes/httponly-overwrite.https.window.js @net.cookies 1 declared case; needs an HTTPS server and no document.cookie; the jar is wired, the page binding is not
+fail cookies/attributes/invalid.html @net.cookies run-time cases from its data; no document.cookie; the jar is wired, the page binding is not
+fail cookies/attributes/max-age.html @net.cookies run-time cases from its data; no document.cookie; the jar is wired, the page binding is not
+fail cookies/attributes/path-redirect.html @net.cookies run-time cases from its data; no document.cookie; the jar is wired, the page binding is not
+fail cookies/attributes/path.html @net.cookies run-time cases from its data; no document.cookie; the jar is wired, the page binding is not
+fail cookies/attributes/secure-non-secure.html @net.cookies 1 declared case; no document.cookie; the jar is wired, the page binding is not
 skip cookies/attributes/secure.https.html @net.cookies run-time cases from its data; needs HTTPS or server templating
-fail cookies/cookie-enabled-noncookie-frame.html @net.cookies 1 declared case; no document.cookie and no jar
+fail cookies/cookie-enabled-noncookie-frame.html @net.cookies 1 declared case; no document.cookie; the jar is wired, the page binding is not
 skip cookies/domain/domain-attribute-host-with-and-without-leading-period.sub.https.html @net.cookies 3 declared cases; needs HTTPS or server templating
 skip cookies/domain/domain-attribute-host-with-leading-period.sub.https.html @net.cookies 3 declared cases; needs HTTPS or server templating
 skip cookies/domain/domain-attribute-idn-host.sub.https.html @net.cookies run-time cases from its data; needs HTTPS or server templating
 skip cookies/domain/domain-attribute-matches-host.sub.https.html @net.cookies 3 declared cases; needs HTTPS or server templating
 skip cookies/domain/domain-attribute-missing.sub.html @net.cookies 3 declared cases; needs HTTPS or server templating
 skip cookies/domain/support/idn-child.sub.https.html @net.cookies 6 declared cases; needs HTTPS or server templating
-fail cookies/encoding/charset.html @net.cookies run-time cases from its data; no document.cookie and no jar
-fail cookies/meta-blocked.html @net.cookies 1 declared case; no document.cookie and no jar
-fail cookies/name/name-ctl.html @net.cookies run-time cases from its data; no document.cookie and no jar
-fail cookies/name/name.html @net.cookies run-time cases from its data; no document.cookie and no jar
-fail cookies/navigated-away.html @net.cookies 1 declared case; no document.cookie and no jar
+fail cookies/encoding/charset.html @net.cookies run-time cases from its data; no document.cookie; the jar is wired, the page binding is not
+fail cookies/meta-blocked.html @net.cookies 1 declared case; no document.cookie; the jar is wired, the page binding is not
+fail cookies/name/name-ctl.html @net.cookies run-time cases from its data; no document.cookie; the jar is wired, the page binding is not
+fail cookies/name/name.html @net.cookies run-time cases from its data; no document.cookie; the jar is wired, the page binding is not
+fail cookies/navigated-away.html @net.cookies 1 declared case; no document.cookie; the jar is wired, the page binding is not
 skip cookies/ordering/ordering.sub.html @net.cookies 1 declared case; needs HTTPS or server templating
-fail cookies/origin-bound-cookies/port-bound-cookies.html @net.cookies 1 declared case; no document.cookie and no jar
+fail cookies/origin-bound-cookies/port-bound-cookies.html @net.cookies 1 declared case; no document.cookie; the jar is wired, the page binding is not
 skip cookies/origin-bound-cookies/scheme-bound-cookies.https.html @net.cookies 1 declared case; needs HTTPS or server templating
 skip cookies/partitioned-cookies/partitioned-cookies-a-b-a-embed.tentative.https.html @net.cookies 1 declared case; needs HTTPS or server templating
 skip cookies/partitioned-cookies/partitioned-cookies-cross-site-subresource-to-same-site-redirect.tentative.https.html @net.cookies 1 declared case; needs HTTPS or server templating
@@ -306,23 +309,23 @@ skip cookies/partitioned-cookies/partitioned-cookies-same-site-subresource-to-cr
 skip cookies/partitioned-cookies/partitioned-cookies-samesite-attribute.https.html @net.cookies 2 declared cases; needs HTTPS or server templating
 skip cookies/partitioned-cookies/partitioned-cookies-top-level-redirect.tentative.https.html @net.cookies 1 declared case; needs HTTPS or server templating
 skip cookies/partitioned-cookies/partitioned-cookies.tentative.https.html @net.cookies run-time cases from its data; needs HTTPS or server templating
-fail cookies/path/default.html @net.cookies 1 declared case; no document.cookie and no jar
-fail cookies/path/match-percent-encoded.https.window.js @net.cookies 2 declared cases; needs an HTTPS server and no document.cookie and no jar
-fail cookies/path/match-segment-boundaries.https.window.js @net.cookies 1 declared case; needs an HTTPS server and no document.cookie and no jar
-fail cookies/path/match.html @net.cookies run-time cases from its data; no document.cookie and no jar
-fail cookies/path/non-ascii-path-attribute.https.window.js @net.cookies 1 declared case; needs an HTTPS server and no document.cookie and no jar
+fail cookies/path/default.html @net.cookies 1 declared case; no document.cookie; the jar is wired, the page binding is not
+fail cookies/path/match-percent-encoded.https.window.js @net.cookies 2 declared cases; needs an HTTPS server and no document.cookie; the jar is wired, the page binding is not
+fail cookies/path/match-segment-boundaries.https.window.js @net.cookies 1 declared case; needs an HTTPS server and no document.cookie; the jar is wired, the page binding is not
+fail cookies/path/match.html @net.cookies run-time cases from its data; no document.cookie; the jar is wired, the page binding is not
+fail cookies/path/non-ascii-path-attribute.https.window.js @net.cookies 1 declared case; needs an HTTPS server and no document.cookie; the jar is wired, the page binding is not
 skip cookies/prefix/__Host-Http.https.html @net.cookies run-time cases from its data; needs HTTPS or server templating
 skip cookies/prefix/__Http.https.html @net.cookies run-time cases from its data; needs HTTPS or server templating
-fail cookies/prefix/__host.document-cookie.html @net.cookies run-time cases from its data; no document.cookie and no jar
+fail cookies/prefix/__host.document-cookie.html @net.cookies run-time cases from its data; no document.cookie; the jar is wired, the page binding is not
 skip cookies/prefix/__host.document-cookie.https.html @net.cookies run-time cases from its data; needs HTTPS or server templating
-fail cookies/prefix/__host.explicit-path.https.window.js @net.cookies 2 declared cases; needs an HTTPS server and no document.cookie and no jar
-fail cookies/prefix/__host.header.html @net.cookies run-time cases from its data; no document.cookie and no jar
+fail cookies/prefix/__host.explicit-path.https.window.js @net.cookies 2 declared cases; needs an HTTPS server and no document.cookie; the jar is wired, the page binding is not
+fail cookies/prefix/__host.header.html @net.cookies run-time cases from its data; no document.cookie; the jar is wired, the page binding is not
 skip cookies/prefix/__host.header.https.html @net.cookies run-time cases from its data; needs HTTPS or server templating
-fail cookies/prefix/__secure.document-cookie.html @net.cookies run-time cases from its data; no document.cookie and no jar
+fail cookies/prefix/__secure.document-cookie.html @net.cookies run-time cases from its data; no document.cookie; the jar is wired, the page binding is not
 skip cookies/prefix/__secure.document-cookie.https.html @net.cookies run-time cases from its data; needs HTTPS or server templating
-fail cookies/prefix/__secure.header.html @net.cookies run-time cases from its data; no document.cookie and no jar
+fail cookies/prefix/__secure.header.html @net.cookies run-time cases from its data; no document.cookie; the jar is wired, the page binding is not
 skip cookies/prefix/__secure.header.https.html @net.cookies run-time cases from its data; needs HTTPS or server templating
-fail cookies/prefix/document-cookie.non-secure.html @net.cookies 1 declared case; no document.cookie and no jar
+fail cookies/prefix/document-cookie.non-secure.html @net.cookies 1 declared case; no document.cookie; the jar is wired, the page binding is not
 skip cookies/samesite-none-secure/cookies-without-samesite-must-be-secure.https.html @net.cookies 1 declared case; needs HTTPS or server templating
 skip cookies/samesite/about-blank-nested.https.html @net.cookies 1 declared case; needs HTTPS or server templating
 skip cookies/samesite/about-blank-subresource.https.html @net.cookies 1 declared case; needs HTTPS or server templating
@@ -332,8 +335,8 @@ skip cookies/samesite/form-get-blank-reload.https.html @net.cookies 1 declared c
 skip cookies/samesite/form-get-blank.https.html @net.cookies 1 declared case; needs HTTPS or server templating
 skip cookies/samesite/form-post-blank-reload.https.html @net.cookies 1 declared case; needs HTTPS or server templating
 skip cookies/samesite/form-post-blank.https.html @net.cookies 1 declared case; needs HTTPS or server templating
-fail cookies/samesite/get_all_cookies-default-samesite.html @net.cookies 1 declared case; no document.cookie and no jar
-fail cookies/samesite/get_named_cookie-default-samesite.html @net.cookies 1 declared case; no document.cookie and no jar
+fail cookies/samesite/get_all_cookies-default-samesite.html @net.cookies 1 declared case; no document.cookie; the jar is wired, the page binding is not
+fail cookies/samesite/get_named_cookie-default-samesite.html @net.cookies 1 declared case; no document.cookie; the jar is wired, the page binding is not
 skip cookies/samesite/iframe-reload.https.html @net.cookies 1 declared case; needs HTTPS or server templating
 skip cookies/samesite/iframe.document.https.html @net.cookies 1 declared case; needs HTTPS or server templating
 skip cookies/samesite/iframe.https.html @net.cookies 1 declared case; needs HTTPS or server templating
@@ -346,21 +349,21 @@ skip cookies/samesite/setcookie-lax.https.html @net.cookies 2 declared cases; ne
 skip cookies/samesite/setcookie-navigation.https.html @net.cookies 2 declared cases; needs HTTPS or server templating
 skip cookies/samesite/window-open-reload.https.html @net.cookies 1 declared case; needs HTTPS or server templating
 skip cookies/samesite/window-open.https.html @net.cookies 1 declared case; needs HTTPS or server templating
-fail cookies/schemeful-same-site/schemeful-iframe-subresource.tentative.html @net.cookies 1 declared case; no document.cookie and no jar
-fail cookies/schemeful-same-site/schemeful-navigation.tentative.html @net.cookies 1 declared case; no document.cookie and no jar
-fail cookies/schemeful-same-site/schemeful-subresource.tentative.html @net.cookies 1 declared case; no document.cookie and no jar
-fail cookies/schemeful-same-site/schemeful-websockets.sub.tentative.html @net.cookies 1 declared case; no document.cookie and no jar
+fail cookies/schemeful-same-site/schemeful-iframe-subresource.tentative.html @net.cookies 1 declared case; no document.cookie; the jar is wired, the page binding is not
+fail cookies/schemeful-same-site/schemeful-navigation.tentative.html @net.cookies 1 declared case; no document.cookie; the jar is wired, the page binding is not
+fail cookies/schemeful-same-site/schemeful-subresource.tentative.html @net.cookies 1 declared case; no document.cookie; the jar is wired, the page binding is not
+fail cookies/schemeful-same-site/schemeful-websockets.sub.tentative.html @net.cookies 1 declared case; no document.cookie; the jar is wired, the page binding is not
 skip cookies/secure/set-from-dom.https.sub.html @net.cookies run-time cases from its data; needs HTTPS or server templating
 skip cookies/secure/set-from-dom.sub.html @net.cookies run-time cases from its data; needs HTTPS or server templating
 skip cookies/secure/set-from-http.https.sub.html @net.cookies 2 declared cases; needs HTTPS or server templating
 skip cookies/secure/set-from-http.sub.html @net.cookies 2 declared cases; needs HTTPS or server templating
 skip cookies/secure/set-from-ws.sub.html @net.cookies 1 declared case; needs HTTPS or server templating
 skip cookies/secure/set-from-wss.https.sub.html @net.cookies 1 declared case; needs HTTPS or server templating
-fail cookies/set-and-delete-document-cookie.window.js @net.cookies run-time cases from its data; no document.cookie and no jar
+fail cookies/set-and-delete-document-cookie.window.js @net.cookies run-time cases from its data; no document.cookie; the jar is wired, the page binding is not
 skip cookies/size/attributes.www.sub.html @net.cookies run-time cases from its data; needs HTTPS or server templating
-fail cookies/size/name-and-value.html @net.cookies run-time cases from its data; no document.cookie and no jar
+fail cookies/size/name-and-value.html @net.cookies run-time cases from its data; no document.cookie; the jar is wired, the page binding is not
 skip cookies/third-party-cookies/third-party-cookie-heuristics.tentative.https.html @net.cookies run-time cases from its data; needs HTTPS or server templating
 skip cookies/third-party-cookies/third-party-cookies.tentative.https.html @net.cookies run-time cases from its data; needs HTTPS or server templating
-fail cookies/value/value-ctl.html @net.cookies run-time cases from its data; no document.cookie and no jar
-fail cookies/value/value-overwrite.https.window.js @net.cookies 2 declared cases; needs an HTTPS server and no document.cookie and no jar
-fail cookies/value/value.html @net.cookies run-time cases from its data; no document.cookie and no jar
+fail cookies/value/value-ctl.html @net.cookies run-time cases from its data; no document.cookie; the jar is wired, the page binding is not
+fail cookies/value/value-overwrite.https.window.js @net.cookies 2 declared cases; needs an HTTPS server and no document.cookie; the jar is wired, the page binding is not
+fail cookies/value/value.html @net.cookies run-time cases from its data; no document.cookie; the jar is wired, the page binding is not

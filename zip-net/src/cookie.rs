@@ -1,6 +1,502 @@
 //! Cookie storage for page requests.
 //!
-//! Milestone M4 owns this module: the jar, the domain, path and expiry matching
-//! rules, and the `Set-Cookie` and `Cookie` wire forms. Nothing lives here yet,
-//! so the module is a declared boundary and not a behavior. The WPT `cookies/`
-//! cases decide what correct means.
+//! The jar holds the cookies of one page origin set, and gives back the two
+//! forms a browser needs: the `Cookie` field of a network request, and the
+//! string that `document.cookie` reads. The rules are the storage model of
+//! RFC 6265: the domain, path, secure and expiry match, the default path, and
+//! the replacement of a cookie that has the same name, domain and path.
+//!
+//! The jar is owned by the HTTP client of [`crate::http`]: [`CookieJar::store`]
+//! runs after the response head arrives, and [`CookieJar::header_for`] before
+//! the request goes out. Nothing here opens a socket, reads a clock other than
+//! the system clock, or knows about the document.
+//!
+//! # Supported subset
+//!
+//! `Set-Cookie` parsing covers `Domain`, `Path`, `Expires`, `Max-Age`,
+//! `Secure` and `HttpOnly`. `SameSite` is parsed and kept, but no request is
+//! rejected for it yet, because a page in this engine has one origin. A public
+//! suffix list is not pinned, so a `Domain` that the host does not domain-match
+//! is rejected but a shared suffix such as `com` is not. An unknown attribute is
+//! ignored, as the standard says.
+
+use crate::Url;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// The number of cookies a jar keeps before it drops the oldest.
+const MAX_COOKIES: usize = 3_000;
+
+/// What [`CookieJar::store`] did with one `Set-Cookie` field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StoreOutcome {
+    /// The jar had no cookie with this name, domain and path.
+    Added,
+    /// The jar replaced a cookie with the same name, domain and path.
+    Replaced,
+    /// The field named an expired cookie, so the jar removed the matching one.
+    Removed,
+    /// The field was malformed, or its domain did not match the request host.
+    Rejected,
+}
+
+/// The `SameSite` attribute of a cookie, kept for the request policy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SameSite {
+    /// The attribute was absent.
+    Unset,
+    /// `SameSite=Strict`.
+    Strict,
+    /// `SameSite=Lax`.
+    Lax,
+    /// `SameSite=None`.
+    None,
+}
+
+/// One stored cookie.
+#[derive(Clone, Debug)]
+struct Cookie {
+    /// Name, already validated as a token.
+    name: String,
+    /// Value, already validated as cookie octets.
+    value: String,
+    /// Lowercase domain, without a leading dot.
+    domain: String,
+    /// True when the cookie came from a host-only `Set-Cookie`.
+    host_only: bool,
+    /// Path, always starting with `/`.
+    path: String,
+    /// True when only a secure scheme sends the cookie.
+    secure: bool,
+    /// True when a page script may not read the cookie.
+    http_only: bool,
+    /// The `SameSite` attribute.
+    ///
+    /// Kept so the request policy can read it once a page has more than one
+    /// origin; no rule of this engine looks at it yet.
+    #[allow(dead_code)]
+    same_site: SameSite,
+    /// Creation time in seconds since the Unix epoch, used for ordering.
+    created: u64,
+    /// Expiry in seconds since the Unix epoch, or `None` for a session cookie.
+    expires: Option<u64>,
+}
+
+/// The cookies of one page.
+#[derive(Clone, Debug, Default)]
+pub struct CookieJar {
+    /// Stored cookies, in creation order.
+    cookies: Vec<Cookie>,
+    /// The next creation serial.
+    serial: u64,
+}
+
+impl CookieJar {
+    /// Creates an empty jar.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Returns the number of stored cookies, expired ones included.
+    ///
+    /// The four accessors below serve the page binding of `document.cookie`,
+    /// which reads and clears the jar; the HTTP client of this crate does not
+    /// call them, so they carry an `allow` until that binding lands.
+    #[must_use]
+    #[allow(dead_code)]
+    pub fn len(&self) -> usize {
+        self.cookies.len()
+    }
+
+    /// Reports whether the jar holds no cookie.
+    #[must_use]
+    #[allow(dead_code)]
+    pub fn is_empty(&self) -> bool {
+        self.cookies.is_empty()
+    }
+
+    /// Removes every cookie.
+    #[allow(dead_code)]
+    pub fn clear(&mut self) {
+        self.cookies.clear();
+        self.serial = 0;
+    }
+
+    /// Stores one `Set-Cookie` field received from `url`.
+    ///
+    /// The domain comes from the attribute when it is present, and from the
+    /// host of `url` otherwise. A domain the host does not match is rejected,
+    /// as is a field with no valid name or value.
+    pub fn store(&mut self, url: &Url, set_cookie: &str) -> StoreOutcome {
+        let now = now_seconds();
+        let Some(cookie) = parse_set_cookie(url, set_cookie, now, self.serial) else {
+            return StoreOutcome::Rejected;
+        };
+        // An expired cookie deletes its stored form instead of adding a dead
+        // one, which is how a server logs a script out.
+        if cookie.expires.is_some_and(|expires| expires <= now) {
+            let removed = self.remove_matching(&cookie);
+            return if removed {
+                StoreOutcome::Removed
+            } else {
+                StoreOutcome::Rejected
+            };
+        }
+        self.serial = self.serial.saturating_add(1);
+        let replaced = self.remove_matching(&cookie);
+        self.cookies.push(cookie);
+        if self.cookies.len() > MAX_COOKIES {
+            self.evict_oldest();
+        }
+        if replaced {
+            StoreOutcome::Replaced
+        } else {
+            StoreOutcome::Added
+        }
+    }
+
+    /// Builds the value of the `Cookie` field for a request to `url`.
+    ///
+    /// Cookies come in the order of RFC 6265: longer paths first, then the
+    /// earlier creation time. An expired cookie is skipped, and so is a secure
+    /// cookie on a scheme that is not `https` or `wss`. `HttpOnly` cookies are
+    /// included, because the request is not a page script.
+    #[must_use]
+    pub fn header_for(&self, url: &Url) -> Option<String> {
+        let values = self.values_for(url, true);
+        if values.is_empty() {
+            None
+        } else {
+            Some(values.join("; "))
+        }
+    }
+
+    /// Builds the string that `document.cookie` reads for `url`.
+    ///
+    /// The form is the same as [`CookieJar::header_for`], without the
+    /// `HttpOnly` cookies: a page script never sees them.
+    #[must_use]
+    #[allow(dead_code)]
+    pub fn cookie_string(&self, url: &Url) -> String {
+        self.values_for(url, false).join("; ")
+    }
+
+    /// Drops the cookies that have expired.
+    #[allow(dead_code)]
+    pub fn evict_expired(&mut self) {
+        let now = now_seconds();
+        self.cookies
+            .retain(|cookie| cookie.expires.is_none_or(|expires| expires > now));
+    }
+
+    /// Returns the `name=value` pairs that match `url`.
+    fn values_for(&self, url: &Url, include_http_only: bool) -> Vec<String> {
+        let now = now_seconds();
+        let host = url.host().unwrap_or_default();
+        let path = request_path(url);
+        let secure_scheme = is_secure_scheme(url.scheme());
+        let mut matching: Vec<&Cookie> = self
+            .cookies
+            .iter()
+            .filter(|cookie| !cookie.expires.is_some_and(|expires| expires <= now))
+            .filter(|cookie| include_http_only || !cookie.http_only)
+            .filter(|cookie| !cookie.secure || secure_scheme)
+            .filter(|cookie| domain_matches(host, cookie))
+            .filter(|cookie| path_matches(path, &cookie.path))
+            .collect();
+        matching.sort_by(|left, right| {
+            right
+                .path
+                .len()
+                .cmp(&left.path.len())
+                .then(left.created.cmp(&right.created))
+        });
+        matching
+            .iter()
+            .map(|cookie| format!("{}={}", cookie.name, cookie.value))
+            .collect()
+    }
+
+    /// Removes the cookie with the same name, domain and path.
+    fn remove_matching(&mut self, cookie: &Cookie) -> bool {
+        let before = self.cookies.len();
+        self.cookies.retain(|stored| {
+            !(stored.name == cookie.name
+                && stored.domain == cookie.domain
+                && stored.path == cookie.path)
+        });
+        before != self.cookies.len()
+    }
+
+    /// Drops the oldest cookie when the jar is full.
+    fn evict_oldest(&mut self) {
+        if let Some(index) = self
+            .cookies
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, cookie)| cookie.created)
+            .map(|(index, _)| index)
+        {
+            self.cookies.remove(index);
+        }
+    }
+}
+
+/// Parses one `Set-Cookie` field against the URL that carried it.
+fn parse_set_cookie(url: &Url, field: &str, now: u64, created: u64) -> Option<Cookie> {
+    let host = url.host()?;
+    let mut parts = field.split(';');
+    let pair = parts.next()?;
+    let (name, value) = pair.split_once('=')?;
+    let name = name.trim();
+    let value = cookie_value(value)?;
+    if name.is_empty() || !name.bytes().all(is_token_byte) {
+        return None;
+    }
+
+    let mut domain = None;
+    let mut path = None;
+    let mut secure = false;
+    let mut http_only = false;
+    let mut same_site = SameSite::Unset;
+    let mut expiry = None;
+    let mut max_age = None;
+
+    for attribute in parts {
+        let (key, raw) = match attribute.split_once('=') {
+            Some((key, raw)) => (key.trim(), Some(raw.trim())),
+            None => (attribute.trim(), None),
+        };
+        if key.eq_ignore_ascii_case("domain") {
+            let candidate = raw?.trim_start_matches('.').to_ascii_lowercase();
+            if candidate.is_empty() {
+                return None;
+            }
+            domain = Some(candidate);
+        } else if key.eq_ignore_ascii_case("path") {
+            let candidate = raw?;
+            path = Some(if candidate.starts_with('/') {
+                candidate.to_owned()
+            } else {
+                default_path(url)
+            });
+        } else if key.eq_ignore_ascii_case("expires") {
+            expiry = parse_cookie_date(raw?);
+        } else if key.eq_ignore_ascii_case("max-age") {
+            max_age = raw?.parse::<i64>().ok();
+        } else if key.eq_ignore_ascii_case("secure") {
+            secure = true;
+        } else if key.eq_ignore_ascii_case("httponly") {
+            http_only = true;
+        } else if key.eq_ignore_ascii_case("samesite") {
+            same_site = match raw.unwrap_or_default().to_ascii_lowercase().as_str() {
+                "strict" => SameSite::Strict,
+                "lax" => SameSite::Lax,
+                "none" => SameSite::None,
+                _ => SameSite::Unset,
+            };
+        }
+    }
+
+    // `Max-Age` wins over `Expires`, and a value of zero or less is the past.
+    if let Some(seconds) = max_age {
+        expiry = Some(if seconds <= 0 {
+            0
+        } else {
+            now.saturating_add(seconds as u64)
+        });
+    }
+
+    let host = host.to_ascii_lowercase();
+    let (domain, host_only) = match domain {
+        Some(candidate) => {
+            if !host_matches_domain(&host, &candidate) {
+                return None;
+            }
+            (candidate, false)
+        }
+        None => (host, true),
+    };
+
+    Some(Cookie {
+        name: name.to_owned(),
+        value,
+        domain,
+        host_only,
+        path: path.unwrap_or_else(|| default_path(url)),
+        secure,
+        http_only,
+        same_site,
+        created,
+        expires: expiry,
+    })
+}
+
+/// Returns the value without its optional quotes, or `None` when it holds a
+/// byte outside the cookie-octet set.
+fn cookie_value(value: &str) -> Option<String> {
+    let value = value.trim();
+    let value = value
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+        .unwrap_or(value);
+    if value.bytes().all(is_cookie_octet) {
+        Some(value.to_owned())
+    } else {
+        None
+    }
+}
+
+/// Reports whether one byte belongs to the cookie-octet set of RFC 6265.
+fn is_cookie_octet(byte: u8) -> bool {
+    matches!(byte, 0x21 | 0x23..=0x2b | 0x2d..=0x3a | 0x3c..=0x5b | 0x5d..=0x7e)
+}
+
+/// Reports whether one byte belongs to an HTTP token.
+fn is_token_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric()
+        || matches!(
+            byte,
+            b'!' | b'#'
+                | b'$'
+                | b'%'
+                | b'&'
+                | b'\''
+                | b'*'
+                | b'+'
+                | b'-'
+                | b'.'
+                | b'^'
+                | b'_'
+                | b'`'
+                | b'|'
+                | b'~'
+        )
+}
+
+/// Returns the request path, with `/` for an empty one.
+fn request_path(url: &Url) -> &str {
+    let path = url.path();
+    if path.is_empty() { "/" } else { path }
+}
+
+/// Returns the default cookie path of a URL.
+fn default_path(url: &Url) -> String {
+    let path = url.path();
+    if !path.starts_with('/') {
+        return "/".to_owned();
+    }
+    match path.rfind('/') {
+        Some(0) | None => "/".to_owned(),
+        Some(index) => path[..index].to_owned(),
+    }
+}
+
+/// Reports whether a scheme can carry a secure cookie.
+fn is_secure_scheme(scheme: &str) -> bool {
+    scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("wss")
+}
+
+/// Reports whether a request host matches a stored cookie.
+fn domain_matches(host: &str, cookie: &Cookie) -> bool {
+    if cookie.host_only {
+        host.eq_ignore_ascii_case(&cookie.domain)
+    } else {
+        host_matches_domain(host, &cookie.domain)
+    }
+}
+
+/// Implements the domain-match rule of RFC 6265 for a lowercase host.
+fn host_matches_domain(host: &str, domain: &str) -> bool {
+    // An IP address host matches only its own text, never a suffix.
+    if host.parse::<std::net::IpAddr>().is_ok() {
+        return host.eq_ignore_ascii_case(domain);
+    }
+    host.eq_ignore_ascii_case(domain)
+        || host
+            .strip_suffix(domain)
+            .is_some_and(|prefix| prefix.ends_with('.'))
+}
+
+/// Implements the path-match rule of RFC 6265.
+fn path_matches(request: &str, cookie: &str) -> bool {
+    if request == cookie {
+        return true;
+    }
+    if !request.starts_with(cookie) {
+        return false;
+    }
+    cookie.ends_with('/') || request[cookie.len()..].starts_with('/')
+}
+
+/// Parses the IMF-fixdate and RFC 850 forms of a cookie date.
+///
+/// An unparsable date is treated as the past, as the standard says, so the
+/// cookie is dropped.
+fn parse_cookie_date(value: &str) -> Option<u64> {
+    let rest = value.split_once(',').map_or(value, |(_, rest)| rest).trim();
+    let parts: Vec<&str> = rest.split_whitespace().collect();
+    if parts.len() != 4 {
+        return None;
+    }
+    let day: u64 = parts[0].trim_end_matches('-').parse().ok()?;
+    let month = month_number(parts[1].trim_end_matches('-'))?;
+    let year: u64 = parts[2].trim_end_matches('-').parse().ok()?;
+    let mut clock = parts[3].split(':');
+    let hour: u64 = clock.next()?.parse().ok()?;
+    let minute: u64 = clock.next()?.parse().ok()?;
+    let second: u64 = clock.next()?.split_non_digit_prefix().parse().ok()?;
+    if !(1..=31).contains(&day) || hour > 23 || minute > 59 || second > 60 {
+        return None;
+    }
+    Some(days_from_civil(year, month, day) * 86_400 + hour * 3_600 + minute * 60 + second)
+}
+
+/// Returns the month number of an English three-letter month name.
+fn month_number(name: &str) -> Option<u64> {
+    let months = [
+        "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+    ];
+    months
+        .iter()
+        .position(|month| name.eq_ignore_ascii_case(month))
+        .map(|index| index as u64 + 1)
+}
+
+/// Converts a civil date to a number of days since the Unix epoch.
+///
+/// This is the count of days of Howard Hinnant's `days_from_civil`, which is
+/// exact for every year of the Gregorian calendar.
+fn days_from_civil(year: u64, month: u64, day: u64) -> u64 {
+    let year = year as i64 - i64::from(month <= 2);
+    let era = if year >= 0 { year } else { year - 399 } / 400;
+    let year_of_era = year - era * 400;
+    let month = month as i64;
+    let day_of_year = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day as i64 - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    let days = era * 146_097 + day_of_era - 719_468;
+    u64::try_from(days).unwrap_or(0)
+}
+
+/// Returns the current time in seconds since the Unix epoch.
+fn now_seconds() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(0)
+}
+
+/// Reads the digits at the start of `text`, so `37 GMT` yields `37`.
+trait LeadingDigits {
+    /// Returns the leading ASCII digits.
+    fn split_non_digit_prefix(&self) -> &str;
+}
+
+impl LeadingDigits for str {
+    fn split_non_digit_prefix(&self) -> &str {
+        match self.find(|character: char| !character.is_ascii_digit()) {
+            Some(index) => &self[..index],
+            None => self,
+        }
+    }
+}
