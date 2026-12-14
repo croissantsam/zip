@@ -9,7 +9,7 @@
 //!
 //! The parser writes into a document root the caller gives, so the engine
 //! parses straight into its session store and copies nothing. A CDATA section
-//! becomes a text node, because this crate has no CDATA node kind yet.
+//! keeps its own node kind, so the DOM reads it with type 4.
 //!
 //! The parser follows the line-end and attribute-value normalization rules of
 //! XML 1.0: `\r\n` and `\r` read back as `\n`, and a literal line break or tab
@@ -53,6 +53,29 @@ pub fn parse_xml(input: &str) -> Option<Document> {
     let mut document = Document::new_xml();
     let root = document.root();
     parse_xml_into(&mut document, root, input)?;
+    Some(document)
+}
+
+/// Parses `input` as XML content with `bindings` in scope.
+///
+/// `createContextualFragment` uses this for an XML document: the markup is a
+/// run of nodes, not a whole document, and a prefix resolves against the
+/// namespaces in scope at the context element. Returns `None` when the text is
+/// not well formed.
+#[must_use]
+pub fn parse_xml_fragment(input: &str, bindings: &[(String, String)]) -> Option<Document> {
+    let mut document = Document::new_xml();
+    let root = document.root();
+    let mut parser = Parser {
+        source: Cow::Borrowed(input),
+        position: 0,
+        document: &mut document,
+        root,
+        scope: bindings.to_vec(),
+        entities: Vec::new(),
+        expanded: 0,
+    };
+    parser.fragment()?;
     Some(document)
 }
 
@@ -156,7 +179,7 @@ impl Parser<'_, '_> {
             return None;
         }
         self.expect("<")?;
-        let qualified = self.name()?;
+        let qualified = self.qname()?;
         let qualified_name = qualified.as_str();
         let mut attributes: Vec<(String, String)> = Vec::new();
         loop {
@@ -173,7 +196,7 @@ impl Parser<'_, '_> {
             if self.at_end() {
                 return None;
             }
-            let name = self.name()?;
+            let name = self.qname()?;
             self.skip_whitespace();
             self.expect("=")?;
             self.skip_whitespace();
@@ -190,7 +213,7 @@ impl Parser<'_, '_> {
             }
             if self.starts_with("</") {
                 self.position += 2;
-                let closing = self.name()?;
+                let closing = self.qname()?;
                 if closing.as_str() != qualified_name {
                     return None;
                 }
@@ -308,6 +331,11 @@ impl Parser<'_, '_> {
             if name == "xmlns" {
                 self.scope.push((String::new(), value.clone()));
             } else if let Some(prefix) = name.strip_prefix("xmlns:") {
+                // The `xmlns` prefix is reserved, and `xml` may only name its
+                // own namespace.
+                if prefix == "xmlns" || (prefix == "xml" && value != XML_NAMESPACE) {
+                    return None;
+                }
                 self.scope.push((prefix.to_owned(), value.clone()));
             }
         }
@@ -433,10 +461,11 @@ impl Parser<'_, '_> {
         Some(self.document.create_comment(text))
     }
 
-    /// Reads a CDATA section as a text node.
+    /// Reads a CDATA section as its own node.
     ///
-    /// `Document` has no CDATA node kind, so the section becomes text: the
-    /// characters reach the tree, and the node stays a text node.
+    /// The section keeps the node type the DOM gives it, so a script reads
+    /// `nodeType` 4 and the name `#cdata-section`, and its characters need no
+    /// escape.
     fn cdata(&mut self) -> Option<NodeId> {
         self.expect("<![CDATA[")?;
         let end = self.source[self.position..].find("]]>")? + self.position;
@@ -449,7 +478,7 @@ impl Parser<'_, '_> {
         } else {
             text.to_owned()
         };
-        Some(self.document.create_text(&text))
+        Some(self.document.create_cdata(&text))
     }
 
     /// Reads a processing instruction.
@@ -654,6 +683,56 @@ impl Parser<'_, '_> {
             self.bump();
         }
         Some(())
+    }
+
+    /// Reads a run of content, as the children of a fragment root.
+    ///
+    /// A fragment has no prolog and no end tag of its own, so the loop stops at
+    /// the end of the input and a stray end tag is not well formed.
+    fn fragment(&mut self) -> Option<()> {
+        loop {
+            if self.at_end() {
+                return Some(());
+            }
+            if self.starts_with("<!--") {
+                let node = self.comment()?;
+                self.document.append_child(self.root, node).ok()?;
+            } else if self.starts_with("<![CDATA[") {
+                let node = self.cdata()?;
+                self.document.append_child(self.root, node).ok()?;
+            } else if self.starts_with("<?") {
+                let node = self.processing_instruction()?;
+                self.document.append_child(self.root, node).ok()?;
+            } else if self.starts_with("</") {
+                return None;
+            } else if self.starts_with("<") {
+                let node = self.element(0)?;
+                self.document.append_child(self.root, node).ok()?;
+            } else {
+                let text = self.text()?;
+                let node = self.document.create_text(&text);
+                self.document.append_child(self.root, node).ok()?;
+            }
+        }
+    }
+
+    /// Reads an XML `QName`: a `Name` with at most one colon and no empty part.
+    ///
+    /// Namespaces in XML gives an element or attribute name the `QName`
+    /// production, so `:test`, `a:` and `a:b:c` are not well formed.
+    fn qname(&mut self) -> Option<String> {
+        let name = self.name()?;
+        let mut parts = name.split(':');
+        let prefix = parts.next()?;
+        match parts.next() {
+            None => Some(name),
+            Some(local) => {
+                if prefix.is_empty() || local.is_empty() || parts.next().is_some() {
+                    return None;
+                }
+                Some(name)
+            }
+        }
     }
 
     /// Reads an XML `Name`: a name start character, then name characters.

@@ -20,6 +20,9 @@ pub(super) struct Placed {
     pub(super) style: TextStyle,
     /// False for a space, which advances but paints nothing.
     pub(super) glyph: bool,
+    /// True for a space, false for a tab: `justify` stretches a space and
+    /// leaves a tab at its stop.
+    pub(super) space: bool,
 }
 
 /// One line box.
@@ -27,6 +30,9 @@ pub(super) struct Placed {
 pub(super) struct Line {
     /// Glyphs and spaces of the line, in writing order.
     pub(super) placed: Vec<Placed>,
+    /// True when a `<br>` or a preserved line feed ends the line, so
+    /// `text-align: justify` leaves it at the start edge.
+    pub(super) forced: bool,
     /// Width of the line content, in CSS pixels.
     pub(super) width: f32,
     /// Height of the line box, in CSS pixels.
@@ -45,11 +51,16 @@ pub(super) fn build(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
         width: indent.first,
         ..Line::default()
     };
+    // True when the line ends with a space or a tab that hangs: the next token
+    // starts a new line, whatever room the hanging one leaves.
+    let mut hung = false;
     for token in tokens {
         match token {
             Token::Break => {
+                line.forced = true;
                 finish(&mut lines, &mut line);
                 line.width = indent.rest;
+                hung = false;
             }
             Token::Space { style, keep } => {
                 if line.placed.is_empty() && !keep {
@@ -63,64 +74,66 @@ pub(super) fn build(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
                     if !keep {
                         finish(&mut lines, &mut line);
                         line.width = indent.rest;
+                        hung = false;
                         continue;
                     }
                     // A preserved space that does not fit hangs at the end of
                     // its line: it keeps its place but adds no width, so the
-                    // next word starts a new line, as CSS says.
-                    let x = line.width;
-                    line.placed.push(Placed {
-                        x,
-                        width: 0.0,
-                        style: *style,
-                        glyph: false,
-                    });
-                    line.height = line.height.max(style.line_height);
+                    // next token starts a new line, as CSS says. Every space of
+                    // a run hangs the same way.
+                    place(&mut line, *style, 0.0, true);
+                    hung = true;
                     continue;
                 }
-                let x = line.width;
-                line.placed.push(Placed {
-                    x,
-                    width: advance,
-                    style: *style,
-                    glyph: false,
-                });
+                place(&mut line, *style, advance, true);
                 line.width += advance;
-                line.height = line.height.max(style.line_height);
+                hung = false;
             }
             Token::Tab { style } => {
-                let advance = style.tab_advance(line.width);
-                if style.white_space.wraps() && line.width + advance > width {
-                    // A tab past the end of its line hangs, and the next word
-                    // starts a new line, as `pre-wrap` and `break-spaces` say.
-                    let x = line.width;
-                    line.placed.push(Placed {
-                        x,
-                        width: 0.0,
-                        style: *style,
-                        glyph: false,
-                    });
-                    line.height = line.height.max(style.line_height);
-                    continue;
+                // A `break-spaces` tab after a hanging one starts a new line,
+                // because its own space is a break opportunity. A `pre-wrap`
+                // tab hangs beside it instead.
+                if hung && style.white_space == WhiteSpace::BreakSpaces && !line.placed.is_empty() {
+                    finish(&mut lines, &mut line);
+                    line.width = indent.rest;
                 }
-                let x = line.width;
-                line.placed.push(Placed {
-                    x,
-                    width: advance,
-                    style: *style,
-                    glyph: false,
-                });
-                line.width += advance;
-                line.height = line.height.max(style.line_height);
+                hung = false;
+                let advance = style.tab_advance(line.width);
+                let fits = line.width + advance <= width;
+                if fits {
+                    place(&mut line, *style, advance, false);
+                    line.width += advance;
+                } else if style.white_space.wraps() {
+                    // A tab that does not fit hangs at the end of its line,
+                    // and the next token starts a new line, which is what
+                    // `pre-wrap` and `break-spaces` ask for.
+                    place(&mut line, *style, 0.0, false);
+                    hung = true;
+                } else if line.placed.is_empty() {
+                    // A tab that never wraps runs past the end of an empty
+                    // line instead of hanging, as `pre` asks for.
+                    place(&mut line, *style, advance, false);
+                    line.width += advance;
+                } else {
+                    // A tab that never wraps breaks the line at the space
+                    // before it, and lands on the next line at its own stop.
+                    finish(&mut lines, &mut line);
+                    line.width = indent.rest;
+                    hung = false;
+                    let advance = style.tab_advance(line.width);
+                    place(&mut line, *style, advance, false);
+                    line.width += advance;
+                }
             }
             Token::Word(word) => {
                 let total: f32 = word.iter().map(|(_, style)| style.glyph_width()).sum();
                 let wraps = word
                     .first()
                     .is_some_and(|(_, style)| style.white_space.wraps());
-                if wraps && !line.placed.is_empty() && line.width + total > width {
+                if wraps && !line.placed.is_empty() && (hung || line.width + total > width) {
                     finish(&mut lines, &mut line);
                     line.width = indent.rest;
+                    hung = false;
                 }
                 // A word that does not fit breaks between two characters.
                 // That is what `overflow-wrap: break-word` asks for, and it is
@@ -132,12 +145,14 @@ pub(super) fn build(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
                         finish(&mut lines, &mut line);
                         line.width = indent.rest;
                     }
+                    hung = false;
                     let x = line.width;
                     line.placed.push(Placed {
                         x,
                         width: advance,
                         style: *style,
                         glyph: true,
+                        space: false,
                     });
                     line.width += advance;
                     line.height = line.height.max(style.line_height);
@@ -149,6 +164,19 @@ pub(super) fn build(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
         finish(&mut lines, &mut line);
     }
     lines
+}
+
+/// Appends one space or tab of one line, and gives it its height.
+fn place(line: &mut Line, style: TextStyle, advance: f32, space: bool) {
+    let x = line.width;
+    line.placed.push(Placed {
+        x,
+        width: advance,
+        style,
+        glyph: false,
+        space,
+    });
+    line.height = line.height.max(style.line_height);
 }
 
 /// Closes one line box, dropping the spaces it ends with.

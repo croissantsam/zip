@@ -25,13 +25,15 @@ const SAMPLES: usize = 2880;
 /// Reads one `<basic-shape>` or one box keyword into its outline.
 ///
 /// The outline is closed, because every basic shape is a loop. It answers
-/// nothing for a form this reader does not know.
-pub(super) fn outline(text: &str, width: f32, height: f32) -> Option<Polyline> {
+/// nothing for a form this reader does not know. `centre` is where the shape
+/// sits when the value names no `at <position>`: the offset starting position,
+/// in the coordinates of the reference box.
+pub(super) fn outline(text: &str, width: f32, height: f32, centre: [f32; 2]) -> Option<Polyline> {
     if let Some(inner) = arguments(text, "circle(") {
-        return circle(inner, width, height);
+        return circle(inner, width, height, centre);
     }
     if let Some(inner) = arguments(text, "ellipse(") {
-        return ellipse(inner, width, height);
+        return ellipse(inner, width, height, centre);
     }
     if let Some(inner) = arguments(text, "inset(") {
         return inset(inner, width, height);
@@ -77,9 +79,12 @@ fn rectangle(x: f32, y: f32, width: f32, height: f32) -> Polyline {
 }
 
 /// Reads `circle(<radius>? at <position>?)`.
-fn circle(text: &str, width: f32, height: f32) -> Option<Polyline> {
+fn circle(text: &str, width: f32, height: f32, default: [f32; 2]) -> Option<Polyline> {
     let (radius, at) = split_at(text);
-    let centre = position(at.unwrap_or("center"), width, height)?;
+    let centre = match at {
+        Some(at) => position(at, width, height)?,
+        None => default,
+    };
     let radius = match radius {
         Some(word) => radius_of(word, centre, width, height)?,
         None => centre[0]
@@ -95,9 +100,12 @@ fn circle(text: &str, width: f32, height: f32) -> Option<Polyline> {
 /// A radius keyword resolves on its own axis here, so `closest-side` gives the
 /// distance from the centre to the nearest vertical side for `rx` and to the
 /// nearest horizontal side for `ry`.
-fn ellipse(text: &str, width: f32, height: f32) -> Option<Polyline> {
+fn ellipse(text: &str, width: f32, height: f32, default: [f32; 2]) -> Option<Polyline> {
     let (radii, at) = split_at(text);
-    let centre = position(at.unwrap_or("center"), width, height)?;
+    let centre = match at {
+        Some(at) => position(at, width, height)?,
+        None => default,
+    };
     let mut words = radii.unwrap_or("").split_whitespace();
     let first = words.next();
     let second = words.next();

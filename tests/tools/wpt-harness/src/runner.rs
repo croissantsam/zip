@@ -372,6 +372,9 @@ fn run_scripts(server: &Server, path: &str, mut page: Page, extraction: Extracti
 
     let mut harness = None;
     let mut sources = Vec::new();
+    // The driver script of the suite must run before `collect()`: the harness
+    // fills its commands there, and a test body calls them at once.
+    let mut drivers = Vec::new();
     for script in extraction.scripts {
         match script {
             PageScript::Inline(source) => sources.push(source),
@@ -387,6 +390,8 @@ fn run_scripts(server: &Server, path: &str, mut page: Page, extraction: Extracti
                 };
                 if source.ends_with("resources/testharness.js") {
                     harness = Some(text);
+                } else if source.contains("testdriver") {
+                    drivers.push(text);
                 } else {
                     sources.push(text);
                 }
@@ -427,7 +432,9 @@ fn run_scripts(server: &Server, path: &str, mut page: Page, extraction: Extracti
         Err(error) => return failure(path, format!("cannot open a script realm: {error}")),
     };
     let origin = server.origin();
-    let result = run_realm(&mut realm, path, &origin, &harness, &sources, &network);
+    let result = run_realm(
+        &mut realm, path, &origin, &harness, &drivers, &sources, &network,
+    );
     drop(realm);
     match result {
         Ok((report, first_failure)) => classify(path, report, first_failure),
@@ -506,11 +513,25 @@ fn frame_source(origin: &str, base: &Path, url: &str) -> Option<String> {
             return None;
         }
     }
+    // The driver is a script in the document of a frame. A script, a style
+    // sheet or any other resource is served byte for byte: a marker added to a
+    // `.js` file makes it start with `<script>`, so the frame runs nothing at
+    // all, and its own copy of `testdriver.js` never installs the driver.
+    let document = match response.header("content-type") {
+        Some(field) => field.to_ascii_lowercase().contains("html"),
+        None => segments.last().is_none_or(|name| {
+            !name.contains('.') || name.ends_with(".html") || name.ends_with(".htm")
+        }),
+    };
     let html = String::from_utf8_lossy(&response.body).into_owned();
-    Some(with_frame_driver(
-        &html,
-        &format!("/{}", segments.join("/")),
-    ))
+    if document {
+        Some(with_frame_driver(
+            &html,
+            &format!("/{}", segments.join("/")),
+        ))
+    } else {
+        Some(html)
+    }
 }
 
 /// Adds the driver commands of the harness to a frame document.
@@ -667,6 +688,7 @@ fn run_realm(
     path: &str,
     origin: &str,
     harness: &str,
+    drivers: &[String],
     sources: &[String],
     network: &SharedNetwork,
 ) -> Result<(Report, Option<String>), String> {
@@ -680,6 +702,12 @@ fn run_realm(
         ),
     )?;
     evaluate(realm, harness)?;
+    // The driver scripts run first, then the harness fills their commands, and
+    // only then does `collect()` call `setup()`, which starts the tests.
+    for script in drivers {
+        realm.eval(script).map_err(|error| error.to_string())?;
+    }
+    evaluate(realm, "__zipHarness.driver();")?;
     evaluate(realm, "__zipHarness.collect();")?;
     for script in sources {
         // A test script runs as a classic script, so its top-level `var`
@@ -693,9 +721,6 @@ fn run_realm(
             )?;
         }
     }
-    // `testdriver.js` sets its default command object when it loads, so the
-    // harness fills the cookie commands after the scripts.
-    evaluate(realm, "__zipHarness.driver();")?;
     evaluate(realm, "__zipHarness.load();")?;
 
     const MAX_STEPS: usize = 50_000;

@@ -8,7 +8,13 @@
 //! The surface is the part that a page still uses: `open`, `setRequestHeader`,
 //! `send`, `abort`, the ready states, the status and the response text, and the
 //! three handlers. A request is asynchronous; a synchronous request is refused
-//! with `InvalidAccessError`, as a browser refuses it on the main thread.
+//! with `InvalidAccessError`, as a browser refuses it on the main thread. A
+//! `timeout` and a blocking request exclude each other for the same reason: the
+//! attribute refuses to be set, and `open` refuses to open a blocking request
+//! while a timeout is set.
+//!
+//! The text of a response is decoded by the charset of its MIME type, UTF-8 by
+//! default, and the blob of a `blob` response keeps that MIME type as written.
 //!
 //! Two details of the standard that the tests check: a header value that holds
 //! NUL, CR or LF throws `SyntaxError` from `setRequestHeader`, and `send` on a
@@ -42,6 +48,11 @@ const CLASSES: &str = r#"
   }
 
   var STATE = new WeakMap();
+
+  // The two attributes that refuse a value once a request is in flight, and
+  // the one that a blocking request must not carry.
+  var TIMEOUT = new WeakMap();
+  var CREDENTIALS = new WeakMap();
 
   function stateOf(request) {
     var state = STATE.get(request);
@@ -77,11 +88,80 @@ const CLASSES: &str = r#"
            value.indexOf('\n') !== -1;
   }
 
+  // A body crosses the bridge as UTF-8, so a lone surrogate becomes U+FFFD, as
+  // a USVString conversion does. Without it the encoder of the bridge sees an
+  // invalid sequence and the request reaches the server broken.
+  function toUSVString(value) {
+    var text = String(value);
+    var out = '';
+    for (var index = 0; index < text.length; index += 1) {
+      var code = text.charCodeAt(index);
+      if (code >= 0xd800 && code <= 0xdbff) {
+        var next = index + 1 < text.length ? text.charCodeAt(index + 1) : 0;
+        if (next >= 0xdc00 && next <= 0xdfff) {
+          out += text[index] + text[index + 1];
+          index += 1;
+        } else {
+          out += '\ufffd';
+        }
+        continue;
+      }
+      out += code >= 0xdc00 && code <= 0xdfff ? '\ufffd' : text[index];
+    }
+    return out;
+  }
+
+  // The UTF-8 bytes of a string, one code point per byte, because that is how a
+  // body crosses the host bridge. `net` encodes the body of `fetch` the same
+  // way, so both requests reach the server with the same bytes.
+  function utf8Bytes(text) {
+    var out = '';
+    for (var index = 0; index < text.length; index += 1) {
+      var code = text.charCodeAt(index);
+      if (code >= 0xd800 && code <= 0xdbff && index + 1 < text.length) {
+        var next = text.charCodeAt(index + 1);
+        if (next >= 0xdc00 && next <= 0xdfff) {
+          code = 0x10000 + ((code - 0xd800) << 10) + (next - 0xdc00);
+          index += 1;
+        }
+      }
+      if (code < 0x80) {
+        out += String.fromCharCode(code);
+      } else if (code < 0x800) {
+        out += String.fromCharCode(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
+      } else if (code < 0x10000) {
+        out += String.fromCharCode(0xe0 | (code >> 12),
+                                   0x80 | ((code >> 6) & 0x3f),
+                                   0x80 | (code & 0x3f));
+      } else {
+        out += String.fromCharCode(0xf0 | (code >> 18),
+                                   0x80 | ((code >> 12) & 0x3f),
+                                   0x80 | ((code >> 6) & 0x3f),
+                                   0x80 | (code & 0x3f));
+      }
+    }
+    return out;
+  }
+
   // The body of `send`, as the standard reads it: the bytes to write and the
   // content type they imply. `null` bytes mean "no body".
   function bodyInit(body, method) {
     if (body === undefined || body === null || method === 'GET' || method === 'HEAD') {
       return { text: null, contentType: null };
+    }
+    // A buffer or a view of one is its bytes, and carries no content type of
+    // its own, so the author header is the only one the request has.
+    if (typeof globalThis.ArrayBuffer === 'function' &&
+        (body instanceof globalThis.ArrayBuffer ||
+         globalThis.ArrayBuffer.isView(body))) {
+      var view = globalThis.ArrayBuffer.isView(body)
+        ? new Uint8Array(body.buffer, body.byteOffset, body.byteLength)
+        : new Uint8Array(body);
+      var bytes = '';
+      for (var index = 0; index < view.length; index += 1) {
+        bytes += String.fromCharCode(view[index]);
+      }
+      return { text: bytes, contentType: null };
     }
     if (typeof globalThis.URLSearchParams === 'function' &&
         body instanceof globalThis.URLSearchParams) {
@@ -90,7 +170,10 @@ const CLASSES: &str = r#"
         contentType: 'application/x-www-form-urlencoded;charset=UTF-8'
       };
     }
-    return { text: String(body), contentType: 'text/plain;charset=UTF-8' };
+    return {
+      text: utf8Bytes(toUSVString(body)),
+      contentType: 'text/plain;charset=UTF-8'
+    };
   }
 
   // The charset parameter of an author-set `Content-Type` becomes UTF-8 when
@@ -103,6 +186,222 @@ const CLASSES: &str = r#"
     }
     return value.slice(0, match.index) + ';charset=UTF-8' +
            value.slice(match.index + match[0].length);
+  }
+
+  // The MIME type algorithms of the MIME Sniffing standard. The blob of a
+  // response carries the final MIME type, and `overrideMimeType` parses its
+  // argument, so both live here rather than in a second module.
+  function isHttpWhitespace(character) {
+    return character === '\u0020' || character === '\u0009' ||
+           character === '\u000a' || character === '\u000d';
+  }
+
+  function isTokenCodePoint(character) {
+    if (character === undefined) return false;
+    var code = character.charCodeAt(0);
+    if (code < 0x21 || code > 0x7e) return false;
+    return /[!#$%&'*+\-.^_`|~0-9A-Za-z]/.test(character);
+  }
+
+  function isQuotedStringCodePoint(character) {
+    if (character === undefined) return false;
+    var code = character.charCodeAt(0);
+    return code === 0x09 || (code >= 0x20 && code <= 0x7e) ||
+           (code >= 0x80 && code <= 0xff);
+  }
+
+  function allCodePoints(text, test) {
+    for (var index = 0; index < text.length; index += 1) {
+      if (!test(text[index])) return false;
+    }
+    return text.length > 0;
+  }
+
+  // Collecting an HTTP quoted string: the opening quote, then a value that
+  // undoes the escapes of the quoted pair rule.
+  function collectQuotedString(text, start) {
+    var quote = text[start];
+    var position = start + 1;
+    var value = '';
+    while (position < text.length) {
+      var character = text[position];
+      if (character === quote) {
+        return { value: value, position: position + 1 };
+      }
+      if (character === '\\') {
+        position += 1;
+        if (position >= text.length) {
+          value += '\\';
+          return { value: value, position: position };
+        }
+        var next = text[position];
+        if (!isQuotedStringCodePoint(next)) {
+          value += '\\';
+          return { value: value, position: position };
+        }
+        value += next;
+        position += 1;
+        continue;
+      }
+      value += character;
+      position += 1;
+    }
+    return { value: value, position: position };
+  }
+
+  // Parsing a MIME type gives a record or `null` for a failure.
+  function parseMimeType(input) {
+    var text = String(input).replace(/^[\u0009\u000a\u000d\u0020]+|[\u0009\u000a\u000d\u0020]+$/g, '');
+    var position = 0;
+    var type = '';
+    while (position < text.length && text[position] !== '/') {
+      type += text[position++];
+    }
+    if (!allCodePoints(type, isTokenCodePoint) || position >= text.length) {
+      return null;
+    }
+    position += 1;
+    var subtype = '';
+    while (position < text.length && text[position] !== ';') {
+      subtype += text[position++];
+    }
+    subtype = subtype.replace(/[\u0009\u000a\u000d\u0020]+$/, '');
+    if (!allCodePoints(subtype, isTokenCodePoint)) {
+      return null;
+    }
+    var record = {
+      type: type.toLowerCase(),
+      subtype: subtype.toLowerCase(),
+      parameters: []
+    };
+    var seen = [];
+    while (position < text.length) {
+      position += 1;
+      while (position < text.length && isHttpWhitespace(text[position])) {
+        position += 1;
+      }
+      var name = '';
+      while (position < text.length && text[position] !== ';' &&
+             text[position] !== '=') {
+        name += text[position++];
+      }
+      name = name.toLowerCase();
+      if (position < text.length) {
+        if (text[position] === ';') continue;
+        position += 1;
+      }
+      if (position >= text.length) break;
+      var value = null;
+      if (text[position] === '"') {
+        var collected = collectQuotedString(text, position);
+        value = collected.value;
+        position = collected.position;
+        while (position < text.length && text[position] !== ';') {
+          position += 1;
+        }
+      } else {
+        value = '';
+        while (position < text.length && text[position] !== ';') {
+          value += text[position++];
+        }
+        value = value.replace(/[\u0009\u000a\u000d\u0020]+$/, '');
+        if (value === '') continue;
+      }
+      // A quoted value may be empty; a value with a code point outside the
+      // quoted-string set drops the whole parameter. An empty unquoted value has
+      // already been skipped above.
+      if (name === '' || !allCodePoints(name, isTokenCodePoint) ||
+          (value !== '' && !allCodePoints(value, isQuotedStringCodePoint)) ||
+          seen.indexOf('\u0000' + name) !== -1) {
+        continue;
+      }
+      seen.push('\u0000' + name);
+      record.parameters.push([name, value]);
+    }
+    return record;
+  }
+
+  // Serializing quotes a value that is empty or holds a code point outside the
+  // HTTP token set, and escapes a quote or a reverse solidus.
+  function serializeMimeType(record) {
+    var text = record.type + '/' + record.subtype;
+    for (var index = 0; index < record.parameters.length; index += 1) {
+      var name = record.parameters[index][0];
+      var value = record.parameters[index][1];
+      text += ';' + name + '=';
+      if (value === '' || !allCodePoints(value, isTokenCodePoint)) {
+        value = value.replace(/["\\]/g, function (character) {
+          return '\\' + character;
+        });
+        value = '"' + value + '"';
+      }
+      text += value;
+    }
+    return text;
+  }
+
+  // The last `Content-Type` of the response, or `text/xml` when it has none or
+  // an unparsable one, as the XHR standard does.
+  function responseMimeType(state) {
+    var raw = null;
+    for (var index = 0; index < state.headers.length; index += 1) {
+      if (state.headers[index][0].toLowerCase() === 'content-type') {
+        raw = state.headers[index][1];
+      }
+    }
+    if (raw === null) {
+      return { type: 'text', subtype: 'xml', parameters: [] };
+    }
+    var parsed = parseMimeType(raw);
+    return parsed === null ? { type: 'text', subtype: 'xml', parameters: [] } : parsed;
+  }
+
+  // The override wins over the header, and the header wins over `text/xml`.
+  function finalMimeType(state) {
+    return state.override === null ? responseMimeType(state) : state.override;
+  }
+
+  // The charset parameter of a MIME type, lowercase. A type without one is
+  // UTF-8, as the XHR standard says for the text of a response.
+  function charsetOf(record) {
+    for (var index = 0; index < record.parameters.length; index += 1) {
+      if (record.parameters[index][0] === 'charset') {
+        return String(record.parameters[index][1]).trim().toLowerCase();
+      }
+    }
+    return 'utf-8';
+  }
+
+  // The text of the response: its bytes decoded by the charset of the final
+  // MIME type. A label the realm does not decode keeps one code point per byte,
+  // which is how the host bridge delivers the body.
+  function decodedText(state) {
+    var label = charsetOf(finalMimeType(state));
+    var known = label === '' || label === 'utf-8' || label === 'utf8' ||
+                label === 'us-ascii' || label === 'ascii' ||
+                label === 'windows-1252' || label === 'iso-8859-1' ||
+                label === 'latin1' || label === 'l1' || label === 'cp1252';
+    if (known === false || typeof globalThis.TextDecoder !== 'function') {
+      return state.text;
+    }
+    try {
+      return new globalThis.TextDecoder(label).decode(bytesOf(state.text));
+    } catch (error) {
+      return state.text;
+    }
+  }
+
+  // A JSON response always decodes UTF-8, whatever its charset says, and the
+  // decoder drops a leading byte order mark before the parse.
+  function jsonText(state) {
+    if (typeof globalThis.TextDecoder !== 'function') {
+      return state.text;
+    }
+    try {
+      return new globalThis.TextDecoder('utf-8').decode(bytesOf(state.text));
+    } catch (error) {
+      return state.text;
+    }
   }
 
   function headerValue(state, name) {
@@ -131,6 +430,98 @@ const CLASSES: &str = r#"
       bytes[index] = text.charCodeAt(index) & 0xff;
     }
     return bytes;
+  }
+
+  // The bytes back to the one-code-point-per-byte text of the bridge.
+  function textOfBytes(bytes) {
+    var text = '';
+    for (var offset = 0; offset < bytes.length; offset += 8192) {
+      text += String.fromCharCode.apply(null, bytes.subarray(offset, offset + 8192));
+    }
+    return text;
+  }
+
+  // An object URL names a blob of this realm, so the request never reaches the
+  // host: the bytes come from the blob.
+  function objectUrlOf(url) {
+    if (typeof url !== 'string' || url.slice(0, 5) !== 'blob:') {
+      return undefined;
+    }
+    if (typeof globalThis.__zipObjectUrl !== 'function') {
+      return undefined;
+    }
+    return globalThis.__zipObjectUrl(url);
+  }
+
+  // The one range of a `Range` header, or `null` when Fetch answers with a
+  // network error: another unit, several ranges or a start past the end.
+  function rangeOf(value, size) {
+    var text = String(value).replace(/[ \t]/g, '');
+    if (text.slice(0, 6).toLowerCase() !== 'bytes=') {
+      return null;
+    }
+    var spec = text.slice(6);
+    if (spec.indexOf(',') >= 0) {
+      return null;
+    }
+    var dash = spec.indexOf('-');
+    if (dash < 0) {
+      return null;
+    }
+    var startText = spec.slice(0, dash);
+    var endText = spec.slice(dash + 1);
+    var digits = /^[0-9]+$/;
+    if (startText === '' && endText === '') {
+      return null;
+    }
+    if (startText === '') {
+      if (!digits.test(endText)) {
+        return null;
+      }
+      var suffix = Number(endText);
+      if (suffix === 0 || size === 0) {
+        return null;
+      }
+      return { start: Math.max(size - suffix, 0), end: size - 1 };
+    }
+    if (!digits.test(startText)) {
+      return null;
+    }
+    var start = Number(startText);
+    var end;
+    if (endText === '') {
+      end = size - 1;
+    } else {
+      if (!digits.test(endText)) {
+        return null;
+      }
+      end = Number(endText);
+    }
+    if (start >= size || end < start) {
+      return null;
+    }
+    return { start: start, end: Math.min(end, size - 1) };
+  }
+
+  // The answer of an object URL: the whole blob, or the one range it holds.
+  function blobAnswer(bytes, type, range) {
+    var size = bytes.length;
+    var contentType = typeof type === 'string' ? type : '';
+    var flat = 'Content-Type\u0000' + contentType + '\n';
+    if (range === null) {
+      flat += 'Content-Length\u0000' + size + '\n';
+      return { status: 200, statusText: 'OK', headers: flat, text: textOfBytes(bytes) };
+    }
+    var part = rangeOf(range, size);
+    if (part === null) {
+      return null;
+    }
+    var slice = bytes.subarray(part.start, part.end + 1);
+    flat += 'Content-Length\u0000' + slice.length + '\n';
+    flat += 'Content-Range\u0000bytes ' + part.start + '-' + part.end + '/' + size + '\n';
+    return {
+      status: 206, statusText: 'Partial Content', headers: flat, text: textOfBytes(slice)
+    };
   }
 
   function parseFlatHeaders(flat) {
@@ -224,12 +615,12 @@ const CLASSES: &str = r#"
     };
   }
 
-  function fireUpload(request, type) {
+  function fireUpload(request, type, total) {
     var upload = request.__upload;
     if (upload === undefined) {
       return;
     }
-    var event = makeEvent(type, upload, 0, 0);
+    var event = makeEvent(type, upload, 0, total === undefined ? 0 : total);
     var list = upload.__listeners.get(type);
     if (list !== undefined) {
       list.slice().forEach(function (listener) {
@@ -264,7 +655,9 @@ const CLASSES: &str = r#"
       method: null,
       url: null,
       sync: false,
-      overrideType: null,
+      override: null,
+      document: undefined,
+      failed: false,
       headers_sent: [],
       sent: false,
       upload_complete: false,
@@ -274,9 +667,15 @@ const CLASSES: &str = r#"
 
   XMLHttpRequest.prototype.open = function open(method, url, async) {
     var state = stateOf(this);
+    var sync = async === false;
+    // A blocking request cannot carry a timeout, so a request that already has
+    // one refuses to open in that mode.
+    if (sync && (TIMEOUT.get(this) || 0) !== 0) {
+      throw domException('A synchronous request has no timeout', 'InvalidAccessError');
+    }
     state.method = String(method).toUpperCase();
     state.url = String(url);
-    state.sync = async === false;
+    state.sync = sync;
     state.sent = false;
     state.id = -1;
     state.upload_complete = false;
@@ -285,6 +684,8 @@ const CLASSES: &str = r#"
     state.statusText = '';
     state.text = '';
     state.headers = [];
+    state.document = undefined;
+    state.failed = false;
     setReadyState(this, 1);
   };
 
@@ -306,19 +707,28 @@ const CLASSES: &str = r#"
     if (state.readyState !== 1) {
       throw domException('The request is not open', 'InvalidStateError');
     }
+    // A shared buffer can change under the request, so the standard refuses one
+    // as a body and accepts only the buffer a typed array copies.
+    if (typeof globalThis.SharedArrayBuffer === 'function') {
+      if (body instanceof globalThis.SharedArrayBuffer ||
+          (ArrayBuffer.isView(body) && body.buffer instanceof globalThis.SharedArrayBuffer)) {
+        throw new TypeError('A SharedArrayBuffer is not a valid body');
+      }
+    }
     state.sent = true;
     state.upload_complete = false;
+    // The body decides part of the headers: a `URLSearchParams` body is
+    // form-encoded and carries the form MIME type, and a string body is text.
+    var init = bodyInit(body, state.method);
+    var uploadBytes = init.text === null ? 0 : init.text.length;
     fire(this, 'loadstart');
-    fireUpload(this, 'loadstart');
+    fireUpload(this, 'loadstart', uploadBytes);
     if (typeof globalThis.__zipFetchStart !== 'function') {
       state.sent = false;
       fire(this, 'error');
       fire(this, 'loadend');
       return;
     }
-    // The body decides part of the headers: a `URLSearchParams` body is
-    // form-encoded and carries the form MIME type, and a string body is text.
-    var init = bodyInit(body, state.method);
     if (init.contentType !== null) {
       var author = headerValue(state, 'content-type');
       if (author === null) {
@@ -332,35 +742,33 @@ const CLASSES: &str = r#"
       flat += state.headers_sent[index][0] + '\u0000' + state.headers_sent[index][1] + '\n';
     }
     var payload = init.text;
-    var id = globalThis.__zipFetchStart(state.method, state.url, flat, payload);
     var request = this;
-    if (typeof id !== 'number' || id < 0) {
-      fire(this, 'error');
-      fire(this, 'loadend');
-      return;
-    }
-    state.id = id;
-    globalThis.__zipXhrPending.set(id, function (ok, status, statusText, headers, text) {
+    var settle = function (ok, status, statusText, headers, text) {
       var record = stateOf(request);
       if (record.sent !== true) {
         return;
       }
       record.upload_complete = true;
+      // A network error never reaches HEADERS_RECEIVED: the response is a
+      // failure, so the state goes to done with no status and no header.
+      if (ok !== true) {
+        record.failed = true;
+        setReadyState(request, 4);
+        fire(request, 'error');
+        fire(request, 'loadend');
+        return;
+      }
+      // The status and the headers belong to the response, so a listener of
+      // the state change to HEADERS_RECEIVED already reads them.
+      record.status = status;
+      record.statusText = typeof statusText === 'string' ? statusText : '';
+      record.headers = parseFlatHeaders(headers);
       setReadyState(request, 2);
       // A listener of that event may abort, open again or send again. Once it
       // does, this response is no longer the one the request waits for.
       if (record.sent !== true) {
         return;
       }
-      if (ok !== true) {
-        setReadyState(request, 4);
-        fire(request, 'error');
-        fire(request, 'loadend');
-        return;
-      }
-      record.status = status;
-      record.statusText = typeof statusText === 'string' ? statusText : '';
-      record.headers = parseFlatHeaders(headers);
       setReadyState(request, 3);
       if (record.sent !== true) {
         return;
@@ -369,7 +777,51 @@ const CLASSES: &str = r#"
       setReadyState(request, 4);
       fire(request, 'load');
       fire(request, 'loadend');
-    });
+    };
+    // An object URL names a blob of this realm. The bytes come from it, so the
+    // host never sees the request and the range rules of Fetch apply here.
+    var object = objectUrlOf(state.url);
+    if (object !== undefined && typeof object.arrayBuffer === 'function') {
+      state.id = -2;
+      var ranged = headerValue(state, 'range');
+      // A synchronous request over an object URL has the bytes at hand, so a
+      // range the blob cannot answer fails with a network error before the
+      // request leaves `send`.
+      if (state.sync === true) {
+        if (ranged !== null && rangeOf(ranged[1], object.size) === null) {
+          throw domException('The request failed', 'NetworkError');
+        }
+        fire(this, 'error');
+        fire(this, 'loadend');
+        return;
+      }
+      object.arrayBuffer().then(function (buffer) {
+        var answer = blobAnswer(new Uint8Array(buffer), object.type,
+                                ranged === null ? null : ranged[1]);
+        if (answer === null) {
+          if (stateOf(request).sent === true) {
+            settle(false, 0, '', '', '');
+          }
+          return;
+        }
+        settle(true, answer.status, answer.statusText, answer.headers, answer.text);
+      });
+      return;
+    }
+    if (typeof globalThis.__zipFetchStart !== 'function') {
+      state.sent = false;
+      fire(this, 'error');
+      fire(this, 'loadend');
+      return;
+    }
+    var id = globalThis.__zipFetchStart(state.method, state.url, flat, payload);
+    if (typeof id !== 'number' || id < 0) {
+      fire(this, 'error');
+      fire(this, 'loadend');
+      return;
+    }
+    state.id = id;
+    globalThis.__zipXhrPending.set(id, settle);
   };
 
   // The state table of the standard. A request in the unsent state, or opened
@@ -398,6 +850,14 @@ const CLASSES: &str = r#"
       state.id = -1;
     }
     state.sent = false;
+    // The response is a network error before the state reaches done, so the
+    // `readystatechange` of that state already reads no status and no header.
+    state.failed = true;
+    state.document = null;
+    state.status = 0;
+    state.statusText = '';
+    state.text = '';
+    state.headers = [];
     setReadyState(this, 4);
     if (state.upload_complete !== true) {
       fireUpload(this, 'abort');
@@ -406,10 +866,6 @@ const CLASSES: &str = r#"
     fire(this, 'abort');
     fire(this, 'loadend');
     state.readyState = 0;
-    state.status = 0;
-    state.statusText = '';
-    state.text = '';
-    state.headers = [];
   };
 
   Object.defineProperty(XMLHttpRequest.prototype, 'upload', {
@@ -424,22 +880,38 @@ const CLASSES: &str = r#"
     configurable: true
   });
 
+  // Every value of one name is combined with a comma, as a header list does.
   XMLHttpRequest.prototype.getResponseHeader = function getResponseHeader(name) {
     var state = stateOf(this);
     var wanted = String(name).toLowerCase();
+    var values = [];
     for (var index = 0; index < state.headers.length; index++) {
       if (state.headers[index][0].toLowerCase() === wanted) {
-        return state.headers[index][1];
+        values.push(state.headers[index][1]);
       }
     }
-    return null;
+    return values.length === 0 ? null : values.join(', ');
   };
 
+  // One line per name, in the order the names first arrived, with every value
+  // of that name combined by a comma, as a header list does.
   XMLHttpRequest.prototype.getAllResponseHeaders = function getAllResponseHeaders() {
     var state = stateOf(this);
     var lines = '';
+    var seen = [];
     for (var index = 0; index < state.headers.length; index++) {
-      lines += state.headers[index][0].toLowerCase() + ': ' + state.headers[index][1] + '\r\n';
+      var name = state.headers[index][0].toLowerCase();
+      if (seen.indexOf(name) !== -1) {
+        continue;
+      }
+      seen.push(name);
+      var values = [];
+      for (var other = 0; other < state.headers.length; other++) {
+        if (state.headers[other][0].toLowerCase() === name) {
+          values.push(state.headers[other][1]);
+        }
+      }
+      lines += name + ': ' + values.join(', ') + '\r\n';
     }
     return lines;
   };
@@ -483,7 +955,7 @@ const CLASSES: &str = r#"
       if (type !== undefined && type !== '' && type !== 'text') {
         throw domException('The response is not text', 'InvalidStateError');
       }
-      return stateOf(this).text;
+      return decodedText(stateOf(this));
     },
     configurable: true
   });
@@ -493,7 +965,7 @@ const CLASSES: &str = r#"
       var state = stateOf(this);
       var type = this.__responseType || '';
       if (type === '' || type === 'text') {
-        return state.text;
+        return decodedText(state);
       }
       // Every other type reads the finished response only.
       if (state.readyState !== 4) {
@@ -501,7 +973,7 @@ const CLASSES: &str = r#"
       }
       if (type === 'json') {
         try {
-          return JSON.parse(state.text);
+          return JSON.parse(jsonText(state));
         } catch (error) {
           return null;
         }
@@ -510,14 +982,56 @@ const CLASSES: &str = r#"
         return bytesOf(state.text).buffer;
       }
       if (type === 'blob') {
-        var declared = state.overrideType === null
-          ? responseHeader(state, 'content-type')
-          : state.overrideType;
-        return new Blob([bytesOf(state.text)], {
-          type: declared === null ? '' : declared
-        });
+        // The blob carries the final MIME type as written, so a parameter keeps
+        // its case; the constructor alone would lowercase the whole type.
+        var blob = new Blob([bytesOf(state.text)], { type: '' });
+        blob.__type = serializeMimeType(finalMimeType(state));
+        return blob;
       }
       return null;
+    },
+    configurable: true
+  });
+
+  // A document response: an HTML or XML final MIME type, parsed by the
+  // `DOMParser` of the realm. A type the standard does not accept gives `null`,
+  // and an empty response type refuses an HTML document, as the standard does
+  // to keep legacy content working.
+  Object.defineProperty(XMLHttpRequest.prototype, 'responseXML', {
+    get: function () {
+      var state = stateOf(this);
+      var type = this.__responseType || '';
+      if (type !== '' && type !== 'document') {
+        throw domException('The response type is not a document', 'InvalidStateError');
+      }
+      if (state.readyState !== 4 || state.failed === true) {
+        return null;
+      }
+      var mime = finalMimeType(state);
+      var essence = mime.type + '/' + mime.subtype;
+      var html = essence === 'text/html';
+      var xml = essence === 'text/xml' || essence === 'application/xml' ||
+                mime.subtype.slice(-4) === '+xml';
+      if (!html && !xml) {
+        return null;
+      }
+      if (type === '' && html) {
+        return null;
+      }
+      if (state.document !== undefined) {
+        return state.document;
+      }
+      state.document = null;
+      if (typeof globalThis.DOMParser !== 'function') {
+        return null;
+      }
+      try {
+        var parsed = new globalThis.DOMParser().parseFromString(state.text, essence);
+        state.document = parsed;
+      } catch (error) {
+        state.document = null;
+      }
+      return state.document;
     },
     configurable: true
   });
@@ -549,19 +1063,39 @@ const CLASSES: &str = r#"
     configurable: true
   });
 
-  ['timeout', 'withCredentials'].forEach(function (name) {
-    var value = name === 'timeout' ? 0 : false;
-    var own = new WeakMap();
-    Object.defineProperty(XMLHttpRequest.prototype, name, {
-      get: function () {
-        var stored = own.get(this);
-        return stored === undefined ? value : stored;
-      },
-      set: function (next) {
-        own.set(this, next);
-      },
-      configurable: true
-    });
+  // A blocking request has no timer, so the attribute refuses a value on one.
+  Object.defineProperty(XMLHttpRequest.prototype, 'timeout', {
+    get: function () {
+      var stored = TIMEOUT.get(this);
+      return stored === undefined ? 0 : stored;
+    },
+    set: function (next) {
+      var state = stateOf(this);
+      if (state.sync === true) {
+        throw domException('A synchronous request has no timeout', 'InvalidAccessError');
+      }
+      TIMEOUT.set(this, next);
+    },
+    configurable: true
+  });
+
+  // The attribute is fixed once the request is in flight: only the unsent and
+  // the opened state with no send flag accept a value.
+  Object.defineProperty(XMLHttpRequest.prototype, 'withCredentials', {
+    get: function () {
+      return CREDENTIALS.get(this) === true;
+    },
+    set: function (next) {
+      var state = stateOf(this);
+      if (state.readyState !== 0 && state.readyState !== 1) {
+        throw domException('The request is not open', 'InvalidStateError');
+      }
+      if (state.sent === true) {
+        throw domException('The request is in flight', 'InvalidStateError');
+      }
+      CREDENTIALS.set(this, next === true);
+    },
+    configurable: true
   });
 
   XMLHttpRequest.prototype.overrideMimeType = function overrideMimeType(mime) {
@@ -569,7 +1103,10 @@ const CLASSES: &str = r#"
     if (state.readyState === 3 || state.readyState === 4) {
       throw domException('The MIME type is fixed', 'InvalidStateError');
     }
-    state.overrideType = String(mime);
+    // A MIME type that does not parse becomes `application/octet-stream`, as
+    // the standard says, so a later read of the blob never sees a failure.
+    state.override = parseMimeType(String(mime)) ||
+      { type: 'application', subtype: 'octet-stream', parameters: [] };
   };
 
   Object.defineProperty(XMLHttpRequest, 'UNSENT', { value: 0 });

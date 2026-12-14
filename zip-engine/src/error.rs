@@ -41,6 +41,16 @@ pub enum EngineError {
         /// Rejected URL.
         url: String,
     },
+    /// A `blob:` URL names a document that the page does not hold.
+    UnknownBlob {
+        /// Rejected URL.
+        url: String,
+    },
+    /// A history URL would cross an origin boundary.
+    HistorySecurityError {
+        /// Rejected URL.
+        url: String,
+    },
     /// The event queue is full. Drain events and retry before changing state.
     EventQueueFull {
         /// Configured event limit.
@@ -77,6 +87,12 @@ impl fmt::Display for EngineError {
                 write!(formatter, "unsupported URL scheme: {scheme}")
             }
             Self::UnsupportedUrl { url } => write!(formatter, "unsupported URL: {url}"),
+            Self::UnknownBlob { url } => {
+                write!(formatter, "no document for the blob URL: {url}")
+            }
+            Self::HistorySecurityError { url } => {
+                write!(formatter, "history URL crosses an origin boundary: {url}")
+            }
             Self::EventQueueFull { limit } => {
                 write!(
                     formatter,

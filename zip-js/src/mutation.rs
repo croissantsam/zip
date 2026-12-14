@@ -110,6 +110,7 @@ const CLASSES: &str = r#"
       attributeFilter: attributeFilter
     };
     for (var index = 0; index < this.__observations.length; index++) {
+      if (this.__observations[index].transient === true) continue;
       if (this.__observations[index].target === target) {
         this.__observations[index] = observation;
         return;
@@ -187,6 +188,11 @@ const CLASSES: &str = r#"
     observer.__scheduled = true;
     Promise.resolve().then(function () {
       observer.__scheduled = false;
+      // A removed subtree stays observed only until this notification, so the
+      // temporary registrations go before the callback runs.
+      observer.__observations = observer.__observations.filter(function (observation) {
+        return observation.transient !== true;
+      });
       var pending = observer.__records;
       if (pending.length === 0) return;
       observer.__records = [];
@@ -205,6 +211,34 @@ const CLASSES: &str = r#"
 
   function record(type, target, added, removed, previous, next, name, namespace, oldValue) {
     if (globalThis.__zipHasObservers !== true) return;
+    // A node removed from a subtree watched with `subtree` stays watched until
+    // the observers are notified, so a write inside it still queues a record.
+    // The registration is temporary: the notification drops it.
+    if (type === 'childList' && removed.length > 0) {
+      for (var registered = 0; registered < observers.length; registered++) {
+        var watched = observers[registered].__observations;
+        for (var entry = 0; entry < watched.length; entry++) {
+          var source = watched[entry];
+          if (source.transient === true || !source.subtree) continue;
+          // The registration covers the whole subtree, whichever record type
+          // the observer watches, so the covered test ignores the type.
+          if (source.target !== target && !isDescendant(source.target, target)) continue;
+          for (var gone = 0; gone < removed.length; gone++) {
+            watched.push({
+              target: removed[gone],
+              childList: source.childList,
+              attributes: source.attributes,
+              characterData: source.characterData,
+              subtree: true,
+              attributeOldValue: source.attributeOldValue,
+              characterDataOldValue: source.characterDataOldValue,
+              attributeFilter: source.attributeFilter,
+              transient: true
+            });
+          }
+        }
+      }
+    }
     var state = {
       type: type,
       target: target,

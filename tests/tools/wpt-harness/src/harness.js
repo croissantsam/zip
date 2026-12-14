@@ -182,8 +182,13 @@
     var names = [];
     var parts = visible === '' ? [] : visible.split('; ');
     for (var index = 0; index < parts.length; index += 1) {
-      var name = parts[index].split('=')[0];
-      if (name !== '' && names.indexOf(name) < 0) names.push(name);
+      // A cookie with no name reads as its value alone. Clearing it needs a
+      // bare `=`, not `value=`: a value used as a name leaves the cookie in
+      // the jar, and the next test then sees it.
+      var pair = parts[index];
+      var cut = pair.indexOf('=');
+      var name = cut === -1 ? '' : pair.slice(0, cut);
+      if (names.indexOf(name) < 0) names.push(name);
     }
     var paths = cookiePaths();
     for (var p = 0; p < paths.length; p += 1) {

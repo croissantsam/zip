@@ -152,6 +152,16 @@ const CLASSES: &str = r#"
     writable: true,
     configurable: true
   });
+
+  // A document has focus only when it has a browsing context. A document made
+  // by `createHTMLDocument` has no view, so it reports false.
+  Object.defineProperty(Document.prototype, 'hasFocus', {
+    value: function () {
+      return this.defaultView !== null && this.defaultView !== undefined;
+    },
+    writable: true,
+    configurable: true
+  });
 })();
 "#;
 
@@ -190,6 +200,8 @@ pub(crate) fn document_object_for<'s>(
     let document = node_object(scope, root);
     set_prototype_to_document(scope, document, root);
     set_function(scope, document, "write", document_write);
+    set_function(scope, document, "open", document_open);
+    set_function(scope, document, "close", document_close);
     set_function(scope, document, "createElement", document_create_element);
     set_function(
         scope,
@@ -322,6 +334,9 @@ pub(crate) fn document_object_for<'s>(
 
 /// The namespace URI of the HTML elements.
 const XHTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
+
+/// The namespace of an SVG document, which reports `image/svg+xml`.
+const SVG_NAMESPACE: &str = "http://www.w3.org/2000/svg";
 
 /// The name of the property that marks the realm surface as installed.
 const REALM_SURFACE: &str = "__zipRealmSurface";
@@ -576,6 +591,7 @@ fn create_document(
     });
     if let Some(Some(root)) = root {
         let document = document_object_for(scope, root);
+        set_prototype_to(scope, document, "XMLDocument");
         // The store only knows HTML and XML, so the creator notes the type it
         // asked for: an XML document in the XHTML namespace is XHTML.
         let content_type = if namespace == XHTML_NAMESPACE {
@@ -595,10 +611,19 @@ fn create_document(
 /// content type says. An HTML document answers `true` here too; a caller that
 /// needs to tell them apart reads `is_html_document` first.
 pub(crate) fn is_xhtml_document(document: &zip_dom::Document, root: NodeId) -> bool {
+    document_element_has_namespace(document, root, XHTML_NAMESPACE)
+}
+
+/// Returns true when the document element sits in `namespace`.
+fn document_element_has_namespace(
+    document: &zip_dom::Document,
+    root: NodeId,
+    namespace: &str,
+) -> bool {
     document.document_element_of(root).is_some_and(|element| {
         document.node(element).is_some_and(|node| {
             matches!(node.data(), zip_dom::NodeData::Element(element)
-                if element.namespace_uri() == XHTML_NAMESPACE)
+                if element.namespace_uri() == namespace)
         })
     })
 }
@@ -678,21 +703,18 @@ fn install_classes(scope: &mut PinScope<'_, '_>) {
     }
 }
 
-/// Gives a document wrapper the interface of its kind as its prototype.
+/// Gives a document wrapper the `Document` interface as its prototype.
 ///
-/// An HTML root gets `Document`, a root made by `createDocument` gets
-/// `XMLDocument`, which inherits it.
+/// Only `DOMImplementation.createDocument` makes a document whose interface is
+/// `XMLDocument`, which inherits `Document`; it sets that prototype itself. A
+/// document the parser makes is a `Document`, even when it is XML: the
+/// `DOMParser` cases assert that such a document is not an `XMLDocument`.
 fn set_prototype_to_document(
     scope: &mut PinScope<'_, '_>,
     document: Local<'_, Object>,
-    root: NodeId,
+    _root: NodeId,
 ) {
-    let html = with_session(|session| session.document.is_html_document(root)).unwrap_or(true);
-    set_prototype_to(
-        scope,
-        document,
-        if html { "Document" } else { "XMLDocument" },
-    );
+    set_prototype_to(scope, document, "Document");
 }
 
 /// Gives `object` the prototype of the global interface called `name`.
@@ -796,6 +818,7 @@ pub(crate) fn install_parent_node(scope: &mut PinScope<'_, '_>, object: Local<'_
         "append",
         "prepend",
         "replaceChildren",
+        "moveBefore",
     ] {
         let Some(name_key) = string(scope, name) else {
             continue;
@@ -838,6 +861,75 @@ pub(crate) fn document_write(
     }
 }
 
+/// Runs `document.open`.
+///
+/// Only an HTML document has an input stream to reopen. The nodes go, and a
+/// fresh `html`, `head` and `body` take their place, so a write that follows
+/// lands in the body as it would after a parser ran. The arguments that name a
+/// URL, a name and features are ignored: navigation belongs to the host.
+pub(crate) fn document_open(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(root) = root_of_receiver(scope, arguments.this()) else {
+        return;
+    };
+    let html = with_session(|session| session.document.is_html_document(root)).unwrap_or(false);
+    if !html {
+        throw_dom_exception(
+            scope,
+            "InvalidStateError",
+            "the document is not an HTML document",
+        );
+        return;
+    }
+    let cleared = with_session_mut(|session| {
+        let document = &mut session.document;
+        let children: Vec<NodeId> = document
+            .node(root)
+            .map(|node| node.children().to_vec())
+            .unwrap_or_default();
+        for child in children {
+            document.remove_child(root, child).ok()?;
+        }
+        let html = document.create_element("html");
+        document.append_child(root, html).ok()?;
+        let head = document.create_element("head");
+        document.append_child(html, head).ok()?;
+        let body = document.create_element("body");
+        document.append_child(html, body).ok()?;
+        Some(())
+    });
+    if cleared.is_none() {
+        return;
+    }
+    return_value.set(arguments.this().into());
+}
+
+/// Runs `document.close`.
+///
+/// The harness parses a whole file before a script runs, so the input stream is
+/// already closed and every HTML document accepts the call as a no-op. An XML
+/// document keeps no input stream and throws, as the standard says.
+pub(crate) fn document_close(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let Some(root) = root_of_receiver(scope, arguments.this()) else {
+        return;
+    };
+    let html = with_session(|session| session.document.is_html_document(root)).unwrap_or(false);
+    if !html {
+        throw_dom_exception(
+            scope,
+            "InvalidStateError",
+            "the document is not an HTML document",
+        );
+    }
+}
+
 /// Runs `document.createElement`.
 pub(crate) fn document_create_element(
     scope: &mut PinScope<'_, '_>,
@@ -856,27 +948,40 @@ pub(crate) fn document_create_element(
     let root = root_of_receiver(scope, arguments.this());
     // `createElement` gives an HTML element in an HTML document, and also in
     // an XHTML document; only the lowercasing of the name belongs to an HTML
-    // document alone. An XML document makes a null-namespace element.
+    // document alone. An XML document makes a null-namespace element. A
+    // document a creator made notes its type, and that note decides: a
+    // `DOMParser` XHTML document holds no `xmlns`, so its element alone would
+    // read as XML.
     enum Kind {
         Html,
         Xhtml,
         Xml,
     }
-    let kind = root
-        .and_then(|root| {
-            with_session(|session| {
-                let document = &session.document;
-                if document.is_html_document(root) {
-                    Some(Kind::Html)
-                } else if is_xhtml_document(document, root) {
-                    Some(Kind::Xhtml)
-                } else {
-                    Some(Kind::Xml)
-                }
+    let noted = arguments
+        .this()
+        .is_object()
+        .then(|| noted_content_type(scope, arguments.this().cast::<Object>()))
+        .flatten();
+    let kind = match noted.as_deref() {
+        Some("text/html") => Some(Kind::Html),
+        Some("application/xhtml+xml") => Some(Kind::Xhtml),
+        Some(_) => Some(Kind::Xml),
+        None => root
+            .and_then(|root| {
+                with_session(|session| {
+                    let document = &session.document;
+                    if document.is_html_document(root) {
+                        Some(Kind::Html)
+                    } else if is_xhtml_document(document, root) {
+                        Some(Kind::Xhtml)
+                    } else {
+                        Some(Kind::Xml)
+                    }
+                })
             })
-        })
-        .flatten()
-        .unwrap_or(Kind::Html);
+            .flatten(),
+    }
+    .unwrap_or(Kind::Html);
     let node = with_session_mut(|session| match kind {
         Kind::Html => session.document.create_element(&name),
         Kind::Xhtml => session
@@ -1099,6 +1204,11 @@ pub(crate) fn document_get_element_by_id(
     mut return_value: ReturnValue<'_, Value>,
 ) {
     let id = arguments.get(0).to_rust_string_lossy(scope);
+    // An empty id matches nothing, even the element that carries `id=""`.
+    if id.is_empty() {
+        return_value.set(v8::null(scope).into());
+        return;
+    }
     let root = root_of_receiver(scope, arguments.this());
     let node = with_session(|session| match root {
         Some(root) if root != session.page => session.document.find_by_id_of(root, &id),
@@ -1221,6 +1331,17 @@ fn noted_string(
         .map(|value| value.to_rust_string_lossy(scope))
 }
 
+/// Reads the content type a creator noted on the document object.
+///
+/// `DOMParser` and `createDocument` know the type before the store does, so
+/// they note it on the object. A document the parser built has no note.
+fn noted_content_type(scope: &mut PinScope<'_, '_>, holder: Local<'_, Object>) -> Option<String> {
+    string(scope, "__zipContentType")
+        .and_then(|key| holder.get(scope, key.into()))
+        .filter(|value| value.is_string())
+        .map(|value| value.to_rust_string_lossy(scope))
+}
+
 /// Reads `document.contentType`.
 pub(crate) fn document_get_content_type(
     scope: &mut PinScope<'_, '_>,
@@ -1229,11 +1350,11 @@ pub(crate) fn document_get_content_type(
     mut return_value: ReturnValue<'_, Value>,
 ) {
     let holder = arguments.holder();
-    let noted = string(scope, "__zipContentType")
-        .and_then(|key| holder.get(scope, key.into()))
-        .filter(|value| value.is_string())
-        .map(|value| value.to_rust_string_lossy(scope));
-    if let Some(content_type) = noted {
+    let noted = noted_content_type(scope, holder);
+    // A noted type wins, except for plain XML: the namespace of the document
+    // element may still make it XHTML or SVG, and a creator notes
+    // `application/xml` before it adds that element.
+    if let Some(content_type) = noted.filter(|noted| noted != "application/xml") {
         if let Some(value) = string(scope, &content_type) {
             return_value.set(value.into());
         }
@@ -1249,12 +1370,16 @@ pub(crate) fn document_get_content_type(
         if content_type != "application/xml" {
             return Some(content_type);
         }
-        let xhtml = is_xhtml_document(document, root);
-        Some(if xhtml {
-            "application/xhtml+xml"
-        } else {
-            content_type
-        })
+        // A document the creator made from a namespace keeps that namespace in
+        // its content type: XHTML reports `application/xhtml+xml` and SVG
+        // reports `image/svg+xml`. MathML and an empty namespace stay XML.
+        if document_element_has_namespace(document, root, XHTML_NAMESPACE) {
+            return Some("application/xhtml+xml");
+        }
+        if document_element_has_namespace(document, root, SVG_NAMESPACE) {
+            return Some("image/svg+xml");
+        }
+        Some(content_type)
     })
     .flatten()
     .unwrap_or("text/html");

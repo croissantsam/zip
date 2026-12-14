@@ -24,6 +24,14 @@ const CLASSES: &str = r#"
     if (new.target === undefined) {
       throw new TypeError("DOMParser is not a function without 'new'");
     }
+    // The URL of the result is the one of the realm that made the parser, not
+    // the one of the realm that calls the method: a parser of a frame gives the
+    // URL of that frame, also when the page calls the method of the frame.
+    var page = globalThis.document;
+    Object.defineProperty(this, '__zipParserURL', {
+      value: page && typeof page.URL === 'string' ? page.URL : '',
+      configurable: true
+    });
   }
   Object.defineProperty(DOMParser.prototype, Symbol.toStringTag, {
     value: 'DOMParser', configurable: true
@@ -41,12 +49,15 @@ const CLASSES: &str = r#"
         throw new TypeError("'" + kind + "' is not a valid content type");
       }
       var document_ = globalThis.__zipDocumentObject(parsed);
-      // The new document has no browsing context, so its URL is the URL of the
-      // document this parser belongs to: a parser of a frame gives the URL of
-      // that frame. `document.URL` of the page does not follow, because the
-      // engine builds its URL from the navigation URL of the realm.
-      var page = globalThis.document;
-      var url = page && typeof page.URL === 'string' ? page.URL : '';
+      // The new document has no browsing context, so its URL is the URL the
+      // parser recorded when it was made. `document.URL` of the page does not
+      // follow, because the engine builds its URL from the navigation URL of
+      // the realm.
+      var url = this.__zipParserURL;
+      if (typeof url !== 'string') {
+        var page = globalThis.document;
+        url = page && typeof page.URL === 'string' ? page.URL : '';
+      }
       Object.defineProperty(document_, '__zipDocumentURL', {
         value: url, configurable: true
       });
@@ -221,6 +232,7 @@ fn copy_node(source: &Document, node: NodeId, target: &mut Document) -> Option<N
         NodeData::Doctype(doctype) => target.create_doctype(doctype.clone()),
         NodeData::Text(text) => target.create_text(text),
         NodeData::Comment(text) => target.create_comment(text),
+        NodeData::Cdata(text) => target.create_cdata(text),
         NodeData::ProcessingInstruction(instruction) => {
             target.create_processing_instruction(instruction.target(), instruction.data())
         }

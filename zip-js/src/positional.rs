@@ -1,0 +1,329 @@
+//! The HTML partial-update methods: `appendHTML`, `prependHTML`, `beforeHTML`,
+//! `afterHTML`, `replaceWithHTML`, their `Unsafe` twins and `setHTML`.
+//!
+//! The feature-module contract is in [`super`]: `install` adds the classes and
+//! the globals of one realm. This module owns the methods and the hook, and the
+//! parse and insert algorithms live in [`crate::dom`].
+//!
+//! The methods exist in two families. The safe family drops every script from
+//! the markup it parses, and the `Unsafe` family keeps it. Both take a second
+//! argument, the parser options, whose `sanitizer.removeElements` names further
+//! elements to drop.
+
+use super::bindings::{
+    node_from_object, string, throw_dom_error, throw_dom_exception, throw_type_error,
+};
+use super::dom::{self, Insertion};
+use super::{ScriptError, with_session_mut};
+use v8::{Array, FunctionCallbackArguments, Local, Object, PinScope, ReturnValue, Value};
+use zip_dom::NodeId;
+
+/// The methods of one realm.
+///
+/// A wrapper takes one declared argument, because the cases read the length of
+/// the method, and reads the options from `arguments`.
+const CLASSES: &str = r#"
+(function () {
+  'use strict';
+
+  if (globalThis.__zipPartialUpdateClasses === true) {
+    return;
+  }
+  globalThis.__zipPartialUpdateClasses = true;
+
+  function make(name) {
+    return function (html) {
+      var options = arguments.length > 1 ? arguments[1] : undefined;
+      if (name.indexOf('before') === 0 || name.indexOf('after') === 0 ||
+          name.indexOf('replaceWith') === 0) {
+        rejectPlainFragment(this);
+      }
+      return globalThis.__zipPartialUpdate(this, name, html, options);
+    };
+  }
+
+  // A sibling position on a node whose parent is a plain document fragment is a
+  // hierarchy error. The content of a template and a shadow root are fragments
+  // with a host, and they accept the insert.
+  function rejectPlainFragment(receiver) {
+    var parent = receiver.parentNode;
+    if (parent === null || parent === undefined || parent.nodeType !== 11) {
+      return;
+    }
+    if (parent.parentNode !== null && parent.parentNode !== undefined) {
+      return;
+    }
+    if (globalThis.ShadowRoot !== undefined && parent instanceof globalThis.ShadowRoot) {
+      return;
+    }
+    throw new DOMException(
+      'The parent is a document fragment', 'HierarchyRequestError');
+  }
+
+  function install(target, names) {
+    for (var index = 0; index < names.length; index++) {
+      var name = names[index];
+      var method = make(name);
+      Object.defineProperty(method, 'name', {value: name, configurable: true});
+      Object.defineProperty(target, name, {
+        value: method, writable: true, enumerable: true, configurable: true
+      });
+    }
+  }
+
+  install(Element.prototype, [
+    'appendHTML', 'appendHTMLUnsafe',
+    'prependHTML', 'prependHTMLUnsafe',
+    'beforeHTML', 'beforeHTMLUnsafe',
+    'afterHTML', 'afterHTMLUnsafe',
+    'replaceWithHTML', 'replaceWithHTMLUnsafe',
+    'setHTML', 'setHTMLUnsafe'
+  ]);
+  if (globalThis.ShadowRoot !== undefined) {
+    install(ShadowRoot.prototype, [
+      'appendHTML', 'appendHTMLUnsafe', 'prependHTML', 'prependHTMLUnsafe'
+    ]);
+  }
+  install(CharacterData.prototype, [
+    'beforeHTML', 'beforeHTMLUnsafe',
+    'afterHTML', 'afterHTMLUnsafe',
+    'replaceWithHTML', 'replaceWithHTMLUnsafe'
+  ]);
+
+  // `insertAdjacentHTML` parses its markup with the element itself as context
+  // in every position, so the host owns both the parse and the insert. It is
+  // not one of the partial-update methods: a sibling position on a node with no
+  // parent, or on a node whose parent is a document, throws instead of doing
+  // nothing.
+  var insertAdjacentHTML = function (position, text) {
+    if (arguments.length < 2) {
+      throw new TypeError(
+        "Failed to execute 'insertAdjacentHTML': 2 arguments required, but only " +
+        arguments.length + ' present.'
+      );
+    }
+    globalThis.__zipInsertAdjacentHTML(this, String(position), String(text));
+  };
+  Object.defineProperty(insertAdjacentHTML, 'length', {value: 2, configurable: true});
+  Object.defineProperty(Element.prototype, 'insertAdjacentHTML', {
+    value: insertAdjacentHTML, writable: true, enumerable: true, configurable: true
+  });
+})();
+"#;
+
+/// Installs the partial-update methods and their hook. Called once per realm.
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    let error = || ScriptError {
+        name: "Error".to_owned(),
+        message: "cannot install the partial-update methods".to_owned(),
+    };
+    let global = scope.get_current_context().global(scope);
+    if let Some(name) = string(scope, "__zipPartialUpdate") {
+        let function = v8::Function::new(scope, partial_update).ok_or_else(error)?;
+        global.set(scope, name.into(), function.into());
+    }
+    if let Some(name) = string(scope, "__zipInsertAdjacentHTML") {
+        let function = v8::Function::new(scope, insert_adjacent_html).ok_or_else(error)?;
+        global.set(scope, name.into(), function.into());
+    }
+    let source = string(scope, CLASSES).ok_or_else(error)?;
+    let script = v8::Script::compile(scope, source, None).ok_or_else(error)?;
+    script.run(scope).ok_or_else(error)?;
+    Ok(())
+}
+
+/// Runs one partial-update method.
+///
+/// `this` is the receiver, the first argument is the markup and the second one
+/// is the options object. A sibling position on a node with no parent returns
+/// `undefined` without an exception, as the standard says.
+fn partial_update(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    // The wrapper passes the receiver as its first argument, so `this` is the
+    // global object here.
+    let value = arguments.get(0);
+    if value.is_null_or_undefined() {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    }
+    let Some(object) = value.to_object(scope) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let Some(receiver) = node_from_object(scope, object) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let name = arguments.get(1).to_rust_string_lossy(scope);
+    let html = arguments.get(2).to_rust_string_lossy(scope);
+    let safe = !name.ends_with("Unsafe");
+    let options = arguments.get(3);
+    let removed = removed_elements(scope, options);
+    // Only the unsafe family runs the scripts of the markup, and only when the
+    // caller asks for it with `{runScripts: true}`.
+    let run_scripts = !safe && option_flag(scope, options, "runScripts");
+    return_value.set(v8::undefined(scope).into());
+    if name.starts_with("setHTML") {
+        let outcome = with_session_mut(|session| {
+            dom::set_html(&mut session.document, receiver, &html, safe, &removed)
+        });
+        match outcome {
+            Some(Ok(inserted)) => {
+                if run_scripts {
+                    run_inserted_scripts(scope, inserted);
+                }
+            }
+            Some(Err(error)) => throw_dom_error(scope, error),
+            None => {}
+        }
+        return;
+    }
+    let Some(insertion) = Insertion::from_method_name(&name) else {
+        throw_type_error(scope, "unknown partial-update method");
+        return;
+    };
+    let outcome = with_session_mut(|session| {
+        dom::partial_update(
+            &mut session.document,
+            receiver,
+            insertion,
+            &html,
+            safe,
+            &removed,
+        )
+    });
+    match outcome {
+        Some(Ok(inserted)) => {
+            if run_scripts && let Some(inserted) = inserted {
+                run_inserted_scripts(scope, inserted);
+            }
+        }
+        Some(Err(error)) => throw_dom_error(scope, error),
+        None => {}
+    }
+}
+
+/// Runs the scripts of the nodes one call inserted, in document order.
+///
+/// The scripts are compiled in the page realm, as an inline script of the page
+/// would be. A script that throws keeps its own error: the next ones still run.
+fn run_inserted_scripts(scope: &mut PinScope<'_, '_>, inserted: Vec<NodeId>) {
+    let texts = with_session_mut(|session| dom::script_texts(&session.document, &inserted))
+        .unwrap_or_default();
+    for text in texts {
+        let Some(source) = string(scope, &text) else {
+            continue;
+        };
+        if let Some(script) = v8::Script::compile(scope, source, None) {
+            let _ = script.run(scope);
+        }
+    }
+}
+
+/// Reads one boolean member of the options object.
+fn option_flag(scope: &mut PinScope<'_, '_>, options: Local<'_, Value>, name: &str) -> bool {
+    let Ok(options) = Local::<Object>::try_from(options) else {
+        return false;
+    };
+    let Some(key) = string(scope, name) else {
+        return false;
+    };
+    let Some(value) = options.get(scope, key.into()) else {
+        return false;
+    };
+    value.boolean_value(scope)
+}
+
+/// Runs `Element.prototype.insertAdjacentHTML`.
+///
+/// The wrapper checks the argument count and converts the two strings, and the
+/// position check is the standard's first step. A sibling position with no
+/// parent, or with a document as parent, throws `NoModificationAllowedError`.
+fn insert_adjacent_html(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let value = arguments.get(0);
+    if value.is_null_or_undefined() {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    }
+    let Some(object) = value.to_object(scope) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let Some(receiver) = node_from_object(scope, object) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let position = arguments
+        .get(1)
+        .to_rust_string_lossy(scope)
+        .to_ascii_lowercase();
+    let html = arguments.get(2).to_rust_string_lossy(scope);
+    let insertion = match position.as_str() {
+        "beforebegin" => Insertion::Before,
+        "afterbegin" => Insertion::Prepend,
+        "beforeend" => Insertion::Append,
+        "afterend" => Insertion::After,
+        _ => {
+            throw_dom_exception(
+                scope,
+                "SyntaxError",
+                "the position is not one of 'beforeBegin', 'afterBegin', 'beforeEnd' or 'afterEnd'",
+            );
+            return;
+        }
+    };
+    let outcome = with_session_mut(|session| {
+        dom::insert_adjacent_html(&mut session.document, receiver, insertion, &html)
+    });
+    match outcome {
+        Some(Ok(true)) | None => {}
+        Some(Ok(false)) => throw_dom_exception(
+            scope,
+            "NoModificationAllowedError",
+            "the element has no parent to insert next to",
+        ),
+        Some(Err(error)) => throw_dom_error(scope, error),
+    }
+}
+
+/// Reads `options.sanitizer.removeElements` as a list of element names.
+fn removed_elements(scope: &mut PinScope<'_, '_>, options: Local<'_, Value>) -> Vec<String> {
+    let mut removed = Vec::new();
+    let Ok(options) = Local::<Object>::try_from(options) else {
+        return removed;
+    };
+    let Some(key) = string(scope, "sanitizer") else {
+        return removed;
+    };
+    let Some(sanitizer) = options.get(scope, key.into()) else {
+        return removed;
+    };
+    let Ok(sanitizer) = Local::<Object>::try_from(sanitizer) else {
+        return removed;
+    };
+    let Some(key) = string(scope, "removeElements") else {
+        return removed;
+    };
+    let Some(list) = sanitizer.get(scope, key.into()) else {
+        return removed;
+    };
+    let Ok(list) = Local::<Array>::try_from(list) else {
+        return removed;
+    };
+    for index in 0..list.length() {
+        if let Some(item) = list.get_index(scope, index) {
+            let name = item.to_rust_string_lossy(scope);
+            if !name.is_empty() {
+                removed.push(name.to_ascii_lowercase());
+            }
+        }
+    }
+    removed
+}

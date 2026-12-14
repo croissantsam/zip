@@ -213,7 +213,15 @@ impl CookieJar {
         });
         matching
             .iter()
-            .map(|cookie| format!("{}={}", cookie.name, cookie.value))
+            .map(|cookie| {
+                // A cookie with no name reads as its value alone, as the
+                // storage model says.
+                if cookie.name.is_empty() {
+                    cookie.value.clone()
+                } else {
+                    format!("{}={}", cookie.name, cookie.value)
+                }
+            })
             .collect()
     }
 
@@ -245,12 +253,22 @@ impl CookieJar {
 /// Parses one `Set-Cookie` field against the URL that carried it.
 fn parse_set_cookie(url: &Url, field: &str, now: u64, created: u64) -> Option<Cookie> {
     let host = url.host()?;
-    let mut parts = field.split(';');
-    let pair = parts.next()?;
-    let (name, value) = pair.split_once('=')?;
-    let name = name.trim();
-    let value = cookie_value(value)?;
-    if name.is_empty() || !name.bytes().all(is_token_byte) {
+    // A value ends at the first `;`, and keeps every byte before it: a comma
+    // or a quote is part of the value, and quotes are not a wrapper to remove.
+    let (pair, attributes) = field.split_once(';').unwrap_or((field, ""));
+    let (name, value) = match pair.split_once('=') {
+        Some((name, value)) => (name, value),
+        // A field with no `=` is a value with no name, which a page reads as
+        // the value alone.
+        None => ("", pair),
+    };
+    let name = trim_whitespace(name);
+    let value = trim_whitespace(value);
+    if !name.bytes().all(is_token_byte) || !value.bytes().all(is_value_byte) {
+        return None;
+    }
+    // The standard caps the pair at 4 KiB, name and value together.
+    if name.len() + value.len() > 4096 {
         return None;
     }
 
@@ -262,7 +280,7 @@ fn parse_set_cookie(url: &Url, field: &str, now: u64, created: u64) -> Option<Co
     let mut expiry = None;
     let mut max_age = None;
 
-    for attribute in parts {
+    for attribute in attributes.split(';') {
         let (key, raw) = match attribute.split_once('=') {
             Some((key, raw)) => (key.trim(), Some(raw.trim())),
             None => (attribute.trim(), None),
@@ -320,7 +338,7 @@ fn parse_set_cookie(url: &Url, field: &str, now: u64, created: u64) -> Option<Co
 
     Some(Cookie {
         name: name.to_owned(),
-        value,
+        value: value.to_owned(),
         domain,
         host_only,
         path: path.unwrap_or_else(|| default_path(url)),
@@ -332,24 +350,22 @@ fn parse_set_cookie(url: &Url, field: &str, now: u64, created: u64) -> Option<Co
     })
 }
 
-/// Returns the value without its optional quotes, or `None` when it holds a
-/// byte outside the cookie-octet set.
-fn cookie_value(value: &str) -> Option<String> {
-    let value = value.trim();
-    let value = value
-        .strip_prefix('"')
-        .and_then(|rest| rest.strip_suffix('"'))
-        .unwrap_or(value);
-    if value.bytes().all(is_cookie_octet) {
-        Some(value.to_owned())
-    } else {
-        None
-    }
+/// Reports whether one byte may appear in a cookie value.
+///
+/// A value keeps every visible ASCII byte and a tab, so a comma, a quote, a
+/// backslash or a space is stored as written. A control character other than
+/// the tab, a byte above 0x7e, or a `;` ends the value, so the storage model
+/// rejects it.
+fn is_value_byte(byte: u8) -> bool {
+    byte == b'\t' || (0x20..=0x7e).contains(&byte)
 }
 
-/// Reports whether one byte belongs to the cookie-octet set of RFC 6265.
-fn is_cookie_octet(byte: u8) -> bool {
-    matches!(byte, 0x21 | 0x23..=0x2b | 0x2d..=0x3a | 0x3c..=0x5b | 0x5d..=0x7e)
+/// Trims the space and tab that surround a name or a value.
+///
+/// Only those two bytes are trimmed: a value keeps a control character that
+/// it may hold, so the check below sees it.
+fn trim_whitespace(text: &str) -> &str {
+    text.trim_matches(|character| character == ' ' || character == '\t')
 }
 
 /// Reports whether one byte belongs to an HTTP token.

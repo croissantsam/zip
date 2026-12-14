@@ -24,7 +24,7 @@ mod style;
 
 use crate::TextRun;
 use emit::{Frame, emit};
-use style::{alignment, block_style, last_alignment, text_box_trim, text_indent};
+use style::{Alignment, alignment, block_style, last_alignment, text_box_trim, text_indent};
 use zip_dom::{Document, NodeId};
 use zip_style::ComputedStyles;
 
@@ -64,7 +64,12 @@ pub(crate) fn layout_inline(
     let indent = text_indent(styles.get(node), content_width, style.font_size);
     let lines = lines::build(&tokens, content_width, indent);
     let align = alignment(styles.get(node));
-    let last_align = last_alignment(styles.get(node)).unwrap_or(align);
+    // `text-align-last: auto` keeps the alignment of the other lines, but the
+    // last line of a `justify` block stays at the start edge, as CSS says.
+    let last_align = last_alignment(styles.get(node)).unwrap_or(match align {
+        Alignment::Justify => Alignment::Left,
+        other => other,
+    });
     let (trim_start, trim_end) = text_box_trim(styles.get(node));
     let frame = Frame {
         x,

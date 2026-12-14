@@ -191,15 +191,20 @@ pub(crate) fn overflow(value: &str) -> Option<&'static str> {
 /// Reads a `line-height` value.
 ///
 /// The text pass can resolve `normal`, a number without a unit (a multiple of
-/// the font size), a pixel length and a percentage. A negative value is not a
+/// the font size), an `em` length (the same multiple, against the font size of
+/// its element), a pixel length and a percentage. A negative value is not a
 /// length, and a form the text pass does not read stays out.
 pub(crate) fn line_height(value: &str) -> Option<&str> {
     let word = single(value)?;
     if word.eq_ignore_ascii_case("normal") {
         return Some(word);
     }
-    let readable = is_pixel(word) || is_percentage(word) || word.parse::<f32>().is_ok();
-    (readable && length_number(word).is_some_and(|number| number >= 0.0)).then_some(word)
+    let number = word.strip_suffix("em").map_or_else(
+        || length_number(word),
+        |text| text.trim().parse::<f32>().ok(),
+    );
+    let readable = is_pixel(word) || is_percentage(word) || number.is_some();
+    (readable && number.is_some_and(|number| number >= 0.0)).then_some(word)
 }
 
 /// Reads a `letter-spacing` or `word-spacing` value.

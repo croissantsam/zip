@@ -1,12 +1,16 @@
 //! Page state exposed by the embedding API.
 
+use crate::blob::BlobStore;
 use crate::error::EngineError;
+use crate::frame::FrameDocuments;
+use crate::history::{HistoryEntry, SessionHistory};
 use crate::ids::{ContextId, PageId};
+use crate::window_host::{WindowBridge, WindowRequest, WindowSlot};
 use std::fmt;
 use std::num::NonZeroU64;
 use std::sync::Arc;
 use zip_base::ViewportSize;
-use zip_dom::Document;
+use zip_dom::{Document, NodeId};
 use zip_js::{FrameLoader, Network, ScriptHost, ScriptOutcome, ScriptRealm};
 use zip_paint::RgbaImage;
 
@@ -49,6 +53,17 @@ pub struct Page {
     pub(crate) lifecycle: DocumentLifecycle,
     pub(crate) document: Option<Document>,
     pub(crate) title: Option<String>,
+    pub(crate) history: SessionHistory,
+    pub(crate) opener: Option<PageId>,
+    pub(crate) window_name: Option<String>,
+    pub(crate) parent_frame: Option<PageId>,
+    pub(crate) frames: Vec<PageId>,
+    pub(crate) pending_popstate: Option<HistoryEntry>,
+    pub(crate) blobs: BlobStore,
+    pub(crate) window_host: Option<Arc<WindowBridge>>,
+    pub(crate) window_requests: Vec<WindowRequest>,
+    pub(crate) windows: Vec<WindowSlot>,
+    pub(crate) next_window_id: u64,
 }
 
 impl Page {
@@ -61,6 +76,17 @@ impl Page {
             lifecycle: DocumentLifecycle::Empty,
             document: None,
             title: None,
+            history: SessionHistory::new(),
+            opener: None,
+            window_name: None,
+            parent_frame: None,
+            frames: Vec::new(),
+            pending_popstate: None,
+            blobs: BlobStore::new(),
+            window_host: None,
+            window_requests: Vec::new(),
+            windows: Vec::new(),
+            next_window_id: 1,
         }
     }
 
@@ -80,7 +106,39 @@ impl Page {
             lifecycle: DocumentLifecycle::Complete,
             document: Some(document),
             title,
+            history: SessionHistory::with_entry(Arc::from("")),
+            opener: None,
+            window_name: None,
+            parent_frame: None,
+            frames: Vec::new(),
+            pending_popstate: None,
+            blobs: BlobStore::new(),
+            window_host: None,
+            window_requests: Vec::new(),
+            windows: Vec::new(),
+            next_window_id: 1,
         }
+    }
+
+    /// Creates a page with a parsed HTML document at a known URL.
+    ///
+    /// The URL becomes the address of the page and the first session-history
+    /// entry, so a later `pushState` or `replaceState` resolves a relative
+    /// reference against it. The URL must be absolute; a relative or invalid
+    /// reference returns [`EngineError::InvalidUrl`].
+    pub fn from_html_at_url(
+        html: &str,
+        viewport: ViewportSize,
+        url: &str,
+    ) -> Result<Self, EngineError> {
+        let parsed = zip_net::Url::parse(url).map_err(|_| EngineError::InvalidUrl {
+            url: url.to_owned(),
+        })?;
+        let mut page = Self::from_html(html, viewport);
+        let address: Arc<str> = Arc::from(parsed.as_str());
+        page.history = SessionHistory::with_entry(address.clone());
+        page.url = Some(address);
+        Ok(page)
     }
 
     /// Creates a page from a document the caller parsed.
@@ -98,6 +156,17 @@ impl Page {
             lifecycle: DocumentLifecycle::Complete,
             document: Some(document),
             title,
+            history: SessionHistory::with_entry(Arc::from("")),
+            opener: None,
+            window_name: None,
+            parent_frame: None,
+            frames: Vec::new(),
+            pending_popstate: None,
+            blobs: BlobStore::new(),
+            window_host: None,
+            window_requests: Vec::new(),
+            windows: Vec::new(),
+            next_window_id: 1,
         }
     }
 
@@ -110,7 +179,24 @@ impl Page {
         // `document.cookie` needs the address of the page: a host with a cookie
         // store gives the realm the committed URL before it opens.
         zip_js::set_document_url(self.url.as_deref().unwrap_or(""));
+        // `window.history`, `window.name` and `window.open` read the page, so
+        // the realm gets the bridge of this page before it opens.
+        let bridge = Arc::new(WindowBridge::new(self));
+        zip_js::set_window_host(Some(bridge.clone()));
+        self.window_host = Some(bridge);
         ScriptRealm::open(self).map_err(EngineError::from)
+    }
+
+    /// Takes the windows that the last realm asked to open.
+    ///
+    /// A realm cannot create a page, so `window.open` notes the request and
+    /// returns `null`. A host that can open a window reads the requests here
+    /// and calls [`Engine::open_window`](crate::Engine::open_window), which
+    /// keeps the opener and the target name. The page keeps at most 16
+    /// requests and drops the oldest first.
+    #[must_use]
+    pub fn take_window_requests(&mut self) -> Vec<WindowRequest> {
+        std::mem::take(&mut self.window_requests)
     }
 
     /// Sets the function that loads the source of a frame.
@@ -170,6 +256,94 @@ impl Page {
         }
     }
 
+    /// Returns the page that opened this page with [`Engine::open_window`].
+    ///
+    /// [`Engine::open_window`]: crate::Engine::open_window
+    #[must_use]
+    pub fn opener(&self) -> Option<PageId> {
+        self.opener
+    }
+
+    /// Returns the target name this page was opened with.
+    ///
+    /// A reserved name such as `_blank` gives `None`, because it never names a
+    /// window that a later `window.open` can reuse.
+    #[must_use]
+    pub fn window_name(&self) -> Option<&str> {
+        self.window_name.as_deref()
+    }
+
+    /// Returns the frames the engine created under this page.
+    ///
+    /// Each identifier is a page of its own, made by
+    /// [`Engine::open_frame`](crate::Engine::open_frame) in the context of
+    /// this page.
+    #[must_use]
+    pub fn frame_ids(&self) -> &[PageId] {
+        &self.frames
+    }
+
+    /// Returns the number of child browsing contexts of the page.
+    ///
+    /// This is the engine side of `window.length`. The engine frame list wins
+    /// while it holds a frame; before the frame builder registers one, the
+    /// count falls back to the `iframe` and `frame` elements of the document.
+    #[must_use]
+    pub fn frame_count(&self) -> usize {
+        if !self.frames.is_empty() {
+            return self.frames.len();
+        }
+        self.document_frame_count()
+    }
+
+    /// Registers the document behind a `blob:` URL.
+    ///
+    /// A page script makes the URL with `URL.createObjectURL`, and the host
+    /// hands the same URL and the bytes of the blob to this call. A later
+    /// navigation or frame load to that URL parses the document here, so a
+    /// `blob:` page works without a socket. The store keeps at most 64
+    /// documents and drops the oldest first.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EngineError::InvalidUrl`] when the URL is not a `blob:` URL,
+    /// and [`EngineError::UnsupportedUrl`] for a media type other than
+    /// `text/html`.
+    pub fn register_blob_document(
+        &self,
+        url: &str,
+        media_type: &str,
+        bytes: Vec<u8>,
+    ) -> Result<(), EngineError> {
+        self.blobs.insert(url, media_type, bytes)
+    }
+
+    /// Removes the document behind a `blob:` URL, as `revokeObjectURL` does.
+    ///
+    /// Returns whether the page held that URL.
+    pub fn revoke_blob_document(&self, url: &str) -> bool {
+        self.blobs.remove(url)
+    }
+
+    /// Returns the documents behind the `blob:` URLs of the page.
+    #[must_use]
+    pub fn blob_store(&self) -> &BlobStore {
+        &self.blobs
+    }
+
+    /// Returns the loader for the frame documents that need no socket.
+    ///
+    /// Hand it to [`Page::set_frame_loader`] through a clone: the closure may
+    /// not borrow the page that owns it.
+    #[must_use]
+    pub fn frame_documents(&self) -> FrameDocuments {
+        FrameDocuments::new(self.blobs.clone())
+    }
+    /// Adds the entry of a committed navigation and drops the forward entries.
+    pub(crate) fn commit_navigation(&mut self, url: Arc<str>) {
+        self.history.push(url);
+    }
+
     /// Returns the page identifier.
     pub fn id(&self) -> PageId {
         self.id
@@ -200,6 +374,17 @@ impl Page {
         self.document.is_some()
     }
 
+    /// Returns the number of `iframe` and `frame` elements in the document.
+    ///
+    /// This is the fallback of [`Page::frame_count`]. It counts the frame
+    /// elements of the page document, not the frames of a child document.
+    #[must_use]
+    fn document_frame_count(&self) -> usize {
+        self.document
+            .as_ref()
+            .map_or(0, |document| count_frames(document, document.root()))
+    }
+
     /// Returns the document title, when the document has one.
     pub fn title(&self) -> Option<&str> {
         self.title.as_deref()
@@ -222,6 +407,21 @@ impl Page {
     }
 }
 
+/// Counts the frame elements under `node` in `document`.
+fn count_frames(document: &Document, node: NodeId) -> usize {
+    let Some(current) = document.node(node) else {
+        return 0;
+    };
+    let own = usize::from(document.element_name(node).is_some_and(|name| {
+        name.eq_ignore_ascii_case("iframe") || name.eq_ignore_ascii_case("frame")
+    }));
+    own + current
+        .children()
+        .iter()
+        .map(|child| count_frames(document, *child))
+        .sum::<usize>()
+}
+
 impl ScriptHost for Page {
     fn take_document(&mut self) -> Option<Document> {
         self.ensure_script_document();
@@ -231,5 +431,7 @@ impl ScriptHost for Page {
     fn restore_document(&mut self, document: Document) {
         self.document = Some(document);
         self.title = self.document.as_ref().and_then(Document::title);
+        // The realm borrowed the document, so its history writes apply here.
+        self.apply_window_writes();
     }
 }

@@ -457,6 +457,16 @@ fn text_property(name: &str) -> Option<PropertyId> {
         Some(PropertyId::OffsetDistance)
     } else if name.eq_ignore_ascii_case("offset-rotate") {
         Some(PropertyId::OffsetRotate)
+    } else if name.eq_ignore_ascii_case("corner-shape") {
+        Some(PropertyId::CornerShape)
+    } else if name.eq_ignore_ascii_case("flex-wrap") {
+        Some(PropertyId::FlexWrap)
+    } else if name.eq_ignore_ascii_case("align-content") {
+        Some(PropertyId::AlignContent)
+    } else if name.eq_ignore_ascii_case("clear") {
+        Some(PropertyId::Clear)
+    } else if name.eq_ignore_ascii_case("direction") {
+        Some(PropertyId::Direction)
     } else {
         None
     }
@@ -486,6 +496,7 @@ fn text_value(property: PropertyId, value: &str) -> Option<&str> {
         PropertyId::OffsetPath => value::offset_path(value),
         PropertyId::OffsetDistance => value::offset_distance(value),
         PropertyId::OffsetRotate => value::offset_rotate(value),
+        PropertyId::CornerShape => value::corner_shape(value),
         // These keep their declared text: layout resolves the lengths, the
         // colors and the shadow list, and `currentcolor` stays as written.
         PropertyId::TextIndent
@@ -509,6 +520,9 @@ fn flow_value(property: PropertyId, value: &str) -> Option<&str> {
         }
         PropertyId::Float => shorthand::float(value),
         PropertyId::Overflow => shorthand::overflow(value),
+        PropertyId::AlignContent => value::align_content(value),
+        PropertyId::Clear => value::clear(value),
+        PropertyId::Direction => value::direction(value),
         _ => None,
     }
 }

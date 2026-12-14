@@ -19,6 +19,9 @@ No HTML parsing, CSS, layout, I/O, engine policy or platform code belongs here.
   returns `None`.
 - `xml::parse_xml_into(document, root, input)` adds the content under an
   existing node.
+- `xml::parse_xml_fragment(input, bindings)` reads a run of XML content into a
+  new document, with the given prefix-to-URI bindings in scope, or returns
+  `None`. `createContextualFragment` uses it for an XML document.
 
 `Document` implements `html5lib_parser::TreeSink`, so the parser fills it. That
 implementation lives in the brick, because a trait can only be implemented for
@@ -34,7 +37,8 @@ document's life.
 The XML parser writes only through the public mutation methods of the document.
 It normalizes line ends (`\r\n` and `\r` read back as `\n`) in text and CDATA,
 reads a literal tab or line break in an attribute value back as one space,
-applies the XML `Name` rules to element and attribute names, and never expands
+applies the XML `QName` rules to element and attribute names (one colon at
+most, and no empty part), refuses a reserved `xmlns` prefix, and never expands
 an entity declared in the internal subset. It is bounded by a depth limit and
 never panics on malformed input.
 

@@ -18,7 +18,7 @@ mod tree;
 mod wrapper;
 
 pub(crate) use support::{error, set_function, set_getter, string};
-pub(crate) use support::{throw_dom_error, throw_dom_exception};
+pub(crate) use support::{throw_dom_error, throw_dom_exception, throw_type_error};
 pub(crate) use wrapper::{node_from_object, node_object};
 
 /// The JavaScript classes behind the node wrappers.
@@ -52,6 +52,8 @@ pub(crate) fn install_with_root(
     root: Option<NodeId>,
 ) -> Result<(), ScriptError> {
     install_classes(scope)?;
+    super::data_transfer::install(scope)?;
+    super::form_data::install(scope)?;
     super::traversal::install(scope)?;
     super::range::install(scope)?;
     super::selection::install(scope)?;

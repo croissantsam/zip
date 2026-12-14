@@ -358,6 +358,68 @@ const CLASSES: &str = r#"
     return kind === 'checkbox' || kind === 'radio';
   }
 
+  function resetButton(element) {
+    if (element.localName === 'button') {
+      var type = element.getAttribute('type');
+      var lowered = type === null ? 'submit' : String(type).toLowerCase();
+      return lowered === 'reset';
+    }
+    return element.localName === 'input' && inputType(element) === 'reset';
+  }
+
+  // The elements a `label` can name, and the control it labels: the `for`
+  // attribute names one by id, and the first labelable descendant is the
+  // default.
+  var LABELABLE = {
+    button: true, input: true, meter: true, output: true, progress: true,
+    select: true, textarea: true
+  };
+
+  function labeledControl(label) {
+    var id = label.getAttribute('for');
+    if (id !== null && id !== '') {
+      var document = label.ownerDocument;
+      var root = label.getRootNode === undefined ? document : label.getRootNode();
+      var named = root === null || root === undefined || root.getElementById === undefined
+        ? null : root.getElementById(id);
+      if (named !== null && named !== undefined && LABELABLE[named.localName] === true) {
+        return named;
+      }
+      return null;
+    }
+    if (typeof label.querySelectorAll !== 'function') return null;
+    var found = label.querySelectorAll(
+      'button, input, meter, output, progress, select, textarea');
+    return found.length > 0 ? found[0] : null;
+  }
+
+  // Interactive content does not forward from its label: a click on a button
+  // inside a label leaves the label alone.
+  var INTERACTIVE = {
+    a: true, audio: true, button: true, details: true, embed: true, iframe: true,
+    img: true, input: true, label: true, object: true, select: true,
+    textarea: true, video: true
+  };
+
+  function interactiveContent(node) {
+    return node !== null && typeof node === 'object' &&
+      typeof node.localName === 'string' && INTERACTIVE[node.localName] === true;
+  }
+
+  // A click on the summary of a details, or on the details itself, opens or
+  // closes it, and the `toggle` event follows.
+  function toggles(element) {
+    return element.localName === 'details';
+  }
+
+  function toggleDetails(element) {
+    if (element.hasAttribute('open')) element.removeAttribute('open');
+    else element.setAttribute('open', '');
+    element.dispatchEvent(new globalThis.Event('toggle', {
+      bubbles: false, cancelable: false
+    }));
+  }
+
   function submitButton(element) {
     if (element.localName === 'button') {
       var type = element.getAttribute('type');
@@ -378,14 +440,96 @@ const CLASSES: &str = r#"
     return linkHref(element) !== null;
   }
 
-  // The `href` of a link. The attribute is the usual source. A script that
-  // assigns `href` on an element whose interface has no such property leaves an
-  // own property, so that value counts too.
+  // The `href` of a link. The attribute is the usual source. A script can leave
+  // an own `href` property on an element of another namespace, and that value
+  // counts too; an empty one names no link.
   function linkHref(element) {
     var value = element.getAttribute('href');
     if (value !== null) return String(value);
-    if (typeof element.href === 'string') return element.href;
+    if (typeof element.href === 'string') {
+      return element.href === '' ? null : element.href;
+    }
     return null;
+  }
+
+  // `href` of a link is its attribute resolved against the base URL of the
+  // document (HTML standard). A parsed element keeps `Element.prototype`, so the
+  // accessors live there and check the tag, as `form` and `checked` do.
+  getter(Element.prototype, 'href', function () {
+    if (this.localName !== 'a' && this.localName !== 'area') return undefined;
+    var value = this.getAttribute('href');
+    if (value === null) return '';
+    var text = String(value);
+    var base = formBase(this);
+    if (base.length === 0) return text;
+    try {
+      if (typeof URL === 'function') return new URL(text, base).href;
+    } catch (error) {
+      // A value that does not parse reads back as it is written.
+    }
+    return text;
+  });
+  setter(Element.prototype, 'href', function (value) {
+    if (this.localName !== 'a' && this.localName !== 'area') return;
+    this.setAttribute('href', String(value));
+  });
+
+  // The engine does not navigate, so a link with a fragment only changes the
+  // hash of the realm, and `hashchange` follows as a task. The host gives the
+  // page its `location` object; the hash is the part that changes here.
+  var HASH = '';
+
+  function documentURL() {
+    var page = globalThis.document;
+    if (page === null || page === undefined) return '';
+    var url = page.URL;
+    return url === null || url === undefined ? '' : String(url);
+  }
+
+  function locationObject() {
+    var location = globalThis.location;
+    return location !== null && typeof location === 'object' ? location : null;
+  }
+
+  function baseURL() {
+    var location = locationObject();
+    var href = location !== null && location.href ? String(location.href) : documentURL();
+    var index = href.indexOf('#');
+    return index < 0 ? href : href.slice(0, index);
+  }
+
+  function currentHash() {
+    var location = locationObject();
+    if (location !== null && typeof location.hash === 'string') return location.hash;
+    return HASH;
+  }
+
+  function setHash(value) {
+    var text = value === null || value === undefined ? '' : String(value);
+    if (text !== '' && text.charAt(0) !== '#') text = '#' + text;
+    if (text === '#') text = '';
+    if (text === currentHash()) return;
+    var oldURL = baseURL() + currentHash();
+    var location = locationObject();
+    if (location !== null) {
+      try {
+        location.hash = text;
+      } catch (error) {
+        HASH = text;
+      }
+    } else {
+      HASH = text;
+    }
+    var newURL = baseURL() + currentHash();
+    if (typeof globalThis.setTimeout !== 'function') return;
+    globalThis.setTimeout(function () {
+      var event = new globalThis.Event('hashchange', {
+        bubbles: false, cancelable: false
+      });
+      Object.defineProperty(event, 'oldURL', {value: oldURL, configurable: true});
+      Object.defineProperty(event, 'newURL', {value: newURL, configurable: true});
+      globalThis.dispatchEvent(event);
+    }, 0);
   }
 
   // The activation of a link with a `javascript:` URL: the body of the URL runs
@@ -394,7 +538,13 @@ const CLASSES: &str = r#"
     var href = linkHref(element);
     if (href === null) return;
     var text = String(href).replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '');
-    if (text.slice(0, 11).toLowerCase() !== 'javascript:') return;
+    if (text.slice(0, 11).toLowerCase() !== 'javascript:') {
+      // A fragment link changes the hash of the realm; any other URL would
+      // navigate, which the engine does not do yet.
+      var index = text.indexOf('#');
+      if (index >= 0) setHash(text.slice(index));
+      return;
+    }
     var source = text.slice(11);
     try {
       source = decodeURIComponent(source);
@@ -405,7 +555,12 @@ const CLASSES: &str = r#"
   }
 
   function hasActivation(element) {
-    return checkable(element) || submitButton(element) || followsLink(element);
+    return checkable(element) || submitButton(element) || resetButton(element) ||
+      toggles(element) || forwardsToControl(element) || followsLink(element);
+  }
+
+  function forwardsToControl(element) {
+    return element.localName === 'label' && labeledControl(element) !== null;
   }
 
   // The target itself, and its ancestors only when the event bubbles.
@@ -432,11 +587,16 @@ const CLASSES: &str = r#"
     var target = activationTarget(path, bubbles);
     if (target === null) return null;
     if (!checkable(target)) {
-      return {
-        target: target,
-        kind: followsLink(target) ? 'follow' : 'submit',
-        before: false
-      };
+      var kind = 'none';
+      if (followsLink(target)) kind = 'follow';
+      else if (submitButton(target)) kind = 'submit';
+      else if (resetButton(target)) kind = 'reset';
+      else if (toggles(target)) kind = 'toggle';
+      else if (forwardsToControl(target)) {
+        // A click on interactive content inside the label does nothing.
+        kind = interactiveContent(path[0]) && path[0] !== target ? 'none' : 'label';
+      }
+      return { target: target, kind: kind, before: false };
     }
     if (event.defaultPrevented) return { target: target, kind: 'none', before: false };
     var before = checkedOf(target);
@@ -464,11 +624,33 @@ const CLASSES: &str = r#"
       if (!canceled) followLink(target);
       return;
     }
+    if (token.kind === 'reset') {
+      if (canceled || target.disabled === true) return;
+      var resetForm = formOwner(target);
+      if (resetForm === null || resetForm.isConnected !== true) return;
+      fire(resetForm, 'reset', true, true);
+      return;
+    }
+    if (token.kind === 'toggle') {
+      if (!canceled) toggleDetails(target);
+      return;
+    }
+    if (token.kind === 'label') {
+      if (canceled) return;
+      var control = labeledControl(target);
+      if (control !== null && control !== undefined && typeof control.click === 'function') {
+        control.click();
+      }
+      return;
+    }
     if (token.kind !== 'submit' || canceled) return;
     if (target.disabled === true) return;
     var form = formOwner(target);
     if (form === null || form.isConnected !== true) return;
-    fire(form, 'submit', true, true);
+    // The `submit` event of an activation carries the button that ran it.
+    var event = new Event('submit', {bubbles: true, cancelable: true});
+    Object.defineProperty(event, 'submitter', {value: target, configurable: true});
+    form.dispatchEvent(event);
   };
 
   getter(HTMLElement.prototype, 'disabled', function () {
@@ -479,17 +661,86 @@ const CLASSES: &str = r#"
     else this.removeAttribute('disabled');
   });
 
-  getter(PROTOTYPES.input, 'checked', function () { return checkedOf(this); });
-  setter(PROTOTYPES.input, 'checked', function (value) { setChecked(this, value); });
-  reflect(PROTOTYPES.input, 'type', 'text');
-  getter(PROTOTYPES.input, 'name', function () {
+  // A parsed element keeps `Element.prototype` and not the prototype of its
+  // interface, so these properties live there and check the tag, as `form`
+  // does. An element a creator made inherits them through its interface, so
+  // one install serves both kinds.
+  getter(Element.prototype, 'checked', function () {
+    if (this.localName !== 'input') return undefined;
+    return checkedOf(this);
+  });
+  setter(Element.prototype, 'checked', function (value) {
+    if (this.localName !== 'input') return;
+    setChecked(this, value);
+  });
+  getter(Element.prototype, 'type', function () {
+    if (this.localName === 'input') return inputType(this);
+    if (this.localName === 'button') {
+      var value = this.getAttribute('type');
+      return value === null ? 'submit' : String(value).toLowerCase();
+    }
+    return undefined;
+  });
+  setter(Element.prototype, 'type', function (value) {
+    if (this.localName !== 'input' && this.localName !== 'button') return;
+    this.setAttribute('type', String(value));
+  });
+  getter(Element.prototype, 'name', function () {
+    if (this.localName !== 'input' && this.localName !== 'button' &&
+        this.localName !== 'form') {
+      return undefined;
+    }
     var value = this.getAttribute('name');
     return value === null ? '' : String(value);
   });
-  setter(PROTOTYPES.input, 'name', function (value) {
+  setter(Element.prototype, 'name', function (value) {
     this.setAttribute('name', String(value));
   });
-  reflect(PROTOTYPES.button, 'type', 'submit');
+  getter(Element.prototype, 'open', function () {
+    if (this.localName !== 'details') return undefined;
+    return this.hasAttribute('open');
+  });
+  setter(Element.prototype, 'open', function (value) {
+    if (this.localName !== 'details') return;
+    if (value) this.setAttribute('open', '');
+    else this.removeAttribute('open');
+  });
+
+  // The form methods. A parsed element keeps `Element.prototype`, so they live
+  // there and check the tag. The host owns navigation: `submit()` stops after
+  // the entry list and its `formdata` event, and `requestSubmit()` also runs
+  // the `submit` event, which may cancel the submission.
+  define(Element.prototype, 'submit', function submit() {
+    if (this.localName !== 'form') {
+      throw new TypeError('Illegal invocation');
+    }
+    globalThis.__zipFormSubmit(this);
+  });
+
+  var requestSubmit = function (submitter) {
+    if (this.localName !== 'form') {
+      throw new TypeError('Illegal invocation');
+    }
+    if (submitter !== null && submitter !== undefined) {
+      if (submitButton(submitter) !== true) {
+        throw new TypeError(
+          "Failed to execute 'requestSubmit': the submitter is not a submit button");
+      }
+      if (formOwner(submitter) !== this) {
+        throw new DOMException(
+          'The submitter is not owned by the form', 'NotFoundError');
+      }
+    }
+    var event = new Event('submit', {bubbles: true, cancelable: true});
+    if (submitter !== null && submitter !== undefined && typeof submitter === 'object') {
+      Object.defineProperty(event, 'submitter', {value: submitter, configurable: true});
+    }
+    if (this.dispatchEvent(event)) {
+      globalThis.__zipFormSubmit(this);
+    }
+  };
+  Object.defineProperty(requestSubmit, 'length', {value: 0, configurable: true});
+  define(Element.prototype, 'requestSubmit', requestSubmit);
 
   // A listed form element reads the form it belongs to, and the answer follows
   // a move. The getter sits on `Element.prototype` because a parsed element
@@ -502,6 +753,101 @@ const CLASSES: &str = r#"
   getter(Element.prototype, 'form', function () {
     if (LISTED_FORM[this.localName] !== true) return undefined;
     return formOwner(this);
+  });
+
+  // The form attributes a submission reads: `target`, `action`, `method`,
+  // `enctype` and its `encoding` alias, and `name`. A parsed form keeps
+  // `Element.prototype`, so the accessors live there and check the tag.
+  //
+  // `action` resolves against the base URL of the document, `method` and
+  // `enctype` fold an unknown value onto their default, and the others reflect
+  // the attribute as it is.
+  function formAttribute(form, name) {
+    var value = form.getAttribute(name);
+    return value === null ? null : String(value);
+  }
+
+  function formBase(form) {
+    var base = form.baseURI;
+    if (typeof base === 'string' && base.length > 0) return base;
+    var document = form.ownerDocument;
+    if (document) {
+      var own = document.baseURI;
+      if (typeof own === 'string' && own.length > 0) return own;
+      if (typeof document.URL === 'string' && document.URL.length > 0) return document.URL;
+    }
+    var location = globalThis.location;
+    if (location && typeof location.href === 'string') return location.href;
+    return '';
+  }
+
+  function formAbsolute(form, value) {
+    var base = formBase(form);
+    if (base.length === 0) return value;
+    try {
+      if (typeof URL === 'function') return new URL(value, base).href;
+    } catch (error) {}
+    return value;
+  }
+
+  function formProperty(name, read, write) {
+    getter(Element.prototype, name, function () {
+      if (this.localName !== 'form') return undefined;
+      return read(this);
+    });
+    setter(Element.prototype, name, function (value) {
+      if (this.localName !== 'form') return;
+      write(this, value);
+    });
+  }
+
+  function formText(form, name) {
+    var value = formAttribute(form, name);
+    return value === null ? '' : value;
+  }
+
+  function formEncoding(form) {
+    var value = formAttribute(form, 'enctype');
+    if (value === null) return 'application/x-www-form-urlencoded';
+    var lower = value.toLowerCase();
+    if (lower === 'multipart/form-data' || lower === 'text/plain') return lower;
+    return 'application/x-www-form-urlencoded';
+  }
+
+  formProperty('target', function (form) {
+    return formText(form, 'target');
+  }, function (form, value) {
+    form.setAttribute('target', String(value));
+  });
+
+  // `name` stays the property of an element above: a form, an input and a
+  // button all reflect it, and a second definition here would take the write
+  // of an `input` and do nothing.
+
+  formProperty('action', function (form) {
+    var value = formAttribute(form, 'action');
+    if (value === null) return formBase(form);
+    return formAbsolute(form, value);
+  }, function (form, value) {
+    form.setAttribute('action', String(value));
+  });
+
+  formProperty('method', function (form) {
+    var value = formAttribute(form, 'method');
+    if (value === null) return 'get';
+    var lower = value.toLowerCase();
+    if (lower === 'post' || lower === 'dialog') return lower;
+    return 'get';
+  }, function (form, value) {
+    form.setAttribute('method', String(value));
+  });
+
+  formProperty('enctype', formEncoding, function (form, value) {
+    form.setAttribute('enctype', String(value));
+  });
+
+  formProperty('encoding', formEncoding, function (form, value) {
+    form.setAttribute('enctype', String(value));
   });
 
   // The value of a text control and its selection. The state lives here in

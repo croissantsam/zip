@@ -24,6 +24,11 @@ const EVENTS: &str = r#"
   var documentTarget = globalThis.document;
   var listeners = new Map();
   var states = new WeakMap();
+  // The name of a well-known symbol is the same in every realm of one isolate,
+  // and an own property with a symbol key is invisible to
+  // `getOwnPropertyNames`. A frame's event therefore carries its state where
+  // this realm reads it, as the shared state of the DOM standard says.
+  var STATE = Symbol.for('zip.dom.event.state');
   var objectIds = new WeakMap();
   var nextObjectId = 1;
   // The value of `window.event`: the event that is dispatching now, or the
@@ -33,6 +38,9 @@ const EVENTS: &str = r#"
 
   function stateOf(event) {
     var state = states.get(event);
+    if (state === undefined && event !== null && typeof event === 'object') {
+      state = event[STATE];
+    }
     if (state === undefined) {
       throw new TypeError('Illegal invocation');
     }
@@ -250,10 +258,43 @@ const EVENTS: &str = r#"
   // Calls the listeners of one target. `phase` selects capture listeners, bubble
   // listeners, or both at the target. The list is copied first, so a listener
   // added during the call waits for the next dispatch.
+  // A content attribute such as `onclick` written before the realm existed, or
+  // copied by a clone, is a listener too. The write hook registers the ones a
+  // script makes later, so this reads one only when no listener carries it.
+  function contentHandler(target, type) {
+    var name = 'on' + type;
+    if (HANDLER_NAMES.indexOf(name) === -1) return null;
+    if (NO_HANDLER_LISTENER[name] === true) return null;
+    // Only an element carries a content attribute; the document of the path
+    // has a `getAttribute` that refuses a document as its receiver.
+    if (target.nodeType !== 1) return null;
+    var map = HANDLERS.get(target);
+    if (map !== undefined && map.get(name) !== undefined) return null;
+    if (typeof target.getAttribute !== 'function') return null;
+    return attributeHandler(target, name);
+  }
+
   function invoke(event, state, currentTarget, phase, shows) {
     var key = keyOf(currentTarget);
     if (key === null) return;
     var list = listFor(key, state.type, false);
+    // A content attribute handler is a listener that does not capture, so it
+    // runs with the bubble listeners, in the place of its first write.
+    var inline = phase === 3 ? contentHandler(currentTarget, state.type) : null;
+    if (inline === null && (list === null || list.length === 0)) return;
+    if (inline !== null) {
+      state.currentTarget = currentTarget;
+      if (shows) {
+        windowEvent = insideShadowTree(currentTarget) ? undefined : event;
+      }
+      try {
+        inline.call(currentTarget, event);
+      } catch (error) {
+        state.errors += 1;
+        reportException(error);
+      }
+      if (state.stopImmediate) return;
+    }
     if (list === null || list.length === 0) return;
     var snapshot = list.slice();
     for (var i = 0; i < snapshot.length; i += 1) {
@@ -278,8 +319,22 @@ const EVENTS: &str = r#"
     }
   }
 
+  // A `submit` or `reset` event that a form fires stays out of a form around it:
+  // an inner form submits or resets on its own (HTML standard). Nested forms are
+  // invalid markup, but the tree can hold them.
+  function stopsAtAncestorForm(currentTarget, state) {
+    if (state.type !== 'submit' && state.type !== 'reset') return false;
+    if (currentTarget === null || currentTarget === undefined) return false;
+    if (currentTarget === state.target) return false;
+    if (currentTarget.nodeType !== 1) return false;
+    return currentTarget.localName === 'form';
+  }
+
   function dispatchEvent(event) {
     var state = states.get(event);
+    if (state === undefined && event !== null && typeof event === 'object') {
+      state = event[STATE];
+    }
     if (state === undefined) {
       throw new TypeError("Failed to execute 'dispatchEvent' on 'EventTarget': parameter 1 is not of type 'Event'.");
     }
@@ -337,6 +392,7 @@ const EVENTS: &str = r#"
         invoke(event, state, path[0], 1, showsDispatch);
         if (!state.stop) invoke(event, state, path[0], 3, showsDispatch);
         for (index = 1; index <= root && state.bubbles && !state.stop; index += 1) {
+          if (stopsAtAncestorForm(path[index], state)) break;
           state.phase = 3;
           invoke(event, state, path[index], 3, showsDispatch);
         }
@@ -378,7 +434,7 @@ const EVENTS: &str = r#"
     }
     if (arguments.length < 1) throw noType('Event');
     var init = eventInitDict === undefined || eventInitDict === null ? {} : eventInitDict;
-    states.set(this, {
+    var created = {
       type: String(type),
       bubbles: Boolean(init.bubbles),
       cancelable: Boolean(init.cancelable),
@@ -396,6 +452,10 @@ const EVENTS: &str = r#"
       errors: 0,
       detail: null,
       timeStamp: Date.now()
+    };
+    states.set(this, created);
+    Object.defineProperty(this, STATE, {
+      value: created, writable: true, configurable: true
     });
     // `isTrusted` is [LegacyUnforgeable]: every event carries its own accessor,
     // and all of them read through the same function.
@@ -684,7 +744,7 @@ const EVENTS: &str = r#"
     if (dict.identifier === undefined || dict.identifier === null) {
       throw new TypeError("Failed to construct 'Touch': required member identifier is undefined.");
     }
-    states.set(this, {
+    var touch = {
       identifier: Number(dict.identifier),
       target: member(dict, 'target', null),
       clientX: numberMember(dict, 'clientX'),
@@ -700,7 +760,8 @@ const EVENTS: &str = r#"
       altitudeAngle: numberMember(dict, 'altitudeAngle'),
       azimuthAngle: numberMember(dict, 'azimuthAngle'),
       touchType: String(member(dict, 'touchType', 'direct'))
-    });
+    };
+    states.set(this, touch);
   }
 
   ['identifier', 'target', 'clientX', 'clientY', 'pageX', 'pageY', 'screenX',
@@ -858,7 +919,8 @@ const EVENTS: &str = r#"
     WheelEvent: WheelEvent,
     KeyboardEvent: KeyboardEvent,
     CompositionEvent: CompositionEvent, TextEvent: CompositionEvent,
-    TouchEvent: TouchEvent,
+    // Touch events are not exposed: the document has no `ontouchstart`, so a
+    // legacy constructor for one is not supported.
     MessageEvent: Event, StorageEvent: Event, HashChangeEvent: Event,
     BeforeUnloadEvent: Event, DeviceMotionEvent: Event,
     DeviceOrientationEvent: Event
@@ -947,11 +1009,14 @@ const EVENTS: &str = r#"
 
   // `ProgressEvent` is the event of a request that moves bytes. `xhr` builds
   // its progress events here so that a page can check them with `instanceof`.
-  function ProgressEvent(type, eventInitDict) {
+  // The second argument is optional, so the constructor reports one required
+  // argument, as `ProgressEvent.length === 1` in the interface test.
+  function ProgressEvent(type) {
     if (!(this instanceof ProgressEvent)) {
       throw new TypeError("Failed to construct 'ProgressEvent': constructor requires 'new'.");
     }
     if (arguments.length < 1) throw noType('ProgressEvent');
+    var eventInitDict = arguments[1];
     Event.call(this, type, eventInitDict);
     var init = eventInitDict === undefined || eventInitDict === null ? {} : eventInitDict;
     var state = stateOf(this);
@@ -964,10 +1029,39 @@ const EVENTS: &str = r#"
   Object.defineProperty(ProgressEvent.prototype, 'constructor', {
     value: ProgressEvent, writable: true, configurable: true
   });
+  // An interface object reports its prototype as a read-only property, and the
+  // interface test checks the descriptor of it.
+  Object.defineProperty(ProgressEvent, 'prototype', {
+    value: ProgressEvent.prototype, writable: false, enumerable: false,
+    configurable: false
+  });
   getter(ProgressEvent.prototype, 'lengthComputable', field('computable'));
   getter(ProgressEvent.prototype, 'loaded', field('loaded'));
   getter(ProgressEvent.prototype, 'total', field('total'));
   globalThis.ProgressEvent = ProgressEvent;
+
+  // `PopStateEvent` is the event of a history traversal. Its state is already a
+  // JavaScript value: the realm parses the serialized state of the entry before
+  // it builds the event.
+  function PopStateEvent(type, eventInitDict) {
+    if (!(this instanceof PopStateEvent)) {
+      throw new TypeError("Failed to construct 'PopStateEvent': constructor requires 'new'.");
+    }
+    if (arguments.length < 1) throw noType('PopStateEvent');
+    var init = dictionary(eventInitDict);
+    Event.call(this, type, init);
+    var state = stateOf(this);
+    state.popstate = member(init, 'state', null);
+    state.hasUAVisualTransition = Boolean(member(init, 'hasUAVisualTransition', false));
+  }
+
+  PopStateEvent.prototype = Object.create(Event.prototype);
+  Object.defineProperty(PopStateEvent.prototype, 'constructor', {
+    value: PopStateEvent, writable: true, configurable: true
+  });
+  getter(PopStateEvent.prototype, 'state', field('popstate'));
+  getter(PopStateEvent.prototype, 'hasUAVisualTransition', field('hasUAVisualTransition'));
+  globalThis.PopStateEvent = PopStateEvent;
 
   // The modules of this crate build the events they dispatch: a progress event
   // for a transfer, a plain event for a state change, both trusted.
@@ -980,6 +1074,20 @@ const EVENTS: &str = r#"
       state.trusted = true;
       state.target = target;
       state.currentTarget = target;
+      return event;
+    },
+    writable: false,
+    configurable: true
+  });
+  // The traversal event a page gets from its own history: trusted, and its
+  // target is the window.
+  Object.defineProperty(globalThis, '__zipTrustedPopState', {
+    value: function (state, target) {
+      var event = new PopStateEvent('popstate', {state: state});
+      var eventState = stateOf(event);
+      eventState.trusted = true;
+      eventState.target = target;
+      eventState.currentTarget = target;
       return event;
     },
     writable: false,
@@ -1103,12 +1211,12 @@ const EVENTS: &str = r#"
     'onabort', 'onblur', 'onchange', 'onclick', 'oncontextmenu', 'oncopy',
     'oncut', 'ondblclick', 'ondrag', 'ondragend', 'ondragstart', 'ondrop',
     'ondragover', 'onerror', 'onfocus', 'oninput', 'onkeydown', 'onkeypress',
-    'onkeyup', 'onload', 'onmessage', 'onmousedown', 'onmouseenter',
+    'onhashchange', 'onkeyup', 'onload', 'onmessage', 'onmousedown', 'onmouseenter',
     'onmouseleave', 'onmousemove', 'onmouseout', 'onmouseover', 'onmouseup',
     'onpaste', 'onpointercancel', 'onpointerdown', 'onpointermove',
     'onpointerout', 'onpointerover', 'onpointerup', 'onpopstate',
     'onreadystatechange', 'onreset', 'onresize', 'onscroll', 'onsubmit',
-    'ontouchend', 'ontouchmove', 'ontouchstart', 'onwheel'
+    'ontoggle', 'ontouchend', 'ontouchmove', 'ontouchstart', 'onwheel'
   ];
 
   function handlerMap(target) {

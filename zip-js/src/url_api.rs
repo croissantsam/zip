@@ -32,6 +32,8 @@ const CLASSES: &str = r#"
   var FIELDS = ['href', 'origin', 'protocol', 'username', 'password', 'host',
                 'hostname', 'port', 'pathname', 'search', 'hash'];
   var PARTS = new WeakMap();
+  var OBJECT_URLS = new Map();
+  var OBJECT_URL_ID = 0;
 
   function partsOf(object) {
     var parts = PARTS.get(object);
@@ -110,6 +112,26 @@ const CLASSES: &str = r#"
     }
     return typeof globalThis.__zipUrlParse(String(input), baseText(base)) === 'string';
   };
+  URL.createObjectURL = function createObjectURL(blob) {
+    if (arguments.length < 1) {
+      throw new TypeError("Failed to execute 'createObjectURL': 1 argument required");
+    }
+    if (typeof Blob !== 'undefined' && !(blob instanceof Blob)) {
+      throw new TypeError("Failed to execute 'createObjectURL': the argument is not a Blob");
+    }
+    var url = 'blob:zip/' + (++OBJECT_URL_ID);
+    OBJECT_URLS.set(url, blob);
+    return url;
+  };
+  URL.revokeObjectURL = function revokeObjectURL(url) {
+    OBJECT_URLS.delete(String(url));
+  };
+  // A `fetch` or an `XMLHttpRequest` of this realm reads the blob behind an
+  // object URL through this lookup, so the bytes never leave the realm.
+  Object.defineProperty(globalThis, '__zipObjectUrl', {
+    value: function (url) { return OBJECT_URLS.get(String(url)); },
+    writable: true, configurable: true
+  });
   Object.defineProperty(URL.prototype, Symbol.toStringTag, {
     value: 'URL', configurable: true
   });

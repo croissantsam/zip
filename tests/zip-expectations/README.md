@@ -21,6 +21,8 @@ browser harness subset. A suite runner writes one results file per run.
 | `wpt.navigation-api.expectations` | WPT `3d7a5a5` | Known failures and skips of the `navigation-api/` cases |
 | `wpt.webvtt.expectations` | WPT `3d7a5a5` | Known failures and skips of the `webvtt/` cases |
 | `wpt.fetch.expectations` | WPT `3d7a5a5` | Known failures and skips of the `fetch/` cases |
+| `wpt.cookies.expectations` | WPT `3d7a5a5` | Known failures and skips of the `cookies/` cases |
+| `wpt.xhr.expectations` | WPT `3d7a5a5` | Known failures and skips of the `xhr/` cases |
 | `wpt.url.expectations` | WPT `3d7a5a5` | Known failures and skips of the `url/` cases |
 | `wpt.reftest.expectations` | WPT `3d7a5a5` | Known failures and skips of the `css/` reftests, each with a reason |
 | `test262.expectations` | Test262 `e4a5a93b` | Known failures and skips of the Test262 files on bare V8 |
@@ -40,7 +42,8 @@ same harness. The `wpt.svg.expectations`, `wpt.referrer-policy.expectations`,
 `wpt.navigation-api.expectations` and `wpt.webvtt.expectations` entries cover
 their areas, through the same harness. `wpt.conformance-checkers.expectations`
 records that area with 0 tests: it checks markup, not browser behavior. The `wpt.fetch.expectations` entries cover the `fetch/` directories that run,
-through the same harness. The `test262.expectations` entries cover the Test262
+through the same harness. The `wpt.cookies.expectations` and
+`wpt.xhr.expectations` entries cover `cookies/` and `xhr/` the same way. The `test262.expectations` entries cover the Test262
 files on bare V8, and `test262.host.expectations` covers them in the Zip host
 realm; both run by `zip-test262`. The
 `wpt.url.expectations` entries cover `url/`, run by `zip-wpt-url` against the

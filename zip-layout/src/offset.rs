@@ -20,9 +20,15 @@
 //! the middle of the containing block, not of the box. Both are then placed
 //! against the position of the box, which is what CSS does.
 //!
-//! In every case the anchor of the box, its `transform-origin`, lands on the
-//! point of the path. That is why the translation that `pivot` builds is the
-//! point minus the origin, not the point alone.
+//! In every case the anchor of the box lands on the point of the path, which
+//! is why the translation that `pivot` builds is the point minus the anchor,
+//! not the point alone. The anchor is `offset-anchor` when the page declares
+//! one, and `transform-origin` otherwise.
+//!
+//! The path starts at `offset-position`: `normal` is the centre of the
+//! containing block for a `ray()` and the position of the box for a `path()` or
+//! a shape, `auto` is the position of the box, and a `<position>` is measured in
+//! the containing block. A shape without `at` takes that point as its centre.
 
 use crate::types::Transform;
 mod anchor;
@@ -32,7 +38,7 @@ mod polyline;
 mod ray;
 mod shape;
 
-use anchor::origin;
+use anchor::anchor;
 use ray::{angle, travel};
 use zip_style::{ComputedStyle, PropertyId};
 
@@ -74,25 +80,61 @@ pub(crate) fn of(style: &ComputedStyle<'_>, place: Place) -> Option<Transform> {
     }
     let distance = style.get(PropertyId::OffsetDistance).trim();
     let rotate = style.get(PropertyId::OffsetRotate).trim();
-    let origin = origin(style, place.width, place.height);
+    let origin = anchor(style, place.width, place.height)?;
+    let start = starting(style, place, declared)?;
     // The point is on the path; the angle only turns the box around it, so an
     // `offset-rotate` that overrides the tangent keeps the point on the path.
-    let along = if let Some(ray) = ray::ray(declared, place) {
+    let along = if let Some(ray) = ray::ray(declared, place, start) {
         if !ray.length.is_finite() {
             return None;
         }
         let travelled = travel(distance, ray.length, place, false)?;
-        let start = ray.start.unwrap_or([place.x, place.y]);
         Along {
-            x: start[0] + travelled * ray.angle.cos() - place.x - origin[0],
-            y: start[1] + travelled * ray.angle.sin() - place.y - origin[1],
+            x: ray.start[0] + travelled * ray.angle.cos() - place.x - origin[0],
+            y: ray.start[1] + travelled * ray.angle.sin() - place.y - origin[1],
             angle: ray.angle,
         }
     } else {
-        along(declared, distance, place, origin)?
+        along(declared, distance, place, origin, start)?
     };
     let angle = rotate_angle(rotate, along.angle)?;
     Some(pivot(along, angle, origin))
+}
+
+/// Returns where the offset path begins, in viewport pixels.
+///
+/// `normal` is the centre of the containing block for a `ray()` and the
+/// position of the box for any other path, `auto` is the position of the box,
+/// and a `<position>` is measured in the containing block. A percentage of the
+/// containing block needs it, so a page without one answers nothing.
+fn starting(style: &ComputedStyle<'_>, place: Place, declared: &str) -> Option<[f32; 2]> {
+    let text = style.get(PropertyId::OffsetPosition).trim();
+    if text.is_empty() || text.eq_ignore_ascii_case("auto") {
+        return Some([place.x, place.y]);
+    }
+    if text.eq_ignore_ascii_case("normal") {
+        // A `path()` writes its points around the box itself, so `normal`
+        // leaves it where it stands. A ray and a shape measure from the
+        // containing block, whose centre is the default start.
+        if path::polyline(declared).is_some() {
+            return Some([place.x, place.y]);
+        }
+        let [x, y, width, height] = containing(place);
+        return Some([x + width / 2.0, y + height / 2.0]);
+    }
+    let [x, y, width, height] = containing(place);
+    let point = measure::position(text, width, height)?;
+    Some([x + point[0], y + point[1]])
+}
+
+/// Returns the containing block as `left`, `top`, `width`, `height`.
+///
+/// Without one, the box stands in for it, which keeps a page on the root
+/// element usable.
+fn containing(place: Place) -> [f32; 4] {
+    place
+        .containing
+        .unwrap_or([place.x, place.y, place.width, place.height])
 }
 
 /// Removes a trailing `<coord-box>` keyword from an `offset-path` value.
@@ -121,12 +163,21 @@ fn without_box(text: &str) -> &str {
 /// reference box is the box itself. A basic shape measures them from its
 /// reference box, the containing block, and the box is then placed against its
 /// own position inside that block.
-fn along(declared: &str, distance: &str, place: Place, origin: [f32; 2]) -> Option<Along> {
+fn along(
+    declared: &str,
+    distance: &str,
+    place: Place,
+    origin: [f32; 2],
+    start: [f32; 2],
+) -> Option<Along> {
     let (reference, outline) = match path::polyline(declared) {
-        Some(outline) => ([place.x, place.y], outline),
+        // A `path()` writes its points from the offset starting position.
+        Some(outline) => (start, outline),
         None => {
             let (reference, width, height) = reference_box(place);
-            let outline = shape::outline(declared, width, height)?;
+            // A shape without `at` is centred on the offset starting position.
+            let centre = [start[0] - reference[0], start[1] - reference[1]];
+            let outline = shape::outline(declared, width, height, centre)?;
             (reference, outline)
         }
     };

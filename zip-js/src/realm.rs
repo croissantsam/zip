@@ -82,10 +82,13 @@ pub(crate) fn open_frame_realm<'s>(
         super::net::install(scope)?;
         super::xhr::install(scope)?;
         super::events::install(scope)?;
+        super::window::install(scope)?;
+        super::history::install(scope)?;
         super::abort::install(scope)?;
         super::observable::install(scope)?;
         super::xpath::install(scope)?;
         super::serializer::install(scope)?;
+        super::positional::install(scope)?;
         context.global(scope)
     };
     let handle = Global::new(scope, context);
@@ -279,10 +282,13 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| super::net::install(scope))
                 .and_then(|()| super::xhr::install(scope))
                 .and_then(|()| super::events::install(scope))
+                .and_then(|()| super::window::install(scope))
+                .and_then(|()| super::history::install(scope))
                 .and_then(|()| super::abort::install(scope))
                 .and_then(|()| super::observable::install(scope))
                 .and_then(|()| super::xpath::install(scope))
-                .and_then(|()| super::serializer::install(scope));
+                .and_then(|()| super::serializer::install(scope))
+                .and_then(|()| super::positional::install(scope));
             if installed.is_ok() {
                 // A frame realm builds the wrapper of a page node in this
                 // context, so it needs this one from the page realm.

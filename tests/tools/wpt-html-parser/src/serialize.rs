@@ -66,6 +66,9 @@ fn walk(document: &Document, id: NodeId, depth: usize, lines: &mut Vec<String>) 
         NodeData::Comment(text) => {
             let _ = write!(line, "<!-- {text} -->");
         }
+        NodeData::Cdata(text) => {
+            let _ = write!(line, "<![CDATA[{text}]]>");
+        }
         NodeData::TemplateContents => {
             let _ = write!(line, "content");
         }

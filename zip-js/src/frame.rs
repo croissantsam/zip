@@ -116,6 +116,17 @@ const FRAMES: &str = r#"
     if (window_ === undefined || window_ === null) {
       return false;
     }
+    // A frame document has a URL of its own, and the cookie jar reads that
+    // path, not the path of the page that holds the frame.
+    if (url !== '') {
+      try {
+        var here = globalThis.location && globalThis.location.href;
+        var resolved = typeof here === 'string' && here !== ''
+          ? new globalThis.URL(url, here)
+          : new globalThis.URL(url);
+        window_.__zipRealmDocumentUrl = resolved.href;
+      } catch (error) {}
+    }
     var document_ = window_.document;
     FRAMES_OF.set(document_, frame);
     window_.parent = globalThis;

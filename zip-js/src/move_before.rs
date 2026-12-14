@@ -55,9 +55,16 @@ const MOVE: &str = r#"
     }
   }
 
-  Object.defineProperty(globalThis.__zipPrototypes.node, 'moveBefore', {
-    value: moveBefore, writable: true, configurable: true
+  // `moveBefore` belongs to `ParentNode`, so an element, a fragment and a
+  // document have it, and a text node, a comment, a doctype or a processing
+  // instruction does not.
+  var prototypes = globalThis.__zipPrototypes;
+  [prototypes.element, prototypes.fragment].forEach(function (holder) {
+    Object.defineProperty(holder, 'moveBefore', {
+      value: moveBefore, writable: true, configurable: true
+    });
   });
+  globalThis.__zipParentNode.moveBefore = moveBefore;
 })();
 "#;
 
@@ -132,6 +139,22 @@ fn check(
     if dom::contains(document, node, parent) {
         return Err(Refusal::Hierarchy(
             "the moved node is an ancestor of the parent",
+        ));
+    }
+    // Only an element and character data keep a state a move can preserve, so
+    // the standard refuses every other node before it looks at the parent.
+    let node_kind = dom::kind(document, node);
+    if !matches!(
+        node_kind,
+        Some(
+            NodeKind::Element
+                | NodeKind::Text
+                | NodeKind::Comment
+                | NodeKind::ProcessingInstruction
+        )
+    ) {
+        return Err(Refusal::Hierarchy(
+            "only an element or character data can move",
         ));
     }
     let parent_kind = dom::kind(document, parent);

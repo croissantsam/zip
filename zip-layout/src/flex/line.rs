@@ -1,0 +1,234 @@
+//! One line of a flex container: the main-axis sharing and the cross placement.
+
+use super::items::{Item, main_size, outer, outer_height, vertical_outer};
+use crate::flex_style::{Align, Axis, Justify, right_margin, share};
+use crate::*;
+use zip_dom::Document;
+use zip_style::ComputedStyles;
+
+/// Lays out every item on one line and returns the container content height.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn layout(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    content: ContentRect,
+    containing: Containing,
+    flow: &mut Flow<'_>,
+    items: &mut [Item],
+    axis: Axis,
+    justify: Justify,
+    align: Align,
+    main_gap: f32,
+    cross_gap: f32,
+) -> f32 {
+    let reversed = axis.reversed();
+    let fixed: f32 = items.iter().map(|item| outer(item, axis)).sum::<f32>()
+        + main_gap * (items.len() - 1) as f32;
+    // Only a row container knows the main size of its items before they are
+    // laid out; a column shares no free space until item heights are measured.
+    let available = main_size(content, axis);
+    let free = if axis.is_row() {
+        (available - fixed).max(0.0)
+    } else {
+        0.0
+    };
+    let total_grow: f32 = items.iter().map(|item| item.grow).sum();
+    let automatic = items.iter().filter(|item| item.automatic).count();
+    for item in &mut items[..] {
+        let share = if total_grow > 0.0 {
+            free * item.grow / total_grow
+        } else if automatic > 0 {
+            free / automatic as f32
+        } else {
+            0.0
+        };
+        item.main += share;
+    }
+    if axis.is_row() {
+        shrink(
+            items,
+            styles,
+            content.width,
+            available,
+            main_gap * (items.len() - 1) as f32,
+        );
+    }
+    let used: f32 = items.iter().map(|item| outer(item, axis)).sum::<f32>()
+        + main_gap * (items.len() - 1) as f32;
+    let leftover = if axis.is_row() {
+        (available - used).max(0.0)
+    } else {
+        0.0
+    };
+    let (mut start, between) = share(justify, leftover, items.len());
+    if reversed {
+        start += leftover;
+    }
+    place(
+        document, styles, content, containing, flow, items, axis, start, between, main_gap,
+        cross_gap, align,
+    )
+}
+
+/// Lays out the items at their places and returns the container content height.
+#[allow(clippy::too_many_arguments)]
+fn place(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    content: ContentRect,
+    containing: Containing,
+    flow: &mut Flow<'_>,
+    items: &mut [Item],
+    axis: Axis,
+    start: f32,
+    between: f32,
+    main_gap: f32,
+    cross_gap: f32,
+    align: Align,
+) -> f32 {
+    let mut cursor = start;
+    let mut first = true;
+    for item in items.iter_mut() {
+        if !first {
+            cursor += main_gap + between;
+        }
+        first = false;
+        let style = styles.get(item.node);
+        let (parent, top) = if axis.is_row() {
+            (
+                ContentRect {
+                    x: content.x + cursor,
+                    y: content.y,
+                    width: if item.automatic {
+                        item.main
+                    } else {
+                        content.width
+                    },
+                    height: content.height,
+                },
+                content.y,
+            )
+        } else {
+            (
+                ContentRect {
+                    x: content.x,
+                    y: content.y + cursor,
+                    width: content.width,
+                    height: content.height,
+                },
+                content.y + cursor,
+            )
+        };
+        item.start = flow.boxes.len();
+        item.run = flow.runs.len();
+        item.height = layout_block(document, item.node, styles, top, parent, containing, flow);
+        if scheme(style) == Scheme::Relative {
+            let offsets = offsets(style, content.width, content.height);
+            let (dx, dy) = relative_delta(&offsets);
+            shift(&mut flow.boxes[item.start..], dx, dy);
+            shift_runs(&mut flow.runs[item.run..], dx, dy);
+        }
+        cursor += if axis.is_row() {
+            outer(item, axis)
+        } else {
+            vertical_outer(styles.get(item.node), item, content.width)
+        };
+    }
+
+    let line = if axis.is_row() {
+        let tallest = items
+            .iter()
+            .map(|item| outer_height(item, styles.get(item.node), content.width))
+            .fold(0.0f32, f32::max);
+        content.height.unwrap_or(tallest)
+    } else {
+        cursor - start
+    };
+    align_items(
+        document, styles, content, flow, items, axis, line, align, cross_gap,
+    );
+    line
+}
+
+/// Places every item on the cross axis.
+#[allow(clippy::too_many_arguments)]
+fn align_items(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    content: ContentRect,
+    flow: &mut Flow<'_>,
+    items: &[Item],
+    axis: Axis,
+    line: f32,
+    align: Align,
+    cross_gap: f32,
+) {
+    let _ = (document, cross_gap);
+    for (index, item) in items.iter().enumerate() {
+        let end = item_end(flow, items, index);
+        let style = styles.get(item.node);
+        let outer = outer_height(item, style, content.width);
+        let end = (end.0.max(item.start), end.1.max(item.run));
+        if axis.is_row() {
+            match align {
+                Align::Start => {}
+                Align::Center => move_item(flow, item, end, 0.0, (line - outer) / 2.0),
+                Align::End => move_item(flow, item, end, 0.0, line - outer),
+                Align::Stretch => {
+                    if matches!(item.declared_height, Some(Length::Auto) | None)
+                        && line > outer
+                        && let Some(block) = flow.boxes.get_mut(item.start)
+                    {
+                        block.height += line - outer;
+                    }
+                }
+            }
+        } else {
+            let margin_x = item.metrics.margin_left + right_margin(style, content.width);
+            let outer_width = margin_x
+                + item.metrics.padding_left
+                + item.metrics.padding_right
+                + 2.0 * item.metrics.border_width
+                + item.metrics.content_width;
+            let space = (content.width - outer_width).max(0.0);
+            match align {
+                Align::Start => {}
+                Align::Center => move_item(flow, item, end, space / 2.0, 0.0),
+                Align::End => move_item(flow, item, end, space, 0.0),
+                Align::Stretch => {
+                    if matches!(item.declared_height, Some(Length::Auto) | None)
+                        && let Some(block) = flow.boxes.get_mut(item.start)
+                    {
+                        block.width += space;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Returns the end of the boxes and runs of one item.
+///
+/// The boxes of an item are contiguous, from its own box to the last box of its
+/// descendants; the item after it starts at `boxes_end`. Shifting to the end of
+/// the vector would move every later item too.
+pub(super) fn item_end(flow: &Flow<'_>, items: &[Item], index: usize) -> (usize, usize) {
+    let boxes_end = items
+        .get(index + 1)
+        .map_or(flow.boxes.len(), |next| next.start);
+    let runs_end = items
+        .get(index + 1)
+        .map_or(flow.runs.len(), |next| next.run);
+    let start = items.get(index).map_or(0, |item| item.start);
+    let run = items.get(index).map_or(0, |item| item.run);
+    (boxes_end.max(start), runs_end.max(run))
+}
+
+/// Moves the boxes and the runs of one item, and nothing after them.
+pub(super) fn move_item(flow: &mut Flow<'_>, item: &Item, end: (usize, usize), dx: f32, dy: f32) {
+    if dx == 0.0 && dy == 0.0 {
+        return;
+    }
+    shift(&mut flow.boxes[item.start..end.0], dx, dy);
+    shift_runs(&mut flow.runs[item.run..end.1], dx, dy);
+}

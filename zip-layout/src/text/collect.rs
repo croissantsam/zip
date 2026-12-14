@@ -108,6 +108,26 @@ fn is_white_space(character: char) -> bool {
 fn append(text: &str, style: &TextStyle, tokens: &mut Vec<Token>, pending: &mut bool) {
     let white_space = style.white_space;
     for character in text.chars() {
+        // The ideographic space is a space separator, not a glyph: it advances
+        // one font size, paints nothing, never collapses and hangs at the end
+        // of a line, which is what `white-space: pre` and `normal` both ask
+        // for. Ahem draws nothing for it, so it must not paint a square.
+        if character == '\u{3000}' {
+            if *pending {
+                *pending = false;
+                flush(tokens);
+                tokens.push(Token::Space {
+                    style: *style,
+                    keep: false,
+                });
+            }
+            flush(tokens);
+            tokens.push(Token::Space {
+                style: *style,
+                keep: true,
+            });
+            continue;
+        }
         if is_white_space(character) {
             if character == '\n' && white_space.keeps_newlines() {
                 flush(tokens);

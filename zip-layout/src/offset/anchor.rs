@@ -1,11 +1,25 @@
 //! The pivot of an offset matrix: the point of the box that lands on the path.
 //!
-//! CSS turns the box around the point named by `transform-origin`, which is
-//! also the anchor of `offset-path` when `offset-anchor` is `auto`. It is read
-//! here in CSS pixels from the top-left corner of the border box.
+//! CSS turns the box around the point named by `offset-anchor`, or around
+//! `transform-origin` when that property is `auto`. Both are read here in CSS
+//! pixels from the top-left corner of the border box.
 
+use super::measure;
 use crate::pixel;
 use zip_style::{ComputedStyle, PropertyId};
+
+/// Reads the point of the box that lands on the path.
+///
+/// `auto` hands the job to `transform-origin`, as CSS does. A declared
+/// `<position>` is measured in the border box of the box, which is what the
+/// width and the height are.
+pub(super) fn anchor(style: &ComputedStyle<'_>, width: f32, height: f32) -> Option<[f32; 2]> {
+    let text = style.get(PropertyId::OffsetAnchor).trim();
+    if text.is_empty() || text.eq_ignore_ascii_case("auto") {
+        return Some(origin(style, width, height));
+    }
+    measure::position(text, width, height)
+}
 
 /// Reads `transform-origin`, in CSS pixels from the top left of the box.
 ///

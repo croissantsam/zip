@@ -1,8 +1,14 @@
 //! The flow of block boxes: the body, its children and the positioned boxes.
 //!
 //! `layout_children` stacks the block children of one node, `layout_block` lays
-//! out one of them with its descendants, and `layout_absolute` places a box out
-//! of the flow.
+//! out one of them with its descendants, and the modules `absolute` and `float`
+//! place a box out of the flow.
+//!
+//! A floating child is laid out at the band the flow stands on, then placed at
+//! the inline start or end of the room the floats of that band leave. It gives
+//! the parent no height and the boxes after it no place. A block that
+//! establishes its own formatting context starts below the floats it would
+//! overlap, and the text of a block starts beside them, on its first band.
 
 use crate::text;
 use crate::*;
@@ -57,24 +63,72 @@ pub(crate) fn layout_children(
     containing: Containing,
     flow: &mut Flow<'_>,
 ) -> f32 {
+    layout_children_floating(
+        document,
+        parent,
+        styles,
+        content,
+        collapse_first,
+        containing,
+        flow,
+    )
+    .0
+}
+
+/// Lays out the block children of one node and keeps its floats.
+///
+/// The floats are returned so the caller can keep the inline content of the
+/// block clear of them.
+fn layout_children_floating(
+    document: &Document,
+    parent: NodeId,
+    styles: &ComputedStyles<'_>,
+    content: ContentRect,
+    collapse_first: bool,
+    containing: Containing,
+    flow: &mut Flow<'_>,
+) -> (f32, float::Floats) {
     // A flex container places its children on one line, and a block stacks
     // them; every other box keeps the block path.
     if flex::is_flex(styles.get(parent)) {
-        return flex::layout_flex(document, parent, styles, content, containing, flow);
+        let height = flex::layout_flex(document, parent, styles, content, containing, flow);
+        return (height, float::Floats::new());
     }
     let mut top = content.y;
     let mut pending_bottom: f32 = 0.0;
     let mut first = true;
+    let mut floats = float::Floats::new();
     let Some(node) = document.node(parent) else {
-        return 0.0;
+        return (0.0, floats);
     };
     for child in node.children() {
         // A flex container is block-level in the flow even when its `display`
         // is `flex`, which `is_block_child` does not accept.
-        if !is_block_child(document, *child, styles) && !flex::is_flex(styles.get(*child)) {
+        let style = styles.get(*child);
+        // `display: flow-root` is a block box too, and `is_block_child` does not
+        // read it.
+        if !is_block_child(document, *child, styles)
+            && !flex::is_flex(style)
+            && !float::block_level(style)
+        {
             continue;
         }
-        let style = styles.get(*child);
+        // A float leaves the flow: it gives no height to this block and no
+        // place to the boxes after it, and it collapses no margin.
+        if let Some(side) = float::side(style) {
+            layout_float(
+                document,
+                *child,
+                styles,
+                side,
+                top,
+                content,
+                containing,
+                &mut floats,
+                flow,
+            );
+            continue;
+        }
         let margin_top = if first && collapse_first {
             0.0
         } else {
@@ -98,17 +152,74 @@ pub(crate) fn layout_children(
         let height = layout_block(
             document, *child, styles, child_top, content, containing, flow,
         );
+        let mut bottom = child_top + height;
+        // A box that establishes its own block formatting context starts below
+        // the floats it would overlap.
+        if float::establishes(style) {
+            let avoided = flow.boxes.get(start).and_then(|block| {
+                floats.avoid(block.x, block.x + block.width, block.y, block.height)
+            });
+            if let Some(edge) = avoided {
+                let dy = edge - child_top;
+                shift(&mut flow.boxes[start..], 0.0, dy);
+                shift_runs(&mut flow.runs[run_start..], 0.0, dy);
+                bottom += dy;
+            }
+        }
         if scheme(style) == Scheme::Relative {
             let offsets = offsets(style, content.width, content.height);
             let (dx, dy) = relative_delta(&offsets);
             shift(&mut flow.boxes[start..], dx, dy);
             shift_runs(&mut flow.runs[run_start..], dx, dy);
         }
-        top = child_top + height;
+        top = bottom;
         pending_bottom = vertical_margin(style, PropertyId::MarginBottom, content.width);
         first = false;
     }
-    top - content.y + pending_bottom
+    (top - content.y + pending_bottom, floats)
+}
+
+/// Lays out one floating box and places its margin box in a line of floats.
+///
+/// The box is laid out first at the band the flow stands on, then the whole
+/// subtree moves by the shift that puts its margin box where the floats allow.
+/// The caller does not advance, so the float gives the parent no height.
+#[allow(clippy::too_many_arguments)]
+fn layout_float(
+    document: &Document,
+    node: NodeId,
+    styles: &ComputedStyles<'_>,
+    side: float::Side,
+    line_top: f32,
+    content: ContentRect,
+    containing: Containing,
+    floats: &mut float::Floats,
+    flow: &mut Flow<'_>,
+) {
+    let style = styles.get(node);
+    let base = content.width;
+    let margin_left = float::margin(style, PropertyId::MarginLeft, base);
+    let margin_right = float::margin(style, PropertyId::MarginRight, base);
+    let margin_top = float::margin(style, PropertyId::MarginTop, base);
+    let margin_bottom = float::margin(style, PropertyId::MarginBottom, base);
+    let start = flow.boxes.len();
+    let run_start = flow.runs.len();
+    let border_top = line_top + margin_top;
+    let height = layout_block(
+        document, node, styles, border_top, content, containing, flow,
+    );
+    let Some((width, x)) = flow.boxes.get(start).map(|block| (block.width, block.x)) else {
+        return;
+    };
+    let outer = float::Outer {
+        width: width + margin_left + margin_right,
+        height: height + margin_top + margin_bottom,
+    };
+    let [left, top] = floats.place(side, outer, line_top, content);
+    let dx = left + margin_left - x;
+    let dy = top + margin_top - border_top;
+    shift(&mut flow.boxes[start..], dx, dy);
+    shift_runs(&mut flow.runs[run_start..], dx, dy);
 }
 
 /// Lays out one block box and its descendants, and returns its used height.
@@ -170,7 +281,7 @@ pub(crate) fn layout_block(
         width: metrics.content_width,
         height: used_height(style, parent.height),
     };
-    let children_height = layout_children(
+    let (children_height, floats) = layout_children_floating(
         document,
         node,
         styles,
@@ -179,14 +290,12 @@ pub(crate) fn layout_block(
         inside,
         flow,
     );
+    // The text of the block starts below its block children and keeps clear of
+    // the floats of the first band.
+    let text_top = content.y + children_height;
+    let (text_x, text_width) = floats.free(text_top, content);
     let text_height = text::layout_inline(
-        document,
-        styles,
-        node,
-        content.x,
-        content.y + children_height,
-        content.width,
-        flow.runs,
+        document, styles, node, text_x, text_top, text_width, flow.runs,
     );
     let content_height = content.height.unwrap_or(children_height + text_height);
     let height =
@@ -215,153 +324,4 @@ pub(crate) fn layout_block(
         );
     }
     height
-}
-
-/// Lays out one absolutely positioned box and its descendants.
-///
-/// The box is laid out first at its static position, where the flow would put
-/// it, and it is placed against its containing block after that. The whole
-/// subtree then moves by the same shift, so a descendant keeps its place inside
-/// the box. The box takes no place in the flow: the caller does not advance.
-pub(crate) fn layout_absolute(
-    document: &Document,
-    node: NodeId,
-    styles: &ComputedStyles<'_>,
-    static_top: f32,
-    parent: ContentRect,
-    containing: Containing,
-    flow: &mut Flow<'_>,
-) {
-    let style = styles.get(node);
-    let base = containing.width;
-    let (border_width, border_color) = border(style);
-    let padding_left = length_px(style, PropertyId::PaddingLeft, base).unwrap_or(0.0);
-    let padding_right = length_px(style, PropertyId::PaddingRight, base).unwrap_or(0.0);
-    let padding_top = length_px(style, PropertyId::PaddingTop, base).unwrap_or(0.0);
-    let padding_bottom = length_px(style, PropertyId::PaddingBottom, base).unwrap_or(0.0);
-    let margin_left = margin_px(style, PropertyId::MarginLeft, base);
-    let margin_right = margin_px(style, PropertyId::MarginRight, base);
-    let margin_top = margin_px(style, PropertyId::MarginTop, base);
-    let margin_bottom = margin_px(style, PropertyId::MarginBottom, base);
-    let edges_x = padding_left + padding_right + 2.0 * border_width;
-    let edges_y = padding_top + padding_bottom + 2.0 * border_width;
-    let offsets = offsets(style, base, containing.height);
-
-    // `width: auto` fills the containing block, except between a `left` and a
-    // `right` that leave less room than that.
-    let content_width = match length(style, PropertyId::Width) {
-        Some(Length::Auto) | None => match (offsets.left, offsets.right) {
-            (Some(left), Some(right)) => {
-                (containing.width - left - right - edges_x - margin_left - margin_right).max(0.0)
-            }
-            _ => (containing.width - edges_x - margin_left - margin_right).max(0.0),
-        },
-        Some(declared) => declared.resolve(base).map_or(0.0, |value| value.max(0.0)),
-    };
-    let box_width = content_width + edges_x;
-    let declared_height = used_height(style, containing.height);
-
-    let index = flow.boxes.len();
-    let run_start = flow.runs.len();
-    flow.boxes.push(BlockBox {
-        x: parent.x + margin_left,
-        y: static_top,
-        width: box_width,
-        height: 0.0,
-        background: background(style),
-        border_width,
-        border_color,
-        border_style: border_kind(style),
-        border_radius: 0.0,
-        gradient: None,
-        layer: None,
-        shadow: shadow::box_shadow(style),
-        outline: shadow::outline(style),
-        clip: None,
-        clips: clips(style),
-        transform: None,
-    });
-
-    let inside = Containing {
-        x: parent.x + margin_left + border_width,
-        y: static_top + border_width,
-        width: content_width + padding_left + padding_right,
-        height: None,
-    };
-    let content = ContentRect {
-        x: inside.x + padding_left,
-        y: inside.y + padding_top,
-        width: content_width,
-        height: declared_height,
-    };
-    let children_height = layout_children(document, node, styles, content, false, inside, flow);
-    let text_height = text::layout_inline(
-        document,
-        styles,
-        node,
-        content.x,
-        content.y + children_height,
-        content.width,
-        flow.runs,
-    );
-    let height = match declared_height {
-        Some(value) => value,
-        None => match (offsets.top, offsets.bottom, containing.height) {
-            (Some(top), Some(bottom), Some(base)) => {
-                (base - top - bottom - edges_y - margin_top - margin_bottom).max(0.0)
-            }
-            _ => children_height + text_height + edges_y,
-        },
-    };
-
-    let x = match (offsets.left, offsets.right) {
-        (Some(left), _) => containing.x + left + margin_left,
-        (None, Some(right)) => containing.x + containing.width - right - margin_right - box_width,
-        (None, None) => parent.x + margin_left,
-    };
-    let y = match (offsets.top, offsets.bottom) {
-        (Some(top), _) => containing.y + top + margin_top,
-        (None, Some(bottom)) => match containing.height {
-            Some(base) => containing.y + base - bottom - margin_bottom - height,
-            None => static_top,
-        },
-        (None, None) => static_top,
-    };
-
-    let provisional = flow
-        .boxes
-        .get(index)
-        .map_or((x, y), |block| (block.x, block.y));
-    if let Some(block) = flow.boxes.get_mut(index) {
-        block.x = x;
-        block.y = y;
-        block.width = box_width;
-        block.height = height;
-        block.gradient = gradient(style, box_width, height);
-        block.border_radius = radius(style, box_width, height);
-        block.layer = layer(style, x, y, box_width, height);
-        block.transform = transform(
-            style,
-            Place {
-                x,
-                y,
-                width: box_width,
-                height,
-                font: style.map_or(16.0, font_size_px),
-                containing: containing
-                    .height
-                    .map(|h| [containing.x, containing.y, containing.width, h]),
-            },
-        );
-    }
-    shift(
-        &mut flow.boxes[index + 1..],
-        x - provisional.0,
-        y - provisional.1,
-    );
-    shift_runs(
-        &mut flow.runs[run_start..],
-        x - provisional.0,
-        y - provisional.1,
-    );
 }

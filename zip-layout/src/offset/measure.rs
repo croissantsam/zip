@@ -31,7 +31,14 @@ pub(super) fn position(text: &str, width: f32, height: f32) -> Option<[f32; 2]> 
             }
         };
         let mut value = value;
-        if axis != 2
+        // Only a keyword takes an offset: a second bare length is the other
+        // coordinate, so `100% 100%` stays the bottom right corner.
+        let keyword = matches!(
+            lower.as_str(),
+            "left" | "right" | "top" | "bottom" | "center"
+        );
+        if keyword
+            && axis != 2
             && let Some(offset) = words
                 .get(index + 1)
                 .and_then(|next| length(next, if axis == 0 { width } else { height }))

@@ -207,7 +207,8 @@ pub(crate) fn offset_path(value: &str) -> Option<&str> {
     }
     let lower = text.to_ascii_lowercase();
     let shapes = [
-        "ray(", "path(", "circle(", "ellipse(", "inset(", "xywh(", "url(",
+        "ray(", "path(", "circle(", "ellipse(", "inset(", "xywh(", "polygon(", "rect(", "shape(",
+        "url(",
     ];
     (shapes.iter().any(|shape| lower.starts_with(shape)) && lower.contains(')')).then_some(text)
 }
@@ -221,7 +222,8 @@ pub(crate) fn offset_distance(value: &str) -> Option<&str> {
     (is_length(word) || is_percentage(word)).then_some(word)
 }
 
-/// Reads an `offset-rotate`: `auto`, `reverse`, an angle or `auto <angle>`.
+/// Reads an `offset-rotate`: `auto`, `reverse`, an angle, `auto <angle>` or
+/// `reverse <angle>`.
 pub(crate) fn offset_rotate(value: &str) -> Option<&str> {
     let text = value.trim();
     if text.eq_ignore_ascii_case("auto") || text.eq_ignore_ascii_case("reverse") {
@@ -230,7 +232,9 @@ pub(crate) fn offset_rotate(value: &str) -> Option<&str> {
     let rest = text
         .strip_prefix("auto")
         .or_else(|| text.strip_prefix("AUTO"))
-        .or_else(|| text.strip_prefix("Auto"));
+        .or_else(|| text.strip_prefix("Auto"))
+        .or_else(|| text.strip_prefix("reverse"))
+        .or_else(|| text.strip_prefix("REVERSE"));
     match rest {
         Some(rest) => is_angle(rest.trim()).then_some(text),
         None => is_angle(text).then_some(text),
@@ -329,6 +333,66 @@ pub(crate) fn outline(value: &str) -> Outline<'_> {
         }
     }
     outline
+}
+
+/// Reads one keyword out of the list the layout knows.
+fn keyword(value: &str, known: &[&'static str]) -> Option<&'static str> {
+    let word = value.trim();
+    known
+        .iter()
+        .find(|keyword| keyword.eq_ignore_ascii_case(word))
+        .copied()
+}
+
+/// Reads an `align-content` value.
+///
+/// The baseline forms are not read: they need the baseline of an item, which
+/// the flex container does not carry.
+pub(crate) fn align_content(value: &str) -> Option<&'static str> {
+    keyword(
+        value,
+        &[
+            "normal",
+            "start",
+            "end",
+            "center",
+            "space-between",
+            "space-around",
+            "space-evenly",
+            "stretch",
+            "flex-start",
+            "flex-end",
+        ],
+    )
+}
+
+/// Reads a `clear` value: the sides a box keeps clear of floats.
+pub(crate) fn clear(value: &str) -> Option<&'static str> {
+    keyword(value, &["none", "left", "right", "both"])
+}
+
+/// Reads a `direction` value: the inline direction of the text.
+pub(crate) fn direction(value: &str) -> Option<&'static str> {
+    keyword(value, &["ltr", "rtl"])
+}
+
+/// Reads a `corner-shape` value: the shapes the painter draws.
+///
+/// One keyword per corner is legal; the crate keeps one shape for all four, so
+/// the first keyword wins and every other one must still be readable.
+pub(crate) fn corner_shape(value: &str) -> Option<&'static str> {
+    const SHAPES: [&str; 6] = ["round", "bevel", "scoop", "notch", "square", "squircle"];
+    let mut parts = value.split_whitespace();
+    let word = parts.next()?;
+    let first = SHAPES
+        .iter()
+        .find(|shape| shape.eq_ignore_ascii_case(word))?;
+    for part in parts {
+        SHAPES
+            .iter()
+            .find(|shape| shape.eq_ignore_ascii_case(part))?;
+    }
+    Some(first)
 }
 
 /// Reports whether a word is a length, negative included.

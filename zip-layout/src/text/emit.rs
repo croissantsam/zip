@@ -58,7 +58,15 @@ pub(super) fn emit(lines: &[Line], frame: &Frame, runs: &mut Vec<TextRun>) -> f3
         } else {
             default_height
         };
-        let current = if index == last { last_align } else { align };
+        // `justify` fills every line but the last one and the lines a forced
+        // break ends, which keep the start edge, as CSS says.
+        let current = if index == last {
+            last_align
+        } else if line.forced && align == Alignment::Justify {
+            Alignment::Left
+        } else {
+            align
+        };
         let free = (width - line.width).max(0.0);
         let offset = match current {
             Alignment::Left | Alignment::Justify => 0.0,
@@ -70,7 +78,7 @@ pub(super) fn emit(lines: &[Line], frame: &Frame, runs: &mut Vec<TextRun>) -> f3
         let spaces = line
             .placed
             .iter()
-            .filter(|placed| !placed.glyph && placed.width > 0.0)
+            .filter(|placed| placed.space && placed.width > 0.0)
             .count();
         let extra = if current == Alignment::Justify && spaces > 0 {
             free / spaces as f32
@@ -79,8 +87,11 @@ pub(super) fn emit(lines: &[Line], frame: &Frame, runs: &mut Vec<TextRun>) -> f3
         };
         let mut shift = 0.0;
         for placed in &line.placed {
-            if !placed.glyph || placed.width <= 0.0 {
-                shift += extra;
+            if !placed.glyph {
+                // `justify` stretches a space and leaves a tab at its stop.
+                if placed.space && placed.width > 0.0 {
+                    shift += extra;
+                }
                 continue;
             }
             let leading = ((height - placed.style.font_size) / 2.0).max(0.0);
@@ -102,23 +113,29 @@ pub(super) fn emit(lines: &[Line], frame: &Frame, runs: &mut Vec<TextRun>) -> f3
                 clip: None,
                 paint: placed.style.paint,
             };
-            match runs.last_mut() {
-                Some(previous)
-                    if previous.color == run.color
-                        && previous.decoration == run.decoration
-                        && previous.paint == run.paint
-                        && (previous.height - run.height).abs() < 0.5
-                        && (previous.y - run.y).abs() < 0.5
-                        && (previous.x + previous.width - run.x).abs() < 0.5 =>
-                {
-                    previous.width += run.width;
-                }
-                _ => runs.push(run),
-            }
+            append(runs, run);
         }
         top += height;
     }
     (top - y - end_trim).max(0.0)
+}
+
+/// Appends one run, or widens the previous one when the two touch and look the
+/// same. A stretch of Ahem glyphs is one rectangle either way.
+fn append(runs: &mut Vec<TextRun>, run: TextRun) {
+    match runs.last_mut() {
+        Some(previous)
+            if previous.color == run.color
+                && previous.decoration == run.decoration
+                && previous.paint == run.paint
+                && (previous.height - run.height).abs() < 0.5
+                && (previous.y - run.y).abs() < 0.5
+                && (previous.x + previous.width - run.x).abs() < 0.5 =>
+        {
+            previous.width += run.width;
+        }
+        _ => runs.push(run),
+    }
 }
 
 /// Returns the leading above and below the glyphs of one line, in CSS pixels.

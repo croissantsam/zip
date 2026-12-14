@@ -145,17 +145,58 @@ class Stash:
         except OSError:
             pass
 
+# A handler reads the cookies of the request as objects with a name and a
+# value, and asks for every value of one name: `helpers.readCookies` does
+# exactly that, so a handler that answers with the cookie store it saw needs it.
+class Morsel:
+    def __init__(self, name, value):
+        self.name = name
+        self.value = value
+
+class Cookies:
+    def __init__(self, header):
+        self._values = {}
+        for part in header.split(b';'):
+            name, separator, value = part.partition(b'=')
+            name = name.strip()
+            if not separator or not name:
+                continue
+            value = value.strip()
+            if len(value) >= 2 and value.startswith(b'"') and value.endswith(b'"'):
+                value = value[1:-1]
+            self._values.setdefault(name, []).append(Morsel(name, value))
+    def __iter__(self):
+        return iter(self._values)
+    def get_list(self, name):
+        return self._values.get(name, [])
+    def get(self, name, default=None):
+        found = self._values.get(name)
+        return found[0].value if found else default
+
 class Request:
     def __init__(self, method, target, headers, body):
         self.method = method
         self.url = target
         self.headers = MultiDict(headers)
         self.raw_headers = headers
+        self.cookies = Cookies(b"; ".join(self.headers.get_list(b"cookie")))
         self.body = body
         path, _, query = target.partition('?')
         self.path = path
         self.query = query
         self.GET = MultiDict(_pairs(query.encode('latin-1')))
+        # A handler reads the URL in parts: a scheme and a host as text, a
+        # query as bytes. `content.py` answers on `request.url_parts.query`.
+        if '://' in target:
+            _scheme, _, _rest = target.partition('://')
+            _netloc, _, _rest = _rest.partition('/')
+            _path = '/' + _rest
+        else:
+            _scheme, _netloc, _path = 'http', '', target
+        _path = _path.partition('?')[0].partition('#')[0]
+        self.url_parts = types.SimpleNamespace(
+            scheme=_scheme, netloc=_netloc, path=_path,
+            query=query.encode('latin-1'), fragment='')
         self.POST = MultiDict(_pairs(body))
         self.server = types.SimpleNamespace(stash=Stash(sys.argv[2]))
 

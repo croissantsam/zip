@@ -117,6 +117,15 @@ impl PrefixMap {
             .map(|(_, prefix)| prefix.clone())
     }
 
+    /// Returns `true` when some namespace in the map takes `prefix`.
+    ///
+    /// An attribute keeps the prefix it was written with only when no other
+    /// namespace has claimed it: two prefixes that differ in case are two
+    /// different prefixes.
+    fn uses_prefix(&self, prefix: &str) -> bool {
+        self.entries.iter().any(|(_, value)| value == prefix)
+    }
+
     /// Binds `namespace` to `prefix`, replacing the prefix seen before it.
     fn set(&mut self, namespace: &str, prefix: &str) {
         if let Some(entry) = self.entries.iter_mut().find(|(key, _)| key == namespace) {
@@ -182,6 +191,7 @@ fn write(
         NodeData::Element(element) => write_element(document, node, element, namespace, map, state),
         NodeData::Text(text) => Some(escape_text(text)),
         NodeData::Comment(text) => Some(format!("<!--{text}-->")),
+        NodeData::Cdata(text) => Some(format!("<![CDATA[{text}]]>")),
         NodeData::ProcessingInstruction(instruction) => Some(format!(
             "<?{} {}?>",
             instruction.target(),
@@ -423,12 +433,28 @@ fn write_attributes(
                 match map.prefix(namespace) {
                     Some(prefix) => candidate = Some(prefix),
                     None => {
-                        let generated = state.generate(map, namespace);
-                        result.push_str(&format!(
-                            " xmlns:{generated}=\"{}\"",
-                            escape_attribute(namespace)
-                        ));
-                        candidate = Some(generated);
+                        // An attribute that a script wrote with a prefix keeps
+                        // it when no other namespace took it, as the algorithm
+                        // says: `xl:type` stays `xl:type`.
+                        let own = attribute.prefix();
+                        match own {
+                            Some(prefix) if prefix != "xmlns" && !map.uses_prefix(prefix) => {
+                                map.set(namespace, prefix);
+                                result.push_str(&format!(
+                                    " xmlns:{prefix}=\"{}\"",
+                                    escape_attribute(namespace)
+                                ));
+                                candidate = Some(prefix.to_owned());
+                            }
+                            _ => {
+                                let generated = state.generate(map, namespace);
+                                result.push_str(&format!(
+                                    " xmlns:{generated}=\"{}\"",
+                                    escape_attribute(namespace)
+                                ));
+                                candidate = Some(generated);
+                            }
+                        }
                     }
                 }
             }

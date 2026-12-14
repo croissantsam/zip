@@ -10,7 +10,7 @@
 //! cut per partially contained branch, plus the children between them.
 
 use crate::ScriptError;
-use v8::{Local, Object, PinScope};
+use v8::{FunctionCallbackArguments, Local, Object, PinScope, ReturnValue, Value};
 
 /// The `Range` and `StaticRange` classes of one realm.
 const CLASSES: &str = r#"
@@ -1194,6 +1194,22 @@ const CLASSES: &str = r#"
     });
   });
 
+  // The fragment parses in the context of the start node, or of the element
+  // around it when that node is not an element, and belongs to its document.
+  Object.defineProperty(Range.prototype, 'createContextualFragment', {
+    value: function (html) {
+      if (arguments.length === 0) {
+        throw new TypeError('createContextualFragment needs a markup argument');
+      }
+      if (!(this instanceof Range)) {
+        throw new TypeError('Illegal invocation');
+      }
+      return globalThis.__zipContextualFragment(
+        this.startContainer, String(html));
+    },
+    writable: true, enumerable: true, configurable: true
+  });
+
   function StaticRange(init) {
     if (!(this instanceof StaticRange)) {
       throw new TypeError('Illegal constructor');
@@ -1609,12 +1625,76 @@ const LIVE: &str = r#"
 })();
 "#;
 
+/// Runs `Range.createContextualFragment`: the parsed nodes go into a new
+/// fragment of the reference node's document.
+fn contextual_fragment(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let value = arguments.get(0);
+    if value.is_null_or_undefined() {
+        super::bindings::throw_type_error(scope, "not a DOM node");
+        return;
+    }
+    let Some(object) = value.to_object(scope) else {
+        super::bindings::throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let Some(reference) = super::bindings::node_from_object(scope, object) else {
+        super::bindings::throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let html = arguments.get(1).to_rust_string_lossy(scope);
+    let xml = owner_is_xml(scope, object, reference);
+    match super::with_session_mut(|session| {
+        super::dom::contextual_fragment(&mut session.document, reference, &html, xml)
+    }) {
+        Some(Ok(fragment)) => {
+            return_value.set(super::bindings::node_object(scope, fragment).into());
+        }
+        Some(Err(error)) => super::bindings::throw_dom_error(scope, error),
+        None => {}
+    }
+}
+
+/// Returns whether the document that made the wrapper of `object` is an XML
+/// document.
+///
+/// A detached node has no root to ask, so the wrapper records the document it
+/// came from as `__zipOwner`; without it the tree answers, and a tree nobody
+/// knows keeps the HTML rule.
+fn owner_is_xml(
+    scope: &mut PinScope<'_, '_>,
+    object: Local<'_, Object>,
+    reference: zip_dom::NodeId,
+) -> bool {
+    let owner = v8::String::new(scope, "__zipOwner")
+        .and_then(|key| object.get(scope, key.into()))
+        .filter(|value| value.is_object())
+        .and_then(|value| value.to_object(scope))
+        .and_then(|owner| super::bindings::node_from_object(scope, owner))
+        .unwrap_or(reference);
+    super::with_session(|session| {
+        session
+            .document
+            .document_of(owner)
+            .is_some_and(|root| !session.document.is_html_document(root))
+    })
+    .unwrap_or(false)
+}
+
 /// Installs the `Range` classes and globals into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let error = || ScriptError {
         name: "Error".to_owned(),
         message: "cannot install the range classes".to_owned(),
     };
+    let global = scope.get_current_context().global(scope);
+    if let Some(name) = v8::String::new(scope, "__zipContextualFragment") {
+        let function = v8::Function::new(scope, contextual_fragment).ok_or_else(error)?;
+        global.set(scope, name.into(), function.into());
+    }
     let source = v8::String::new(scope, CLASSES).ok_or_else(error)?;
     let script = v8::Script::compile(scope, source, None).ok_or_else(error)?;
     script.run(scope).ok_or_else(error)?;

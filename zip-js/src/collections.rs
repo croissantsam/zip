@@ -451,7 +451,21 @@ const CLASSES: &str = r#"
     configurable: true
   });
 
-  globalThis.__zipCollectionDocumentMethods = queries;
+  // `getElementsByName` belongs to `Document` alone, so it stays out of the
+  // table that becomes the method set of `Element.prototype`.
+  var documentQueries = Object.create(queries);
+  documentQueries.getElementsByName = function (name) {
+    requireArgument('getElementsByName', arguments.length);
+    var root = this;
+    var wanted = String(name);
+    return collectionFrom(function () {
+      return descendants(root, function (element) {
+        return element.namespaceURI === XHTML_NS &&
+          element.getAttribute('name') === wanted;
+      });
+    });
+  };
+  globalThis.__zipCollectionDocumentMethods = documentQueries;
   globalThis.HTMLCollection = HTMLCollection;
 })();
 "#;
@@ -484,6 +498,7 @@ pub(crate) fn install_document(scope: &mut PinScope<'_, '_>, document: Local<'_,
         "getElementsByTagName",
         "getElementsByTagNameNS",
         "getElementsByClassName",
+        "getElementsByName",
     ] {
         let Some(key) = v8::String::new(scope, name) else {
             continue;

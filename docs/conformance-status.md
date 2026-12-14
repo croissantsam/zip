@@ -17,14 +17,14 @@ run, never from this page.
 |---|---|---|---|---|
 | WPT, html5lib parser cases | `3d7a5a5` | 62 case files, 1,973 cases | 1,973 cases | 2.5% of the 78,097 WPT test files |
 | WPT, `url/` cases | `3d7a5a5` | 4 run files, 1,376 cases | 1,376 cases | 100% of the 1,376 cases |
-| WPT, `dom/` harness | `3d7a5a5` | 731 run files of 868, 61,765 tests | 60,067 tests | 97% of the 61,765 tests |
-| WPT, `fetch/` harness | `3d7a5a5` | 75 run files of 341 recorded, 1,315 tests | 1,061 tests | 81% of the 1,315 tests |
-| WPT, `domparsing/` harness | `3d7a5a5` | 108 files, 2,576 tests | 222 tests | 8.6% of the 2,576 tests |
+| WPT, `dom/` harness | `3d7a5a5` | 731 run files of 868, 61,772 tests | 60,233 tests | 97% of the 61,772 tests |
+| WPT, `fetch/` harness | `3d7a5a5` | 75 run files of 46 recorded, 1,315 tests | 1,115 tests | 85% of the 1,315 tests |
+| WPT, `domparsing/` harness | `3d7a5a5` | 108 files, 2,576 tests | 940 tests | 36% of the 2,576 tests |
 | WPT, `mathml/` harness | `3d7a5a5` | 651 files, 2,902 tests | 40 tests | 1.4% of the 2,902 tests |
 | WPT, `html/` harness | `3d7a5a5` | 12,636 run files, 96,378 tests | 11,561 tests | 12.0% of the 96,378 tests |
 | WPT, `conformance-checkers/` | `3d7a5a5` | 4,400 files, 0 tests | 0 | 0% |
 | WPT, eight area harnesses | `3d7a5a5` | `svg/`, `referrer-policy/`, `content-security-policy/`, `mixed-content/`, `service-workers/`, `shadow-dom/`, `navigation-api/`, `webvtt/`: 7,137 files, 49,570 tests | 1,292 tests | 2.6% of the 49,570 tests |
-| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 670 pass, 1,712 fail, 16,608 skip | 670 case files | 3.5% of the 18,990 reftest files |
+| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 752 pass, 1,741 fail, 16,497 skip | 752 case files | 4.0% of the 18,990 reftest files |
 | Test262, V8 | `e4a5a93b` | 53,999 files of 54,293, 85,152 cases | 82,825 cases | 97.3% of the 85,152 cases |
 | Test262, Zip host | `e4a5a93b` | 53,999 files of 54,293, 85,152 cases | 82,788 cases | 97.2% of the 85,152 cases |
 
@@ -40,9 +40,11 @@ reads counts as not run, not as a measured failure.
 | `html/syntax/parsing` (outside the 78,097) | 62 `.dat` | — | cases | 1,973 | 0 | 0% |
 | `url/` | 6 | 0.0% | cases | 1,376 | 0 | 0% |
 | `dom/` | 796 | 1.0% | subtests | 59,975 | 1,652 | 2.7% |
-| `fetch/` | 346 | 0.4% | tests | 1,061 | 254 | 19.3% |
+| `fetch/` | 346 | 0.4% | tests | 1,115 | 200 | 15.2% |
+| `cookies/` | 61 | 0.1% | tests | 298 | 137 (105 fail, 32 timeout) | 31.5% |
+| `xhr/` | 146 | 0.2% | tests | 447 | 176 (168 fail, 8 timeout) | 28.3% |
 | `domparsing/` | 104 | 0.1% | tests | 192 | 4,960 (4,576 fail, 384 timeout) | 96.3% |
-| `css/` reftests | 18,990 | 24.3% | files | 707 | 18,283 (1,666 fail, 16,617 skip) | 96.3% |
+| `css/` reftests | 18,990 | 24.3% | files | 752 | 18,286 (1,741 fail, 16,497 skip) | 96.3% |
 | `css/` other cases | 21,554 | 27.6% | files | 0 | 21,554 not run | 100% |
 | `html/` outside the parser cases | 12,275 | 15.7% | tests | 11,561 | 84,817 | 88.0% |
 | `conformance-checkers/` | 4,172 | 5.3% | files | 0 | 4,172 not run | 100% |
@@ -64,7 +66,7 @@ the files that no runner reads yet.
 
 The `dom/` harness also reads `.any.js` and `.js` files that the 78,097 file
 count leaves out, so its own scope is 868 files. The same holds for `fetch/`
-(341 files) and `domparsing/` (108 files). The `mathml/` harness reads 651
+(46 recorded files) and `domparsing/` (108 files). The `mathml/` harness reads 651
 files: the rest of its 870 files are `.mjs` files that it does not classify.
 The `html/` harness reads 12,636 files: the 12,275 WPT files plus 361 variant
 files. `conformance-checkers/` validates markup rather than browser behavior.
@@ -88,15 +90,15 @@ Compare the passing count first; the percentage moves with both sides.
 `wpt.html.expectations`, `wpt.url.expectations` and `wpt.reftest.expectations`
 record every failing and every skipped file, so CI fails on a new failure and
 reports a new pass. Zip runs the parser cases, part of `url/`, part of `dom/`,
-part of `fetch/`, `domparsing/`, `mathml/`, `html/`, the eight area harnesses
+part of `fetch/`, `cookies/`, `xhr/`, `domparsing/`, `mathml/`, `html/`, the
+eight area harnesses
 and the `css/` reftests today, and nothing else of WPT.
 
 The `fetch/` row counts the five directories that run end to end today:
 `fetch/api/headers/`, `fetch/api/basic/`, `fetch/api/redirect/`,
-`fetch/content-length/` and `fetch/h1-parsing/`. `fetch/http-cache/` and
-`cookies/` sit outside the row: they do not run end to end yet. A cookie file
-needs a jar that a frame can set and clear, and a cache file fails on a header
-the client does not keep. `wpt.fetch.expectations`
+`fetch/content-length/` and `fetch/h1-parsing/`. `fetch/http-cache/` sits outside
+the row: no file of it passes in full yet, because a cache file fails on a
+header the client does not keep. `wpt.fetch.expectations`
 holds every recorded file of the network scope, so the row grows as the rest
 of that list starts to run; it is not the whole of `fetch/` yet. A run of `fetch
 ` as one directory also reaches files with no entry, so it is not a complete
@@ -237,6 +239,50 @@ waits for an event or a promise that never settles. The usual missing APIs:
   All 8 `NodeList-*` files pass.
 - A page answers `window.parent` and `window.top` with itself, so a script that
   walks up from a frame reaches the page and stops there.
+- The partial-update methods exist: `appendHTML`, `prependHTML`, `beforeHTML`,
+  `afterHTML`, `replaceWithHTML`, their `Unsafe` twins, and `setHTML`. The markup
+  parses as HTML in the context of the receiver or of its parent, so a `<td>`
+  survives in a `<tr>` and drops in a `<div>`. The safe family removes scripts,
+  and `options.sanitizer.removeElements` removes more. `positional-methods.html`
+  passes 442 of its 480 checks, and `positional-html-into-script-safe.html` is
+  green.
+- The safe family does nothing when the target is a `<script>`, HTML or SVG, or
+  the neighbour of a script's child. An `Unsafe` method runs the scripts of its
+  markup when the call passes `{runScripts: true}`, in document order and in the
+  realm of the page, except when they land in `template.content`.
+- `Range.createContextualFragment` returns a fragment of the document of its
+  start node, and makes no `<body>` when the context is the document root. In an
+  XML document it parses as XML and keeps the namespaces in scope at the context
+  node, so a prefix declared above the context resolves in the fragment.
+- A click runs the activation behavior of one element only: a `submit` or
+  `reset` event does not bubble into an ancestor `<form>`, so a form inside a
+  form submits once. `Event-dispatch-single-activation-behavior.html` passes 132
+  of 132.
+- `a.href` and `area.href` resolve against the base URL of the document, and a
+  link with an empty own `href` does not follow.
+- The XML parser refuses a name with an empty part or a second colon, and a
+  reserved `xmlns` or `xml:` prefix, so `<span :test="testing">` is not well
+  formed and `DOMParser` answers with a `parsererror`.
+- A CDATA section keeps its own node kind: `nodeType` 4, the name
+  `#cdata-section`, and `<![CDATA[…]]>` on the way back, clone and import
+  included. Its interface sits under `Text`, so it keeps `splitText`.
+- A `DOMParser` keeps the URL of its realm from its construction, so the method
+  of a frame called from the page returns the URL of the frame.
+- A document the parser makes is a `Document`, even when it holds XML: only
+  `DOMImplementation.createDocument` makes an `XMLDocument`, which inherits
+  `Document`. The `DOMParser` cases assert that their documents are not
+  `XMLDocument`.
+- `moveBefore` is a method of `ParentNode`: an element, a fragment and a
+  document have it, a text, a comment, a doctype and a processing instruction do
+  not, and only an element and character data can move.
+- A node removed from a subtree observed with `subtree` stays observed until the
+  notification, and the notification drops the transient record.
+- The state of an event lives under a well-known symbol, so an event made in a
+  frame dispatches into another realm.
+- A document in the SVG namespace reports `image/svg+xml`, and a `DOMParser`
+  XHTML document makes XHTML elements even without an `xmlns`. A document
+  answers `getElementById("")` with null, and `createEvent("TouchEvent")`
+  throws `NotSupportedError`.
 - A `template` keeps its contents: `content` returns the fragment, and
   `Symbol.unscopables` lists the methods a template shadows. An insertion
   clears the `nonce` of the node, as the standard says, and `moveBefore` puts
@@ -508,8 +554,10 @@ In order of what moves the number most:
 2. The long tail of `dom/nodes`: most of the failing files lose only one or
    two checks, and many declare no test at all because the first line of their
    script throws. One file lost that way is worth many checks.
-3. `XMLSerializer` and the URL base of `DOMParser`, which block most of
-   `domparsing/`.
+3. The stream API of `domparsing/` — `streamAppendHTML`, `streamReplaceWithHTML`
+   and the sanitizer — which holds 1,528 of its remaining checks. A declarative
+   shadow root does not attach, and an inserted `<script>` runs only through the
+   `Unsafe` family.
 4. `element.createValueRange` in the tentative `OpaqueRange` suite.
 5. A handler content attribute such as `onclick` set through `setAttribute`
    installs no listener: it costs `remove-unscopable` and others.

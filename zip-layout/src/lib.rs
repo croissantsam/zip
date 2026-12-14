@@ -57,10 +57,12 @@
 
 #![forbid(unsafe_code)]
 
+mod absolute;
 mod clip;
 mod color;
 mod flex;
 mod flex_style;
+mod float;
 mod flow;
 mod length;
 mod margin;
@@ -78,6 +80,7 @@ pub use types::{
     TextRun, Transform,
 };
 
+pub(crate) use absolute::layout_absolute;
 pub(crate) use flow::*;
 pub(crate) use length::*;
 pub(crate) use margin::*;

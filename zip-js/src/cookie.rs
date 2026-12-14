@@ -75,6 +75,13 @@ const ACCESSOR: &str = r#"
   globalThis.__zipCookieAccessor = true;
 
   function url() {
+    // A frame document has a URL of its own, and the jar must see that path:
+    // a cookie set at `/cookies/resources/` belongs to the frame, not to the
+    // page that holds it.
+    var realm = globalThis.__zipRealmDocumentUrl;
+    if (typeof realm === 'string' && realm.length > 0) {
+      return realm;
+    }
     var page = globalThis.__zipDocumentUrl();
     if (typeof page === 'string' && page.length > 0) {
       return page;

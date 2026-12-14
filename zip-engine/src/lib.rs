@@ -10,12 +10,23 @@
 //! - Contexts and pages with explicit, non-reused identifiers.
 //! - Bounded contexts, pages and event queues.
 //! - Absolute URL parsing through `zip-net` for navigation validation.
-//! - Synchronous navigation for `about:blank` and non-base64 `data:text/html`
-//!   URLs, with HTML parsing through `html5lib-parser`.
+//! - Synchronous navigation for `about:blank`, `data:text/html` URLs in their
+//!   percent or base64 form, and the documents a host registers behind a
+//!   `blob:` URL, with HTML parsing through `html5lib-parser`.
 //! - Pages own their parsed `zip-dom` document. Embedders can read only safe
 //!   document summaries such as the title; internal DOM types never cross the
 //!   API boundary.
 //! - Ordered lifecycle and navigation events.
+//! - Bounded session history on a page: entries, state and traversal without a
+//!   document reload. A traversal records a `popstate` payload that the host
+//!   takes with [`Page::take_popstate`], and `history.go(0)` reloads the entry.
+//!   [`Engine::open_window`] opens another page in the same context for
+//!   `about:blank` and `data:` URLs, with its opener and target name, and
+//!   [`Engine::open_frame`] opens a child browsing context.
+//! - `window.history`, `window.name`, `window.length` and `window.open` reach
+//!   the page through the `WindowHost` bridge of `zip-js`. A realm notes its
+//!   writes and the page applies them when the realm closes; a `window.open`
+//!   request waits for the host in [`Page::take_window_requests`].
 //! - Page scripts through V8, in the `zip-js` crate. A host
 //!   calls [`Page::run_script`] for one script, or [`Page::open_script_realm`]
 //!   for a realm that keeps its globals and microtask queue across
@@ -31,22 +42,30 @@
 
 #![forbid(unsafe_code)]
 
+mod blob;
 mod context;
 mod engine;
 mod error;
 mod event;
+mod frame;
+mod history;
 mod ids;
 mod net;
 mod page;
 mod url;
+mod window_host;
 
+pub use blob::{BlobDocument, BlobStore};
 pub use context::{BrowserContext, ContextConfig};
 pub use engine::{Engine, EngineConfig, PageConfig};
 pub use error::EngineError;
 pub use event::EngineEvent;
+pub use frame::FrameDocuments;
+pub use history::HistoryEntry;
 pub use ids::{ContextId, NavigationId, PageId};
 pub use net::{HttpNetwork, SharedNetwork};
 pub use page::{DocumentLifecycle, Page};
+pub use window_host::WindowRequest;
 pub use zip_base::ViewportSize;
 pub use zip_js::{FrameLoader, ScriptEvaluation, ScriptOutcome, ScriptRealm};
 pub use zip_js::{NetError, Network, Request, RequestId, Response};

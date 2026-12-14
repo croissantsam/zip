@@ -118,7 +118,7 @@ Keep each file at or below 400 lines and split by responsibility.
 
 ## Supported subset (start of M2)
 
-Fifty-six properties: `display`, `visibility`, `color`, `background-color`,
+Seventy-five properties: `display`, `visibility`, `color`, `background-color`,
 `font-size`, `font-weight`, `font-style`, `text-align`, `width`, `height`, the
 four `margin-*`, the four `padding-*`, `border-width`, `border-style`,
 `border-color`, `border-radius`, `background-image`, `position`, `top`,
@@ -129,13 +129,19 @@ four `margin-*`, the four `padding-*`, `border-width`, `border-style`,
 `outline-color`, `outline-offset`, `box-shadow`, `overflow-wrap`,
 `word-break`, `text-underline-offset`, `text-decoration-inset`, `tab-size`,
 `text-align-last`, `background-repeat`, `background-position`,
-`background-size`, `background-clip` and `text-box-trim`. The three border longhands
+`background-size`, `background-clip`, `text-box-trim`, `transform`,
+`transform-origin`, `offset-path`, `offset-distance`, `offset-rotate`,
+`offset-position`, `offset-anchor`, `corner-shape`, `flex-wrap`,
+`align-content`, `direction`, `clear`,
+`flex-direction`, `justify-content`, `align-items`, `row-gap`, `column-gap`,
+`flex-grow` and `flex-basis`. The three border longhands
 hold one uniform value each: four sides that differ, or a `border-top`
 shorthand, set the uniform value or nothing. `visibility`, `color`, the four
 font properties, `text-indent`, the four `text-decoration-*` properties,
 `text-shadow`, `overflow-wrap`, `word-break`, `text-underline-offset`,
 `text-decoration-inset`, `tab-size` and `text-align-last` inherit; the rest do
-not.
+not. `line-height` keeps a bare number and an `em` length, so the text pass
+resolves it against the font size.
 `text-decoration` and `outline` are shorthands of those longhands. The size and spacing properties keep
 their declared text like every other property: `width` and `height` start at
 `auto`, the margins and paddings at `0px`, the offsets at `auto`, `position` at

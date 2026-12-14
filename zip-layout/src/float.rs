@@ -1,0 +1,258 @@
+//! Floating boxes: `float: left` and `float: right`.
+//!
+//! A float leaves the normal flow: it gives no height to its parent and no
+//! place to the boxes after it. It sits at the inline start or the inline end
+//! of the line where the flow would have put it, and it moves to the next band
+//! down only when it does not fit beside the floats already there.
+//!
+//! Placement uses the margin box of the float, as CSS does, so a margin pushes
+//! the next float away and a negative margin lets two floats overlap. A float
+//! of zero width or zero height occupies no room, which is what an empty margin
+//! box means. Text does not wrap beside a float yet, because the line boxes of
+//! the text pass do not know the floats of their block.
+//!
+//! `clear` is not read: `zip-style` has no such property.
+
+use crate::*;
+use zip_style::{ComputedStyle, PropertyId};
+
+/// The side a box floats to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Side {
+    /// At the inline start, stacked from the left edge.
+    Left,
+    /// At the inline end, stacked from the right edge.
+    Right,
+}
+
+/// The margin box of a float that the caller wants placed.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Outer {
+    /// Width of the margin box, margins included.
+    pub(crate) width: f32,
+    /// Height of the margin box, margins included.
+    pub(crate) height: f32,
+}
+
+/// A float that is already placed, described by its margin box.
+#[derive(Clone, Copy, Debug)]
+struct Placed {
+    /// Left edge of the margin box.
+    left: f32,
+    /// Top edge of the margin box.
+    top: f32,
+    /// Right edge of the margin box.
+    right: f32,
+    /// Bottom edge of the margin box.
+    bottom: f32,
+}
+
+impl Placed {
+    /// Reports whether this float shares a band with a box at `top` of `height`.
+    ///
+    /// A box without height shares no band, so it never pushes a float down,
+    /// and a float without height blocks nothing.
+    fn shares(&self, top: f32, height: f32) -> bool {
+        const EPSILON: f32 = 0.001;
+        height > 0.0 && self.bottom - top > EPSILON && top + height - self.top > EPSILON
+    }
+}
+
+/// The floats of one block container, in the order they were placed.
+///
+/// The list lives for the layout of one container, so a float of a child does
+/// not move the boxes of the parent or of a sibling container.
+#[derive(Debug, Default)]
+pub(crate) struct Floats {
+    placed: Vec<Placed>,
+}
+
+impl Floats {
+    /// Returns an empty set of floats.
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    /// Places one float and returns the left and top of its margin box.
+    ///
+    /// The band starts at `line_top`, which is where the flow stands when the
+    /// float arrives. A float that does not fit beside the floats of that band
+    /// moves down to the lowest bottom among them, and tries again.
+    pub(crate) fn place(
+        &mut self,
+        side: Side,
+        outer: Outer,
+        line_top: f32,
+        content: ContentRect,
+    ) -> [f32; 2] {
+        let mut top = line_top;
+        let mut left = content.x;
+        for _ in 0..32 {
+            if let Some(found) = self.fit(side, outer.width, top, outer.height, content) {
+                left = found;
+                break;
+            }
+            // The float does not fit beside the floats of this band. It moves
+            // under them, or it overhangs the container when it is wider than
+            // the room it finds, which CSS allows.
+            match self.lowest(top, outer.height) {
+                Some(next) if next > top => top = next,
+                _ => break,
+            }
+        }
+        self.placed.push(Placed {
+            left,
+            top,
+            right: left + outer.width,
+            bottom: top + outer.height,
+        });
+        [left, top]
+    }
+
+    /// Returns the left edge of the margin box of a float, or `None` when the
+    /// band has no room for it.
+    ///
+    /// A left float starts at the inline start of the band and steps past every
+    /// float it overlaps, a right float starts at the inline end and steps the
+    /// other way. A float that leaves the band, or that overhangs the inline
+    /// start or the inline end, moves down instead. A float wider than the
+    /// whole band overhangs the inline end, as CSS allows.
+    fn fit(
+        &self,
+        side: Side,
+        width: f32,
+        top: f32,
+        height: f32,
+        content: ContentRect,
+    ) -> Option<f32> {
+        const EPSILON: f32 = 0.001;
+        let mut left = match side {
+            Side::Left => content.x,
+            Side::Right => content.x + content.width - width,
+        };
+        for _ in 0..16 {
+            let Some(placed) = self.placed.iter().find(|placed| {
+                placed.shares(top, height)
+                    && left + width - placed.left > EPSILON
+                    && placed.right - left > EPSILON
+            }) else {
+                break;
+            };
+            left = match side {
+                Side::Left => placed.right,
+                Side::Right => placed.left - width,
+            };
+        }
+        let inside =
+            left + EPSILON >= content.x && left + width - EPSILON <= content.x + content.width;
+        // A float wider than the band overhangs the inline end of a left band.
+        let overhangs = width - EPSILON <= content.width && left <= content.x + content.width;
+        (inside || (overhangs && left <= content.x)).then_some(left)
+    }
+
+    /// Returns the lowest bottom among the floats that share the band at `top`.
+    fn lowest(&self, top: f32, height: f32) -> Option<f32> {
+        self.placed
+            .iter()
+            .filter(|placed| placed.shares(top, height))
+            .map(|placed| placed.bottom)
+            .fold(None, |lowest: Option<f32>, bottom| {
+                Some(lowest.map_or(bottom, |value| value.min(bottom)))
+            })
+    }
+
+    /// Returns the free inline space of a block at `top`: its left edge and its
+    /// width.
+    ///
+    /// Text does not wrap beside a float yet, so the caller shrinks the whole
+    /// text of the block to the room the floats of the first band leave. A
+    /// float that starts at the inline start takes the left room, one that ends
+    /// at the inline end takes the right room.
+    pub(crate) fn free(&self, top: f32, content: ContentRect) -> (f32, f32) {
+        const EPSILON: f32 = 0.5;
+        let mut left = content.x;
+        let mut right = content.x + content.width;
+        for placed in &self.placed {
+            if !placed.shares(top, 1.0) {
+                continue;
+            }
+            if placed.left - content.x < EPSILON && placed.right > left {
+                left = placed.right;
+            }
+            if content.x + content.width - placed.right < EPSILON && placed.left < right {
+                right = placed.left;
+            }
+        }
+        (left, (right - left).max(0.0))
+    }
+
+    /// Returns the lowest bottom among the floats that a box would overlap.
+    ///
+    /// A box that establishes its own block formatting context, such as one
+    /// with `overflow` other than `visible`, must start below the floats that
+    /// share its band and cross its width. `None` means it overlaps none.
+    pub(crate) fn avoid(&self, left: f32, right: f32, top: f32, height: f32) -> Option<f32> {
+        const EPSILON: f32 = 0.001;
+        self.placed
+            .iter()
+            .filter(|placed| {
+                placed.shares(top, height)
+                    && placed.right - left > EPSILON
+                    && right - placed.left > EPSILON
+            })
+            .map(|placed| placed.bottom)
+            .reduce(f32::max)
+    }
+}
+
+/// Reports whether a box takes part in a block container as a block.
+///
+/// `flow-root` is a block box that also establishes its own formatting
+/// context, and the crate lays it out as a block.
+pub(crate) fn block_level(style: Option<&ComputedStyle<'_>>) -> bool {
+    style.is_some_and(|style| {
+        style
+            .get(PropertyId::Display)
+            .eq_ignore_ascii_case("flow-root")
+    })
+}
+
+/// Reports whether a box establishes its own block formatting context.
+///
+/// Such a box avoids the floats beside it instead of overlapping them. The two
+/// forms this slice reads are an `overflow` other than `visible` and the
+/// `flow-root` display.
+pub(crate) fn establishes(style: Option<&ComputedStyle<'_>>) -> bool {
+    let Some(style) = style else {
+        return false;
+    };
+    let overflow = style.get(PropertyId::Overflow);
+    let clips = !overflow.is_empty() && !overflow.eq_ignore_ascii_case("visible");
+    clips
+        || style
+            .get(PropertyId::Display)
+            .eq_ignore_ascii_case("flow-root")
+}
+
+/// Reads the side a box floats to, or `None` when it is in the flow.
+pub(crate) fn side(style: Option<&ComputedStyle<'_>>) -> Option<Side> {
+    let value = style?.get(PropertyId::Float);
+    if value.eq_ignore_ascii_case("left") || value.eq_ignore_ascii_case("inline-start") {
+        Some(Side::Left)
+    } else if value.eq_ignore_ascii_case("right") || value.eq_ignore_ascii_case("inline-end") {
+        Some(Side::Right)
+    } else {
+        None
+    }
+}
+
+/// Returns one margin of a float in CSS pixels, negative values included.
+///
+/// A float keeps its negative margins: they let two floats overlap, which the
+/// tests of `css/CSS2/floats` cover. `auto` counts as zero on a float.
+pub(crate) fn margin(style: Option<&ComputedStyle<'_>>, property: PropertyId, base: f32) -> f32 {
+    match length(style, property) {
+        Some(Length::Auto) | None => 0.0,
+        Some(declared) => declared.resolve(base).unwrap_or(0.0),
+    }
+}

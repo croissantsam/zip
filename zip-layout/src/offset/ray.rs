@@ -19,9 +19,9 @@ use super::measure;
 
 /// A ray: where it starts, its direction and its length.
 pub(super) struct Ray {
-    /// Start of the ray in the coordinates of the containing block, when the
-    /// value gives an `at <position>`.
-    pub(super) start: Option<[f32; 2]>,
+    /// Start of the ray in viewport pixels, from `at <position>` or from the
+    /// offset starting position of the page.
+    pub(super) start: [f32; 2],
     /// Direction of the ray, clockwise from the `x` axis.
     pub(super) angle: f32,
     /// Length of the ray in pixels, infinite when the containing block is
@@ -30,7 +30,7 @@ pub(super) struct Ray {
 }
 
 /// Reads `ray(<angle> [<size>] [contain] [at <position>])`.
-pub(super) fn ray(text: &str, place: Place) -> Option<Ray> {
+pub(super) fn ray(text: &str, place: Place, fallback: [f32; 2]) -> Option<Ray> {
     let inner = text.trim().strip_prefix("ray(")?.strip_suffix(')')?;
     let (body, start) = match split_at(inner) {
         Some((body, position)) => {
@@ -54,7 +54,7 @@ pub(super) fn ray(text: &str, place: Place) -> Option<Ray> {
         }
         size = Some(word.to_ascii_lowercase());
     }
-    let point = start.unwrap_or([place.x, place.y]);
+    let point = start.unwrap_or(fallback);
     let length = match size.as_deref() {
         Some("closest-side") => closest_side(point, place.containing)?,
         Some("farthest-side") => farthest_side(point, place.containing)?,
@@ -74,7 +74,7 @@ pub(super) fn ray(text: &str, place: Place) -> Option<Ray> {
         length
     };
     Some(Ray {
-        start,
+        start: point,
         angle: direction,
         length,
     })
@@ -137,13 +137,19 @@ fn distance(from: [f32; 2], to: [f32; 2]) -> f32 {
 
 /// Returns where a ray of that direction leaves the containing block.
 ///
-/// CSS gives zero when the start point lies on the boundary of the containing
-/// block or outside it, because the ray does not cross the box at all.
+/// Every side counts as a line that extends out to infinity, so a start point
+/// on a side gets the distance to the line the ray crosses, never a negative
+/// number: a ray that leaves from a corner runs to the opposite side. A start
+/// point outside the containing block gives zero, as CSS says, because the ray
+/// does not cross the box at all.
 fn sides(point: [f32; 2], containing: Option<[f32; 4]>, angle: f32) -> Option<f32> {
     let containing = containing?;
     let [x, y, width, height] = containing;
-    let inside = point[0] > x && point[0] < x + width && point[1] > y && point[1] < y + height;
-    if !inside {
+    let outside = point[0] < x - 1.0e-3
+        || point[1] < y - 1.0e-3
+        || point[0] > x + width + 1.0e-3
+        || point[1] > y + height + 1.0e-3;
+    if outside {
         return Some(0.0);
     }
     let [left, top, right, bottom] = edges(containing, point);
@@ -154,7 +160,7 @@ fn sides(point: [f32; 2], containing: Option<[f32; 4]>, angle: f32) -> Option<f3
             best = best.min(distance / direction);
         }
     }
-    Some(best)
+    Some(if best.is_finite() { best } else { 0.0 })
 }
 
 /// Reads `offset-distance` as a distance in pixels along the path.

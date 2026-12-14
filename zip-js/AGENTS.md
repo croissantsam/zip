@@ -78,9 +78,28 @@ CSS layout or the shell.
   `insertBefore`, `append` or `prepend` inserts its children and is left empty.
   A document is its own parent for these methods, so a created document whose
   `body` is null still takes a child. `replaceChildren` removes the children
-  and then inserts, so one mutation is two operations. `Element` also has
+  and then inserts, so one mutation is   two operations. `Element` also has
   `insertAdjacentElement` and `insertAdjacentText`, which check the position
   before the argument type.
+- `Element.insertAdjacentHTML` parses its markup with the element as context in
+  every position, so a sibling position parses the same way as the content,
+  and the parsed nodes go in one at a time, so a text node never merges with
+  the text next to it. A position outside the four names throws `SyntaxError`
+  before the markup is read. A sibling position whose parent is missing, or is
+  a document, throws `NoModificationAllowedError`. A script in the markup never
+  runs.
+- `document.open` empties an HTML document and puts a fresh `html`, `head` and
+  `body` in place, so a write that follows lands in the body, and
+  `document.close` is a no-op there. Both throw `InvalidStateError` on an XML
+  document, which has no input stream.
+- `new FormData(form)` builds the entry list and fires `formdata` at the form
+  with that list; a listener may add entries and they reach the submission.
+  `form.submit()` builds the list, fires `formdata` and stops: the host owns
+  navigation. `form.requestSubmit(submitter)` checks that the submitter is a
+  submit button of that form, fires a cancelable bubbling `submit` event that
+  carries `submitter`, then submits when the event is not canceled. Both
+  methods live on `Element.prototype` and check the tag, because a parsed form
+  keeps `Element.prototype`.
 - `Element.prototype.click()` dispatches a bubbling, cancelable, composed
   `click` and runs the activation behavior of the nearest element on the path
   that has one: a checkbox or radio takes its checkedness before the listeners
@@ -104,7 +123,11 @@ CSS layout or the shell.
   filter that calls back into its walker throws `InvalidStateError`.
 - `document.createRange` and `new Range()` exist, with the boundary methods,
   the content methods and the `StaticRange` constructor. A range updates on the
-  tree mutations it can see.
+  tree mutations it can see. `Range.createContextualFragment` parses its markup
+  with the HTML parser in an HTML document, and with the XML parser in an XML
+  one, with the namespaces in scope at the start node; the XML path drops the
+  `html`, `head` and `body` elements of the HTML namespace and keeps their
+  children.
 - `MutationObserver` and `MutationRecord` exist. The queue lives in JavaScript;
   the bindings call `announce_child_list`, `announce_attribute` or
   `announce_character_data` after a successful write, and `observing` keeps a
@@ -114,7 +137,9 @@ CSS layout or the shell.
   names and iteration. `children`, `firstElementChild`, `lastElementChild`,
   `childElementCount`, `nextElementSibling` and `previousElementSibling` read
   the tree on each access. `getElementsByTagName`, `getElementsByTagNameNS` and
-  `getElementsByClassName` return an `HTMLCollection`.
+  `getElementsByClassName` return an `HTMLCollection`. `document.getElementsByName`
+  returns the live collection of HTML elements whose `name` attribute equals its
+  argument; it belongs to `Document` alone, so it is not on `Element.prototype`.
 - An element keeps its namespace URI and its prefix in `zip-dom`, so
   `namespaceURI`, `prefix`, `localName` and the qualified `tagName` come from
   the node. `createElement` and the parser give the XHTML namespace;
@@ -158,7 +183,35 @@ a  plain `location` object. The setters go back through the brick, so a value
   `URLSearchParams` body is form-encoded and carries
   `application/x-www-form-urlencoded;charset=UTF-8` when the author set no
   `Content-Type`; a charset parameter the author set becomes UTF-8; a string
-  body is text; `GET` and `HEAD` send neither a body nor a type.
+  body is a USVString of UTF-8 bytes, one code point per byte, so a lone
+  surrogate reaches the server as U+FFFD; an `ArrayBuffer` or a view of one is
+  its bytes and implies no type; a `SharedArrayBuffer`, or a view of one,
+  throws `TypeError`; `GET` and `HEAD` send neither a body nor a type.
+- A `blob` response carries the final MIME type, parsed and serialized by the
+  algorithms of the MIME Sniffing standard: the override wins, the response
+  `Content-Type` follows, and `text/xml` is the last resort, while a
+  `overrideMimeType` that does not parse becomes `application/octet-stream`.
+  `responseXML` parses an HTML or XML final type with the `DOMParser` of the
+  realm, keeps `null` for an empty response type with an HTML type, and stays
+  `null` after an abort or a network error.
+- `XMLHttpRequest` sets the status and the headers before the state reaches
+  `HEADERS_RECEIVED`, combines every value of one response header name with a
+  comma in `getResponseHeader`, and clears the response before the
+  `readystatechange` of the state an `abort()` ends.
+- `FormData` is an ordered entry list. A `Blob` in an entry is a `File`
+  named `blob`, or the filename the author gave, and a form-built `FormData`
+  refuses a filename. A name and a string value are `USVString`s. A constructor
+  takes a form and a submitter: a submitter the form does not own throws
+  `NotFoundError`, one that is not a submit or image button throws `TypeError`,
+  and its entry sits at its place in tree order, or first when the button names
+  the form from outside it. The `formdata` event carries a copy of the entries,
+  so a listener writes to the copy.
+- `URL.createObjectURL` keeps a blob in the realm under `blob:zip/N`, and
+  `__zipObjectUrl` reads it back. An `XMLHttpRequest` of such a URL answers
+  from the blob, never from the host: `200` with the blob type, or `206` with
+  `Content-Range` for one `Range: bytes=` spec. Another unit, several ranges, a
+  start past the end or a reversed range is a network error, and a synchronous
+  request throws `NetworkError` for it.
 - `responseType` takes the six names and ignores any other, throws
   `InvalidStateError` at `LOADING` and `DONE`, and `InvalidAccessError` on a
   synchronous request. `responseText` throws for a non-text type. `response`
@@ -167,7 +220,9 @@ a  plain `location` object. The setters go back through the brick, so a value
 - Every event the agent makes is trusted, so `isTrusted` is true and only a
   script-made event reads false. `loadstart`, `progress`, `load`, `error`,
   `abort`, `loadend` and `timeout` are `ProgressEvent`s that carry the bytes the
-  request moved; `readystatechange` is an `Event`.
+  request moved; `readystatechange` is an `Event`. `ProgressEvent` takes one
+  required argument, so `ProgressEvent.length` is 1, and its interface object
+  reports a read-only `prototype`, as the interface test checks.
 - A frame document has its frame's window: `contentDocument.defaultView ===
   contentWindow`, `contentWindow.document === contentDocument` and
   `contentWindow.frameElement === frame`. It runs its `script` elements once
@@ -182,7 +237,10 @@ a  plain `location` object. The setters go back through the brick, so a value
 - `document.cookie` reads and writes through `CookieBridge`, which the host
   installs with `set_bridge`. The accessor uses `set_document_url`, the
   committed URL that the engine sets when it opens the realm, and falls back to
-  `location.href`. A read hides `HttpOnly` cookies; the jar, not the binding,
+  `location.href`. A frame realm carries `__zipRealmDocumentUrl`, the absolute
+  URL of its frame document, which `frame` sets when it opens the realm: a
+  cookie is stored and read at the path of the frame, not at the path of the
+  page that holds it. A read hides `HttpOnly` cookies; the jar, not the binding,
   applies the attribute rules of RFC 6265. With no bridge a read gives `""` and
   a write does nothing. `document.URL` and the page location come from the same
   URL, and a realm whose host gives no `location` still gets one.
@@ -197,6 +255,16 @@ a  plain `location` object. The setters go back through the brick, so a value
   `set_frame_loader` (`FrameLoader`): the engine never reads a file or a
   socket itself, and a host that gives `None` leaves the frame empty. A frame
   runs no script and has no navigation.
+- `window.history`, `window.name`, `window.length`, `window.opener`,
+  `window.closed` and `window.open` read and write through `WindowHost`, which
+  a host installs with `set_window_host`. Every method has a default, so a
+  realm with no host has one empty history entry, no opener and a `window.open`
+  that returns `null`. `history.length`, `state`, `pushState`, `replaceState`,
+  `go`, `back` and `forward` keep the entry list of the realm; the host serves
+  the reads and the writes, and refuses a cross-origin URL with
+  `SecurityError`. A traversal fires `popstate` as a task, not inside the call.
+  A window a page opened is a proxy with `name`, `opener`, `closed`, `length`,
+  `close` and `focus`; its `document` stays absent.
 - `load` is never fired from inside another `load`: `frame` counts the handlers
   that are running (`FIRING`) and sends the next one to a microtask, so a test
   that sets the source of a second frame inside its handler sees the outer one
@@ -268,8 +336,10 @@ a  plain `location` object. The setters go back through the brick, so a value
 `blob` (`Blob`, `TextDecoder`, `TextEncoder`), `xhr` (`XMLHttpRequest`),
 `cookie` (`document.cookie`, `document.URL`, the page location),
 `encode` (`btoa`, `atob`), `frame` (the `iframe` document, its window and its
-`load`), `xpath` (`XPathResult`, `document.evaluate`) and `named`
-(`window.frames`, `window.<id>` and `window.<name>`). A
+`load`), `window` (`window.open`, `window.name`, `window.length` and the
+`WindowHost` bridge), `history` (`window.history` and `popstate`), `xpath`
+(`XPathResult`, `document.evaluate`) and `named` (`window.frames`,
+`window.<id>` and `window.<name>`). A
 module offers `install(scope)` for its
 classes and globals and `install_document(scope, object)` for its `document`
 methods; `bindings` calls both. A module owns its file and its test file under

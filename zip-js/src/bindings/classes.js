@@ -178,6 +178,16 @@
   Object.defineProperty(Text.prototype, 'constructor', {
     value: Text, writable: true, configurable: true
   });
+  // A CDATA section is character data with its own node type, and the standard
+  // puts it below `Text`, so a section keeps `splitText` and the rest.
+  function CDATASection() { throw new TypeError('Illegal constructor'); }
+  CDATASection.prototype = Object.create(Text.prototype);
+  Object.defineProperty(CDATASection.prototype, 'constructor', {
+    value: CDATASection, writable: true, configurable: true
+  });
+  Object.defineProperty(CDATASection.prototype, Symbol.toStringTag, {
+    value: 'CDATASection', configurable: true
+  });
 
   function rememberCharacterData(node, text, stored) {
     Object.defineProperty(node, '__zipData', {
@@ -664,6 +674,7 @@
   globalThis.Element = Element;
   globalThis.Comment = Comment;
   globalThis.Text = Text;
+  globalThis.CDATASection = CDATASection;
   globalThis.DocumentFragment = DocumentFragment;
   var LIST_MEMBERS = ['keys', 'values', 'entries', 'forEach'];
   for (var member = 0; member < LIST_MEMBERS.length; member++) {
@@ -686,6 +697,7 @@
     node: Node.prototype,
     element: Element.prototype,
     text: Text.prototype,
+    cdata: CDATASection.prototype,
     comment: Comment.prototype,
     fragment: DocumentFragment.prototype,
     domException: DOMException.prototype

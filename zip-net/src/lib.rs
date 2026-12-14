@@ -1,9 +1,9 @@
 //! URL handling, HTML encoding detection and the HTTP/1.1 client.
 //!
 //! This crate provides the URL parser of the `whatwg-url-parser` brick, the
-//! HTTP/1.1 client that carries a page request, non-base64 data URL decoding
-//! and byte-to-text decoding for HTML. A client holds a cookie jar and a
-//! response cache. TLS and connection pools arrive with milestone M4.
+//! HTTP/1.1 client that carries a page request, data URL decoding (percent or
+//! base64) and byte-to-text decoding for HTML. A client holds a cookie jar and
+//! a response cache. TLS and connection pools arrive with milestone M4.
 //!
 //! # Supported encoding subset
 //!

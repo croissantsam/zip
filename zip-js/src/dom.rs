@@ -9,6 +9,7 @@ pub(crate) enum NodeKind {
     Doctype,
     Element,
     Text,
+    Cdata,
     Comment,
     ProcessingInstruction,
     TemplateContents,
@@ -22,6 +23,7 @@ impl NodeKind {
             Self::Doctype => 10,
             Self::Element => 1,
             Self::Text => 3,
+            Self::Cdata => 4,
             Self::Comment => 8,
             Self::ProcessingInstruction => 7,
             Self::TemplateContents => 11,
@@ -33,6 +35,7 @@ impl NodeKind {
         match self {
             Self::Element => "element",
             Self::Text => "text",
+            Self::Cdata => "cdata",
             Self::Comment => "comment",
             Self::TemplateContents => "fragment",
             Self::ProcessingInstruction => "processingInstruction",
@@ -49,6 +52,7 @@ pub(crate) fn kind(document: &Document, node: NodeId) -> Option<NodeKind> {
         NodeData::Doctype(_) => NodeKind::Doctype,
         NodeData::Element(_) => NodeKind::Element,
         NodeData::Text(_) => NodeKind::Text,
+        NodeData::Cdata(_) => NodeKind::Cdata,
         NodeData::Comment(_) => NodeKind::Comment,
         NodeData::ProcessingInstruction(_) => NodeKind::ProcessingInstruction,
         NodeData::TemplateContents => NodeKind::TemplateContents,
@@ -105,6 +109,7 @@ pub(crate) fn node_name(document: &Document, node: NodeId) -> String {
             }
         }
         NodeData::Text(_) => "#text".to_owned(),
+        NodeData::Cdata(_) => "#cdata-section".to_owned(),
         NodeData::Comment(_) => "#comment".to_owned(),
         NodeData::ProcessingInstruction(instruction) => instruction.target().to_owned(),
         NodeData::TemplateContents => "#document-fragment".to_owned(),
@@ -114,10 +119,13 @@ pub(crate) fn node_name(document: &Document, node: NodeId) -> String {
 /// Returns the `data` of a text, comment or processing instruction node.
 pub(crate) fn character_data(document: &Document, node: NodeId) -> Option<&str> {
     let data = document.node(node)?.data();
-    data.as_text().or_else(|| data.as_comment()).or_else(|| {
-        data.as_processing_instruction()
-            .map(|instruction| instruction.data())
-    })
+    data.as_text()
+        .or_else(|| data.as_cdata())
+        .or_else(|| data.as_comment())
+        .or_else(|| {
+            data.as_processing_instruction()
+                .map(|instruction| instruction.data())
+        })
 }
 
 /// Replaces the data of a character node.
@@ -219,6 +227,11 @@ fn serialize(document: &Document, node: NodeId, output: &mut String) {
     };
     match current.data() {
         NodeData::Text(text) => escape_text(text, output),
+        NodeData::Cdata(text) => {
+            output.push_str("<![CDATA[");
+            output.push_str(text);
+            output.push_str("]]>");
+        }
         NodeData::Comment(text) => {
             output.push_str("<!--");
             output.push_str(text);
@@ -594,6 +607,7 @@ fn clone_into(
             cloned
         }
         NodeData::Text(text) => document.create_text(&text),
+        NodeData::Cdata(text) => document.create_cdata(&text),
         NodeData::Comment(text) => document.create_comment(&text),
         NodeData::ProcessingInstruction(instruction) => {
             document.create_processing_instruction(instruction.target(), instruction.data())
@@ -641,6 +655,11 @@ fn import_node(
     match node.data() {
         NodeData::Text(text) => {
             target.append_text(parent, text)?;
+            *copied += 1;
+        }
+        NodeData::Cdata(text) => {
+            let child = target.create_cdata(text);
+            target.append_child(parent, child)?;
             *copied += 1;
         }
         NodeData::Comment(text) => {
@@ -697,4 +716,610 @@ fn import_node(
         }
     }
     Ok(())
+}
+
+/// Where a partial-update method puts the nodes it parses.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Insertion {
+    /// After the children of the receiver.
+    Append,
+    /// Before the first child of the receiver.
+    Prepend,
+    /// Before the receiver.
+    Before,
+    /// After the receiver.
+    After,
+    /// In the place of the receiver.
+    ReplaceWith,
+}
+
+impl Insertion {
+    /// Reads the position out of a method name such as `replaceWithHTMLUnsafe`.
+    pub(crate) fn from_method_name(name: &str) -> Option<Self> {
+        let position = name
+            .strip_suffix("HTMLUnsafe")
+            .or_else(|| name.strip_suffix("HTML"))?;
+        match position {
+            "append" => Some(Self::Append),
+            "prepend" => Some(Self::Prepend),
+            "before" => Some(Self::Before),
+            "after" => Some(Self::After),
+            "replaceWith" => Some(Self::ReplaceWith),
+            _ => None,
+        }
+    }
+
+    /// Returns `true` for the two positions of a node inside itself.
+    fn is_inside(self) -> bool {
+        matches!(self, Self::Append | Self::Prepend)
+    }
+}
+
+/// Parses `html` and puts it where `insertion` says, relative to `receiver`.
+///
+/// The markup parses as HTML in every document, because the standard names the
+/// HTML parser for this family of methods. The context is the receiver for the
+/// two inside positions and the parent for the three sibling positions, so a
+/// `<td>` survives inside a `<tr>` and is dropped inside a `<div>`.
+///
+/// A `safe` call drops every script from the parsed tree, and `removed` names
+/// further elements the caller's sanitizer refuses.
+///
+/// Returns `Ok(None)` when a sibling position names a node with no parent or a
+/// safe call meets a script: the standard returns there without a change and
+/// without an exception. Otherwise it returns the inserted top-level nodes, in
+/// document order, so the caller can run their scripts when it asked to.
+pub(crate) fn partial_update(
+    document: &mut Document,
+    receiver: NodeId,
+    insertion: Insertion,
+    html: &str,
+    safe: bool,
+    removed: &[String],
+) -> Result<Option<Vec<NodeId>>, DomError> {
+    let parent = match insertion {
+        Insertion::Append | Insertion::Prepend => Some(receiver),
+        _ => document.node(receiver).and_then(|node| node.parent()),
+    };
+    let Some(mut parent) = parent else {
+        return Ok(None);
+    };
+    // A safe call that would write into, or next to a child of, a script element
+    // is a silent no-op: the markup of a script is not parsed, so the script
+    // never runs (HTML standard, "HTML parsing methods").
+    if safe
+        && is_script_element(
+            document,
+            if insertion.is_inside() {
+                receiver
+            } else {
+                parent
+            },
+        )
+    {
+        return Ok(None);
+    }
+    // The children of a template live in its contents fragment, so an append to
+    // the template element lands there. A script that lands in that fragment
+    // does not run.
+    let mut runs_scripts = true;
+    if insertion.is_inside() {
+        if let Some(contents) = template_contents(document, receiver) {
+            parent = contents;
+            runs_scripts = false;
+        }
+    }
+    reject_partial_parent(document, parent, insertion)?;
+    let context = element_context(document, receiver)
+        .or_else(|| element_context(document, parent))
+        .unwrap_or_else(|| "div".to_owned());
+    let reference = match insertion {
+        Insertion::Append => None,
+        Insertion::Prepend => document
+            .node(parent)
+            .and_then(|node| node.children().first().copied()),
+        Insertion::Before => Some(receiver),
+        Insertion::After => next_sibling(document, receiver),
+        Insertion::ReplaceWith => Some(receiver),
+    };
+    let holder = parse_into_fragment(document, &context, html, safe, removed)?;
+    let inserted: Vec<NodeId> = if runs_scripts {
+        document
+            .node(holder)
+            .map(|node| node.children().to_vec())
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    insert_before(document, parent, holder, reference)?;
+    if insertion == Insertion::ReplaceWith {
+        remove(document, receiver)?;
+    }
+    Ok(Some(inserted))
+}
+
+/// Parses `html` in the context of `receiver` and inserts it at `insertion`.
+///
+/// `insertAdjacentHTML` parses with the receiver as context in all four
+/// positions, unlike the partial-update family, which parses a sibling position
+/// with the parent as context. A sibling position on a node with no parent, or
+/// on a node whose parent is a document, has nowhere to insert: the call
+/// returns `Ok(false)` and the binding throws `NoModificationAllowedError`.
+///
+/// The fragment goes in as one holder, so each parsed text node stays a node of
+/// its own and never merges with the text it lands next to.
+pub(crate) fn insert_adjacent_html(
+    document: &mut Document,
+    receiver: NodeId,
+    insertion: Insertion,
+    html: &str,
+) -> Result<bool, DomError> {
+    let parent = match insertion {
+        Insertion::Append | Insertion::Prepend => Some(receiver),
+        _ => document.node(receiver).and_then(|node| node.parent()),
+    };
+    let Some(parent) = parent else {
+        return Ok(false);
+    };
+    let sibling = matches!(insertion, Insertion::Before | Insertion::After);
+    if sibling
+        && document
+            .node(parent)
+            .is_some_and(|node| matches!(node.data(), NodeData::Document))
+    {
+        return Ok(false);
+    }
+    let reference = match insertion {
+        Insertion::Append => None,
+        Insertion::Prepend => document
+            .node(receiver)
+            .and_then(|node| node.children().first().copied()),
+        Insertion::Before => Some(receiver),
+        Insertion::After => next_sibling(document, receiver),
+        Insertion::ReplaceWith => return Ok(false),
+    };
+    let context = element_context(document, receiver).unwrap_or_else(|| "div".to_owned());
+    let removed: Vec<String> = Vec::new();
+    let holder = parse_into_fragment(document, &context, html, false, &removed)?;
+    insert_before(document, parent, holder, reference)?;
+    Ok(true)
+}
+
+/// Parses `html` in the context of `reference` and returns a new fragment of the
+/// reference's document.
+///
+/// `Range.createContextualFragment` uses this: the fragment belongs to the
+/// reference node's document, and a node with no parent and no element around it
+/// parses as a `<div>`, which is what the cases expect. An XML document parses
+/// the markup as XML, with the namespaces in scope at the reference.
+pub(crate) fn contextual_fragment(
+    document: &mut Document,
+    reference: NodeId,
+    html: &str,
+    xml: bool,
+) -> Result<NodeId, DomError> {
+    if xml {
+        return xml_contextual_fragment(document, reference, html);
+    }
+    let parent = document.node(reference).and_then(|node| node.parent());
+    // A document is the `html` context, and a node with no element around it
+    // parses as a `<div>`.
+    let document_node = document
+        .node(reference)
+        .is_some_and(|node| matches!(node.data(), NodeData::Document));
+    let context = if document_node {
+        "html".to_owned()
+    } else {
+        element_context(document, reference)
+            .or_else(|| parent.and_then(|parent| element_context(document, parent)))
+            .unwrap_or_else(|| "div".to_owned())
+    };
+    let removed: Vec<String> = Vec::new();
+    parse_into_fragment(document, &context, html, false, &removed)
+}
+
+/// The namespace of a namespace declaration attribute.
+const XMLNS_NAMESPACE: &str = "http://www.w3.org/2000/xmlns/";
+
+/// Parses `markup` as XML with the namespaces in scope at `reference`, and
+/// returns a fragment of `document` that holds the copied nodes.
+///
+/// The XML fragment parser keeps the `html`, `head` and `body` elements of the
+/// HTML namespace, unlike the HTML one, so the fragment drops them and keeps
+/// their children.
+fn xml_contextual_fragment(
+    document: &mut Document,
+    reference: NodeId,
+    markup: &str,
+) -> Result<NodeId, DomError> {
+    let context = document
+        .node(reference)
+        .filter(|node| node.data().as_element().is_some())
+        .map(|_| reference)
+        .or_else(|| document.node(reference).and_then(|node| node.parent()));
+    let bindings = context
+        .map(|context| in_scope_namespaces(document, context))
+        .unwrap_or_default();
+    let holder = create_fragment(document);
+    let Some(parsed) = zip_dom::xml::parse_xml_fragment(markup, &bindings) else {
+        return Ok(holder);
+    };
+    let root = parsed.root();
+    let children: Vec<NodeId> = parsed
+        .node(root)
+        .map(|node| node.children().to_vec())
+        .unwrap_or_default();
+    let mut copied = 0;
+    for child in children {
+        import_xml_node(&parsed, child, document, holder, &mut copied)?;
+    }
+    strip_html_wrappers(document, holder)?;
+    Ok(holder)
+}
+
+/// Returns the namespaces in scope at `element`, nearest binding first.
+///
+/// The element's own namespace comes first, then its `xmlns` attributes, then
+/// the same for each ancestor. A prefix keeps its nearest binding, so an
+/// `xmlns=""` on the context hides the namespace of an ancestor.
+fn in_scope_namespaces(document: &Document, element: NodeId) -> Vec<(String, String)> {
+    let mut bindings: Vec<(String, String)> = Vec::new();
+    let mut current = Some(element);
+    while let Some(node) = current {
+        let Some(element) = document
+            .node(node)
+            .and_then(|node| node.data().as_element())
+        else {
+            break;
+        };
+        let prefix = element.prefix().unwrap_or_default().to_owned();
+        let uri = element.namespace_uri();
+        if !uri.is_empty() && !bindings.iter().any(|(bound, _)| *bound == prefix) {
+            bindings.push((prefix, uri.to_owned()));
+        }
+        for attribute in element.attributes() {
+            if attribute.namespace() != Some(XMLNS_NAMESPACE) {
+                continue;
+            }
+            let bound = match attribute.prefix() {
+                Some("xmlns") => attribute.name().to_owned(),
+                _ => String::new(),
+            };
+            if !bindings.iter().any(|(existing, _)| *existing == bound) {
+                bindings.push((bound, attribute.value().to_owned()));
+            }
+        }
+        current = document.node(node).and_then(|node| node.parent());
+    }
+    bindings
+}
+
+/// Copies one node and its descendants from an XML fragment into `target`.
+///
+/// The copy keeps the namespace URI and the prefix of every element and
+/// attribute, which the HTML copy does not need.
+fn import_xml_node(
+    source: &Document,
+    source_id: NodeId,
+    target: &mut Document,
+    parent: NodeId,
+    copied: &mut usize,
+) -> Result<(), DomError> {
+    let Some(node) = source.node(source_id) else {
+        return Ok(());
+    };
+    match node.data() {
+        NodeData::Text(text) => {
+            target.append_text(parent, text)?;
+            *copied += 1;
+        }
+        NodeData::Cdata(text) => {
+            let child = target.create_cdata(text);
+            target.append_child(parent, child)?;
+            *copied += 1;
+        }
+        NodeData::Comment(text) => {
+            let child = target.create_comment(text);
+            target.append_child(parent, child)?;
+            *copied += 1;
+        }
+        NodeData::Doctype(doctype) => {
+            let child = target.create_doctype(doctype.clone());
+            target.append_child(parent, child)?;
+            *copied += 1;
+        }
+        NodeData::ProcessingInstruction(instruction) => {
+            let child =
+                target.create_processing_instruction(instruction.target(), instruction.data());
+            target.append_child(parent, child)?;
+            *copied += 1;
+        }
+        NodeData::Element(element) => {
+            let child =
+                target.create_element_ns(element.namespace_uri(), element.prefix(), element.name());
+            for attribute in element.attributes() {
+                target.set_attribute_ns(
+                    child,
+                    attribute.namespace().unwrap_or_default(),
+                    attribute.prefix(),
+                    attribute.name(),
+                    attribute.value(),
+                )?;
+            }
+            target.append_child(parent, child)?;
+            *copied += 1;
+            for grandchild in node.children() {
+                import_xml_node(source, *grandchild, target, child, copied)?;
+            }
+        }
+        NodeData::TemplateContents => {
+            let child = target.create_template_contents();
+            target.append_child(parent, child)?;
+            *copied += 1;
+            for grandchild in node.children() {
+                import_xml_node(source, *grandchild, target, child, copied)?;
+            }
+        }
+        NodeData::Document => {
+            for grandchild in node.children() {
+                import_xml_node(source, *grandchild, target, parent, copied)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Removes the `html`, `head` and `body` elements of the HTML namespace from
+/// `holder`, keeping their children.
+///
+/// The XML fragment parser returns them as they are, unlike the HTML one, and
+/// `createContextualFragment` drops them, also when they nest.
+fn strip_html_wrappers(document: &mut Document, holder: NodeId) -> Result<(), DomError> {
+    let mut index = 0;
+    loop {
+        let Some(child) = document
+            .node(holder)
+            .and_then(|node| node.children().get(index).copied())
+        else {
+            return Ok(());
+        };
+        let wrapper = document
+            .node(child)
+            .and_then(|node| node.data().as_element())
+            .is_some_and(|element| {
+                element.namespace_uri() == Namespace::Html.uri()
+                    && matches!(element.name(), "html" | "head" | "body")
+            });
+        if !wrapper {
+            strip_html_wrappers(document, child)?;
+            index += 1;
+            continue;
+        }
+        let children: Vec<NodeId> = document
+            .node(child)
+            .map(|node| node.children().to_vec())
+            .unwrap_or_default();
+        for grandchild in children {
+            insert_before(document, holder, grandchild, Some(child))?;
+        }
+        remove(document, child)?;
+    }
+}
+
+/// Parses `html` with `context` and returns a fragment of `document` that holds
+/// the copied nodes.
+fn parse_into_fragment(
+    document: &mut Document,
+    context: &str,
+    html: &str,
+    safe: bool,
+    removed: &[String],
+) -> Result<NodeId, DomError> {
+    let fragment = zip_dom::parse_fragment(
+        html,
+        context,
+        html5lib_parser::ParseOptions { scripting: true },
+    );
+    let holder = create_fragment(document);
+    let source_root = fragment.root();
+    let children: Vec<NodeId> = fragment
+        .node(source_root)
+        .map(|node| node.children().to_vec())
+        .unwrap_or_default();
+    let mut copied = 0;
+    for child in children {
+        import_node(&fragment, child, document, holder, &mut copied)?;
+    }
+    filter_fragment(document, holder, safe, removed);
+    Ok(holder)
+}
+
+/// Drops the elements that a safe call and a sanitizer refuse.
+fn filter_fragment(document: &mut Document, holder: NodeId, safe: bool, removed: &[String]) {
+    if !safe && removed.is_empty() {
+        return;
+    }
+    let mut stack = vec![holder];
+    let mut doomed = Vec::new();
+    while let Some(current) = stack.pop() {
+        let children = document
+            .node(current)
+            .map(|node| node.children().to_vec())
+            .unwrap_or_default();
+        for child in children {
+            let element = document.node(child).and_then(|node| {
+                node.data()
+                    .as_element()
+                    .map(|element| (element.namespace(), element.name().to_owned()))
+            });
+            match element {
+                Some((Namespace::Html, name)) => {
+                    let drop = (safe && name == "script")
+                        || removed.iter().any(|item| item.eq_ignore_ascii_case(&name));
+                    if drop {
+                        doomed.push(child);
+                    } else {
+                        stack.push(child);
+                    }
+                }
+                _ => stack.push(child),
+            }
+        }
+    }
+    for node in doomed {
+        let _ = remove(document, node);
+    }
+}
+
+/// Rejects a parent that the standard refuses for this position.
+fn reject_partial_parent(
+    document: &Document,
+    parent: NodeId,
+    insertion: Insertion,
+) -> Result<(), DomError> {
+    let Some(node) = document.node(parent) else {
+        return Ok(());
+    };
+    let _ = insertion;
+    match node.data() {
+        NodeData::Document => Err(DomError::Cycle),
+        NodeData::Element(element) if is_html_root(element) => Err(DomError::Cycle),
+        _ => Ok(()),
+    }
+}
+
+/// Returns `true` for the `html` element of the HTML namespace.
+fn is_html_root(element: &zip_dom::Element) -> bool {
+    element.namespace() == Namespace::Html && element.name() == "html"
+}
+
+/// Returns `true` for a script element of the HTML or the SVG namespace, with or
+/// without a prefix.
+fn is_script_element(document: &Document, node: NodeId) -> bool {
+    let element = match document.node(node).map(|node| node.data()) {
+        Some(NodeData::Element(element)) => element,
+        _ => return false,
+    };
+    element.name() == "script" && matches!(element.namespace(), Namespace::Html | Namespace::Svg)
+}
+
+/// Returns the parser context that one node gives.
+fn element_context(document: &Document, node: NodeId) -> Option<String> {
+    let element = document.node(node)?.data().as_element()?;
+    Some(match element.namespace() {
+        Namespace::Html => element.name().to_owned(),
+        Namespace::Svg => format!("svg {}", element.name()),
+        Namespace::MathMl => format!("math {}", element.name()),
+    })
+}
+
+/// Returns the template contents fragment of a template element.
+fn template_contents(document: &Document, node: NodeId) -> Option<NodeId> {
+    let element = document.node(node)?.data().as_element()?;
+    if element.namespace() != Namespace::Html || element.name() != "template" {
+        return None;
+    }
+    document
+        .node(node)?
+        .children()
+        .iter()
+        .copied()
+        .find(|child| {
+            document
+                .node(*child)
+                .is_some_and(|child| matches!(child.data(), NodeData::TemplateContents))
+        })
+}
+
+/// Replaces the children of an `html` element with the head and the body of a
+/// parsed document. `setHTML` and `setHTMLUnsafe` use this.
+pub(crate) fn set_html(
+    document: &mut Document,
+    node: NodeId,
+    html: &str,
+    safe: bool,
+    removed: &[String],
+) -> Result<Vec<NodeId>, DomError> {
+    // The same rule as the partial-update methods: a safe call on a script
+    // element leaves it alone.
+    if safe && is_script_element(document, node) {
+        return Ok(Vec::new());
+    }
+    let parsed = zip_dom::parse_document(html);
+    let holder = create_fragment(document);
+    let root = parsed.root();
+    let children: Vec<NodeId> = parsed
+        .node(root)
+        .map(|node| node.children().to_vec())
+        .unwrap_or_default();
+    let mut copied = 0;
+    for child in children {
+        // The parsed document holds an `html` element of its own, and its two
+        // children are what the receiver keeps.
+        let nested = parsed
+            .node(child)
+            .is_some_and(|child| child.data().as_element().is_some_and(is_html_root));
+        if nested {
+            let inner: Vec<NodeId> = parsed
+                .node(child)
+                .map(|node| node.children().to_vec())
+                .unwrap_or_default();
+            for grandchild in inner {
+                import_node(&parsed, grandchild, document, holder, &mut copied)?;
+            }
+        } else {
+            import_node(&parsed, child, document, holder, &mut copied)?;
+        }
+    }
+    filter_fragment(document, holder, safe, removed);
+    let inserted: Vec<NodeId> = document
+        .node(holder)
+        .map(|node| node.children().to_vec())
+        .unwrap_or_default();
+    let existing: Vec<NodeId> = document
+        .node(node)
+        .map(|node| node.children().to_vec())
+        .unwrap_or_default();
+    for child in existing {
+        document.remove_child(node, child)?;
+    }
+    insert_before(document, node, holder, None)?;
+    Ok(inserted)
+}
+
+/// Returns the text of every script element of the HTML and the SVG namespace
+/// under `nodes`, in tree order.
+///
+/// The child list of a template element holds a contents fragment, and a script
+/// inside it never runs, so the walk does not enter it.
+pub(crate) fn script_texts(document: &Document, nodes: &[NodeId]) -> Vec<String> {
+    let mut texts = Vec::new();
+    let mut stack: Vec<NodeId> = nodes.iter().rev().copied().collect();
+    while let Some(current) = stack.pop() {
+        let Some(node) = document.node(current) else {
+            continue;
+        };
+        if matches!(node.data(), NodeData::TemplateContents) {
+            continue;
+        }
+        if is_script_element(document, current) {
+            let text = text_content(document, current);
+            if !text.is_empty() {
+                texts.push(text);
+            }
+            continue;
+        }
+        for child in node.children().iter().rev() {
+            stack.push(*child);
+        }
+    }
+    texts
+}
+
+/// Returns the sibling after `node`.
+fn next_sibling(document: &Document, node: NodeId) -> Option<NodeId> {
+    let parent = document.node(node)?.parent()?;
+    let children = document.node(parent)?.children();
+    let index = children.iter().position(|child| *child == node)?;
+    children.get(index + 1).copied()
 }

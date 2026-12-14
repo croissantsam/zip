@@ -147,18 +147,46 @@ never from reading the code.
 
 | Run | Cases | Pass | Fail | Skip |
 |---|---|---|---|---|
-| `css/`, engine against engine | 18,990 | 670 | 1,712 | 16,608 |
-| `css/css-text`, engine against engine | 1,547 | 118 | 239 | 1,190 |
+| `css/`, engine against engine | 18,990 | 752 | 1,741 | 16,497 |
+| `css/css-text`, engine against engine | 1,547 | 153 | 206 | 1,188 |
 
-- Full run: 670 pass, 1,712 fail and 16,608 skip with reason 8,543 `text`,
-  4,086 `script`, 1,653 `resource`, 1,317 `element`, 992 `blank` and 17
-  `no-reference`. The expectation file comes from that run, 18,320 entries, and
-  `compare --complete` says `18320 expected outcomes matched`.
-- `css/motion` goes from 0 to 24 pass with `offset-path`, `offset-distance` and
-  `offset-rotate`: a ray or a straight-segment path places the box at its
-  distance and turns it with the tangent. A curve, a basic shape or a `url()`
-  path gives no matrix rather than a guess. That recovers the 61 passes the
-  transform work cost, and no page loses one.
+- Full run: 752 pass, 1,741 fail and 16,497 skip with reason 8,543 `text`,
+  4,086 `script`, 1,653 `resource`, 1,317 `element`, 881 `blank` and 17
+  `no-reference`. The expectation file comes from that run, 18,238 entries, and
+  `compare --complete` says `18238 expected outcomes matched`.
+- Floats are laid out: `float: left|right` keeps its margin box in the band of
+  the flow, following content wraps beside the floats of its first band, a
+  negative margin lets two floats overlap, and a box that starts a formatting
+  context goes below the floats it meets. `css/CSS2/floats` goes from 3 to 14
+  pass and `css/CSS2` from 7 to 17. The change costs 12 pages that passed while
+  a float was laid out as a block, six of them `shape-outside` pages that need a
+  real shape and one that needs text to wrap line by line beside a float.
+- `css/motion` goes from 0 to 57 pass with `offset-path`, `offset-distance`,
+  `offset-rotate`, `offset-position` and `offset-anchor`: a ray, a `path()` or a
+  basic shape (`circle`, `ellipse`, `inset`, `rect`, `xywh`, `polygon`,
+  `shape()`) places the box at its distance and turns it with the tangent. A
+  curve is flattened into short segments, and the tangent is interpolated. A
+  `url()` path gives no matrix rather than a guess, and so does a shape that
+  needs `round` corners or a `<coord-box>`.
+- `justify` no longer stretches the last line, and a kept space or tab that
+  hangs at the end of a line pushes the next word to a new line. With that,
+  `css/css-text` goes from 148 to 153 pass.
+- `line-height: 1em` reached the layout as `normal`, so a line box above a
+  1em Ahem glyph was 4 pixels too tall and its text sat 2 pixels too low. The
+  cascade reads `em` there now. With `U+3000` kept as a hanging space instead of
+  a glyph, `css/css-text` goes from 118 to 148 pass: `pre-wrap` and
+  `break-spaces` keep their trailing spaces, and no page loses one. The cases
+  that remain need a `textarea` box, `min-content` sizing or `text-wrap:
+  balance`.
+- A box whose `display` is `flex` lays its children out in a line:
+  `flex-direction` (row or column), `justify-content`, `align-items`, the two
+  gaps, `flex-basis` and `flex-grow`. `css/css-flexbox` goes from 10 to 20 pass
+  and `css/css-gaps/flex` from 0 to 14, but `css/css-flexbox` also gains 29
+  fails: the children of a flex container used to be dropped from the flow, so
+  39 pages now paint a box where none was painted. `flex-wrap` and
+  `align-content` are not read. The same child test costs `blank` 105 pages,
+  which now render, and 32 pages that passed while a flex subtree was invisible
+  fail now.
 - An inline element that declares a background, a border or a padding paints a
   fragment per line under its runs. It changed no score: the pages that need it
   still disagree for another reason, but the paint is now there.
@@ -291,10 +319,10 @@ never from reading the code.
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance-status.md` says which scope it uses.
-- The full run of the pin gives 670 pass, 1,712 fail and 16,608 skip: 992
-  pairs paint the same single color (`blank`), 8,543 have text in another font,
+- The full run of the pin gives 752 pass, 1,741 fail and 16,497 skip: 881
+  pairs paint the same single color (`color`), 8,543 have text in another font,
   1,653 need a resource, 1,317 hold an element the engine cannot paint, 4,086
-  run a script and 17 lack the reference file. 670 of 18,990 files is 3.5%, and
+  run a script and 17 lack the reference file. 752 of 18,990 files is 4.0%, and
   every other file carries a stated reason, as §16 requires.
 
 ## Risks

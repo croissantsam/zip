@@ -130,12 +130,26 @@ pub enum PropertyId {
     OffsetDistance,
     /// `offset-rotate`
     OffsetRotate,
+    /// `offset-position`
+    OffsetPosition,
+    /// `offset-anchor`
+    OffsetAnchor,
+    /// `corner-shape`
+    CornerShape,
     /// `flex-direction`
     FlexDirection,
+    /// `flex-wrap`
+    FlexWrap,
     /// `justify-content`
     JustifyContent,
     /// `align-items`
     AlignItems,
+    /// `align-content`
+    AlignContent,
+    /// `clear`
+    Clear,
+    /// `direction`
+    Direction,
     /// `row-gap`
     RowGap,
     /// `column-gap`
@@ -210,9 +224,16 @@ impl PropertyId {
         Self::OffsetPath,
         Self::OffsetDistance,
         Self::OffsetRotate,
+        Self::OffsetPosition,
+        Self::OffsetAnchor,
+        Self::CornerShape,
         Self::FlexDirection,
+        Self::FlexWrap,
         Self::JustifyContent,
         Self::AlignItems,
+        Self::AlignContent,
+        Self::Clear,
+        Self::Direction,
         Self::RowGap,
         Self::ColumnGap,
         Self::FlexGrow,
@@ -291,9 +312,16 @@ impl PropertyId {
             Self::OffsetPath => "offset-path",
             Self::OffsetDistance => "offset-distance",
             Self::OffsetRotate => "offset-rotate",
+            Self::OffsetPosition => "offset-position",
+            Self::OffsetAnchor => "offset-anchor",
+            Self::CornerShape => "corner-shape",
             Self::FlexDirection => "flex-direction",
+            Self::FlexWrap => "flex-wrap",
             Self::JustifyContent => "justify-content",
             Self::AlignItems => "align-items",
+            Self::AlignContent => "align-content",
+            Self::Clear => "clear",
+            Self::Direction => "direction",
             Self::RowGap => "row-gap",
             Self::ColumnGap => "column-gap",
             Self::FlexGrow => "flex-grow",
@@ -343,9 +371,15 @@ impl PropertyId {
             | Self::OffsetPath
             | Self::OffsetDistance
             | Self::OffsetRotate
+            | Self::OffsetPosition
+            | Self::OffsetAnchor
+            | Self::CornerShape
             | Self::FlexDirection
+            | Self::FlexWrap
             | Self::JustifyContent
             | Self::AlignItems
+            | Self::AlignContent
+            | Self::Clear
             | Self::RowGap
             | Self::ColumnGap
             | Self::FlexGrow
@@ -371,7 +405,8 @@ impl PropertyId {
             | Self::FontSize
             | Self::FontWeight
             | Self::FontStyle
-            | Self::TextAlign => true,
+            | Self::TextAlign
+            | Self::Direction => true,
         }
     }
 
@@ -438,9 +473,16 @@ impl PropertyId {
             Self::OffsetPath => "none",
             Self::OffsetDistance => "0px",
             Self::OffsetRotate => "auto",
+            Self::OffsetPosition => "normal",
+            Self::OffsetAnchor => "auto",
+            Self::CornerShape => "round",
             Self::FlexDirection => "row",
+            Self::FlexWrap => "nowrap",
             Self::JustifyContent => "normal",
             Self::AlignItems => "normal",
+            Self::AlignContent => "normal",
+            Self::Clear => "none",
+            Self::Direction => "ltr",
             Self::RowGap | Self::ColumnGap => "normal",
             Self::FlexGrow => "0",
             Self::FlexBasis => "auto",
@@ -455,5 +497,5 @@ impl PropertyId {
 
 impl PropertyId {
     /// Number of known properties.
-    pub const COUNT: usize = 68;
+    pub const COUNT: usize = 75;
 }

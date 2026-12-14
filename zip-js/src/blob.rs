@@ -281,6 +281,34 @@ const CLASSES: &str = r#"
   };
 
   globalThis.Blob = Blob;
+
+  // A File is a Blob with a name and a modification time.
+  function File(parts, name, options) {
+    if (!new.target) {
+      throw new TypeError("Failed to construct 'File': use 'new'");
+    }
+    if (arguments.length < 2) {
+      throw new TypeError("Failed to construct 'File': 2 arguments required");
+    }
+    options = options === undefined || options === null ? {} : options;
+    var file = Reflect.construct(Blob, [parts, options], new.target);
+    file.__name = String(name);
+    file.__lastModified = options.lastModified === undefined
+      ? Date.now() : Number(options.lastModified);
+    return file;
+  }
+  Object.setPrototypeOf(File.prototype, Blob.prototype);
+  Object.defineProperty(File.prototype, 'name', {
+    get: function () { return this.__name; }, configurable: true
+  });
+  Object.defineProperty(File.prototype, 'lastModified', {
+    get: function () { return this.__lastModified; }, configurable: true
+  });
+  Object.defineProperty(File.prototype, Symbol.toStringTag, {
+    value: 'File', configurable: true
+  });
+  globalThis.File = File;
+
   globalThis.TextDecoder = TextDecoder;
   globalThis.TextEncoder = TextEncoder;
 })();

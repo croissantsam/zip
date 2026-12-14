@@ -12,19 +12,42 @@ AppKit, the C ABI, browser chrome, CSS, layout or rendering internals.
   event polling and shutdown.
 - `EngineConfig`, `ContextConfig`, `PageConfig`: explicit limits and inputs.
 - `ContextId`, `PageId`, `NavigationId`: non-zero, never reused.
-- `Page`, `DocumentLifecycle`: read-only state, document presence and title.
+- `Page`, `DocumentLifecycle`: read-only state, document presence, title,
+  opener, window name, frame list and session history.
+- `Page::history_length`, `Page::history_url`, `Page::history_state`,
+  `Page::push_history_state`, `Page::replace_history_state`, `Page::go_history`,
+  `Page::go_back`, `Page::go_forward`, `Page::take_popstate`, `Page::reload`,
+  `HistoryEntry`: bounded session history, a `popstate` payload for the host
+  and a reload of the current entry.
+- `Page::opener`, `Page::window_name`, `Page::frame_ids`, `Page::frame_count`:
+  the window graph of the engine.
+- `Engine::go_history`, `Engine::go_back`, `Engine::go_forward`,
+  `Engine::take_popstate`, `Engine::is_page_closed`: the same history and
+  window operations by page identifier.
 - `Page::render`, `RgbaImage` (re-exported from `zip-paint`): the canvas of the
   viewport, four bytes per pixel in row-major sRGB. Layout boxes and display
   lists stay private.
+- `Engine::open_window`: another page in the same context for `about:blank`,
+  `data:text/html` and registered `blob:` URLs, with an opener and an optional
+  target name. `Engine::open_frame`: a child browsing context under a page.
+  Neither models a tab strip.
+- `Page::register_blob_document`, `Page::revoke_blob_document`,
+  `Page::blob_store`, `BlobStore`, `BlobDocument`: the text documents behind a
+  page's `blob:` URLs, which a navigation and a frame load read.
+- `Page::frame_documents`, `FrameDocuments`: the frame loader for the
+  addresses that need no socket (`about:blank`, `data:`, `blob:`).
 - `EngineEvent`: ordered state changes.
 - `EngineError`: typed failures, including `ScriptError`.
-- `Page::from_html`: one page without an engine.
+- `Page::from_html`: one page without an engine. `Page::from_html_at_url`
+  gives that page an absolute address as its first history entry.
 - `Page::run_script`, `Page::open_script_realm`, `ScriptOutcome`,
   `ScriptRealm`, `ScriptEvaluation`, `FrameLoader`: re-exported from `zip-js`,
   which owns the realm and the DOM bindings.
 - `Page::set_network`, `Network`, `Request`, `Response`, `RequestId`,
   `NetError`, `HttpNetwork`, `SharedNetwork`: the transport under page
   `fetch`. `zip-js` owns the promise; this crate owns the socket.
+- `Page::take_window_requests`, `WindowRequest`: the windows a page script
+  asked for with `window.open`.
 
 The event system is part of the script surface, not of this API: page scripts
 see `Event`, `CustomEvent` and `EventTarget`.
@@ -46,8 +69,53 @@ part of the embedding API yet. DOM documents stay private to pages.
   events to make room.
 - `shutdown` is idempotent, releases all state and makes fallible operations
   return `EngineError::Shutdown`.
-- Navigation is synchronous. It accepts `about:blank` and non-base64
-  `data:text/html` URLs. Do not imply network support.
+- Navigation is synchronous. It accepts `about:blank`, a `data:text/html` URL
+  in its percent or base64 form, and a `blob:` URL that the same page
+  registered. Do not imply network support.
+- Session history keeps at most 50 entries. A pushed or replaced URL resolves
+  against the current entry, and a cross-origin URL returns
+  `EngineError::HistorySecurityError`. A history move changes the page URL but
+  never reloads the document.
+- A history move records one `popstate` payload (`url` and `state`) and leaves
+  it for the host: the engine cannot dispatch a page event, because the event
+  system belongs to `zip-js`. The payload is delivered in a task of the host
+  event loop, not inside the call that moved the history, and a second move
+  before delivery replaces it. `history.go(0)` reloads the entry instead and
+  leaves no payload.
+- `Page::open_script_realm` installs a `WindowHost` bridge, so a realm reads
+  `window.history`, `window.name`, `window.length`, `window.opener` and
+  `window.closed` from the page. The realm notes its writes
+  (`pushState`, `replaceState`, `history.go`) and `Page` applies them when the
+  realm closes, in call order. A traversal clears the `popstate` payload,
+  because the realm dispatched its own event. A `window.open` cannot create a
+  page inside a realm: the bridge keeps the request and returns `null`, and
+  `Page::take_window_requests` gives at most 16 of them to the host.
+- `Page::reload` prepares the entry URL again through `prepare_navigation`, so
+  it reloads `about:blank`, a `data:text/html` address and a `blob:` address the
+  page still holds. A reload keeps the history entry and drops the changes a
+  script made to the document.
+- `Engine::open_window` creates its page in the opener's context and notes the
+  opener and the target name. A name that an open page of that context already
+  has reuses the page and navigates it; a reserved name such as `_blank` always
+  makes a new page and gives it no name. It is atomic: a failed navigation
+  closes the page it created.
+- `Engine::open_frame` creates a page of the parent's context and records it in
+  `Page::frame_ids`. Closing the frame removes it from the list. `frame_count`
+  is the length of the list; while the list is empty it falls back to the
+  `iframe` and `frame` elements of the document, because the frame builder has
+  not registered a frame yet.
+- A page holds at most 64 `blob:` documents and drops the oldest first. A frame
+  and a window opened by a page share its store, so the object URLs of the page
+  resolve there too. A `blob:` URL with no document gives
+  `EngineError::UnknownBlob`, and a media type other than `text/html` gives
+  `EngineError::UnsupportedUrl`.
+- A frame load reads `about:blank`, `data:` and `blob:` through
+  `FrameDocuments`, which never opens a socket: a network `src` gives `None` and
+  the host loads it on its own asynchronous path. The frame loader of `zip-js`
+  is synchronous, so a load over a socket on that thread stays the host's job.
+- The engine remembers the last 256 closed page identifiers, so
+  `Engine::is_page_closed` answers for a window handle that a script kept. Older
+  identifiers leave the list first and the memory stays bounded.
 - A page owns its parsed `zip-dom::Document`. Only safe summaries such as
   `Page::title` and `Page::has_document` are public; never expose DOM internals.
 - Page scripts run in the `zip-js` crate, which owns the V8 realm and the

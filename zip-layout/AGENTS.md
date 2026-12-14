@@ -72,9 +72,15 @@ never touches a script.
   side of `auto` keeps the static position. A percentage offset resolves against
   the containing block, and `bottom` against an automatic height counts as
   `auto`.
-- No float, no `z-index` and no stacking context: paint order stays document
-  order. `position: relative` on `body` or `html` is not applied, and `vh`, `vw`
-  and `calc()` are not read.
+- `float: left|right` takes the box out of the flow and keeps its margin box in
+  the band of the flow: following content wraps beside the floats of its first
+  band, a negative margin lets two floats overlap, and a box that starts a
+  formatting context (`overflow` other than `visible`, `display: flow-root`)
+  goes below the floats it meets. `clear` is not read, and text does not wrap
+  line by line beside a float.
+- No `z-index` and no stacking context: paint order stays document order.
+  `position: relative` on `body` or `html` is not applied, and `vh`, `vw` and
+  `calc()` are not read.
 - A `div` is a block child, and any other element needs `display: block`,
   because `zip-style` has no user agent stylesheet.
 - A zero margin counts as undeclared: `zip-style` cannot tell it from the
@@ -136,10 +142,21 @@ never touches a script.
   box with `transform: none` carries nothing. The transform does not change the
   layout: the box keeps its place in the flow.
 - `transform` also receives the matrix of `offset-path`, `offset-distance` and
-  `offset-rotate`: a `ray()` or a `path()` of straight segments places the box at
-  the distance and turns it with the tangent, and the offset is composed before
-  the box's own `transform`. A curve, a basic shape or a `url()` path gives no
-  matrix, never a partial one.
+  `offset-rotate`: a `ray()`, a `path()` of straight or curved segments, or a
+  basic shape place the box at the distance and turn it with the tangent, and
+  the offset is composed before the box's own `transform`. A basic shape is
+  measured in the containing block, a `path()` from the box itself. A curve is
+  flattened into short segments, and the tangent is interpolated between two
+  points. `offset-position` starts a ray at the centre of the containing block
+  (`normal`) or at the box, and `offset-anchor` is the point of the box that
+  lands on the path: `auto` takes `transform-origin`. A `url()` path, a shape
+  with `round` corners or a `<coord-box>` gives no matrix, never a partial one.
+- A child whose `display` is `flex` is a block child, and its own children are
+  laid out by `flex.rs` in one line: `flex-direction` (row, column and the two
+  reverse forms), `justify-content`, `align-items`, `row-gap`, `column-gap`, a
+  `flex-basis` size, then `flex-grow` sharing the free space. `flex-wrap` and
+  `align-content` are not read, so a wrapping container is one line. A box that
+  is not a flex container takes the block flow unchanged.
 - A run whose text sits in an inline element carries `paint`: the background
   color, the border and the padding of that element, so the painter can draw a
   fragment per line. It is absent for text outside such an element, and an
@@ -170,7 +187,9 @@ computed styles. Never add `zip-engine`: the dependency goes the other way.
 | `src/types.rs` | The public types: `Layout`, `BlockBox`, `TextRun`, the shadow, the outline, the decoration and the border style |
 | `src/length.rs` | `Length`, the font sizes, the margins, the horizontal metrics and the used height |
 | `src/style.rs` | The box values read from the computed style: border, radius, background, gradient, overflow |
-| `src/flow.rs` | The block flow, the absolute placement and the shift of a subtree |
+| `src/flow.rs` | The block flow and the shift of a subtree |
+| `src/absolute.rs` | The absolute placement, against a positioned ancestor or the viewport |
+| `src/float.rs` | The float of a line: `float: left|right`, the band and the outer sizes |
 | `src/margin.rs` | The collapse of adjacent margins and the block child test |
 | `src/color.rs` | Reads a color in every CSS form, and the gradient forms of `background-image` |
 | `src/text.rs` | The inline text pass in Ahem metrics: module root |
@@ -182,7 +201,14 @@ computed styles. Never add `zip-engine`: the dependency goes the other way.
 | `src/clip.rs` | The clip rectangle of an overflowing box, for its descendants and its runs |
 | `src/transform.rs` | Reads `transform` and `transform-origin` into a 2D matrix |
 | `src/offset.rs` | Reads `offset-path`, `offset-distance` and `offset-rotate` into the same matrix |
-| `src/offset/path.rs` | The length, the point and the tangent of a `path()` of straight segments |
+| `src/offset/path.rs` | The length, the point and the tangent of a `path()` |
+| `src/offset/ray.rs` | The length and the start of a `ray()` |
+| `src/offset/shape.rs` | The outline of a `<basic-shape>` |
+| `src/offset/measure.rs` | The lengths, the positions and the radii of a shape |
+| `src/offset/polyline.rs` | The sampling of a closed outline, with its corners |
+| `src/offset/anchor.rs` | The pivot of the box, from `transform-origin` |
+| `src/flex.rs` | The layout of one flex container: axis, alignment, gaps, the size of an item |
+| `src/flex_style.rs` | Reads the seven flex properties and the `display: flex` test |
 | `src/length/calc.rs` | Reads `calc()` as a pixel part plus a percentage part |
 | `src/text/collect.rs` | The inline content of a block as tokens, after white space collapsing |
 | `src/text/lines.rs` | The line boxes and where a line breaks |

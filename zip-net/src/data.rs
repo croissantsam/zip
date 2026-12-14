@@ -1,7 +1,8 @@
 //! Data URL decoding.
 //!
-//! Only non-base64 payloads are supported. The payload is percent-decoded to
-//! bytes; `+` is kept literally, as required for data URLs.
+//! A payload is either percent-decoded or, after a `;base64` flag, decoded by
+//! the forgiving-base64 algorithm of the Infra standard. `+` is kept literally,
+//! as required for data URLs.
 
 use std::fmt;
 use whatwg_url_parser::Url;
@@ -26,22 +27,24 @@ impl DataUrl {
             .path()
             .split_once(',')
             .ok_or(DataUrlError::MissingComma)?;
-        if metadata
-            .rsplit(';')
-            .next()
-            .is_some_and(|part| part.eq_ignore_ascii_case("base64"))
-        {
-            return Err(DataUrlError::Base64Unsupported);
-        }
-        let mut parts = metadata.split(';');
-        let media_type = parts.next().unwrap_or_default().trim().to_ascii_lowercase();
-        let mime_type = if media_type.is_empty() {
+        let mut parts: Vec<&str> = metadata.split(';').collect();
+        let media_type = parts.first().copied().unwrap_or_default();
+        let mime_type = if media_type.trim().is_empty() {
             "text/plain".to_owned()
         } else {
-            media_type
+            media_type.trim().to_ascii_lowercase()
         };
+        // The standard gives the flag to the last parameter only, so
+        // `data:text/plain;x=base64;base64,` is base64 and `data:;base64=x,`
+        // is not.
+        let base64 = parts
+            .last()
+            .is_some_and(|parameter| parameter.trim().eq_ignore_ascii_case("base64"));
+        if base64 {
+            parts.pop();
+        }
         let mut charset = None;
-        for parameter in parts {
+        for parameter in parts.into_iter().skip(1) {
             let Some((name, value)) = parameter.split_once('=') else {
                 continue;
             };
@@ -55,10 +58,15 @@ impl DataUrl {
                 charset = Some(value.to_ascii_lowercase());
             }
         }
+        let bytes = if base64 {
+            decode_base64(payload)?
+        } else {
+            percent_decode(payload)?
+        };
         Ok(Some(Self {
             mime_type,
             charset,
-            bytes: percent_decode(payload)?,
+            bytes,
         }))
     }
 
@@ -88,8 +96,8 @@ impl DataUrl {
 pub enum DataUrlError {
     /// The data URL has no comma that separates metadata from data.
     MissingComma,
-    /// Base64 data URLs are not supported yet.
-    Base64Unsupported,
+    /// A base64 payload has a character outside the alphabet or a bad length.
+    InvalidBase64,
     /// A percent escape is incomplete or not hexadecimal.
     InvalidPercentEncoding,
 }
@@ -98,7 +106,7 @@ impl fmt::Display for DataUrlError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let message = match self {
             Self::MissingComma => "data URL has no comma",
-            Self::Base64Unsupported => "base64 data URLs are not supported",
+            Self::InvalidBase64 => "data URL has an invalid base64 payload",
             Self::InvalidPercentEncoding => "data URL has invalid percent encoding",
         };
         formatter.write_str(message)
@@ -106,6 +114,54 @@ impl fmt::Display for DataUrlError {
 }
 
 impl std::error::Error for DataUrlError {}
+
+/// Decodes a base64 payload with the forgiving-base64 algorithm.
+///
+/// ASCII whitespace is removed. When the cleaned length is a multiple of four,
+/// one or two trailing `=` are removed. A length with remainder one fails, and
+/// so does any character outside the alphabet, `-` and `_` included.
+fn decode_base64(payload: &str) -> Result<Vec<u8>, DataUrlError> {
+    let mut cleaned: Vec<u8> = payload
+        .bytes()
+        .filter(|byte| !byte.is_ascii_whitespace())
+        .collect();
+    if cleaned.len() % 4 == 0 {
+        if cleaned.last() == Some(&b'=') {
+            cleaned.pop();
+        }
+        if cleaned.last() == Some(&b'=') {
+            cleaned.pop();
+        }
+    }
+    if cleaned.len() % 4 == 1 {
+        return Err(DataUrlError::InvalidBase64);
+    }
+    let mut output = Vec::with_capacity(cleaned.len() / 4 * 3 + 2);
+    let mut buffer: u32 = 0;
+    let mut bits: u32 = 0;
+    for byte in cleaned {
+        let value = base64_value(byte).ok_or(DataUrlError::InvalidBase64)?;
+        buffer = (buffer << 6) | u32::from(value);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            output.push((buffer >> bits) as u8);
+            buffer &= (1 << bits) - 1;
+        }
+    }
+    Ok(output)
+}
+
+fn base64_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'A'..=b'Z' => Some(byte - b'A'),
+        b'a'..=b'z' => Some(byte - b'a' + 26),
+        b'0'..=b'9' => Some(byte - b'0' + 52),
+        b'+' => Some(62),
+        b'/' => Some(63),
+        _ => None,
+    }
+}
 
 fn percent_decode(payload: &str) -> Result<Vec<u8>, DataUrlError> {
     let input = payload.as_bytes();

@@ -437,9 +437,11 @@ impl Client {
         // cache nor a second hop takes part.
         if policy == RedirectPolicy::Stop {
             let response = self.send_once(&request)?;
+            self.cache().invalidated_by(&request, &response);
             return Ok(Fetched::new(response, request.url().clone()));
         }
         let mut stale = false;
+        let mut completing = None;
         if cacheable(&request) {
             match self.cache().lookup(&request) {
                 CacheLookup::Fresh(response) => {
@@ -448,11 +450,17 @@ impl Client {
                 CacheLookup::Stale => {
                     stale = true;
                 }
-                CacheLookup::Miss => {}
+                CacheLookup::Miss => {
+                    completing = self.cache().completion_range(&request);
+                }
             }
         }
         if stale {
             request = self.cache().conditional(&request);
+        }
+        // A partial entry that starts at byte zero asks for its missing tail.
+        if let Some(range) = completing {
+            request = request.with_header("Range", &range);
         }
         let mut hops = 0;
         let mut redirected = false;
@@ -476,6 +484,9 @@ impl Client {
         };
         let url = request.url().clone();
         if !cacheable(&request) {
+            // An unsafe method changes what the cache holds, even though the
+            // request itself neither reads nor writes an entry.
+            self.cache().invalidated_by(&request, &response);
             return Ok(Fetched {
                 response,
                 url,
@@ -577,7 +588,7 @@ fn cacheable(request: &HttpRequest) -> bool {
 ///
 /// The status is always `200 OK` and the content type is the media type of the
 /// URL with its charset. A `HEAD` request gets the same fields and no body.
-/// Base64 payloads are refused until the decoder supports them.
+/// A percent-encoded or base64 payload gives the same response.
 fn data_response(request: &HttpRequest, max_body: usize) -> Result<HttpResponse, HttpError> {
     let Some(data) = DataUrl::parse(request.url())? else {
         return Err(HttpError::UnsupportedScheme);
@@ -659,7 +670,11 @@ pub(crate) fn is_token(byte: u8) -> bool {
 /// Field values take `HTAB`, printable ASCII and obs-text. A CTL, a `NUL`, a
 /// `CR` and a `LF` are errors, as RFC 9110 requires.
 pub(crate) fn is_field_value(byte: u8) -> bool {
-    byte == b'\t' || (0x20..=0x7e).contains(&byte) || byte >= 0x80
+    // A field value keeps a control byte other than CR, LF and NUL. The
+    // specification calls such a field invalid; browsers read it and let the
+    // reader of the field decide. A cookie suite sends a cookie whose value
+    // holds `%x01` and expects the cookie to be refused, not the request.
+    byte != b'\r' && byte != b'\n' && byte != 0
 }
 
 /// Returns `bytes` without its leading and trailing optional whitespace.

@@ -82,7 +82,12 @@ TLS and connection pools belong here when implemented.
   or a response field, is not read: a page that sets it is not supported.
 - Cookies: `Set-Cookie` parsing covers `Domain`, `Path`, `Expires`, `Max-Age`,
   `Secure`, `HttpOnly` and `SameSite`; the field of a request is built with the
-  RFC 6265 order and match rules. A secure cookie needs `https`, which the
+  RFC 6265 order and match rules. A value is every byte between the first `=`
+  and the first `;`, trimmed of space and tab at both ends: a comma, a quote
+  and a backslash stay as written, and only a control byte other than the tab,
+  a byte above `0x7e` or a length that puts the name and the value together
+  over 4 KiB rejects the field. A field with no `=` is a cookie with no name,
+  and a page reads it back as the value alone. A secure cookie needs `https`, which the
   client cannot reach yet, so it stays in the jar and is never sent. A public
   suffix list is not pinned, so `Domain=com` is not rejected. `SameSite` is
   kept and not applied: a page has one origin here. 3,000 cookies is the cap.
