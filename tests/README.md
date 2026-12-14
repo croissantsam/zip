@@ -13,6 +13,7 @@ tests/
   tools/wpt-html-parser/        Native runner for the html5lib parser cases
   tools/wpt-url/                Native runner for the url/ cases
   tools/wpt-harness/            Browser harness for the dom testharness.js cases
+  tools/wpt-reftest/            Native runner for the css reftests
 ```
 
 [`../docs/conformance-status.md`](../docs/conformance-status.md) reports every
@@ -28,7 +29,7 @@ uses V8, but no case is wired into the comparison yet.
 
 | Suite | Path | Revision | What runs today |
 |---|---|---|---|
-| WPT | `tests/wpt` | `3d7a5a5ccb0373abe7072dab20be08072ac99753` | `html/syntax/parsing/resources/*.dat`; `url/`; `dom/` through `zip-wpt-harness` |
+| WPT | `tests/wpt` | `3d7a5a5ccb0373abe7072dab20be08072ac99753` | `html/syntax/parsing/resources/*.dat`; `url/`; `dom/` through `zip-wpt-harness`; the `css/` reftests are found but not rendered |
 | Test262 | `tests/test262` | `e4a5a93b463b02653ce963c58c9fabbfaec528d3` | No case; the V8 runner exists |
 
 A pin changes in three places together: the submodule checkout, the `revision`
@@ -83,6 +84,13 @@ cargo run -p zip-wpt-url -- --out target/wpt.url.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.url.expectations \
   --results target/wpt.url.results --complete
+
+# Find the css reftests and compare them with their expectations. They render
+# nothing yet: every case is a recorded skip.
+cargo run -p zip-wpt-reftest -- --out target/wpt.reftest.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.reftest.expectations \
+  --results target/wpt.reftest.results --complete
 ```
 
 The browser harness serves `tests/wpt` over loopback HTTP and runs

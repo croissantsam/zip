@@ -1,0 +1,12 @@
+[package]
+name = "zip-wpt-reftest"
+description = "Native runner for the WPT reftest cases."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+zip-conformance = { path = "../zip-conformance" }
+
+[lints]
+workspace = true

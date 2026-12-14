@@ -57,6 +57,8 @@
 - Rasterization.
 - Compositing.
 - Metal backend.
+- The first reftest-driven slice, with its runner and expectations, is
+  planned in [`first-paint-plan.md`](first-paint-plan.md).
 
 ### M7 — Native Shell
 

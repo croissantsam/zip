@@ -1094,6 +1094,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "zip-wpt-reftest"
+version = "0.1.0"
+dependencies = [
+ "zip-conformance",
+]
+
+[[package]]
 name = "zip-wpt-url"
 version = "0.1.0"
 dependencies = [
