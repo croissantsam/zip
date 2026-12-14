@@ -135,6 +135,15 @@ never touches a script.
   `rotateY` or `matrix3d`, gives no transform rather than a partial one, and a
   box with `transform: none` carries nothing. The transform does not change the
   layout: the box keeps its place in the flow.
+- `transform` also receives the matrix of `offset-path`, `offset-distance` and
+  `offset-rotate`: a `ray()` or a `path()` of straight segments places the box at
+  the distance and turns it with the tangent, and the offset is composed before
+  the box's own `transform`. A curve, a basic shape or a `url()` path gives no
+  matrix, never a partial one.
+- A run whose text sits in an inline element carries `paint`: the background
+  color, the border and the padding of that element, so the painter can draw a
+  fragment per line. It is absent for text outside such an element, and an
+  inline element still takes no room in the block flow.
 - Text geometry lives under `src/text/`: `collect.rs` turns the inline content
   into tokens, `lines.rs` builds and breaks the lines, `emit.rs` turns them into
   runs and applies `text-box-trim` and `text-align-last`, and `style/` reads the
@@ -172,6 +181,8 @@ computed styles. Never add `zip-engine`: the dependency goes the other way.
 | `src/shadow.rs` | Reads `box-shadow` and `outline-*` into the values the painter draws |
 | `src/clip.rs` | The clip rectangle of an overflowing box, for its descendants and its runs |
 | `src/transform.rs` | Reads `transform` and `transform-origin` into a 2D matrix |
+| `src/offset.rs` | Reads `offset-path`, `offset-distance` and `offset-rotate` into the same matrix |
+| `src/offset/path.rs` | The length, the point and the tangent of a `path()` of straight segments |
 | `src/length/calc.rs` | Reads `calc()` as a pixel part plus a percentage part |
 | `src/text/collect.rs` | The inline content of a block as tokens, after white space collapsing |
 | `src/text/lines.rs` | The line boxes and where a line breaks |

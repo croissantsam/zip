@@ -249,6 +249,14 @@ pub(crate) fn document_object_for<'s>(
         "documentElement",
         document_get_document_element,
     );
+    // The old name of the same getter: `DOMParser` cases of the suite read
+    // `rootElement` on a parsed document.
+    set_getter(
+        scope,
+        document,
+        "rootElement",
+        document_get_document_element,
+    );
     install_parent_node(scope, document);
     if !realm_installed {
         let global = scope.get_current_context().global(scope);
@@ -1150,14 +1158,19 @@ fn document_get_location(
     return_value.set(v8::null(_scope).into());
 }
 
-/// Reads `document.compatMode`; every document the store makes is standards mode.
+/// Reads `document.compatMode`.
+///
+/// Every document the store makes is standards mode, and a parser notes the
+/// mode its parse gives: a parsed HTML text with no doctype is in quirks mode.
 fn document_get_compat_mode(
     scope: &mut PinScope<'_, '_>,
     _name: Local<'_, Name>,
-    _arguments: PropertyCallbackArguments<'_>,
+    arguments: PropertyCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
-    if let Some(value) = string(scope, "CSS1Compat") {
+    let noted = noted_string(scope, arguments.holder(), "__zipCompatMode")
+        .unwrap_or_else(|| String::from("CSS1Compat"));
+    if let Some(value) = string(scope, &noted) {
         return_value.set(value.into());
     }
 }
@@ -1178,17 +1191,34 @@ fn document_get_character_set(
 
 /// Reads `document.URL` and `document.documentURI`.
 ///
-/// Every document the store makes is detached from a loader, so both are the
-/// URL of an empty page.
+/// A document the store makes is detached from a loader, so its URL is the URL
+/// of an empty page. A parser notes the URL its parse inherits instead: a
+/// document from `DOMParser` takes the URL of the document that owns the
+/// parser.
 fn document_get_url(
     scope: &mut PinScope<'_, '_>,
     _name: Local<'_, Name>,
-    _arguments: PropertyCallbackArguments<'_>,
+    arguments: PropertyCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
-    if let Some(value) = string(scope, "about:blank") {
+    let url = noted_string(scope, arguments.holder(), "__zipDocumentURL")
+        .unwrap_or_else(|| String::from("about:blank"));
+    if let Some(value) = string(scope, &url) {
         return_value.set(value.into());
     }
+}
+
+/// Reads a string property that a creator noted on a document object.
+fn noted_string(
+    scope: &mut PinScope<'_, '_>,
+    holder: Local<'_, Object>,
+    name: &str,
+) -> Option<String> {
+    let key = string(scope, name)?;
+    holder
+        .get(scope, key.into())
+        .filter(|value| value.is_string())
+        .map(|value| value.to_rust_string_lossy(scope))
 }
 
 /// Reads `document.contentType`.

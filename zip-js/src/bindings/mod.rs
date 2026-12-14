@@ -79,7 +79,11 @@ pub(crate) fn install_with_root(
     let global = context.global(scope);
     install_global(scope, global, "document", document.into())?;
     install_global(scope, global, "window", global.into())?;
-    install_global(scope, global, "self", global.into())
+    install_global(scope, global, "self", global.into())?;
+    // A page is its own parent and its own top. A frame replaces both when its
+    // realm opens, so a script that walks up from a frame stops at the page.
+    install_global(scope, global, "parent", global.into())?;
+    install_global(scope, global, "top", global.into())
 }
 
 /// Sets one property of the global object.

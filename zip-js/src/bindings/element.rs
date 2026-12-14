@@ -374,6 +374,7 @@ pub(crate) fn write_attribute(
     };
     match with_session_mut(|session| session.document.set_attribute(node, name, value)) {
         Some(Ok(())) => {
+            note_content_handler(scope, node, name, value);
             if observing {
                 super::super::mutation::announce_attribute(
                     scope,
@@ -386,6 +387,34 @@ pub(crate) fn write_attribute(
         Some(Err(error)) => throw_dom_error(scope, error),
         None => {}
     }
+}
+
+/// Tells the event module that a content attribute changed.
+///
+/// An attribute method is an own property of each node object, not a member of a
+/// prototype, so this hook lives at the one place every write passes: a handler
+/// such as `onclick` is a listener as soon as its attribute is written, and an
+/// event dispatched before the property is read still calls it. A realm without
+/// the event module, such as a parser test, has no hook and nothing happens.
+fn note_content_handler(scope: &mut PinScope<'_, '_>, node: NodeId, name: &str, value: &str) {
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, "__zipNoteContentHandler") else {
+        return;
+    };
+    let Some(hook) = global
+        .get(scope, key.into())
+        .and_then(|value| Local::<v8::Function>::try_from(value).ok())
+    else {
+        return;
+    };
+    let Some(name) = string(scope, name) else {
+        return;
+    };
+    let Some(value) = string(scope, value) else {
+        return;
+    };
+    let object = node_object(scope, node);
+    let _ = hook.call(scope, object.into(), &[name.into(), value.into()]);
 }
 /// Replaces the children of an element with a parsed HTML fragment.
 pub(crate) fn set_inner_html(

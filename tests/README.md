@@ -13,7 +13,7 @@ tests/
   tools/test262/                Native runner for the Test262 cases
   tools/wpt-html-parser/        Native runner for the html5lib parser cases
   tools/wpt-url/                Native runner for the url/ cases
-  tools/wpt-harness/            Browser harness for the dom and fetch testharness.js cases
+  tools/wpt-harness/            Browser harness for the dom, html and fetch testharness.js cases
   tools/wpt-reftest/            Native runner for the css reftests
 ```
 
@@ -31,8 +31,8 @@ its own expectation file.
 
 | Suite | Path | Revision | What runs today |
 |---|---|---|---|
-| WPT | `tests/wpt` | `3d7a5a5ccb0373abe7072dab20be08072ac99753` | `html/syntax/parsing/resources/*.dat`; `url/`; `dom/`, `domparsing/`, `mathml/` and part of `fetch/` through `zip-wpt-harness`; the `css/` reftests through `zip-wpt-reftest` |
-| Test262 | `tests/test262` | `e4a5a93b463b02653ce963c58c9fabbfaec528d3` | 53,999 files of 54,293 through `zip-test262`; module, async, agent and ECMA-402 files skip |
+| WPT | `tests/wpt` | `3d7a5a5ccb0373abe7072dab20be08072ac99753` | `html/syntax/parsing/resources/*.dat`; `url/`; `dom/`, `domparsing/`, `mathml/`, `html/` and part of `fetch/` through `zip-wpt-harness`; the `css/` reftests through `zip-wpt-reftest` |
+| Test262 | `tests/test262` | `e4a5a93b463b02653ce963c58c9fabbfaec528d3` | 53,999 files of 54,293 through `zip-test262`, on V8 and in the Zip host realm; module, async, agent and ECMA-402 files skip |
 
 A pin changes in three places together: the submodule checkout, the `revision`
 lines of the expectation files, and this table. `zip-conformance
@@ -143,7 +143,8 @@ cargo run -p zip-conformance -- compare \
 
 The browser harness serves `tests/wpt` over loopback HTTP and runs
 `testharness.js` through `zip-engine`. Every failure and skip of `dom/` is
-recorded in `wpt.dom.expectations`, and the `fetch/` run has its own file. The counts of the last run are in
+recorded in `wpt.dom.expectations`, the `html/` run has
+`wpt.html.expectations`, and the `fetch/` run has its own file. The counts of the last run are in
 [`../docs/conformance-status.md`](../docs/conformance-status.md).
 
 The runner reads `html/syntax/parsing/resources/*.dat`, which is the html5lib

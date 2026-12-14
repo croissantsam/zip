@@ -19,12 +19,14 @@ run, never from this page.
 | WPT, `url/` cases | `3d7a5a5` | 4 run files, 1,376 cases | 1,376 cases | 100% of the 1,376 cases |
 | WPT, `dom/` harness | `3d7a5a5` | 731 run files of 868, 61,765 tests | 60,067 tests | 97% of the 61,765 tests |
 | WPT, `fetch/` harness | `3d7a5a5` | 75 run files of 341 recorded, 1,315 tests | 1,061 tests | 81% of the 1,315 tests |
-| WPT, `domparsing/` harness | `3d7a5a5` | 108 files, 5,152 tests | 192 tests | 3.7% of the 5,152 tests |
+| WPT, `domparsing/` harness | `3d7a5a5` | 108 files, 2,576 tests | 222 tests | 8.6% of the 2,576 tests |
 | WPT, `mathml/` harness | `3d7a5a5` | 651 files, 2,902 tests | 40 tests | 1.4% of the 2,902 tests |
+| WPT, `html/` harness | `3d7a5a5` | 12,636 run files, 96,378 tests | 11,561 tests | 12.0% of the 96,378 tests |
 | WPT, `conformance-checkers/` | `3d7a5a5` | 4,400 files, 0 tests | 0 | 0% |
 | WPT, eight area harnesses | `3d7a5a5` | `svg/`, `referrer-policy/`, `content-security-policy/`, `mixed-content/`, `service-workers/`, `shadow-dom/`, `navigation-api/`, `webvtt/`: 7,137 files, 49,570 tests | 1,292 tests | 2.6% of the 49,570 tests |
-| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 646 pass, 1,734 fail, 16,610 skip | 646 case files | 3.4% of the 18,990 reftest files |
+| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 670 pass, 1,712 fail, 16,608 skip | 670 case files | 3.5% of the 18,990 reftest files |
 | Test262, V8 | `e4a5a93b` | 53,999 files of 54,293, 85,152 cases | 82,825 cases | 97.3% of the 85,152 cases |
+| Test262, Zip host | `e4a5a93b` | 53,999 files of 54,293, 85,152 cases | 82,788 cases | 97.2% of the 85,152 cases |
 
 ### The WPT areas
 
@@ -42,7 +44,7 @@ reads counts as not run, not as a measured failure.
 | `domparsing/` | 104 | 0.1% | tests | 192 | 4,960 (4,576 fail, 384 timeout) | 96.3% |
 | `css/` reftests | 18,990 | 24.3% | files | 707 | 18,283 (1,666 fail, 16,617 skip) | 96.3% |
 | `css/` other cases | 21,554 | 27.6% | files | 0 | 21,554 not run | 100% |
-| `html/` outside the parser cases | 12,275 | 15.7% | files | 0 | 12,275 not run | 100% |
+| `html/` outside the parser cases | 12,275 | 15.7% | tests | 11,561 | 84,817 | 88.0% |
 | `conformance-checkers/` | 4,172 | 5.3% | files | 0 | 4,172 not run | 100% |
 | `svg/` | 2,652 | 3.4% | tests | 646 | 7,638 (7,368 fail, 270 timeout) | 92.2% |
 | `referrer-policy/` | 1,487 | 1.9% | tests | 2 | 15,086 (2,626 fail, 12,460 timeout) | 100.0% |
@@ -57,15 +59,16 @@ reads counts as not run, not as a measured failure.
 
 `Remaining` is `Does not pass` divided by the measured unit of the row. The
 `97%` of the `dom/` row in the suite table is the share of its subtests that
-pass; it is not a WPT score. WPT as a whole is 2.5%, and `css/` plus `html/`
-hold most of the files that no runner reads yet.
+pass; it is not a WPT score. WPT as a whole is 2.5%, and `css/` holds most of
+the files that no runner reads yet.
 
 The `dom/` harness also reads `.any.js` and `.js` files that the 78,097 file
 count leaves out, so its own scope is 868 files. The same holds for `fetch/`
 (341 files) and `domparsing/` (108 files). The `mathml/` harness reads 651
 files: the rest of its 870 files are `.mjs` files that it does not classify.
-`conformance-checkers/` validates markup rather than browser behavior. Its
-baseline records 4,324 skips and 76 failures with 0 tests, so the harness
+The `html/` harness reads 12,636 files: the 12,275 WPT files plus 361 variant
+files. `conformance-checkers/` validates markup rather than browser behavior.
+Its baseline records 4,324 skips and 76 failures with 0 tests, so the harness
 cannot score it. It is part of WPT and no Zip runner reads it.
 
 Completion puts the whole suite in the scope and the passing checks in the
@@ -82,17 +85,18 @@ permutations. It grew again when the harness started to run the `.any.js` and
 Compare the passing count first; the percentage moves with both sides.
 
 `wpt.dom.expectations`, `wpt.domparsing.expectations`, `wpt.fetch.expectations`,
-`wpt.url.expectations` and `wpt.reftest.expectations` record every failing and
-every skipped file, so CI fails on a new failure and reports a new pass. Zip runs the parser cases, part
-of `url/`, part of `dom/`, part of `fetch/`, `domparsing/`, `mathml/`, the
-eight area harnesses and the `css/` reftests today, and nothing else of WPT.
+`wpt.html.expectations`, `wpt.url.expectations` and `wpt.reftest.expectations`
+record every failing and every skipped file, so CI fails on a new failure and
+reports a new pass. Zip runs the parser cases, part of `url/`, part of `dom/`,
+part of `fetch/`, `domparsing/`, `mathml/`, `html/`, the eight area harnesses
+and the `css/` reftests today, and nothing else of WPT.
 
 The `fetch/` row counts the five directories that run end to end today:
 `fetch/api/headers/`, `fetch/api/basic/`, `fetch/api/redirect/`,
 `fetch/content-length/` and `fetch/h1-parsing/`. `fetch/http-cache/` and
-`cookies/` sit outside the row: they do not run end to end yet. A cookie case
-calls the driver from a frame realm, which the harness cannot reach; a cache
-case fails on a header the client does not keep. `wpt.fetch.expectations`
+`cookies/` sit outside the row: they do not run end to end yet. A cookie file
+needs a jar that a frame can set and clear, and a cache file fails on a header
+the client does not keep. `wpt.fetch.expectations`
 holds every recorded file of the network scope, so the row grows as the rest
 of that list starts to run; it is not the whole of `fetch/` yet. A run of `fetch
 ` as one directory also reaches files with no entry, so it is not a complete
@@ -106,7 +110,7 @@ instead.
 
 | Suite | Path | What runs today |
 |---|---|---|
-| WPT | `tests/wpt` | `html/syntax/parsing/resources/*.dat`; `url/`; `dom/`, `domparsing/`, `mathml/`, eight other areas and part of `fetch/` through `zip-wpt-harness`; the `css/` reftests through `zip-wpt-reftest` |
+| WPT | `tests/wpt` | `html/syntax/parsing/resources/*.dat`; `url/`; `dom/`, `domparsing/`, `mathml/`, `html/`, eight other areas and part of `fetch/` through `zip-wpt-harness`; the `css/` reftests through `zip-wpt-reftest` |
 | Test262 | `tests/test262` | 53,999 files through `zip-test262`, on V8 and in the Zip host realm; module, async, agent and ECMA-402 files skip |
 
 A pin changes in three places together: the submodule checkout, the `revision`
@@ -125,7 +129,7 @@ Test262 holds the ECMAScript language and built-in cases under
 | `zip-conformance` | Validates expectation files and compares a run with them |
 | `zip-wpt-html-parser` | Runs the html5lib tree construction cases natively |
 | `zip-wpt-url` | Runs the `url/` cases against the URL brick |
-| `zip-wpt-harness` | Runs the `dom/`, `domparsing/`, `mathml/`, eight other areas and `fetch/` `testharness.js` cases over loopback HTTP |
+| `zip-wpt-harness` | Runs the `dom/`, `domparsing/`, `mathml/`, `html/`, eight other areas and `fetch/` `testharness.js` cases over loopback HTTP |
 | `zip-wpt-reftest` | Renders and compares the `css/` reftests, and records the reason of every skip |
 | `zip-test262` | Runs Test262 cases on V8 and in the Zip host realm |
 
@@ -221,6 +225,18 @@ waits for an event or a promise that never settles. The usual missing APIs:
   1,000 ms to 35 ms, and 10,000 insertions take 468 ms.
 - `Node-lookupPrefix` passes 11 of 11: the XML parser keeps `xmlns` and
   `xmlns:*` in the XMLNS namespace, so a prefix declaration is found.
+- `XMLSerializer` exists: it keeps the prefix of a declaration, ignores an
+  `xmlns` declaration the HTML parser wrote without a namespace, and makes a
+  `ns1` for a namespace that nothing declares. It passes 31 of the 33 cases.
+- A document a page gets from `DOMParser` carries the URL of the document that
+  owns the parser, so `baseURI` follows it. An HTML parse without a doctype is
+  in quirks mode, and the `parsererror` element sits in its own namespace.
+- A node list keeps its nodes outside the object: `length` and `item` sit on
+  `NodeList.prototype` and read a weak map, so a page that tampers with the
+  prototype changes `length`, and a walk of the own keys sees the indices only.
+  All 8 `NodeList-*` files pass.
+- A page answers `window.parent` and `window.top` with itself, so a script that
+  walks up from a frame reaches the page and stops there.
 - A `template` keeps its contents: `content` returns the fragment, and
   `Symbol.unscopables` lists the methods a template shadows. An insertion
   clears the `nonce` of the node, as the standard says, and `moveBefore` puts
@@ -293,15 +309,15 @@ They count one case per strictness variant (sloppy, strict, raw) and skip files
 they cannot run yet: `module`, `async`, agent blocking (`CanBlockIsFalse`,
 `CanBlockIsTrue`), `IsHTMLDDA`, module resolution and ECMA-402 (`intl402/`).
 
-The run reads 53,999 files; the other 294 of the 54,293 `.js` files are
-`_FIXTURE` support files. It records 1,242 failing files and 9,837 skipped
-files in `test262.expectations`; 42,920 files pass.
+Both runs read 53,999 files; the other 294 of the 54,293 `.js` files are
+`_FIXTURE` support files. The host mode opens a realm over an empty Zip page
+with `Page::open_script_realm`, so it sees `window`, `document` and the page
+bindings. Its baseline is `test262.host.expectations`.
 
 ## What does not run yet
 
-- `css/` outside the reftests, `html/` outside the parser cases, and
-  `conformance-checkers/`, which validates markup rather than browser behavior.
-  Most of `css/` holds non-reftest cases, and they do not run yet.
+- `css/` outside the reftests. Most of `css/` holds non-reftest cases, and they
+  do not run yet.
 - The long tail of WPT areas that has no suite of its own: 11,457 files.
 - `.worker.js` files, which need a worker runtime, and the variant `.sub.*`
   files, which another file includes.
@@ -329,6 +345,7 @@ files in `test262.expectations`; 42,920 files pass.
 | `wpt.url.expectations` | WPT `3d7a5a5` |
 | `wpt.dom.expectations` | WPT `3d7a5a5` |
 | `wpt.domparsing.expectations` | WPT `3d7a5a5` |
+| `wpt.html.expectations` | WPT `3d7a5a5` |
 | `wpt.mathml.expectations` | WPT `3d7a5a5` |
 | `wpt.conformance-checkers.expectations` | WPT `3d7a5a5` |
 | `wpt.svg.expectations` | WPT `3d7a5a5` |
@@ -503,5 +520,5 @@ In order of what moves the number most:
 7. Shadow DOM slots and the flattened tree, `customElements`, `window.frames`
    as the window proxy, and the timer driver of the harness for a repeating
    interval.
-8. The 2,327 failing Test262 cases across 1,242 files; the baseline names
-   each file.
+8. The failing Test262 cases in the V8 and host baselines; each file
+   names its counts.

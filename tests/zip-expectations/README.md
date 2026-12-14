@@ -9,6 +9,7 @@ browser harness subset. A suite runner writes one results file per run.
 | `wpt.expectations` | WPT `3d7a5a5` | No known failure, none not run |
 | `wpt.dom.expectations` | WPT `3d7a5a5` | Known failures and skips of the `dom/` cases |
 | `wpt.domparsing.expectations` | WPT `3d7a5a5` | Known failures and skips of the `domparsing/` cases |
+| `wpt.html.expectations` | WPT `3d7a5a5` | Known failures and skips of the `html/` cases |
 | `wpt.mathml.expectations` | WPT `3d7a5a5` | Known failures and skips of the `mathml/` cases |
 | `wpt.conformance-checkers.expectations` | WPT `3d7a5a5` | Known failures and skips of the `conformance-checkers/` files; the suite is not `testharness.js` and reports 0 tests |
 | `wpt.svg.expectations` | WPT `3d7a5a5` | Known failures and skips of the `svg/` cases |
@@ -32,7 +33,8 @@ The `wpt.expectations` entries cover `html/syntax/parsing/resources/*.dat`, run
 by `zip-wpt-html-parser`. The `wpt.dom.expectations` entries cover `dom/`, run by
 `zip-wpt-harness` through `testharness.js`. The `wpt.domparsing.expectations`
 and `wpt.mathml.expectations` entries cover `domparsing/` and `mathml/`, through
-the same harness. The `wpt.svg.expectations`, `wpt.referrer-policy.expectations`,
+the same harness. The `wpt.html.expectations` entries cover `html/`, through the
+same harness. The `wpt.svg.expectations`, `wpt.referrer-policy.expectations`,
 `wpt.content-security-policy.expectations`, `wpt.mixed-content.expectations`,
 `wpt.service-workers.expectations`, `wpt.shadow-dom.expectations`,
 `wpt.navigation-api.expectations` and `wpt.webvtt.expectations` entries cover

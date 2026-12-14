@@ -493,7 +493,7 @@ fn frame_source(origin: &str, base: &Path, url: &str) -> Option<String> {
         .with_header("Connection", "close");
     let response = Client::new().send(request).ok()?;
     if std::env::var_os("ZIP_HARNESS_DEBUG").is_some() {
-        eprintln!("frame {target}: status {}", response.status());
+        eprintln!("frame {target}: status {}", response.status);
     }
     if !response.ok() {
         return None;
@@ -507,7 +507,10 @@ fn frame_source(origin: &str, base: &Path, url: &str) -> Option<String> {
         }
     }
     let html = String::from_utf8_lossy(&response.body).into_owned();
-    Some(with_frame_driver(&html, &format!("/{}", segments.join("/"))))
+    Some(with_frame_driver(
+        &html,
+        &format!("/{}", segments.join("/")),
+    ))
 }
 
 /// Adds the driver commands of the harness to a frame document.
@@ -536,7 +539,9 @@ fn with_frame_driver(html: &str, path: &str) -> String {
 
 /// Returns the byte offset of the last `needle` in `haystack`, ignoring case.
 fn last_ignore_case(haystack: &str, needle: &str) -> Option<usize> {
-    haystack.to_ascii_lowercase().rfind(&needle.to_ascii_lowercase())
+    haystack
+        .to_ascii_lowercase()
+        .rfind(&needle.to_ascii_lowercase())
 }
 
 /// Fills the driver of a frame realm with the cookie commands the suite needs.
@@ -548,8 +553,6 @@ const FRAME_DRIVER: &str = r#"(function () {
   // talks to the driver. A frame that reports itself as its own top window
   // skips that walk.
   if (globalThis.top === undefined) globalThis.top = globalThis;
-  var driver = globalThis.test_driver_internal;
-  if (driver === null || typeof driver !== 'object') return;
   var path = '__ZIP_FRAME_PATH__';
   function cookieString() {
     var doc = globalThis.document;
@@ -579,6 +582,20 @@ const FRAME_DRIVER: &str = r#"(function () {
       });
     }
     return out;
+  }
+  // `testdriver.js` builds `test_driver` from `test_driver_internal`, and a
+  // frame document is a realm of its own: the driver script does not always
+  // run there, so the object is absent. Make one when it is, and fill the
+  // commands the cookie cases call: a command outside this list still throws,
+  // as it did when the driver was missing.
+  var driver = globalThis.test_driver_internal;
+  if (driver === null || typeof driver !== 'object') {
+    driver = {};
+    try {
+      Object.defineProperty(globalThis, 'test_driver_internal',
+                            {value: driver, configurable: true,
+                             writable: true});
+    } catch (error) {}
   }
   driver.set_test_context = function () { return Promise.resolve(); };
   driver.delete_all_cookies = function () {
@@ -616,6 +633,24 @@ const FRAME_DRIVER: &str = r#"(function () {
       return Promise.reject(new Error('no cookie named ' + name));
     });
   };
+  // A frame whose driver script did not run reads `test_driver` directly, so
+  // give it the same four commands.
+  if (globalThis.test_driver === null ||
+      typeof globalThis.test_driver !== 'object') {
+    globalThis.test_driver = {
+      set_test_context: driver.set_test_context,
+      delete_all_cookies: driver.delete_all_cookies,
+      get_all_cookies: driver.get_all_cookies,
+      get_named_cookie: driver.get_named_cookie
+    };
+  }
+  // `cookie-test.js` defines this helper, and its script does not always run in
+  // a frame, so a case that calls it from one throws.
+  if (typeof globalThis.setTestContextUsingRootWindow !== 'function') {
+    globalThis.setTestContextUsingRootWindow = function () {
+      globalThis.test_driver.set_test_context(globalThis.top);
+    };
+  }
 })();"#;
 
 /// Reports whether `authority` names this machine, with or without a port.
@@ -659,8 +694,7 @@ fn run_realm(
         }
     }
     // `testdriver.js` sets its default command object when it loads, so the
-    // harness fills the cookie commands after the scripts and before any test
-    // body runs.
+    // harness fills the cookie commands after the scripts.
     evaluate(realm, "__zipHarness.driver();")?;
     evaluate(realm, "__zipHarness.load();")?;
 

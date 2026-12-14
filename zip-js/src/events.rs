@@ -1254,6 +1254,32 @@ const EVENTS: &str = r#"
   // A parsed element keeps the element prototype, and only an element a
   // creator made gets its interface prototype, so the handlers go on both.
   var elementPrototype = globalThis.__zipPrototypes.element;
+
+  // A content attribute such as `onclick` is a handler as soon as it is
+  // written, not only when a script reads the property: the attribute methods
+  // note the name, and the listener exists before the event is dispatched.
+  function noteContentHandler(target, name, value) {
+    if (target === null || target === undefined || target.nodeType !== 1) return;
+    var lowered = String(name).toLowerCase();
+    if (HANDLER_NAMES.indexOf(lowered) === -1) return;
+    if (NO_HANDLER_LISTENER[lowered] === true) return;
+    if (value === undefined || value === null) {
+      var map = HANDLERS.get(target);
+      if (map !== undefined) {
+        map.delete(lowered);
+      }
+      return;
+    }
+    handlerMap(target).set(lowered, compiledHandler(String(value), lowered));
+    ensureHandlerListener(target, lowered);
+  }
+
+  // The attribute methods are own properties of every node object, not members
+  // of a prototype, so the write calls this hook from its one home in Rust: the
+  // handler of a content attribute exists before the event is dispatched.
+  globalThis.__zipNoteContentHandler = function (name, value) {
+    noteContentHandler(this, name, value);
+  };
   HANDLER_NAMES.forEach(function (name) {
     installHandler(elementPrototype, name);
     var html = globalThis.HTMLElement;

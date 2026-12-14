@@ -2,13 +2,14 @@
 
 ## Responsibility
 
-Runs the pinned Test262 suite on V8 and writes one outcome per file in the
+Runs the pinned Test262 suite and writes one outcome per file in the
 `zip-conformance` results format. It checks ECMAScript language and built-in
-behavior. It does not load the Zip engine, a DOM or a page.
+behavior. The default mode uses a bare V8 context. `--host` uses the `zip-js`
+realm of an empty Zip page.
 
-The suite is read-only under `tests/test262`. The versioned expectations are in
-`tests/zip-expectations/test262.expectations`. Counts live in
-`docs/conformance-status.md`.
+The suite is read-only under `tests/test262`. The two modes write separate
+baselines: `test262.expectations` for V8 and `test262.host.expectations` for the
+host. Counts live in `docs/conformance-status.md`.
 
 ## Run
 
@@ -17,6 +18,11 @@ cargo run -p zip-test262 -- --max 0 --out target/test262.results --details
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/test262.expectations \
   --results target/test262.results --complete
+
+cargo run -p zip-test262 -- --host --max 0 --out target/test262.host.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/test262.host.expectations \
+  --results target/test262.host.results --complete
 ```
 
 `--max 0` runs every file. The default 500 is a smoke run. `--filter TEXT`
@@ -40,9 +46,9 @@ phase and `intl402/`. The runner also leaves out `_FIXTURE` support files.
 ## Results
 
 The results file starts with `suite test262` and `revision`, then one `pass`,
-`fail` or `skip PATH` line per file. The expectation file lists every `fail`
-and `skip` with an owner and a reason. Update the expectation file and
-`docs/conformance-status.md` in the same change.
+`fail` or `skip PATH` line per file. Each mode has its own expectation file;
+it lists every `fail` and `skip` with an owner and a reason. Update the
+expectation file and `docs/conformance-status.md` in the same change.
 
 ## Tests
 
@@ -55,6 +61,6 @@ The suite run is the check. There is no test of the runner.
 
 ## Limit
 
-The runner tests the V8 build. It does not test the `zip-js` realm or the DOM
-bindings, so a passing Test262 case does not prove that a page sees the same
-behavior.
+The default mode tests the V8 build. `--host` tests the `zip-js` realm, but it
+uses an empty page: no network, no timers and no navigation. A passing host
+case does not prove the whole page lifecycle.

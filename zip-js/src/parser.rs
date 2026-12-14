@@ -31,21 +31,39 @@ const CLASSES: &str = r#"
   Object.defineProperty(DOMParser.prototype, 'parseFromString', {
     value: function (text, type) {
       var kind = String(type);
+      var parsed;
       if (HTML_TYPES.indexOf(kind) !== -1) {
-        return globalThis.__zipDocumentObject(globalThis.__zipParseHTML(String(text)));
-      }
-      if (XML_TYPES.indexOf(kind) === -1) {
+        parsed = globalThis.__zipParseHTML(String(text));
+      } else if (XML_TYPES.indexOf(kind) !== -1) {
+        var xml = globalThis.__zipParseXML(String(text));
+        parsed = xml === null ? globalThis.__zipParseXMLError() : xml;
+      } else {
         throw new TypeError("'" + kind + "' is not a valid content type");
       }
-      var parsed = globalThis.__zipParseXML(String(text));
-      var document_ = globalThis.__zipDocumentObject(
-        parsed === null ? globalThis.__zipParseXMLError() : parsed
-      );
+      var document_ = globalThis.__zipDocumentObject(parsed);
+      // The new document has no browsing context, so its URL is the URL of the
+      // document this parser belongs to: a parser of a frame gives the URL of
+      // that frame. `document.URL` of the page does not follow, because the
+      // engine builds its URL from the navigation URL of the realm.
+      var page = globalThis.document;
+      var url = page && typeof page.URL === 'string' ? page.URL : '';
+      Object.defineProperty(document_, '__zipDocumentURL', {
+        value: url, configurable: true
+      });
       // The result reports the type the caller asked for, not the namespace of
-      // its element: a `parsererror` element is in the XHTML namespace.
+      // its element: a `parsererror` element is in the parsererror namespace.
       Object.defineProperty(document_, '__zipContentType', {
         value: kind, configurable: true
       });
+      if (HTML_TYPES.indexOf(kind) !== -1) {
+        // A parsed HTML text with no doctype is in quirks mode, however simple
+        // it is. The store makes standards-mode documents only, so the parser
+        // notes the mode the parse gives.
+        Object.defineProperty(document_, '__zipCompatMode', {
+          value: document_.doctype === null ? 'BackCompat' : 'CSS1Compat',
+          configurable: true
+        });
+      }
       return document_;
     },
     writable: true,
@@ -56,8 +74,10 @@ const CLASSES: &str = r#"
 })();
 "#;
 
-/// The XHTML namespace, which holds the `parsererror` element.
-const XHTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
+/// The namespace that holds the `parsererror` element of a failed XML parse.
+///
+/// The suite asserts this namespace by name, so it is not the XHTML one.
+const PARSERERROR_NAMESPACE: &str = "http://www.mozilla.org/newlayout/xml/parsererror.xml";
 
 /// Installs the `DOMParser` class and its host functions into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
@@ -134,7 +154,7 @@ fn parse_xml_error(
         let root = session.document.create_document(false);
         let error = session
             .document
-            .create_element_ns(XHTML_NAMESPACE, None, "parsererror");
+            .create_element_ns(PARSERERROR_NAMESPACE, None, "parsererror");
         session.document.append_child(root, error).ok()?;
         Some(root)
     })

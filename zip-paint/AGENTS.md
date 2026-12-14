@@ -60,6 +60,11 @@ past the edge.
   each channel scaled by 0.8 or 1.2 and clamped.
 - A `clip` from layout restricts what a box or a run paints: the painted
   rectangle is intersected with it, and an empty intersection paints nothing.
+- A run that carries `paint` draws the background of its inline element first:
+  consecutive runs of the same element on one line give one rectangle, grown by
+  the padding, with the border frame drawn inside it. Each line of the element
+  gets its own fragment, the whole thing is clipped by the run clip, and a
+  transparent color or a zero border paints nothing.
 - A box with a `transform` paints through its matrix: a translation or a scale
   stays a rectangle, a rotation or a skew becomes a parallelogram, filled
   scanline by scanline from the matrix inverse, with no antialiasing. A

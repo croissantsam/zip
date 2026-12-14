@@ -147,20 +147,21 @@ never from reading the code.
 
 | Run | Cases | Pass | Fail | Skip |
 |---|---|---|---|---|
-| `css/`, engine against engine | 18,990 | 646 | 1,734 | 16,610 |
+| `css/`, engine against engine | 18,990 | 670 | 1,712 | 16,608 |
 | `css/css-text`, engine against engine | 1,547 | 118 | 239 | 1,190 |
 
-- Full run: 646 pass, 1,734 fail and 16,610 skip with reason 8,543 `text`,
-  4,086 `script`, 1,653 `resource`, 1,317 `element`, 994 `blank` and 17
-  `no-reference`. The expectation file comes from that run, 18,344 entries, and
-  `compare --complete` says `18344 expected outcomes matched`.
-- That run is 61 passes below the one before it, and the cause is named:
-  `css/motion` falls from 60 pass to 0 because a motion case places its box with
-  `offset-path` while its reference places the same box with `transform`, and the
-  engine now draws the transform. The 60 passes came from two pages ignoring the
-  same declaration. The engine gained `css/css-transforms` (71 to 77) and
-  `css/css-values` (3 to 8). The next step that brings the number back is
-  `offset-path` with `offset-distance`: it is the other half of the same pair.
+- Full run: 670 pass, 1,712 fail and 16,608 skip with reason 8,543 `text`,
+  4,086 `script`, 1,653 `resource`, 1,317 `element`, 992 `blank` and 17
+  `no-reference`. The expectation file comes from that run, 18,320 entries, and
+  `compare --complete` says `18320 expected outcomes matched`.
+- `css/motion` goes from 0 to 24 pass with `offset-path`, `offset-distance` and
+  `offset-rotate`: a ray or a straight-segment path places the box at its
+  distance and turns it with the tangent. A curve, a basic shape or a `url()`
+  path gives no matrix rather than a guess. That recovers the 61 passes the
+  transform work cost, and no page loses one.
+- An inline element that declares a background, a border or a padding paints a
+  fragment per line under its runs. It changed no score: the pages that need it
+  still disagree for another reason, but the paint is now there.
 - Absolute units (`pt`, `in`, `cm`, `mm`), `em`, `ch`, `rem` and `calc()` with a
   percentage and a pixel part resolve now. `vw`, `vh`, `vmin`, `vmax` do not,
   because a length read has no viewport.
@@ -290,10 +291,10 @@ never from reading the code.
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance-status.md` says which scope it uses.
-- The full run of the pin gives 646 pass, 1,734 fail and 16,610 skip: 994
+- The full run of the pin gives 670 pass, 1,712 fail and 16,608 skip: 992
   pairs paint the same single color (`blank`), 8,543 have text in another font,
   1,653 need a resource, 1,317 hold an element the engine cannot paint, 4,086
-  run a script and 17 lack the reference file. 646 of 18,990 files is 3.4%, and
+  run a script and 17 lack the reference file. 670 of 18,990 files is 3.5%, and
   every other file carries a stated reason, as §16 requires.
 
 ## Risks

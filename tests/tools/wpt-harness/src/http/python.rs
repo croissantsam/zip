@@ -181,6 +181,15 @@ for line in lines[2:]:
 
 request = Request(method, target, headers, body)
 response = Response()
+
+# A handler imports the helpers of its own suite, as
+# `from cookies.resources.helpers import ...`, so every directory above the
+# file goes on the path: the root of the suite is one of them.
+_directory = os.path.dirname(os.path.abspath(sys.argv[1]))
+while _directory and _directory != os.path.dirname(_directory):
+    if _directory not in sys.path:
+        sys.path.insert(0, _directory)
+    _directory = os.path.dirname(_directory)
 namespace = {"__name__": "wpt_handler", "__file__": sys.argv[1]}
 with open(sys.argv[1], "rb") as handle:
     source = handle.read()

@@ -18,6 +18,51 @@
   }
   function NodeList() { throw new TypeError('Illegal constructor'); }
 
+  // A node list keeps its nodes in a weak map, and `length` and `item` live on
+  // the prototype as the standard puts them. A script that tampers with the
+  // prototype then changes what `length` reports, which a case checks, and an
+  // own-property walk sees the indices only.
+  var staticNodes = new WeakMap();
+  var liveHosts = new WeakMap();
+
+  function listItem(list, index) {
+    var nodes = staticNodes.get(list);
+    if (nodes !== undefined) {
+      var position = Number(index);
+      if (!(position >= 0) || position % 1 !== 0 || position >= nodes.length) {
+        return null;
+      }
+      return nodes[position];
+    }
+    var host = liveHosts.get(list);
+    if (host !== undefined) {
+      return globalThis.__zipChildAt(host, Number(index));
+    }
+    throw new TypeError('Illegal invocation');
+  }
+
+  Object.defineProperty(NodeList.prototype, 'length', {
+    get: function () {
+      var nodes = staticNodes.get(this);
+      if (nodes !== undefined) {
+        return nodes.length;
+      }
+      var host = liveHosts.get(this);
+      if (host !== undefined) {
+        return globalThis.__zipChildCount(host);
+      }
+      throw new TypeError('Illegal invocation');
+    },
+    enumerable: true, configurable: true
+  });
+  Object.defineProperty(NodeList.prototype, 'item', {
+    value: function item(index) { return listItem(this, index); },
+    writable: true, enumerable: true, configurable: true
+  });
+  Object.defineProperty(NodeList.prototype, Symbol.toStringTag, {
+    value: 'NodeList', configurable: true
+  });
+
   function DOMException(message, name) {
     this.message = message === undefined ? '' : String(message);
     this.name = name === undefined ? 'Error' : String(name);
@@ -70,6 +115,45 @@
   DocumentFragment.prototype = Object.create(Node.prototype);
   Object.defineProperty(DocumentFragment.prototype, 'constructor', {
     value: DocumentFragment, writable: true, configurable: true
+  });
+
+  // `NonElementParentNode.getElementById`: a fragment looks for the `id`
+  // attribute in tree order, and an empty name finds nothing. A shadow root
+  // inherits the method, because it is a fragment.
+  function elementByIdIn(root, id) {
+    if (id === '') {
+      return null;
+    }
+    var node = root.firstChild;
+    while (node !== null) {
+      if (node.nodeType === 1) {
+        var found = typeof node.getAttributeNS === 'function'
+          ? node.getAttributeNS(null, 'id')
+          : node.getAttribute('id');
+        if (found === id) {
+          return node;
+        }
+      }
+      if (node.firstChild !== null) {
+        node = node.firstChild;
+        continue;
+      }
+      while (node !== null && node !== root && node.nextSibling === null) {
+        node = node.parentNode;
+      }
+      node = node === null || node === root ? null : node.nextSibling;
+    }
+    return null;
+  }
+
+  Object.defineProperty(DocumentFragment.prototype, 'getElementById', {
+    value: function getElementById(id) {
+      if (arguments.length < 1) {
+        throw new TypeError("Failed to execute 'getElementById': 1 argument required.");
+      }
+      return elementByIdIn(this, String(id));
+    },
+    writable: true, enumerable: true, configurable: true
   });
   Element.prototype = Object.create(Node.prototype);
   Object.defineProperty(Element.prototype, 'constructor', {
@@ -156,23 +240,7 @@
         value: nodes[index], writable: false, enumerable: true, configurable: true
       });
     }
-    Object.defineProperty(list, 'length', {
-      value: nodes.length, writable: false, enumerable: false, configurable: true
-    });
-    Object.defineProperty(list, 'item', {
-      value: function (index) {
-        return index >= 0 && index < nodes.length ? nodes[index] : null;
-      },
-      writable: true, configurable: true
-    });
-    var ARRAY_METHODS = [
-      'forEach', 'keys', 'values', 'entries', Symbol.iterator
-    ];
-    for (var method = 0; method < ARRAY_METHODS.length; method++) {
-      Object.defineProperty(list, ARRAY_METHODS[method], {
-        value: Array.prototype[ARRAY_METHODS[method]], configurable: true
-      });
-    }
+    staticNodes.set(list, nodes);
     return list;
   }
 
@@ -405,14 +473,13 @@
       return existing;
     }
     var target = Object.create(NodeList.prototype);
-    target.item = function (index) { return globalThis.__zipChildAt(node, index); };
     var list = new Proxy(target, {
       get: function (object, key) {
         if (key === 'length') {
           return globalThis.__zipChildCount(node);
         }
         if (key === 'item') {
-          return object.item;
+          return NodeList.prototype.item;
         }
         if (typeof key === 'string' && /^\d+$/.test(key)) {
           var child = globalThis.__zipChildAt(node, Number(key));
@@ -449,8 +516,17 @@
                    enumerable: true, configurable: true };
         }
         return Object.getOwnPropertyDescriptor(object, key);
+      },
+      ownKeys: function (object) {
+        var count = globalThis.__zipChildCount(node);
+        var keys = [];
+        for (var index = 0; index < count; index++) {
+          keys.push(String(index));
+        }
+        return keys;
       }
     });
+    liveHosts.set(list, node);
     childLists.set(node, list);
     return list;
   }
@@ -589,6 +665,20 @@
   globalThis.Comment = Comment;
   globalThis.Text = Text;
   globalThis.DocumentFragment = DocumentFragment;
+  var LIST_MEMBERS = ['keys', 'values', 'entries', 'forEach'];
+  for (var member = 0; member < LIST_MEMBERS.length; member++) {
+    if (Array.prototype[LIST_MEMBERS[member]] === undefined) {
+      continue;
+    }
+    Object.defineProperty(NodeList.prototype, LIST_MEMBERS[member], {
+      value: Array.prototype[LIST_MEMBERS[member]],
+      writable: true, enumerable: true, configurable: true
+    });
+  }
+  Object.defineProperty(NodeList.prototype, Symbol.iterator, {
+    value: Array.prototype[Symbol.iterator],
+    writable: true, enumerable: false, configurable: true
+  });
   globalThis.NodeList = NodeList;
   globalThis.DOMException = DOMException;
   globalThis.__zipNodeCache = Object.create(null);

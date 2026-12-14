@@ -133,6 +133,25 @@ jobs:
           --expectations tests/zip-expectations/wpt.domparsing.expectations
           --results target/wpt.domparsing.results --complete
 
+  conformance-wpt-html:
+    name: WPT html harness
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Run the html cases
+        run: cargo run -p zip-wpt-harness -- html --out target/wpt.html.results
+      - name: Compare with expectations
+        run: >
+          cargo run -p zip-conformance -- compare
+          --expectations tests/zip-expectations/wpt.html.expectations
+          --results target/wpt.html.results --complete
+
   conformance-wpt-mathml:
     name: WPT mathml harness
     runs-on: ubuntu-latest

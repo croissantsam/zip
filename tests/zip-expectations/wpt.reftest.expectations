@@ -1319,8 +1319,8 @@ skip css/css-backgrounds/bg-color-with-gradient.html @paint 1 case not rendered:
 skip css/css-backgrounds/box-shadow/block-in-inline-fragmentation-001.html @paint 1 case not rendered: a page has text
 fail css/css-backgrounds/box-shadow/box-shadow-table-row-display.html @paint the page differs from its reference
 fail css/css-backgrounds/box-shadow/inset-shadow-large-spread-clipped-to-padding-box.html @paint the page differs from its reference
-skip css/css-backgrounds/box-shadow/inset-shadow-large-spread-cloned-inline.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-backgrounds/box-shadow/inset-shadow-large-spread-fragmented-inline.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-backgrounds/box-shadow/inset-shadow-large-spread-cloned-inline.html @paint the page differs from its reference
+fail css/css-backgrounds/box-shadow/inset-shadow-large-spread-fragmented-inline.html @paint the page differs from its reference
 fail css/css-backgrounds/box-shadow/slice-block-fragmentation-001.html @paint the page differs from its reference
 fail css/css-backgrounds/box-shadow/slice-block-fragmentation-002.html @paint the page differs from its reference
 fail css/css-backgrounds/box-shadow/slice-block-fragmentation-003.html @paint the page differs from its reference
@@ -18297,38 +18297,18 @@ fail css/css-transforms/transform-compound-001.html @paint the page differs from
 fail css/css-transforms/transform3d-matrix3d-001.html @paint the page differs from its reference
 fail css/css-transforms/transform3d-preserve3d-005.html @paint the page differs from its reference
 fail css/css-writing-modes/sideways-inline-001.html @paint the page differs from its reference
-fail css/motion/offset-distance-001.html @paint the page differs from its reference
-fail css/motion/offset-distance-002.html @paint the page differs from its reference
-fail css/motion/offset-distance-003.html @paint the page differs from its reference
-fail css/motion/offset-distance-004.html @paint the page differs from its reference
-fail css/motion/offset-distance-005.html @paint the page differs from its reference
-fail css/motion/offset-distance-006.html @paint the page differs from its reference
-fail css/motion/offset-distance-007.html @paint the page differs from its reference
-fail css/motion/offset-distance-008.html @paint the page differs from its reference
-fail css/motion/offset-distance-009.html @paint the page differs from its reference
 fail css/motion/offset-path-coord-box-001.html @paint the page differs from its reference
 fail css/motion/offset-path-coord-box-002.html @paint the page differs from its reference
 fail css/motion/offset-path-coord-box-003.html @paint the page differs from its reference
 fail css/motion/offset-path-coord-box-004.html @paint the page differs from its reference
-fail css/motion/offset-path-ray-001.html @paint the page differs from its reference
-fail css/motion/offset-path-ray-002.html @paint the page differs from its reference
-fail css/motion/offset-path-ray-003.html @paint the page differs from its reference
-fail css/motion/offset-path-ray-004.html @paint the page differs from its reference
-fail css/motion/offset-path-ray-005.html @paint the page differs from its reference
-fail css/motion/offset-path-ray-006.html @paint the page differs from its reference
-fail css/motion/offset-path-ray-007.html @paint the page differs from its reference
-fail css/motion/offset-path-ray-010.html @paint the page differs from its reference
 fail css/motion/offset-path-ray-011.html @paint the page differs from its reference
 fail css/motion/offset-path-ray-013.html @paint the page differs from its reference
 fail css/motion/offset-path-ray-014.html @paint the page differs from its reference
 fail css/motion/offset-path-ray-015.html @paint the page differs from its reference
 fail css/motion/offset-path-ray-017.html @paint the page differs from its reference
 fail css/motion/offset-path-ray-018.html @paint the page differs from its reference
-fail css/motion/offset-path-ray-019.html @paint the page differs from its reference
-fail css/motion/offset-path-ray-022.html @paint the page differs from its reference
 fail css/motion/offset-path-ray-contain-001.html @paint the page differs from its reference
 fail css/motion/offset-path-ray-contain-005.html @paint the page differs from its reference
-fail css/motion/offset-path-ray-sides-fourth-quadrant.html @paint the page differs from its reference
 fail css/motion/offset-path-shape-circle-001.html @paint the page differs from its reference
 fail css/motion/offset-path-shape-circle-002.html @paint the page differs from its reference
 fail css/motion/offset-path-shape-circle-003.html @paint the page differs from its reference
@@ -18352,8 +18332,4 @@ fail css/motion/offset-path-shape-shape-002.html @paint the page differs from it
 fail css/motion/offset-path-shape-xywh-001.html @paint the page differs from its reference
 fail css/motion/offset-path-shape-xywh-002.html @paint the page differs from its reference
 fail css/motion/offset-path-shape-xywh-003.html @paint the page differs from its reference
-fail css/motion/offset-path-string-001.html @paint the page differs from its reference
-fail css/motion/offset-path-string-002.html @paint the page differs from its reference
-fail css/motion/offset-rotate-001.html @paint the page differs from its reference
 fail css/motion/offset-rotate-002.html @paint the page differs from its reference
-fail css/motion/offset-rotate-003.html @paint the page differs from its reference

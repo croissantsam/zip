@@ -130,6 +130,20 @@ pub enum PropertyId {
     OffsetDistance,
     /// `offset-rotate`
     OffsetRotate,
+    /// `flex-direction`
+    FlexDirection,
+    /// `justify-content`
+    JustifyContent,
+    /// `align-items`
+    AlignItems,
+    /// `row-gap`
+    RowGap,
+    /// `column-gap`
+    ColumnGap,
+    /// `flex-grow`
+    FlexGrow,
+    /// `flex-basis`
+    FlexBasis,
 }
 
 impl PropertyId {
@@ -196,6 +210,13 @@ impl PropertyId {
         Self::OffsetPath,
         Self::OffsetDistance,
         Self::OffsetRotate,
+        Self::FlexDirection,
+        Self::JustifyContent,
+        Self::AlignItems,
+        Self::RowGap,
+        Self::ColumnGap,
+        Self::FlexGrow,
+        Self::FlexBasis,
     ];
 
     /// Returns the identifier of one property by its CSS name, ignoring ASCII
@@ -270,6 +291,13 @@ impl PropertyId {
             Self::OffsetPath => "offset-path",
             Self::OffsetDistance => "offset-distance",
             Self::OffsetRotate => "offset-rotate",
+            Self::FlexDirection => "flex-direction",
+            Self::JustifyContent => "justify-content",
+            Self::AlignItems => "align-items",
+            Self::RowGap => "row-gap",
+            Self::ColumnGap => "column-gap",
+            Self::FlexGrow => "flex-grow",
+            Self::FlexBasis => "flex-basis",
         }
     }
 
@@ -314,7 +342,14 @@ impl PropertyId {
             | Self::TransformOrigin
             | Self::OffsetPath
             | Self::OffsetDistance
-            | Self::OffsetRotate => false,
+            | Self::OffsetRotate
+            | Self::FlexDirection
+            | Self::JustifyContent
+            | Self::AlignItems
+            | Self::RowGap
+            | Self::ColumnGap
+            | Self::FlexGrow
+            | Self::FlexBasis => false,
             Self::LineHeight
             | Self::LetterSpacing
             | Self::WordSpacing
@@ -403,6 +438,12 @@ impl PropertyId {
             Self::OffsetPath => "none",
             Self::OffsetDistance => "0px",
             Self::OffsetRotate => "auto",
+            Self::FlexDirection => "row",
+            Self::JustifyContent => "normal",
+            Self::AlignItems => "normal",
+            Self::RowGap | Self::ColumnGap => "normal",
+            Self::FlexGrow => "0",
+            Self::FlexBasis => "auto",
         }
     }
 
@@ -414,5 +455,5 @@ impl PropertyId {
 
 impl PropertyId {
     /// Number of known properties.
-    pub const COUNT: usize = 61;
+    pub const COUNT: usize = 68;
 }

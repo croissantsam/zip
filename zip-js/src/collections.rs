@@ -296,12 +296,17 @@ const CLASSES: &str = r#"
   // In an HTML document the argument is lowercased and an element in the HTML
   // namespace matches that name. An element in another namespace must match the
   // argument exactly, so a query keeps the case an SVG or MathML tree uses.
-  function matchesTag(element, wanted) {
+  function matchesTag(element, wanted, htmlness) {
     var name = qualifiedName(element);
     if (typeof name !== 'string') {
       return false;
     }
-    if (element.namespaceURI === XHTML_NS) {
+    // The argument is lowercased for an element in the HTML namespace, and only
+    // while the collection was made in an HTML document. A collection keeps the
+    // document it was made in, so adopting its root into an XML document does
+    // not change what it already holds, and a new collection in that document
+    // compares the names exactly.
+    if (htmlness === true && element.namespaceURI === XHTML_NS) {
       return name === asciiLowercase(wanted);
     }
     return name === wanted;
@@ -345,11 +350,16 @@ const CLASSES: &str = r#"
       requireArgument('getElementsByTagName', arguments.length);
       var root = this;
       var wanted = String(name);
+      var document = root.nodeType === 9 ? root : root.ownerDocument;
+      var htmlness = document !== null && document !== undefined
+        && document.contentType === 'text/html';
       return collectionFrom(function () {
         if (wanted === '*') {
           return descendants(root, function () { return true; });
         }
-        return descendants(root, function (element) { return matchesTag(element, wanted); });
+        return descendants(root, function (element) {
+          return matchesTag(element, wanted, htmlness);
+        });
       });
     },
     getElementsByTagNameNS: function (namespace, localName) {

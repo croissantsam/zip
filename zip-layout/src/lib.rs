@@ -59,11 +59,14 @@
 
 mod clip;
 mod color;
+mod flex;
+mod flex_style;
 mod flow;
 mod length;
 mod margin;
 mod offset;
 mod shadow;
+mod shift;
 mod style;
 mod text;
 mod transform;
@@ -79,6 +82,7 @@ pub(crate) use flow::*;
 pub(crate) use length::*;
 pub(crate) use margin::*;
 pub(crate) use offset::Place;
+pub(crate) use shift::{relative_delta, shift, shift_runs};
 pub(crate) use style::*;
 
 use zip_base::ViewportSize;

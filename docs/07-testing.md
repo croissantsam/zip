@@ -18,8 +18,8 @@ test and level 2 is an integration test; Zip has neither.
 
 Validates ECMAScript language and built-in conformance. `zip-test262` runs the
 pinned cases on V8 and writes a results file for `zip-conformance compare`. Use
-`--max 0` for the whole suite. The runner sees V8, not the `zip-js` realm, so a
-pass does not prove a page binding.
+`--max 0` for the whole suite. The default mode sees V8; `--host` sees the
+`zip-js` realm. Only the host mode tests the realm a page uses.
 
 ### WPT
 
@@ -28,8 +28,9 @@ Validates browser APIs and web platform behavior.
 - Use a pinned WPT submodule.
 - Never modify upstream tests to make Zip pass.
 - The html5lib tree construction cases run natively through
-  `zip-wpt-html-parser`, and the `testharness.js` cases of `dom/` and part of
-  `fetch/` run through `zip-wpt-harness` over loopback HTTP.
+  `zip-wpt-html-parser`, and the `testharness.js` cases of `dom/`, `domparsing/`,
+  `mathml/`, `html/`, the eight area harnesses and part of `fetch/` run through
+  `zip-wpt-harness` over loopback HTTP.
 - Track known failures in versioned expectations.
 - Unexpected failures must fail CI.
 - Run a fast relevant subset for pull requests.

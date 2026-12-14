@@ -154,6 +154,20 @@ a  plain `location` object. The setters go back through the brick, so a value
   through the same call. A header value keeps no leading or trailing HTTP
   whitespace before it is checked, so a lone LF or CR is accepted and NUL, CR
   and LF inside a value throw `SyntaxError`.
+- `XMLHttpRequest.send` reads its body as the standard does. A
+  `URLSearchParams` body is form-encoded and carries
+  `application/x-www-form-urlencoded;charset=UTF-8` when the author set no
+  `Content-Type`; a charset parameter the author set becomes UTF-8; a string
+  body is text; `GET` and `HEAD` send neither a body nor a type.
+- `responseType` takes the six names and ignores any other, throws
+  `InvalidStateError` at `LOADING` and `DONE`, and `InvalidAccessError` on a
+  synchronous request. `responseText` throws for a non-text type. `response`
+  reads an `ArrayBuffer`, a `Blob` typed by `overrideMimeType` or the response
+  `Content-Type`, the parsed JSON, or `null` before the response is done.
+- Every event the agent makes is trusted, so `isTrusted` is true and only a
+  script-made event reads false. `loadstart`, `progress`, `load`, `error`,
+  `abort`, `loadend` and `timeout` are `ProgressEvent`s that carry the bytes the
+  request moved; `readystatechange` is an `Event`.
 - A frame document has its frame's window: `contentDocument.defaultView ===
   contentWindow`, `contentWindow.document === contentDocument` and
   `contentWindow.frameElement === frame`. It runs its `script` elements once
