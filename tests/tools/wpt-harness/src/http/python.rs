@@ -1,0 +1,266 @@
+//! Runs one `*.py` WPT handler and returns the bytes it writes.
+//!
+//! The WPT server executes a handler as Python and lets it write a reply. The
+//! harness does the same with `python3` and a small driver, because a handler
+//! is data from the suite, not code of this crate. The driver gives the handler
+//! the parts the cases use: `request.GET`, `request.headers`, the method, the
+//! body, a `response.writer`, `response.status` and `response.headers`.
+//!
+//! A handler that writes raw bytes with `response.add_required_headers = False`
+//! sends exactly those bytes. A handler that returns a body gets a status line,
+//! its headers and a `Content-Length` built around it.
+
+use super::Request;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+/// The driver that gives a handler the WPT request and response objects.
+const DRIVER: &str = r#"
+import sys, types, urllib.parse
+
+# A handler imports `wptserve.utils` for its byte helpers. The real package
+# pulls in the whole server, which needs Python modules this machine lacks, so
+# the two helpers are registered here and the import finds them.
+def _isomorphic_encode(value):
+    return value.encode() if isinstance(value, str) else value
+
+def _isomorphic_decode(value):
+    return value.decode("latin-1") if isinstance(value, bytes) else value
+
+_wptserve = types.ModuleType("wptserve")
+_wptserve.__path__ = []
+_utils = types.ModuleType("wptserve.utils")
+_utils.isomorphic_encode = _isomorphic_encode
+_utils.isomorphic_decode = _isomorphic_decode
+_wptserve.utils = _utils
+sys.modules["wptserve"] = _wptserve
+sys.modules["wptserve.utils"] = _utils
+
+def _fold(name):
+    return name.lower() if isinstance(name, bytes) else name.lower().encode()
+
+class MultiDict:
+    def __init__(self, pairs):
+        self.pairs = pairs
+    def _values(self, key):
+        # The WPT server compares header names without case, and a handler
+        # asks for `b"content-length"` or `b"Content-Length"` alike.
+        wanted = _fold(key)
+        return [value for name, value in self.pairs if _fold(name) == wanted]
+    def first(self, key, default=None):
+        values = self._values(key)
+        return values[0] if values else default
+    def get(self, key, default=None):
+        return self.first(key, default)
+    def __getitem__(self, key):
+        return self.first(key)
+    def __contains__(self, key):
+        return bool(self._values(key))
+    def __iter__(self):
+        return iter([name for name, _ in self.pairs])
+    def keys(self):
+        return [name for name, _ in self.pairs]
+
+class Headers:
+    def __init__(self):
+        self.items = []
+    def set(self, name, value):
+        self.items = [(n, v) for (n, v) in self.items if n.lower() != name.lower()]
+        self.items.append((name, value))
+    def append(self, name, value):
+        self.items.append((name, value))
+    def get(self, name, default=None):
+        for (n, v) in self.items:
+            if n.lower() == name.lower():
+                return v
+        return default
+    def __iter__(self):
+        return iter(self.items)
+
+class Writer:
+    def __init__(self):
+        self.chunks = []
+    def write(self, data):
+        if isinstance(data, str):
+            data = data.encode()
+        self.chunks.append(data)
+    def flush(self):
+        pass
+
+class Request:
+    def __init__(self, method, target, headers, body):
+        self.method = method
+        self.url = target
+        self.headers = MultiDict(headers)
+        self.raw_headers = headers
+        self.body = body
+        path, _, query = target.partition('?')
+        self.path = path
+        self.query = query
+        pairs = []
+        for pair in query.split('&'):
+            if not pair:
+                continue
+            name, _, value = pair.partition('=')
+            pairs.append((urllib.parse.unquote_to_bytes(name),
+                          urllib.parse.unquote_to_bytes(value.replace('+', ' '))))
+        self.GET = MultiDict(pairs)
+        self.POST = MultiDict([])
+
+class Response:
+    def __init__(self):
+        self.writer = Writer()
+        self.headers = Headers()
+        self.add_required_headers = True
+        self.close_connection = True
+        self.status = (200, b"OK")
+
+raw = sys.stdin.buffer.read()
+head, _, body = raw.partition(b"\r\n\r\n")
+lines = head.split(b"\r\n")
+method = lines[0].decode("latin-1") if lines else "GET"
+target = lines[1].decode("latin-1") if len(lines) > 1 else "/"
+headers = []
+for line in lines[2:]:
+    if not line:
+        continue
+    name, _, value = line.partition(b": ")
+    headers.append((name, value))
+
+request = Request(method, target, headers, body)
+response = Response()
+namespace = {"__name__": "wpt_handler", "__file__": sys.argv[1]}
+with open(sys.argv[1], "rb") as handle:
+    source = handle.read()
+exec(compile(source, sys.argv[1], "exec"), namespace)
+result = namespace["main"](request, response)
+
+extra = []
+if isinstance(result, tuple):
+    extra, result = result
+elif result is None:
+    result = b""
+if isinstance(result, str):
+    result = result.encode()
+body_out = result or b""
+raw_out = b"".join(response.writer.chunks)
+# `response.writer` writes to the socket before any header is generated: a
+# handler that only writes there owns the whole reply, status line included.
+if raw_out and not body_out:
+    out = raw_out
+elif not response.add_required_headers:
+    out = raw_out + body_out
+else:
+    status = response.status or (200, b"OK")
+    # A handler may set a bare code, as `response.status = 302`, or the pair the
+    # WPT response object takes.
+    if isinstance(status, int):
+        status = (status, {301: b"Moved Permanently", 302: b"Found", 303: b"See Other",
+                           304: b"Not Modified", 307: b"Temporary Redirect",
+                           308: b"Permanent Redirect"}.get(status, b"OK"))
+    code, reason = status[0], status[1]
+    if isinstance(reason, bytes):
+        reason = reason.decode("latin-1")
+    headers_out = list(response.headers) + list(extra)
+    has_length = any(_isomorphic_decode(n).lower() == "content-length" for (n, _) in headers_out)
+    lines_out = ["HTTP/1.1 %d %s" % (code, reason)]
+    for (name, value) in headers_out:
+        if isinstance(name, bytes):
+            name = name.decode("latin-1")
+        if isinstance(value, bytes):
+            value = value.decode("latin-1")
+        lines_out.append("%s: %s" % (name, value))
+    if not has_length:
+        lines_out.append("Content-Length: %d" % len(body_out))
+    out = raw_out + ("\r\n".join(lines_out) + "\r\n\r\n").encode("latin-1") + body_out
+sys.stdout.buffer.write(out)
+sys.stdout.buffer.flush()
+"#;
+
+/// Runs one handler for one request and returns its reply bytes.
+///
+/// A handler that is missing, that throws, or that takes longer than the
+/// timeout gives a `500` reply, so one broken case cannot stop a run.
+pub(crate) fn run(file: &Path, request: &Request) -> Vec<u8> {
+    match invoke(file, request) {
+        Ok(bytes) => bytes,
+        Err(message) => {
+            let body = format!("the harness could not run the handler: {message}\n");
+            let reply = format!(
+                "HTTP/1.1 500 Internal Server Error\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            reply.into_bytes()
+        }
+    }
+}
+
+/// Starts `python3` with the driver and the handler.
+fn invoke(file: &Path, request: &Request) -> Result<Vec<u8>, String> {
+    let mut child = Command::new("python3")
+        .arg("-c")
+        .arg(DRIVER)
+        .arg(file)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("cannot start python3: {error}"))?;
+
+    // The driver reads the method, the target, the headers and the body, in
+    // that order, all cut at a `\r\n` boundary.
+    let mut input = format!("{}\r\n{}\r\n", request.method, request.target).into_bytes();
+    for (name, value) in &request.headers {
+        input.extend_from_slice(format!("{name}: {value}\r\n").as_bytes());
+    }
+    input.extend_from_slice(b"\r\n");
+    input.extend_from_slice(&request.body);
+
+    if let Some(stdin) = child.stdin.as_mut() {
+        std::io::Write::write_all(stdin, &input)
+            .map_err(|error| format!("cannot give the handler its request: {error}"))?;
+    }
+    drop(child.stdin.take());
+
+    // A handler that never returns must not stop the run: the wait is bounded
+    // and the child is killed when it runs out.
+    let started = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if started.elapsed() > Duration::from_secs(10) => {
+                let _ = child.kill();
+                return Err("the handler took longer than 10 seconds".to_owned());
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(5)),
+            Err(error) => return Err(format!("cannot wait for the handler: {error}")),
+        }
+    }
+    let output = child
+        .wait_with_output()
+        .map_err(|error| format!("cannot read the handler output: {error}"))?;
+    if !output.status.success() {
+        let message = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("the handler failed: {}", one_line(&message)));
+    }
+    Ok(output.stdout)
+}
+
+/// Returns `text` as one short line for a log.
+fn one_line(text: &str) -> String {
+    const LIMIT: usize = 200;
+    let mut out = String::with_capacity(text.len().min(LIMIT));
+    for character in text.trim().chars() {
+        if out.len() >= LIMIT {
+            out.push_str("...");
+            break;
+        }
+        out.push(if character.is_control() {
+            ' '
+        } else {
+            character
+        });
+    }
+    out
+}

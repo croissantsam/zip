@@ -20,6 +20,7 @@ Options:
   --revision PIN     Suite pin for the results file (default: git HEAD)
   --details          Print the test counts and first failure of every file
   --failures         Print the first failure of each failed file to stderr
+  --serve            Serve DIRECTORY and wait, instead of running it
   -h, --help         Print this help
   -V, --version      Print the version
 
@@ -39,6 +40,7 @@ struct Options {
     revision: Option<String>,
     details: bool,
     failures: bool,
+    serve: bool,
 }
 
 enum Invocation {
@@ -79,6 +81,7 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
     let mut revision = None;
     let mut details = false;
     let mut failures = false;
+    let mut serve = false;
     let mut index = 0;
 
     while index < args.len() {
@@ -105,6 +108,10 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
                 failures = true;
                 index += 1;
             }
+            "--serve" => {
+                serve = true;
+                index += 1;
+            }
             argument if argument.starts_with('-') => {
                 return Err(format!("unexpected argument: {argument}"));
             }
@@ -118,7 +125,12 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
         }
     }
 
-    let directory = directory.ok_or_else(|| "missing DIRECTORY argument".to_owned())?;
+    let directory = match directory {
+        Some(directory) => directory,
+        // `--serve` needs no directory: it serves the whole checkout.
+        None if serve => String::new(),
+        None => return Err("missing DIRECTORY argument".to_owned()),
+    };
     Ok(Invocation::Run(Options {
         suite,
         directory,
@@ -126,6 +138,7 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
         revision,
         details,
         failures,
+        serve,
     }))
 }
 
@@ -136,6 +149,9 @@ fn value<'a>(args: &'a [String], index: usize, option: &str) -> Result<&'a str, 
 }
 
 fn run(options: &Options) -> Result<(), String> {
+    if options.serve {
+        return serve(&options.suite);
+    }
     let revision = match &options.revision {
         Some(revision) => revision.clone(),
         None => read_revision(&options.suite)?,
@@ -170,6 +186,18 @@ fn run(options: &Options) -> Result<(), String> {
             print!("{results}");
             Ok(())
         }
+    }
+}
+
+/// Serves the checkout until the process is stopped.
+///
+/// The two origins go to stdout, so a person or a client can point at them.
+fn serve(suite: &Path) -> Result<(), String> {
+    let server = zip_wpt_harness::HarnessServer::start(suite)?;
+    println!("origin {}", server.origin());
+    println!("second origin {}", server.second_origin());
+    loop {
+        std::thread::sleep(std::time::Duration::from_secs(3600));
     }
 }
 

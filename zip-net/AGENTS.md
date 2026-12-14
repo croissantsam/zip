@@ -2,9 +2,9 @@
 
 ## Responsibility
 
-URL parsing, relative reference resolution and HTML byte decoding. HTTP, TLS,
-cookies, connection pools and caches arrive with milestone M4 and belong here
-when implemented.
+URL parsing, relative reference resolution, HTML byte decoding and the HTTP/1.1
+client of a page request. TLS, cookies, connection pools and caches arrive with
+milestone M4 and belong here when implemented.
 
 ## Public API
 
@@ -17,6 +17,10 @@ when implemented.
 - `decode_html`, `decode_html_with_charset`, `DecodedHtml`, `DecodeError`,
   `TextEncoding`: BOM, transport charset and `<meta charset>` detection plus
   text decoding.
+- `Client`, `HttpRequest`, `HttpResponse`, `HttpError`: one HTTP/1.1 request
+  over one connection, and the response it reads. `Client` follows redirects.
+  It owns no cookie, no cache and no promise: the engine decides what a page
+  sees.
 
 ## Supported subset
 
@@ -35,9 +39,26 @@ when implemented.
   Windows-1252. Only the first 1024 bytes are scanned for `<meta charset>`;
   comments, scripts and styles are skipped during the scan.
 
+- HTTP: `http:` over one TCP connection per request, with `Connection: close`.
+  A line ends with `\r\n` or with a lone `\n`; a bare `CR`, a folded field
+  line and a line cut by the end of the file are errors. The field section
+  also ends at the end of the connection, so a server that closes after its
+  last field line sends a complete response with no body; `status-code.py` of
+  the `h1-parsing` cases relies on it. The status code is one to three digits, 0 to 999, and an
+  interim `1xx` response is skipped. Header names are tokens, values take
+  `HTAB`, printable ASCII and obs-text, and duplicate pairs are kept in wire
+  order. Body framing is `Content-Length` (duplicate values must agree),
+  chunked, none for `HEAD`, `204` and `304`, and end of file otherwise.
+  `301`, `302` and `303` turn a `POST` into a body-less `GET`; `307` and `308`
+  keep the method and the body; `303` also turns any other method except
+  `HEAD` into `GET`. `Authorization` is dropped when a redirect leaves the
+  origin. Header section 64 KiB, body 64 MiB and 20 redirects are the limits.
+
 Not implemented: IDNA conversion, so hosts must be ASCII; `file:` host rules;
 full opaque path rules beyond merging a relative reference into the base path;
-base64 data payloads.
+base64 data payloads; `https:` and TLS; connection reuse; content coding
+(gzip, deflate, brotli), because the client sends no `Accept-Encoding`;
+`Upgrade` and WebSocket; HTTP/2.
 
 ## Invariants
 
@@ -64,10 +85,17 @@ base64 data payloads.
 | `src/url/tests.rs` | URL parsing and resolution tests |
 | `src/encoding.rs` | HTML charset detection and decoding |
 | `src/data.rs` | `data:` URL decoding |
+| `src/http.rs` | `Client`, `HttpError`, the connection and the redirect rule |
+| `src/http/request.rs` | `HttpRequest` and its wire form |
+| `src/http/response.rs` | Status line, field lines, body framing, chunked decoding |
+| `src/cookie.rs` | Cookie storage; milestone M4 |
+| `src/cache.rs` | HTTP cache; milestone M4 |
 
 ## Dependencies
 
-None yet. Do not add HTTP or TLS libraries before milestone M4.
+`whatwg-url-parser`, by path. The HTTP client uses `std::net` and `std::io`
+only. Do not add a TLS, cookie or HTTP library before milestone M4; a content
+coding needs a crate, so add it with the case that needs it and say why.
 
 ## Tests
 
@@ -79,3 +107,9 @@ cargo clippy -p zip-net --all-targets -- -D warnings
 This crate has no test of its own. The byte decoder and the data URLs are
 checked through the suites that use them, and a gap is recorded in
 `docs/conformance-status.md` (§16).
+
+The HTTP client is checked by the WPT `fetch/h1-parsing/` and
+`fetch/content-length/` cases through `zip-wpt-harness`. Those cases reach the
+client only through `fetch()` in `zip-js`, so they cannot run while the page
+binding is missing; the run and its expectation live in
+`tests/zip-expectations/wpt.fetch.expectations`.

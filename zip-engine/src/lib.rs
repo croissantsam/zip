@@ -36,6 +36,7 @@ mod engine;
 mod error;
 mod event;
 mod ids;
+mod net;
 mod page;
 mod url;
 
@@ -44,7 +45,9 @@ pub use engine::{Engine, EngineConfig, PageConfig};
 pub use error::EngineError;
 pub use event::EngineEvent;
 pub use ids::{ContextId, NavigationId, PageId};
+pub use net::{HttpNetwork, SharedNetwork};
 pub use page::{DocumentLifecycle, Page};
 pub use zip_base::ViewportSize;
 pub use zip_js::{FrameLoader, ScriptEvaluation, ScriptOutcome, ScriptRealm};
+pub use zip_js::{NetError, Network, Request, RequestId, Response};
 pub use zip_paint::RgbaImage;

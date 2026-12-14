@@ -7,7 +7,7 @@ use std::num::NonZeroU64;
 use std::sync::Arc;
 use zip_base::ViewportSize;
 use zip_dom::Document;
-use zip_js::{FrameLoader, ScriptHost, ScriptOutcome, ScriptRealm};
+use zip_js::{FrameLoader, Network, ScriptHost, ScriptOutcome, ScriptRealm};
 use zip_paint::RgbaImage;
 
 /// Lifecycle state of the document in a page.
@@ -83,6 +83,24 @@ impl Page {
         }
     }
 
+    /// Creates a page from a document the caller parsed.
+    ///
+    /// Use this for a document that is not HTML: parse the markup with
+    /// `zip_dom` and hand the tree over. The page gets the same fixed
+    /// diagnostic identifiers as [`Page::from_html`] and no URL.
+    pub fn from_document(document: Document, viewport: ViewportSize) -> Self {
+        let title = document.title();
+        Self {
+            id: PageId::from_non_zero(NonZeroU64::MIN),
+            context_id: ContextId::from_non_zero(NonZeroU64::MIN),
+            viewport,
+            url: None,
+            lifecycle: DocumentLifecycle::Complete,
+            document: Some(document),
+            title,
+        }
+    }
+
     /// Opens a JavaScript realm over the page's private document.
     ///
     /// The realm keeps its globals and microtask queue between evaluations.
@@ -101,6 +119,16 @@ impl Page {
     /// set it before `open_script_realm`, and replace it for the next page.
     pub fn set_frame_loader(&mut self, loader: Option<FrameLoader>) {
         zip_js::set_frame_loader(loader);
+    }
+
+    /// Sets the network that page requests use.
+    ///
+    /// A page script reaches the network through `fetch`. The network belongs
+    /// to the thread, like the frame loader: set it before `open_script_realm`,
+    /// and replace it for the next page. `None` makes every request fail, which
+    /// is the state of a page that a host renders with no network at all.
+    pub fn set_network(&mut self, network: Option<Box<dyn Network>>) {
+        zip_js::set_network(network);
     }
 
     /// Runs a script against the page's private document.

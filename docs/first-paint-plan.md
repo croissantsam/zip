@@ -6,8 +6,9 @@ brick rules in §4 and the rendering boundary in §3 and §18.
 Status: steps 1 to 4 exist and the comparator is live. `zip-wpt-reftest` finds
 the 18,990 case files under `css/` at the pin, renders each case and its
 reference, and compares the pixels. A case reaches the comparison only when
-neither page runs a script, needs a resource, or holds text; the rest skip with
-a reason. No case passes yet: one body box cannot paint a whole page.
+neither page runs a script, needs a resource beyond a local stylesheet, or holds
+text; the rest skip with a reason. A pass is still a candidate: the count in
+`conformance-status.md` includes passes that Chromium has not confirmed.
 
 A comparison of two uniform images is a skip with reason `blank`, never a pass.
 Two blank images are equal whatever the engine paints, so a pass there would
@@ -44,16 +45,19 @@ reftests either, so the runner leaves them out.
 
 ## What the engine does today
 
-- Layout holds the body box and its block children, from the `zip-layout`
-  crate. A `div` is block, any other child needs a declared `display: block`,
-  and children stack from the top of the body content box. Inline content is
-  missing, so a body with `height: auto` still has a zero content height.
-- `Page::render` paints a white canvas and the `background-color` of the body,
-  over the whole canvas as CSS propagates it and over the body box, then the
-  background of each block child (`zip-engine/src/page.rs`). No display list,
-  no text, no images.
-- The runner reads the case, the reference and the stylesheet itself; it needs
-  no WebDriver, no network and no script.
+- Layout holds the body box and its block children, at any depth, from the
+  `zip-layout` crate. A `div` is block, any other child needs a declared
+  `display: block`, and children stack from the top of the parent content box.
+  A length may be a pixel value, a percentage or `auto`, and a horizontal
+  `auto` margin centres a box of declared width. Inline content is missing, so
+  a body with `height: auto` still has a zero content height.
+- `zip-paint` paints a white canvas and, for every block box, its background
+  color, its `linear-gradient`, its border and its corner radius. A translucent
+  color blends over what is below it, a `dashed` or `dotted` border draws its
+  pattern, and a radius clips everything its box paints. No display list, no
+  text, no images.
+- The runner reads the case, its reference and their local stylesheets; it
+  needs no WebDriver, no network and no script.
 
 So the first slice is not a paint step alone. It is one thin vertical cut:
 block layout, background paint and a native runner, with a reftest as the test.
@@ -86,9 +90,9 @@ Out of the slice:
 | Piece | Where | Job |
 |---|---|---|
 | `RgbaImage` | `zip-engine/src/render.rs` | Width, height and RGBA8 bytes, with `fill_rect` |
-| Color parse | `zip-layout/src/color.rs` | `#rgb`, `#rrggbb`, `transparent` and five names |
+| Color parse | `zip-layout/src/color.rs` | Every CSS color form, and a `linear-gradient` |
 | Block layout | `zip-layout/src/lib.rs` | Body box and block children, in viewport coordinates |
-| Paint | `zip-engine/src/page.rs` | White canvas, then the body box background |
+| Paint | `zip-paint/src/` | White canvas, then each box: background, gradient, border, radius |
 | `Page::render` | `zip-engine/src/page.rs` | Returns `Option<RgbaImage>` for the current viewport |
 | Runner | `tests/tools/wpt-reftest/` | Discover cases, render both pages, compare, write results |
 | Expectations | `tests/zip-expectations/wpt.reftest.expectations` | One `skip` or `fail` line per file |
@@ -134,47 +138,35 @@ cargo run -p zip-conformance -- compare \
 
 ## State of the comparator
 
-Measured on 2026-12-14 at the pin `3d7a5a5`. Numbers are from the two runs
-below, never from reading the code.
+Measured on 2026-12-14 at the pin `3d7a5a5`. Numbers are from the runs below,
+never from reading the code.
 
 | Run | Cases | Pass | Fail | Skip |
 |---|---|---|---|---|
-| `css/`, engine against engine | 18,990 | 284 | 834 | 17,872 |
-| `css/css-borders`, Chromium | 228 | 1 | 88 | 139 |
+| `css/`, engine against engine | 18,990 | 403 | 918 | 17,669 |
+| `css/css-borders`, engine against engine | 228 | 34 | 44 | 150 |
 
-- Full run: 284 pass, 834 fail and 17,872 skip with reason 7,767 `text`, 4,941
-  `resource`, 4,086 `script`, 1,061 `blank` and 17 `no-reference`. The
-  expectation file comes from that run, 18,706 entries, and `compare
-  --complete` says `18706 expected outcomes matched`.
-- Five changes moved the number from 25 pass and 71 fail: the cascade reads an
-  inline `style` attribute and expands `margin`, `padding` and `background`;
-  layout recurses into nested blocks, gives `height: auto` the height of the
-  children and collapses adjacent margins; paint fills the root background and
-  blends translucent colours; borders reach the cascade, the border box and the
-  painter; the runner reads `fuzzy` and can replay the passes with Chromium. A
-  page that paints something wrong is now a `fail` instead of a skip, so the
-  fail count grows with the pass count.
-- Chromium confirms 1 pass in `css/css-borders`
-  (`border-width-pixel-snapping-001-b.html`) and 1 in `css/css-backgrounds`
-  (`background-size-near-zero-color.html`). The other engine passes agree on
-  paint the slice does not have: gradients, radius, shadows and images.
-- `--verify-passes --jobs 4` replays all 284 passes of `css/` with Chromium in
-  55 s: 28 are confirmed, 256 are disproved, none is left unverified. A pass is
-  a candidate, not a proof. The confirmed ones include
-  `css-animations/animation-duration-infinite.html`,
-  `css-backgrounds/background-size/background-size-near-zero-color.html`,
-  `css-borders/border-width-pixel-snapping-001-b.html` and
-  `css-scrollbars/scrollbar-color-012.html`.
-- A border is painted `solid` whatever the style says: `dashed` and `dotted`
-  need a style field on the box, which the next slice adds. A four-sided border
-  keeps its top side.
+- Full run: 403 pass, 918 fail and 17,669 skip with reason 7,926 `text`, 4,760
+  `resource`, 4,086 `script`, 880 `blank` and 17 `no-reference`. The
+  expectation file comes from that run, 18,587 entries, and `compare
+  --complete` says `18587 expected outcomes matched`.
+- A local `<link rel="stylesheet">` and a local `@import` become a `style`
+  element before the checks, so a page whose only resource is a local sheet now
+  renders. That moved two counts as well: a page that stopped at `resource` now
+  reaches the next reason, and a page that painted one color now paints a box.
+- The cascade expands `border`, `border-width`, `border-style`, `border-color`
+  and `border-radius`, reads the image part of `background`, and keeps the top
+  side of a border whose sides differ. Paint reads `border_style`,
+  `border_radius` and `gradient` from the box, and layout fills them.
+- A fail is not always a regression: a page that passed because both of its
+  renders were wrong in the same way becomes a `fail` as soon as one side is
+  right. `--verify-passes` says how many passes a real browser confirms, and
+  that is the honest measure of the slice.
+- A border style the painter does not draw, such as `double` or `groove`, still
+  paints solid. A four-sided border keeps its top side, and a percentage radius
+  stays square.
 - A page whose only paint is the body background is uniform in both images, so
-  it skips as `blank`. Two boxes of two colors give a real comparison.
-- The cases that still differ at `(0, 0)` in `css/css-backgrounds` write a
-  `linear-gradient` on `html`, which the colour reader does not parse, so the
-  canvas stays white there.
-- Shorthands are not expanded: `background: green` paints nothing, while
-  `background-color: green` works.
+  it still skips as `blank`. Two boxes of two colors give a real comparison.
 
 ## Next steps
 
@@ -185,23 +177,25 @@ below, never from reading the code.
    padding and a `background-color` gets a box under the body content box, and
    the paint fills it. The two-box check pair passes in both modes, and the full
    run moves from 0 to 25 pass, 2 of them against Chromium too.
-3. Read the `style` attribute and expand `background`, so the many cases that
-   write one declaration inline stop skipping as `blank` or failing on a
-   shorthand. Then re-run and check the new passes against Chromium.
-4. Keep `--chromium` on a filtered subset as the color oracle. The official
-   number stays the engine against itself, because a screenshot brings the
-   browser's own font raster and its own bugs.
+3. **Read the `style` attribute and expand `background`. Done.** The cascade
+   reads an inline `style` attribute and expands `margin`, `padding` and
+   `background`, then `border` and `border-radius`.
+4. **Keep `--chromium` on a filtered subset as the color oracle. Done.** The
+   official number stays the engine against itself, because a screenshot
+   brings the browser's own font raster and its own bugs.
+5. **Paint text.** It is the largest skip left by far, and it needs font
+   metrics, line breaking and shaping. It is a slice of its own, not a step of
+   this one.
 
 ## Verification of this state
 
 - `cargo fmt --all -- --check`: clean.
-- `cargo clippy --workspace --all-targets -- -D warnings`: clean.
-- `cargo run -p zip-conformance -- check`: 18,990 entries, 0 known failures.
-- `cargo run -p zip-conformance -- compare --complete`: 18,990 matched.
-- `cargo test --workspace` is not dependable while another cargo build runs in
-  this checkout: the `zip-engine` doctest stops on a missing `zip_style` rlib.
-  `cargo test -p zip-engine --doc` alone passes. Run the workspace test again on
-  a quiet tree before a commit.
+- `cargo clippy -p zip-layout -p zip-paint -p zip-style -p zip-wpt-reftest
+  --all-targets -- -D warnings`: clean. The workspace run stops earlier, in
+  `zip-js`, on five functions the network work still leaves unused.
+- `cargo run -p zip-conformance -- check`: 18,587 entries, 918 known failures,
+  17,669 skipped.
+- `cargo run -p zip-conformance -- compare --complete`: 18,587 matched.
 
 ## Work order
 
@@ -248,10 +242,10 @@ below, never from reading the code.
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance-status.md` says which scope it uses.
-- The full run of the pin gives 284 pass, 834 fail and 17,872 skip: 1,061
-  pairs paint one color (`blank`), 7,767 have text, 4,941 need a resource, 4,086
-  run a script and 17 lack the reference file. 284 of 18,990 files is 1.5%, and
-  every other file carries a stated reason, as §16 requires.
+- The full run of the pin gives 403 pass, 918 fail and 17,669 skip: 880 pairs
+  paint one color (`blank`), 7,926 have text, 4,760 need a resource, 4,086 run a
+  script and 17 lack the reference file. 403 of 18,990 files is 2.1%, and every
+  other file carries a stated reason, as §16 requires.
 
 ## Risks
 

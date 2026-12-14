@@ -133,14 +133,36 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
 /// document, so this module adds nothing here.
 pub(crate) fn install_document(_scope: &mut PinScope<'_, '_>, _document: Local<'_, Object>) {}
 
-/// Splits and checks a qualified name against a namespace URI.
+/// Splits and checks the qualified name of an element against a namespace URI.
 ///
 /// The namespace is already the empty string when the caller passed `null` or
 /// `undefined`. A bad name gives `InvalidCharacterError` and a prefix without a
-/// namespace gives `NamespaceError`, as the DOM standard says.
+/// namespace gives `NamespaceError`, as the DOM standard says. The local name
+/// takes the element rule of [`is_valid_name`]: `createElementNS` accepts
+/// `f}oo` and `f<oo`, and refuses `1foo` and `-foo`, as the suite checks.
 pub(crate) fn parse_qualified_name(
     namespace: &str,
     qualified: &str,
+) -> Result<(Option<String>, String), &'static str> {
+    parse_qualified(namespace, qualified, is_valid_name)
+}
+
+/// Splits and checks the qualified name of an attribute against a namespace.
+///
+/// An attribute local name takes the XML `Name` production, as the attribute
+/// methods have always checked it here.
+fn parse_attribute_qualified_name(
+    namespace: &str,
+    qualified: &str,
+) -> Result<(Option<String>, String), &'static str> {
+    parse_qualified(namespace, qualified, is_name)
+}
+
+/// Splits a qualified name into its parts, and checks each part.
+fn parse_qualified(
+    namespace: &str,
+    qualified: &str,
+    valid_local: fn(&str) -> bool,
 ) -> Result<(Option<String>, String), &'static str> {
     let (prefix, local) = match qualified.split_once(':') {
         Some((prefix, local)) => {
@@ -155,7 +177,7 @@ pub(crate) fn parse_qualified_name(
         }
         None => (None, qualified),
     };
-    if !is_name(local) {
+    if !valid_local(local) {
         return Err("InvalidCharacterError");
     }
     if prefix.is_some() && namespace.is_empty() {
@@ -267,7 +289,7 @@ fn qualified_name_parts(
 ) {
     let namespace = namespace_argument(scope, arguments.get(0));
     let qualified = arguments.get(1).to_rust_string_lossy(scope);
-    let (prefix, local) = match parse_qualified_name(&namespace, &qualified) {
+    let (prefix, local) = match parse_attribute_qualified_name(&namespace, &qualified) {
         Ok(parts) => parts,
         Err(name) => {
             throw_dom_exception(scope, name, "the name or the namespace is not valid");
@@ -310,7 +332,7 @@ fn set_attribute_ns(
     let namespace = namespace_argument(scope, arguments.get(1));
     let qualified = arguments.get(2).to_rust_string_lossy(scope);
     let value = arguments.get(3).to_rust_string_lossy(scope);
-    let (prefix, local) = match parse_qualified_name(&namespace, &qualified) {
+    let (prefix, local) = match parse_attribute_qualified_name(&namespace, &qualified) {
         Ok(parts) => parts,
         Err(name) => {
             throw_dom_exception(scope, name, "the name or the namespace is not valid");
@@ -358,15 +380,14 @@ fn remove_attribute_ns(
     };
     let namespace = namespace_argument(scope, arguments.get(1));
     let local = arguments.get(2).to_rust_string_lossy(scope);
-    let removed = with_session(|session| {
-        find_ns(&session.document, node, &namespace, &local)
-            .map(|attribute| attribute.name().to_owned())
-    })
-    .flatten();
-    let Some(name) = removed else {
-        return;
-    };
-    let result = with_session_mut(|session| session.document.remove_attribute(node, &name));
+    // The removal goes by namespace and local name, not by name alone: a plain
+    // attribute of the same local name may come first in the list, and it must
+    // stay.
+    let result = with_session_mut(|session| {
+        session
+            .document
+            .remove_attribute_ns(node, &namespace, &local)
+    });
     if let Some(Err(error)) = result {
         throw_dom_error(scope, error);
     }

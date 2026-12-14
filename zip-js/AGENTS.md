@@ -20,11 +20,33 @@ CSS layout or the shell.
   message. A host turns it into a failure of its own type.
 - `FrameLoader`, `set_frame_loader`: the host function that gives a frame the
   text of its `src`. Nothing here reads a file or a socket.
+- `Network`, `set_network`, `Request`, `Response`, `RequestId`, `NetError`: the
+  transport under `fetch`. The host starts a request and reports its response;
+  this crate owns the promise. Nothing here opens a socket.
+- `ScriptRealm::pump`: one step of the network side of the event loop.
 - A feature module installs through `install` and `install_document`. Those
   helpers stay `pub(crate)`, and a host uses only the items above.
 
 ## Invariants
 
+- `Headers`, `Request`, `Response` and `fetch` are classes of `src/net.js`,
+  installed by `net::install` after the DOM bindings, in the page realm and in
+  every frame realm. A header list is a list of name/value pairs with a guard:
+  `none` accepts everything, `request` drops a forbidden request header name
+  and a method-override value that carries `CONNECT`, `TRACE` or `TRACK`,
+  `request-no-cors` accepts only the four safelisted names with their length
+  and MIME limits, and `response` drops `set-cookie` and `set-cookie2`. A name
+  is checked before the value is read, because a `HeadersInit` record observes
+  the order. Iteration sorts names and combines values, except `set-cookie`,
+  and it is live: a write between two steps is visible.
+- `fetch()` starts through `Network` and returns a pending promise. The host
+  settles it from `ScriptRealm::pump`, which drains the finished queue and calls
+  `__zipNetSettle`. A host with no network rejects every request with
+  `TypeError: Failed to fetch`, and a script never blocks on a socket.
+- A body crosses the host boundary as one code point per byte, so binary
+  content survives without an array buffer handle. `TextEncoder` and
+  `TextDecoder` do not exist in the isolate, so `src/net.js` carries its own
+  UTF-8 encoder and decoder.
 - A script sees one wrapper object per node for the life of its realm, so two
   reads of the same node compare equal. `document` is the wrapper of the root
   node, so it has the node methods and properties too.
@@ -201,7 +223,8 @@ CSS layout or the shell.
 `namespaces`, `implementation`, `interfaces`, `processing`, `dataset`,
 `order` (document order, `isEqualNode`), `style` (`CSSStyleDeclaration`),
 `parser` (`DOMParser`), `selection` (`Selection`, `getSelection`),
-`move_before` (`Node.moveBefore`), `shadow` (`attachShadow`, `ShadowRoot`) and
+`move_before` (`Node.moveBefore`), `shadow` (`attachShadow`, `ShadowRoot`),
+`net` (`Headers`, `Request`, `Response`, `fetch`) and
 `frame` (the `iframe` document, its window and its `load`). A
 module offers `install(scope)` for its
 classes and globals and `install_document(scope, object)` for its `document`

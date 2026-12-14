@@ -70,6 +70,20 @@ const EVENTS: &str = r#"
     return parent === undefined ? null : parent;
   }
 
+  // A node of a shadow tree has no window of its own, so `window.event` stays
+  // undefined for its listeners (DOM standard, "current event"). A shadow root
+  // names its host and has no parent, so the walk ends there.
+  function insideShadowTree(target) {
+    var node = target;
+    while (node !== null && node !== undefined && node !== documentTarget) {
+      if (typeof node !== 'object') return false;
+      var host = node.host;
+      if (host !== null && host !== undefined) return true;
+      node = node.parentNode;
+    }
+    return false;
+  }
+
   function listFor(key, type, create) {
     var byType = listeners.get(key);
     if (byType === undefined) {
@@ -147,10 +161,17 @@ const EVENTS: &str = r#"
     });
   }
 
+  // Removing a listener reads only `capture`: the other members of the options
+  // are not part of the removal, and their getters must not run.
+  function captureOf(options) {
+    if (options === null || typeof options !== 'object') return Boolean(options);
+    return Boolean(options.capture);
+  }
+
   function removeEventListener(type, callback, options) {
     var key = keyOf(this);
     if (key === null) return;
-    var capture = optionsOf(options).capture;
+    var capture = captureOf(options);
     var list = listFor(key, String(type), false);
     if (list === null) return;
     for (var i = 0; i < list.length; i += 1) {
@@ -204,7 +225,7 @@ const EVENTS: &str = r#"
   // Calls the listeners of one target. `phase` selects capture listeners, bubble
   // listeners, or both at the target. The list is copied first, so a listener
   // added during the call waits for the next dispatch.
-  function invoke(event, state, currentTarget, phase) {
+  function invoke(event, state, currentTarget, phase, shows) {
     var key = keyOf(currentTarget);
     if (key === null) return;
     var list = listFor(key, state.type, false);
@@ -218,6 +239,9 @@ const EVENTS: &str = r#"
       if (listener.once) removeListener(key, state.type, listener);
       state.currentTarget = currentTarget;
       state.passive = listener.passive;
+      if (shows) {
+        windowEvent = insideShadowTree(currentTarget) ? undefined : event;
+      }
       try {
         callListener(listener, currentTarget, event);
       } catch (error) {
@@ -279,17 +303,17 @@ const EVENTS: &str = r#"
       var index;
       for (index = root; index > 0 && !state.stop; index -= 1) {
         state.phase = 1;
-        invoke(event, state, path[index], 1);
+        invoke(event, state, path[index], 1, showsDispatch);
       }
       if (!state.stop) {
         // At the target the capture listeners run before the bubble listeners,
         // and a stopped capture listener also stops the bubble listeners.
         state.phase = 2;
-        invoke(event, state, path[0], 1);
-        if (!state.stop) invoke(event, state, path[0], 3);
+        invoke(event, state, path[0], 1, showsDispatch);
+        if (!state.stop) invoke(event, state, path[0], 3, showsDispatch);
         for (index = 1; index <= root && state.bubbles && !state.stop; index += 1) {
           state.phase = 3;
-          invoke(event, state, path[index], 3);
+          invoke(event, state, path[index], 3, showsDispatch);
         }
       }
     } finally {
@@ -348,6 +372,15 @@ const EVENTS: &str = r#"
       detail: null,
       timeStamp: Date.now()
     });
+    // `isTrusted` is [LegacyUnforgeable]: every event carries its own accessor,
+    // and all of them read through the same function.
+    Object.defineProperty(this, 'isTrusted', {
+      get: isTrustedGetter, enumerable: true, configurable: false
+    });
+  }
+
+  function isTrustedGetter() {
+    return false;
   }
 
   function getter(object, name, read) {
@@ -378,7 +411,7 @@ const EVENTS: &str = r#"
   getter(Event.prototype, 'composed', field('composed'));
   getter(Event.prototype, 'defaultPrevented', field('canceled'));
   getter(Event.prototype, 'timeStamp', field('timeStamp'));
-  getter(Event.prototype, 'isTrusted', function () { return false; });
+  getter(Event.prototype, 'isTrusted', isTrustedGetter);
   getter(Event.prototype, 'returnValue', function () {
     return !stateOf(this).canceled;
   });
@@ -597,9 +630,89 @@ const EVENTS: &str = r#"
   CompositionEvent.prototype = Object.create(UIEvent.prototype);
   getter(CompositionEvent.prototype, 'data', field('data'));
 
+  // `Touch` and `TouchList`: one touch point, and the list a touch event
+  // carries. The engine receives no touch input, so a list comes from the init
+  // dictionary alone.
+  function TouchList(items) {
+    for (var index = 0; index < items.length; index += 1) this[index] = items[index];
+    this.length = items.length;
+  }
+
+  TouchList.prototype.item = function (index) {
+    if (arguments.length < 1) {
+      throw new TypeError("Failed to execute 'item' on 'TouchList': 1 argument required, but only 0 present.");
+    }
+    var item = this[Number(index)];
+    return item === undefined ? null : item;
+  };
+
+  function Touch(init) {
+    if (!(this instanceof Touch)) {
+      throw new TypeError("Failed to construct 'Touch': constructor requires 'new'.");
+    }
+    if (arguments.length < 1) throw noType('Touch');
+    var dict = dictionary(init);
+    // `identifier` is a required member, so a missing one is a TypeError.
+    if (dict.identifier === undefined || dict.identifier === null) {
+      throw new TypeError("Failed to construct 'Touch': required member identifier is undefined.");
+    }
+    states.set(this, {
+      identifier: Number(dict.identifier),
+      target: member(dict, 'target', null),
+      clientX: numberMember(dict, 'clientX'),
+      clientY: numberMember(dict, 'clientY'),
+      pageX: numberMember(dict, 'pageX'),
+      pageY: numberMember(dict, 'pageY'),
+      screenX: numberMember(dict, 'screenX'),
+      screenY: numberMember(dict, 'screenY'),
+      radiusX: numberMember(dict, 'radiusX'),
+      radiusY: numberMember(dict, 'radiusY'),
+      rotationAngle: numberMember(dict, 'rotationAngle'),
+      force: numberMember(dict, 'force'),
+      altitudeAngle: numberMember(dict, 'altitudeAngle'),
+      azimuthAngle: numberMember(dict, 'azimuthAngle'),
+      touchType: String(member(dict, 'touchType', 'direct'))
+    });
+  }
+
+  ['identifier', 'target', 'clientX', 'clientY', 'pageX', 'pageY', 'screenX',
+   'screenY', 'radiusX', 'radiusY', 'rotationAngle', 'force', 'altitudeAngle',
+   'azimuthAngle', 'touchType'
+  ].forEach(function (name) {
+    getter(Touch.prototype, name, field(name));
+  });
+
+  function touchListOf(init, name) {
+    var value = init[name];
+    if (value === undefined || value === null) return new TouchList([]);
+    return new TouchList(Array.prototype.slice.call(value));
+  }
+
+  function TouchEvent(type, eventInitDict) {
+    if (!(this instanceof TouchEvent)) {
+      throw new TypeError("Failed to construct 'TouchEvent': constructor requires 'new'.");
+    }
+    if (arguments.length < 1) throw noType('TouchEvent');
+    var init = dictionary(eventInitDict);
+    UIEvent.call(this, type, init);
+    var state = states.get(this);
+    modifiers(init, state);
+    state.touches = touchListOf(init, 'touches');
+    state.targetTouches = touchListOf(init, 'targetTouches');
+    state.changedTouches = touchListOf(init, 'changedTouches');
+  }
+
+  TouchEvent.prototype = Object.create(UIEvent.prototype);
+  ['touches', 'targetTouches', 'changedTouches', 'ctrlKey', 'shiftKey', 'altKey',
+   'metaKey'
+  ].forEach(function (name) {
+    getter(TouchEvent.prototype, name, field(name));
+  });
+
   [['UIEvent', UIEvent], ['FocusEvent', FocusEvent], ['MouseEvent', MouseEvent],
    ['WheelEvent', WheelEvent], ['KeyboardEvent', KeyboardEvent],
-   ['CompositionEvent', CompositionEvent]
+   ['CompositionEvent', CompositionEvent], ['Touch', Touch],
+   ['TouchList', TouchList], ['TouchEvent', TouchEvent]
   ].forEach(function (pair) {
     Object.defineProperty(pair[1].prototype, 'constructor', {
       value: pair[1], writable: true, configurable: true
@@ -717,6 +830,7 @@ const EVENTS: &str = r#"
     WheelEvent: WheelEvent,
     KeyboardEvent: KeyboardEvent,
     CompositionEvent: CompositionEvent, TextEvent: CompositionEvent,
+    TouchEvent: TouchEvent,
     MessageEvent: Event, StorageEvent: Event, HashChangeEvent: Event,
     BeforeUnloadEvent: Event, DeviceMotionEvent: Event,
     DeviceOrientationEvent: Event
@@ -731,8 +845,80 @@ const EVENTS: &str = r#"
     return event;
   }
 
+  // `MessagePort` and `MessageChannel`: a port is an event target that is not a
+  // node, so a dispatch on it reaches its own listeners only. A suite case uses
+  // a port to check the listener order of such a target.
+  var PORT_PEERS = new WeakMap();
+
+  function laterTask(callback) {
+    if (typeof globalThis.setTimeout === 'function') {
+      globalThis.setTimeout(callback, 0);
+      return;
+    }
+    Promise.resolve().then(callback);
+  }
+
+  function MessagePort() {
+    throw new TypeError("Failed to construct 'MessagePort': Illegal constructor.");
+  }
+
+  MessagePort.prototype = Object.create(EventTarget.prototype);
+  Object.defineProperty(MessagePort.prototype, 'constructor', {
+    value: MessagePort, writable: true, configurable: true
+  });
+  // A message reaches the other port in a later task, as the HTML standard has
+  // it, so a listener of the sending script does not see it during the call.
+  MessagePort.prototype.postMessage = function (message) {
+    var peer = PORT_PEERS.get(this);
+    if (peer === undefined) return;
+    var event = new MessageEvent('message', { data: message });
+    laterTask(function () {
+      peer.dispatchEvent(event);
+    });
+  };
+  MessagePort.prototype.start = function () {};
+  MessagePort.prototype.close = function () {};
+
+  function MessageChannel() {
+    if (!(this instanceof MessageChannel)) {
+      throw new TypeError("Failed to construct 'MessageChannel': constructor requires 'new'.");
+    }
+    var first = Object.create(MessagePort.prototype);
+    var second = Object.create(MessagePort.prototype);
+    PORT_PEERS.set(first, second);
+    PORT_PEERS.set(second, first);
+    this.port1 = first;
+    this.port2 = second;
+  }
+
+  function MessageEvent(type, eventInitDict) {
+    if (!(this instanceof MessageEvent)) {
+      throw new TypeError("Failed to construct 'MessageEvent': constructor requires 'new'.");
+    }
+    if (arguments.length < 1) throw noType('MessageEvent');
+    var init = dictionary(eventInitDict);
+    Event.call(this, type, init);
+    var state = states.get(this);
+    state.data = member(init, 'data', null);
+    state.origin = String(member(init, 'origin', ''));
+    state.lastEventId = String(member(init, 'lastEventId', ''));
+    state.source = member(init, 'source', null);
+    state.ports = member(init, 'ports', []);
+  }
+
+  MessageEvent.prototype = Object.create(Event.prototype);
+  Object.defineProperty(MessageEvent.prototype, 'constructor', {
+    value: MessageEvent, writable: true, configurable: true
+  });
+  ['data', 'origin', 'lastEventId', 'source', 'ports'].forEach(function (name) {
+    getter(MessageEvent.prototype, name, field(name));
+  });
+
   globalThis.Event = Event;
   globalThis.CustomEvent = CustomEvent;
+  globalThis.MessageEvent = MessageEvent;
+  globalThis.MessagePort = MessagePort;
+  globalThis.MessageChannel = MessageChannel;
   globalThis.ErrorEvent = ErrorEvent;
   globalThis.EventTarget = EventTarget;
 
@@ -797,6 +983,22 @@ const EVENTS: &str = r#"
   }
   Object.defineProperty(globalThis, 'dispatchEvent', {
     value: windowDispatch, writable: true, configurable: true
+  });
+  // `window.postMessage` delivers a `message` event to the window in a later
+  // task, as the HTML standard has it.
+  Object.defineProperty(globalThis, 'postMessage', {
+    value: function postMessage(message, targetOrigin) {
+      var init = {
+        data: message,
+        origin: arguments.length > 1 ? String(targetOrigin) : '',
+        source: globalThis
+      };
+      laterTask(function () {
+        globalThis.dispatchEvent(new MessageEvent('message', init));
+      });
+    },
+    writable: true,
+    configurable: true
   });
   // `window.event` is [Replaceable]: a script may replace it with a data
   // property, and a dispatch then leaves the replaced value alone.
@@ -980,11 +1182,16 @@ const EVENTS: &str = r#"
     });
   }
 
-  var elementPrototype = globalThis.HTMLElement === undefined
-    ? globalThis.__zipPrototypes.element
-    : globalThis.HTMLElement.prototype;
+  // A parsed element keeps the element prototype, and only an element a
+  // creator made gets its interface prototype, so the handlers go on both.
+  var elementPrototype = globalThis.__zipPrototypes.element;
   HANDLER_NAMES.forEach(function (name) {
     installHandler(elementPrototype, name);
+    var html = globalThis.HTMLElement;
+    if (html !== undefined && html.prototype !== undefined &&
+        html.prototype !== elementPrototype) {
+      installHandler(html.prototype, name);
+    }
     installHandler(globalThis, name);
   });
 })();

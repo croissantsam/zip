@@ -3,14 +3,40 @@
 //! See `super` for the feature-module contract.
 
 use super::super::dom;
+use super::super::realm;
 use super::super::with_session;
 use super::element::*;
 use super::node::*;
 use super::support::*;
 use v8::{Local, Object, PinScope, Value};
 use zip_dom::NodeId;
-/// Builds the wrapper object of one node and caches it.
+/// Builds the wrapper object of one node, or returns the one the page has.
+///
+/// A node has one wrapper for the whole page, whichever realm reads it first,
+/// and that wrapper carries the prototypes of the realm that owns the node: the
+/// page realm for a page node, the frame realm for a node of a frame document.
+/// A frame therefore reads a page node as the page sees it, and `===` holds
+/// across the frame boundary, as it does in a browser.
 pub(crate) fn node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s, Object> {
+    if let Some(object) = realm::node_wrapper(scope, node) {
+        return object;
+    }
+    let object = match realm::context_of_node(scope, node) {
+        Some(context) => {
+            // The wrapper is made in the realm of its node, so its prototypes
+            // and its class table are the ones the node belongs to. A detached
+            // node has no realm and takes the one that reads it.
+            let scope = &mut v8::ContextScope::new(scope, context);
+            build_node_object(scope, node)
+        }
+        None => build_node_object(scope, node),
+    };
+    realm::remember_wrapper(scope, node, object);
+    object
+}
+/// Builds the wrapper object of one node in the current realm and caches it
+/// there.
+fn build_node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s, Object> {
     if let Some(object) = cached_node(scope, node) {
         return object;
     }

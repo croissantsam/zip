@@ -417,7 +417,12 @@ pub(crate) fn set_text_content(
     for child in children {
         document.remove_child(node, child)?;
     }
-    document.append_text(node, text)?;
+    // An empty string leaves no child at all: a write of `""` must not add an
+    // empty text node, because the observer of such a node would see a record
+    // that a browser never makes.
+    if !text.is_empty() {
+        document.append_text(node, text)?;
+    }
     Ok(())
 }
 

@@ -1,9 +1,22 @@
-//! A small reader for CSS color text.
+//! Readers for CSS color and gradient text.
 //!
-//! `zip-style` keeps the declared text of `background-color`; it does not parse
-//! values. This module reads the forms the first paint slice needs: a hex
-//! triplet, a hex pair, their forms with alpha, `rgba()`, a few named colors,
-//! and `transparent`. Anything else is unsupported and paints nothing.
+//! `zip-style` keeps the declared text of `background-color`, `border-color`
+//! and `background-image`; it does not parse values. This module reads the
+//! forms the paint slice needs: a hex triplet or pair with or without alpha,
+//! `rgb()` and `rgba()` with numbers or percentages, `hsl()` and `hsla()`, the
+//! 148 named colors, `transparent`, and a gradient with its geometry.
+//!
+//! A gradient is `linear-gradient` or `radial-gradient`, each with a
+//! `repeating-` form. Only the first layer of a `background-image` list is
+//! read: a layer that paints nothing is a fact, and a later layer would paint
+//! a color the first one hides.
+//!
+//! The reader refuses a conic gradient, an image layer, an ellipse with two
+//! explicit radii, a stop position in pixels on a radial gradient, and a
+//! `calc()` value. Every reader is total: a form it does not support returns
+//! `None`, so a box paints nothing rather than a wrong color.
+
+use crate::pixel;
 
 /// One color stop of a gradient.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -15,27 +28,119 @@ pub struct GradientStop {
 }
 
 /// The largest number of color stops a gradient keeps.
-///
 pub const MAX_GRADIENT_STOPS: usize = 8;
 
-/// A `linear-gradient` in the form the reader understands.
+/// The ending shape of a radial gradient, in fractions of the box.
+///
+/// Fractions keep the geometry independent of the box size after the parse, so
+/// a box that layout moves or resizes paints the same gradient.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Radial {
+    /// Centre across the box, as a fraction of its width from the left.
+    pub center_x: f32,
+    /// Centre down the box, as a fraction of its height from the top.
+    pub center_y: f32,
+    /// Horizontal radius, as a fraction of the box width.
+    pub radius_x: f32,
+    /// Vertical radius, as a fraction of the box height.
+    pub radius_y: f32,
+}
+
+/// How a radial gradient sizes its ending shape.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RadialSize {
+    /// The shape meets the farthest corner of the box, which is the default.
+    FarthestCorner,
+    /// The shape meets the farthest side of the box.
+    FarthestSide,
+    /// The shape meets the closest side of the box.
+    ClosestSide,
+    /// The shape meets the closest corner of the box.
+    ClosestCorner,
+}
+
+impl RadialSize {
+    /// Reads one size keyword, ignoring ASCII case.
+    fn read(text: &str) -> Option<Self> {
+        match text.to_ascii_lowercase().as_str() {
+            "farthest-corner" => Some(Self::FarthestCorner),
+            "farthest-side" => Some(Self::FarthestSide),
+            "closest-side" => Some(Self::ClosestSide),
+            "closest-corner" => Some(Self::ClosestCorner),
+            _ => None,
+        }
+    }
+}
+
+/// A gradient in the form the reader understands.
 ///
 /// Stops live in a fixed array so that a box stays `Copy`, which keeps the
-/// geometry cheap to pass to the painter.
+/// geometry cheap to pass to the painter. A linear gradient uses `angle_deg`
+/// and ignores the radial geometry; a radial one uses its [`Radial`] shape.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Gradient {
-    /// Direction of the gradient line, in degrees clockwise from `to top`.
+    /// Direction of a linear gradient line, in degrees clockwise from `to top`.
     pub angle_deg: f32,
     stops: [GradientStop; MAX_GRADIENT_STOPS],
     count: usize,
+    radial: Option<Radial>,
+    repeating: bool,
 }
 
 impl Gradient {
-    /// Builds a gradient from its direction and its stops, in paint order.
+    /// Builds a linear gradient from its direction and its stops, in paint
+    /// order.
     ///
     /// Extra stops past [`MAX_GRADIENT_STOPS`] are dropped.
     #[must_use]
     pub fn new(angle_deg: f32, stops: &[GradientStop]) -> Self {
+        Self::build(angle_deg, None, false, stops)
+    }
+
+    /// Builds a radial gradient from its ending shape and its stops.
+    ///
+    /// Extra stops past [`MAX_GRADIENT_STOPS`] are dropped.
+    #[must_use]
+    pub fn radial(shape: Radial, stops: &[GradientStop]) -> Self {
+        Self::build(0.0, Some(shape), false, stops)
+    }
+
+    /// Returns the same gradient with its stops repeated over the line or the
+    /// ray, which is what a `repeating-` function asks for.
+    #[must_use]
+    pub fn repeating(self) -> Self {
+        Self {
+            repeating: true,
+            ..self
+        }
+    }
+
+    /// Returns the radial geometry, or `None` for a linear gradient.
+    #[must_use]
+    pub fn radial_geometry(&self) -> Option<Radial> {
+        self.radial
+    }
+
+    /// Reports whether the stops repeat over the line or the ray.
+    #[must_use]
+    pub fn is_repeating(&self) -> bool {
+        self.repeating
+    }
+
+    /// Returns the color stops, in paint order.
+    #[must_use]
+    pub fn stops(&self) -> &[GradientStop] {
+        &self.stops[..self.count]
+    }
+
+    /// Builds a gradient from its geometry in one place, so the stops are
+    /// copied once whatever the kind.
+    fn build(
+        angle_deg: f32,
+        radial: Option<Radial>,
+        repeating: bool,
+        stops: &[GradientStop],
+    ) -> Self {
         let mut kept = [GradientStop {
             position: 0.0,
             color: [0, 0, 0, 0],
@@ -46,25 +151,479 @@ impl Gradient {
             angle_deg,
             stops: kept,
             count,
+            radial,
+            repeating,
         }
     }
+}
 
-    /// Returns the color stops, in paint order.
-    #[must_use]
-    pub fn stops(&self) -> &[GradientStop] {
-        &self.stops[..self.count]
+/// Reads one gradient for a box of the given size.
+///
+/// The box size turns a stop position in pixels, and the shape of a radial
+/// gradient, into fractions, so the painter never parses again. The first
+/// layer of a list wins, because a later one stays hidden below it. Returns
+/// `None` for a form this slice does not read.
+#[must_use]
+pub fn parse_gradient(text: &str, width: f32, height: f32) -> Option<Gradient> {
+    let layer = first_layer(text)?;
+    let (name, args) = function_call(layer)?;
+    let lower = name.trim().to_ascii_lowercase();
+    let repeating = lower.starts_with("repeating-");
+    let kind = lower.strip_prefix("repeating-").unwrap_or(lower.as_str());
+    match kind {
+        "linear-gradient" => parse_linear(args, width, height, repeating),
+        "radial-gradient" => parse_radial(args, width, height, repeating),
+        _ => None,
     }
+}
+
+/// Returns the first layer of a `background-image` list.
+///
+/// Only a top level comma separates layers, so the commas of a color function
+/// or of a gradient stay inside their layer.
+fn first_layer(text: &str) -> Option<&str> {
+    top_level_parts(text).into_iter().next()
 }
 
 /// Reads a `linear-gradient` for a box of the given size.
 ///
-/// A stop position in pixels or percent becomes a fraction of the gradient
-/// line, so the box size is needed. Returns `None` for a form this slice does
-/// not read.
-#[must_use]
-pub fn parse_gradient(text: &str, width: f32, height: f32) -> Option<Gradient> {
-    let _ = (text, width, height);
+/// The box size turns a stop position in pixels into a fraction of the
+/// gradient line. A direction is optional: `to bottom` is the default, as CSS
+/// says, and the angle is kept clockwise from `to top`.
+fn parse_linear(args: &str, width: f32, height: f32, repeating: bool) -> Option<Gradient> {
+    let parts = top_level_parts(args);
+    let (angle, first_stop) = match parts.first().and_then(|part| direction(part)) {
+        Some(angle) => (angle, 1),
+        None => (180.0, 0),
+    };
+    if parts.len().saturating_sub(first_stop) < 2 {
+        return None;
+    }
+
+    let line = line_length(angle, width, height);
+    let mut colors = [None; MAX_GRADIENT_STOPS];
+    let mut positions = [None; MAX_GRADIENT_STOPS];
+    let mut count = 0;
+    for part in parts.iter().skip(first_stop) {
+        let (color_text, rest) = split_stop(part)?;
+        let color = parse(color_text)?;
+        let position = match rest.split_whitespace().next() {
+            Some(text) => Some(stop_position(text, line)?),
+            None => None,
+        };
+        *colors.get_mut(count)? = Some(color);
+        *positions.get_mut(count)? = position;
+        count += 1;
+        if count == MAX_GRADIENT_STOPS {
+            break;
+        }
+    }
+    if count < 2 {
+        return None;
+    }
+    let stops = resolve_stops(&colors[..count], &positions[..count])?;
+    let gradient = Gradient::new(angle, &stops);
+    Some(if repeating {
+        gradient.repeating()
+    } else {
+        gradient
+    })
+}
+
+/// Reads a `radial-gradient` for a box of the given size.
+///
+/// A stop position on a radial gradient is a fraction of the ray, so only a
+/// percentage is read: a pixel offset needs the ray of each direction, which
+/// this slice does not compute.
+fn parse_radial(args: &str, width: f32, height: f32, repeating: bool) -> Option<Gradient> {
+    let parts = top_level_parts(args);
+    let first = parts.first().copied()?;
+    let prelude = match split_stop(first) {
+        Some((color, _)) if parse(color).is_some() => None,
+        _ => Some(first),
+    };
+    let shape = radial_shape(prelude.unwrap_or(""), width, height)?;
+    let first_stop = usize::from(prelude.is_some());
+    if parts.len().saturating_sub(first_stop) < 2 {
+        return None;
+    }
+
+    let mut colors = [None; MAX_GRADIENT_STOPS];
+    let mut positions = [None; MAX_GRADIENT_STOPS];
+    let mut count = 0;
+    for part in parts.iter().skip(first_stop) {
+        let (color_text, rest) = split_stop(part)?;
+        let color = parse(color_text)?;
+        let position = match rest.split_whitespace().next() {
+            Some(text) => Some(stop_fraction(text)?),
+            None => None,
+        };
+        *colors.get_mut(count)? = Some(color);
+        *positions.get_mut(count)? = position;
+        count += 1;
+        if count == MAX_GRADIENT_STOPS {
+            break;
+        }
+    }
+    if count < 2 {
+        return None;
+    }
+    let stops = resolve_stops(&colors[..count], &positions[..count])?;
+    let gradient = Gradient::radial(shape, &stops);
+    Some(if repeating {
+        gradient.repeating()
+    } else {
+        gradient
+    })
+}
+
+/// Reads one stop position as a fraction of the ray: a percentage only.
+fn stop_fraction(text: &str) -> Option<f32> {
+    let number = text.trim().strip_suffix('%')?;
+    let value: f32 = number.trim().parse().ok()?;
+    value.is_finite().then(|| value / 100.0)
+}
+
+/// Reads the prelude of a radial gradient: the ending shape and its centre.
+///
+/// The forms read are an optional `circle` or `ellipse`, an optional size
+/// keyword, one pixel radius (which makes a circle), and an optional `at`
+/// position in pixels, percentages or `center`. An empty prelude is the CSS
+/// default: an ellipse that meets the farthest corner, centred.
+fn radial_shape(text: &str, width: f32, height: f32) -> Option<Radial> {
+    let (shape_text, position_text) = match split_once_keyword(text, "at") {
+        Some((shape, position)) => (shape, Some(position)),
+        None => (text, None),
+    };
+    let (center_x, center_y) = radial_center(position_text, width, height)?;
+
+    let mut circle = false;
+    let mut size = RadialSize::FarthestCorner;
+    let mut radius = None;
+    for token in shape_text.split_ascii_whitespace() {
+        if token.eq_ignore_ascii_case("circle") {
+            circle = true;
+        } else if token.eq_ignore_ascii_case("ellipse") {
+            circle = false;
+        } else if let Some(keyword) = RadialSize::read(token) {
+            size = keyword;
+        } else {
+            let pixels = pixel(token)?;
+            // A second radius makes the form one the painter cannot draw.
+            if radius.replace(pixels).is_some() {
+                return None;
+            }
+        }
+    }
+
+    // A single radius names a circle, as CSS says.
+    if radius.is_some() {
+        circle = true;
+    }
+    let (radius_x, radius_y) = match radius {
+        Some(pixels) if pixels > 0.0 => (pixels / width, pixels / height),
+        Some(_) => return None,
+        None => radial_radii(center_x, center_y, circle, size, width, height)?,
+    };
+    if !(radius_x.is_finite() && radius_y.is_finite()) || radius_x <= 0.0 || radius_y <= 0.0 {
+        return None;
+    }
+    Some(Radial {
+        center_x,
+        center_y,
+        radius_x,
+        radius_y,
+    })
+}
+
+/// Returns the radii of an ending shape, in fractions of the box.
+///
+/// A circle has equal radii in device pixels, so its fractions differ with the
+/// aspect of the box; an ellipse keeps the aspect of the box.
+fn radial_radii(
+    center_x: f32,
+    center_y: f32,
+    circle: bool,
+    size: RadialSize,
+    width: f32,
+    height: f32,
+) -> Option<(f32, f32)> {
+    let left = center_x * width;
+    let top = center_y * height;
+    let right = width - left;
+    let bottom = height - top;
+    if circle {
+        let sides = [left, right, top, bottom];
+        let corners = [
+            left.hypot(top),
+            right.hypot(top),
+            left.hypot(bottom),
+            right.hypot(bottom),
+        ];
+        let radius = match size {
+            RadialSize::FarthestCorner => corners.iter().copied().fold(0.0, f32::max),
+            RadialSize::FarthestSide => sides.iter().copied().fold(0.0, f32::max),
+            RadialSize::ClosestSide => sides.iter().copied().fold(f32::INFINITY, f32::min),
+            RadialSize::ClosestCorner => corners.iter().copied().fold(f32::INFINITY, f32::min),
+        };
+        return Some((radius / width, radius / height));
+    }
+    match size {
+        RadialSize::FarthestCorner | RadialSize::ClosestCorner => {
+            let corners = [
+                (left / width).hypot(top / height),
+                (right / width).hypot(top / height),
+                (left / width).hypot(bottom / height),
+                (right / width).hypot(bottom / height),
+            ];
+            let scale = match size {
+                RadialSize::FarthestCorner => corners.iter().copied().fold(0.0, f32::max),
+                _ => corners.iter().copied().fold(f32::INFINITY, f32::min),
+            };
+            Some((scale, scale))
+        }
+        RadialSize::FarthestSide => Some(((left.max(right)) / width, (top.max(bottom)) / height)),
+        RadialSize::ClosestSide => Some(((left.min(right)) / width, (top.min(bottom)) / height)),
+    }
+}
+
+/// Reads the centre of a radial gradient, as fractions of the box.
+///
+/// One value names the horizontal position and keeps the centre vertical;
+/// `center` names the middle of its axis.
+fn radial_center(text: Option<&str>, width: f32, height: f32) -> Option<(f32, f32)> {
+    let Some(text) = text else {
+        return Some((0.5, 0.5));
+    };
+    let mut values = text.split_ascii_whitespace();
+    let first = values.next()?;
+    let second = values.next();
+    if values.next().is_some() {
+        return None;
+    }
+    let across = position_fraction(first, width)?;
+    let down = match second {
+        Some(value) => position_fraction(value, height)?,
+        None => 0.5,
+    };
+    Some((across, down))
+}
+
+/// Reads one position of a radial centre: `center`, a percentage or a pixel
+/// length along one axis.
+fn position_fraction(text: &str, length: f32) -> Option<f32> {
+    let text = text.trim();
+    if text.eq_ignore_ascii_case("center") {
+        return Some(0.5);
+    }
+    if let Some(number) = text.strip_suffix('%') {
+        let value: f32 = number.trim().parse().ok()?;
+        return value.is_finite().then(|| value / 100.0);
+    }
+    let pixels = pixel(text)?;
+    let value = pixels / length.max(1.0);
+    value.is_finite().then_some(value)
+}
+
+/// Splits a prelude at one keyword, when the keyword starts a later word.
+fn split_once_keyword<'a>(text: &'a str, keyword: &str) -> Option<(&'a str, &'a str)> {
+    let lower = text.to_ascii_lowercase();
+    let bytes = lower.as_bytes();
+    let needle = keyword.as_bytes();
+    if needle.is_empty() || bytes.len() < needle.len() {
+        return None;
+    }
+    let mut index = 0;
+    while index + needle.len() <= bytes.len() {
+        let window = bytes.get(index..index + needle.len())?;
+        let boundary_before =
+            index == 0 || bytes.get(index - 1).is_some_and(u8::is_ascii_whitespace);
+        let boundary_after = bytes
+            .get(index + needle.len())
+            .is_none_or(u8::is_ascii_whitespace);
+        if window == needle && boundary_before && boundary_after {
+            let shape = text.get(..index)?.trim();
+            let position = text.get(index + needle.len()..)?.trim();
+            return Some((shape, position));
+        }
+        index += 1;
+    }
     None
+}
+
+/// Returns the length of the gradient line of a box, in pixels.
+///
+/// The angle is clockwise from `to top`, so the direction is `(sin, -cos)` in
+/// a top-left origin and the line covers the projection of the box on it.
+fn line_length(angle_deg: f32, width: f32, height: f32) -> f32 {
+    let radians = angle_deg.to_radians();
+    let line = width.abs() * radians.sin().abs() + height.abs() * radians.cos().abs();
+    line.max(1.0)
+}
+
+/// Splits an argument list on the commas that are not inside parentheses.
+fn top_level_parts(text: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut depth = 0_usize;
+    let mut start = 0_usize;
+    for (index, character) in text.char_indices() {
+        match character {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                if let Some(part) = text.get(start..index) {
+                    parts.push(part.trim());
+                }
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    if let Some(part) = text.get(start..) {
+        parts.push(part.trim());
+    }
+    parts
+}
+
+/// Splits `name(args)` into the name and the argument list.
+fn function_call(text: &str) -> Option<(&str, &str)> {
+    let text = text.trim();
+    let open = text.find('(')?;
+    let name = text.get(..open)?.trim();
+    let args = text.get(open + 1..)?.strip_suffix(')')?;
+    Some((name, args))
+}
+
+/// Reads the direction of a `linear-gradient`, in degrees clockwise from
+/// `to top`; `None` when the text is a color stop.
+fn direction(text: &str) -> Option<f32> {
+    let text = text.trim();
+    if text.len() > 3
+        && text
+            .get(..3)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("to "))
+    {
+        let rest = text.get(3..)?.trim();
+        let side = |name: &str| {
+            rest.split_ascii_whitespace()
+                .any(|token| token.eq_ignore_ascii_case(name))
+        };
+        return match (side("top"), side("bottom"), side("left"), side("right")) {
+            (true, _, true, _) => Some(315.0),
+            (true, _, _, true) => Some(45.0),
+            (_, true, true, _) => Some(225.0),
+            (_, true, _, true) => Some(135.0),
+            (true, _, _, _) => Some(0.0),
+            (_, true, _, _) => Some(180.0),
+            (_, _, true, _) => Some(270.0),
+            (_, _, _, true) => Some(90.0),
+            _ => None,
+        };
+    }
+    if text.len() < 4 || !text.get(text.len() - 3..)?.eq_ignore_ascii_case("deg") {
+        return None;
+    }
+    let angle: f32 = text.get(..text.len() - 3)?.trim().parse().ok()?;
+    angle.is_finite().then(|| angle.rem_euclid(360.0))
+}
+
+/// Splits one color stop into its color and the rest of its text.
+///
+/// The color may be a function such as `rgb(1, 2, 3)`, so the split happens
+/// after the matching parenthesis, not at the first space.
+fn split_stop(text: &str) -> Option<(&str, &str)> {
+    let text = text.trim();
+    if let Some(open) = text.find('(') {
+        let mut depth = 0_usize;
+        let mut close = None;
+        for (index, character) in text.char_indices() {
+            if index < open {
+                continue;
+            }
+            match character {
+                '(' => depth += 1,
+                ')' => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        close = Some(index + 1);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let close = close?;
+        return Some((text.get(..close)?, text.get(close..)?.trim()));
+    }
+    let split = text.find(char::is_whitespace).unwrap_or(text.len());
+    Some((text.get(..split)?, text.get(split..)?.trim()))
+}
+
+/// Reads one stop position as a fraction of the gradient line.
+fn stop_position(text: &str, line: f32) -> Option<f32> {
+    let text = text.trim();
+    if let Some(number) = text.strip_suffix('%') {
+        return number.trim().parse::<f32>().ok().map(|value| value / 100.0);
+    }
+    pixel(text).map(|value| value / line)
+}
+
+/// Fills the positions a stop leaves out and keeps the sequence ordered.
+///
+/// The first stop sits at 0 and the last at 1 when the text names no position.
+/// A run of unnamed stops in between is spread evenly between its neighbours,
+/// and a position never goes below the one before it.
+fn resolve_stops(
+    colors: &[Option<[u8; 4]>],
+    positions: &[Option<f32>],
+) -> Option<Vec<GradientStop>> {
+    let count = colors.len().min(positions.len());
+    if count < 2 {
+        return None;
+    }
+    let mut positions = positions.get(..count)?.to_vec();
+    if let Some(first) = positions.first_mut() {
+        first.get_or_insert(0.0);
+    }
+    if let Some(last) = positions.last_mut() {
+        last.get_or_insert(1.0);
+    }
+    let mut index = 1;
+    while index + 1 < count {
+        if positions.get(index).copied().flatten().is_some() {
+            index += 1;
+            continue;
+        }
+        let start = index - 1;
+        let mut end = index;
+        while end + 1 < count && positions.get(end).copied().flatten().is_none() {
+            end += 1;
+        }
+        let from = positions.get(start).copied().flatten().unwrap_or(0.0);
+        let to = positions.get(end).copied().flatten().unwrap_or(1.0);
+        let steps = (end - start) as f32;
+        for (offset, slot) in (start + 1..end).enumerate() {
+            positions[slot] = Some(from + (to - from) * (offset as f32 + 1.0) / steps);
+        }
+        index = end;
+    }
+
+    let mut stops = Vec::with_capacity(count);
+    let mut floor = f32::NEG_INFINITY;
+    for index in 0..count {
+        let position = positions
+            .get(index)
+            .copied()
+            .flatten()
+            .unwrap_or(0.0)
+            .max(floor);
+        floor = position;
+        stops.push(GradientStop {
+            position,
+            color: colors.get(index).copied().flatten()?,
+        });
+    }
+    Some(stops)
 }
 
 /// Reads a color as 8-bit sRGB with straight alpha.
@@ -79,8 +638,14 @@ pub(crate) fn parse(text: &str) -> Option<[u8; 4]> {
     if let Some(hex) = text.strip_prefix('#') {
         return parse_hex(hex);
     }
-    if text.len() > 5 && text[..5].eq_ignore_ascii_case("rgba(") && text.ends_with(')') {
-        return parse_rgba(&text[5..text.len() - 1]);
+    if let Some((name, args)) = function_call(text) {
+        if name.eq_ignore_ascii_case("rgb") || name.eq_ignore_ascii_case("rgba") {
+            return parse_rgb(args);
+        }
+        if name.eq_ignore_ascii_case("hsl") || name.eq_ignore_ascii_case("hsla") {
+            return parse_hsl(args);
+        }
+        return None;
     }
     parse_name(text)
 }
@@ -115,33 +680,138 @@ fn parse_hex(hex: &str) -> Option<[u8; 4]> {
     }
 }
 
-/// Reads `rgba(r, g, b, a)` with channels in 0 to 255 and alpha in 0 to 1.
-fn parse_rgba(args: &str) -> Option<[u8; 4]> {
-    let mut parts = args.split(',');
-    let red = channel(parts.next()?)?;
-    let green = channel(parts.next()?)?;
-    let blue = channel(parts.next()?)?;
-    let alpha = alpha(parts.next()?)?;
-    if parts.next().is_some() {
+/// Splits the arguments of a color function into at most four components.
+///
+/// Both the comma form `rgb(r, g, b, a)` and the space form `rgb(r g b / a)`
+/// are read.
+fn split_components(args: &str) -> Option<([&str; 4], usize)> {
+    let args = args.trim();
+    if args.is_empty() {
         return None;
     }
+    let (main, alpha) = match args.split_once('/') {
+        Some((main, alpha)) => (main, Some(alpha.trim())),
+        None => (args, None),
+    };
+    let mut parts = [""; 4];
+    let mut count = 0;
+    for part in main
+        .split([',', ' '])
+        .filter(|part| !part.trim().is_empty())
+    {
+        *parts.get_mut(count)? = part.trim();
+        count += 1;
+    }
+    if let Some(alpha) = alpha {
+        *parts.get_mut(count)? = alpha;
+        count += 1;
+    }
+    Some((parts, count))
+}
+
+/// Reads `rgb(r, g, b)` and `rgb(r g b / a)`, with numbers or percentages.
+fn parse_rgb(args: &str) -> Option<[u8; 4]> {
+    let (parts, count) = split_components(args)?;
+    if count != 3 && count != 4 {
+        return None;
+    }
+    let red = channel(parts[0])?;
+    let green = channel(parts[1])?;
+    let blue = channel(parts[2])?;
+    let alpha = match count {
+        4 => alpha(parts[3])?,
+        _ => 255,
+    };
     Some([red, green, blue, alpha])
 }
 
-/// Reads one color channel, in 0 to 255.
-fn channel(text: &str) -> Option<u8> {
-    let value: f32 = text.trim().parse().ok()?;
-    (0.0..=255.0)
-        .contains(&value)
-        .then_some(value.round() as u8)
+/// Reads `hsl(h, s%, l%)` and `hsl(h s% l% / a)`.
+fn parse_hsl(args: &str) -> Option<[u8; 4]> {
+    let (parts, count) = split_components(args)?;
+    if count != 3 && count != 4 {
+        return None;
+    }
+    let hue = hue(parts[0])?;
+    let saturation = fraction(parts[1])?;
+    let lightness = fraction(parts[2])?;
+    let alpha = match count {
+        4 => alpha(parts[3])?,
+        _ => 255,
+    };
+    let [red, green, blue] = hsl_to_rgb(hue, saturation, lightness);
+    Some([red, green, blue, alpha])
 }
 
-/// Reads one alpha component, in 0 to 1.
+/// Reads one color channel, as a number in 0 to 255 or a percentage.
+///
+/// A value past the end of the range clamps, as CSS clamps it.
+fn channel(text: &str) -> Option<u8> {
+    let text = text.trim();
+    let value = match text.strip_suffix('%') {
+        Some(number) => number.trim().parse::<f32>().ok()? * 255.0 / 100.0,
+        None => text.parse::<f32>().ok()?,
+    };
+    value
+        .is_finite()
+        .then(|| value.clamp(0.0, 255.0).round() as u8)
+}
+
+/// Reads one alpha component, as a number in 0 to 1 or a percentage.
 fn alpha(text: &str) -> Option<u8> {
-    let value: f32 = text.trim().parse().ok()?;
-    (0.0..=1.0)
-        .contains(&value)
-        .then_some((value * 255.0).round() as u8)
+    let value = fraction(text)?;
+    Some((value * 255.0).round() as u8)
+}
+
+/// Reads a saturation or a lightness, as a fraction from 0 to 1.
+fn fraction(text: &str) -> Option<f32> {
+    let text = text.trim();
+    let value = match text.strip_suffix('%') {
+        Some(number) => number.trim().parse::<f32>().ok()? / 100.0,
+        None => text.parse::<f32>().ok()?,
+    };
+    value.is_finite().then(|| value.clamp(0.0, 1.0))
+}
+
+/// Reads a hue in degrees, from `120` or `120deg`, wrapped to one turn.
+fn hue(text: &str) -> Option<f32> {
+    let text = text.trim();
+    let number = if text.len() > 3
+        && text
+            .get(text.len() - 3..)
+            .is_some_and(|unit| unit.eq_ignore_ascii_case("deg"))
+    {
+        text.get(..text.len() - 3)?
+    } else {
+        text
+    };
+    let value: f32 = number.trim().parse().ok()?;
+    value.is_finite().then(|| value.rem_euclid(360.0))
+}
+
+/// Converts one hue, saturation and lightness into three 8-bit channels.
+fn hsl_to_rgb(hue: f32, saturation: f32, lightness: f32) -> [u8; 3] {
+    let chroma = (1.0 - (2.0 * lightness - 1.0).abs()) * saturation;
+    let sector = hue.rem_euclid(360.0) / 60.0;
+    let second = chroma * (1.0 - (sector.rem_euclid(2.0) - 1.0).abs());
+    let (red, green, blue) = match sector as u32 {
+        0 => (chroma, second, 0.0),
+        1 => (second, chroma, 0.0),
+        2 => (0.0, chroma, second),
+        3 => (0.0, second, chroma),
+        4 => (second, 0.0, chroma),
+        _ => (chroma, 0.0, second),
+    };
+    let base = lightness - chroma / 2.0;
+    [
+        to_channel(red + base),
+        to_channel(green + base),
+        to_channel(blue + base),
+    ]
+}
+
+/// Rounds one channel of a fraction from 0 to 1 into 8 bits.
+fn to_channel(value: f32) -> u8 {
+    (value.clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
 /// Reads one hexadecimal digit.
@@ -154,20 +824,166 @@ fn nibble(byte: u8) -> Option<u8> {
     }
 }
 
-/// Reads the named colors the slice supports, ignoring ASCII case.
+/// Reads a named color of CSS Color 4, ignoring ASCII case.
 fn parse_name(name: &str) -> Option<[u8; 4]> {
-    let color = if name.eq_ignore_ascii_case("black") {
-        [0, 0, 0, 255]
-    } else if name.eq_ignore_ascii_case("white") {
-        [255, 255, 255, 255]
-    } else if name.eq_ignore_ascii_case("red") {
-        [255, 0, 0, 255]
-    } else if name.eq_ignore_ascii_case("green") {
-        [0, 128, 0, 255]
-    } else if name.eq_ignore_ascii_case("blue") {
-        [0, 0, 255, 255]
-    } else {
-        return None;
-    };
-    Some(color)
+    let lower = name.to_ascii_lowercase();
+    let index = NAMED
+        .binary_search_by(|(candidate, _)| candidate.cmp(&lower.as_str()))
+        .ok()?;
+    let (_, [red, green, blue]) = NAMED.get(index)?;
+    Some([*red, *green, *blue, 255])
 }
+
+/// The 148 named colors of CSS Color 4, sorted by name.
+///
+/// Sorted so that a lookup is a binary search over the table, not a scan.
+const NAMED: [(&str, [u8; 3]); 148] = [
+    ("aliceblue", [240, 248, 255]),
+    ("antiquewhite", [250, 235, 215]),
+    ("aqua", [0, 255, 255]),
+    ("aquamarine", [127, 255, 212]),
+    ("azure", [240, 255, 255]),
+    ("beige", [245, 245, 220]),
+    ("bisque", [255, 228, 196]),
+    ("black", [0, 0, 0]),
+    ("blanchedalmond", [255, 235, 205]),
+    ("blue", [0, 0, 255]),
+    ("blueviolet", [138, 43, 226]),
+    ("brown", [165, 42, 42]),
+    ("burlywood", [222, 184, 135]),
+    ("cadetblue", [95, 158, 160]),
+    ("chartreuse", [127, 255, 0]),
+    ("chocolate", [210, 105, 30]),
+    ("coral", [255, 127, 80]),
+    ("cornflowerblue", [100, 149, 237]),
+    ("cornsilk", [255, 248, 220]),
+    ("crimson", [220, 20, 60]),
+    ("cyan", [0, 255, 255]),
+    ("darkblue", [0, 0, 139]),
+    ("darkcyan", [0, 139, 139]),
+    ("darkgoldenrod", [184, 134, 11]),
+    ("darkgray", [169, 169, 169]),
+    ("darkgreen", [0, 100, 0]),
+    ("darkgrey", [169, 169, 169]),
+    ("darkkhaki", [189, 183, 107]),
+    ("darkmagenta", [139, 0, 139]),
+    ("darkolivegreen", [85, 107, 47]),
+    ("darkorange", [255, 140, 0]),
+    ("darkorchid", [153, 50, 204]),
+    ("darkred", [139, 0, 0]),
+    ("darksalmon", [233, 150, 122]),
+    ("darkseagreen", [143, 188, 143]),
+    ("darkslateblue", [72, 61, 139]),
+    ("darkslategray", [47, 79, 79]),
+    ("darkslategrey", [47, 79, 79]),
+    ("darkturquoise", [0, 206, 209]),
+    ("darkviolet", [148, 0, 211]),
+    ("deeppink", [255, 20, 147]),
+    ("deepskyblue", [0, 191, 255]),
+    ("dimgray", [105, 105, 105]),
+    ("dimgrey", [105, 105, 105]),
+    ("dodgerblue", [30, 144, 255]),
+    ("firebrick", [178, 34, 34]),
+    ("floralwhite", [255, 250, 240]),
+    ("forestgreen", [34, 139, 34]),
+    ("fuchsia", [255, 0, 255]),
+    ("gainsboro", [220, 220, 220]),
+    ("ghostwhite", [248, 248, 255]),
+    ("gold", [255, 215, 0]),
+    ("goldenrod", [218, 165, 32]),
+    ("gray", [128, 128, 128]),
+    ("green", [0, 128, 0]),
+    ("greenyellow", [173, 255, 47]),
+    ("grey", [128, 128, 128]),
+    ("honeydew", [240, 255, 240]),
+    ("hotpink", [255, 105, 180]),
+    ("indianred", [205, 92, 92]),
+    ("indigo", [75, 0, 130]),
+    ("ivory", [255, 255, 240]),
+    ("khaki", [240, 230, 140]),
+    ("lavender", [230, 230, 250]),
+    ("lavenderblush", [255, 240, 245]),
+    ("lawngreen", [124, 252, 0]),
+    ("lemonchiffon", [255, 250, 205]),
+    ("lightblue", [173, 216, 230]),
+    ("lightcoral", [240, 128, 128]),
+    ("lightcyan", [224, 255, 255]),
+    ("lightgoldenrodyellow", [250, 250, 210]),
+    ("lightgray", [211, 211, 211]),
+    ("lightgreen", [144, 238, 144]),
+    ("lightgrey", [211, 211, 211]),
+    ("lightpink", [255, 182, 193]),
+    ("lightsalmon", [255, 160, 122]),
+    ("lightseagreen", [32, 178, 170]),
+    ("lightskyblue", [135, 206, 250]),
+    ("lightslategray", [119, 136, 153]),
+    ("lightslategrey", [119, 136, 153]),
+    ("lightsteelblue", [176, 196, 222]),
+    ("lightyellow", [255, 255, 224]),
+    ("lime", [0, 255, 0]),
+    ("limegreen", [50, 205, 50]),
+    ("linen", [250, 240, 230]),
+    ("magenta", [255, 0, 255]),
+    ("maroon", [128, 0, 0]),
+    ("mediumaquamarine", [102, 205, 170]),
+    ("mediumblue", [0, 0, 205]),
+    ("mediumorchid", [186, 85, 211]),
+    ("mediumpurple", [147, 112, 219]),
+    ("mediumseagreen", [60, 179, 113]),
+    ("mediumslateblue", [123, 104, 238]),
+    ("mediumspringgreen", [0, 250, 154]),
+    ("mediumturquoise", [72, 209, 204]),
+    ("mediumvioletred", [199, 21, 133]),
+    ("midnightblue", [25, 25, 112]),
+    ("mintcream", [245, 255, 250]),
+    ("mistyrose", [255, 228, 225]),
+    ("moccasin", [255, 228, 181]),
+    ("navajowhite", [255, 222, 173]),
+    ("navy", [0, 0, 128]),
+    ("oldlace", [253, 245, 230]),
+    ("olive", [128, 128, 0]),
+    ("olivedrab", [107, 142, 35]),
+    ("orange", [255, 165, 0]),
+    ("orangered", [255, 69, 0]),
+    ("orchid", [218, 112, 214]),
+    ("palegoldenrod", [238, 232, 170]),
+    ("palegreen", [152, 251, 152]),
+    ("paleturquoise", [175, 238, 238]),
+    ("palevioletred", [219, 112, 147]),
+    ("papayawhip", [255, 239, 213]),
+    ("peachpuff", [255, 218, 185]),
+    ("peru", [205, 133, 63]),
+    ("pink", [255, 192, 203]),
+    ("plum", [221, 160, 221]),
+    ("powderblue", [176, 224, 230]),
+    ("purple", [128, 0, 128]),
+    ("rebeccapurple", [102, 51, 153]),
+    ("red", [255, 0, 0]),
+    ("rosybrown", [188, 143, 143]),
+    ("royalblue", [65, 105, 225]),
+    ("saddlebrown", [139, 69, 19]),
+    ("salmon", [250, 128, 114]),
+    ("sandybrown", [244, 164, 96]),
+    ("seagreen", [46, 139, 87]),
+    ("seashell", [255, 245, 238]),
+    ("sienna", [160, 82, 45]),
+    ("silver", [192, 192, 192]),
+    ("skyblue", [135, 206, 235]),
+    ("slateblue", [106, 90, 205]),
+    ("slategray", [112, 128, 144]),
+    ("slategrey", [112, 128, 144]),
+    ("snow", [255, 250, 250]),
+    ("springgreen", [0, 255, 127]),
+    ("steelblue", [70, 130, 180]),
+    ("tan", [210, 180, 140]),
+    ("teal", [0, 128, 128]),
+    ("thistle", [216, 191, 216]),
+    ("tomato", [255, 99, 71]),
+    ("turquoise", [64, 224, 208]),
+    ("violet", [238, 130, 238]),
+    ("wheat", [245, 222, 179]),
+    ("white", [255, 255, 255]),
+    ("whitesmoke", [245, 245, 245]),
+    ("yellow", [255, 255, 0]),
+    ("yellowgreen", [154, 205, 50]),
+];

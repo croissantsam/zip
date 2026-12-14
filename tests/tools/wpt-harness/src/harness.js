@@ -44,7 +44,14 @@
     }
   };
   globalThis.removeEventListener = function () {};
-  globalThis.postMessage = function () {};
+  // The realm delivers a message in a later task; keep that behavior, so a
+  // case that waits for `message` settles.
+  var realmPostMessage = globalThis.postMessage;
+  globalThis.postMessage = function (message, targetOrigin) {
+    if (typeof realmPostMessage === 'function') {
+      return realmPostMessage.call(globalThis, message, targetOrigin);
+    }
+  };
   globalThis.setTimeout = function (callback, delay) {
     if (typeof callback === 'function') {
       state.timers.push({
@@ -69,6 +76,12 @@
   globalThis.performance = globalThis.performance || {
     now: function () { return Date.now(); }
   };
+  // `performance` is an event target, so a case that listens on it works.
+  if (typeof globalThis.EventTarget === 'function') {
+    try {
+      Object.setPrototypeOf(globalThis.performance, globalThis.EventTarget.prototype);
+    } catch (error) {}
+  }
   globalThis.console = globalThis.console || {
     log: function () {},
     warn: function () {},
@@ -106,6 +119,19 @@
     } catch (error) {
       state.scriptErrors.push(String(error));
       recordFailure('script: ' + error);
+    }
+  }
+
+  // Dispatches one lifecycle event at a target, when the realm has events.
+  function dispatchLifecycle(target, type) {
+    if (target === null || target === undefined) return;
+    if (typeof target.dispatchEvent !== 'function') return;
+    if (typeof globalThis.Event !== 'function') return;
+    try {
+      target.dispatchEvent(new globalThis.Event(type, { bubbles: true }));
+    } catch (error) {
+      state.scriptErrors.push(String(error));
+      recordFailure('load: ' + error);
     }
   }
 
@@ -186,9 +212,24 @@
     },
 
     load: function () {
+      // The runner calls this once the document's scripts have run, which is
+      // where a navigation reports that parsing is complete and then that the
+      // window is complete.
+      var document = globalThis.document;
+      dispatchLifecycle(document, 'DOMContentLoaded');
       for (var index = 0; index < state.loadHandlers.length; index += 1) {
         try {
           state.loadHandlers[index]();
+        } catch (error) {
+          state.scriptErrors.push(String(error));
+          recordFailure('load: ' + error);
+        }
+      }
+      // `window.onload` has no listener of its own, so the runner calls it.
+      var onload = globalThis.onload;
+      if (typeof onload === 'function') {
+        try {
+          onload.call(globalThis, new globalThis.Event('load'));
         } catch (error) {
           state.scriptErrors.push(String(error));
           recordFailure('load: ' + error);

@@ -101,14 +101,16 @@ const FRAMES: &str = r#"
     if (parsed === null || parsed === undefined) {
       return false;
     }
-    // The page reaches `ownerDocument` and `defaultView` through an object of
-    // its own realm, so that object carries the frame too.
-    FRAMES_OF.set(globalThis.__zipDocumentObject(parsed), frame);
+    // The realm of the frame opens first, so the one wrapper of its document is
+    // built in that realm. The page and the frame then read the same object,
+    // and it carries the prototypes of the frame, as a browser gives one
+    // wrapper per node whichever window reads it.
     var window_ = globalThis.__zipOpenFrameRealm(parsed.__node);
     if (window_ === undefined || window_ === null) {
       return false;
     }
     var document_ = window_.document;
+    FRAMES_OF.set(document_, frame);
     window_.parent = globalThis;
     window_.top = globalThis;
     window_.frameElement = frame;
@@ -121,7 +123,6 @@ const FRAMES: &str = r#"
     WINDOWS.set(frame, window_);
     DOCUMENTS.set(frame, document_);
     ROOTS.set(frame, parsed.__node);
-    FRAMES_OF.set(document_, frame);
     runScripts(frame);
     return true;
   }

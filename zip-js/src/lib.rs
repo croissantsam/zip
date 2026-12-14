@@ -10,7 +10,7 @@
 //! One page API area is one module: `range`, `mutation`, `collections`,
 //! `iterator`, `traversal`, `events`, `attrs`, `tokens`, `namespaces`,
 //! `implementation`, `interfaces`, `processing`, `dataset`, `order`, `style`,
-//! `parser`, `selection`, `move_before`, `shadow` and `frame`. A module holds everything the area needs and owns its own
+//! `parser`, `selection`, `move_before`, `shadow`, `frame` and `net`. A module holds everything the area needs and owns its own
 //! file and test file. It offers:
 //!
 //! - `install(scope)`: compile its JavaScript classes and add its globals.
@@ -35,6 +35,7 @@ mod iterator;
 mod move_before;
 mod mutation;
 mod namespaces;
+mod net;
 mod order;
 mod parser;
 mod processing;
@@ -46,6 +47,7 @@ mod style;
 mod tokens;
 mod traversal;
 
+pub use net::{NetError, Network, Request, RequestId, Response, set_network};
 pub use realm::{ScriptEvaluation, ScriptRealm};
 
 use std::cell::RefCell;

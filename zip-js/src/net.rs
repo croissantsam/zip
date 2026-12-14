@@ -1,0 +1,317 @@
+//! The page network surface: one request type, one response type, one trait.
+//!
+//! `zip-js` opens no socket. A host gives the realm a [`Network`] with
+//! [`set_network`], the `fetch` bindings of this crate start a request through
+//! it, and the realm takes the finished responses back on
+//! [`ScriptRealm::pump`](crate::ScriptRealm::pump).
+//!
+//! The trait is asynchronous on purpose: V8 must never block on a socket. A
+//! step of the event loop marks a request in flight, and the next step settles
+//! the promises of the responses that arrived in between.
+//!
+//! The engine implements [`Network`] over `zip-net`. A test host implements it
+//! over a stub, the same way it gives a frame loader.
+//!
+//! # Bytes across the boundary
+//!
+//! A body is a byte string in both directions: every byte becomes one Unicode
+//! code point below 256. The JavaScript side rebuilds a `Uint8Array` from those
+//! code points, so a binary body survives without an array-buffer handle and
+//! without an encoding guess.
+
+use std::cell::RefCell;
+use std::fmt;
+use v8::{FunctionCallbackArguments, Integer, PinScope, ReturnValue, Value};
+
+use crate::ScriptError;
+
+/// The JavaScript classes and functions of the network surface.
+const NET: &str = include_str!("net.js");
+
+/// Identifier of one request started through a [`Network`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct RequestId(u64);
+
+impl RequestId {
+    /// Wraps a host identifier.
+    pub fn new(raw: u64) -> Self {
+        Self(raw)
+    }
+
+    /// Returns the host identifier.
+    pub fn get(self) -> u64 {
+        self.0
+    }
+}
+
+/// One request a page makes, already resolved against its base URL.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Request {
+    /// Method, uppercase, such as `GET`.
+    pub method: String,
+    /// Absolute URL, serialized.
+    pub url: String,
+    /// Header name and value pairs, in the order the page set them.
+    pub headers: Vec<(String, String)>,
+    /// Request body, empty for a body-less method.
+    pub body: Vec<u8>,
+}
+
+/// One response the host received.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Response {
+    /// Status code, such as `200`.
+    pub status: u16,
+    /// Reason phrase, empty when the wire had none.
+    pub status_text: String,
+    /// Header name and value pairs, in wire order.
+    pub headers: Vec<(String, String)>,
+    /// Decoded response body.
+    pub body: Vec<u8>,
+}
+
+/// Why a request produced no response.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NetError {
+    /// The host gave the realm no network.
+    Unavailable,
+    /// The transport cannot open this URL scheme.
+    UnsupportedUrl,
+    /// The host refused the request before it was sent.
+    Refused(String),
+    /// The request failed after it was sent, or the response is malformed.
+    Failed(String),
+}
+
+impl fmt::Display for NetError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unavailable => formatter.write_str("the host gave no network"),
+            Self::UnsupportedUrl => formatter.write_str("the URL scheme is not supported"),
+            Self::Refused(reason) => write!(formatter, "the request was refused: {reason}"),
+            Self::Failed(reason) => write!(formatter, "the request failed: {reason}"),
+        }
+    }
+}
+
+impl std::error::Error for NetError {}
+
+/// The transport a realm uses for page requests.
+///
+/// The host owns the sockets, the cache and the cookies. The realm owns the
+/// promises. One implementation serves every realm of a thread.
+pub trait Network {
+    /// Starts one request and returns its identifier.
+    fn start(&self, request: Request) -> RequestId;
+
+    /// Moves every response that arrived since the last call out of the queue.
+    fn take_finished(&self, into: &mut Vec<(RequestId, Result<Response, NetError>)>);
+
+    /// Stops one request. A response that arrives later is dropped.
+    fn cancel(&self, id: RequestId);
+}
+
+thread_local! {
+    /// The network of the open realm of this thread, if the host gave one.
+    static NETWORK: RefCell<Option<Box<dyn Network>>> = const { RefCell::new(None) };
+}
+
+/// Sets the network that page requests use on this thread.
+///
+/// The network belongs to the thread, like the frame loader, because a realm
+/// borrows the document the same way. Set it before the realm opens; `None`
+/// makes every request fail with [`NetError::Unavailable`]. The host replaces
+/// it for its next page, so one page never sees the network of another.
+pub fn set_network(network: Option<Box<dyn Network>>) {
+    NETWORK.with(|cell| *cell.borrow_mut() = network);
+}
+
+/// Starts a request on the network of this thread.
+///
+/// # Errors
+///
+/// Returns [`NetError::Unavailable`] when the host set no network.
+pub fn start(request: Request) -> Result<RequestId, NetError> {
+    NETWORK.with(|cell| {
+        cell.borrow()
+            .as_ref()
+            .map(|network| network.start(request))
+            .ok_or(NetError::Unavailable)
+    })
+}
+
+/// Takes the responses that arrived since the last call.
+pub(crate) fn take_finished() -> Vec<(RequestId, Result<Response, NetError>)> {
+    NETWORK.with(|cell| {
+        let borrow = cell.borrow();
+        let Some(network) = borrow.as_ref() else {
+            return Vec::new();
+        };
+        let mut finished = Vec::new();
+        network.take_finished(&mut finished);
+        finished
+    })
+}
+
+/// Stops one request on the network of this thread.
+///
+/// The `AbortSignal` bindings that call it arrive with the abort cases of
+/// `fetch/api/abort`, which are not wired yet, so nothing in this crate calls
+/// it today.
+#[allow(dead_code)]
+pub fn cancel(id: RequestId) {
+    NETWORK.with(|cell| {
+        if let Some(network) = cell.borrow().as_ref() {
+            network.cancel(id);
+        }
+    });
+}
+
+/// Installs the network classes, `fetch` and the request bridge into a realm.
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    let source = crate::bindings::string(scope, NET)
+        .ok_or_else(|| crate::bindings::error("cannot allocate the network classes"))?;
+    let script = v8::Script::compile(scope, source, None)
+        .ok_or_else(|| crate::bindings::error("cannot compile the network classes"))?;
+    script
+        .run(scope)
+        .ok_or_else(|| crate::bindings::error("cannot install the network classes"))?;
+    let global = scope.get_current_context().global(scope);
+    crate::bindings::set_function(scope, global, "__zipFetchStart", fetch_start);
+    Ok(())
+}
+
+/// Runs `__zipFetchStart`: starts one page request and returns its identifier.
+///
+/// The body arrives as one code point per byte. A host with no network, or one
+/// that refuses the request, gives `-1`, and the promise of the script rejects.
+fn fetch_start(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let method = arguments.get(0).to_rust_string_lossy(scope);
+    let url = arguments.get(1).to_rust_string_lossy(scope);
+    let headers = arguments.get(2).to_rust_string_lossy(scope);
+    let body_value = arguments.get(3);
+    let body = if body_value.is_null_or_undefined() {
+        Vec::new()
+    } else {
+        body_value
+            .to_rust_string_lossy(scope)
+            .chars()
+            .map(|character| character as u32 as u8)
+            .collect()
+    };
+    let request = Request {
+        method,
+        url,
+        headers: parse_headers(&headers),
+        body,
+    };
+    let identifier = match start(request) {
+        Ok(id) => id.get() as i32,
+        Err(_) => -1,
+    };
+    return_value.set(Integer::new(scope, identifier).into());
+}
+
+/// Reads the host form of a header list: `name`, NUL, `value`, newline.
+fn parse_headers(flat: &str) -> Vec<(String, String)> {
+    let mut headers = Vec::new();
+    for row in flat.split('\n') {
+        if row.is_empty() {
+            continue;
+        }
+        if let Some((name, value)) = row.split_once('\0') {
+            headers.push((name.to_owned(), value.to_owned()));
+        }
+    }
+    headers
+}
+
+/// Settles the promise of one finished request.
+///
+/// The call reaches `__zipNetSettle` of the realm, which owns the promise
+/// table. A realm without that function, or a value V8 refuses, is ignored: the
+/// promise then stays pending, as a response that never arrives.
+pub(crate) fn settle(
+    scope: &mut PinScope<'_, '_>,
+    id: RequestId,
+    result: Result<Response, NetError>,
+) {
+    let debug = std::env::var_os("ZIP_NET_DEBUG").is_some();
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let scope = &mut try_catch.init();
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = v8::String::new(scope, "__zipNetSettle") else {
+        return;
+    };
+    let Some(value) = global.get(scope, key.into()) else {
+        return;
+    };
+    let Ok(function) = v8::Local::<v8::Function>::try_from(value) else {
+        return;
+    };
+    let (ok, status, status_text, headers, body) = match result {
+        Ok(response) => (
+            true,
+            response.status as i32,
+            response.status_text,
+            flatten_headers(&response.headers),
+            latin1(&response.body),
+        ),
+        Err(_) => (false, 0, String::new(), String::new(), String::new()),
+    };
+    let id_value = Integer::new(scope, id.get() as i32);
+    let status_value = Integer::new(scope, status);
+    let Some(status_text) = v8::String::new(scope, &status_text) else {
+        return;
+    };
+    let Some(headers_value) = v8::String::new(scope, &headers) else {
+        return;
+    };
+    let Some(body_value) = v8::String::new(scope, &body) else {
+        return;
+    };
+    let arguments = [
+        id_value.into(),
+        v8::Boolean::new(scope, ok).into(),
+        status_value.into(),
+        status_text.into(),
+        headers_value.into(),
+        body_value.into(),
+    ];
+    if debug {
+        eprintln!(
+            "zip-net settle {id:?}: ok={ok} status={status} headers={} body={}",
+            headers.len(),
+            body.len()
+        );
+    }
+    let called = function.call(scope, global.into(), &arguments);
+    if debug && (called.is_none() || scope.has_caught()) {
+        let exception = scope
+            .exception()
+            .map(|value| value.to_rust_string_lossy(&*scope))
+            .unwrap_or_else(|| "no exception".to_owned());
+        eprintln!("zip-net settle {id:?} failed: {exception}");
+    }
+}
+
+/// Writes a header list in the host form: `name`, NUL, `value`, newline.
+fn flatten_headers(headers: &[(String, String)]) -> String {
+    let mut flat = String::new();
+    for (name, value) in headers {
+        flat.push_str(name);
+        flat.push('\0');
+        flat.push_str(value);
+        flat.push('\n');
+    }
+    flat
+}
+
+/// Writes bytes as one code point per byte, so JavaScript reads them back.
+fn latin1(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| *byte as char).collect()
+}

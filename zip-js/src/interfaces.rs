@@ -357,8 +357,41 @@ const CLASSES: &str = r#"
     return false;
   }
 
+  // A link follows its `href`. Only a `javascript:` URL has an effect here:
+  // the engine does not navigate, so another URL changes nothing.
+  function followsLink(element) {
+    if (element.localName !== 'a' && element.localName !== 'area') return false;
+    return linkHref(element) !== null;
+  }
+
+  // The `href` of a link. The attribute is the usual source. A script that
+  // assigns `href` on an element whose interface has no such property leaves an
+  // own property, so that value counts too.
+  function linkHref(element) {
+    var value = element.getAttribute('href');
+    if (value !== null) return String(value);
+    if (typeof element.href === 'string') return element.href;
+    return null;
+  }
+
+  // The activation of a link with a `javascript:` URL: the body of the URL runs
+  // as a script in the page, and the click has no other effect.
+  function followLink(element) {
+    var href = linkHref(element);
+    if (href === null) return;
+    var text = String(href).replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '');
+    if (text.slice(0, 11).toLowerCase() !== 'javascript:') return;
+    var source = text.slice(11);
+    try {
+      source = decodeURIComponent(source);
+    } catch (error) {
+      // A body that is not percent-encoded runs as it is.
+    }
+    (0, eval)(source);
+  }
+
   function hasActivation(element) {
-    return checkable(element) || submitButton(element);
+    return checkable(element) || submitButton(element) || followsLink(element);
   }
 
   // The target itself, and its ancestors only when the event bubbles.
@@ -384,7 +417,13 @@ const CLASSES: &str = r#"
     if (!(event instanceof globalThis.MouseEvent)) return null;
     var target = activationTarget(path, bubbles);
     if (target === null) return null;
-    if (!checkable(target)) return { target: target, kind: 'submit', before: false };
+    if (!checkable(target)) {
+      return {
+        target: target,
+        kind: followsLink(target) ? 'follow' : 'submit',
+        before: false
+      };
+    }
     if (event.defaultPrevented) return { target: target, kind: 'none', before: false };
     var before = checkedOf(target);
     setChecked(target, true, true);
@@ -405,6 +444,10 @@ const CLASSES: &str = r#"
         fire(target, 'input', true, false);
         fire(target, 'change', true, false);
       }
+      return;
+    }
+    if (token.kind === 'follow') {
+      if (!canceled) followLink(target);
       return;
     }
     if (token.kind !== 'submit' || canceled) return;

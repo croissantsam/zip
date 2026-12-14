@@ -20,18 +20,29 @@ one geometry produces the same pixels in any host.
   reaches the canvas only when the root box has none, which is what CSS
   propagates, and a body that painted the canvas does not paint its background
   a second time. A transparent color paints nothing.
-- Each block box paints its background over its border box, then its border
-  frame inside that box, on the four sides, in `border_width` pixels. A box with
-  a zero side, or no border color, paints no border.
+- The `background-color` and the `background-image` of the same box propagate
+  together: the canvas takes the color first, then the gradient, and the
+  gradient keeps the line of the box it comes from. A gradient of a box smaller
+  than the viewport does not repeat yet.
+- Each block box paints its background over its border box, then its gradient,
+  then its border frame inside that box, on the four sides, in `border_width`
+  pixels. A box with a zero side, or no border color, paints no border.
+- A corner radius clips the background, the gradient and the border of its box.
+  A pixel of a corner is painted when its centre falls in the quarter disc of
+  the radius from that corner, and a radius past half the smaller side is
+  bounded there.
 - A translucent color blends source over the pixels below, in 8-bit sRGB, with
   one rounding per channel. An opaque color copies its bytes.
 - A rectangle is clipped to the image, so a negative origin or a size past the
   edge paints only the part inside it.
 - The viewport is the image size. A zero side, or a buffer that does not fit in
   memory, returns `None`.
-- Every border paints solid. `Dashed`, `Dotted`, `border_radius` and a gradient
-  are read by `zip-layout` but not painted yet, and text and images are not
-  painted.
+- A `Solid` border fills its four bands. A `Dashed` border paints three units
+  of border width and one of gap, a `Dotted` border one unit of paint and one of
+  gap, both starting at the corner of their side. A style the painter does not
+  draw yet, such as `double`, `groove`, `ridge`, `inset` or `outset`, paints
+  solid.
+- Text and images are not painted.
 
 ## Dependencies
 

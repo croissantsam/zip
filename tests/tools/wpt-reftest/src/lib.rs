@@ -18,6 +18,13 @@
 //! two blank images are equal, and counting them as a pass would inflate the
 //! conformance number without testing anything.
 //!
+//! A `<link rel="stylesheet">` and an `@import` that name a local file of the
+//! suite, or a `data:text/css` URL, are inlined as a `style` element before the
+//! checks, so a page whose only resource is such a sheet renders. A media query
+//! for `print` is dropped, because it never paints this render, and a query the
+//! reader cannot evaluate leaves the tag as written. An image, a font, a frame,
+//! a canvas and a missing file keep the `resource` skip.
+//!
 //! A `fuzzy` annotation relaxes the comparison for one case. WPT writes it in
 //! a `<meta name="fuzzy">` element, and some tests put it on the link itself;
 //! both carry `maxDifference;totalPixels`, with optional names and ranges.
@@ -34,10 +41,12 @@ use std::path::{Component, Path, PathBuf};
 use zip_engine::{Page, RgbaImage, ViewportSize};
 
 mod chromium;
+mod resources;
 mod tree;
 
 pub use chromium::Chrome;
 
+use resources::inline_stylesheets;
 use tree::Probe;
 
 /// Directory under the suite root that holds the reftest scope.
@@ -63,6 +72,7 @@ const BLANK: &str = "1 case not rendered: both pages paint one color";
 const SCRIPT: &str = "1 case not rendered: a page runs a script";
 
 /// Reason recorded when either page needs a resource the engine cannot load.
+/// A local stylesheet is inlined before this check, so it never reaches it.
 const RESOURCE: &str = "1 case not rendered: a page needs a resource";
 
 /// Reason recorded when either page has text, which no layout paints yet.
@@ -195,7 +205,17 @@ pub fn run_suite(
             });
             continue;
         };
-        let outcome = compare_case(suite, &reference, &text, &probe, &link, chrome);
+        // A local stylesheet becomes a `style` element, so a page whose only
+        // resource is one of those reaches the comparison. A page without one
+        // keeps the probe the parser already built.
+        let rewritten = inline_stylesheets(suite, &path, &text);
+        let (test, test_probe) = if rewritten.as_str() == text.as_ref() {
+            (text.into_owned(), probe)
+        } else {
+            let probe = parse_into(Probe::new(), &rewritten, ParseOptions::default());
+            (rewritten, probe)
+        };
+        let outcome = compare_case(suite, &reference, &test, &test_probe, &link, chrome);
         cases.push(Case {
             path,
             reference: Some(reference),
@@ -497,6 +517,7 @@ fn compare_case(
         Err(_) => return Outcome::Skip(NO_REFERENCE.to_owned()),
     };
     let reference_text = String::from_utf8_lossy(&reference_bytes);
+    let reference_text = inline_stylesheets(suite, reference, &reference_text);
     let reference_probe = parse_into(Probe::new(), &reference_text, ParseOptions::default());
 
     if contains_ci(test, "<script") || contains_ci(&reference_text, "<script") {
@@ -606,6 +627,10 @@ impl<'a> Pixels<'a> {
 }
 
 /// Reports whether a page needs a resource the engine cannot load.
+///
+/// The page is the rewritten one, so a local sheet is already inlined and its
+/// `link` is gone. A leftover `@import` or `url()` names an image, a font or a
+/// sheet the runner could not read.
 fn needs_resource(probe: &Probe, html: &str) -> bool {
     probe.has_resource()
         || probe.has_stylesheet_link()

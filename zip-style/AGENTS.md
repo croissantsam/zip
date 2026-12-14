@@ -36,6 +36,7 @@ network access.
 | `stylesheet.rs` | `StyleSheet`, `StyleRule`, rule ordering |
 | `selector.rs` | `DomFacts`, the `ElementFacts` view of a document: name, attributes, siblings, position and emptiness |
 | `query.rs` | The four selector queries over one document |
+| `shorthand.rs` | Reads the value of a shorthand into the longhands the crate keeps |
 | `cascade.rs` | Collecting matched declarations, expanding shorthands and sorting them |
 | `compute.rs` | `ComputedStyles`, the single tree walk, inline `style` and inheritance |
 | `tests.rs` | Cascade, inheritance and skip tests |
@@ -58,15 +59,17 @@ Keep each file at or below 400 lines and split by responsibility.
   the sheets of its origin, so it wins at equal weight and loses to an
   `!important` sheet rule. Its text is parsed with the same declaration parser,
   never a copy.
-- The `margin`, `padding`, `background` and `border` shorthands are expanded
-  into longhands before the cascade: `margin` and `padding` take one to four
-  lengths with the CSS rule, `background` contributes only its color, leaving
-  an image out, and `border` takes a width, a style and a color in any order,
-  with the initial value for a part it omits. `border-width`, `border-style`
-  and `border-color` take one to four parts and keep the value only when the
-  four agree, because the computed style has one uniform slot per longhand.
-  `border-top`, `border-right`, `border-bottom` and `border-left` set the
-  uniform value, which is exact only when the four sides agree.
+- The `margin`, `padding`, `background`, `border` and `border-radius`
+  shorthands are expanded into longhands before the cascade, in
+  `shorthand.rs`: `margin` and `padding` take one to four lengths with the CSS
+  rule, `background` contributes its color and its image (`url()` or a
+  `*-gradient()`), and `border` takes a width, a style and a color in any order,
+  with the initial value for a part it omits. `border-width`, `border-style`,
+  `border-color` and `border-radius` take one to four parts and keep the first,
+  which is the top side for a border and the top left corner for a radius: the
+  computed style has one uniform slot per longhand. `border-top` sets the
+  uniform value; `border-right`, `border-bottom` and `border-left` apply nothing,
+  because the uniform value would be a guess about the other three sides.
 - `currentcolor` in `border-color` and `background-color` becomes the computed
   `color` of the same element, so an inherited colour reaches the border and
   the background. It is not resolved anywhere else.
@@ -111,12 +114,12 @@ their declared text like every other property: `width` and `height` start at
 `auto`, the margins and paddings at `0px`.
 
 Not supported: value parsing or validation, the other shorthands such as
-`font` and `background-image`, per-side computed border values, relative value
-resolution (`em`, `%`), custom properties (`var()`, `--x`), `currentColor`
-anywhere but `border-color` and `background-color`, pseudo-classes, user and
-user agent origins, `@media` and `@layer`, and `!important` inside an inline
-`style` attribute. The initial `medium` border width reads as `0px`, so
-`border: solid red` paints no border where CSS would use three pixels.
+`font`, per-side computed border values, relative value resolution (`em`, `%`),
+custom properties (`var()`, `--x`), `currentColor` anywhere but `border-color`
+and `background-color`, pseudo-classes, user and user agent origins, `@media`
+and `@layer`, and `!important` inside an inline `style` attribute. The initial
+`medium` border width reads as `0px`, so `border: solid red` keeps a zero width
+where CSS would use three pixels.
 
 ## Dependencies
 

@@ -52,6 +52,20 @@ pub enum PropertyId {
     BorderRadius,
     /// `background-image`
     BackgroundImage,
+    /// `position`
+    Position,
+    /// `top`
+    Top,
+    /// `right`
+    Right,
+    /// `bottom`
+    Bottom,
+    /// `left`
+    Left,
+    /// `float`
+    Float,
+    /// `overflow`
+    Overflow,
 }
 
 impl PropertyId {
@@ -80,6 +94,13 @@ impl PropertyId {
         Self::BorderColor,
         Self::BorderRadius,
         Self::BackgroundImage,
+        Self::Position,
+        Self::Top,
+        Self::Right,
+        Self::Bottom,
+        Self::Left,
+        Self::Float,
+        Self::Overflow,
     ];
 
     /// Returns the identifier of one property by its CSS name, ignoring ASCII
@@ -116,6 +137,13 @@ impl PropertyId {
             Self::BorderColor => "border-color",
             Self::BorderRadius => "border-radius",
             Self::BackgroundImage => "background-image",
+            Self::Position => "position",
+            Self::Top => "top",
+            Self::Right => "right",
+            Self::Bottom => "bottom",
+            Self::Left => "left",
+            Self::Float => "float",
+            Self::Overflow => "overflow",
         }
     }
 
@@ -138,7 +166,14 @@ impl PropertyId {
             | Self::BorderStyle
             | Self::BorderColor
             | Self::BorderRadius
-            | Self::BackgroundImage => false,
+            | Self::BackgroundImage
+            | Self::Position
+            | Self::Top
+            | Self::Right
+            | Self::Bottom
+            | Self::Left
+            | Self::Float
+            | Self::Overflow => false,
             Self::Visibility
             | Self::Color
             | Self::FontSize
@@ -176,6 +211,10 @@ impl PropertyId {
             Self::BorderColor => "currentcolor",
             Self::BorderRadius => "0px",
             Self::BackgroundImage => "none",
+            Self::Position => "static",
+            Self::Top | Self::Right | Self::Bottom | Self::Left => "auto",
+            Self::Float => "none",
+            Self::Overflow => "visible",
         }
     }
 
@@ -187,5 +226,5 @@ impl PropertyId {
 
 impl PropertyId {
     /// Number of known properties.
-    pub const COUNT: usize = 23;
+    pub const COUNT: usize = 30;
 }

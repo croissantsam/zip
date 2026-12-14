@@ -6,12 +6,13 @@
 
 use crate::discover::{Kind, discover};
 use crate::http::Server;
-use crate::scripts::{PageScript, extract};
+use crate::scripts::{Extraction, PageScript, extract, extract_xml, wrap_script_test};
 use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use zip_conformance::ObservedStatus;
-use zip_engine::{Page, ScriptRealm, ViewportSize};
+use zip_engine::{HttpNetwork, Page, ScriptRealm, SharedNetwork, ViewportSize};
 
 /// The outcome of one test file.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -212,6 +213,8 @@ pub fn run_suite(suite: &Path, directory: &str, revision: &str) -> Result<RunSum
         let outcome = match candidate.kind {
             Kind::Skip(reason) => skipped(&candidate.path, reason),
             Kind::Document => run_document(&server, suite, &candidate.path),
+            Kind::XmlDocument => run_xml_document(&server, suite, &candidate.path),
+            Kind::ScriptTest => run_script_test(&server, suite, &candidate.path),
         };
         // One line per file as it finishes, so a long run shows its progress
         // instead of staying silent until the summary.
@@ -310,7 +313,64 @@ fn run_document(server: &Server, suite: &Path, path: &str) -> FileOutcome {
         Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
         Err(error) => return failure(path, format!("cannot load the test file: {error}")),
     };
-    let extraction = extract(&html, path);
+    run_html(server, suite, path, &html)
+}
+
+/// Runs one `.any.js` or `.window.js` test as the document the WPT server
+/// builds for it.
+///
+/// The wrapper loads `testharness.js`, the scripts the `META: script=` lines
+/// name and then the test itself, so a skipped script-only file becomes a real
+/// result with its own test count.
+fn run_script_test(server: &Server, suite: &Path, path: &str) -> FileOutcome {
+    let source = match server.get(path) {
+        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+        Err(error) => return failure(path, format!("cannot load the test script: {error}")),
+    };
+    let wrapper = wrap_script_test(path, &source);
+    if let Some(reason) = wrapper.skip {
+        return skipped(path, reason);
+    }
+    run_html(server, suite, path, &wrapper.html)
+}
+
+/// Loads one XML test file, parses it with the XML entry point and records it.
+///
+/// An `.xhtml`, `.svg` or `.xml` test is a document in its own namespace, so it
+/// needs the XML parser and not the HTML one: a prefixed `script` element and a
+/// CDATA body only read as the test intends after an XML parse.
+fn run_xml_document(server: &Server, suite: &Path, path: &str) -> FileOutcome {
+    let text = match server.get(path) {
+        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+        Err(error) => return failure(path, format!("cannot load the test file: {error}")),
+    };
+    // A support document of a test has no harness, and it may be intentionally
+    // malformed, so the harness asks for the harness before it parses anything.
+    if !text.contains("testharness") {
+        return skipped(path, "not a testharness test");
+    }
+    let Some(document) = zip_dom::xml::parse_xml(&text) else {
+        return failure(path, "the test document is not well-formed XML".to_owned());
+    };
+    let extraction = extract_xml(&document, path);
+    let page = Page::from_document(document, ViewportSize::new(1024, 768));
+    run_scripts(server, suite, path, page, extraction)
+}
+
+/// Runs the scripts of one HTML test document and records the result.
+fn run_html(server: &Server, suite: &Path, path: &str, html: &str) -> FileOutcome {
+    let page = Page::from_html(html, ViewportSize::new(1024, 768));
+    run_scripts(server, suite, path, page, extract(html, path))
+}
+
+/// Runs the scripts of one parsed test document in a realm over `page`.
+fn run_scripts(
+    server: &Server,
+    suite: &Path,
+    path: &str,
+    mut page: Page,
+    extraction: Extraction,
+) -> FileOutcome {
     if extraction.module {
         return skipped(path, "ES module test needs module loading");
     }
@@ -345,11 +405,25 @@ fn run_document(server: &Server, suite: &Path, path: &str) -> FileOutcome {
         return skipped(path, "not a testharness test");
     };
 
-    let mut page = Page::from_html(&html, ViewportSize::new(1024, 768));
     let root = suite.to_path_buf();
     let base = Path::new(path)
         .parent()
         .map_or_else(PathBuf::new, Path::to_path_buf);
+    // A page reaches the suite server through the HTTP client of the engine.
+    // The base URL is the directory of the test file, so a relative `fetch`
+    // resolves as it does against the URL of the document in a browser.
+    let directory = base.to_string_lossy();
+    let directory = directory.trim_matches('/');
+    let base_url = if directory.is_empty() {
+        format!("{}/", server.origin())
+    } else {
+        format!("{}/{directory}/", server.origin())
+    };
+    let network = match HttpNetwork::with_base(&base_url) {
+        Ok(network) => SharedNetwork::new(network),
+        Err(error) => return failure(path, format!("cannot set the page network: {error}")),
+    };
+    page.set_network(Some(Box::new(network.clone())));
     page.set_frame_loader(Some(Box::new(move |url: &str| {
         frame_source(&root, &base, url)
     })));
@@ -357,7 +431,7 @@ fn run_document(server: &Server, suite: &Path, path: &str) -> FileOutcome {
         Ok(realm) => realm,
         Err(error) => return failure(path, format!("cannot open a script realm: {error}")),
     };
-    let result = run_realm(&mut realm, path, &harness, &sources);
+    let result = run_realm(&mut realm, path, &harness, &sources, &network);
     drop(realm);
     match result {
         Ok((report, first_failure)) => classify(path, report, first_failure),
@@ -369,10 +443,9 @@ fn run_document(server: &Server, suite: &Path, path: &str) -> FileOutcome {
 ///
 /// A frame URL is either absolute on the suite server or relative to the test
 /// file. The path must stay inside the suite, and the file must exist; nothing
-/// here touches the network. A `..` segment is refused, so a frame does not
-/// load `../common.js` yet: the wrapper of a frame node belongs to one realm,
-/// and a page that reads the frame tree then loops until the timer budget runs
-/// out. Resolving `..` comes after the wrapper identity is shared.
+/// here touches the network. A `..` segment walks up from the test file, so a
+/// frame loads `../common.js` as a browser does, and one that walks out of the
+/// suite resolves to nothing.
 fn frame_source(root: &Path, base: &Path, url: &str) -> Option<String> {
     let url = url.trim();
     let path = url
@@ -385,20 +458,21 @@ fn frame_source(root: &Path, base: &Path, url: &str) -> Option<String> {
     if path.contains('\\') {
         return None;
     }
-    let mut file = if path.starts_with('/') {
-        root.to_path_buf()
-    } else {
-        root.join(base)
-    };
-    for segment in path.trim_start_matches('/').split('/') {
-        if segment.is_empty() || segment == "." {
-            continue;
-        }
-        if segment == ".." {
-            return None;
-        }
-        file.push(segment);
+    let mut segments: Vec<&str> = Vec::new();
+    if !path.starts_with('/') {
+        segments.extend(base.iter().filter_map(|segment| segment.to_str()));
     }
+    for segment in path.trim_start_matches('/').split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                segments.pop()?;
+            }
+            name => segments.push(name),
+        }
+    }
+    let mut file = root.to_path_buf();
+    file.extend(&segments);
     let bytes = std::fs::read(file).ok()?;
     Some(String::from_utf8_lossy(&bytes).into_owned())
 }
@@ -409,6 +483,7 @@ fn run_realm(
     path: &str,
     harness: &str,
     sources: &[String],
+    network: &SharedNetwork,
 ) -> Result<(Report, Option<String>), String> {
     evaluate(realm, include_str!("harness.js"))?;
     evaluate(realm, &format!("__zipHarness.start({});", js_string(path)))?;
@@ -429,8 +504,36 @@ fn run_realm(
     evaluate(realm, "__zipHarness.load();")?;
 
     const MAX_STEPS: usize = 10_000;
+    // Turns without a timer or a response that a promise chain may still need.
+    // A resolved `fetch` settles over several microtask checkpoints, and the
+    // harness has no other signal that a test is between two of them.
+    const IDLE_TURNS: usize = 25;
+    let mut idle = 0;
     for _ in 0..MAX_STEPS {
-        if evaluate(realm, "__zipHarness.step();")?.as_deref() != Some("1") {
+        // Network work of the page runs on its own thread; this step takes the
+        // responses that arrived and settles their promises, so a `fetch` test
+        // sees them between timer steps.
+        let settled = realm.pump();
+        let stepped = evaluate(realm, "__zipHarness.step();")?;
+        // A settled response starts a promise chain that needs another turn,
+        // even when no timer is waiting: `res.json()` and the `then` of a test
+        // run off the microtask queue that this evaluation drains.
+        if stepped.as_deref() == Some("1") || settled > 0 {
+            idle = 0;
+            continue;
+        }
+        // A promise that waits for a response has no timer, so the loop keeps
+        // the file alive while the network reports a request in flight.
+        if network.pending() {
+            std::thread::sleep(Duration::from_millis(1));
+            idle = 0;
+            continue;
+        }
+        if idle < IDLE_TURNS {
+            idle += 1;
+            continue;
+        }
+        {
             let report = evaluate(realm, "__zipHarness.report();")?
                 .as_deref()
                 .and_then(parse_report)

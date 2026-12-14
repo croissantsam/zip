@@ -1,9 +1,9 @@
-//! URL handling and HTML encoding detection.
+//! URL handling, HTML encoding detection and the HTTP/1.1 client.
 //!
-//! This crate is the start of `zip-net`. It provides non-base64 data URL
-//! decoding and byte-to-text decoding for HTML, and re-exports the URL parser
-//! of the `whatwg-url-parser` brick. HTTP, TLS, cookies and caches arrive with
-//! milestone M4.
+//! This crate provides the URL parser of the `whatwg-url-parser` brick, the
+//! HTTP/1.1 client that carries a page request, non-base64 data URL decoding
+//! and byte-to-text decoding for HTML. TLS, cookies, connection pools and
+//! caches arrive with milestone M4.
 //!
 //! # Supported encoding subset
 //!
@@ -11,12 +11,23 @@
 //! mark, an optional transport charset hint and `charset` attributes in the
 //! first 1024 bytes. Without a declaration the fallback is Windows-1252. Other
 //! encodings are not decoded yet.
+//!
+//! # Supported HTTP subset
+//!
+//! `http:` over one TCP connection per request, a response with a status line,
+//! field lines, `Content-Length`, chunked or close-delimited bodies, and
+//! redirects. `https:`, connection reuse, cookies and caches are not
+//! implemented. See [`http`] for the exact rules.
 
 #![forbid(unsafe_code)]
 
+mod cache;
+mod cookie;
 mod data;
 mod encoding;
+mod http;
 
 pub use data::{DataUrl, DataUrlError};
 pub use encoding::{DecodeError, DecodedHtml, TextEncoding, decode_html, decode_html_with_charset};
+pub use http::{Client, HttpError, HttpRequest, HttpResponse};
 pub use whatwg_url_parser::{Url, UrlError};

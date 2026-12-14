@@ -1,0 +1,212 @@
+//! What the server answers for one path: a static file, a `.headers` sidecar,
+//! a raw `.asis` reply, or a `*.py` handler.
+//!
+//! The rules follow the WPT server, so a case sees the bytes it expects. The
+//! two query helpers below are the only additions: `?status=` and `?delay=`
+//! change a static reply when a case needs a status or a pause and the suite
+//! holds no handler for it.
+
+use super::python;
+use super::{Ports, Request, percent_decode, resolve};
+use std::path::Path;
+use std::time::Duration;
+
+/// Answers one request with the bytes to write on the wire.
+pub(crate) fn respond(root: &Path, request: &Request, ports: Ports) -> Vec<u8> {
+    let path = percent_decode(request.path());
+    let Some(file) = resolve(root, &path) else {
+        return not_found();
+    };
+    match file.extension().and_then(|extension| extension.to_str()) {
+        // An `.asis` file is a reply already written: status line, headers and
+        // body go out byte for byte, as the WPT server sends them.
+        Some("asis") => std::fs::read(&file).unwrap_or_else(|_| not_found()),
+        Some("py") => python::run(&file, request),
+        _ => static_file(&file, request, ports),
+    }
+}
+
+/// Serves one file with its headers, its sidecar and its substitutions.
+fn static_file(file: &Path, request: &Request, ports: Ports) -> Vec<u8> {
+    let Ok(mut body) = std::fs::read(file) else {
+        return not_found();
+    };
+    let mut headers: Vec<(String, String)> = Vec::new();
+    if let Some(sidecar) = sidecar_headers(file) {
+        headers.extend(sidecar);
+    }
+    // A `.sub.` resource holds `{{...}}` placeholders the WPT server fills in
+    // with the host, the ports and the location of the run.
+    if file
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.contains(".sub."))
+    {
+        let text = String::from_utf8_lossy(&body).into_owned();
+        body = substitute(&text, request, ports).into_bytes();
+    }
+    let (status, reason) = match query_value(request.query(), "status").and_then(|value| {
+        value
+            .parse::<u16>()
+            .ok()
+            .filter(|status| (100..1000).contains(status))
+    }) {
+        Some(status) => (status, reason_phrase(status)),
+        None => (200, "OK"),
+    };
+    if let Some(millis) = query_value(request.query(), "delay")
+        .and_then(|value| value.parse::<u64>().ok())
+        .filter(|millis| *millis <= 10_000)
+    {
+        std::thread::sleep(Duration::from_millis(millis));
+    }
+    if !headers
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case("content-type"))
+    {
+        headers.push(("Content-Type".to_owned(), content_type(file).to_owned()));
+    }
+    // A sidecar may state a length on purpose, wrong for the body: a case
+    // checks that the client notices. A shorter length cuts the body, because
+    // no client reads past `Content-Length`: the bytes on the wire are the same
+    // either way, and the harness reads the document to the end of the stream.
+    // `fetch/content-length/content-length.html` relies on that cut.
+    if !headers
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+    {
+        headers.push(("Content-Length".to_owned(), body.len().to_string()));
+    } else if let Some(length) = headers
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, value)| value.parse::<usize>().ok())
+        && length < body.len()
+    {
+        body.truncate(length);
+    }
+    headers.push(("Connection".to_owned(), "close".to_owned()));
+    let mut reply = format!("HTTP/1.1 {status} {reason}\r\n");
+    for (name, value) in &headers {
+        reply.push_str(&format!("{name}: {value}\r\n"));
+    }
+    reply.push_str("\r\n");
+    let mut bytes = reply.into_bytes();
+    bytes.extend_from_slice(&body);
+    bytes
+}
+
+/// Reads the `NAME.headers` sidecar of a resource, when it has one.
+fn sidecar_headers(file: &Path) -> Option<Vec<(String, String)>> {
+    let sidecar = format!("{}.headers", file.display());
+    let text = std::fs::read_to_string(sidecar).ok()?;
+    let mut headers = Vec::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some((name, value)) = line.split_once(':') {
+            headers.push((name.trim().to_owned(), value.trim().to_owned()));
+        }
+    }
+    Some(headers)
+}
+
+/// Fills the `{{...}}` placeholders of a `.sub.` resource.
+fn substitute(text: &str, request: &Request, ports: Ports) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find("{{") {
+        out.push_str(&rest[..start]);
+        let Some(end) = rest[start + 2..].find("}}") else {
+            out.push_str(&rest[start..]);
+            return out;
+        };
+        let key = &rest[start + 2..start + 2 + end];
+        out.push_str(&replacement(key, request, ports));
+        rest = &rest[start + 2 + end + 2..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Returns the value of one substitution key.
+fn replacement(key: &str, request: &Request, ports: Ports) -> String {
+    let port = ports.first.to_string();
+    if let Some(index) = key.strip_prefix("ports[") {
+        let Some((scheme, rest)) = index.split_once("][") else {
+            return String::new();
+        };
+        let index = rest.trim_end_matches(']');
+        return ports
+            .lookup(scheme, index)
+            .map(|port| port.to_string())
+            .unwrap_or_default();
+    }
+    match key {
+        // Every name is this one host: the suite resolves `web-platform.test`
+        // and its subdomains through DNS, and this machine has none. A case
+        // that needs a second name fails here rather than passing by accident.
+        "host" => "127.0.0.1".to_owned(),
+        "location" => format!("http://127.0.0.1:{port}{}", request.path()),
+        "scheme" => "http".to_owned(),
+        "path" => request.path().to_owned(),
+        "query" => request.query().to_owned(),
+        "url" => format!("http://127.0.0.1:{port}{}", request.target),
+        key if key.starts_with("domains[") || key.starts_with("hosts[") => "127.0.0.1".to_owned(),
+        _ => String::new(),
+    }
+}
+
+/// Returns one value of a query string, percent decoded.
+fn query_value(query: &str, name: &str) -> Option<String> {
+    for pair in query.split('&') {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        if key == name {
+            return Some(percent_decode(&value.replace('+', " ")));
+        }
+    }
+    None
+}
+
+/// Returns the reason phrase of a status code.
+fn reason_phrase(status: u16) -> &'static str {
+    match status {
+        201 => "Created",
+        204 => "No Content",
+        301 => "Moved Permanently",
+        302 => "Found",
+        303 => "See Other",
+        304 => "Not Modified",
+        307 => "Temporary Redirect",
+        308 => "Permanent Redirect",
+        400 => "Bad Request",
+        401 => "Unauthorized",
+        403 => "Forbidden",
+        404 => "Not Found",
+        405 => "Method Not Allowed",
+        410 => "Gone",
+        418 => "I'm a teapot",
+        500 => "Internal Server Error",
+        503 => "Service Unavailable",
+        _ => "Unknown",
+    }
+}
+
+/// Returns the content type for a file the harness serves.
+fn content_type(file: &Path) -> &'static str {
+    match file.extension().and_then(|extension| extension.to_str()) {
+        Some("html") | Some("htm") => "text/html; charset=utf-8",
+        Some("xhtml") | Some("svg") | Some("xml") => "application/xml; charset=utf-8",
+        Some("js") | Some("mjs") => "text/javascript; charset=utf-8",
+        Some("css") => "text/css; charset=utf-8",
+        Some("json") => "application/json",
+        Some("txt") => "text/plain; charset=utf-8",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Builds an empty `404` reply.
+fn not_found() -> Vec<u8> {
+    b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec()
+}

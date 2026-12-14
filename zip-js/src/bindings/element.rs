@@ -43,6 +43,7 @@ pub(crate) fn element_set_text(
     } else {
         value.to_rust_string_lossy(scope)
     };
+    let empty_text = text.is_empty();
     let observing = super::super::mutation::observing(scope);
     let before = if observing {
         session_children(node)
@@ -53,9 +54,13 @@ pub(crate) fn element_set_text(
         Some(Ok(())) => {
             if observing {
                 let after = session_children(node);
-                super::super::mutation::announce_child_list(
-                    scope, node, &after, &before, None, None,
-                );
+                // A node with no children keeps none when the text is empty, so
+                // the write changes nothing and announces no record.
+                if !(empty_text && before.is_empty()) {
+                    super::super::mutation::announce_child_list(
+                        scope, node, &after, &before, None, None,
+                    );
+                }
             }
         }
         Some(Err(error)) => throw_dom_error(scope, error),
@@ -356,9 +361,13 @@ pub(crate) fn set_inner_html(
         Some(Ok(())) => {
             if observing {
                 let after = session_children(node);
-                super::super::mutation::announce_child_list(
-                    scope, node, &after, &before, None, None,
-                );
+                // A node with no children keeps none when the text is empty, so
+                // the write changes nothing and announces no record.
+                if !before.is_empty() || !after.is_empty() {
+                    super::super::mutation::announce_child_list(
+                        scope, node, &after, &before, None, None,
+                    );
+                }
             }
         }
         Some(Err(error)) => throw_dom_error(scope, error),

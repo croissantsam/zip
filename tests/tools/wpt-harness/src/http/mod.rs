@@ -1,9 +1,19 @@
 //! Loopback HTTP server for one WPT checkout, and the matching tiny client.
 //!
 //! The server serves files below the checkout root and refuses any path that
-//! could escape it. The client fetches one path over the loopback address, so
-//! the harness loads test files and their scripts through HTTP, never through
-//! the file system.
+//! could escape it. It answers like the WPT server for the parts the cases use:
+//! a static file, a `.headers` sidecar, a `.asis` reply that goes on the wire
+//! byte for byte, a `*.py` handler, and the `{{...}}` substitutions of a
+//! `.sub.` resource.
+//!
+//! It listens on two loopback ports, so a test that asks for a second origin
+//! gets a real second origin: two ports of one host are two origins.
+//!
+//! The client fetches one path over the first port, so the harness loads test
+//! files and their scripts through HTTP, never through the file system.
+
+mod handlers;
+mod python;
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -13,58 +23,137 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+/// The two loopback ports of one server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Ports {
+    /// The first port, which `get` and the test documents use.
+    pub(crate) first: u16,
+    /// The second port, so a test can reach a second origin.
+    pub(crate) second: u16,
+}
+
+impl Ports {
+    /// Returns the value of one `{{ports[SCHEME][INDEX]}}` substitution.
+    pub(crate) fn lookup(&self, scheme: &str, index: &str) -> Option<u16> {
+        if scheme != "http" && scheme != "https" {
+            return None;
+        }
+        match index {
+            "0" => Some(self.first),
+            "1" => Some(self.second),
+            _ => None,
+        }
+    }
+}
+
 /// A loopback server that serves one directory tree.
 pub(crate) struct Server {
     address: SocketAddr,
+    ports: Ports,
     stop: Arc<AtomicBool>,
-    thread: Option<JoinHandle<()>>,
+    threads: Vec<JoinHandle<()>>,
 }
 
 impl Server {
-    /// Starts the server on a free loopback port.
+    /// Starts the server on two free loopback ports.
     pub(crate) fn start(root: PathBuf) -> Result<Self, String> {
-        let listener = TcpListener::bind(("127.0.0.1", 0))
-            .map_err(|error| format!("cannot bind loopback server: {error}"))?;
-        let address = listener
-            .local_addr()
-            .map_err(|error| format!("cannot read server address: {error}"))?;
-        listener
-            .set_nonblocking(true)
-            .map_err(|error| format!("cannot configure the server: {error}"))?;
+        let (first_listener, first_address) = listen()?;
+        let (second_listener, second_address) = listen()?;
+        let ports = Ports {
+            first: first_address.port(),
+            second: second_address.port(),
+        };
         let stop = Arc::new(AtomicBool::new(false));
-        let flag = Arc::clone(&stop);
-        let thread = thread::spawn(move || serve(&listener, &root, &flag));
+        let mut threads = Vec::with_capacity(2);
+        for listener in [first_listener, second_listener] {
+            let flag = Arc::clone(&stop);
+            let root = root.clone();
+            threads.push(thread::spawn(move || serve(&listener, &root, ports, &flag)));
+        }
         Ok(Self {
-            address,
+            address: first_address,
+            ports,
             stop,
-            thread: Some(thread),
+            threads,
         })
     }
 
     /// Fetches `path`, a suite-relative file path, over loopback HTTP.
     pub(crate) fn get(&self, path: &str) -> Result<Vec<u8>, String> {
-        let url = format!("http://{}/{}", self.address, path);
+        let url = format!("http://{}/{path}", self.address);
         fetch(&url)
+    }
+
+    /// Returns the origin of the first port, such as `http://127.0.0.1:8000`.
+    pub(crate) fn origin(&self) -> String {
+        format!("http://127.0.0.1:{}", self.ports.first)
+    }
+}
+
+/// A running WPT server that a host can look at.
+///
+/// The harness owns its server for one run. This wrapper lets a person start
+/// one and point a client at it, so a handler or a `.asis` reply can be read
+/// with `curl` before a case uses it.
+pub struct HarnessServer {
+    server: Server,
+}
+
+impl HarnessServer {
+    /// Starts a server over one WPT checkout.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when a loopback port cannot be bound.
+    pub fn start(suite: &Path) -> Result<Self, String> {
+        Server::start(suite.to_path_buf()).map(|server| Self { server })
+    }
+
+    /// Returns the origin of the first port, such as `http://127.0.0.1:8000`.
+    #[must_use]
+    pub fn origin(&self) -> String {
+        format!("http://127.0.0.1:{}", self.server.ports.first)
+    }
+
+    /// Returns the origin of the second port, which is a second origin.
+    #[must_use]
+    pub fn second_origin(&self) -> String {
+        format!("http://127.0.0.1:{}", self.server.ports.second)
     }
 }
 
 impl Drop for Server {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
-        // One connection wakes a listener that is between polls.
+        // One connection wakes each listener that is between polls.
         let _ = TcpStream::connect_timeout(&self.address, Duration::from_millis(100));
-        if let Some(thread) = self.thread.take() {
+        let second = SocketAddr::from(([127, 0, 0, 1], self.ports.second));
+        let _ = TcpStream::connect_timeout(&second, Duration::from_millis(100));
+        for thread in self.threads.drain(..) {
             let _ = thread.join();
         }
     }
 }
 
+/// Binds one free loopback port in non-blocking mode.
+fn listen() -> Result<(TcpListener, SocketAddr), String> {
+    let listener = TcpListener::bind(("127.0.0.1", 0))
+        .map_err(|error| format!("cannot bind loopback server: {error}"))?;
+    let address = listener
+        .local_addr()
+        .map_err(|error| format!("cannot read server address: {error}"))?;
+    listener
+        .set_nonblocking(true)
+        .map_err(|error| format!("cannot configure the server: {error}"))?;
+    Ok((listener, address))
+}
+
 /// Accepts connections until `stop` is set.
-fn serve(listener: &TcpListener, root: &Path, stop: &AtomicBool) {
+fn serve(listener: &TcpListener, root: &Path, ports: Ports, stop: &AtomicBool) {
     while !stop.load(Ordering::Relaxed) {
         match listener.accept() {
             Ok((stream, _)) => {
-                let _ = handle(stream, root);
+                let _ = handle(stream, root, ports);
             }
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                 thread::sleep(Duration::from_millis(1));
@@ -74,51 +163,100 @@ fn serve(listener: &TcpListener, root: &Path, stop: &AtomicBool) {
     }
 }
 
-/// Answers one request.
-fn handle(mut stream: TcpStream, root: &Path) -> std::io::Result<()> {
+/// One request as the handlers read it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Request {
+    /// Method, uppercase, such as `GET`.
+    pub(crate) method: String,
+    /// Request target as sent, path and query together.
+    pub(crate) target: String,
+    /// Header name and value, in wire order and original case.
+    pub(crate) headers: Vec<(String, String)>,
+    /// Request body.
+    pub(crate) body: Vec<u8>,
+}
+
+impl Request {
+    /// Returns the path of the target, without its query.
+    pub(crate) fn path(&self) -> &str {
+        self.target.split('?').next().unwrap_or("/")
+    }
+
+    /// Returns the query of the target, without its `?`.
+    pub(crate) fn query(&self) -> &str {
+        self.target.split_once('?').map_or("", |(_, query)| query)
+    }
+}
+
+/// Reads one request and answers it.
+fn handle(mut stream: TcpStream, root: &Path, ports: Ports) -> std::io::Result<()> {
     // A listener in non-blocking mode can hand back sockets that are also
     // non-blocking; force the per-connection mode the request loop expects.
     stream.set_nonblocking(false)?;
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
-    let mut request = Vec::new();
+    let Some(request) = read_request(&mut stream)? else {
+        return Ok(());
+    };
+    let reply = handlers::respond(root, &request, ports);
+    stream.write_all(&reply)?;
+    stream.flush()
+}
+
+/// Reads one request head and its body, or returns `None` when it is cut short.
+fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<Request>> {
+    let mut head = Vec::new();
     let mut chunk = [0u8; 1024];
     loop {
         let read = stream.read(&mut chunk)?;
         if read == 0 {
+            return Ok(None);
+        }
+        head.extend_from_slice(&chunk[..read]);
+        if head.windows(4).any(|window| window == b"\r\n\r\n") {
             break;
         }
-        request.extend_from_slice(&chunk[..read]);
-        if request.windows(4).any(|window| window == b"\r\n\r\n") || request.len() > 16 * 1024 {
+        if head.len() > 64 * 1024 {
+            return Ok(None);
+        }
+    }
+    let end = head
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .map_or(head.len(), |position| position + 4);
+    let text = String::from_utf8_lossy(&head[..end]).into_owned();
+    let mut lines = text.split("\r\n");
+    let mut request_line = lines.next().unwrap_or("").split_whitespace();
+    let method = request_line.next().unwrap_or("GET").to_owned();
+    let target = request_line.next().unwrap_or("/").to_owned();
+    let mut headers = Vec::new();
+    for line in lines {
+        if line.is_empty() {
             break;
         }
-    }
-
-    let head = String::from_utf8_lossy(&request);
-    let path = head
-        .lines()
-        .next()
-        .and_then(|line| line.split_whitespace().nth(1))
-        .unwrap_or("/");
-    let path = path.split(['?', '#']).next().unwrap_or("/");
-    let path = percent_decode(path);
-
-    match resolve(root, &path) {
-        Some(file) => {
-            let body = std::fs::read(&file)?;
-            let content_type = content_type(&file);
-            let header = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                body.len()
-            );
-            stream.write_all(header.as_bytes())?;
-            stream.write_all(&body)?;
-        }
-        None => {
-            let header = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-            stream.write_all(header.as_bytes())?;
+        if let Some((name, value)) = line.split_once(':') {
+            headers.push((name.trim().to_owned(), value.trim().to_owned()));
         }
     }
-    Ok(())
+    let mut body = head[end..].to_vec();
+    let length = headers
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, value)| value.parse::<usize>().ok())
+        .unwrap_or(0);
+    while body.len() < length {
+        let read = stream.read(&mut chunk)?;
+        if read == 0 {
+            break;
+        }
+        body.extend_from_slice(&chunk[..read]);
+    }
+    body.truncate(length);
+    Ok(Some(Request {
+        method,
+        target,
+        headers,
+        body,
+    }))
 }
 
 /// Maps a request path to a file below `root`, or returns `None`.
@@ -135,18 +273,6 @@ fn resolve(root: &Path, path: &str) -> Option<PathBuf> {
         file.push(segment);
     }
     if file.is_file() { Some(file) } else { None }
-}
-
-/// Returns the content type for a file the harness serves.
-fn content_type(file: &Path) -> &'static str {
-    match file.extension().and_then(|extension| extension.to_str()) {
-        Some("html") | Some("htm") => "text/html; charset=utf-8",
-        Some("xhtml") | Some("svg") | Some("xml") => "application/xml; charset=utf-8",
-        Some("js") | Some("mjs") => "text/javascript; charset=utf-8",
-        Some("css") => "text/css; charset=utf-8",
-        Some("json") => "application/json",
-        _ => "application/octet-stream",
-    }
 }
 
 /// Decodes `%XX` escapes in a request path.

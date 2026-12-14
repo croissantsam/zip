@@ -7,6 +7,11 @@ use std::path::Path;
 pub(crate) enum Kind {
     /// A document the harness loads and runs.
     Document,
+    /// An XML document the harness parses with the XML entry point.
+    XmlDocument,
+    /// A script-only test that the harness runs as the document the WPT server
+    /// builds for it.
+    ScriptTest,
     /// A test the harness cannot run yet, with the reason.
     Skip(&'static str),
 }
@@ -71,11 +76,17 @@ fn classify(name: &str) -> Option<Kind> {
     if name == "META.yml" || name.ends_with("-ref.html") || name.ends_with("-ref.xhtml") {
         return None;
     }
-    if name.ends_with(".any.js") || name.ends_with(".window.js") || name.ends_with(".worker.js") {
-        return Some(Kind::Skip("script-only test needs the WPT test wrapper"));
+    if name.ends_with(".sub.window.js") || name.ends_with(".sub.any.js") {
+        return Some(Kind::Skip("sub test included by another file"));
+    }
+    if name.ends_with(".any.js") || name.ends_with(".window.js") {
+        return Some(Kind::ScriptTest);
+    }
+    if name.ends_with(".worker.js") {
+        return Some(Kind::Skip("needs a worker runtime"));
     }
     if name.ends_with(".xhtml") || name.ends_with(".svg") || name.ends_with(".xml") {
-        return Some(Kind::Skip("XML document parsing is not implemented"));
+        return Some(Kind::XmlDocument);
     }
     if name.ends_with(".https.html") || name.ends_with(".sub.html") {
         return Some(Kind::Skip("needs HTTPS or server templating"));

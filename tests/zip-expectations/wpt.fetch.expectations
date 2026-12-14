@@ -1,0 +1,366 @@
+# zip-conformance expectations v1
+suite wpt
+revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
+#
+# The network suite before M4: no fetch(), no HTTP client, no cookie jar
+# and no cache. A file the harness runs is fail; a file it cannot run is
+# skip. Replace a line with its real count once the file runs further.
+#
+# The kind follows zip-wpt-harness/src/discover.rs::classify. A reason
+# names the declared cases of the file at the pin: its test(),
+# promise_test() and async_test() calls. A file that builds its cases at
+# run time declares 0 and says so.
+
+# fetch/api
+fail fetch/api/abort/cache.https.any.js @net.fetch 2 declared cases; needs an HTTPS server and no fetch()
+fail fetch/api/abort/destroyed-context.html @net.fetch 1 declared case; no fetch()
+fail fetch/api/abort/general.any.js @net.fetch 31 declared cases; no fetch()
+fail fetch/api/abort/keepalive.html @net.fetch 2 declared cases; no fetch()
+fail fetch/api/abort/request.any.js @net.fetch 4 declared cases; no fetch()
+skip fetch/api/abort/serviceworker-intercepted.https.html @net.fetch 7 declared cases; needs HTTPS or server templating
+fail fetch/api/basic/accept-header.any.js @net.fetch 4 declared cases; no fetch()
+fail fetch/api/basic/block-mime-as-script.html @net.fetch 2 declared cases; no fetch()
+fail fetch/api/basic/conditional-get.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/basic/error-after-response.any.js @net.fetch 2 declared cases; no fetch()
+fail fetch/api/basic/fetch-in-popup-from-iframe.html @net.fetch 1 declared case; no fetch()
+fail fetch/api/basic/gc.any.js @net.fetch 6 declared cases; no fetch()
+fail fetch/api/basic/header-value-combining.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/basic/header-value-null-byte.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/basic/historical.any.js @net.fetch 3 declared cases; no fetch()
+fail fetch/api/basic/http-response-code.any.js @net.fetch 1 declared case; no fetch()
+skip fetch/api/basic/integrity.sub.any.js @net.fetch 2 declared cases; sub test included by another file
+fail fetch/api/basic/keepalive.any.js @net.fetch 2 declared cases; no fetch()
+fail fetch/api/basic/mediasource.window.js @net.fetch 1 declared case; no fetch()
+skip fetch/api/basic/mode-no-cors.sub.any.js @net.fetch 1 declared case; sub test included by another file
+fail fetch/api/basic/mode-same-origin.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/basic/referrer.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/basic/request-forbidden-headers.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/basic/request-head.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/basic/request-headers-case.any.js @net.fetch 2 declared cases; no fetch()
+fail fetch/api/basic/request-headers-nonascii.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/basic/request-headers.any.js @net.fetch 2 declared cases; no fetch()
+fail fetch/api/basic/request-referrer-redirected-worker.html @net.fetch run-time cases from its data; no fetch()
+fail fetch/api/basic/request-referrer.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/basic/request-upload-421.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/basic/request-upload.any.js @net.fetch 3 declared cases; no fetch()
+fail fetch/api/basic/request-upload.h2.any.js @net.fetch 11 declared cases; no fetch()
+fail fetch/api/basic/response-null-body.any.js @net.fetch 3 declared cases; no fetch()
+skip fetch/api/basic/response-url.sub.any.js @net.fetch 1 declared case; sub test included by another file
+fail fetch/api/basic/scheme-about.any.js @net.fetch 2 declared cases; no fetch()
+skip fetch/api/basic/scheme-blob.sub.any.js @net.fetch 6 declared cases; sub test included by another file
+fail fetch/api/basic/scheme-data.any.js @net.fetch 2 declared cases; no fetch()
+skip fetch/api/basic/scheme-others.sub.any.js @net.fetch 1 declared case; sub test included by another file
+fail fetch/api/basic/split-byte-order-mark.any.js @net.fetch 5 declared cases; no fetch()
+fail fetch/api/basic/status.h2.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/basic/stream-response.any.js @net.fetch 2 declared cases; no fetch()
+fail fetch/api/basic/stream-safe-creation.any.js @net.fetch 3 declared cases; no fetch()
+fail fetch/api/basic/text-utf8.any.js @net.fetch 6 declared cases; no fetch()
+skip fetch/api/basic/url-parsing.sub.html @net.fetch 3 declared cases; needs HTTPS or server templating
+fail fetch/api/body/formdata.any.js @net.fetch 3 declared cases; no fetch()
+fail fetch/api/body/mime-type.any.js @net.fetch 10 declared cases; no fetch()
+fail fetch/api/body/textstream.any.js @net.fetch 14 declared cases; no fetch()
+fail fetch/api/cors/cors-basic.any.js @net.fetch 3 declared cases; no fetch()
+fail fetch/api/cors/cors-cookies-redirect.any.js @net.fetch 3 declared cases; no fetch()
+fail fetch/api/cors/cors-cookies.any.js @net.fetch 1 declared case; no fetch()
+skip fetch/api/cors/cors-expose-star.sub.any.js @net.fetch 3 declared cases; sub test included by another file
+skip fetch/api/cors/cors-filtering.sub.any.js @net.fetch 2 declared cases; sub test included by another file
+fail fetch/api/cors/cors-keepalive.any.js @net.fetch 4 declared cases; no fetch()
+skip fetch/api/cors/cors-multiple-origins.sub.any.js @net.fetch 1 declared case; sub test included by another file
+fail fetch/api/cors/cors-no-preflight.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/cors/cors-origin.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/cors/cors-preflight-cache-tainted.any.js @net.fetch 2 declared cases; no fetch()
+fail fetch/api/cors/cors-preflight-cache.any.js @net.fetch 3 declared cases; no fetch()
+fail fetch/api/cors/cors-preflight-not-cors-safelisted.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/cors/cors-preflight-redirect.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/cors/cors-preflight-referrer.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/cors/cors-preflight-response-validation.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/cors/cors-preflight-safelist-value-size.any.js @net.fetch 2 declared cases; no fetch()
+fail fetch/api/cors/cors-preflight-star.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/cors/cors-preflight-status.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/cors/cors-preflight-unterminated-body.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/cors/cors-preflight.any.js @net.fetch 2 declared cases; no fetch()
+fail fetch/api/cors/cors-redirect-credentials.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/cors/cors-redirect-preflight.any.js @net.fetch 2 declared cases; no fetch()
+fail fetch/api/cors/cors-redirect.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/cors/data-url-iframe.html @net.fetch 3 declared cases; no fetch()
+fail fetch/api/cors/data-url-shared-worker.html @net.fetch 3 declared cases; no fetch()
+fail fetch/api/cors/data-url-worker.html @net.fetch 3 declared cases; no fetch()
+fail fetch/api/cors/sandboxed-iframe.html @net.fetch 1 declared case; no fetch()
+skip fetch/api/crashtests/aborted-fetch-response.https.html @net.fetch run-time cases from its data; needs HTTPS or server templating
+fail fetch/api/crashtests/body-window-destroy.html @net.fetch run-time cases from its data; no fetch()
+fail fetch/api/crashtests/huge-fetch.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/crashtests/request.html @net.fetch run-time cases from its data; no fetch()
+fail fetch/api/credentials/authentication-basic.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/credentials/authentication-redirection-stored-credentials.window.js @net.fetch 2 declared cases; no fetch()
+fail fetch/api/credentials/authentication-redirection.any.js @net.fetch 3 declared cases; no fetch()
+fail fetch/api/credentials/cookies.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/headers/header-forbidden-compression-dictionary.tentative.any.js @net.fetch 3 declared cases; no fetch()
+fail fetch/api/headers/header-setcookie.any.js @net.fetch 24 declared cases; no fetch()
+fail fetch/api/headers/header-values-last-event-id.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/headers/header-values-normalize.any.js @net.fetch 2 declared cases; no fetch()
+fail fetch/api/headers/header-values.any.js @net.fetch 4 declared cases; no fetch()
+fail fetch/api/headers/headers-basic.any.js @net.fetch 22 declared cases; no fetch()
+fail fetch/api/headers/headers-casing.any.js @net.fetch 4 declared cases; no fetch()
+fail fetch/api/headers/headers-combine.any.js @net.fetch 6 declared cases; no fetch()
+fail fetch/api/headers/headers-errors.any.js @net.fetch 13 declared cases; no fetch()
+fail fetch/api/headers/headers-forbidden-override.any.js @net.fetch 2 declared cases; no fetch()
+fail fetch/api/headers/headers-no-cors.any.js @net.fetch 3 declared cases; no fetch()
+fail fetch/api/headers/headers-normalize.any.js @net.fetch 3 declared cases; no fetch()
+fail fetch/api/headers/headers-record.any.js @net.fetch 13 declared cases; no fetch()
+fail fetch/api/headers/headers-structure.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/idlharness.https.any.js @net.fetch run-time cases from its data; needs an HTTPS server and no fetch()
+fail fetch/api/policies/csp-blocked-worker.html @net.fetch run-time cases from its data; no fetch()
+fail fetch/api/policies/csp-blocked.html @net.fetch run-time cases from its data; no fetch()
+skip fetch/api/policies/referrer-no-referrer-service-worker.https.html @net.fetch run-time cases from its data; needs HTTPS or server templating
+fail fetch/api/policies/referrer-no-referrer-worker.html @net.fetch run-time cases from its data; no fetch()
+fail fetch/api/policies/referrer-no-referrer.html @net.fetch run-time cases from its data; no fetch()
+skip fetch/api/policies/referrer-origin-service-worker.https.html @net.fetch run-time cases from its data; needs HTTPS or server templating
+skip fetch/api/policies/referrer-origin-when-cross-origin-service-worker.https.html @net.fetch run-time cases from its data; needs HTTPS or server templating
+fail fetch/api/policies/referrer-origin-when-cross-origin-worker.html @net.fetch run-time cases from its data; no fetch()
+fail fetch/api/policies/referrer-origin-when-cross-origin.html @net.fetch run-time cases from its data; no fetch()
+fail fetch/api/policies/referrer-origin-worker.html @net.fetch run-time cases from its data; no fetch()
+fail fetch/api/policies/referrer-origin.html @net.fetch run-time cases from its data; no fetch()
+skip fetch/api/policies/referrer-unsafe-url-service-worker.https.html @net.fetch run-time cases from its data; needs HTTPS or server templating
+fail fetch/api/policies/referrer-unsafe-url-worker.html @net.fetch run-time cases from its data; no fetch()
+fail fetch/api/policies/referrer-unsafe-url.html @net.fetch run-time cases from its data; no fetch()
+fail fetch/api/redirect/redirect-back-to-original-origin.any.js @net.fetch 2 declared cases; no fetch()
+fail fetch/api/redirect/redirect-count.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/redirect/redirect-empty-location.any.js @net.fetch 2 declared cases; no fetch()
+fail fetch/api/redirect/redirect-keepalive.any.js @net.fetch run-time cases from its data; no fetch()
+fail fetch/api/redirect/redirect-keepalive.https.any.js @net.fetch run-time cases from its data; needs an HTTPS server and no fetch()
+fail fetch/api/redirect/redirect-location-escape.tentative.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/redirect/redirect-location.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/redirect/redirect-method.any.js @net.fetch 2 declared cases; no fetch()
+fail fetch/api/redirect/redirect-mode.any.js @net.fetch 2 declared cases; no fetch()
+fail fetch/api/redirect/redirect-origin.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/redirect/redirect-referrer-override.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/redirect/redirect-referrer.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/redirect/redirect-schemes.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/redirect/redirect-to-dataurl.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/redirect/redirect-upload.h2.any.js @net.fetch 2 declared cases; no fetch()
+skip fetch/api/request/destination/fetch-destination-frame.https.html @net.fetch 2 declared cases; needs HTTPS or server templating
+skip fetch/api/request/destination/fetch-destination-iframe.https.html @net.fetch 2 declared cases; needs HTTPS or server templating
+skip fetch/api/request/destination/fetch-destination-no-load-event.https.html @net.fetch 9 declared cases; needs HTTPS or server templating
+skip fetch/api/request/destination/fetch-destination-prefetch.https.html @net.fetch 2 declared cases; needs HTTPS or server templating
+skip fetch/api/request/destination/fetch-destination-worker.https.html @net.fetch 3 declared cases; needs HTTPS or server templating
+skip fetch/api/request/destination/fetch-destination.https.html @net.fetch 30 declared cases; needs HTTPS or server templating
+fail fetch/api/request/forbidden-method.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/request/multi-globals/construct-in-detached-frame.window.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/request/multi-globals/current/current.html @net.fetch run-time cases from its data; no fetch()
+fail fetch/api/request/multi-globals/incumbent/incumbent.html @net.fetch run-time cases from its data; no fetch()
+fail fetch/api/request/multi-globals/url-parsing.html @net.fetch 1 declared case; no fetch()
+fail fetch/api/request/request-bad-port.any.js @net.fetch 2 declared cases; no fetch()
+fail fetch/api/request/request-cache-default-conditional.any.js @net.fetch run-time cases from its data; no fetch()
+fail fetch/api/request/request-cache-default.any.js @net.fetch run-time cases from its data; no fetch()
+fail fetch/api/request/request-cache-force-cache.any.js @net.fetch run-time cases from its data; no fetch()
+fail fetch/api/request/request-cache-no-cache.any.js @net.fetch run-time cases from its data; no fetch()
+fail fetch/api/request/request-cache-no-store.any.js @net.fetch run-time cases from its data; no fetch()
+fail fetch/api/request/request-cache-only-if-cached.any.js @net.fetch run-time cases from its data; no fetch()
+fail fetch/api/request/request-cache-reload.any.js @net.fetch run-time cases from its data; no fetch()
+fail fetch/api/request/request-clone-readable-stream-body.any.js @net.fetch 1 declared case; no fetch()
+skip fetch/api/request/request-clone.sub.html @net.fetch 2 declared cases; needs HTTPS or server templating
+fail fetch/api/request/request-constructor-init-body-override.any.js @net.fetch 2 declared cases; no fetch()
+fail fetch/api/request/request-consume-empty.any.js @net.fetch 2 declared cases; no fetch()
+fail fetch/api/request/request-consume.any.js @net.fetch 9 declared cases; no fetch()
+fail fetch/api/request/request-disturbed.any.js @net.fetch 9 declared cases; no fetch()
+fail fetch/api/request/request-error.any.js @net.fetch 7 declared cases; no fetch()
+fail fetch/api/request/request-headers.any.js @net.fetch 14 declared cases; no fetch()
+skip fetch/api/request/request-init-001.sub.html @net.fetch 1 declared case; needs HTTPS or server templating
+fail fetch/api/request/request-init-002.any.js @net.fetch 3 declared cases; no fetch()
+skip fetch/api/request/request-init-003.sub.html @net.fetch 4 declared cases; needs HTTPS or server templating
+fail fetch/api/request/request-init-contenttype.any.js @net.fetch 18 declared cases; no fetch()
+fail fetch/api/request/request-init-priority.any.js @net.fetch 4 declared cases; no fetch()
+fail fetch/api/request/request-init-stream.any.js @net.fetch 23 declared cases; no fetch()
+fail fetch/api/request/request-keepalive-quota.html @net.fetch run-time cases from its data; no fetch()
+fail fetch/api/request/request-keepalive.any.js @net.fetch 2 declared cases; no fetch()
+skip fetch/api/request/request-reset-attributes.https.html @net.fetch 3 declared cases; needs HTTPS or server templating
+fail fetch/api/request/request-structure.any.js @net.fetch 3 declared cases; no fetch()
+fail fetch/api/request/url-encoding.html @net.fetch 2 declared cases; no fetch()
+fail fetch/api/response/json.any.js @net.fetch 2 declared cases; no fetch()
+fail fetch/api/response/many-empty-chunks-crash.html @net.fetch run-time cases from its data; no fetch()
+fail fetch/api/response/multi-globals/current/current.html @net.fetch run-time cases from its data; no fetch()
+fail fetch/api/response/multi-globals/incumbent/incumbent.html @net.fetch run-time cases from its data; no fetch()
+fail fetch/api/response/multi-globals/relevant/relevant.html @net.fetch run-time cases from its data; no fetch()
+fail fetch/api/response/multi-globals/url-parsing.html @net.fetch 1 declared case; no fetch()
+fail fetch/api/response/response-arraybuffer-realm.window.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/response/response-blob-realm.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/response/response-body-read-task-handling.html @net.fetch 2 declared cases; no fetch()
+fail fetch/api/response/response-body-stashed-chunk.html @net.fetch 1 declared case; no fetch()
+fail fetch/api/response/response-cancel-stream.any.js @net.fetch 7 declared cases; no fetch()
+fail fetch/api/response/response-clone-iframe.window.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/response/response-clone.any.js @net.fetch 8 declared cases; no fetch()
+fail fetch/api/response/response-consume-empty.any.js @net.fetch 2 declared cases; no fetch()
+fail fetch/api/response/response-consume-stream.any.js @net.fetch 10 declared cases; no fetch()
+fail fetch/api/response/response-consume.html @net.fetch 3 declared cases; no fetch()
+fail fetch/api/response/response-error-from-stream.any.js @net.fetch 3 declared cases; no fetch()
+fail fetch/api/response/response-error.any.js @net.fetch 3 declared cases; no fetch()
+fail fetch/api/response/response-form-data.html @net.fetch 3 declared cases; no fetch()
+fail fetch/api/response/response-from-stream.any.js @net.fetch 3 declared cases; no fetch()
+fail fetch/api/response/response-headers-guard.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/response/response-init-001.any.js @net.fetch 3 declared cases; no fetch()
+fail fetch/api/response/response-init-002.any.js @net.fetch 5 declared cases; no fetch()
+fail fetch/api/response/response-init-contenttype.any.js @net.fetch 18 declared cases; no fetch()
+fail fetch/api/response/response-static-error.any.js @net.fetch 2 declared cases; no fetch()
+fail fetch/api/response/response-static-json.any.js @net.fetch 7 declared cases; no fetch()
+fail fetch/api/response/response-static-redirect.any.js @net.fetch 4 declared cases; no fetch()
+fail fetch/api/response/response-stream-bad-chunk.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/response/response-stream-disturbed-1.any.js @net.fetch 4 declared cases; no fetch()
+fail fetch/api/response/response-stream-disturbed-2.any.js @net.fetch 4 declared cases; no fetch()
+fail fetch/api/response/response-stream-disturbed-3.any.js @net.fetch 4 declared cases; no fetch()
+fail fetch/api/response/response-stream-disturbed-4.any.js @net.fetch 4 declared cases; no fetch()
+fail fetch/api/response/response-stream-disturbed-5.any.js @net.fetch 1 declared case; no fetch()
+fail fetch/api/response/response-stream-disturbed-6.any.js @net.fetch 5 declared cases; no fetch()
+fail fetch/api/response/response-stream-disturbed-by-pipe.any.js @net.fetch 2 declared cases; no fetch()
+fail fetch/api/response/response-stream-with-broken-then.any.js @net.fetch 6 declared cases; no fetch()
+
+# fetch/content-length
+fail fetch/content-length/api-and-duplicate-headers.any.js @net.http 2 declared cases; no HTTP client
+fail fetch/content-length/content-length.html @net.http run-time cases from its data; no HTTP client
+fail fetch/content-length/parsing.window.js @net.http 2 declared cases; no HTTP client
+fail fetch/content-length/too-long.window.js @net.http 1 declared case; no HTTP client
+
+# fetch/h1-parsing
+fail fetch/h1-parsing/h1-parsing.tentative.html @net.http run-time cases from its data; no HTTP client
+fail fetch/h1-parsing/lone-cr.window.js @net.http 1 declared case; no HTTP client
+fail fetch/h1-parsing/resources-with-0x00-in-header.window.js @net.http 4 declared cases; no HTTP client
+fail fetch/h1-parsing/status-code.window.js @net.http 1 declared case; no HTTP client
+
+# fetch/content-encoding
+fail fetch/content-encoding/br/bad-br-body.https.any.js @net.http 1 declared case; needs an HTTPS server and no HTTP client or decoder
+fail fetch/content-encoding/br/big-br-body.https.any.js @net.http 2 declared cases; needs an HTTPS server and no HTTP client or decoder
+fail fetch/content-encoding/br/br-body.https.any.js @net.http 1 declared case; needs an HTTPS server and no HTTP client or decoder
+fail fetch/content-encoding/br/br-navigation.https.window.js @net.http 1 declared case; needs an HTTPS server and no HTTP client or decoder
+fail fetch/content-encoding/gzip/bad-gzip-body.any.js @net.http 2 declared cases; no HTTP client or decoder
+fail fetch/content-encoding/gzip/big-gzip-body.https.any.js @net.http 2 declared cases; needs an HTTPS server and no HTTP client or decoder
+fail fetch/content-encoding/gzip/gzip-body.any.js @net.http 1 declared case; no HTTP client or decoder
+fail fetch/content-encoding/gzip/gzip-navigation.https.window.js @net.http 1 declared case; needs an HTTPS server and no HTTP client or decoder
+fail fetch/content-encoding/zstd/bad-zstd-body.https.any.js @net.http 2 declared cases; needs an HTTPS server and no HTTP client or decoder
+fail fetch/content-encoding/zstd/big-window-zstd-body.tentative.https.any.js @net.http 1 declared case; needs an HTTPS server and no HTTP client or decoder
+fail fetch/content-encoding/zstd/big-zstd-body.https.any.js @net.http 2 declared cases; needs an HTTPS server and no HTTP client or decoder
+fail fetch/content-encoding/zstd/zstd-body.https.any.js @net.http 1 declared case; needs an HTTPS server and no HTTP client or decoder
+fail fetch/content-encoding/zstd/zstd-navigation.https.window.js @net.http 1 declared case; needs an HTTPS server and no HTTP client or decoder
+
+# fetch/range
+fail fetch/range/blob.any.js @net.http 2 declared cases; no HTTP client
+fail fetch/range/cache-revalidate-construct-range-response.html @net.http 1 declared case; no HTTP client
+fail fetch/range/data.any.js @net.http 2 declared cases; no HTTP client
+fail fetch/range/general.any.js @net.http 5 declared cases; no HTTP client
+fail fetch/range/general.window.js @net.http 2 declared cases; no HTTP client
+fail fetch/range/non-matching-range-response.html @net.http 1 declared case; no HTTP client
+fail fetch/range/sw-416.https.window.js @net.http 2 declared cases; needs an HTTPS server and no HTTP client
+fail fetch/range/sw-intercept-range.https.window.js @net.http 2 declared cases; needs an HTTPS server and no HTTP client
+fail fetch/range/sw-opaque.https.window.js @net.http 1 declared case; needs an HTTPS server and no HTTP client
+fail fetch/range/sw.https.window.js @net.http 6 declared cases; needs an HTTPS server and no HTTP client
+
+# fetch/redirects
+fail fetch/redirects/data.window.js @net.fetch 3 declared cases; no fetch()
+fail fetch/redirects/subresource-fragments.html @net.fetch 1 declared case; no fetch()
+
+# fetch/http-cache
+fail fetch/http-cache/304-update.any.js @net.http run-time cases from its data; no HTTP cache
+fail fetch/http-cache/basic-auth-cache-test.html @net.http run-time cases from its data; no HTTP cache
+fail fetch/http-cache/cache-mode.any.js @net.http run-time cases from its data; no HTTP cache
+fail fetch/http-cache/cc-request.any.js @net.http run-time cases from its data; no HTTP cache
+fail fetch/http-cache/credentials.tentative.any.js @net.http run-time cases from its data; no HTTP cache
+fail fetch/http-cache/freshness.any.js @net.http run-time cases from its data; no HTTP cache
+fail fetch/http-cache/heuristic.any.js @net.http run-time cases from its data; no HTTP cache
+fail fetch/http-cache/invalidate.any.js @net.http run-time cases from its data; no HTTP cache
+fail fetch/http-cache/no-vary-search.tentative.any.js @net.http run-time cases from its data; no HTTP cache
+fail fetch/http-cache/partial.any.js @net.http run-time cases from its data; no HTTP cache
+fail fetch/http-cache/post-patch.any.js @net.http run-time cases from its data; no HTTP cache
+fail fetch/http-cache/pragma-no-cache-with-cache-control.html @net.http 2 declared cases; no HTTP cache
+fail fetch/http-cache/split-cache.html @net.http 1 declared case; no HTTP cache
+fail fetch/http-cache/status.any.js @net.http run-time cases from its data; no HTTP cache
+fail fetch/http-cache/vary.any.js @net.http run-time cases from its data; no HTTP cache
+
+# cookies
+skip cookies/attributes/attributes-ctl.sub.html @net.cookies run-time cases from its data; needs HTTPS or server templating
+skip cookies/attributes/domain.sub.html @net.cookies 1 declared case; needs HTTPS or server templating
+fail cookies/attributes/expires.html @net.cookies run-time cases from its data; no document.cookie and no jar
+fail cookies/attributes/httponly-overwrite.https.window.js @net.cookies 1 declared case; needs an HTTPS server and no document.cookie and no jar
+fail cookies/attributes/invalid.html @net.cookies run-time cases from its data; no document.cookie and no jar
+fail cookies/attributes/max-age.html @net.cookies run-time cases from its data; no document.cookie and no jar
+fail cookies/attributes/path-redirect.html @net.cookies run-time cases from its data; no document.cookie and no jar
+fail cookies/attributes/path.html @net.cookies run-time cases from its data; no document.cookie and no jar
+fail cookies/attributes/secure-non-secure.html @net.cookies 1 declared case; no document.cookie and no jar
+skip cookies/attributes/secure.https.html @net.cookies run-time cases from its data; needs HTTPS or server templating
+fail cookies/cookie-enabled-noncookie-frame.html @net.cookies 1 declared case; no document.cookie and no jar
+skip cookies/domain/domain-attribute-host-with-and-without-leading-period.sub.https.html @net.cookies 3 declared cases; needs HTTPS or server templating
+skip cookies/domain/domain-attribute-host-with-leading-period.sub.https.html @net.cookies 3 declared cases; needs HTTPS or server templating
+skip cookies/domain/domain-attribute-idn-host.sub.https.html @net.cookies run-time cases from its data; needs HTTPS or server templating
+skip cookies/domain/domain-attribute-matches-host.sub.https.html @net.cookies 3 declared cases; needs HTTPS or server templating
+skip cookies/domain/domain-attribute-missing.sub.html @net.cookies 3 declared cases; needs HTTPS or server templating
+skip cookies/domain/support/idn-child.sub.https.html @net.cookies 6 declared cases; needs HTTPS or server templating
+fail cookies/encoding/charset.html @net.cookies run-time cases from its data; no document.cookie and no jar
+fail cookies/meta-blocked.html @net.cookies 1 declared case; no document.cookie and no jar
+fail cookies/name/name-ctl.html @net.cookies run-time cases from its data; no document.cookie and no jar
+fail cookies/name/name.html @net.cookies run-time cases from its data; no document.cookie and no jar
+fail cookies/navigated-away.html @net.cookies 1 declared case; no document.cookie and no jar
+skip cookies/ordering/ordering.sub.html @net.cookies 1 declared case; needs HTTPS or server templating
+fail cookies/origin-bound-cookies/port-bound-cookies.html @net.cookies 1 declared case; no document.cookie and no jar
+skip cookies/origin-bound-cookies/scheme-bound-cookies.https.html @net.cookies 1 declared case; needs HTTPS or server templating
+skip cookies/partitioned-cookies/partitioned-cookies-a-b-a-embed.tentative.https.html @net.cookies 1 declared case; needs HTTPS or server templating
+skip cookies/partitioned-cookies/partitioned-cookies-cross-site-subresource-to-same-site-redirect.tentative.https.html @net.cookies 1 declared case; needs HTTPS or server templating
+skip cookies/partitioned-cookies/partitioned-cookies-parallel-iframes.embed.tentative.https.html @net.cookies 1 declared case; needs HTTPS or server templating
+skip cookies/partitioned-cookies/partitioned-cookies-same-site-subresource-to-cross-site-redirect.tentative.https.html @net.cookies 1 declared case; needs HTTPS or server templating
+skip cookies/partitioned-cookies/partitioned-cookies-samesite-attribute.https.html @net.cookies 2 declared cases; needs HTTPS or server templating
+skip cookies/partitioned-cookies/partitioned-cookies-top-level-redirect.tentative.https.html @net.cookies 1 declared case; needs HTTPS or server templating
+skip cookies/partitioned-cookies/partitioned-cookies.tentative.https.html @net.cookies run-time cases from its data; needs HTTPS or server templating
+fail cookies/path/default.html @net.cookies 1 declared case; no document.cookie and no jar
+fail cookies/path/match-percent-encoded.https.window.js @net.cookies 2 declared cases; needs an HTTPS server and no document.cookie and no jar
+fail cookies/path/match-segment-boundaries.https.window.js @net.cookies 1 declared case; needs an HTTPS server and no document.cookie and no jar
+fail cookies/path/match.html @net.cookies run-time cases from its data; no document.cookie and no jar
+fail cookies/path/non-ascii-path-attribute.https.window.js @net.cookies 1 declared case; needs an HTTPS server and no document.cookie and no jar
+skip cookies/prefix/__Host-Http.https.html @net.cookies run-time cases from its data; needs HTTPS or server templating
+skip cookies/prefix/__Http.https.html @net.cookies run-time cases from its data; needs HTTPS or server templating
+fail cookies/prefix/__host.document-cookie.html @net.cookies run-time cases from its data; no document.cookie and no jar
+skip cookies/prefix/__host.document-cookie.https.html @net.cookies run-time cases from its data; needs HTTPS or server templating
+fail cookies/prefix/__host.explicit-path.https.window.js @net.cookies 2 declared cases; needs an HTTPS server and no document.cookie and no jar
+fail cookies/prefix/__host.header.html @net.cookies run-time cases from its data; no document.cookie and no jar
+skip cookies/prefix/__host.header.https.html @net.cookies run-time cases from its data; needs HTTPS or server templating
+fail cookies/prefix/__secure.document-cookie.html @net.cookies run-time cases from its data; no document.cookie and no jar
+skip cookies/prefix/__secure.document-cookie.https.html @net.cookies run-time cases from its data; needs HTTPS or server templating
+fail cookies/prefix/__secure.header.html @net.cookies run-time cases from its data; no document.cookie and no jar
+skip cookies/prefix/__secure.header.https.html @net.cookies run-time cases from its data; needs HTTPS or server templating
+fail cookies/prefix/document-cookie.non-secure.html @net.cookies 1 declared case; no document.cookie and no jar
+skip cookies/samesite-none-secure/cookies-without-samesite-must-be-secure.https.html @net.cookies 1 declared case; needs HTTPS or server templating
+skip cookies/samesite/about-blank-nested.https.html @net.cookies 1 declared case; needs HTTPS or server templating
+skip cookies/samesite/about-blank-subresource.https.html @net.cookies 1 declared case; needs HTTPS or server templating
+skip cookies/samesite/about-blank-toplevel.https.html @net.cookies 1 declared case; needs HTTPS or server templating
+skip cookies/samesite/fetch.https.html @net.cookies 1 declared case; needs HTTPS or server templating
+skip cookies/samesite/form-get-blank-reload.https.html @net.cookies 1 declared case; needs HTTPS or server templating
+skip cookies/samesite/form-get-blank.https.html @net.cookies 1 declared case; needs HTTPS or server templating
+skip cookies/samesite/form-post-blank-reload.https.html @net.cookies 1 declared case; needs HTTPS or server templating
+skip cookies/samesite/form-post-blank.https.html @net.cookies 1 declared case; needs HTTPS or server templating
+fail cookies/samesite/get_all_cookies-default-samesite.html @net.cookies 1 declared case; no document.cookie and no jar
+fail cookies/samesite/get_named_cookie-default-samesite.html @net.cookies 1 declared case; no document.cookie and no jar
+skip cookies/samesite/iframe-reload.https.html @net.cookies 1 declared case; needs HTTPS or server templating
+skip cookies/samesite/iframe.document.https.html @net.cookies 1 declared case; needs HTTPS or server templating
+skip cookies/samesite/iframe.https.html @net.cookies 1 declared case; needs HTTPS or server templating
+skip cookies/samesite/img.https.html @net.cookies 1 declared case; needs HTTPS or server templating
+skip cookies/samesite/multiple-samesite-attributes.https.html @net.cookies 1 declared case; needs HTTPS or server templating
+skip cookies/samesite/sandbox-allow-same-site-none-cookies-value.tentative.https.html @net.cookies 2 declared cases; needs HTTPS or server templating
+skip cookies/samesite/sandbox-iframe-nested.https.html @net.cookies 1 declared case; needs HTTPS or server templating
+skip cookies/samesite/sandbox-iframe-subresource.https.html @net.cookies 1 declared case; needs HTTPS or server templating
+skip cookies/samesite/setcookie-lax.https.html @net.cookies 2 declared cases; needs HTTPS or server templating
+skip cookies/samesite/setcookie-navigation.https.html @net.cookies 2 declared cases; needs HTTPS or server templating
+skip cookies/samesite/window-open-reload.https.html @net.cookies 1 declared case; needs HTTPS or server templating
+skip cookies/samesite/window-open.https.html @net.cookies 1 declared case; needs HTTPS or server templating
+fail cookies/schemeful-same-site/schemeful-iframe-subresource.tentative.html @net.cookies 1 declared case; no document.cookie and no jar
+fail cookies/schemeful-same-site/schemeful-navigation.tentative.html @net.cookies 1 declared case; no document.cookie and no jar
+fail cookies/schemeful-same-site/schemeful-subresource.tentative.html @net.cookies 1 declared case; no document.cookie and no jar
+fail cookies/schemeful-same-site/schemeful-websockets.sub.tentative.html @net.cookies 1 declared case; no document.cookie and no jar
+skip cookies/secure/set-from-dom.https.sub.html @net.cookies run-time cases from its data; needs HTTPS or server templating
+skip cookies/secure/set-from-dom.sub.html @net.cookies run-time cases from its data; needs HTTPS or server templating
+skip cookies/secure/set-from-http.https.sub.html @net.cookies 2 declared cases; needs HTTPS or server templating
+skip cookies/secure/set-from-http.sub.html @net.cookies 2 declared cases; needs HTTPS or server templating
+skip cookies/secure/set-from-ws.sub.html @net.cookies 1 declared case; needs HTTPS or server templating
+skip cookies/secure/set-from-wss.https.sub.html @net.cookies 1 declared case; needs HTTPS or server templating
+fail cookies/set-and-delete-document-cookie.window.js @net.cookies run-time cases from its data; no document.cookie and no jar
+skip cookies/size/attributes.www.sub.html @net.cookies run-time cases from its data; needs HTTPS or server templating
+fail cookies/size/name-and-value.html @net.cookies run-time cases from its data; no document.cookie and no jar
+skip cookies/third-party-cookies/third-party-cookie-heuristics.tentative.https.html @net.cookies run-time cases from its data; needs HTTPS or server templating
+skip cookies/third-party-cookies/third-party-cookies.tentative.https.html @net.cookies run-time cases from its data; needs HTTPS or server templating
+fail cookies/value/value-ctl.html @net.cookies run-time cases from its data; no document.cookie and no jar
+fail cookies/value/value-overwrite.https.window.js @net.cookies 2 declared cases; needs an HTTPS server and no document.cookie and no jar
+fail cookies/value/value.html @net.cookies run-time cases from its data; no document.cookie and no jar

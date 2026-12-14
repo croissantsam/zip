@@ -69,6 +69,7 @@ pub(crate) fn open_frame_realm<'s>(
             context.set_security_token(token);
         }
         super::bindings::install_with_root(scope, context, Some(root))?;
+        super::net::install(scope)?;
         super::events::install(scope)?;
         context.global(scope)
     };
@@ -117,6 +118,35 @@ pub(crate) fn remember_wrapper(scope: &PinScope<'_, '_>, node: NodeId, object: L
         }
         wrappers[index] = Some(Global::new(scope, object));
     });
+}
+
+/// Returns the document root of `node`, or `None` when the node is unknown.
+///
+/// A node of a frame document walks up to the root of that document, and a node
+/// of the page to the root of the page. A detached node is its own root.
+fn document_root(node: NodeId) -> Option<NodeId> {
+    super::with_session(|session| {
+        let mut current = node;
+        loop {
+            match session.document.node(current)?.parent() {
+                Some(parent) => current = parent,
+                None => return Some(current),
+            }
+        }
+    })
+    .flatten()
+}
+
+/// Returns the context of the realm that owns `node`.
+///
+/// A node of a frame document belongs to the realm of its frame and a node of
+/// the page belongs to the page realm, whichever realm reads it. A detached node
+/// has no realm of its own and takes the one that reads it.
+pub(crate) fn context_of_node<'s>(
+    scope: &PinScope<'s, '_>,
+    node: NodeId,
+) -> Option<Local<'s, Context>> {
+    context_of_root(scope, document_root(node)?)
 }
 
 /// Returns the context of the realm that owns `root`.
@@ -219,6 +249,7 @@ impl<'a> ScriptRealm<'a> {
                 context.set_security_token(token);
             }
             let installed = super::bindings::install(scope, context)
+                .and_then(|()| super::net::install(scope))
                 .and_then(|()| super::events::install(scope));
             if installed.is_ok() {
                 // A frame realm builds the wrapper of a page node in this
@@ -241,6 +272,41 @@ impl<'a> ScriptRealm<'a> {
             context,
             isolate,
         })
+    }
+
+    /// Advances the network of the page by one step and returns the number of
+    /// responses it took.
+    ///
+    /// The page network arrives with milestone M4. Until the `fetch` bindings
+    /// exist, the realm starts no request, so this returns zero; the call is
+    /// here so a host runs one step of the same event loop for network work and
+    /// for timers, and so the harness has a stable place to drive it.
+    pub fn pump(&mut self) -> usize {
+        let finished = super::net::take_finished();
+        if finished.is_empty() {
+            return 0;
+        }
+        let count = finished.len();
+        let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut self.isolate));
+        let scope = &mut handle_scope.init();
+        let context = Local::new(scope, &self.context);
+        let scope = &mut v8::ContextScope::new(scope, context);
+        for (id, result) in finished {
+            super::net::settle(scope, id, result);
+        }
+        if std::env::var_os("ZIP_NET_DEBUG").is_some() {
+            if let Some(source) = v8::String::new(
+                scope,
+                "String(globalThis.__zipTestCount) + '|' + String(globalThis.__zipHarness && globalThis.__zipHarness.report()) + '|' + String(globalThis.__zipStatusMessage) + '|done=' + String(globalThis.__zipDoneCount)",
+            ) {
+                let state = v8::Script::compile(scope, source, None)
+                    .and_then(|script| script.run(scope));
+                if let Some(state) = state {
+                    eprintln!("zip-net pump: {}", state.to_rust_string_lossy(scope));
+                }
+            }
+        }
+        count
     }
 
     /// Evaluates one script and returns its completion and counts.

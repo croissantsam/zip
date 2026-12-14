@@ -1,0 +1,510 @@
+//! Local stylesheets of a reftest page.
+//!
+//! A page that names a stylesheet in a local file of the suite renders with
+//! that file, as a browser loads it: the sheet becomes a `<style>` element, so
+//! the engine sees one document and the runner needs no network and no new
+//! engine API.
+//!
+//! Only local files and `data:text/css` URLs are read, never the network. A
+//! media query is honoured as far as it is unconditional for the render the
+//! runner makes: a sheet for `screen` or `all` is used, a sheet for `print` is
+//! dropped, and a query this reader cannot evaluate leaves the tag as written,
+//! so the page keeps its `resource` skip instead of painting the wrong thing.
+//!
+//! A page also keeps its skip when the href carries another scheme, leaves the
+//! suite, or names a missing file.
+
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+
+/// Depth of `@import` resolution inside one sheet.
+///
+/// A sheet reached from a `<link>` starts at 0, so two levels of import are
+/// resolved. A deeper one stays as written, and the page keeps its skip.
+const MAX_IMPORT_DEPTH: usize = 2;
+
+/// Replaces every local stylesheet link of `html` with its content.
+///
+/// `page_path` is the case path relative to the suite root, so a relative href
+/// resolves against the directory of the page, as it does in a browser.
+pub(crate) fn inline_stylesheets(suite: &Path, page_path: &str, html: &str) -> String {
+    let base = Path::new(page_path)
+        .parent()
+        .map_or_else(|| suite.to_path_buf(), |directory| suite.join(directory));
+    rewrite(suite, &base, html, &mut Vec::new())
+}
+
+/// Rewrites the stylesheet links of one document, outside comments, scripts
+/// and style blocks, and then the imports of each style block.
+fn rewrite(suite: &Path, base: &Path, html: &str, stack: &mut Vec<PathBuf>) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut pos = 0;
+    while let Some(offset) = html[pos..].find('<') {
+        let at = pos + offset;
+        out.push_str(&html[pos..at]);
+        let rest = &html[at..];
+
+        if rest.starts_with("<!--") {
+            let end = html[at..]
+                .find("-->")
+                .map_or(html.len(), |close| at + close + 3);
+            out.push_str(&html[at..end]);
+            pos = end;
+            continue;
+        }
+
+        let Some((name, end)) = tag(rest) else {
+            out.push('<');
+            pos = at + 1;
+            continue;
+        };
+
+        if name.eq_ignore_ascii_case("script") || name.eq_ignore_ascii_case("textarea") {
+            let end = closing(html, at, name);
+            out.push_str(&html[at..end]);
+            pos = end;
+            continue;
+        }
+
+        if name.eq_ignore_ascii_case("style") {
+            let end = closing(html, at, "style");
+            out.push_str(&style_block(suite, base, &html[at..end], stack));
+            pos = end;
+            continue;
+        }
+
+        if name.eq_ignore_ascii_case("link") {
+            let element = &rest[..end];
+            match stylesheet_link(element) {
+                Some((_, Media::DoesNotApply)) => {
+                    // A sheet for print never paints this render, so the tag is
+                    // dropped rather than loaded or shown unstyled.
+                }
+                Some((href, Media::Applies)) => match read_sheet(suite, base, &href, stack, 0) {
+                    Some(css) => {
+                        out.push_str("<style>");
+                        out.push_str(&css);
+                        out.push_str("</style>");
+                    }
+                    None => out.push_str(element),
+                },
+                Some((_, Media::Unknown)) | None => out.push_str(element),
+            }
+            pos = at + end;
+            continue;
+        }
+
+        out.push_str(&rest[..end]);
+        pos = at + end;
+    }
+    out.push_str(html.get(pos..).unwrap_or_default());
+    out
+}
+
+/// Reads the tag that starts at `rest`, and returns its name and the index
+/// after its closing `>`.
+fn tag(rest: &str) -> Option<(&str, usize)> {
+    let after = rest.strip_prefix('<')?;
+    let name_end = after
+        .find(|character: char| !(character.is_ascii_alphanumeric() || character == '-'))
+        .unwrap_or(after.len());
+    if name_end == 0 {
+        return None;
+    }
+    let end = tag_end(rest, name_end + 1)?;
+    Some((&after[..name_end], end))
+}
+
+/// Returns the index after the `>` that closes a tag, ignoring a `>` inside a
+/// quoted attribute value.
+fn tag_end(rest: &str, from: usize) -> Option<usize> {
+    let mut quote = None;
+    for (offset, character) in rest.get(from..)?.char_indices() {
+        match character {
+            '"' | '\'' => match quote {
+                None => quote = Some(character),
+                Some(open) if open == character => quote = None,
+                Some(_) => {}
+            },
+            '>' if quote.is_none() => return Some(from + offset + 1),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Returns the index after the end tag of `name`, or the end of the document
+/// when the element is never closed.
+fn closing(html: &str, from: usize, name: &str) -> usize {
+    let mut pos = from;
+    while let Some(offset) = html[pos..].find("</") {
+        let at = pos + offset;
+        let after = &html[at + 2..];
+        let matches = after
+            .get(..name.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(name))
+            && after
+                .get(name.len()..)
+                .and_then(|rest| rest.chars().next())
+                .is_some_and(|character| character == '>' || character.is_whitespace());
+        if matches && let Some(end) = tag_end(&html[at..], 2 + name.len()) {
+            return at + end;
+        }
+        pos = at + 2;
+    }
+    html.len()
+}
+
+/// Resolves the imports of one style block and returns the block unchanged
+/// elsewhere.
+fn style_block(suite: &Path, base: &Path, block: &str, stack: &mut Vec<PathBuf>) -> String {
+    let Some(open) = block.find('>') else {
+        return block.to_owned();
+    };
+    let inner = open + 1;
+    let end = find_ci(&block[inner..], "</style").map_or(block.len(), |offset| inner + offset);
+    let css = resolve_imports(suite, base, &block[inner..end], stack, 0);
+    format!("{}{css}{}", &block[..inner], &block[end..])
+}
+
+/// Replaces every local `@import` of one sheet with the content of the file.
+fn resolve_imports(
+    suite: &Path,
+    base: &Path,
+    css: &str,
+    stack: &mut Vec<PathBuf>,
+    depth: usize,
+) -> String {
+    if depth >= MAX_IMPORT_DEPTH {
+        return css.to_owned();
+    }
+    let mut out = String::with_capacity(css.len());
+    let mut pos = 0;
+    while let Some(offset) = find_ci(&css[pos..], "@import") {
+        let at = pos + offset;
+        out.push_str(&css[pos..at]);
+        let Some(semi) = css[at..].find(';') else {
+            pos = at;
+            break;
+        };
+        let end = at + semi + 1;
+        let statement = &css[at..end];
+        match import_target(statement) {
+            Some((href, Media::DoesNotApply)) => {}
+            Some((href, Media::Applies)) => {
+                let nested = read_sheet(suite, base, href, stack, depth + 1);
+                out.push_str(nested.as_deref().unwrap_or(statement));
+            }
+            Some((_, Media::Unknown)) | None => out.push_str(statement),
+        }
+        pos = end;
+    }
+    out.push_str(css.get(pos..).unwrap_or_default());
+    out
+}
+
+/// Returns the href of an `@import` statement and how its media list applies.
+///
+/// A statement that carries a layer or a condition after the href reads as
+/// [`Media::Unknown`], so it stays as written and the page keeps its skip. A
+/// statement that names no sheet returns `None`.
+fn import_target(statement: &str) -> Option<(&str, Media)> {
+    let statement = statement.trim_end();
+    let statement = statement.strip_suffix(';').unwrap_or(statement).trim_end();
+    if !statement
+        .get(..7)
+        .is_some_and(|head| head.eq_ignore_ascii_case("@import"))
+    {
+        return None;
+    }
+    let rest = statement.get(7..)?.trim_start();
+    if rest.len() >= 4
+        && rest
+            .get(..4)
+            .is_some_and(|head| head.eq_ignore_ascii_case("url("))
+    {
+        let inner = rest.get(4..)?;
+        let close = inner.find(')')?;
+        let href = unquote(inner.get(..close)?.trim())?;
+        let media = inner.get(close + 1..)?;
+        Some((href, media_list(media)))
+    } else {
+        let quote = rest.chars().next()?;
+        if quote != '"' && quote != '\'' {
+            return None;
+        }
+        let inner = rest.get(1..)?;
+        let close = inner.find(quote)?;
+        let href = inner.get(..close)?;
+        let media = inner.get(close + quote.len_utf8()..)?;
+        Some((href, media_list(media)))
+    }
+}
+
+/// How a media query list applies to the render the runner makes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Media {
+    /// At least one query applies: the sheet or the import is used.
+    Applies,
+    /// No query applies: the sheet or the import is dropped.
+    DoesNotApply,
+    /// A query this reader does not evaluate: the tag stays as written.
+    Unknown,
+}
+
+/// Reads a media query list for a screen render of 800 by 600.
+///
+/// Only the forms that need no evaluation are known: `all`, `screen` and
+/// `not print` apply, `print` and `not screen` do not, and a list applies when
+/// one of its queries applies. Anything else is unknown, which keeps the page
+/// honest instead of guessing.
+fn media_list(list: &str) -> Media {
+    let list = list.trim();
+    if list.is_empty() {
+        return Media::Applies;
+    }
+    let mut applies = false;
+    let mut unknown = false;
+    for query in list.split(',') {
+        match query.trim().to_ascii_lowercase().as_str() {
+            "all" | "screen" | "not print" => applies = true,
+            "print" | "not screen" => {}
+            _ => unknown = true,
+        }
+    }
+    if applies {
+        Media::Applies
+    } else if unknown {
+        Media::Unknown
+    } else {
+        Media::DoesNotApply
+    }
+}
+
+/// Removes one pair of matching quotes.
+fn unquote(text: &str) -> Option<&str> {
+    let text = text.trim();
+    let quote = text.chars().next()?;
+    if quote != '"' && quote != '\'' {
+        return Some(text);
+    }
+    let inner = text.get(1..)?;
+    let close = inner.find(quote)?;
+    inner.get(..close)
+}
+
+/// Reads one local sheet, resolves its imports and guards against a cycle.
+///
+/// `depth` is the import depth of the sheet that names it. A file already open
+/// in `stack` is left as written, so `a.css` importing `a.css` stops.
+fn read_sheet(
+    suite: &Path,
+    base: &Path,
+    href: &str,
+    stack: &mut Vec<PathBuf>,
+    depth: usize,
+) -> Option<String> {
+    // A `data:text/css` URL is its own source, and its text may hold a `#` or a
+    // `?`, so it is read before the fragment split.
+    if let Some(css) = data_sheet(href) {
+        return Some(resolve_imports(suite, base, &css, stack, depth));
+    }
+    let href = href.split(['#', '?']).next()?.trim();
+    if href.is_empty()
+        || href.contains("://")
+        || href.starts_with("//")
+        || href
+            .get(..5)
+            .is_some_and(|head| head.eq_ignore_ascii_case("data:"))
+    {
+        return None;
+    }
+    let path = local_path(suite, base, href)?;
+    if stack.iter().any(|open| open == &path) {
+        return None;
+    }
+    let bytes = fs::read(&path).ok()?;
+    let css = String::from_utf8_lossy(&bytes);
+    stack.push(path.clone());
+    let parent = path
+        .parent()
+        .map_or_else(|| base.to_path_buf(), Path::to_path_buf);
+    let resolved = resolve_imports(suite, &parent, &css, stack, depth);
+    stack.pop();
+    Some(resolved)
+}
+
+/// Returns the text of a `data:text/css` URL.
+///
+/// Only a plain payload is read. A base64 one returns `None`, so the page keeps
+/// its skip rather than paints nothing.
+fn data_sheet(href: &str) -> Option<String> {
+    let href = href.trim();
+    if !href
+        .get(..5)
+        .is_some_and(|head| head.eq_ignore_ascii_case("data:"))
+    {
+        return None;
+    }
+    let (meta, data) = href.get(5..)?.split_once(',')?;
+    let meta = meta.to_ascii_lowercase();
+    if !meta.starts_with("text/css") || meta.contains(";base64") {
+        return None;
+    }
+    Some(percent_decode(data))
+}
+
+/// Decodes the percent escapes of a `data:` payload.
+///
+/// A `%` that does not start two hex digits stays as written. A `+` is a plus,
+/// because a data URL is not form data.
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' && index + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[index + 1..index + 3]).ok();
+            match hex.and_then(|hex| u8::from_str_radix(hex, 16).ok()) {
+                Some(byte) => {
+                    out.push(byte);
+                    index += 3;
+                    continue;
+                }
+                None => {}
+            }
+        }
+        out.push(bytes[index]);
+        index += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Returns the absolute path of a href that names an existing local file.
+///
+/// A href that starts with `/` resolves against the suite root, as the
+/// reference href of a case does.
+fn local_path(suite: &Path, base: &Path, href: &str) -> Option<PathBuf> {
+    let joined = match href.strip_prefix('/') {
+        Some(absolute) => suite.join(absolute),
+        None => base.join(href),
+    };
+    let mut path = PathBuf::new();
+    for component in joined.components() {
+        match component {
+            Component::Normal(part) => path.push(part),
+            Component::RootDir => path.push(Component::RootDir.as_os_str()),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !path.pop() {
+                    return None;
+                }
+            }
+            Component::Prefix(_) => return None,
+        }
+    }
+    // The suite root bounds the read: a href with enough `..` is left as
+    // written, so the page keeps its skip.
+    if !path.starts_with(suite) || !path.is_file() {
+        return None;
+    }
+    Some(path)
+}
+
+/// Returns the href of a `link` element that names a stylesheet, and how its
+/// `media` attribute applies.
+fn stylesheet_link(element: &str) -> Option<(String, Media)> {
+    let mut rel = None;
+    let mut href = None;
+    let mut media = None;
+    for (name, value) in attributes(element) {
+        if name.eq_ignore_ascii_case("rel") {
+            rel = Some(value);
+        } else if name.eq_ignore_ascii_case("href") {
+            href = Some(value);
+        } else if name.eq_ignore_ascii_case("media") {
+            media = Some(value);
+        }
+    }
+    let rel = rel?;
+    if !rel
+        .split_ascii_whitespace()
+        .any(|token| token.eq_ignore_ascii_case("stylesheet"))
+    {
+        return None;
+    }
+    Some((href?.to_owned(), media_list(media.unwrap_or_default())))
+}
+
+/// Returns the name and the value of every attribute of one tag.
+fn attributes(element: &str) -> Vec<(&str, &str)> {
+    let mut pairs = Vec::new();
+    let Some(inner) = element.strip_prefix('<') else {
+        return pairs;
+    };
+    let start = inner
+        .find(|character: char| character.is_whitespace() || character == '>')
+        .unwrap_or(inner.len());
+    let mut rest = inner.get(start..).unwrap_or_default();
+    loop {
+        rest = rest
+            .trim_start_matches(|character: char| character.is_whitespace() || character == '/');
+        if rest.is_empty() || rest.starts_with('>') {
+            break;
+        }
+        let name_end = rest
+            .find(|character: char| {
+                character.is_whitespace()
+                    || character == '='
+                    || character == '>'
+                    || character == '/'
+            })
+            .unwrap_or(rest.len());
+        if name_end == 0 {
+            break;
+        }
+        let name = &rest[..name_end];
+        let after = rest[name_end..].trim_start();
+        let Some(remainder) = after.strip_prefix('=') else {
+            rest = after;
+            continue;
+        };
+        let remainder = remainder.trim_start();
+        match remainder.chars().next() {
+            Some(quote @ ('"' | '\'')) => {
+                let value = &remainder[1..];
+                let Some(close) = value.find(quote) else {
+                    break;
+                };
+                pairs.push((name, &value[..close]));
+                rest = &value[close + quote.len_utf8()..];
+            }
+            Some(_) => {
+                let value_end = remainder
+                    .find(|character: char| character.is_whitespace() || character == '>')
+                    .unwrap_or(remainder.len());
+                pairs.push((name, &remainder[..value_end]));
+                rest = &remainder[value_end..];
+            }
+            None => break,
+        }
+    }
+    pairs
+}
+
+/// Returns the index of `needle` in `haystack`, ignoring ASCII case.
+fn find_ci(haystack: &str, needle: &str) -> Option<usize> {
+    let first = needle.chars().next()?;
+    let mut pos = 0;
+    while let Some(offset) = haystack[pos..].find(first) {
+        let at = pos + offset;
+        if haystack
+            .get(at..at + needle.len())
+            .is_some_and(|window| window.eq_ignore_ascii_case(needle))
+        {
+            return Some(at);
+        }
+        pos = at + first.len_utf8();
+    }
+    None
+}

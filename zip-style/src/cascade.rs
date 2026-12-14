@@ -6,17 +6,24 @@
 //! sheet order, then rule order, then declaration order. The winner is the last
 //! declaration written.
 //!
-//! The `margin`, `padding`, `background` and `border` shorthands are expanded
-//! here, so the rest of the crate sees one declaration per longhand.
+//! The `margin`, `padding`, `background`, `border`, `border-radius` and
+//! `border-<side>` shorthands are expanded here, so the rest of the crate sees
+//! one declaration per longhand. The value reads live in [`crate::shorthand`].
 //!
-//! The computed style keeps one uniform value per border longhand: a four sided
-//! value whose sides differ, or a `border-top` style shorthand, cannot be
-//! represented yet. The first case applies nothing, the second sets the uniform
-//! value.
+//! The computed style keeps one uniform value per border longhand, so a value
+//! that names four sides that differ is reduced to its top side, and a
+//! `border-<side>` shorthand other than `border-top` applies nothing.
+//!
+//! The properties that place a box in the flow — `position`, the four offsets,
+//! `float` and `overflow` — are read here too, with `inset` and
+//! `overflow-x`/`overflow-y` as shorthands. Their readers live in
+//! [`crate::shorthand`], so a value the layout cannot resolve is dropped before
+//! it reaches the computed style.
 
 use crate::computed::ComputedStyle;
 use crate::property::PropertyId;
 use crate::selector::DomFacts;
+use crate::shorthand;
 use crate::stylesheet::StyleSheet;
 use zip_css::{Declaration, Specificity};
 use zip_dom::NodeId;
@@ -117,7 +124,7 @@ fn push<'a>(
     };
 
     if name.eq_ignore_ascii_case("margin") || name.eq_ignore_ascii_case("padding") {
-        let Some(parts) = sides(value) else {
+        let Some(parts) = shorthand::sides(value) else {
             return 1;
         };
         let properties = if name.eq_ignore_ascii_case("margin") {
@@ -142,27 +149,95 @@ fn push<'a>(
     }
 
     if name.eq_ignore_ascii_case("background") {
-        if let Some(color) = background_color(value) {
+        let parts = shorthand::background(value);
+        if let Some(color) = parts.color {
             add(PropertyId::BackgroundColor, color, 0);
+        }
+        if let Some(image) = parts.image {
+            add(PropertyId::BackgroundImage, image, 1);
         }
         return 0;
     }
 
     if let Some(property) = border_longhand(name) {
-        // The computed style holds one uniform value, so four sides that
-        // differ are dropped instead of guessed.
-        if let Some(value) = uniform(value) {
+        // The computed style holds one uniform value, so the top side wins and
+        // the other three are dropped instead of guessed.
+        if let Some(value) = shorthand::top_side(value) {
             add(property, value, 0);
         }
         return 0;
     }
 
-    if name.eq_ignore_ascii_case("border")
-        || BORDER_SIDES
-            .iter()
-            .any(|side| name.eq_ignore_ascii_case(side))
-    {
+    if name.eq_ignore_ascii_case("border-radius") {
+        // `border-radius` is a shorthand of four corners; the crate keeps one
+        // uniform radius, so the first corner wins.
+        if let Some(value) = shorthand::top_side(value) {
+            add(PropertyId::BorderRadius, value, 0);
+        }
+        return 0;
+    }
+
+    if name.eq_ignore_ascii_case("border") {
         push_border(&mut add, value);
+        return 0;
+    }
+
+    if BORDER_SIDES
+        .iter()
+        .any(|side| name.eq_ignore_ascii_case(side))
+    {
+        // One uniform slot cannot hold one side. The top side is the one that
+        // slot means, so only `border-top` sets it and the other three sides
+        // apply nothing.
+        if name.eq_ignore_ascii_case("border-top") {
+            push_border(&mut add, value);
+        }
+        return 0;
+    }
+
+    if name.eq_ignore_ascii_case("inset") {
+        // `inset` names the four offsets with the margin rule: top, right,
+        // bottom and left. Every part is read before any is added, so an
+        // unreadable part adds nothing at all.
+        let Some(parts) = shorthand::sides(value) else {
+            return 1;
+        };
+        let mut kept = [""; 4];
+        for (index, part) in parts.iter().enumerate() {
+            let Some(offset) = shorthand::offset(part) else {
+                return 1;
+            };
+            kept[index] = offset;
+        }
+        let properties = [
+            PropertyId::Top,
+            PropertyId::Right,
+            PropertyId::Bottom,
+            PropertyId::Left,
+        ];
+        for (offset, (property, part)) in properties.into_iter().zip(kept).enumerate() {
+            add(property, part, offset);
+        }
+        return 0;
+    }
+
+    if name.eq_ignore_ascii_case("overflow-x") || name.eq_ignore_ascii_case("overflow-y") {
+        // The computed style keeps one overflow value, so the horizontal and the
+        // vertical declaration share a slot and the last one written wins.
+        let Some(value) = shorthand::overflow(value) else {
+            return 1;
+        };
+        add(PropertyId::Overflow, value, 0);
+        return 0;
+    }
+
+    if let Some(property) = flow_property(name) {
+        let Some(value) = flow_value(property, value) else {
+            // The property is known, so a value in a form the layout cannot
+            // read is dropped without counting it as an unknown property.
+            return 0;
+        };
+        add(property, value, 0);
         return 0;
     }
 
@@ -189,72 +264,65 @@ fn border_longhand(name: &str) -> Option<PropertyId> {
     }
 }
 
+/// Returns the flow property that a `position`, offset, `float` or `overflow`
+/// declaration names.
+fn flow_property(name: &str) -> Option<PropertyId> {
+    if name.eq_ignore_ascii_case("position") {
+        Some(PropertyId::Position)
+    } else if name.eq_ignore_ascii_case("top") {
+        Some(PropertyId::Top)
+    } else if name.eq_ignore_ascii_case("right") {
+        Some(PropertyId::Right)
+    } else if name.eq_ignore_ascii_case("bottom") {
+        Some(PropertyId::Bottom)
+    } else if name.eq_ignore_ascii_case("left") {
+        Some(PropertyId::Left)
+    } else if name.eq_ignore_ascii_case("float") {
+        Some(PropertyId::Float)
+    } else if name.eq_ignore_ascii_case("overflow") {
+        Some(PropertyId::Overflow)
+    } else {
+        None
+    }
+}
+
+/// Reads the value of one flow property, in the forms the layout can resolve.
+fn flow_value(property: PropertyId, value: &str) -> Option<&str> {
+    match property {
+        PropertyId::Position => shorthand::position(value),
+        PropertyId::Top | PropertyId::Right | PropertyId::Bottom | PropertyId::Left => {
+            shorthand::offset(value)
+        }
+        PropertyId::Float => shorthand::float(value),
+        PropertyId::Overflow => shorthand::overflow(value),
+        _ => None,
+    }
+}
+
 /// The four shorthands that name one side of the border box.
 const BORDER_SIDES: [&str; 4] = ["border-top", "border-right", "border-bottom", "border-left"];
 
-/// The border styles that a `border` shorthand accepts.
-const BORDER_STYLES: [&str; 10] = [
-    "none", "hidden", "dotted", "dashed", "solid", "double", "groove", "ridge", "inset", "outset",
-];
-
-/// Adds the three longhands of a `border` or `border-<side>` shorthand.
+/// Adds the three longhands of a `border` or `border-top` shorthand.
 ///
 /// The parts come in any order: one width, one style and one color. A part the
-/// value omits takes its initial value, as CSS resets it. A side shorthand
-/// sets the uniform value, which is exact only when the four sides agree.
+/// value omits takes its initial value, as CSS resets it.
 fn push_border<'a>(add: &mut impl FnMut(PropertyId, &'a str, usize), value: &'a str) {
-    let mut width = None;
-    let mut style = None;
-    let mut color = None;
-    for token in value.split_whitespace() {
-        if BORDER_STYLES
-            .iter()
-            .any(|candidate| candidate.eq_ignore_ascii_case(token))
-        {
-            style = Some(token);
-        } else if is_border_width(token) {
-            width = Some(token);
-        } else {
-            color = Some(token);
-        }
-    }
+    let parts = shorthand::border(value);
     add(
         PropertyId::BorderWidth,
-        width.unwrap_or_else(|| PropertyId::BorderWidth.initial()),
+        parts.width.unwrap_or(PropertyId::BorderWidth.initial()),
         0,
     );
     add(
         PropertyId::BorderStyle,
-        style.unwrap_or_else(|| PropertyId::BorderStyle.initial()),
+        parts.style.unwrap_or(PropertyId::BorderStyle.initial()),
         1,
     );
     add(
         PropertyId::BorderColor,
-        color.unwrap_or_else(|| PropertyId::BorderColor.initial()),
+        parts.color.unwrap_or(PropertyId::BorderColor.initial()),
         2,
     );
-}
-
-/// Reports whether a word of a `border` value is a width.
-fn is_border_width(token: &str) -> bool {
-    token == "0"
-        || token.eq_ignore_ascii_case("thin")
-        || token.eq_ignore_ascii_case("medium")
-        || token.eq_ignore_ascii_case("thick")
-        || token
-            .strip_suffix("px")
-            .or_else(|| token.strip_suffix("PX"))
-            .is_some_and(|number| number.trim().parse::<f32>().is_ok())
-}
-
-/// Returns the value of a one to four part declaration when every part agrees.
-fn uniform(value: &str) -> Option<&str> {
-    let parts = sides(value)?;
-    let first = parts[0];
-    parts
-        .iter()
-        .all(|part| part.eq_ignore_ascii_case(first))
-        .then_some(first)
 }
 
 /// Writes the winning value of every property into `style`.
@@ -272,83 +340,4 @@ pub(crate) fn apply<'a>(candidates: &mut [Candidate<'a>], style: &mut ComputedSt
     for candidate in candidates.iter() {
         style.set(candidate.property, candidate.value);
     }
-}
-
-/// Splits a `margin` or `padding` value into the four sides.
-///
-/// One to four whitespace separated parts follow the CSS rule: one value for
-/// every side, two for vertical and horizontal, three for top, horizontal and
-/// bottom, four for top, right, bottom and left.
-fn sides(value: &str) -> Option<[&str; 4]> {
-    let mut parts = value.split_whitespace();
-    let first = parts.next()?;
-    let second = parts.next();
-    let third = parts.next();
-    let fourth = parts.next();
-    if parts.next().is_some() {
-        return None;
-    }
-    Some(match (second, third, fourth) {
-        (None, _, _) => [first, first, first, first],
-        (Some(second), None, _) => [first, second, first, second],
-        (Some(second), Some(third), None) => [first, second, third, second],
-        (Some(second), Some(third), Some(fourth)) => [first, second, third, fourth],
-    })
-}
-
-/// Words of `background` that never name a color.
-const BACKGROUND_WORDS: [&str; 27] = [
-    "no-repeat",
-    "repeat",
-    "repeat-x",
-    "repeat-y",
-    "space",
-    "round",
-    "scroll",
-    "fixed",
-    "local",
-    "center",
-    "top",
-    "bottom",
-    "left",
-    "right",
-    "cover",
-    "contain",
-    "auto",
-    "none",
-    "border-box",
-    "padding-box",
-    "content-box",
-    "text",
-    "initial",
-    "inherit",
-    "unset",
-    "revert",
-    "revert-layer",
-];
-
-/// Reads the color part of a `background` shorthand.
-///
-/// The slice is only expanded to `background-color`: an image, a position or a
-/// repeat mode keeps its default. A word that names no color and no background
-/// keyword is not read, so a value this crate cannot understand paints nothing.
-fn background_color(value: &str) -> Option<&str> {
-    value.split_whitespace().find(|part| {
-        !part.contains('(')
-            && !BACKGROUND_WORDS
-                .iter()
-                .any(|word| word.eq_ignore_ascii_case(part))
-            && looks_like_color(part)
-    })
-}
-
-/// Reports whether one word of a `background` value can name a color.
-fn looks_like_color(part: &str) -> bool {
-    part.starts_with('#')
-        || part.eq_ignore_ascii_case("transparent")
-        || part.eq_ignore_ascii_case("currentcolor")
-        || (!part.is_empty()
-            && part
-                .chars()
-                .all(|character| character.is_ascii_alphabetic()))
 }

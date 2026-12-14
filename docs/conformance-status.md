@@ -17,8 +17,8 @@ run, never from this page.
 |---|---|---|---|---|
 | WPT, html5lib parser cases | `3d7a5a5` | 62 case files, 1,973 cases | 1,973 cases | 2.5% of the 78,097 WPT test files |
 | WPT, `url/` cases | `3d7a5a5` | 4 run files, 1,376 cases | 1,376 cases | 100% of the 1,376 cases |
-| WPT, `dom/` harness | `3d7a5a5` | 611 run files of 868, 61,011 tests | 55,243 tests | 91% of the 61,011 tests |
-| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 284 pass, 834 fail, 17,872 skip | 284 case files | 1.5% of the 18,990 reftest files |
+| WPT, `dom/` harness | `3d7a5a5` | 731 run files of 868, 61,644 tests | 58,340 tests | 95% of the 61,644 tests |
+| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 403 pass, 918 fail, 17,669 skip | 403 case files | 2.1% of the 18,990 reftest files |
 | Test262 | `e4a5a93b` | No case wired, 54,293 test files | 0 | 0% |
 
 Completion puts the whole suite in the scope and the passing checks in the
@@ -30,8 +30,9 @@ The check count grows when a file runs further: a file that stops on a missing
 API registers fewer tests. The `dom/` total grew that way, mostly when the
 harness started to run each test script as a classic script, so the `var`
 globals of `dom/common.js` exist and its range matrices register all their
-permutations. Compare the passing count first; the percentage moves with both
-sides.
+permutations. It grew again when the harness started to run the `.any.js` and
+`.window.js` files and the XML documents, which declare tests of their own.
+Compare the passing count first; the percentage moves with both sides.
 
 `wpt.dom.expectations` and `wpt.url.expectations` record every failing and
 every skipped file, so CI fails on a new failure and reports a new pass. Zip
@@ -108,15 +109,21 @@ only when it declares a test, every test passes and no script throws.
 A test fails when the page API it calls does not exist. It times out when it
 waits for an event or a promise that never settles. The usual missing APIs:
 
-- A frame has a realm of its own, and the page and its frames read each
-  other's nodes through one shared security token. The wrapper of a node still
-  belongs to the realm that made it, so a page that reads a node of a frame
-  gets an object of its own prototypes, and a page script that walks the frame
-  tree loops until the timer budget runs out. The harness therefore refuses to
-  resolve `..` in a frame source, so a frame does not load `../common.js` yet,
-  and `Range-cloneContents`, `Range-deleteContents`, `Range-extractContents`,
-  `Range-insertNode` and `Range-surroundContents` still miss `setupRangeTests`
-  of the frame. That shared wrapper identity is the first job of `dom/`.
+- A frame has a realm of its own. One node now has one wrapper for the whole
+  page, built in the realm that owns the node, so a page that reads a node of a
+  frame gets an object of the frame's prototypes. The harness resolves `..` in a
+  frame source, so a frame loads `../common.js` and the five Range content and
+  move matrices run instead of timing out. The failures left in those matrices
+  are range algorithm bugs: the hierarchy check of `insertNode` and the text
+  split of `surroundContents`.
+- The three `TreeWalker` realm files still fail: they need a realm for a
+  document that no `iframe` owns.
+- The harness loads `.xhtml`, `.svg` and `.xml` as test documents through the
+  XML parser. A support document with no harness is a skip, not a failure. The
+  failures left in that slice come from the page document root being HTML kind,
+  so the content type and the case-sensitive tag matching stay HTML; internal
+  subset entities are not expanded; `CDATASection`, `lookupPrefix` and
+  `document.location` are missing; and the XML parser queues no mutation record.
 - The two `Document-characterSet-normalization` files read a resource that the
   WPT server generates from `encoding.py`. The checkout does not hold it, so
   they cannot pass here.
@@ -146,10 +153,9 @@ waits for an event or a promise that never settles. The usual missing APIs:
 
 The harness skips a file for one of four reasons:
 
-- The harness does not load an XML source as a test document (`.xhtml`,
-  `.svg`, `.xml`).
-- A script-only test needs the WPT test wrapper (`.any.js`, `.window.js`,
-  `.worker.js`).
+- It is a worker test (`.worker.js`), which needs a worker runtime.
+- It is a variant file (`.sub.window.js`, `.sub.any.js`), which another file
+  includes.
 - It is not a `testharness.js` test.
 - It needs HTTPS or server templating (`.https.html`, `.sub.html`).
 
@@ -195,9 +201,8 @@ cannot run yet: `module`, `async`, agent blocking (`CanBlockIsFalse`,
 - Every WPT area except the parser case files, `url/` and `dom/`: `css/`,
   `svg/`, `mathml/`, `shadow-dom/`, `referrer-policy/`,
   `conformance-checkers/` and the rest of `html/`.
-- `.any.js`, `.window.js` and `.worker.js` files, which need the WPT test
-  wrapper that turns one script-only file into a document.
-- XML documents (`.xhtml`, `.svg`, `.xml`).
+- `.worker.js` files, which need a worker runtime, and the variant `.sub.*`
+  files, which another file includes.
 - Tests that need HTTPS, server templating or a second origin.
 - Anything that needs WebDriver. There is no WebDriver harness. Layout,
   rendering, network and shell tests cannot run until their milestones exist.
@@ -205,9 +210,10 @@ cannot run yet: `module`, `async`, agent blocking (`CanBlockIsFalse`,
   them, renders both pages and compares the pixels, and `--chromium` makes a
   real browser paint the reference page so the comparison is not the engine
   against itself. A comparison of two uniform images is a skip, never a pass:
-  it would prove nothing. The engine paints a white canvas, the body background
-  and the background of block children, so 25 case files pass and the rest
-  carry a reason. The slice is planned in
+  it would prove nothing. The engine paints a white canvas and, for every block
+  box, its background, its gradient, its border and its corner radius, and it
+  reads a local stylesheet of the suite, so the passing files are in the record
+  above and every other file carries a reason. The slice is planned in
   [`first-paint-plan.md`](first-paint-plan.md).
 
 ## The expectation files
@@ -312,16 +318,16 @@ When a change moves a count:
 
 In order of what moves the number most:
 
-1. One wrapper per node across the realms of one page, so a page reads a frame
-   node with the frame's prototypes. Then resolve `..` in a frame source, so a
-   frame loads `../common.js`. The five range content and move matrices are the
-   largest gap left in `dom/`, and every one of them waits on this.
-2. The remaining range mutations, the `cloneRange` and `insertBefore` cases.
+1. The remaining range algorithms: the hierarchy check of `insertNode` and the
+   text split of `surroundContents`. The two matrices hold 1,316 of the failing
+   checks, the largest gap left in `dom/`.
+2. The realm of a document that no `iframe` owns, for the three `TreeWalker`
+   realm files.
 3. The three selector gaps above, which hold back the query and match files.
-4. `replaceChildren` as one mutation record, and `toggleAttribute`.
+4. The XML document root: a root kind in the `dom-tree` brick, so the content
+   type and the tag matching follow the XML source, plus `CDATASection`,
+   `lookupPrefix` and `document.location`.
 5. The form owner of `moveBefore` and the childList records of
    `MutationObserver`.
 6. Shadow DOM slots and the flattened tree, `XPathResult` and `window.frames`.
-7. A WPT wrapper for `.any.js` and `.window.js`, so more files run.
-8. Wiring Test262 into the comparison, so it reports a real number.
-9. The skipped `.xhtml`, `.svg` and `.xml` files, so they run as documents.
+7. Wiring Test262 into the comparison, so it reports a real number.

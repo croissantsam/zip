@@ -369,6 +369,10 @@ const CLASSES: &str = r#"
     return null;
   }
 
+  // `setAttributeNode` replaces the attribute with the same qualified name, and
+  // the new attribute keeps its own namespace, prefix and value. A plain
+  // attribute whose name holds a colon therefore replaces a namespaced one, and
+  // does not join its namespace.
   function adopt(element, attr) {
     if (!ATTR_BRAND.has(attr)) {
       throw new TypeError('Illegal invocation');
@@ -379,14 +383,61 @@ const CLASSES: &str = r#"
         'The attribute is already in use by another element.', 'InUseAttributeError'
       );
     }
-    var value = valueOf(attr);
-    var map = ownedMap(element);
-    var key = state.name.toLowerCase();
-    var previous = map.has(key) ? map.get(key) : null;
-    globalThis.__zipAttributeSet(element, state.name, value);
+    var info = infoOf(attr);
+    var previous = findAttribute(element, requireElement(element), info.name, false);
+    if (previous === attr) {
+      return attr;
+    }
+    var previousValue = previous === null ? null : valueOf(previous);
+    var namespace = info.namespaceURI === null || info.namespaceURI === undefined
+      ? ''
+      : info.namespaceURI;
+    globalThis.__zipAttributeSetNode(element, info.localName, info.prefix, namespace, valueOf(attr));
     state.element = element;
     state.value = '';
-    map.set(key, attr);
+    ownedMap(element).set(info.name.toLowerCase(), attr);
+    if (previous !== null) {
+      var previousState = stateOf(previous);
+      previousState.element = null;
+      previousState.value = previousValue;
+    }
+    return previous;
+  }
+
+  // `setAttributeNodeNS` finds the old attribute by namespace and local name,
+  // and leaves the new one in its place, so the order of the list does not
+  // change and a later lookup by qualified name finds what it found before.
+  function adoptNS(element, attr) {
+    if (!ATTR_BRAND.has(attr)) {
+      throw new TypeError('Illegal invocation');
+    }
+    var state = stateOf(attr);
+    if (state.element !== null && state.element !== element) {
+      throw new DOMException(
+        'The attribute is already in use by another element.', 'InUseAttributeError'
+      );
+    }
+    var info = infoOf(attr);
+    var namespace = info.namespaceURI === null || info.namespaceURI === undefined
+      ? ''
+      : info.namespaceURI;
+    var previous = globalThis.__zipAttributeNodeNS(element, namespace, info.localName);
+    if (previous === attr) {
+      return attr;
+    }
+    var value = valueOf(attr);
+    var previousValue = previous === null ? null : valueOf(previous);
+    globalThis.__zipAttributeSetNS(element, namespace, info.prefix, info.localName, value);
+    state.element = element;
+    state.value = '';
+    ownedMap(element).set(info.name.toLowerCase(), attr);
+    if (previous !== null) {
+      // The replaced attribute keeps its value and loses its element, so it can
+      // join another element later.
+      var previousState = stateOf(previous);
+      previousState.element = null;
+      previousState.value = previousValue;
+    }
     return previous;
   }
 
@@ -457,7 +508,7 @@ const CLASSES: &str = r#"
   });
 
   method(NamedNodeMap.prototype, 'setNamedItemNS', function (attr) {
-    return adopt(mapElement(this), attr);
+    return adoptNS(mapElement(this), attr);
   });
 
   function removeNamed(map, namespace, localName, namespaced) {
@@ -678,6 +729,11 @@ const CLASSES: &str = r#"
     return adopt(this, attr);
   });
 
+  method(elementProto, 'setAttributeNodeNS', function (attr) {
+    requireElement(this);
+    return adoptNS(this, attr);
+  });
+
   method(elementProto, 'removeAttributeNode', function (attr) {
     requireElement(this);
     return detach(this, attr);
@@ -693,9 +749,10 @@ const CLASSES: &str = r#"
 
   // `toggleAttribute` looks at the qualified name over the whole attribute
   // list, namespaces included, so it removes the first attribute whose name
-  // matches even when that attribute is in a namespace.
+  // matches even when that attribute is in a namespace. The name is checked
+  // before `force` decides anything, so an invalid name throws every time.
   method(elementProto, 'toggleAttribute', function (qualifiedName, force) {
-    var qualified = attributeName(this, checkName(qualifiedName));
+    var qualified = attributeName(this, checkNewAttributeName(qualifiedName));
     var rows = requireElement(this);
     var stored = null;
     for (var index = 0; index < rows.length; index++) {
@@ -819,6 +876,8 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     set_function(scope, global, "__zipAttributeList", attribute_list);
     set_function(scope, global, "__zipAttributeGet", attribute_get);
     set_function(scope, global, "__zipAttributeSet", attribute_set);
+    set_function(scope, global, "__zipAttributeSetNS", attribute_set_ns);
+    set_function(scope, global, "__zipAttributeSetNode", attribute_set_node);
     set_function(scope, global, "__zipAttributeRemove", attribute_remove);
     let source = string(scope, CLASSES).ok_or_else(|| error("cannot allocate the attributes"))?;
     let script = v8::Script::compile(scope, source, None)
@@ -1094,6 +1153,115 @@ fn attribute_set(
     }
 }
 
+/// Writes one namespaced attribute, and announces the change to the observers.
+///
+/// `setAttributeNodeNS` reaches this function, so the namespace, the prefix and
+/// the local name stay apart in the tree and a later lookup by namespace finds
+/// the attribute again.
+fn attribute_set_ns(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = element_argument(scope, &arguments) else {
+        return;
+    };
+    let namespace = if arguments.get(1).is_null_or_undefined() {
+        String::new()
+    } else {
+        arguments.get(1).to_rust_string_lossy(scope)
+    };
+    let prefix = arguments.get(2);
+    let prefix = if prefix.is_null_or_undefined() {
+        None
+    } else {
+        Some(prefix.to_rust_string_lossy(scope))
+    };
+    let local = arguments.get(3).to_rust_string_lossy(scope);
+    let value = arguments.get(4).to_rust_string_lossy(scope);
+    let observing = mutation::observing(scope);
+    let old = if observing {
+        with_session(|session| {
+            session
+                .document
+                .attribute_ns(node, &namespace, &local)
+                .map(str::to_owned)
+        })
+        .flatten()
+    } else {
+        None
+    };
+    let written = with_session_mut(|session| {
+        session
+            .document
+            .set_attribute_ns(node, &namespace, prefix.as_deref(), &local, &value)
+    });
+    match written {
+        Some(Ok(())) => {
+            if observing {
+                mutation::announce_attribute(scope, node, &local, old.as_deref());
+            }
+        }
+        Some(Err(error)) => super::bindings::throw_dom_error(scope, error),
+        None => {}
+    }
+}
+
+/// Sets a whole attribute node built from its parts.
+///
+/// `setAttributeNode` reaches this function, so the attribute keeps the
+/// namespace, the prefix and the local name it was created with, and replaces
+/// the attribute of the same qualified name in place.
+fn attribute_set_node(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = element_argument(scope, &arguments) else {
+        return;
+    };
+    let local = arguments.get(1).to_rust_string_lossy(scope);
+    let prefix = arguments.get(2);
+    let prefix = if prefix.is_null_or_undefined() {
+        None
+    } else {
+        Some(prefix.to_rust_string_lossy(scope))
+    };
+    let namespace = if arguments.get(3).is_null_or_undefined() {
+        String::new()
+    } else {
+        arguments.get(3).to_rust_string_lossy(scope)
+    };
+    let value = arguments.get(4).to_rust_string_lossy(scope);
+    let mut attribute = Attribute::new(local.as_str(), value);
+    if let Some(prefix) = prefix {
+        attribute = attribute.with_prefix(prefix.into_boxed_str());
+    }
+    if !namespace.is_empty() {
+        attribute = attribute.with_namespace(namespace.into_boxed_str());
+    }
+    let observing = mutation::observing(scope);
+    let old = if observing {
+        with_session(|session| {
+            find(&session.document, node, &local, true)
+                .map(|attribute| attribute.value().to_owned())
+        })
+        .flatten()
+    } else {
+        None
+    };
+    let written = with_session_mut(|session| session.document.set_attribute_node(node, attribute));
+    match written {
+        Some(Ok(())) => {
+            if observing {
+                mutation::announce_attribute(scope, node, &local, old.as_deref());
+            }
+        }
+        Some(Err(error)) => super::bindings::throw_dom_error(scope, error),
+        None => {}
+    }
+}
+
 /// Removes one attribute, and announces the change to the observers.
 fn attribute_remove(
     scope: &mut PinScope<'_, '_>,
@@ -1121,12 +1289,30 @@ fn attribute_remove(
     } else {
         None
     };
-    let local = with_session(|session| {
-        find(&session.document, node, &name, exact).map(|attribute| attribute.name().to_owned())
+    // The store removes an attribute by its local name, which would take a
+    // different attribute when a name is shared across namespaces. The found
+    // attribute decides: a namespaced one is removed by namespace and local
+    // name, and a plain one by its qualified name.
+    let target = with_session(|session| {
+        find(&session.document, node, &name, exact).map(|attribute| {
+            (
+                qualified_name(attribute),
+                attribute.name().to_owned(),
+                attribute.namespace().map(str::to_owned),
+            )
+        })
     })
-    .flatten()
-    .unwrap_or_else(|| name.clone());
-    let removed = with_session_mut(|session| session.document.remove_attribute(node, &local));
+    .flatten();
+    let Some((qualified, local, namespace)) = target else {
+        return_value.set(v8::Boolean::new(scope, false).into());
+        return;
+    };
+    let removed = with_session_mut(|session| match namespace {
+        Some(namespace) => session
+            .document
+            .remove_attribute_ns(node, &namespace, &local),
+        None => session.document.remove_attribute(node, &qualified),
+    });
     match removed {
         Some(Ok(())) => {
             if observing {

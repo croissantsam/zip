@@ -18,11 +18,13 @@
 //! - The cascade covers the author origin, the `style` attribute of an element,
 //!   `!important`, specificity and the order of appearance. There is no user or
 //!   user agent origin yet.
-//! - Computed styles keep the declared value text for a fixed set of eighteen
-//!   known properties, including `width`, `height`, the margins and the
-//!   paddings that layout reads. The `margin`, `padding` and `background`
-//!   shorthands expand to their longhands; other shorthands are ignored, and
-//!   relative values stay as written.
+//! - Computed styles keep the declared value text for a fixed set of twenty
+//!   three known properties, including `width`, `height`, the margins and the
+//!   paddings that layout reads. The `margin`, `padding`, `background`,
+//!   `border`, `border-radius` and `border-<side>` shorthands expand to their
+//!   longhands; other shorthands are ignored, and relative values stay as
+//!   written. A value that names four sides is reduced to its top side, which
+//!   is the one value each longhand holds.
 //!
 //! The crate is safe code only.
 
@@ -34,6 +36,7 @@ mod computed;
 mod property;
 mod query;
 mod selector;
+mod shorthand;
 mod stylesheet;
 
 pub use compute::ComputedStyles;
