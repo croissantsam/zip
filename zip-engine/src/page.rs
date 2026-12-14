@@ -2,6 +2,7 @@
 
 use crate::error::EngineError;
 use crate::ids::{ContextId, PageId};
+use crate::render::RgbaImage;
 use crate::script::{ScriptOutcome, ScriptRealm};
 use std::fmt;
 use std::num::NonZeroU64;
@@ -191,5 +192,20 @@ impl Page {
     /// Returns the document title, when the document has one.
     pub fn title(&self) -> Option<&str> {
         self.title.as_deref()
+    }
+
+    /// Renders the page into a new image at the current viewport size.
+    ///
+    /// The canvas is white. Block layout and paint do not exist yet, so every
+    /// page gives the same image whatever its document. The document stays
+    /// private; only pixels leave. Returns `None` when the viewport has a zero
+    /// side or when the buffer does not fit.
+    #[must_use]
+    pub fn render(&self) -> Option<RgbaImage> {
+        RgbaImage::filled(
+            self.viewport.width(),
+            self.viewport.height(),
+            RgbaImage::WHITE,
+        )
     }
 }

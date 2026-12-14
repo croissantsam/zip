@@ -23,9 +23,10 @@
 //!   [`ScriptEvaluation`]: the completion text, the `document.write` counts and
 //!   the number of nodes added. Navigation does not run page scripts yet.
 //!
-//! Network navigation starts with milestone M4. CSS, layout, paint and
-//! rendering surfaces follow later milestones. Their types must not appear
-//! here before they exist.
+//! Network navigation starts with milestone M4. CSS, layout and real paint
+//! follow later milestones. [`Page::render`] returns the white canvas of the
+//! viewport as an [`RgbaImage`], so a host has pixels to show while the rest
+//! arrives. Layout boxes, computed styles and display lists stay private.
 
 #![forbid(unsafe_code)]
 
@@ -35,6 +36,7 @@ mod error;
 mod event;
 mod ids;
 mod page;
+mod render;
 mod script;
 mod url;
 
@@ -44,5 +46,6 @@ pub use error::EngineError;
 pub use event::EngineEvent;
 pub use ids::{ContextId, NavigationId, PageId};
 pub use page::{DocumentLifecycle, FrameLoader, Page};
+pub use render::RgbaImage;
 pub use script::{ScriptEvaluation, ScriptOutcome, ScriptRealm};
 pub use zip_base::ViewportSize;

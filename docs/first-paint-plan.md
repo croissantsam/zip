@@ -3,10 +3,11 @@
 This is a plan, not a new part of the charter. The test rules stay in §16, the
 brick rules in §4 and the rendering boundary in §3 and §18.
 
-Status: step 1 exists. `zip-wpt-reftest` finds the 18,992 case files under
-`css/` at the pin and records every one as a skip with reason `no-render`; its
-expectation file lists them. There is no layout, no paint and no comparison
-yet.
+Status: steps 1 and 2 exist. `zip-wpt-reftest` finds the 18,992 case files
+under `css/` at the pin and records every one as a skip with reason `no-render`;
+its expectation file lists them. `zip-engine` has `RgbaImage` and `Page::render`,
+which returns the white canvas of the viewport. There is no layout, no paint of
+content and no comparison yet.
 
 ## Why reftests
 
@@ -113,9 +114,10 @@ cargo run -p zip-conformance -- compare \
 1. **Runner skeleton. Done.** It discovers the cases and writes one `skip`
    line per file with reason `no-render`. The expectation file is generated
    from that run. Nothing renders yet and the comparison is green.
-2. **`RgbaImage` and a white canvas.** `Page::render` fills white. Every case
-   still skips or fails, because equal blank images would be a false pass: a
-   `match` case needs its two pages to render their own background.
+2. **`RgbaImage` and a white canvas. Done.** `Page::render` fills white at the
+   viewport size. Every case still skips, because equal blank images would be a
+   false pass: a `match` case needs its two pages to render their own
+   background.
 3. **Block layout.** The viewport becomes one block box with the default body
    margins and the declared width and height.
 4. **Background paint.** The cascade value of `background-color` fills the

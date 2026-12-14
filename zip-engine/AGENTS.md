@@ -13,6 +13,8 @@ AppKit, the C ABI, browser chrome, CSS, layout or rendering internals.
 - `EngineConfig`, `ContextConfig`, `PageConfig`: explicit limits and inputs.
 - `ContextId`, `PageId`, `NavigationId`: non-zero, never reused.
 - `Page`, `DocumentLifecycle`: read-only state, document presence and title.
+- `Page::render`, `RgbaImage`: the white canvas of the viewport, four bytes per
+  pixel in row-major sRGB. Layout boxes and display lists stay private.
 - `EngineEvent`: ordered state changes.
 - `EngineError`: typed failures, including `ScriptError`.
 - `Page::from_html`, `Page::run_script`, `ScriptOutcome`: one page without an
