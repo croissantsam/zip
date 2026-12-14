@@ -43,10 +43,16 @@ const MOVE: &str = r#"
       return;
     }
     var parent = node.parentNode;
+    // A move keeps the nonce of the node, while the insertion at its end
+    // empties it, so the value is put back after the move.
+    var nonce = node.nodeType === 1 ? node.getAttribute('nonce') : null;
     if (parent !== null) {
       parent.removeChild(node);
     }
     this.insertBefore(node, child);
+    if (nonce !== null) {
+      node.setAttribute('nonce', nonce);
+    }
   }
 
   Object.defineProperty(globalThis.__zipPrototypes.node, 'moveBefore', {

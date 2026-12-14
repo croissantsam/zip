@@ -61,8 +61,24 @@ class MultiDict:
         return iter([name for name, _ in self.pairs])
     def keys(self):
         return [name for name, _ in self.pairs]
+    def get_list(self, key):
+        return self._values(key)
+    def values(self, key):
+        return self._values(key)
     def items(self):
-        return list(self.pairs)
+        # The WPT server maps each name to the list of its values, and a handler
+        # reads `item[1][0]` for the first one. A bare value would give the
+        # first byte as an integer, which `redirect.py` writes into a URL.
+        grouped = []
+        seen = {}
+        for name, value in self.pairs:
+            folded = _fold(name)
+            if folded in seen:
+                grouped[seen[folded]][1].append(value)
+            else:
+                seen[folded] = len(grouped)
+                grouped.append((name, [value]))
+        return grouped
 
 class Headers:
     def __init__(self):

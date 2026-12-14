@@ -75,6 +75,17 @@
   Object.defineProperty(Element.prototype, 'constructor', {
     value: Element, writable: true, configurable: true
   });
+  // The six child methods are unscopable, so a name in scope never hides them
+  // inside a `with` block, as the DOM standard says. A case checks the table
+  // and then calls the methods from an `onclick` attribute.
+  var UNSCOPABLE = ['before', 'after', 'replaceWith', 'remove', 'prepend', 'append'];
+  var unscopables = Object.create(null);
+  for (var slot = 0; slot < UNSCOPABLE.length; slot++) {
+    unscopables[UNSCOPABLE[slot]] = true;
+  }
+  Object.defineProperty(Element.prototype, Symbol.unscopables, {
+    value: Object.freeze(unscopables), configurable: true
+  });
   Comment.prototype = Object.create(CharacterData.prototype);
   Object.defineProperty(Comment.prototype, 'constructor', {
     value: Comment, writable: true, configurable: true

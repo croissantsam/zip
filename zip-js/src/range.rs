@@ -532,7 +532,23 @@ const CLASSES: &str = r#"
   var base = 0;
   var LOG_LIMIT = 8000;
 
+  // The number of ranges that have read the log at least once. Until one
+  // exists, no range can observe a record: a new range starts its sync at the
+  // end of the log, so an older record is unreadable for it. A page that never
+  // reads a range therefore stores nothing, and moving a fragment of 10,000
+  // children costs no record at all.
+  var watching = 0;
+
+  function watch(range) {
+    if (range.__sync === undefined) {
+      watching += 1;
+    }
+  }
+
   function push(record) {
+    if (watching === 0) {
+      return;
+    }
     log.push(record);
     if (log.length >= LOG_LIMIT) {
       log.length = 0;
@@ -656,6 +672,7 @@ const CLASSES: &str = r#"
   function sync(range) {
     var end = base + log.length;
     if (range.__sync === undefined) {
+      watch(range);
       range.__sync = end;
       return;
     }
@@ -684,6 +701,7 @@ const CLASSES: &str = r#"
   // Sets one boundary point, after the mutations that the caller already saw.
   // The records up to this point are dropped for this range.
   function at(range, which, node, offset) {
+    watch(range);
     if (which === 'start') {
       range.__start = { node: node, offset: offset };
     } else {
@@ -693,6 +711,9 @@ const CLASSES: &str = r#"
   }
 
   globalThis.__zipRangeUpdates = {
+    // True while at least one range reads the log, so a wrapper can skip its
+    // own bookkeeping when none does.
+    active: function () { return watching > 0; },
     inserted: inserted,
     removed: removed,
     replacedData: replacedData,
@@ -1309,6 +1330,11 @@ const LIVE: &str = r#"
       return;
     }
     var wrapped = function () {
+      // A page that never read a range has no range to update, so the wrappers
+      // stay out of the way and a large move costs no bookkeeping.
+      if (typeof updates.active === 'function' && !updates.active()) {
+        return original.apply(this, arguments);
+      }
       var state = before ? before(this, arguments) : null;
       var result = original.apply(this, arguments);
       if (after) {
@@ -1331,15 +1357,44 @@ const LIVE: &str = r#"
   // A move is a removal and then an insertion, and the spec updates live
   // ranges for both steps: a point inside the moved node collapses to its old
   // parent before the insertion shifts the offsets of the new one.
+  // The position of each moved node in its old parent, read once per parent.
+  //
+  // A fragment of n children used to ask for each position on its own, and one
+  // position costs the walk from the first sibling, so the move cost n squared
+  // steps of `nextSibling`. One walk of each parent answers all of them.
+  function positionsOf(moved) {
+    var byParent = new Map();
+    for (var index = 0; index < moved.length; index++) {
+      var parent = moved[index].parentNode;
+      if (parent === null) {
+        continue;
+      }
+      var positions = byParent.get(parent);
+      if (positions === undefined) {
+        positions = new Map();
+        var position = 0;
+        for (var child = parent.firstChild; child !== null; child = child.nextSibling) {
+          positions.set(child, position);
+          position += 1;
+        }
+        byParent.set(parent, positions);
+      }
+    }
+    return byParent;
+  }
+
   function movingState(node) {
     var moved = movingNodes(node);
     var removed = [];
+    var positions = positionsOf(moved);
     for (var index = 0; index < moved.length; index++) {
       var parent = moved[index].parentNode;
       if (parent !== null) {
+        var inParent = positions.get(parent);
+        var at = inParent === undefined ? fastIndexOf(parent, moved[index]) : inParent.get(moved[index]);
         removed.push({
           parent: parent,
-          index: fastIndexOf(parent, moved[index]),
+          index: at === undefined ? fastIndexOf(parent, moved[index]) : at,
           node: moved[index]
         });
       }

@@ -10,6 +10,7 @@ tests/
   test262/                      Pinned Test262 submodule
   zip-expectations/             Versioned expectations, one file per suite
   tools/zip-conformance/        Expectation checker (workspace crate)
+  tools/test262/                Native runner for the Test262 cases
   tools/wpt-html-parser/        Native runner for the html5lib parser cases
   tools/wpt-url/                Native runner for the url/ cases
   tools/wpt-harness/            Browser harness for the dom and fetch testharness.js cases
@@ -22,16 +23,16 @@ numbers.
 
 Both suites are shallow submodules pinned to one commit. There is no WebDriver
 harness yet. `zip-wpt-harness` runs the `testharness.js` document cases of
-`dom/` and part of `fetch/` over loopback HTTP. The Test262 runner crate
-(`zip-test262`) exists and
-uses V8, but no case is wired into the comparison yet.
+`dom/` and part of `fetch/` over loopback HTTP. The Test262 runner
+(`zip-test262`) runs the pinned cases on V8 and in the Zip host realm, each with
+its own expectation file.
 
 ## Pins
 
 | Suite | Path | Revision | What runs today |
 |---|---|---|---|
 | WPT | `tests/wpt` | `3d7a5a5ccb0373abe7072dab20be08072ac99753` | `html/syntax/parsing/resources/*.dat`; `url/`; `dom/`, `domparsing/`, `mathml/` and part of `fetch/` through `zip-wpt-harness`; the `css/` reftests through `zip-wpt-reftest` |
-| Test262 | `tests/test262` | `e4a5a93b463b02653ce963c58c9fabbfaec528d3` | No case; the V8 runner exists |
+| Test262 | `tests/test262` | `e4a5a93b463b02653ce963c58c9fabbfaec528d3` | 53,999 files of 54,293 through `zip-test262`; module, async, agent and ECMA-402 files skip |
 
 A pin changes in three places together: the submodule checkout, the `revision`
 lines of the expectation files, and this table. `zip-conformance
@@ -114,6 +115,18 @@ for area in conformance-checkers html css; do
     --expectations "tests/zip-expectations/wpt.$area.expectations" \
     --results "target/wpt.$area.results" --complete
 done
+
+# Run the Test262 cases and compare them with their expectations.
+cargo run -p zip-test262 -- --max 0 --out target/test262.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/test262.expectations \
+  --results target/test262.results --complete
+
+# Run the same cases in the Zip host realm, with its own baseline.
+cargo run -p zip-test262 -- --host --max 0 --out target/test262.host.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/test262.host.expectations \
+  --results target/test262.host.results --complete
 
 # Run the url cases and compare them with their expectations.
 cargo run -p zip-wpt-url -- --out target/wpt.url.results

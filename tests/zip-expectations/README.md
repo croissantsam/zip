@@ -22,7 +22,8 @@ browser harness subset. A suite runner writes one results file per run.
 | `wpt.fetch.expectations` | WPT `3d7a5a5` | Known failures and skips of the `fetch/` cases |
 | `wpt.url.expectations` | WPT `3d7a5a5` | Known failures and skips of the `url/` cases |
 | `wpt.reftest.expectations` | WPT `3d7a5a5` | Known failures and skips of the `css/` reftests, each with a reason |
-| `test262.expectations` | Test262 `e4a5a93b` | None yet; V8 exists, no case is wired in (M3) |
+| `test262.expectations` | Test262 `e4a5a93b` | Known failures and skips of the Test262 files on bare V8 |
+| `test262.host.expectations` | Test262 `e4a5a93b` | Known failures and skips of the Test262 files in the Zip host realm |
 
 The counts of the last run are in
 [`../docs/conformance-status.md`](../docs/conformance-status.md).
@@ -36,9 +37,10 @@ the same harness. The `wpt.svg.expectations`, `wpt.referrer-policy.expectations`
 `wpt.service-workers.expectations`, `wpt.shadow-dom.expectations`,
 `wpt.navigation-api.expectations` and `wpt.webvtt.expectations` entries cover
 their areas, through the same harness. `wpt.conformance-checkers.expectations`
-records that area with 0 tests: it checks markup, not browser behavior. The
-`wpt.fetch.expectations` entries cover the `fetch/` directories that run,
-through the same harness. The
+records that area with 0 tests: it checks markup, not browser behavior. The `wpt.fetch.expectations` entries cover the `fetch/` directories that run,
+through the same harness. The `test262.expectations` entries cover the Test262
+files on bare V8, and `test262.host.expectations` covers them in the Zip host
+realm; both run by `zip-test262`. The
 `wpt.url.expectations` entries cover `url/`, run by `zip-wpt-url` against the
 `whatwg-url-parser` brick.
 

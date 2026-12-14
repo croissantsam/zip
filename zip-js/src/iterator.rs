@@ -296,6 +296,11 @@ const WRAPPERS: &str = r#"
       return;
     }
     var wrapped = function () {
+      // With no live NodeIterator there is nothing to adjust, so the wrapper
+      // stays out of the way instead of walking every moved node.
+      if (globalThis.__zipIterators.length === 0) {
+        return original.apply(this, arguments);
+      }
       var removed = collect(this, arguments);
       for (var index = 0; index < removed.length; index++) {
         globalThis.__zipNotifyRemoval(removed[index]);

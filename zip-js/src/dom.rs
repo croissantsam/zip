@@ -370,11 +370,10 @@ pub(crate) fn insert_before(
         if contains(document, child, parent) {
             return Err(DomError::Cycle);
         }
-        let children: Vec<NodeId> = document
-            .node(child)
-            .map(|node| node.children().to_vec())
-            .unwrap_or_default();
-        for item in children {
+        // The fragment is emptied in one step: removing its children one at a
+        // time shifts its list for each of them, which costs the square of the
+        // child count on a large fragment.
+        for item in document.take_children(child) {
             insert_before(document, parent, item, reference)?;
         }
         return Ok(());

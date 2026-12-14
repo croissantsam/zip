@@ -31,6 +31,12 @@ const DEPTH_LIMIT: usize = 512;
 /// The namespace of the `xml` prefix, which needs no declaration.
 const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
 
+/// The namespace of a namespace declaration attribute.
+///
+/// `xmlns` and `xmlns:x` are attributes in this namespace, so a lookup of a
+/// prefix reads a declaration back from the attribute list of its element.
+const XMLNS_NAMESPACE: &str = "http://www.w3.org/2000/xmlns/";
+
 /// How many entity references one parse may expand.
 ///
 /// A recursive declaration such as `<!ENTITY a "&a;">` would otherwise read
@@ -247,12 +253,29 @@ impl Parser<'_, '_> {
             self.document
                 .create_element_ns(namespace.as_deref().unwrap_or(""), prefix, local);
         for (name, value) in attributes {
-            // A declaration is not a namespaced attribute of its own element:
-            // `xmlns:x` has the prefix `xmlns`, which no binding defines.
+            // A declaration lives in the XMLNS namespace: `xmlns` has the
+            // local name `xmlns` and no prefix, and `xmlns:x` has the prefix
+            // `xmlns` and the local name `x`. Keeping it out of that namespace
+            // hides the declaration from `lookupPrefix` and
+            // `lookupNamespaceURI`.
             if name == "xmlns" || name.starts_with("xmlns:") {
-                self.document
-                    .set_attribute_preserving_case(element, &name, &value)
-                    .ok()?;
+                match name.split_once(':') {
+                    Some((_, local)) => self.document.set_attribute_ns(
+                        element,
+                        XMLNS_NAMESPACE,
+                        Some("xmlns"),
+                        local,
+                        &value,
+                    ),
+                    None => self.document.set_attribute_ns(
+                        element,
+                        XMLNS_NAMESPACE,
+                        None,
+                        "xmlns",
+                        &value,
+                    ),
+                }
+                .ok()?;
                 continue;
             }
             let (prefix, local) = split_name(&name);

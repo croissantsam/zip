@@ -404,8 +404,11 @@ const EVENTS: &str = r#"
     });
   }
 
+  // An event the agent makes for a page is trusted; one a script constructs is
+  // not. `zip-js` marks the first kind when it builds the event.
   function isTrustedGetter() {
-    return false;
+    var state = states.get(this);
+    return state !== undefined && state.trusted === true;
   }
 
   function getter(object, name, read) {
@@ -941,6 +944,47 @@ const EVENTS: &str = r#"
 
   globalThis.Event = Event;
   globalThis.CustomEvent = CustomEvent;
+
+  // `ProgressEvent` is the event of a request that moves bytes. `xhr` builds
+  // its progress events here so that a page can check them with `instanceof`.
+  function ProgressEvent(type, eventInitDict) {
+    if (!(this instanceof ProgressEvent)) {
+      throw new TypeError("Failed to construct 'ProgressEvent': constructor requires 'new'.");
+    }
+    if (arguments.length < 1) throw noType('ProgressEvent');
+    Event.call(this, type, eventInitDict);
+    var init = eventInitDict === undefined || eventInitDict === null ? {} : eventInitDict;
+    var state = stateOf(this);
+    state.computable = Boolean(init.lengthComputable);
+    state.loaded = init.loaded === undefined ? 0 : Number(init.loaded);
+    state.total = init.total === undefined ? 0 : Number(init.total);
+  }
+
+  ProgressEvent.prototype = Object.create(Event.prototype);
+  Object.defineProperty(ProgressEvent.prototype, 'constructor', {
+    value: ProgressEvent, writable: true, configurable: true
+  });
+  getter(ProgressEvent.prototype, 'lengthComputable', field('computable'));
+  getter(ProgressEvent.prototype, 'loaded', field('loaded'));
+  getter(ProgressEvent.prototype, 'total', field('total'));
+  globalThis.ProgressEvent = ProgressEvent;
+
+  // The modules of this crate build the events they dispatch: a progress event
+  // for a transfer, a plain event for a state change, both trusted.
+  Object.defineProperty(globalThis, '__zipTrustedEvent', {
+    value: function (kind, type, init, target) {
+      var event = kind === 'progress'
+        ? new ProgressEvent(type, init)
+        : new Event(type, init);
+      var state = stateOf(event);
+      state.trusted = true;
+      state.target = target;
+      state.currentTarget = target;
+      return event;
+    },
+    writable: false,
+    configurable: true
+  });
   globalThis.MessageEvent = MessageEvent;
   globalThis.MessagePort = MessagePort;
   globalThis.MessageChannel = MessageChannel;

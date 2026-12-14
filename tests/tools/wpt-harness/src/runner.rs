@@ -365,12 +365,7 @@ fn run_html(server: &Server, path: &str, html: &str) -> FileOutcome {
 }
 
 /// Runs the scripts of one parsed test document in a realm over `page`.
-fn run_scripts(
-    server: &Server,
-    path: &str,
-    mut page: Page,
-    extraction: Extraction,
-) -> FileOutcome {
+fn run_scripts(server: &Server, path: &str, mut page: Page, extraction: Extraction) -> FileOutcome {
     if extraction.module {
         return skipped(path, "ES module test needs module loading");
     }
@@ -497,6 +492,9 @@ fn frame_source(origin: &str, base: &Path, url: &str) -> Option<String> {
         .ok()?
         .with_header("Connection", "close");
     let response = Client::new().send(request).ok()?;
+    if std::env::var_os("ZIP_HARNESS_DEBUG").is_some() {
+        eprintln!("frame {target}: status {}", response.status());
+    }
     if !response.ok() {
         return None;
     }
@@ -508,8 +506,117 @@ fn frame_source(origin: &str, base: &Path, url: &str) -> Option<String> {
             return None;
         }
     }
-    Some(String::from_utf8_lossy(&response.body).into_owned())
+    let html = String::from_utf8_lossy(&response.body).into_owned();
+    Some(with_frame_driver(&html, &format!("/{}", segments.join("/"))))
 }
+
+/// Adds the driver commands of the harness to a frame document.
+///
+/// A cookie case calls `test_driver.delete_all_cookies()` from inside a frame.
+/// The page realm gets those commands from `harness.js`, but a frame runs its
+/// own realm, and `testdriver-vendor.js` is empty in the pinned checkout, so
+/// every command of `testdriver.js` throws there. The script runs at the end
+/// of the frame document, after the driver script of the page itself.
+fn with_frame_driver(html: &str, path: &str) -> String {
+    let script = FRAME_DRIVER.replace("__ZIP_FRAME_PATH__", path);
+    let tag = format!("<script>{script}</script>");
+    for anchor in ["</body>", "</html>"] {
+        if let Some(at) = last_ignore_case(html, anchor) {
+            let mut out = String::with_capacity(html.len() + tag.len());
+            out.push_str(&html[..at]);
+            out.push_str(&tag);
+            out.push_str(&html[at..]);
+            return out;
+        }
+    }
+    let mut out = html.to_owned();
+    out.push_str(&tag);
+    out
+}
+
+/// Returns the byte offset of the last `needle` in `haystack`, ignoring case.
+fn last_ignore_case(haystack: &str, needle: &str) -> Option<usize> {
+    haystack.to_ascii_lowercase().rfind(&needle.to_ascii_lowercase())
+}
+
+/// Fills the driver of a frame realm with the cookie commands the suite needs.
+///
+/// `__ZIP_FRAME_PATH__` becomes the path of the frame document, so a cookie
+/// set with `path=/cookies` is cleared from the paths above it too.
+const FRAME_DRIVER: &str = r#"(function () {
+  // `cookie-test.js` walks `window.top` to reach the root window before it
+  // talks to the driver. A frame that reports itself as its own top window
+  // skips that walk.
+  if (globalThis.top === undefined) globalThis.top = globalThis;
+  var driver = globalThis.test_driver_internal;
+  if (driver === null || typeof driver !== 'object') return;
+  var path = '__ZIP_FRAME_PATH__';
+  function cookieString() {
+    var doc = globalThis.document;
+    if (doc === null || typeof doc !== 'object') return '';
+    return String(doc.cookie || '');
+  }
+  function paths() {
+    var out = ['/'];
+    var rest = path;
+    while (rest.length > 1) {
+      var cut = rest.lastIndexOf('/');
+      rest = cut <= 0 ? '' : rest.slice(0, cut);
+      out.push(rest === '' ? '/' : rest);
+      out.push(rest === '' ? '/' : rest + '/');
+    }
+    return out;
+  }
+  function entries() {
+    var visible = cookieString();
+    var parts = visible === '' ? [] : visible.split('; ');
+    var out = [];
+    for (var index = 0; index < parts.length; index += 1) {
+      var at = parts[index].indexOf('=');
+      out.push({
+        name: at < 0 ? parts[index] : parts[index].slice(0, at),
+        value: at < 0 ? '' : parts[index].slice(at + 1)
+      });
+    }
+    return out;
+  }
+  driver.set_test_context = function () { return Promise.resolve(); };
+  driver.delete_all_cookies = function () {
+    var all = entries();
+    var places = paths();
+    for (var p = 0; p < places.length; p += 1) {
+      for (var n = 0; n < all.length; n += 1) {
+        globalThis.document.cookie = all[n].name + '=; Max-Age=0; path=' + places[p];
+      }
+    }
+    return Promise.resolve();
+  };
+  driver.get_all_cookies = function () {
+    var all = entries();
+    var out = [];
+    for (var index = 0; index < all.length; index += 1) {
+      out.push({
+        name: all[index].name,
+        value: all[index].value,
+        path: '/',
+        domain: '',
+        secure: false,
+        httpOnly: false,
+        sameSite: 'None',
+        expiry: null
+      });
+    }
+    return Promise.resolve(out);
+  };
+  driver.get_named_cookie = function (name) {
+    return driver.get_all_cookies().then(function (cookies) {
+      for (var index = 0; index < cookies.length; index += 1) {
+        if (cookies[index].name === name) return cookies[index];
+      }
+      return Promise.reject(new Error('no cookie named ' + name));
+    });
+  };
+})();"#;
 
 /// Reports whether `authority` names this machine, with or without a port.
 fn is_loopback_authority(authority: &str) -> bool {

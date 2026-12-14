@@ -17,14 +17,14 @@ run, never from this page.
 |---|---|---|---|---|
 | WPT, html5lib parser cases | `3d7a5a5` | 62 case files, 1,973 cases | 1,973 cases | 2.5% of the 78,097 WPT test files |
 | WPT, `url/` cases | `3d7a5a5` | 4 run files, 1,376 cases | 1,376 cases | 100% of the 1,376 cases |
-| WPT, `dom/` harness | `3d7a5a5` | 731 run files of 868, 61,632 tests | 60,025 tests | 97% of the 61,632 tests |
-| WPT, `fetch/` harness | `3d7a5a5` | 75 run files of 341 recorded, 1,315 tests | 811 tests | 62% of the 1,315 tests |
+| WPT, `dom/` harness | `3d7a5a5` | 731 run files of 868, 61,765 tests | 60,067 tests | 97% of the 61,765 tests |
+| WPT, `fetch/` harness | `3d7a5a5` | 75 run files of 341 recorded, 1,315 tests | 1,061 tests | 81% of the 1,315 tests |
 | WPT, `domparsing/` harness | `3d7a5a5` | 108 files, 5,152 tests | 192 tests | 3.7% of the 5,152 tests |
 | WPT, `mathml/` harness | `3d7a5a5` | 651 files, 2,902 tests | 40 tests | 1.4% of the 2,902 tests |
 | WPT, `conformance-checkers/` | `3d7a5a5` | 4,400 files, 0 tests | 0 | 0% |
 | WPT, eight area harnesses | `3d7a5a5` | `svg/`, `referrer-policy/`, `content-security-policy/`, `mixed-content/`, `service-workers/`, `shadow-dom/`, `navigation-api/`, `webvtt/`: 7,137 files, 49,570 tests | 1,292 tests | 2.6% of the 49,570 tests |
 | WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 646 pass, 1,734 fail, 16,610 skip | 646 case files | 3.4% of the 18,990 reftest files |
-| Test262 | `e4a5a93b` | No case wired, 54,293 test files | 0 | 0% |
+| Test262, V8 | `e4a5a93b` | 53,999 files of 54,293, 85,152 cases | 82,825 cases | 97.3% of the 85,152 cases |
 
 ### The WPT areas
 
@@ -38,7 +38,7 @@ reads counts as not run, not as a measured failure.
 | `html/syntax/parsing` (outside the 78,097) | 62 `.dat` | — | cases | 1,973 | 0 | 0% |
 | `url/` | 6 | 0.0% | cases | 1,376 | 0 | 0% |
 | `dom/` | 796 | 1.0% | subtests | 59,975 | 1,652 | 2.7% |
-| `fetch/` | 346 | 0.4% | tests | 726 | 589 | 44.8% |
+| `fetch/` | 346 | 0.4% | tests | 1,061 | 254 | 19.3% |
 | `domparsing/` | 104 | 0.1% | tests | 192 | 4,960 (4,576 fail, 384 timeout) | 96.3% |
 | `css/` reftests | 18,990 | 24.3% | files | 707 | 18,283 (1,666 fail, 16,617 skip) | 96.3% |
 | `css/` other cases | 21,554 | 27.6% | files | 0 | 21,554 not run | 100% |
@@ -90,9 +90,9 @@ eight area harnesses and the `css/` reftests today, and nothing else of WPT.
 The `fetch/` row counts the five directories that run end to end today:
 `fetch/api/headers/`, `fetch/api/basic/`, `fetch/api/redirect/`,
 `fetch/content-length/` and `fetch/h1-parsing/`. `fetch/http-cache/` and
-`cookies/` sit outside the row: they do not run end to end yet. The cookie
-cases need the engine to give the realm a cookie bridge; without one,
-`document.cookie` is empty. `wpt.fetch.expectations`
+`cookies/` sit outside the row: they do not run end to end yet. A cookie case
+calls the driver from a frame realm, which the harness cannot reach; a cache
+case fails on a header the client does not keep. `wpt.fetch.expectations`
 holds every recorded file of the network scope, so the row grows as the rest
 of that list starts to run; it is not the whole of `fetch/` yet. A run of `fetch
 ` as one directory also reaches files with no entry, so it is not a complete
@@ -107,7 +107,7 @@ instead.
 | Suite | Path | What runs today |
 |---|---|---|
 | WPT | `tests/wpt` | `html/syntax/parsing/resources/*.dat`; `url/`; `dom/`, `domparsing/`, `mathml/`, eight other areas and part of `fetch/` through `zip-wpt-harness`; the `css/` reftests through `zip-wpt-reftest` |
-| Test262 | `tests/test262` | No case; the V8 runner exists |
+| Test262 | `tests/test262` | 53,999 files through `zip-test262`, on V8 and in the Zip host realm; module, async, agent and ECMA-402 files skip |
 
 A pin changes in three places together: the submodule checkout, the `revision`
 lines of the expectation files, and the pin column above. `zip-conformance
@@ -127,7 +127,7 @@ Test262 holds the ECMAScript language and built-in cases under
 | `zip-wpt-url` | Runs the `url/` cases against the URL brick |
 | `zip-wpt-harness` | Runs the `dom/`, `domparsing/`, `mathml/`, eight other areas and `fetch/` `testharness.js` cases over loopback HTTP |
 | `zip-wpt-reftest` | Renders and compares the `css/` reftests, and records the reason of every skip |
-| `zip-test262` | Runs Test262 cases on V8 |
+| `zip-test262` | Runs Test262 cases on V8 and in the Zip host realm |
 
 Each runner writes one results file per run in the `zip-conformance` results
 format. A comparison with the expectation file decides pass or fail. A runner
@@ -212,9 +212,19 @@ waits for an event or a promise that never settles. The usual missing APIs:
   through its host. `Node.contains` and `Node.isSameNode` take the IDL `Node?`,
   so an absent argument raises `TypeError`.
 - `XPathResult` and `document.evaluate` exist, over paths, predicates, unions,
-  the node-set comparisons and the core functions. The detached-nodes file does
-  not finish: it creates 10,005 elements three times, and an insertion costs
-  time in the size of its parent.
+  the node-set comparisons and the core functions, and the detached-nodes file
+  passes 19 of 19 in 5 s.
+- An insertion no longer costs time in the size of its parent: the wrappers of
+  `range.rs` read the position of each moved node in one pass per parent, they
+  keep no record until a page has read a `Range`, and a fragment empties in one
+  step (`take_children` of the brick). A move of 1,000 children fell from about
+  1,000 ms to 35 ms, and 10,000 insertions take 468 ms.
+- `Node-lookupPrefix` passes 11 of 11: the XML parser keeps `xmlns` and
+  `xmlns:*` in the XMLNS namespace, so a prefix declaration is found.
+- A `template` keeps its contents: `content` returns the fragment, and
+  `Symbol.unscopables` lists the methods a template shadows. An insertion
+  clears the `nonce` of the node, as the standard says, and `moveBefore` puts
+  it back.
 - `createElementNS` still misses name-validation cases in
   `Document-createElement-namespace`, and `attributes.html` fails on the
   `style` reflection of an element.
@@ -274,11 +284,18 @@ them with `cargo test`. Its numbers live in its
 
 ## Test262
 
-The runner exists and uses V8, but no case is wired into the comparison. The
-runner applies the Test262 harness, its metadata and the negative-test rules. It
-counts one case per strictness variant (sloppy, strict, raw) and skips files it
-cannot run yet: `module`, `async`, agent blocking (`CanBlockIsFalse`,
+`zip-test262` has two modes. The default uses a bare V8 context; its row in the
+suite table is a V8 score, not a Zip score. `--host` uses the `zip-js` realm of
+a page and measures the host. Each mode has its own baseline.
+
+Both modes apply the Test262 harness, its metadata and the negative-test rules.
+They count one case per strictness variant (sloppy, strict, raw) and skip files
+they cannot run yet: `module`, `async`, agent blocking (`CanBlockIsFalse`,
 `CanBlockIsTrue`), `IsHTMLDDA`, module resolution and ECMA-402 (`intl402/`).
+
+The run reads 53,999 files; the other 294 of the 54,293 `.js` files are
+`_FIXTURE` support files. It records 1,242 failing files and 9,837 skipped
+files in `test262.expectations`; 42,920 files pass.
 
 ## What does not run yet
 
@@ -325,6 +342,7 @@ cannot run yet: `module`, `async`, agent blocking (`CanBlockIsFalse`,
 | `wpt.fetch.expectations` | WPT `3d7a5a5` |
 | `wpt.reftest.expectations` | WPT `3d7a5a5` |
 | `test262.expectations` | Test262 `e4a5a93b` |
+| `test262.host.expectations` | Test262 `e4a5a93b` |
 
 An entry is `fail PATH OWNER REASON` or `skip PATH OWNER REASON`, under a
 `suite` line and a `revision` line. `#` starts a comment. The path is relative
@@ -415,6 +433,18 @@ cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.reftest.expectations \
   --results target/wpt.reftest.results --complete
 
+# Part 5: the Test262 cases, then compare.
+cargo run -p zip-test262 -- --max 0 --out target/test262.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/test262.expectations \
+  --results target/test262.results --complete
+
+# The Zip host realm, with its own baseline.
+cargo run -p zip-test262 -- --host --max 0 --out target/test262.host.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/test262.host.expectations \
+  --results target/test262.host.results --complete
+
 # The same cases against a real browser, on a filtered subset: it names the
 # color and the geometry that Zip paints differently.
 cargo run -p zip-wpt-reftest -- --filter css/css-backgrounds --chromium auto \
@@ -464,12 +494,14 @@ In order of what moves the number most:
 3. `XMLSerializer` and the URL base of `DOMParser`, which block most of
    `domparsing/`.
 4. `element.createValueRange` in the tentative `OpaqueRange` suite.
-5. The cost of an insertion in the tree: a parent of 10,000 children makes an
-   append quadratic, which is why the detached-nodes XPath file cannot finish.
-   The same cost reaches every page that builds a large list.
+5. A handler content attribute such as `onclick` set through `setAttribute`
+   installs no listener: it costs `remove-unscopable` and others.
+   `shadowRoot.getElementById` is missing, and `createDocumentType` refuses a
+   name the suite accepts.
 6. The XML leftovers above: the tag match, `lookupPrefix`, and `CDATASection`
    with its node type in the brick.
 7. Shadow DOM slots and the flattened tree, `customElements`, `window.frames`
    as the window proxy, and the timer driver of the harness for a repeating
    interval.
-8. Wiring Test262 into the comparison, so it reports a real number.
+8. The 2,327 failing Test262 cases across 1,242 files; the baseline names
+   each file.

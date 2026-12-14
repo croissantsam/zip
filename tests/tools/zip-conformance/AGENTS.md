@@ -10,7 +10,7 @@ the same suite revision. It also writes a baseline expectation file from one
 results file, so a new area starts from a real run.
 
 It runs no test suite itself, reads no web content and knows no engine type.
-Suite runners arrive with the WPT and Test262 integration.
+Suite runners live in `tests/tools`.
 
 ## Public API
 

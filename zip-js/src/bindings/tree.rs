@@ -163,6 +163,29 @@ fn is_inclusive_ancestor(document: &Document, node: NodeId, of: NodeId) -> bool 
     false
 }
 /// Runs `appendChild`.
+/// Clears the `nonce` attribute of a node that joins a tree.
+///
+/// Inserting a node hides its nonce, so the attribute reads empty afterwards. A
+/// move keeps it, because the node never left the tree. Only an element that
+/// carries the attribute changes.
+fn clear_nonce(node: NodeId) {
+    with_session_mut(|session| {
+        let carries = session
+            .document
+            .node(node)
+            .and_then(|node| node.data().as_element())
+            .is_some_and(|element| {
+                element
+                    .attributes()
+                    .iter()
+                    .any(|attribute| attribute.name() == "nonce")
+            });
+        if carries {
+            let _ = session.document.set_attribute(node, "nonce", "");
+        }
+    });
+}
+
 pub(crate) fn node_append_child(
     scope: &mut PinScope<'_, '_>,
     arguments: FunctionCallbackArguments<'_>,
@@ -198,6 +221,7 @@ pub(crate) fn node_append_child(
     match with_session_mut(|session| dom::insert_before(&mut session.document, parent, child, None))
     {
         Some(Ok(())) => {
+            clear_nonce(child);
             if observing {
                 super::super::mutation::announce_child_list(
                     scope,
@@ -308,6 +332,7 @@ pub(crate) fn node_insert_before(
         dom::insert_before(&mut session.document, parent, child, reference)
     }) {
         Some(Ok(())) => {
+            clear_nonce(child);
             if observing {
                 super::super::mutation::announce_child_list(
                     scope,

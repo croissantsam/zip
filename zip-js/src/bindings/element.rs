@@ -11,6 +11,51 @@ use v8::{
     ReturnValue, Value,
 };
 use zip_dom::NodeId;
+
+/// Reports whether `node` is a `template` element.
+pub(crate) fn is_template_node(node: NodeId) -> bool {
+    with_session(|session| {
+        session
+            .document
+            .node(node)
+            .and_then(|node| node.data().as_element())
+            .is_some_and(|element| element.name() == "template")
+    })
+    .unwrap_or(false)
+}
+
+/// Reads the content of a `template` element.
+///
+/// The parser stores the content of a template as a fragment child of the
+/// element, so the getter hands that fragment out and creates it on demand for
+/// a template that no parser built.
+pub(crate) fn element_get_content(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(element) = node_from_object(scope, arguments.holder()) else {
+        return;
+    };
+    let contents = with_session_mut(|session| {
+        let existing = session.document.node(element).and_then(|node| {
+            node.children().iter().copied().find(|child| {
+                dom::kind(&session.document, *child) == Some(dom::NodeKind::TemplateContents)
+            })
+        });
+        if let Some(found) = existing {
+            return Some(found);
+        }
+        let fragment = session.document.create_template_contents();
+        session.document.append_child(element, fragment).ok()?;
+        Some(fragment)
+    })
+    .flatten();
+    if let Some(fragment) = contents {
+        return_value.set(node_object(scope, fragment).into());
+    }
+}
 /// Reads `textContent` of an element.
 pub(crate) fn element_get_text(
     scope: &mut PinScope<'_, '_>,

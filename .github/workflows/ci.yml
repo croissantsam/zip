@@ -174,6 +174,44 @@ jobs:
               --results "target/wpt.$area.results" --complete
           done
 
+  test262:
+    name: Test262
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Run the Test262 cases
+        run: cargo run -p zip-test262 -- --max 0 --out target/test262.results
+      - name: Compare with expectations
+        run: >
+          cargo run -p zip-conformance -- compare
+          --expectations tests/zip-expectations/test262.expectations
+          --results target/test262.results --complete
+
+  test262-host:
+    name: Test262 Zip host
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Run Test262 in the Zip host realm
+        run: cargo run -p zip-test262 -- --host --max 0 --out target/test262.host.results
+      - name: Compare with expectations
+        run: >
+          cargo run -p zip-conformance -- compare
+          --expectations tests/zip-expectations/test262.host.expectations
+          --results target/test262.host.results --complete
+
   c-abi:
     name: C ABI
     runs-on: ubuntu-latest

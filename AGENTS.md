@@ -63,6 +63,7 @@ is the HTML parser, and the WPT html5lib tree construction cases test it alone.
 | `zip-cli/` | Headless browser application |
 | `zip-shell/` | SwiftUI macOS application; calls `zip-ffi` only |
 | `tests/tools/zip-conformance/` | Expectation checker for the suites |
+| `tests/tools/test262/` | Native runner for the Test262 cases |
 | `tests/tools/wpt-html-parser/` | Native runner for the WPT html5lib parser cases |
 | `tests/tools/wpt-harness/` | Browser harness for the WPT `testharness.js` cases |
 | `tests/tools/wpt-url/` | Native runner for the WPT `url/` cases |
@@ -111,6 +112,14 @@ for area in conformance-checkers html css; do
     --expectations "tests/zip-expectations/wpt.$area.expectations" \
     --results "target/wpt.$area.results" --complete
 done
+cargo run -p zip-test262 -- --max 0 --out target/test262.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/test262.expectations \
+  --results target/test262.results --complete
+cargo run -p zip-test262 -- --host --max 0 --out target/test262.host.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/test262.host.expectations \
+  --results target/test262.host.results --complete
 cargo run -p zip-wpt-url -- --out target/wpt.url.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.url.expectations \
@@ -263,9 +272,9 @@ usual cause of a failure or a time out. The baselines live in
 `tests/zip-expectations/wpt.dom.expectations`,
 `wpt.domparsing.expectations`, `wpt.mathml.expectations`,
 `wpt.<area>.expectations` for the eight areas, and `wpt.fetch.expectations`. `zip-wpt-reftest` renders the `css/` reftests and
-compares the pixels, with `wpt.reftest.expectations`. The `zip-test262` runner
-exists, but no case is wired into the comparison. The counts live in
-`docs/conformance-status.md`.
+compares the pixels, with `wpt.reftest.expectations`. `zip-test262` runs the Test262 cases on V8 and in
+the Zip host realm; `test262.expectations` and `test262.host.expectations` hold
+the two baselines. The counts live in `docs/conformance-status.md`.
 
 Engine navigation is synchronous and accepts `about:blank` and non-base64
 `data:text/html` URLs. Network navigation arrives with M4. The first paint

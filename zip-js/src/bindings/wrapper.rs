@@ -70,6 +70,11 @@ fn build_node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s
             set_getter(scope, object, "namespaceURI", element_get_namespace_uri);
             set_getter(scope, object, "prefix", element_get_prefix);
             set_getter(scope, object, "localName", element_get_local_name);
+            // The content of a template is its fragment child, and only a
+            // template element has one.
+            if is_template_node(node) {
+                set_getter(scope, object, "content", element_get_content);
+            }
             set_getter_setter(scope, object, "id", element_get_id, element_set_id);
             set_getter_setter(
                 scope,

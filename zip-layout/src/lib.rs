@@ -77,8 +77,8 @@ pub use types::{
 
 pub(crate) use flow::*;
 pub(crate) use length::*;
-pub(crate) use offset::Place;
 pub(crate) use margin::*;
+pub(crate) use offset::Place;
 pub(crate) use style::*;
 
 use zip_base::ViewportSize;

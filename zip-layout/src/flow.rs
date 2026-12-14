@@ -189,11 +189,17 @@ pub(crate) fn layout_block(
         block.gradient = gradient(style, width, height);
         block.border_radius = radius(style, width, height);
         block.layer = layer(style, x, border_top, width, height);
+        // A relative box moves after this pass, but its offset path is measured
+        // from where the box ends up, so the shift counts here.
+        let (dx, dy) = match scheme(style) {
+            Scheme::Relative => relative_delta(&offsets(style, parent.width, parent.height)),
+            _ => (0.0, 0.0),
+        };
         block.transform = transform(
             style,
             Place {
-                x,
-                y: border_top,
+                x: x + dx,
+                y: border_top + dy,
                 width,
                 height,
                 font: style.map_or(16.0, font_size_px),

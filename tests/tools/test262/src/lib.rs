@@ -13,6 +13,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Once;
 use v8::{Local, PinScope, Value};
+use zip_engine::{Page, ScriptRealm, ViewportSize};
 
 /// A failure of one test case.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,6 +48,8 @@ pub struct RunSummary {
     pub suite: String,
     /// Suite revision taken from git, or `unknown`.
     pub revision: String,
+    /// Whether the cases ran in the Zip page realm instead of bare V8.
+    pub host: bool,
     /// Number of files considered after filtering.
     pub files: usize,
     /// Number of variants executed.
@@ -64,34 +67,33 @@ pub struct RunSummary {
 }
 
 impl RunSummary {
-    /// Renders the results file.
+    /// Renders the conformance results file.
+    ///
+    /// One line per file: `pass` when every variant passed, `fail` when one
+    /// failed, `skip` when the runner did not run it. The case counts stay in
+    /// the `--details` log, where `baseline` reads them for the reason.
     pub fn results_file(&self) -> String {
         let mut text = String::new();
-        text.push_str("# zip-test262 results\n");
-        let _ = writeln!(text, "suite {}", self.suite);
+        text.push_str("# zip-conformance results v1\n");
+        text.push_str("suite test262\n");
+        text.push_str(if self.host {
+            "# realm zip\n"
+        } else {
+            "# realm v8\n"
+        });
         let _ = writeln!(text, "revision {}", self.revision);
-        let _ = writeln!(text, "files {}", self.files);
-        let _ = writeln!(text, "cases {}", self.cases);
-        let _ = writeln!(text, "passed {}", self.passed);
-        let _ = writeln!(text, "failed {}", self.failed);
-        let _ = writeln!(text, "skipped {}", self.skipped);
         for outcome in &self.outcomes {
             match &outcome.skip {
                 Some(reason) => {
                     let _ = writeln!(text, "skip {} {}", outcome.path, reason);
                 }
+                None if outcome.failed == 0 => {
+                    let _ = writeln!(text, "pass {}", outcome.path);
+                }
                 None => {
-                    let _ = writeln!(
-                        text,
-                        "file {} cases {} passed {} failed {}",
-                        outcome.path, outcome.cases, outcome.passed, outcome.failed
-                    );
+                    let _ = writeln!(text, "fail {}", outcome.path);
                 }
             }
-        }
-        for failure in &self.failures {
-            let message = failure.message.replace('\n', " ");
-            let _ = writeln!(text, "fail {} {} {}", failure.path, failure.case, message);
         }
         text
     }
@@ -105,6 +107,7 @@ pub fn run_suite(
     suite: &Path,
     filter: Option<&str>,
     max_files: usize,
+    host: bool,
 ) -> Result<RunSummary, String> {
     let root = suite.join("test");
     if !root.is_dir() {
@@ -124,8 +127,15 @@ pub fn run_suite(
         paths.truncate(max_files);
     }
 
-    initialize_v8();
-    let mut isolate = v8::Isolate::new(Default::default());
+    if !host {
+        initialize_v8();
+    }
+    let mut isolate = if host {
+        None
+    } else {
+        Some(v8::Isolate::new(Default::default()))
+    };
+    let mut page = host.then(|| Page::from_html("", ViewportSize::new(1024, 768)));
     let mut cache = HashMap::new();
     let assert_js = read_harness(suite, "assert.js", &mut cache)?;
     let sta_js = read_harness(suite, "sta.js", &mut cache)?;
@@ -133,6 +143,7 @@ pub fn run_suite(
     let mut summary = RunSummary {
         suite: suite.display().to_string(),
         revision: revision(suite),
+        host,
         files: paths.len(),
         cases: 0,
         passed: 0,
@@ -179,14 +190,27 @@ pub fn run_suite(
         for strict in variants(&metadata) {
             let case = case_name(strict, raw);
             outcome.cases += 1;
-            let result = run_case(
-                &mut isolate,
-                &harness,
-                &source,
-                strict,
-                raw,
-                metadata.negative.as_ref(),
-            );
+            let result = if let Some(page) = page.as_mut() {
+                run_case_host(
+                    page,
+                    &harness,
+                    &source,
+                    strict,
+                    raw,
+                    metadata.negative.as_ref(),
+                )
+            } else if let Some(isolate) = isolate.as_mut() {
+                run_case(
+                    isolate,
+                    &harness,
+                    &source,
+                    strict,
+                    raw,
+                    metadata.negative.as_ref(),
+                )
+            } else {
+                return Err("no JavaScript runtime is available".to_owned());
+            };
             match result {
                 Ok(()) => {
                     outcome.passed += 1;
@@ -449,6 +473,65 @@ fn run_case(
             None => Err(format!("{}: {}", error.name, error.message)),
         },
     }
+}
+
+/// Executes one variant in the Zip page realm.
+fn run_case_host(
+    page: &mut Page,
+    harness: &Harness<'_>,
+    source: &str,
+    strict: bool,
+    raw: bool,
+    negative: Option<&Negative>,
+) -> Result<(), String> {
+    let mut realm = page
+        .open_script_realm()
+        .map_err(|error| format!("cannot open the Zip realm: {error}"))?;
+
+    if !raw {
+        for (name, code) in [("assert.js", harness.assert_js), ("sta.js", harness.sta_js)] {
+            eval_host(&mut realm, code)
+                .map_err(|error| format!("{name}: {}: {}", error.name, error.message))?;
+        }
+        eval_host(&mut realm, harness.shim)
+            .map_err(|error| format!("runner shim: {}: {}", error.name, error.message))?;
+        for (name, code) in harness.includes {
+            eval_host(&mut realm, code)
+                .map_err(|error| format!("{name}: {}: {}", error.name, error.message))?;
+        }
+    }
+
+    let body = if strict {
+        format!("\"use strict\";\n{source}")
+    } else {
+        source.to_owned()
+    };
+
+    match eval_host(&mut realm, &body) {
+        Ok(()) => match negative {
+            Some(negative) => Err(format!(
+                "expected {} but no exception was thrown",
+                negative.kind
+            )),
+            None => Ok(()),
+        },
+        Err(error) => match negative {
+            Some(negative) if error.name == negative.kind => Ok(()),
+            Some(negative) => Err(format!(
+                "expected {}, got {}: {}",
+                negative.kind, error.name, error.message
+            )),
+            None => Err(format!("{}: {}", error.name, error.message)),
+        },
+    }
+}
+
+/// Evaluates one script in the Zip page realm.
+fn eval_host(realm: &mut ScriptRealm<'_>, code: &str) -> Result<(), EvalError> {
+    realm.eval(code).map(|_| ()).map_err(|error| EvalError {
+        name: error.name,
+        message: error.message,
+    })
 }
 
 /// Evaluates `code` as a classic script.

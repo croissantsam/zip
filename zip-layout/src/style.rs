@@ -149,10 +149,7 @@ pub(crate) fn border_width(value: &str) -> f32 {
 /// The matrix of `transform` is in `transform.rs` and the matrix of
 /// `offset-path` is in `offset.rs`; CSS applies the offset first, so this
 /// helper composes the two into the one matrix the painter applies.
-pub(crate) fn transform(
-    style: Option<&ComputedStyle<'_>>,
-    place: Place,
-) -> Option<Transform> {
+pub(crate) fn transform(style: Option<&ComputedStyle<'_>>, place: Place) -> Option<Transform> {
     let style = style?;
     let base = crate::transform::of(Some(style), place.width, place.height);
     let moved = crate::offset::of(style, place);

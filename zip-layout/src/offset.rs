@@ -18,6 +18,9 @@
 
 use crate::types::Transform;
 use crate::{ROOT_FONT, pixel};
+mod path;
+
+use path::{point_on, polyline};
 use zip_style::{ComputedStyle, PropertyId};
 
 /// Where a box sits, so a percentage of a path can resolve.
@@ -39,7 +42,7 @@ pub(crate) struct Place {
 
 /// One point of a path and the direction of the path there.
 #[derive(Clone, Copy, Debug)]
-struct Along {
+pub(super) struct Along {
     /// Offset from the top left of the box, across.
     x: f32,
     /// Offset from the top left of the box, down.
@@ -58,44 +61,43 @@ pub(crate) fn of(style: &ComputedStyle<'_>, place: Place) -> Option<Transform> {
     }
     let distance = style.get(PropertyId::OffsetDistance).trim();
     let rotate = style.get(PropertyId::OffsetRotate).trim();
+    // The point is on the path; the angle only turns the box around it, so an
+    // `offset-rotate` that overrides the tangent keeps the point on the path.
     let along = if let Some(ray) = ray(declared, place) {
-        let angle = rotate_angle(rotate, ray.angle)?;
         let travelled = travel(distance, ray.length, place, false)?;
         Along {
-            x: travelled * angle.cos(),
-            y: travelled * angle.sin(),
-            angle,
+            x: travelled * ray.angle.cos(),
+            y: travelled * ray.angle.sin(),
+            angle: ray.angle,
         }
     } else {
         let points = polyline(declared)?;
-        let point = point_on(&points, distance, place)?;
-        let angle = rotate_angle(rotate, point.angle)?;
-        Along {
-            x: point.x,
-            y: point.y,
-            angle,
-        }
+        point_on(&points, distance, place)?
     };
-    Some(pivot(along, origin(style, place.width, place.height)))
+    let angle = rotate_angle(rotate, along.angle)?;
+    Some(pivot(
+        along,
+        angle,
+        origin(style, place.width, place.height),
+    ))
 }
 
-/// Builds the matrix that puts the box at `along`, turned to its angle, and
-/// pivots it on `origin`.
-fn pivot(along: Along, origin: [f32; 2]) -> Transform {
-    let (sin, cos) = along.angle.sin_cos();
+/// Builds the matrix that puts the box at `along` and turns it to `angle`
+/// around `origin`.
+///
+/// The box rotates about its own origin, which sits on the point of the path,
+/// so the point itself is not turned: it is added after the rotation.
+fn pivot(along: Along, angle: f32, origin: [f32; 2]) -> Transform {
+    let (sin, cos) = angle.sin_cos();
     let (a, b, c, d) = (cos, sin, -sin, cos);
-    // The point of the path is applied inside the rotation, so the box lands on
-    // it and turns around its own transform-origin.
-    let e = a * along.x + c * along.y;
-    let f = b * along.x + d * along.y;
     let (x, y) = (origin[0], origin[1]);
     Transform {
         a,
         b,
         c,
         d,
-        e: e + x - (a * x + c * y),
-        f: f + y - (b * x + d * y),
+        e: along.x + x - (a * x + c * y),
+        f: along.y + y - (b * x + d * y),
         origin,
     }
 }
@@ -124,8 +126,11 @@ fn origin(style: &ComputedStyle<'_>, width: f32, height: f32) -> [f32; 2] {
         None => Some(height / 2.0),
     };
     [
-        across.filter(|value| value.is_finite()).unwrap_or(width / 2.0),
-        down.filter(|value| value.is_finite()).unwrap_or(height / 2.0),
+        across
+            .filter(|value| value.is_finite())
+            .unwrap_or(width / 2.0),
+        down.filter(|value| value.is_finite())
+            .unwrap_or(height / 2.0),
     ]
 }
 
@@ -180,6 +185,8 @@ fn ray(text: &str, place: Place) -> Option<Ray> {
             place.containing?;
             edge(place).into_iter().fold(0.0, f32::max)
         }
+        Some("closest-corner") => corner(place).into_iter().fold(f32::INFINITY, f32::min),
+        Some("farthest-corner") => corner(place).into_iter().fold(0.0, f32::max),
         Some("sides") | None => side(place, angle),
         Some(_) => return None,
     };
@@ -200,6 +207,18 @@ fn edge(place: Place) -> [f32; 4] {
     }
 }
 
+/// Returns the four distances from the top left of the box to the corners of
+/// its containing block.
+fn corner(place: Place) -> [f32; 4] {
+    let [left, top, right, bottom] = edge(place);
+    [
+        (left * left + top * top).sqrt(),
+        (right * right + top * top).sqrt(),
+        (left * left + bottom * bottom).sqrt(),
+        (right * right + bottom * bottom).sqrt(),
+    ]
+}
+
 /// Returns where a ray of that direction leaves the containing block.
 fn side(place: Place, angle: f32) -> f32 {
     let [left, top, right, bottom] = edge(place);
@@ -217,7 +236,7 @@ fn side(place: Place, angle: f32) -> f32 {
 ///
 /// A percentage of the path length is wrapped on a closed path and clamped on
 /// an open one, as CSS says.
-fn travel(text: &str, length: f32, place: Place, closed: bool) -> Option<f32> {
+pub(super) fn travel(text: &str, length: f32, place: Place, closed: bool) -> Option<f32> {
     let word = text.trim();
     let value = if word.is_empty() || word.eq_ignore_ascii_case("auto") {
         0.0
@@ -292,227 +311,4 @@ fn angle(word: &str) -> Option<f32> {
         }
     }
     None
-}
-
-/// One point of a polyline and its tangent.
-#[derive(Clone, Copy, Debug)]
-struct Step {
-    /// Offset across, from the top left of the box.
-    x: f32,
-    /// Offset down.
-    y: f32,
-    /// Tangent at that point.
-    angle: f32,
-    /// Distance from the start of the path.
-    length: f32,
-}
-
-/// Returns the point of a polyline at one `offset-distance`.
-fn point_on(points: &[Step], distance: &str, place: Place) -> Option<Along> {
-    let total = points.last()?.length;
-    let travelled = travel(distance, total, place, closes(points))?;
-    let mut previous = *points.first()?;
-    for step in points.iter().skip(1) {
-        if travelled <= step.length + 1.0e-4 {
-            let span = step.length - previous.length;
-            let share = if span > 0.0 {
-                ((travelled - previous.length) / span).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-            return Some(Along {
-                x: previous.x + (step.x - previous.x) * share,
-                y: previous.y + (step.y - previous.y) * share,
-                angle: step.angle,
-            });
-        }
-        previous = *step;
-    }
-    Some(Along {
-        x: previous.x,
-        y: previous.y,
-        angle: previous.angle,
-    })
-}
-
-/// Reports whether a path ends on its first point, which makes it closed.
-fn closes(points: &[Step]) -> bool {
-    match (points.first(), points.last()) {
-        (Some(first), Some(last)) => {
-            points.len() > 2
-                && (first.x - last.x).abs() < 1.0e-4
-                && (first.y - last.y).abs() < 1.0e-4
-        }
-        _ => false,
-    }
-}
-
-/// Reads a `path("…")` into its vertices.
-///
-/// Only the line commands are read: `M`, `L`, `H`, `V` and their relative
-/// forms, plus `Z`. A path that holds a curve gives nothing.
-fn polyline(text: &str) -> Option<Vec<Step>> {
-    let inner = text.strip_prefix("path(")?.strip_suffix(')')?;
-    let inner = inner
-        .trim()
-        .trim_matches(|character| character == '"' || character == '\'');
-    let mut steps: Vec<Step> = Vec::new();
-    let mut cursor = [0.0_f32, 0.0_f32];
-    let mut start = cursor;
-    let mut length = 0.0_f32;
-    let mut current: Option<char> = None;
-    let mut numbers: Vec<f32> = Vec::new();
-    for token in tokens(inner)? {
-        match token {
-            Token::Command(command) => {
-                if let Some(previous) = current {
-                    run(
-                        previous,
-                        &numbers,
-                        &mut cursor,
-                        &mut start,
-                        &mut length,
-                        &mut steps,
-                    )?;
-                }
-                numbers.clear();
-                current = Some(command);
-            }
-            Token::Number(number) => numbers.push(number),
-        }
-    }
-    if let Some(previous) = current {
-        run(
-            previous,
-            &numbers,
-            &mut cursor,
-            &mut start,
-            &mut length,
-            &mut steps,
-        )?;
-    }
-    (steps.len() >= 2).then_some(steps)
-}
-
-/// One token of a path: a command letter or a number.
-enum Token {
-    /// A path command, upper case.
-    Command(char),
-    /// One number of the command.
-    Number(f32),
-}
-
-/// Splits a path into commands and numbers.
-fn tokens(text: &str) -> Option<Vec<Token>> {
-    let mut result = Vec::new();
-    let bytes = text.as_bytes();
-    let mut index = 0;
-    while index < bytes.len() {
-        let byte = bytes[index];
-        if byte.is_ascii_whitespace() || byte == b',' {
-            index += 1;
-        } else if byte.is_ascii_alphabetic() {
-            result.push(Token::Command(byte.to_ascii_uppercase() as char));
-            index += 1;
-        } else {
-            let start = index;
-            if byte == b'-' || byte == b'+' {
-                index += 1;
-            }
-            while index < bytes.len() && (bytes[index].is_ascii_digit() || bytes[index] == b'.') {
-                index += 1;
-            }
-            let number = text.get(start..index)?.parse::<f32>().ok()?;
-            result.push(Token::Number(number));
-        }
-    }
-    Some(result)
-}
-
-/// Applies one command with its numbers.
-fn run(
-    command: char,
-    numbers: &[f32],
-    cursor: &mut [f32; 2],
-    start: &mut [f32; 2],
-    length: &mut f32,
-    steps: &mut Vec<Step>,
-) -> Option<()> {
-    let relative = command.is_ascii_lowercase();
-    let command = command.to_ascii_uppercase();
-    let mut index = 0;
-    match command {
-        'M' => {
-            let first = [
-                numbers.first()? + if relative { cursor[0] } else { 0.0 },
-                *numbers.get(1)? + if relative { cursor[1] } else { 0.0 },
-            ];
-            *cursor = first;
-            *start = first;
-            steps.push(Step {
-                x: first[0],
-                y: first[1],
-                angle: 0.0,
-                length: *length,
-            });
-            index = 2;
-            while index + 1 < numbers.len() {
-                let next = [
-                    numbers[index] + if relative { cursor[0] } else { 0.0 },
-                    numbers[index + 1] + if relative { cursor[1] } else { 0.0 },
-                ];
-                let from = *cursor;
-                *cursor = next;
-                push(steps, next, from, length);
-                index += 2;
-            }
-        }
-        'L' | 'H' | 'V' => {
-            while index < numbers.len() {
-                let next = match command {
-                    'H' => [
-                        numbers[index] + if relative { cursor[0] } else { 0.0 },
-                        cursor[1],
-                    ],
-                    'V' => [
-                        cursor[0],
-                        numbers[index] + if relative { cursor[1] } else { 0.0 },
-                    ],
-                    _ => [
-                        numbers[index] + if relative { cursor[0] } else { 0.0 },
-                        *numbers.get(index + 1)? + if relative { cursor[1] } else { 0.0 },
-                    ],
-                };
-                let from = *cursor;
-                *cursor = next;
-                push(steps, next, from, length);
-                index += match command {
-                    'L' => 2,
-                    _ => 1,
-                };
-            }
-        }
-        'Z' => {
-            let from = *cursor;
-            *cursor = *start;
-            if (from[0] - start[0]).abs() > 1.0e-4 || (from[1] - start[1]).abs() > 1.0e-4 {
-                push(steps, *start, from, length);
-            }
-        }
-        _ => return None,
-    }
-    Some(())
-}
-
-/// Appends one vertex and the length of its segment.
-fn push(steps: &mut Vec<Step>, at: [f32; 2], from: [f32; 2], length: &mut f32) {
-    let dx = at[0] - from[0];
-    let dy = at[1] - from[1];
-    *length += (dx * dx + dy * dy).sqrt();
-    steps.push(Step {
-        x: at[0],
-        y: at[1],
-        angle: dy.atan2(dx),
-        length: *length,
-    });
 }

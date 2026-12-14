@@ -14,6 +14,7 @@ Options:
   --suite DIR        Test262 checkout (default: tests/test262)
   --filter TEXT      Only test files whose path contains TEXT
   --max N            Run at most N files; 0 runs every file (default: 500)
+  --host             Run in the Zip page realm instead of a bare V8 context
   --out FILE         Write the results file to FILE (default: stdout)
   --details          Print per-file outcomes to stderr
   --failures         Print every failure to stderr
@@ -29,6 +30,7 @@ struct Options {
     suite: PathBuf,
     filter: Option<String>,
     max: usize,
+    host: bool,
     out: Option<PathBuf>,
     details: bool,
     failures: bool,
@@ -69,6 +71,7 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
     let mut suite = PathBuf::from("tests/test262");
     let mut filter = None;
     let mut max = 500;
+    let mut host = false;
     let mut out = None;
     let mut details = false;
     let mut failures = false;
@@ -92,6 +95,10 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
                     .map_err(|_| "--max requires a number".to_owned())?;
                 index += 2;
             }
+            "--host" => {
+                host = true;
+                index += 1;
+            }
             "--out" => {
                 out = Some(PathBuf::from(value(args, index, "--out")?));
                 index += 2;
@@ -112,6 +119,7 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
         suite,
         filter,
         max,
+        host,
         out,
         details,
         failures,
@@ -125,10 +133,20 @@ fn value<'a>(args: &'a [String], index: usize, option: &str) -> Result<&'a str, 
 }
 
 fn run(options: &Options) -> Result<(), String> {
-    let summary = run_suite(&options.suite, options.filter.as_deref(), options.max)?;
+    let summary = run_suite(
+        &options.suite,
+        options.filter.as_deref(),
+        options.max,
+        options.host,
+    )?;
 
+    let label = if options.host {
+        "test262 host"
+    } else {
+        "test262"
+    };
     eprintln!(
-        "test262 at {}: {} files, {} cases: {} passed, {} failed, {} skipped",
+        "{label} at {}: {} files, {} cases: {} passed, {} failed, {} skipped",
         summary.revision,
         summary.files,
         summary.cases,
@@ -140,10 +158,14 @@ fn run(options: &Options) -> Result<(), String> {
     if options.details {
         for outcome in &summary.outcomes {
             match &outcome.skip {
-                Some(reason) => eprintln!("skip {} ({reason})", outcome.path),
+                Some(reason) => eprintln!("runner: skip {}: {}", outcome.path, reason),
                 None => eprintln!(
-                    "file {}: {}/{} passed",
-                    outcome.path, outcome.passed, outcome.cases
+                    "runner: {} {}: {} tests, {} passed, {} failed, 0 timed out",
+                    if outcome.failed == 0 { "pass" } else { "fail" },
+                    outcome.path,
+                    outcome.cases,
+                    outcome.passed,
+                    outcome.failed
                 ),
             }
         }

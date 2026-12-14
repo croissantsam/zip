@@ -225,6 +225,7 @@
       var base = origin || 'http://127.0.0.1';
       var scheme = base.split('//')[0];
       var host = base.split('//')[1];
+      var colon = host.indexOf(':');
       globalThis.location = {
         href: base + '/' + testPath,
         pathname: '/' + testPath,
@@ -232,8 +233,16 @@
         hash: '',
         protocol: scheme,
         host: host,
+        // The cookie cases read `location.hostname` to build the origin of a
+        // cookie, so the host must be split here: a host with a port is not a
+        // host name.
+        hostname: colon < 0 ? host : host.slice(0, colon),
+        port: colon < 0 ? '' : host.slice(colon + 1),
         origin: base
       };
+      // A top-level page is its own top window. `cookie-test.js` walks
+      // `window.top` to find the root window.
+      if (globalThis.top === undefined) globalThis.top = globalThis;
     },
 
     // Fills the cookie commands of `test_driver` after `testdriver.js` has set
@@ -242,6 +251,10 @@
     driver: function () {
       var driver = globalThis.test_driver_internal;
       if (driver === null || typeof driver !== 'object') return;
+      // `cookie-test.js` sends the root window to the driver before it clears
+      // the jar. A single realm needs no context, so the command is accepted
+      // and ignored.
+      driver.set_test_context = function () { return Promise.resolve(); };
       driver.delete_all_cookies = expireCookies;
       driver.get_all_cookies = visibleCookies;
       driver.get_named_cookie = function (name) {

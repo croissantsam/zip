@@ -16,7 +16,10 @@ test and level 2 is an integration test; Zip has neither.
 
 ### Test262
 
-Validates ECMAScript language and built-in conformance.
+Validates ECMAScript language and built-in conformance. `zip-test262` runs the
+pinned cases on V8 and writes a results file for `zip-conformance compare`. Use
+`--max 0` for the whole suite. The runner sees V8, not the `zip-js` realm, so a
+pass does not prove a page binding.
 
 ### WPT
 

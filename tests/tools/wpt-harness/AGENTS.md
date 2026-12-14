@@ -32,11 +32,20 @@ runs promise jobs between steps and page network work advances.
 
 - The server binds `127.0.0.1` only and refuses paths with `..` or empty
   segments, so a test cannot read outside the checkout.
-- Test files and their scripts are loaded over HTTP. The engine reads nothing
-  for a frame: the runner gives the page a frame loader, which reads the frame's
-  `src` inside the checkout and nothing else. A frame URL is either absolute on
-  the server or relative to the test file; a path with `..`, or one that is not
-  a file, gives an empty frame document.
+- Test files and their scripts are loaded over HTTP. A frame is a second
+  document, so the runner gives the page a frame loader that requests the `src`
+  from the server with the `zip-net` client, as a browser does. A frame URL is
+  either absolute on the server or relative to the test file; a path that walks
+  out of the suite, a reply that is not `2xx`, a malformed reply and
+  `X-Frame-Options: DENY` all give no document, and `contentDocument` is `null`.
+  Reading the file from disk made the status line and the field lines into
+  HTML, so no frame was ever `null`.
+- `testdriver.js` sets its default command object when it loads, and the
+  checkout ships an empty `testdriver-vendor.js`, so every command throws. After
+  the scripts and before any test body runs, the harness fills the cookie
+  commands: `delete_all_cookies`, `get_all_cookies` and `get_named_cookie`, over
+  `document.cookie`. A frame realm opens inside the engine, so the harness
+  cannot fill its commands.
 - There is one result per test file, in path order. A file passes only when it
   declared at least one test, every test passed and no script threw.
 - A file the harness cannot run yet is a `skip` with a reason. A file with a
@@ -79,7 +88,9 @@ runs promise jobs between steps and page network work advances.
   reply, status line included.
 - A handler may return a body, `(headers, body)` or `(status, headers, body)`,
   as the WPT server takes them, and reads `request.GET`, `request.POST`,
-  `request.headers`, `request.method` and `request.body`.
+  `request.headers`, `request.method` and `request.body`. `items()` maps each
+  name to the list of its values, as the WPT server does, because
+  `redirect.py` reads `item[1][0]` for the first value.
 - `request.server.stash` keeps a value between two requests of one test. Each
   handler runs in a new process, so the value is a file in a stash directory
   the server makes for the run and removes when it stops.

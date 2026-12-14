@@ -211,7 +211,11 @@ pub(super) fn block_style(
         size = next;
         text = next_text;
     }
-    (TextStyle::read(styles.get(node), size), text)
+    // The box of a block paints its own background and border, so its text
+    // runs must not paint a second fragment around themselves.
+    let mut style = TextStyle::read(styles.get(node), size);
+    style.paint = None;
+    (style, text)
 }
 
 /// Resolves the text style of one inline element against its parent.
