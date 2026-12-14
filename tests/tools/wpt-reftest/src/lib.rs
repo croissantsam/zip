@@ -1,13 +1,22 @@
 //! Native runner for the WPT reftest cases.
 //!
 //! A reftest is a document with a `<link rel="match">` or a
-//! `<link rel="mismatch">` reference. WPT renders both pages and compares their
-//! pixels. The HTML parser of the `html5lib-parser` brick reads the markup, so a
-//! tag inside a comment or a script is not a link. Zip has no layout and no paint
-//! yet, so this runner finds the cases
-//! and records every one as a skip with the reason `no-render`. The rendering
-//! step and the comparison arrive with the first paint slice, planned in
-//! `docs/first-paint-plan.md`.
+//! `<link rel="mismatch">` reference. This runner renders the case and its
+//! reference through the engine and compares the pixels, as WPT does in a
+//! browser.
+//!
+//! A `Chrome` reference replaces the engine's render of the reference page with
+//! a screenshot of a real browser. A pass then says the engine paints what
+//! Chromium paints, not that two engine renders agree.
+//!
+//! The HTML parser of the `html5lib-parser` brick reads the markup, so a tag
+//! inside a comment or a script is not a link.
+//!
+//! A case is a skip, never a pass, when the comparison cannot mean anything:
+//! a page runs a script, a page needs a resource, a page has text, the engine
+//! produces no image, or both pages paint one color. The last rule matters:
+//! two blank images are equal, and counting them as a pass would inflate the
+//! conformance number without testing anything.
 //!
 //! One result is written per case file, which is WPT's own granularity.
 
@@ -17,19 +26,45 @@ use std::fmt::Write as _;
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
+use zip_engine::{Page, RgbaImage, ViewportSize};
 
+mod chromium;
 mod tree;
+
+pub use chromium::Chrome;
 
 use tree::Probe;
 
 /// Directory under the suite root that holds the reftest scope.
 pub const DEFAULT_SCOPE: &str = "css";
 
-/// Reason recorded while the engine cannot render.
-pub const NO_RENDER: &str = "1 case not rendered: the engine has no layout or paint yet";
+/// Width of the render viewport, in CSS pixels. WPT uses 800 by 600.
+const VIEWPORT_WIDTH: u32 = 800;
+
+/// Height of the render viewport, in CSS pixels.
+const VIEWPORT_HEIGHT: u32 = 600;
+
+/// Reason recorded when the engine produced no image.
+pub const NO_RENDER: &str = "1 case not rendered: the engine produced no image";
 
 /// Reason recorded when the reference file does not exist.
 const NO_REFERENCE: &str = "1 case not rendered: the reference file is missing";
+
+/// Reason recorded when either page paints one color, so a comparison is
+/// meaningless. A blank pair must never count as a pass.
+const BLANK: &str = "1 case not rendered: both pages paint one color";
+
+/// Reason recorded when either page runs a script.
+const SCRIPT: &str = "1 case not rendered: a page runs a script";
+
+/// Reason recorded when either page needs a resource the engine cannot load.
+const RESOURCE: &str = "1 case not rendered: a page needs a resource";
+
+/// Reason recorded when either page has text, which no layout paints yet.
+const TEXT: &str = "1 case not rendered: a page has text";
+
+/// Reason recorded when Chromium could not render the reference page.
+const CHROMIUM: &str = "1 case not rendered: chromium wrote no reference image";
 
 /// The outcome of one reftest file.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -108,7 +143,12 @@ impl std::error::Error for RunError {}
 /// `filter` is a path relative to the suite root, such as `css` or
 /// `css/css-color`, and it may name one file. `revision` is copied into the
 /// results file.
-pub fn run_suite(suite: &Path, revision: &str, filter: &str) -> Result<RunSummary, RunError> {
+pub fn run_suite(
+    suite: &Path,
+    revision: &str,
+    filter: &str,
+    chrome: Option<&Chrome>,
+) -> Result<RunSummary, RunError> {
     let scope = if filter.is_empty() {
         suite.to_path_buf()
     } else {
@@ -136,17 +176,24 @@ pub fn run_suite(suite: &Path, revision: &str, filter: &str) -> Result<RunSummar
             source,
         })?;
         let text = String::from_utf8_lossy(&bytes);
-        let Some(href) = reftest_href(&text) else {
+        let probe = parse_into(Probe::new(), &text, ParseOptions::default());
+        let Some(link) = reftest_link(&probe) else {
             continue;
         };
-        let reference = resolve(&path, &href).filter(|reference| suite.join(reference).is_file());
-        let outcome = match &reference {
-            Some(_) => Outcome::Skip(NO_RENDER.to_owned()),
-            None => Outcome::Skip(NO_REFERENCE.to_owned()),
+        let Some(reference) =
+            resolve(&path, &link.href).filter(|reference| suite.join(reference).is_file())
+        else {
+            cases.push(Case {
+                path,
+                reference: None,
+                outcome: Outcome::Skip(NO_REFERENCE.to_owned()),
+            });
+            continue;
         };
+        let outcome = compare_case(suite, &reference, &text, &probe, &link, chrome);
         cases.push(Case {
             path,
-            reference,
+            reference: Some(reference),
             outcome,
         });
     }
@@ -218,13 +265,18 @@ impl RunSummary {
     }
 }
 
-/// Returns the reference href of a case, from its first reftest link.
+/// One `<link rel="match">` or `<link rel="mismatch">` of a case.
+struct Link {
+    href: String,
+    mismatch: bool,
+}
+
+/// Returns the first reftest link of a parsed case.
 ///
 /// The brick's parser builds a tree, so only a real `link` element counts: a
 /// tag inside a comment, a style or a script is text, and an unknown element
 /// such as the `<line>` of one upstream file is not a link.
-fn reftest_href(html: &str) -> Option<String> {
-    let probe = parse_into(Probe::new(), html, ParseOptions::default());
+fn reftest_link(probe: &Probe) -> Option<Link> {
     for node in probe.elements() {
         if probe.name(node) != Some("link") {
             continue;
@@ -232,17 +284,183 @@ fn reftest_href(html: &str) -> Option<String> {
         let Some(rel) = probe.attribute(node, "rel") else {
             continue;
         };
-        let is_reference = rel.split_ascii_whitespace().any(|token| {
-            token.eq_ignore_ascii_case("match") || token.eq_ignore_ascii_case("mismatch")
-        });
-        if !is_reference {
+        let mismatch = rel
+            .split_ascii_whitespace()
+            .any(|token| token.eq_ignore_ascii_case("mismatch"));
+        let is_match = rel
+            .split_ascii_whitespace()
+            .any(|token| token.eq_ignore_ascii_case("match"));
+        if !is_match && !mismatch {
             continue;
         }
-        if let Some(href) = probe.attribute(node, "href") {
-            return Some(href.to_owned());
+        let Some(href) = probe.attribute(node, "href") else {
+            continue;
+        };
+        return Some(Link {
+            href: href.to_owned(),
+            mismatch,
+        });
+    }
+    None
+}
+
+/// Renders the case and its reference and compares their pixels.
+///
+/// Every reason that makes the comparison meaningless gives a skip. A blank
+/// pair is the important one: two equal blank images would otherwise count as
+/// a pass.
+fn compare_case(
+    suite: &Path,
+    reference: &str,
+    test: &str,
+    test_probe: &Probe,
+    link: &Link,
+    chrome: Option<&Chrome>,
+) -> Outcome {
+    let reference_path = suite.join(reference);
+    let reference_bytes = match fs::read(&reference_path) {
+        Ok(bytes) => bytes,
+        Err(_) => return Outcome::Skip(NO_REFERENCE.to_owned()),
+    };
+    let reference_text = String::from_utf8_lossy(&reference_bytes);
+    let reference_probe = parse_into(Probe::new(), &reference_text, ParseOptions::default());
+
+    if contains_ci(test, "<script") || contains_ci(&reference_text, "<script") {
+        return Outcome::Skip(SCRIPT.to_owned());
+    }
+    if needs_resource(test_probe, test) || needs_resource(&reference_probe, &reference_text) {
+        return Outcome::Skip(RESOURCE.to_owned());
+    }
+    if test_probe.has_text() || reference_probe.has_text() {
+        return Outcome::Skip(TEXT.to_owned());
+    }
+
+    let viewport = ViewportSize::new(VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
+    let Some(test_image) = Page::from_html(test, viewport).render() else {
+        return Outcome::Skip(NO_RENDER.to_owned());
+    };
+
+    // With Chromium as the reference, the reference page is painted by a real
+    // browser. Without it, both pages go through the engine.
+    let rendered = match chrome {
+        Some(chrome) => match chrome.reference(suite, reference, VIEWPORT_WIDTH, VIEWPORT_HEIGHT) {
+            Ok(frame) => Rendered::Chrome(frame),
+            Err(_) => return Outcome::Skip(CHROMIUM.to_owned()),
+        },
+        None => {
+            let Some(image) = Page::from_html(&reference_text, viewport).render() else {
+                return Outcome::Skip(NO_RENDER.to_owned());
+            };
+            Rendered::Engine(image)
+        }
+    };
+
+    let left = Pixels::of_image(&test_image);
+    let right = match &rendered {
+        Rendered::Engine(image) => Pixels::of_image(image),
+        Rendered::Chrome(frame) => Pixels::of_frame(frame),
+    };
+
+    let difference = first_difference(&left, &right);
+    match difference {
+        None => {
+            if left.is_uniform() {
+                Outcome::Skip(BLANK.to_owned())
+            } else if link.mismatch {
+                Outcome::Fail("the two pages are identical".to_owned())
+            } else {
+                Outcome::Pass
+            }
+        }
+        Some((x, y)) => {
+            if left.is_uniform() && right.is_uniform() {
+                Outcome::Skip(BLANK.to_owned())
+            } else if link.mismatch {
+                Outcome::Pass
+            } else {
+                Outcome::Fail(format!("first difference at ({x}, {y})"))
+            }
+        }
+    }
+}
+
+/// A page rendered by the engine or by Chromium.
+enum Rendered {
+    Engine(RgbaImage),
+    Chrome(chromium::Frame),
+}
+
+/// One image as width, height and RGBA bytes.
+struct Pixels<'a> {
+    width: u32,
+    height: u32,
+    bytes: &'a [u8],
+}
+
+impl<'a> Pixels<'a> {
+    fn of_image(image: &'a RgbaImage) -> Self {
+        Self {
+            width: image.width(),
+            height: image.height(),
+            bytes: image.pixels(),
+        }
+    }
+
+    fn of_frame(frame: &'a chromium::Frame) -> Self {
+        Self {
+            width: frame.width,
+            height: frame.height,
+            bytes: &frame.pixels,
+        }
+    }
+
+    /// Reports whether every pixel of the image has the same color.
+    fn is_uniform(&self) -> bool {
+        let mut pixels = self.bytes.chunks_exact(4);
+        let Some(first) = pixels.next() else {
+            return true;
+        };
+        pixels.all(|pixel| pixel == first)
+    }
+}
+
+/// Reports whether a page needs a resource the engine cannot load.
+fn needs_resource(probe: &Probe, html: &str) -> bool {
+    probe.has_resource()
+        || probe.has_stylesheet_link()
+        || contains_ci(html, "url(")
+        || contains_ci(html, "@import")
+}
+
+/// Returns the first pixel where two images differ.
+fn first_difference(left: &Pixels<'_>, right: &Pixels<'_>) -> Option<(u32, u32)> {
+    if left.width != right.width || left.height != right.height {
+        return Some((0, 0));
+    }
+    let width = left.width.max(1) as usize;
+    for (index, (a, b)) in left
+        .bytes
+        .chunks_exact(4)
+        .zip(right.bytes.chunks_exact(4))
+        .enumerate()
+    {
+        if a != b {
+            return Some(((index % width) as u32, (index / width) as u32));
         }
     }
     None
+}
+
+/// Reports whether a text holds a needle, ignoring ASCII case.
+fn contains_ci(haystack: &str, needle: &str) -> bool {
+    let haystack = haystack.as_bytes();
+    let needle = needle.as_bytes();
+    if needle.is_empty() {
+        return true;
+    }
+    haystack
+        .windows(needle.len())
+        .any(|window| window.eq_ignore_ascii_case(needle))
 }
 
 /// Resolves a reference href against a case path, without touching the disk.

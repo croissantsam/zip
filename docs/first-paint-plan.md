@@ -3,11 +3,19 @@
 This is a plan, not a new part of the charter. The test rules stay in §16, the
 brick rules in §4 and the rendering boundary in §3 and §18.
 
-Status: steps 1 and 2 exist. `zip-wpt-reftest` finds the 18,990 case files
-under `css/` at the pin and records every one as a skip with reason `no-render`;
-its expectation file lists them. `zip-engine` has `RgbaImage` and `Page::render`,
-which returns the white canvas of the viewport. There is no layout, no paint of
-content and no comparison yet.
+Status: steps 1 to 4 exist and the comparator is live. `zip-wpt-reftest` finds
+the 18,990 case files under `css/` at the pin, renders each case and its
+reference, and compares the pixels. A case reaches the comparison only when
+neither page runs a script, needs a resource, or holds text; the rest skip with
+a reason. No case passes yet: one body box cannot paint a whole page.
+
+A comparison of two uniform images is a skip with reason `blank`, never a pass.
+Two blank images are equal whatever the engine paints, so a pass there would
+inflate the number with nothing tested.
+
+`--chromium` asks a real browser to paint the reference page. The comparison is
+then the engine against Chromium instead of the engine against itself, which
+tests the color as well as the shape.
 
 ## Why reftests
 
@@ -34,13 +42,15 @@ one. One upstream file writes `<line rel="match">`, a typo in
 `<link rel="match">` inside an HTML comment. WPT does not treat those files as
 reftests either, so the runner leaves them out.
 
-## What blocks the slice today
+## What the engine does today
 
-- There is no layout: `zip-engine/src` has `context`, `engine`, `error`,
-  `event`, `ids`, `page`, `script` and `url`, and no box tree.
-- There is no image type, no display list, no paint and no raster.
-- There is no reftest runner. The WPT runner needs WebDriver, and Zip has no
-  WebDriver harness.
+- Layout holds one box: the body, from `zip-engine/src/layout.rs`. Block
+  children and inline content are missing, so a body with `height: auto` still
+  has a zero content height.
+- `Page::render` paints a white canvas and the body background box
+  (`zip-engine/src/render.rs`). No display list, no text, no images.
+- The runner reads the case, the reference and the stylesheet itself; it needs
+  no WebDriver, no network and no script.
 
 So the first slice is not a paint step alone. It is one thin vertical cut:
 block layout, background paint and a native runner, with a reftest as the test.
@@ -72,9 +82,10 @@ Out of the slice:
 
 | Piece | Where | Job |
 |---|---|---|
-| `RgbaImage` | `zip-engine/src/render/image.rs` | Width, height and RGBA8 bytes, with `fill` |
-| Block layout | `zip-engine/src/layout/` | Box tree for the slice, in viewport coordinates |
-| Paint | `zip-engine/src/render/paint.rs` | White canvas, then each box background |
+| `RgbaImage` | `zip-engine/src/render.rs` | Width, height and RGBA8 bytes, with `fill_rect` |
+| Color parse | `zip-engine/src/color.rs` | `#rgb`, `#rrggbb`, `transparent` and five names |
+| Block layout | `zip-engine/src/layout.rs` | Body box for the slice, in viewport coordinates |
+| Paint | `zip-engine/src/page.rs` | White canvas, then the body box background |
 | `Page::render` | `zip-engine/src/page.rs` | Returns `Option<RgbaImage>` for the current viewport |
 | Runner | `tests/tools/wpt-reftest/` | Discover cases, render both pages, compare, write results |
 | Expectations | `tests/zip-expectations/wpt.reftest.expectations` | One `skip` or `fail` line per file |
@@ -102,14 +113,70 @@ cargo run -p zip-conformance -- compare \
   file with neither is not a reftest and gets no result.
 - The reference page is the `href` of the link, resolved against the case path.
 - A skip carries a reason that names what the slice does not support, so the
-  gap is readable. Today the runner writes `no-render`, or `no-reference` when
-  the reference file does not exist. `script`, `text` and `image` arrive with
-  the render step.
-- Comparison: same size first, then a per-channel difference of at most 3.
-  A `fuzzy` annotation replaces that limit for its case. A `mismatch` case
-  passes when the images differ.
+  gap is readable: `script`, `resource`, `text`, `blank`, `no-render`,
+  `no-reference`, `chromium`.
+- `blank` is the guard of the number: two uniform images are equal, so the
+  comparison proves nothing and the case is a skip.
+- Comparison: same size first, then exact RGBA equality, pixel by pixel. A
+  `fuzzy` annotation is not read yet; a case that carries one compares exactly.
+  A `mismatch` case passes when the images differ.
+- The Chromium reference replaces the engine's render of the reference page and
+  nothing else: `match` and `mismatch` keep their meaning. The screenshot is
+  800 by 600 at ratio 1, cached as PNG under `--references`, and a second run
+  reads the cache instead of starting the browser.
 - The runner exits `0` when it finished, even with failures. Failures are data.
 - It writes the `zip-conformance` results format, with the pinned revision.
+
+## State of the comparator
+
+Measured on 2026-12-14 at the pin `3d7a5a5`. Numbers are from the two runs
+below, never from reading the code.
+
+| Run | Cases | Pass | Fail | Skip |
+|---|---|---|---|---|
+| `css/`, engine against engine | 18,990 | 0 | 0 | 18,990 |
+| `css/css-backgrounds`, Chromium | 575 | 0 | 43 | 532 |
+
+- Full run: 18,990 skip with reason 7,767 `text`, 4,941 `resource`, 4,086
+  `script`, 2,179 `blank` and 17 `no-reference`. The expectation file comes from
+  that run, and `compare --complete` says `18990 expected outcomes matched`.
+- Chromium run: 48 screenshots, one case with a script or a resource skips
+  before the browser starts. A cold run takes 55 s, a warm run 10 s.
+- `css/css-color` keeps nothing for Chromium: all 270 cases skip for text,
+  script, resource or blank, so no screenshot is taken.
+- First real difference: Chromium propagates the `body` background to the whole
+  canvas, and Zip paints the body box only. A page with a small red body is red
+  everywhere in Chromium and white outside the box in Zip, so the first
+  difference is at `(0, 0)`.
+- A body-only background page is uniform in both images, so even a corrected
+  paint would be a `blank` skip. The first pass needs two boxes or two colors,
+  which means a block child.
+
+## Next steps
+
+1. Propagate the `body` background to the canvas, because the oracle names it
+   and it is CSS. The case stays a `blank` skip, so the step moves correctness,
+   not the percentage.
+2. Lay out one block child: a `div` with `width`, `height`, margins, padding and
+   a background. Two boxes of two colors make an image that is not uniform, so
+   a case can pass for real.
+3. Find the smallest `css/css-backgrounds` case that uses only such a `div`, run
+   it with and without `--chromium`, and remove its line from the expectation
+   file when both runs pass.
+4. Keep `--chromium` on a filtered subset as the color oracle. The official
+   number stays the engine against itself, because a screenshot brings the
+   browser's own font raster and its own bugs.
+
+## Verification of this state
+
+- `cargo fmt --all -- --check`: clean.
+- `cargo clippy --workspace --all-targets -- -D warnings`: clean.
+- `cargo run -p zip-conformance -- check`: 18,990 entries, 0 known failures.
+- `cargo run -p zip-conformance -- compare --complete`: 18,990 matched.
+- `cargo test --workspace` is not dependable while another cargo build runs in
+  this checkout: the `zip-engine` doctest stops on a missing `zip_style` rlib.
+  `cargo test -p zip-engine --doc` alone passes. Run the workspace test again on
+  a quiet tree before a commit.
 
 ## Work order
 
@@ -120,14 +187,33 @@ cargo run -p zip-conformance -- compare \
    viewport size. Every case still skips, because equal blank images would be a
    false pass: a `match` case needs its two pages to render their own
    background.
-3. **Block layout.** The viewport becomes one block box with the default body
-   margins and the declared width and height.
-4. **Background paint.** The cascade value of `background-color` fills the
-   content and padding rectangle.
-5. **First passing case.** Choose the smallest file of the filtered run that
+3. **Block layout. Done.** The body is a block box. `zip-style` now carries
+   `width`, `height`, the four `margin-*` and the four `padding-*`, so a
+   declared pixel length reaches the box; otherwise the box keeps the 8px
+   default margin and the width the viewport leaves. 800 by 600 with no style
+   gives `(8, 8, 784, 0)`, and `width: 50px; height: 100px` gives
+   `(8, 8, 50, 100)`. Two approximations remain: `zip-style` has no user agent
+   origin, so a declared zero margin counts as undeclared, and a shorthand such
+   as `margin` is not expanded.
+4. **Background paint. Started.** The body box fills with its
+   `background-color` when the color reads and is not transparent: `#rgb`,
+   `#rrggbb`, `transparent` and five named colors. Another form is a skip until
+   value parsing exists. The canvas is white, and the body background still
+   does not propagate to it.
+5. **Compare, and check the color.** Done. The runner renders both pages and
+   compares the pixels, with the `blank` guard. With `--chromium` the reference
+   page is a screenshot of a real browser, so a pass does not mean that two
+   engine renders agree.
+6. **First passing case.** Choose the smallest file of the filtered run that
    uses only `div` blocks, `px` lengths and no text. Remove its line from the
    expectation file. The run must show that pass and no unexpected failure.
-6. **Widen.** Add `padding`, then a solid `border`, then `color` with text once
+   The Chromium oracle already names the first real gap: Chromium propagates the
+   `body` background to the whole canvas, while the engine paints only the body
+   box, so a page with a small red body is red everywhere in Chromium and white
+   outside the box in Zip. A page whose only paint is the body background is
+   therefore uniform, and a skip: propagation makes it match Chromium and still
+   prove nothing. The first pass needs a second box or a second color.
+7. **Widen.** Add `padding`, then a solid `border`, then `color` with text once
    fonts are deterministic. Each step starts by rendering a case that fails.
 
 ## Counts
@@ -137,14 +223,17 @@ cargo run -p zip-conformance -- compare \
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance-status.md` says which scope it uses.
-- The first run records every discovered file as a skip, so the table starts at
-  0% with a stated reason, as §16 requires.
+- The full run of the pin gives 18,990 skip and 0 pass: 2,179 pairs paint one
+  color (`blank`), 7,767 have text, 4,941 need a resource, 4,086 run a script
+  and 17 lack the reference file. The table starts at 0% with a stated reason,
+  as §16 requires.
 
 ## Risks
 
 - **A reftest compares the engine to itself.** Two pages with the same wrong
-  color pass. Keep the `mismatch` cases and check a few colors by hand against
-  the CSS Color cases that already exist.
+  color pass. Run `--chromium` on a filtered subset to keep the color honest;
+  the official number stays engine against engine, because a screenshot brings
+  the browser's font raster and its own bugs.
 - **Determinism.** No text means no font raster, which removes the largest
   source of difference. Keep 8-bit sRGB and ratio 1, and reject an image whose
   size differs.

@@ -10,10 +10,19 @@ use html5lib_parser::{Namespace, TreeSink};
 #[derive(Debug, Default)]
 struct Node {
     name: Option<String>,
+    text: Option<String>,
     attributes: Vec<(String, String)>,
     parent: Option<usize>,
     children: Vec<usize>,
 }
+
+/// Elements whose text does not belong to the page.
+const SILENT: [&str; 5] = ["style", "script", "title", "noscript", "template"];
+
+/// Elements that need a resource the engine cannot load.
+const RESOURCES: [&str; 9] = [
+    "img", "image", "canvas", "svg", "iframe", "video", "audio", "object", "embed",
+];
 
 /// A tree with the document at index 0.
 #[derive(Debug, Default)]
@@ -59,6 +68,58 @@ impl Probe {
             .map(|attribute| attribute.1.as_str())
     }
 
+    /// Reports whether the page holds text outside `style`, `script`, `title`,
+    /// `noscript` and `template`.
+    pub(crate) fn has_text(&self) -> bool {
+        let mut pending = vec![0];
+        while let Some(node) = pending.pop() {
+            let current = &self.nodes[node];
+            if current.name.as_deref().is_some_and(|name| {
+                SILENT
+                    .iter()
+                    .any(|silent| name.eq_ignore_ascii_case(silent))
+            }) {
+                continue;
+            }
+            if current
+                .text
+                .as_deref()
+                .is_some_and(|text| !text.trim().is_empty())
+            {
+                return true;
+            }
+            for &child in &current.children {
+                pending.push(child);
+            }
+        }
+        false
+    }
+
+    /// Reports whether the page holds an element that needs a resource.
+    pub(crate) fn has_resource(&self) -> bool {
+        self.nodes.iter().any(|node| {
+            node.name.as_deref().is_some_and(|name| {
+                RESOURCES
+                    .iter()
+                    .any(|resource| name.eq_ignore_ascii_case(resource))
+            })
+        })
+    }
+
+    /// Reports whether a `link` element names a stylesheet.
+    pub(crate) fn has_stylesheet_link(&self) -> bool {
+        self.nodes.iter().any(|node| {
+            node.name.as_deref() == Some("link")
+                && node.attributes.iter().any(|attribute| {
+                    attribute.0.eq_ignore_ascii_case("rel")
+                        && attribute
+                            .1
+                            .split_ascii_whitespace()
+                            .any(|token| token.eq_ignore_ascii_case("stylesheet"))
+                })
+        })
+    }
+
     fn push(&mut self, node: Node) -> usize {
         self.nodes.push(node);
         self.nodes.len() - 1
@@ -79,8 +140,11 @@ impl TreeSink for Probe {
         })
     }
 
-    fn create_text(&mut self, _text: &str) -> Self::Node {
-        self.push(Node::default())
+    fn create_text(&mut self, text: &str) -> Self::Node {
+        self.push(Node {
+            text: Some(text.to_owned()),
+            ..Node::default()
+        })
     }
 
     fn create_comment(&mut self, _text: &str) -> Self::Node {
@@ -113,8 +177,18 @@ impl TreeSink for Probe {
         true
     }
 
-    fn append_text(&mut self, parent: Self::Node, _text: &str) -> Option<Self::Node> {
-        let child = self.push(Node::default());
+    fn append_text(&mut self, parent: Self::Node, text: &str) -> Option<Self::Node> {
+        let last = self.nodes[parent].children.last().copied();
+        if let Some(last) = last {
+            if let Some(existing) = self.nodes[last].text.as_mut() {
+                existing.push_str(text);
+                return Some(last);
+            }
+        }
+        let child = self.push(Node {
+            text: Some(text.to_owned()),
+            ..Node::default()
+        });
         self.append_child(parent, child).then_some(child)
     }
 
@@ -199,8 +273,8 @@ impl TreeSink for Probe {
             .collect()
     }
 
-    fn text(&self, _node: Self::Node) -> Option<&str> {
-        None
+    fn text(&self, node: Self::Node) -> Option<&str> {
+        self.nodes[node].text.as_deref()
     }
 
     fn is_doctype(&self, _node: Self::Node) -> bool {

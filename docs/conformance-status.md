@@ -18,7 +18,7 @@ run, never from this page.
 | WPT, html5lib parser cases | `3d7a5a5` | 62 case files, 1,973 cases | 1,973 cases | 2.5% of the 78,097 WPT test files |
 | WPT, `url/` cases | `3d7a5a5` | 4 run files, 1,376 cases | 1,376 cases | 100% of the 1,376 cases |
 | WPT, `dom/` harness | `3d7a5a5` | 611 run files of 868, 61,011 tests | 55,153 tests | 90% of the 61,011 tests |
-| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`, all skipped: no render | 0 | 0% of the 18,990 reftest files |
+| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 2,179 paint one color, 16,794 need text, a resource or a script, 17 lack a reference | 0 | 0% of the 18,990 reftest files |
 | Test262 | `e4a5a93b` | No case wired, 54,293 test files | 0 | 0% |
 
 Completion puts the whole suite in the scope and the passing checks in the
@@ -66,7 +66,7 @@ Test262 holds the ECMAScript language and built-in cases under
 | `zip-wpt-html-parser` | Runs the html5lib tree construction cases natively |
 | `zip-wpt-url` | Runs the `url/` cases against the URL brick |
 | `zip-wpt-harness` | Runs the `dom/` `testharness.js` cases over loopback HTTP |
-| `zip-wpt-reftest` | Finds the `css/` reftests and records every case as a skip until paint exists |
+| `zip-wpt-reftest` | Renders and compares the `css/` reftests, and records the reason of every skip |
 | `zip-test262` | Runs Test262 cases on V8 |
 
 Each runner writes one results file per run in the `zip-conformance` results
@@ -196,8 +196,12 @@ cannot run yet: `module`, `async`, agent blocking (`CanBlockIsFalse`,
 - Anything that needs WebDriver. There is no WebDriver harness. Layout,
   rendering, network and shell tests cannot run until their milestones exist.
   Reftests get a native runner instead of WebDriver. `zip-wpt-reftest` finds
-  them, but it renders nothing yet: every case is a recorded skip. The first
-  slice is planned in [`first-paint-plan.md`](first-paint-plan.md).
+  them, renders both pages and compares the pixels, and `--chromium` makes a
+  real browser paint the reference page so the comparison is not the engine
+  against itself. A comparison of two uniform images is a skip, never a pass:
+  it would prove nothing. One block box of paint still covers no whole page, so
+  every case is a recorded skip. The slice is planned in
+  [`first-paint-plan.md`](first-paint-plan.md).
 
 ## The expectation files
 
@@ -254,11 +258,17 @@ cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.url.expectations \
   --results target/wpt.url.results --complete
 
-# Part 4: the reftests, then compare. They render nothing yet.
+# Part 4: the reftests, then compare. A skip names what paint lacks.
 cargo run -p zip-wpt-reftest -- --out target/wpt.reftest.results --details
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.reftest.expectations \
   --results target/wpt.reftest.results --complete
+
+# The same cases against a real browser, on a filtered subset: it names the
+# color and the geometry that Zip paints differently.
+cargo run -p zip-wpt-reftest -- --filter css/css-backgrounds --chromium auto \
+  --references target/reftest-references \
+  --out target/wpt.reftest.chromium.results --details
 
 # The whole-suite scope.
 (cd tests/wpt && find . -path ./tools -prune -o -type f \

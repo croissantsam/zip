@@ -7,7 +7,9 @@ rust-version.workspace = true
 
 [dependencies]
 html5lib-parser = { path = "../../../third-party/html5lib-parser" }
+png = "0.17"
 zip-conformance = { path = "../zip-conformance" }
+zip-engine = { path = "../../../zip-engine" }
 
 [lints]
 workspace = true

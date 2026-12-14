@@ -1,12 +1,11 @@
 //! Runs the WPT reftest cases and writes a conformance results file.
 //!
-//! The engine has no layout and no paint yet, so every discovered case is
-//! recorded as a skip. The discovery, the results file and the comparison are
-//! real; the rendering step is not.
+//! Each case renders its page and its reference and compares the pixels. With
+//! `--chromium`, a real browser paints the reference page instead.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
-use zip_wpt_reftest::{DEFAULT_SCOPE, RunSummary, run_suite};
+use zip_wpt_reftest::{Chrome, DEFAULT_SCOPE, RunSummary, run_suite};
 
 const HELP: &str = "\
 Zip WPT reftest runner
@@ -15,19 +14,28 @@ Usage:
   zip-wpt-reftest [OPTIONS]
 
 Options:
-  --suite DIR        WPT checkout (default: tests/wpt)
-  --filter PATH      Scope under the suite root, a directory or one file
-                     (default: css)
-  --out FILE         Write the results file to FILE (default: stdout)
-  --revision PIN     Suite pin for the results file (default: git HEAD)
-  --details          Print one line per case to stderr
-  -h, --help         Print this help
-  -V, --version      Print the version
+  --suite DIR          WPT checkout (default: tests/wpt)
+  --filter PATH        Scope under the suite root, a directory or one file
+                       (default: css)
+  --out FILE           Write the results file to FILE (default: stdout)
+  --revision PIN       Suite pin for the results file (default: git HEAD)
+  --chromium PATH      Render the reference page with Chromium; `auto` finds
+                       the browser on this machine
+  --references DIR     Directory of the cached screenshots
+                       (default: target/reftest-references)
+  --refresh            Take the screenshots again instead of using the cache
+  --details            Print one line per case to stderr
+  -h, --help           Print this help
+  -V, --version        Print the version
 
 The runner reads each HTML file under the scope, keeps the files that carry a
 <link rel=\"match\"> or <link rel=\"mismatch\"> reference, and writes one result
 per case file. Exit code 0 means the run finished; the comparison with the
-expectations decides pass or fail:
+expectations decides pass or fail.
+
+A case is a skip when the comparison means nothing: a page runs a script, needs
+a resource, or holds text, or both pages paint one color. Two blank images are
+equal, so they never count as a pass.
 
   cargo run -p zip-conformance -- compare \\
     --expectations tests/zip-expectations/wpt.reftest.expectations --results FILE
@@ -38,6 +46,9 @@ struct Options {
     filter: String,
     out: Option<PathBuf>,
     revision: Option<String>,
+    chromium: Option<String>,
+    references: PathBuf,
+    refresh: bool,
     details: bool,
 }
 
@@ -77,6 +88,9 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
     let mut filter = DEFAULT_SCOPE.to_owned();
     let mut out = None;
     let mut revision = None;
+    let mut chromium = None;
+    let mut references = PathBuf::from("target/reftest-references");
+    let mut refresh = false;
     let mut details = false;
     let mut index = 0;
 
@@ -100,6 +114,18 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
                 revision = Some(value(args, index, "--revision")?.to_owned());
                 index += 2;
             }
+            "--chromium" => {
+                chromium = Some(value(args, index, "--chromium")?.to_owned());
+                index += 2;
+            }
+            "--references" => {
+                references = PathBuf::from(value(args, index, "--references")?);
+                index += 2;
+            }
+            "--refresh" => {
+                refresh = true;
+                index += 1;
+            }
             "--details" => {
                 details = true;
                 index += 1;
@@ -113,6 +139,9 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
         filter,
         out,
         revision,
+        chromium,
+        references,
+        refresh,
         details,
     })))
 }
@@ -128,8 +157,21 @@ fn run(options: &Options) -> Result<(), String> {
         Some(revision) => revision.clone(),
         None => read_revision(&options.suite)?,
     };
-    let summary =
-        run_suite(&options.suite, &revision, &options.filter).map_err(|error| error.to_string())?;
+    let chrome = match &options.chromium {
+        Some(path) if path == "auto" => {
+            let binary = Chrome::detect().ok_or("no Chromium binary found on this machine")?;
+            eprintln!("chromium reference: {}", binary.display());
+            Some(Chrome::new(binary, &options.references, options.refresh))
+        }
+        Some(path) => Some(Chrome::new(
+            PathBuf::from(path),
+            &options.references,
+            options.refresh,
+        )),
+        None => None,
+    };
+    let summary = run_suite(&options.suite, &revision, &options.filter, chrome.as_ref())
+        .map_err(|error| error.to_string())?;
 
     eprintln!("{}", describe(&summary));
     if options.details {
