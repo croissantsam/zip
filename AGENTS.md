@@ -9,8 +9,8 @@ The full charter is in `instruction.md`, which links its parts under `docs/`.
 - The engine is platform independent. It must never depend on Swift, AppKit,
   SwiftUI, macOS types or browser UI state. V8 is a cross-platform C++
   dependency and is allowed.
-- The Swift shell will consume the engine only through `zip-ffi`. No Swift code
-  exists yet.
+- The Swift shell consumes the engine only through `zip-ffi`. Its code lives in
+  `zip-shell/` and never imports an engine crate.
 - `zip-ffi` may depend on `zip-engine`; `zip-engine` must never depend on
   `zip-ffi`.
 - `zip-cli` uses only the public `zip-engine` API.
@@ -57,6 +57,7 @@ is the HTML parser, and the WPT html5lib tree construction cases test it alone.
 | `zip-engine/` | Contexts, pages, navigation lifecycle, events, embedding API |
 | `zip-ffi/` | C ABI and public header |
 | `zip-cli/` | Headless browser application |
+| `zip-shell/` | SwiftUI macOS application; calls `zip-ffi` only |
 | `tests/tools/zip-conformance/` | Expectation checker for the suites |
 | `tests/tools/wpt-html-parser/` | Native runner for the WPT html5lib parser cases |
 | `tests/tools/wpt-harness/` | Browser harness for the WPT `testharness.js` cases |

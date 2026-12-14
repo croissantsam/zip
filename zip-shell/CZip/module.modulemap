@@ -1,0 +1,4 @@
+module CZip {
+  header "../../zip-ffi/include/zip.h"
+  export *
+}

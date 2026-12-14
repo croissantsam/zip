@@ -3,7 +3,9 @@
 This is a plan, not a new part of the charter. The shell rules stay in §17 and
 the dependency rules stay in §5.
 
-Status: plan only. No Swift code exists. The plan needs no engine change.
+Status: the first window exists in `zip-shell/`. It covers engine lifetime,
+one context, one page, the address bar, the viewport and the event poll. The
+page area is a placeholder. The plan needs no engine change.
 
 ## Boundary
 
@@ -29,6 +31,7 @@ Status: plan only. No Swift code exists. The plan needs no engine change.
 | `PageView` | read loading state | `zip_engine_page_state` |
 | `AddressBarView` | go to URL | `zip_engine_navigate` |
 | `AddressBarView` | show current URL | `zip_engine_copy_page_url` |
+| `PageView` | show page title | `zip_engine_copy_page_title` |
 | `StatusRow` | show last error | `zip_engine_last_error` |
 
 `BrowserModel` holds the tab list and the page identifiers. It is the only
@@ -59,11 +62,11 @@ bytes. Handle `ZIP_STATUS_BUFFER_TOO_SMALL` in both passes.
 
 These are needed by a real page view. They are not M7 engine work.
 
-- Rendering surface attach and frame delivery. `PageView` shows a placeholder
-  until the paint work of M6 and an ABI v2 call exist.
+- Rendering surface attach and frame delivery. `PageView` shows the page title
+  and a placeholder until the paint work of M6 and an ABI v2 call exist.
 - Input: mouse, key and scroll events.
 - Reload, stop, back and forward.
-- Page title and favicon.
+- Favicon.
 - Tab crash and close notices that arrive without a poll.
 
 ## Work order

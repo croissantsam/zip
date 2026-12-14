@@ -54,5 +54,6 @@ On macOS, link the static library without `-ldl`, and add
 Linux system libraries. The ABI has no suite, so a change to it is checked by
 the header check and the smoke test above, and by nothing else.
 The C smoke test links and runs against the real library and checks events,
-page state, URL copying and error mapping. Keep both current when the ABI
-changes.
+page state, URL and title copying, and error mapping. Keep both current when
+the ABI changes. An added function keeps the ABI version; only a layout or
+behavior break changes it.

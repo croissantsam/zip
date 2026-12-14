@@ -80,6 +80,12 @@ int main(void) {
           "url copy");
     check(strcmp(buffer, "about:blank") == 0, "url content");
 
+    size_t title_length = 0;
+    check(zip_engine_copy_page_title(engine, page, NULL, 0, &title_length) ==
+              ZIP_STATUS_BUFFER_TOO_SMALL,
+          "missing title query");
+    check(title_length == 0, "missing title length");
+
     check(zip_engine_set_viewport(engine, page, 1024, 768) == ZIP_STATUS_OK,
           "viewport update");
     ZipEvent viewport_event;
@@ -98,6 +104,21 @@ int main(void) {
     const char *message = zip_engine_last_error(engine);
     check(message != NULL && strstr(message, "unsupported URL scheme") != NULL,
           "error message");
+
+    check(zip_engine_navigate(engine, page,
+                              "data:text/html,<title>Smoke Title</title>",
+                              &navigation) == ZIP_STATUS_OK,
+          "title navigation");
+    title_length = 0;
+    check(zip_engine_copy_page_title(engine, page, NULL, 0, &title_length) ==
+              ZIP_STATUS_BUFFER_TOO_SMALL,
+          "title size query");
+    check(title_length == strlen("Smoke Title"), "title size value");
+    char title[32];
+    check(zip_engine_copy_page_title(engine, page, title, sizeof(title),
+                                     &title_length) == ZIP_STATUS_OK,
+          "title copy");
+    check(strcmp(title, "Smoke Title") == 0, "title content");
 
     check(zip_engine_close_page(engine, 0) == ZIP_STATUS_INVALID_ARGUMENT,
           "zero page identifier");

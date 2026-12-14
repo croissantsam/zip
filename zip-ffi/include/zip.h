@@ -130,6 +130,18 @@ ZipStatus zip_engine_copy_page_url(ZipEngine *engine,
                                    size_t *out_length);
 
 /*
+ * Copies the page title. The buffer rules are the same as
+ * zip_engine_copy_page_url. A page without a title gives a length of 0 and
+ * needs a one-byte buffer. The title is a safe summary: the document stays
+ * private to the engine.
+ */
+ZipStatus zip_engine_copy_page_title(ZipEngine *engine,
+                                     uint64_t page_id,
+                                     char *buffer,
+                                     size_t capacity,
+                                     size_t *out_length);
+
+/*
  * Returns the message for the most recent failed call, or NULL. The pointer is
  * borrowed and valid only until the next call on the engine or destruction.
  */

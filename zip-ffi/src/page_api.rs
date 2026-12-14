@@ -5,7 +5,7 @@ use crate::handle::{ZipEngine, engine_mut};
 use crate::status::ZipStatus;
 use std::ffi::{CStr, c_char};
 use std::ptr;
-use zip_engine::{EngineError, PageId};
+use zip_engine::{EngineError, Page, PageId};
 
 /// Starts a navigation on a page.
 ///
@@ -159,33 +159,92 @@ pub unsafe extern "C" fn zip_engine_copy_page_url(
         return engine.set_failure(ZipStatus::InvalidArgument, "page_id must be non-zero");
     };
 
-    let url_length = {
+    // SAFETY: The caller promises a writable length slot and either a null
+    // buffer or writable storage for `capacity` bytes.
+    unsafe { copy_page_text(engine, page_id, buffer, capacity, out_length, Page::url) }
+}
+
+/// Copies the page title into a caller buffer.
+///
+/// `out_length` receives the UTF-8 byte length without the NUL terminator. A
+/// page without a title, or one with no document yet, gives zero. The buffer
+/// rules are the same as for [`zip_engine_copy_page_url`]: a buffer of
+/// `out_length + 1` bytes is required, and a null or too small buffer returns
+/// [`ZipStatus::BufferTooSmall`] after writing the length.
+///
+/// # Safety
+///
+/// `engine` must point to a live handle. `out_length` must be null or point to
+/// writable storage for one `size_t`. `buffer` must be null or point to
+/// writable storage for `capacity` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn zip_engine_copy_page_title(
+    engine: *mut ZipEngine,
+    page_id: u64,
+    buffer: *mut c_char,
+    capacity: usize,
+    out_length: *mut usize,
+) -> ZipStatus {
+    // SAFETY: The caller guarantees a live handle for the duration of the call.
+    let engine = match unsafe { engine_mut(engine) } {
+        Ok(engine) => engine,
+        Err(status) => return status,
+    };
+    if out_length.is_null() {
+        return engine.set_failure(ZipStatus::NullPointer, "out_length must not be null");
+    }
+    let Some(page_id) = PageId::from_raw(page_id) else {
+        return engine.set_failure(ZipStatus::InvalidArgument, "page_id must be non-zero");
+    };
+
+    // SAFETY: The caller promises a writable length slot and either a null
+    // buffer or writable storage for `capacity` bytes.
+    unsafe { copy_page_text(engine, page_id, buffer, capacity, out_length, Page::title) }
+}
+
+/// Copies one page string into a caller buffer with the shared two-pass rule.
+///
+/// Writes the byte length to `out_length` first, then the text and its NUL
+/// terminator. A null or too small buffer gives [`ZipStatus::BufferTooSmall`].
+///
+/// # Safety
+///
+/// `out_length` must be non-null and writable for one `usize`. `buffer` must be
+/// null or writable for `capacity` bytes.
+unsafe fn copy_page_text(
+    engine: &mut ZipEngine,
+    page_id: PageId,
+    buffer: *mut c_char,
+    capacity: usize,
+    out_length: *mut usize,
+    select: fn(&Page) -> Option<&str>,
+) -> ZipStatus {
+    let text_length = {
         let Some(page) = engine.engine.page(page_id) else {
             return engine.set_engine_failure(&EngineError::UnknownPage(page_id));
         };
-        page.url().map_or(0, str::len)
+        select(page).map_or(0, str::len)
     };
-    // SAFETY: The pointer is non-null and the caller promises writable storage
-    // for one usize.
-    unsafe { out_length.write(url_length) };
+    // SAFETY: The caller promises writable storage for one usize.
+    unsafe { out_length.write(text_length) };
 
-    let required = url_length.saturating_add(1);
+    let required = text_length.saturating_add(1);
     if buffer.is_null() || capacity < required {
         return engine.set_failure(
             ZipStatus::BufferTooSmall,
-            "buffer must hold the URL and a NUL terminator",
+            "buffer must hold the text and a NUL terminator",
         );
     }
 
     let Some(page) = engine.engine.page(page_id) else {
         return engine.set_engine_failure(&EngineError::UnknownPage(page_id));
     };
-    let url = page.url().unwrap_or_default();
+    let text = select(page).unwrap_or_default();
     // SAFETY: The buffer is non-null and writable for at least `capacity`
-    // bytes; `required <= capacity`. URL bytes come from a valid `str`.
+    // bytes; `required <= capacity`. Text bytes come from a valid `str`.
     unsafe {
-        ptr::copy_nonoverlapping(url.as_ptr(), buffer.cast::<u8>(), url_length);
-        buffer.add(url_length).write(0);
+        ptr::copy_nonoverlapping(text.as_ptr(), buffer.cast::<u8>(), text_length);
+        buffer.add(text_length).write(0);
     }
     ZipStatus::Ok
 }
