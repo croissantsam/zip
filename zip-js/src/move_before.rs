@@ -12,7 +12,7 @@
 use super::bindings::{error, node_from_object, set_function, string, throw_dom_exception};
 use super::dom::{self, NodeKind};
 use super::with_session;
-use crate::error::EngineError;
+use crate::ScriptError;
 use v8::{FunctionCallbackArguments, Local, PinScope, ReturnValue, Value};
 use zip_dom::{Document, NodeId};
 
@@ -59,7 +59,7 @@ const MOVE: &str = r#"
 ///
 /// Compiles the JavaScript of the module and adds the one host function that
 /// validates the move. Called once per realm.
-pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let source =
         string(scope, MOVE).ok_or_else(|| error("cannot allocate the moveBefore source"))?;
     let script = v8::Script::compile(scope, source, None)

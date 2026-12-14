@@ -11,7 +11,7 @@
 //! that does not implement it; `setProperty` still accepts any valid name.
 
 use super::bindings::{error, string};
-use crate::error::EngineError;
+use crate::ScriptError;
 use v8::{Local, Object, PinScope};
 
 /// The `CSSStyleDeclaration` class and the `style` getter.
@@ -331,7 +331,7 @@ const CLASSES: &str = r#"
 "#;
 
 /// Installs the `CSSStyleDeclaration` class and the `style` getter.
-pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let source = string(scope, CLASSES).ok_or_else(|| error("cannot allocate the styles"))?;
     let script = v8::Script::compile(scope, source, None)
         .ok_or_else(|| error("cannot compile the styles"))?;

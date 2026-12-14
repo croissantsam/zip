@@ -6,7 +6,7 @@
 //! its own. Dispatch walks the parent chain through the `parentNode` binding,
 //! so bubbling needs no host callback per hop and the document stays private.
 
-use crate::error::EngineError;
+use crate::ScriptError;
 use v8::PinScope;
 
 /// The source of the event classes, installed once per realm.
@@ -995,7 +995,7 @@ const EVENTS: &str = r#"
 /// The caller runs this after it installs the DOM classes and the `document`
 /// global, because the source reads `globalThis.document` and
 /// `globalThis.__zipPrototypes`.
-pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let source =
         v8::String::new(scope, EVENTS).ok_or_else(|| error("cannot allocate the event classes"))?;
     let script = v8::Script::compile(scope, source, None)
@@ -1007,8 +1007,8 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
 }
 
 /// Builds a typed error for a host binding failure.
-fn error(message: &str) -> EngineError {
-    EngineError::ScriptError {
+fn error(message: &str) -> ScriptError {
+    ScriptError {
         name: "Error".to_owned(),
         message: message.to_owned(),
     }

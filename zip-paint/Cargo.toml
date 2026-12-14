@@ -1,0 +1,13 @@
+[package]
+name = "zip-paint"
+description = "The canvas and the painter of layout boxes of the Zip web engine."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+zip-base = { path = "../zip-base" }
+zip-layout = { path = "../zip-layout" }
+
+[lints]
+workspace = true

@@ -9,7 +9,7 @@
 //! five tree methods that remove or move a node. The wrapper runs after
 //! `bindings` installs them, so it wraps the real bindings.
 
-use crate::error::EngineError;
+use crate::ScriptError;
 use v8::{Local, Object, PinScope};
 
 /// The iterator class, the traversal and the removal hook.
@@ -319,8 +319,8 @@ const WRAPPERS: &str = r#"
 "#;
 
 /// Installs the iterator classes and globals into the realm.
-pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
-    let error = || EngineError::ScriptError {
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    let error = || ScriptError {
         name: "Error".to_owned(),
         message: "cannot install the node iterator classes".to_owned(),
     };

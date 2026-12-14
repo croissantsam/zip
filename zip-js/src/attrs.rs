@@ -14,7 +14,7 @@ use super::bindings::{error, node_from_object, set_function, string};
 use super::dom::{self, NodeKind};
 use super::mutation;
 use super::{with_session, with_session_mut};
-use crate::error::EngineError;
+use crate::ScriptError;
 use v8::{Array, FunctionCallbackArguments, Local, Object, PinScope, ReturnValue, Value};
 use zip_dom::{Attribute, Document, NodeId};
 
@@ -814,7 +814,7 @@ const CLASSES: &str = r#"
 "#;
 
 /// Installs the attribute classes and globals into the realm.
-pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let global = scope.get_current_context().global(scope);
     set_function(scope, global, "__zipAttributeList", attribute_list);
     set_function(scope, global, "__zipAttributeGet", attribute_get);

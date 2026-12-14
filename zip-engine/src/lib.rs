@@ -16,7 +16,7 @@
 //!   document summaries such as the title; internal DOM types never cross the
 //!   API boundary.
 //! - Ordered lifecycle and navigation events.
-//! - Page scripts through V8, the JavaScript engine of milestone M3. A host
+//! - Page scripts through V8, in the `zip-js` crate. A host
 //!   calls [`Page::run_script`] for one script, or [`Page::open_script_realm`]
 //!   for a realm that keeps its globals and microtask queue across
 //!   evaluations. The document stays private; an evaluation reports only a
@@ -37,8 +37,6 @@ mod error;
 mod event;
 mod ids;
 mod page;
-mod render;
-mod script;
 mod url;
 
 pub use context::{BrowserContext, ContextConfig};
@@ -46,7 +44,7 @@ pub use engine::{Engine, EngineConfig, PageConfig};
 pub use error::EngineError;
 pub use event::EngineEvent;
 pub use ids::{ContextId, NavigationId, PageId};
-pub use page::{DocumentLifecycle, FrameLoader, Page};
-pub use render::RgbaImage;
-pub use script::{ScriptEvaluation, ScriptOutcome, ScriptRealm};
+pub use page::{DocumentLifecycle, Page};
 pub use zip_base::ViewportSize;
+pub use zip_js::{FrameLoader, ScriptEvaluation, ScriptOutcome, ScriptRealm};
+pub use zip_paint::RgbaImage;

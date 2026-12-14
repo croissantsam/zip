@@ -1,0 +1,15 @@
+[package]
+name = "zip-js"
+description = "JavaScript realm and DOM bindings of the Zip web engine."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+v8.workspace = true
+zip-dom = { path = "../zip-dom" }
+html5lib-parser = { path = "../third-party/html5lib-parser" }
+zip-style = { path = "../zip-style" }
+
+[lints]
+workspace = true

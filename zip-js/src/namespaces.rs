@@ -14,7 +14,7 @@ use super::bindings::{
     node_from_object, set_function, string, throw_dom_error, throw_dom_exception,
 };
 use super::{with_session, with_session_mut};
-use crate::error::EngineError;
+use crate::ScriptError;
 use v8::{Array, FunctionCallbackArguments, Local, Object, PinScope, ReturnValue, Value};
 use zip_dom::{Attribute, Document, NodeData, NodeId};
 
@@ -92,7 +92,7 @@ const CLASSES: &str = r#"
 "#;
 
 /// Installs the namespace bindings and the prototype methods.
-pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let global = scope.get_current_context().global(scope);
     set_function(scope, global, "__zipSetAttributeNS", set_attribute_ns);
     set_function(scope, global, "__zipGetAttributeNS", get_attribute_ns);
@@ -117,7 +117,7 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
         "__zipIsDefaultNamespace",
         is_default_namespace,
     );
-    let error = || EngineError::ScriptError {
+    let error = || ScriptError {
         name: "Error".to_owned(),
         message: "cannot install the namespace bindings".to_owned(),
     };

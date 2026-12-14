@@ -9,7 +9,7 @@
 //! children its `childNodes` reports, which is what the WPT range cases read.
 
 use super::bindings::{error, string};
-use crate::error::EngineError;
+use crate::ScriptError;
 use v8::PinScope;
 
 /// The shadow classes and the `Element` methods of one realm.
@@ -112,7 +112,7 @@ const CLASSES: &str = r#"
 /// Installs the shadow classes and the `Element` methods.
 ///
 /// Compiles the JavaScript of the module. Called once per realm.
-pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let source =
         string(scope, CLASSES).ok_or_else(|| error("cannot allocate the shadow classes"))?;
     let script = v8::Script::compile(scope, source, None)

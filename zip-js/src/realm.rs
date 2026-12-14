@@ -1,7 +1,7 @@
 //! A page's JavaScript realm, kept open across evaluations.
 
-use crate::error::EngineError;
-use crate::page::Page;
+use crate::ScriptError;
+use crate::ScriptHost;
 use std::cell::RefCell;
 use v8::{Context, Global, Local, Object, OwnedIsolate, PinScope};
 use zip_dom::NodeId;
@@ -12,6 +12,19 @@ thread_local! {
     static FRAME_REALMS: RefCell<Vec<(u32, Global<Context>)>> = const { RefCell::new(Vec::new()) };
     /// The security token of the open page realm, shared by its frame realms.
     static ORIGIN_TOKEN: RefCell<Option<Global<v8::Value>>> = const { RefCell::new(None) };
+    /// The context of the page realm of the open isolate.
+    ///
+    /// A frame realm needs it to build the wrapper of a page node, and the page
+    /// needs it to build the wrapper of a frame node.
+    static PAGE_REALM: RefCell<Option<Global<Context>>> = const { RefCell::new(None) };
+    /// One wrapper per node, shared by every realm of the page.
+    ///
+    /// A node has one wrapper in a browser, whichever realm reads it, and the
+    /// object carries the prototypes of the realm that owns the node. The table
+    /// is indexed by node id, so it holds one slot per node of the session
+    /// arena and is freed with the realm: it cannot outgrow the document, and
+    /// it never keeps a node of a finished realm alive.
+    static NODE_WRAPPERS: RefCell<Vec<Option<Global<Object>>>> = const { RefCell::new(Vec::new()) };
 }
 
 /// The security token that every realm of one page shares.
@@ -38,11 +51,11 @@ fn origin_token<'s>(scope: &mut PinScope<'s, '_>) -> Option<Local<'s, v8::Value>
 /// `contentWindow` is a real window of a real realm: its globals, its
 /// prototypes and its node wrappers belong to the frame, as a browser gives one
 /// realm per window. Both realms see one document arena, so a `NodeId` stays
-/// unique across them.
+/// unique across them, and one node has one wrapper for the whole page.
 pub(crate) fn open_frame_realm<'s>(
     scope: &mut PinScope<'s, '_>,
     root: NodeId,
-) -> Result<Local<'s, Object>, EngineError> {
+) -> Result<Local<'s, Object>, ScriptError> {
     let existing =
         FRAME_REALMS.with(|cell| cell.borrow().iter().position(|(id, _)| *id == root.get()));
     if let Some(index) = existing {
@@ -79,13 +92,71 @@ pub(crate) fn eval_in_frame_realm(scope: &mut PinScope<'_, '_>, root: NodeId, so
     let _ = super::eval_in_scope(scope, source);
 }
 
-/// Releases the frame realms of the thread.
+/// Reads the wrapper of one node from the page cache.
 ///
-/// The contexts belong to the page isolate, so they go away before it does. A
-/// dropped `Global` frees its V8 handle, so the contexts are released here.
+/// The cache belongs to the page, not to a realm, so the page and all its
+/// frames get the same object for one node.
+pub(crate) fn node_wrapper<'s>(
+    scope: &PinScope<'s, '_>,
+    node: NodeId,
+) -> Option<Local<'s, Object>> {
+    NODE_WRAPPERS.with(|cell| {
+        let wrappers = cell.borrow();
+        let wrapper = wrappers.get(node.get() as usize)?.as_ref()?;
+        Some(Local::new(scope, wrapper))
+    })
+}
+
+/// Stores the wrapper of one node for every realm of the page.
+pub(crate) fn remember_wrapper(scope: &PinScope<'_, '_>, node: NodeId, object: Local<'_, Object>) {
+    let index = node.get() as usize;
+    NODE_WRAPPERS.with(|cell| {
+        let mut wrappers = cell.borrow_mut();
+        if wrappers.len() <= index {
+            wrappers.resize_with(index + 1, || None);
+        }
+        wrappers[index] = Some(Global::new(scope, object));
+    });
+}
+
+/// Returns the context of the realm that owns `root`.
+///
+/// A frame document root names the realm of its frame. The page root names the
+/// page realm. Any other root, a detached subtree or a shadow root, names no
+/// realm of its own: its wrapper belongs to the realm that reads it.
+pub(crate) fn context_of_root<'s>(
+    scope: &PinScope<'s, '_>,
+    root: NodeId,
+) -> Option<Local<'s, Context>> {
+    let frame = FRAME_REALMS.with(|cell| {
+        cell.borrow()
+            .iter()
+            .find(|(id, _)| *id == root.get())
+            .map(|(_, context)| Local::new(scope, context))
+    });
+    if frame.is_some() {
+        return frame;
+    }
+    if !super::with_session(|session| session.page == root).unwrap_or(false) {
+        return None;
+    }
+    PAGE_REALM.with(|cell| {
+        cell.borrow()
+            .as_ref()
+            .map(|context| Local::new(scope, context))
+    })
+}
+
+/// Releases the frame realms and the wrappers of the thread.
+///
+/// The contexts and the wrappers belong to the page isolate, so they go away
+/// before it does. A dropped `Global` frees its V8 handle, so the contexts and
+/// the wrappers are released here.
 pub(crate) fn close_frame_realms() {
     FRAME_REALMS.with(|cell| cell.borrow_mut().clear());
     ORIGIN_TOKEN.with(|cell| *cell.borrow_mut() = None);
+    PAGE_REALM.with(|cell| *cell.borrow_mut() = None);
+    NODE_WRAPPERS.with(|cell| cell.borrow_mut().clear());
 }
 
 /// The result of one evaluation in a [`ScriptRealm`].
@@ -111,14 +182,30 @@ pub struct ScriptEvaluation {
 /// Only one realm can be open on a thread at a time. The document stays
 /// private: an evaluation reports only safe summaries.
 pub struct ScriptRealm<'a> {
-    page: &'a mut Page,
+    host: &'a mut dyn ScriptHost,
     context: Global<v8::Context>,
     isolate: OwnedIsolate,
 }
 
 impl<'a> ScriptRealm<'a> {
-    /// Opens a realm over a page whose document is already in the session.
-    pub(crate) fn open(page: &'a mut Page) -> Result<Self, EngineError> {
+    /// Opens a realm over the document of a host.
+    ///
+    /// The host gives its document to the session, and takes it back when the
+    /// realm closes. Only one realm can be open on a thread at a time.
+    pub fn open(host: &'a mut dyn ScriptHost) -> Result<Self, ScriptError> {
+        if super::has_session() {
+            return Err(ScriptError {
+                name: "Error".to_owned(),
+                message: "another script realm is open on this thread".to_owned(),
+            });
+        }
+        let Some(document) = host.take_document() else {
+            return Err(ScriptError {
+                name: "Error".to_owned(),
+                message: "page has no document".to_owned(),
+            });
+        };
+        super::begin(document);
         super::initialize_v8();
         let mut isolate = v8::Isolate::new(Default::default());
         let installed = {
@@ -128,26 +215,29 @@ impl<'a> ScriptRealm<'a> {
             let scope = &mut v8::ContextScope::new(scope, context);
             // A frame realm shares this token, so a frame reaches the page and
             // the page reaches a frame, as two documents of one origin do.
-            // A frame realm shares this token, so a frame reaches the page and
-            // the page reaches a frame, as two documents of one origin do.
             if let Some(token) = origin_token(scope) {
                 context.set_security_token(token);
             }
-            super::bindings::install(scope, context)
-                .and_then(|()| super::events::install(scope))
-                .map(|()| Global::new(scope, context))
+            let installed = super::bindings::install(scope, context)
+                .and_then(|()| super::events::install(scope));
+            if installed.is_ok() {
+                // A frame realm builds the wrapper of a page node in this
+                // context, so it needs this one from the page realm.
+                PAGE_REALM.with(|cell| *cell.borrow_mut() = Some(Global::new(scope, context)));
+            }
+            installed.map(|()| Global::new(scope, context))
         };
         let context = match installed {
             Ok(context) => context,
             Err(error) => {
                 if let Some(session) = super::end() {
-                    page.restore_document(session.document);
+                    host.restore_document(session.document);
                 }
                 return Err(error);
             }
         };
         Ok(Self {
-            page,
+            host,
             context,
             isolate,
         })
@@ -157,8 +247,8 @@ impl<'a> ScriptRealm<'a> {
     ///
     /// The counts cover this evaluation only. V8 runs pending promise jobs
     /// before this method returns. A thrown or unparsable script returns a
-    /// typed [`EngineError::ScriptError`] and the realm stays usable.
-    pub fn eval(&mut self, source: &str) -> Result<ScriptEvaluation, EngineError> {
+    /// typed [`ScriptError`] and the realm stays usable.
+    pub fn eval(&mut self, source: &str) -> Result<ScriptEvaluation, ScriptError> {
         let (writes_before, bytes_before, nodes_before) = super::counts();
         let completion = {
             let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut self.isolate));
@@ -181,7 +271,7 @@ impl Drop for ScriptRealm<'_> {
     fn drop(&mut self) {
         super::realm::close_frame_realms();
         if let Some(session) = super::end() {
-            self.page.restore_document(session.document);
+            self.host.restore_document(session.document);
         }
     }
 }

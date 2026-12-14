@@ -96,3 +96,12 @@ impl fmt::Display for EngineError {
 }
 
 impl Error for EngineError {}
+
+impl From<zip_js::ScriptError> for EngineError {
+    fn from(error: zip_js::ScriptError) -> Self {
+        Self::ScriptError {
+            name: error.name,
+            message: error.message,
+        }
+    }
+}

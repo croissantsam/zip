@@ -5,7 +5,7 @@
 use super::super::dom;
 use super::super::with_session;
 use super::wrapper::*;
-use crate::error::EngineError;
+use crate::ScriptError;
 use v8::{
     AccessorNameGetterCallback, AccessorNameSetterCallback, FunctionCallback, Local, MapFnTo,
     Object, PinScope,
@@ -48,8 +48,8 @@ pub(crate) fn inserted_nodes(child: NodeId) -> Vec<NodeId> {
     }
 }
 /// Builds a typed error for a host binding failure.
-pub(crate) fn error(message: &str) -> EngineError {
-    EngineError::ScriptError {
+pub(crate) fn error(message: &str) -> ScriptError {
+    ScriptError {
         name: "Error".to_owned(),
         message: message.to_owned(),
     }

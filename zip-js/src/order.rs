@@ -7,7 +7,7 @@
 
 use super::bindings::{error, node_from_object, set_function, string};
 use super::with_session;
-use crate::error::EngineError;
+use crate::ScriptError;
 use v8::{FunctionCallbackArguments, Local, Object, PinScope, ReturnValue, Value};
 
 /// The order and equality methods of one realm.
@@ -258,7 +258,7 @@ const CLASSES: &str = r#"
 "#;
 
 /// Installs the order methods on `Node.prototype`.
-pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let source =
         string(scope, CLASSES).ok_or_else(|| error("cannot allocate the order classes"))?;
     let script = v8::Script::compile(scope, source, None)

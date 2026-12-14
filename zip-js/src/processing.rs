@@ -10,7 +10,7 @@
 //! processing instruction has no prototype of its own. An element has its own
 //! `getAttribute` on the wrapper, so it keeps the `Element` behaviour.
 
-use crate::error::EngineError;
+use crate::ScriptError;
 use v8::{Local, Object, PinScope};
 
 /// The processing instruction attribute methods of one realm.
@@ -368,8 +368,8 @@ const CLASSES: &str = r#"
 "#;
 
 /// Installs the processing instruction attribute methods into the realm.
-pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
-    let error = || EngineError::ScriptError {
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    let error = || ScriptError {
         name: "Error".to_owned(),
         message: "cannot install the processing instruction methods".to_owned(),
     };

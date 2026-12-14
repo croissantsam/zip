@@ -1092,13 +1092,12 @@ dependencies = [
 name = "zip-engine"
 version = "0.1.0"
 dependencies = [
- "html5lib-parser",
- "v8",
  "zip-base",
  "zip-dom",
+ "zip-js",
  "zip-layout",
  "zip-net",
- "zip-style",
+ "zip-paint",
 ]
 
 [[package]]
@@ -1106,6 +1105,16 @@ name = "zip-ffi"
 version = "0.1.0"
 dependencies = [
  "zip-engine",
+]
+
+[[package]]
+name = "zip-js"
+version = "0.1.0"
+dependencies = [
+ "html5lib-parser",
+ "v8",
+ "zip-dom",
+ "zip-style",
 ]
 
 [[package]]
@@ -1122,6 +1131,14 @@ name = "zip-net"
 version = "0.1.0"
 dependencies = [
  "whatwg-url-parser",
+]
+
+[[package]]
+name = "zip-paint"
+version = "0.1.0"
+dependencies = [
+ "zip-base",
+ "zip-layout",
 ]
 
 [[package]]

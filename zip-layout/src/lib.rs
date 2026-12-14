@@ -31,11 +31,13 @@
 //! shorthand is up to it too.
 //!
 //! This crate produces geometry only. Turning a box into pixels is the job of
-//! the painter, which stays in `zip-engine`.
+//! the painter, which lives in `zip-paint`.
 
 #![forbid(unsafe_code)]
 
 mod color;
+
+pub use color::Gradient;
 
 use zip_base::ViewportSize;
 use zip_dom::{Document, NodeId};
@@ -66,6 +68,28 @@ pub struct BlockBox {
     pub border_width: f32,
     /// Border color as 8-bit sRGB with straight alpha, when the slice reads it.
     pub border_color: Option<[u8; 4]>,
+    /// Style of the border, from `border-style`.
+    pub border_style: BorderStyle,
+    /// Corner radius of the border box, in CSS pixels. The slice reads one
+    /// uniform radius; zero gives square corners.
+    pub border_radius: f32,
+    /// Background gradient of the box, when the cascade declares a
+    /// `linear-gradient` the reader understands.
+    pub gradient: Option<Gradient>,
+}
+
+/// The border styles a box can carry.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BorderStyle {
+    /// No border, or a style this slice paints as nothing.
+    #[default]
+    None,
+    /// A solid frame.
+    Solid,
+    /// A frame of dashes.
+    Dashed,
+    /// A frame of dots.
+    Dotted,
 }
 
 /// The boxes of one page.
@@ -171,6 +195,13 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
         background: background(body_style),
         border_width,
         border_color,
+        border_style: BorderStyle::Solid,
+        border_radius: 0.0,
+        gradient: gradient(
+            body_style,
+            content_width + padding_left + padding_right + 2.0 * border_width,
+            content_height + padding_top + padding_bottom + 2.0 * border_width,
+        ),
     };
 
     let root =
@@ -200,6 +231,9 @@ fn html_box(style: Option<&ComputedStyle<'_>>, viewport: ViewportSize, body: Blo
         background: background(style),
         border_width,
         border_color,
+        border_style: BorderStyle::Solid,
+        border_radius: 0.0,
+        gradient: gradient(style, width, height),
     }
 }
 
@@ -300,6 +334,9 @@ fn layout_block(
         background: background(style),
         border_width,
         border_color,
+        border_style: BorderStyle::Solid,
+        border_radius: 0.0,
+        gradient: None,
     });
 
     let collapse_first = border_width == 0.0 && padding_top == 0.0;
@@ -440,6 +477,12 @@ fn border_width(value: &str) -> f32 {
 /// Reads the declared background color of a box.
 fn background(style: Option<&ComputedStyle<'_>>) -> Option<[u8; 4]> {
     style.and_then(|style| color::parse(style.get(PropertyId::BackgroundColor)))
+}
+
+/// Reads the background gradient of a box that is `width` by `height` CSS
+/// pixels.
+fn gradient(style: Option<&ComputedStyle<'_>>, width: f32, height: f32) -> Option<Gradient> {
+    color::parse_gradient(style?.get(PropertyId::BackgroundImage), width, height)
 }
 
 /// Returns a declared pixel length of a property.

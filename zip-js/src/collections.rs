@@ -6,7 +6,7 @@
 //! standard: the `id` of every element, then the `name` of every HTML element,
 //! in tree order and without duplicates.
 
-use crate::error::EngineError;
+use crate::ScriptError;
 use v8::{Local, Object, PinScope};
 
 /// The JavaScript classes, the collection proxy and the element getters.
@@ -447,8 +447,8 @@ const CLASSES: &str = r#"
 "#;
 
 /// Installs the collection classes and the element getters into the realm.
-pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
-    let error = || EngineError::ScriptError {
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    let error = || ScriptError {
         name: "Error".to_owned(),
         message: "cannot install the collection classes".to_owned(),
     };

@@ -5,6 +5,68 @@
 //! triplet, a hex pair, their forms with alpha, `rgba()`, a few named colors,
 //! and `transparent`. Anything else is unsupported and paints nothing.
 
+/// One color stop of a gradient.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GradientStop {
+    /// Position along the gradient line, as a fraction from 0 to 1.
+    pub position: f32,
+    /// Color of the stop, 8-bit sRGB with straight alpha.
+    pub color: [u8; 4],
+}
+
+/// The largest number of color stops a gradient keeps.
+///
+pub const MAX_GRADIENT_STOPS: usize = 8;
+
+/// A `linear-gradient` in the form the reader understands.
+///
+/// Stops live in a fixed array so that a box stays `Copy`, which keeps the
+/// geometry cheap to pass to the painter.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Gradient {
+    /// Direction of the gradient line, in degrees clockwise from `to top`.
+    pub angle_deg: f32,
+    stops: [GradientStop; MAX_GRADIENT_STOPS],
+    count: usize,
+}
+
+impl Gradient {
+    /// Builds a gradient from its direction and its stops, in paint order.
+    ///
+    /// Extra stops past [`MAX_GRADIENT_STOPS`] are dropped.
+    #[must_use]
+    pub fn new(angle_deg: f32, stops: &[GradientStop]) -> Self {
+        let mut kept = [GradientStop {
+            position: 0.0,
+            color: [0, 0, 0, 0],
+        }; MAX_GRADIENT_STOPS];
+        let count = stops.len().min(MAX_GRADIENT_STOPS);
+        kept[..count].copy_from_slice(&stops[..count]);
+        Self {
+            angle_deg,
+            stops: kept,
+            count,
+        }
+    }
+
+    /// Returns the color stops, in paint order.
+    #[must_use]
+    pub fn stops(&self) -> &[GradientStop] {
+        &self.stops[..self.count]
+    }
+}
+
+/// Reads a `linear-gradient` for a box of the given size.
+///
+/// A stop position in pixels or percent becomes a fraction of the gradient
+/// line, so the box size is needed. Returns `None` for a form this slice does
+/// not read.
+#[must_use]
+pub fn parse_gradient(text: &str, width: f32, height: f32) -> Option<Gradient> {
+    let _ = (text, width, height);
+    None
+}
+
 /// Reads a color as 8-bit sRGB with straight alpha.
 ///
 /// Returns `None` for an unsupported form, and `Some([0, 0, 0, 0])` for

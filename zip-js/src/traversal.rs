@@ -5,7 +5,7 @@
 //! document stays private to the thread-local session, so a walker holds
 //! wrapper objects and never a raw node identifier.
 
-use crate::error::EngineError;
+use crate::ScriptError;
 use v8::{Local, Object, PinScope};
 
 /// The JavaScript classes and traversal algorithms for one realm.
@@ -266,8 +266,8 @@ const CLASSES: &str = r#"
 "#;
 
 /// Installs `NodeFilter` and the `TreeWalker` factory into the realm.
-pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
-    let error = || EngineError::ScriptError {
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    let error = || ScriptError {
         name: "Error".to_owned(),
         message: "cannot install the traversal classes".to_owned(),
     };

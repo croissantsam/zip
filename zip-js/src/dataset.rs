@@ -11,7 +11,7 @@
 
 use super::bindings::{error, set_function, string};
 use super::namespaces;
-use crate::error::EngineError;
+use crate::ScriptError;
 use v8::{FunctionCallbackArguments, Local, Object, PinScope, ReturnValue, Value};
 
 /// The `DOMStringMap` class, its proxy and the `dataset` getter.
@@ -213,7 +213,7 @@ const CLASSES: &str = r#"
 "#;
 
 /// Installs the `DOMStringMap` class, its host helpers and the getter.
-pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let global = scope.get_current_context().global(scope);
     set_function(
         scope,

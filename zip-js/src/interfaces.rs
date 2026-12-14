@@ -15,7 +15,7 @@
 //! keeps `Element.prototype`. Only the two creators give an interface.
 
 use super::bindings::{set_getter, string};
-use crate::error::EngineError;
+use crate::ScriptError;
 use v8::{Function, Local, Name, Object, PinScope, PropertyCallbackArguments, ReturnValue, Value};
 
 /// The interface objects, their tag map and the two creator wrappers.
@@ -450,8 +450,8 @@ const CLASSES: &str = r#"
 "#;
 
 /// Installs the interface classes into the realm.
-pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
-    let error = || EngineError::ScriptError {
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    let error = || ScriptError {
         name: "Error".to_owned(),
         message: "cannot install the HTML interface classes".to_owned(),
     };

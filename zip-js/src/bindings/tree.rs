@@ -410,6 +410,80 @@ pub(crate) fn node_is_same(
     let same = node_argument(scope, arguments.get(0)) == Some(node);
     return_value.set(v8::Boolean::new(scope, same).into());
 }
+/// Runs `__zipReplaceAll`: "replace all with node within this".
+///
+/// One mutation record carries both the removed children and the added nodes,
+/// as the DOM standard orders it. A document fragment contributes its children
+/// to the record, because the record names the nodes that land.
+pub(crate) fn node_replace_all(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let Some(parent) = arguments
+        .get(0)
+        .to_object(scope)
+        .and_then(|object| node_from_object(scope, object))
+    else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let value = arguments.get(1);
+    let node = if value.is_null_or_undefined() {
+        None
+    } else {
+        match node_argument(scope, value) {
+            Some(node) => Some(node),
+            None => {
+                throw_type_error(scope, "not a DOM node");
+                return;
+            }
+        }
+    };
+    if let Some(node) = node {
+        match with_session(|session| check_insertion(&session.document, parent, node, None, None)) {
+            Some(Ok(())) => {}
+            Some(Err(error)) => {
+                throw_insertion(scope, error);
+                return;
+            }
+            None => return,
+        }
+    }
+    let observing = super::super::mutation::observing(scope);
+    let removed = if observing {
+        with_session(|session| children_of(&session.document, parent)).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let added = if observing {
+        node.map(inserted_nodes).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let result = with_session_mut(|session| {
+        let document = &mut session.document;
+        for child in children_of(document, parent) {
+            document.remove_child(parent, child)?;
+        }
+        match node {
+            Some(node) => dom::insert_before(document, parent, node, None),
+            None => Ok(()),
+        }
+    });
+    match result {
+        Some(Ok(())) => {
+            if observing && (!removed.is_empty() || !added.is_empty()) {
+                super::super::mutation::announce_child_list(
+                    scope, parent, &added, &removed, None, None,
+                );
+            }
+        }
+        Some(Err(error)) => throw_dom_error(scope, error),
+        None => {}
+    }
+}
+
 /// Runs `replaceChild`.
 pub(crate) fn node_replace_child(
     scope: &mut PinScope<'_, '_>,

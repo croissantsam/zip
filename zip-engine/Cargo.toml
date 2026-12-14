@@ -6,13 +6,12 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-v8.workspace = true
 zip-base = { path = "../zip-base" }
 zip-dom = { path = "../zip-dom" }
-html5lib-parser = { path = "../third-party/html5lib-parser" }
+zip-js = { path = "../zip-js" }
 zip-layout = { path = "../zip-layout" }
 zip-net = { path = "../zip-net" }
-zip-style = { path = "../zip-style" }
+zip-paint = { path = "../zip-paint" }
 
 [lints]
 workspace = true

@@ -14,7 +14,7 @@ Keep the existing crate structure unless there is a concrete technical reason to
 | `zip-css` | CSS tokenizer, parser, selectors, values |
 | `zip-style` | Cascade, inheritance, computed styles, invalidation |
 | `zip-layout` | Box tree, block, inline, flex, grid, tables |
-| `zip-paint` | Display list, stacking, text and images |
+| `zip-paint` | The canvas and the painter of layout boxes; display lists, stacking, text and images come later |
 | `zip-gfx` | Rasterization, compositing, graphics backends |
 | `zip-js` | JavaScript engine and Web IDL bindings |
 | `zip-api` | Fetch, DOM APIs, Storage, timers and browser APIs |

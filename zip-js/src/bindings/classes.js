@@ -160,7 +160,8 @@
       insertNodes(this, convertNodes(this, arguments), this.firstChild);
     },
     // "Replace all with node within this": every child goes, then the one node
-    // lands. The children are removed first, as the DOM standard orders it.
+    // lands, under one mutation record. The host removes the children at once,
+    // so an observer sees one record and not one per child.
     replaceChildren: function () {
       var nodes = convertNodes(this, arguments);
       var node = null;
@@ -169,12 +170,7 @@
       } else if (nodes.length > 1) {
         node = collectNodes(this, nodes);
       }
-      while (this.firstChild) {
-        this.removeChild(this.firstChild);
-      }
-      if (node !== null) {
-        this.insertBefore(node, null);
-      }
+      globalThis.__zipReplaceAll(this, node);
     }
   };
   globalThis.__zipParentNode = parentNodeMethods;

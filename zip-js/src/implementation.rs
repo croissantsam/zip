@@ -9,7 +9,7 @@
 //! object per realm follows `[SameObject]`, so the module keeps a singleton.
 
 use super::bindings;
-use crate::error::EngineError;
+use crate::ScriptError;
 use v8::{Local, Object, PinScope, PropertyCallbackArguments, ReturnValue, Value};
 
 /// The `DOMImplementation` class and its one instance for a realm.
@@ -51,8 +51,8 @@ const CLASSES: &str = r#"
 "#;
 
 /// Installs the `DOMImplementation` class and its singleton factory.
-pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
-    let error = || EngineError::ScriptError {
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    let error = || ScriptError {
         name: "Error".to_owned(),
         message: "cannot install the DOMImplementation class".to_owned(),
     };

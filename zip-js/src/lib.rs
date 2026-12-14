@@ -1,9 +1,9 @@
 //! JavaScript execution for a page.
 //!
-//! Scripts run in a V8 realm against the page's private document. The document
-//! is moved into a thread-local session while the realm is open, so bindings
-//! can mutate it without exposing any DOM type through the public API. The
-//! session is always taken back when the realm is dropped.
+//! Scripts run in a V8 realm against a page's document. The document is moved
+//! into a thread-local session while the realm is open, so bindings can mutate
+//! it without exposing any DOM type. The session goes back to its
+//! [`ScriptHost`] when the realm is dropped.
 //!
 //! # Feature modules
 //!
@@ -19,6 +19,8 @@
 //! `bindings` calls both and owns the shared Node and Element surface. A module
 //! uses the `pub(crate)` helpers of `bindings` to build or read a wrapper, and
 //! never edits another module.
+
+#![forbid(unsafe_code)]
 
 mod attrs;
 mod bindings;
@@ -46,18 +48,41 @@ mod traversal;
 
 pub use realm::{ScriptEvaluation, ScriptRealm};
 
-use crate::error::EngineError;
 use std::cell::RefCell;
+use std::error::Error;
+use std::fmt;
 use std::sync::Once;
 use v8::{Local, PinScope, Value};
 use zip_dom::{Document, NodeId};
+
+/// The function a host gives to load the source of a frame resource.
+///
+/// It receives the URL of the frame and returns the text to parse, or `None`
+/// when the host has no such resource.
+pub type FrameLoader = Box<dyn FnMut(&str) -> Option<String>>;
+
+/// The document that a realm runs over.
+///
+/// A realm takes the document when it opens and gives it back when it closes,
+/// so no DOM type crosses the public interface of this crate.
+pub trait ScriptHost {
+    /// Removes the document from the host and gives it to the realm.
+    ///
+    /// `None` stops the realm from opening with a typed error.
+    fn take_document(&mut self) -> Option<Document>;
+
+    /// Takes the document back when the realm closes.
+    ///
+    /// It runs on every close, also after a failed open or a thrown script.
+    fn restore_document(&mut self, document: Document);
+}
 
 thread_local! {
     static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) };
 }
 
 thread_local! {
-    static FRAME_LOADER: RefCell<Option<crate::page::FrameLoader>> = const { RefCell::new(None) };
+    static FRAME_LOADER: RefCell<Option<FrameLoader>> = const { RefCell::new(None) };
 }
 
 /// Sets the loader that a frame uses for its `src`.
@@ -65,7 +90,7 @@ thread_local! {
 /// The loader belongs to the thread, because a realm borrows the document the
 /// same way. A host sets it before it opens the realm; `None` means that no
 /// frame can load anything.
-pub(crate) fn set_frame_loader(loader: Option<crate::page::FrameLoader>) {
+pub fn set_frame_loader(loader: Option<FrameLoader>) {
     FRAME_LOADER.with(|cell| *cell.borrow_mut() = loader);
 }
 
@@ -79,6 +104,27 @@ pub(crate) fn load_frame_source(url: &str) -> Option<String> {
 }
 
 static V8_INIT: Once = Once::new();
+
+/// A page script that threw or failed to parse.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScriptError {
+    /// Constructor name of the error, such as `TypeError`.
+    pub name: String,
+    /// Readable error message.
+    pub message: String,
+}
+
+impl fmt::Display for ScriptError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.message.is_empty() {
+            write!(formatter, "{}", self.name)
+        } else {
+            write!(formatter, "{}: {}", self.name, self.message)
+        }
+    }
+}
+
+impl Error for ScriptError {}
 
 /// The result of one script execution.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -148,7 +194,7 @@ pub(crate) fn counts() -> (usize, usize, usize) {
 pub(crate) fn eval_in_scope(
     scope: &mut PinScope<'_, '_>,
     source: &str,
-) -> Result<Option<String>, EngineError> {
+) -> Result<Option<String>, ScriptError> {
     let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
     let try_catch = try_catch.init();
 
@@ -168,7 +214,7 @@ pub(crate) fn eval_in_scope(
             Some(exception) => describe_exception(&try_catch, exception),
             None => ("Error".to_owned(), "script failed".to_owned()),
         };
-        return Err(EngineError::ScriptError { name, message });
+        return Err(ScriptError { name, message });
     }
 
     Ok(outcome.flatten())

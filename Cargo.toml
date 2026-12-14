@@ -7,6 +7,8 @@ members = [
     "zip-css",
     "zip-style",
     "zip-layout",
+    "zip-paint",
+    "zip-js",
     "zip-engine",
     "zip-ffi",
     "zip-cli",

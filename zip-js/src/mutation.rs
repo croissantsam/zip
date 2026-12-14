@@ -12,7 +12,7 @@
 //! observer has a registration, a write pays one property read.
 
 use super::bindings::{node_object, string};
-use crate::error::EngineError;
+use crate::ScriptError;
 use v8::{Local, Object, PinScope, Value};
 use zip_dom::NodeId;
 
@@ -260,8 +260,8 @@ const CLASSES: &str = r#"
 "#;
 
 /// Installs the mutation classes and globals into the realm.
-pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
-    let error = || EngineError::ScriptError {
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    let error = || ScriptError {
         name: "Error".to_owned(),
         message: "cannot install the mutation classes".to_owned(),
     };

@@ -48,6 +48,10 @@ pub enum PropertyId {
     BorderStyle,
     /// `border-color`
     BorderColor,
+    /// `border-radius`
+    BorderRadius,
+    /// `background-image`
+    BackgroundImage,
 }
 
 impl PropertyId {
@@ -74,6 +78,8 @@ impl PropertyId {
         Self::BorderWidth,
         Self::BorderStyle,
         Self::BorderColor,
+        Self::BorderRadius,
+        Self::BackgroundImage,
     ];
 
     /// Returns the identifier of one property by its CSS name, ignoring ASCII
@@ -108,6 +114,8 @@ impl PropertyId {
             Self::BorderWidth => "border-width",
             Self::BorderStyle => "border-style",
             Self::BorderColor => "border-color",
+            Self::BorderRadius => "border-radius",
+            Self::BackgroundImage => "background-image",
         }
     }
 
@@ -128,7 +136,9 @@ impl PropertyId {
             | Self::PaddingLeft
             | Self::BorderWidth
             | Self::BorderStyle
-            | Self::BorderColor => false,
+            | Self::BorderColor
+            | Self::BorderRadius
+            | Self::BackgroundImage => false,
             Self::Visibility
             | Self::Color
             | Self::FontSize
@@ -164,6 +174,8 @@ impl PropertyId {
             Self::BorderWidth => "0px",
             Self::BorderStyle => "none",
             Self::BorderColor => "currentcolor",
+            Self::BorderRadius => "0px",
+            Self::BackgroundImage => "none",
         }
     }
 
@@ -175,5 +187,5 @@ impl PropertyId {
 
 impl PropertyId {
     /// Number of known properties.
-    pub const COUNT: usize = 21;
+    pub const COUNT: usize = 23;
 }

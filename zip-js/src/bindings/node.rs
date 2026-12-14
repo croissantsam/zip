@@ -10,12 +10,12 @@ use super::query::*;
 use super::support::*;
 use super::tree::*;
 use super::wrapper::*;
-use crate::error::EngineError;
+use crate::ScriptError;
 use v8::{
     FunctionCallbackArguments, Local, Name, PinScope, PropertyCallbackArguments, ReturnValue, Value,
 };
 /// Adds the tree methods that every node wrapper shares to `Node.prototype`.
-pub(crate) fn install_node_methods(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
+pub(crate) fn install_node_methods(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let node =
         prototype_object(scope, "node").ok_or_else(|| error("cannot find the Node prototype"))?;
     set_function(scope, node, "appendChild", node_append_child);
@@ -30,6 +30,7 @@ pub(crate) fn install_node_methods(scope: &mut PinScope<'_, '_>) -> Result<(), E
     set_function(scope, global, "__zipNodeRead", node_read);
     set_function(scope, global, "__zipSetData", node_set_data);
     set_function(scope, global, "__zipSetTextContent", node_set_text_content);
+    set_function(scope, global, "__zipReplaceAll", node_replace_all);
     set_function(scope, global, "__zipWholeText", node_whole_text);
     set_function(scope, global, "__zipQuerySelector", node_query_selector);
     set_function(scope, global, "__zipQueryAll", node_query_all);
@@ -93,7 +94,7 @@ const TEXT_SURFACE: &str = r#"
 "#;
 
 /// Compiles the `textContent` setter and the `wholeText` getter.
-fn install_text_surface(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
+fn install_text_surface(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let source =
         string(scope, TEXT_SURFACE).ok_or_else(|| error("cannot allocate the text surface"))?;
     let script = v8::Script::compile(scope, source, None)
@@ -435,6 +436,9 @@ fn read_text_content(
 /// A character data node takes the new data. A container drops its children
 /// and keeps one text node, unless the value is null or empty, which leaves no
 /// child. A document and a doctype ignore the write, as the DOM standard says.
+/// The write queues one mutation record: one `characterData` record for the
+/// data, or one `childList` record that names both the removed children and
+/// the new text node.
 pub(crate) fn node_set_text_content(
     scope: &mut PinScope<'_, '_>,
     arguments: FunctionCallbackArguments<'_>,
@@ -454,6 +458,27 @@ pub(crate) fn node_set_text_content(
     } else {
         Some(value.to_rust_string_lossy(scope))
     };
+    let observing = super::super::mutation::observing(scope);
+    let kind = with_session(|session| dom::kind(&session.document, node)).flatten();
+    let old_data = if observing {
+        with_session(|session| dom::character_data(&session.document, node).map(str::to_owned))
+            .flatten()
+    } else {
+        None
+    };
+    let removed: Vec<zip_dom::NodeId> = if observing {
+        with_session(|session| {
+            session
+                .document
+                .node(node)
+                .map(|node| node.children().to_vec())
+        })
+        .flatten()
+        .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let mut added: Vec<zip_dom::NodeId> = Vec::new();
     let result = with_session_mut(|session| {
         let document = &mut session.document;
         match dom::kind(document, node) {
@@ -472,7 +497,7 @@ pub(crate) fn node_set_text_content(
                 match text {
                     Some(text) if !text.is_empty() => {
                         let child = document.create_text(&text);
-                        dom::insert_before(document, node, child, None)
+                        dom::insert_before(document, node, child, None).map(|()| added.push(child))
                     }
                     _ => Ok(()),
                 }
@@ -480,9 +505,44 @@ pub(crate) fn node_set_text_content(
         }
     });
     match result {
-        Some(Ok(())) => {}
+        Some(Ok(())) => {
+            if observing {
+                announce_text_content(scope, node, kind, old_data.as_deref(), &added, &removed);
+            }
+        }
         Some(Err(error)) => throw_dom_error(scope, error),
         None => {}
+    }
+}
+
+/// Queues the mutation record of a `textContent` write.
+///
+/// A character data write queues nothing when the data does not change, and a
+/// container queues nothing when it loses no child and gains no text.
+fn announce_text_content(
+    scope: &mut PinScope<'_, '_>,
+    node: zip_dom::NodeId,
+    kind: Option<dom::NodeKind>,
+    old_data: Option<&str>,
+    added: &[zip_dom::NodeId],
+    removed: &[zip_dom::NodeId],
+) {
+    match kind {
+        Some(
+            dom::NodeKind::Text | dom::NodeKind::Comment | dom::NodeKind::ProcessingInstruction,
+        ) => {
+            let data = with_session(|session| {
+                dom::character_data(&session.document, node).map(str::to_owned)
+            })
+            .flatten();
+            if data.as_deref() != old_data {
+                super::super::mutation::announce_character_data(scope, node, old_data);
+            }
+        }
+        Some(_) if !removed.is_empty() || !added.is_empty() => {
+            super::super::mutation::announce_child_list(scope, node, added, removed, None, None);
+        }
+        _ => {}
     }
 }
 

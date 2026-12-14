@@ -6,7 +6,7 @@
 //! with `getAttribute` and `setAttribute`, so a `classList` change announces
 //! itself to `MutationObserver` like any other attribute write.
 
-use crate::error::EngineError;
+use crate::ScriptError;
 use v8::{Local, Object, PinScope};
 
 /// The JavaScript class, the live proxy and the `classList` getter.
@@ -304,8 +304,8 @@ const CLASSES: &str = r#"
 "#;
 
 /// Installs the `DOMTokenList` class and the `classList` getter.
-pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
-    let error = || EngineError::ScriptError {
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    let error = || ScriptError {
         name: "Error".to_owned(),
         message: "cannot install the token list class".to_owned(),
     };

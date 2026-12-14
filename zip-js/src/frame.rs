@@ -13,7 +13,7 @@
 //! arrived.
 
 use super::bindings::{error, set_function, string};
-use crate::error::EngineError;
+use crate::ScriptError;
 use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
 use zip_dom::NodeId;
 
@@ -400,7 +400,7 @@ const FRAMES: &str = r#"
 ///
 /// Compiles the JavaScript of the module. Called once per realm, before the
 /// global `document` exists.
-pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let source = string(scope, FRAMES).ok_or_else(|| error("cannot allocate the frame classes"))?;
     let script = v8::Script::compile(scope, source, None)
         .ok_or_else(|| error("cannot compile the frame classes"))?;

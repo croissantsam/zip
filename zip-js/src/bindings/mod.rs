@@ -5,7 +5,7 @@
 //! and `element` the callbacks the realm installs, and `classes.js` the
 //! JavaScript classes behind the wrappers. `install` is the only entry point.
 
-use crate::error::EngineError;
+use crate::ScriptError;
 use v8::{Local, PinScope};
 use zip_dom::NodeId;
 
@@ -25,7 +25,7 @@ pub(crate) use wrapper::{node_from_object, node_object};
 const CLASSES: &str = include_str!("classes.js");
 
 /// Installs the JavaScript classes behind the node wrappers.
-fn install_classes(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
+fn install_classes(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let source = string(scope, CLASSES).ok_or_else(|| error("cannot allocate the DOM classes"))?;
     let script = v8::Script::compile(scope, source, None)
         .ok_or_else(|| error("cannot compile the DOM classes"))?;
@@ -38,7 +38,7 @@ fn install_classes(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
 pub(crate) fn install(
     scope: &mut PinScope<'_, '_>,
     context: Local<'_, v8::Context>,
-) -> Result<(), EngineError> {
+) -> Result<(), ScriptError> {
     install_with_root(scope, context, None)
 }
 
@@ -50,7 +50,7 @@ pub(crate) fn install_with_root(
     scope: &mut PinScope<'_, '_>,
     context: Local<'_, v8::Context>,
     root: Option<NodeId>,
-) -> Result<(), EngineError> {
+) -> Result<(), ScriptError> {
     install_classes(scope)?;
     super::traversal::install(scope)?;
     super::range::install(scope)?;
@@ -92,7 +92,7 @@ fn install_global(
     global: Local<'_, v8::Object>,
     name: &str,
     value: Local<'_, v8::Value>,
-) -> Result<(), EngineError> {
+) -> Result<(), ScriptError> {
     let key = string(scope, name).ok_or_else(|| error("cannot allocate a global name"))?;
     global
         .set(scope, key.into(), value)

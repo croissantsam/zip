@@ -14,7 +14,7 @@
 //! without a user gesture. `modify()` does nothing, for the same reason.
 
 use super::bindings::{set_function, string};
-use crate::error::EngineError;
+use crate::ScriptError;
 use v8::{FunctionCallbackArguments, Local, Object, PinScope, ReturnValue, Value};
 
 /// The `Selection` class and the `getSelection` global of one realm.
@@ -233,8 +233,8 @@ const CLASSES: &str = r#"
 ///
 /// Compiles the JavaScript of the module. Called once per realm, after the
 /// range module, because a selection makes its first range with `createRange`.
-pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
-    let error = || EngineError::ScriptError {
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    let error = || ScriptError {
         name: "Error".to_owned(),
         message: "cannot install the selection classes".to_owned(),
     };

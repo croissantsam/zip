@@ -49,8 +49,8 @@ M2 is in progress:
   parent is always computed before its children.
 - There is no value parsing, no shorthand expansion and no layout.
 
-M3 has started early with JavaScript. `zip-engine` runs page scripts through
-V8, the `v8` crate at version 158.1.0:
+M3 has started early with JavaScript. `zip-js` runs page scripts through V8,
+the `v8` crate at version 158.1.0, and `zip-engine` re-exports its realm:
 
 - `Page::run_script` runs one script in a fresh realm against the page's
   private document. `Page::open_script_realm` keeps one realm open across
@@ -80,6 +80,8 @@ zip-net/       URL parsing, data URLs, HTML decoding
 zip-css/       CSS tokenizer and parser
 zip-style/     Selector matching, cascade and computed styles
 zip-layout/    Block layout: body box and block children
+zip-paint/     Canvas and painter: layout boxes to pixels
+zip-js/        JavaScript realm and DOM bindings for page scripts
 zip-dom/       Document object model
 third-party/   Bricks: crates a suite tests whole, each in its own repository
 third-party/html5lib-parser/

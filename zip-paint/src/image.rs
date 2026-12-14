@@ -1,8 +1,7 @@
-//! Rendered pixels of a page.
+//! An 8-bit sRGB canvas of the Zip web engine.
 //!
-//! Only pixels leave the engine. Layout boxes, computed styles and the display
-//! list stay private to the engine; an image is the one rendering value a host
-//! receives.
+//! Only pixels leave the engine. Layout boxes and computed styles stay private;
+//! an image is the one rendering value a host receives.
 //!
 //! An image is 8-bit sRGB with straight alpha. The pixels are row-major, four
 //! bytes per pixel in red, green, blue, alpha order, and the first row is the

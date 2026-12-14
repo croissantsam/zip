@@ -8,7 +8,7 @@
 
 use super::bindings::{error, node_object, set_function, string};
 use super::with_session_mut;
-use crate::error::EngineError;
+use crate::ScriptError;
 use v8::{FunctionCallbackArguments, Local, Object, PinScope, ReturnValue, Value};
 use zip_dom::{Document, NodeData, NodeId};
 
@@ -60,7 +60,7 @@ const CLASSES: &str = r#"
 const XHTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
 
 /// Installs the `DOMParser` class and its host functions into the realm.
-pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let source = string(scope, CLASSES).ok_or_else(|| error("cannot allocate the DOM parser"))?;
     let script = v8::Script::compile(scope, source, None)
         .ok_or_else(|| error("cannot compile the DOM parser"))?;

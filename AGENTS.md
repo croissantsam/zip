@@ -51,7 +51,9 @@ is the HTML parser, and the WPT html5lib tree construction cases test it alone.
 | `zip-css/` | CSS tokenizer, parser and selector matcher |
 | `zip-style/` | Selector matching over a document, cascade, computed styles |
 | `zip-layout/` | Block layout: the body box and the boxes of its block children |
+| `zip-paint/` | The canvas and the painter of layout boxes |
 | `zip-dom/` | Re-exports the `dom-tree` brick for the engine, and adds the XML entry points |
+| `zip-js/` | The V8 realm and the DOM bindings of page scripts |
 | `third-party/` | Bricks: one crate per spec area that a suite tests alone, each in its own repository, used by path |
 | `third-party/html5lib-parser/` | The HTML tokenizer and tree builder over any `TreeSink`, tested by the WPT html5lib parser cases |
 | `third-party/whatwg-url-parser/` | The URL parser with relative resolution, tested by the WPT `url/` cases |
@@ -206,9 +208,10 @@ M2 is in progress: the CSS tokenizer, parser and selector matcher in `zip-css`,
 and the cascade and computed styles for eight properties in `zip-style`. There
 is no value parsing, no shorthand expansion and no layout.
 
-M3 has started early: `zip-engine` runs page scripts through V8
-(`Page::run_script`, `Page::open_script_realm`, `ScriptOutcome`,
-`ScriptEvaluation`), and the WPT runner runs the `script` elements of its cases.
+M3 has started early: `zip-js` runs page scripts through V8, and `zip-engine`
+re-exports its realm as `Page::run_script`, `Page::open_script_realm`,
+`ScriptOutcome` and `ScriptEvaluation`. The WPT runner runs the `script`
+elements of its cases.
 Page scripts get `Event`, `CustomEvent` and `EventTarget` with `dispatchEvent`
 over the node ancestors and `document`. Navigation does not run page scripts.
 

@@ -9,7 +9,7 @@
 //! content algorithm cuts the tree at those points: one shallow clone or one
 //! cut per partially contained branch, plus the children between them.
 
-use crate::error::EngineError;
+use crate::ScriptError;
 use v8::{Local, Object, PinScope};
 
 /// The `Range` and `StaticRange` classes of one realm.
@@ -1392,8 +1392,8 @@ const LIVE: &str = r#"
 "#;
 
 /// Installs the `Range` classes and globals into the realm.
-pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), EngineError> {
-    let error = || EngineError::ScriptError {
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    let error = || ScriptError {
         name: "Error".to_owned(),
         message: "cannot install the range classes".to_owned(),
     };
