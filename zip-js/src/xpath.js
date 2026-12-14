@@ -67,7 +67,10 @@
       return out;
     }
     for (var index = 0; index < list.length; index += 1) {
-      out.push(list[index]);
+      var item = typeof list.item === 'function' ? list.item(index) : list[index];
+      if (item !== null && item !== undefined) {
+        out.push(item);
+      }
     }
     return out;
   }
@@ -407,9 +410,12 @@
       var base = null;
       var steps = [];
       var absolute = false;
-      if (peek() !== null && peek().t === '/') {
-        next();
+      if (peek() !== null && (peek().t === '/' || peek().t === '//')) {
+        var leading = next().t;
         absolute = true;
+        if (leading === '//') {
+          steps.push({axis: 'descendant-or-self', test: {k: 'type', name: 'node'}, predicates: []});
+        }
         steps.push(parseStep());
       } else if (startsPrimary()) {
         base = parsePrimary();
@@ -426,7 +432,7 @@
         }
         next();
         if (token.t === '//') {
-          steps.push({axis: 'descendant-or-self', test: {k: 'any'}, predicates: []});
+          steps.push({axis: 'descendant-or-self', test: {k: 'type', name: 'node'}, predicates: []});
         }
         steps.push(parseStep());
       }
@@ -444,11 +450,11 @@
       }
       if (token.t === '.') {
         next();
-        return {axis: 'self', test: {k: 'any'}, predicates: parsePredicates()};
+        return {axis: 'self', test: {k: 'type', name: 'node'}, predicates: parsePredicates()};
       }
       if (token.t === '..') {
         next();
-        return {axis: 'parent', test: {k: 'any'}, predicates: parsePredicates()};
+        return {axis: 'parent', test: {k: 'type', name: 'node'}, predicates: parsePredicates()};
       }
       var axis = 'child';
       if (token.t === '@') {
@@ -592,7 +598,7 @@
 
   function testNode(node, test, axis) {
     if (test.k === 'any') {
-      return axis === 'attribute' ? node.nodeType === 2 : true;
+      return axis === 'attribute' ? node.nodeType === 2 : node.nodeType === 1;
     }
     if (test.k === 'name') {
       if (axis === 'attribute') {
@@ -692,7 +698,7 @@
       }
       case 'following':
       case 'preceding': {
-        var all = axisNodes(rootOf(node), 'descendant-or-self').items;
+        var all = axisNodes(rootOf(node), 'descendant-or-self');
         var position = all.indexOf(node);
         if (position < 0) {
           return out;

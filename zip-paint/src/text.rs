@@ -6,6 +6,11 @@
 //! glyph outline. A real font arrives with a later slice, and it will need a
 //! rasterizer that this module does not have.
 //!
+//! An inline element has no box: its background and its border cover the runs
+//! of its text on one line, grown by its padding. Those fragments paint first,
+//! under every glyph of the page, so a background never hides the text that
+//! sits over it.
+//!
 //! Runs paint after every box of the page. That order is exact while no later
 //! box covers an earlier line of text: a box paints its background before the
 //! page paints the text, and a later sibling does not overlap an earlier one in
@@ -16,13 +21,14 @@ use crate::RgbaImage;
 use crate::rect::{self, Rect};
 use zip_layout::TextRun;
 
-/// Paints every run of the page, in order.
+/// Paints the inline fragments, then every run, then the decoration lines.
 ///
 /// A run of a zero or negative size paints nothing, so a stretch of spaces or
 /// an empty line leaves the canvas alone. A transparent color paints nothing,
 /// and a translucent one blends over the pixels below it, as a box background
 /// does.
 pub(crate) fn paint(image: &mut RgbaImage, runs: &[TextRun]) {
+    paint_inline(image, runs);
     for run in runs {
         let Some(area) = area(run).map(|area| area.clip(run.clip)) else {
             continue;
@@ -33,6 +39,81 @@ pub(crate) fn paint(image: &mut RgbaImage, runs: &[TextRun]) {
         rect::paint(image, area, run.color);
     }
     crate::decor::paint(image, runs);
+}
+
+/// Paints the background and the border of every inline fragment.
+///
+/// Consecutive runs of the same inline element on one line form a fragment:
+/// its rectangle runs from the first glyph to the last one, and its padding
+/// grows that rectangle. Two neighbours with the same paint and the same
+/// padding share one fragment, which draws one frame where CSS would draw two
+/// touching frames; the inside edges of that single frame are the difference.
+fn paint_inline(image: &mut RgbaImage, runs: &[TextRun]) {
+    let mut index = 0;
+    while index < runs.len() {
+        let Some(paint) = runs.get(index).and_then(|run| run.paint) else {
+            index += 1;
+            continue;
+        };
+        let mut end = index + 1;
+        while let Some(next) = runs.get(end) {
+            if next.paint != Some(paint) || !same_line(&runs[index], next) {
+                break;
+            }
+            end += 1;
+        }
+        paint_fragment(image, &runs[index..end]);
+        index = end;
+    }
+}
+
+/// Paints one fragment: its background, then its border frame.
+fn paint_fragment(image: &mut RgbaImage, group: &[TextRun]) {
+    let (Some(first), Some(last)) = (group.first(), group.last()) else {
+        return;
+    };
+    let Some(paint) = first.paint else {
+        return;
+    };
+    let left = group.iter().fold(first.x, |left: f32, run| left.min(run.x));
+    let right = group.iter().fold(last.x + last.width, |right: f32, run| {
+        right.max(run.x + run.width)
+    });
+    let top = group.iter().fold(first.y, |top: f32, run| top.min(run.y));
+    let bottom = group
+        .iter()
+        .fold(first.y + first.height, |bottom: f32, run| {
+            bottom.max(run.y + run.height)
+        });
+    let [up, across_end, down, across_start] = paint.padding;
+    let area = Rect {
+        x: (left - across_start).round() as i32,
+        y: (top - up).round() as i32,
+        width: (right - left + across_start + across_end).max(0.0).round() as u32,
+        height: (bottom - top + up + down).max(0.0).round() as u32,
+    }
+    .clip(first.clip);
+    if area.is_empty() {
+        return;
+    }
+    if let Some(color) = paint.background {
+        rect::fill(image, area, area, color, 0.0);
+    }
+    let Some(color) = paint.border_color else {
+        return;
+    };
+    crate::border::frame(
+        image,
+        area,
+        paint.border_width.round().max(0.0) as u32,
+        color,
+        paint.border_style,
+    );
+}
+
+/// Reports whether two runs share the top and the size of their line box.
+fn same_line(first: &TextRun, second: &TextRun) -> bool {
+    (first.y - second.y).abs() < 0.5 && (first.height - second.height).abs() < 0.5
 }
 
 /// Reads the rectangle of one run, rounded to whole pixels.

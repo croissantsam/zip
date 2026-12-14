@@ -20,12 +20,19 @@ TLS and connection pools belong here when implemented.
 - `Client`, `HttpRequest`, `HttpResponse`, `HttpError`: one HTTP/1.1 request
   over one connection, and the response it reads. `Client` follows redirects
   and answers a `data:` URL itself, without a socket. It owns the cookie jar
-  and the cache of one page, behind a `RefCell` because the network trait of
-  `zip-js` lends it immutably. It owns no promise: the engine decides what a
-  page sees.
+  and the cache of one page, behind a lock because the engine reads the cookies
+  of a page from the thread that runs its scripts, while the worker thread
+  sends them. It owns no promise: the engine decides what a page sees.
+- `RedirectPolicy`: `Follow` walks the chain, `Stop` returns the first hop so
+  the page can make it an opaque redirect or a failure.
+- `Fetched`: a response with the URL that produced it and whether a redirect
+  was followed. `Client::send_with` returns it; `Client::send` keeps the plain
+  response and follows the chain.
+- `Client::cookies_for` and `Client::store_cookie`: the page form of the jar,
+  `name=value` pairs for `document.cookie` without the `HttpOnly` cookies.
 - `CookieJar`, `StoreOutcome`, `SameSite`: RFC 6265 storage and the `Cookie`
-  field of a request. The crate does not re-export them yet; the page binding of
-  `document.cookie` needs `CookieJar::cookie_string`.
+  field of a request. The type stays private to the crate: a host reaches the
+  jar through `Client::cookies_for` and `Client::store_cookie`.
 - `HttpCache`, `CacheLookup`: the stored responses of one page, freshness, and
   validation by `ETag` or `Last-Modified`.
 
@@ -63,6 +70,16 @@ TLS and connection pools belong here when implemented.
   keep the method and the body; `303` also turns any other method except
   `HEAD` into `GET`. `Authorization` is dropped when a redirect leaves the
   origin. Header section 64 KiB, body 64 MiB and 20 redirects are the limits.
+- Referrer and origin: `Client::send_referring` takes the URL of the page and
+  its `referrerPolicy`, and writes `Referer` for every hop from the policy
+  measured against the hop URL, with the fragment and the credentials removed.
+  The eight standard policies are supported, an empty or unknown name reads as
+  `strict-origin-when-cross-origin`, and a redirect response that carries
+  `Referrer-Policy` sets the policy of the hops after it. Once a policy emptied
+  the referrer it stays empty, so a later policy cannot bring it back. `Origin`
+  is the page origin, and only a hop that crosses an origin carries it, whether
+  the method is `GET` or not. The policy of the document itself, from a `<meta>`
+  or a response field, is not read: a page that sets it is not supported.
 - Cookies: `Set-Cookie` parsing covers `Domain`, `Path`, `Expires`, `Max-Age`,
   `Secure`, `HttpOnly` and `SameSite`; the field of a request is built with the
   RFC 6265 order and match rules. A secure cookie needs `https`, which the

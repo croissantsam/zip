@@ -4,7 +4,7 @@
 //! decoration. `justify` fills every line but the last one, and
 //! `text-align-last` may place that last line on its own.
 
-use super::Line;
+use super::lines::Line;
 use super::style::Alignment;
 use crate::TextRun;
 
@@ -22,13 +22,35 @@ pub(super) struct Frame {
     pub last_align: Alignment,
     /// Height of a line box that carries no text of its own.
     pub line_height: f32,
+    /// True when `text-box-trim` drops the leading above the first line.
+    pub trim_start: bool,
+    /// True when `text-box-trim` drops the leading below the last line.
+    pub trim_end: bool,
 }
 
 /// Turns the lines into text runs, appends them and returns their total height.
 pub(super) fn emit(lines: &[Line], frame: &Frame, runs: &mut Vec<TextRun>) -> f32 {
     let (x, y, width) = (frame.x, frame.y, frame.width);
     let (align, last_align, default_height) = (frame.align, frame.last_align, frame.line_height);
-    let mut top = y;
+    // `text-box-trim` takes back the half-leading of the first and of the last
+    // line box, so the glyphs of the first line start at the content edge and
+    // the block reports a smaller height.
+    let height_of = |line: &Line| {
+        if line.height > 0.0 {
+            line.height
+        } else {
+            default_height
+        }
+    };
+    let start_trim = match lines.first() {
+        Some(line) if frame.trim_start => leading(line, height_of(line)),
+        _ => 0.0,
+    };
+    let end_trim = match lines.last() {
+        Some(line) if frame.trim_end => leading(line, height_of(line)),
+        _ => 0.0,
+    };
+    let mut top = y - start_trim;
     let last = lines.len().saturating_sub(1);
     for (index, line) in lines.iter().enumerate() {
         let height = if line.height > 0.0 {
@@ -68,19 +90,23 @@ pub(super) fn emit(lines: &[Line], frame: &Frame, runs: &mut Vec<TextRun>) -> f3
                 // closest the slice gets to the width of the inline box.
                 decoration.inset = placed.style.resolved_inset(line.width);
             }
+            // A glyph of Ahem is a square of the font size: the advance may
+            // carry the letter spacing, but the square never widens.
             let run = TextRun {
                 x: x + offset + placed.x + shift,
                 y: top + leading,
-                width: placed.width,
+                width: placed.style.font_size,
                 height: placed.style.font_size,
                 color: placed.style.color,
                 decoration,
                 clip: None,
+                paint: placed.style.paint,
             };
             match runs.last_mut() {
                 Some(previous)
                     if previous.color == run.color
                         && previous.decoration == run.decoration
+                        && previous.paint == run.paint
                         && (previous.height - run.height).abs() < 0.5
                         && (previous.y - run.y).abs() < 0.5
                         && (previous.x + previous.width - run.x).abs() < 0.5 =>
@@ -92,5 +118,18 @@ pub(super) fn emit(lines: &[Line], frame: &Frame, runs: &mut Vec<TextRun>) -> f3
         }
         top += height;
     }
-    top - y
+    (top - y - end_trim).max(0.0)
+}
+
+/// Returns the leading above and below the glyphs of one line, in CSS pixels.
+///
+/// A line box taller than its text keeps half of the difference above and half
+/// below, so the taller it is the more `text-box-trim` takes back. A line with
+/// no glyph has no text box to trim.
+fn leading(line: &Line, height: f32) -> f32 {
+    line.placed
+        .iter()
+        .filter(|placed| placed.glyph)
+        .map(|placed| ((height - placed.style.font_size) / 2.0).max(0.0))
+        .fold(0.0, f32::max)
 }

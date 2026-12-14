@@ -3,8 +3,9 @@
 //! These helpers only read `zip-style`: a color, a gradient, a border, a corner
 //! radius or the positioning scheme.
 
-use crate::*;
 use crate::color;
+use crate::offset::Place;
+use crate::*;
 use zip_style::{ComputedStyle, PropertyId};
 
 /// How one box takes part in the flow of its containing block.
@@ -143,6 +144,43 @@ pub(crate) fn border_width(value: &str) -> f32 {
     pixel(value).unwrap_or(0.0)
 }
 
+/// Reads the 2D transform of a box at one place.
+///
+/// The matrix of `transform` is in `transform.rs` and the matrix of
+/// `offset-path` is in `offset.rs`; CSS applies the offset first, so this
+/// helper composes the two into the one matrix the painter applies.
+pub(crate) fn transform(
+    style: Option<&ComputedStyle<'_>>,
+    place: Place,
+) -> Option<Transform> {
+    let style = style?;
+    let base = crate::transform::of(Some(style), place.width, place.height);
+    let moved = crate::offset::of(style, place);
+    match (base, moved) {
+        (None, None) => None,
+        (Some(base), None) => Some(base),
+        (None, Some(moved)) => Some(moved),
+        (Some(base), Some(moved)) => Some(compose(base, moved)),
+    }
+}
+
+/// Returns `outer` after `inner`, both with their pivots already applied.
+///
+/// Two matrices pivoted on the same point compose as the pivot of their
+/// product, which is what CSS asks for when a box carries a `transform` and an
+/// `offset-path` together.
+fn compose(outer: Transform, inner: Transform) -> Transform {
+    Transform {
+        a: outer.a * inner.a + outer.c * inner.b,
+        b: outer.b * inner.a + outer.d * inner.b,
+        c: outer.a * inner.c + outer.c * inner.d,
+        d: outer.b * inner.c + outer.d * inner.d,
+        e: outer.a * inner.e + outer.c * inner.f + outer.e,
+        f: outer.b * inner.e + outer.d * inner.f + outer.f,
+        origin: outer.origin,
+    }
+}
+
 /// Reads the declared background color of a box.
 pub(crate) fn background(style: Option<&ComputedStyle<'_>>) -> Option<[u8; 4]> {
     style.and_then(|style| color::parse(style.get(PropertyId::BackgroundColor)))
@@ -150,6 +188,207 @@ pub(crate) fn background(style: Option<&ComputedStyle<'_>>) -> Option<[u8; 4]> {
 
 /// Reads the background gradient of a box that is `width` by `height` CSS
 /// pixels.
-pub(crate) fn gradient(style: Option<&ComputedStyle<'_>>, width: f32, height: f32) -> Option<Gradient> {
+pub(crate) fn gradient(
+    style: Option<&ComputedStyle<'_>>,
+    width: f32,
+    height: f32,
+) -> Option<Gradient> {
     color::parse_gradient(style?.get(PropertyId::BackgroundImage), width, height)
+}
+
+/// Reads the repeated background layer of a box that starts at `x`, `y` and is
+/// `width` by `height` CSS pixels.
+///
+/// The layer is absent when one tile covers the border box, which is what the
+/// painter already does: `repeat`, `0% 0%`, `auto` and `border-box` are the
+/// initial values, so a page that declares none of them paints as it did. A
+/// gradient has no intrinsic size, so `auto`, `cover` and `contain` all fill
+/// the area.
+pub(crate) fn layer(
+    style: Option<&ComputedStyle<'_>>,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+) -> Option<Background> {
+    let style = style?;
+    color::parse_gradient(style.get(PropertyId::BackgroundImage), width, height)?;
+    let repeat = style.get(PropertyId::BackgroundRepeat).trim();
+    let position = style.get(PropertyId::BackgroundPosition).trim();
+    let size = style.get(PropertyId::BackgroundSize).trim();
+    let clip = style.get(PropertyId::BackgroundClip).trim();
+    if repeat.eq_ignore_ascii_case("repeat")
+        && (position.is_empty() || position == "0% 0%")
+        && size.eq_ignore_ascii_case("auto")
+        && clip.eq_ignore_ascii_case("border-box")
+    {
+        return None;
+    }
+    let font = font_size_px(style);
+    let (border, _) = border(Some(style));
+    let area = clip_area(style, x, y, width, height, border, clip);
+    let area_width = (area[2] - area[0]).max(0.0);
+    let area_height = (area[3] - area[1]).max(0.0);
+    let (tile_width, tile_height) = tile_size(size, area_width, area_height, font);
+    let (across, down) = tile_offset(
+        position,
+        area_width - tile_width,
+        area_height - tile_height,
+        font,
+    );
+    let (repeat_x, repeat_y) = repeat_axes(repeat);
+    Some(Background {
+        x: area[0] + across,
+        y: area[1] + down,
+        width: tile_width,
+        height: tile_height,
+        repeat_x,
+        repeat_y,
+        clip: area,
+    })
+}
+
+/// Returns the area that `background-clip` keeps: the border box, the padding
+/// box or the content box, as `left`, `top`, `right`, `bottom`.
+fn clip_area(
+    style: &ComputedStyle<'_>,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    border: f32,
+    clip: &str,
+) -> [f32; 4] {
+    let padding = |property: PropertyId| length_px(Some(style), property, width).unwrap_or(0.0);
+    let inset = if clip.eq_ignore_ascii_case("content-box") {
+        [
+            border + padding(PropertyId::PaddingLeft),
+            border + padding(PropertyId::PaddingTop),
+            border + padding(PropertyId::PaddingRight),
+            border + padding(PropertyId::PaddingBottom),
+        ]
+    } else if clip.eq_ignore_ascii_case("padding-box") {
+        [border, border, border, border]
+    } else {
+        [0.0, 0.0, 0.0, 0.0]
+    };
+    [
+        x + inset[0],
+        y + inset[1],
+        x + width - inset[2],
+        y + height - inset[3],
+    ]
+}
+
+/// Returns the size of one tile from `background-size`.
+fn tile_size(size: &str, area_width: f32, area_height: f32, font: f32) -> (f32, f32) {
+    let mut words = size.split_whitespace();
+    let first = words.next().unwrap_or("auto");
+    let second = words.next().unwrap_or("auto");
+    let width = extent(first, area_width, font);
+    let height = if second.eq_ignore_ascii_case("auto") && first.eq_ignore_ascii_case("auto") {
+        area_height
+    } else {
+        extent(second, area_height, font)
+    };
+    (width.max(0.0), height.max(0.0))
+}
+
+/// Returns one axis of a tile size, where `auto`, `cover` and `contain` fill.
+fn extent(word: &str, area: f32, font: f32) -> f32 {
+    if let Some(percent) = word.strip_suffix('%') {
+        return percent
+            .trim()
+            .parse::<f32>()
+            .map_or(area, |value| area * value / 100.0);
+    }
+    if let Some(pixels) = pixel(word) {
+        return pixels;
+    }
+    if let Some(em) = word.strip_suffix("em") {
+        return em.trim().parse::<f32>().map_or(area, |value| value * font);
+    }
+    if let Some(ch) = word.strip_suffix("ch") {
+        return ch.trim().parse::<f32>().map_or(area, |value| value * font);
+    }
+    if let Some(rem) = word.strip_suffix("rem") {
+        return rem.trim().parse::<f32>().map_or(area, |value| value * 16.0);
+    }
+    area
+}
+
+/// Returns the offset of the first tile inside its area, from
+/// `background-position`, where a percentage places the free space.
+fn tile_offset(position: &str, free_x: f32, free_y: f32, font: f32) -> (f32, f32) {
+    let mut words = position.split_whitespace();
+    let first = words.next().unwrap_or("0%");
+    let second = words.next();
+    let vertical = first.eq_ignore_ascii_case("top") || first.eq_ignore_ascii_case("bottom");
+    let across = if vertical {
+        free_x / 2.0
+    } else {
+        place(first, free_x, font).unwrap_or(0.0)
+    };
+    let down = match second {
+        Some(word) => place(word, free_y, font).unwrap_or(0.0),
+        None if vertical => place(first, free_y, font).unwrap_or(0.0),
+        None => free_y / 2.0,
+    };
+    (across, down)
+}
+
+/// Returns one offset of a tile from one `background-position` word.
+fn place(word: &str, free: f32, font: f32) -> Option<f32> {
+    if word.eq_ignore_ascii_case("left") || word.eq_ignore_ascii_case("top") {
+        return Some(0.0);
+    }
+    if word.eq_ignore_ascii_case("center") {
+        return Some(free / 2.0);
+    }
+    if word.eq_ignore_ascii_case("right") || word.eq_ignore_ascii_case("bottom") {
+        return Some(free);
+    }
+    if let Some(percent) = word.strip_suffix('%') {
+        return percent
+            .trim()
+            .parse::<f32>()
+            .ok()
+            .map(|value| free * value / 100.0);
+    }
+    if let Some(pixels) = pixel(word) {
+        return Some(pixels);
+    }
+    for (suffix, unit) in [("em", font), ("ch", font), ("rem", 16.0)] {
+        if let Some(number) = word.strip_suffix(suffix) {
+            return number.trim().parse::<f32>().ok().map(|value| value * unit);
+        }
+    }
+    None
+}
+
+/// Returns whether a tile repeats across and down, from `background-repeat`.
+///
+/// `space` and `round` repeat like `repeat`: this slice puts the tiles edge to
+/// edge and does not spread the leftover space.
+fn repeat_axes(repeat: &str) -> (bool, bool) {
+    let mut words = repeat.split_whitespace();
+    let first = words.next().unwrap_or("repeat");
+    let second = words.next();
+    if let Some(second) = second {
+        return (repeats(first), repeats(second));
+    }
+    if first.eq_ignore_ascii_case("no-repeat") {
+        (false, false)
+    } else if first.eq_ignore_ascii_case("repeat-x") {
+        (true, false)
+    } else if first.eq_ignore_ascii_case("repeat-y") {
+        (false, true)
+    } else {
+        (true, true)
+    }
+}
+
+/// Reports whether one word of `background-repeat` repeats its axis.
+fn repeats(word: &str) -> bool {
+    !word.eq_ignore_ascii_case("no-repeat")
 }

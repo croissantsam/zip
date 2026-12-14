@@ -118,7 +118,7 @@ Keep each file at or below 400 lines and split by responsibility.
 
 ## Supported subset (start of M2)
 
-Forty-seven properties: `display`, `visibility`, `color`, `background-color`,
+Fifty-six properties: `display`, `visibility`, `color`, `background-color`,
 `font-size`, `font-weight`, `font-style`, `text-align`, `width`, `height`, the
 four `margin-*`, the four `padding-*`, `border-width`, `border-style`,
 `border-color`, `border-radius`, `background-image`, `position`, `top`,
@@ -126,22 +126,27 @@ four `margin-*`, the four `padding-*`, `border-width`, `border-style`,
 `letter-spacing`, `word-spacing`, `white-space`, `text-indent`,
 `text-decoration-line`, `text-decoration-color`, `text-decoration-style`,
 `text-decoration-thickness`, `text-shadow`, `outline-width`, `outline-style`,
-`outline-color`, `outline-offset`, `box-shadow`, `overflow-wrap` and
-`word-break`. The three border longhands
+`outline-color`, `outline-offset`, `box-shadow`, `overflow-wrap`,
+`word-break`, `text-underline-offset`, `text-decoration-inset`, `tab-size`,
+`text-align-last`, `background-repeat`, `background-position`,
+`background-size`, `background-clip` and `text-box-trim`. The three border longhands
 hold one uniform value each: four sides that differ, or a `border-top`
 shorthand, set the uniform value or nothing. `visibility`, `color`, the four
 font properties, `text-indent`, the four `text-decoration-*` properties,
-`text-shadow`, `overflow-wrap` and `word-break` inherit; the rest do not.
+`text-shadow`, `overflow-wrap`, `word-break`, `text-underline-offset`,
+`text-decoration-inset`, `tab-size` and `text-align-last` inherit; the rest do
+not.
 `text-decoration` and `outline` are shorthands of those longhands. The size and spacing properties keep
 their declared text like every other property: `width` and `height` start at
 `auto`, the margins and paddings at `0px`, the offsets at `auto`, `position` at
 `static`, `float` at `none` and `overflow` at `visible`.
 
-Not supported: value parsing or validation, the other shorthands such as
-`font`, per-side computed border values, relative value resolution (`em`, `%`),
-custom properties (`var()`, `--x`), `currentColor` anywhere but `border-color`
-and `background-color`, pseudo-classes, user and user agent origins, `@media`
-and `@layer`, and `!important` inside an inline `style` attribute. The initial
+Not supported: full value parsing or validation, per-side computed border
+values, custom properties (`var()`, `--x`), `currentColor` anywhere but
+`border-color` and `background-color`, user and user agent origins, `@media`
+and `@layer`, and `!important` inside an inline `style` attribute. Layout
+resolves font-relative units and percentages; the computed value keeps its
+declared text. The initial
 `medium` border width reads as `0px`, so `border: solid red` keeps a zero width
 where CSS would use three pixels.
 

@@ -47,16 +47,17 @@ is the HTML parser, and the WPT html5lib tree construction cases test it alone.
 | Path | Responsibility |
 |---|---|
 | `zip-base/` | Common identifiers, arenas, interned strings, units |
-| `zip-net/` | Data URLs and HTML byte decoding; re-exports the URL brick |
+| `zip-net/` | URL parsing, data URLs and HTML byte decoding; re-exports the URL brick; an HTTP/1.1 client, a cookie jar and an HTTP cache |
 | `zip-css/` | CSS tokenizer, parser and selector matcher |
 | `zip-style/` | Selector matching over a document, cascade, computed styles |
-| `zip-layout/` | Block layout: the body box and the boxes of its block children |
+| `zip-layout/` | Block layout with inline text in Ahem metrics, margins, padding, borders, `position` and `overflow` |
 | `zip-paint/` | The canvas and the painter of layout boxes |
 | `zip-dom/` | Re-exports the `dom-tree` brick for the engine, and adds the XML entry points |
 | `zip-js/` | The V8 realm and the DOM bindings of page scripts |
 | `third-party/` | Bricks: one crate per spec area that a suite tests alone, each in its own repository, used by path |
 | `third-party/html5lib-parser/` | The HTML tokenizer and tree builder over any `TreeSink`, tested by the WPT html5lib parser cases |
 | `third-party/whatwg-url-parser/` | The URL parser with relative resolution, tested by the WPT `url/` cases |
+| `third-party/dom-tree/` | The arena DOM tree and its `TreeSink`, tested by the same html5lib cases over the tree |
 | `zip-engine/` | Contexts, pages, navigation lifecycle, events, embedding API |
 | `zip-ffi/` | C ABI and public header |
 | `zip-cli/` | Headless browser application |
@@ -89,10 +90,39 @@ cargo run -p zip-wpt-harness -- dom --out target/wpt.dom.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.dom.expectations \
   --results target/wpt.dom.results --complete
+cargo run -p zip-wpt-harness -- domparsing --out target/wpt.domparsing.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.domparsing.expectations \
+  --results target/wpt.domparsing.results --complete
+cargo run -p zip-wpt-harness -- mathml --out target/wpt.mathml.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.mathml.expectations \
+  --results target/wpt.mathml.results --complete
+for area in svg referrer-policy content-security-policy mixed-content \
+  service-workers shadow-dom navigation-api webvtt; do
+  cargo run -p zip-wpt-harness -- "$area" --out "target/wpt.$area.results"
+  cargo run -p zip-conformance -- compare \
+    --expectations "tests/zip-expectations/wpt.$area.expectations" \
+    --results "target/wpt.$area.results" --complete
+done
+for area in conformance-checkers html css; do
+  cargo run -p zip-wpt-harness -- "$area" --out "target/wpt.$area.results"
+  cargo run -p zip-conformance -- compare \
+    --expectations "tests/zip-expectations/wpt.$area.expectations" \
+    --results "target/wpt.$area.results" --complete
+done
 cargo run -p zip-wpt-url -- --out target/wpt.url.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.url.expectations \
   --results target/wpt.url.results --complete
+cargo run -p zip-wpt-harness -- fetch --out target/wpt.fetch.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.fetch.expectations \
+  --results target/wpt.fetch.results --complete
+cargo run -p zip-wpt-reftest -- --out target/wpt.reftest.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.reftest.expectations \
+  --results target/wpt.reftest.results --complete
 clang -fsyntax-only -I zip-ffi/include zip-ffi/tests/header_smoke.c
 cargo build -p zip-ffi
 cc -std=c11 -Wall -Wextra -Werror -I zip-ffi/include \
@@ -156,12 +186,13 @@ run, and what does not run yet. It is the only place those numbers live:
 - Show the whole suite as the scope, and the passing checks as the progress
   number. WPT completion is the parser cases that pass divided by all WPT test
   files, so a small advance still shows.
-- Keep one count table, the one in "The record" at the top of the page. Do not
-  repeat a count in another section of the page.
+- Keep the count tables in "The record" at the top of the page: one for the
+  suites and one for the WPT areas. Do not repeat a count in another section of
+  the page.
 - Update it in the same change that moves the numbers. A parser or JavaScript
   advance is not done until the page matches a real run.
 - Update every record together, or the change is not done:
-  - the count table in `docs/conformance-status.md`,
+  - the count tables in `docs/conformance-status.md`,
   - the `tests/zip-expectations/` entries.
 - Never put a result table back in `README.md`.
 - Take the numbers from the run, never from memory (§16).
@@ -198,36 +229,49 @@ formatting elements, the adoption agency, tables, foreign content and fragment
 parsing), the absolute URL parser and the HTML byte decoder exist and are
 tested. Each covers a subset of its specification, not the whole of it. The parser is the first brick: it lives in `third-party/html5lib-parser` and its
 suite runs there. The URL parser is the second brick: it lives in
-`third-party/whatwg-url-parser`, and `zip-wpt-url` runs the WPT `url/` cases against
-it. The chain of bricks is planned in `docs/brick-chain-plan.md`.
+`third-party/whatwg-url-parser`, and `zip-wpt-url` runs the WPT `url/` cases
+against it. The DOM tree is the third brick: it lives in `third-party/dom-tree`
+and the same html5lib cases test it over the tree. The chain of bricks is
+planned in `docs/brick-chain-plan.md`.
 
-Bricks to extract next, once their suite can test them whole: the URL parser
-against WPT `url/`, and the selector matcher against WPT `css/selectors/`.
+The next brick candidate, once a suite can test it whole: the selector matcher
+against WPT `css/selectors/`.
 
 M2 is in progress: the CSS tokenizer, parser and selector matcher in `zip-css`,
-and the cascade and computed styles for eight properties in `zip-style`. There
-is no value parsing, no shorthand expansion and no layout.
+and the cascade and computed styles for 56 properties in `zip-style`. The
+cascade reads the `style` attribute and expands the `margin`, `padding`,
+`background`, `border` and `border-radius` shorthands. `zip-layout` lays out
+block boxes and inline text in Ahem metrics. Value parsing is partial: colors,
+lengths, the border and background parts and the text properties have readers.
 
 M3 has started early: `zip-js` runs page scripts through V8, and `zip-engine`
 re-exports its realm as `Page::run_script`, `Page::open_script_realm`,
 `ScriptOutcome` and `ScriptEvaluation`. The WPT runner runs the `script`
 elements of its cases.
 Page scripts get `Event`, `CustomEvent` and `EventTarget` with `dispatchEvent`
-over the node ancestors and `document`. Navigation does not run page scripts.
+over the node ancestors and `document`. They also get `fetch`,
+`XMLHttpRequest`, `URL`, `document.cookie`, `iframe` documents and
+`TextEncoder`/`TextDecoder`; `Page::set_network` connects a page to
+`HttpNetwork`. Navigation does not run page scripts.
 
 Conformance: the pinned WPT checkout runs its html5lib tree construction cases
 through `zip-wpt-html-parser`, including the JavaScript of the scripted cases
 through a small V8 runtime of its own. `zip-wpt-harness` runs the
-`testharness.js` cases of `dom/` over loopback HTTP; the page APIs that Zip
-lacks are the usual cause of a failure or a time out. The baseline lives in
-`tests/zip-expectations/wpt.dom.expectations`. The `zip-test262` runner exists,
-but no case is wired into the comparison. The counts live in
+`testharness.js` cases of `dom/`, `domparsing/`, `mathml/`, eight other areas
+and part of `fetch/` over loopback HTTP; the page APIs that Zip lacks are the
+usual cause of a failure or a time out. The baselines live in
+`tests/zip-expectations/wpt.dom.expectations`,
+`wpt.domparsing.expectations`, `wpt.mathml.expectations`,
+`wpt.<area>.expectations` for the eight areas, and `wpt.fetch.expectations`. `zip-wpt-reftest` renders the `css/` reftests and
+compares the pixels, with `wpt.reftest.expectations`. The `zip-test262` runner
+exists, but no case is wired into the comparison. The counts live in
 `docs/conformance-status.md`.
 
 Engine navigation is synchronous and accepts `about:blank` and non-base64
-`data:text/html` URLs. Network navigation arrives with M4. Paint, rendering
-surfaces and the shell are not implemented. Do not describe Zip as a working
-browser yet.
+`data:text/html` URLs. Network navigation arrives with M4. The first paint
+slice paints block boxes and Ahem text, and `zip-shell/` opens one window over
+the `zip-ffi` pixel call. Rendering surfaces are not implemented. Do not
+describe Zip as a working browser yet.
 
 ## Report format
 

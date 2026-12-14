@@ -149,6 +149,13 @@ const FRAMES: &str = r#"
     if (frame.getAttribute('srcdoc') !== null) {
       return true;
     }
+    // A host that gave a loader has the resource at once, so the frame builds
+    // its document when the page reads it. A host without one navigates the
+    // frame, and the document arrives with the load.
+    if (typeof globalThis.__zipHasFrameLoader === 'function' &&
+        globalThis.__zipHasFrameLoader()) {
+      return true;
+    }
     var src = frame.getAttribute('src');
     return src === null || src === '' || src === 'about:blank';
   }
@@ -467,9 +474,22 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
         .ok_or_else(|| error("cannot install the frame classes"))?;
     let global = scope.get_current_context().global(scope);
     set_function(scope, global, "__zipLoadFrameSource", load_frame_source);
+    set_function(scope, global, "__zipHasFrameLoader", has_frame_loader);
     set_function(scope, global, "__zipOpenFrameRealm", open_frame_realm);
     set_function(scope, global, "__zipEvalInFrame", eval_in_frame);
     Ok(())
+}
+
+/// Runs `__zipHasFrameLoader`: whether the host loads a frame source itself.
+///
+/// A host that does gets the frame document as soon as the page reads it, so
+/// the frame builds in place instead of waiting for a navigation.
+fn has_frame_loader(
+    scope: &mut PinScope<'_, '_>,
+    _arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    return_value.set(v8::Boolean::new(scope, crate::has_frame_loader()).into());
 }
 
 /// Runs `__zipOpenFrameRealm`: the window of a frame document, or undefined.

@@ -114,6 +114,66 @@ jobs:
           --expectations tests/zip-expectations/wpt.dom.expectations
           --results target/wpt.dom.results --complete
 
+  conformance-wpt-domparsing:
+    name: WPT domparsing harness
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Run the domparsing cases
+        run: cargo run -p zip-wpt-harness -- domparsing --out target/wpt.domparsing.results
+      - name: Compare with expectations
+        run: >
+          cargo run -p zip-conformance -- compare
+          --expectations tests/zip-expectations/wpt.domparsing.expectations
+          --results target/wpt.domparsing.results --complete
+
+  conformance-wpt-mathml:
+    name: WPT mathml harness
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Run the mathml cases
+        run: cargo run -p zip-wpt-harness -- mathml --out target/wpt.mathml.results
+      - name: Compare with expectations
+        run: >
+          cargo run -p zip-conformance -- compare
+          --expectations tests/zip-expectations/wpt.mathml.expectations
+          --results target/wpt.mathml.results --complete
+
+  conformance-wpt-areas:
+    name: WPT area harnesses
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Run the area harnesses
+        run: |
+          set -e
+          for area in svg referrer-policy content-security-policy mixed-content \
+            service-workers shadow-dom navigation-api webvtt; do
+            cargo run -p zip-wpt-harness -- "$area" --out "target/wpt.$area.results"
+            cargo run -p zip-conformance -- compare \
+              --expectations "tests/zip-expectations/wpt.$area.expectations" \
+              --results "target/wpt.$area.results" --complete
+          done
+
   c-abi:
     name: C ABI
     runs-on: ubuntu-latest

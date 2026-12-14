@@ -6,7 +6,8 @@ Tracks conformance expectations for the WPT and Test262 suites. It parses the
 versioned expectation files under `tests/zip-expectations/`, parses the results
 file that a suite runner writes, and compares the two. It fails a run on an
 unexpected failure, reports an unexpected pass and checks that both files pin
-the same suite revision.
+the same suite revision. It also writes a baseline expectation file from one
+results file, so a new area starts from a real run.
 
 It runs no test suite itself, reads no web content and knows no engine type.
 Suite runners arrive with the WPT and Test262 integration.
@@ -44,7 +45,7 @@ Suite runners arrive with the WPT and Test262 integration.
 | `src/results.rs` | Results file parser and outcome map |
 | `src/compare.rs` | Comparison rules and `Comparison` |
 | `src/cli.rs` | Argument parsing for the binary |
-| `src/main.rs` | `check` and `compare` commands, exit codes, output |
+| `src/main.rs` | `check`, `compare` and `baseline` commands, exit codes, output |
 
 ## Dependencies
 
@@ -57,6 +58,13 @@ covers the need.
 cargo test -p zip-conformance
 cargo clippy -p zip-conformance --all-targets -- -D warnings
 cargo run -p zip-conformance -- check
+
+# Write an expectation file from one run. `--log` carries the per-file counts
+# that the runner writes to stderr, so every reason names them.
+cargo run -p zip-conformance -- baseline \
+  --results target/wpt.area.results \
+  --expectations tests/zip-expectations/wpt.area.expectations \
+  --owner @wpt.area --log target/wpt.area.log
 ```
 
 There is no test of this tool. The suites are its check: run a suite runner and

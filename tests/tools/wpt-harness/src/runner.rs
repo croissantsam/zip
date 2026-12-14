@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use zip_conformance::ObservedStatus;
 use zip_engine::{HttpNetwork, Page, ScriptRealm, SharedNetwork, ViewportSize};
+use zip_net::{Client, HttpRequest};
 
 /// The outcome of one test file.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -212,9 +213,9 @@ pub fn run_suite(suite: &Path, directory: &str, revision: &str) -> Result<RunSum
         let started = std::time::Instant::now();
         let outcome = match candidate.kind {
             Kind::Skip(reason) => skipped(&candidate.path, reason),
-            Kind::Document => run_document(&server, suite, &candidate.path),
-            Kind::XmlDocument => run_xml_document(&server, suite, &candidate.path),
-            Kind::ScriptTest => run_script_test(&server, suite, &candidate.path),
+            Kind::Document => run_document(&server, &candidate.path),
+            Kind::XmlDocument => run_xml_document(&server, &candidate.path),
+            Kind::ScriptTest => run_script_test(&server, &candidate.path),
         };
         // One line per file as it finishes, so a long run shows its progress
         // instead of staying silent until the summary.
@@ -307,13 +308,13 @@ fn parse_report(text: &str) -> Option<Report> {
 /// Loads one test file over the server, runs its scripts and records it.
 ///
 /// A frame inside the file asks for its `src` through the host loader, which
-/// reads the suite: the engine never opens a file or a socket for it.
-fn run_document(server: &Server, suite: &Path, path: &str) -> FileOutcome {
+/// requests it from the server, as a browser does.
+fn run_document(server: &Server, path: &str) -> FileOutcome {
     let html = match server.get(path) {
         Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
         Err(error) => return failure(path, format!("cannot load the test file: {error}")),
     };
-    run_html(server, suite, path, &html)
+    run_html(server, path, &html)
 }
 
 /// Runs one `.any.js` or `.window.js` test as the document the WPT server
@@ -322,7 +323,7 @@ fn run_document(server: &Server, suite: &Path, path: &str) -> FileOutcome {
 /// The wrapper loads `testharness.js`, the scripts the `META: script=` lines
 /// name and then the test itself, so a skipped script-only file becomes a real
 /// result with its own test count.
-fn run_script_test(server: &Server, suite: &Path, path: &str) -> FileOutcome {
+fn run_script_test(server: &Server, path: &str) -> FileOutcome {
     let source = match server.get(path) {
         Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
         Err(error) => return failure(path, format!("cannot load the test script: {error}")),
@@ -331,7 +332,7 @@ fn run_script_test(server: &Server, suite: &Path, path: &str) -> FileOutcome {
     if let Some(reason) = wrapper.skip {
         return skipped(path, reason);
     }
-    run_html(server, suite, path, &wrapper.html)
+    run_html(server, path, &wrapper.html)
 }
 
 /// Loads one XML test file, parses it with the XML entry point and records it.
@@ -339,7 +340,7 @@ fn run_script_test(server: &Server, suite: &Path, path: &str) -> FileOutcome {
 /// An `.xhtml`, `.svg` or `.xml` test is a document in its own namespace, so it
 /// needs the XML parser and not the HTML one: a prefixed `script` element and a
 /// CDATA body only read as the test intends after an XML parse.
-fn run_xml_document(server: &Server, suite: &Path, path: &str) -> FileOutcome {
+fn run_xml_document(server: &Server, path: &str) -> FileOutcome {
     let text = match server.get(path) {
         Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
         Err(error) => return failure(path, format!("cannot load the test file: {error}")),
@@ -354,19 +355,18 @@ fn run_xml_document(server: &Server, suite: &Path, path: &str) -> FileOutcome {
     };
     let extraction = extract_xml(&document, path);
     let page = Page::from_document(document, ViewportSize::new(1024, 768));
-    run_scripts(server, suite, path, page, extraction)
+    run_scripts(server, path, page, extraction)
 }
 
 /// Runs the scripts of one HTML test document and records the result.
-fn run_html(server: &Server, suite: &Path, path: &str, html: &str) -> FileOutcome {
+fn run_html(server: &Server, path: &str, html: &str) -> FileOutcome {
     let page = Page::from_html(html, ViewportSize::new(1024, 768));
-    run_scripts(server, suite, path, page, extract(html, path))
+    run_scripts(server, path, page, extract(html, path))
 }
 
 /// Runs the scripts of one parsed test document in a realm over `page`.
 fn run_scripts(
     server: &Server,
-    suite: &Path,
     path: &str,
     mut page: Page,
     extraction: Extraction,
@@ -405,7 +405,6 @@ fn run_scripts(
         return skipped(path, "not a testharness test");
     };
 
-    let root = suite.to_path_buf();
     let base = Path::new(path)
         .parent()
         .map_or_else(PathBuf::new, Path::to_path_buf);
@@ -424,8 +423,9 @@ fn run_scripts(
         Err(error) => return failure(path, format!("cannot set the page network: {error}")),
     };
     page.set_network(Some(Box::new(network.clone())));
+    let frame_origin = server.origin();
     page.set_frame_loader(Some(Box::new(move |url: &str| {
-        frame_source(&root, &base, url)
+        frame_source(&frame_origin, &base, url)
     })));
     let mut realm = match page.open_script_realm() {
         Ok(realm) => realm,
@@ -440,23 +440,35 @@ fn run_scripts(
     }
 }
 
-/// Reads the document of a frame from the suite, or returns `None`.
+/// Loads the document of a frame over the suite server, or returns `None`.
 ///
-/// A frame URL is either absolute on the suite server or relative to the test
-/// file. The path must stay inside the suite, and the file must exist; nothing
-/// here touches the network. A `..` segment walks up from the test file, so a
-/// frame loads `../common.js` as a browser does, and one that walks out of the
-/// suite resolves to nothing.
-fn frame_source(root: &Path, base: &Path, url: &str) -> Option<String> {
+/// A frame is a second document, so a browser sends a request for it. The old
+/// path read the file from disk and handed its bytes to the frame as HTML: the
+/// status line and the field lines became text, so `contentDocument` was never
+/// `null`. A frame URL is either absolute on the suite server or relative to
+/// the test file; a path that leaves the suite, a reply that is not `2xx`, a
+/// malformed reply, and `X-Frame-Options: DENY` all give no document.
+fn frame_source(origin: &str, base: &Path, url: &str) -> Option<String> {
     let url = url.trim();
-    let path = url
-        .strip_prefix("http://127.0.0.1")
-        .or_else(|| url.strip_prefix("http://localhost"))
-        .or_else(|| url.strip_prefix("http://web-platform.test:8000"))
-        .map_or(url, |rest| {
-            rest.split_once('/').map_or("", |(_, path)| path)
-        });
-    let path = path.split(['?', '#']).next().unwrap_or("");
+    // A `srcdoc` frame or an empty source is not a request: zip-js builds that
+    // document from its own text.
+    if url.is_empty() || url.starts_with("about:") || url.starts_with("data:") {
+        return None;
+    }
+    let (request_origin, rest) = match url.strip_prefix("http://") {
+        Some(rest) => {
+            let (authority, path) = rest.split_once('/')?;
+            if !is_loopback_authority(authority) {
+                return None;
+            }
+            (format!("http://{authority}"), path)
+        }
+        None => (origin.to_owned(), url),
+    };
+    let (path, query) = match rest.split_once('?') {
+        Some((path, query)) => (path, Some(query.split('#').next().unwrap_or(""))),
+        None => (rest.split('#').next().unwrap_or(""), None),
+    };
     if path.contains('\\') {
         return None;
     }
@@ -473,10 +485,38 @@ fn frame_source(root: &Path, base: &Path, url: &str) -> Option<String> {
             name => segments.push(name),
         }
     }
-    let mut file = root.to_path_buf();
-    file.extend(&segments);
-    let bytes = std::fs::read(file).ok()?;
-    Some(String::from_utf8_lossy(&bytes).into_owned())
+    if segments.is_empty() {
+        return None;
+    }
+    let mut target = format!("{request_origin}/{}", segments.join("/"));
+    if let Some(query) = query {
+        target.push('?');
+        target.push_str(query);
+    }
+    let request = HttpRequest::get(&target)
+        .ok()?
+        .with_header("Connection", "close");
+    let response = Client::new().send(request).ok()?;
+    if !response.ok() {
+        return None;
+    }
+    if let Some(field) = response.header("x-frame-options") {
+        if field
+            .split(',')
+            .any(|part| part.trim().eq_ignore_ascii_case("deny"))
+        {
+            return None;
+        }
+    }
+    Some(String::from_utf8_lossy(&response.body).into_owned())
+}
+
+/// Reports whether `authority` names this machine, with or without a port.
+fn is_loopback_authority(authority: &str) -> bool {
+    matches!(
+        authority.split(':').next().unwrap_or(""),
+        "127.0.0.1" | "localhost" | "web-platform.test"
+    )
 }
 
 /// Runs one test file in an open realm and returns its report.
@@ -511,6 +551,10 @@ fn run_realm(
             )?;
         }
     }
+    // `testdriver.js` sets its default command object when it loads, so the
+    // harness fills the cookie commands after the scripts and before any test
+    // body runs.
+    evaluate(realm, "__zipHarness.driver();")?;
     evaluate(realm, "__zipHarness.load();")?;
 
     const MAX_STEPS: usize = 50_000;

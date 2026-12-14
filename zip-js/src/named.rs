@@ -10,15 +10,32 @@
 //!
 //! The handler itself is small: it asks the JavaScript helper for the value of
 //! the name, because the frames, the wrappers and the document all live in
-//! script. A name the helper does not know leaves the global absent, so
-//! `window.nothing` stays `undefined` and `typeof nothing` stays `"undefined"`.
+//! script. A name the helper does not know stays absent, so `window.nothing` is
+//! `undefined` and `typeof nothing` is `"undefined"`.
 
 use super::bindings::{error, string};
 use crate::ScriptError;
+use std::cell::{Cell, RefCell};
 use v8::{
-    Function, Local, Name, NamedPropertyHandlerConfiguration, ObjectTemplate,
-    PropertyCallbackArguments, PinScope, ReturnValue, Value,
+    Function, Global, Intercepted, Local, Name, NamedPropertyHandlerConfiguration, ObjectTemplate,
+    PinScope, PropertyCallbackArguments, ReturnValue, Value,
 };
+
+thread_local! {
+    /// The global template of the open isolate.
+    ///
+    /// V8 takes the named property handler of a window from the template that
+    /// makes its context, and every context of the page must use the same one.
+    /// The template is built before the first context, while no context is
+    /// entered, and freed with the realms of the page.
+    static GLOBAL_TEMPLATE: RefCell<Option<Global<ObjectTemplate>>> = const { RefCell::new(None) };
+    /// Set while the handler resolves a name.
+    ///
+    /// The handler reads the helper itself from the global, and that read misses
+    /// too, so a second entry would walk the same miss forever and overflow the
+    /// stack. The flag makes the nested lookup an ordinary miss.
+    static RESOLVING: Cell<bool> = const { Cell::new(false) };
+}
 
 /// The JavaScript side of the lookup, and the collection of the child windows.
 ///
@@ -96,25 +113,54 @@ const NAMED: &str = r#"
     return undefined;
   }
 
+  // A named property never throws: a name the document cannot answer is
+  // absent, whatever the document does while it looks.
   globalThis.__zipNamedLookup = function (name) {
-    if (name === 'frames') {
-      return frameList(globalThis.document);
+    try {
+      if (name === 'frames') {
+        return frameList(globalThis.document);
+      }
+      return lookup(globalThis.document, name);
+    } catch (error) {
+      return undefined;
     }
-    return lookup(globalThis.document, name);
   };
 })();
 "#;
 
-/// Builds the global template of a realm, with the named property handler.
+/// Builds the global template of the isolate and keeps it for its contexts.
 ///
-/// The template must be given to [`v8::Context::new`]: V8 installs the handler
-/// of the global object when it makes the context, and a handler set later on
-/// the global object does not see a variable of the global scope.
-pub(crate) fn global_template<'s>(scope: &mut PinScope<'s, '_>) -> Local<'s, ObjectTemplate> {
+/// The template is built while no context is entered, because V8 installs the
+/// handler of a window when it makes the context: a handler set on the global
+/// object later does not see a variable of the global scope.
+pub(crate) fn prepare<'s, 'i>(scope: &mut PinScope<'s, 'i, ()>) -> Local<'s, ObjectTemplate> {
     let template = ObjectTemplate::new(scope);
-    let configuration = NamedPropertyHandlerConfiguration::new().getter(named_getter);
+    // NON_MASKING keeps every real global in front of the handler. Without it V8
+    // asks the handler for `Array`, `test` and the other globals before their own
+    // property, and an element whose id is `test` would then hide the `test()`
+    // function of the test harness.
+    let configuration = NamedPropertyHandlerConfiguration::new()
+        .getter(named_getter)
+        .flags(v8::PropertyHandlerFlags::NON_MASKING);
     template.set_named_property_handler(configuration);
+    GLOBAL_TEMPLATE.with(|cell| *cell.borrow_mut() = Some(Global::new(scope, template)));
     template
+}
+
+/// Returns the global template of the isolate, for a context made after it.
+pub(crate) fn global_template<'s>(
+    scope: &mut PinScope<'s, '_>,
+) -> Option<Local<'s, ObjectTemplate>> {
+    GLOBAL_TEMPLATE.with(|cell| {
+        cell.borrow()
+            .as_ref()
+            .map(|template| Local::new(scope, template))
+    })
+}
+
+/// Drops the template with the realms of the page that used it.
+pub(crate) fn clear() {
+    GLOBAL_TEMPLATE.with(|cell| *cell.borrow_mut() = None);
 }
 
 /// Installs the JavaScript side of the lookup, after `document` exists.
@@ -130,44 +176,71 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
 
 /// Answers one unknown property of the global through the document.
 ///
-/// A symbol key and a name the document does not carry leave the property
-/// absent: the callback sets no return value, so V8 reports `undefined` and the
-/// lookup continues as a normal miss. The helper is an own property of the
-/// global, so reading it here cannot come back to this handler.
+/// A symbol key and a name the document does not carry answer `Intercepted::kNo`,
+/// so V8 continues as a normal miss and the property stays absent. The handler
+/// reads the helper from the global itself, and such a read misses as well, so a
+/// flag turns the nested miss into an ordinary one.
 fn named_getter(
     scope: &mut PinScope<'_, '_>,
     name: Local<'_, Name>,
     _arguments: PropertyCallbackArguments<'_>,
-    mut return_value: ReturnValue<'_, Value>,
-) {
+    return_value: ReturnValue<'_, Value>,
+) -> Intercepted {
     let key: Local<'_, Value> = name.into();
     if !key.is_string() {
-        return;
+        return Intercepted::kNo;
     }
+    if RESOLVING.with(|flag| flag.replace(true)) {
+        return Intercepted::kNo;
+    }
+    let _guard = Resolving;
+    resolve(scope, name, return_value)
+}
+
+/// Clears the resolving flag when the handler returns, on every path.
+struct Resolving;
+
+impl Drop for Resolving {
+    fn drop(&mut self) {
+        RESOLVING.with(|flag| flag.set(false));
+    }
+}
+
+/// Resolves one name through the JavaScript helper of the realm.
+fn resolve(
+    scope: &mut PinScope<'_, '_>,
+    name: Local<'_, Name>,
+    mut return_value: ReturnValue<'_, Value>,
+) -> Intercepted {
     let key = name.to_rust_string_lossy(scope);
     if key.is_empty() {
-        return;
+        return Intercepted::kNo;
     }
     let Some(helper_name) = string(scope, "__zipNamedLookup") else {
-        return;
+        return Intercepted::kNo;
     };
     let global = scope.get_current_context().global(scope);
     let Some(helper) = global.get(scope, helper_name.into()) else {
-        return;
+        return Intercepted::kNo;
     };
     if !helper.is_function() {
-        return;
+        return Intercepted::kNo;
     }
     let Some(argument) = string(scope, &key) else {
-        return;
+        return Intercepted::kNo;
     };
-    let Some(result) = helper
-        .cast::<Function>()
-        .call(scope, global.into(), &[argument.into()])
-    else {
-        return;
+    let function = helper.cast::<Function>();
+    // A named property never throws, so an exception of the document is
+    // answered as an absent property and never reaches the lookup that caused
+    // it.
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    let Some(result) = function.call(&try_catch, global.into(), &[argument.into()]) else {
+        return Intercepted::kNo;
     };
-    if !result.is_undefined() {
-        return_value.set(result);
+    if result.is_undefined() {
+        return Intercepted::kNo;
     }
+    return_value.set(result);
+    Intercepted::kYes
 }

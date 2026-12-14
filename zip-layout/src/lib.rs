@@ -62,16 +62,22 @@ mod color;
 mod flow;
 mod length;
 mod margin;
+mod offset;
 mod shadow;
 mod style;
 mod text;
+mod transform;
 mod types;
 
 pub use color::Gradient;
-pub use types::{BODY_MARGIN, BlockBox, BorderStyle, BoxShadow, Decoration, Layout, TextRun};
+pub use types::{
+    BODY_MARGIN, Background, BlockBox, BorderStyle, BoxShadow, Decoration, Layout, Outline,
+    TextRun, Transform,
+};
 
 pub(crate) use flow::*;
 pub(crate) use length::*;
+pub(crate) use offset::Place;
 pub(crate) use margin::*;
 pub(crate) use style::*;
 
@@ -180,10 +186,28 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
         border_style: border_kind(body_style),
         border_radius: radius(body_style, box_width, box_height),
         gradient: gradient(body_style, box_width, box_height),
+        layer: layer(
+            body_style,
+            metrics.margin_left,
+            margin_top,
+            box_width,
+            box_height,
+        ),
         shadow: shadow::box_shadow(body_style),
         outline: shadow::outline(body_style),
         clip: None,
         clips: clips(body_style),
+        transform: transform(
+            body_style,
+            Place {
+                x: metrics.margin_left,
+                y: margin_top,
+                width: box_width,
+                height: box_height,
+                font: body_style.map_or(16.0, font_size_px),
+                containing: Some([0.0, 0.0, viewport_width, viewport_height]),
+            },
+        ),
     };
 
     let root =
@@ -234,10 +258,22 @@ fn html_box(style: Option<&ComputedStyle<'_>>, viewport: ViewportSize, body: Blo
         border_style: border_kind(style),
         border_radius: radius(style, width, height),
         gradient: gradient(style, width, height),
+        layer: layer(style, 0.0, 0.0, width, height),
         shadow: shadow::box_shadow(style),
         outline: shadow::outline(style),
         clip: None,
         clips: clips(style),
+        transform: transform(
+            style,
+            Place {
+                x: 0.0,
+                y: 0.0,
+                width,
+                height,
+                font: style.map_or(16.0, font_size_px),
+                containing: Some([0.0, 0.0, viewport_width, viewport_height]),
+            },
+        ),
     }
 }
 

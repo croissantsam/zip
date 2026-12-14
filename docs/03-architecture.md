@@ -7,18 +7,21 @@ Keep the existing crate structure unless there is a concrete technical reason to
 | Crate | Responsibility |
 |---|---|
 | `zip-base` | Common types, tokens, units, interned strings, arenas |
-| `zip-net` | HTTP, TLS, cookies, cache, URL handling |
+| `zip-net` | URL handling, data URLs, HTML byte decoding, an HTTP/1.1 client, a cookie jar and an HTTP cache |
 | `html5lib-parser` | HTML tokenizer and tree builder over a tree sink. It is the first brick: it lives in `third-party/html5lib-parser`, a repository of its own, and the workspace uses it by path |
-| `dom-tree` | DOM tree, `TreeSink` and parse entry points. It is the second brick: it lives in `third-party/dom-tree`, a repository of its own |
+| `whatwg-url-parser` | The URL parser with relative resolution. It is the second brick: it lives in `third-party/whatwg-url-parser`, a repository of its own |
+| `dom-tree` | DOM tree, `TreeSink` and parse entry points. It is the third brick: it lives in `third-party/dom-tree`, a repository of its own |
 | `zip-dom` | Re-exports the `dom-tree` brick for the engine, and adds the XML entry points |
-| `zip-css` | CSS tokenizer, parser, selectors, values |
-| `zip-style` | Cascade, inheritance, computed styles, invalidation |
-| `zip-layout` | Box tree, block, inline, flex, grid, tables |
-| `zip-paint` | The canvas and the painter of layout boxes; display lists, stacking, text and images come later |
-| `zip-gfx` | Rasterization, compositing, graphics backends |
-| `zip-js` | JavaScript engine and Web IDL bindings |
-| `zip-api` | Fetch, DOM APIs, Storage, timers and browser APIs |
-| `zip-engine` | Engine, Page, Frame, navigation and lifecycle |
+| `zip-css` | CSS tokenizer, parser and selectors |
+| `zip-style` | Cascade, inheritance and computed styles |
+| `zip-layout` | Block layout, inline text in Ahem metrics, position and overflow |
+| `zip-paint` | The canvas and the painter of layout boxes: background, gradient, border, radius, shadow, outline and Ahem text; images come later |
+| `zip-js` | JavaScript realm and DOM bindings |
+| `zip-engine` | Engine, Page, navigation and lifecycle |
+
+Planned, not created yet: `zip-gfx` for rasterization and compositing, `zip-api`
+for the browser APIs beyond the current bindings, and `zip-webdriver` for
+WebDriver.
 
 ### Integration and Applications
 
@@ -26,8 +29,7 @@ Keep the existing crate structure unless there is a concrete technical reason to
 |---|---|
 | `zip-ffi` | Stable C ABI |
 | `zip-cli` | Headless browser application |
-| `zip-webdriver` | WebDriver server |
-| `shell/ZipShell` | Native macOS browser written in Swift with SwiftUI |
+| `zip-shell/` | Native macOS browser written in Swift with SwiftUI; calls `zip-ffi` only |
 
 ### Tests
 
@@ -40,6 +42,9 @@ tests/
     zip-conformance/
     wpt-html-parser/
     wpt-url/
+    wpt-harness/
+    wpt-reftest/
+    test262/
 ```
 
 Do not create a new crate simply to make the architecture look more modular.
@@ -50,7 +55,8 @@ A part of the engine that one conformance suite can test to 100% becomes a
 brick: a small crate in `third-party/<name>/`, in a repository of its own, used
 by path. `third-party/html5lib-parser` is the HTML parser, and the WPT html5lib
 tree construction cases test it alone. `third-party/whatwg-url-parser` is the URL
-parser, and the WPT `url/` cases test it alone.
+parser, and the WPT `url/` cases test it alone. `third-party/dom-tree` is the
+tree the parser builds, and the same html5lib cases test it over the tree.
 
 - The repositories belong to the project. Their code, tests and docs are
   editable and pushable. They are not vendor code: do not treat them like

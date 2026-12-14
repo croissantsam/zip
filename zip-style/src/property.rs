@@ -110,6 +110,26 @@ pub enum PropertyId {
     TabSize,
     /// `text-align-last`
     TextAlignLast,
+    /// `background-repeat`
+    BackgroundRepeat,
+    /// `background-position`
+    BackgroundPosition,
+    /// `background-size`
+    BackgroundSize,
+    /// `background-clip`
+    BackgroundClip,
+    /// `text-box-trim`
+    TextBoxTrim,
+    /// `transform`
+    Transform,
+    /// `transform-origin`
+    TransformOrigin,
+    /// `offset-path`
+    OffsetPath,
+    /// `offset-distance`
+    OffsetDistance,
+    /// `offset-rotate`
+    OffsetRotate,
 }
 
 impl PropertyId {
@@ -166,6 +186,16 @@ impl PropertyId {
         Self::TextDecorationInset,
         Self::TabSize,
         Self::TextAlignLast,
+        Self::BackgroundRepeat,
+        Self::BackgroundPosition,
+        Self::BackgroundSize,
+        Self::BackgroundClip,
+        Self::TextBoxTrim,
+        Self::Transform,
+        Self::TransformOrigin,
+        Self::OffsetPath,
+        Self::OffsetDistance,
+        Self::OffsetRotate,
     ];
 
     /// Returns the identifier of one property by its CSS name, ignoring ASCII
@@ -230,6 +260,16 @@ impl PropertyId {
             Self::TextDecorationInset => "text-decoration-inset",
             Self::TabSize => "tab-size",
             Self::TextAlignLast => "text-align-last",
+            Self::BackgroundRepeat => "background-repeat",
+            Self::BackgroundPosition => "background-position",
+            Self::BackgroundSize => "background-size",
+            Self::BackgroundClip => "background-clip",
+            Self::TextBoxTrim => "text-box-trim",
+            Self::Transform => "transform",
+            Self::TransformOrigin => "transform-origin",
+            Self::OffsetPath => "offset-path",
+            Self::OffsetDistance => "offset-distance",
+            Self::OffsetRotate => "offset-rotate",
         }
     }
 
@@ -264,7 +304,17 @@ impl PropertyId {
             | Self::OutlineStyle
             | Self::OutlineColor
             | Self::OutlineOffset
-            | Self::BoxShadow => false,
+            | Self::BoxShadow
+            | Self::BackgroundRepeat
+            | Self::BackgroundPosition
+            | Self::BackgroundSize
+            | Self::BackgroundClip
+            | Self::TextBoxTrim
+            | Self::Transform
+            | Self::TransformOrigin
+            | Self::OffsetPath
+            | Self::OffsetDistance
+            | Self::OffsetRotate => false,
             Self::LineHeight
             | Self::LetterSpacing
             | Self::WordSpacing
@@ -343,6 +393,16 @@ impl PropertyId {
             Self::TextDecorationInset => "auto",
             Self::TabSize => "8",
             Self::TextAlignLast => "auto",
+            Self::BackgroundRepeat => "repeat",
+            Self::BackgroundPosition => "0% 0%",
+            Self::BackgroundSize => "auto",
+            Self::BackgroundClip => "border-box",
+            Self::TextBoxTrim => "none",
+            Self::Transform => "none",
+            Self::TransformOrigin => "50% 50%",
+            Self::OffsetPath => "none",
+            Self::OffsetDistance => "0px",
+            Self::OffsetRotate => "auto",
         }
     }
 
@@ -354,5 +414,5 @@ impl PropertyId {
 
 impl PropertyId {
     /// Number of known properties.
-    pub const COUNT: usize = 51;
+    pub const COUNT: usize = 61;
 }

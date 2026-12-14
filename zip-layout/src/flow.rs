@@ -4,10 +4,10 @@
 //! out one of them with its descendants, and `layout_absolute` places a box out
 //! of the flow.
 
-use crate::*;
 use crate::text;
+use crate::*;
 use zip_dom::{Document, NodeId};
-use zip_style::{ComputedStyle, ComputedStyles, PropertyId};
+use zip_style::{ComputedStyles, PropertyId};
 
 /// The rectangle that an absolutely positioned box places itself against.
 ///
@@ -136,10 +136,12 @@ pub(crate) fn layout_block(
         border_style: border_kind(style),
         border_radius: 0.0,
         gradient: None,
+        layer: None,
         shadow: shadow::box_shadow(style),
         outline: shadow::outline(style),
         clip: None,
         clips: clips(style),
+        transform: None,
     });
 
     let collapse_first = metrics.border_width == 0.0 && metrics.padding_top == 0.0;
@@ -186,6 +188,18 @@ pub(crate) fn layout_block(
         block.height = height;
         block.gradient = gradient(style, width, height);
         block.border_radius = radius(style, width, height);
+        block.layer = layer(style, x, border_top, width, height);
+        block.transform = transform(
+            style,
+            Place {
+                x,
+                y: border_top,
+                width,
+                height,
+                font: style.map_or(16.0, font_size_px),
+                containing: parent.height.map(|h| [parent.x, parent.y, parent.width, h]),
+            },
+        );
     }
     height
 }
@@ -247,10 +261,12 @@ pub(crate) fn layout_absolute(
         border_style: border_kind(style),
         border_radius: 0.0,
         gradient: None,
+        layer: None,
         shadow: shadow::box_shadow(style),
         outline: shadow::outline(style),
         clip: None,
         clips: clips(style),
+        transform: None,
     });
 
     let inside = Containing {
@@ -310,6 +326,20 @@ pub(crate) fn layout_absolute(
         block.height = height;
         block.gradient = gradient(style, box_width, height);
         block.border_radius = radius(style, box_width, height);
+        block.layer = layer(style, x, y, box_width, height);
+        block.transform = transform(
+            style,
+            Place {
+                x,
+                y,
+                width: box_width,
+                height,
+                font: style.map_or(16.0, font_size_px),
+                containing: containing
+                    .height
+                    .map(|h| [containing.x, containing.y, containing.width, h]),
+            },
+        );
     }
     shift(
         &mut flow.boxes[index + 1..],

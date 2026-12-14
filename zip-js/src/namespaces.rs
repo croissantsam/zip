@@ -422,6 +422,8 @@ fn lookup_namespace_uri(
     mut return_value: ReturnValue<'_, Value>,
 ) {
     let Some(node) = node_argument(scope, arguments.get(0)) else {
+        // The method reports `null`, not `undefined`, for a node it cannot use.
+        return_value.set(v8::null(scope).into());
         return;
     };
     let prefix = arguments.get(1);
@@ -504,8 +506,12 @@ fn locate_namespace<'a>(
             return Some(element.namespace_uri());
         }
         let name = prefix.unwrap_or("xmlns");
+        // A parser stores `xmlns:foo` without a namespace, so the namespace of
+        // the attribute comes from its name, not from the stored one.
         if let Some(attribute) = element.attributes().iter().find(|attribute| {
-            attribute.namespace() == Some(XMLNS_NAMESPACE) && attribute.name() == name
+            super::attrs::namespace_of_attribute(document, id, attribute).as_deref()
+                == Some(XMLNS_NAMESPACE)
+                && attribute.name() == name
         }) {
             return Some(attribute.value());
         }
@@ -528,7 +534,8 @@ fn locate_prefix(document: &Document, node: NodeId, namespace: &str) -> Option<S
             }
         }
         for attribute in element.attributes() {
-            if attribute.namespace() == Some(XMLNS_NAMESPACE)
+            if super::attrs::namespace_of_attribute(document, id, attribute).as_deref()
+                == Some(XMLNS_NAMESPACE)
                 && attribute.value() == namespace
                 && attribute.prefix() == Some("xmlns")
             {

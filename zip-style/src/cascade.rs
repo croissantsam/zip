@@ -165,6 +165,17 @@ fn push<'a>(
         if let Some(image) = parts.image {
             add(PropertyId::BackgroundImage, image, 1);
         }
+        // A layer names its repeat, its position, its size after the `/`, and
+        // its clip area. A part the value omits resets, as the shorthand does.
+        let longhands = [
+            (PropertyId::BackgroundRepeat, parts.repeat),
+            (PropertyId::BackgroundPosition, parts.position),
+            (PropertyId::BackgroundSize, parts.size),
+            (PropertyId::BackgroundClip, parts.clip),
+        ];
+        for (offset, (property, part)) in longhands.into_iter().enumerate() {
+            add(property, part.unwrap_or(property.initial()), offset + 2);
+        }
         return 0;
     }
 
@@ -430,6 +441,22 @@ fn text_property(name: &str) -> Option<PropertyId> {
         Some(PropertyId::TabSize)
     } else if name.eq_ignore_ascii_case("text-align-last") {
         Some(PropertyId::TextAlignLast)
+    } else if name.eq_ignore_ascii_case("background-repeat") {
+        Some(PropertyId::BackgroundRepeat)
+    } else if name.eq_ignore_ascii_case("background-position") {
+        Some(PropertyId::BackgroundPosition)
+    } else if name.eq_ignore_ascii_case("background-size") {
+        Some(PropertyId::BackgroundSize)
+    } else if name.eq_ignore_ascii_case("background-clip") {
+        Some(PropertyId::BackgroundClip)
+    } else if name.eq_ignore_ascii_case("text-box-trim") {
+        Some(PropertyId::TextBoxTrim)
+    } else if name.eq_ignore_ascii_case("offset-path") {
+        Some(PropertyId::OffsetPath)
+    } else if name.eq_ignore_ascii_case("offset-distance") {
+        Some(PropertyId::OffsetDistance)
+    } else if name.eq_ignore_ascii_case("offset-rotate") {
+        Some(PropertyId::OffsetRotate)
     } else {
         None
     }
@@ -451,6 +478,14 @@ fn text_value(property: PropertyId, value: &str) -> Option<&str> {
         PropertyId::TextDecorationInset => value::text_decoration_inset(value),
         PropertyId::TabSize => value::tab_size(value),
         PropertyId::TextAlignLast => value::text_align_last(value),
+        PropertyId::BackgroundRepeat => value::background_repeat(value),
+        PropertyId::BackgroundPosition => value::background_position(value),
+        PropertyId::BackgroundSize => value::background_size(value),
+        PropertyId::BackgroundClip => value::background_clip(value),
+        PropertyId::TextBoxTrim => value::text_box_trim(value),
+        PropertyId::OffsetPath => value::offset_path(value),
+        PropertyId::OffsetDistance => value::offset_distance(value),
+        PropertyId::OffsetRotate => value::offset_rotate(value),
         // These keep their declared text: layout resolves the lengths, the
         // colors and the shadow list, and `currentcolor` stays as written.
         PropertyId::TextIndent

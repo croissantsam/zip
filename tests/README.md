@@ -12,7 +12,7 @@ tests/
   tools/zip-conformance/        Expectation checker (workspace crate)
   tools/wpt-html-parser/        Native runner for the html5lib parser cases
   tools/wpt-url/                Native runner for the url/ cases
-  tools/wpt-harness/            Browser harness for the dom testharness.js cases
+  tools/wpt-harness/            Browser harness for the dom and fetch testharness.js cases
   tools/wpt-reftest/            Native runner for the css reftests
 ```
 
@@ -22,14 +22,15 @@ numbers.
 
 Both suites are shallow submodules pinned to one commit. There is no WebDriver
 harness yet. `zip-wpt-harness` runs the `testharness.js` document cases of
-`dom/` over loopback HTTP. The Test262 runner crate (`zip-test262`) exists and
+`dom/` and part of `fetch/` over loopback HTTP. The Test262 runner crate
+(`zip-test262`) exists and
 uses V8, but no case is wired into the comparison yet.
 
 ## Pins
 
 | Suite | Path | Revision | What runs today |
 |---|---|---|---|
-| WPT | `tests/wpt` | `3d7a5a5ccb0373abe7072dab20be08072ac99753` | `html/syntax/parsing/resources/*.dat`; `url/`; `dom/` through `zip-wpt-harness`; the `css/` reftests are found but not rendered |
+| WPT | `tests/wpt` | `3d7a5a5ccb0373abe7072dab20be08072ac99753` | `html/syntax/parsing/resources/*.dat`; `url/`; `dom/`, `domparsing/`, `mathml/` and part of `fetch/` through `zip-wpt-harness`; the `css/` reftests through `zip-wpt-reftest` |
 | Test262 | `tests/test262` | `e4a5a93b463b02653ce963c58c9fabbfaec528d3` | No case; the V8 runner exists |
 
 A pin changes in three places together: the submodule checkout, the `revision`
@@ -79,14 +80,48 @@ cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.dom.expectations \
   --results target/wpt.dom.results --complete
 
+# Run part of the fetch cases and compare them with their expectations.
+cargo run -p zip-wpt-harness -- fetch --out target/wpt.fetch.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.fetch.expectations \
+  --results target/wpt.fetch.results --complete
+
+# Run the domparsing cases and compare them with their expectations.
+cargo run -p zip-wpt-harness -- domparsing --out target/wpt.domparsing.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.domparsing.expectations \
+  --results target/wpt.domparsing.results --complete
+
+# Run the mathml cases and compare them with their expectations.
+cargo run -p zip-wpt-harness -- mathml --out target/wpt.mathml.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.mathml.expectations \
+  --results target/wpt.mathml.results --complete
+
+# Run the other area harnesses and compare each with its expectations.
+for area in svg referrer-policy content-security-policy mixed-content \
+  service-workers shadow-dom navigation-api webvtt; do
+  cargo run -p zip-wpt-harness -- "$area" --out "target/wpt.$area.results"
+  cargo run -p zip-conformance -- compare \
+    --expectations "tests/zip-expectations/wpt.$area.expectations" \
+    --results "target/wpt.$area.results" --complete
+done
+
+# conformance-checkers, html and css. The first reports 0 tests.
+for area in conformance-checkers html css; do
+  cargo run -p zip-wpt-harness -- "$area" --out "target/wpt.$area.results"
+  cargo run -p zip-conformance -- compare \
+    --expectations "tests/zip-expectations/wpt.$area.expectations" \
+    --results "target/wpt.$area.results" --complete
+done
+
 # Run the url cases and compare them with their expectations.
 cargo run -p zip-wpt-url -- --out target/wpt.url.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.url.expectations \
   --results target/wpt.url.results --complete
 
-# Find the css reftests and compare them with their expectations. They render
-# nothing yet: every case is a recorded skip.
+# Render the css reftests and compare them with their expectations.
 cargo run -p zip-wpt-reftest -- --out target/wpt.reftest.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.reftest.expectations \
@@ -94,8 +129,8 @@ cargo run -p zip-conformance -- compare \
 ```
 
 The browser harness serves `tests/wpt` over loopback HTTP and runs
-`testharness.js` through `zip-engine`. Every failure and skip is recorded in
-`wpt.dom.expectations`. The counts of the last run are in
+`testharness.js` through `zip-engine`. Every failure and skip of `dom/` is
+recorded in `wpt.dom.expectations`, and the `fetch/` run has its own file. The counts of the last run are in
 [`../docs/conformance-status.md`](../docs/conformance-status.md).
 
 The runner reads `html/syntax/parsing/resources/*.dat`, which is the html5lib

@@ -6,7 +6,7 @@
 
 use crate::*;
 use zip_dom::{Document, NodeId};
-use zip_style::{ComputedStyle, ComputedStyles, PropertyId};
+use zip_style::{ComputedStyles, PropertyId};
 
 /// Returns the top margin of a node, collapsed with the margins of its first
 /// block descendants when nothing separates them.

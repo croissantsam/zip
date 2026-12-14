@@ -595,6 +595,10 @@ const OBSERVABLE: &str = r#"
           report(thrown);
         }
       }
+      // A consumer that aborts the subscription still runs the callback. The
+      // teardown closes the inner subscription first, so the teardown of the
+      // source runs before this handler.
+      Subscriber.prototype.addTeardown.call(subscriber, finish);
       observable.subscribe({
         next: function (value) { Subscriber.prototype.next.call(subscriber, value); },
         error: function (thrown) {

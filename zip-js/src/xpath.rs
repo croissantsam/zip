@@ -23,8 +23,8 @@ const XPATH: &str = include_str!("xpath.js");
 /// The caller runs this after [`super::bindings`], because the evaluator walks
 /// the document and the method goes on the document object.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let source =
-        v8::String::new(scope, XPATH).ok_or_else(|| error("cannot allocate the XPath evaluator"))?;
+    let source = v8::String::new(scope, XPATH)
+        .ok_or_else(|| error("cannot allocate the XPath evaluator"))?;
     let script = v8::Script::compile(scope, source, None)
         .ok_or_else(|| error("cannot compile the XPath evaluator"))?;
     script

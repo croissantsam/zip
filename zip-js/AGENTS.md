@@ -252,9 +252,10 @@ a  plain `location` object. The setters go back through the brick, so a value
 `net` (`Headers`, `Request`, `Response`, `fetch`), `url_api` (`URL`),
 `search_params` (`URLSearchParams`, `URL.prototype.searchParams`),
 `blob` (`Blob`, `TextDecoder`, `TextEncoder`), `xhr` (`XMLHttpRequest`),
-`cookie` (`document.cookie`, `document.URL`, the page location) and
-`encode` (`btoa`, `atob`) and
-`frame` (the `iframe` document, its window and its `load`). A
+`cookie` (`document.cookie`, `document.URL`, the page location),
+`encode` (`btoa`, `atob`), `frame` (the `iframe` document, its window and its
+`load`), `xpath` (`XPathResult`, `document.evaluate`) and `named`
+(`window.frames`, `window.<id>` and `window.<name>`). A
 module offers `install(scope)` for its
 classes and globals and `install_document(scope, object)` for its `document`
 methods; `bindings` calls both. A module owns its file and its test file under

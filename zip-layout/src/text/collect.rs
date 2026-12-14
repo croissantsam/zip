@@ -1,0 +1,156 @@
+//! Collects the inline content of one block into tokens.
+//!
+//! The walk reads the text nodes and the inline elements of a block, in
+//! document order, and collapses white space as it goes. A block child is not
+//! inline content, so this walk skips it and its subtree: the block pass lays
+//! it out.
+
+use super::style::{TextStyle, resolve};
+use crate::is_block_child;
+use zip_dom::{Document, NodeId};
+use zip_style::{ComputedStyles, PropertyId};
+
+/// Elements whose text content is not text of the page.
+const SILENT: [&str; 6] = ["script", "style", "template", "noscript", "title", "head"];
+
+/// One piece of the inline content, after white space collapsing.
+#[derive(Clone, Debug)]
+pub(super) enum Token {
+    /// A run of characters without a space, the unit a line breaks between.
+    Word(Vec<(char, TextStyle)>),
+    /// One space.
+    Space {
+        /// Style of the space.
+        style: TextStyle,
+        /// True when the space survives the start of a line.
+        keep: bool,
+    },
+    /// One tab, which advances to the next tab stop of its line.
+    Tab {
+        /// Style of the tab.
+        style: TextStyle,
+    },
+    /// A line feed that starts a new line.
+    Break,
+}
+
+/// Walks the inline content of one node and appends its pieces to `tokens`.
+///
+/// `pending` carries the collapsed white space across nodes, so a space written
+/// before an inline element and one written after it collapse into one. Only
+/// the runs this block owns are pushed, so a page keeps its text in document
+/// order.
+pub(super) fn collect(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+    style: &TextStyle,
+    size_text: &str,
+    tokens: &mut Vec<Token>,
+    pending: &mut bool,
+) {
+    let Some(current) = document.node(node) else {
+        return;
+    };
+    if let Some(text) = current.data().as_text() {
+        append(text, style, tokens, pending);
+        return;
+    }
+    let Some(element) = current.as_element() else {
+        return;
+    };
+    let name = element.qualified_name();
+    if name.eq_ignore_ascii_case("br") {
+        // A `<br>` is a forced line break, and it carries no text itself.
+        flush(tokens);
+        *pending = false;
+        tokens.push(Token::Break);
+        return;
+    }
+    if SILENT
+        .iter()
+        .any(|silent| name.eq_ignore_ascii_case(silent))
+    {
+        return;
+    }
+    if is_block_child(document, node, styles) {
+        return;
+    }
+    let computed = styles.get(node);
+    if computed.is_some_and(|style| style.get(PropertyId::Display).eq_ignore_ascii_case("none")) {
+        return;
+    }
+    let (child_style, child_text) = resolve(computed, style, size_text);
+    for child in current.children() {
+        collect(
+            document,
+            styles,
+            *child,
+            &child_style,
+            &child_text,
+            tokens,
+            pending,
+        );
+    }
+}
+
+/// Reports whether a character is white space the text pass collapses.
+///
+/// CSS names a fixed set: space, tab, line feed, carriage return and form
+/// feed. `char::is_whitespace` is wider than that, and it includes the
+/// ideographic space `U+3000`, which CSS does not collapse: a page that writes
+/// it expects a glyph as wide as a glyph.
+fn is_white_space(character: char) -> bool {
+    matches!(character, ' ' | '\t' | '\n' | '\r' | '\u{0C}')
+}
+
+/// Appends the characters of one text node, applying white space rules.
+fn append(text: &str, style: &TextStyle, tokens: &mut Vec<Token>, pending: &mut bool) {
+    let white_space = style.white_space;
+    for character in text.chars() {
+        if is_white_space(character) {
+            if character == '\n' && white_space.keeps_newlines() {
+                flush(tokens);
+                *pending = false;
+                tokens.push(Token::Break);
+            } else if white_space.keeps_spaces() {
+                flush(tokens);
+                // A tab reaches the next tab stop of its line, which the line
+                // builder measures, so its width depends on where it starts.
+                if character == '\t' {
+                    tokens.push(Token::Tab { style: *style });
+                } else {
+                    tokens.push(Token::Space {
+                        style: *style,
+                        keep: true,
+                    });
+                }
+                *pending = false;
+            } else {
+                *pending = true;
+            }
+            continue;
+        }
+        if *pending {
+            *pending = false;
+            flush(tokens);
+            tokens.push(Token::Space {
+                style: *style,
+                keep: false,
+            });
+        }
+        match tokens.last_mut() {
+            Some(Token::Word(word)) => word.push((character, *style)),
+            _ => tokens.push(Token::Word(vec![(character, *style)])),
+        }
+    }
+}
+
+/// Closes the word being written, so the next piece starts its own token.
+fn flush(tokens: &mut Vec<Token>) {
+    if let Some(Token::Word(word)) = tokens.last() {
+        if word.is_empty() {
+            tokens.pop();
+        }
+    }
+}

@@ -17,8 +17,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 
-use zip_js::{NetError, Network, Request, RequestId, Response};
-use zip_net::{Client, HttpRequest, HttpResponse, Url};
+use zip_js::{CookieBridge, NetError, Network, Request, RequestId, Response};
+use zip_net::{Client, HttpRequest, RedirectPolicy, Url};
 
 use crate::EngineError;
 
@@ -73,6 +73,11 @@ pub struct HttpNetwork {
     settled: AtomicU64,
     /// The base URL that a relative page URL resolves against.
     base: Option<Url>,
+    /// The client the worker sends with.
+    ///
+    /// The page holds the same client, because `document.cookie` reads the jar
+    /// of the page from the thread that runs its scripts.
+    client: Arc<Client>,
 }
 
 impl HttpNetwork {
@@ -108,7 +113,23 @@ impl HttpNetwork {
             next: AtomicU64::new(0),
             settled: AtomicU64::new(0),
             base,
+            client: Arc::new(Client::new()),
         }
+    }
+
+    /// Returns the cookies a page reads through `document.cookie` for `url`.
+    ///
+    /// The form is `name=value` pairs separated by `; `, without the `HttpOnly`
+    /// cookies a script may not read. A page with no cookie of that URL gets an
+    /// empty string.
+    #[must_use]
+    pub fn cookies_for(&self, url: &str) -> String {
+        self.client.cookies_for(url)
+    }
+
+    /// Stores one `Set-Cookie` field against `url`, as `document.cookie` does.
+    pub fn store_cookie(&self, url: &str, field: &str) {
+        self.client.store_cookie(url, field);
     }
 
     /// Returns the channel to the worker, and starts the worker once.
@@ -118,12 +139,13 @@ impl HttpNetwork {
         }
         let shared = Arc::clone(&self.shared);
         let base = self.base.clone();
+        let client = Arc::clone(&self.client);
         self.jobs
             .get_or_init(|| {
                 let (sender, receiver) = channel();
                 let _ = thread::Builder::new()
                     .name("zip-net".to_owned())
-                    .spawn(move || worker(receiver, shared, base));
+                    .spawn(move || worker(receiver, shared, base, client));
                 sender
             })
             .clone()
@@ -147,6 +169,18 @@ impl HttpNetwork {
     /// Returns how many responses a realm took.
     fn settled(&self) -> u64 {
         self.settled.load(Ordering::Relaxed)
+    }
+
+    /// Keeps the settled count at or below the started count.
+    ///
+    /// A request that a page stopped and that also finished can be counted
+    /// twice, once here and once by the worker. The count only answers "is
+    /// anything in flight", so the extra one is dropped.
+    fn clamp_settled(&self) {
+        let started = self.started();
+        if self.settled.load(Ordering::Relaxed) > started {
+            self.settled.store(started, Ordering::Relaxed);
+        }
     }
 
     /// Lends one network to several pages.
@@ -178,12 +212,33 @@ impl Network for HttpNetwork {
                 .fetch_add(finished.len() as u64, Ordering::Relaxed);
             into.append(&mut finished);
         }
+        self.clamp_settled();
     }
 
     fn cancel(&self, id: RequestId) {
-        if let Ok(mut cancelled) = self.shared.cancelled.lock() {
-            cancelled.insert(id.get());
+        let first = self
+            .shared
+            .cancelled
+            .lock()
+            .map(|mut cancelled| cancelled.insert(id.get()))
+            .unwrap_or(false);
+        // A stopped request never reaches the finished queue, so it counts as
+        // settled here. Without this, `pending()` stays true for a request that
+        // no response will ever settle, and a host waits for its upper bound.
+        if first && id.get() <= self.started() {
+            self.settled.fetch_add(1, Ordering::Relaxed);
         }
+        self.clamp_settled();
+    }
+}
+
+impl CookieBridge for HttpNetwork {
+    fn cookies_for(&self, url: &str) -> String {
+        self.client.cookies_for(url)
+    }
+
+    fn store_cookie(&self, url: &str, field: &str) {
+        self.client.store_cookie(url, field);
     }
 }
 
@@ -193,6 +248,19 @@ impl Network for HttpNetwork {
 /// serves every page that a host lends it to.
 #[derive(Clone)]
 pub struct SharedNetwork(Arc<HttpNetwork>);
+
+impl SharedNetwork {
+    /// Returns the cookies a page reads through `document.cookie` for `url`.
+    #[must_use]
+    pub fn cookies_for(&self, url: &str) -> String {
+        self.0.cookies_for(url)
+    }
+
+    /// Stores one `Set-Cookie` field against `url`, as `document.cookie` does.
+    pub fn store_cookie(&self, url: &str, field: &str) {
+        self.0.store_cookie(url, field);
+    }
+}
 
 impl SharedNetwork {
     /// Wraps a network that several pages will share.
@@ -220,14 +288,28 @@ impl Network for SharedNetwork {
     fn cancel(&self, id: RequestId) {
         self.0.cancel(id);
     }
+
+    fn cookie_bridge(&self) -> Option<std::sync::Arc<dyn zip_js::CookieBridge>> {
+        let bridge: std::sync::Arc<dyn zip_js::CookieBridge> = self.0.clone();
+        Some(bridge)
+    }
+}
+
+impl CookieBridge for SharedNetwork {
+    fn cookies_for(&self, url: &str) -> String {
+        self.0.cookies_for(url)
+    }
+
+    fn store_cookie(&self, url: &str, field: &str) {
+        self.0.store_cookie(url, field);
+    }
 }
 
 /// Runs the requests of one network, one at a time.
 ///
 /// A cancelled request is dropped before it starts and after it finishes, so a
 /// page that stopped it never reads its response.
-fn worker(jobs: Receiver<Job>, shared: Arc<Shared>, base: Option<Url>) {
-    let client = Client::new();
+fn worker(jobs: Receiver<Job>, shared: Arc<Shared>, base: Option<Url>, client: Arc<Client>) {
     while let Ok(job) = jobs.recv() {
         if shared.is_cancelled(job.id) {
             continue;
@@ -256,18 +338,23 @@ fn send(client: &Client, base: Option<&Url>, request: &Request) -> Result<Respon
     if !request.body.is_empty() {
         http = http.with_body(request.body.clone());
     }
-    let HttpResponse {
-        status,
-        status_text,
-        headers,
-        body,
-    } = client
-        .send(http)
+    // A page that asked for `manual` or `error` decides itself, so the client
+    // stops at the first redirect and hands it over.
+    let policy = if request.stops_at_redirect() {
+        RedirectPolicy::Stop
+    } else {
+        RedirectPolicy::Follow
+    };
+    let referrer = (!request.referrer.is_empty()).then_some(request.referrer.as_str());
+    let fetched = client
+        .send_referring(http, policy, referrer, &request.referrer_policy)
         .map_err(|error| NetError::Failed(error.to_string()))?;
     Ok(Response {
-        status,
-        status_text,
-        headers,
-        body,
+        status: fetched.response.status,
+        status_text: fetched.response.status_text,
+        headers: fetched.response.headers,
+        body: fetched.response.body,
+        url: fetched.url.as_str().to_owned(),
+        redirected: fetched.redirected,
     })
 }

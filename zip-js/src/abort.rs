@@ -31,8 +31,8 @@ const ABORT: &str = r#"
     return;
   }
 
-  // One state per signal: whether it is aborted, its reason, the signals it
-  // controls, and the root signal a dependent listens to.
+  // One state per signal: whether it is aborted, its reason, and the signals a
+  // composite signal of this one aborts with it.
   var STATES = new WeakMap();
   // One handler per signal and name, so a second `onabort` replaces the first.
   var HANDLERS = new WeakMap();
@@ -59,37 +59,35 @@ const ABORT: &str = r#"
     STATES.set(signal, {
       aborted: false,
       reason: undefined,
-      dependents: [],
-      root: null
+      dependents: []
     });
     return signal;
   }
 
-  // The signal a dependent listens to: a composite signal follows its own
-  // root, so every dependent hangs from the originating signal as the DOM
-  // standard says.
-  function rootOf(signal) {
-    var state = stateOf(signal);
-    return state.root === null ? signal : state.root;
-  }
-
-  // Marks `signal` aborted, then the signals it controls from the root down,
-  // and returns them in the order their events fire. A signal already marked
-  // stops the walk, so a reentrant abort marks nothing twice.
+  // Marks `signal` aborted, then every signal it controls, and returns them in
+  // the order their events fire. A signal already marked stops the walk, so a
+  // reentrant abort marks nothing twice.
   function markAborted(signal, reason) {
-    var state = stateOf(signal);
-    if (state.aborted) return [];
-    state.aborted = true;
-    state.reason = reason;
-    var order = [signal];
-    var dependents = state.dependents.slice();
-    for (var index = 0; index < dependents.length; index += 1) {
-      var marked = markAborted(dependents[index], reason);
-      for (var inner = 0; inner < marked.length; inner += 1) {
-        order.push(marked[inner]);
+    // The walk is breadth first: the signal, then every signal that waits on
+    // it in the order they were made, then their own dependents. A depth-first
+    // walk would fire a grandchild before a sibling, which the suite checks.
+    var order = [];
+    var queue = [signal];
+    var head = 0;
+    while (head < queue.length) {
+      var current = queue[head];
+      head += 1;
+      var state = stateOf(current);
+      if (state.aborted) continue;
+      state.aborted = true;
+      state.reason = reason;
+      order.push(current);
+      var dependents = state.dependents;
+      state.dependents = [];
+      for (var index = 0; index < dependents.length; index += 1) {
+        queue.push(dependents[index]);
       }
     }
-    state.dependents = [];
     return order;
   }
 
@@ -196,13 +194,18 @@ const ABORT: &str = r#"
       var state = stateOf(source);
       if (state.aborted) return preAborted(state.reason);
     }
+    // A composite signal depends on each source, not on one root of them, so
+    // that a source which is itself a composite still reaches it. A repeated
+    // source counts once: the first instance decides, as the standard says.
     var composite = makeSignal();
-    var compositeState = stateOf(composite);
+    var seen = new Set();
     for (index = 0; index < list.length; index += 1) {
-      var root = rootOf(list[index]);
-      var rootState = stateOf(root);
-      compositeState.root = root;
-      rootState.dependents.push(composite);
+      var source = list[index];
+      if (seen.has(source)) {
+        continue;
+      }
+      seen.add(source);
+      stateOf(source).dependents.push(composite);
     }
     return composite;
   };

@@ -9,17 +9,24 @@ Zip conformance expectations (milestone M1)
 Usage:
   zip-conformance check [--expectations DIR]
   zip-conformance compare --expectations FILE --results FILE [--complete]
+  zip-conformance baseline --expectations FILE --results FILE --owner HANDLE
+      [--log FILE] [--reason TEXT] [--force]
 
 Commands:
   check      Parse every *.expectations file and report its entries
   compare    Compare one suite run with its expectation file
+  baseline   Write an expectation file from one run; every non-pass is recorded
 
 Options:
   --expectations DIR|FILE  Directory for check (default: tests/zip-expectations),
-                           expectation file for compare
+                           expectation file for compare and baseline
   --results FILE           Results file written by a suite runner
   --complete               Fail when an expectation has no result; use this for
                            the full nightly run
+  --owner HANDLE           Owner for every baseline entry, such as @wpt.domparsing
+  --log FILE               Runner stderr log with per-file counts, used as reasons
+  --reason TEXT            Reason when the log has no line for a path
+  --force                  Replace an existing baseline file
   -h, --help               Print this help
   -V, --version            Print the version
 
@@ -38,6 +45,14 @@ pub(crate) enum Command {
         expectations: PathBuf,
         results: PathBuf,
         complete: bool,
+    },
+    Baseline {
+        expectations: PathBuf,
+        results: PathBuf,
+        owner: String,
+        reason: String,
+        log: Option<PathBuf>,
+        force: bool,
     },
 }
 
@@ -60,7 +75,11 @@ pub(crate) fn parse(args: &[String]) -> Result<Command, ParseError> {
     let mut subcommand: Option<String> = None;
     let mut expectations: Option<PathBuf> = None;
     let mut results: Option<PathBuf> = None;
+    let mut owner: Option<String> = None;
+    let mut reason: Option<String> = None;
+    let mut log: Option<PathBuf> = None;
     let mut complete = false;
+    let mut force = false;
     let mut index = 0;
 
     while index < args.len() {
@@ -77,8 +96,27 @@ pub(crate) fn parse(args: &[String]) -> Result<Command, ParseError> {
                 results = Some(PathBuf::from(value));
                 index += 2;
             }
+            "--owner" => {
+                let value = take_value(args, index, "--owner")?;
+                owner = Some(value.to_owned());
+                index += 2;
+            }
+            "--reason" => {
+                let value = take_value(args, index, "--reason")?;
+                reason = Some(value.to_owned());
+                index += 2;
+            }
+            "--log" => {
+                let value = take_value(args, index, "--log")?;
+                log = Some(PathBuf::from(value));
+                index += 2;
+            }
             "--complete" => {
                 complete = true;
+                index += 1;
+            }
+            "--force" => {
+                force = true;
                 index += 1;
             }
             argument if argument.starts_with('-') => {
@@ -102,11 +140,17 @@ pub(crate) fn parse(args: &[String]) -> Result<Command, ParseError> {
             if complete {
                 return Err(error("--complete requires the compare command"));
             }
+            if owner.is_some() || reason.is_some() || log.is_some() || force {
+                return Err(error("baseline options require the baseline command"));
+            }
             Ok(Command::Check {
                 directory: expectations.unwrap_or_else(|| PathBuf::from("tests/zip-expectations")),
             })
         }
         Some("compare") => {
+            if owner.is_some() || reason.is_some() || log.is_some() || force {
+                return Err(error("baseline options require the baseline command"));
+            }
             let expectations =
                 expectations.ok_or_else(|| error("compare requires --expectations FILE"))?;
             let results = results.ok_or_else(|| error("compare requires --results FILE"))?;
@@ -116,8 +160,32 @@ pub(crate) fn parse(args: &[String]) -> Result<Command, ParseError> {
                 complete,
             })
         }
+        Some("baseline") => {
+            if complete {
+                return Err(error("--complete requires the compare command"));
+            }
+            let expectations =
+                expectations.ok_or_else(|| error("baseline requires --expectations FILE"))?;
+            let results = results.ok_or_else(|| error("baseline requires --results FILE"))?;
+            let owner = owner.ok_or_else(|| error("baseline requires --owner HANDLE"))?;
+            if !is_owner(&owner) {
+                return Err(error(format!(
+                    "invalid owner {owner}: expected a handle such as @wpt.domparsing"
+                )));
+            }
+            Ok(Command::Baseline {
+                expectations,
+                results,
+                owner,
+                reason: reason.unwrap_or_else(|| "first baseline run: not triaged".to_owned()),
+                log,
+                force,
+            })
+        }
         Some(other) => Err(error(format!("unknown command: {other}"))),
-        None => Err(error("missing command: expected check or compare")),
+        None => Err(error(
+            "missing command: expected check, compare or baseline",
+        )),
     }
 }
 
@@ -125,4 +193,15 @@ fn take_value<'a>(args: &'a [String], index: usize, option: &str) -> Result<&'a 
     args.get(index + 1)
         .map(String::as_str)
         .ok_or_else(|| error(format!("{option} requires a path")))
+}
+
+/// Reports whether `owner` is a handle such as `@wpt.domparsing`.
+fn is_owner(owner: &str) -> bool {
+    let Some(name) = owner.strip_prefix('@') else {
+        return false;
+    };
+    !name.is_empty()
+        && name.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.')
+        })
 }

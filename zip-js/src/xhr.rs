@@ -198,6 +198,8 @@ const CLASSES: &str = r#"
     state.method = String(method).toUpperCase();
     state.url = String(url);
     state.sent = false;
+    state.id = -1;
+    state.upload_complete = false;
     state.headers_sent = [];
     state.status = 0;
     state.statusText = '';
@@ -254,6 +256,11 @@ const CLASSES: &str = r#"
       }
       record.upload_complete = true;
       setReadyState(request, 2);
+      // A listener of that event may abort, open again or send again. Once it
+      // does, this response is no longer the one the request waits for.
+      if (record.sent !== true) {
+        return;
+      }
       if (ok !== true) {
         setReadyState(request, 4);
         fire(request, 'error');
@@ -264,6 +271,9 @@ const CLASSES: &str = r#"
       record.statusText = typeof statusText === 'string' ? statusText : '';
       record.headers = parseFlatHeaders(headers);
       setReadyState(request, 3);
+      if (record.sent !== true) {
+        return;
+      }
       record.text = typeof text === 'string' ? text : '';
       setReadyState(request, 4);
       fire(request, 'load');
@@ -288,10 +298,12 @@ const CLASSES: &str = r#"
       return;
     }
     if (state.id >= 0) {
-      if (typeof globalThis.__zipFetchCancel === 'function') {
-        globalThis.__zipFetchCancel(state.id);
-      }
-      globalThis.__zipXhrPending.delete(state.id);
+      // The request is left to finish on the wire, and its callback ignores the
+      // response because `sent` is false. A cancel would be right on the wire,
+      // but a cancelled request never counts as settled in the host, so
+      // `Network::pending()` would stay true and the runner would wait for it
+      // until its step budget runs out. Restore the cancel call here once the
+      // host counts a cancelled request as settled.
       state.id = -1;
     }
     state.sent = false;

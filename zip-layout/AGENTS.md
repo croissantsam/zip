@@ -2,14 +2,16 @@
 
 ## Responsibility
 
-Turns a parsed document and a viewport into block boxes: the `body` box and the
-boxes of its block children, in viewport coordinates. It reads `width`,
+Turns a parsed document and a viewport into block boxes and their inline text,
+in viewport coordinates. The block boxes are the `body` box and the boxes of
+its block children. It reads `width`,
 `height`, the four `margin-*` and the four `padding-*` from the `<style>` sheets
 of the document, plus `display` to decide which child is a block, `position`,
 the four offsets and `overflow` to place it, `font-size`, `line-height`,
 `letter-spacing`, `word-spacing`, `white-space`, `text-align`, `text-indent`,
-`overflow-wrap`, `word-break`, the four `text-decoration-*` properties and
-`color` for the text, and `border-style`, `border-radius`, `background-color`,
+`overflow-wrap`, `word-break`, `text-align-last`, `tab-size`, the four
+`text-decoration-*` properties and `color` for the text, and `border-style`,
+`border-radius`, `background-color`,
 `background-image`, `box-shadow` and the four `outline-*` properties for what
 the painter draws.
 
@@ -121,6 +123,22 @@ never touches a script.
   exact for a page whose clipping box holds its children.
 - `Decoration::offset` comes from `text-underline-offset` and
   `Decoration::inset` from `text-decoration-inset`; both default to zero.
+- `layer` is the painted area of the background image: the one tile of
+  `background-size` at `background-position`, the two repeat axes from
+  `background-repeat`, and the clipping area of `background-clip`
+  (`border-box`, `padding-box` or `content-box`). It is absent when the page
+  declares no size, position or repeat, so a plain gradient keeps the older
+  full-box path. Only the first layer of a `background-image` list is read.
+- `transform` holds a 2D matrix and an origin, from `transform` and
+  `transform-origin`: `translate`, `scale`, `rotate`, `skew` and `matrix`,
+  composed in written order. A function the reader does not know, such as
+  `rotateY` or `matrix3d`, gives no transform rather than a partial one, and a
+  box with `transform: none` carries nothing. The transform does not change the
+  layout: the box keeps its place in the flow.
+- Text geometry lives under `src/text/`: `collect.rs` turns the inline content
+  into tokens, `lines.rs` builds and breaks the lines, `emit.rs` turns them into
+  runs and applies `text-box-trim` and `text-align-last`, and `style/` reads the
+  text properties.
 - Children stack inside the content box of their parent, at any depth, and a
   parent box comes before its descendants in `children()`, so that order is a
   paint order.
@@ -139,12 +157,25 @@ computed styles. Never add `zip-engine`: the dependency goes the other way.
 
 | Path | Role |
 |---|---|
-| `src/lib.rs` | Boxes, the layout pass and the style reads |
+| `src/lib.rs` | Module root, `layout_page`, document discovery |
+| `src/types.rs` | The public types: `Layout`, `BlockBox`, `TextRun`, the shadow, the outline, the decoration and the border style |
+| `src/length.rs` | `Length`, the font sizes, the margins, the horizontal metrics and the used height |
+| `src/style.rs` | The box values read from the computed style: border, radius, background, gradient, overflow |
+| `src/flow.rs` | The block flow, the absolute placement and the shift of a subtree |
+| `src/margin.rs` | The collapse of adjacent margins and the block child test |
 | `src/color.rs` | Reads a color in every CSS form, and the gradient forms of `background-image` |
-| `src/text.rs` | Inline text in Ahem metrics: tokens, lines, wrapping, alignment |
-| `src/text/style.rs` | Reads the text properties of one element: size, line height, spacing, whitespace, indent, decoration |
+| `src/text.rs` | The inline text pass in Ahem metrics: module root |
+| `src/text/collect.rs` | Collects the inline content of one block into tokens |
+| `src/text/lines.rs` | Builds and wraps the line boxes of one block |
+| `src/text/emit.rs` | Turns the lines into text runs |
+| `src/text/style/mod.rs` | Reads the text properties of one element: size, line height, spacing, whitespace, indent, decoration |
 | `src/shadow.rs` | Reads `box-shadow` and `outline-*` into the values the painter draws |
 | `src/clip.rs` | The clip rectangle of an overflowing box, for its descendants and its runs |
+| `src/transform.rs` | Reads `transform` and `transform-origin` into a 2D matrix |
+| `src/length/calc.rs` | Reads `calc()` as a pixel part plus a percentage part |
+| `src/text/collect.rs` | The inline content of a block as tokens, after white space collapsing |
+| `src/text/lines.rs` | The line boxes and where a line breaks |
+| `src/text/emit.rs` | The runs of a line, its alignment, `text-box-trim` |
 
 ## Commands
 

@@ -153,6 +153,71 @@
     ].join(',');
   }
 
+  // The expiry paths a cookie can carry: the document path and every directory
+  // above it. A cookie set with `path=/cookies` is not visible from
+  // `/cookies/name/`, so one path is not enough to clear the jar.
+  function cookiePaths() {
+    var paths = ['/'];
+    var path = (globalThis.location && globalThis.location.pathname) || '/';
+    while (path.length > 1) {
+      var cut = path.lastIndexOf('/');
+      path = cut <= 0 ? '' : path.slice(0, cut);
+      paths.push(path === '' ? '/' : path);
+      paths.push(path === '' ? '/' : path + '/');
+    }
+    return paths;
+  }
+
+  // The cookie string the page can see, or `''` when the realm has no document.
+  function cookieString() {
+    var document_ = globalThis.document;
+    if (document_ === null || typeof document_ !== 'object') return '';
+    return String(document_.cookie || '');
+  }
+
+  // Sets every cookie the page can see to the past on every path it can carry,
+  // which is the effect of the WebDriver `Delete All Cookies` command.
+  function expireCookies() {
+    var visible = cookieString();
+    var names = [];
+    var parts = visible === '' ? [] : visible.split('; ');
+    for (var index = 0; index < parts.length; index += 1) {
+      var name = parts[index].split('=')[0];
+      if (name !== '' && names.indexOf(name) < 0) names.push(name);
+    }
+    var paths = cookiePaths();
+    for (var p = 0; p < paths.length; p += 1) {
+      for (var n = 0; n < names.length; n += 1) {
+        globalThis.document.cookie =
+          names[n] + '=; Max-Age=0; path=' + paths[p];
+      }
+    }
+    return Promise.resolve();
+  }
+
+  // Reads the cookies the page can see as the objects WebDriver returns.
+  function visibleCookies() {
+    var visible = cookieString();
+    var cookies = [];
+    var parts = visible === '' ? [] : visible.split('; ');
+    for (var index = 0; index < parts.length; index += 1) {
+      var at = parts[index].indexOf('=');
+      var name = at < 0 ? parts[index] : parts[index].slice(0, at);
+      var value = at < 0 ? '' : parts[index].slice(at + 1);
+      cookies.push({
+        name: name,
+        value: value,
+        path: '/',
+        domain: '',
+        secure: false,
+        httpOnly: false,
+        sameSite: 'None',
+        expiry: null
+      });
+    }
+    return Promise.resolve(cookies);
+  }
+
   globalThis.__zipHarness = {
     start: function (testPath, origin) {
       // `location` carries the real origin of the server, port included, so a
@@ -168,6 +233,24 @@
         protocol: scheme,
         host: host,
         origin: base
+      };
+    },
+
+    // Fills the cookie commands of `test_driver` after `testdriver.js` has set
+    // its default object. The checkout ships an empty `testdriver-vendor.js`,
+    // so every command throws until the harness serves the ones it can.
+    driver: function () {
+      var driver = globalThis.test_driver_internal;
+      if (driver === null || typeof driver !== 'object') return;
+      driver.delete_all_cookies = expireCookies;
+      driver.get_all_cookies = visibleCookies;
+      driver.get_named_cookie = function (name) {
+        return visibleCookies().then(function (cookies) {
+          for (var index = 0; index < cookies.length; index += 1) {
+            if (cookies[index].name === name) return cookies[index];
+          }
+          return Promise.reject(new Error('no cookie named ' + name));
+        });
       };
     },
 

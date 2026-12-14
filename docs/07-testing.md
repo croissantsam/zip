@@ -24,8 +24,9 @@ Validates browser APIs and web platform behavior.
 
 - Use a pinned WPT submodule.
 - Never modify upstream tests to make Zip pass.
-- Until the browser harness exists, the html5lib tree construction cases run
-  natively through `zip-wpt-html-parser`.
+- The html5lib tree construction cases run natively through
+  `zip-wpt-html-parser`, and the `testharness.js` cases of `dom/` and part of
+  `fetch/` run through `zip-wpt-harness` over loopback HTTP.
 - Track known failures in versioned expectations.
 - Unexpected failures must fail CI.
 - Run a fast relevant subset for pull requests.
@@ -56,8 +57,9 @@ record of those numbers; `README.md` keeps none.
   that pass divided by all WPT test files, so daily progress shows without
   inflating the suite number.
 - Take the counts from a real suite run, never from memory.
-- Keep one count table in `docs/conformance-status.md`, at the top of the
-  page. Do not repeat a count in another section of it.
+- Keep the count tables in `docs/conformance-status.md`, at the top of the
+  page: one for the suites and one for the WPT areas. Do not repeat a count in
+  another section of it.
 - Update `docs/conformance-status.md` in the same change that moves the
   numbers. An advance is not done until the table matches a real run.
 - Completion is the passing checks divided by all tests of the full pinned

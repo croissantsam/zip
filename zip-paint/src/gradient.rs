@@ -35,6 +35,19 @@ pub(crate) fn paint(image: &mut RgbaImage, frame: Rect, gradient: &Gradient, rad
     }
 }
 
+/// Paints a gradient over `area`, with the geometry of the `tile` it belongs
+/// to, so a tile that a clip cuts keeps its place in the gradient.
+pub(crate) fn paint_tile(image: &mut RgbaImage, area: Rect, tile: Rect, gradient: &Gradient) {
+    if area.is_empty() || tile.is_empty() {
+        return;
+    }
+    match gradient.stops() {
+        [] => {}
+        [only] => rect::fill(image, area, area, only.color, 0.0),
+        _ => raster(image, area, tile, gradient, 0.0),
+    }
+}
+
 /// Paints the gradient of the root or body background over the whole canvas.
 ///
 /// `line` is the box that declares the gradient: it gives the geometry of the

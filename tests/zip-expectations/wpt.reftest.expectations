@@ -1334,7 +1334,6 @@ fail css/css-backgrounds/box-shadow-border-radius-001.html @paint the page diffe
 skip css/css-backgrounds/box-shadow-currentcolor.html @paint 1 case not rendered: a page has text
 skip css/css-backgrounds/box-shadow-inset-without-border-radius.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-backgrounds/box-shadow-invalid-001.html @paint 1 case not rendered: a page has text
-fail css/css-backgrounds/box-shadow-multiple-001.html @paint the page differs from its reference
 skip css/css-backgrounds/box-shadow-outset-without-border-radius-001.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-backgrounds/box-shadow-overlapping-001.html @paint 1 case not rendered: a page has text
 skip css/css-backgrounds/box-shadow-overlapping-002.html @paint 1 case not rendered: a page has text
@@ -1732,7 +1731,7 @@ skip css/css-break/break-float-dynamic-001.html @paint 1 case not rendered: a pa
 skip css/css-break/break-float-dynamic-002.html @paint 1 case not rendered: a page runs a script
 skip css/css-break/break-inside-avoid-multicol-001-print.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-break/break-inside-avoid-multicol-iframe-crash-print.html @paint 1 case not rendered: a page holds an element the engine cannot paint
-skip css/css-break/break-nested-float-in-table-001-print.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-break/break-nested-float-in-table-001-print.html @paint the page differs from its reference
 skip css/css-break/break-overflowed-block-dynamic-001.html @paint 1 case not rendered: a page runs a script
 skip css/css-break/change-block-background.html @paint 1 case not rendered: a page runs a script
 skip css/css-break/change-break-after.html @paint 1 case not rendered: a page runs a script
@@ -2099,7 +2098,6 @@ skip css/css-break/float-in-self-collapsing-block-001.html @paint 1 case not ren
 skip css/css-break/float-inside-small-block.html @paint 1 case not rendered: a page has text
 skip css/css-break/float-stretching-bfc-000.html @paint 1 case not rendered: a page has text
 skip css/css-break/float-stretching-bfc-001.html @paint 1 case not rendered: a page has text
-skip css/css-break/float-with-large-margin-bottom-cross-page-002-print.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-break/floats-and-text-narrow-and-short-dynamic.html @paint 1 case not rendered: a page runs a script
 skip css/css-break/forced-break-at-fragmentainer-start-000.html @paint 1 case not rendered: a page has text
 skip css/css-break/forced-break-at-fragmentainer-start-001.html @paint 1 case not rendered: a page has text
@@ -2582,7 +2580,7 @@ skip css/css-break/overflow-clip-022.html @paint 1 case not rendered: a page has
 skip css/css-break/overflow-clip-023.html @paint 1 case not rendered: a page has text
 skip css/css-break/overflow-clip-024.html @paint 1 case not rendered: a page has text
 skip css/css-break/overflow-clip-025.html @paint 1 case not rendered: a page has text
-skip css/css-break/overflowed-abs-pos-with-percentage-height-print.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-break/overflowed-abs-pos-with-percentage-height-print.html @paint the page differs from its reference
 skip css/css-break/overflowed-block-with-no-room-after-000.html @paint 1 case not rendered: a page has text
 skip css/css-break/overflowed-block-with-no-room-after-001.html @paint 1 case not rendered: a page has text
 skip css/css-break/overflowed-block-with-room-after-000.html @paint 1 case not rendered: a page has text
@@ -2719,10 +2717,10 @@ fail css/css-break/table/table-collapsed-borders-paint-at-boundary.tentative.htm
 fail css/css-break/table/table-collapsed-borders-paint-htb-ltr.html @paint the page differs from its reference
 fail css/css-break/table/table-collapsed-borders-paint-vlr-rtl.html @paint the page differs from its reference
 fail css/css-break/table/table-collapsed-borders-paint-vrl-ltr.html @paint the page differs from its reference
-skip css/css-break/table/table-fragmentation-001a-print.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-break/table/table-fragmentation-001b-print.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-break/table/table-fragmentation-001c-print.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-break/table/table-fragmentation-001d-print.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-break/table/table-fragmentation-001a-print.html @paint the page differs from its reference
+fail css/css-break/table/table-fragmentation-001b-print.html @paint the page differs from its reference
+fail css/css-break/table/table-fragmentation-001c-print.html @paint the page differs from its reference
+fail css/css-break/table/table-fragmentation-001d-print.html @paint the page differs from its reference
 skip css/css-break/table/table-fragmentation-002a-print.html @paint 1 case not rendered: a page has text
 skip css/css-break/table/table-fragmentation-002b-print.html @paint 1 case not rendered: a page has text
 skip css/css-break/table/table-fragmentation-002c-print.html @paint 1 case not rendered: a page has text
@@ -3037,7 +3035,6 @@ skip css/css-color/oklch-l-almost-0.html @paint 1 case not rendered: a page has 
 skip css/css-color/oklch-l-almost-1.html @paint 1 case not rendered: a page has text
 skip css/css-color/oklch-l-over-1-1.html @paint 1 case not rendered: a page has text
 skip css/css-color/oklch-l-over-1-2.html @paint 1 case not rendered: a page has text
-fail css/css-color/opacity-overlapping-letters.html @paint the page differs from its reference
 skip css/css-color/predefined-001.html @paint 1 case not rendered: a page has text
 skip css/css-color/predefined-002.html @paint 1 case not rendered: a page has text
 skip css/css-color/predefined-005.html @paint 1 case not rendered: a page has text
@@ -3487,8 +3484,6 @@ fail css/css-contain/contain-paint-formatting-context-margin-001.html @paint the
 skip css/css-contain/contain-paint-ifc-011.html @paint 1 case not rendered: a page has text
 skip css/css-contain/contain-paint-ignored-cases-internal-table-001a.html @paint 1 case not rendered: a page has text
 skip css/css-contain/contain-paint-ignored-cases-internal-table-001b.html @paint 1 case not rendered: a page has text
-skip css/css-contain/contain-paint-ignored-cases-ruby-containing-block-001.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-contain/contain-paint-ignored-cases-ruby-stacking-and-clipping-001.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-contain/contain-paint-independent-formatting-context-001.html @paint 1 case not rendered: a page has text
 skip css/css-contain/contain-paint-independent-formatting-context-002.html @paint 1 case not rendered: a page has text
 skip css/css-contain/contain-paint-independent-formatting-context-003.html @paint 1 case not rendered: a page has text
@@ -4474,8 +4469,8 @@ skip css/css-flexbox/baseline-synthesis-002.html @paint 1 case not rendered: a p
 skip css/css-flexbox/baseline-synthesis-003.html @paint 1 case not rendered: a page has text
 skip css/css-flexbox/baseline-synthesis-004.html @paint 1 case not rendered: a page has text
 skip css/css-flexbox/baseline-synthesis-vert-lr-line-under.html @paint 1 case not rendered: a page has text
-skip css/css-flexbox/break-nested-float-in-flex-item-001-print.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-flexbox/break-nested-float-in-flex-item-002-print.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-flexbox/break-nested-float-in-flex-item-001-print.html @paint the page differs from its reference
+fail css/css-flexbox/break-nested-float-in-flex-item-002-print.html @paint the page differs from its reference
 skip css/css-flexbox/canvas-contain-size.html @paint 1 case not rendered: a page holds an element the engine cannot paint
 skip css/css-flexbox/checkbox-aspect-ratio-calc-height-in-flex.html @paint 1 case not rendered: a page has text
 skip css/css-flexbox/column-flex-child-center-with-indefinite-height.html @paint 1 case not rendered: a page has text
@@ -4967,7 +4962,7 @@ fail css/css-flexbox/flexbox_generated-nested-flex.html @paint the page differs 
 skip css/css-flexbox/flexbox_generated.html @paint 1 case not rendered: a page has text
 skip css/css-flexbox/flexbox_inline-float.html @paint 1 case not rendered: a page has text
 skip css/css-flexbox/flexbox_inline.html @paint 1 case not rendered: a page has text
-skip css/css-flexbox/flexbox_item-bottom-float.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-flexbox/flexbox_item-bottom-float.html @paint the page differs from its reference
 skip css/css-flexbox/flexbox_item-clear.html @paint 1 case not rendered: a page has text
 skip css/css-flexbox/flexbox_item-float.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-flexbox/flexbox_item-top-float.html @paint 1 case not rendered: both pages paint the same color
@@ -4993,7 +4988,7 @@ skip css/css-flexbox/flexbox_justifycontent-stretch.html @paint 1 case not rende
 skip css/css-flexbox/flexbox_margin-auto-overflow.html @paint 1 case not rendered: a page has text
 skip css/css-flexbox/flexbox_margin-auto.html @paint 1 case not rendered: a page has text
 skip css/css-flexbox/flexbox_margin-left-ex.html @paint 1 case not rendered: a page has text
-skip css/css-flexbox/flexbox_margin.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-flexbox/flexbox_margin.html @paint the page differs from its reference
 skip css/css-flexbox/flexbox_nested-flex.html @paint 1 case not rendered: a page has text
 skip css/css-flexbox/flexbox_object.html @paint 1 case not rendered: a page holds an element the engine cannot paint
 skip css/css-flexbox/flexbox_order-abspos-space-around.html @paint 1 case not rendered: a page has text
@@ -5003,7 +4998,7 @@ skip css/css-flexbox/flexbox_order.html @paint 1 case not rendered: a page has t
 skip css/css-flexbox/flexbox_quirks_body.html @paint 1 case not rendered: a page has text
 skip css/css-flexbox/flexbox_rowspan-overflow-automatic.html @paint 1 case not rendered: a page has text
 skip css/css-flexbox/flexbox_rowspan-overflow.html @paint 1 case not rendered: a page has text
-skip css/css-flexbox/flexbox_rowspan.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-flexbox/flexbox_rowspan.html @paint the page differs from its reference
 skip css/css-flexbox/flexbox_rtl-direction.html @paint 1 case not rendered: a page has text
 skip css/css-flexbox/flexbox_rtl-flow-reverse.html @paint 1 case not rendered: a page has text
 skip css/css-flexbox/flexbox_rtl-flow.html @paint 1 case not rendered: a page has text
@@ -8665,14 +8660,10 @@ skip css/css-inline/text-box-trim/text-box-trim-accumulation-001.html @paint 1 c
 skip css/css-inline/text-box-trim/text-box-trim-accumulation-002.html @paint 1 case not rendered: a page needs a resource
 skip css/css-inline/text-box-trim/text-box-trim-accumulation-003.html @paint 1 case not rendered: a page needs a resource
 skip css/css-inline/text-box-trim/text-box-trim-accumulation-004.html @paint 1 case not rendered: a page needs a resource
-fail css/css-inline/text-box-trim/text-box-trim-atomic-inline-001.html @paint the page differs from its reference
 fail css/css-inline/text-box-trim/text-box-trim-block-in-inline-end-001.html @paint the page differs from its reference
 fail css/css-inline/text-box-trim/text-box-trim-block-in-inline-end-002.html @paint the page differs from its reference
 fail css/css-inline/text-box-trim/text-box-trim-block-in-inline-end-003.html @paint the page differs from its reference
 fail css/css-inline/text-box-trim/text-box-trim-block-in-inline-end-004.html @paint the page differs from its reference
-fail css/css-inline/text-box-trim/text-box-trim-block-in-inline-start-001.html @paint the page differs from its reference
-fail css/css-inline/text-box-trim/text-box-trim-block-in-inline-start-002.html @paint the page differs from its reference
-fail css/css-inline/text-box-trim/text-box-trim-block-in-inline-start-003.html @paint the page differs from its reference
 fail css/css-inline/text-box-trim/text-box-trim-both-with-bottom-aligned-box.html @paint the page differs from its reference
 skip css/css-inline/text-box-trim/text-box-trim-dynamic-001.html @paint 1 case not rendered: a page runs a script
 skip css/css-inline/text-box-trim/text-box-trim-dynamic-002.html @paint 1 case not rendered: a page runs a script
@@ -8688,8 +8679,6 @@ fail css/css-inline/text-box-trim/text-box-trim-first-line-pseudo-004.html @pain
 fail css/css-inline/text-box-trim/text-box-trim-first-line-pseudo-005.html @paint the page differs from its reference
 skip css/css-inline/text-box-trim/text-box-trim-float-clear-br-002.html @paint 1 case not rendered: a page needs a resource
 skip css/css-inline/text-box-trim/text-box-trim-float-clear-br-003.html @paint 1 case not rendered: a page needs a resource
-fail css/css-inline/text-box-trim/text-box-trim-float-start-001.html @paint the page differs from its reference
-fail css/css-inline/text-box-trim/text-box-trim-half-leading-block-box-002.html @paint the page differs from its reference
 fail css/css-inline/text-box-trim/text-box-trim-half-leading-block-box-006.html @paint the page differs from its reference
 skip css/css-inline/text-box-trim/text-box-trim-height-001.html @paint 1 case not rendered: a page needs a resource
 skip css/css-inline/text-box-trim/text-box-trim-height-002.html @paint 1 case not rendered: a page needs a resource
@@ -8721,15 +8710,11 @@ fail css/css-inline/text-box-trim/text-box-trim-multicol-005.html @paint the pag
 fail css/css-inline/text-box-trim/text-box-trim-multicol-006.html @paint the page differs from its reference
 fail css/css-inline/text-box-trim/text-box-trim-multicol-007.html @paint the page differs from its reference
 fail css/css-inline/text-box-trim/text-box-trim-multicol-008.html @paint the page differs from its reference
-fail css/css-inline/text-box-trim/text-box-trim-multicol-009.html @paint the page differs from its reference
-fail css/css-inline/text-box-trim/text-box-trim-multicol-010.html @paint the page differs from its reference
 fail css/css-inline/text-box-trim/text-box-trim-multicol-011.html @paint the page differs from its reference
-fail css/css-inline/text-box-trim/text-box-trim-multicol-012.html @paint the page differs from its reference
 fail css/css-inline/text-box-trim/text-box-trim-multicol-014.html @paint the page differs from its reference
 skip css/css-inline/text-box-trim/text-box-trim-not-ignore-nested-text-box-edge.html @paint 1 case not rendered: a page needs a resource
 skip css/css-inline/text-box-trim/text-box-trim-on-button.html @paint 1 case not rendered: a page needs a resource
 skip css/css-inline/text-box-trim/text-box-trim-on-input.html @paint 1 case not rendered: a page has text
-fail css/css-inline/text-box-trim/text-box-trim-pseudo-before-after-001.html @paint the page differs from its reference
 fail css/css-inline/text-box-trim/text-box-trim-ruby-end-001.html @paint the page differs from its reference
 fail css/css-inline/text-box-trim/text-box-trim-ruby-start-001.html @paint the page differs from its reference
 fail css/css-inline/text-box-trim/text-box-trim-ruby-start-002.html @paint the page differs from its reference
@@ -8740,7 +8725,6 @@ skip css/css-inline/text-box-trim/text-box-trim-set-dynamically.html @paint 1 ca
 skip css/css-inline/text-box-trim/text-box-trim-start-001.html @paint 1 case not rendered: a page runs a script
 skip css/css-inline/text-box-trim/text-box-trim-start-002.html @paint 1 case not rendered: a page holds an element the engine cannot paint
 fail css/css-inline/text-box-trim/text-box-trim-tall-line-001.html @paint the page differs from its reference
-fail css/css-inline/text-box-trim/text-box-trim-text-emphasis-001.html @paint the page differs from its reference
 skip css/css-layout-api/auto-block-size/absolute.https.html @paint 1 case not rendered: a page runs a script
 skip css/css-layout-api/auto-block-size/flex.https.html @paint 1 case not rendered: a page runs a script
 skip css/css-layout-api/auto-block-size/floats.https.html @paint 1 case not rendered: a page runs a script
@@ -10272,7 +10256,6 @@ skip css/css-overflow/overflow-body-propagation-003.html @paint 1 case not rende
 skip css/css-overflow/overflow-body-propagation-004.html @paint 1 case not rendered: a page has text
 skip css/css-overflow/overflow-body-propagation-005.html @paint 1 case not rendered: a page has text
 skip css/css-overflow/overflow-body-propagation-006.html @paint 1 case not rendered: a page has text
-fail css/css-overflow/overflow-body-propagation-010.html @paint the page differs from its reference
 skip css/css-overflow/overflow-body-propagation-011.html @paint 1 case not rendered: a page has text
 fail css/css-overflow/overflow-body-propagation-012.html @paint the page differs from its reference
 skip css/css-overflow/overflow-body-propagation-013.html @paint 1 case not rendered: the reference file is missing
@@ -13013,9 +12996,7 @@ skip css/css-text/letter-spacing/letter-spacing-201.html @paint 1 case not rende
 fail css/css-text/letter-spacing/letter-spacing-202.html @paint the page differs from its reference
 fail css/css-text/letter-spacing/letter-spacing-203.html @paint the page differs from its reference
 skip css/css-text/letter-spacing/letter-spacing-204.html @paint 1 case not rendered: a page holds an element the engine cannot paint
-fail css/css-text/letter-spacing/letter-spacing-205.html @paint the page differs from its reference
 fail css/css-text/letter-spacing/letter-spacing-206.html @paint the page differs from its reference
-fail css/css-text/letter-spacing/letter-spacing-211.html @paint the page differs from its reference
 fail css/css-text/letter-spacing/letter-spacing-212.html @paint the page differs from its reference
 skip css/css-text/letter-spacing/letter-spacing-animating-font-size.html @paint 1 case not rendered: a page runs a script
 skip css/css-text/letter-spacing/letter-spacing-animating-letter-spacing.html @paint 1 case not rendered: a page runs a script
@@ -13775,22 +13756,16 @@ fail css/css-text/white-space/pre-wrap-016.html @paint the page differs from its
 fail css/css-text/white-space/pre-wrap-017.html @paint the page differs from its reference
 skip css/css-text/white-space/pre-wrap-018.html @paint 1 case not rendered: a page has text
 fail css/css-text/white-space/pre-wrap-019.html @paint the page differs from its reference
-fail css/css-text/white-space/pre-wrap-020.html @paint the page differs from its reference
 skip css/css-text/white-space/pre-wrap-051.html @paint 1 case not rendered: a page has text
 skip css/css-text/white-space/pre-wrap-052.html @paint 1 case not rendered: a page has text
-fail css/css-text/white-space/pre-wrap-align-center-001.html @paint the page differs from its reference
 fail css/css-text/white-space/pre-wrap-align-center-002.html @paint the page differs from its reference
 fail css/css-text/white-space/pre-wrap-align-center-003.html @paint the page differs from its reference
-fail css/css-text/white-space/pre-wrap-align-end-001.html @paint the page differs from its reference
 fail css/css-text/white-space/pre-wrap-align-end-002.html @paint the page differs from its reference
 fail css/css-text/white-space/pre-wrap-align-end-003.html @paint the page differs from its reference
-fail css/css-text/white-space/pre-wrap-align-left-001.html @paint the page differs from its reference
 fail css/css-text/white-space/pre-wrap-align-left-002.html @paint the page differs from its reference
 fail css/css-text/white-space/pre-wrap-align-left-003.html @paint the page differs from its reference
-fail css/css-text/white-space/pre-wrap-align-right-001.html @paint the page differs from its reference
 fail css/css-text/white-space/pre-wrap-align-right-002.html @paint the page differs from its reference
 fail css/css-text/white-space/pre-wrap-align-right-003.html @paint the page differs from its reference
-fail css/css-text/white-space/pre-wrap-align-start-001.html @paint the page differs from its reference
 fail css/css-text/white-space/pre-wrap-align-start-002.html @paint the page differs from its reference
 fail css/css-text/white-space/pre-wrap-align-start-003.html @paint the page differs from its reference
 fail css/css-text/white-space/pre-wrap-float-001.html @paint the page differs from its reference
@@ -14756,7 +14731,6 @@ fail css/css-transforms/preserve3d-and-flattening-z-order-006.html @paint the pa
 fail css/css-transforms/preserve3d-and-flattening-z-order-007.html @paint the page differs from its reference
 skip css/css-transforms/preserve3d-and-flattening-z-order-008.html @paint 1 case not rendered: a page has text
 skip css/css-transforms/preserve3d-button.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-transforms/preserve3d-overflow-percent.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-transforms/preserve3d-pseudo-element.html @paint the page differs from its reference
 skip css/css-transforms/rotate/svg-rotate-3args-002.html @paint 1 case not rendered: a page holds an element the engine cannot paint
 skip css/css-transforms/rotate/svg-rotate-3args-invalid-001.html @paint 1 case not rendered: a page holds an element the engine cannot paint
@@ -14928,7 +14902,6 @@ skip css/css-transforms/transform-list-separation/svg-transform-list-separations
 skip css/css-transforms/transform-list-separation/svg-transform-list-separations-009.html @paint 1 case not rendered: a page holds an element the engine cannot paint
 skip css/css-transforms/transform-list-separation/svg-transform-list-separations-010.html @paint 1 case not rendered: a page holds an element the engine cannot paint
 skip css/css-transforms/transform-list-separation/svg-transform-list-separations-011.html @paint 1 case not rendered: a page holds an element the engine cannot paint
-fail css/css-transforms/transform-matrix-007.html @paint the page differs from its reference
 skip css/css-transforms/transform-matrix-009.html @paint 1 case not rendered: a page has text
 skip css/css-transforms/transform-origin/svg-origin-length-001.html @paint 1 case not rendered: a page holds an element the engine cannot paint
 skip css/css-transforms/transform-origin/svg-origin-length-002.html @paint 1 case not rendered: a page holds an element the engine cannot paint
@@ -15039,11 +15012,9 @@ skip css/css-transforms/transform-rotate-003.html @paint 1 case not rendered: a 
 skip css/css-transforms/transform-rotate-004.html @paint 1 case not rendered: a page has text
 skip css/css-transforms/transform-rotate-005.html @paint 1 case not rendered: a page has text
 skip css/css-transforms/transform-rotate-006.html @paint 1 case not rendered: a page has text
-fail css/css-transforms/transform-rotate-007.html @paint the page differs from its reference
 fail css/css-transforms/transform-scale-001.html @paint the page differs from its reference
 fail css/css-transforms/transform-scale-002.html @paint the page differs from its reference
 skip css/css-transforms/transform-scale-test.html @paint 1 case not rendered: a page has text
-fail css/css-transforms/transform-scalex-001.html @paint the page differs from its reference
 fail css/css-transforms/transform-scaley-001.html @paint the page differs from its reference
 skip css/css-transforms/transform-singular-001.html @paint 1 case not rendered: a page has text
 fail css/css-transforms/transform-stacking-002.html @paint the page differs from its reference
@@ -15111,9 +15082,6 @@ fail css/css-transforms/transform3d-perspective-006.html @paint the page differs
 fail css/css-transforms/transform3d-perspective-007.html @paint the page differs from its reference
 fail css/css-transforms/transform3d-perspective-008.html @paint the page differs from its reference
 fail css/css-transforms/transform3d-perspective-origin-ref.html @paint the page differs from its reference
-fail css/css-transforms/transform3d-preserve3d-002.html @paint the page differs from its reference
-fail css/css-transforms/transform3d-preserve3d-003.html @paint the page differs from its reference
-fail css/css-transforms/transform3d-preserve3d-004.html @paint the page differs from its reference
 fail css/css-transforms/transform3d-preserve3d-006.html @paint the page differs from its reference
 fail css/css-transforms/transform3d-preserve3d-007.html @paint the page differs from its reference
 fail css/css-transforms/transform3d-preserve3d-008.html @paint the page differs from its reference
@@ -15171,7 +15139,6 @@ skip css/css-transforms/ttwf-transform-skewx-001.html @paint 1 case not rendered
 skip css/css-transforms/ttwf-transform-skewy-001.html @paint 1 case not rendered: a page holds an element the engine cannot paint
 skip css/css-transforms/ttwf-transform-translatex-001.html @paint 1 case not rendered: a page has text
 skip css/css-transforms/ttwf-transform-translatey-001.html @paint 1 case not rendered: a page has text
-fail css/css-transforms/z-index-does-not-apply.html @paint the page differs from its reference
 skip css/css-transitions/allow-discrete-auto-inset.html @paint 1 case not rendered: a page runs a script
 skip css/css-transitions/inherit-background-color-transition.html @paint 1 case not rendered: a page runs a script
 skip css/css-transitions/pseudo-element-transform.html @paint 1 case not rendered: a page runs a script
@@ -16172,7 +16139,7 @@ skip css/css-values/calc-background-position-1.html @paint 1 case not rendered: 
 skip css/css-values/calc-background-size-1.html @paint 1 case not rendered: a page needs a resource
 skip css/css-values/calc-background-size-round-percentage.html @paint 1 case not rendered: a page has text
 skip css/css-values/calc-border-radius-1.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-values/calc-ch-ex-lang.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-values/calc-ch-ex-lang.html @paint the page differs from its reference
 fail css/css-values/calc-height-block-1.html @paint the page differs from its reference
 skip css/css-values/calc-height-table-1.html @paint 1 case not rendered: a page has text
 fail css/css-values/calc-in-calc.html @paint the page differs from its reference
@@ -16189,7 +16156,7 @@ fail css/css-values/calc-min-width-block-intrinsic-1.html @paint the page differ
 fail css/css-values/calc-offsets-absolute-bottom-1.html @paint the page differs from its reference
 fail css/css-values/calc-offsets-absolute-right-1.html @paint the page differs from its reference
 skip css/css-values/calc-padding-block-1.html @paint 1 case not rendered: a page has text
-fail css/css-values/calc-parenthesis-stack.html @paint the page differs from its reference
+skip css/css-values/calc-parenthesis-stack.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-values/calc-positive-fraction-001.html @paint 1 case not rendered: a page has text
 skip css/css-values/calc-rem-lang.html @paint 1 case not rendered: a page has text
 skip css/css-values/calc-rounding-001.html @paint 1 case not rendered: both pages paint the same color
@@ -17371,16 +17338,13 @@ skip css/css-writing-modes/text-orientation-sideways-vrl-100.html @paint 1 case 
 skip css/css-writing-modes/text-orientation-upright-directionality-001.html @paint 1 case not rendered: a page has text
 skip css/css-writing-modes/text-orientation-upright-vlr-100.html @paint 1 case not rendered: a page needs a resource
 skip css/css-writing-modes/text-orientation-upright-vrl-100.html @paint 1 case not rendered: a page needs a resource
-fail css/css-writing-modes/text-shadow-orientation-upright-001.html @paint the page differs from its reference
 skip css/css-writing-modes/three-levels-of-orthogonal-flows.html @paint 1 case not rendered: a page has text
 skip css/css-writing-modes/two-levels-of-orthogonal-flows-fixed.html @paint 1 case not rendered: a page has text
 skip css/css-writing-modes/two-levels-of-orthogonal-flows-percentage.html @paint 1 case not rendered: a page has text
 skip css/css-writing-modes/two-levels-of-orthogonal-flows.html @paint 1 case not rendered: a page has text
 skip css/css-writing-modes/vertical-containing-block-width-changes.html @paint 1 case not rendered: a page runs a script
 skip css/css-writing-modes/vertical-space-glyph-001.html @paint 1 case not rendered: a page needs a resource
-skip css/css-writing-modes/vlr-text-orientation-sideways-alongside-vlr-floats.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-writing-modes/vrl-inline-paint-invalidation.html @paint 1 case not rendered: a page runs a script
-skip css/css-writing-modes/vrl-text-orientation-sideways-alongside-vrl-floats.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-writing-modes/wm-propagation-001.html @paint 1 case not rendered: a page runs a script
 skip css/css-writing-modes/wm-propagation-002.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-writing-modes/wm-propagation-body-032.html @paint 1 case not rendered: a page holds an element the engine cannot paint
@@ -17506,7 +17470,7 @@ fail css/filter-effects/backdrop-filter-opacity-rounded-clip.html @paint the pag
 fail css/filter-effects/backdrop-filter-over-earlier-backdrop-filter.html @paint the page differs from its reference
 skip css/filter-effects/backdrop-filter-paint-order.html @paint 1 case not rendered: a page has text
 skip css/filter-effects/backdrop-filter-plus-filter.html @paint 1 case not rendered: a page has text
-fail css/filter-effects/backdrop-filter-plus-mask-large.html @paint the page differs from its reference
+skip css/filter-effects/backdrop-filter-plus-mask-large.html @paint 1 case not rendered: both pages paint the same color
 skip css/filter-effects/backdrop-filter-plus-mask.html @paint 1 case not rendered: a page holds an element the engine cannot paint
 skip css/filter-effects/backdrop-filter-plus-opacity.html @paint 1 case not rendered: a page has text
 skip css/filter-effects/backdrop-filter-plus-will-change-opacity.html @paint 1 case not rendered: a page has text
@@ -18002,13 +17966,6 @@ skip css/selectors/focus-within-shadow-006.html @paint 1 case not rendered: a pa
 skip css/selectors/focus-within-shadow-007.html @paint 1 case not rendered: a page runs a script
 skip css/selectors/focus-within-shadow-008.html @paint 1 case not rendered: a page runs a script
 skip css/selectors/has-display-none-checked.html @paint 1 case not rendered: a page runs a script
-skip css/selectors/has-style-sharing-001.html @paint 1 case not rendered: both pages paint the same color
-skip css/selectors/has-style-sharing-002.html @paint 1 case not rendered: both pages paint the same color
-skip css/selectors/has-style-sharing-003.html @paint 1 case not rendered: both pages paint the same color
-skip css/selectors/has-style-sharing-004.html @paint 1 case not rendered: both pages paint the same color
-skip css/selectors/has-style-sharing-005.html @paint 1 case not rendered: both pages paint the same color
-skip css/selectors/has-style-sharing-006.html @paint 1 case not rendered: both pages paint the same color
-skip css/selectors/has-style-sharing-007.html @paint 1 case not rendered: both pages paint the same color
 skip css/selectors/has-style-sharing-pseudo-001.html @paint 1 case not rendered: both pages paint the same color
 skip css/selectors/has-style-sharing-pseudo-002.html @paint 1 case not rendered: both pages paint the same color
 skip css/selectors/has-style-sharing-pseudo-003.html @paint 1 case not rendered: both pages paint the same color
@@ -18222,20 +18179,7 @@ fail css/css-transforms/transform-inherit-001.html @paint the page differs from 
 fail css/css-transforms/transform-inherit-002.html @paint the page differs from its reference
 fail css/css-transforms/transform-inherit-origin-001.html @paint the page differs from its reference
 fail css/css-transforms/transform-inherit-origin-002.html @paint the page differs from its reference
-fail css/css-transforms/transform-matrix-001.html @paint the page differs from its reference
-fail css/css-transforms/transform-matrix-002.html @paint the page differs from its reference
-fail css/css-transforms/transform-matrix-003.html @paint the page differs from its reference
-fail css/css-transforms/transform-matrix-004.html @paint the page differs from its reference
-fail css/css-transforms/transform-overflow-001.html @paint the page differs from its reference
-fail css/css-transforms/transform-overflow-002.html @paint the page differs from its reference
-fail css/css-transforms/transform-rounding-001.html @paint the page differs from its reference
-fail css/css-transforms/transform-stresstest-001.html @paint the page differs from its reference
-fail css/css-values/calc-offsets-absolute-left-1.html @paint the page differs from its reference
 fail css/css-values/calc-offsets-absolute-top-1.html @paint the page differs from its reference
-fail css/css-values/calc-offsets-relative-bottom-1.html @paint the page differs from its reference
-fail css/css-values/calc-offsets-relative-left-1.html @paint the page differs from its reference
-fail css/css-values/calc-offsets-relative-right-1.html @paint the page differs from its reference
-fail css/css-values/calc-offsets-relative-top-1.html @paint the page differs from its reference
 fail css/css-will-change/will-change-abspos-cb-002.html @paint the page differs from its reference
 fail css/css-will-change/will-change-abspos-cb-003.html @paint the page differs from its reference
 fail css/css-will-change/will-change-fixedpos-cb-001.html @paint the page differs from its reference
@@ -18288,17 +18232,128 @@ fail css/css-text/text-autospace/text-autospace-break-001.html @paint the page d
 fail css/css-text/text-justify/text-justify-001.html @paint the page differs from its reference
 fail css/css-text/text-justify/text-justify-word-separators.html @paint the page differs from its reference
 fail css/css-text/white-space/text-wrap-balance-text-indent-001.html @paint the page differs from its reference
-fail css/css-text/white-space/white-space-pre-wrap-trailing-spaces-012.html @paint the page differs from its reference
-fail css/css-text/white-space/white-space-pre-wrap-trailing-spaces-014.html @paint the page differs from its reference
-fail css/css-text/white-space/white-space-pre-wrap-trailing-spaces-015.html @paint the page differs from its reference
-fail css/css-text-decor/text-decoration-inset-026.html @paint the page differs from its reference
 fail css/css-text-decor/text-decoration-inset-027.html @paint the page differs from its reference
 fail css/css-text-decor/text-decoration-inset-028.html @paint the page differs from its reference
-fail css/css-text-decor/text-decoration-inset-029.html @paint the page differs from its reference
-fail css/css-text-decor/text-decoration-inset-percentage-clone.html @paint the page differs from its reference
 fail css/css-text-decor/text-decoration-inset-percentage-slice-multiline.html @paint the page differs from its reference
-fail css/css-text-decor/text-underline-offset-scroll-001.html @paint the page differs from its reference
 fail css/css-text-decor/text-underline-offset-zero-position.html @paint the page differs from its reference
 fail css/css-ui/outline-offset-inset-002.html @paint the page differs from its reference
 fail css/css-writing-modes/table-cell-valign-003.html @paint the page differs from its reference
 fail css/css-writing-modes/table-cell-valign-004.html @paint the page differs from its reference
+fail css/css-align/blocks/align-content-block-overflow-000.html @paint the page differs from its reference
+fail css/css-backgrounds/background-size/background-size-near-zero-gradient.html @paint the page differs from its reference
+fail css/css-inline/text-box-trim/text-box-trim-multicol-002.html @paint the page differs from its reference
+fail css/css-overflow/overflow-body-propagation-007.html @paint the page differs from its reference
+fail css/css-overflow/overflow-body-propagation-008.html @paint the page differs from its reference
+fail css/css-overflow/overflow-body-propagation-009.html @paint the page differs from its reference
+fail css/css-sizing/fit-content-block-size-abspos.html @paint the page differs from its reference
+fail css/css-text/hanging-punctuation/hanging-punctuation-first-rtl.html @paint the page differs from its reference
+fail css/css-text/hanging-punctuation/hanging-punctuation-first-whitespace.html @paint the page differs from its reference
+fail css/css-text/hanging-punctuation/hanging-punctuation-first.html @paint the page differs from its reference
+fail css/css-text/hanging-punctuation/hanging-punctuation-last-ascii-quote.html @paint the page differs from its reference
+fail css/css-text/hanging-punctuation/hanging-punctuation-last-rtl.html @paint the page differs from its reference
+fail css/css-text/hanging-punctuation/hanging-punctuation-last-whitespace.html @paint the page differs from its reference
+fail css/css-text/hanging-punctuation/hanging-punctuation-last.html @paint the page differs from its reference
+fail css/css-text/line-breaking/segment-break-transformation-unremovable-1.html @paint the page differs from its reference
+fail css/css-text/line-breaking/segment-break-transformation-unremovable-2.html @paint the page differs from its reference
+fail css/css-text/line-breaking/segment-break-transformation-unremovable-3.html @paint the page differs from its reference
+fail css/css-text/line-breaking/segment-break-transformation-unremovable-4.html @paint the page differs from its reference
+fail css/css-text/text-align/text-align-justify-002.html @paint the page differs from its reference
+fail css/css-text/text-align/text-align-justify-004.html @paint the page differs from its reference
+fail css/css-text/text-align/text-align-justify-006.html @paint the page differs from its reference
+fail css/css-text/text-indent/text-indent-each-line-hanging.html @paint the page differs from its reference
+fail css/css-text/text-transform/text-transform-fullwidth-006.html @paint the page differs from its reference
+fail css/css-text/white-space/trailing-ideographic-space-011.html @paint the page differs from its reference
+fail css/css-text/white-space/trailing-ideographic-space-015.html @paint the page differs from its reference
+fail css/css-text/white-space/trailing-ideographic-space-016.html @paint the page differs from its reference
+fail css/css-text/white-space/trailing-space-and-text-alignment-rtl-004.html @paint the page differs from its reference
+fail css/css-text-decor/text-decoration-inset-percentage-padding.html @paint the page differs from its reference
+fail css/css-text-decor/text-underline-offset-overline-vertical.html @paint the page differs from its reference
+fail css/css-text-decor/text-underline-offset-overline.html @paint the page differs from its reference
+fail css/css-text-decor/text-underline-offset-vertical-001.html @paint the page differs from its reference
+fail css/css-text-decor/text-underline-offset-vertical-002.html @paint the page differs from its reference
+fail css/css-text-decor/text-underline-offset-vertical-003.html @paint the page differs from its reference
+fail css/css-writing-modes/table-cell-001.html @paint the page differs from its reference
+fail css/css-writing-modes/text-shadow-sideways-001.html @paint the page differs from its reference
+fail css/css-borders/border-shape/border-shape-outline-dotted.html @paint the page differs from its reference
+fail css/css-borders/corner-shape/corner-shape-offset-path-coord-box-001.html @paint the page differs from its reference
+fail css/css-borders/corner-shape/corner-shape-offset-path-coord-box-002.html @paint the page differs from its reference
+fail css/css-page/layers-002-print.html @paint the page differs from its reference
+fail css/css-page/layers-003-print.html @paint the page differs from its reference
+fail css/css-page/layers-004-print.html @paint the page differs from its reference
+fail css/css-page/page-name-margin-001-print.html @paint the page differs from its reference
+fail css/css-page/page-name-margin-002-print.html @paint the page differs from its reference
+fail css/css-page/pseudo-first-margin-001-print.html @paint the page differs from its reference
+fail css/css-page/pseudo-first-margin-002-print.html @paint the page differs from its reference
+fail css/css-page/pseudo-first-margin-003-print.html @paint the page differs from its reference
+fail css/css-page/pseudo-first-margin-004-print.html @paint the page differs from its reference
+fail css/css-shapes/shape-outside/supported-shapes/ellipse/shape-outside-ellipse-053.html @paint the page differs from its reference
+fail css/css-transforms/individual-transform/individual-transform-1.html @paint the page differs from its reference
+fail css/css-transforms/individual-transform/individual-transform-2a.html @paint the page differs from its reference
+fail css/css-transforms/individual-transform/individual-transform-2b.html @paint the page differs from its reference
+fail css/css-transforms/individual-transform/individual-transform-2c.html @paint the page differs from its reference
+fail css/css-transforms/individual-transform/individual-transform-2d.html @paint the page differs from its reference
+fail css/css-transforms/individual-transform/individual-transform-2e.html @paint the page differs from its reference
+fail css/css-transforms/transform-compound-001.html @paint the page differs from its reference
+fail css/css-transforms/transform3d-matrix3d-001.html @paint the page differs from its reference
+fail css/css-transforms/transform3d-preserve3d-005.html @paint the page differs from its reference
+fail css/css-writing-modes/sideways-inline-001.html @paint the page differs from its reference
+fail css/motion/offset-distance-001.html @paint the page differs from its reference
+fail css/motion/offset-distance-002.html @paint the page differs from its reference
+fail css/motion/offset-distance-003.html @paint the page differs from its reference
+fail css/motion/offset-distance-004.html @paint the page differs from its reference
+fail css/motion/offset-distance-005.html @paint the page differs from its reference
+fail css/motion/offset-distance-006.html @paint the page differs from its reference
+fail css/motion/offset-distance-007.html @paint the page differs from its reference
+fail css/motion/offset-distance-008.html @paint the page differs from its reference
+fail css/motion/offset-distance-009.html @paint the page differs from its reference
+fail css/motion/offset-path-coord-box-001.html @paint the page differs from its reference
+fail css/motion/offset-path-coord-box-002.html @paint the page differs from its reference
+fail css/motion/offset-path-coord-box-003.html @paint the page differs from its reference
+fail css/motion/offset-path-coord-box-004.html @paint the page differs from its reference
+fail css/motion/offset-path-ray-001.html @paint the page differs from its reference
+fail css/motion/offset-path-ray-002.html @paint the page differs from its reference
+fail css/motion/offset-path-ray-003.html @paint the page differs from its reference
+fail css/motion/offset-path-ray-004.html @paint the page differs from its reference
+fail css/motion/offset-path-ray-005.html @paint the page differs from its reference
+fail css/motion/offset-path-ray-006.html @paint the page differs from its reference
+fail css/motion/offset-path-ray-007.html @paint the page differs from its reference
+fail css/motion/offset-path-ray-010.html @paint the page differs from its reference
+fail css/motion/offset-path-ray-011.html @paint the page differs from its reference
+fail css/motion/offset-path-ray-013.html @paint the page differs from its reference
+fail css/motion/offset-path-ray-014.html @paint the page differs from its reference
+fail css/motion/offset-path-ray-015.html @paint the page differs from its reference
+fail css/motion/offset-path-ray-017.html @paint the page differs from its reference
+fail css/motion/offset-path-ray-018.html @paint the page differs from its reference
+fail css/motion/offset-path-ray-019.html @paint the page differs from its reference
+fail css/motion/offset-path-ray-022.html @paint the page differs from its reference
+fail css/motion/offset-path-ray-contain-001.html @paint the page differs from its reference
+fail css/motion/offset-path-ray-contain-005.html @paint the page differs from its reference
+fail css/motion/offset-path-ray-sides-fourth-quadrant.html @paint the page differs from its reference
+fail css/motion/offset-path-shape-circle-001.html @paint the page differs from its reference
+fail css/motion/offset-path-shape-circle-002.html @paint the page differs from its reference
+fail css/motion/offset-path-shape-circle-003.html @paint the page differs from its reference
+fail css/motion/offset-path-shape-circle-004.html @paint the page differs from its reference
+fail css/motion/offset-path-shape-circle-005.html @paint the page differs from its reference
+fail css/motion/offset-path-shape-circle-006.html @paint the page differs from its reference
+fail css/motion/offset-path-shape-ellipse-001.html @paint the page differs from its reference
+fail css/motion/offset-path-shape-ellipse-002.html @paint the page differs from its reference
+fail css/motion/offset-path-shape-ellipse-003.html @paint the page differs from its reference
+fail css/motion/offset-path-shape-ellipse-004.html @paint the page differs from its reference
+fail css/motion/offset-path-shape-ellipse-005.html @paint the page differs from its reference
+fail css/motion/offset-path-shape-inset-002.html @paint the page differs from its reference
+fail css/motion/offset-path-shape-polygon-001.html @paint the page differs from its reference
+fail css/motion/offset-path-shape-polygon-002.html @paint the page differs from its reference
+fail css/motion/offset-path-shape-polygon-003.html @paint the page differs from its reference
+fail css/motion/offset-path-shape-rect-001.html @paint the page differs from its reference
+fail css/motion/offset-path-shape-rect-002.html @paint the page differs from its reference
+fail css/motion/offset-path-shape-rect-003.html @paint the page differs from its reference
+fail css/motion/offset-path-shape-shape-001.html @paint the page differs from its reference
+fail css/motion/offset-path-shape-shape-002.html @paint the page differs from its reference
+fail css/motion/offset-path-shape-xywh-001.html @paint the page differs from its reference
+fail css/motion/offset-path-shape-xywh-002.html @paint the page differs from its reference
+fail css/motion/offset-path-shape-xywh-003.html @paint the page differs from its reference
+fail css/motion/offset-path-string-001.html @paint the page differs from its reference
+fail css/motion/offset-path-string-002.html @paint the page differs from its reference
+fail css/motion/offset-rotate-001.html @paint the page differs from its reference
+fail css/motion/offset-rotate-002.html @paint the page differs from its reference
+fail css/motion/offset-rotate-003.html @paint the page differs from its reference

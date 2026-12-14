@@ -57,13 +57,14 @@
 - Rasterization.
 - Compositing.
 - Metal backend.
-- The first reftest-driven slice, with its runner and expectations, is
-  planned in [`first-paint-plan.md`](first-paint-plan.md).
+- The first reftest-driven slice has started: the runner, the expectations
+  and a paint slice of `css/` exist, as recorded in
+  [`first-paint-plan.md`](first-paint-plan.md).
 
 ### M7 — Native Shell
 
-The view plan and the per-view `zip-ffi` calls are in
-[`m7-shell-plan.md`](m7-shell-plan.md).
+The first window exists in `zip-shell/`. The view plan and the per-view
+`zip-ffi` calls are in [`m7-shell-plan.md`](m7-shell-plan.md).
 
 - Swift application with SwiftUI for the browser UI.
 - FFI integration.
@@ -85,7 +86,8 @@ The view plan and the per-view `zip-ffi` calls are in
 A feature is complete when:
 
 1. Its behavior is implemented correctly.
-2. A test was written first, failed, and now passes.
+2. The suite case that covers the behavior failed before the change and passes
+   after it, or the gap is recorded in `docs/conformance-status.md`.
 3. Its module boundaries remain clear.
 4. Its public interfaces are understandable.
 5. Engine and shell responsibilities remain separate.

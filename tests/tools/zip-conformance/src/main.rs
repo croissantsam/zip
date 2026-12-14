@@ -2,15 +2,17 @@
 //!
 //! `check` validates the expectation files under `tests/zip-expectations/`.
 //! `compare` compares one suite run with its expectation file and exits with
-//! `1` when an unexpected failure happens.
+//! `1` when an unexpected failure happens. `baseline` writes an expectation
+//! file from one run, so a new area starts from a real result.
 
 mod cli;
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
-use zip_conformance::{ExpectedStatus, compare, parse_expectations, parse_results};
+use zip_conformance::{ExpectedStatus, ObservedStatus, compare, parse_expectations, parse_results};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -53,6 +55,25 @@ fn execute(args: &[String], out: &mut impl Write, err: &mut impl Write) -> ExitC
                     ExitCode::SUCCESS
                 }
             }
+            Err(message) => fail(err, &message),
+        },
+        Ok(cli::Command::Baseline {
+            expectations,
+            results,
+            owner,
+            reason,
+            log,
+            force,
+        }) => match baseline_files(
+            &expectations,
+            &results,
+            &owner,
+            &reason,
+            log.as_deref(),
+            force,
+        ) {
+            Ok(report) if emit(out, &report) => ExitCode::SUCCESS,
+            Ok(_) => ExitCode::from(1),
             Err(message) => fail(err, &message),
         },
         Err(error) => {
@@ -156,6 +177,91 @@ fn compare_files(
     }
     let failed = comparison.failed();
     Ok((report, failed))
+}
+
+/// Writes an expectation file from one results file.
+///
+/// A passing file is not listed. Every failing file becomes `fail` and every
+/// skipped file becomes `skip`. A reason comes from the runner log when it has
+/// a line for the path, so the entry names the case counts of the run.
+fn baseline_files(
+    expectations: &Path,
+    results: &Path,
+    owner: &str,
+    reason: &str,
+    log: Option<&Path>,
+    force: bool,
+) -> Result<String, String> {
+    if expectations.exists() && !force {
+        return Err(format!(
+            "{} exists; pass --force to replace it",
+            expectations.display()
+        ));
+    }
+    let observed = parse_results(&read(results)?)
+        .map_err(|error| format!("{}: {error}", results.display()))?;
+    let details = match log {
+        Some(path) => read_details(&read(path)?),
+        None => HashMap::new(),
+    };
+
+    let mut text = String::from("# zip-conformance expectations v1\n");
+    let _ = writeln!(text, "suite {}", observed.suite);
+    let _ = writeln!(text, "revision {}", observed.revision);
+    let mut failures = 0usize;
+    let mut skips = 0usize;
+    for observation in &observed.observations {
+        let (directive, note) = match observation.status {
+            ObservedStatus::Pass => continue,
+            ObservedStatus::Fail => {
+                failures += 1;
+                (
+                    "fail",
+                    details
+                        .get(&observation.path)
+                        .map_or(reason, String::as_str),
+                )
+            }
+            ObservedStatus::Skip => {
+                skips += 1;
+                (
+                    "skip",
+                    details
+                        .get(&observation.path)
+                        .map_or(reason, String::as_str),
+                )
+            }
+        };
+        let _ = writeln!(text, "{directive} {} {owner} {note}", observation.path);
+    }
+    std::fs::write(expectations, &text)
+        .map_err(|error| format!("cannot write {}: {error}", expectations.display()))?;
+    Ok(format!(
+        "{}: {failures} failures, {skips} skips, {} passes not listed\n",
+        expectations.display(),
+        observed.observations.len() - failures - skips
+    ))
+}
+
+/// Reads the per-file lines of a runner log, keyed by path.
+///
+/// The harness writes one `runner: STATUS PATH: counts` line per file to
+/// stderr. A line that does not match is ignored.
+fn read_details(text: &str) -> HashMap<String, String> {
+    let mut details = HashMap::new();
+    for line in text.lines() {
+        let Some(rest) = line.strip_prefix("runner: ") else {
+            continue;
+        };
+        let Some((_status, rest)) = rest.split_once(' ') else {
+            continue;
+        };
+        let Some((path, detail)) = rest.split_once(": ") else {
+            continue;
+        };
+        details.insert(path.to_owned(), detail.trim().to_owned());
+    }
+    details
 }
 
 fn read(path: &Path) -> Result<String, String> {

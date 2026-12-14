@@ -3,11 +3,11 @@
 This is a plan, not a new part of the charter. The test rules stay in §16, the
 brick rules in §4 and the rendering boundary in §3 and §18.
 
-Status: steps 1 to 4 exist and the comparator is live. `zip-wpt-reftest` finds
+Status: steps 1 to 5 exist and the comparator is live. `zip-wpt-reftest` finds
 the 18,990 case files under `css/` at the pin, renders each case and its
 reference, and compares the pixels. A case reaches the comparison only when
 neither page runs a script, needs a resource beyond a local stylesheet, or holds
-text; the rest skip with a reason. A pass is still a candidate: the count in
+text in another font; the rest skip with a reason. A pass is still a candidate: the count in
 `conformance-status.md` includes passes that Chromium has not confirmed.
 
 A comparison of two uniform images is a skip with reason `blank`, never a pass.
@@ -49,13 +49,13 @@ reftests either, so the runner leaves them out.
   `zip-layout` crate. A `div` is block, any other child needs a declared
   `display: block`, and children stack from the top of the parent content box.
   A length may be a pixel value, a percentage or `auto`, and a horizontal
-  `auto` margin centres a box of declared width. Inline content is missing, so
-  a body with `height: auto` still has a zero content height.
+  `auto` margin centres a box of declared width. Inline text is laid out in
+  Ahem metrics, so a body with `height: auto` takes the height of its lines.
 - `zip-paint` paints a white canvas and, for every block box, its background
   color, its `linear-gradient`, its border and its corner radius. A translucent
   color blends over what is below it, a `dashed` or `dotted` border draws its
-  pattern, and a radius clips everything its box paints. No display list, no
-  text, no images.
+  pattern, and a radius clips everything its box paints. No display list and
+  no images; Ahem text is painted.
 - The runner reads the case, its reference and their local stylesheets; it
   needs no WebDriver, no network and no script.
 
@@ -67,10 +67,13 @@ block layout, background paint and a native runner, with a reftest as the test.
 In the slice:
 
 - Fixed viewport 800 by 600, device pixel ratio 1, 8-bit sRGB output.
-- One block box: `body` and its block children. No inline content.
+- One block box: `body` and its block children, with inline text in Ahem
+  metrics.
 - Properties: `display` as `block` or `none`, `width`, `height`,
   `margin-top`, `margin-right`, `margin-bottom`, `margin-left`, `padding-top`,
-  `padding-right`, `padding-bottom`, `padding-left`, `background-color`.
+  `padding-right`, `padding-bottom`, `padding-left`, `background-color`, and
+  the text, border, shadow, outline and background-image properties that the
+  cascade reads.
 - The default user agent values of `body`: 8px margins, `display: block`.
 - The document source is a local file that the runner reads. No network, no
   images, no fonts.
@@ -90,7 +93,7 @@ Out of the slice:
 
 | Piece | Where | Job |
 |---|---|---|
-| `RgbaImage` | `zip-engine/src/render.rs` | Width, height and RGBA8 bytes, with `fill_rect` |
+| `RgbaImage` | `zip-paint/src/image.rs` | Width, height and RGBA8 bytes, with `fill_rect` |
 | Color parse | `zip-layout/src/color.rs` | Every CSS color form, and a `linear-gradient` |
 | Block layout | `zip-layout/src/lib.rs` | Body box and block children, in viewport coordinates |
 | Paint | `zip-paint/src/` | White canvas, then each box: background, gradient, border, radius |
@@ -101,9 +104,9 @@ Out of the slice:
 Rules that hold:
 
 - Layout types stay private to the engine. Only pixels leave the engine.
-- No new brick. §4 says a brick needs no page, no layout and no window, and
+-   No new brick. §4 says a brick needs no page, no layout and no window, and
   paint needs layout. Layout lives in the engine crate `zip-layout`, and paint
-  in `zip-engine`; neither is a brick. The reftests test them together, through
+  in `zip-paint`; neither is a brick. The reftests test them together, through
   pixels.
 - The runner uses only the public `zip-engine` API, like `zip-cli`.
 - One result per file, which is WPT's own granularity. A file passes only when
@@ -144,28 +147,43 @@ never from reading the code.
 
 | Run | Cases | Pass | Fail | Skip |
 |---|---|---|---|---|
-| `css/`, engine against engine | 18,990 | 701 | 1,656 | 16,633 |
-| `css/css-text`, engine against engine | 1,547 | 124 | 233 | 1,190 |
+| `css/`, engine against engine | 18,990 | 646 | 1,734 | 16,610 |
+| `css/css-text`, engine against engine | 1,547 | 118 | 239 | 1,190 |
 
-- Full run: 701 pass, 1,656 fail and 16,633 skip with reason 8,543 `text`,
-  4,086 `script`, 1,653 `resource`, 1,317 `element`, 1,017 `blank` and 17
-  `no-reference`. The expectation file comes from that run, 18,289 entries, and
-  `compare --complete` says `18289 expected outcomes matched`.
-- That run is 15 passes below the one before it, and the movement is known: 19
-  files moved up, 34 down, and 34 `blank` skips became honest fails. The losses
-  are pages that now paint a decoration, an outline or a shadow, and disagree
-  with their reference because the engine still ignores `text-decoration-inset`
-  (6 files), `text-underline-offset` (2), `border-shape` (4), trailing spaces of
-  `pre-wrap` (3) and the tab width of `justify` (1). A pass that came from two
-  pages painting the same wrong thing is not progress; the number may fall while
-  the engine gets more exact.
-- The decoration, the outline and the box shadow now paint, so a page that
-  declares one no longer matches a reference by painting nothing at all.
+- Full run: 646 pass, 1,734 fail and 16,610 skip with reason 8,543 `text`,
+  4,086 `script`, 1,653 `resource`, 1,317 `element`, 994 `blank` and 17
+  `no-reference`. The expectation file comes from that run, 18,344 entries, and
+  `compare --complete` says `18344 expected outcomes matched`.
+- That run is 61 passes below the one before it, and the cause is named:
+  `css/motion` falls from 60 pass to 0 because a motion case places its box with
+  `offset-path` while its reference places the same box with `transform`, and the
+  engine now draws the transform. The 60 passes came from two pages ignoring the
+  same declaration. The engine gained `css/css-transforms` (71 to 77) and
+  `css/css-values` (3 to 8). The next step that brings the number back is
+  `offset-path` with `offset-distance`: it is the other half of the same pair.
+- Absolute units (`pt`, `in`, `cm`, `mm`), `em`, `ch`, `rem` and `calc()` with a
+  percentage and a pixel part resolve now. `vw`, `vh`, `vmin`, `vmax` do not,
+  because a length read has no viewport.
+- A 2D `transform` paints: `translate`, `scale`, `rotate` and `skew`, composed in
+  written order around `transform-origin`. A rotation or a skew paints the box
+  as a parallelogram, without antialiasing, and does not rotate its text.
+- `em`, `ch` and `rem` lengths resolve now, against the font size of the element
+  for `em` and `ch`; `ch` is one `em` because every Ahem glyph advances one em.
+  That was the cause of most text failures, where `width: 16ch` gave the box the
+  whole parent width.
+- A box whose `overflow` is not `visible` clips its descendants and its runs to
+  its padding box. Nested clips meet, and the box itself paints outside its own
+  clip.
+- The background of a box paints as one tile of `background-size` at
+  `background-position`, repeated by `background-repeat` and clipped by
+  `background-clip`. `cover` and `contain` fill the layer, because a gradient
+  has no intrinsic size, and one image layer is read.
+- The decoration, the outline and the box shadow paint, and the bordered styles
+  `double`, `groove`, `ridge`, `inset` and `outset` draw their pattern.
 - The comparator reads a resource skip in two: `resource` names a file the
   harness cannot find (1,653), and `element` names an image, a frame or an
   inline `svg` that the engine cannot paint (1,317). A `blank` pair is a skip
-  only when both images are uniform and the same color, which moved 34 files to
-  a measured fail.
+  only when both images are uniform and the same color.
 - Text is laid out in the metrics of Ahem, the test font of WPT: each glyph is
   a filled square of the font size, so the engine draws it exactly without
   reading a font file. A page whose text names another font keeps the `text`
@@ -272,10 +290,10 @@ never from reading the code.
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance-status.md` says which scope it uses.
-- The full run of the pin gives 701 pass, 1,656 fail and 16,633 skip: 1,017
+- The full run of the pin gives 646 pass, 1,734 fail and 16,610 skip: 994
   pairs paint the same single color (`blank`), 8,543 have text in another font,
   1,653 need a resource, 1,317 hold an element the engine cannot paint, 4,086
-  run a script and 17 lack the reference file. 701 of 18,990 files is 3.7%, and
+  run a script and 17 lack the reference file. 646 of 18,990 files is 3.4%, and
   every other file carries a stated reason, as §16 requires.
 
 ## Risks

@@ -24,19 +24,33 @@ Use hierarchical `AGENTS.md` files:
 
 ```text
 AGENTS.md
-zip-engine/
+zip-base/
   AGENTS.md
-zip-dom/
+zip-net/
   AGENTS.md
 zip-css/
   AGENTS.md
+zip-style/
+  AGENTS.md
 zip-layout/
+  AGENTS.md
+zip-paint/
+  AGENTS.md
+zip-dom/
   AGENTS.md
 zip-js/
   AGENTS.md
+zip-engine/
+  AGENTS.md
 zip-ffi/
   AGENTS.md
-shell/ZipShell/
+zip-cli/
+  AGENTS.md
+zip-shell/
+  AGENTS.md
+third-party/
+  AGENTS.md
+third-party/<brick>/
   AGENTS.md
 ```
 

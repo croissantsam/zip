@@ -20,8 +20,8 @@ Do not explore the entire repository unless the task requires it.
 - Do not rewrite unrelated code.
 - Do not create unnecessary crates or abstractions.
 - Keep interfaces explicit.
-- Make the covering WPT or Test262 case pass, or add a focused test when no
-  suite covers the behavior.
+- Make the covering WPT or Test262 case pass. When no suite covers the
+  behavior, record the gap in `docs/conformance-status.md`.
 - Avoid unnecessary dependencies.
 - Consider CPU, RAM, allocations and copying.
 - Never introduce shell dependencies into the engine.
@@ -30,8 +30,9 @@ Do not explore the entire repository unless the task requires it.
 
 ### Testing strategy
 
-Write the test before the code. Run the test that fails first, then the code
-change, then the same test again.
+Run the suite case that covers the change before the code, then after it. When
+no case covers the behavior, the change is a gap and `docs/conformance-status.md`
+records it.
 
 Do not run the entire workspace test suite after every change.
 

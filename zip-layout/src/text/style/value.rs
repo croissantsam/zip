@@ -1,7 +1,8 @@
 //! The small readers of one text style: a size, a height, a spacing, a tab
-//! stop, a decoration.
+//! stop, a decoration, the paint of an inline element.
 
 use super::Inset;
+use crate::types::{BorderStyle, InlinePaint};
 use crate::{Decoration, color, pixel};
 use zip_style::{ComputedStyle, PropertyId};
 
@@ -185,4 +186,64 @@ pub(super) fn inset_value(text: &str) -> Inset {
         }
     }
     Inset::Px(pixel(text).unwrap_or(0.0))
+}
+
+/// Reads what an inline element paints behind its text.
+///
+/// Only the forms the painter draws are read: a color and a uniform border.
+/// `currentcolor` takes the text color, as CSS says. A transparent background
+/// and a border of zero width leave `None`, so a plain inline element costs the
+/// painter nothing.
+pub(super) fn inline_paint(style: &ComputedStyle<'_>, text: [u8; 4]) -> Option<InlinePaint> {
+    let background =
+        color::parse(style.get(PropertyId::BackgroundColor)).filter(|color| color[3] > 0);
+    let border_width = pixel(style.get(PropertyId::BorderWidth)).unwrap_or(0.0);
+    let border_style = border_style(style.get(PropertyId::BorderStyle));
+    let declared = style.get(PropertyId::BorderColor).trim();
+    let border_color = if declared.eq_ignore_ascii_case("currentcolor") {
+        Some(text)
+    } else {
+        color::parse(declared)
+    };
+    let padding = [
+        pixel(style.get(PropertyId::PaddingTop)).unwrap_or(0.0),
+        pixel(style.get(PropertyId::PaddingRight)).unwrap_or(0.0),
+        pixel(style.get(PropertyId::PaddingBottom)).unwrap_or(0.0),
+        pixel(style.get(PropertyId::PaddingLeft)).unwrap_or(0.0),
+    ];
+    let paint = InlinePaint {
+        background,
+        border_width: border_width.max(0.0),
+        border_color,
+        border_style,
+        padding,
+    };
+    paint.is_visible().then_some(paint)
+}
+
+/// Reads a `border-style` value into the style the painter draws.
+///
+/// A style the reader does not know stays `None`, because guessing a solid
+/// frame over a `hidden` border would paint a pixel the page did not ask for.
+fn border_style(text: &str) -> BorderStyle {
+    let text = text.trim();
+    if text.eq_ignore_ascii_case("solid") {
+        BorderStyle::Solid
+    } else if text.eq_ignore_ascii_case("dashed") {
+        BorderStyle::Dashed
+    } else if text.eq_ignore_ascii_case("dotted") {
+        BorderStyle::Dotted
+    } else if text.eq_ignore_ascii_case("double") {
+        BorderStyle::Double
+    } else if text.eq_ignore_ascii_case("groove") {
+        BorderStyle::Groove
+    } else if text.eq_ignore_ascii_case("ridge") {
+        BorderStyle::Ridge
+    } else if text.eq_ignore_ascii_case("inset") {
+        BorderStyle::Inset
+    } else if text.eq_ignore_ascii_case("outset") {
+        BorderStyle::Outset
+    } else {
+        BorderStyle::None
+    }
 }

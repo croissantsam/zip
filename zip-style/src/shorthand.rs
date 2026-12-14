@@ -47,6 +47,14 @@ pub(crate) struct Background<'a> {
     pub(crate) color: Option<&'a str>,
     /// Image part, from `url()` or a gradient function.
     pub(crate) image: Option<&'a str>,
+    /// Repeat part: one or two of its keywords, as written.
+    pub(crate) repeat: Option<&'a str>,
+    /// Position part: one or two keywords, lengths or percentages.
+    pub(crate) position: Option<&'a str>,
+    /// Size part, after the `/`: one or two lengths, or `cover` and `contain`.
+    pub(crate) size: Option<&'a str>,
+    /// Clip part: `border-box`, `padding-box` or `content-box`.
+    pub(crate) clip: Option<&'a str>,
 }
 
 /// Iterates the words of a value, ignoring the spaces inside a function.
@@ -204,13 +212,9 @@ pub(crate) fn spacing(value: &str) -> Option<&str> {
     if word.eq_ignore_ascii_case("normal") {
         return Some(word);
     }
-    let number = word
-        .strip_suffix("px")
-        .or_else(|| word.strip_suffix("PX"))
-        .or_else(|| word.strip_suffix("em"))
-        .or_else(|| word.strip_suffix("EM"));
-    let readable = number.is_some_and(|number| number.trim().parse::<f32>().is_ok());
-    (readable || word == "0").then_some(word)
+    // A negative length is legal here, and every unit layout reads is accepted,
+    // `calc()` included, because the text pass resolves it the same way.
+    is_pixel(word).then_some(word)
 }
 
 /// Reads a `white-space` value: the six keywords the text pass knows.

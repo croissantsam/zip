@@ -37,7 +37,6 @@ mod response;
 use crate::cache::{CacheLookup, HttpCache};
 use crate::cookie::CookieJar;
 use crate::data::{DataUrl, DataUrlError};
-use std::cell::RefCell;
 use std::fmt;
 use std::io::{BufReader, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -47,6 +46,143 @@ use whatwg_url_parser::{Url, UrlError};
 
 pub use request::HttpRequest;
 pub use response::HttpResponse;
+
+/// How much of the page URL a request tells the servers it reaches.
+///
+/// The names are the ones of the Fetch standard, so a page that sets
+/// `referrerPolicy` passes its value here unchanged. An empty or unknown name
+/// reads as the default, `strict-origin-when-cross-origin`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum ReferrerPolicy {
+    /// Sends no `Referer`.
+    NoReferrer,
+    /// Sends the URL, except towards a less safe scheme.
+    NoReferrerWhenDowngrade,
+    /// Sends the origin only.
+    Origin,
+    /// Sends the origin when the target is another origin.
+    OriginWhenCrossOrigin,
+    /// Sends the URL to the same origin only.
+    SameOrigin,
+    /// Sends the origin, except towards a less safe scheme.
+    StrictOrigin,
+    /// Sends the URL to the same origin and the origin otherwise.
+    #[default]
+    StrictOriginWhenCrossOrigin,
+    /// Always sends the URL.
+    UnsafeUrl,
+}
+
+impl ReferrerPolicy {
+    /// Reads the value of a `referrerPolicy` member or a `Referrer-Policy`
+    /// field.
+    fn parse(name: &str) -> Self {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "no-referrer" => Self::NoReferrer,
+            "no-referrer-when-downgrade" => Self::NoReferrerWhenDowngrade,
+            "origin" => Self::Origin,
+            "origin-when-cross-origin" => Self::OriginWhenCrossOrigin,
+            "same-origin" => Self::SameOrigin,
+            "strict-origin" => Self::StrictOrigin,
+            "unsafe-url" => Self::UnsafeUrl,
+            _ => Self::default(),
+        }
+    }
+
+    /// Returns the `Referer` value for one hop, or `None` for no field.
+    ///
+    /// `page` is the URL of the document that made the request, and `target`
+    /// the URL of the hop. A policy that names the origin sends it with a
+    /// trailing slash, as the standard serializes it.
+    fn referrer_for(self, page: &Url, target: &Url) -> Option<String> {
+        let downgrade = page.scheme() == "https" && target.scheme() == "http";
+        let same_origin = page.origin() == target.origin();
+        match self {
+            Self::NoReferrer => None,
+            Self::NoReferrerWhenDowngrade => (!downgrade).then(|| stripped(page)),
+            Self::Origin => Some(origin(page)),
+            Self::OriginWhenCrossOrigin => Some(if same_origin {
+                stripped(page)
+            } else {
+                origin(page)
+            }),
+            Self::SameOrigin => same_origin.then(|| stripped(page)),
+            Self::StrictOrigin => (!downgrade).then(|| origin(page)),
+            Self::StrictOriginWhenCrossOrigin => {
+                if same_origin {
+                    Some(stripped(page))
+                } else if downgrade {
+                    None
+                } else {
+                    Some(origin(page))
+                }
+            }
+            Self::UnsafeUrl => Some(stripped(page)),
+        }
+    }
+}
+
+/// Returns the URL of `page` without its fragment, as `Referer` sends it.
+fn stripped(page: &Url) -> String {
+    let text = page.as_str();
+    let head = text.split('#').next().unwrap_or(text);
+    // The standard drops the credentials of a referrer URL.
+    if page.username().is_none() {
+        return head.to_owned();
+    }
+    let Some((scheme, rest)) = head.split_once("//") else {
+        return head.to_owned();
+    };
+    match rest.find('@') {
+        Some(at) => format!("{scheme}//{}", &rest[at + 1..]),
+        None => head.to_owned(),
+    }
+}
+
+/// Returns the origin of `page` with a trailing slash, as `Referer` sends it.
+fn origin(page: &Url) -> String {
+    match page.origin() {
+        Some(origin) => format!("{origin}/"),
+        None => String::new(),
+    }
+}
+
+/// Sets the `Referer` field of one request for its current URL.
+/// Sets the `Origin` field of one request for its current URL.
+///
+/// The standard sends `Origin` when the request crosses an origin, and the
+/// value is always the origin of the document, never the one of the hop. A
+/// same-origin request carries no field, whatever its method.
+fn apply_origin(request: &mut HttpRequest, page_origin: Option<&str>) {
+    let Some(page_origin) = page_origin else {
+        return;
+    };
+    let cross = request.url().origin().as_deref() != Some(page_origin);
+    let mut next = request.clone();
+    next.remove_header("origin");
+    if cross {
+        next = next.with_header("origin", page_origin);
+    }
+    *request = next;
+}
+
+fn apply_referrer(request: &mut HttpRequest, current: &mut Option<String>, policy: ReferrerPolicy) {
+    // The referrer of a hop comes from the referrer of the hop before it, not
+    // from the page: once a policy emptied it, no later policy brings it back.
+    let value = match current.as_deref() {
+        Some(text) => Url::parse(text)
+            .ok()
+            .and_then(|page| policy.referrer_for(&page, request.url())),
+        None => None,
+    };
+    *current = value;
+    let mut next = request.clone();
+    next.remove_header("referer");
+    if let Some(value) = current.as_deref() {
+        next = next.with_header("referer", value);
+    }
+    *request = next;
+}
 
 /// Why a request produced no response.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -148,7 +284,7 @@ pub struct Client {
     max_redirects: usize,
     max_body_bytes: usize,
     cookies: Arc<Mutex<CookieJar>>,
-    cache: RefCell<HttpCache>,
+    cache: Arc<Mutex<HttpCache>>,
 }
 
 impl Default for Client {
@@ -166,7 +302,7 @@ impl Client {
             max_redirects: 20,
             max_body_bytes: 64 * 1024 * 1024,
             cookies: Arc::new(Mutex::new(CookieJar::new())),
-            cache: RefCell::new(HttpCache::new()),
+            cache: Arc::new(Mutex::new(HttpCache::new())),
         }
     }
 
@@ -186,6 +322,14 @@ impl Client {
     pub fn with_body_limit(mut self, limit: usize) -> Self {
         self.max_body_bytes = limit;
         self
+    }
+
+    /// Lends the cache of the page.
+    ///
+    /// A poisoned lock is taken back: the cache holds no invariant that a panic
+    /// elsewhere could break, so a stale entry is worse than a lost one.
+    fn cache(&self) -> std::sync::MutexGuard<'_, HttpCache> {
+        self.cache.lock().unwrap_or_else(|error| error.into_inner())
     }
 
     /// Returns the cookies the jar sends for `url`.
@@ -249,9 +393,38 @@ impl Client {
     /// Every failure is an [`HttpError`], as for [`Client::send`].
     pub fn send_with(
         &self,
-        mut request: HttpRequest,
+        request: HttpRequest,
         policy: RedirectPolicy,
     ) -> Result<Fetched, HttpError> {
+        self.send_referring(request, policy, None, "")
+    }
+
+    /// Sends `request` with a referrer, as a page does.
+    ///
+    /// `referrer` is the URL of the document that made the request, and
+    /// `referrer_policy` its `referrerPolicy`, such as
+    /// `strict-origin-when-cross-origin`. The client writes the `Referer`
+    /// field of every hop from them, and takes the policy of a redirect
+    /// response when the response carries one.
+    ///
+    /// # Errors
+    ///
+    /// Every failure is an [`HttpError`], as for [`Client::send`].
+    pub fn send_referring(
+        &self,
+        mut request: HttpRequest,
+        policy: RedirectPolicy,
+        referrer: Option<&str>,
+        referrer_policy: &str,
+    ) -> Result<Fetched, HttpError> {
+        let mut current = referrer.map(str::to_owned);
+        let page_origin = current
+            .as_deref()
+            .and_then(|page| Url::parse(page).ok())
+            .and_then(|page| page.origin());
+        let mut referrer_policy = ReferrerPolicy::parse(referrer_policy);
+        apply_referrer(&mut request, &mut current, referrer_policy);
+        apply_origin(&mut request, page_origin.as_deref());
         // A `data:` URL needs no socket: the client decodes it and answers as
         // the user agent that owns the bytes. `fetch/api/basic/scheme-data`
         // checks the status, the content type and the body.
@@ -268,19 +441,18 @@ impl Client {
         }
         let mut stale = false;
         if cacheable(&request) {
-            // The borrow ends before the match body: `conditional` takes the
-            // cache again, and one `RefCell` cannot be lent twice.
-            let lookup = self.cache.borrow_mut().lookup(&request);
-            match lookup {
+            match self.cache().lookup(&request) {
                 CacheLookup::Fresh(response) => {
                     return Ok(Fetched::new(*response, request.url().clone()));
                 }
                 CacheLookup::Stale => {
                     stale = true;
-                    request = self.cache.borrow().conditional(&request);
                 }
                 CacheLookup::Miss => {}
             }
+        }
+        if stale {
+            request = self.cache().conditional(&request);
         }
         let mut hops = 0;
         let mut redirected = false;
@@ -294,7 +466,13 @@ impl Client {
             if hops > self.max_redirects {
                 return Err(HttpError::TooManyRedirects);
             }
+            // A redirect response may name the policy of the hops after it.
+            if let Some(field) = response.header("referrer-policy") {
+                referrer_policy = ReferrerPolicy::parse(field);
+            }
             request = next;
+            apply_referrer(&mut request, &mut current, referrer_policy);
+            apply_origin(&mut request, page_origin.as_deref());
         };
         let url = request.url().clone();
         if !cacheable(&request) {
@@ -306,7 +484,7 @@ impl Client {
         }
         // A page never sees a `304`: it is the validation of a stored response.
         if stale && response.status == 304 {
-            if let Some(stored) = self.cache.borrow_mut().validated(&request, &response) {
+            if let Some(stored) = self.cache().validated(&request, &response) {
                 return Ok(Fetched {
                     response: stored,
                     url,
@@ -319,14 +497,14 @@ impl Client {
             plain.remove_header("if-none-match");
             plain.remove_header("if-modified-since");
             let response = self.send_once(&plain)?;
-            self.cache.borrow_mut().store(&plain, &response);
+            self.cache().store(&plain, &response);
             return Ok(Fetched {
                 response,
                 url,
                 redirected,
             });
         }
-        self.cache.borrow_mut().store(&request, &response);
+        self.cache().store(&request, &response);
         Ok(Fetched {
             response,
             url,
@@ -349,11 +527,7 @@ impl Client {
         // A page cannot set `Cookie` itself, so a value that is already there
         // came from the jar of a redirect hop: keep the one the jar sends.
         if request.header("cookie").is_none() {
-            let sent = self
-                .cookies
-                .lock()
-                .ok()
-                .and_then(|jar| jar.header_for(url));
+            let sent = self.cookies.lock().ok().and_then(|jar| jar.header_for(url));
             if let Some(value) = sent {
                 request = request.with_header("Cookie", &value);
             }

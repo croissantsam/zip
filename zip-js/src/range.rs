@@ -1317,6 +1317,12 @@ const LIVE: &str = r#"
       return result;
     };
     wrapped.__zipRangeWrap = true;
+    // A case reads `length` to count the arguments of a method, as
+    // `parent.insertBefore.length > 1` does, so the wrapper repeats the count
+    // of the method it wraps.
+    Object.defineProperty(wrapped, 'length', {
+      value: original.length, configurable: true
+    });
     Object.defineProperty(nodeProto, name, {
       value: wrapped, writable: true, configurable: true
     });

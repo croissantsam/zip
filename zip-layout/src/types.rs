@@ -39,6 +39,10 @@ pub struct BlockBox {
     /// Background gradient of the box, when the cascade declares a
     /// `linear-gradient` the reader understands.
     pub gradient: Option<Gradient>,
+    /// The repeated background layer of the box, when its repeat, position,
+    /// size or clip area is not the initial one. Absent means one tile that
+    /// covers the border box, which is what the painter did before.
+    pub layer: Option<Background>,
     /// Outer shadow of the box, when `box-shadow` declares one the reader
     /// understands.
     pub shadow: Option<BoxShadow>,
@@ -50,6 +54,57 @@ pub struct BlockBox {
     /// True when the content of the box is clipped to its padding box, which
     /// `overflow` other than `visible` means here: there is no scroll.
     pub clips: bool,
+    /// The 2D transform of the box, when `transform` names one the reader
+    /// understands. Absent means the box paints where layout put it.
+    pub transform: Option<Transform>,
+}
+
+/// A 2D transform of a box, with `transform-origin` already applied.
+///
+/// A point `p` of the box paints at `A*p + t`, where `A` is the two by two
+/// part and `t` the translation. `origin` is the pivot in CSS pixels from the
+/// top left of the border box, and it is kept for the painter that maps a text
+/// run back to its box.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Transform {
+    /// First column of the matrix, the factor of `x` in `x'`.
+    pub a: f32,
+    /// Second row of the first column, the factor of `x` in `y'`.
+    pub b: f32,
+    /// First row of the second column, the factor of `y` in `x'`.
+    pub c: f32,
+    /// Second column of the matrix, the factor of `y` in `y'`.
+    pub d: f32,
+    /// Translation across, in CSS pixels, origin included.
+    pub e: f32,
+    /// Translation down, in CSS pixels, origin included.
+    pub f: f32,
+    /// Pivot of the transform from the top left of the border box.
+    pub origin: [f32; 2],
+}
+
+/// A repeated background layer, in viewport pixels.
+///
+/// One tile is the unit the painter draws: its size comes from
+/// `background-size`, its place from `background-position`, and it repeats from
+/// its origin over the area of `background-clip`. A gradient has no intrinsic
+/// size, so `auto` is the area itself and `cover` and `contain` both fill it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Background {
+    /// Left edge of the first tile, in viewport pixels.
+    pub x: f32,
+    /// Top edge of the first tile, in viewport pixels.
+    pub y: f32,
+    /// Width of one tile, in CSS pixels.
+    pub width: f32,
+    /// Height of one tile, in CSS pixels.
+    pub height: f32,
+    /// True when the tile repeats across.
+    pub repeat_x: bool,
+    /// True when the tile repeats down.
+    pub repeat_y: bool,
+    /// Area the tiles are clipped to: `left`, `top`, `right`, `bottom`.
+    pub clip: [f32; 4],
 }
 
 /// A shadow of a box, in viewport pixels from the box.
@@ -98,6 +153,41 @@ pub struct Decoration {
     pub offset: f32,
     /// `[start, end]` shortening of the lines, from `text-decoration-inset`.
     pub inset: [f32; 2],
+}
+
+/// What an inline element paints behind its text.
+///
+/// An inline element has no box of its own: its paint covers the runs of its
+/// text on one line, grown by its padding, and the border frame sits inside that
+/// grown rectangle. One fragment per line keeps a wrapped element to two
+/// rectangles, which is what CSS draws.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct InlinePaint {
+    /// Background color as 8-bit sRGB with straight alpha, when it paints.
+    pub background: Option<[u8; 4]>,
+    /// Width of the border on each side, in CSS pixels.
+    pub border_width: f32,
+    /// Border color as 8-bit sRGB with straight alpha, when the slice reads it.
+    pub border_color: Option<[u8; 4]>,
+    /// Style of the border, from `border-style`.
+    pub border_style: BorderStyle,
+    /// Padding of the fragment: `top`, `right`, `bottom`, `left`, in CSS pixels.
+    pub padding: [f32; 4],
+}
+
+impl InlinePaint {
+    /// Reports whether the fragment paints anything at all.
+    ///
+    /// A transparent background and a border that paints nothing leave the
+    /// pixels alone, so the run carries no paint.
+    #[must_use]
+    pub fn is_visible(&self) -> bool {
+        let background = self.background.is_some_and(|color| color[3] > 0);
+        let border = self.border_width > 0.0
+            && self.border_style != BorderStyle::None
+            && self.border_color.is_some_and(|color| color[3] > 0);
+        background || border
+    }
 }
 
 /// The border styles a box can carry.
@@ -161,6 +251,9 @@ pub struct TextRun {
     /// Clip rectangle of the run, in viewport pixels: `left`, `top`, `right`,
     /// `bottom`. Absent when nothing clips it.
     pub clip: Option<[f32; 4]>,
+    /// What the inline element of this run paints behind it, when it declares
+    /// a background or a border. Absent for text of the block itself.
+    pub paint: Option<InlinePaint>,
 }
 
 impl Layout {

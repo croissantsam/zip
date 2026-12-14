@@ -117,6 +117,15 @@ pub(crate) fn load_frame_source(url: &str) -> Option<String> {
     FRAME_LOADER.with(|cell| cell.borrow_mut().as_mut().and_then(|loader| loader(url)))
 }
 
+/// Reports whether the host gave a loader that a frame uses for its `src`.
+///
+/// A host that gives one loads the resource at once, so the frame has its
+/// document when the page reads it. A host without one navigates the frame
+/// through the network, and the frame reports no document until it arrives.
+pub(crate) fn has_frame_loader() -> bool {
+    FRAME_LOADER.with(|cell| cell.borrow().is_some())
+}
+
 static V8_INIT: Once = Once::new();
 
 /// A page script that threw or failed to parse.

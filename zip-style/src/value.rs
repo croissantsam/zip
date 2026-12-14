@@ -153,17 +153,36 @@ pub(crate) fn text_align_last(value: &str) -> Option<&str> {
         .then_some(word)
 }
 
-/// Reports whether a word is a non-negative pixel or `em` length.
-fn is_length(word: &str) -> bool {
+/// Reports whether a word is a length layout can resolve.
+///
+/// `px`, `pt`, `in`, `cm`, `mm`, the font units `em`, `ch` and `rem` are read,
+/// and so is a `calc()` expression: layout decides whether it can use it, so a
+/// form it refuses becomes no value instead of a guess.
+fn is_any_length(word: &str) -> bool {
     if word == "0" {
         return true;
     }
-    let number = word
-        .strip_suffix("px")
-        .or_else(|| word.strip_suffix("PX"))
-        .or_else(|| word.strip_suffix("em"))
-        .or_else(|| word.strip_suffix("EM"));
-    matches!(number.and_then(|number| number.trim().parse::<f32>().ok()), Some(value) if value >= 0.0)
+    if let Some(inner) = word
+        .strip_prefix("calc(")
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        return !inner.trim().is_empty();
+    }
+    ["px", "pt", "in", "cm", "mm", "rem", "em", "ch"]
+        .iter()
+        .any(|unit| {
+            word.strip_suffix(unit)
+                .and_then(|number| number.trim().parse::<f32>().ok())
+                .is_some()
+        })
+}
+
+/// Reports whether a word is a non-negative length.
+///
+/// A `calc()` is accepted whatever its sign: layout resolves it and a negative
+/// result reaches the caller as one.
+fn is_length(word: &str) -> bool {
+    is_any_length(word) && !word.trim_start().starts_with('-')
 }
 
 /// Reports whether a word is a non-negative percentage.
@@ -173,6 +192,57 @@ fn is_non_negative_percentage(word: &str) -> bool {
             .and_then(|number| number.trim().parse::<f32>().ok()),
         Some(value) if value >= 0.0
     )
+}
+
+/// Reads an `offset-path`: `none`, or a shape the reader keeps as written.
+///
+/// The shape may carry a coord-box word after its closing parenthesis, such as
+/// `ray(0deg) border-box`, so the test is on the parenthesis and not on the end
+/// of the value. A shape this reader does not name is a form the layout cannot
+/// use, and the declaration is dropped.
+pub(crate) fn offset_path(value: &str) -> Option<&str> {
+    let text = value.trim();
+    if text.eq_ignore_ascii_case("none") {
+        return Some(text);
+    }
+    let lower = text.to_ascii_lowercase();
+    let shapes = [
+        "ray(", "path(", "circle(", "ellipse(", "inset(", "xywh(", "url(",
+    ];
+    (shapes.iter().any(|shape| lower.starts_with(shape)) && lower.contains(')')).then_some(text)
+}
+
+/// Reads an `offset-distance`: `auto`, a length or a percentage.
+pub(crate) fn offset_distance(value: &str) -> Option<&str> {
+    let word = value.trim();
+    if word.eq_ignore_ascii_case("auto") {
+        return Some(word);
+    }
+    (is_length(word) || is_percentage(word)).then_some(word)
+}
+
+/// Reads an `offset-rotate`: `auto`, `reverse`, an angle or `auto <angle>`.
+pub(crate) fn offset_rotate(value: &str) -> Option<&str> {
+    let text = value.trim();
+    if text.eq_ignore_ascii_case("auto") || text.eq_ignore_ascii_case("reverse") {
+        return Some(text);
+    }
+    let rest = text
+        .strip_prefix("auto")
+        .or_else(|| text.strip_prefix("AUTO"))
+        .or_else(|| text.strip_prefix("Auto"));
+    match rest {
+        Some(rest) => is_angle(rest.trim()).then_some(text),
+        None => is_angle(text).then_some(text),
+    }
+}
+
+/// Reports whether a word is an angle: `deg`, `grad`, `turn` or `rad`.
+fn is_angle(word: &str) -> bool {
+    ["deg", "grad", "turn", "rad"].iter().any(|unit| {
+        word.strip_suffix(unit)
+            .is_some_and(|number| number.trim().parse::<f32>().is_ok())
+    })
 }
 
 /// The longhands that a `text-decoration` shorthand fills.
@@ -261,14 +331,12 @@ pub(crate) fn outline(value: &str) -> Outline<'_> {
     outline
 }
 
-/// Reports whether a word is a pixel length: `0`, `10px` or `-4px`.
+/// Reports whether a word is a length, negative included.
+///
+/// Every unit layout reads is accepted, because an offset, a line height or a
+/// spacing may use `pt`, `mm` or a `calc()` as well as `px`.
 pub(crate) fn is_pixel(word: &str) -> bool {
-    if word == "0" {
-        return true;
-    }
-    word.strip_suffix("px")
-        .or_else(|| word.strip_suffix("PX"))
-        .is_some_and(|number| number.trim().parse::<f32>().is_ok())
+    is_any_length(word)
 }
 
 /// Reports whether a word is a percentage length.
@@ -315,17 +383,171 @@ pub(crate) fn border(value: &str) -> Border<'_> {
 /// value, which no part of the engine paints yet.
 pub(crate) fn background(value: &str) -> Background<'_> {
     let mut background = Background::default();
-    for word in words(value) {
-        if word.contains('/') {
-            continue;
-        }
+    // The size comes after a `/`, which joins it to the position. The head
+    // therefore holds the image, the color, the repeat and the position, and
+    // the tail holds the size and the words that follow it.
+    let (head, tail) = value
+        .split_once('/')
+        .map_or((value, ""), |(head, tail)| (head, tail));
+    let mut position: Option<(&str, &str)> = None;
+    for word in words(head) {
         if is_image(word) {
             background.image.get_or_insert(word);
+        } else if is_repeat(word) {
+            background.repeat.get_or_insert(word);
+        } else if is_position(word) {
+            position = Some(match position {
+                None => (word, word),
+                Some((first, _)) => (first, word),
+            });
         } else if is_color_function(word) || (looks_like_color(word) && !is_background_word(word)) {
+            background.color.get_or_insert(word);
+        } else if is_clip(word) {
+            background.clip.get_or_insert(word);
+        }
+    }
+    if let Some((first, last)) = position {
+        background.position = span(head, first, last);
+    }
+    let mut size: Option<(&str, &str)> = None;
+    for word in words(tail) {
+        if !is_size(word) {
+            break;
+        }
+        size = Some(match size {
+            None => (word, word),
+            Some((first, _)) => (first, word),
+        });
+    }
+    if let Some((first, last)) = size {
+        background.size = span(tail, first, last);
+    }
+    // The words after the size keep the rest of the layer: a repeat, a clip
+    // area or a color, in any order.
+    for word in words(tail) {
+        if is_size(word) {
+            continue;
+        }
+        if is_repeat(word) {
+            background.repeat.get_or_insert(word);
+        } else if is_clip(word) {
+            background.clip.get_or_insert(word);
+        } else if is_color_function(word) || looks_like_color(word) {
             background.color.get_or_insert(word);
         }
     }
     background
+}
+
+/// Returns the part of `value` from the start of `first` to the end of `last`.
+///
+/// Both words come from [`words`], so they point into `value`; the slice keeps
+/// the space between them, which the position and the size of a background
+/// carry.
+fn span<'a>(value: &'a str, first: &'a str, last: &'a str) -> Option<&'a str> {
+    let start = (first.as_ptr() as usize).checked_sub(value.as_ptr() as usize)?;
+    let end = (last.as_ptr() as usize)
+        .checked_sub(value.as_ptr() as usize)?
+        .checked_add(last.len())?;
+    value.get(start..end)
+}
+
+/// Reports whether a word repeats a background.
+fn is_repeat(word: &str) -> bool {
+    [
+        "repeat",
+        "repeat-x",
+        "repeat-y",
+        "no-repeat",
+        "space",
+        "round",
+    ]
+    .iter()
+    .any(|keyword| keyword.eq_ignore_ascii_case(word))
+}
+
+/// Reports whether a word places a background: a keyword, a length or a
+/// percentage.
+fn is_position(word: &str) -> bool {
+    ["left", "right", "top", "bottom", "center"]
+        .iter()
+        .any(|keyword| keyword.eq_ignore_ascii_case(word))
+        || is_length(word)
+        || is_non_negative_percentage(word)
+}
+
+/// Reports whether a word sizes a background.
+fn is_size(word: &str) -> bool {
+    word.eq_ignore_ascii_case("auto")
+        || word.eq_ignore_ascii_case("cover")
+        || word.eq_ignore_ascii_case("contain")
+        || is_length(word)
+        || is_non_negative_percentage(word)
+}
+
+/// Reads a `background-repeat` value: one or two of its keywords.
+///
+/// The two-value form is kept as written, because layout reads the horizontal
+/// value first: `repeat space` repeats across and spaces down.
+pub(crate) fn background_repeat(value: &str) -> Option<&str> {
+    let mut count = 0;
+    for word in words(value) {
+        if !is_repeat(word) {
+            return None;
+        }
+        count += 1;
+    }
+    (count > 0 && count <= 2).then(|| value.trim())
+}
+
+/// Reads a `background-position` value: one or two keywords, lengths or
+/// percentages.
+pub(crate) fn background_position(value: &str) -> Option<&str> {
+    let mut count = 0;
+    for word in words(value) {
+        if !is_position(word) {
+            return None;
+        }
+        count += 1;
+    }
+    (count > 0 && count <= 2).then(|| value.trim())
+}
+
+/// Reads a `background-size` value: `auto`, `cover`, `contain`, or one or two
+/// lengths and percentages.
+pub(crate) fn background_size(value: &str) -> Option<&str> {
+    let mut count = 0;
+    for word in words(value) {
+        if !is_size(word) {
+            return None;
+        }
+        count += 1;
+    }
+    (count > 0 && count <= 2).then(|| value.trim())
+}
+
+/// Reads a `background-clip` value: one or two of its three areas.
+pub(crate) fn background_clip(value: &str) -> Option<&str> {
+    let mut count = 0;
+    for word in words(value) {
+        if !is_clip(word) {
+            return None;
+        }
+        count += 1;
+    }
+    (count > 0 && count <= 2).then(|| value.trim())
+}
+
+/// Reads a `text-box-trim` value: one or two of its four keywords.
+pub(crate) fn text_box_trim(value: &str) -> Option<&str> {
+    keywords(value, &["none", "trim-start", "trim-end", "trim-both"])
+}
+
+/// Reports whether a word names a background clip area.
+fn is_clip(word: &str) -> bool {
+    ["border-box", "padding-box", "content-box"]
+        .iter()
+        .any(|keyword| keyword.eq_ignore_ascii_case(word))
 }
 
 /// Reports whether a word of a `border` value is a width.

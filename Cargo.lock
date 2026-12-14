@@ -1165,6 +1165,7 @@ dependencies = [
  "zip-conformance",
  "zip-dom",
  "zip-engine",
+ "zip-net",
 ]
 
 [[package]]

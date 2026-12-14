@@ -201,6 +201,33 @@
 
   var FORBIDDEN_METHODS = { 'CONNECT': true, 'TRACE': true, 'TRACK': true };
 
+  // The values of `RequestInit.redirect`.
+  var REDIRECT_MODES = { follow: true, error: true, manual: true };
+
+  // The values of `RequestInit.referrerPolicy`.
+  var REFERRER_POLICIES = {
+    'no-referrer': true,
+    'no-referrer-when-downgrade': true,
+    'origin': true,
+    'origin-when-cross-origin': true,
+    'same-origin': true,
+    'strict-origin': true,
+    'strict-origin-when-cross-origin': true,
+    'unsafe-url': true
+  };
+
+  // The URL of the document that makes a request, which `Referer` carries.
+  function defaultReferrer() {
+    if (typeof document !== 'undefined' && typeof document.URL === 'string' &&
+        document.URL !== '') {
+      return document.URL;
+    }
+    if (typeof location !== 'undefined' && typeof location.href === 'string') {
+      return location.href;
+    }
+    return '';
+  }
+
   function isForbidden(name) {
     return FORBIDDEN_REQUEST[name] === true ||
         name.slice(0, 6) === 'proxy-' || name.slice(0, 4) === 'sec-';
@@ -626,6 +653,10 @@
     var state = { list: [], guard: 'request' };
     var mode = init.mode === undefined ? 'cors' : String(init.mode);
     var keepalive = init.keepalive === true;
+    var redirect = 'follow';
+    var referrer = defaultReferrer();
+    var referrerPolicy = 'strict-origin-when-cross-origin';
+    var signal = undefined;
     if (input instanceof Request) {
       var source = REQUESTS.get(input);
       url = source.url;
@@ -635,6 +666,10 @@
       }
       mode = source.mode;
       keepalive = source.keepalive === true;
+      redirect = source.redirect;
+      referrer = source.referrer;
+      referrerPolicy = source.referrerPolicy;
+      signal = source.signal;
     } else {
       url = String(input);
     }
@@ -645,11 +680,47 @@
     if (init.method !== undefined) {
       method = String(init.method).toUpperCase();
     }
+    if (init.redirect !== undefined) {
+      redirect = String(init.redirect);
+    }
+    if (REDIRECT_MODES[redirect] !== true) {
+      throw new TypeError("Invalid redirect mode: '" + redirect + "'");
+    }
+    if (init.referrer !== undefined) {
+      referrer = String(init.referrer);
+      if (referrer === 'about:client') {
+        referrer = defaultReferrer();
+      }
+    }
+    if (init.referrerPolicy !== undefined) {
+      referrerPolicy = String(init.referrerPolicy);
+      // An empty value is valid and means the default policy.
+      if (referrerPolicy === '') {
+        referrerPolicy = 'strict-origin-when-cross-origin';
+      }
+    }
+    if (REFERRER_POLICIES[referrerPolicy] !== true) {
+      throw new TypeError("Invalid referrer policy: '" + referrerPolicy + "'");
+    }
+    if (init.signal !== undefined && init.signal !== null) {
+      signal = init.signal;
+    }
+    if (signal === undefined) {
+      // A request always carries a signal, so a page can read one before it
+      // decides to abort the request.
+      signal = typeof AbortController === 'function'
+          ? new AbortController().signal
+          : undefined;
+    }
     var record = {
       url: url,
       method: method,
       mode: mode,
       keepalive: keepalive,
+      redirect: redirect,
+      referrer: referrer,
+      referrerPolicy: referrerPolicy,
+      signal: signal,
       state: state,
       bodyUsed: false,
       buffer: toBodyBytes(init.body)
@@ -672,6 +743,25 @@
   });
   Object.defineProperty(Request.prototype, 'keepalive', {
     get: function () { return REQUESTS.get(this).keepalive === true; },
+    configurable: true
+  });
+  Object.defineProperty(Request.prototype, 'redirect', {
+    get: function () { return REQUESTS.get(this).redirect; },
+    configurable: true
+  });
+  Object.defineProperty(Request.prototype, 'referrer', {
+    get: function () {
+      var referrer = REQUESTS.get(this).referrer;
+      return referrer === '' ? 'about:client' : referrer;
+    },
+    configurable: true
+  });
+  Object.defineProperty(Request.prototype, 'referrerPolicy', {
+    get: function () { return REQUESTS.get(this).referrerPolicy; },
+    configurable: true
+  });
+  Object.defineProperty(Request.prototype, 'signal', {
+    get: function () { return REQUESTS.get(this).signal; },
     configurable: true
   });
   Object.defineProperty(Request.prototype, 'headers', {
@@ -837,6 +927,29 @@
     return list;
   }
 
+  // The origin of a URL, or null when it does not parse.
+  function originOf(href) {
+    try {
+      return new globalThis.URL(href).origin;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function sameOrigin(left, right) {
+    var origin = originOf(left);
+    return origin !== null && origin === originOf(right);
+  }
+
+  // The rejection of a stopped request: the reason of its signal when it has
+  // one, else a `DOMException` named `AbortError`.
+  function abortReason(signal) {
+    if (signal !== null && signal !== undefined && signal.reason !== undefined) {
+      return signal.reason;
+    }
+    return new globalThis.DOMException('signal is aborted without reason', 'AbortError');
+  }
+
   function fetch(input, init) {
     return new Promise(function (resolve, reject) {
       var request;
@@ -846,24 +959,55 @@
         reject(error);
         return;
       }
+      var record = REQUESTS.get(request);
+      var signal = init === null || init === undefined ? undefined : init.signal;
+      if (signal !== null && signal !== undefined && signal.aborted === true) {
+        reject(abortReason(signal));
+        return;
+      }
       if (typeof globalThis.__zipFetchStart !== 'function') {
         reject(new TypeError('fetch is not supported by this host'));
         return;
       }
-      var record = REQUESTS.get(request);
       var body = record.buffer === null ? null : toByteStringBody(record.buffer);
       var id = globalThis.__zipFetchStart(record.method, record.url,
-                                         flattenHeaders(record.state.list), body);
+                                         flattenHeaders(record.state.list), body,
+                                         record.redirect, record.referrer,
+                                         record.referrerPolicy);
       if (typeof id !== 'number' || id < 0) {
         reject(new TypeError('Failed to fetch'));
         return;
       }
-      PENDING.set(id, { resolve: resolve, reject: reject, url: record.url });
+      var pending = {
+        resolve: resolve,
+        reject: reject,
+        url: record.url,
+        mode: record.mode,
+        redirect: record.redirect,
+        signal: signal,
+        onAbort: null
+      };
+      PENDING.set(id, pending);
+      if (signal !== null && signal !== undefined &&
+          typeof signal.addEventListener === 'function') {
+        pending.onAbort = function () {
+          if (PENDING.get(id) !== pending) {
+            return;
+          }
+          PENDING.delete(id);
+          if (typeof globalThis.__zipFetchCancel === 'function') {
+            globalThis.__zipFetchCancel(id);
+          }
+          reject(abortReason(signal));
+        };
+        signal.addEventListener('abort', pending.onAbort);
+      }
     });
   }
 
   // The host calls this once for each finished request.
-  globalThis.__zipNetSettle = function (id, ok, status, statusText, flatHeaders, bodyText) {
+  globalThis.__zipNetSettle = function (id, ok, status, statusText, flatHeaders,
+                                        bodyText, url, redirected) {
     // `XMLHttpRequest` starts through the same bridge, so it takes its own
     // identifiers first.
     var xhr = globalThis.__zipXhrPending;
@@ -880,8 +1024,56 @@
       return;
     }
     PENDING.delete(id);
+    if (pending.onAbort !== null && pending.signal !== null &&
+        pending.signal !== undefined &&
+        typeof pending.signal.removeEventListener === 'function') {
+      pending.signal.removeEventListener('abort', pending.onAbort);
+    }
     if (ok !== true) {
       pending.reject(new TypeError('Failed to fetch'));
+      return;
+    }
+    var finalUrl = typeof url === 'string' && url !== '' ? url : pending.url;
+    if (status >= 300 && status <= 399) {
+      // `error` turns a redirect into a network error, and `manual` hands the
+      // page an opaque redirect: no status, no header, no body.
+      if (pending.redirect === 'error') {
+        pending.reject(new TypeError('Failed to fetch'));
+        return;
+      }
+      if (pending.redirect === 'manual') {
+        // A `no-cors` request cannot look at a redirect at all: the standard
+        // makes it a network error instead of an opaque redirect.
+        if (pending.mode === 'no-cors') {
+          pending.reject(new TypeError('Failed to fetch'));
+          return;
+        }
+        pending.resolve(responseFor({
+          status: 0,
+          statusText: '',
+          type: 'opaqueredirect',
+          url: finalUrl,
+          redirected: false,
+          state: { list: [], guard: 'immutable' },
+          bodyUsed: false,
+          buffer: new Uint8Array(0)
+        }));
+        return;
+      }
+    }
+    // A `no-cors` request sees a basic response only when the response is
+    // same-origin; anything else is opaque: no status, no header, no body.
+    if (pending.mode === 'no-cors' && !sameOrigin(pending.url, finalUrl)) {
+      pending.resolve(responseFor({
+        status: 0,
+        statusText: '',
+        type: 'opaque',
+        url: '',
+        redirected: false,
+        state: { list: [], guard: 'immutable' },
+        bodyUsed: false,
+        buffer: new Uint8Array(0)
+      }));
       return;
     }
     // The header list of a response is immutable: a script reads it.
@@ -889,8 +1081,8 @@
       status: status,
       statusText: typeof statusText === 'string' ? statusText : '',
       type: 'basic',
-      url: pending.url,
-      redirected: false,
+      url: finalUrl,
+      redirected: redirected === true,
       state: { list: parseHeaders(flatHeaders), guard: 'immutable' },
       bodyUsed: false,
       buffer: fromByteStringBody(typeof bodyText === 'string' ? bodyText : '')

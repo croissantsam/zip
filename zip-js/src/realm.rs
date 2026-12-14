@@ -63,7 +63,7 @@ pub(crate) fn open_frame_realm<'s>(
         return Ok(context.global(scope));
     }
     let options = v8::ContextOptions {
-        global_template: Some(super::named::global_template(scope)),
+        global_template: super::named::global_template(scope),
         ..Default::default()
     };
     let context = Context::new(scope, options);
@@ -198,6 +198,7 @@ pub(crate) fn context_of_root<'s>(
 /// the wrappers are released here.
 pub(crate) fn close_frame_realms() {
     FRAME_REALMS.with(|cell| cell.borrow_mut().clear());
+    super::named::clear();
     ORIGIN_TOKEN.with(|cell| *cell.borrow_mut() = None);
     PAGE_REALM.with(|cell| *cell.borrow_mut() = None);
     NODE_WRAPPERS.with(|cell| cell.borrow_mut().clear());
@@ -255,8 +256,9 @@ impl<'a> ScriptRealm<'a> {
         let installed = {
             let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut isolate));
             let scope = &mut handle_scope.init();
+            let template = super::named::prepare(scope);
             let options = v8::ContextOptions {
-                global_template: Some(super::named::global_template(scope)),
+                global_template: Some(template),
                 ..Default::default()
             };
             let context = v8::Context::new(scope, options);

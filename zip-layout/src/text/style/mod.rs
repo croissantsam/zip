@@ -10,10 +10,11 @@
 
 mod value;
 
+use crate::types::InlinePaint;
 use crate::{Decoration, color, pixel};
 use value::{
-    MEDIUM, NORMAL_LINE_HEIGHT, decoration, font_size, inset, line_height, spacing, tab_size,
-    underline_offset,
+    MEDIUM, NORMAL_LINE_HEIGHT, breaks, decoration, font_size, inline_paint, inset, line_height,
+    spacing, tab_size, underline_offset,
 };
 use zip_dom::{Document, NodeId};
 use zip_style::{ComputedStyle, ComputedStyles, PropertyId};
@@ -102,6 +103,9 @@ pub(super) struct TextStyle {
     underline_offset: f32,
     /// `[start, end]` shortening of the decoration lines.
     inset: [Inset; 2],
+    /// What the inline element paints behind this text, when it declares a
+    /// background or a border.
+    pub(super) paint: Option<InlinePaint>,
 }
 
 impl TextStyle {
@@ -119,6 +123,7 @@ impl TextStyle {
                 tab_size: 8.0,
                 underline_offset: 0.0,
                 inset: [Inset::Px(0.0), Inset::Px(0.0)],
+                paint: None,
             };
         };
         let color = color::parse(style.get(PropertyId::Color)).unwrap_or([0, 0, 0, 255]);
@@ -141,6 +146,7 @@ impl TextStyle {
                 font_size,
             ),
             inset: inset(style.get(PropertyId::TextDecorationInset)),
+            paint: inline_paint(style, color),
         }
     }
 
@@ -284,23 +290,75 @@ pub(super) fn alignment(style: Option<&ComputedStyle<'_>>) -> Alignment {
     }
 }
 
-/// Reads `text-indent` of the first line of a block of the given width.
+/// How far `text-indent` moves the first line and the lines after it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct Indent {
+    /// Indent of the first line of the block, in CSS pixels.
+    pub(super) first: f32,
+    /// Indent of every other line, in CSS pixels.
+    pub(super) rest: f32,
+}
+
+/// Reads `text-indent` of a block of the given width.
 ///
 /// A pixel length, a percentage of the content width and an `em` length are
-/// read, and a negative value moves the line to the left, as CSS allows.
-pub(super) fn text_indent(style: Option<&ComputedStyle<'_>>, width: f32, font_size: f32) -> f32 {
+/// read, and a negative value moves the line to the left, as CSS allows. The
+/// `hanging` keyword moves the value to every line but the first, and
+/// `each-line` is read but has no effect until the pass knows where a forced
+/// break starts a new block of lines.
+pub(super) fn text_indent(style: Option<&ComputedStyle<'_>>, width: f32, font_size: f32) -> Indent {
     let Some(style) = style else {
-        return 0.0;
+        return Indent::default();
     };
     let text = style.get(PropertyId::TextIndent);
-    let first = text.split_whitespace().next().unwrap_or("0px");
-    if let Some(percent) = first.strip_suffix('%') {
+    let mut value = 0.0;
+    let mut hanging = false;
+    for word in text.split_whitespace() {
+        if word.eq_ignore_ascii_case("hanging") {
+            hanging = true;
+        } else if word.eq_ignore_ascii_case("each-line") {
+            continue;
+        } else {
+            value = indent_value(word, width, font_size);
+        }
+    }
+    if hanging {
+        Indent {
+            first: 0.0,
+            rest: value,
+        }
+    } else {
+        Indent {
+            first: value,
+            rest: 0.0,
+        }
+    }
+}
+
+/// Reads one `text-indent` length against the content width and the font size.
+fn indent_value(word: &str, width: f32, font_size: f32) -> f32 {
+    if let Some(percent) = word.strip_suffix('%') {
         if let Ok(value) = percent.trim().parse::<f32>() {
             return width * value / 100.0;
         }
     }
-    if first.ends_with("em") {
-        return spacing(first, font_size);
+    if word.ends_with("em") {
+        return spacing(word, font_size);
     }
-    pixel(first).unwrap_or(0.0)
+    pixel(word).unwrap_or(0.0)
+}
+
+/// Reads `text-box-trim`: which end of the block drops its half-leading.
+///
+/// The reader keeps the two keywords it draws. `none`, an empty value and a
+/// word it does not know trim nothing, so a page never loses its leading by
+/// accident.
+pub(super) fn text_box_trim(style: Option<&ComputedStyle<'_>>) -> (bool, bool) {
+    let Some(style) = style else {
+        return (false, false);
+    };
+    let text = style.get(PropertyId::TextBoxTrim);
+    let start = breaks(text, &["trim-start", "trim-both"]);
+    let end = breaks(text, &["trim-end", "trim-both"]);
+    (start, end)
 }

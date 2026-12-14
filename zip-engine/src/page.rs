@@ -131,6 +131,12 @@ impl Page {
     /// and replace it for the next page. `None` makes every request fail, which
     /// is the state of a page that a host renders with no network at all.
     pub fn set_network(&mut self, network: Option<Box<dyn Network>>) {
+        // `document.cookie` reads and writes the same pot as the transport, so
+        // the page binding takes it from the network the host gives.
+        let bridge = network
+            .as_deref()
+            .and_then(|network| network.cookie_bridge());
+        zip_js::set_bridge(bridge);
         zip_js::set_network(network);
     }
 

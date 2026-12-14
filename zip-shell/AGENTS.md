@@ -43,5 +43,6 @@ There is no page input, no favicon and no reload, stop, back or forward. The
 page area shows the pixels of `zip_engine_copy_page_pixels` at the page
 viewport size, and the title with a placeholder when no frame exists. The frame
 is copied after a navigation finishes and after a viewport change, not on every
-poll. The engine paints one block level and its background colours, so most
-pages give a white image with a few boxes.
+poll. The engine paints block boxes, their background colours, borders,
+gradients, shadows, outlines and Ahem text. An image or another font still
+gives an approximate result.

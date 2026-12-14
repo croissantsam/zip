@@ -23,7 +23,7 @@ brick. That is the chain.
 | Link | Base | Suite | Measurable cases | Ready |
 |---|---|---|---|---|
 | `whatwg-url-parser` | none | WPT `url/` JSON | 1,376 cases: 987 + 284 + 87 + 18 | done |
-| `dom-tree` | `html5lib-parser` | WPT html5lib `.dat` | 1,973 cases, 62 files | done, 0.1.0 published |
+| `dom-tree` | `html5lib-parser` | WPT html5lib `.dat` | 1,973 cases, 62 files | done, 0.1.3 published |
 | `selector-matcher` | `html5lib-parser` + `dom-tree` | WPT `css/selectors/` | 402 files, subset to fix | blocked on a runner |
 | `css-syntax` | none | `css-parsing-tests` JSON | not pinned | blocked on the suite |
 
@@ -31,18 +31,14 @@ brick. That is the chain.
 
 A review of the workspace, in the order the chain allows.
 
-### 1. `dom-tree`: ready to start
+### 1. `dom-tree`: done
 
-- Suite: the 1,973 html5lib `.dat` cases, already copied into the parser
-  brick. Its `tests/wpt.rs` shows how to run them over any tree.
-- Move: `zip-dom/src/document.rs` (854 lines), `node.rs` (580), `sink.rs`
-  (148) and `error.rs` (61), with a local `NodeId`.
-- `zip-dom` uses `zip-base` only for `NodeId`, one re-export, so the brick can
-  drop the engine dependency.
-- Keep the encoding step and the XML parts out: the brick proves the tree, and
-  the suite covers the tree.
-- The brick parses with `html5lib-parser` and compares the tree with the
-  expected serialization of each case.
+- The brick holds `src/document.rs`, `src/node.rs`, `src/sink.rs`,
+  `src/parse.rs` and `src/ids.rs`.
+- It owns `NodeId`, so it depends on no engine crate.
+- Its only dependency is the published `html5lib-parser`.
+- It runs the 1,973 html5lib cases over its own tree.
+- `zip-dom` re-exports it and adds the XML entry points.
 
 ### 2. `selector-matcher`: close, blocked on a runner
 
@@ -82,9 +78,9 @@ A review of the workspace, in the order the chain allows.
 - Suite: `url/resources/urltestdata.json`, `setters_tests.json`, `toascii.json`
   and `percent-encoding.json`, run by `tests/tools/wpt-url`.
 - Expectations: `tests/zip-expectations/wpt.url.expectations`.
-- `urltestdata.json`, `setters_tests.json` and `toascii.json` run. The
-  percent-encoding file is skipped with a reason until its feature exists.
-- Done when all 1,366 cases pass, the brick's own checks pass, and it is
+- All four case files run: `urltestdata.json`, `setters_tests.json`,
+  `toascii.json` and `percent-encoding.json`.
+- Done: all 1,376 cases pass, the brick's own checks pass, and the crate is
   published.
 
 ## Link 2: the DOM tree
@@ -94,7 +90,7 @@ A review of the workspace, in the order the chain allows.
 - Suite: the 1,973 html5lib `.dat` cases, written into this tree. A diff comes
   from the tree, because the parser below is frozen and green.
 - Mutations stay out. They need a page, so they stay in the engine.
-- Done when all 1,973 cases pass and `zip-dom` uses the brick by path.
+- Done: all 1,973 cases pass and `zip-dom` uses the brick by path.
 
 ## Link 3: the selector matcher
 
@@ -147,10 +143,8 @@ its suite, not for all HTML. The freeze covers its suite.
 ## Status
 
 - The plan is written.
-- Link 1 exists: `third-party/whatwg-url-parser`, `tests/tools/wpt-url` and
-  `tests/zip-expectations/wpt.url.expectations`. `zip-net` uses the brick by
-  path, and the first run is recorded in `docs/conformance-status.md`.
-- Link 1 now has its repository (`croissantsam/whatwg-url-parser`), its submodule
-  entry, its own suite in that repository and a CI job in the workspace.
-- Remaining for link 1: publish the crate on crates.io, and pass the 1,366
-  cases.
+- Link 1 is done: `third-party/whatwg-url-parser` is published (0.1.6), and
+  all 1,376 cases pass. `zip-net` uses it by path.
+- Link 2 is done: `third-party/dom-tree` is published (0.1.3), and `zip-dom`
+  uses it by path.
+- The selector matcher is blocked on its runner.

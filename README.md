@@ -1,14 +1,13 @@
 # Zip
 
 Zip is an independent web browser engine written in Rust, with a native Swift
-macOS shell written in SwiftUI and planned for milestone M7. The engine must
-stay platform independent, headless capable and embeddable through a stable
-public API.
+macOS shell written in SwiftUI. The engine must stay platform independent,
+headless capable and embeddable through a stable public API.
 
 The full project charter is [`instruction.md`](instruction.md), which links its
 parts under [`docs/`](docs/).
 
-## Status: M0 complete, M1 in progress, M2 and M3 started
+## Status: M0 complete, M1 and M2 in progress, M3 started, M6 and M7 early
 
 M0 foundation:
 
@@ -21,17 +20,21 @@ M0 foundation:
 
 M1:
 
-- `zip-net`: absolute URL parsing with relative resolution, data URLs, and
-  HTML byte decoding.
-- `zip-dom`: arena-based document object model with insert, remove and replace,
-  plus `parse_document` and `parse_fragment`, which run the parser into it.
+- `zip-net`: absolute URL parsing with relative resolution, data URLs, HTML
+  byte decoding, an HTTP/1.1 client, a cookie jar and an HTTP cache. It has no
+  TLS yet, so `https:` does not load.
+- `dom-tree`: the arena document, its nodes, its `TreeSink` and its parse entry
+  points. It is the third brick, in `third-party/dom-tree`, and it is published
+  on crates.io. The WPT html5lib cases test it over the tree.
+- `zip-dom`: re-exports `dom-tree` for the engine and adds the XML entry points.
 - `html5lib-parser`: HTML tokenizer and tree builder with active formatting
   elements and the adoption agency. It writes through the `TreeSink` trait and
   has no dependencies, so another project can supply its own tree. It is
   published on crates.io as `html5lib-parser`, and it is the first brick of
   `third-party/`: its own repository, used by path, tested by its own suite.
 - The engine parses `about:blank` and non-base64 `data:text/html` URLs into a
-  private document. `Page` exposes only the title and document presence.
+  private document. `Page` exposes safe summaries such as the title, document
+  presence and the painted canvas; DOM internals stay private.
 - Conformance: the pinned WPT and Test262 checkouts live under `tests/`, and
   `zip-wpt-html-parser` runs the html5lib parser cases natively. Every case
   runs: fragment parsing, the scripting flag and parse-time scripts exist.
@@ -43,11 +46,14 @@ M2 is in progress:
 - `zip-css`: the CSS tokenizer, the stylesheet parser and the selector matcher.
   It parses selectors and matches one against element facts; it never reads the
   DOM.
-- `zip-style`: the cascade and the computed styles of eight properties
-  (`display`, `visibility`, `color`, `background-color`, `font-size`,
-  `font-weight`, `font-style`, `text-align`). It walks the document once, so a
-  parent is always computed before its children.
-- There is no value parsing, no shorthand expansion and no layout.
+- `zip-style`: the cascade and the computed styles of 56 properties. It walks
+  the document once, so a parent is always computed before its children. It
+  reads the `style` attribute and expands the `margin`, `padding`, `background`,
+  `border` and `border-radius` shorthands.
+- `zip-layout`: block layout with inline text in Ahem metrics, margins, padding,
+  borders, `position` and `overflow`.
+- Value parsing is partial: colors, lengths, the border and background parts
+  and the text properties have readers. Other values stay text.
 
 M3 has started early with JavaScript. `zip-js` runs page scripts through V8,
 the `v8` crate at version 158.1.0, and `zip-engine` re-exports its realm:
@@ -56,8 +62,8 @@ the `v8` crate at version 158.1.0, and `zip-engine` re-exports its realm:
   private document. `Page::open_script_realm` keeps one realm open across
   evaluations, so globals and promise jobs persist. Both report the completion
   text, the `document.write` counts and the number of nodes added.
-- A script sees a small `document` global: `write`, `title`, `body`,
-  `createElement`, `createEvent` and `getElementById`.
+- A script sees `document` and the DOM: `Node`, `Element`, the selectors,
+  ranges, `TreeWalker`, `MutationObserver` and the rest of the binding surface.
 - A script sees the DOM event system: `Event`, `CustomEvent` and `EventTarget`,
   with `addEventListener`, `removeEventListener` and `dispatchEvent`. A
   dispatch runs the capture, target and bubble phases over the node ancestors
@@ -65,48 +71,57 @@ the `v8` crate at version 158.1.0, and `zip-engine` re-exports its realm:
   `stopImmediatePropagation` set the standard flags.
 - The HTML parser runs the `script` elements of a document when its host passes
   a script runner. The WPT runner passes one, so its scripted cases run.
+- The page also gets `fetch`, `XMLHttpRequest`, `URL`, `URLSearchParams`,
+  `document.cookie`, `btoa` and `atob`, `Blob`, `TextEncoder`, `TextDecoder`
+  and `iframe` documents. `Page::set_network` gives a page its transport:
+  `HttpNetwork` starts one socket worker and `SharedNetwork` lends one network
+  to many pages.
 - Navigation does not run page scripts yet, and `zip-ffi` does not expose
   scripts.
 
 The HTML support is a subset. The full named character reference table is
-missing. Network navigation, paint, rendering surfaces and the Swift shell are
-not implemented. Do not describe Zip as a working browser.
+missing. Network navigation and rendering surfaces are not implemented. The
+first paint slice paints block boxes and Ahem text, and `zip-shell/` opens one
+window over the `zip-ffi` pixel call. Do not describe Zip as a working browser.
 
 ## Layout
 
 ```text
 zip-base/      Common value types
-zip-net/       URL parsing, data URLs, HTML decoding
+zip-net/       URL parsing, data URLs, HTML decoding, HTTP client, cookies, cache
 zip-css/       CSS tokenizer and parser
 zip-style/     Selector matching, cascade and computed styles
-zip-layout/    Block layout: body box and block children
+zip-layout/    Block layout, inline text in Ahem metrics, position and overflow
 zip-paint/     Canvas and painter: layout boxes to pixels
 zip-js/        JavaScript realm and DOM bindings for page scripts
-zip-dom/       Document object model
+zip-dom/       Re-export of the DOM brick, plus the XML entry points
 third-party/   Bricks: crates a suite tests whole, each in its own repository
 third-party/html5lib-parser/
                       HTML tokenizer and tree builder
+third-party/whatwg-url-parser/
+                      URL parser with relative resolution
+third-party/dom-tree/
+                      Arena DOM tree and its parser sink
 zip-engine/    Engine embedding API
 zip-ffi/       C ABI used by external embedders
 zip-cli/       Headless browser application
+zip-shell/     SwiftUI macOS application; calls zip-ffi only
 docs/          Parts of the project charter
-tests/         Pinned WPT and Test262 suites, expectations, checker and runner
+tests/         Pinned WPT and Test262 suites, expectations, checker and runners
 ```
 
 The dependency direction is one way:
 
 ```text
-zip-cli ─┐
-         ├─> zip-engine ─> zip-base
-zip-ffi ─┘             ├─> zip-net
-                       ├─> zip-dom ─> html5lib-parser
-                       └─> v8
-
-zip-style ─> zip-css, zip-dom ─> zip-base
-
-zip-dom ─> html5lib-parser, zip-base
-
-zip-css, html5lib-parser        (no dependencies)
+zip-cli, zip-ffi ─> zip-engine
+zip-engine ─> zip-base, zip-dom, zip-js, zip-layout, zip-net, zip-paint
+zip-dom    ─> dom-tree ─> html5lib-parser
+zip-net    ─> whatwg-url-parser
+zip-js     ─> v8, zip-dom, zip-net, zip-style, html5lib-parser
+zip-layout ─> zip-base, zip-dom, zip-style
+zip-paint  ─> zip-base, zip-layout
+zip-style  ─> zip-css, zip-dom
+zip-css    (no dependencies)
 ```
 
 `zip-engine` must never depend on `zip-ffi`, and no engine crate may depend on
@@ -120,10 +135,12 @@ and has its own GitHub repository, so any project can use it without Zip.
 | Crate | What it does | Source |
 |---|---|---|
 | `html5lib-parser` | HTML tokenizer and tree builder, over any `TreeSink` | [github.com/croissantsam/html5lib-parser](https://github.com/croissantsam/html5lib-parser) ([crates.io](https://crates.io/crates/html5lib-parser)) |
+| `whatwg-url-parser` | WHATWG URL parser with relative resolution | [github.com/croissantsam/whatwg-url-parser](https://github.com/croissantsam/whatwg-url-parser) ([crates.io](https://crates.io/crates/whatwg-url-parser)) |
+| `dom-tree` | Arena DOM tree and `TreeSink` for an HTML parser | [github.com/croissantsam/dom-tree](https://github.com/croissantsam/dom-tree) ([crates.io](https://crates.io/crates/dom-tree)) |
 
-More libraries will come: the URL parser against WPT `url/`, and the selector
-matcher against WPT `css/selectors/`, are the next candidates. The wrapper
-crates `zip-*` are part of the engine and are not new libraries.
+More libraries will come: the selector matcher against WPT `css/selectors/` is
+the next candidate. The wrapper crates `zip-*` are part of the engine and are
+not new libraries.
 
 ## Build and test
 
@@ -140,6 +157,18 @@ cargo run -p zip-wpt-harness -- dom --out target/wpt.dom.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.dom.expectations \
   --results target/wpt.dom.results --complete
+cargo run -p zip-wpt-harness -- fetch --out target/wpt.fetch.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.fetch.expectations \
+  --results target/wpt.fetch.results --complete
+cargo run -p zip-wpt-url -- --out target/wpt.url.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.url.expectations \
+  --results target/wpt.url.results --complete
+cargo run -p zip-wpt-reftest -- --out target/wpt.reftest.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.reftest.expectations \
+  --results target/wpt.reftest.results --complete
 cargo build -p zip-ffi
 cc -std=c11 -Wall -Wextra -Werror -I zip-ffi/include \
   zip-ffi/tests/header_smoke.c target/debug/libzip_ffi.a \
@@ -179,8 +208,10 @@ adds the Linux system libraries.
 ## Documentation
 
 - [`AGENTS.md`](AGENTS.md): short operating rules for AI agents.
-- [github.com/croissantsam/html5lib-parser](https://github.com/croissantsam/html5lib-parser):
-  the HTML parser library we publish.
+- [github.com/croissantsam/html5lib-parser](https://github.com/croissantsam/html5lib-parser),
+  [github.com/croissantsam/whatwg-url-parser](https://github.com/croissantsam/whatwg-url-parser)
+  and [github.com/croissantsam/dom-tree](https://github.com/croissantsam/dom-tree):
+  the libraries we publish.
 - [`docs/`](docs/): the charter, split by subject.
 - Local `AGENTS.md` files in each crate: responsibilities, invariants and tests.
 - [`docs/conformance-status.md`](docs/conformance-status.md): every test suite,

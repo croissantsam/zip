@@ -60,6 +60,18 @@ past the edge.
   each channel scaled by 0.8 or 1.2 and clamped.
 - A `clip` from layout restricts what a box or a run paints: the painted
   rectangle is intersected with it, and an empty intersection paints nothing.
+- A box with a `transform` paints through its matrix: a translation or a scale
+  stays a rectangle, a rotation or a skew becomes a parallelogram, filled
+  scanline by scanline from the matrix inverse, with no antialiasing. A
+  transform aligned with the axes moves the runs of the box; a rotation leaves
+  their text in place, and the gradient, the shadow and the outline of a
+  rotated box are not drawn.
+- A box with a background `layer` paints its gradient as one tile of the
+  declared size at the declared position, repeated on the declared axes and
+  clipped to the declared area. `cover` and `contain` fill the layer, because a
+  gradient has no intrinsic size. A box without a layer paints its gradient
+  over the whole border box, as before. One image layer only: a list keeps its
+  first.
 - A run with a `decoration` paints its lines after its glyphs: `underline` at the
 bottom of the run, `overline` at the top, `line_through` in the middle, of the
 run width and the declared thickness. `offset` moves the underline down and the

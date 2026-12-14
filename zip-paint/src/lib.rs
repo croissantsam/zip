@@ -26,6 +26,8 @@ mod outline;
 mod rect;
 mod shadow;
 mod text;
+mod tile;
+mod transform;
 
 pub use image::RgbaImage;
 
@@ -94,8 +96,15 @@ pub fn paint(layout: &Layout, viewport: ViewportSize) -> Option<RgbaImage> {
         paint_box(&mut image, child);
     }
     // Text paints over the boxes, because a box paints its background before
-    // its own text and a later sibling does not overlap an earlier one.
-    text::paint(&mut image, layout.text());
+    // its own text and a later sibling does not overlap an earlier one. A run
+    // of a transformed box moves with that box.
+    let mut boxes = Vec::new();
+    if let Some(body) = layout.body() {
+        boxes.push(body);
+    }
+    boxes.extend_from_slice(layout.children());
+    let runs = transform::runs(layout.text(), &boxes);
+    text::paint(&mut image, &runs);
     Some(image)
 }
 
@@ -117,6 +126,20 @@ fn paint_box(image: &mut RgbaImage, block: &zip_layout::BlockBox) {
     if frame.is_empty() {
         return;
     }
+    if let Some(matrix) = block.transform {
+        match transform::mapped(frame, &matrix) {
+            Some(mapped) if !mapped.is_empty() => paint_layers(image, block, mapped),
+            Some(_) => {}
+            None => transform::paint(image, block, frame, &matrix),
+        }
+        return;
+    }
+    paint_layers(image, block, frame);
+}
+
+/// Paints the background, the gradient, the border and the outline of a box in
+/// the rectangle it occupies.
+fn paint_layers(image: &mut RgbaImage, block: &zip_layout::BlockBox, frame: Rect) {
     let radius = frame.radius(block.border_radius);
 
     if let Some(shadow) = block.shadow {
@@ -126,7 +149,12 @@ fn paint_box(image: &mut RgbaImage, block: &zip_layout::BlockBox) {
         rect::fill(image, frame, frame, background, radius);
     }
     if let Some(gradient) = block.gradient {
-        gradient::paint(image, frame, &gradient, radius);
+        // A layer repeats one tile across the area `background-clip` keeps; a
+        // box with no layer paints its gradient once over the border box.
+        match block.layer {
+            Some(layer) => tile::paint(image, &layer, &gradient),
+            None => gradient::paint(image, frame, &gradient, radius),
+        }
     }
     if let Some(color) = visible(block.border_color) {
         border::paint(

@@ -88,6 +88,22 @@ pub struct Request {
     pub body: Vec<u8>,
     /// What to do with a redirect response.
     pub redirect: RedirectMode,
+    /// URL of the document that made the request, or empty when there is none.
+    pub referrer: String,
+    /// The `referrerPolicy` of the request, such as
+    /// `strict-origin-when-cross-origin`. An empty string means the default.
+    pub referrer_policy: String,
+}
+
+impl Request {
+    /// Reports whether the transport must stop at the first redirect.
+    ///
+    /// A host reads this instead of naming [`RedirectMode`], so the mode can
+    /// grow without a change in every host.
+    #[must_use]
+    pub fn stops_at_redirect(&self) -> bool {
+        self.redirect != RedirectMode::Follow
+    }
 }
 
 /// One response the host received.
@@ -146,6 +162,14 @@ pub trait Network {
 
     /// Stops one request. A response that arrives later is dropped.
     fn cancel(&self, id: RequestId);
+
+    /// Returns the cookie pot of this network, when it keeps one.
+    ///
+    /// `document.cookie` reads and writes through it. A network that keeps no
+    /// pot returns `None`, and the page then reads an empty string.
+    fn cookie_bridge(&self) -> Option<std::sync::Arc<dyn crate::CookieBridge>> {
+        None
+    }
 }
 
 thread_local! {
@@ -256,12 +280,16 @@ fn fetch_start(
             .collect()
     };
     let redirect = RedirectMode::parse(&arguments.get(4).to_rust_string_lossy(scope));
+    let referrer = arguments.get(5).to_rust_string_lossy(scope);
+    let referrer_policy = arguments.get(6).to_rust_string_lossy(scope);
     let request = Request {
         method,
         url,
         headers: parse_headers(&headers),
         body,
         redirect,
+        referrer,
+        referrer_policy,
     };
     let identifier = match start(request) {
         Ok(id) => id.get() as i32,

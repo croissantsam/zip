@@ -6,6 +6,10 @@
 use crate::*;
 use zip_style::{ComputedStyle, PropertyId};
 
+mod calc;
+
+use calc::{calc_inside, expression};
+
 /// Font size of the root element, which `rem` resolves against.
 pub(crate) const ROOT_FONT: f32 = 16.0;
 
@@ -18,6 +22,13 @@ pub(crate) enum Length {
     Px(f32),
     /// A percentage of the containing block, kept as a fraction.
     Percent(f32),
+    /// A `calc()` that is a pixel part plus a percentage part.
+    Calc {
+        /// The pixel part, already resolved.
+        px: f32,
+        /// The percentage part, kept as a fraction of the base.
+        percent: f32,
+    },
 }
 
 impl Length {
@@ -28,32 +39,56 @@ impl Length {
     /// advance, so one `ch` is exactly one `em`, which is why the two share an
     /// arm. `rem` is the root font size, sixteen pixels. Returns `None` for a
     /// form this slice does not read, such as `calc()` or another unit.
-    fn read(value: &str, font_size: f32) -> Option<Self> {
+    pub(crate) fn read(value: &str, font_size: f32) -> Option<Self> {
         let value = value.trim();
         if value.eq_ignore_ascii_case("auto") {
             return Some(Self::Auto);
+        }
+        if let Some(inner) = calc_inside(value) {
+            let sum = expression(inner, font_size)?;
+            let finite = sum.px.is_finite() && sum.percent.is_finite();
+            return finite.then_some(Self::Calc {
+                px: sum.px,
+                percent: sum.percent,
+            });
         }
         if let Some(number) = value.strip_suffix('%') {
             let fraction = number.trim().parse::<f32>().ok()? / 100.0;
             return fraction.is_finite().then_some(Self::Percent(fraction));
         }
-        for (suffix, unit) in [("rem", ROOT_FONT), ("em", font_size), ("ch", font_size)] {
+        for (suffix, unit) in [
+            ("px", 1.0),
+            ("pt", 96.0 / 72.0),
+            ("in", 96.0),
+            ("cm", 96.0 / 2.54),
+            ("mm", 96.0 / 25.4),
+            ("rem", ROOT_FONT),
+            ("em", font_size),
+            ("ch", font_size),
+        ] {
             if let Some(number) = value.strip_suffix(suffix) {
                 let multiplier = number.trim().parse::<f32>().ok()?;
                 let resolved = unit * multiplier;
                 return resolved.is_finite().then_some(Self::Px(resolved));
             }
         }
-        pixel(value).map(Self::Px)
+        if value == "0" || value.eq_ignore_ascii_case("0PX") {
+            return Some(Self::Px(0.0));
+        }
+        None
     }
 
     /// Returns the length in CSS pixels, or `None` for `auto`.
-    fn resolve(self, base: f32) -> Option<f32> {
+    pub(crate) fn resolve(self, base: f32) -> Option<f32> {
         match self {
             Self::Auto => None,
             Self::Px(value) => value.is_finite().then_some(value),
             Self::Percent(fraction) => {
                 let value = base * fraction;
+                value.is_finite().then_some(value)
+            }
+            Self::Calc { px, percent } => {
+                let value = px + base * percent;
                 value.is_finite().then_some(value)
             }
         }
@@ -77,7 +112,11 @@ pub(crate) struct Offsets {
 ///
 /// A percentage of a vertical offset needs a definite height and counts as
 /// `auto` without one, as CSS does.
-pub(crate) fn offsets(style: Option<&ComputedStyle<'_>>, width: f32, height: Option<f32>) -> Offsets {
+pub(crate) fn offsets(
+    style: Option<&ComputedStyle<'_>>,
+    width: f32,
+    height: Option<f32>,
+) -> Offsets {
     let vertical = |property: PropertyId| match height {
         Some(base) => offset_px(style, property, base),
         None => match length(style, property) {
@@ -94,7 +133,11 @@ pub(crate) fn offsets(style: Option<&ComputedStyle<'_>>, width: f32, height: Opt
 }
 
 /// Returns one declared offset in CSS pixels; `None` means `auto`.
-pub(crate) fn offset_px(style: Option<&ComputedStyle<'_>>, property: PropertyId, base: f32) -> Option<f32> {
+pub(crate) fn offset_px(
+    style: Option<&ComputedStyle<'_>>,
+    property: PropertyId,
+    base: f32,
+) -> Option<f32> {
     match length(style, property)? {
         Length::Auto => None,
         declared => declared.resolve(base),
@@ -137,7 +180,11 @@ pub(crate) struct Horizontal {
 /// the free space of an `auto` margin resolve against it. `default_margin` is
 /// the user agent margin of the element, [`BODY_MARGIN`] for the body and zero
 /// for a descendant.
-pub(crate) fn horizontal(style: Option<&ComputedStyle<'_>>, base: f32, default_margin: f32) -> Horizontal {
+pub(crate) fn horizontal(
+    style: Option<&ComputedStyle<'_>>,
+    base: f32,
+    default_margin: f32,
+) -> Horizontal {
     let (border_width, border_color) = border(style);
     let padding_left = length_px(style, PropertyId::PaddingLeft, base).unwrap_or(0.0);
     let padding_right = length_px(style, PropertyId::PaddingRight, base).unwrap_or(0.0);
@@ -221,7 +268,11 @@ pub(crate) fn font_size_px(style: &ComputedStyle<'_>) -> f32 {
 }
 
 /// Returns a declared length in CSS pixels, never below zero.
-pub(crate) fn length_px(style: Option<&ComputedStyle<'_>>, property: PropertyId, base: f32) -> Option<f32> {
+pub(crate) fn length_px(
+    style: Option<&ComputedStyle<'_>>,
+    property: PropertyId,
+    base: f32,
+) -> Option<f32> {
     length(style, property)?
         .resolve(base)
         .map(|value| value.max(0.0))
@@ -248,7 +299,11 @@ pub(crate) fn margin(
 }
 
 /// Returns one vertical margin in CSS pixels. `auto` counts as zero.
-pub(crate) fn vertical_margin(style: Option<&ComputedStyle<'_>>, property: PropertyId, base: f32) -> f32 {
+pub(crate) fn vertical_margin(
+    style: Option<&ComputedStyle<'_>>,
+    property: PropertyId,
+    base: f32,
+) -> f32 {
     match length(style, property) {
         Some(Length::Auto) | None => 0.0,
         Some(declared) => declared.resolve(base).map_or(0.0, |value| value.max(0.0)),
@@ -265,6 +320,11 @@ pub(crate) fn used_height(style: Option<&ComputedStyle<'_>>, base: Option<f32>) 
         Length::Auto => None,
         Length::Px(value) => value.is_finite().then_some(value.max(0.0)),
         Length::Percent(fraction) => base.map(|base| (base * fraction).max(0.0)),
+        Length::Calc { px, percent } => match base {
+            Some(base) => Some((px + base * percent).max(0.0)),
+            None if percent == 0.0 => Some(px.max(0.0)),
+            None => None,
+        },
     }
 }
 

@@ -8,6 +8,18 @@ browser harness subset. A suite runner writes one results file per run.
 |---|---|---|
 | `wpt.expectations` | WPT `3d7a5a5` | No known failure, none not run |
 | `wpt.dom.expectations` | WPT `3d7a5a5` | Known failures and skips of the `dom/` cases |
+| `wpt.domparsing.expectations` | WPT `3d7a5a5` | Known failures and skips of the `domparsing/` cases |
+| `wpt.mathml.expectations` | WPT `3d7a5a5` | Known failures and skips of the `mathml/` cases |
+| `wpt.conformance-checkers.expectations` | WPT `3d7a5a5` | Known failures and skips of the `conformance-checkers/` files; the suite is not `testharness.js` and reports 0 tests |
+| `wpt.svg.expectations` | WPT `3d7a5a5` | Known failures and skips of the `svg/` cases |
+| `wpt.referrer-policy.expectations` | WPT `3d7a5a5` | Known failures and skips of the `referrer-policy/` cases |
+| `wpt.content-security-policy.expectations` | WPT `3d7a5a5` | Known failures and skips of the `content-security-policy/` cases |
+| `wpt.mixed-content.expectations` | WPT `3d7a5a5` | Known failures and skips of the `mixed-content/` cases |
+| `wpt.service-workers.expectations` | WPT `3d7a5a5` | Known failures and skips of the `service-workers/` cases |
+| `wpt.shadow-dom.expectations` | WPT `3d7a5a5` | Known failures and skips of the `shadow-dom/` cases |
+| `wpt.navigation-api.expectations` | WPT `3d7a5a5` | Known failures and skips of the `navigation-api/` cases |
+| `wpt.webvtt.expectations` | WPT `3d7a5a5` | Known failures and skips of the `webvtt/` cases |
+| `wpt.fetch.expectations` | WPT `3d7a5a5` | Known failures and skips of the `fetch/` cases |
 | `wpt.url.expectations` | WPT `3d7a5a5` | Known failures and skips of the `url/` cases |
 | `wpt.reftest.expectations` | WPT `3d7a5a5` | Known failures and skips of the `css/` reftests, each with a reason |
 | `test262.expectations` | Test262 `e4a5a93b` | None yet; V8 exists, no case is wired in (M3) |
@@ -17,8 +29,18 @@ The counts of the last run are in
 
 The `wpt.expectations` entries cover `html/syntax/parsing/resources/*.dat`, run
 by `zip-wpt-html-parser`. The `wpt.dom.expectations` entries cover `dom/`, run by
-`zip-wpt-harness` through `testharness.js`. The `wpt.url.expectations` entries
-cover `url/`, run by `zip-wpt-url` against the `whatwg-url-parser` brick.
+`zip-wpt-harness` through `testharness.js`. The `wpt.domparsing.expectations`
+and `wpt.mathml.expectations` entries cover `domparsing/` and `mathml/`, through
+the same harness. The `wpt.svg.expectations`, `wpt.referrer-policy.expectations`,
+`wpt.content-security-policy.expectations`, `wpt.mixed-content.expectations`,
+`wpt.service-workers.expectations`, `wpt.shadow-dom.expectations`,
+`wpt.navigation-api.expectations` and `wpt.webvtt.expectations` entries cover
+their areas, through the same harness. `wpt.conformance-checkers.expectations`
+records that area with 0 tests: it checks markup, not browser behavior. The
+`wpt.fetch.expectations` entries cover the `fetch/` directories that run,
+through the same harness. The
+`wpt.url.expectations` entries cover `url/`, run by `zip-wpt-url` against the
+`whatwg-url-parser` brick.
 
 ## Why these files exist
 
@@ -77,6 +99,26 @@ skip css/selectors/has.html
 `suite` and `revision` are required and must match the expectation file. Every
 result names `pass`, `fail` or `skip` and a path. A `skip` line may carry a
 reason.
+
+## Baseline a new area
+
+A new area starts from one real run, never from a hand-written list. The
+runner writes a results file and a log of the per-file counts, and `baseline`
+turns them into an expectation file:
+
+```sh
+cargo run -p zip-wpt-harness -- AREA --out target/wpt.area.results \
+  --details 2>target/wpt.area.log
+cargo run -p zip-conformance -- baseline \
+  --results target/wpt.area.results \
+  --expectations tests/zip-expectations/wpt.area.expectations \
+  --owner @wpt.area --log target/wpt.area.log
+```
+
+A passing file gets no entry. Every failing file becomes `fail` and every
+skipped file becomes `skip`, with the counts from the log. `--force` replaces
+an existing file. The entries are a baseline, not a verdict: triage them and
+move a fixed case out of the file.
 
 ## Commands
 

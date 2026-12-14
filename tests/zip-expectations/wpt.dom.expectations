@@ -2,14 +2,13 @@
 #
 # Cases: dom/ of the pinned WPT checkout, run by zip-wpt-harness.
 # The counts come from `cargo run -p zip-wpt-harness -- dom --details`.
-# The 364 passing files are not listed: an unexpected pass is reported and
+# The 381 passing files are not listed: an unexpected pass is reported and
 # does not fail a run. Remove an entry when Zip starts to pass it.
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
 
 # dom/abort
 skip dom/abort/abort-signal-any-crash.html @dom not run: not a testharness test
-fail dom/abort/abort-signal-any.any.js @dom 13 of 14 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/abort/abort-signal-timeout.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 # dom/abort/crashtests
 skip dom/abort/crashtests/any-on-abort.html @dom not run: not a testharness test
@@ -29,8 +28,6 @@ skip dom/crashtests/append-child-recurse.html @dom not run: not a testharness te
 skip dom/crashtests/appendChild-document.html @dom not run: not a testharness test
 skip dom/crashtests/normalize-crash.html @dom not run: not a testharness test
 # dom/events
-fail dom/events/AddEventListenerOptions-signal.any.js @dom 4 of 11 tests pass: 7 failed, 0 timed out, harness status 0
-fail dom/events/Event-dispatch-listener-order.window.js @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/Event-dispatch-on-disabled-elements.html @dom 4 of 9 tests pass: 2 failed, 3 timed out, harness status 0
 fail dom/events/Event-dispatch-redispatch.html @dom 0 of 3 tests pass: 1 failed, 2 timed out, harness status 0
 fail dom/events/Event-dispatch-single-activation-behavior.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
@@ -51,12 +48,12 @@ fail dom/events/event-global-event-targets.html @dom 4 of 5 tests pass: 1 failed
 fail dom/events/event-global-extra.window.js @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
 fail dom/events/event-global-is-still-set-when-coercing-beforeunload-result.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/event-global-is-still-set-when-reporting-exception-onerror.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/events/event-global.html @dom 5 of 8 tests pass: 2 failed, 1 timed out, harness status 0
+fail dom/events/event-global.html @dom 7 of 8 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/events/event-global.worker.js @dom not run: needs a worker runtime
-fail dom/events/event-listener-not-fully-active-adopted-node.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
-fail dom/events/event-listener-not-fully-active-callback.html @dom 2 of 4 tests pass: 2 failed, 0 timed out, harness status 0
+fail dom/events/event-listener-not-fully-active-adopted-node.html @dom 1 of 5 tests pass: 4 failed, 0 timed out, harness status 0
+fail dom/events/event-listener-not-fully-active-callback.html @dom 1 of 4 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/events/event-listener-not-fully-active-navigated.html @dom 0 of 3 tests pass: 1 failed, 2 timed out, harness status 0
-fail dom/events/event-listener-not-fully-active-target.html @dom 0 of 16 tests pass: 16 failed, 0 timed out, harness status 0
+fail dom/events/event-listener-not-fully-active-target.html @dom 1 of 16 tests pass: 15 failed, 0 timed out, harness status 0
 fail dom/events/focus-event-document-move.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 0
 fail dom/events/handler-count.html @dom 0 of 2 tests pass: 0 failed, 2 timed out, harness status 0
 skip dom/events/keypress-dispatch-crash.html @dom not run: not a testharness test
@@ -123,9 +120,9 @@ fail dom/events/scrolling/scroll-cross-origin-iframes.html @dom 0 of 1 tests pas
 skip dom/events/scrolling/scroll-cross-origin-iframes.sub.html @dom not run: needs HTTPS or server templating
 fail dom/events/scrolling/scroll-event-fired-to-element.html @dom 1 of 4 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/events/scrolling/scroll-event-fired-to-iframe.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
-fail dom/events/scrolling/scroll-event-not-fired-on-ancestor-style-change.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
+fail dom/events/scrolling/scroll-event-not-fired-on-ancestor-style-change.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 0
 fail dom/events/scrolling/scroll-events-fired-once-per-frame-across-display-none.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/events/scrolling/scrollIntoView-in-onscroll-to-sticky.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
+fail dom/events/scrolling/scrollIntoView-in-onscroll-to-sticky.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/scrolling/scrollend-event-fired-after-instant-scroll-in-microtask.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/scrolling/scrollend-event-fired-after-layout-clamping.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/scrolling/scrollend-event-fired-after-sequence-of-scrolls.tentative.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
@@ -144,9 +141,9 @@ fail dom/events/scrolling/scrollend-event-fires-to-iframe-window.html @dom 0 tes
 fail dom/events/scrolling/scrollend-event-for-user-scroll.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
 fail dom/events/scrolling/scrollend-event-handler-content-attributes.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
 fail dom/events/scrolling/scrollend-event-not-fired-after-removing-scroller.tentative.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
-fail dom/events/scrolling/scrollend-event-not-fired-on-no-scroll.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
+fail dom/events/scrolling/scrollend-event-not-fired-on-no-scroll.html @dom 0 of 4 tests pass: 1 failed, 3 timed out, harness status 0
 fail dom/events/scrolling/scrollend-fires-to-text-input.html @dom 0 of 5 tests pass: 0 failed, 5 timed out, harness status 0
-fail dom/events/scrolling/scrollend-with-snap-on-fractional-offset.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
+fail dom/events/scrolling/scrollend-with-snap-on-fractional-offset.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/scrolling/visibility-hidden-scrolls.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/events/scrolling/wheel-event-composed.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 0
 fail dom/events/scrolling/wheel-event-no-scroll-after-prevent-default.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
@@ -158,7 +155,7 @@ fail dom/events/scrolling/wheel-event-transactions-target-move.html @dom 0 of 1 
 fail dom/events/scrolling/wheel-event-transactions-target-removal.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/scrolling/wheel-event-transactions-target-resize.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
 # dom/events
-fail dom/events/shadow-relatedTarget.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
+fail dom/events/shadow-relatedTarget.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/events/webkit-animation-end-event.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
 fail dom/events/webkit-animation-iteration-event.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
 fail dom/events/webkit-animation-start-event.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
@@ -181,7 +178,7 @@ fail dom/nodes/Document-base-url-not-live.window.js @dom 0 of 2 tests pass: 0 fa
 fail dom/nodes/Document-characterSet-normalization-1.html @dom 18 of 315 tests pass: 297 failed, 0 timed out, harness status 0
 fail dom/nodes/Document-characterSet-normalization-2.html @dom 0 of 339 tests pass: 339 failed, 0 timed out, harness status 0
 fail dom/nodes/Document-cloneNode-about-base-url-relative.window.js @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
-fail dom/nodes/Document-cloneNode-about-base-url.window.js @dom 4 of 5 tests pass: 1 failed, 0 timed out, harness status 0
+fail dom/nodes/Document-cloneNode-about-base-url.window.js @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
 fail dom/nodes/Document-cloneNode-base-url-xml.window.js @dom 2 of 3 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/Document-cloneNode-base-url.window.js @dom 2 of 11 tests pass: 9 failed, 0 timed out, harness status 0
 fail dom/nodes/Document-cloneNode-srcdoc-base-url.window.js @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
@@ -259,7 +256,7 @@ fail dom/nodes/Element-webkitMatchesSelector.html @dom 668 of 669 tests pass: 1 
 fail dom/nodes/MutationObserver-attributes.html @dom 38 of 42 tests pass: 1 failed, 3 timed out, harness status 0
 fail dom/nodes/MutationObserver-callback-order.window.js @dom 1 of 3 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/MutationObserver-childList.html @dom 22 of 40 tests pass: 11 failed, 7 timed out, harness status 0
-fail dom/nodes/MutationObserver-cross-realm-callback-report-exception.html @dom 0 tests declared: 0 failed, 0 timed out, harness status 0
+fail dom/nodes/MutationObserver-cross-realm-callback-report-exception.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/MutationObserver-document.html @dom 1 of 4 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/nodes/MutationObserver-inner-outer.html @dom 2 of 3 tests pass: 0 failed, 1 timed out, harness status 0
 skip dom/nodes/MutationObserver-nested-crash.html @dom not run: not a testharness test
@@ -267,27 +264,24 @@ fail dom/nodes/MutationObserver-textContent.html @dom 3 of 4 tests pass: 1 faile
 fail dom/nodes/MutationObserver-transient-registered-observers.window.js @dom 5 of 17 tests pass: 12 failed, 0 timed out, harness status 0
 fail dom/nodes/MutationObserver-xml-parser.xhtml @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/Node-appendChild-cereactions-vs-script.window.js @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/Node-appendChild.html @dom 8 of 11 tests pass: 3 failed, 0 timed out, harness status 0
+fail dom/nodes/Node-appendChild.html @dom 11 of 11 tests pass: 0 failed, 0 timed out, harness status 0
 fail dom/nodes/Node-cloneNode-document-allow-declarative-shadow-roots.window.js @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/Node-cloneNode-external-stylesheet-no-bc.sub.html @dom not run: needs HTTPS or server templating
 skip dom/nodes/Node-cloneNode-on-inactive-document-crash.html @dom not run: not a testharness test
 fail dom/nodes/Node-cloneNode.html @dom 134 of 135 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/Node-contains-xml.xml @dom 7 of 8 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/Node-insertBefore.html @dom 33 of 40 tests pass: 7 failed, 0 timed out, harness status 0
 fail dom/nodes/Node-isConnected-shadow-dom.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/Node-isConnected.html @dom 1 of 2 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/Node-isEqualNode-iframe1.xml @dom not run: not a testharness test
 skip dom/nodes/Node-isEqualNode-iframe2.xml @dom not run: not a testharness test
 fail dom/nodes/Node-isEqualNode-xhtml.xhtml @dom 13 of 14 tests pass: 0 failed, 1 timed out, harness status 0
 fail dom/nodes/Node-isEqualNode.html @dom 8 of 9 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/Node-lookupNamespaceURI.html @dom 70 of 75 tests pass: 5 failed, 0 timed out, harness status 0
+fail dom/nodes/Node-lookupNamespaceURI.html @dom 72 of 75 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/nodes/Node-lookupPrefix.xhtml @dom 4 of 11 tests pass: 7 failed, 0 timed out, harness status 0
 fail dom/nodes/Node-mutation-adoptNode.html @dom 1 of 2 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/Node-normalize.html @dom 7 of 8 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/Node-parentNode-iframe.html @dom not run: not a testharness test
 fail dom/nodes/Node-parentNode.html @dom 4 of 5 tests pass: 0 failed, 1 timed out, harness status 0
 fail dom/nodes/Node-properties.html @dom 724 of 726 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/nodes/Node-removeChild.html @dom 19 of 28 tests pass: 9 failed, 0 timed out, harness status 0
 fail dom/nodes/Node-replaceChild.html @dom 26 of 29 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/nodes/NodeList-live-mutations.window.js @dom 3 of 4 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/NodeList-static-length-getter-tampered-2.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
@@ -340,7 +334,7 @@ fail dom/nodes/insertion-removing-steps/Node-appendChild-three-scripts-from-frag
 fail dom/nodes/insertion-removing-steps/Node-appendChild-three-scripts.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/insertion-removing-steps/change-event.window.js @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/insertion-removing-steps/frame-post-connection-steps.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
-fail dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.js @dom 1 of 4 tests pass: 3 failed, 0 timed out, harness status 0
+fail dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.js @dom 3 of 4 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/insertion-removing-steps/insertion-removing-steps-script.window.js @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 # dom/nodes
 fail dom/nodes/live-collections-batched-mutations.window.js @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
@@ -364,9 +358,7 @@ fail dom/nodes/moveBefore/css-transition-to-disconnected-document.html @dom 0 of
 fail dom/nodes/moveBefore/css-transition-trigger.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/custom-element-move-reactions.html @dom 0 of 7 tests pass: 7 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/dialog-moveBefore-shadow-root.html @dom 0 of 7 tests pass: 1 failed, 6 timed out, harness status 0
-fail dom/nodes/moveBefore/fieldset-child-blur-event.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/moveBefore/fieldset-child-date-input-blur-event.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/moveBefore/fire-focusin-focusout.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
+fail dom/nodes/moveBefore/fire-focusin-focusout.html @dom 1 of 5 tests pass: 4 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/focus-preserve-render.html @dom not run: not a testharness test
 fail dom/nodes/moveBefore/focus-preserve.html @dom 2 of 5 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/focus-within.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
@@ -377,14 +369,13 @@ fail dom/nodes/moveBefore/hover-style-update.html @dom 0 of 2 tests pass: 2 fail
 fail dom/nodes/moveBefore/iframe-document-preserve.window.js @dom 2 of 7 tests pass: 0 failed, 5 timed out, harness status 0
 skip dom/nodes/moveBefore/input-moveBefore-crash.html @dom not run: not a testharness test
 fail dom/nodes/moveBefore/listed-form-element-reset.html @dom 2 of 6 tests pass: 4 failed, 0 timed out, harness status 0
-fail dom/nodes/moveBefore/live-range-updates.html @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/modal-dialog.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/moveBefore-as-flex-item.html @dom not run: not a testharness test
 fail dom/nodes/moveBefore/moveBefore-child-list-selector-invalidation.html @dom 0 of 9 tests pass: 9 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/moveBefore-custom-element-registry.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/moveBefore-dir-auto-shadow-host.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/moveBefore-dir.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/moveBefore/moveBefore-disconnected-id-map.html @dom 1 of 4 tests pass: 3 failed, 0 timed out, harness status 0
+fail dom/nodes/moveBefore/moveBefore-disconnected-id-map.html @dom 2 of 4 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/moveBefore-display-contents-detach.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/moveBefore-display-lock-preserve.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/moveBefore-first-letter-detach.html @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
@@ -399,14 +390,12 @@ skip dom/nodes/moveBefore/moveBefore-input-list-target-inserted-crash.html @dom 
 skip dom/nodes/moveBefore/moveBefore-input-list-target-removed-crash.html @dom not run: not a testharness test
 fail dom/nodes/moveBefore/moveBefore-into-disconnecting-subtree-iframe.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/moveBefore-into-display-none.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/moveBefore/moveBefore-lang.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/moveBefore-legend-input-crash.html @dom not run: not a testharness test
 fail dom/nodes/moveBefore/moveBefore-legend-into-content-visibility-hidden.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/moveBefore-name-map.html @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/moveBefore-old-parent-removed-recalc.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/moveBefore-optgroup-crash.html @dom not run: not a testharness test
 fail dom/nodes/moveBefore/moveBefore-optgroup.html @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
-fail dom/nodes/moveBefore/moveBefore-option-recalc-style.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/moveBefore-out-of-flow-sibling-crash.html @dom not run: not a testharness test
 fail dom/nodes/moveBefore/moveBefore-parent-slot-changed-detach.html @dom 1 of 3 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/moveBefore-radio-groups.html @dom 1 of 8 tests pass: 7 failed, 0 timed out, harness status 0
@@ -415,9 +404,9 @@ fail dom/nodes/moveBefore/moveBefore-scroll-marker.html @dom 0 of 1 tests pass: 
 skip dom/nodes/moveBefore/moveBefore-select-hr-crash.html @dom not run: not a testharness test
 fail dom/nodes/moveBefore/moveBefore-selector-matching.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/moveBefore-shadow-boundary-id-change.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/nodes/moveBefore/moveBefore-shadow-host-id-map.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
+fail dom/nodes/moveBefore/moveBefore-shadow-host-id-map.html @dom 2 of 4 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/moveBefore-shadow-inside.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/moveBefore/moveBefore-shadow-root.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
+fail dom/nodes/moveBefore/moveBefore-shadow-root.html @dom 1 of 5 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/moveBefore-size-query.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/moveBefore-slot.html @dom not run: not a testharness test
 skip dom/nodes/moveBefore/moveBefore-slotted-element-crash.html @dom not run: not a testharness test
@@ -426,9 +415,7 @@ fail dom/nodes/moveBefore/moveBefore-source-in-picture.html @dom 0 of 1 tests pa
 fail dom/nodes/moveBefore/moveBefore-style-roots.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/moveBefore-subframe-count-crash.html @dom not run: not a testharness test
 fail dom/nodes/moveBefore/mutation-observer-moved-subtree.window.js @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/moveBefore/mutation-observer.html @dom 1 of 2 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/nonce.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/moveBefore/object-crash-regression.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/pointer-events.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/popover-preserve.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/preserve-render-blocking-style.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
@@ -455,10 +442,8 @@ fail dom/nodes/node-realm-preserved-across-frameless-adoption.html @dom 0 of 4 t
 fail dom/nodes/post-connection-steps-shadow-tree.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/processing-instruction-attributes-clone-and-range.html @dom 104 of 136 tests pass: 32 failed, 0 timed out, harness status 0
 fail dom/nodes/processing-instruction-attributes.html @dom 753 of 755 tests pass: 2 failed, 0 timed out, harness status 0
-fail dom/nodes/query-target-in-load-event.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 0
+fail dom/nodes/query-target-in-load-event.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/query-target-in-load-event.part.html @dom not run: not a testharness test
-fail dom/nodes/querySelector-empty-id.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/querySelector-id-nth-child.html @dom 1 of 2 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/querySelector-mixed-case.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/remove-and-adopt-thcrash.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/remove-from-shadow-host-and-adopt-into-iframe.html @dom not run: not a testharness test
@@ -473,9 +458,8 @@ fail dom/observable/tentative/idlharness.html @dom 0 tests declared: 0 failed, 0
 fail dom/observable/tentative/observable-catch.any.js @dom 8 of 9 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/observable/tentative/observable-constructor.any.js @dom 38 of 44 tests pass: 6 failed, 0 timed out, harness status 0
 fail dom/observable/tentative/observable-constructor.window.js @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-event-target-incumbent.html @dom 0 of 4 tests pass: 0 failed, 4 timed out, harness status 0
+fail dom/observable/tentative/observable-event-target-incumbent.html @dom 0 of 4 tests pass: 1 failed, 3 timed out, harness status 0
 fail dom/observable/tentative/observable-event-target-window-realm.window.js @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
-fail dom/observable/tentative/observable-finally.any.js @dom 9 of 10 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/observable/tentative/observable-forEach.window.js @dom 1 of 2 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/observable/tentative/observable-from-iterable-abort-incumbent.html @dom 0 of 4 tests pass: 0 failed, 4 timed out, harness status 0
 fail dom/observable/tentative/observable-from.any.js @dom 31 of 48 tests pass: 15 failed, 2 timed out, harness status 0
@@ -548,4 +532,3 @@ skip dom/traversal/unfinished/010.xml @dom not run: not a testharness test
 # dom
 fail dom/window-extends-event-target.html @dom 1 of 3 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/xpath-evaluation-detached-nodes.html @dom 0 of 19 tests pass: 19 failed, 0 timed out, harness status 0
-fail dom/xpath-result-single-node-value-nullable.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
