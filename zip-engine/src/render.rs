@@ -57,6 +57,32 @@ impl RgbaImage {
         }
     }
 
+    /// Sets every pixel of one rectangle to one color.
+    ///
+    /// The rectangle is clipped to the image, so a negative origin or a size
+    /// that runs past the edge paints only the part inside it. A zero size and
+    /// an empty intersection paint nothing.
+    pub fn fill_rect(&mut self, x: i32, y: i32, width: u32, height: u32, rgba: [u8; 4]) {
+        let image_width = i64::from(self.width);
+        let image_height = i64::from(self.height);
+        let left = i64::from(x).max(0);
+        let top = i64::from(y).max(0);
+        let right = (i64::from(x) + i64::from(width)).min(image_width);
+        let bottom = (i64::from(y) + i64::from(height)).min(image_height);
+        if left >= right || top >= bottom {
+            return;
+        }
+        for row in top..bottom {
+            let start = ((row * image_width + left) * 4) as usize;
+            let end = ((row * image_width + right) * 4) as usize;
+            if let Some(line) = self.pixels.get_mut(start..end) {
+                for pixel in line.chunks_exact_mut(4) {
+                    pixel.copy_from_slice(&rgba);
+                }
+            }
+        }
+    }
+
     /// Returns the width in pixels.
     #[must_use]
     pub fn width(&self) -> u32 {

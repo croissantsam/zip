@@ -79,10 +79,11 @@ zip-base/      Common value types
 zip-net/       URL parsing, data URLs, HTML decoding
 zip-css/       CSS tokenizer and parser
 zip-style/     Selector matching, cascade and computed styles
+zip-layout/    Block layout: body box and block children
 zip-dom/       Document object model
 third-party/   Bricks: crates a suite tests whole, each in its own repository
 third-party/html5lib-parser/
-                      HTML tokenizer and tree builder (first brick)
+                      HTML tokenizer and tree builder
 zip-engine/    Engine embedding API
 zip-ffi/       C ABI used by external embedders
 zip-cli/       Headless browser application
@@ -144,6 +145,27 @@ cc -std=c11 -Wall -Wextra -Werror -I zip-ffi/include \
 /tmp/zip_ffi_smoke
 cargo run -p zip-cli -- about:blank
 ```
+
+### Compiler cache
+
+`.cargo/config.toml` sends every `rustc` call through
+[sccache](https://github.com/mozilla/sccache), so a rebuild after a branch
+switch or a `cargo clean` reuses the earlier objects, including the C++ build
+of V8. Install it once:
+
+```sh
+cargo install sccache    # or: brew install sccache
+```
+
+The config turns incremental compilation off, because sccache does not cache
+it. Check the hit rate, and reset it, with `sccache --show-stats` and
+`sccache --zero-stats`. Without sccache installed, a cargo command stops with
+`No such file or directory`; prefix it with `CARGO_BUILD_RUSTC_WRAPPER=` to
+build without the cache. CI does the same through
+`mozilla-actions/sccache-action`, with the GitHub Actions cache as storage.
+
+Bricks under `third-party/` find the same config, because Cargo reads the
+configuration of the parent directories.
 
 The CLI prints the event sequence for one navigation, including the document
 title, and exits non-zero for unsupported URLs. The C smoke test links against

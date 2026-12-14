@@ -21,8 +21,8 @@ It talks to the engine only through `CZip`, the Clang module over
 - The ABI is not thread-safe. Every `zip-ffi` call runs on the main actor.
 - `BrowserModel` is the only type that calls the engine.
 - Copy a `zip_engine_last_error` message at once; the pointer is borrowed.
-- `zip_engine_copy_page_url` and `zip_engine_copy_page_title` need two passes:
-  length first, then the buffer.
+- `zip_engine_copy_page_url`, `zip_engine_copy_page_title` and
+  `zip_engine_copy_page_pixels` need two passes: length first, then the buffer.
 - Check the ABI version at startup and refuse to run on a mismatch.
 - Read the page URL and state from the engine. Never keep a second copy as the
   source of truth.
@@ -39,7 +39,9 @@ The app needs `libzip_ffi.a` from `target/debug` and the macOS system libraries
 
 ## Limits
 
-There is no rendering surface, no page input, no favicon and no reload, stop,
-back or forward. The page area shows the page title from
-`zip_engine_copy_page_title` and a placeholder. `PageView` work and ABI v2 calls
-arrive with the M6 paint work; the plan is in `docs/m7-shell-plan.md`.
+There is no page input, no favicon and no reload, stop, back or forward. The
+page area shows the pixels of `zip_engine_copy_page_pixels` at the page
+viewport size, and the title with a placeholder when no frame exists. The frame
+is copied after a navigation finishes and after a viewport change, not on every
+poll. The engine paints one block level and its background colours, so most
+pages give a white image with a few boxes.

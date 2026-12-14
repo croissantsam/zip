@@ -1,6 +1,7 @@
 #include "zip.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int failures = 0;
@@ -119,6 +120,28 @@ int main(void) {
                                      &title_length) == ZIP_STATUS_OK,
           "title copy");
     check(strcmp(title, "Smoke Title") == 0, "title content");
+
+    uint32_t frame_width = 0;
+    uint32_t frame_height = 0;
+    size_t frame_length = 0;
+    check(zip_engine_copy_page_pixels(engine, page, NULL, 0, &frame_width,
+                                      &frame_height, &frame_length) ==
+              ZIP_STATUS_BUFFER_TOO_SMALL,
+          "pixels size query");
+    check(frame_width == 1024 && frame_height == 768, "pixels size");
+    check(frame_length == (size_t)1024 * 768 * 4, "pixels length");
+    uint8_t *pixels = malloc(frame_length);
+    check(pixels != NULL, "pixels allocation");
+    if (pixels != NULL) {
+        check(zip_engine_copy_page_pixels(engine, page, pixels, frame_length,
+                                          &frame_width, &frame_height,
+                                          &frame_length) == ZIP_STATUS_OK,
+              "pixels copy");
+        check(pixels[0] == 255 && pixels[1] == 255 && pixels[2] == 255 &&
+                  pixels[3] == 255,
+              "white canvas pixel");
+        free(pixels);
+    }
 
     check(zip_engine_close_page(engine, 0) == ZIP_STATUS_INVALID_ARGUMENT,
           "zero page identifier");

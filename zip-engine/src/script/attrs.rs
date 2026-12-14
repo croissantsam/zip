@@ -71,6 +71,23 @@ const CLASSES: &str = r#"
     return qualified;
   }
 
+  // `createAttribute` checks its name against the attribute rule: every
+  // character except a null, an ASCII whitespace, `/`, `>` and `=` is allowed.
+  function checkNewAttributeName(name) {
+    var qualified = checkName(name);
+    for (var index = 0; index < qualified.length; index++) {
+      var code = qualified.charCodeAt(index);
+      if (code === 0 || code === 0x2F || code === 0x3E || code === 0x3D ||
+          code === 9 || code === 10 || code === 12 || code === 13 || code === 32) {
+        throw new DOMException(
+          "The qualified name provided ('" + qualified +
+          "') contains an invalid character.", 'InvalidCharacterError'
+        );
+      }
+    }
+    return qualified;
+  }
+
   function isIndex(key) {
     if (typeof key !== 'string') {
       return false;
@@ -760,7 +777,7 @@ const CLASSES: &str = r#"
   // `createAttribute` takes the name as it stands: it splits nothing and
   // applies no namespace rule, so `:` stays a local name.
   globalThis.__zipCreateAttribute = function (name) {
-    var qualified = checkName(name);
+    var qualified = checkNewAttributeName(name);
     if (isHtmlDocument(documentOfCall(this))) {
       qualified = qualified.toLowerCase();
     }
@@ -993,6 +1010,22 @@ fn attribute_list(
     return_value.set(array.into());
 }
 
+/// Reports whether `name` is a valid attribute local name.
+///
+/// Every character except a null, an ASCII whitespace, `/`, `>` and `=` is
+/// allowed, and the name must not be empty. `setAttribute` and
+/// `toggleAttribute` throw `InvalidCharacterError` on anything else.
+pub(crate) fn is_valid_attribute_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.chars().all(|character| {
+            character != '\0'
+                && !character.is_ascii_whitespace()
+                && character != '/'
+                && character != '>'
+                && character != '='
+        })
+}
+
 /// Reads one attribute value, or null when the attribute is absent.
 fn attribute_get(
     scope: &mut PinScope<'_, '_>,
@@ -1025,6 +1058,14 @@ fn attribute_set(
     };
     let name = arguments.get(1).to_rust_string_lossy(scope);
     let value = arguments.get(2).to_rust_string_lossy(scope);
+    if !is_valid_attribute_name(&name) {
+        super::bindings::throw_dom_exception(
+            scope,
+            "InvalidCharacterError",
+            "the attribute name is not valid",
+        );
+        return;
+    }
     let record_name = name.to_ascii_lowercase();
     let observing = mutation::observing(scope);
     let old = if observing {

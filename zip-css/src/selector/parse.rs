@@ -68,7 +68,11 @@ impl<'t, 'a> Parser<'t, 'a> {
                 // a suite case still uses it.
                 Some(TokenKind::Delim('>')) => {
                     let next = self.skip_trivia(after_trivia + 1).0;
-                    if self.items.get(next).is_some_and(|token| token.kind == TokenKind::Delim('>')) {
+                    if self
+                        .items
+                        .get(next)
+                        .is_some_and(|token| token.kind == TokenKind::Delim('>'))
+                    {
                         (Combinator::Descendant, self.skip_trivia(next + 1).0)
                     } else {
                         (Combinator::Child, after_trivia + 1)
@@ -167,22 +171,27 @@ impl<'t, 'a> Parser<'t, 'a> {
 
     /// Parses an optional namespace prefix before a type or attribute name.
     ///
-    /// It reports the qualifier and the index of the name. A pipe that starts
-    /// an operator (`|=`) names no namespace, and a prefix needs an identifier
-    /// or `*` after the pipe.
+    /// The forms are `*|name` (any namespace), `|name` (no namespace) and
+    /// `prefix|name` (a declared namespace, which stays an error because Zip
+    /// declares none). A pipe that starts an operator (`|=`) names no
+    /// namespace. Each form needs an identifier or `*` as its name.
     fn parse_namespace(&self, start: usize) -> Result<(Namespace, usize), SelectorError> {
         let Some(token) = self.items.get(start) else {
             return Err(SelectorError::UnexpectedEnd);
         };
         let pipe = self.items.get(start + 1).map(|token| token.kind);
+        let name_after_pipe = matches!(pipe, Some(TokenKind::Ident | TokenKind::Delim('*')));
         let after_pipe = self.items.get(start + 2).map(|token| token.kind);
-        let names_a_namespace = matches!(after_pipe, Some(TokenKind::Ident | TokenKind::Delim('*')));
+        let name_after_two = matches!(after_pipe, Some(TokenKind::Ident | TokenKind::Delim('*')));
         match token.kind {
-            TokenKind::Delim('*') if pipe == Some(TokenKind::Delim('|')) && names_a_namespace => {
+            // `*|name`: the name sits two tokens after the `*`.
+            TokenKind::Delim('*') if pipe == Some(TokenKind::Delim('|')) && name_after_two => {
                 Ok((Namespace::Any, start + 2))
             }
-            TokenKind::Delim('|') if names_a_namespace => Ok((Namespace::None, start + 1)),
-            TokenKind::Ident if pipe == Some(TokenKind::Delim('|')) && names_a_namespace => {
+            // `|name`: the name sits right after the pipe.
+            TokenKind::Delim('|') if name_after_pipe => Ok((Namespace::None, start + 1)),
+            // `prefix|name`: the prefix is a name, so nobody declares it.
+            TokenKind::Ident if pipe == Some(TokenKind::Delim('|')) && name_after_two => {
                 Err(SelectorError::UnsupportedNamespace)
             }
             _ => Ok((Namespace::Default, start)),
@@ -199,8 +208,11 @@ impl<'t, 'a> Parser<'t, 'a> {
         let Some(token) = self.items.get(colon + 1) else {
             return Err(SelectorError::UnexpectedEnd);
         };
-        // `::before` and its three companions select no element, so they parse
-        // and never match. Any other two-colon name stays an error.
+        // `::before` and its companions select no element, so they parse and
+        // never match. A functional pseudo-element such as `::slotted(foo)`
+        // selects no element of the light tree either, and an unclosed one ends
+        // at end of input, as a CSS block does. Any other two-colon name stays
+        // an error.
         if token.kind == TokenKind::Colon {
             let Some(name) = self.items.get(colon + 2) else {
                 return Err(SelectorError::UnexpectedEnd);
@@ -212,6 +224,21 @@ impl<'t, 'a> Parser<'t, 'a> {
                 )
             {
                 return Ok((PseudoClass::PseudoElement, colon + 3));
+            }
+            if name.kind == TokenKind::Function
+                && matches!(
+                    name.function_name()
+                        .unwrap_or_default()
+                        .to_ascii_lowercase()
+                        .as_str(),
+                    "slotted" | "part" | "cue" | "highlight" | "picker"
+                )
+            {
+                let next = match self.function_body(colon + 2) {
+                    Ok((_, closing)) => closing + 1,
+                    Err(_) => self.items.len(),
+                };
+                return Ok((PseudoClass::PseudoElement, next));
             }
             return Err(SelectorError::UnsupportedPseudo);
         }
@@ -235,9 +262,7 @@ impl<'t, 'a> Parser<'t, 'a> {
                 "checked" => PseudoClass::Checked,
                 "hover" | "active" | "focus" => PseudoClass::Never,
                 // The one-colon spelling of a pseudo-element.
-                "before" | "after" | "first-line" | "first-letter" => {
-                    PseudoClass::PseudoElement
-                }
+                "before" | "after" | "first-line" | "first-letter" => PseudoClass::PseudoElement,
                 _ => return Err(SelectorError::UnsupportedPseudo),
             };
             return Ok((pseudo, colon + 2));
@@ -299,11 +324,27 @@ impl<'t, 'a> Parser<'t, 'a> {
         let name = decode_ident(name.text);
         let (index, _) = self.skip_trivia(index + 1);
         let Some(token) = self.items.get(index) else {
-            return Err(SelectorError::UnexpectedEnd);
+            // End of input closes the block, so `[align` is `[align]`.
+            return Ok((
+                AttributeSelector::with_case(
+                    namespace,
+                    name,
+                    AttributeOperator::Exists,
+                    String::new(),
+                    false,
+                ),
+                index,
+            ));
         };
         if token.kind == TokenKind::RightBracket {
             return Ok((
-                AttributeSelector::new(name, AttributeOperator::Exists, String::new()),
+                AttributeSelector::with_case(
+                    namespace,
+                    name,
+                    AttributeOperator::Exists,
+                    String::new(),
+                    false,
+                ),
                 index + 1,
             ));
         }
@@ -322,12 +363,11 @@ impl<'t, 'a> Parser<'t, 'a> {
         let (after_value, _) = self.skip_trivia(value_index + 1);
         let (ignore_case, after_flag) = self.parse_attribute_flag(after_value)?;
         let (closing, _) = self.skip_trivia(after_flag);
+        let attribute = AttributeSelector::with_case(namespace, name, operator, value, ignore_case);
         match self.items.get(closing) {
-            Some(token) if token.kind == TokenKind::RightBracket => Ok((
-                AttributeSelector::with_case(namespace, name, operator, value, ignore_case),
-                closing + 1,
-            )),
-            None => Err(SelectorError::UnexpectedEnd),
+            Some(token) if token.kind == TokenKind::RightBracket => Ok((attribute, closing + 1)),
+            // End of input closes the block, so `[align="center"` is valid.
+            None => Ok((attribute, closing)),
             Some(_) => Err(SelectorError::UnexpectedToken),
         }
     }
@@ -461,9 +501,8 @@ fn parse_arguments(items: &[Token<'_>], forgiving: bool) -> Result<SelectorList,
         }
         index += 1;
     }
-    if selectors.is_empty() {
-        return Err(SelectorError::EmptySelector);
-    }
+    // A forgiving list with no valid argument matches nothing, and is not an
+    // error: `:is(ns|div)` with an undeclared prefix selects no element.
     Ok(SelectorList::new(selectors))
 }
 

@@ -32,8 +32,8 @@ pub use lifecycle::{
     zip_engine_create_context, zip_engine_create_page, zip_engine_destroy, zip_engine_set_viewport,
 };
 pub use page_api::{
-    zip_engine_copy_page_title, zip_engine_copy_page_url, zip_engine_last_error,
-    zip_engine_navigate, zip_engine_page_state, zip_engine_poll_event,
+    zip_engine_copy_page_pixels, zip_engine_copy_page_title, zip_engine_copy_page_url,
+    zip_engine_last_error, zip_engine_navigate, zip_engine_page_state, zip_engine_poll_event,
 };
 pub use status::ZipStatus;
 

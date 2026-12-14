@@ -95,22 +95,6 @@ pub(crate) fn set_character_data(
     document.set_character_data(node, text)
 }
 
-/// Returns the `tagName` of an element, or an empty string for other nodes.
-pub(crate) fn tag_name(document: &Document, node: NodeId) -> String {
-    let Some(element) = document
-        .node(node)
-        .and_then(|node| node.data().as_element())
-    else {
-        return String::new();
-    };
-    let name = element.qualified_name();
-    if element.namespace_uri() == Namespace::Html.uri() {
-        name.to_ascii_uppercase()
-    } else {
-        name
-    }
-}
-
 /// Returns the attribute name to store for `name` on `node`.
 ///
 /// The DOM standard lowercases the name of an attribute set on an element in

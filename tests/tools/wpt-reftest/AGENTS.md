@@ -10,14 +10,16 @@ It never writes to the WPT checkout and never changes an upstream case.
 
 ## Current state
 
-The engine paints a white canvas and the body background box, so a case reaches
-the comparison when neither page runs a script, needs a resource, or holds text.
-The rest skip with a reason. On `css/css-color` the 270 cases give 229 `text`,
-21 `blank`, 12 `script`, 8 `resource`; on `css/css-backgrounds` the 575 cases
-give 362 `resource`, 95 `script`, 68 `text`, 50 `blank`. No case passes yet,
-because one block box is not enough to paint a whole page. With `--chromium`
-those 50 blank pairs become 43 differences and 7 `blank` skips: a comparison of
-two engine renders proves nothing, a comparison with a real browser does.
+The engine paints a white canvas, the body background and the background of
+block children, so a case reaches the comparison when neither page runs a
+script, needs a resource, or holds text. The full run of `css/` gives 25 pass,
+71 fail and 18,894 skip. On `css/css-color` the 270 cases give 229 `text`, 20
+`blank`, 12 `script`, 8 `resource` and 1 fail; on `css/css-backgrounds` the 575
+cases give 5 pass, 2 fail, 362 `resource`, 95 `script`, 68 `text` and 43
+`blank`. With `--chromium` 23 of the 25 passes differ from the browser: two
+engine renders can agree on the same wrong page. Only 2 passes hold against
+Chromium, `css-animations/animation-duration-infinite.html` and
+`css-scrollbars/scrollbar-color-012.html`.
 
 A blank pair is a skip, never a pass: two uniform images are equal whatever the
 engine paints, so counting them would inflate the number.

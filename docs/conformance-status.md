@@ -10,15 +10,15 @@ the other sections free of counts.
 
 ## The record
 
-Counts from a run on 2026-12-13, at the pins below. Take new counts from a new
+Counts from a run on 2026-12-14, at the pins below. Take new counts from a new
 run, never from this page.
 
 | Suite | Pin | What runs | Passing checks | Completion |
 |---|---|---|---|---|
 | WPT, html5lib parser cases | `3d7a5a5` | 62 case files, 1,973 cases | 1,973 cases | 2.5% of the 78,097 WPT test files |
 | WPT, `url/` cases | `3d7a5a5` | 4 run files, 1,376 cases | 1,376 cases | 100% of the 1,376 cases |
-| WPT, `dom/` harness | `3d7a5a5` | 611 run files of 868, 61,011 tests | 55,153 tests | 90% of the 61,011 tests |
-| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 2,179 paint one color, 16,794 need text, a resource or a script, 17 lack a reference | 0 | 0% of the 18,990 reftest files |
+| WPT, `dom/` harness | `3d7a5a5` | 611 run files of 868, 61,011 tests | 55,243 tests | 91% of the 61,011 tests |
+| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 25 pass, 71 fail, 18,894 skip | 25 case files | 0.1% of the 18,990 reftest files |
 | Test262 | `e4a5a93b` | No case wired, 54,293 test files | 0 | 0% |
 
 Completion puts the whole suite in the scope and the passing checks in the
@@ -108,28 +108,34 @@ only when it declares a test, every test passes and no script throws.
 A test fails when the page API it calls does not exist. It times out when it
 waits for an event or a promise that never settles. The usual missing APIs:
 
-- A frame shares the realm of its page. The engine emulates a frame window,
-  with that frame's globals and document, but a case that needs two true realms
-  still fails: `Range-insertNode` and `Range-surroundContents` move a node
-  between two frames and compare the trees.
+- A frame has a realm of its own, and the page and its frames read each
+  other's nodes through one shared security token. The wrapper of a node still
+  belongs to the realm that made it, so a page that reads a node of a frame
+  gets an object of its own prototypes, and a page script that walks the frame
+  tree loops until the timer budget runs out. The harness therefore refuses to
+  resolve `..` in a frame source, so a frame does not load `../common.js` yet,
+  and `Range-cloneContents`, `Range-deleteContents`, `Range-extractContents`,
+  `Range-insertNode` and `Range-surroundContents` still miss `setupRangeTests`
+  of the frame. That shared wrapper identity is the first job of `dom/`.
 - The two `Document-characterSet-normalization` files read a resource that the
   WPT server generates from `encoding.py`. The checkout does not hold it, so
   they cannot pass here.
-- The selector matcher lacks `:has()`, a namespace prefix on an attribute
-  (`[*|title]`) and `:scope` in a detached SVG document. This costs
-  `ParentNode-querySelector-All`, `Element-matches` and
-  `Element-webkitMatchesSelector`.
+- The selector matcher lacks `:has()`, `:target` and `:scope` in a detached SVG
+  document, and a lone surrogate in a selector does not match the replaced
+  character the document stores. This costs `ParentNode-querySelector-All`,
+  `Element-matches` and `Element-webkitMatchesSelector`.
 - A range clone of a character-data node appends the tail inside the clone,
   which costs `processing-instruction-attributes-clone-and-range`.
-- `tagName` uppercases in an XHTML document (`Document-createElement`), and
-  `createElementNS` still misses some name-validation cases.
-- `replaceChildren` is not implemented, and `append` and `prepend` fail on a
-  created HTML document whose `body` is null.
-- `HTMLElement.click()` and its activation behavior are missing, which is most
-  of `Event-dispatch-click`.
+- `createElementNS` still misses some name-validation cases, and an attribute
+  table keyed by name cannot hold two attributes of one local name in two
+  namespaces (`attributes.html`, `Element-setAttributeNodeNS`).
+- `replaceChildren` removes and inserts in two steps, so one `MutationRecord`
+  does not carry both the removed and the added nodes.
+- `HTMLElement.click()` and its activation behavior exist. `Event-dispatch-click`
+  now needs `javascript:` URL activation and the `load` and `DOMContentLoaded`
+  events of a navigation.
 - `element.createValueRange` of the tentative `OpaqueRange` suite is missing.
-- The range mutations still miss cases: `insertBefore`, `appendChild`,
-  `splitText`, `cloneRange` and `selectNode`.
+- The range mutations still miss cases: `insertBefore` and `appendChild`.
 - `moveBefore` does not update the form owner.
 - `Element.attributes`: `toggleAttribute` is missing, and an `Attr` is not a
   node.
@@ -199,8 +205,9 @@ cannot run yet: `module`, `async`, agent blocking (`CanBlockIsFalse`,
   them, renders both pages and compares the pixels, and `--chromium` makes a
   real browser paint the reference page so the comparison is not the engine
   against itself. A comparison of two uniform images is a skip, never a pass:
-  it would prove nothing. One block box of paint still covers no whole page, so
-  every case is a recorded skip. The slice is planned in
+  it would prove nothing. The engine paints a white canvas, the body background
+  and the background of block children, so 25 case files pass and the rest
+  carry a reason. The slice is planned in
   [`first-paint-plan.md`](first-paint-plan.md).
 
 ## The expectation files
@@ -305,13 +312,13 @@ When a change moves a count:
 
 In order of what moves the number most:
 
-1. A true second realm for a frame, so the range insert and surround matrices
-   run. It is the largest gap left in `dom/`.
-2. The remaining range mutations, `cloneRange` and `selectNode` cases.
+1. One wrapper per node across the realms of one page, so a page reads a frame
+   node with the frame's prototypes. Then resolve `..` in a frame source, so a
+   frame loads `../common.js`. The five range content and move matrices are the
+   largest gap left in `dom/`, and every one of them waits on this.
+2. The remaining range mutations, the `cloneRange` and `insertBefore` cases.
 3. The three selector gaps above, which hold back the query and match files.
-4. `HTMLElement.click()` and its activation behavior.
-5. `replaceChildren`, `append` and `prepend` on a created document, and
-   `toggleAttribute`.
+4. `replaceChildren` as one mutation record, and `toggleAttribute`.
 6. The form owner of `moveBefore` and the childList records of
    `MutationObserver`.
 7. Shadow DOM slots and the flattened tree, `XPathResult` and `window.frames`.

@@ -5,6 +5,7 @@ use crate::computed::ComputedStyle;
 use crate::property::PropertyId;
 use crate::selector::DomFacts;
 use crate::stylesheet::StyleSheet;
+use zip_css::{Declaration, parse_declarations};
 use zip_dom::{Document, NodeId};
 
 /// Computed styles of one document, indexed by node.
@@ -23,10 +24,14 @@ impl<'a> ComputedStyles<'a> {
     /// Computes the style of every node in `document`.
     ///
     /// Sheets are in document order: a later sheet wins a tie against an
-    /// earlier one, as a later `<style>` element does. The tree is walked once
-    /// from the root, so a parent is always computed before its children and
+    /// earlier one, as a later `<style>` element does. The `style` attribute of
+    /// an element is applied after every sheet. The tree is walked once from
+    /// the root, so a parent is always computed before its children and
     /// inheritance needs no second pass.
-    pub fn compute(document: &Document, sheets: &[&StyleSheet<'a>]) -> Self {
+    ///
+    /// The values borrow the sheet text and the document text, so both must
+    /// live as long as the result.
+    pub fn compute(document: &'a Document, sheets: &[&StyleSheet<'a>]) -> Self {
         let mut values = vec![ComputedStyle::initial(); document.node_count()];
         let facts = DomFacts::new(document);
         let mut candidates = Vec::new();
@@ -51,6 +56,8 @@ impl<'a> ComputedStyles<'a> {
                 .is_some_and(|current| current.as_element().is_some());
             if is_element {
                 ignored += cascade::collect(&facts, node, sheets, &mut candidates);
+                let inline = inline_declarations(document, node);
+                ignored += cascade::collect_inline(&inline, &mut candidates);
                 cascade::apply(&mut candidates, &mut style);
                 elements += 1;
             }
@@ -98,6 +105,24 @@ impl<'a> ComputedStyles<'a> {
     pub fn ignored_properties(&self) -> usize {
         self.ignored
     }
+}
+
+/// Parses the declarations of one element's `style` attribute.
+///
+/// Returns an empty list when the element has no such attribute. The returned
+/// declarations borrow the attribute text, which the document owns.
+fn inline_declarations<'a>(document: &'a Document, node: NodeId) -> Vec<Declaration<'a>> {
+    let value = document
+        .node(node)
+        .and_then(|current| current.data().as_element())
+        .and_then(|element| {
+            element
+                .attributes()
+                .iter()
+                .find(|attribute| attribute.name().eq_ignore_ascii_case("style"))
+        })
+        .map(|attribute| attribute.value());
+    value.map(parse_declarations).unwrap_or_default()
 }
 
 /// Returns the slot of a node identifier in the style vector.

@@ -144,7 +144,11 @@ pub(crate) fn parse_qualified_name(
 ) -> Result<(Option<String>, String), &'static str> {
     let (prefix, local) = match qualified.split_once(':') {
         Some((prefix, local)) => {
-            if prefix.is_empty() || local.is_empty() {
+            // A qualified name is a prefix, a colon and a local name. A
+            // prefix takes the wide rule: every character except a null, an
+            // ASCII whitespace, `/` and `>`. A bad prefix is a character
+            // error before the namespace rule looks at it.
+            if !is_valid_prefix(prefix) || local.is_empty() {
                 return Err("InvalidCharacterError");
             }
             (Some(prefix), local)
@@ -170,12 +174,48 @@ pub(crate) fn parse_qualified_name(
     Ok((prefix.map(str::to_owned), local.to_owned()))
 }
 
-/// Returns true when `name` matches the XML `Name` production.
+/// Returns true when `name` is a valid element local name.
 ///
-/// `document.createElement` accepts a name with a colon; only
-/// `createElementNS` applies the namespace rules of a qualified name.
+/// The DOM standard gives the rule as a regular expression, and it is wider
+/// than the XML `Name` production: after an ASCII letter every character is
+/// allowed except a null, an ASCII whitespace, `/` and `>`. A first character
+/// of `:`, `_` or a non-ASCII one takes the narrower tail set. Only
+/// `createElement` uses this rule; `createElementNS` checks a qualified name.
 pub(crate) fn is_valid_name(name: &str) -> bool {
-    is_name(name)
+    let mut characters = name.chars();
+    let Some(first) = characters.next() else {
+        return false;
+    };
+    if first.is_ascii_alphabetic() {
+        return characters.all(|character| {
+            character != '\0'
+                && !character.is_ascii_whitespace()
+                && character != '/'
+                && character != '>'
+        });
+    }
+    if first != ':' && first != '_' && first.is_ascii() {
+        return false;
+    }
+    characters.all(|character| {
+        character.is_ascii_alphanumeric()
+            || matches!(character, '-' | '.' | ':' | '_')
+            || !character.is_ascii()
+    })
+}
+
+/// Returns true when `name` is a valid namespace prefix.
+///
+/// A prefix is wider than an element local name: its characters only need to
+/// avoid a null, an ASCII whitespace, `/` and `>`, and it must not be empty.
+fn is_valid_prefix(name: &str) -> bool {
+    !name.is_empty()
+        && name.chars().all(|character| {
+            character != '\0'
+                && !character.is_ascii_whitespace()
+                && character != '/'
+                && character != '>'
+        })
 }
 
 /// Returns true when `name` matches the XML `Name` production.

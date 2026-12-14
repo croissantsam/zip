@@ -250,6 +250,202 @@ const CLASSES: &str = r#"
     wrap(document, 'createElement', 'createElement', 1);
     wrap(document, 'createElementNS', 'createElementNS', 2);
   };
+
+  // Activation: `click()` and the behavior a click event runs on the nearest
+  // element that has one. The checkedness of a checkbox or radio lives here in
+  // a WeakMap, keyed by the wrapper, so no tree field carries it. The events
+  // module calls the two hooks from `dispatchEvent`.
+  var CHECKED = new WeakMap();
+
+  function getter(object, name, read) {
+    Object.defineProperty(object, name, { get: read, configurable: true });
+  }
+
+  function setter(object, name, write) {
+    Object.defineProperty(object, name, { set: write, configurable: true });
+  }
+
+  function reflect(prototype, name, fallback) {
+    getter(prototype, name, function () {
+      var value = this.getAttribute(name);
+      return value === null ? fallback : String(value).toLowerCase();
+    });
+    setter(prototype, name, function (value) {
+      this.setAttribute(name, String(value));
+    });
+  }
+
+  function inputType(element) {
+    var value = element.getAttribute('type');
+    if (value === null) return 'text';
+    var lowered = String(value).toLowerCase();
+    return lowered === '' ? 'text' : lowered;
+  }
+
+  function checkedOf(element) {
+    return CHECKED.get(element) === true;
+  }
+
+  // An element is rendered when it is in the document, also inside a shadow
+  // tree whose host is in the document.
+  function rendered(element) {
+    if (element.isConnected === true) return true;
+    var node = element;
+    while (node.parentNode !== null && node.parentNode !== undefined) {
+      node = node.parentNode;
+    }
+    var host = node.host;
+    return host !== null && host !== undefined && host.isConnected === true;
+  }
+
+  function formOwner(element) {
+    var node = element.parentNode;
+    while (node !== null && node !== undefined) {
+      if (node.localName === 'form') return node;
+      node = node.parentNode;
+    }
+    return null;
+  }
+
+  function radioGroup(element) {
+    var name = element.getAttribute('name');
+    var document = element.ownerDocument;
+    var group = [];
+    if (name === null || name === '' || document === null || document === undefined) {
+      return group;
+    }
+    var all = document.querySelectorAll('input[type=radio]');
+    var owner = formOwner(element);
+    for (var index = 0; index < all.length; index += 1) {
+      var other = all[index];
+      if (other === element) continue;
+      if (other.getAttribute('name') !== name) continue;
+      if (formOwner(other) !== owner) continue;
+      group.push(other);
+    }
+    return group;
+  }
+
+  // A radio clears the other members of its group. The pre-activation state of
+  // a click keeps the group, so a canceled click leaves the old radio checked.
+  function setChecked(element, value, keepGroup) {
+    var on = Boolean(value);
+    CHECKED.set(element, on);
+    if (!on || keepGroup === true || inputType(element) !== 'radio') return;
+    var group = radioGroup(element);
+    for (var index = 0; index < group.length; index += 1) {
+      CHECKED.set(group[index], false);
+    }
+  }
+
+  function checkable(element) {
+    if (element.localName !== 'input') return false;
+    var kind = inputType(element);
+    return kind === 'checkbox' || kind === 'radio';
+  }
+
+  function submitButton(element) {
+    if (element.localName === 'button') {
+      var type = element.getAttribute('type');
+      var lowered = type === null ? 'submit' : String(type).toLowerCase();
+      return lowered === 'submit';
+    }
+    if (element.localName === 'input') {
+      var kind = inputType(element);
+      return kind === 'submit' || kind === 'image';
+    }
+    return false;
+  }
+
+  function hasActivation(element) {
+    return checkable(element) || submitButton(element);
+  }
+
+  // The target itself, and its ancestors only when the event bubbles.
+  function activationTarget(path, bubbles) {
+    for (var index = 0; index < path.length; index += 1) {
+      if (index > 0 && bubbles !== true) break;
+      var node = path[index];
+      if (node === null || typeof node !== 'object') continue;
+      if (typeof node.localName !== 'string') continue;
+      if (hasActivation(node)) return node;
+    }
+    return null;
+  }
+
+  function fire(target, type, bubbles, cancelable) {
+    target.dispatchEvent(new globalThis.Event(type, {
+      bubbles: bubbles, cancelable: cancelable
+    }));
+  }
+
+  globalThis.__zipClickSetup = function (path, bubbles, event) {
+    if (typeof globalThis.MouseEvent !== 'function') return null;
+    if (!(event instanceof globalThis.MouseEvent)) return null;
+    var target = activationTarget(path, bubbles);
+    if (target === null) return null;
+    if (!checkable(target)) return { target: target, kind: 'submit', before: false };
+    if (event.defaultPrevented) return { target: target, kind: 'none', before: false };
+    var before = checkedOf(target);
+    setChecked(target, true, true);
+    return { target: target, kind: 'checkable', before: before };
+  };
+
+  globalThis.__zipClickFinish = function (token, event, canceled) {
+    if (token === null || token === undefined) return;
+    var target = token.target;
+    if (token.kind === 'checkable') {
+      if (canceled) {
+        setChecked(target, token.before, true);
+        return;
+      }
+      setChecked(target, true);
+      // The input and change events follow only a rendered control (HTML standard).
+      if (token.before !== true && rendered(target)) {
+        fire(target, 'input', true, false);
+        fire(target, 'change', true, false);
+      }
+      return;
+    }
+    if (token.kind !== 'submit' || canceled) return;
+    if (target.disabled === true) return;
+    var form = formOwner(target);
+    if (form === null || form.isConnected !== true) return;
+    fire(form, 'submit', true, true);
+  };
+
+  getter(HTMLElement.prototype, 'disabled', function () {
+    return this.hasAttribute('disabled');
+  });
+  setter(HTMLElement.prototype, 'disabled', function (value) {
+    if (value) this.setAttribute('disabled', '');
+    else this.removeAttribute('disabled');
+  });
+
+  getter(PROTOTYPES.input, 'checked', function () { return checkedOf(this); });
+  setter(PROTOTYPES.input, 'checked', function (value) { setChecked(this, value); });
+  reflect(PROTOTYPES.input, 'type', 'text');
+  getter(PROTOTYPES.input, 'name', function () {
+    var value = this.getAttribute('name');
+    return value === null ? '' : String(value);
+  });
+  setter(PROTOTYPES.input, 'name', function (value) {
+    this.setAttribute('name', String(value));
+  });
+  reflect(PROTOTYPES.button, 'type', 'submit');
+
+  // A parsed element keeps `Element.prototype`, so `click()` goes there as
+  // `focus` and `blur` do.
+  function click() {
+    if (this === null || typeof this !== 'object') return;
+    // A disabled form control does not dispatch (HTML standard).
+    if (this.disabled === true) return;
+    this.dispatchEvent(new globalThis.MouseEvent('click', {
+      bubbles: true, cancelable: true, composed: true
+    }));
+  }
+
+  define(Element.prototype, 'click', click);
 })();
 "#;
 

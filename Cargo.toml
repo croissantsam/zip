@@ -6,6 +6,7 @@ members = [
     "zip-net",
     "zip-css",
     "zip-style",
+    "zip-layout",
     "zip-engine",
     "zip-ffi",
     "zip-cli",

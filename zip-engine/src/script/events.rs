@@ -48,11 +48,11 @@ const EVENTS: &str = r#"
   }
 
   // Returns a stable key for one dispatch target. All wrappers of a node share
-  // their key, and every document node counts as the document global.
+  // their key. Only the page document counts as the document global: a clone
+  // keeps a key of its own, so its listeners and its path stay separate.
   function keyOf(target) {
     if (target === documentTarget) return 'document';
     if (target === null || typeof target !== 'object') return null;
-    if (target.nodeType === 9) return 'document';
     var id = target.__node;
     if (typeof id === 'number') return 'node:' + id;
     var extra = objectIds.get(target);
@@ -126,12 +126,14 @@ const EVENTS: &str = r#"
   }
 
   function addEventListener(type, callback, options) {
-    if (callback === null || callback === undefined) return;
+    // The options are read before a null callback returns, because the getters
+    // of `capture` and `passive` still run (DOM standard).
     var key = keyOf(this);
     if (key === null) return;
     var typeString = String(type);
     var options = optionsOf(options);
     options.passive = passiveOf(this, typeString, arguments[2]);
+    if (callback === null || callback === undefined) return;
     var list = listFor(key, typeString, true);
     for (var i = 0; i < list.length; i += 1) {
       if (list[i].callback === callback && list[i].capture === options.capture) return;
@@ -168,7 +170,35 @@ const EVENTS: &str = r#"
     // An object listener is read once per dispatch, as the DOM standard says.
     if (callback === null || callback === undefined) return;
     var handle = callback.handleEvent;
-    if (typeof handle === 'function') handle.call(callback, event);
+    if (typeof handle !== 'function') {
+      throw new TypeError("The listener's handleEvent is not callable.");
+    }
+    handle.call(callback, event);
+  }
+
+  // A listener that throws does not stop the dispatch: the error is reported to
+  // the window as an `error` event, as the DOM standard says. A listener of that
+  // error event that throws ends the report, so it cannot recurse without bound.
+  var reporting = false;
+  function reportException(error) {
+    if (reporting) return;
+    var message = '';
+    try {
+      message = error !== null && error !== undefined && error.message !== undefined
+        ? String(error.message)
+        : String(error);
+    } catch (ignored) {
+      message = '';
+    }
+    var event = new ErrorEvent('error', { cancelable: true, message: message, error: error });
+    reporting = true;
+    try {
+      globalThis.dispatchEvent(event);
+    } catch (ignored) {
+      // A window listener that throws changes nothing.
+    } finally {
+      reporting = false;
+    }
   }
 
   // Calls the listeners of one target. `phase` selects capture listeners, bubble
@@ -192,6 +222,7 @@ const EVENTS: &str = r#"
         callListener(listener, currentTarget, event);
       } catch (error) {
         state.errors += 1;
+        reportException(error);
       }
       state.passive = false;
       if (state.stopImmediate) return;
@@ -214,19 +245,25 @@ const EVENTS: &str = r#"
     var path = [this];
     var current = parentOf(this);
     while (current !== null && current !== undefined) {
-      if (keyOf(current) === 'document') {
-        // Listeners of the document node and of the `document` global share
-        // one list, so the path names the global.
-        path.push(documentTarget);
-        break;
-      }
       path.push(current);
       current = parentOf(current);
     }
-    // The window is the last target of a document tree, as the DOM path has it.
+    // The window is the last target of the page document, as the DOM path has
+    // it. A document a script made has no window of its own.
     if (path[path.length - 1] === documentTarget) path.push(globalThis);
 
     var root = path.length - 1;
+    // The activation behavior of a click event runs with the dispatch: the
+    // target or the nearest ancestor that has one takes its new state before
+    // the listeners run, and the rest of the behavior runs after them.
+    var activation = null;
+    if (state.type === 'click' && typeof globalThis.__zipClickSetup === 'function') {
+      try {
+        activation = globalThis.__zipClickSetup(path, state.bubbles, event);
+      } catch (error) {
+        activation = null;
+      }
+    }
     // The stop flags keep the value they had before the dispatch: a listener
     // that called stopPropagation before it sent the event stops everything,
     // as a browser does.
@@ -264,6 +301,15 @@ const EVENTS: &str = r#"
       state.phase = 0;
       state.passive = false;
       state.path = [];
+    }
+    // The rest of the activation behavior runs after the dispatch, so a
+    // listener sees the event in its finished state.
+    if (activation !== null && typeof globalThis.__zipClickFinish === 'function') {
+      try {
+        globalThis.__zipClickFinish(activation, event, state.canceled);
+      } catch (error) {
+        state.errors += 1;
+      }
     }
     return !state.canceled;
   }
@@ -611,6 +657,32 @@ const EVENTS: &str = r#"
     state.metaKey = names.indexOf('Meta') !== -1;
   };
 
+  // `ErrorEvent` carries the message and the thrown value of a reported
+  // exception, and never bubbles.
+  function ErrorEvent(type, eventInitDict) {
+    if (!(this instanceof ErrorEvent)) {
+      throw new TypeError("Failed to construct 'ErrorEvent': constructor requires 'new'.");
+    }
+    if (arguments.length < 1) throw noType('ErrorEvent');
+    var init = dictionary(eventInitDict);
+    Event.call(this, type, init);
+    var state = states.get(this);
+    state.message = String(member(init, 'message', ''));
+    state.filename = String(member(init, 'filename', ''));
+    state.lineno = numberMember(init, 'lineno');
+    state.colno = numberMember(init, 'colno');
+    var error = init.error;
+    state.error = error === undefined ? null : error;
+  }
+
+  ErrorEvent.prototype = Object.create(Event.prototype);
+  Object.defineProperty(ErrorEvent.prototype, 'constructor', {
+    value: ErrorEvent, writable: true, configurable: true
+  });
+  ['message', 'filename', 'lineno', 'colno', 'error'].forEach(function (name) {
+    getter(ErrorEvent.prototype, name, field(name));
+  });
+
   CustomEvent.prototype = Object.create(Event.prototype);
   Object.defineProperty(CustomEvent.prototype, 'constructor', {
     value: CustomEvent, writable: true, configurable: true
@@ -661,6 +733,7 @@ const EVENTS: &str = r#"
 
   globalThis.Event = Event;
   globalThis.CustomEvent = CustomEvent;
+  globalThis.ErrorEvent = ErrorEvent;
   globalThis.EventTarget = EventTarget;
 
   // Nodes and the document become event targets. The methods are shared, and a
@@ -678,8 +751,17 @@ const EVENTS: &str = r#"
   // The node prototype inherits from EventTarget, so the document and every
   // node stay in the DOM prototype chain and are event targets too.
   Object.setPrototypeOf(nodePrototype, EventTarget.prototype);
-  Object.defineProperty(documentTarget, 'createEvent', {
-    value: createEvent, writable: true, configurable: true
+  // `createEvent` belongs to a document, and a document a script made is a
+  // node wrapper, so the node prototype carries the method and the call checks
+  // the node kind.
+  function documentCreateEvent(interfaceName) {
+    if (this === null || this === undefined || this.nodeType !== 9) {
+      throw new TypeError('Illegal invocation');
+    }
+    return createEvent(interfaceName);
+  }
+  Object.defineProperty(globalThis.__zipPrototypes.node, 'createEvent', {
+    value: documentCreateEvent, writable: true, configurable: true
   });
 
   // The window is an event target of its own: it ends the path of a document
@@ -708,8 +790,13 @@ const EVENTS: &str = r#"
     get: function () { return windowRemove; },
     set: function () {}
   });
+  // A bare `dispatchEvent(event)` has no receiver, so the window method names
+  // the window itself instead of reading `this`.
+  function windowDispatch(event) {
+    return dispatchEvent.call(globalThis, event);
+  }
   Object.defineProperty(globalThis, 'dispatchEvent', {
-    value: EventTarget.prototype.dispatchEvent, writable: true, configurable: true
+    value: windowDispatch, writable: true, configurable: true
   });
   // `window.event` is [Replaceable]: a script may replace it with a data
   // property, and a dispatch then leaves the replaced value alone.
@@ -831,7 +918,15 @@ const EVENTS: &str = r#"
       callback: function (event) {
         var map = HANDLERS.get(target);
         var fn = map === undefined ? null : map.get(name);
-        if (typeof fn === 'function') fn.call(this, event);
+        if (typeof fn !== 'function') return;
+        // `onerror` takes the message and the error, not the event object, as
+        // the HTML standard has it.
+        if (name === 'onerror' && event !== null && typeof event === 'object' &&
+            event.message !== undefined) {
+          fn.call(this, String(event.message), '', 0, 0, event.error);
+          return;
+        }
+        fn.call(this, event);
       }
     };
     known.set(name, entry);

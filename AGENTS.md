@@ -50,6 +50,7 @@ is the HTML parser, and the WPT html5lib tree construction cases test it alone.
 | `zip-net/` | Data URLs and HTML byte decoding; re-exports the URL brick |
 | `zip-css/` | CSS tokenizer, parser and selector matcher |
 | `zip-style/` | Selector matching over a document, cascade, computed styles |
+| `zip-layout/` | Block layout: the body box and the boxes of its block children |
 | `zip-dom/` | Re-exports the `dom-tree` brick for the engine, and adds the XML entry points |
 | `third-party/` | Bricks: one crate per spec area that a suite tests alone, each in its own repository, used by path |
 | `third-party/html5lib-parser/` | The HTML tokenizer and tree builder over any `TreeSink`, tested by the WPT html5lib parser cases |
@@ -106,6 +107,13 @@ adds the Linux system libraries.
 
 Run the suite runners while iterating, then the workspace checks above.
 Clippy must stay free of warnings. `missing_docs` is denied.
+
+`.cargo/config.toml` routes every `rustc` call through sccache with
+`incremental = false`, because sccache cannot cache incremental compilations.
+It applies to the workspace and to the bricks under `third-party/`. Install it
+with `cargo install sccache` or `brew install sccache`; `sccache --show-stats`
+shows the hit rate. CI sets the same wrapper through
+`mozilla-actions/sccache-action`.
 
 The workspace checks skip `third-party/`, because the root manifest excludes
 it. A brick runs its own checks in its own directory:

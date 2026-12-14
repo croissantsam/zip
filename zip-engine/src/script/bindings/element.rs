@@ -7,7 +7,8 @@ use super::super::{with_session, with_session_mut};
 use super::support::*;
 use super::wrapper::*;
 use v8::{
-    FunctionCallbackArguments, Local, Name, PinScope, PropertyCallbackArguments, ReturnValue, Value,
+    FunctionCallbackArguments, Local, Name, Object, PinScope, PropertyCallbackArguments,
+    ReturnValue, Value,
 };
 use zip_dom::NodeId;
 /// Reads `textContent` of an element.
@@ -71,7 +72,19 @@ pub(crate) fn element_set_text(
 /// such as an element of a fragment, keeps the HTML rule: `createElement`
 /// makes an HTML element out of it.
 pub(crate) fn tag_name(document: &zip_dom::Document, node: NodeId) -> String {
-    let Some(element) = document.node(node).and_then(|node| node.data().as_element()) else {
+    tag_name_in(document, node, None)
+}
+
+/// Returns the `tagName` of an element, with the case rule of the document
+/// that owns a detached node.
+///
+/// The store knows no document for a detached node, so the caller passes the
+/// kind of the document its wrapper recorded; without it the HTML rule holds.
+fn tag_name_in(document: &zip_dom::Document, node: NodeId, owner_is_html: Option<bool>) -> String {
+    let Some(element) = document
+        .node(node)
+        .and_then(|node| node.data().as_element())
+    else {
         return String::new();
     };
     let name = element.qualified_name();
@@ -80,12 +93,29 @@ pub(crate) fn tag_name(document: &zip_dom::Document, node: NodeId) -> String {
     }
     let html_document = document
         .document_of(node)
-        .map_or(true, |root| document.is_html_document(root));
+        .map(|root| document.is_html_document(root))
+        .or(owner_is_html)
+        .unwrap_or(true);
     if html_document {
         name.to_ascii_uppercase()
     } else {
         name.to_owned()
     }
+}
+
+/// Reports whether the document that made a detached node is an HTML one.
+///
+/// A creator notes its document on the wrapper as `__zipOwner`, so an element
+/// made by an XHTML document keeps its case before it joins the tree.
+fn owner_is_html_document(scope: &mut PinScope<'_, '_>, holder: Local<'_, Object>) -> Option<bool> {
+    let key = v8::String::new(scope, "__zipOwner")?;
+    let owner = holder.get(scope, key.into())?;
+    if !owner.is_object() {
+        return None;
+    }
+    let owner = owner.to_object(scope)?;
+    let node = node_from_object(scope, owner)?;
+    with_session(|session| session.document.is_html_document(node))
 }
 /// Reads `tagName`.
 pub(crate) fn element_get_tag(
@@ -97,7 +127,9 @@ pub(crate) fn element_get_tag(
     let Some(node) = node_from_object(scope, arguments.holder()) else {
         return;
     };
-    let name = with_session(|session| tag_name(&session.document, node)).unwrap_or_default();
+    let owner = owner_is_html_document(scope, arguments.holder());
+    let name =
+        with_session(|session| tag_name_in(&session.document, node, owner)).unwrap_or_default();
     if let Some(name) = string(scope, &name) {
         return_value.set(name.into());
     }
@@ -262,6 +294,14 @@ pub(crate) fn element_set_attribute(
     };
     let name = arguments.get(0).to_rust_string_lossy(scope);
     let value = arguments.get(1).to_rust_string_lossy(scope);
+    if !super::super::attrs::is_valid_attribute_name(&name) {
+        throw_dom_exception(
+            scope,
+            "InvalidCharacterError",
+            "the attribute name is not valid",
+        );
+        return;
+    }
     let name = with_session(|session| dom::attribute_name(&session.document, node, &name))
         .unwrap_or_else(|| name.to_ascii_lowercase());
     write_attribute(scope, node, &name, &value, &name.to_ascii_lowercase());

@@ -1,0 +1,12 @@
+# Compiler cache. Every rustc call goes through sccache, which keys each
+# compilation on its inputs and keeps the result. The build of V8, the biggest
+# cost in this repository, is cached too, because sccache also wraps the C++
+# compiler calls of the `v8` crate.
+#
+# Install it once: `cargo install sccache` or `brew install sccache`.
+# sccache refuses to run with incremental compilation, so it is off here.
+# `sccache --show-stats` shows the hit rate, and `sccache --zero-stats`
+# resets it.
+[build]
+rustc-wrapper = "sccache"
+incremental = false

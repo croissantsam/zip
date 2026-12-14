@@ -101,7 +101,7 @@ skip css/CSS2/floats/float-avoids-float-with-margin-012.html @paint 1 case not r
 skip css/CSS2/floats/float-backface-visibility-change-overhanging.html @paint 1 case not rendered: a page runs a script
 skip css/CSS2/floats/float-below-float-with-fractional-height.html @paint 1 case not rendered: both pages paint one color
 skip css/CSS2/floats/float-in-block-in-inline-001.html @paint 1 case not rendered: a page runs a script
-skip css/CSS2/floats/float-in-block-inside-inline-paint-order.html @paint 1 case not rendered: both pages paint one color
+fail css/CSS2/floats/float-in-block-inside-inline-paint-order.html @paint the page differs from its reference
 skip css/CSS2/floats/float-in-inline-001.html @paint 1 case not rendered: a page has text
 skip css/CSS2/floats/float-in-inline-002.html @paint 1 case not rendered: a page has text
 skip css/CSS2/floats/float-in-inline-anonymous-block-with-overflow-hidden.html @paint 1 case not rendered: a page has text
@@ -161,9 +161,9 @@ skip css/CSS2/floats/new-fc-separates-from-float-2.html @paint 1 case not render
 skip css/CSS2/floats/new-fc-separates-from-float-3.html @paint 1 case not rendered: a page has text
 skip css/CSS2/floats/new-fc-separates-from-float-4.html @paint 1 case not rendered: a page has text
 skip css/CSS2/floats/new-fc-separates-from-float.html @paint 1 case not rendered: a page has text
-skip css/CSS2/floats/non-overhanging-float-paint-order.html @paint 1 case not rendered: both pages paint one color
+fail css/CSS2/floats/non-overhanging-float-paint-order.html @paint the page differs from its reference
 skip css/CSS2/floats/overflow-scroll-float-paint-order.html @paint 1 case not rendered: both pages paint one color
-skip css/CSS2/floats/overhanging-float-paint-order.html @paint 1 case not rendered: both pages paint one color
+fail css/CSS2/floats/overhanging-float-paint-order.html @paint the page differs from its reference
 skip css/CSS2/floats/remove-block-between-inline-and-float.html @paint 1 case not rendered: a page runs a script
 skip css/CSS2/floats/table-sizing-with-adjacent-floats.html @paint 1 case not rendered: a page has text
 skip css/CSS2/floats/zero-available-space-float-positioning.html @paint 1 case not rendered: a page has text
@@ -508,7 +508,7 @@ skip css/css-align/abspos/justify-self-static-position-001.html @paint 1 case no
 skip css/css-align/abspos/justify-self-static-position-auto-width.html @paint 1 case not rendered: both pages paint one color
 skip css/css-align/abspos/justify-self-static-position-dynamic-parent-width.html @paint 1 case not rendered: a page runs a script
 skip css/css-align/abspos/justify-self-static-position-parent-direction.html @paint 1 case not rendered: both pages paint one color
-skip css/css-align/abspos/justify-self-static-position-parent-not-containing-block.html @paint 1 case not rendered: both pages paint one color
+fail css/css-align/abspos/justify-self-static-position-parent-not-containing-block.html @paint the page differs from its reference
 skip css/css-align/abspos/justify-self-static-position-top-layer.html @paint 1 case not rendered: a page runs a script
 skip css/css-align/abspos/justify-self-stretch-auto-margins-aspect-ratio.html @paint 1 case not rendered: a page has text
 skip css/css-align/abspos/justify-self-stretch-auto-margins.html @paint 1 case not rendered: a page has text
@@ -815,11 +815,10 @@ skip css/css-animations/animation-append-stylesheet-reverse.html @paint 1 case n
 skip css/css-animations/animation-delay-008.html @paint 1 case not rendered: a page runs a script
 skip css/css-animations/animation-delay-009.html @paint 1 case not rendered: a page runs a script
 skip css/css-animations/animation-delay-010.html @paint 1 case not rendered: a page runs a script
-skip css/css-animations/animation-delay-011.html @paint 1 case not rendered: both pages paint one color
+fail css/css-animations/animation-delay-011.html @paint the page differs from its reference
 skip css/css-animations/animation-delay-012.html @paint 1 case not rendered: a page has text
-skip css/css-animations/animation-duration-infinite.html @paint 1 case not rendered: both pages paint one color
 skip css/css-animations/animation-important-002.html @paint 1 case not rendered: a page has text
-skip css/css-animations/animation-name-in-nested-shadow.html @paint 1 case not rendered: both pages paint one color
+fail css/css-animations/animation-name-in-nested-shadow.html @paint the page differs from its reference
 skip css/css-animations/animation-name-in-shadow-part-inner-match.html @paint 1 case not rendered: both pages paint one color
 skip css/css-animations/animation-name-in-shadow-part-outer-match.html @paint 1 case not rendered: both pages paint one color
 skip css/css-animations/animation-name-in-shadow-part.html @paint 1 case not rendered: both pages paint one color
@@ -940,11 +939,9 @@ skip css/css-backgrounds/background-clip/clip-border-area-solid.html @paint 1 ca
 skip css/css-backgrounds/background-clip/clip-border-area-text-non-solid.html @paint 1 case not rendered: a page has text
 skip css/css-backgrounds/background-clip/clip-border-area-text.html @paint 1 case not rendered: a page has text
 skip css/css-backgrounds/background-clip/clip-border-shape-table-part-background.html @paint 1 case not rendered: both pages paint one color
-skip css/css-backgrounds/background-clip/clip-rounded-corner.html @paint 1 case not rendered: both pages paint one color
 skip css/css-backgrounds/background-clip/clip-text-animated-text.html @paint 1 case not rendered: a page runs a script
 skip css/css-backgrounds/background-clip/clip-text-background-table-cell.html @paint 1 case not rendered: a page has text
 skip css/css-backgrounds/background-clip/clip-text-blend-mode.html @paint 1 case not rendered: a page has text
-skip css/css-backgrounds/background-clip/clip-text-composited-descendant-with-bg-color.html @paint 1 case not rendered: both pages paint one color
 skip css/css-backgrounds/background-clip/clip-text-constrain-geometry.html @paint 1 case not rendered: a page has text
 skip css/css-backgrounds/background-clip/clip-text-descendants.html @paint 1 case not rendered: a page has text
 skip css/css-backgrounds/background-clip/clip-text-dynamic-2.html @paint 1 case not rendered: a page runs a script
@@ -1002,7 +999,6 @@ skip css/css-backgrounds/background-color-body-propagation-007.html @paint 1 cas
 skip css/css-backgrounds/background-color-body-propagation-008.html @paint 1 case not rendered: a page has text
 skip css/css-backgrounds/background-color-body-propagation-009.html @paint 1 case not rendered: a page has text
 skip css/css-backgrounds/background-color-body-propagation-010.html @paint 1 case not rendered: a page has text
-skip css/css-backgrounds/background-color-clip.html @paint 1 case not rendered: both pages paint one color
 skip css/css-backgrounds/background-color-root-propagation-001.html @paint 1 case not rendered: both pages paint one color
 skip css/css-backgrounds/background-color-root-propagation-002.html @paint 1 case not rendered: a page runs a script
 skip css/css-backgrounds/background-color-root-propagation-003.html @paint 1 case not rendered: a page has text
@@ -1091,7 +1087,6 @@ skip css/css-backgrounds/background-repeat-space-6.html @paint 1 case not render
 skip css/css-backgrounds/background-repeat-space-7.html @paint 1 case not rendered: a page needs a resource
 skip css/css-backgrounds/background-repeat-space-8.html @paint 1 case not rendered: a page needs a resource
 skip css/css-backgrounds/background-repeat-space-9.html @paint 1 case not rendered: a page needs a resource
-skip css/css-backgrounds/background-rounded-image-clip-001.html @paint 1 case not rendered: both pages paint one color
 skip css/css-backgrounds/background-rounded-image-clip-002.html @paint 1 case not rendered: a page has text
 skip css/css-backgrounds/background-size/background-size-contain-svg-view.html @paint 1 case not rendered: a page needs a resource
 skip css/css-backgrounds/background-size/background-size-cover-svg-view.html @paint 1 case not rendered: a page needs a resource
@@ -1349,7 +1344,7 @@ skip css/css-backgrounds/background-size-with-negative-value.html @paint 1 case 
 skip css/css-backgrounds/bg-color-with-gradient.html @paint 1 case not rendered: a page runs a script
 skip css/css-backgrounds/box-shadow/block-in-inline-fragmentation-001.html @paint 1 case not rendered: a page has text
 skip css/css-backgrounds/box-shadow/box-shadow-table-row-display.html @paint 1 case not rendered: both pages paint one color
-skip css/css-backgrounds/box-shadow/inset-shadow-large-spread-clipped-to-padding-box.html @paint 1 case not rendered: both pages paint one color
+fail css/css-backgrounds/box-shadow/inset-shadow-large-spread-clipped-to-padding-box.html @paint the page differs from its reference
 skip css/css-backgrounds/box-shadow/inset-shadow-large-spread-cloned-inline.html @paint 1 case not rendered: a page needs a resource
 skip css/css-backgrounds/box-shadow/inset-shadow-large-spread-fragmented-inline.html @paint 1 case not rendered: a page needs a resource
 skip css/css-backgrounds/box-shadow/slice-block-fragmentation-001.html @paint 1 case not rendered: both pages paint one color
@@ -1365,8 +1360,7 @@ skip css/css-backgrounds/box-shadow-040.html @paint 1 case not rendered: a page 
 skip css/css-backgrounds/box-shadow-041.html @paint 1 case not rendered: a page has text
 skip css/css-backgrounds/box-shadow-042.html @paint 1 case not rendered: a page has text
 skip css/css-backgrounds/box-shadow-body.html @paint 1 case not rendered: both pages paint one color
-skip css/css-backgrounds/box-shadow-border-radius-001.html @paint 1 case not rendered: both pages paint one color
-skip css/css-backgrounds/box-shadow-calc.html @paint 1 case not rendered: both pages paint one color
+fail css/css-backgrounds/box-shadow-border-radius-001.html @paint the page differs from its reference
 skip css/css-backgrounds/box-shadow-currentcolor.html @paint 1 case not rendered: a page has text
 skip css/css-backgrounds/box-shadow-inset-without-border-radius.html @paint 1 case not rendered: both pages paint one color
 skip css/css-backgrounds/box-shadow-invalid-001.html @paint 1 case not rendered: a page has text
@@ -1439,7 +1433,7 @@ skip css/css-borders/border-image-image-type-002.htm @paint 1 case not rendered:
 skip css/css-borders/border-image-image-type-003.htm @paint 1 case not rendered: a page has text
 skip css/css-borders/border-image-image-type-004.htm @paint 1 case not rendered: a page needs a resource
 skip css/css-borders/border-image-image-type-005.htm @paint 1 case not rendered: a page needs a resource
-skip css/css-borders/border-image-outset-003.html @paint 1 case not rendered: both pages paint one color
+fail css/css-borders/border-image-outset-003.html @paint the page differs from its reference
 skip css/css-borders/border-image-outset-004.html @paint 1 case not rendered: a page needs a resource
 skip css/css-borders/border-image-repeat-002.htm @paint 1 case not rendered: a page needs a resource
 skip css/css-borders/border-image-repeat-004.htm @paint 1 case not rendered: a page needs a resource
@@ -1491,7 +1485,6 @@ skip css/css-borders/border-radius-clip-001.html @paint 1 case not rendered: a p
 skip css/css-borders/border-radius-clip-002.htm @paint 1 case not rendered: a page needs a resource
 skip css/css-borders/border-radius-clipping-002.html @paint 1 case not rendered: a page has text
 skip css/css-borders/border-radius-clipping-with-transform-001.html @paint 1 case not rendered: both pages paint one color
-skip css/css-borders/border-radius-currentcolor.html @paint 1 case not rendered: both pages paint one color
 skip css/css-borders/border-radius-dynamic-from-no-radius.html @paint 1 case not rendered: a page runs a script
 skip css/css-borders/border-radius-greater-than-width.html @paint 1 case not rendered: both pages paint one color
 skip css/css-borders/border-radius-horizontal-value-is-zero.html @paint 1 case not rendered: a page has text
@@ -1580,7 +1573,7 @@ skip css/css-borders/corner-shape/corner-shape-bevel.html @paint 1 case not rend
 skip css/css-borders/corner-shape/corner-shape-border-side-colors.html @paint 1 case not rendered: both pages paint one color
 skip css/css-borders/corner-shape/corner-shape-box-shadow-spread-bevel.html @paint 1 case not rendered: both pages paint one color
 skip css/css-borders/corner-shape/corner-shape-box-shadow-spread-elliptical.html @paint 1 case not rendered: both pages paint one color
-skip css/css-borders/corner-shape/corner-shape-clip-path-border-box.html @paint 1 case not rendered: both pages paint one color
+fail css/css-borders/corner-shape/corner-shape-clip-path-border-box.html @paint the page differs from its reference
 skip css/css-borders/corner-shape/corner-shape-fill.html @paint 1 case not rendered: both pages paint one color
 skip css/css-borders/corner-shape/corner-shape-iframe-border.html @paint 1 case not rendered: a page needs a resource
 skip css/css-borders/corner-shape/corner-shape-img-border.html @paint 1 case not rendered: a page needs a resource
@@ -1651,12 +1644,9 @@ skip css/css-box/margin-trim/block-container-block-001.html @paint 1 case not re
 skip css/css-box/margin-trim/block-container-block-002.html @paint 1 case not rendered: a page has text
 skip css/css-box/margin-trim/block-container-block-end-001.html @paint 1 case not rendered: a page has text
 skip css/css-box/margin-trim/block-container-block-end-002.html @paint 1 case not rendered: a page has text
-skip css/css-box/margin-trim/block-container-block-end-collapsed-margins.html @paint 1 case not rendered: both pages paint one color
 skip css/css-box/margin-trim/block-container-block-end-self-collapsing-and-border.html @paint 1 case not rendered: a page has text
 skip css/css-box/margin-trim/block-container-block-end-self-collapsing-block-start-margin-nested.html @paint 1 case not rendered: a page has text
 skip css/css-box/margin-trim/block-container-block-end-self-collapsing-block-start-margin.html @paint 1 case not rendered: a page has text
-skip css/css-box/margin-trim/block-container-block-end-self-collapsing-item-has-larger-block-end.html @paint 1 case not rendered: both pages paint one color
-skip css/css-box/margin-trim/block-container-block-end-self-collapsing-item-has-larger-block-start.html @paint 1 case not rendered: both pages paint one color
 skip css/css-box/margin-trim/block-container-block-end-start-margin.html @paint 1 case not rendered: a page has text
 skip css/css-box/margin-trim/block-container-block-in-inline-001.html @paint 1 case not rendered: a page has text
 skip css/css-box/margin-trim/block-container-block-in-inline-002.html @paint 1 case not rendered: a page has text
@@ -1672,9 +1662,6 @@ skip css/css-box/margin-trim/block-container-block-start-001.html @paint 1 case 
 skip css/css-box/margin-trim/block-container-block-start-002.html @paint 1 case not rendered: a page has text
 skip css/css-box/margin-trim/block-container-block-start-003.html @paint 1 case not rendered: a page has text
 skip css/css-box/margin-trim/block-container-block-start-004.html @paint 1 case not rendered: a page has text
-skip css/css-box/margin-trim/block-container-block-start-collapsed-margins.html @paint 1 case not rendered: both pages paint one color
-skip css/css-box/margin-trim/block-container-block-start-self-collapsing-item-has-larger-block-end.html @paint 1 case not rendered: both pages paint one color
-skip css/css-box/margin-trim/block-container-block-start-self-collapsing-item-larger-block-start.html @paint 1 case not rendered: both pages paint one color
 skip css/css-box/margin-trim/block-container-non-adjoining-item.html @paint 1 case not rendered: a page has text
 skip css/css-box/margin-trim/block-container-replaced-block-end.html @paint 1 case not rendered: a page needs a resource
 skip css/css-box/margin-trim/block-container-replaced-block-start.html @paint 1 case not rendered: a page needs a resource
@@ -2036,9 +2023,9 @@ skip css/css-break/flexbox/multi-line-row-flex-fragmentation-090.html @paint 1 c
 skip css/css-break/flexbox/multi-line-row-flex-fragmentation-091.html @paint 1 case not rendered: a page has text
 skip css/css-break/flexbox/multi-line-row-flex-fragmentation-092.html @paint 1 case not rendered: a page has text
 skip css/css-break/flexbox/multi-line-row-flex-fragmentation-093.html @paint 1 case not rendered: both pages paint one color
-skip css/css-break/flexbox/multi-line-row-flex-fragmentation-094.html @paint 1 case not rendered: both pages paint one color
-skip css/css-break/flexbox/multi-line-row-flex-fragmentation-095.html @paint 1 case not rendered: both pages paint one color
-skip css/css-break/flexbox/multi-line-row-flex-fragmentation-096.html @paint 1 case not rendered: both pages paint one color
+fail css/css-break/flexbox/multi-line-row-flex-fragmentation-094.html @paint the page differs from its reference
+fail css/css-break/flexbox/multi-line-row-flex-fragmentation-095.html @paint the page differs from its reference
+fail css/css-break/flexbox/multi-line-row-flex-fragmentation-096.html @paint the page differs from its reference
 skip css/css-break/flexbox/nested-flex-item-expansion-in-mulicol.html @paint 1 case not rendered: a page has text
 skip css/css-break/flexbox/single-line-column-flex-fragmentation-001.html @paint 1 case not rendered: a page has text
 skip css/css-break/flexbox/single-line-column-flex-fragmentation-002.html @paint 1 case not rendered: a page has text
@@ -2994,7 +2981,7 @@ skip css/css-color/color-002.html @paint 1 case not rendered: a page has text
 skip css/css-color/color-003.html @paint 1 case not rendered: a page has text
 skip css/css-color/color-layers-no-blend-mode.html @paint 1 case not rendered: a page runs a script
 skip css/css-color/color-mix-basic-001.html @paint 1 case not rendered: a page runs a script
-skip css/css-color/color-mix-currentcolor-001.html @paint 1 case not rendered: both pages paint one color
+fail css/css-color/color-mix-currentcolor-001.html @paint the page differs from its reference
 skip css/css-color/color-mix-currentcolor-002.html @paint 1 case not rendered: both pages paint one color
 skip css/css-color/color-mix-currentcolor-003.html @paint 1 case not rendered: a page has text
 skip css/css-color/color-mix-currentcolor-nested-for-color-property.html @paint 1 case not rendered: a page has text
@@ -3262,9 +3249,8 @@ skip css/css-color-adjust/rendering/dark-color-scheme/color-scheme-rule-cache.ht
 skip css/css-color-adjust/rendering/dark-color-scheme/color-scheme-should-apply-to-root.html @paint 1 case not rendered: a page runs a script
 skip css/css-color-adjust/rendering/dark-color-scheme/color-scheme-table-border-currentcolor-responsive.html @paint 1 case not rendered: a page runs a script
 skip css/css-color-adjust/rendering/dark-color-scheme/color-scheme-visited-link-initial.html @paint 1 case not rendered: a page has text
-skip css/css-color-adjust/rendering/dark-color-scheme/prefers-color-scheme-meta-dark.html @paint 1 case not rendered: both pages paint one color
-skip css/css-color-adjust/rendering/dark-color-scheme/prefers-color-scheme-meta-light-dark.html @paint 1 case not rendered: both pages paint one color
-skip css/css-color-adjust/rendering/dark-color-scheme/prefers-color-scheme-meta-only-dark-print.tentative.html @paint 1 case not rendered: both pages paint one color
+fail css/css-color-adjust/rendering/dark-color-scheme/prefers-color-scheme-meta-dark.html @paint the page differs from its reference
+fail css/css-color-adjust/rendering/dark-color-scheme/prefers-color-scheme-meta-only-dark-print.tentative.html @paint the page differs from its reference
 skip css/css-color-hdr/rec2100-hlg-001.html @paint 1 case not rendered: a page has text
 skip css/css-color-hdr/rec2100-hlg-002.html @paint 1 case not rendered: a page has text
 skip css/css-color-hdr/rec2100-hlg-003.html @paint 1 case not rendered: a page has text
@@ -3516,7 +3502,6 @@ skip css/css-contain/contain-layout-formatting-context-margin-001.html @paint 1 
 skip css/css-contain/contain-layout-grid-001.html @paint 1 case not rendered: a page has text
 skip css/css-contain/contain-layout-ifc-022.html @paint 1 case not rendered: a page has text
 skip css/css-contain/contain-layout-ignored-cases-ib-split-001.html @paint 1 case not rendered: both pages paint one color
-skip css/css-contain/contain-layout-ignored-cases-no-principal-box-001.html @paint 1 case not rendered: both pages paint one color
 skip css/css-contain/contain-layout-ignored-cases-no-principal-box-002.html @paint 1 case not rendered: both pages paint one color
 skip css/css-contain/contain-layout-ignored-cases-no-principal-box-003.html @paint 1 case not rendered: both pages paint one color
 skip css/css-contain/contain-layout-independent-formatting-context-001.html @paint 1 case not rendered: a page has text
@@ -3595,7 +3580,6 @@ skip css/css-contain/contain-paint-ifc-011.html @paint 1 case not rendered: a pa
 skip css/css-contain/contain-paint-ignored-cases-ib-split-001.html @paint 1 case not rendered: both pages paint one color
 skip css/css-contain/contain-paint-ignored-cases-internal-table-001a.html @paint 1 case not rendered: a page has text
 skip css/css-contain/contain-paint-ignored-cases-internal-table-001b.html @paint 1 case not rendered: a page has text
-skip css/css-contain/contain-paint-ignored-cases-no-principal-box-001.html @paint 1 case not rendered: both pages paint one color
 skip css/css-contain/contain-paint-ignored-cases-ruby-containing-block-001.html @paint 1 case not rendered: both pages paint one color
 skip css/css-contain/contain-paint-ignored-cases-ruby-stacking-and-clipping-001.html @paint 1 case not rendered: both pages paint one color
 skip css/css-contain/contain-paint-independent-formatting-context-001.html @paint 1 case not rendered: a page has text
@@ -5784,8 +5768,8 @@ skip css/css-gaps/flex/flex-gap-decorations-024.html @paint 1 case not rendered:
 skip css/css-gaps/flex/flex-gap-decorations-025.html @paint 1 case not rendered: both pages paint one color
 skip css/css-gaps/flex/flex-gap-decorations-027.html @paint 1 case not rendered: a page has text
 skip css/css-gaps/flex/flex-gap-decorations-028.html @paint 1 case not rendered: a page has text
-skip css/css-gaps/flex/flex-gap-decorations-029.html @paint 1 case not rendered: both pages paint one color
-skip css/css-gaps/flex/flex-gap-decorations-030.html @paint 1 case not rendered: both pages paint one color
+fail css/css-gaps/flex/flex-gap-decorations-029.html @paint the page differs from its reference
+fail css/css-gaps/flex/flex-gap-decorations-030.html @paint the page differs from its reference
 skip css/css-gaps/flex/flex-gap-decorations-031.html @paint 1 case not rendered: a page has text
 skip css/css-gaps/flex/flex-gap-decorations-032.html @paint 1 case not rendered: a page has text
 skip css/css-gaps/flex/flex-gap-decorations-033.html @paint 1 case not rendered: both pages paint one color
@@ -5845,7 +5829,7 @@ skip css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-003.html
 skip css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-004.html @paint 1 case not rendered: a page has text
 skip css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-005.html @paint 1 case not rendered: a page has text
 skip css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-006.html @paint 1 case not rendered: a page has text
-skip css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-007.html @paint 1 case not rendered: both pages paint one color
+fail css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-007.html @paint the page differs from its reference
 skip css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-008.html @paint 1 case not rendered: a page has text
 skip css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-009.html @paint 1 case not rendered: a page has text
 skip css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-010.html @paint 1 case not rendered: a page has text
@@ -6830,10 +6814,10 @@ skip css/css-grid/grid-items/grid-item-text-background-not-interleaved-001.html 
 skip css/css-grid/grid-items/grid-items-001.html @paint 1 case not rendered: a page needs a resource
 skip css/css-grid/grid-items/grid-items-002.html @paint 1 case not rendered: a page needs a resource
 skip css/css-grid/grid-items/grid-items-003.html @paint 1 case not rendered: a page needs a resource
-skip css/css-grid/grid-items/grid-items-calc-paddings-001.html @paint 1 case not rendered: both pages paint one color
+fail css/css-grid/grid-items/grid-items-calc-paddings-001.html @paint the page differs from its reference
 skip css/css-grid/grid-items/grid-items-contribution-negative-margins.html @paint 1 case not rendered: a page has text
-skip css/css-grid/grid-items/grid-items-em-paddings-001.html @paint 1 case not rendered: both pages paint one color
-skip css/css-grid/grid-items/grid-items-fixed-paddings-001.html @paint 1 case not rendered: both pages paint one color
+fail css/css-grid/grid-items/grid-items-em-paddings-001.html @paint the page differs from its reference
+fail css/css-grid/grid-items/grid-items-fixed-paddings-001.html @paint the page differs from its reference
 skip css/css-grid/grid-items/grid-items-inline-blocks-001.html @paint 1 case not rendered: a page needs a resource
 skip css/css-grid/grid-items/grid-items-painted-once-001.html @paint 1 case not rendered: a page needs a resource
 skip css/css-grid/grid-items/grid-items-painting-order-dom-001.html @paint 1 case not rendered: a page needs a resource
@@ -6849,7 +6833,7 @@ skip css/css-grid/grid-items/grid-items-percentage-margins-011.html @paint 1 cas
 skip css/css-grid/grid-items/grid-items-percentage-margins-012.html @paint 1 case not rendered: a page runs a script
 skip css/css-grid/grid-items/grid-items-percentage-margins-013.html @paint 1 case not rendered: a page runs a script
 skip css/css-grid/grid-items/grid-items-percentage-margins-014.html @paint 1 case not rendered: a page runs a script
-skip css/css-grid/grid-items/grid-items-percentage-margins-and-fixed-paddings-001.html @paint 1 case not rendered: both pages paint one color
+fail css/css-grid/grid-items/grid-items-percentage-margins-and-fixed-paddings-001.html @paint the page differs from its reference
 skip css/css-grid/grid-items/grid-items-percentage-paddings-003.html @paint 1 case not rendered: a page runs a script
 skip css/css-grid/grid-items/grid-items-percentage-paddings-004.html @paint 1 case not rendered: a page runs a script
 skip css/css-grid/grid-items/grid-items-percentage-paddings-005.html @paint 1 case not rendered: a page runs a script
@@ -6862,7 +6846,7 @@ skip css/css-grid/grid-items/grid-items-percentage-paddings-011.html @paint 1 ca
 skip css/css-grid/grid-items/grid-items-percentage-paddings-012.html @paint 1 case not rendered: a page runs a script
 skip css/css-grid/grid-items/grid-items-percentage-paddings-013.html @paint 1 case not rendered: a page runs a script
 skip css/css-grid/grid-items/grid-items-percentage-paddings-014.html @paint 1 case not rendered: a page runs a script
-skip css/css-grid/grid-items/grid-items-percentage-paddings-016.html @paint 1 case not rendered: both pages paint one color
+fail css/css-grid/grid-items/grid-items-percentage-paddings-016.html @paint the page differs from its reference
 skip css/css-grid/grid-items/grid-items-relative-positioned-containing-block-001.html @paint 1 case not rendered: a page needs a resource
 skip css/css-grid/grid-items/grid-items-relative-positioned-containing-block-002.html @paint 1 case not rendered: a page needs a resource
 skip css/css-grid/grid-items/grid-items-relative-positioned-containing-block-003.html @paint 1 case not rendered: a page needs a resource
@@ -7973,12 +7957,12 @@ skip css/css-grid/grid-model/grid-scrolled-painting-001.html @paint 1 case not r
 skip css/css-grid/grid-model/grid-scrolled-painting-overflow-001.html @paint 1 case not rendered: a page runs a script
 skip css/css-grid/grid-model/grid-vertical-align-001.html @paint 1 case not rendered: a page needs a resource
 skip css/css-grid/grid-overflow-001.html @paint 1 case not rendered: a page runs a script
-skip css/css-grid/grid-overflowing-item-below-container-is-painted.html @paint 1 case not rendered: both pages paint one color
+fail css/css-grid/grid-overflowing-item-below-container-is-painted.html @paint the page differs from its reference
 skip css/css-grid/grid-overflowing-item-content-is-painted.html @paint 1 case not rendered: a page has text
-skip css/css-grid/grid-overflowing-item-in-both-axes-is-painted.html @paint 1 case not rendered: both pages paint one color
-skip css/css-grid/grid-overflowing-item-in-nonstart-cell-is-painted.html @paint 1 case not rendered: both pages paint one color
-skip css/css-grid/grid-overflowing-item-right-of-container-is-painted.html @paint 1 case not rendered: both pages paint one color
-skip css/css-grid/grid-overflowing-multiple-items-are-painted.html @paint 1 case not rendered: both pages paint one color
+fail css/css-grid/grid-overflowing-item-in-both-axes-is-painted.html @paint the page differs from its reference
+fail css/css-grid/grid-overflowing-item-in-nonstart-cell-is-painted.html @paint the page differs from its reference
+fail css/css-grid/grid-overflowing-item-right-of-container-is-painted.html @paint the page differs from its reference
+fail css/css-grid/grid-overflowing-multiple-items-are-painted.html @paint the page differs from its reference
 skip css/css-grid/grid-relayout-with-nested-grid.html @paint 1 case not rendered: a page runs a script
 skip css/css-grid/grid-with-aspect-ratio-uses-content-box-height-for-track-sizing.html @paint 1 case not rendered: a page has text
 skip css/css-grid/grid-with-content-dynamic-display-001.html @paint 1 case not rendered: a page runs a script
@@ -8021,7 +8005,7 @@ skip css/css-grid/layout-algorithm/grid-intrinsic-track-sizes-min-size-001.html 
 skip css/css-grid/layout-algorithm/grid-item-margin-auto-columns-rows-vertical-rtl-001.html @paint 1 case not rendered: a page needs a resource
 skip css/css-grid/layout-algorithm/grid-item-spanning-flexible-tracks-padding-001.html @paint 1 case not rendered: a page has text
 skip css/css-grid/layout-algorithm/grid-layout-free-space-unit.html @paint 1 case not rendered: a page has text
-skip css/css-grid/layout-algorithm/grid-max-content-tracks-items-with-paddings-001.html @paint 1 case not rendered: both pages paint one color
+fail css/css-grid/layout-algorithm/grid-max-content-tracks-items-with-paddings-001.html @paint the page differs from its reference
 skip css/css-grid/layout-algorithm/grid-max-content-width-percent-height-aspect-ratio-001.html @paint 1 case not rendered: a page needs a resource
 skip css/css-grid/layout-algorithm/grid-min-content-width-percent-height-aspect-ratio-001.html @paint 1 case not rendered: a page needs a resource
 skip css/css-grid/layout-algorithm/grid-percent-cols-filled-shrinkwrap-001.html @paint 1 case not rendered: a page needs a resource
@@ -8325,7 +8309,7 @@ skip css/css-images/conic-gradient-line-height-relative-units-001.html @paint 1 
 skip css/css-images/conic-gradient-line-height-relative-units-002.html @paint 1 case not rendered: both pages paint one color
 skip css/css-images/conic-gradient-line-height-relative-units-003.html @paint 1 case not rendered: both pages paint one color
 skip css/css-images/conic-gradient-line-height-relative-units-004.html @paint 1 case not rendered: both pages paint one color
-skip css/css-images/conic-gradient-math-function-percentage.html @paint 1 case not rendered: both pages paint one color
+fail css/css-images/conic-gradient-math-function-percentage.html @paint the page differs from its reference
 skip css/css-images/cross-fade-basic.html @paint 1 case not rendered: a page needs a resource
 skip css/css-images/cross-fade-cross-origin-orientation.sub.html @paint 1 case not rendered: a page needs a resource
 skip css/css-images/cross-fade-natural-size-gradients.html @paint 1 case not rendered: both pages paint one color
@@ -8409,7 +8393,7 @@ skip css/css-images/gradient/gradient-single-stop-decreasing-hue-hsl.html @paint
 skip css/css-images/gradient/gradient-single-stop-decreasing-hue-oklch.html @paint 1 case not rendered: both pages paint one color
 skip css/css-images/gradient/gradient-single-stop-increasing-hue-hsl.html @paint 1 case not rendered: both pages paint one color
 skip css/css-images/gradient/gradient-single-stop-increasing-hue-oklch.html @paint 1 case not rendered: both pages paint one color
-skip css/css-images/gradient/gradient-single-stop-longer-hue-hsl-002.html @paint 1 case not rendered: both pages paint one color
+fail css/css-images/gradient/gradient-single-stop-longer-hue-hsl-002.html @paint the page differs from its reference
 skip css/css-images/gradient/gradient-single-stop-longer-hue-hsl.html @paint 1 case not rendered: both pages paint one color
 skip css/css-images/gradient/gradient-single-stop-longer-hue-oklch.html @paint 1 case not rendered: both pages paint one color
 skip css/css-images/gradient/gradient-single-stop-none-interpolation.html @paint 1 case not rendered: both pages paint one color
@@ -8524,11 +8508,11 @@ skip css/css-images/linear-gradient-non-square.html @paint 1 case not rendered: 
 skip css/css-images/linear-gradient-sibling-index.html @paint 1 case not rendered: both pages paint one color
 skip css/css-images/linear-gradient-viewport-units-invalidation.html @paint 1 case not rendered: a page runs a script
 skip css/css-images/multiple-position-color-stop-conic-2.html @paint 1 case not rendered: both pages paint one color
-skip css/css-images/multiple-position-color-stop-conic.html @paint 1 case not rendered: both pages paint one color
+fail css/css-images/multiple-position-color-stop-conic.html @paint the page differs from its reference
 skip css/css-images/multiple-position-color-stop-linear-2.html @paint 1 case not rendered: both pages paint one color
-skip css/css-images/multiple-position-color-stop-linear.html @paint 1 case not rendered: both pages paint one color
+fail css/css-images/multiple-position-color-stop-linear.html @paint the page differs from its reference
 skip css/css-images/multiple-position-color-stop-radial-2.html @paint 1 case not rendered: both pages paint one color
-skip css/css-images/multiple-position-color-stop-radial.html @paint 1 case not rendered: both pages paint one color
+fail css/css-images/multiple-position-color-stop-radial.html @paint the page differs from its reference
 skip css/css-images/normalization-conic-2.html @paint 1 case not rendered: both pages paint one color
 skip css/css-images/normalization-conic-degenerate.html @paint 1 case not rendered: both pages paint one color
 skip css/css-images/normalization-conic.html @paint 1 case not rendered: both pages paint one color
@@ -8798,10 +8782,10 @@ skip css/css-images/radial-gradient-line-height-relative-units-001.html @paint 1
 skip css/css-images/radial-gradient-line-height-relative-units-002.html @paint 1 case not rendered: both pages paint one color
 skip css/css-images/radial-gradient-line-height-relative-units-003.html @paint 1 case not rendered: both pages paint one color
 skip css/css-images/radial-gradient-line-height-relative-units-004.html @paint 1 case not rendered: both pages paint one color
-skip css/css-images/repeating-conic-gradient.html @paint 1 case not rendered: both pages paint one color
+fail css/css-images/repeating-conic-gradient.html @paint the page differs from its reference
 skip css/css-images/svg-images-are-ignored.html @paint 1 case not rendered: a page needs a resource
 skip css/css-images/svg-script-is-ignored.html @paint 1 case not rendered: a page needs a resource
-skip css/css-images/tiled-conic-gradients.html @paint 1 case not rendered: both pages paint one color
+fail css/css-images/tiled-conic-gradients.html @paint the page differs from its reference
 skip css/css-images/tiled-gradients.html @paint 1 case not rendered: both pages paint one color
 skip css/css-images/tiled-radial-gradients.html @paint 1 case not rendered: both pages paint one color
 skip css/css-images/tools/object-view-box-fit-contain-template.html @paint 1 case not rendered: the reference file is missing
@@ -9462,14 +9446,14 @@ skip css/css-masking/clip-path/animations/clip-path-animation-zoom.html @paint 1
 skip css/css-masking/clip-path/animations/clip-path-animation.html @paint 1 case not rendered: a page runs a script
 skip css/css-masking/clip-path/animations/clip-path-path-interpolation-001.html @paint 1 case not rendered: a page runs a script
 skip css/css-masking/clip-path/animations/clip-path-path-interpolation-002.html @paint 1 case not rendered: a page runs a script
-skip css/css-masking/clip-path/animations/clip-path-path-interpolation-with-zoom.html @paint 1 case not rendered: both pages paint one color
+fail css/css-masking/clip-path/animations/clip-path-path-interpolation-with-zoom.html @paint the page differs from its reference
 skip css/css-masking/clip-path/animations/clip-path-rect-interpolation-001.html @paint 1 case not rendered: a page runs a script
 skip css/css-masking/clip-path/animations/clip-path-shape-arc-interpolation.html @paint 1 case not rendered: a page runs a script
 skip css/css-masking/clip-path/animations/clip-path-shape-interpolation-001.html @paint 1 case not rendered: a page runs a script
 skip css/css-masking/clip-path/animations/clip-path-shape-interpolation-002.html @paint 1 case not rendered: a page runs a script
 skip css/css-masking/clip-path/animations/clip-path-shape-interpolation-003.html @paint 1 case not rendered: a page runs a script
 skip css/css-masking/clip-path/animations/clip-path-shape-interpolation-004.html @paint 1 case not rendered: a page runs a script
-skip css/css-masking/clip-path/animations/clip-path-shape-interpolation-with-zoom.html @paint 1 case not rendered: both pages paint one color
+fail css/css-masking/clip-path/animations/clip-path-shape-interpolation-with-zoom.html @paint the page differs from its reference
 skip css/css-masking/clip-path/animations/clip-path-shape-transition-with-zoom.html @paint 1 case not rendered: a page runs a script
 skip css/css-masking/clip-path/animations/clip-path-transition-allow-discrete-shape.html @paint 1 case not rendered: a page runs a script
 skip css/css-masking/clip-path/animations/clip-path-transition-allow-discrete.html @paint 1 case not rendered: a page runs a script
@@ -9484,8 +9468,8 @@ skip css/css-masking/clip-path/clip-path-blending-offset.html @paint 1 case not 
 skip css/css-masking/clip-path/clip-path-borderBox-1a.html @paint 1 case not rendered: a page needs a resource
 skip css/css-masking/clip-path/clip-path-borderBox-1b.html @paint 1 case not rendered: a page needs a resource
 skip css/css-masking/clip-path/clip-path-borderBox-1c.html @paint 1 case not rendered: a page needs a resource
-skip css/css-masking/clip-path/clip-path-borderBox-1d.html @paint 1 case not rendered: both pages paint one color
-skip css/css-masking/clip-path/clip-path-borderBox-1e.html @paint 1 case not rendered: both pages paint one color
+fail css/css-masking/clip-path/clip-path-borderBox-1d.html @paint the page differs from its reference
+fail css/css-masking/clip-path/clip-path-borderBox-1e.html @paint the page differs from its reference
 skip css/css-masking/clip-path/clip-path-change.html @paint 1 case not rendered: a page runs a script
 skip css/css-masking/clip-path/clip-path-circle-001.html @paint 1 case not rendered: a page has text
 skip css/css-masking/clip-path/clip-path-circle-002.html @paint 1 case not rendered: a page has text
@@ -9533,11 +9517,10 @@ skip css/css-masking/clip-path/clip-path-fixed-nested.html @paint 1 case not ren
 skip css/css-masking/clip-path/clip-path-fixed-scroll.html @paint 1 case not rendered: a page runs a script
 skip css/css-masking/clip-path/clip-path-foreignobject-non-zero-xy.html @paint 1 case not rendered: a page needs a resource
 skip css/css-masking/clip-path/clip-path-geometryBox-2.html @paint 1 case not rendered: a page needs a resource
-skip css/css-masking/clip-path/clip-path-halfBorderBox-1a.html @paint 1 case not rendered: both pages paint one color
-skip css/css-masking/clip-path/clip-path-halfBorderBox-1b.html @paint 1 case not rendered: both pages paint one color
-skip css/css-masking/clip-path/clip-path-halfBorderBox-1c.html @paint 1 case not rendered: both pages paint one color
-skip css/css-masking/clip-path/clip-path-halfBorderBox-1d.html @paint 1 case not rendered: both pages paint one color
-skip css/css-masking/clip-path/clip-path-halfBorderBox-2a.html @paint 1 case not rendered: both pages paint one color
+fail css/css-masking/clip-path/clip-path-halfBorderBox-1a.html @paint the page differs from its reference
+fail css/css-masking/clip-path/clip-path-halfBorderBox-1b.html @paint the page differs from its reference
+fail css/css-masking/clip-path/clip-path-halfBorderBox-1c.html @paint the page differs from its reference
+fail css/css-masking/clip-path/clip-path-halfBorderBox-1d.html @paint the page differs from its reference
 skip css/css-masking/clip-path/clip-path-halfBorderBox-radii-001.tentative.html @paint 1 case not rendered: a page has text
 skip css/css-masking/clip-path/clip-path-inline-001.html @paint 1 case not rendered: a page needs a resource
 skip css/css-masking/clip-path/clip-path-inline-002.html @paint 1 case not rendered: a page needs a resource
@@ -9553,21 +9536,21 @@ skip css/css-masking/clip-path/clip-path-inset-round-percent.html @paint 1 case 
 skip css/css-masking/clip-path/clip-path-inset-round-rendering.html @paint 1 case not rendered: both pages paint one color
 skip css/css-masking/clip-path/clip-path-localRef-1.html @paint 1 case not rendered: a page needs a resource
 skip css/css-masking/clip-path/clip-path-marginBox-1a.html @paint 1 case not rendered: a page needs a resource
-skip css/css-masking/clip-path/clip-path-marginBox-1b.html @paint 1 case not rendered: both pages paint one color
-skip css/css-masking/clip-path/clip-path-marginBox-1c.html @paint 1 case not rendered: both pages paint one color
-skip css/css-masking/clip-path/clip-path-marginBox-1d.html @paint 1 case not rendered: both pages paint one color
+fail css/css-masking/clip-path/clip-path-marginBox-1b.html @paint the page differs from its reference
+fail css/css-masking/clip-path/clip-path-marginBox-1c.html @paint the page differs from its reference
+fail css/css-masking/clip-path/clip-path-marginBox-1d.html @paint the page differs from its reference
 skip css/css-masking/clip-path/clip-path-mix-blend-mode-1.html @paint 1 case not rendered: a page needs a resource
 skip css/css-masking/clip-path/clip-path-nested-clippath-zoom.html @paint 1 case not rendered: a page needs a resource
 skip css/css-masking/clip-path/clip-path-on-fixed-position-scroll.html @paint 1 case not rendered: a page runs a script
 skip css/css-masking/clip-path/clip-path-paddingBox-1a.html @paint 1 case not rendered: a page needs a resource
 skip css/css-masking/clip-path/clip-path-paddingBox-1b.html @paint 1 case not rendered: a page needs a resource
 skip css/css-masking/clip-path/clip-path-paddingBox-1c.html @paint 1 case not rendered: a page needs a resource
-skip css/css-masking/clip-path/clip-path-paddingBox-1d.html @paint 1 case not rendered: both pages paint one color
-skip css/css-masking/clip-path/clip-path-paddingBox-1e.html @paint 1 case not rendered: both pages paint one color
+fail css/css-masking/clip-path/clip-path-paddingBox-1d.html @paint the page differs from its reference
+fail css/css-masking/clip-path/clip-path-paddingBox-1e.html @paint the page differs from its reference
 skip css/css-masking/clip-path/clip-path-path-001.html @paint 1 case not rendered: a page needs a resource
 skip css/css-masking/clip-path/clip-path-path-002.html @paint 1 case not rendered: a page needs a resource
 skip css/css-masking/clip-path/clip-path-path-003.html @paint 1 case not rendered: a page needs a resource
-skip css/css-masking/clip-path/clip-path-path-with-zoom-001.html @paint 1 case not rendered: both pages paint one color
+fail css/css-masking/clip-path/clip-path-path-with-zoom-001.html @paint the page differs from its reference
 skip css/css-masking/clip-path/clip-path-path-with-zoom-002.html @paint 1 case not rendered: a page needs a resource
 skip css/css-masking/clip-path/clip-path-polygon-001.html @paint 1 case not rendered: a page has text
 skip css/css-masking/clip-path/clip-path-polygon-002.html @paint 1 case not rendered: a page has text
@@ -9586,9 +9569,9 @@ skip css/css-masking/clip-path/clip-path-polygon-014.html @paint 1 case not rend
 skip css/css-masking/clip-path/clip-path-rect-001.html @paint 1 case not rendered: a page has text
 skip css/css-masking/clip-path/clip-path-rect-002.html @paint 1 case not rendered: a page has text
 skip css/css-masking/clip-path/clip-path-rect-003.html @paint 1 case not rendered: a page has text
-skip css/css-masking/clip-path/clip-path-rect-004.html @paint 1 case not rendered: both pages paint one color
-skip css/css-masking/clip-path/clip-path-reference-box-001.html @paint 1 case not rendered: both pages paint one color
-skip css/css-masking/clip-path/clip-path-reference-box-002.html @paint 1 case not rendered: both pages paint one color
+fail css/css-masking/clip-path/clip-path-rect-004.html @paint the page differs from its reference
+fail css/css-masking/clip-path/clip-path-reference-box-001.html @paint the page differs from its reference
+fail css/css-masking/clip-path/clip-path-reference-box-002.html @paint the page differs from its reference
 skip css/css-masking/clip-path/clip-path-reference-box-003.html @paint 1 case not rendered: both pages paint one color
 skip css/css-masking/clip-path/clip-path-reference-box-004.html @paint 1 case not rendered: a page needs a resource
 skip css/css-masking/clip-path/clip-path-reference-restore.html @paint 1 case not rendered: a page needs a resource
@@ -9599,8 +9582,6 @@ skip css/css-masking/clip-path/clip-path-scroll.html @paint 1 case not rendered:
 skip css/css-masking/clip-path/clip-path-shape-001.html @paint 1 case not rendered: a page needs a resource
 skip css/css-masking/clip-path/clip-path-shape-002-units.html @paint 1 case not rendered: a page needs a resource
 skip css/css-masking/clip-path/clip-path-shape-002.html @paint 1 case not rendered: a page needs a resource
-skip css/css-masking/clip-path/clip-path-shape-003.html @paint 1 case not rendered: both pages paint one color
-skip css/css-masking/clip-path/clip-path-shape-004.html @paint 1 case not rendered: both pages paint one color
 skip css/css-masking/clip-path/clip-path-shape-005.html @paint 1 case not rendered: a page needs a resource
 skip css/css-masking/clip-path/clip-path-shape-006.html @paint 1 case not rendered: a page needs a resource
 skip css/css-masking/clip-path/clip-path-shape-007.html @paint 1 case not rendered: a page needs a resource
@@ -9609,7 +9590,7 @@ skip css/css-masking/clip-path/clip-path-shape-009.html @paint 1 case not render
 skip css/css-masking/clip-path/clip-path-shape-010.html @paint 1 case not rendered: a page needs a resource
 skip css/css-masking/clip-path/clip-path-shape-011.html @paint 1 case not rendered: both pages paint one color
 skip css/css-masking/clip-path/clip-path-shape-foreignobject-non-zero-xy.html @paint 1 case not rendered: a page needs a resource
-skip css/css-masking/clip-path/clip-path-shape-hline-vline-keywords.html @paint 1 case not rendered: both pages paint one color
+fail css/css-masking/clip-path/clip-path-shape-hline-vline-keywords.html @paint the page differs from its reference
 skip css/css-masking/clip-path/clip-path-shape-svg-rotated-container.html @paint 1 case not rendered: a page needs a resource
 skip css/css-masking/clip-path/clip-path-shape-svg-rotated-shape.html @paint 1 case not rendered: a page needs a resource
 skip css/css-masking/clip-path/clip-path-shape-svg-scaled-shape.html @paint 1 case not rendered: a page needs a resource
@@ -11382,7 +11363,7 @@ skip css/css-position/position-relative-012.html @paint 1 case not rendered: a p
 skip css/css-position/position-relative-013.html @paint 1 case not rendered: a page has text
 skip css/css-position/position-relative-014.html @paint 1 case not rendered: a page runs a script
 skip css/css-position/position-relative-empty-inline.html @paint 1 case not rendered: a page has text
-skip css/css-position/position-relative-root-percentage-top.html @paint 1 case not rendered: both pages paint one color
+fail css/css-position/position-relative-root-percentage-top.html @paint the page differs from its reference
 skip css/css-position/position-relative-table-caption.html @paint 1 case not rendered: a page has text
 skip css/css-position/position-relative-table-tbody-left-absolute-child.html @paint 1 case not rendered: a page has text
 skip css/css-position/position-relative-table-tbody-left.html @paint 1 case not rendered: a page has text
@@ -11525,12 +11506,12 @@ skip css/css-position/sticky/position-sticky-top-and-bottom-003.html @paint 1 ca
 skip css/css-position/sticky/position-sticky-writing-modes.html @paint 1 case not rendered: a page runs a script
 skip css/css-position/z-index-blend-will-change-overlapping-layers.html @paint 1 case not rendered: a page runs a script
 skip css/css-properties-values-api/registered-property-change-style-002.html @paint 1 case not rendered: a page runs a script
-skip css/css-properties-values-api/registered-property-computation-color-001.html @paint 1 case not rendered: both pages paint one color
-skip css/css-properties-values-api/registered-property-computation-color-002.html @paint 1 case not rendered: both pages paint one color
+fail css/css-properties-values-api/registered-property-computation-color-001.html @paint the page differs from its reference
+fail css/css-properties-values-api/registered-property-computation-color-002.html @paint the page differs from its reference
 skip css/css-properties-values-api/registered-property-computation-color-003.html @paint 1 case not rendered: both pages paint one color
 skip css/css-properties-values-api/registered-property-computation-color-004.html @paint 1 case not rendered: a page has text
-skip css/css-properties-values-api/registered-property-computation-color-005.html @paint 1 case not rendered: both pages paint one color
-skip css/css-properties-values-api/registered-property-computation-color-006.html @paint 1 case not rendered: both pages paint one color
+fail css/css-properties-values-api/registered-property-computation-color-005.html @paint the page differs from its reference
+fail css/css-properties-values-api/registered-property-computation-color-006.html @paint the page differs from its reference
 skip css/css-pseudo/active-selection-011.html @paint 1 case not rendered: a page runs a script
 skip css/css-pseudo/active-selection-012.html @paint 1 case not rendered: a page runs a script
 skip css/css-pseudo/active-selection-014.html @paint 1 case not rendered: a page runs a script
@@ -12009,7 +11990,6 @@ skip css/css-scrollbars/scrollbar-color-008.html @paint 1 case not rendered: bot
 skip css/css-scrollbars/scrollbar-color-009.html @paint 1 case not rendered: both pages paint one color
 skip css/css-scrollbars/scrollbar-color-010.html @paint 1 case not rendered: both pages paint one color
 skip css/css-scrollbars/scrollbar-color-011.html @paint 1 case not rendered: both pages paint one color
-skip css/css-scrollbars/scrollbar-color-012.html @paint 1 case not rendered: both pages paint one color
 skip css/css-scrollbars/scrollbar-color-dynamic-1.html @paint 1 case not rendered: a page runs a script
 skip css/css-scrollbars/scrollbar-color-dynamic-2.html @paint 1 case not rendered: a page runs a script
 skip css/css-scrollbars/scrollbar-color-dynamic-3.html @paint 1 case not rendered: a page runs a script
@@ -12588,7 +12568,7 @@ skip css/css-sizing/aspect-ratio/grid-aspect-ratio-041.html @paint 1 case not re
 skip css/css-sizing/aspect-ratio/grid-aspect-ratio-042.html @paint 1 case not rendered: a page has text
 skip css/css-sizing/aspect-ratio/grid-aspect-ratio-043.html @paint 1 case not rendered: a page runs a script
 skip css/css-sizing/aspect-ratio/grid-aspect-ratio-align-items-center.html @paint 1 case not rendered: a page has text
-skip css/css-sizing/aspect-ratio/grid-aspect-ratio-automatic-minimum-in-definite-height-grid.html @paint 1 case not rendered: both pages paint one color
+fail css/css-sizing/aspect-ratio/grid-aspect-ratio-automatic-minimum-in-definite-height-grid.html @paint the page differs from its reference
 skip css/css-sizing/aspect-ratio/intrinsic-size-001.html @paint 1 case not rendered: a page has text
 skip css/css-sizing/aspect-ratio/intrinsic-size-002.html @paint 1 case not rendered: a page has text
 skip css/css-sizing/aspect-ratio/intrinsic-size-003.html @paint 1 case not rendered: a page has text
@@ -12995,7 +12975,7 @@ skip css/css-sizing/svg-intrinsic-size-007.tentative.html @paint 1 case not rend
 skip css/css-sizing/svg-no-ar-max-height-min-content.html @paint 1 case not rendered: a page needs a resource
 skip css/css-sizing/svg-no-ar-min-height-min-content.html @paint 1 case not rendered: a page needs a resource
 skip css/css-sizing/table-child-percentage-height-with-border-box.html @paint 1 case not rendered: a page has text
-skip css/css-sizing/thin-element-render.html @paint 1 case not rendered: both pages paint one color
+fail css/css-sizing/thin-element-render.html @paint the page differs from its reference
 skip css/css-sizing/vert-block-size-small-or-larger-than-container-with-min-or-max-content-1.html @paint 1 case not rendered: a page needs a resource
 skip css/css-sizing/vert-block-size-small-or-larger-than-container-with-min-or-max-content-2a.html @paint 1 case not rendered: a page needs a resource
 skip css/css-sizing/vert-block-size-small-or-larger-than-container-with-min-or-max-content-2b.html @paint 1 case not rendered: a page needs a resource
@@ -15364,7 +15344,7 @@ skip css/css-transforms/preserve3d-and-flattening-z-order-008.html @paint 1 case
 skip css/css-transforms/preserve3d-button.html @paint 1 case not rendered: both pages paint one color
 skip css/css-transforms/preserve3d-nested-perspective.html @paint 1 case not rendered: both pages paint one color
 skip css/css-transforms/preserve3d-overflow-percent.html @paint 1 case not rendered: both pages paint one color
-skip css/css-transforms/preserve3d-pseudo-element.html @paint 1 case not rendered: both pages paint one color
+fail css/css-transforms/preserve3d-pseudo-element.html @paint the page differs from its reference
 skip css/css-transforms/rotate/svg-rotate-3args-002.html @paint 1 case not rendered: a page needs a resource
 skip css/css-transforms/rotate/svg-rotate-3args-invalid-001.html @paint 1 case not rendered: a page needs a resource
 skip css/css-transforms/rotate/svg-rotate-3args-invalid-002.html @paint 1 case not rendered: a page needs a resource
@@ -15453,7 +15433,7 @@ skip css/css-transforms/transform-background-008.html @paint 1 case not rendered
 skip css/css-transforms/transform-box/content-box-mutation-001.html @paint 1 case not rendered: a page runs a script
 skip css/css-transforms/transform-box/cssbox-border-box.html @paint 1 case not rendered: a page runs a script
 skip css/css-transforms/transform-box/cssbox-content-box-001.html @paint 1 case not rendered: a page runs a script
-skip css/css-transforms/transform-box/cssbox-content-box-002.html @paint 1 case not rendered: both pages paint one color
+fail css/css-transforms/transform-box/cssbox-content-box-002.html @paint the page differs from its reference
 skip css/css-transforms/transform-box/cssbox-fill-box.html @paint 1 case not rendered: a page runs a script
 skip css/css-transforms/transform-box/cssbox-initial.html @paint 1 case not rendered: a page runs a script
 skip css/css-transforms/transform-box/cssbox-stroke-box.html @paint 1 case not rendered: a page runs a script
@@ -17236,7 +17216,7 @@ skip css/css-view-transitions/active-view-transition-pseudo-class-match.html @pa
 skip css/css-view-transitions/active-view-transition-type-on-non-root.html @paint 1 case not rendered: a page runs a script
 skip css/css-view-transitions/animating-new-content-subset.html @paint 1 case not rendered: a page runs a script
 skip css/css-view-transitions/animating-new-content.html @paint 1 case not rendered: a page runs a script
-skip css/css-view-transitions/animation-name-ua-prefix.html @paint 1 case not rendered: both pages paint one color
+fail css/css-view-transitions/animation-name-ua-prefix.html @paint the page differs from its reference
 skip css/css-view-transitions/auto-name-from-id-shadow.html @paint 1 case not rendered: a page runs a script
 skip css/css-view-transitions/auto-name-from-id.html @paint 1 case not rendered: a page runs a script
 skip css/css-view-transitions/auto-name.html @paint 1 case not rendered: a page runs a script
@@ -17572,7 +17552,7 @@ skip css/css-viewport/zoom/aspect-ratio-height-with-automatic-minimum-size-tall.
 skip css/css-viewport/zoom/aspect-ratio-height-with-automatic-minimum-size.html @paint 1 case not rendered: a page has text
 skip css/css-viewport/zoom/background-image.html @paint 1 case not rendered: a page needs a resource
 skip css/css-viewport/zoom/background-size.html @paint 1 case not rendered: a page needs a resource
-skip css/css-viewport/zoom/basic.html @paint 1 case not rendered: both pages paint one color
+fail css/css-viewport/zoom/basic.html @paint the page differs from its reference
 skip css/css-viewport/zoom/block-step-size.html @paint 1 case not rendered: a page has text
 skip css/css-viewport/zoom/border-image-outset.html @paint 1 case not rendered: a page needs a resource
 skip css/css-viewport/zoom/border-image-width.html @paint 1 case not rendered: a page needs a resource
@@ -17626,15 +17606,15 @@ skip css/css-viewport/zoom/iframe-zoom-webgl-fills-frame.html @paint 1 case not 
 skip css/css-viewport/zoom/iframe-zoom.sub.html @paint 1 case not rendered: a page needs a resource
 skip css/css-viewport/zoom/image-intrinsic-size.html @paint 1 case not rendered: a page needs a resource
 skip css/css-viewport/zoom/inherited-length.html @paint 1 case not rendered: both pages paint one color
-skip css/css-viewport/zoom/inherited.html @paint 1 case not rendered: both pages paint one color
+fail css/css-viewport/zoom/inherited.html @paint the page differs from its reference
 skip css/css-viewport/zoom/letter-spacing.html @paint 1 case not rendered: a page has text
 skip css/css-viewport/zoom/line-height.html @paint 1 case not rendered: a page has text
 skip css/css-viewport/zoom/list-style-image.html @paint 1 case not rendered: a page needs a resource
 skip css/css-viewport/zoom/margin.html @paint 1 case not rendered: a page has text
 skip css/css-viewport/zoom/mask-border-outset.html @paint 1 case not rendered: a page needs a resource
-skip css/css-viewport/zoom/mask-border-width.html @paint 1 case not rendered: both pages paint one color
+fail css/css-viewport/zoom/mask-border-width.html @paint the page differs from its reference
 skip css/css-viewport/zoom/matrix-zoom-anim.html @paint 1 case not rendered: both pages paint one color
-skip css/css-viewport/zoom/matrix-zoom.html @paint 1 case not rendered: both pages paint one color
+fail css/css-viewport/zoom/matrix-zoom.html @paint the page differs from its reference
 skip css/css-viewport/zoom/matrix3d-zoom.html @paint 1 case not rendered: both pages paint one color
 skip css/css-viewport/zoom/outline-offset.html @paint 1 case not rendered: a page has text
 skip css/css-viewport/zoom/outline-width-keywords.html @paint 1 case not rendered: both pages paint one color
@@ -17699,7 +17679,7 @@ skip css/css-will-change/will-change-fixpos-cb-transform-1.html @paint 1 case no
 skip css/css-will-change/will-change-fixpos-cb-transform-style-1.html @paint 1 case not rendered: both pages paint one color
 skip css/css-will-change/will-change-fixpos-cb-translate-1.html @paint 1 case not rendered: both pages paint one color
 skip css/css-will-change/will-change-fixpos-cb-webkit-perspective-1.html @paint 1 case not rendered: both pages paint one color
-skip css/css-will-change/will-change-stacking-context-backdrop-filter-1.html @paint 1 case not rendered: both pages paint one color
+fail css/css-will-change/will-change-stacking-context-backdrop-filter-1.html @paint the page differs from its reference
 skip css/css-will-change/will-change-stacking-context-clip-path-1.html @paint 1 case not rendered: both pages paint one color
 skip css/css-will-change/will-change-stacking-context-filter-1.html @paint 1 case not rendered: both pages paint one color
 skip css/css-will-change/will-change-stacking-context-height-1.html @paint 1 case not rendered: both pages paint one color
@@ -17728,7 +17708,6 @@ skip css/css-will-change/will-change-transform-zero-size-child-overflow-visible.
 skip css/css-will-change/will-change-will-change-1.html @paint 1 case not rendered: a page has text
 skip css/css-writing-modes/abs-pos-border-offset-001.html @paint 1 case not rendered: both pages paint one color
 skip css/css-writing-modes/abs-pos-border-offset-002.html @paint 1 case not rendered: both pages paint one color
-skip css/css-writing-modes/abs-pos-border-offset-003.html @paint 1 case not rendered: both pages paint one color
 skip css/css-writing-modes/abs-pos-replaced-vrl-001.html @paint 1 case not rendered: a page needs a resource
 skip css/css-writing-modes/abs-pos-vlr-border-001.html @paint 1 case not rendered: a page needs a resource
 skip css/css-writing-modes/abs-pos-vlr-padding-001.html @paint 1 case not rendered: a page needs a resource
@@ -18207,7 +18186,7 @@ skip css/filter-effects/backdrop-filter-blur-large-value.html @paint 1 case not 
 skip css/filter-effects/backdrop-filter-border-radius-change.html @paint 1 case not rendered: a page runs a script
 skip css/filter-effects/backdrop-filter-boundary.html @paint 1 case not rendered: a page runs a script
 skip css/filter-effects/backdrop-filter-box-shadow.html @paint 1 case not rendered: a page has text
-skip css/filter-effects/backdrop-filter-clip-radius-zoom.html @paint 1 case not rendered: both pages paint one color
+fail css/filter-effects/backdrop-filter-clip-radius-zoom.html @paint the page differs from its reference
 skip css/filter-effects/backdrop-filter-clip-rect-2.html @paint 1 case not rendered: a page has text
 skip css/filter-effects/backdrop-filter-clip-rect-zoom.html @paint 1 case not rendered: a page runs a script
 skip css/filter-effects/backdrop-filter-clip-rect.html @paint 1 case not rendered: a page has text
@@ -18231,10 +18210,6 @@ skip css/filter-effects/backdrop-filter-invalid.html @paint 1 case not rendered:
 skip css/filter-effects/backdrop-filter-isolation-fixed.html @paint 1 case not rendered: a page has text
 skip css/filter-effects/backdrop-filter-isolation-isolate.html @paint 1 case not rendered: a page has text
 skip css/filter-effects/backdrop-filter-nested-3d-transform-perspective.html @paint 1 case not rendered: both pages paint one color
-skip css/filter-effects/backdrop-filter-nested-border-radius-clip-2.html @paint 1 case not rendered: both pages paint one color
-skip css/filter-effects/backdrop-filter-nested-border-radius-clip-3.html @paint 1 case not rendered: both pages paint one color
-skip css/filter-effects/backdrop-filter-nested-border-radius-clip-4.html @paint 1 case not rendered: both pages paint one color
-skip css/filter-effects/backdrop-filter-nested-border-radius-clip.html @paint 1 case not rendered: both pages paint one color
 skip css/filter-effects/backdrop-filter-on-transformed-layer.html @paint 1 case not rendered: both pages paint one color
 skip css/filter-effects/backdrop-filter-opacity-rounded-clip.html @paint 1 case not rendered: both pages paint one color
 skip css/filter-effects/backdrop-filter-over-earlier-backdrop-filter.html @paint 1 case not rendered: both pages paint one color

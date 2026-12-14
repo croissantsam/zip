@@ -44,11 +44,14 @@ reftests either, so the runner leaves them out.
 
 ## What the engine does today
 
-- Layout holds one box: the body, from `zip-engine/src/layout.rs`. Block
-  children and inline content are missing, so a body with `height: auto` still
-  has a zero content height.
-- `Page::render` paints a white canvas and the body background box
-  (`zip-engine/src/render.rs`). No display list, no text, no images.
+- Layout holds the body box and its block children, from the `zip-layout`
+  crate. A `div` is block, any other child needs a declared `display: block`,
+  and children stack from the top of the body content box. Inline content is
+  missing, so a body with `height: auto` still has a zero content height.
+- `Page::render` paints a white canvas and the `background-color` of the body,
+  over the whole canvas as CSS propagates it and over the body box, then the
+  background of each block child (`zip-engine/src/page.rs`). No display list,
+  no text, no images.
 - The runner reads the case, the reference and the stylesheet itself; it needs
   no WebDriver, no network and no script.
 
@@ -83,8 +86,8 @@ Out of the slice:
 | Piece | Where | Job |
 |---|---|---|
 | `RgbaImage` | `zip-engine/src/render.rs` | Width, height and RGBA8 bytes, with `fill_rect` |
-| Color parse | `zip-engine/src/color.rs` | `#rgb`, `#rrggbb`, `transparent` and five names |
-| Block layout | `zip-engine/src/layout.rs` | Body box for the slice, in viewport coordinates |
+| Color parse | `zip-layout/src/color.rs` | `#rgb`, `#rrggbb`, `transparent` and five names |
+| Block layout | `zip-layout/src/lib.rs` | Body box and block children, in viewport coordinates |
 | Paint | `zip-engine/src/page.rs` | White canvas, then the body box background |
 | `Page::render` | `zip-engine/src/page.rs` | Returns `Option<RgbaImage>` for the current viewport |
 | Runner | `tests/tools/wpt-reftest/` | Discover cases, render both pages, compare, write results |
@@ -94,7 +97,9 @@ Rules that hold:
 
 - Layout types stay private to the engine. Only pixels leave the engine.
 - No new brick. §4 says a brick needs no page, no layout and no window, and
-  paint needs layout. Paint and layout stay in the engine.
+  paint needs layout. Layout lives in the engine crate `zip-layout`, and paint
+  in `zip-engine`; neither is a brick. The reftests test them together, through
+  pixels.
 - The runner uses only the public `zip-engine` API, like `zip-cli`.
 - One result per file, which is WPT's own granularity. A file passes only when
   its two pages match.
@@ -134,35 +139,54 @@ below, never from reading the code.
 
 | Run | Cases | Pass | Fail | Skip |
 |---|---|---|---|---|
-| `css/`, engine against engine | 18,990 | 0 | 0 | 18,990 |
+| `css/`, engine against engine | 18,990 | 25 | 71 | 18,894 |
 | `css/css-backgrounds`, Chromium | 575 | 0 | 43 | 532 |
 
-- Full run: 18,990 skip with reason 7,767 `text`, 4,941 `resource`, 4,086
-  `script`, 2,179 `blank` and 17 `no-reference`. The expectation file comes from
-  that run, and `compare --complete` says `18990 expected outcomes matched`.
+- Full run: 25 pass, 71 fail and 18,894 skip with reason 7,767 `text`, 4,941
+  `resource`, 4,086 `script`, 2,083 `blank` and 17 `no-reference`. The
+  expectation file comes from that run, and `compare --complete` says `18965
+  expected outcomes matched`.
+- Of the 25 passes, 2 also pass against Chromium:
+  `css/css-animations/animation-duration-infinite.html` and
+  `css/css-scrollbars/scrollbar-color-012.html`. The other 23 paint the same
+  wrong page on both sides, which a reftest cannot see: `box-shadow-calc.html`
+  and the `margin-trim` cases are examples. Treat those 23 as weak.
 - Chromium run: 48 screenshots, one case with a script or a resource skips
   before the browser starts. A cold run takes 55 s, a warm run 10 s.
 - `css/css-color` keeps nothing for Chromium: all 270 cases skip for text,
   script, resource or blank, so no screenshot is taken.
-- First real difference: Chromium propagates the `body` background to the whole
-  canvas, and Zip paints the body box only. A page with a small red body is red
-  everywhere in Chromium and white outside the box in Zip, so the first
-  difference is at `(0, 0)`.
-- A body-only background page is uniform in both images, so even a corrected
-  paint would be a `blank` skip. The first pass needs two boxes or two colors,
-  which means a block child.
+- First real difference, before the canvas took the body background: Chromium
+  propagated it to the whole canvas and Zip painted the body box only. A page
+  with a small red body was red everywhere in Chromium and white outside the box
+  in Zip, so the first difference was at `(0, 0)`.
+- That gap is closed: `Page::render` fills the canvas with the body background.
+  The check pair with a 40 by 40 red body went from `fail` at `(0, 0)` to a
+  `blank` skip, because both images are one color now.
+- `css/css-backgrounds` with Chromium still gives 43 fail and 532 skip: those
+  cases use gradients, `background-clip`, `background-attachment` and other
+  paint the slice does not have, and the cases that differ at `(0, 0)` style the
+  `html` element, which paints nothing.
+- A page whose only paint is the body background is uniform in both images, so
+  it skips as `blank`. Two boxes of two colors give a real comparison, and the
+  slice now lays them out.
+- An inline `style` attribute is not read yet: only `<style>` sheets reach the
+  cascade. `background-size-near-zero-color.html` skips as `blank` for that
+  reason, and Chromium paints its reference green where Zip paints white.
+- Shorthands are not expanded: `background: green` paints nothing, while
+  `background-color: green` works.
 
 ## Next steps
 
-1. Propagate the `body` background to the canvas, because the oracle names it
-   and it is CSS. The case stays a `blank` skip, so the step moves correctness,
-   not the percentage.
-2. Lay out one block child: a `div` with `width`, `height`, margins, padding and
-   a background. Two boxes of two colors make an image that is not uniform, so
-   a case can pass for real.
-3. Find the smallest `css/css-backgrounds` case that uses only such a `div`, run
-   it with and without `--chromium`, and remove its line from the expectation
-   file when both runs pass.
+1. **Propagate the `body` background to the canvas. Done.** It is CSS, the
+   oracle named it, and the check pair moved from a difference at `(0, 0)` to a
+   `blank` skip.
+2. **Lay out one block child. Done.** A `div` with `width`, `height`, margins,
+   padding and a `background-color` gets a box under the body content box, and
+   the paint fills it. The two-box check pair passes in both modes, and the full
+   run moves from 0 to 25 pass, 2 of them against Chromium too.
+3. Read the `style` attribute and expand `background`, so the many cases that
+   write one declaration inline stop skipping as `blank` or failing on a
+   shorthand. Then re-run and check the new passes against Chromium.
 4. Keep `--chromium` on a filtered subset as the color oracle. The official
    number stays the engine against itself, because a screenshot brings the
    browser's own font raster and its own bugs.
@@ -198,8 +222,8 @@ below, never from reading the code.
 4. **Background paint. Started.** The body box fills with its
    `background-color` when the color reads and is not transparent: `#rgb`,
    `#rrggbb`, `transparent` and five named colors. Another form is a skip until
-   value parsing exists. The canvas is white, and the body background still
-   does not propagate to it.
+   value parsing exists. The color also covers the whole canvas, because CSS
+   propagates the body background to it when the root element has none.
 5. **Compare, and check the color.** Done. The runner renders both pages and
    compares the pixels, with the `blank` guard. With `--chromium` the reference
    page is a screenshot of a real browser, so a pass does not mean that two
@@ -223,10 +247,10 @@ below, never from reading the code.
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance-status.md` says which scope it uses.
-- The full run of the pin gives 18,990 skip and 0 pass: 2,179 pairs paint one
-  color (`blank`), 7,767 have text, 4,941 need a resource, 4,086 run a script
-  and 17 lack the reference file. The table starts at 0% with a stated reason,
-  as §16 requires.
+- The full run of the pin gives 25 pass, 71 fail and 18,894 skip: 2,083 pairs
+  paint one color (`blank`), 7,767 have text, 4,941 need a resource, 4,086 run
+  a script and 17 lack the reference file. 25 of 18,990 files is 0.1%, and every
+  other file carries a stated reason, as §16 requires.
 
 ## Risks
 

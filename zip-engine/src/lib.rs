@@ -24,9 +24,10 @@
 //!   the number of nodes added. Navigation does not run page scripts yet.
 //!
 //! Network navigation starts with milestone M4. CSS, layout and real paint
-//! follow later milestones. [`Page::render`] returns the white canvas of the
-//! viewport as an [`RgbaImage`], so a host has pixels to show while the rest
-//! arrives. Layout boxes, computed styles and display lists stay private.
+//! follow later milestones. [`Page::render`] returns the canvas of the viewport
+//! as an [`RgbaImage`], so a host has pixels to show while the rest arrives.
+//! Block layout lives in the `zip-layout` crate, and computed styles in
+//! `zip-style`; both stay private to the engine.
 
 #![forbid(unsafe_code)]
 

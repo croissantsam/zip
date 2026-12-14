@@ -27,8 +27,11 @@ const CLASSES: &str = r#"
   function data(node) {
     return node.nodeValue === null ? '' : node.nodeValue;
   }
+  // A processing instruction and a comment are character data too, and their
+  // `length` is the length of their data. A document type has none, so the
+  // data read is the one that every character-data node shares.
   function nodeLength(node) {
-    return isCharacter(node) ? node.length : node.childNodes.length;
+    return isCharacter(node) ? data(node).length : node.childNodes.length;
   }
   function rootOf(node) {
     var current = node;
@@ -420,12 +423,18 @@ const CLASSES: &str = r#"
     push({ kind: 3, node: node, offset: offset, count: count, added: added });
   }
 
-  function splitted(node, offset, tail) {
-    push({ kind: 4, node: node, offset: offset, tail: tail });
+  function splitted(node, offset, tail, parent, index) {
+    push({
+      kind: 4, node: node, offset: offset, tail: tail,
+      parent: parent, index: index
+    });
   }
 
-  function merged(node, sibling, offset) {
-    push({ kind: 5, node: node, sibling: sibling, offset: offset });
+  function merged(node, sibling, offset, parent, index) {
+    push({
+      kind: 5, node: node, sibling: sibling, offset: offset,
+      parent: parent, index: index
+    });
   }
 
   function applyInserted(range, record) {
@@ -472,11 +481,24 @@ const CLASSES: &str = r#"
 
   function applySplit(range, record) {
     var move = function (point) {
-      if (point.node !== record.node || point.offset <= record.offset) {
+      if (point.node === record.node && point.offset > record.offset) {
+        // A split that inserted its tail moves the point into the tail. A
+        // split of a detached node inserts nothing, so the point stays on the
+        // node and its offset clamps to the split point, as replaceData does.
+        if (record.tail === null) {
+          point.offset = record.offset;
+        } else {
+          point.node = record.tail;
+          point.offset -= record.offset;
+        }
         return;
       }
-      point.node = record.tail;
-      point.offset -= record.offset;
+      // The tail takes the place just after the split node, so a point of the
+      // parent that sits right after that node moves one place further.
+      if (record.tail !== null && point.node === record.parent &&
+          point.offset === record.index + 1) {
+        point.offset += 1;
+      }
     };
     move(range.__start);
     move(range.__end);
@@ -484,11 +506,18 @@ const CLASSES: &str = r#"
 
   function applyMerged(range, record) {
     var move = function (point) {
-      if (point.node !== record.sibling) {
+      if (point.node === record.sibling) {
+        point.node = record.node;
+        point.offset += record.offset;
         return;
       }
-      point.node = record.node;
-      point.offset += record.offset;
+      // A point of the parent that sits at the boundary the merged text now
+      // covers moves into the kept text, at the offset it names.
+      if (record.parent !== undefined && record.parent !== null &&
+          point.node === record.parent && point.offset === record.index) {
+        point.node = record.node;
+        point.offset = record.offset;
+      }
     };
     move(range.__start);
     move(range.__end);
@@ -1197,16 +1226,20 @@ const LIVE: &str = r#"
   });
   wrapTree('replaceChild', function (self, args) {
     var index = fastIndexOf(self, args[1]);
-    // Replacing a node with itself changes nothing, so it moves no range.
-    if (args[0] === args[1]) {
-      return { index: index, replaced: args[1], moved: [], removed: [], noop: true };
-    }
+    // A replacement removes the old child and then inserts the new one, even
+    // when both are the same node: the removal collapses the points inside it
+    // to the parent, and the insertion does not put them back.
     var state = movingState(args[0]);
     state.index = index;
     state.replaced = args[1];
+    // A replacement with the same node on both sides removes that node once.
+    // Recording its move a second time would shift the points twice.
+    if (args[0] === args[1]) {
+      state.removed = [];
+    }
     return state;
   }, function (self, args, state) {
-    if (state.index < 0 || state.noop) {
+    if (state.index < 0) {
       return;
     }
     // The replaced child leaves first, then the inserted node leaves its old
@@ -1300,13 +1333,15 @@ const LIVE: &str = r#"
           throw new DOMException('The offset is larger than the data.', 'IndexSizeError');
         }
         var text = this.data;
+        var parent = this.parentNode;
+        var position = indexOf(this);
         var tail = this.ownerDocument.createTextNode(text.slice(index));
         globalThis.__zipSetData(this, text.slice(0, index));
-        if (this.parentNode !== null) {
+        if (parent !== null) {
           this.parentNode.insertBefore(tail, this.nextSibling);
-          // Only a node with a parent moves the range points: a detached node
-          // keeps its boundaries where they are, as the suite measures.
-          updates.splitted(this, index, tail);
+          updates.splitted(this, index, tail, parent, position);
+        } else {
+          updates.splitted(this, index, null, null, 0);
         }
         return tail;
       }, writable: true, configurable: true
@@ -1326,9 +1361,16 @@ const LIVE: &str = r#"
           }
           var next = node.nextSibling;
           if (next !== null && next.nodeType === 3) {
+            // An empty text node is removed, not merged: a point inside it
+            // collapses to the parent, as the suite measures.
+            if (next.length === 0) {
+              context.removeChild(next);
+              continue;
+            }
             var length = node.length;
+            var index = indexOf(next);
             globalThis.__zipSetData(node, node.data + next.data);
-            updates.merged(node, next, length);
+            updates.merged(node, next, length, context, index);
             context.removeChild(next);
             continue;
           }

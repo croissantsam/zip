@@ -61,6 +61,17 @@ pub fn parse_stylesheet(input: &str) -> Result<Stylesheet<'_>, ParseError> {
     Ok(Stylesheet::new(rules, at_rules))
 }
 
+/// Parses a declaration list, as a `style` attribute holds it.
+///
+/// Returns every well-formed declaration in source order. A malformed segment
+/// is skipped, as it is inside a rule block, and declarations keep slices of
+/// the input.
+pub fn parse_declarations(input: &str) -> Vec<Declaration<'_>> {
+    let tokens = tokenize(input);
+    let items = tokens.as_slice();
+    declaration::parse_declarations(input, items, 0, items.len())
+}
+
 /// Parses one style rule that starts at `start`.
 ///
 /// Returns the rule, when it has a prelude, and the index after its block.

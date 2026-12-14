@@ -15,11 +15,14 @@
 //!   document, so a selector can name an ancestor outside the subtree.
 //! - [`matches`] tests one node and [`closest`] walks up from a node, so the
 //!   DOM selector methods share the same matcher as the cascade.
-//! - The cascade covers the author origin, `!important`, specificity and the
-//!   order of appearance. There is no user or user agent origin yet.
-//! - Computed styles keep the declared value text for a fixed set of known
-//!   properties. There is no value parsing, no shorthand expansion and no
-//!   resolution of relative values.
+//! - The cascade covers the author origin, the `style` attribute of an element,
+//!   `!important`, specificity and the order of appearance. There is no user or
+//!   user agent origin yet.
+//! - Computed styles keep the declared value text for a fixed set of eighteen
+//!   known properties, including `width`, `height`, the margins and the
+//!   paddings that layout reads. The `margin`, `padding` and `background`
+//!   shorthands expand to their longhands; other shorthands are ignored, and
+//!   relative values stay as written.
 //!
 //! The crate is safe code only.
 

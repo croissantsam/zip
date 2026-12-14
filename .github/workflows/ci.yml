@@ -9,6 +9,11 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  # Every rustc call goes through sccache, which stores results in the GitHub
+  # Actions cache. sccache cannot cache incremental compilations.
+  SCCACHE_GHA_ENABLED: "true"
+  RUSTC_WRAPPER: sccache
+  CARGO_INCREMENTAL: "0"
 
 jobs:
   rust:
@@ -21,6 +26,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
       - name: Format
         run: cargo fmt --all -- --check
       - name: Clippy
@@ -36,6 +43,8 @@ jobs:
         with:
           submodules: recursive
       - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
       - name: Check expectation files
         run: cargo run -p zip-conformance -- check
 
@@ -48,6 +57,8 @@ jobs:
         with:
           submodules: recursive
       - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
       - name: Run parser cases
         run: cargo run -p zip-wpt-html-parser -- --out target/wpt.results
       - name: Compare with expectations
@@ -65,6 +76,8 @@ jobs:
         with:
           submodules: recursive
       - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
       - name: Run url cases
         run: cargo run -p zip-wpt-url -- --out target/wpt.url.results
       - name: Compare with expectations
@@ -82,6 +95,8 @@ jobs:
         with:
           submodules: recursive
       - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
       - name: Run the dom test subset
         run: cargo run -p zip-wpt-harness -- dom/collections --out target/wpt.dom.subset.results
       - name: Compare the subset with expectations
@@ -107,6 +122,8 @@ jobs:
         with:
           submodules: recursive
       - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
       - name: Build engine library
         run: cargo build -p zip-ffi
       - name: Compile C smoke test

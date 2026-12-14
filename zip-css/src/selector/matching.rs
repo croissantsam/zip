@@ -10,6 +10,17 @@ use crate::selector::{Combinator, Selector};
 /// The namespace of the `xml:lang` attribute.
 const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
 
+/// The namespace of an element of an HTML document.
+const HTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
+
+/// Returns true when `namespace` is the HTML namespace.
+///
+/// An empty URI is the HTML namespace too, because `createElement` gives one to
+/// the elements it makes.
+fn is_html_namespace(namespace: Option<&str>) -> bool {
+    namespace.is_none_or(|uri| uri.is_empty() || uri == HTML_NAMESPACE)
+}
+
 /// Element facts that selector matching needs.
 ///
 /// `zip-css` never reads a document. A caller implements this trait over its
@@ -174,12 +185,20 @@ fn matches_simple<F: ElementFacts>(
     match simple {
         // A type selector matches an element of the namespace it names. `*`
         // names no type, so it matches every element of that namespace, and a
-        // node that is not an element matches nothing.
+        // node that is not an element matches nothing. A type name compares
+        // ignoring ASCII case for an HTML element only, as Selectors Level 4
+        // says, so an `svg` element keeps `linearGradient` and
+        // `lineargradient` apart.
         SimpleSelector::Type(selector) => facts.local_name(node).is_some_and(|name| {
-            selector.namespace().matches(facts.namespace_uri(node))
-                && selector
-                    .local_name()
-                    .is_none_or(|expected| name.eq_ignore_ascii_case(expected))
+            let namespace = facts.namespace_uri(node);
+            selector.namespace().matches(namespace)
+                && selector.local_name().is_none_or(|expected| {
+                    if is_html_namespace(namespace) {
+                        name.eq_ignore_ascii_case(expected)
+                    } else {
+                        name == expected
+                    }
+                })
         }),
         SimpleSelector::Id(id) => facts.id(node) == Some(id.as_str()),
         SimpleSelector::Class(class) => facts.has_class(node, class),

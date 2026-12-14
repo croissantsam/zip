@@ -159,20 +159,21 @@
     prepend: function () {
       insertNodes(this, convertNodes(this, arguments), this.firstChild);
     },
-    // The nodes are collected in a fragment first, then every child goes, then
-    // the fragment lands. Collecting moves them out of their parent, so the
-    // insertion checks still see a node that would hold its own parent.
+    // "Replace all with node within this": every child goes, then the one node
+    // lands. The children are removed first, as the DOM standard orders it.
     replaceChildren: function () {
       var nodes = convertNodes(this, arguments);
-      var fragment = this.ownerDocument.createDocumentFragment();
-      for (var index = 0; index < nodes.length; index++) {
-        fragment.appendChild(nodes[index]);
+      var node = null;
+      if (nodes.length === 1) {
+        node = nodes[0];
+      } else if (nodes.length > 1) {
+        node = collectNodes(this, nodes);
       }
       while (this.firstChild) {
         this.removeChild(this.firstChild);
       }
-      while (fragment.firstChild) {
-        this.insertBefore(fragment.firstChild, null);
+      if (node !== null) {
+        this.insertBefore(node, null);
       }
     }
   };
@@ -186,16 +187,68 @@
   }
 
   // A document fragment is a ParentNode too. Its object is built by the host,
-  // which copies only the names of its own table, so the method goes on the
-  // prototype here.
-  Object.defineProperty(DocumentFragment.prototype, 'replaceChildren', {
-    value: parentNodeMethods.replaceChildren, writable: true, configurable: true
+  // which copies only the names of its own table, and a clone or a shadow root
+  // never goes through that copy, so the whole set belongs on the prototype.
+  PARENT_NODE_NAMES.forEach(function (name) {
+    Object.defineProperty(DocumentFragment.prototype, name, {
+      value: parentNodeMethods[name], writable: true, configurable: true
+    });
   });
+
+  // The position of an `insertAdjacent` call, checked before anything else.
+  function adjacentPosition(position) {
+    var where = String(position).toLowerCase();
+    if (where !== 'beforebegin' && where !== 'afterbegin' &&
+        where !== 'beforeend' && where !== 'afterend') {
+      throw new DOMException(
+        "The value provided ('" + position + "') is not one of 'beforeBegin', " +
+        "'afterBegin', 'beforeEnd', or 'afterEnd'.", 'SyntaxError'
+      );
+    }
+    return where;
+  }
+
+  // Inserts `node` at one of the four positions around `context`. An element
+  // with no parent has nowhere to insert, so the call inserts nothing.
+  function insertAdjacentNode(context, where, node) {
+    var parent;
+    var reference;
+    if (where === 'beforebegin' || where === 'afterend') {
+      parent = context.parentNode;
+      if (parent === null || parent === undefined) {
+        return null;
+      }
+      reference = where === 'beforebegin' ? context : context.nextSibling;
+    } else {
+      parent = context;
+      reference = where === 'afterbegin' ? context.firstChild : null;
+    }
+    // The pre-insertion checks still apply, so a document parent refuses a
+    // second element or a text node with a HierarchyRequestError.
+    parent.insertBefore(node, reference);
+    return node;
+  }
 
   var elementMethods = {
     matches: function (selector) {
       requireArguments('matches', 1, arguments.length);
       return globalThis.__zipMatches(this, String(selector)) === true;
+    },
+    insertAdjacentElement: function (position, element) {
+      requireArguments('insertAdjacentElement', 2, arguments.length);
+      var where = adjacentPosition(position);
+      if (!(element instanceof Element)) {
+        throw new TypeError(
+          "Failed to execute 'insertAdjacentElement': The provided value is " +
+          "not of type 'Element'."
+        );
+      }
+      return insertAdjacentNode(this, where, element);
+    },
+    insertAdjacentText: function (position, data) {
+      requireArguments('insertAdjacentText', 2, arguments.length);
+      var where = adjacentPosition(position);
+      insertAdjacentNode(this, where, documentOf(this).createTextNode(String(data)));
     },
     closest: function (selector) {
       requireArguments('closest', 1, arguments.length);
@@ -211,6 +264,11 @@
   });
   Object.defineProperty(Element.prototype, 'closest', {
     value: elementMethods.closest, writable: true, configurable: true
+  });
+  ['insertAdjacentElement', 'insertAdjacentText'].forEach(function (name) {
+    Object.defineProperty(Element.prototype, name, {
+      value: elementMethods[name], writable: true, configurable: true
+    });
   });
 
   var DATA_GETTERS = ['data', 'nodeValue', 'textContent'];
@@ -372,9 +430,15 @@
     configurable: true
   });
 
+  // A document is its own document: `ownerDocument` is null for one, and the
+  // ParentNode methods of a document must still make text nodes and a fragment.
+  function documentOf(node) {
+    return node.nodeType === 9 ? node : node.ownerDocument;
+  }
+
   function convertNodes(node, args) {
     var nodes = [];
-    var document = node.ownerDocument;
+    var document = documentOf(node);
     for (var index = 0; index < args.length; index++) {
       var value = args[index];
       if (value instanceof Node) {
@@ -394,14 +458,24 @@
     return next;
   }
 
-  function insertNodes(parent, nodes, reference) {
-    var fragment = parent.ownerDocument.createDocumentFragment();
+  // "Convert nodes into a node": one node is itself, so a single node is
+  // inserted before any move happens and a refused insert leaves the tree as
+  // it was. Several nodes become one fragment, which pre-inserts as a whole, so
+  // a document refuses a second element before anything lands.
+  function collectNodes(parent, nodes) {
+    var fragment = documentOf(parent).createDocumentFragment();
     for (var index = 0; index < nodes.length; index++) {
       fragment.appendChild(nodes[index]);
     }
-    while (fragment.firstChild) {
-      parent.insertBefore(fragment.firstChild, reference);
+    return fragment;
+  }
+
+  function insertNodes(parent, nodes, reference) {
+    if (nodes.length === 0) {
+      return;
     }
+    var node = nodes.length === 1 ? nodes[0] : collectNodes(parent, nodes);
+    parent.insertBefore(node, reference);
   }
 
   Object.defineProperty(Node.prototype, 'before', {

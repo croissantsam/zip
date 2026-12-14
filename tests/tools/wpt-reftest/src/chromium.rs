@@ -70,7 +70,14 @@ impl Chrome {
         width: u32,
         height: u32,
     ) -> Result<Frame, String> {
-        let cache = self.references.join(format!("{page}.png"));
+        // Chromium reads `file://tests/wpt/...` as a host name, so the path
+        // must be absolute. The cache path comes from that path, so two suites
+        // that both hold `ref.html` keep their own screenshot.
+        let page_path = std::path::absolute(suite.join(page))
+            .map_err(|error| format!("cannot resolve {page}: {error}"))?;
+        let cache = self
+            .references
+            .join(format!("{}.png", cache_key(&page_path)));
         if !self.refresh
             && let Ok(bytes) = fs::read(&cache)
             && let Ok(frame) = decode(&bytes)
@@ -83,11 +90,6 @@ impl Chrome {
                 .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
         }
         let _ = fs::remove_file(&cache);
-
-        // Chromium reads `file://tests/wpt/...` as a host name, so the path
-        // must be absolute.
-        let page_path = std::path::absolute(suite.join(page))
-            .map_err(|error| format!("cannot resolve {}: {error}", page))?;
         let profile = std::env::temp_dir().join("zip-reftest-chrome");
         let output = Command::new(&self.binary)
             .args([
@@ -119,6 +121,28 @@ impl Chrome {
             .map_err(|error| format!("cannot read {}: {error}", cache.display()))?;
         decode(&bytes)
     }
+}
+
+/// Names the screenshot of one page after its path.
+///
+/// A path under the working directory keeps its own relative form, so a cache
+/// is readable. A path outside it gets a fingerprint, which keeps two pages of
+/// the same name apart.
+fn cache_key(page_path: &Path) -> String {
+    if let Ok(directory) = std::env::current_dir()
+        && let Ok(relative) = page_path.strip_prefix(&directory)
+    {
+        return relative.display().to_string();
+    }
+    let mut hash: u64 = 14_695_981_039_346_656_037;
+    for byte in page_path.to_string_lossy().bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(1_099_511_628_211);
+    }
+    let name = page_path
+        .file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+    format!("{hash:016x}/{name}")
 }
 
 /// Escapes the characters that end a `file:` URL early.

@@ -13,8 +13,8 @@ AppKit, the C ABI, browser chrome, CSS, layout or rendering internals.
 - `EngineConfig`, `ContextConfig`, `PageConfig`: explicit limits and inputs.
 - `ContextId`, `PageId`, `NavigationId`: non-zero, never reused.
 - `Page`, `DocumentLifecycle`: read-only state, document presence and title.
-- `Page::render`, `RgbaImage`: the white canvas of the viewport, four bytes per
-  pixel in row-major sRGB. Layout boxes and display lists stay private.
+- `Page::render`, `RgbaImage`: the canvas of the viewport, four bytes per pixel
+  in row-major sRGB. Layout boxes and display lists stay private.
 - `EngineEvent`: ordered state changes.
 - `EngineError`: typed failures, including `ScriptError`.
 - `Page::from_html`, `Page::run_script`, `ScriptOutcome`: one page without an
@@ -68,9 +68,21 @@ part of the embedding API yet. DOM documents stay private to pages.
   `DOMException` with code 12, and a missing argument throws `TypeError`.
   `querySelectorAll` returns a static `NodeList`.
 - `Element`, `Document` and a document fragment have `append` and `prepend`,
-  which take nodes and strings. A document fragment passed to
-  `appendChild`, `insertBefore`, `append` or `prepend` inserts its children
-  and is left empty.
+  which take nodes and strings. A document fragment passed to `appendChild`,
+  `insertBefore`, `append` or `prepend` inserts its children and is left empty.
+  A document is its own parent for these methods, so a created document whose
+  `body` is null still takes a child. `replaceChildren` removes the children
+  and then inserts, so one mutation is two operations. `Element` also has
+  `insertAdjacentElement` and `insertAdjacentText`, which check the position
+  before the argument type.
+- `Element.prototype.click()` dispatches a bubbling, cancelable, composed
+  `click` and runs the activation behavior of the nearest element on the path
+  that has one: a checkbox or radio takes its checkedness before the listeners
+  and fires `input` and `change` after them, a submit button submits through
+  its form owner, and a disabled control does nothing. It lives on
+  `Element.prototype` because a parsed element keeps that prototype.
+- `tagName` reads the owner document of a detached element, so an element that
+  an XHTML document created keeps its case.
 - `Element` has an `innerHTML` setter. It parses the markup with the element
   as context, so `innerHTML` on a `table` keeps its `tbody` insert, and it
   replaces the children. `textContent` follows the node kind: character data
@@ -128,11 +140,14 @@ part of the embedding API yet. DOM documents stay private to pages.
 - A frame document has its frame's window: `contentDocument.defaultView ===
   contentWindow`, `contentWindow.document === contentDocument` and
   `contentWindow.frameElement === frame`. It runs its `script` elements once
-  when it is built, in tree order. The realm stays shared with the page, so a
-  call through a frame window installs that frame's globals and document and
-  keeps what the call writes per frame: this emulates a per-window realm, it is
-  not one, and a test that needs two true realms (the `Range-insertNode` and
-  `Range-surroundContents` matrix) still fails.
+  when it is built, in tree order. A frame document gets a realm of its own:
+  `open_frame_realm` builds a second V8 context over the same session, keyed by
+  the document root in `FRAME_REALMS`, and `__zipOpenFrameRealm` and
+  `__zipEvalInFrame` reach it. The page realm and its frame realms share one
+  security token object, so each reads the nodes of the other; V8 compares
+  tokens by identity, so a token per realm throws `TypeError: no access` on the
+  first cross-realm read. `close_frame_realms` drops every frame realm with the
+  page realm.
 - An `iframe` builds its document on the first read of `contentDocument`, and
   fires one `load` per source on the element and on its window. The writes of
   `appendChild`, `insertBefore` and `replaceChild` are wrapped on
@@ -200,6 +215,18 @@ part of the embedding API yet. DOM documents stay private to pages.
   the window, and `onload` on an element is stored only, because `frame` calls
   it itself.
 - Navigation does not run page scripts. A host calls `run_script` itself.
+- The `zip-layout` crate keeps the `body` box and its block children. Width, height,
+  `margin-*` and `padding-*` come from the cascade when they are pixel lengths;
+  otherwise the body is inset by 8px and as wide as the viewport leaves, and a
+  child has no margin. A `div` is block, and any other child needs a declared
+  `display: block`. A body with `height: auto` has a content height of zero.
+  `zip-style` has no user agent origin, so a zero margin counts as undeclared.
+  Layout types stay private.
+- `Page::render` paints a white canvas, then the `background-color` of the
+  body over the whole canvas, because CSS propagates it when the root element
+  has no background, and over the body box, then the background of each block
+  child. The color reader covers `#rgb`, `#rrggbb`, `transparent` and five
+  named colors; another form paints nothing until value parsing exists.
 
 ## Script modules
 

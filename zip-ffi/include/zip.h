@@ -142,6 +142,22 @@ ZipStatus zip_engine_copy_page_title(ZipEngine *engine,
                                      size_t *out_length);
 
 /*
+ * Copies the pixels of the current page into a caller buffer: 8-bit RGBA,
+ * row-major from the top row, four bytes per pixel, at the page viewport size.
+ * out_width and out_height receive that size, and out_length the byte count.
+ * A buffer of that many bytes is required; a null or too small buffer returns
+ * ZIP_STATUS_BUFFER_TOO_SMALL after writing the size. The page document stays
+ * private to the engine: only pixels leave.
+ */
+ZipStatus zip_engine_copy_page_pixels(ZipEngine *engine,
+                                      uint64_t page_id,
+                                      uint8_t *buffer,
+                                      size_t capacity,
+                                      uint32_t *out_width,
+                                      uint32_t *out_height,
+                                      size_t *out_length);
+
+/*
  * Returns the message for the most recent failed call, or NULL. The pointer is
  * borrowed and valid only until the next call on the engine or destruction.
  */

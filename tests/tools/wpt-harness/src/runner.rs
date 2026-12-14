@@ -208,10 +208,27 @@ pub fn run_suite(suite: &Path, directory: &str, revision: &str) -> Result<RunSum
     let server = Server::start(suite.to_path_buf()).map_err(RunError::Server)?;
     let mut outcomes = Vec::with_capacity(candidates.len());
     for candidate in candidates {
+        let started = std::time::Instant::now();
         let outcome = match candidate.kind {
             Kind::Skip(reason) => skipped(&candidate.path, reason),
             Kind::Document => run_document(&server, suite, &candidate.path),
         };
+        // One line per file as it finishes, so a long run shows its progress
+        // instead of staying silent until the summary.
+        let status = match outcome.status {
+            ObservedStatus::Pass => "pass",
+            ObservedStatus::Fail => "fail",
+            ObservedStatus::Skip => "skip",
+        };
+        eprintln!(
+            "runner: {status} {}: {} tests, {} passed, {} failed, {} timed out, {:.1}s",
+            outcome.path,
+            outcome.tests,
+            outcome.passed,
+            outcome.failed,
+            outcome.timeouts,
+            started.elapsed().as_secs_f64()
+        );
         outcomes.push(outcome);
     }
     Ok(RunSummary {
@@ -352,7 +369,10 @@ fn run_document(server: &Server, suite: &Path, path: &str) -> FileOutcome {
 ///
 /// A frame URL is either absolute on the suite server or relative to the test
 /// file. The path must stay inside the suite, and the file must exist; nothing
-/// here touches the network.
+/// here touches the network. A `..` segment is refused, so a frame does not
+/// load `../common.js` yet: the wrapper of a frame node belongs to one realm,
+/// and a page that reads the frame tree then loops until the timer budget runs
+/// out. Resolving `..` comes after the wrapper identity is shared.
 fn frame_source(root: &Path, base: &Path, url: &str) -> Option<String> {
     let url = url.trim();
     let path = url

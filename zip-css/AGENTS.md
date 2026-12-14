@@ -80,7 +80,11 @@ Selectors cover type, universal (`*`), id, class and the six attribute forms
 (`[a]`, `=`, `~=`, `|=`, `^=`, `$=`, `*=`), joined by the descendant, child,
 `+` and `~` combinators, and comma separated lists. Specificity is the count of
 ids, classes and types. Type names and attribute names compare ignoring ASCII
-case; ids, classes and attribute values compare byte for byte.
+case on an element in the HTML namespace, and exactly in any other namespace;
+ids, classes and attribute values compare byte for byte. A namespace prefix
+parses (`|div`, `*|div`, `[*|title]`) and matching uses the namespace the
+selector names. An attribute block that reaches the end of the input closes
+there, as CSS says.
 
 The logical pseudo-classes `:is()`, `:not()` and `:where()` take a nested
 selector list and match full selectors, so `:is(.a .b)` looks at ancestors.
@@ -102,9 +106,11 @@ text, but not whitespace.
 scope, such as a stylesheet rule, treats the root element as the scope.
 
 `:hover`, `:active` and `:focus` parse and never match, because there is no
-input or focus yet. Every other pseudo-class and every pseudo-element
-(`:checked`, `:has()`, `:scope`, `::before`) is invalid, as are namespaces,
-the `i`/`s` attribute flags and nesting. Values and shorthand expansion are not
+input or focus yet. A functional pseudo-element parses and never matches, so
+`::slotted(foo)` is not an error. Every other pseudo-class and every other
+pseudo-element (`:checked`, `:has()`, `:target`, `::before`) is invalid, as are
+the `i`/`s` attribute flags and nesting. A forgiving list (`:is()`, `:where()`)
+with no valid argument matches nothing. Values and shorthand expansion are not
 parsed either.
 
 ## Dependencies

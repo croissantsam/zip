@@ -9,7 +9,7 @@ browser harness subset. A suite runner writes one results file per run.
 | `wpt.expectations` | WPT `3d7a5a5` | No known failure, none not run |
 | `wpt.dom.expectations` | WPT `3d7a5a5` | Known failures and skips of the `dom/` cases |
 | `wpt.url.expectations` | WPT `3d7a5a5` | Known failures and skips of the `url/` cases |
-| `wpt.reftest.expectations` | WPT `3d7a5a5` | Recorded skips of the `css/` reftests, each with the reason of the comparator |
+| `wpt.reftest.expectations` | WPT `3d7a5a5` | Known failures and skips of the `css/` reftests, each with a reason |
 | `test262.expectations` | Test262 `e4a5a93b` | None yet; V8 exists, no case is wired in (M3) |
 
 The counts of the last run are in

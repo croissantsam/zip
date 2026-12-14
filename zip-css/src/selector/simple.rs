@@ -342,10 +342,6 @@ pub struct AttributeSelector {
 }
 
 impl AttributeSelector {
-    pub(crate) fn new(name: String, operator: AttributeOperator, value: String) -> Self {
-        Self::with_case(Namespace::Default, name, operator, value, false)
-    }
-
     pub(crate) fn with_case(
         namespace: Namespace,
         name: String,

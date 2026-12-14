@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
-use zip_wpt_reftest::{Chrome, DEFAULT_SCOPE, RunSummary, run_suite};
+use zip_wpt_reftest::{Chrome, DEFAULT_SCOPE, Outcome, RunSummary, run_suite};
 
 const HELP: &str = "\
 Zip WPT reftest runner
@@ -24,6 +24,9 @@ Options:
   --references DIR     Directory of the cached screenshots
                        (default: target/reftest-references)
   --refresh            Take the screenshots again instead of using the cache
+  --verify-passes      Replay every passing case with Chromium, then list the
+                       passes it confirms and the ones it disproves
+  --summary            Print one line per directory, with its counts
   --details            Print one line per case to stderr
   -h, --help           Print this help
   -V, --version        Print the version
@@ -49,6 +52,8 @@ struct Options {
     chromium: Option<String>,
     references: PathBuf,
     refresh: bool,
+    verify_passes: bool,
+    summary: bool,
     details: bool,
 }
 
@@ -91,6 +96,8 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
     let mut chromium = None;
     let mut references = PathBuf::from("target/reftest-references");
     let mut refresh = false;
+    let mut verify_passes = false;
+    let mut summary = false;
     let mut details = false;
     let mut index = 0;
 
@@ -126,6 +133,14 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
                 refresh = true;
                 index += 1;
             }
+            "--verify-passes" => {
+                verify_passes = true;
+                index += 1;
+            }
+            "--summary" => {
+                summary = true;
+                index += 1;
+            }
             "--details" => {
                 details = true;
                 index += 1;
@@ -142,6 +157,8 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
         chromium,
         references,
         refresh,
+        verify_passes,
+        summary,
         details,
     })))
 }
@@ -157,25 +174,31 @@ fn run(options: &Options) -> Result<(), String> {
         Some(revision) => revision.clone(),
         None => read_revision(&options.suite)?,
     };
-    let chrome = match &options.chromium {
-        Some(path) if path == "auto" => {
-            let binary = Chrome::detect().ok_or("no Chromium binary found on this machine")?;
-            eprintln!("chromium reference: {}", binary.display());
-            Some(Chrome::new(binary, &options.references, options.refresh))
+    let chrome = build_chrome(&options.chromium, &options.references, options.refresh)?;
+    let verify_chrome = if options.verify_passes {
+        match chrome.clone() {
+            Some(chrome) => Some(chrome),
+            None => {
+                let binary = Chrome::detect().ok_or("no Chromium binary found on this machine")?;
+                eprintln!("chromium reference: {}", binary.display());
+                Some(Chrome::new(binary, &options.references, options.refresh))
+            }
         }
-        Some(path) => Some(Chrome::new(
-            PathBuf::from(path),
-            &options.references,
-            options.refresh,
-        )),
-        None => None,
+    } else {
+        None
     };
     let summary = run_suite(&options.suite, &revision, &options.filter, chrome.as_ref())
         .map_err(|error| error.to_string())?;
 
     eprintln!("{}", describe(&summary));
+    if options.summary {
+        eprint!("{}", summary.per_directory());
+    }
     if options.details {
         eprint!("{}", summary.details());
+    }
+    if let Some(verify_chrome) = &verify_chrome {
+        verify(&options.suite, &revision, &summary, verify_chrome)?;
     }
 
     let results = summary.results_file();
@@ -187,6 +210,72 @@ fn run(options: &Options) -> Result<(), String> {
             Ok(())
         }
     }
+}
+
+/// Builds the Chromium reference from the command line, when one is given.
+fn build_chrome(
+    path: &Option<String>,
+    references: &Path,
+    refresh: bool,
+) -> Result<Option<Chrome>, String> {
+    match path {
+        Some(path) if path == "auto" => {
+            let binary = Chrome::detect().ok_or("no Chromium binary found on this machine")?;
+            eprintln!("chromium reference: {}", binary.display());
+            Ok(Some(Chrome::new(binary, references, refresh)))
+        }
+        Some(path) => Ok(Some(Chrome::new(PathBuf::from(path), references, refresh))),
+        None => Ok(None),
+    }
+}
+
+/// Replays every passing case with Chromium and reports which passes hold.
+///
+/// A pass that the browser contradicts is listed with its first difference,
+/// because a reftest can pass on two pages that share the same wrong paint.
+fn verify(
+    suite: &Path,
+    revision: &str,
+    summary: &RunSummary,
+    chrome: &Chrome,
+) -> Result<(), String> {
+    let passes: Vec<&str> = summary
+        .cases
+        .iter()
+        .filter(|case| matches!(case.outcome, Outcome::Pass))
+        .map(|case| case.path.as_str())
+        .collect();
+    let mut confirmed = Vec::new();
+    let mut disproved = Vec::new();
+    let mut unverified = Vec::new();
+    for path in &passes {
+        let single =
+            run_suite(suite, revision, path, Some(chrome)).map_err(|error| error.to_string())?;
+        match single.cases.first().map(|case| &case.outcome) {
+            Some(Outcome::Pass) => confirmed.push((*path).to_owned()),
+            Some(Outcome::Fail(reason)) => disproved.push(((*path).to_owned(), reason.clone())),
+            Some(Outcome::Skip(reason)) => unverified.push(((*path).to_owned(), reason.clone())),
+            None => unverified.push(((*path).to_owned(), "no result".to_owned())),
+        }
+    }
+
+    eprintln!(
+        "verify: {} passes, {} confirmed, {} disproved, {} unverified",
+        passes.len(),
+        confirmed.len(),
+        disproved.len(),
+        unverified.len()
+    );
+    for path in &confirmed {
+        eprintln!("confirmed {path}");
+    }
+    for (path, reason) in &disproved {
+        eprintln!("disproved {path}: {reason}");
+    }
+    for (path, reason) in &unverified {
+        eprintln!("unverified {path}: {reason}");
+    }
+    Ok(())
 }
 
 fn describe(summary: &RunSummary) -> String {

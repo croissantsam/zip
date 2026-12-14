@@ -18,9 +18,14 @@
 //! two blank images are equal, and counting them as a pass would inflate the
 //! conformance number without testing anything.
 //!
+//! A `fuzzy` annotation relaxes the comparison for one case. WPT writes it in
+//! a `<meta name="fuzzy">` element, and some tests put it on the link itself;
+//! both carry `maxDifference;totalPixels`, with optional names and ranges.
+//!
 //! One result is written per case file, which is WPT's own granularity.
 
 use html5lib_parser::{ParseOptions, parse_into};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::fmt::Write as _;
 use std::fs;
@@ -232,6 +237,36 @@ impl RunSummary {
             .count()
     }
 
+    /// One line per directory of the run, for `--summary`.
+    ///
+    /// A case belongs to the directory that holds its file, so the deepest
+    /// directory of a path counts. A file at the scope root shows as `(root)`.
+    #[must_use]
+    pub fn per_directory(&self) -> String {
+        let mut directories: BTreeMap<&str, [usize; 3]> = BTreeMap::new();
+        for case in &self.cases {
+            let directory = case
+                .path
+                .rsplit_once('/')
+                .map_or("(root)", |(directory, _)| directory);
+            let counts = directories.entry(directory).or_default();
+            match &case.outcome {
+                Outcome::Pass => counts[0] += 1,
+                Outcome::Fail(_) => counts[1] += 1,
+                Outcome::Skip(_) => counts[2] += 1,
+            }
+        }
+        let mut text = String::new();
+        for (directory, [passed, failed, skipped]) in directories {
+            let total = passed + failed + skipped;
+            let _ = writeln!(
+                text,
+                "{directory}: {total} case files, {passed} passed, {failed} failed, {skipped} skipped"
+            );
+        }
+        text
+    }
+
     /// One line per case, for `--details`.
     #[must_use]
     pub fn details(&self) -> String {
@@ -269,6 +304,27 @@ impl RunSummary {
 struct Link {
     href: String,
     mismatch: bool,
+    fuzzy: Option<Fuzzy>,
+}
+
+/// How much a case may differ from its reference, from a `fuzzy` annotation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Fuzzy {
+    /// Largest allowed difference of one channel, from 0 to 255.
+    max_difference: u8,
+    /// Largest allowed number of differing pixels.
+    total_pixels: usize,
+}
+
+impl Fuzzy {
+    /// The allowance of a bare `fuzzy` attribute.
+    ///
+    /// WPT requires both values, so it does not define this case. A bare
+    /// attribute asks for a small tolerance, and this is that tolerance.
+    const BARE: Self = Self {
+        max_difference: 1,
+        total_pixels: 100,
+    };
 }
 
 /// Returns the first reftest link of a parsed case.
@@ -296,12 +352,69 @@ fn reftest_link(probe: &Probe) -> Option<Link> {
         let Some(href) = probe.attribute(node, "href") else {
             continue;
         };
+        let fuzzy = probe
+            .attribute(node, "fuzzy")
+            .and_then(parse_fuzzy)
+            .or_else(|| meta_fuzzy(probe));
         return Some(Link {
             href: href.to_owned(),
             mismatch,
+            fuzzy,
         });
     }
     None
+}
+
+/// Returns the fuzzy allowance declared by a `<meta name="fuzzy">` element.
+fn meta_fuzzy(probe: &Probe) -> Option<Fuzzy> {
+    for node in probe.elements() {
+        if probe.name(node) != Some("meta") {
+            continue;
+        }
+        let Some(name) = probe.attribute(node, "name") else {
+            continue;
+        };
+        if !name.eq_ignore_ascii_case("fuzzy") {
+            continue;
+        }
+        let Some(content) = probe.attribute(node, "content") else {
+            continue;
+        };
+        if let Some(fuzzy) = parse_fuzzy(content) {
+            return Some(fuzzy);
+        }
+    }
+    None
+}
+
+/// Reads a fuzzy value: `maxDifference;totalPixels`.
+///
+/// The names `maxDifference=` and `totalPixels=` are optional, and a range
+/// such as `5-10;200-300` takes its upper bound. A value that names a reference
+/// before the first colon keeps only the numbers after it. An empty value asks
+/// for [`Fuzzy::BARE`].
+fn parse_fuzzy(value: &str) -> Option<Fuzzy> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Some(Fuzzy::BARE);
+    }
+    let value = value.rsplit_once(':').map_or(value, |(_, numbers)| numbers);
+    let mut parts = value.split(';');
+    let max_difference = parse_range(parts.next()?, "maxDifference")?;
+    let total_pixels = parse_range(parts.next()?, "totalPixels")?;
+    Some(Fuzzy {
+        max_difference: u8::try_from(max_difference).unwrap_or(u8::MAX),
+        total_pixels,
+    })
+}
+
+/// Reads one range of a fuzzy value, with an optional name and an upper bound.
+fn parse_range(text: &str, name: &str) -> Option<usize> {
+    let text = text.trim();
+    let text = text
+        .strip_prefix(name)
+        .map_or(text, |rest| rest.trim_start_matches('='));
+    text.rsplit('-').next()?.trim().parse().ok()
 }
 
 /// Renders the case and its reference and compares their pixels.
@@ -361,26 +474,33 @@ fn compare_case(
         Rendered::Chrome(frame) => Pixels::of_frame(frame),
     };
 
-    let difference = first_difference(&left, &right);
-    match difference {
-        None => {
-            if left.is_uniform() {
-                Outcome::Skip(BLANK.to_owned())
-            } else if link.mismatch {
-                Outcome::Fail("the two pages are identical".to_owned())
-            } else {
-                Outcome::Pass
-            }
+    let difference = compare_pixels(&left, &right);
+    if left.is_uniform() && right.is_uniform() {
+        return Outcome::Skip(BLANK.to_owned());
+    }
+
+    let identical = difference.pixels == 0;
+    let within = match link.fuzzy {
+        Some(fuzzy) => {
+            difference.max_channel <= fuzzy.max_difference
+                && difference.pixels <= fuzzy.total_pixels
         }
-        Some((x, y)) => {
-            if left.is_uniform() && right.is_uniform() {
-                Outcome::Skip(BLANK.to_owned())
-            } else if link.mismatch {
-                Outcome::Pass
-            } else {
-                Outcome::Fail(format!("first difference at ({x}, {y})"))
-            }
+        None => identical,
+    };
+
+    if link.mismatch {
+        if identical {
+            Outcome::Fail("the two pages are identical".to_owned())
+        } else if within {
+            Outcome::Fail("the difference is inside the fuzzy allowance".to_owned())
+        } else {
+            Outcome::Pass
         }
+    } else if within {
+        Outcome::Pass
+    } else {
+        let (x, y) = difference.first.unwrap_or((0, 0));
+        Outcome::Fail(format!("first difference at ({x}, {y})"))
     }
 }
 
@@ -432,23 +552,55 @@ fn needs_resource(probe: &Probe, html: &str) -> bool {
         || contains_ci(html, "@import")
 }
 
-/// Returns the first pixel where two images differ.
-fn first_difference(left: &Pixels<'_>, right: &Pixels<'_>) -> Option<(u32, u32)> {
+/// How far two images are apart.
+struct Difference {
+    /// First pixel that differs, if any.
+    first: Option<(u32, u32)>,
+    /// Number of pixels that differ.
+    pixels: usize,
+    /// Largest per-channel difference of any pixel, from 0 to 255.
+    max_channel: u8,
+}
+
+/// Measures the difference of two images.
+///
+/// A size mismatch is the largest difference there is, so a fuzzy allowance
+/// never hides it.
+fn compare_pixels(left: &Pixels<'_>, right: &Pixels<'_>) -> Difference {
     if left.width != right.width || left.height != right.height {
-        return Some((0, 0));
+        return Difference {
+            first: Some((0, 0)),
+            pixels: usize::MAX,
+            max_channel: u8::MAX,
+        };
     }
     let width = left.width.max(1) as usize;
+    let mut difference = Difference {
+        first: None,
+        pixels: 0,
+        max_channel: 0,
+    };
     for (index, (a, b)) in left
         .bytes
         .chunks_exact(4)
         .zip(right.bytes.chunks_exact(4))
         .enumerate()
     {
-        if a != b {
-            return Some(((index % width) as u32, (index / width) as u32));
+        let channel = a
+            .iter()
+            .zip(b)
+            .map(|(a, b)| a.abs_diff(*b))
+            .max()
+            .unwrap_or(0);
+        if channel > 0 {
+            difference
+                .first
+                .get_or_insert(((index % width) as u32, (index / width) as u32));
+            difference.pixels += 1;
+            difference.max_channel = difference.max_channel.max(channel);
         }
     }
-    None
+    difference
 }
 
 /// Reports whether a text holds a needle, ignoring ASCII case.

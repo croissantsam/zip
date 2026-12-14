@@ -57,6 +57,73 @@ pub struct Page {
     pub(crate) title: Option<String>,
 }
 
+/// Fills one block box with its background color.
+///
+/// A transparent background paints nothing, so what is below shows through.
+/// The initial value of `background-color` is transparent. An opaque color
+/// copies its bytes, and a translucent one blends over the pixels already
+/// there, source over, in 8-bit sRGB.
+fn paint_box(image: &mut RgbaImage, block: &zip_layout::BlockBox) {
+    let Some(background) = block.background.filter(|color| color[3] > 0) else {
+        return;
+    };
+    let x = block.x.round() as i32;
+    let y = block.y.round() as i32;
+    let width = block.width.max(0.0).round() as u32;
+    let height = block.height.max(0.0).round() as u32;
+    if background[3] == 255 {
+        image.fill_rect(x, y, width, height, background);
+        return;
+    }
+    blend_rect(image, x, y, width, height, background);
+}
+
+/// Paints one rectangle with a translucent color over the pixels below it.
+///
+/// The rectangle is clipped to the image, as [`RgbaImage::fill_rect`] clips, so
+/// a negative origin or a size past the edge paints only the part inside it.
+fn blend_rect(image: &mut RgbaImage, x: i32, y: i32, width: u32, height: u32, source: [u8; 4]) {
+    let image_width = i64::from(image.width());
+    let image_height = i64::from(image.height());
+    let left = i64::from(x).max(0);
+    let top = i64::from(y).max(0);
+    let right = (i64::from(x) + i64::from(width)).min(image_width);
+    let bottom = (i64::from(y) + i64::from(height)).min(image_height);
+    for row in top..bottom {
+        for column in left..right {
+            let (Ok(px), Ok(py)) = (u32::try_from(column), u32::try_from(row)) else {
+                continue;
+            };
+            let Some(under) = image.pixel(px, py) else {
+                continue;
+            };
+            let composed = blend(source, under);
+            image.fill_rect(column as i32, row as i32, 1, 1, composed);
+        }
+    }
+}
+
+/// Composes one source pixel over one destination pixel.
+///
+/// Both sides are straight alpha. The result rounds once per channel, which
+/// keeps the value within one step of the exact composition.
+fn blend(source: [u8; 4], under: [u8; 4]) -> [u8; 4] {
+    let source_alpha = u32::from(source[3]);
+    let under_alpha = u32::from(under[3]);
+    let kept = under_alpha * (255 - source_alpha) / 255;
+    let alpha = source_alpha + kept;
+    if alpha == 0 {
+        return [0, 0, 0, 0];
+    }
+    let mut composed = [0_u8; 4];
+    for (index, channel) in composed.iter_mut().take(3).enumerate() {
+        let value = u32::from(source[index]) * source_alpha + u32::from(under[index]) * kept;
+        *channel = ((value + alpha / 2) / alpha) as u8;
+    }
+    composed[3] = alpha as u8;
+    composed
+}
+
 impl Page {
     pub(crate) fn new(id: PageId, context_id: ContextId, viewport: ViewportSize) -> Self {
         Self {
@@ -196,16 +263,34 @@ impl Page {
 
     /// Renders the page into a new image at the current viewport size.
     ///
-    /// The canvas is white. Block layout and paint do not exist yet, so every
-    /// page gives the same image whatever its document. The document stays
-    /// private; only pixels leave. Returns `None` when the viewport has a zero
-    /// side or when the buffer does not fit.
+    /// The canvas is white, or takes the declared background of the body,
+    /// which CSS propagates to it. Each box then paints its background, and a
+    /// translucent color blends over what is below it. Block children and text
+    /// are not laid out, so a body with `height: auto` has a zero height. The
+    /// document stays private; only pixels leave. Returns `None` when the
+    /// viewport has a zero side or the buffer does not fit.
     #[must_use]
     pub fn render(&self) -> Option<RgbaImage> {
-        RgbaImage::filled(
+        let mut image = RgbaImage::filled(
             self.viewport.width(),
             self.viewport.height(),
             RgbaImage::WHITE,
-        )
+        )?;
+        let Some(document) = self.document.as_ref() else {
+            return Some(image);
+        };
+        let layout = zip_layout::layout_page(document, self.viewport);
+        if let Some(body) = layout.body() {
+            // CSS propagates the background of the body to the canvas when the
+            // root element has none, so the color covers the viewport.
+            if let Some(background) = body.background.filter(|color| color[3] > 0) {
+                image.fill(background);
+            }
+            paint_box(&mut image, &body);
+        }
+        for child in layout.children() {
+            paint_box(&mut image, child);
+        }
+        Some(image)
     }
 }

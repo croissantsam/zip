@@ -1096,6 +1096,7 @@ dependencies = [
  "v8",
  "zip-base",
  "zip-dom",
+ "zip-layout",
  "zip-net",
  "zip-style",
 ]
@@ -1105,6 +1106,15 @@ name = "zip-ffi"
 version = "0.1.0"
 dependencies = [
  "zip-engine",
+]
+
+[[package]]
+name = "zip-layout"
+version = "0.1.0"
+dependencies = [
+ "zip-base",
+ "zip-dom",
+ "zip-style",
 ]
 
 [[package]]

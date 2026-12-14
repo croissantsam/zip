@@ -31,7 +31,10 @@ mod selector;
 mod token;
 mod tokenizer;
 
-pub use parser::{AtRule, Declaration, ParseError, QualifiedRule, Stylesheet, parse_stylesheet};
+pub use parser::{
+    AtRule, Declaration, ParseError, QualifiedRule, Stylesheet, parse_declarations,
+    parse_stylesheet,
+};
 pub use selector::{
     AnPlusB, AttributeOperator, AttributeSelector, Combinator, CompoundSelector, ElementFacts,
     HasSelector, MAX_COMPOUNDS, Namespace, PseudoClass, Selector, SelectorError, SelectorList,

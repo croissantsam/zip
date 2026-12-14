@@ -249,6 +249,78 @@ unsafe fn copy_page_text(
     ZipStatus::Ok
 }
 
+/// Copies the pixels of the current page as 8-bit RGBA.
+///
+/// The layout is row-major from the top row, four bytes per pixel, at the page
+/// viewport size. `out_width` and `out_height` receive that size, and
+/// `out_length` the byte count. The buffer must hold `width * height * 4`
+/// bytes; a null or too small buffer returns [`ZipStatus::BufferTooSmall`]
+/// after writing the size. The document stays private: only pixels leave.
+///
+/// # Safety
+///
+/// `engine` must point to a live handle. `out_width`, `out_height` and
+/// `out_length` must be null or point to writable storage for one value each.
+/// `buffer` must be null or point to writable storage for `capacity` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn zip_engine_copy_page_pixels(
+    engine: *mut ZipEngine,
+    page_id: u64,
+    buffer: *mut u8,
+    capacity: usize,
+    out_width: *mut u32,
+    out_height: *mut u32,
+    out_length: *mut usize,
+) -> ZipStatus {
+    // SAFETY: The caller guarantees a live handle for the duration of the call.
+    let engine = match unsafe { engine_mut(engine) } {
+        Ok(engine) => engine,
+        Err(status) => return status,
+    };
+    if out_width.is_null() || out_height.is_null() || out_length.is_null() {
+        return engine.set_failure(
+            ZipStatus::NullPointer,
+            "out_width, out_height and out_length must not be null",
+        );
+    }
+    let Some(page_id) = PageId::from_raw(page_id) else {
+        return engine.set_failure(ZipStatus::InvalidArgument, "page_id must be non-zero");
+    };
+
+    let (width, height, image) = {
+        let Some(page) = engine.engine.page(page_id) else {
+            return engine.set_engine_failure(&EngineError::UnknownPage(page_id));
+        };
+        let viewport = page.viewport();
+        (viewport.width(), viewport.height(), page.render())
+    };
+    let required = (width as usize)
+        .saturating_mul(height as usize)
+        .saturating_mul(4);
+    // SAFETY: The caller promises writable storage for one value per pointer.
+    unsafe {
+        out_width.write(width);
+        out_height.write(height);
+        out_length.write(required);
+    }
+    if buffer.is_null() || capacity < required {
+        return engine.set_failure(
+            ZipStatus::BufferTooSmall,
+            "buffer must hold width * height * 4 bytes",
+        );
+    }
+    let Some(image) = image else {
+        return engine.set_failure(ZipStatus::InternalError, "the page produced no image");
+    };
+
+    let pixels = image.pixels();
+    let length = pixels.len().min(required);
+    // SAFETY: The buffer is non-null and writable for at least `capacity`
+    // bytes, and `length <= required <= capacity`.
+    unsafe { ptr::copy_nonoverlapping(pixels.as_ptr(), buffer, length) };
+    ZipStatus::Ok
+}
+
 /// Returns the message for the most recent failed call, or null.
 ///
 /// The pointer is borrowed. It stays valid only until the next call on the

@@ -22,6 +22,26 @@ pub enum PropertyId {
     FontStyle,
     /// `text-align`
     TextAlign,
+    /// `width`
+    Width,
+    /// `height`
+    Height,
+    /// `margin-top`
+    MarginTop,
+    /// `margin-right`
+    MarginRight,
+    /// `margin-bottom`
+    MarginBottom,
+    /// `margin-left`
+    MarginLeft,
+    /// `padding-top`
+    PaddingTop,
+    /// `padding-right`
+    PaddingRight,
+    /// `padding-bottom`
+    PaddingBottom,
+    /// `padding-left`
+    PaddingLeft,
 }
 
 impl PropertyId {
@@ -35,6 +55,16 @@ impl PropertyId {
         Self::FontWeight,
         Self::FontStyle,
         Self::TextAlign,
+        Self::Width,
+        Self::Height,
+        Self::MarginTop,
+        Self::MarginRight,
+        Self::MarginBottom,
+        Self::MarginLeft,
+        Self::PaddingTop,
+        Self::PaddingRight,
+        Self::PaddingBottom,
+        Self::PaddingLeft,
     ];
 
     /// Returns the identifier of one property by its CSS name, ignoring ASCII
@@ -56,13 +86,34 @@ impl PropertyId {
             Self::FontWeight => "font-weight",
             Self::FontStyle => "font-style",
             Self::TextAlign => "text-align",
+            Self::Width => "width",
+            Self::Height => "height",
+            Self::MarginTop => "margin-top",
+            Self::MarginRight => "margin-right",
+            Self::MarginBottom => "margin-bottom",
+            Self::MarginLeft => "margin-left",
+            Self::PaddingTop => "padding-top",
+            Self::PaddingRight => "padding-right",
+            Self::PaddingBottom => "padding-bottom",
+            Self::PaddingLeft => "padding-left",
         }
     }
 
     /// Returns true when the property inherits from the parent element.
     pub const fn is_inherited(self) -> bool {
         match self {
-            Self::Display | Self::BackgroundColor => false,
+            Self::Display
+            | Self::BackgroundColor
+            | Self::Width
+            | Self::Height
+            | Self::MarginTop
+            | Self::MarginRight
+            | Self::MarginBottom
+            | Self::MarginLeft
+            | Self::PaddingTop
+            | Self::PaddingRight
+            | Self::PaddingBottom
+            | Self::PaddingLeft => false,
             Self::Visibility
             | Self::Color
             | Self::FontSize
@@ -86,6 +137,15 @@ impl PropertyId {
             Self::FontWeight => "400",
             Self::FontStyle => "normal",
             Self::TextAlign => "start",
+            Self::Width | Self::Height => "auto",
+            Self::MarginTop
+            | Self::MarginRight
+            | Self::MarginBottom
+            | Self::MarginLeft
+            | Self::PaddingTop
+            | Self::PaddingRight
+            | Self::PaddingBottom
+            | Self::PaddingLeft => "0px",
         }
     }
 
@@ -97,5 +157,5 @@ impl PropertyId {
 
 impl PropertyId {
     /// Number of known properties.
-    pub const COUNT: usize = 8;
+    pub const COUNT: usize = 18;
 }

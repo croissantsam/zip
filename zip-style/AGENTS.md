@@ -75,18 +75,22 @@ Keep each file at or below 400 lines and split by responsibility.
 - A declaration for an unknown property is ignored and counted in
   `ignored_properties`.
 - Element names and attribute names compare ignoring ASCII case on the selector
-  side; the DOM stores HTML names lowercase.
+  side for an element in the HTML namespace, and exactly in any other
+  namespace; the DOM stores HTML names lowercase.
 - This crate forbids `unsafe` and has no `unwrap` or `expect` in production
   paths.
 
 ## Supported subset (start of M2)
 
-Eight properties: `display`, `visibility`, `color`, `background-color`,
-`font-size`, `font-weight`, `font-style` and `text-align`. `visibility`, `color`
-and the four font properties inherit.
+Eighteen properties: `display`, `visibility`, `color`, `background-color`,
+`font-size`, `font-weight`, `font-style`, `text-align`, `width`, `height`, the
+four `margin-*` and the four `padding-*`. `visibility`, `color` and the four
+font properties inherit; the rest do not. The size and spacing properties keep
+their declared text like every other property: `width` and `height` start at
+`auto`, the margins and paddings at `0px`.
 
 Not supported: value parsing or validation, shorthand expansion (`font`,
-`margin`, `background`), relative value resolution (`em`, `%`), custom
+`margin`, `padding`, `background`), relative value resolution (`em`, `%`), custom
 properties (`var()`, `--x`), inheritance of `currentColor`, pseudo-classes,
 user and user agent origins, `@media` and `@layer`, and `style` attributes.
 

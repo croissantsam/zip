@@ -3,6 +3,9 @@
 use zip_css::ElementFacts;
 use zip_dom::{Document, NodeData, NodeId};
 
+/// The namespace URI of an element in an HTML document.
+const XHTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
+
 /// Reads the facts that selector matching needs from a document.
 pub(crate) struct DomFacts<'a> {
     document: &'a Document,
@@ -12,6 +15,50 @@ impl<'a> DomFacts<'a> {
     /// Creates a view of one document.
     pub(crate) fn new(document: &'a Document) -> Self {
         Self { document }
+    }
+
+    /// Returns true when the names of `node` compare ignoring ASCII case.
+    ///
+    /// Only an element in the HTML namespace does, as Selectors Level 4 says.
+    /// An `svg` element in an HTML document keeps `viewBox` and `viewbox`
+    /// apart. An empty URI is the HTML namespace too: `createElement` gives one
+    /// to the elements it makes.
+    fn ignores_case(&self, node: NodeId) -> bool {
+        self.namespace_uri(node)
+            .is_none_or(|uri| uri.is_empty() || uri == XHTML_NAMESPACE)
+    }
+
+    /// Finds an attribute of `node` by namespace and local name.
+    fn find_attribute(
+        &self,
+        node: NodeId,
+        namespace: Option<&str>,
+        local_name: &str,
+    ) -> Option<&str> {
+        let ignore_case = self.ignores_case(node);
+        self.document
+            .node(node)?
+            .data()
+            .as_element()?
+            .attributes()
+            .iter()
+            .find(|attribute| {
+                let same_namespace = match namespace {
+                    Some(uri) => attribute.namespace() == Some(uri),
+                    None => attribute.namespace().is_none(),
+                };
+                same_namespace && name_matches(attribute.name(), local_name, ignore_case)
+            })
+            .map(|attribute| attribute.value())
+    }
+}
+
+/// Compares two names, ignoring ASCII case when the element asks for it.
+fn name_matches(actual: &str, expected: &str, ignore_case: bool) -> bool {
+    if ignore_case {
+        actual.eq_ignore_ascii_case(expected)
+    } else {
+        actual == expected
     }
 }
 
@@ -36,30 +83,18 @@ impl ElementFacts for DomFacts<'_> {
         namespace: Option<&str>,
         local_name: &str,
     ) -> Option<&str> {
-        self.document
-            .node(node)?
-            .data()
-            .as_element()?
-            .attributes()
-            .iter()
-            .find(|attribute| {
-                let same_namespace = match namespace {
-                    Some(uri) => attribute.namespace() == Some(uri),
-                    None => attribute.namespace().is_none(),
-                };
-                same_namespace && attribute.name().eq_ignore_ascii_case(local_name)
-            })
-            .map(|attribute| attribute.value())
+        self.find_attribute(node, namespace, local_name)
     }
 
     fn attribute_any_namespace(&self, node: Self::Node, local_name: &str) -> Option<&str> {
+        let ignore_case = self.ignores_case(node);
         self.document
             .node(node)?
             .data()
             .as_element()?
             .attributes()
             .iter()
-            .find(|attribute| attribute.name().eq_ignore_ascii_case(local_name))
+            .find(|attribute| name_matches(attribute.name(), local_name, ignore_case))
             .map(|attribute| attribute.value())
     }
 
@@ -80,11 +115,11 @@ impl ElementFacts for DomFacts<'_> {
     }
 
     fn id(&self, node: Self::Node) -> Option<&str> {
-        self.document.attribute(node, "id")
+        self.find_attribute(node, None, "id")
     }
 
     fn attribute(&self, node: Self::Node, name: &str) -> Option<&str> {
-        self.document.attribute(node, name)
+        self.find_attribute(node, None, name)
     }
 
     fn parent(&self, node: Self::Node) -> Option<Self::Node> {

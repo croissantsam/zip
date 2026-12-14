@@ -782,7 +782,13 @@ pub(crate) fn install_parent_node(scope: &mut PinScope<'_, '_>, object: Local<'_
     else {
         return;
     };
-    for name in ["querySelector", "querySelectorAll", "append", "prepend"] {
+    for name in [
+        "querySelector",
+        "querySelectorAll",
+        "append",
+        "prepend",
+        "replaceChildren",
+    ] {
         let Some(name_key) = string(scope, name) else {
             continue;
         };

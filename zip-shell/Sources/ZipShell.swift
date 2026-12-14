@@ -1,6 +1,14 @@
 import CZip
+import CoreGraphics
 import Foundation
 import SwiftUI
+
+/// One rendered page: RGBA bytes, row-major from the top row, four per pixel.
+struct ZipFrame {
+    let width: Int
+    let height: Int
+    let pixels: [UInt8]
+}
 
 /// An error returned by the C ABI, with the engine message copied at once.
 struct ZipError: Error {
@@ -94,6 +102,22 @@ final class ZipEngine {
         return String(cString: buffer)
     }
 
+    /// Returns the rendered page at the page viewport size, or nil.
+    func pageFrame(page: UInt64) -> ZipFrame? {
+        var width: UInt32 = 0
+        var height: UInt32 = 0
+        var length = 0
+        guard zip_engine_copy_page_pixels(
+            handle, page, nil, 0, &width, &height, &length) == ZIP_STATUS_BUFFER_TOO_SMALL,
+            length > 0
+        else { return nil }
+        var pixels = [UInt8](repeating: 0, count: length)
+        guard zip_engine_copy_page_pixels(
+            handle, page, &pixels, pixels.count, &width, &height, &length) == ZIP_STATUS_OK
+        else { return nil }
+        return ZipFrame(width: Int(width), height: Int(height), pixels: pixels)
+    }
+
     private func failure(_ status: ZipStatus) -> ZipError {
         guard let handle, let raw = zip_engine_last_error(handle) else {
             return ZipError(status: status, message: "status \(status.rawValue)")
@@ -106,9 +130,13 @@ final class ZipEngine {
 /// a page; the engine keeps no browser UI state.
 @MainActor
 final class BrowserModel: ObservableObject {
+    /// The first pass of the WPT reftest suite, as a data URL. The engine
+    /// paints the 100 by 100 black box and the page has no text.
     static let startURL =
-        "data:text/html,<title>Hello from Zip</title><h1>Hello from Zip</h1>"
-        + "<p>This page came from a data URL.</p>"
+        "data:text/html,<title>animation-duration-infinite</title>"
+        + "<style>div{width:100px;height:100px;background-color:black;"
+        + "animation-name:slide;animation-duration:calc(infinity*1s)}"
+        + "@keyframes slide{to{margin-left:100px}}</style><div></div>"
 
     @Published var addressText = BrowserModel.startURL
     @Published private(set) var committedURL = ""
@@ -118,6 +146,8 @@ final class BrowserModel: ObservableObject {
     @Published private(set) var viewportHeight: UInt32 = 0
     @Published private(set) var eventCount = 0
     @Published private(set) var error: ZipError?
+    @Published private(set) var frame: CGImage?
+    @Published private(set) var frameInfo = "none"
 
     private var engine: ZipEngine?
     private var context: UInt64 = 0
@@ -160,6 +190,7 @@ final class BrowserModel: ObservableObject {
         do {
             try engine.setViewport(page: page, width: width, height: height)
             error = nil
+            refreshFrame()
         } catch let error as ZipError {
             self.error = error
         } catch {
@@ -179,6 +210,44 @@ final class BrowserModel: ObservableObject {
             self.error = ZipError(status: ZIP_STATUS_INTERNAL_ERROR, message: "\(error)")
         }
         refresh()
+        refreshFrame()
+    }
+
+    /// Copies the rendered page and turns it into an image for the window.
+    private func refreshFrame() {
+        guard let engine, page != 0, let snapshot = engine.pageFrame(page: page) else {
+            frame = nil
+            frameInfo = "none"
+            return
+        }
+        self.frame = Self.makeImage(snapshot)
+        var painted = 0
+        for index in stride(from: 0, to: snapshot.pixels.count - 3, by: 4)
+        where snapshot.pixels[index] != 255 || snapshot.pixels[index + 1] != 255
+            || snapshot.pixels[index + 2] != 255 {
+            painted += 1
+        }
+        frameInfo = "\(snapshot.width)x\(snapshot.height) painted \(painted)"
+    }
+
+    /// Builds an image from RGBA bytes. The engine writes opaque alpha, so the
+    /// premultiplied colour space copies the bytes unchanged.
+    private static func makeImage(_ frame: ZipFrame) -> CGImage? {
+        guard let provider = CGDataProvider(data: Data(frame.pixels) as CFData) else {
+            return nil
+        }
+        return CGImage(
+            width: frame.width,
+            height: frame.height,
+            bitsPerComponent: 8,
+            bitsPerPixel: 32,
+            bytesPerRow: frame.width * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: false,
+            intent: .defaultIntent)
     }
 
     private func startPolling() {
@@ -200,6 +269,9 @@ final class BrowserModel: ObservableObject {
             if event.kind == ZIP_EVENT_VIEWPORT_CHANGED {
                 viewportWidth = event.viewport_width
                 viewportHeight = event.viewport_height
+            }
+            if event.kind == ZIP_EVENT_NAVIGATION_FINISHED {
+                refreshFrame()
             }
         }
         refresh()
@@ -247,28 +319,15 @@ struct BrowserWindowView: View {
     }
 
     private var pageArea: some View {
-        ZStack {
+        ZStack(alignment: .topLeading) {
             Color(nsColor: .textBackgroundColor)
-            VStack(spacing: 10) {
-                Image(systemName: "doc.richtext")
-                    .font(.system(size: 44))
-                    .foregroundStyle(.secondary)
-                Text(model.pageTitle.isEmpty ? "Untitled page" : model.pageTitle)
-                    .font(.largeTitle.weight(.semibold))
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 40)
-                Text("Page title read from the engine. No paint yet.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                Text(model.committedURL)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.tertiary)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(3)
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 40)
+            if let frame = model.frame {
+                Image(decorative: frame, scale: 1)
+                    .resizable()
+                    .interpolation(.none)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            } else {
+                placeholder
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -279,6 +338,31 @@ struct BrowserWindowView: View {
                     .onChange(of: proxy.size) { _, size in model.setViewport(size: size) }
             }
         )
+    }
+
+    private var placeholder: some View {
+        VStack(spacing: 10) {
+                Image(systemName: "doc.richtext")
+                    .font(.system(size: 44))
+                    .foregroundStyle(.secondary)
+                Text(model.pageTitle.isEmpty ? "Untitled page" : model.pageTitle)
+                    .font(.largeTitle.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 40)
+                Text("Page title read from the engine.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                Text(model.committedURL)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.tertiary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 40)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var statusBar: some View {
@@ -329,6 +413,7 @@ struct ZipShellApp: App {
         print("viewport \(model.viewportWidth)x\(model.viewportHeight)")
         print("events \(model.eventCount)")
         print("url \(model.committedURL)")
+        print("frame \(model.frameInfo)")
         if let error = model.error {
             print("error \(error.message)")
         }
