@@ -12,6 +12,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// A rendered page: width, height and RGBA bytes, row-major.
 pub(crate) struct Frame {
@@ -26,7 +27,11 @@ pub struct Chrome {
     binary: PathBuf,
     references: PathBuf,
     refresh: bool,
+    profile: PathBuf,
 }
+
+/// Counter that keeps two screenshots of one run apart.
+static SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 impl Chrome {
     /// Creates the settings of a Chromium reference.
@@ -39,6 +44,21 @@ impl Chrome {
             binary: binary.into(),
             references: references.into(),
             refresh,
+            profile: std::env::temp_dir().join("zip-reftest-chrome"),
+        }
+    }
+
+    /// Returns a copy that uses its own browser profile, for one worker.
+    ///
+    /// Two Chromium processes cannot share a profile at the same time, so each
+    /// parallel worker takes one. The screenshot cache stays shared: it is
+    /// written through a unique temporary file and renamed, so a reader sees a
+    /// complete image or no image.
+    #[must_use]
+    pub fn worker(&self, index: usize) -> Self {
+        Self {
+            profile: std::env::temp_dir().join(format!("zip-reftest-chrome-{index}")),
+            ..self.clone()
         }
     }
 
@@ -89,8 +109,17 @@ impl Chrome {
             fs::create_dir_all(parent)
                 .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
         }
-        let _ = fs::remove_file(&cache);
-        let profile = std::env::temp_dir().join("zip-reftest-chrome");
+        // Chromium writes the screenshot of one worker at a time, so it goes to
+        // a unique temporary name first. The rename into the cache is atomic on
+        // one filesystem, which keeps a half-written PNG out of a reader's way.
+        // The name keeps its `.png` ending, because Chromium writes no image to
+        // a path it does not recognise as a screenshot.
+        let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let name = cache
+            .file_name()
+            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+        let screenshot =
+            cache.with_file_name(format!(".tmp-{}-{sequence}-{name}", std::process::id()));
         let output = Command::new(&self.binary)
             .args([
                 "--headless=new",
@@ -102,8 +131,8 @@ impl Chrome {
                 "--force-device-scale-factor=1",
             ])
             .arg(format!("--window-size={width},{height}"))
-            .arg(format!("--screenshot={}", cache.display()))
-            .arg(format!("--user-data-dir={}", profile.display()))
+            .arg(format!("--screenshot={}", screenshot.display()))
+            .arg(format!("--user-data-dir={}", self.profile.display()))
             .arg(format!(
                 "file://{}",
                 percent_encode(&page_path.display().to_string())
@@ -111,11 +140,15 @@ impl Chrome {
             .output()
             .map_err(|error| format!("cannot run {}: {error}", self.binary.display()))?;
 
-        if !cache.is_file() {
+        if !screenshot.is_file() {
             let message = String::from_utf8_lossy(&output.stderr);
             let first = message.lines().next().unwrap_or("no output");
             return Err(format!("chromium wrote no screenshot: {first}"));
         }
+        fs::rename(&screenshot, &cache).map_err(|error| {
+            let _ = fs::remove_file(&screenshot);
+            format!("cannot cache {}: {error}", cache.display())
+        })?;
 
         let bytes = fs::read(&cache)
             .map_err(|error| format!("cannot read {}: {error}", cache.display()))?;

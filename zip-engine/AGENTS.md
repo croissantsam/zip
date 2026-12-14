@@ -222,11 +222,14 @@ part of the embedding API yet. DOM documents stay private to pages.
   `display: block`. A body with `height: auto` has a content height of zero.
   `zip-style` has no user agent origin, so a zero margin counts as undeclared.
   Layout types stay private.
-- `Page::render` paints a white canvas, then the `background-color` of the
-  body over the whole canvas, because CSS propagates it when the root element
-  has no background, and over the body box, then the background of each block
-  child. The color reader covers `#rgb`, `#rrggbb`, `transparent` and five
-  named colors; another form paints nothing until value parsing exists.
+- `Page::render` paints a white canvas, then the background of the root
+  element over the whole canvas, or the body background when the root has
+  none, which is what CSS propagates. It then paints each block box in layout
+  order, then the border frame of each box inside its edge, as `solid`
+  whatever the style says. A translucent colour blends source-over in 8-bit sRGB. The colour
+  reader covers `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgba()`, `transparent`
+  and five named colours; another form paints nothing until value parsing
+  exists.
 
 ## Script modules
 

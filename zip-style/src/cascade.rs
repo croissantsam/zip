@@ -6,8 +6,13 @@
 //! sheet order, then rule order, then declaration order. The winner is the last
 //! declaration written.
 //!
-//! The `margin`, `padding` and `background` shorthands are expanded here, so
-//! the rest of the crate sees one declaration per longhand.
+//! The `margin`, `padding`, `background` and `border` shorthands are expanded
+//! here, so the rest of the crate sees one declaration per longhand.
+//!
+//! The computed style keeps one uniform value per border longhand: a four sided
+//! value whose sides differ, or a `border-top` style shorthand, cannot be
+//! represented yet. The first case applies nothing, the second sets the uniform
+//! value.
 
 use crate::computed::ComputedStyle;
 use crate::property::PropertyId;
@@ -143,6 +148,24 @@ fn push<'a>(
         return 0;
     }
 
+    if let Some(property) = border_longhand(name) {
+        // The computed style holds one uniform value, so four sides that
+        // differ are dropped instead of guessed.
+        if let Some(value) = uniform(value) {
+            add(property, value, 0);
+        }
+        return 0;
+    }
+
+    if name.eq_ignore_ascii_case("border")
+        || BORDER_SIDES
+            .iter()
+            .any(|side| name.eq_ignore_ascii_case(side))
+    {
+        push_border(&mut add, value);
+        return 0;
+    }
+
     match PropertyId::from_name(name) {
         Some(property) => {
             add(property, value, 0);
@@ -150,6 +173,88 @@ fn push<'a>(
         }
         None => 1,
     }
+}
+
+/// Returns the longhand that a `border-width`, `border-style` or `border-color`
+/// declaration names.
+fn border_longhand(name: &str) -> Option<PropertyId> {
+    if name.eq_ignore_ascii_case("border-width") {
+        Some(PropertyId::BorderWidth)
+    } else if name.eq_ignore_ascii_case("border-style") {
+        Some(PropertyId::BorderStyle)
+    } else if name.eq_ignore_ascii_case("border-color") {
+        Some(PropertyId::BorderColor)
+    } else {
+        None
+    }
+}
+
+/// The four shorthands that name one side of the border box.
+const BORDER_SIDES: [&str; 4] = ["border-top", "border-right", "border-bottom", "border-left"];
+
+/// The border styles that a `border` shorthand accepts.
+const BORDER_STYLES: [&str; 10] = [
+    "none", "hidden", "dotted", "dashed", "solid", "double", "groove", "ridge", "inset", "outset",
+];
+
+/// Adds the three longhands of a `border` or `border-<side>` shorthand.
+///
+/// The parts come in any order: one width, one style and one color. A part the
+/// value omits takes its initial value, as CSS resets it. A side shorthand
+/// sets the uniform value, which is exact only when the four sides agree.
+fn push_border<'a>(add: &mut impl FnMut(PropertyId, &'a str, usize), value: &'a str) {
+    let mut width = None;
+    let mut style = None;
+    let mut color = None;
+    for token in value.split_whitespace() {
+        if BORDER_STYLES
+            .iter()
+            .any(|candidate| candidate.eq_ignore_ascii_case(token))
+        {
+            style = Some(token);
+        } else if is_border_width(token) {
+            width = Some(token);
+        } else {
+            color = Some(token);
+        }
+    }
+    add(
+        PropertyId::BorderWidth,
+        width.unwrap_or_else(|| PropertyId::BorderWidth.initial()),
+        0,
+    );
+    add(
+        PropertyId::BorderStyle,
+        style.unwrap_or_else(|| PropertyId::BorderStyle.initial()),
+        1,
+    );
+    add(
+        PropertyId::BorderColor,
+        color.unwrap_or_else(|| PropertyId::BorderColor.initial()),
+        2,
+    );
+}
+
+/// Reports whether a word of a `border` value is a width.
+fn is_border_width(token: &str) -> bool {
+    token == "0"
+        || token.eq_ignore_ascii_case("thin")
+        || token.eq_ignore_ascii_case("medium")
+        || token.eq_ignore_ascii_case("thick")
+        || token
+            .strip_suffix("px")
+            .or_else(|| token.strip_suffix("PX"))
+            .is_some_and(|number| number.trim().parse::<f32>().is_ok())
+}
+
+/// Returns the value of a one to four part declaration when every part agrees.
+fn uniform(value: &str) -> Option<&str> {
+    let parts = sides(value)?;
+    let first = parts[0];
+    parts
+        .iter()
+        .all(|part| part.eq_ignore_ascii_case(first))
+        .then_some(first)
 }
 
 /// Writes the winning value of every property into `style`.

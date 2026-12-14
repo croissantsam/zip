@@ -13,14 +13,19 @@ never touches a script.
 ## Public API
 
 - `layout_page(document, viewport) -> Layout`: one layout pass for one viewport.
-- `Layout`: `body()` and `children()`, painted in that order.
+- `Layout`: `root()`, `body()` and `children()`, painted in that order.
+  `root()` is the `html` box; CSS paints its background on the canvas, and the
+  body background reaches the canvas only when the root has none.
 - `BlockBox`: `x`, `y`, `width`, `height` and the optional `background`.
 - `BODY_MARGIN`: the 8 pixel default margin of the body, in CSS pixels.
 
 ## Invariants
 
 - Coordinates are viewport CSS pixels, with the origin at the top left.
-- The box is the border box: content plus padding. There are no borders yet.
+- The box is the border box: content plus padding plus the border. A uniform
+  border is read from `border-width`, `border-style` and `border-color`, and
+  exists only when the style is not `none` and the width is positive. When the
+  four sides differ, the top side wins.
 - A declared pixel length wins. Otherwise the body keeps an 8px margin and the
   width the viewport leaves; a child keeps no margin and the width its parent
   leaves.
@@ -28,9 +33,15 @@ never touches a script.
   because `zip-style` has no user agent stylesheet.
 - A zero margin counts as undeclared: `zip-style` cannot tell it from the
   initial `0px`.
-- A body or child with `height: auto` has a content height of zero until inline
-  content exists.
-- Children stack from the top of the body content box; margins do not collapse.
+- A body or block child with `height: auto` takes the used height of its
+  children, margins included. Inline content is not laid out, so it adds
+  nothing.
+- Children stack inside the content box of their parent, at any depth, and a
+  parent box comes before its descendants in `children()`, so that order is a
+  paint order.
+- Adjacent sibling margins collapse to the larger value, and so do the top
+  margin of a parent and of its first child when the parent has no border and
+  no top padding. The bottom margin of the last child does not collapse yet.
 - This crate is part of the engine, not a brick: the reftests test it through
   the painter, not alone.
 

@@ -26,6 +26,10 @@ Options:
   --refresh            Take the screenshots again instead of using the cache
   --verify-passes      Replay every passing case with Chromium, then list the
                        passes it confirms and the ones it disproves
+  --jobs N             Workers of `--verify-passes`, one browser each
+                       (default: 4)
+  --fail-causes        Print the failures by directory and first difference,
+                       as a table on stderr
   --summary            Print one line per directory, with its counts
   --details            Print one line per case to stderr
   -h, --help           Print this help
@@ -53,6 +57,8 @@ struct Options {
     references: PathBuf,
     refresh: bool,
     verify_passes: bool,
+    jobs: usize,
+    fail_causes: bool,
     summary: bool,
     details: bool,
 }
@@ -97,6 +103,8 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
     let mut references = PathBuf::from("target/reftest-references");
     let mut refresh = false;
     let mut verify_passes = false;
+    let mut jobs = 4;
+    let mut fail_causes = false;
     let mut summary = false;
     let mut details = false;
     let mut index = 0;
@@ -137,6 +145,20 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
                 verify_passes = true;
                 index += 1;
             }
+            "--jobs" => {
+                let value = value(args, index, "--jobs")?;
+                jobs = value
+                    .parse::<usize>()
+                    .map_err(|_| format!("--jobs needs a number, got {value}"))?;
+                if jobs == 0 {
+                    return Err("--jobs needs at least one worker".to_owned());
+                }
+                index += 2;
+            }
+            "--fail-causes" => {
+                fail_causes = true;
+                index += 1;
+            }
             "--summary" => {
                 summary = true;
                 index += 1;
@@ -158,6 +180,8 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
         references,
         refresh,
         verify_passes,
+        jobs,
+        fail_causes,
         summary,
         details,
     })))
@@ -194,11 +218,20 @@ fn run(options: &Options) -> Result<(), String> {
     if options.summary {
         eprint!("{}", summary.per_directory());
     }
+    if options.fail_causes {
+        eprint!("{}", summary.fail_causes());
+    }
     if options.details {
         eprint!("{}", summary.details());
     }
     if let Some(verify_chrome) = &verify_chrome {
-        verify(&options.suite, &revision, &summary, verify_chrome)?;
+        verify(
+            &options.suite,
+            &revision,
+            &summary,
+            verify_chrome,
+            options.jobs,
+        )?;
     }
 
     let results = summary.results_file();
@@ -238,29 +271,63 @@ fn verify(
     revision: &str,
     summary: &RunSummary,
     chrome: &Chrome,
+    jobs: usize,
 ) -> Result<(), String> {
-    let passes: Vec<&str> = summary
+    let passes: Vec<String> = summary
         .cases
         .iter()
         .filter(|case| matches!(case.outcome, Outcome::Pass))
-        .map(|case| case.path.as_str())
+        .map(|case| case.path.clone())
         .collect();
+    let started = std::time::Instant::now();
+
+    // Each worker takes one browser profile and a share of the passes. Shares
+    // keep the case order, so the report reads like the run.
+    let workers = jobs.clamp(1, passes.len().max(1));
+    let share = passes.len().div_ceil(workers).max(1);
+    let mut outcomes: Vec<(String, Outcome)> = Vec::with_capacity(passes.len());
+    std::thread::scope(|scope| -> Result<(), String> {
+        let mut handles = Vec::new();
+        for (index, chunk) in passes.chunks(share).enumerate() {
+            let worker = chrome.worker(index);
+            let suite = suite.to_path_buf();
+            let revision = revision.to_owned();
+            handles.push(scope.spawn(move || {
+                let mut share = Vec::with_capacity(chunk.len());
+                for path in chunk {
+                    let outcome = match run_suite(&suite, &revision, path, Some(&worker)) {
+                        Ok(single) => single.cases.into_iter().next().map_or_else(
+                            || Outcome::Skip("no result".to_owned()),
+                            |case| case.outcome,
+                        ),
+                        Err(error) => Outcome::Skip(format!("verify error: {error}")),
+                    };
+                    share.push((path.clone(), outcome));
+                }
+                share
+            }));
+        }
+        for handle in handles {
+            let share = handle.join().map_err(|_| "a verify worker panicked")?;
+            outcomes.extend(share);
+        }
+        Ok(())
+    })?;
+
     let mut confirmed = Vec::new();
     let mut disproved = Vec::new();
     let mut unverified = Vec::new();
-    for path in &passes {
-        let single =
-            run_suite(suite, revision, path, Some(chrome)).map_err(|error| error.to_string())?;
-        match single.cases.first().map(|case| &case.outcome) {
-            Some(Outcome::Pass) => confirmed.push((*path).to_owned()),
-            Some(Outcome::Fail(reason)) => disproved.push(((*path).to_owned(), reason.clone())),
-            Some(Outcome::Skip(reason)) => unverified.push(((*path).to_owned(), reason.clone())),
-            None => unverified.push(((*path).to_owned(), "no result".to_owned())),
+    for (path, outcome) in outcomes {
+        match outcome {
+            Outcome::Pass => confirmed.push(path),
+            Outcome::Fail(reason) => disproved.push((path, reason)),
+            Outcome::Skip(reason) => unverified.push((path, reason)),
         }
     }
 
     eprintln!(
-        "verify: {} passes, {} confirmed, {} disproved, {} unverified",
+        "verify ({workers} jobs, {:.1} s): {} passes, {} confirmed, {} disproved, {} unverified",
+        started.elapsed().as_secs_f64(),
         passes.len(),
         confirmed.len(),
         disproved.len(),

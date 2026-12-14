@@ -42,6 +42,12 @@ pub enum PropertyId {
     PaddingBottom,
     /// `padding-left`
     PaddingLeft,
+    /// `border-width`
+    BorderWidth,
+    /// `border-style`
+    BorderStyle,
+    /// `border-color`
+    BorderColor,
 }
 
 impl PropertyId {
@@ -65,6 +71,9 @@ impl PropertyId {
         Self::PaddingRight,
         Self::PaddingBottom,
         Self::PaddingLeft,
+        Self::BorderWidth,
+        Self::BorderStyle,
+        Self::BorderColor,
     ];
 
     /// Returns the identifier of one property by its CSS name, ignoring ASCII
@@ -96,6 +105,9 @@ impl PropertyId {
             Self::PaddingRight => "padding-right",
             Self::PaddingBottom => "padding-bottom",
             Self::PaddingLeft => "padding-left",
+            Self::BorderWidth => "border-width",
+            Self::BorderStyle => "border-style",
+            Self::BorderColor => "border-color",
         }
     }
 
@@ -113,7 +125,10 @@ impl PropertyId {
             | Self::PaddingTop
             | Self::PaddingRight
             | Self::PaddingBottom
-            | Self::PaddingLeft => false,
+            | Self::PaddingLeft
+            | Self::BorderWidth
+            | Self::BorderStyle
+            | Self::BorderColor => false,
             Self::Visibility
             | Self::Color
             | Self::FontSize
@@ -146,6 +161,9 @@ impl PropertyId {
             | Self::PaddingRight
             | Self::PaddingBottom
             | Self::PaddingLeft => "0px",
+            Self::BorderWidth => "0px",
+            Self::BorderStyle => "none",
+            Self::BorderColor => "currentcolor",
         }
     }
 
@@ -157,5 +175,5 @@ impl PropertyId {
 
 impl PropertyId {
     /// Number of known properties.
-    pub const COUNT: usize = 18;
+    pub const COUNT: usize = 21;
 }

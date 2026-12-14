@@ -139,39 +139,40 @@ below, never from reading the code.
 
 | Run | Cases | Pass | Fail | Skip |
 |---|---|---|---|---|
-| `css/`, engine against engine | 18,990 | 25 | 71 | 18,894 |
-| `css/css-backgrounds`, Chromium | 575 | 0 | 43 | 532 |
+| `css/`, engine against engine | 18,990 | 284 | 834 | 17,872 |
+| `css/css-borders`, Chromium | 228 | 1 | 88 | 139 |
 
-- Full run: 25 pass, 71 fail and 18,894 skip with reason 7,767 `text`, 4,941
-  `resource`, 4,086 `script`, 2,083 `blank` and 17 `no-reference`. The
-  expectation file comes from that run, and `compare --complete` says `18965
-  expected outcomes matched`.
-- Of the 25 passes, 2 also pass against Chromium:
-  `css/css-animations/animation-duration-infinite.html` and
-  `css/css-scrollbars/scrollbar-color-012.html`. The other 23 paint the same
-  wrong page on both sides, which a reftest cannot see: `box-shadow-calc.html`
-  and the `margin-trim` cases are examples. Treat those 23 as weak.
-- Chromium run: 48 screenshots, one case with a script or a resource skips
-  before the browser starts. A cold run takes 55 s, a warm run 10 s.
-- `css/css-color` keeps nothing for Chromium: all 270 cases skip for text,
-  script, resource or blank, so no screenshot is taken.
-- First real difference, before the canvas took the body background: Chromium
-  propagated it to the whole canvas and Zip painted the body box only. A page
-  with a small red body was red everywhere in Chromium and white outside the box
-  in Zip, so the first difference was at `(0, 0)`.
-- That gap is closed: `Page::render` fills the canvas with the body background.
-  The check pair with a 40 by 40 red body went from `fail` at `(0, 0)` to a
-  `blank` skip, because both images are one color now.
-- `css/css-backgrounds` with Chromium still gives 43 fail and 532 skip: those
-  cases use gradients, `background-clip`, `background-attachment` and other
-  paint the slice does not have, and the cases that differ at `(0, 0)` style the
-  `html` element, which paints nothing.
+- Full run: 284 pass, 834 fail and 17,872 skip with reason 7,767 `text`, 4,941
+  `resource`, 4,086 `script`, 1,061 `blank` and 17 `no-reference`. The
+  expectation file comes from that run, 18,706 entries, and `compare
+  --complete` says `18706 expected outcomes matched`.
+- Five changes moved the number from 25 pass and 71 fail: the cascade reads an
+  inline `style` attribute and expands `margin`, `padding` and `background`;
+  layout recurses into nested blocks, gives `height: auto` the height of the
+  children and collapses adjacent margins; paint fills the root background and
+  blends translucent colours; borders reach the cascade, the border box and the
+  painter; the runner reads `fuzzy` and can replay the passes with Chromium. A
+  page that paints something wrong is now a `fail` instead of a skip, so the
+  fail count grows with the pass count.
+- Chromium confirms 1 pass in `css/css-borders`
+  (`border-width-pixel-snapping-001-b.html`) and 1 in `css/css-backgrounds`
+  (`background-size-near-zero-color.html`). The other engine passes agree on
+  paint the slice does not have: gradients, radius, shadows and images.
+- `--verify-passes --jobs 4` replays all 284 passes of `css/` with Chromium in
+  55 s: 28 are confirmed, 256 are disproved, none is left unverified. A pass is
+  a candidate, not a proof. The confirmed ones include
+  `css-animations/animation-duration-infinite.html`,
+  `css-backgrounds/background-size/background-size-near-zero-color.html`,
+  `css-borders/border-width-pixel-snapping-001-b.html` and
+  `css-scrollbars/scrollbar-color-012.html`.
+- A border is painted `solid` whatever the style says: `dashed` and `dotted`
+  need a style field on the box, which the next slice adds. A four-sided border
+  keeps its top side.
 - A page whose only paint is the body background is uniform in both images, so
-  it skips as `blank`. Two boxes of two colors give a real comparison, and the
-  slice now lays them out.
-- An inline `style` attribute is not read yet: only `<style>` sheets reach the
-  cascade. `background-size-near-zero-color.html` skips as `blank` for that
-  reason, and Chromium paints its reference green where Zip paints white.
+  it skips as `blank`. Two boxes of two colors give a real comparison.
+- The cases that still differ at `(0, 0)` in `css/css-backgrounds` write a
+  `linear-gradient` on `html`, which the colour reader does not parse, so the
+  canvas stays white there.
 - Shorthands are not expanded: `background: green` paints nothing, while
   `background-color: green` works.
 
@@ -247,10 +248,10 @@ below, never from reading the code.
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance-status.md` says which scope it uses.
-- The full run of the pin gives 25 pass, 71 fail and 18,894 skip: 2,083 pairs
-  paint one color (`blank`), 7,767 have text, 4,941 need a resource, 4,086 run
-  a script and 17 lack the reference file. 25 of 18,990 files is 0.1%, and every
-  other file carries a stated reason, as §16 requires.
+- The full run of the pin gives 284 pass, 834 fail and 17,872 skip: 1,061
+  pairs paint one color (`blank`), 7,767 have text, 4,941 need a resource, 4,086
+  run a script and 17 lack the reference file. 284 of 18,990 files is 1.5%, and
+  every other file carries a stated reason, as §16 requires.
 
 ## Risks
 

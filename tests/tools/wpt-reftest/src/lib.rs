@@ -267,6 +267,54 @@ impl RunSummary {
         text
     }
 
+    /// Groups the failures of a run by directory and by first difference, for
+    /// `--fail-causes`.
+    ///
+    /// A failure that is not a pixel difference, such as a mismatch pair whose
+    /// pages are identical, keeps its own reason as the cause. Directories are
+    /// ordered by failure count, then by path.
+    #[must_use]
+    pub fn fail_causes(&self) -> String {
+        let mut directories: BTreeMap<String, BTreeMap<String, usize>> = BTreeMap::new();
+        for case in &self.cases {
+            let Outcome::Fail(reason) = &case.outcome else {
+                continue;
+            };
+            let directory = case
+                .path
+                .rsplit_once('/')
+                .map_or(String::from("(root)"), |(directory, _)| {
+                    directory.to_owned()
+                });
+            *directories
+                .entry(directory)
+                .or_default()
+                .entry(fail_cause(reason))
+                .or_default() += 1;
+        }
+
+        let mut entries: Vec<FailGroup> = directories
+            .into_iter()
+            .map(|(directory, causes)| {
+                let total = causes.values().sum();
+                let mut causes: Vec<(String, usize)> = causes.into_iter().collect();
+                causes.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+                (directory, total, causes)
+            })
+            .collect();
+        entries.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+
+        let mut text = String::new();
+        for (directory, total, causes) in entries {
+            let list: Vec<String> = causes
+                .into_iter()
+                .map(|(cause, count)| format!("{count} {cause}"))
+                .collect();
+            let _ = writeln!(text, "{directory}: {total} fails: {}", list.join(", "));
+        }
+        text
+    }
+
     /// One line per case, for `--details`.
     #[must_use]
     pub fn details(&self) -> String {
@@ -298,6 +346,19 @@ impl RunSummary {
         }
         text
     }
+}
+
+/// One directory of the failure table: its path, its total and its causes.
+type FailGroup = (String, usize, Vec<(String, usize)>);
+
+/// Returns the cause of one failure, from the reason of its outcome.
+///
+/// A pixel difference keeps its coordinate, as `at (x, y)`; any other reason
+/// stays as written.
+fn fail_cause(reason: &str) -> String {
+    reason
+        .strip_prefix("first difference ")
+        .map_or_else(|| reason.to_owned(), str::to_owned)
 }
 
 /// One `<link rel="match">` or `<link rel="mismatch">` of a case.

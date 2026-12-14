@@ -10,16 +10,15 @@ It never writes to the WPT checkout and never changes an upstream case.
 
 ## Current state
 
-The engine paints a white canvas, the body background and the background of
-block children, so a case reaches the comparison when neither page runs a
-script, needs a resource, or holds text. The full run of `css/` gives 25 pass,
-71 fail and 18,894 skip. On `css/css-color` the 270 cases give 229 `text`, 20
-`blank`, 12 `script`, 8 `resource` and 1 fail; on `css/css-backgrounds` the 575
-cases give 5 pass, 2 fail, 362 `resource`, 95 `script`, 68 `text` and 43
-`blank`. With `--chromium` 23 of the 25 passes differ from the browser: two
-engine renders can agree on the same wrong page. Only 2 passes hold against
-Chromium, `css-animations/animation-duration-infinite.html` and
-`css-scrollbars/scrollbar-color-012.html`.
+The engine paints a white canvas, the root or body background and the
+background of block boxes at any depth, so a case reaches the comparison when
+neither page runs a script, needs a resource, or holds text. The full run of
+`css/` gives 284 pass, 834 fail and 17,872 skip. On `css/css-color` the 270
+cases give 18 fail and 252 skip; on `css/css-backgrounds` the 575 cases give 9
+pass, 14 fail and 552 skip; on `css/css-borders` the 228 cases give 36 pass, 34
+fail and 158 skip. `--verify-passes --jobs 4` replays all 284 passes in 55 s:
+28 are confirmed and 256 are disproved, so a pass here is a candidate until the
+browser agrees. Two engine renders can agree on the same wrong page.
 
 A blank pair is a skip, never a pass: two uniform images are equal whatever the
 engine paints, so counting them would inflate the number.
@@ -35,6 +34,7 @@ case a reftest cannot catch on its own: two pages with the same wrong color.
 - `Chrome`: the reference browser, with `Chrome::new(binary, references,
   refresh)` and `Chrome::detect()`.
 - `RunSummary`, `Case`, `Outcome`: the records and the results file.
+- `RunSummary::per_directory`: one line per directory, for `--summary`.
 - `RunError`: typed read failures.
 - `DEFAULT_SCOPE`: `css`, the default scope under the suite root.
 
@@ -47,6 +47,28 @@ case a reftest cannot catch on its own: two pages with the same wrong color.
   when it starts with `/`. A fragment and a query are dropped.
 - A case passes only when both pages render and the comparison matches; a
   `mismatch` case passes when the images differ.
+- A `fuzzy` annotation relaxes that comparison for its case, and only for it.
+  It comes from a `<meta name="fuzzy">` content or from a `fuzzy` attribute on
+  the link, and holds `maxDifference;totalPixels`, with optional names and
+  `a-b` ranges that take their upper bound. A bare attribute means a small
+  tolerance, 1 per channel and 100 pixels, which WPT does not define. A size
+  mismatch is never inside an allowance.
+- `--verify-passes` replays every pass with Chromium and prints the passes it
+  confirms and the ones it disproves, with the first difference. A pass the
+  browser contradicts stays visible, because a reftest can pass on two pages
+  that share the same wrong paint. `--jobs N` runs N Chromium workers, each with
+  its own profile; a screenshot goes to a unique temporary file and is renamed
+  into the cache, so two workers never share a half-written PNG.
+- `--fail-causes` groups the failures of a run by directory and first
+  difference, and writes no results file unless `--out` is given. `--jobs N` (default 4) splits the passes
+  between that many workers: each takes its own browser profile, and each
+  screenshot goes to a unique temporary name before an atomic rename into the
+  cache, so two workers never write one PNG.
+- `--fail-causes` groups the failures of a run by directory and by first
+  difference, as a table on stderr, so the next feature is chosen from data.
+  It changes no result.
+- A run without the new flags must write the same results file as before: the
+  new options only add output or workers, never a different outcome.
 - Failures are data: the binary exits `0` when the run finished, and
   `zip-conformance compare` decides pass or fail.
 - The runner uses no network, no WebDriver and no script. A scripted case is a
@@ -88,6 +110,11 @@ cargo run -p zip-wpt-reftest -- --filter css/css-color \
 cargo run -p zip-wpt-reftest -- --filter css/css-color --chromium auto \
   --references target/reftest-references \
   --out target/wpt.reftest.chromium.results --details
+cargo run -p zip-wpt-reftest -- --verify-passes --jobs 4 \
+  --references target/reftest-references \
+  --out target/wpt.reftest.verified.results
+cargo run -p zip-wpt-reftest -- --filter css/css-backgrounds --fail-causes
+cargo run -p zip-wpt-reftest -- --filter css/css-backgrounds --summary
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.reftest.expectations \
   --results target/wpt.reftest.results

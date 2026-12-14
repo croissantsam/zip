@@ -4,7 +4,9 @@
 
 Selector matching against a document, the cascade and computed styles. It
 answers "which declaration wins for this element" and stores the value. It
-performs no layout, no painting, no value parsing and no network access.
+reads the `style` attribute and expands the `margin`, `padding` and `background`
+shorthands. It performs no layout, no painting, no other value parsing and no
+network access.
 
 `zip-css` parses the text and matches one selector against element facts;
 `zip-style` supplies those facts from `zip-dom` and orders the declarations.
@@ -34,8 +36,8 @@ performs no layout, no painting, no value parsing and no network access.
 | `stylesheet.rs` | `StyleSheet`, `StyleRule`, rule ordering |
 | `selector.rs` | `DomFacts`, the `ElementFacts` view of a document: name, attributes, siblings, position and emptiness |
 | `query.rs` | The four selector queries over one document |
-| `cascade.rs` | Collecting matched declarations and sorting them |
-| `compute.rs` | `ComputedStyles`, the single tree walk and inheritance |
+| `cascade.rs` | Collecting matched declarations, expanding shorthands and sorting them |
+| `compute.rs` | `ComputedStyles`, the single tree walk, inline `style` and inheritance |
 | `tests.rs` | Cascade, inheritance and skip tests |
 
 Keep each file at or below 400 lines and split by responsibility.
@@ -52,6 +54,22 @@ Keep each file at or below 400 lines and split by responsibility.
   rule order, then declaration order. The winner is the last declaration
   written. A selector list contributes the highest specificity among its
   selectors that match.
+- The `style` attribute of an element is an author declaration that comes after
+  the sheets of its origin, so it wins at equal weight and loses to an
+  `!important` sheet rule. Its text is parsed with the same declaration parser,
+  never a copy.
+- The `margin`, `padding`, `background` and `border` shorthands are expanded
+  into longhands before the cascade: `margin` and `padding` take one to four
+  lengths with the CSS rule, `background` contributes only its color, leaving
+  an image out, and `border` takes a width, a style and a color in any order,
+  with the initial value for a part it omits. `border-width`, `border-style`
+  and `border-color` take one to four parts and keep the value only when the
+  four agree, because the computed style has one uniform slot per longhand.
+  `border-top`, `border-right`, `border-bottom` and `border-left` set the
+  uniform value, which is exact only when the four sides agree.
+- `currentcolor` in `border-color` and `background-color` becomes the computed
+  `color` of the same element, so an inherited colour reaches the border and
+  the background. It is not resolved anywhere else.
 - A query matches against the whole document and returns descendants of the
   start node only, in tree order, without the start node. `matches` tests one
   node. `closest` starts at the node and walks up the parent chain. The
@@ -82,17 +100,23 @@ Keep each file at or below 400 lines and split by responsibility.
 
 ## Supported subset (start of M2)
 
-Eighteen properties: `display`, `visibility`, `color`, `background-color`,
+Twenty-one properties: `display`, `visibility`, `color`, `background-color`,
 `font-size`, `font-weight`, `font-style`, `text-align`, `width`, `height`, the
-four `margin-*` and the four `padding-*`. `visibility`, `color` and the four
+four `margin-*`, the four `padding-*`, and `border-width`, `border-style` and
+`border-color`. The three border longhands hold one uniform value each: four
+sides that differ, or a `border-top` shorthand, set the uniform value or
+nothing. `visibility`, `color` and the four
 font properties inherit; the rest do not. The size and spacing properties keep
 their declared text like every other property: `width` and `height` start at
 `auto`, the margins and paddings at `0px`.
 
-Not supported: value parsing or validation, shorthand expansion (`font`,
-`margin`, `padding`, `background`), relative value resolution (`em`, `%`), custom
-properties (`var()`, `--x`), inheritance of `currentColor`, pseudo-classes,
-user and user agent origins, `@media` and `@layer`, and `style` attributes.
+Not supported: value parsing or validation, the other shorthands such as
+`font` and `background-image`, per-side computed border values, relative value
+resolution (`em`, `%`), custom properties (`var()`, `--x`), `currentColor`
+anywhere but `border-color` and `background-color`, pseudo-classes, user and
+user agent origins, `@media` and `@layer`, and `!important` inside an inline
+`style` attribute. The initial `medium` border width reads as `0px`, so
+`border: solid red` paints no border where CSS would use three pixels.
 
 ## Dependencies
 

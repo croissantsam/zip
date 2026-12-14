@@ -59,6 +59,7 @@ impl<'a> ComputedStyles<'a> {
                 let inline = inline_declarations(document, node);
                 ignored += cascade::collect_inline(&inline, &mut candidates);
                 cascade::apply(&mut candidates, &mut style);
+                resolve_current_color(&mut style);
                 elements += 1;
             }
             if let Some(entry) = slot(node).and_then(|index| values.get_mut(index)) {
@@ -104,6 +105,25 @@ impl<'a> ComputedStyles<'a> {
     /// Returns how often a matched declaration named an unsupported property.
     pub fn ignored_properties(&self) -> usize {
         self.ignored
+    }
+}
+
+/// Replaces `currentcolor` in `border-color` and `background-color` with the
+/// computed `color` of the same element.
+///
+/// CSS resolves the keyword where the value is used, so an inherited `color`
+/// reaches the border and the background of every descendant.
+fn resolve_current_color(style: &mut ComputedStyle<'_>) {
+    let color = style.get(PropertyId::Color);
+    let color = if color.eq_ignore_ascii_case("currentcolor") {
+        PropertyId::Color.initial()
+    } else {
+        color
+    };
+    for property in [PropertyId::BorderColor, PropertyId::BackgroundColor] {
+        if style.get(property).eq_ignore_ascii_case("currentcolor") {
+            style.set(property, color);
+        }
     }
 }
 

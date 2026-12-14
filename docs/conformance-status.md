@@ -18,7 +18,7 @@ run, never from this page.
 | WPT, html5lib parser cases | `3d7a5a5` | 62 case files, 1,973 cases | 1,973 cases | 2.5% of the 78,097 WPT test files |
 | WPT, `url/` cases | `3d7a5a5` | 4 run files, 1,376 cases | 1,376 cases | 100% of the 1,376 cases |
 | WPT, `dom/` harness | `3d7a5a5` | 611 run files of 868, 61,011 tests | 55,243 tests | 91% of the 61,011 tests |
-| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 25 pass, 71 fail, 18,894 skip | 25 case files | 0.1% of the 18,990 reftest files |
+| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 284 pass, 834 fail, 17,872 skip | 284 case files | 1.5% of the 18,990 reftest files |
 | Test262 | `e4a5a93b` | No case wired, 54,293 test files | 0 | 0% |
 
 Completion puts the whole suite in the scope and the passing checks in the
@@ -319,9 +319,9 @@ In order of what moves the number most:
 2. The remaining range mutations, the `cloneRange` and `insertBefore` cases.
 3. The three selector gaps above, which hold back the query and match files.
 4. `replaceChildren` as one mutation record, and `toggleAttribute`.
-6. The form owner of `moveBefore` and the childList records of
+5. The form owner of `moveBefore` and the childList records of
    `MutationObserver`.
-7. Shadow DOM slots and the flattened tree, `XPathResult` and `window.frames`.
-8. A WPT wrapper for `.any.js` and `.window.js`, so more files run.
-9. Wiring Test262 into the comparison, so it reports a real number.
-10. The skipped `.xhtml`, `.svg` and `.xml` files, so they run as documents.
+6. Shadow DOM slots and the flattened tree, `XPathResult` and `window.frames`.
+7. A WPT wrapper for `.any.js` and `.window.js`, so more files run.
+8. Wiring Test262 into the comparison, so it reports a real number.
+9. The skipped `.xhtml`, `.svg` and `.xml` files, so they run as documents.
