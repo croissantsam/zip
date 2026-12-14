@@ -118,7 +118,7 @@ Keep each file at or below 400 lines and split by responsibility.
 
 ## Supported subset (start of M2)
 
-Seventy-five properties: `display`, `visibility`, `color`, `background-color`,
+Seventy-seven properties: `display`, `visibility`, `color`, `background-color`,
 `font-size`, `font-weight`, `font-style`, `text-align`, `width`, `height`, the
 four `margin-*`, the four `padding-*`, `border-width`, `border-style`,
 `border-color`, `border-radius`, `background-image`, `position`, `top`,
@@ -134,7 +134,10 @@ four `margin-*`, the four `padding-*`, `border-width`, `border-style`,
 `offset-position`, `offset-anchor`, `corner-shape`, `flex-wrap`,
 `align-content`, `direction`, `clear`,
 `flex-direction`, `justify-content`, `align-items`, `row-gap`, `column-gap`,
-`flex-grow` and `flex-basis`. The three border longhands
+`flex-grow`, `flex-shrink`, `align-self` and `flex-basis`. The `flex-flow`
+shorthand sets a direction and a wrap in either order, `flex` sets grow, shrink
+and basis, and `gap` sets `row-gap` then `column-gap`. The three
+border longhands
 hold one uniform value each: four sides that differ, or a `border-top`
 shorthand, set the uniform value or nothing. `visibility`, `color`, the four
 font properties, `text-indent`, the four `text-decoration-*` properties,

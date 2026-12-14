@@ -20,6 +20,9 @@ pub(super) struct Frame {
     pub align: Alignment,
     /// Alignment of the last line.
     pub last_align: Alignment,
+    /// True when the text runs from right to left, so a line starts at its
+    /// right edge and the glyphs of the line keep their order from there.
+    pub rtl: bool,
     /// Height of a line box that carries no text of its own.
     pub line_height: f32,
     /// True when `text-box-trim` drops the leading above the first line.
@@ -32,6 +35,7 @@ pub(super) struct Frame {
 pub(super) fn emit(lines: &[Line], frame: &Frame, runs: &mut Vec<TextRun>) -> f32 {
     let (x, y, width) = (frame.x, frame.y, frame.width);
     let (align, last_align, default_height) = (frame.align, frame.last_align, frame.line_height);
+    let rtl = frame.rtl;
     // `text-box-trim` takes back the half-leading of the first and of the last
     // line box, so the glyphs of the first line start at the content edge and
     // the block reports a smaller height.
@@ -63,15 +67,17 @@ pub(super) fn emit(lines: &[Line], frame: &Frame, runs: &mut Vec<TextRun>) -> f3
         let current = if index == last {
             last_align
         } else if line.forced && align == Alignment::Justify {
-            Alignment::Left
+            Alignment::Start
         } else {
             align
         };
         let free = (width - line.width).max(0.0);
+        // The offset is measured from the start edge. A right to left line is
+        // mirrored below, so the same offset lands on the right edge.
         let offset = match current {
-            Alignment::Left | Alignment::Justify => 0.0,
+            Alignment::Start | Alignment::Justify => 0.0,
             Alignment::Center => free / 2.0,
-            Alignment::Right => free,
+            Alignment::End => free,
         };
         // `justify` fills every line but the last one, as CSS says, and a line
         // of Ahem spreads its free space over the spaces it holds.
@@ -80,7 +86,13 @@ pub(super) fn emit(lines: &[Line], frame: &Frame, runs: &mut Vec<TextRun>) -> f3
             .iter()
             .filter(|placed| placed.space && placed.width > 0.0)
             .count();
-        let extra = if current == Alignment::Justify && spaces > 0 {
+        // A preserved tab keeps its tab stop: stretching the spaces of its
+        // line would move the stops, so CSS leaves such a line unjustified.
+        let tabs = line
+            .placed
+            .iter()
+            .any(|placed| !placed.glyph && !placed.space);
+        let extra = if current == Alignment::Justify && spaces > 0 && !tabs {
             free / spaces as f32
         } else {
             0.0
@@ -101,10 +113,18 @@ pub(super) fn emit(lines: &[Line], frame: &Frame, runs: &mut Vec<TextRun>) -> f3
                 // closest the slice gets to the width of the inline box.
                 decoration.inset = placed.style.resolved_inset(line.width);
             }
+            // A right to left line mirrors its positions around the content
+            // box, so the first glyph of the line sits at the right edge and
+            // an indent moves it to the left.
+            let left = if rtl {
+                x + width - (offset + placed.x + shift) - placed.width
+            } else {
+                x + offset + placed.x + shift
+            };
             // A glyph of Ahem is a square of the font size: the advance may
             // carry the letter spacing, but the square never widens.
             let run = TextRun {
-                x: x + offset + placed.x + shift,
+                x: left,
                 y: top + leading,
                 width: placed.style.font_size,
                 height: placed.style.font_size,

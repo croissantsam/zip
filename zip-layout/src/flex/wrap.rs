@@ -1,8 +1,8 @@
 //! A wrapping row container: the lines, their cross sizes and `align-content`.
 
-use super::items::{Item, outer_height, row_outer, shrink};
+use super::items::{Item, outer_height, row_outer};
 use super::line::{item_end, move_item};
-use crate::flex_style::{Align, Axis, Justify, Lines, Wrap, line_share, share};
+use crate::flex_style::{Align, Axis, Justify, Lines, Wrap, align_self, line_share, share};
 use crate::*;
 use zip_dom::Document;
 use zip_style::ComputedStyles;
@@ -91,22 +91,23 @@ pub(super) fn layout(
             };
             items[index].main += share;
         }
-        if let (Some(&first), Some(&last)) = (group.first(), group.last()) {
-            shrink(
-                &mut items[first..=last],
-                styles,
-                content.width,
-                available,
-                gaps,
-            );
-        }
         let used = group
             .iter()
             .map(|&index| row_outer(&items[index], styles.get(items[index].node), content.width))
             .sum::<f32>()
             + gaps;
         let leftover = (available - used).max(0.0);
-        let (mut start, between) = share(justify, leftover, group.len());
+        // An `auto` margin on the main axis takes the free space first.
+        let autos = group
+            .iter()
+            .filter(|&&index| items[index].auto_left || items[index].auto_right)
+            .count() as f32;
+        let (mut start, between) = if autos > 0.0 {
+            (0.0, 0.0)
+        } else {
+            share(justify, leftover, group.len())
+        };
+        let each = if autos > 0.0 { leftover / autos } else { 0.0 };
         if axis.reversed() {
             start += leftover;
         }
@@ -114,6 +115,9 @@ pub(super) fn layout(
         for (position, &index) in group.iter().enumerate() {
             if position > 0 {
                 cursor += main_gap + between;
+            }
+            if items[index].auto_left {
+                cursor += each;
             }
             let style = styles.get(items[index].node);
             let parent = ContentRect {
@@ -144,6 +148,9 @@ pub(super) fn layout(
                 shift_runs(&mut flow.runs[items[index].run..], dx, dy);
             }
             cursor += row_outer(&items[index], style, content.width);
+            if items[index].auto_right {
+                cursor += each;
+            }
         }
         let tallest = group
             .iter()
@@ -181,7 +188,7 @@ pub(super) fn layout(
             let style = styles.get(items[index].node);
             let outer = outer_height(&items[index], style, content.width);
             let item = &mut items[index];
-            let dy = match align {
+            let dy = match align_self(style, align) {
                 Align::Start => {
                     if wrap.reversed() {
                         info.cross - outer

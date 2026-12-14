@@ -20,6 +20,14 @@ pub(super) struct Item {
     pub(super) grow: f32,
     /// True when the item declares no width, so it takes a share of the space.
     pub(super) automatic: bool,
+    /// True when the item has an `auto` margin on the main axis of a row.
+    pub(super) auto_left: bool,
+    /// True when the item has an `auto` margin on the far side of a row.
+    pub(super) auto_right: bool,
+    /// True when the item has an `auto` margin above it.
+    pub(super) auto_top: bool,
+    /// True when the item has an `auto` margin below it.
+    pub(super) auto_bottom: bool,
     /// Box numbers this item owns, for a later shift.
     pub(super) start: usize,
     /// First run of this item, for a later shift.
@@ -65,12 +73,21 @@ pub(super) fn collect(
             declared_height: length(style, PropertyId::Height),
             grow: number(style, PropertyId::FlexGrow),
             automatic,
+            auto_left: is_auto(style, PropertyId::MarginLeft),
+            auto_right: is_auto(style, PropertyId::MarginRight),
+            auto_top: is_auto(style, PropertyId::MarginTop),
+            auto_bottom: is_auto(style, PropertyId::MarginBottom),
             start: 0,
             run: 0,
             height: 0.0,
         });
     }
     items
+}
+
+/// Reports whether one margin is `auto`, which takes the free space.
+pub(super) fn is_auto(style: Option<&ComputedStyle<'_>>, property: PropertyId) -> bool {
+    matches!(length(style, property), Some(Length::Auto))
 }
 
 /// Reports whether a child of a flex container is an item.
@@ -114,37 +131,6 @@ pub(super) fn row_outer(item: &Item, style: Option<&ComputedStyle<'_>>, base: f3
     outer(item, Axis::Row) + right_margin(style, base)
 }
 
-/// Shrinks the items of one line when their outer main size passes the
-/// available size, as the default `flex-shrink` of every item does.
-///
-/// No property is read for the shrink factor: every item shrinks in proportion
-/// to its content main size. The gaps do not shrink.
-pub(super) fn shrink(
-    items: &mut [Item],
-    styles: &ComputedStyles<'_>,
-    base: f32,
-    available: f32,
-    gaps: f32,
-) {
-    let total: f32 = items
-        .iter()
-        .map(|item| row_outer(item, styles.get(item.node), base))
-        .sum::<f32>()
-        + gaps;
-    if total <= available {
-        return;
-    }
-    let bases: f32 = items.iter().map(|item| item.main).sum();
-    if bases <= 0.0 {
-        return;
-    }
-    let overflow = total - available;
-    for item in items.iter_mut() {
-        let cut = overflow * item.main / bases;
-        item.main = (item.main - cut).max(0.0);
-    }
-}
-
 /// Returns the outer cross size of a row item: its height and its margins.
 ///
 /// The height that layout returns already holds the padding and the borders of
@@ -153,6 +139,16 @@ pub(super) fn outer_height(item: &Item, style: Option<&ComputedStyle<'_>>, base:
     item.height
         + vertical_margin(style, PropertyId::MarginTop, base)
         + vertical_margin(style, PropertyId::MarginBottom, base)
+}
+
+/// Returns the outer cross size of a column item: its width and side margins.
+pub(super) fn cross_outer(item: &Item, style: Option<&ComputedStyle<'_>>, base: f32) -> f32 {
+    item.metrics.margin_left
+        + right_margin(style, base)
+        + item.metrics.padding_left
+        + item.metrics.padding_right
+        + 2.0 * item.metrics.border_width
+        + item.metrics.content_width
 }
 
 /// Returns the outer main size of one item in a column container.

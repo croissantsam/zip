@@ -169,6 +169,9 @@ const CLASSES: &str = r#"
     }
     var wrapper = function (deep) {
       var copy = original.call(this, deep);
+      if (VALUES.has(this)) VALUES.set(copy, VALUES.get(this));
+      if (CUSTOM_ERRORS.has(this)) CUSTOM_ERRORS.set(copy, CUSTOM_ERRORS.get(this));
+      if (FILES.has(this)) FILES.set(copy, FILES.get(this));
       adoptTree(copy);
       return copy;
     };
@@ -275,15 +278,39 @@ const CLASSES: &str = r#"
     });
   }
 
+  var INPUT_TYPES = {
+    hidden: true, text: true, search: true, tel: true, url: true, email: true,
+    password: true, date: true, month: true, week: true, time: true,
+    'datetime-local': true, number: true, range: true, color: true,
+    checkbox: true, radio: true, file: true, submit: true, image: true,
+    reset: true, button: true
+  };
+
+  function asciiLower(text) {
+    return String(text).replace(/[A-Z]/g, function (character) {
+      return String.fromCharCode(character.charCodeAt(0) + 32);
+    });
+  }
+
   function inputType(element) {
     var value = element.getAttribute('type');
     if (value === null) return 'text';
-    var lowered = String(value).toLowerCase();
-    return lowered === '' ? 'text' : lowered;
+    var lowered = asciiLower(value);
+    return INPUT_TYPES[lowered] === true ? lowered : 'text';
+  }
+
+  function buttonTypeOf(element) {
+    var value = element.getAttribute('type');
+    if (value === null) return 'submit';
+    var lowered = asciiLower(value);
+    if (lowered === 'reset' || lowered === 'button') return lowered;
+    return 'submit';
   }
 
   function checkedOf(element) {
-    return CHECKED.get(element) === true;
+    var stored = CHECKED.get(element);
+    if (stored !== undefined) return stored === true;
+    return element.hasAttribute('checked');
   }
 
   // An element is rendered when it is in the document, also inside a shadow
@@ -360,9 +387,7 @@ const CLASSES: &str = r#"
 
   function resetButton(element) {
     if (element.localName === 'button') {
-      var type = element.getAttribute('type');
-      var lowered = type === null ? 'submit' : String(type).toLowerCase();
-      return lowered === 'reset';
+      return buttonTypeOf(element) === 'reset';
     }
     return element.localName === 'input' && inputType(element) === 'reset';
   }
@@ -422,9 +447,7 @@ const CLASSES: &str = r#"
 
   function submitButton(element) {
     if (element.localName === 'button') {
-      var type = element.getAttribute('type');
-      var lowered = type === null ? 'submit' : String(type).toLowerCase();
-      return lowered === 'submit';
+      return buttonTypeOf(element) === 'submit';
     }
     if (element.localName === 'input') {
       var kind = inputType(element);
@@ -626,9 +649,10 @@ const CLASSES: &str = r#"
     }
     if (token.kind === 'reset') {
       if (canceled || target.disabled === true) return;
-      var resetForm = formOwner(target);
-      if (resetForm === null || resetForm.isConnected !== true) return;
-      fire(resetForm, 'reset', true, true);
+      var owner = formOwner(target);
+      if (owner === null || owner.isConnected !== true) return;
+      var event = trustedEvent('reset', {bubbles: true, cancelable: true});
+      if (owner.dispatchEvent(event)) resetControls(owner);
       return;
     }
     if (token.kind === 'toggle') {
@@ -673,17 +697,76 @@ const CLASSES: &str = r#"
     if (this.localName !== 'input') return;
     setChecked(this, value);
   });
+  // `Option` builds an option element, as the HTML standard says, so a test
+  // can fill a select before the validation API runs.
+  function Option(text, value, defaultSelected, selected) {
+    var document = globalThis.document;
+    if (document === null || document === undefined) {
+      throw new TypeError('Option needs a document');
+    }
+    var option = document.createElement('option');
+    if (arguments.length > 0) {
+      option.textContent = text === null || text === undefined ? '' : String(text);
+    }
+    if (arguments.length > 1) option.setAttribute('value', String(value));
+    if (arguments.length > 2 && defaultSelected) option.setAttribute('selected', '');
+    if (arguments.length > 3 && selected) option.setAttribute('selected', '');
+    return option;
+  }
+  if (globalThis.HTMLOptionElement !== undefined) {
+    Option.prototype = globalThis.HTMLOptionElement.prototype;
+  }
+  Object.defineProperty(Option, 'length', { value: 0, configurable: true });
+  globalThis.Option = Option;
+
+  define(Element.prototype, 'add', function add(element, before) {
+    if (this === null || typeof this !== 'object' || this.localName !== 'select') {
+      throw new TypeError('Illegal invocation');
+    }
+    if (element === null || typeof element !== 'object') {
+      throw new TypeError('The element is not a node');
+    }
+    var reference = null;
+    if (before !== undefined && before !== null) {
+      if (typeof before === 'number') {
+        var options = this.querySelectorAll('option');
+        reference = before >= 0 && before < options.length ? options[before] : null;
+      } else {
+        reference = before;
+      }
+    }
+    this.insertBefore(element, reference);
+  });
+
   getter(Element.prototype, 'type', function () {
     if (this.localName === 'input') return inputType(this);
-    if (this.localName === 'button') {
-      var value = this.getAttribute('type');
-      return value === null ? 'submit' : String(value).toLowerCase();
+    if (this.localName === 'button') return buttonTypeOf(this);
+    if (this.localName === 'textarea') return 'textarea';
+    if (this.localName === 'select') {
+      return this.hasAttribute('multiple') ? 'select-multiple' : 'select-one';
     }
     return undefined;
   });
   setter(Element.prototype, 'type', function (value) {
     if (this.localName !== 'input' && this.localName !== 'button') return;
     this.setAttribute('type', String(value));
+  });
+  // `disabled` belongs to several form controls. A parsed element keeps
+  // `Element.prototype`, so the accessor also lives there, guarded by the tag.
+  var DISABLEABLE = {
+    button: true, fieldset: true, input: true, optgroup: true, option: true,
+    select: true, textarea: true
+  };
+  getter(Element.prototype, 'disabled', function () {
+    if (this === null || typeof this !== 'object') return undefined;
+    if (DISABLEABLE[this.localName] !== true) return undefined;
+    return this.hasAttribute('disabled');
+  });
+  setter(Element.prototype, 'disabled', function (value) {
+    if (this === null || typeof this !== 'object') return;
+    if (DISABLEABLE[this.localName] !== true) return;
+    if (value) this.setAttribute('disabled', '');
+    else this.removeAttribute('disabled');
   });
   getter(Element.prototype, 'name', function () {
     if (this.localName !== 'input' && this.localName !== 'button' &&
@@ -742,6 +825,44 @@ const CLASSES: &str = r#"
   Object.defineProperty(requestSubmit, 'length', {value: 0, configurable: true});
   define(Element.prototype, 'requestSubmit', requestSubmit);
 
+  // The reset algorithm puts the text controls of a form back to their default
+  // values. The input checkedness and the file list go with them.
+  function resetControls(form) {
+    var document = form.ownerDocument;
+    var controls = form.querySelectorAll('input, textarea, select');
+    // A connected form also resets the controls that name it from outside it.
+    if (form.isConnected === true && document !== null && document !== undefined &&
+        typeof document.querySelectorAll === 'function') {
+      controls = document.querySelectorAll('input, textarea, select');
+    }
+    for (var index = 0; index < controls.length; index++) {
+      var control = controls[index];
+      if (formOwner(control) !== form) continue;
+      if (control.localName === 'select') {
+        recordSelectDefaults(control);
+        var options = control.querySelectorAll('option');
+        for (var option = 0; option < options.length; option++) {
+          var selected = SELECT_DEFAULTS.get(options[option]) === true;
+          if (selected) options[option].setAttribute('selected', '');
+          else options[option].removeAttribute('selected');
+        }
+        continue;
+      }
+      VALUES.delete(control);
+      if (control.localName === 'input') {
+        CHECKED.delete(control);
+        FILES.set(control, EMPTY_FILES);
+      }
+    }
+  }
+  define(Element.prototype, 'reset', function reset() {
+    if (this.localName !== 'form') {
+      throw new TypeError('Illegal invocation');
+    }
+    var event = trustedEvent('reset', {bubbles: true, cancelable: true});
+    if (this.dispatchEvent(event)) resetControls(this);
+  });
+
   // A listed form element reads the form it belongs to, and the answer follows
   // a move. The getter sits on `Element.prototype` because a parsed element
   // keeps that prototype, as `focus` and `click` do. An element that is not a
@@ -751,8 +872,33 @@ const CLASSES: &str = r#"
     select: true, textarea: true
   };
   getter(Element.prototype, 'form', function () {
+    if (this.localName === 'label') {
+      var control = labeledControl(this);
+      if (control === null || control === undefined) return null;
+      var owner = control.form;
+      return owner === undefined ? null : owner;
+    }
+    if (this.localName === 'legend') {
+      var parent = this.parentNode;
+      if (parent === null || parent === undefined || parent.localName !== 'fieldset') {
+        return null;
+      }
+      return formOwner(parent);
+    }
+    if (this.localName === 'option') {
+      var node = this.parentNode;
+      while (node !== null && node !== undefined) {
+        if (node.localName === 'select') return formOwner(node);
+        node = node.parentNode;
+      }
+      return null;
+    }
     if (LISTED_FORM[this.localName] !== true) return undefined;
     return formOwner(this);
+  });
+  getter(Element.prototype, 'control', function () {
+    if (this.localName !== 'label') return undefined;
+    return labeledControl(this);
   });
 
   // The form attributes a submission reads: `target`, `action`, `method`,
@@ -832,6 +978,23 @@ const CLASSES: &str = r#"
     form.setAttribute('action', String(value));
   });
 
+  // `formAction` reflects `formaction` on a button and on an input. An absent or
+  // empty attribute gives the address of the document, and a relative value
+  // resolves against the base URL.
+  function formActionControl(element) {
+    return element.localName === 'button' || element.localName === 'input';
+  }
+  getter(Element.prototype, 'formAction', function () {
+    if (!formActionControl(this)) return undefined;
+    var value = formAttribute(this, 'formaction');
+    if (value === null || value === '') return formBase(this);
+    return formAbsolute(this, value);
+  });
+  setter(Element.prototype, 'formAction', function (value) {
+    if (!formActionControl(this)) return;
+    this.setAttribute('formaction', String(value));
+  });
+
   formProperty('method', function (form) {
     var value = formAttribute(form, 'method');
     if (value === null) return 'get';
@@ -855,90 +1018,1080 @@ const CLASSES: &str = r#"
   // keeps its selection across a move.
   var VALUES = new WeakMap();
   var SELECTIONS = new WeakMap();
+  var CUSTOM_ERRORS = new WeakMap();
+  var FILES = new WeakMap();
+  var EMPTY_FILES = [];
 
-  function defaultValue(element) {
-    if (element.localName === 'textarea') {
-      var text = element.textContent;
-      return text === null || text === undefined ? '' : String(text);
+  function isInput(element) {
+    return element !== null && typeof element === 'object' &&
+      element.localName === 'input';
+  }
+
+  function isTextarea(element) {
+    return element !== null && typeof element === 'object' &&
+      element.localName === 'textarea';
+  }
+
+  function isTextControl(element) {
+    return isInput(element) || isTextarea(element);
+  }
+
+  function normalizeNewlines(text) {
+    return String(text).replace(/\r\n?/g, '\n');
+  }
+
+  function childTextContent(element) {
+    var text = '';
+    var children = element.childNodes;
+    if (children === undefined || children === null) return text;
+    for (var index = 0; index < children.length; index++) {
+      var child = children[index];
+      if (child !== null && child !== undefined &&
+          (child.nodeType === 3 || child.nodeType === 4)) {
+        text += String(child.data);
+      }
     }
+    return text;
+  }
+
+  function isLeapYear(year) {
+    return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  }
+
+  function daysInMonth(year, month) {
+    if (month === 2) return isLeapYear(year) ? 29 : 28;
+    return [4, 6, 9, 11].indexOf(month) >= 0 ? 30 : 31;
+  }
+
+  function parseDateString(text) {
+    var match = /^(\d{4,})-(\d\d)-(\d\d)$/.exec(text);
+    if (match === null) return null;
+    var year = Number(match[1]);
+    var month = Number(match[2]);
+    var day = Number(match[3]);
+    if (year < 1 || month < 1 || month > 12) return null;
+    if (day < 1 || day > daysInMonth(year, month)) return null;
+    return { year: year, month: month, day: day };
+  }
+
+  function parseMonthString(text) {
+    var match = /^(\d{4,})-(\d\d)$/.exec(text);
+    if (match === null) return null;
+    var year = Number(match[1]);
+    var month = Number(match[2]);
+    if (year < 1 || month < 1 || month > 12) return null;
+    return { year: year, month: month };
+  }
+
+  function weeksInYear(year) {
+    var januaryFirst = new Date(Date.UTC(year, 0, 1)).getUTCDay();
+    if (januaryFirst === 4 || (januaryFirst === 3 && isLeapYear(year))) return 53;
+    return 52;
+  }
+
+  function parseWeekString(text) {
+    var match = /^(\d{4,})-W(\d\d)$/.exec(text);
+    if (match === null) return null;
+    var year = Number(match[1]);
+    var week = Number(match[2]);
+    if (year < 1 || week < 1 || week > weeksInYear(year)) return null;
+    return { year: year, week: week };
+  }
+
+  function parseTimeString(text) {
+    var match = /^(\d\d):(\d\d)(?::(\d\d)(?:\.(\d{1,3}))?)?$/.exec(text);
+    if (match === null) return null;
+    var hour = Number(match[1]);
+    var minute = Number(match[2]);
+    var second = match[3] === undefined ? 0 : Number(match[3]);
+    if (hour > 23 || minute > 59 || second > 59) return null;
+    var fraction = match[4] === undefined ? 0 : Number((match[4] + '00').slice(0, 3));
+    return { hour: hour, minute: minute, second: second, millisecond: fraction };
+  }
+
+  function dateTimeSeparator(text) {
+    var index = text.indexOf('T');
+    if (index < 0) index = text.indexOf(' ');
+    return index;
+  }
+
+  function parseDateTimeString(text) {
+    var index = dateTimeSeparator(text);
+    if (index <= 0 || index === text.length - 1) return null;
+    var date = parseDateString(text.slice(0, index));
+    if (date === null) return null;
+    var time = parseTimeString(text.slice(index + 1));
+    if (time === null) return null;
+    return { date: date, time: time };
+  }
+
+  function isValidFloat(text) {
+    if (/^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text) === false) return false;
+    return Number.isFinite(Number(text));
+  }
+
+  function rangeBounds(element) {
+    var minText = element.getAttribute('min');
+    var maxText = element.getAttribute('max');
+    var min = minText !== null && isValidFloat(String(minText)) ? Number(minText) : 0;
+    var max = maxText !== null && isValidFloat(String(maxText)) ? Number(maxText) : 100;
+    if (max < min) max = min;
+    return { min: min, max: max };
+  }
+
+  function sanitizeInputValue(element, raw) {
+    var kind = inputType(element);
+    var text = String(raw);
+    if (kind === 'text' || kind === 'search' || kind === 'tel' ||
+        kind === 'password' || kind === 'url') {
+      return text.replace(/[\r\n]/g, '');
+    }
+    if (kind === 'email') {
+      var email = text.replace(/[\r\n]/g, '');
+      if (element.hasAttribute('multiple')) {
+        return email.split(',').map(function (part) { return part.trim(); }).join(',');
+      }
+      return email.trim();
+    }
+    if (kind === 'number') {
+      return isValidFloat(text) ? text : '';
+    }
+    if (kind === 'range') {
+      var bounds = rangeBounds(element);
+      if (isValidFloat(text) === false) {
+        return String(bounds.min + (bounds.max - bounds.min) / 2);
+      }
+      var number = Number(text);
+      if (number < bounds.min) return String(bounds.min);
+      if (number > bounds.max) return String(bounds.max);
+      return text;
+    }
+    if (kind === 'color') {
+      var color = text.toLowerCase();
+      return /^#[0-9a-f]{6}$/.test(color) ? color : '#000000';
+    }
+    if (kind === 'date') return parseDateString(text) === null ? '' : text;
+    if (kind === 'month') return parseMonthString(text) === null ? '' : text;
+    if (kind === 'week') return parseWeekString(text) === null ? '' : text;
+    if (kind === 'time') return parseTimeString(text) === null ? '' : text;
+    if (kind === 'datetime-local') {
+      if (parseDateTimeString(text) === null) return '';
+      var index = dateTimeSeparator(text);
+      return text.slice(0, index) + 'T' + text.slice(index + 1);
+    }
+    return text;
+  }
+
+  function defaultValueOf(element) {
+    if (isTextarea(element)) return childTextContent(element);
     var attribute = element.getAttribute('value');
     return attribute === null ? '' : String(attribute);
   }
 
   function controlValue(element) {
-    var stored = VALUES.get(element);
-    return stored === undefined ? defaultValue(element) : stored;
+    if (isTextarea(element)) {
+      var stored = VALUES.get(element);
+      if (stored === undefined) return normalizeNewlines(childTextContent(element));
+      return stored;
+    }
+    var kind = inputType(element);
+    var value = VALUES.get(element);
+    if (value === undefined) {
+      var attribute = element.getAttribute('value');
+      if (attribute === null) {
+        value = (kind === 'checkbox' || kind === 'radio') ? 'on' : '';
+      } else {
+        value = String(attribute);
+      }
+    }
+    return sanitizeInputValue(element, value);
+  }
+
+  var NON_SELECTABLE = {
+    hidden: true, email: true, 'datetime-local': true, date: true, month: true,
+    week: true, time: true, number: true, range: true, color: true,
+    checkbox: true, radio: true, file: true, submit: true, image: true,
+    reset: true, button: true
+  };
+
+  function selectionApplies(element) {
+    if (isTextarea(element)) return true;
+    if (!isInput(element)) return false;
+    return NON_SELECTABLE[inputType(element)] !== true;
   }
 
   function selectionOf(element) {
-    var text = controlValue(element);
     var selection = SELECTIONS.get(element);
     if (selection === undefined) {
-      return { start: text.length, end: text.length, direction: 'none' };
+      return { start: 0, end: 0, direction: 'none' };
     }
     return selection;
   }
 
-  function clamp(value, limit) {
+  function toUnsignedLong(value) {
     var number = Number(value);
-    if (number !== number || number < 0) return 0;
+    if (number !== number || number === 0 || number === Infinity || number === -Infinity) {
+      return 0;
+    }
+    number = number < 0 ? Math.ceil(number) : Math.floor(number);
+    number = number % 4294967296;
+    if (number < 0) number += 4294967296;
+    return number;
+  }
+
+  function clamp(value, limit) {
+    var number = toUnsignedLong(value);
     return number > limit ? limit : number;
   }
 
-  function setSelection(element, start, end, direction) {
-    var text = controlValue(element);
-    SELECTIONS.set(element, {
-      start: clamp(start, text.length),
-      end: clamp(end, text.length),
-      direction: direction === undefined ? 'none' : String(direction)
-    });
+  function storeSelection(element, start, end, direction) {
+    var dir = direction === 'forward' || direction === 'backward' ? direction : 'none';
+    SELECTIONS.set(element, { start: start, end: end, direction: dir });
   }
 
-  function installControl(prototype) {
-    if (prototype === undefined) return;
-    getter(prototype, 'value', function () { return controlValue(this); });
-    setter(prototype, 'value', function (value) {
-      var text = value === null || value === undefined ? '' : String(value);
-      VALUES.set(this, text);
-      setSelection(this, text.length, text.length, 'none');
-    });
-    getter(prototype, 'selectionStart', function () {
-      return selectionOf(this).start;
-    });
-    setter(prototype, 'selectionStart', function (value) {
-      var selection = selectionOf(this);
-      setSelection(this, value, Math.max(selection.end, clamp(value, controlValue(this).length)),
-        selection.direction);
-    });
-    getter(prototype, 'selectionEnd', function () {
-      return selectionOf(this).end;
-    });
-    setter(prototype, 'selectionEnd', function (value) {
-      var selection = selectionOf(this);
-      setSelection(this, Math.min(selection.start, clamp(value, controlValue(this).length)), value,
-        selection.direction);
-    });
-    getter(prototype, 'selectionDirection', function () {
-      return selectionOf(this).direction;
-    });
-    setter(prototype, 'selectionDirection', function (value) {
-      var selection = selectionOf(this);
-      setSelection(this, selection.start, selection.end, value);
-    });
-    define(prototype, 'setSelectionRange', function (start, end, direction) {
-      if (arguments.length < 2) {
-        throw new TypeError(
-          '2 arguments required, but only ' + arguments.length + ' present.');
+  function storeValue(element, text) {
+    var previous = controlValue(element);
+    var next = isTextarea(element) ? normalizeNewlines(text) : sanitizeInputValue(element, text);
+    VALUES.set(element, next);
+    if (next !== previous) {
+      SELECTIONS.set(element, { start: next.length, end: next.length, direction: 'none' });
+    }
+  }
+
+  function selectionError() {
+    return new DOMException(
+      'The input element type does not support selection', 'InvalidStateError');
+  }
+
+  function trustedEvent(type, init) {
+    if (typeof globalThis.__zipTrustedEvent === 'function') {
+      return globalThis.__zipTrustedEvent('event', type, init);
+    }
+    return new Event(type, init);
+  }
+
+  var SELECT_PENDING = new WeakMap();
+  var SELECT_NOTIFIED = new WeakMap();
+
+  function selectionKey(selection) {
+    return selection.start + ':' + selection.end + ':' + selection.direction;
+  }
+
+  function queueSelectEvent(element, before) {
+    var after = selectionOf(element);
+    if (before.start === after.start && before.end === after.end &&
+        before.direction === after.direction) {
+      return;
+    }
+    if (SELECT_PENDING.get(element) === true) return;
+    SELECT_PENDING.set(element, true);
+    if (typeof globalThis.setTimeout !== 'function') return;
+    globalThis.setTimeout(function () {
+      SELECT_PENDING.set(element, false);
+      var current = selectionOf(element);
+      var key = selectionKey(current);
+      if (SELECT_NOTIFIED.get(element) === key) return;
+      SELECT_NOTIFIED.set(element, key);
+      element.dispatchEvent(trustedEvent('select', { bubbles: true, cancelable: false }));
+    }, 0);
+  }
+
+  // A parsed element keeps `Element.prototype` and not the prototype of its
+  // interface, so the accessors of a form control live there and check the tag.
+  function optionValue(option) {
+    var value = option.getAttribute('value');
+    if (value !== null) return String(value);
+    var text = option.textContent;
+    return text === null || text === undefined ? '' : String(text);
+  }
+
+  function selectValue(select) {
+    var options = select.querySelectorAll('option');
+    for (var index = 0; index < options.length; index++) {
+      if (options[index].hasAttribute('selected')) return optionValue(options[index]);
+    }
+    return options.length > 0 ? optionValue(options[0]) : '';
+  }
+
+  // The selectedness of an option lives in its `selected` attribute, so a form
+  // reset needs the default the markup gave it before a script changed it. The
+  // map notes that default the first time a select or an option is written.
+  var SELECT_DEFAULTS = new WeakMap();
+
+  function recordSelectDefaults(select) {
+    var options = select.querySelectorAll('option');
+    for (var index = 0; index < options.length; index++) {
+      if (SELECT_DEFAULTS.has(options[index]) === false) {
+        SELECT_DEFAULTS.set(options[index], options[index].hasAttribute('selected'));
       }
-      setSelection(this, start, end, direction);
+    }
+  }
+
+  function setSelectValue(select, value) {
+    recordSelectDefaults(select);
+    var options = select.querySelectorAll('option');
+    var text = String(value);
+    var matched = null;
+    for (var index = 0; index < options.length; index++) {
+      if (matched === null && optionValue(options[index]) === text) {
+        matched = options[index];
+        options[index].setAttribute('selected', '');
+      } else {
+        options[index].removeAttribute('selected');
+      }
+    }
+  }
+
+  getter(Element.prototype, 'value', function () {
+    if (this === null || typeof this !== 'object') return undefined;
+    if (isTextControl(this)) return controlValue(this);
+    if (this.localName === 'select') return selectValue(this);
+    if (this.localName === 'option') return optionValue(this);
+    return undefined;
+  });
+  setter(Element.prototype, 'value', function (value) {
+    if (this === null || typeof this !== 'object') return;
+    var text = value === null || value === undefined ? '' : String(value);
+    if (isTextControl(this)) storeValue(this, text);
+    else if (this.localName === 'select') setSelectValue(this, text);
+    else     if (this.localName === 'option') this.setAttribute('value', text);
+  });
+  getter(Element.prototype, 'options', function () {
+    if (this === null || typeof this !== 'object' || this.localName !== 'select') {
+      return undefined;
+    }
+    return this.querySelectorAll('option');
+  });
+  getter(Element.prototype, 'selected', function () {
+    if (this.localName !== 'option') return undefined;
+    return this.hasAttribute('selected');
+  });
+  setter(Element.prototype, 'selected', function (value) {
+    if (this.localName !== 'option') return;
+    if (SELECT_DEFAULTS.has(this) === false) {
+      SELECT_DEFAULTS.set(this, this.hasAttribute('selected'));
+    }
+    if (value) this.setAttribute('selected', '');
+    else this.removeAttribute('selected');
+  });
+  getter(Element.prototype, 'defaultSelected', function () {
+    if (this.localName !== 'option') return undefined;
+    return this.hasAttribute('selected');
+  });
+  setter(Element.prototype, 'defaultSelected', function (value) {
+    if (this.localName !== 'option') return;
+    if (value) this.setAttribute('selected', '');
+    else this.removeAttribute('selected');
+  });
+  getter(Element.prototype, 'defaultChecked', function () {
+    if (this.localName !== 'input') return undefined;
+    return this.hasAttribute('checked');
+  });
+  setter(Element.prototype, 'defaultChecked', function (value) {
+    if (this.localName !== 'input') return;
+    if (value) this.setAttribute('checked', '');
+    else this.removeAttribute('checked');
+  });
+  getter(Element.prototype, 'selectedIndex', function () {
+    if (this === null || typeof this !== 'object' || this.localName !== 'select') {
+      return undefined;
+    }
+    var options = this.querySelectorAll('option');
+    for (var index = 0; index < options.length; index++) {
+      if (options[index].hasAttribute('selected')) return index;
+    }
+    return -1;
+  });
+  setter(Element.prototype, 'selectedIndex', function (value) {
+    if (this === null || typeof this !== 'object' || this.localName !== 'select') return;
+    recordSelectDefaults(this);
+    var options = this.querySelectorAll('option');
+    var wanted = Number(value);
+    var chosen = wanted >= 0 && wanted < options.length && wanted === Math.floor(wanted)
+      ? wanted : -1;
+    for (var index = 0; index < options.length; index++) {
+      if (index === chosen) options[index].setAttribute('selected', '');
+      else options[index].removeAttribute('selected');
+    }
+  });
+  getter(Element.prototype, 'defaultValue', function () {
+    if (this === null || typeof this !== 'object') return undefined;
+    if (!isTextControl(this)) return undefined;
+    return defaultValueOf(this);
+  });
+  setter(Element.prototype, 'defaultValue', function (value) {
+    if (this === null || typeof this !== 'object') return;
+    var text = value === null || value === undefined ? '' : String(value);
+    if (isTextarea(this)) this.textContent = text;
+    else if (isInput(this)) this.setAttribute('value', text);
+  });
+  getter(Element.prototype, 'files', function () {
+    if (this === null || typeof this !== 'object') return undefined;
+    if (!isInput(this)) return undefined;
+    var stored = FILES.get(this);
+    return stored === undefined ? EMPTY_FILES : stored;
+  });
+  setter(Element.prototype, 'files', function (value) {
+    if (this === null || typeof this !== 'object') return;
+    if (!isInput(this)) return;
+    if (value === null || value === undefined) FILES.set(this, EMPTY_FILES);
+    else FILES.set(this, value);
+  });
+  getter(Element.prototype, 'textLength', function () {
+    if (this === null || typeof this !== 'object') return undefined;
+    if (!isTextControl(this)) return undefined;
+    return controlValue(this).length;
+  });
+  getter(Element.prototype, 'selectionStart', function () {
+    if (this === null || typeof this !== 'object') return undefined;
+    if (!isTextControl(this)) return undefined;
+    if (!selectionApplies(this)) return null;
+    return selectionOf(this).start;
+  });
+  setter(Element.prototype, 'selectionStart', function (value) {
+    if (!isTextControl(this)) return;
+    if (!selectionApplies(this)) throw selectionError();
+    var selection = selectionOf(this);
+    var start = clamp(value, controlValue(this).length);
+    storeSelection(this, start, Math.max(selection.end, start), selection.direction);
+  });
+  getter(Element.prototype, 'selectionEnd', function () {
+    if (this === null || typeof this !== 'object') return undefined;
+    if (!isTextControl(this)) return undefined;
+    if (!selectionApplies(this)) return null;
+    return selectionOf(this).end;
+  });
+  setter(Element.prototype, 'selectionEnd', function (value) {
+    if (!isTextControl(this)) return;
+    if (!selectionApplies(this)) throw selectionError();
+    var selection = selectionOf(this);
+    var end = clamp(value, controlValue(this).length);
+    storeSelection(this, Math.min(selection.start, end), end, selection.direction);
+  });
+  getter(Element.prototype, 'selectionDirection', function () {
+    if (this === null || typeof this !== 'object') return undefined;
+    if (!isTextControl(this)) return undefined;
+    if (!selectionApplies(this)) return null;
+    return selectionOf(this).direction;
+  });
+  setter(Element.prototype, 'selectionDirection', function (value) {
+    if (!isTextControl(this)) return;
+    if (!selectionApplies(this)) throw selectionError();
+    var selection = selectionOf(this);
+    storeSelection(this, selection.start, selection.end, value);
+  });
+  define(Element.prototype, 'setSelectionRange', function setSelectionRange(start, end, direction) {
+    if (this === null || typeof this !== 'object' || !isTextControl(this)) {
+      throw new TypeError('Illegal invocation');
+    }
+    if (arguments.length < 2) {
+      throw new TypeError(
+        '2 arguments required, but only ' + arguments.length + ' present.');
+    }
+    if (!selectionApplies(this)) throw selectionError();
+    var length = controlValue(this).length;
+    var startIndex = clamp(start, length);
+    var endIndex = clamp(end, length);
+    if (endIndex <= startIndex) startIndex = endIndex;
+    storeSelection(this, startIndex, endIndex, direction);
+  });
+  define(Element.prototype, 'select', function select() {
+    if (!isTextControl(this)) return;
+    if (!selectionApplies(this)) return;
+    var length = controlValue(this).length;
+    var previous = selectionOf(this);
+    storeSelection(this, 0, length, 'none');
+    if (previous.start !== 0 || previous.end !== length) {
+      this.dispatchEvent(new Event('select', { bubbles: true }));
+    }
+  });
+  define(Element.prototype, 'setRangeText', function setRangeText() {
+    if (this === null || typeof this !== 'object' || !isTextControl(this)) {
+      throw new TypeError('Illegal invocation');
+    }
+    if (arguments.length < 1) {
+      throw new TypeError(
+        '1 argument required, but only 0 present.');
+    }
+    if (!selectionApplies(this)) throw selectionError();
+    var replacement = String(arguments[0]);
+    var value = controlValue(this);
+    var selection = selectionOf(this);
+    var selectionStartBefore = selection.start;
+    var selectionEndBefore = selection.end;
+    var start;
+    var end;
+    var mode = 'preserve';
+    if (arguments.length < 2) {
+      start = selectionStartBefore;
+      end = selectionEndBefore;
+    } else {
+      start = toUnsignedLong(arguments[1]);
+      end = arguments.length < 3 ? start : toUnsignedLong(arguments[2]);
+      if (arguments.length >= 4) mode = String(arguments[3]);
+    }
+    if (start > end) {
+      throw new DOMException('The start is after the end', 'IndexSizeError');
+    }
+    if (start > value.length) start = value.length;
+    if (end > value.length) end = value.length;
+    var next = value.slice(0, start) + replacement + value.slice(end);
+    VALUES.set(this, next);
+    if (mode === 'select') {
+      storeSelection(this, start, start + replacement.length, 'none');
+    } else if (mode === 'start') {
+      storeSelection(this, start, start, 'none');
+    } else if (mode === 'end') {
+      storeSelection(this, start + replacement.length, start + replacement.length, 'none');
+    } else {
+      var newStart = selectionStartBefore > start ? start : selectionStartBefore;
+      var newEnd;
+      if (selectionEndBefore > end) {
+        newEnd = selectionEndBefore + replacement.length - (end - start);
+      } else if (selectionEndBefore > start) {
+        newEnd = start + replacement.length;
+      } else {
+        newEnd = selectionEndBefore;
+      }
+      storeSelection(this, newStart, newEnd, selection.direction);
+    }
+  });
+
+  // The reflected attributes of a form control. Each accessor lives on
+  // `Element.prototype` and checks the tags that own the property, because a
+  // parsed element keeps that prototype.
+  function booleanAttribute(name, attribute, tags) {
+    getter(Element.prototype, name, function () {
+      if (this === null || typeof this !== 'object') return undefined;
+      if (tags !== null && tags[this.localName] !== true) return undefined;
+      return this.hasAttribute(attribute);
     });
-    define(prototype, 'select', function () {
-      setSelection(this, 0, controlValue(this).length, 'none');
+    setter(Element.prototype, name, function (value) {
+      if (this === null || typeof this !== 'object') return;
+      if (tags !== null && tags[this.localName] !== true) return;
+      if (value) this.setAttribute(attribute, '');
+      else this.removeAttribute(attribute);
     });
   }
 
-  installControl(PROTOTYPES.input);
-  installControl(PROTOTYPES.textarea);
+  function stringAttribute(name, attribute, tags, fallback) {
+    getter(Element.prototype, name, function () {
+      if (this === null || typeof this !== 'object') return undefined;
+      if (tags !== null && tags[this.localName] !== true) return undefined;
+      var value = this.getAttribute(attribute);
+      return value === null ? fallback : String(value);
+    });
+    setter(Element.prototype, name, function (value) {
+      if (this === null || typeof this !== 'object') return;
+      if (tags !== null && tags[this.localName] !== true) return;
+      this.setAttribute(attribute, String(value));
+    });
+  }
+
+  function lengthAttribute(name, attribute, tags) {
+    getter(Element.prototype, name, function () {
+      if (this === null || typeof this !== 'object') return undefined;
+      if (tags[this.localName] !== true) return undefined;
+      var value = this.getAttribute(attribute);
+      if (value === null) return -1;
+      var match = /^[ \t\n\f\r]*(\d+)/.exec(String(value));
+      return match === null ? -1 : Number(match[1]);
+    });
+    setter(Element.prototype, name, function (value) {
+      if (this === null || typeof this !== 'object') return;
+      if (tags[this.localName] !== true) return;
+      this.setAttribute(attribute, String(value));
+    });
+  }
+
+  var TEXT_CONTROLS = { input: true, textarea: true };
+  var INPUT_ONLY = { input: true };
+  booleanAttribute('required', 'required',
+    { input: true, select: true, textarea: true });
+  booleanAttribute('readOnly', 'readonly', TEXT_CONTROLS);
+  booleanAttribute('multiple', 'multiple', { input: true, select: true });
+  stringAttribute('pattern', 'pattern', INPUT_ONLY, '');
+  lengthAttribute('minLength', 'minlength', TEXT_CONTROLS);
+  lengthAttribute('maxLength', 'maxlength', TEXT_CONTROLS);
+  stringAttribute('min', 'min', INPUT_ONLY, '');
+  stringAttribute('max', 'max', INPUT_ONLY, '');
+  stringAttribute('step', 'step', INPUT_ONLY, '');
+
+  // Constraint validation. The state is kept in a WeakMap, so a clone starts
+  // clean, and every flag reads the tree and attributes on each access.
+  var STEP_TYPES = {
+    number: true, range: true, date: true, month: true, week: true,
+    time: true, 'datetime-local': true
+  };
+  var PATTERN_TYPES = {
+    text: true, search: true, tel: true, url: true, email: true,
+    password: true
+  };
+  var EMAIL_PATTERN = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
+
+  function containsNode(ancestor, node) {
+    while (node !== null && node !== undefined) {
+      if (node === ancestor) return true;
+      node = node.parentNode;
+    }
+    return false;
+  }
+
+  function isDisabledControl(element) {
+    if (element.hasAttribute('disabled')) return true;
+    var node = element.parentNode;
+    while (node !== null && node !== undefined) {
+      if (node.localName === 'fieldset' && node.hasAttribute('disabled')) {
+        var legend = null;
+        var children = node.childNodes;
+        if (children !== undefined && children !== null) {
+          for (var index = 0; index < children.length; index++) {
+            if (children[index].localName === 'legend') {
+              legend = children[index];
+              break;
+            }
+          }
+        }
+        if (legend === null || !containsNode(legend, element)) return true;
+      }
+      node = node.parentNode;
+    }
+    return false;
+  }
+
+  function hasDatalistAncestor(element) {
+    var node = element.parentNode;
+    while (node !== null && node !== undefined) {
+      if (node.localName === 'datalist') return true;
+      node = node.parentNode;
+    }
+    return false;
+  }
+
+  function isValidationCandidate(element) {
+    var name = element.localName;
+    if (name === 'input') {
+      var kind = inputType(element);
+      return kind !== 'hidden' && kind !== 'button' && kind !== 'reset';
+    }
+    if (name === 'button') return buttonTypeOf(element) === 'submit';
+    return name === 'select' || name === 'textarea';
+  }
+
+  // A control is mutable when it is not disabled and not readonly. Every
+  // validity flag but customError is false for a control that is not mutable.
+  function isMutableControl(element) {
+    if (!isValidationCandidate(element)) return false;
+    if (isDisabledControl(element)) return false;
+    if (isTextControl(element) && element.hasAttribute('readonly')) return false;
+    return true;
+  }
+
+  function valueMissingOf(element) {
+    if (!isValidationCandidate(element)) return false;
+    var name = element.localName;
+    if (name === 'input' && inputType(element) === 'checkbox') {
+      return element.hasAttribute('required') && checkedOf(element) !== true;
+    }
+    if (name === 'input' && inputType(element) === 'file') {
+      if (!element.hasAttribute('required')) return false;
+      var chosen = FILES.get(element);
+      return chosen === undefined || chosen.length === 0;
+    }
+    if (name === 'select') {
+      return element.hasAttribute('required') && selectValue(element) === '';
+    }
+    if (name === 'input' && inputType(element) === 'radio') {
+      var radioName = element.getAttribute('name');
+      if (radioName === null || String(radioName) === '') return false;
+      var group = radioGroup(element);
+      var required = element.hasAttribute('required');
+      for (var slot = 0; slot < group.length; slot++) {
+        if (group[slot].hasAttribute('required')) required = true;
+      }
+      if (!required) return false;
+      if (checkedOf(element)) return false;
+      for (var member = 0; member < group.length; member++) {
+        if (checkedOf(group[member])) return false;
+      }
+      return true;
+    }
+    if (!isMutableControl(element)) return false;
+    if (!element.hasAttribute('required')) return false;
+    if (name === 'textarea') return controlValue(element) === '';
+    if (name !== 'input') return false;
+    return controlValue(element) === '';
+  }
+
+  function typeMismatchOf(element) {
+    if (!isValidationCandidate(element) || !isInput(element)) return false;
+    var kind = inputType(element);
+    if (kind !== 'email' && kind !== 'url') return false;
+    var value = controlValue(element);
+    if (value === '') return false;
+    if (kind === 'email') {
+      var text = value.trim();
+      var parts = element.hasAttribute('multiple') ? text.split(',') : [text];
+      for (var index = 0; index < parts.length; index++) {
+        if (EMAIL_PATTERN.test(parts[index].trim()) === false) return true;
+      }
+      return false;
+    }
+    try {
+      new URL(value.trim());
+      return false;
+    } catch (error) {
+      return true;
+    }
+  }
+
+  function compilePattern(pattern) {
+    var source = String(pattern).replace(/\r?\n/g, '');
+    try {
+      new RegExp(source, 'v');
+      return new RegExp('^(?:' + source + ')$', 'v');
+    } catch (error) {
+      // An invalid regular expression is ignored.
+      return null;
+    }
+  }
+
+  function patternMismatchOf(element) {
+    if (!isValidationCandidate(element) || !isInput(element)) return false;
+    var kind = inputType(element);
+    var pattern = element.getAttribute('pattern');
+    if (pattern === null) return false;
+    var value = controlValue(element);
+    if (value === '') return false;
+    if (kind === 'email' && element.hasAttribute('multiple')) {
+      var regexMultiple = compilePattern(pattern);
+      if (regexMultiple === null) return false;
+      var parts = value.split(',');
+      for (var token = 0; token < parts.length; token++) {
+        if (regexMultiple.test(parts[token].trim()) === false) return true;
+      }
+      return false;
+    }
+    if (PATTERN_TYPES[kind] !== true) return false;
+    var regex = compilePattern(pattern);
+    if (regex === null) return false;
+    return regex.test(value) === false;
+  }
+
+  function unitsOf(kind, text) {
+    if (kind === 'number' || kind === 'range') {
+      if (isValidFloat(text) === false) return null;
+      return Number(text);
+    }
+    if (kind === 'date') {
+      var date = parseDateString(text);
+      if (date === null) return null;
+      return Date.UTC(date.year, date.month - 1, date.day);
+    }
+    if (kind === 'month') {
+      var month = parseMonthString(text);
+      if (month === null) return null;
+      return (month.year - 1970) * 12 + (month.month - 1);
+    }
+    if (kind === 'week') {
+      var week = parseWeekString(text);
+      if (week === null) return null;
+      var januaryFourth = Date.UTC(week.year, 0, 4);
+      var weekday = new Date(januaryFourth).getUTCDay();
+      var monday = januaryFourth - ((weekday + 6) % 7) * 86400000;
+      return monday + (week.week - 1) * 7 * 86400000;
+    }
+    if (kind === 'time') {
+      var time = parseTimeString(text);
+      if (time === null) return null;
+      return ((time.hour * 60 + time.minute) * 60 + time.second) * 1000 + time.millisecond;
+    }
+    if (kind === 'datetime-local') {
+      var parts = parseDateTimeString(text);
+      if (parts === null) return null;
+      var t = parts.time;
+      return Date.UTC(parts.date.year, parts.date.month - 1, parts.date.day) +
+        ((t.hour * 60 + t.minute) * 60 + t.second) * 1000 + t.millisecond;
+    }
+    return null;
+  }
+
+  function stepScale(kind) {
+    if (kind === 'date') return 86400000;
+    if (kind === 'week') return 604800000;
+    if (kind === 'time' || kind === 'datetime-local') return 1000;
+    return 1;
+  }
+
+  function defaultStep(kind) {
+    if (kind === 'time' || kind === 'datetime-local') return 60;
+    return 1;
+  }
+
+  function stepBase(kind, minText) {
+    if (minText !== null) {
+      var min = unitsOf(kind, String(minText));
+      if (min !== null) return min;
+    }
+    if (kind === 'week') return -259200000;
+    return 0;
+  }
+
+  function rangeOverflowOf(element) {
+    if (!isValidationCandidate(element) || !isInput(element)) return false;
+    var kind = inputType(element);
+    if (STEP_TYPES[kind] !== true) return false;
+    var maxText = element.getAttribute('max');
+    if (maxText === null) return false;
+    var value = unitsOf(kind, controlValue(element));
+    var max = unitsOf(kind, String(maxText));
+    if (value === null || max === null) return false;
+    var minText = element.getAttribute('min');
+    var min = minText === null ? null : unitsOf(kind, String(minText));
+    if (min !== null && max < min) return value > max && value < min;
+    return value > max;
+  }
+
+  function rangeUnderflowOf(element) {
+    if (!isValidationCandidate(element) || !isInput(element)) return false;
+    var kind = inputType(element);
+    if (STEP_TYPES[kind] !== true) return false;
+    var minText = element.getAttribute('min');
+    if (minText === null) return false;
+    var value = unitsOf(kind, controlValue(element));
+    var min = unitsOf(kind, String(minText));
+    if (value === null || min === null) return false;
+    var maxText = element.getAttribute('max');
+    var max = maxText === null ? null : unitsOf(kind, String(maxText));
+    if (max !== null && max < min) return value > max && value < min;
+    return value < min;
+  }
+
+  function parseDecimal(text) {
+    var match = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(String(text).trim());
+    if (match === null) return null;
+    var whole = match[2] || '';
+    var fraction = match[3] || '';
+    if (whole === '' && fraction === '') return null;
+    var digits = (whole + fraction).replace(/^0+(?=\d)/, '');
+    var exponent = (match[4] === undefined ? 0 : Number(match[4])) - fraction.length;
+    var value = BigInt(digits === '' ? '0' : digits);
+    if (match[1] === '-') value = -value;
+    return { value: value, exponent: exponent };
+  }
+
+  // Checks that `value - base` is an integral multiple of `step * scale`,
+  // using exact decimal arithmetic so a tiny step does not lose precision.
+  function stepAligned(valueText, baseText, stepText, scale) {
+    var value = parseDecimal(valueText);
+    var base = parseDecimal(baseText);
+    var step = parseDecimal(stepText);
+    if (value === null || base === null || step === null) return null;
+    var divisor = step.value * BigInt(scale);
+    if (divisor === 0n) return null;
+    var exponent = Math.min(value.exponent, base.exponent, step.exponent);
+    var valueInt = value.value * (10n ** BigInt(value.exponent - exponent));
+    var baseInt = base.value * (10n ** BigInt(base.exponent - exponent));
+    var stepInt = divisor * (10n ** BigInt(step.exponent - exponent));
+    var difference = valueInt - baseInt;
+    if (stepInt < 0n) {
+      difference = -difference;
+      stepInt = -stepInt;
+    }
+    return difference % stepInt === 0n;
+  }
+
+  function stepMismatchOf(element) {
+    if (!isValidationCandidate(element) || !isInput(element)) return false;
+    var kind = inputType(element);
+    if (STEP_TYPES[kind] !== true) return false;
+    var stepText = element.getAttribute('step');
+    if (stepText !== null && asciiLower(String(stepText).trim()) === 'any') return false;
+    var valueText;
+    var baseText;
+    if (kind === 'number' || kind === 'range') {
+      valueText = controlValue(element);
+      if (valueText === '' || isValidFloat(valueText) === false) return false;
+      var minText = element.getAttribute('min');
+      baseText = minText !== null && isValidFloat(String(minText).trim()) ? String(minText).trim() : '0';
+    } else {
+      var value = unitsOf(kind, controlValue(element));
+      if (value === null) return false;
+      valueText = String(value);
+      baseText = String(stepBase(kind, element.getAttribute('min')));
+    }
+    var step = defaultStep(kind);
+    if (stepText !== null && isValidFloat(String(stepText).trim())) {
+      var parsed = Number(stepText);
+      if (parsed > 0) step = stepText.trim();
+    }
+    var aligned = stepAligned(valueText, baseText, String(step), stepScale(kind));
+    if (aligned !== null) return !aligned;
+    var number = Number(valueText);
+    var stepSize = Number(step) * stepScale(kind);
+    if (stepSize <= 0) return false;
+    var remainder = (number - Number(baseText)) % stepSize;
+    var tolerance = 1e-9 * Math.max(1, Math.abs(stepSize));
+    return Math.abs(remainder) > tolerance &&
+      Math.abs(Math.abs(remainder) - Math.abs(stepSize)) > tolerance;
+  }
+
+  function customErrorOf(element) {
+    var message = CUSTOM_ERRORS.get(element);
+    return message !== undefined && message !== '';
+  }
+
+  function isValidControl(element) {
+    return !(valueMissingOf(element) || typeMismatchOf(element) ||
+      patternMismatchOf(element) || rangeUnderflowOf(element) ||
+      rangeOverflowOf(element) || stepMismatchOf(element) || customErrorOf(element));
+  }
+
+  function ValidityState() {
+    throw new TypeError('Illegal constructor');
+  }
+  Object.defineProperty(ValidityState.prototype, Symbol.toStringTag, {
+    value: 'ValidityState', configurable: true
+  });
+  var VALIDITY_OWNERS = new WeakMap();
+  var VALIDITY_STATES = new WeakMap();
+
+  function validityElementOf(state) {
+    var element = VALIDITY_OWNERS.get(state);
+    if (element === undefined) throw new TypeError('Illegal invocation');
+    return element;
+  }
+
+  function validityStateOf(element) {
+    var state = VALIDITY_STATES.get(element);
+    if (state === undefined) {
+      state = Object.create(ValidityState.prototype);
+      VALIDITY_STATES.set(element, state);
+      VALIDITY_OWNERS.set(state, element);
+    }
+    return state;
+  }
+
+  function validityFlag(name, read) {
+    Object.defineProperty(ValidityState.prototype, name, {
+      get: function () { return read(validityElementOf(this)); },
+      enumerable: true, configurable: true
+    });
+  }
+  validityFlag('valueMissing', valueMissingOf);
+  validityFlag('typeMismatch', typeMismatchOf);
+  validityFlag('patternMismatch', patternMismatchOf);
+  validityFlag('tooLong', function () { return false; });
+  validityFlag('tooShort', function () { return false; });
+  validityFlag('rangeUnderflow', rangeUnderflowOf);
+  validityFlag('rangeOverflow', rangeOverflowOf);
+  validityFlag('stepMismatch', stepMismatchOf);
+  validityFlag('badInput', function () { return false; });
+  validityFlag('customError', customErrorOf);
+  validityFlag('valid', isValidControl);
+  globalThis.ValidityState = ValidityState;
+
+  getter(Element.prototype, 'validity', function () {
+    if (this === null || typeof this !== 'object') return undefined;
+    if (LISTED_FORM[this.localName] !== true) return undefined;
+    return validityStateOf(this);
+  });
+  getter(Element.prototype, 'willValidate', function () {
+    if (this === null || typeof this !== 'object') return undefined;
+    if (LISTED_FORM[this.localName] !== true) return undefined;
+    if (!isValidationCandidate(this)) return false;
+    if (isDisabledControl(this)) return false;
+    if (isTextControl(this) && this.hasAttribute('readonly')) return false;
+    return !hasDatalistAncestor(this);
+  });
+  getter(Element.prototype, 'validationMessage', function () {
+    if (this === null || typeof this !== 'object') return undefined;
+    if (LISTED_FORM[this.localName] !== true) return undefined;
+    if (this.willValidate !== true) return '';
+    var custom = CUSTOM_ERRORS.get(this);
+    if (custom !== undefined && custom !== '') return custom;
+    if (valueMissingOf(this)) return 'Please fill out this field.';
+    if (typeMismatchOf(this) || patternMismatchOf(this)) {
+      return 'Please match the requested format.';
+    }
+    if (rangeUnderflowOf(this) || rangeOverflowOf(this) || stepMismatchOf(this)) {
+      return 'Please enter a valid value.';
+    }
+    return '';
+  });
+  define(Element.prototype, 'setCustomValidity', function setCustomValidity(message) {
+    if (arguments.length < 1) {
+      throw new TypeError(
+        "Failed to execute 'setCustomValidity': 1 argument required, but only 0 present.");
+    }
+    if (this === null || typeof this !== 'object' ||
+        LISTED_FORM[this.localName] !== true) {
+      throw new TypeError('Illegal invocation');
+    }
+    CUSTOM_ERRORS.set(this, String(message));
+  });
+
+  function fireInvalid(element) {
+    element.dispatchEvent(new Event('invalid', { bubbles: false, cancelable: true }));
+  }
+
+  function formValidationControls(form) {
+    var controls = [];
+    var document = form.ownerDocument;
+    var root = document === null || document === undefined ? form : document;
+    var found = [];
+    if (typeof form.querySelectorAll === 'function') {
+      var inside = form.querySelectorAll('button, fieldset, input, object, output, select, textarea');
+      for (var index = 0; index < inside.length; index++) found.push(inside[index]);
+    }
+    if (typeof root.querySelectorAll === 'function' && root !== form) {
+      var all = root.querySelectorAll('button, input, object, output, select, textarea');
+      for (var extra = 0; extra < all.length; extra++) {
+        if (found.indexOf(all[extra]) < 0) found.push(all[extra]);
+      }
+    }
+    for (var item = 0; item < found.length; item++) {
+      var element = found[item];
+      if (LISTED_FORM[element.localName] !== true) continue;
+      if (formOwner(element) !== form) continue;
+      if (controls.indexOf(element) < 0) controls.push(element);
+    }
+    return controls;
+  }
+
+  function checkElementValidity(element) {
+    if (element.localName === 'form') {
+      var controls = formValidationControls(element);
+      var valid = true;
+      for (var index = 0; index < controls.length; index++) {
+        var control = controls[index];
+        if (control.willValidate !== true) continue;
+        if (control.validity.valid === false) {
+          fireInvalid(control);
+          valid = false;
+        }
+      }
+      return valid;
+    }
+    if (LISTED_FORM[element.localName] !== true) return true;
+    if (element.willValidate !== true) return true;
+    if (element.validity.valid === true) return true;
+    fireInvalid(element);
+    return false;
+  }
+
+  define(Element.prototype, 'checkValidity', function checkValidity() {
+    if (this === null || typeof this !== 'object') {
+      throw new TypeError('Illegal invocation');
+    }
+    return checkElementValidity(this);
+  });
+  define(Element.prototype, 'reportValidity', function reportValidity() {
+    if (this === null || typeof this !== 'object') {
+      throw new TypeError('Illegal invocation');
+    }
+    return checkElementValidity(this);
+  });
 
   // A parsed element keeps `Element.prototype`, so `click()` goes there as
   // `focus` and `blur` do.

@@ -91,11 +91,13 @@ TLS and connection pools belong here when implemented.
   client cannot reach yet, so it stays in the jar and is never sent. A public
   suffix list is not pinned, so `Domain=com` is not rejected. `SameSite` is
   kept and not applied: a page has one origin here. 3,000 cookies is the cap.
-- Cache: one entry per URL for `GET`, 200 entries, freshness from
-  `Cache-Control: max-age` and `Age`, `no-store`, `no-cache`, `ETag`,
-  `Last-Modified` and a `304`. A page never sees a `304`: it gets the stored
-  response. `Vary` is stored and not applied, and a response without
-  `Cache-Control` is never fresh, so it always validates.
+- Cache: one entry per URL per `Vary` variant for `GET`, 200 entries,
+  freshness from `Cache-Control: max-age`, `Expires` and `Age`, or the
+  heuristic tenth of the age of a `Last-Modified`. `no-store`, `no-cache`,
+  `ETag` and a `304` work, and so do the request directives `no-cache`,
+  `max-age`, `min-fresh` and `max-stale`, a `206` range, and the invalidation
+  that an unsafe method asks for. A page never sees a `304`: it gets the stored
+  response.
 - A `data:` URL is answered by the client, not by a socket: status `200`, the
   media type of the URL and its charset as `content-type`, the length as
   `content-length`, and the decoded payload as the body. `text/plain` without a
@@ -107,8 +109,8 @@ Not implemented: IDNA conversion, so hosts must be ASCII; `file:` host rules;
 full opaque path rules beyond merging a relative reference into the base path;
 base64 data payloads; `https:` and TLS; connection reuse; content coding
 (gzip, deflate, brotli), because the client sends no `Accept-Encoding`;
-`Upgrade` and WebSocket; HTTP/2; a public suffix list; `Vary` matching;
-heuristic freshness; `document.cookie`, which needs the page binding.
+`Upgrade` and WebSocket; HTTP/2; a public suffix list; `No-Vary-Search`;
+the request mode `only-if-cached`, which needs the page binding.
 
 ## Invariants
 

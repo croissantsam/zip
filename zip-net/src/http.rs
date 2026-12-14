@@ -443,7 +443,11 @@ impl Client {
         let mut stale = false;
         let mut completing = None;
         if cacheable(&request) {
-            match self.cache().lookup(&request) {
+            // The guard of the lookup must drop before the cache is asked
+            // again: a second lock of the same mutex on one thread waits
+            // forever.
+            let looked_up = self.cache().lookup(&request);
+            match looked_up {
                 CacheLookup::Fresh(response) => {
                     return Ok(Fetched::new(*response, request.url().clone()));
                 }

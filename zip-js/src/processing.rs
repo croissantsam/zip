@@ -4,7 +4,9 @@
 //! no attribute store: the pseudo-attributes are a view of its `data`, parsed
 //! with the XML `PseudoAtts` production of the xml-stylesheet rule. A write
 //! rewrites the data, so a clone copies the attributes through the data and the
-//! mutation observer sees one `characterData` record.
+//! mutation observer sees one `characterData` record. The write goes through the
+//! `data` accessor of `CharacterData.prototype` and not through the own accessor
+//! of the wrapper, so a live range inside the data collapses to offset 0.
 //!
 //! The methods live on `Node.prototype` with a node type guard, because a
 //! processing instruction has no prototype of its own. An element has its own
@@ -232,12 +234,27 @@ const CLASSES: &str = r#"
       .replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
+  // Writes the whole data as PseudoAtts.
+  //
+  // A processing instruction wrapper carries its own `data` accessor, which
+  // hides the one of `CharacterData.prototype`. The range module wraps that
+  // prototype accessor and records a replacement of the whole data there, so
+  // a write goes through it: a live range inside the data then collapses to
+  // offset 0, as the standard says. The descriptor is read at call time
+  // because the range module wraps the accessor after this module installs.
   function write(node, attributes) {
     var parts = [];
     for (var index = 0; index < attributes.length; index += 1) {
       parts.push(attributes[index][0] + '="' + escapeValue(attributes[index][1]) + '"');
     }
-    node.data = parts.join(' ');
+    var text = parts.join(' ');
+    var data = globalThis.CharacterData &&
+      Object.getOwnPropertyDescriptor(globalThis.CharacterData.prototype, 'data');
+    if (data && typeof data.set === 'function') {
+      data.set.call(node, text);
+      return;
+    }
+    node.data = text;
   }
 
   function indexOf(attributes, name) {

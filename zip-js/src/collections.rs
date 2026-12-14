@@ -466,6 +466,17 @@ const CLASSES: &str = r#"
     });
   };
   globalThis.__zipCollectionDocumentMethods = documentQueries;
+
+  // `document.forms`: the live collection of the forms of the document. The
+  // document module installs the getter, because it owns `Document.prototype`.
+  globalThis.__zipDocumentForms = function (document) {
+    return collectionFrom(function () {
+      return descendants(document, function (element) {
+        return element.localName === 'form' && element.namespaceURI === XHTML_NS;
+      });
+    });
+  };
+
   globalThis.HTMLCollection = HTMLCollection;
 })();
 "#;

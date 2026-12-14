@@ -1,7 +1,7 @@
 //! One line of a flex container: the main-axis sharing and the cross placement.
 
 use super::items::{Item, main_size, outer, outer_height, vertical_outer};
-use crate::flex_style::{Align, Axis, Justify, right_margin, share};
+use crate::flex_style::{Align, Axis, Justify, align_self, right_margin, share};
 use crate::*;
 use zip_dom::Document;
 use zip_style::ComputedStyles;
@@ -44,15 +44,6 @@ pub(super) fn layout(
         };
         item.main += share;
     }
-    if axis.is_row() {
-        shrink(
-            items,
-            styles,
-            content.width,
-            available,
-            main_gap * (items.len() - 1) as f32,
-        );
-    }
     let used: f32 = items.iter().map(|item| outer(item, axis)).sum::<f32>()
         + main_gap * (items.len() - 1) as f32;
     let leftover = if axis.is_row() {
@@ -60,13 +51,28 @@ pub(super) fn layout(
     } else {
         0.0
     };
-    let (mut start, between) = share(justify, leftover, items.len());
+    // An `auto` margin on the main axis takes the free space, and then
+    // `justify-content` has nothing left to share.
+    let autos = if axis.is_row() {
+        items
+            .iter()
+            .filter(|item| item.auto_left || item.auto_right)
+            .count() as f32
+    } else {
+        0.0
+    };
+    let (mut start, between) = if autos > 0.0 {
+        (0.0, 0.0)
+    } else {
+        share(justify, leftover, items.len())
+    };
+    let each = if autos > 0.0 { leftover / autos } else { 0.0 };
     if reversed {
         start += leftover;
     }
     place(
         document, styles, content, containing, flow, items, axis, start, between, main_gap,
-        cross_gap, align,
+        cross_gap, align, each,
     )
 }
 
@@ -85,6 +91,7 @@ fn place(
     main_gap: f32,
     cross_gap: f32,
     align: Align,
+    each_auto: f32,
 ) -> f32 {
     let mut cursor = start;
     let mut first = true;
@@ -93,6 +100,9 @@ fn place(
             cursor += main_gap + between;
         }
         first = false;
+        if axis.is_row() && item.auto_left {
+            cursor += each_auto;
+        }
         let style = styles.get(item.node);
         let (parent, top) = if axis.is_row() {
             (
@@ -133,6 +143,9 @@ fn place(
         } else {
             vertical_outer(styles.get(item.node), item, content.width)
         };
+        if axis.is_row() && item.auto_right {
+            cursor += each_auto;
+        }
     }
 
     let line = if axis.is_row() {
@@ -170,7 +183,7 @@ fn align_items(
         let outer = outer_height(item, style, content.width);
         let end = (end.0.max(item.start), end.1.max(item.run));
         if axis.is_row() {
-            match align {
+            match align_self(style, align) {
                 Align::Start => {}
                 Align::Center => move_item(flow, item, end, 0.0, (line - outer) / 2.0),
                 Align::End => move_item(flow, item, end, 0.0, line - outer),
@@ -191,7 +204,7 @@ fn align_items(
                 + 2.0 * item.metrics.border_width
                 + item.metrics.content_width;
             let space = (content.width - outer_width).max(0.0);
-            match align {
+            match align_self(style, align) {
                 Align::Start => {}
                 Align::Center => move_item(flow, item, end, space / 2.0, 0.0),
                 Align::End => move_item(flow, item, end, space, 0.0),

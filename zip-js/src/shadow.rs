@@ -105,6 +105,45 @@ const CLASSES: &str = r#"
     });
   }
 
+  // A declarative shadow root: a `<template shadowrootmode>` in inserted markup
+  // becomes the shadow root of its parent element, and the template leaves the
+  // tree. A root inside the new shadow tree is attached too, because the walk
+  // continues over the moved children.
+  function attachDeclarativeChildren(parent) {
+    var children = parent.childNodes;
+    for (var index = 0; index < children.length; index++) {
+      attachDeclarativeIn(children[index]);
+    }
+  }
+
+  function attachDeclarativeIn(node) {
+    if (node === null || typeof node !== 'object') {
+      return;
+    }
+    if (node.nodeType === 1 && node.localName === 'template') {
+      var mode = node.getAttribute('shadowrootmode');
+      var host = node.parentNode;
+      if ((mode === OPEN || mode === CLOSED) &&
+          host !== null && host !== undefined && host.nodeType === 1 &&
+          HOSTS.has(host) === false) {
+        var root = host.attachShadow({ mode: mode });
+        if (node.content !== null && node.content !== undefined) {
+          root.appendChild(node.content);
+        }
+        host.removeChild(node);
+        attachDeclarativeChildren(root);
+        return;
+      }
+    }
+    attachDeclarativeChildren(node);
+  }
+
+  globalThis.__zipAttachDeclarativeShadowRoots = function (nodes) {
+    for (var index = 0; index < nodes.length; index++) {
+      attachDeclarativeIn(nodes[index]);
+    }
+  };
+
   globalThis.ShadowRoot = ShadowRoot;
 })();
 "#;

@@ -139,6 +139,18 @@ fn layout_children_floating(
         } else {
             top + pending_bottom.max(margin_top)
         };
+        // `clear` moves the box below the floats it names before its own
+        // layout starts, so its top margin is kept and its content follows.
+        let clear = float::clear(style);
+        let child_top = floats
+            .clearance(clear, child_top)
+            .map_or(child_top, |edge| edge);
+        if std::env::var_os("ZIP_DEBUG_CLEAR").is_some() {
+            eprintln!(
+                "clear {clear:?} top {child_top} style {:?}",
+                style.map(|s| s.get(PropertyId::Clear))
+            );
+        }
         if scheme(style) == Scheme::Absolute {
             // Out of the flow: it gives no height to the parent and no place
             // to its siblings, and it does not collapse a margin with them.
@@ -167,7 +179,7 @@ fn layout_children_floating(
             }
         }
         if scheme(style) == Scheme::Relative {
-            let offsets = offsets(style, content.width, content.height);
+            let offsets = relative_offsets(style, content.width, content.height);
             let (dx, dy) = relative_delta(&offsets);
             shift(&mut flow.boxes[start..], dx, dy);
             shift_runs(&mut flow.runs[run_start..], dx, dy);
@@ -177,6 +189,43 @@ fn layout_children_floating(
         first = false;
     }
     (top - content.y + pending_bottom, floats)
+}
+
+/// Reads the offsets of a `position: relative` box, keeping the pixel part of
+/// a `calc()` that has no percentage part.
+///
+/// A vertical offset needs a definite height to resolve a percentage, and
+/// `offsets` then drops every form that carries one. A `calc(50px)` carries a
+/// percentage part of zero, so its pixel part is a length on its own, which is
+/// the rule `used_height` already follows. Without it a relative box inside a
+/// float of indefinite height loses a plain `calc(50px)` offset.
+fn relative_offsets(
+    style: Option<&zip_style::ComputedStyle<'_>>,
+    width: f32,
+    height: Option<f32>,
+) -> Offsets {
+    let mut offsets = offsets(style, width, height);
+    let Some(named) = style else {
+        return offsets;
+    };
+    if height.is_none() {
+        let vertical = [
+            (PropertyId::Top, &mut offsets.top),
+            (PropertyId::Bottom, &mut offsets.bottom),
+        ];
+        for (property, slot) in vertical {
+            // A declaration that names no percentage at all is a length of its
+            // own. One that names a percentage stays `auto`, even when the
+            // percentages cancel out, because the used value would still
+            // depend on a height this box does not have.
+            if slot.is_none() && !named.get(property).contains('%') {
+                if let Some(Length::Calc { px, .. }) = length(style, property) {
+                    *slot = Some(px);
+                }
+            }
+        }
+    }
+    offsets
 }
 
 /// Lays out one floating box and places its margin box in a line of floats.
@@ -308,7 +357,9 @@ pub(crate) fn layout_block(
         // A relative box moves after this pass, but its offset path is measured
         // from where the box ends up, so the shift counts here.
         let (dx, dy) = match scheme(style) {
-            Scheme::Relative => relative_delta(&offsets(style, parent.width, parent.height)),
+            Scheme::Relative => {
+                relative_delta(&relative_offsets(style, parent.width, parent.height))
+            }
             _ => (0.0, 0.0),
         };
         block.transform = transform(

@@ -36,8 +36,6 @@ const DEFAULT_CACHEABLE: [u16; 12] = [200, 203, 204, 206, 300, 301, 308, 404, 40
 struct ByteRange {
     /// The first byte the body holds.
     start: u64,
-    /// The last byte the response named, as `Content-Range` wrote it.
-    end: u64,
     /// The length of the representation, when the field named one.
     total: Option<u64>,
 }
@@ -236,7 +234,11 @@ impl HttpCache {
             });
         match self.entries[index].served(request) {
             Some(response) if fresh => CacheLookup::Fresh(Box::new(response)),
-            _ => CacheLookup::Miss,
+            // The entry holds the bytes, but its clock ran out: the request
+            // must validate it.
+            Some(_) => CacheLookup::Stale,
+            // The requested range is outside what the entry holds.
+            None => CacheLookup::Miss,
         }
     }
 
@@ -445,10 +447,15 @@ fn ranged_response(
     value: &str,
     total: Option<u64>,
 ) -> Option<HttpResponse> {
+    if body.is_empty() {
+        return None;
+    }
     let total = total.unwrap_or(offset + body.len() as u64);
     let (start, end) = parse_byte_range(value, total)?;
     let last = offset + body.len() as u64 - 1;
-    let start = start.max(offset);
+    // A range that starts after what the entry holds asks for the tail of a
+    // partial response, which the entry keeps as its last byte.
+    let start = start.max(offset).min(last);
     let end = end.min(last);
     if start > end {
         return None;
@@ -506,14 +513,14 @@ fn parse_content_range(value: &str) -> Option<ByteRange> {
     let (span, total) = spec.split_once('/')?;
     let (start, end) = span.split_once('-')?;
     let start = start.trim().parse().ok()?;
-    let end = end.trim().parse().ok()?;
+    let end = end.trim().parse::<u64>().ok()?;
     let total = total.trim();
     let total = if total == "*" {
         None
     } else {
         Some(total.parse().ok()?)
     };
-    (start <= end).then_some(ByteRange { start, end, total })
+    (start <= end).then_some(ByteRange { start, total })
 }
 
 /// Returns the URL without its fragment, as the cache keys an entry.

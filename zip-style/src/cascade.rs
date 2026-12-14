@@ -330,6 +330,89 @@ fn push<'a>(
         return 0;
     }
 
+    if name.eq_ignore_ascii_case("flex") {
+        // `flex` names a grow, a shrink and a basis. A number fills the grow
+        // and then the shrink, and the one word that is not a number is the
+        // basis; a missing part takes the initial value of `flex`.
+        let (grow, shrink, basis) = if value.eq_ignore_ascii_case("none") {
+            ("0", "0", "auto")
+        } else if value.eq_ignore_ascii_case("auto") {
+            ("1", "1", "auto")
+        } else {
+            let mut grow = None;
+            let mut shrink = None;
+            let mut basis = None;
+            for word in value.split_whitespace() {
+                if let Some(found) = value::number(word) {
+                    if grow.is_none() {
+                        grow = Some(found);
+                    } else if shrink.is_none() {
+                        shrink = Some(found);
+                    } else {
+                        return 1;
+                    }
+                } else if basis.is_none() {
+                    basis = Some(word);
+                } else {
+                    return 1;
+                }
+            }
+            (
+                grow.unwrap_or("1"),
+                shrink.unwrap_or("1"),
+                basis.unwrap_or("0"),
+            )
+        };
+        add(PropertyId::FlexGrow, grow, 0);
+        add(PropertyId::FlexShrink, shrink, 1);
+        add(PropertyId::FlexBasis, basis, 2);
+        return 0;
+    }
+
+    if name.eq_ignore_ascii_case("flex-flow") {
+        // `flex-flow` names a direction and a wrap in either order; each part
+        // must be readable before either is added.
+        let mut direction = None;
+        let mut wrap = None;
+        for word in value.split_whitespace() {
+            if let Some(found) = value::flex_direction(word) {
+                if direction.replace(found).is_some() {
+                    return 1;
+                }
+            } else if let Some(found) = value::flex_wrap(word) {
+                if wrap.replace(found).is_some() {
+                    return 1;
+                }
+            } else {
+                return 1;
+            }
+        }
+        if direction.is_none() && wrap.is_none() {
+            return 1;
+        }
+        if let Some(found) = direction {
+            add(PropertyId::FlexDirection, found, 0);
+        }
+        if let Some(found) = wrap {
+            add(PropertyId::FlexWrap, found, 1);
+        }
+        return 0;
+    }
+
+    if name.eq_ignore_ascii_case("gap") {
+        // `gap` is `row-gap` then `column-gap`; one value gives both.
+        let mut words = value.split_whitespace();
+        let (Some(row), column) = (words.next(), words.next()) else {
+            return 1;
+        };
+        if words.next().is_some() {
+            return 1;
+        }
+        add(PropertyId::RowGap, row, 0);
+        add(PropertyId::ColumnGap, column.unwrap_or(row), 1);
+        return 0;
+    }
+
     if let Some(property) = flow_property(name) {
         let Some(value) = flow_value(property, value) else {
             // The property is known, so a value in a form the layout cannot
@@ -520,6 +603,7 @@ fn flow_value(property: PropertyId, value: &str) -> Option<&str> {
         }
         PropertyId::Float => shorthand::float(value),
         PropertyId::Overflow => shorthand::overflow(value),
+        PropertyId::FlexWrap => value::flex_wrap(value),
         PropertyId::AlignContent => value::align_content(value),
         PropertyId::Clear => value::clear(value),
         PropertyId::Direction => value::direction(value),

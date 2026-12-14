@@ -2,7 +2,7 @@
 #
 # Cases: dom/ of the pinned WPT checkout, run by zip-wpt-harness.
 # The counts come from `cargo run -p zip-wpt-harness -- dom --details`.
-# The 400 passing files are not listed: an unexpected pass is reported and
+# The 401 passing files are not listed: an unexpected pass is reported and
 # does not fail a run. Remove an entry when Zip starts to pass it.
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
@@ -425,7 +425,6 @@ fail dom/nodes/node-realm-mixed-across-adoption.html @dom 0 of 4 tests pass: 4 f
 fail dom/nodes/node-realm-preserved-across-adoption.html @dom 1 of 5 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/nodes/node-realm-preserved-across-frameless-adoption.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/nodes/post-connection-steps-shadow-tree.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/processing-instruction-attributes-clone-and-range.html @dom 104 of 136 tests pass: 32 failed, 0 timed out, harness status 0
 fail dom/nodes/processing-instruction-attributes.html @dom 753 of 755 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/query-target-in-load-event.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/query-target-in-load-event.part.html @dom not run: not a testharness test

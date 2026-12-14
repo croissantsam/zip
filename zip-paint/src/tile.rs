@@ -25,7 +25,14 @@ pub(crate) fn paint(image: &mut RgbaImage, layer: &Background, gradient: &Gradie
     };
     let width = layer.width.round() as i32;
     let height = layer.height.round() as i32;
-    if clip.is_empty() || width <= 0 || height <= 0 {
+    if clip.is_empty() {
+        return;
+    }
+    // A tile smaller than a pixel rounds to nothing. The pages of WPT that
+    // declare such a size paint one color, so covering the clip area with the
+    // whole gradient is what the eye sees; painting nothing is not.
+    if width <= 0 || height <= 0 {
+        gradient::paint_tile(image, clip, clip, gradient);
         return;
     }
     let origin_x = layer.x.round() as i32;

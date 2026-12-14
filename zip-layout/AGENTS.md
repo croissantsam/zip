@@ -152,11 +152,19 @@ never touches a script.
   lands on the path: `auto` takes `transform-origin`. A `url()` path, a shape
   with `round` corners or a `<coord-box>` gives no matrix, never a partial one.
 - A child whose `display` is `flex` is a block child, and its own children are
-  laid out by `flex.rs` in one line: `flex-direction` (row, column and the two
-  reverse forms), `justify-content`, `align-items`, `row-gap`, `column-gap`, a
-  `flex-basis` size, then `flex-grow` sharing the free space. `flex-wrap` and
-  `align-content` are not read, so a wrapping container is one line. A box that
-  is not a flex container takes the block flow unchanged.
+  laid out by `flex.rs`: `flex-direction` (row, column and the two reverse
+  forms), `justify-content`, `align-items`, `row-gap`, `column-gap`, a
+  `flex-basis` size, then `flex-grow` sharing the free space. `flex-wrap: wrap`
+  cuts the items into lines when their outer size and the gaps pass the width,
+  and `align-content` places those lines: `stretch`, `start`, `end`, `center`,
+  the three space forms, and `wrap-reverse` in the other order. A column
+  container wraps too: its items are measured once at the origin, because a
+  height exists only after that pass, and `flex/column.rs` then places them; a
+  container of `auto` height stays one line. `align-self` on an item overrides
+  `align-items` of the container, and a `margin: auto` on an item takes the
+  free space of its axis. An item does not shrink below its declared width: a
+  `flex-shrink` factor cannot pass a width to `layout_block`. A box that is not
+  a flex container takes the block flow unchanged.
 - A run whose text sits in an inline element carries `paint`: the background
   color, the border and the padding of that element, so the painter can draw a
   fragment per line. It is absent for text outside such an element, and an
@@ -207,8 +215,12 @@ computed styles. Never add `zip-engine`: the dependency goes the other way.
 | `src/offset/measure.rs` | The lengths, the positions and the radii of a shape |
 | `src/offset/polyline.rs` | The sampling of a closed outline, with its corners |
 | `src/offset/anchor.rs` | The pivot of the box, from `transform-origin` |
-| `src/flex.rs` | The layout of one flex container: axis, alignment, gaps, the size of an item |
-| `src/flex_style.rs` | Reads the seven flex properties and the `display: flex` test |
+| `src/flex.rs` | The entry of a flex container: one line or several |
+| `src/flex/items.rs` | The items of a container and their outer sizes |
+| `src/flex/line.rs` | One line of items, its main and cross placement |
+| `src/flex/wrap.rs` | The lines of a wrapping container and their `align-content` |
+| `src/flex/column.rs` | The lines of a vertical container, measured then placed |
+| `src/flex_style.rs` | Reads the nine flex properties and the `display: flex` test |
 | `src/length/calc.rs` | Reads `calc()` as a pixel part plus a percentage part |
 | `src/text/collect.rs` | The inline content of a block as tokens, after white space collapsing |
 | `src/text/lines.rs` | The line boxes and where a line breaks |

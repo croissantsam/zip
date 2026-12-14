@@ -1,0 +1,203 @@
+//! A wrapping column container: its items in lines across the inline axis.
+//!
+//! The main axis is vertical, so a line ends when the height of its items plus
+//! the row gap passes the content height. The height of an item is known only
+//! after its own layout, so every item is laid out once at the origin and then
+//! moved to its place. A container whose height is `auto` has no main size to
+//! break against, so it stays on one line. The cross axis runs across, so
+//! `align-content` places the lines from left to right and `align-items` and
+//! `align-self` place an item inside its line.
+
+use super::items::{Item, cross_outer, vertical_outer};
+use super::line::{item_end, move_item};
+use crate::flex_style::{Align, Axis, Justify, Lines, Wrap, align_self, line_share, share};
+use crate::*;
+use zip_dom::Document;
+use zip_style::ComputedStyles;
+
+/// Where one line of a wrapping column landed on the inline axis.
+struct LineInfo {
+    /// Cross size of the line, after `align-content` stretched it.
+    cross: f32,
+    /// Distance from the left of the container content box to the line.
+    left: f32,
+}
+
+/// Breaks the items into lines from their measured heights.
+///
+/// A line takes an item when its height and the row gap still fit the content
+/// height. Without a height there is nothing to break against.
+fn break_lines(
+    items: &[Item],
+    styles: &ComputedStyles<'_>,
+    base: f32,
+    available: Option<f32>,
+    gap: f32,
+) -> Vec<Vec<usize>> {
+    let Some(available) = available else {
+        return vec![(0..items.len()).collect()];
+    };
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    let mut used = 0.0f32;
+    for (index, item) in items.iter().enumerate() {
+        let outer = vertical_outer(styles.get(item.node), item, base);
+        let overflows = match groups.last() {
+            Some(group) => !group.is_empty() && used + gap + outer > available + 0.01,
+            None => false,
+        };
+        if let Some(group) = groups.last_mut() {
+            if overflows {
+                groups.push(vec![index]);
+                used = outer;
+            } else {
+                if !group.is_empty() {
+                    used += gap;
+                }
+                group.push(index);
+                used += outer;
+            }
+        } else {
+            groups.push(vec![index]);
+            used = outer;
+        }
+    }
+    groups
+}
+
+/// Lays out a wrapping column container and returns the container content height.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn layout(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    content: ContentRect,
+    containing: Containing,
+    flow: &mut Flow<'_>,
+    items: &mut [Item],
+    axis: Axis,
+    justify: Justify,
+    align: Align,
+    wrap: Wrap,
+    content_align: Lines,
+    main_gap: f32,
+    cross_gap: f32,
+) -> f32 {
+    // Measure every item first: its height decides where a line ends.
+    for item in items.iter_mut() {
+        let parent = ContentRect {
+            x: content.x,
+            y: content.y,
+            width: content.width,
+            height: content.height,
+        };
+        item.start = flow.boxes.len();
+        item.run = flow.runs.len();
+        item.height = layout_block(
+            document, item.node, styles, content.y, parent, containing, flow,
+        );
+        let style = styles.get(item.node);
+        if scheme(style) == Scheme::Relative {
+            let offsets = offsets(style, content.width, content.height);
+            let (dx, dy) = relative_delta(&offsets);
+            shift(&mut flow.boxes[item.start..], dx, dy);
+            shift_runs(&mut flow.runs[item.run..], dx, dy);
+        }
+    }
+
+    let groups = break_lines(items, styles, content.width, content.height, main_gap);
+    let mut infos: Vec<LineInfo> = Vec::with_capacity(groups.len());
+    for group in &groups {
+        let cross = group
+            .iter()
+            .map(|&index| cross_outer(&items[index], styles.get(items[index].node), content.width))
+            .fold(0.0f32, f32::max);
+        infos.push(LineInfo { cross, left: 0.0 });
+    }
+
+    // `align-content` shares the inline free space between the lines.
+    let count = infos.len();
+    let total_cross = infos.iter().map(|line| line.cross).sum::<f32>()
+        + cross_gap * count.saturating_sub(1) as f32;
+    let free = (content.width - total_cross).max(0.0);
+    if content_align == Lines::Stretch && free > 0.0 {
+        for line in &mut infos[..] {
+            line.cross += free / count as f32;
+        }
+    }
+    let (offset, extra) = line_share(content_align, free, count);
+    let mut position = offset;
+    for line in &mut infos[..] {
+        line.left = if wrap.reversed() {
+            (content.width - position - line.cross).max(0.0)
+        } else {
+            position
+        };
+        position += line.cross + cross_gap + extra;
+    }
+
+    let mut tallest = 0.0f32;
+    for (group, info) in groups.iter().zip(infos.iter()) {
+        let gaps = main_gap * group.len().saturating_sub(1) as f32;
+        let fixed = group
+            .iter()
+            .map(|&index| {
+                vertical_outer(styles.get(items[index].node), &items[index], content.width)
+            })
+            .sum::<f32>()
+            + gaps;
+        let available = content.height.unwrap_or(fixed);
+        let free_main = (available - fixed).max(0.0);
+        // An `auto` margin on the main axis takes the free space first.
+        let autos = group
+            .iter()
+            .filter(|&&index| items[index].auto_top || items[index].auto_bottom)
+            .count() as f32;
+        let (mut start, between) = if autos > 0.0 {
+            (0.0, 0.0)
+        } else {
+            share(justify, free_main, group.len())
+        };
+        let each = if autos > 0.0 { free_main / autos } else { 0.0 };
+        if axis.reversed() {
+            start += free_main;
+        }
+        let mut cursor = start;
+        for (position, &index) in group.iter().enumerate() {
+            if position > 0 {
+                cursor += main_gap + between;
+            }
+            if items[index].auto_top {
+                cursor += each;
+            }
+            let style = styles.get(items[index].node);
+            let end = item_end(flow, items, index);
+            let outer = cross_outer(&items[index], style, content.width);
+            let span = (info.cross - outer).max(0.0);
+            let auto_shift = match (items[index].auto_left, items[index].auto_right) {
+                (true, true) => span / 2.0,
+                (true, false) => span,
+                _ => 0.0,
+            };
+            let dx = auto_shift
+                + match align_self(style, align) {
+                    Align::Start => 0.0,
+                    Align::Center => (info.cross - outer) / 2.0,
+                    Align::End => info.cross - outer,
+                    Align::Stretch => {
+                        if info.cross > outer {
+                            if let Some(block) = flow.boxes.get_mut(items[index].start) {
+                                block.width += info.cross - outer;
+                            }
+                        }
+                        0.0
+                    }
+                };
+            move_item(flow, &items[index], end, info.left + dx, cursor);
+            cursor += vertical_outer(style, &items[index], content.width);
+            if items[index].auto_bottom {
+                cursor += each;
+            }
+        }
+        tallest = tallest.max(cursor - start);
+    }
+    content.height.unwrap_or(tallest)
+}

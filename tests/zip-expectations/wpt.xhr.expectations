@@ -1,7 +1,6 @@
 # zip-conformance expectations v1
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
-fail xhr/XMLHttpRequest-withCredentials.any.js @xhr 5 tests, 3 passed, 2 failed, 0 timed out, 0.0s
 fail xhr/abort-after-send.any.js @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
 fail xhr/abort-after-stop.window.js @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
 fail xhr/abort-after-timeout.any.js @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 3.1s
@@ -33,7 +32,6 @@ fail xhr/cors-upload-listener-timing.any.js @xhr 6 tests, 0 passed, 6 failed, 0 
 fail xhr/cors-upload.any.js @xhr 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
 skip xhr/event-error-order.sub.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip xhr/event-error.sub.any.js @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail xhr/event-loadstart-upload.any.js @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
 fail xhr/event-progress.any.js @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.6s
 fail xhr/event-readystatechange-loaded.any.js @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.6s
 fail xhr/event-timeout-order.any.js @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 10.0s
@@ -47,13 +45,9 @@ fail xhr/formdata/constructor-formelement.html @xhr 1 tests, 0 passed, 1 failed,
 fail xhr/formdata/constructor-submitter-coordinate.html @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
 fail xhr/formdata/constructor-submitter.html @xhr 9 tests, 2 passed, 7 failed, 0 timed out, 0.0s
 fail xhr/formdata/submitter-coordinate-value.html @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
-fail xhr/getallresponseheaders-after-reuse.html @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
-fail xhr/getresponseheader.any.js @xhr 6 tests, 5 passed, 1 failed, 0 timed out, 0.0s
 fail xhr/idlharness.any.js @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail xhr/json.any.js @xhr 6 tests, 1 passed, 1 failed, 4 timed out, 0.0s
 fail xhr/loadstart-and-state.html @xhr 2 tests, 1 passed, 1 failed, 0 timed out, 0.0s
 fail xhr/open-after-stop.window.js @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
-fail xhr/overridemimetype-blob.html @xhr 80 tests, 72 passed, 8 failed, 0 timed out, 2.4s
 fail xhr/overridemimetype-chunked-response.window.js @xhr 4 tests, 0 passed, 4 failed, 0 timed out, 0.1s
 fail xhr/overridemimetype-edge-cases.window.js @xhr 4 tests, 1 passed, 3 failed, 0 timed out, 0.2s
 fail xhr/overridemimetype-unsent-state-force-shiftjis.any.js @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
@@ -64,9 +58,6 @@ skip xhr/resources/access-control-sandboxed-iframe.html @xhr 0 tests, 0 passed, 
 skip xhr/resources/base.xml @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip xhr/resources/well-formed.xml @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail xhr/response-body-errors.any.js @xhr 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
-fail xhr/response-invalid-utf8.html @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
-fail xhr/response-json-bom.html @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
-fail xhr/response-json-during-loading.html @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
 fail xhr/responseType-document-in-worker.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail xhr/responseXML-unavailable-in-worker.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail xhr/responseXML-xml-scripting-support-disabled.html @xhr 5 tests, 0 passed, 5 failed, 0 timed out, 0.0s
@@ -99,7 +90,6 @@ fail xhr/xmlhttprequest-timeout-abortedonmain.html @xhr 0 tests, 0 passed, 0 fai
 fail xhr/xmlhttprequest-timeout-overrides.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail xhr/xmlhttprequest-timeout-overridesexpires.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail xhr/xmlhttprequest-timeout-simple.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail xhr/xmlhttprequest-timeout-synconmain.html @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
 fail xhr/xmlhttprequest-timeout-twice.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail xhr/xmlhttprequest-timeout-worker-aborted.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail xhr/xmlhttprequest-timeout-worker-overrides.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s

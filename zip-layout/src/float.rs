@@ -11,7 +11,8 @@
 //! box means. Text does not wrap beside a float yet, because the line boxes of
 //! the text pass do not know the floats of their block.
 //!
-//! `clear` is not read: `zip-style` has no such property.
+//! A box with `clear` moves below the bottom of the floats on the side it
+//! names, before its own layout starts.
 
 use crate::*;
 use zip_style::{ComputedStyle, PropertyId};
@@ -37,6 +38,8 @@ pub(crate) struct Outer {
 /// A float that is already placed, described by its margin box.
 #[derive(Clone, Copy, Debug)]
 struct Placed {
+    /// The side the float sits on.
+    side: Side,
     /// Left edge of the margin box.
     left: f32,
     /// Top edge of the margin box.
@@ -101,6 +104,7 @@ impl Floats {
             }
         }
         self.placed.push(Placed {
+            side,
             left,
             top,
             right: left + outer.width,
@@ -186,6 +190,21 @@ impl Floats {
         (left, (right - left).max(0.0))
     }
 
+    /// Returns the edge below which a box with `clear` must start, when one of
+    /// the floats on its side reaches past `top`.
+    ///
+    /// The edge is the lowest bottom among those floats, so a box clears every
+    /// float it names at once. `None` means no float on that side is in the
+    /// way, and the box keeps its place.
+    pub(crate) fn clearance(&self, clear: Clear, top: f32) -> Option<f32> {
+        const EPSILON: f32 = 0.001;
+        self.placed
+            .iter()
+            .filter(|placed| clear.holds(placed.side) && placed.bottom - top > EPSILON)
+            .map(|placed| placed.bottom)
+            .reduce(f32::max)
+    }
+
     /// Returns the lowest bottom among the floats that a box would overlap.
     ///
     /// A box that establishes its own block formatting context, such as one
@@ -202,6 +221,44 @@ impl Floats {
             })
             .map(|placed| placed.bottom)
             .reduce(f32::max)
+    }
+}
+
+/// The sides a box keeps clear of floats.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Clear {
+    /// The box sits beside the floats.
+    None,
+    /// The box starts below every left float.
+    Left,
+    /// The box starts below every right float.
+    Right,
+    /// The box starts below every float.
+    Both,
+}
+
+impl Clear {
+    /// Reports whether this clearance moves a float on `side` below.
+    fn holds(self, side: Side) -> bool {
+        match self {
+            Self::None => false,
+            Self::Both => true,
+            Self::Left => side == Side::Left,
+            Self::Right => side == Side::Right,
+        }
+    }
+}
+
+/// Reads the side a box keeps clear of floats, or `None`.
+pub(crate) fn clear(style: Option<&ComputedStyle<'_>>) -> Clear {
+    let Some(style) = style else {
+        return Clear::None;
+    };
+    match style.get(PropertyId::Clear) {
+        value if value.eq_ignore_ascii_case("left") => Clear::Left,
+        value if value.eq_ignore_ascii_case("right") => Clear::Right,
+        value if value.eq_ignore_ascii_case("both") => Clear::Both,
+        _ => Clear::None,
     }
 }
 

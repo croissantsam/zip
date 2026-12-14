@@ -128,6 +128,16 @@ fn append(text: &str, style: &TextStyle, tokens: &mut Vec<Token>, pending: &mut 
             });
             continue;
         }
+        // Zero width characters paint nothing and take no room. A zero width
+        // space is also a break opportunity, so it closes the word before it:
+        // the next word starts a new token and a line may break there.
+        if character == '\u{200B}' {
+            flush(tokens);
+            continue;
+        }
+        if matches!(character, '\u{200C}' | '\u{200D}' | '\u{FEFF}') {
+            continue;
+        }
         if is_white_space(character) {
             if character == '\n' && white_space.keeps_newlines() {
                 flush(tokens);

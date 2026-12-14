@@ -24,7 +24,9 @@ mod style;
 
 use crate::TextRun;
 use emit::{Frame, emit};
-use style::{Alignment, alignment, block_style, last_alignment, text_box_trim, text_indent};
+use style::{
+    Alignment, alignment, block_style, is_rtl, last_alignment, text_box_trim, text_indent,
+};
 use zip_dom::{Document, NodeId};
 use zip_style::ComputedStyles;
 
@@ -63,11 +65,14 @@ pub(crate) fn layout_inline(
     let content_width = width.max(0.0);
     let indent = text_indent(styles.get(node), content_width, style.font_size);
     let lines = lines::build(&tokens, content_width, indent);
-    let align = alignment(styles.get(node));
+    // A right to left block mirrors its lines, so the alignment keeps naming
+    // the start and the end, never the left and the right.
+    let rtl = is_rtl(document, styles, node);
+    let align = alignment(styles.get(node), rtl);
     // `text-align-last: auto` keeps the alignment of the other lines, but the
     // last line of a `justify` block stays at the start edge, as CSS says.
-    let last_align = last_alignment(styles.get(node)).unwrap_or(match align {
-        Alignment::Justify => Alignment::Left,
+    let last_align = last_alignment(styles.get(node), rtl).unwrap_or(match align {
+        Alignment::Justify => Alignment::Start,
         other => other,
     });
     let (trim_start, trim_end) = text_box_trim(styles.get(node));
@@ -77,6 +82,7 @@ pub(crate) fn layout_inline(
         width: content_width,
         align,
         last_align,
+        rtl,
         line_height: style.line_height,
         trim_start,
         trim_end,

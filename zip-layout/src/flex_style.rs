@@ -120,15 +120,29 @@ pub(crate) fn align(style: Option<&ComputedStyle<'_>>) -> Align {
     let Some(style) = style else {
         return Align::Stretch;
     };
-    let text = style.get(PropertyId::AlignItems);
+    read_align(style.get(PropertyId::AlignItems), Align::Stretch)
+}
+
+/// Reads `align-self` of one item; `auto` keeps the align of the container.
+pub(crate) fn align_self(style: Option<&ComputedStyle<'_>>, container: Align) -> Align {
+    let Some(style) = style else {
+        return container;
+    };
+    read_align(style.get(PropertyId::AlignSelf), container)
+}
+
+/// Reads one align keyword, with `fallback` for a value it does not know.
+fn read_align(text: &str, fallback: Align) -> Align {
     if text.eq_ignore_ascii_case("flex-start") || text.eq_ignore_ascii_case("start") {
         Align::Start
     } else if text.eq_ignore_ascii_case("center") {
         Align::Center
     } else if text.eq_ignore_ascii_case("flex-end") || text.eq_ignore_ascii_case("end") {
         Align::End
-    } else {
+    } else if text.eq_ignore_ascii_case("normal") || text.eq_ignore_ascii_case("stretch") {
         Align::Stretch
+    } else {
+        fallback
     }
 }
 

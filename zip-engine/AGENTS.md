@@ -47,7 +47,10 @@ AppKit, the C ABI, browser chrome, CSS, layout or rendering internals.
   `NetError`, `HttpNetwork`, `SharedNetwork`: the transport under page
   `fetch`. `zip-js` owns the promise; this crate owns the socket.
 - `Page::take_window_requests`, `WindowRequest`: the windows a page script
-  asked for with `window.open`.
+  asked for with `window.open`, each with the proxy identifier it gave back.
+- `Engine::open_window_requests`: opens one page for each request of a page
+  with `Engine::open_window`, links the page to its proxy and returns the new
+  page identifiers.
 
 The event system is part of the script surface, not of this API: page scripts
 see `Event`, `CustomEvent` and `EventTarget`.
@@ -88,8 +91,11 @@ part of the embedding API yet. DOM documents stay private to pages.
   (`pushState`, `replaceState`, `history.go`) and `Page` applies them when the
   realm closes, in call order. A traversal clears the `popstate` payload,
   because the realm dispatched its own event. A `window.open` cannot create a
-  page inside a realm: the bridge keeps the request and returns `null`, and
-  `Page::take_window_requests` gives at most 16 of them to the host.
+  page inside a realm: the bridge gives the proxy an identifier at once and
+  keeps the request, and `Page::take_window_requests` gives at most 16 of them
+  to the host. The host opens each page with `Engine::open_window_requests`,
+  which links the page to its proxy. Closing the page marks the proxy closed,
+  and `close()` on the proxy keeps its identifier closed.
 - `Page::reload` prepares the entry URL again through `prepare_navigation`, so
   it reloads `about:blank`, a `data:text/html` address and a `blob:` address the
   page still holds. A reload keeps the history entry and drops the changes a

@@ -92,6 +92,17 @@ CSS layout or the shell.
   `body` in place, so a write that follows lands in the body, and
   `document.close` is a no-op there. Both throw `InvalidStateError` on an XML
   document, which has no input stream.
+- `label.control` is the control the label names, and `label.form` answers its
+  form owner. `legend.form` answers the owner of the fieldset that holds it,
+  and `option.form` answers the owner of its select. `form.reset()` fires a
+  trusted, bubbling, cancelable `reset` event in the realm of the form, then
+  puts the text controls, the checkedness, the file list and the selectedness
+  of its options back to their defaults. `select.options` is the list of its
+  options, `option.selected` and `defaultSelected` reflect `selected`, and
+  `select.selectedIndex` answers the first selected option or -1.
+  `document.forms` is the live collection of the forms of the document, and
+  `formAction` reflects `formaction` on a button or an input, with the address
+  of the document when the attribute is absent or empty.
 - `new FormData(form)` builds the entry list and fires `formdata` at the form
   with that list; a listener may add entries and they reach the submission.
   `form.submit()` builds the list, fires `formdata` and stops: the host owns
@@ -217,6 +228,12 @@ a  plain `location` object. The setters go back through the brick, so a value
   synchronous request. `responseText` throws for a non-text type. `response`
   reads an `ArrayBuffer`, a `Blob` typed by `overrideMimeType` or the response
   `Content-Type`, the parsed JSON, or `null` before the response is done.
+  `responseText` and `response` decode by the charset of the final type, UTF-8
+  when none names one, and drop a BOM. A `blob` response keeps its media type
+  as written, so `charset=GBK` keeps its case. `getAllResponseHeaders` joins
+  the fields of one name with `, ` on a single line. `withCredentials` throws
+  outside `UNSENT` and `OPENED` and after `send`, and `timeout` throws on a
+  blocking request.
 - Every event the agent makes is trusted, so `isTrusted` is true and only a
   script-made event reads false. `loadstart`, `progress`, `load`, `error`,
   `abort`, `loadend` and `timeout` are `ProgressEvent`s that carry the bytes the
@@ -264,7 +281,9 @@ a  plain `location` object. The setters go back through the brick, so a value
   the reads and the writes, and refuses a cross-origin URL with
   `SecurityError`. A traversal fires `popstate` as a task, not inside the call.
   A window a page opened is a proxy with `name`, `opener`, `closed`, `length`,
-  `close` and `focus`; its `document` stays absent.
+  `close` and `focus`; its `document` stays absent. With a host, `window.open`
+  gives the proxy at once and notes the request: the host opens the page and
+  links it to the proxy, and a page the engine closes reads `closed` true.
 - `load` is never fired from inside another `load`: `frame` counts the handlers
   that are running (`FIRING`) and sends the next one to a microtask, so a test
   that sets the source of a second frame inside its handler sees the outer one

@@ -8,12 +8,13 @@
 //!
 //! A wrapping row breaks a new line when the outer main size of the items plus
 //! the gaps passes the content width, then `align-content` and the cross gap
-//! place the lines. A column container that wraps stays on one line, because
-//! the height of an item is known only after it is laid out. An item without a
+//! place the lines. A wrapping column measures every item first, then breaks
+//! the items into lines from the heights it measured. An item without a
 //! declared size takes an equal share of the free space, because the engine has
 //! no content-based size. A percentage width of an item resolves against the
 //! content box of the container, as CSS says.
 
+mod column;
 mod items;
 mod line;
 mod wrap;
@@ -52,6 +53,23 @@ pub(crate) fn layout_flex(
         items.reverse();
     }
     let wrap = Wrap::read(style);
+    if !axis.is_row() && wrap.wraps() {
+        return column::layout(
+            document,
+            styles,
+            content,
+            containing,
+            flow,
+            &mut items,
+            axis,
+            justify,
+            align,
+            wrap,
+            lines(style),
+            main_gap,
+            cross_gap,
+        );
+    }
     if axis.is_row() && wrap.wraps() {
         return wrap::layout(
             document,

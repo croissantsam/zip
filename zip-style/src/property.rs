@@ -150,6 +150,10 @@ pub enum PropertyId {
     Clear,
     /// `direction`
     Direction,
+    /// `flex-shrink`
+    FlexShrink,
+    /// `align-self`
+    AlignSelf,
     /// `row-gap`
     RowGap,
     /// `column-gap`
@@ -237,6 +241,8 @@ impl PropertyId {
         Self::RowGap,
         Self::ColumnGap,
         Self::FlexGrow,
+        Self::FlexShrink,
+        Self::AlignSelf,
         Self::FlexBasis,
     ];
 
@@ -325,6 +331,8 @@ impl PropertyId {
             Self::RowGap => "row-gap",
             Self::ColumnGap => "column-gap",
             Self::FlexGrow => "flex-grow",
+            Self::FlexShrink => "flex-shrink",
+            Self::AlignSelf => "align-self",
             Self::FlexBasis => "flex-basis",
         }
     }
@@ -383,6 +391,8 @@ impl PropertyId {
             | Self::RowGap
             | Self::ColumnGap
             | Self::FlexGrow
+            | Self::FlexShrink
+            | Self::AlignSelf
             | Self::FlexBasis => false,
             Self::LineHeight
             | Self::LetterSpacing
@@ -485,6 +495,8 @@ impl PropertyId {
             Self::Direction => "ltr",
             Self::RowGap | Self::ColumnGap => "normal",
             Self::FlexGrow => "0",
+            Self::FlexShrink => "1",
+            Self::AlignSelf => "auto",
             Self::FlexBasis => "auto",
         }
     }
@@ -497,5 +509,5 @@ impl PropertyId {
 
 impl PropertyId {
     /// Number of known properties.
-    pub const COUNT: usize = 75;
+    pub const COUNT: usize = 77;
 }

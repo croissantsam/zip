@@ -47,3 +47,14 @@ fail fetch/content-length/parsing.window.js @fetch first baseline run: not triag
 fail fetch/content-length/too-long.window.js @fetch first baseline run: not triaged
 fail fetch/h1-parsing/h1-parsing.tentative.html @fetch first baseline run: not triaged
 fail fetch/h1-parsing/resources-with-0x00-in-header.window.js @fetch first baseline run: not triaged
+skip fetch/http-cache/basic-auth-cache-test.html @fetch not a testharness test
+fail fetch/http-cache/cache-mode.any.js @fetch 2 of 5 checks need Request.cache
+fail fetch/http-cache/cc-request.any.js @fetch 2 of 12 checks need Request.cache or a real clock
+fail fetch/http-cache/credentials.tentative.any.js @fetch 2 of 2 checks need the credentials mode in the cache key
+fail fetch/http-cache/freshness.any.js @fetch 1 of 17 checks waits for 3 s of real time that the harness does not advance
+fail fetch/http-cache/no-vary-search.tentative.any.js @fetch 6 of 13 checks need the No-Vary-Search field
+fail fetch/http-cache/post-patch.any.js @fetch 2 of 2 checks want a cache hit and a fresh body at once
+fail fetch/http-cache/pragma-no-cache-with-cache-control.html @fetch 1 of 2 checks gets an empty second body
+fail fetch/http-cache/resources/split-cache-popup-with-iframe.html @fetch support file that needs window.open and postMessage
+fail fetch/http-cache/resources/split-cache-popup.html @fetch support file that needs window.open and postMessage
+fail fetch/http-cache/split-cache.html @fetch 4 checks need window.open and postMessage

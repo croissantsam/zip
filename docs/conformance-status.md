@@ -17,14 +17,14 @@ run, never from this page.
 |---|---|---|---|---|
 | WPT, html5lib parser cases | `3d7a5a5` | 62 case files, 1,973 cases | 1,973 cases | 2.5% of the 78,097 WPT test files |
 | WPT, `url/` cases | `3d7a5a5` | 4 run files, 1,376 cases | 1,376 cases | 100% of the 1,376 cases |
-| WPT, `dom/` harness | `3d7a5a5` | 731 run files of 868, 61,772 tests | 60,233 tests | 97% of the 61,772 tests |
-| WPT, `fetch/` harness | `3d7a5a5` | 75 run files of 46 recorded, 1,315 tests | 1,115 tests | 85% of the 1,315 tests |
-| WPT, `domparsing/` harness | `3d7a5a5` | 108 files, 2,576 tests | 940 tests | 36% of the 2,576 tests |
+| WPT, `dom/` harness | `3d7a5a5` | 731 run files of 868, 61,772 tests | 60,265 tests | 97% of the 61,772 tests |
+| WPT, `fetch/` harness | `3d7a5a5` | 92 run files of 57 recorded, 1,458 tests | 1,238 tests | 85% of the 1,458 tests |
+| WPT, `domparsing/` harness | `3d7a5a5` | 108 files, 2,576 tests | 981 tests | 38% of the 2,576 tests |
 | WPT, `mathml/` harness | `3d7a5a5` | 651 files, 2,902 tests | 40 tests | 1.4% of the 2,902 tests |
 | WPT, `html/` harness | `3d7a5a5` | 12,636 run files, 96,378 tests | 11,561 tests | 12.0% of the 96,378 tests |
 | WPT, `conformance-checkers/` | `3d7a5a5` | 4,400 files, 0 tests | 0 | 0% |
 | WPT, eight area harnesses | `3d7a5a5` | `svg/`, `referrer-policy/`, `content-security-policy/`, `mixed-content/`, `service-workers/`, `shadow-dom/`, `navigation-api/`, `webvtt/`: 7,137 files, 49,570 tests | 1,292 tests | 2.6% of the 49,570 tests |
-| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 752 pass, 1,741 fail, 16,497 skip | 752 case files | 4.0% of the 18,990 reftest files |
+| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 770 pass, 1,723 fail, 16,497 skip | 770 case files | 4.1% of the 18,990 reftest files |
 | Test262, V8 | `e4a5a93b` | 53,999 files of 54,293, 85,152 cases | 82,825 cases | 97.3% of the 85,152 cases |
 | Test262, Zip host | `e4a5a93b` | 53,999 files of 54,293, 85,152 cases | 82,788 cases | 97.2% of the 85,152 cases |
 
@@ -40,11 +40,11 @@ reads counts as not run, not as a measured failure.
 | `html/syntax/parsing` (outside the 78,097) | 62 `.dat` | — | cases | 1,973 | 0 | 0% |
 | `url/` | 6 | 0.0% | cases | 1,376 | 0 | 0% |
 | `dom/` | 796 | 1.0% | subtests | 59,975 | 1,652 | 2.7% |
-| `fetch/` | 346 | 0.4% | tests | 1,115 | 200 | 15.2% |
+| `fetch/` | 346 | 0.4% | tests | 1,238 | 220 | 15.1% |
 | `cookies/` | 61 | 0.1% | tests | 298 | 137 (105 fail, 32 timeout) | 31.5% |
-| `xhr/` | 146 | 0.2% | tests | 447 | 176 (168 fail, 8 timeout) | 28.3% |
+| `xhr/` | 146 | 0.2% | tests | 471 | 152 (144 fail, 8 timeout) | 24.4% |
 | `domparsing/` | 104 | 0.1% | tests | 192 | 4,960 (4,576 fail, 384 timeout) | 96.3% |
-| `css/` reftests | 18,990 | 24.3% | files | 752 | 18,286 (1,741 fail, 16,497 skip) | 96.3% |
+| `css/` reftests | 18,990 | 24.3% | files | 770 | 18,220 (1,723 fail, 16,497 skip) | 95.9% |
 | `css/` other cases | 21,554 | 27.6% | files | 0 | 21,554 not run | 100% |
 | `html/` outside the parser cases | 12,275 | 15.7% | tests | 11,561 | 84,817 | 88.0% |
 | `conformance-checkers/` | 4,172 | 5.3% | files | 0 | 4,172 not run | 100% |
@@ -66,7 +66,7 @@ the files that no runner reads yet.
 
 The `dom/` harness also reads `.any.js` and `.js` files that the 78,097 file
 count leaves out, so its own scope is 868 files. The same holds for `fetch/`
-(46 recorded files) and `domparsing/` (108 files). The `mathml/` harness reads 651
+(57 recorded files) and `domparsing/` (108 files). The `mathml/` harness reads 651
 files: the rest of its 870 files are `.mjs` files that it does not classify.
 The `html/` harness reads 12,636 files: the 12,275 WPT files plus 361 variant
 files. `conformance-checkers/` validates markup rather than browser behavior.
@@ -94,15 +94,15 @@ part of `fetch/`, `cookies/`, `xhr/`, `domparsing/`, `mathml/`, `html/`, the
 eight area harnesses
 and the `css/` reftests today, and nothing else of WPT.
 
-The `fetch/` row counts the five directories that run end to end today:
+The `fetch/` row counts the six directories that run and compare today:
 `fetch/api/headers/`, `fetch/api/basic/`, `fetch/api/redirect/`,
-`fetch/content-length/` and `fetch/h1-parsing/`. `fetch/http-cache/` sits outside
-the row: no file of it passes in full yet, because a cache file fails on a
-header the client does not keep. `wpt.fetch.expectations`
-holds every recorded file of the network scope, so the row grows as the rest
-of that list starts to run; it is not the whole of `fetch/` yet. A run of `fetch
-` as one directory also reaches files with no entry, so it is not a complete
-run until that list covers them.
+`fetch/content-length/`, `fetch/h1-parsing/` and `fetch/http-cache/`. Six of the
+17 files of `fetch/http-cache/` pass whole. The rest need `Request.cache`, the
+credentials mode in the cache key, the `No-Vary-Search` field, or a clock that
+the harness advances. `wpt.fetch.expectations` holds every recorded file of the
+network scope, so the row grows as the rest of that list starts to run; it is
+not the whole of `fetch/` yet. A run of `fetch` as one directory also reaches
+files with no entry, so it is not a complete run until that list covers them.
 
 ## The suites
 
@@ -240,12 +240,22 @@ waits for an event or a promise that never settles. The usual missing APIs:
 - A page answers `window.parent` and `window.top` with itself, so a script that
   walks up from a frame reaches the page and stops there.
 - The partial-update methods exist: `appendHTML`, `prependHTML`, `beforeHTML`,
-  `afterHTML`, `replaceWithHTML`, their `Unsafe` twins, and `setHTML`. The markup
-  parses as HTML in the context of the receiver or of its parent, so a `<td>`
-  survives in a `<tr>` and drops in a `<div>`. The safe family removes scripts,
-  and `options.sanitizer.removeElements` removes more. `positional-methods.html`
-  passes 442 of its 480 checks, and `positional-html-into-script-safe.html` is
-  green.
+  `afterHTML`, `replaceWithHTML`, their `Unsafe` twins, and `setHTML`. An inside
+  position parses in the context of the receiver and a sibling position in the
+  context of the parent, so a `<td>` survives in a `<tr>` and drops in a `<div>`.
+  A `template` context keeps its children in its contents node, and the first
+  token picks the mode, so a `<td>` survives there too. The safe family removes
+  scripts, and `options.sanitizer.removeElements` removes more.
+  `positional-methods.html` passes 480 of its 480 checks, and
+  `positional-html-into-script-safe.html` passes 90 of its 91.
+- A `<template shadowrootmode>` in inserted markup becomes the shadow root of
+  its parent, and the template leaves the tree. A script that lands in the
+  contents of a template never runs, and one that lands in an inserted shadow
+  root's host markup runs as usual.
+- A processing instruction has an attribute list: `data` carries the attributes
+  as character references, a clone re-parses it, and `setAttribute`,
+  `removeAttribute`, `hasAttributes` and `getAttributeNames` answer. A live
+  range inside the data collapses on the write.
 - The safe family does nothing when the target is a `<script>`, HTML or SVG, or
   the neighbour of a script's child. An `Unsafe` method runs the scripts of its
   markup when the call passes `{runScripts: true}`, in document order and in the

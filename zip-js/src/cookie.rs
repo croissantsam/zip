@@ -110,6 +110,17 @@ const ACCESSOR: &str = r#"
         enumerable: true
       });
     } catch (error) {}
+    // `document.location` is the location of the page, the same object as the
+    // `location` global.
+    try {
+      Object.defineProperty(doc, 'location', {
+        get: function () {
+          return globalThis.location === undefined ? null : globalThis.location;
+        },
+        configurable: true,
+        enumerable: true
+      });
+    } catch (error) {}
   }
 
   // A host that gives no `location` still gets one, built from the page URL.

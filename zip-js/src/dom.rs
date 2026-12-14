@@ -768,7 +768,11 @@ impl Insertion {
 /// Returns `Ok(None)` when a sibling position names a node with no parent or a
 /// safe call meets a script: the standard returns there without a change and
 /// without an exception. Otherwise it returns the inserted top-level nodes, in
-/// document order, so the caller can run their scripts when it asked to.
+/// document order, and whether their scripts may run.
+///
+/// The caller walks the nodes for a declarative shadow root and runs their
+/// scripts. It needs the nodes in both cases, so the rule that keeps a script
+/// quiet belongs to `runs_scripts`, not to an empty list.
 pub(crate) fn partial_update(
     document: &mut Document,
     receiver: NodeId,
@@ -776,7 +780,7 @@ pub(crate) fn partial_update(
     html: &str,
     safe: bool,
     removed: &[String],
-) -> Result<Option<Vec<NodeId>>, DomError> {
+) -> Result<Option<Update>, DomError> {
     let parent = match insertion {
         Insertion::Append | Insertion::Prepend => Some(receiver),
         _ => document.node(receiver).and_then(|node| node.parent()),
@@ -801,18 +805,24 @@ pub(crate) fn partial_update(
     }
     // The children of a template live in its contents fragment, so an append to
     // the template element lands there. A script that lands in that fragment
-    // does not run.
-    let mut runs_scripts = true;
-    if insertion.is_inside() {
-        if let Some(contents) = template_contents(document, receiver) {
-            parent = contents;
-            runs_scripts = false;
-        }
+    // does not run, whether the call inserts inside it or next to one of its
+    // children.
+    if insertion.is_inside()
+        && let Some(contents) = template_contents(document, receiver)
+    {
+        parent = contents;
     }
+    let runs_scripts = !is_template_contents(document, parent);
     reject_partial_parent(document, parent, insertion)?;
-    let context = element_context(document, receiver)
-        .or_else(|| element_context(document, parent))
-        .unwrap_or_else(|| "div".to_owned());
+    // An inside position parses in the context of the receiver, and a sibling
+    // position in the context of the parent: `<td>` survives next to a `<td>`
+    // of a `<tr>`, and drops next to one of a `<div>`.
+    let context = if insertion.is_inside() {
+        context_of(document, receiver).or_else(|| context_of(document, parent))
+    } else {
+        context_of(document, parent).or_else(|| context_of(document, receiver))
+    }
+    .unwrap_or_else(|| "div".to_owned());
     let reference = match insertion {
         Insertion::Append => None,
         Insertion::Prepend => document
@@ -823,19 +833,30 @@ pub(crate) fn partial_update(
         Insertion::ReplaceWith => Some(receiver),
     };
     let holder = parse_into_fragment(document, &context, html, safe, removed)?;
-    let inserted: Vec<NodeId> = if runs_scripts {
-        document
-            .node(holder)
-            .map(|node| node.children().to_vec())
-            .unwrap_or_default()
-    } else {
-        Vec::new()
-    };
+    let inserted: Vec<NodeId> = document
+        .node(holder)
+        .map(|node| node.children().to_vec())
+        .unwrap_or_default();
     insert_before(document, parent, holder, reference)?;
     if insertion == Insertion::ReplaceWith {
         remove(document, receiver)?;
     }
-    Ok(Some(inserted))
+    Ok(Some(Update {
+        inserted,
+        runs_scripts,
+    }))
+}
+
+/// What one partial-update call inserted.
+///
+/// `inserted` holds the top-level nodes in document order, and `runs_scripts`
+/// says whether the parser may run their scripts: a script that lands in the
+/// contents of a template never runs.
+pub(crate) struct Update {
+    /// The top-level nodes the call inserted, in document order.
+    pub(crate) inserted: Vec<NodeId>,
+    /// Whether the caller may run the scripts of `inserted`.
+    pub(crate) runs_scripts: bool,
 }
 
 /// Parses `html` in the context of `receiver` and inserts it at `insertion`.
@@ -1203,6 +1224,20 @@ fn is_script_element(document: &Document, node: NodeId) -> bool {
     element.name() == "script" && matches!(element.namespace(), Namespace::Html | Namespace::Svg)
 }
 
+/// Returns the parser context that one node gives, or the context of the
+/// element that owns it.
+///
+/// The contents fragment of a template has no name of its own, and the standard
+/// parses its markup with the template element as the context.
+fn context_of(document: &Document, node: NodeId) -> Option<String> {
+    element_context(document, node).or_else(|| {
+        if !is_template_contents(document, node) {
+            return None;
+        }
+        element_context(document, document.node(node)?.parent()?)
+    })
+}
+
 /// Returns the parser context that one node gives.
 fn element_context(document: &Document, node: NodeId) -> Option<String> {
     let element = document.node(node)?.data().as_element()?;
@@ -1229,6 +1264,26 @@ fn template_contents(document: &Document, node: NodeId) -> Option<NodeId> {
                 .node(*child)
                 .is_some_and(|child| matches!(child.data(), NodeData::TemplateContents))
         })
+}
+
+/// Reports whether `node` is the contents fragment of a template element.
+///
+/// A document fragment and a shadow root use the same node kind, so the test is
+/// the parent: only a template's contents sit under its own template element.
+fn is_template_contents(document: &Document, node: NodeId) -> bool {
+    let Some(node) = document.node(node) else {
+        return false;
+    };
+    if !matches!(node.data(), NodeData::TemplateContents) {
+        return false;
+    }
+    node.parent().is_some_and(|parent| {
+        document.node(parent).is_some_and(|parent| {
+            parent.data().as_element().is_some_and(|element| {
+                element.namespace() == Namespace::Html && element.name() == "template"
+            })
+        })
+    })
 }
 
 /// Replaces the children of an `html` element with the head and the body of a

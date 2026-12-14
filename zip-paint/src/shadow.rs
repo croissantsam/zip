@@ -20,16 +20,22 @@ pub(crate) fn paint(image: &mut RgbaImage, frame: Rect, radius: f32, shadow: &Bo
         return;
     }
     let spread = whole(shadow.spread);
+    // A blur spreads the shadow past its own edge, so the mask keeps room for
+    // half the blur radius on every side. Without that room the average at the
+    // edge only sees the inside of the shadow and the edge stays sharp.
+    let pad = (blur(shadow.blur) / 2.0).ceil() as i32;
     let left = frame
         .x
         .saturating_add(whole(shadow.x))
-        .saturating_sub(spread);
+        .saturating_sub(spread)
+        .saturating_sub(pad);
     let top = frame
         .y
         .saturating_add(whole(shadow.y))
-        .saturating_sub(spread);
-    let width = i64::from(frame.width) + 2 * i64::from(spread);
-    let height = i64::from(frame.height) + 2 * i64::from(spread);
+        .saturating_sub(spread)
+        .saturating_sub(pad);
+    let width = i64::from(frame.width) + 2 * i64::from(spread) + 2 * i64::from(pad);
+    let height = i64::from(frame.height) + 2 * i64::from(spread) + 2 * i64::from(pad);
     let (Ok(width), Ok(height)) = (u32::try_from(width), u32::try_from(height)) else {
         return;
     };
@@ -43,7 +49,13 @@ pub(crate) fn paint(image: &mut RgbaImage, frame: Rect, radius: f32, shadow: &Bo
         return;
     }
     let radius = (radius + spread as f32).max(0.0);
-    let mut mask = mask(&area, radius);
+    let sharp = Rect {
+        x: left + pad,
+        y: top + pad,
+        width: width.saturating_sub(2 * pad.max(0) as u32),
+        height: height.saturating_sub(2 * pad.max(0) as u32),
+    };
+    let mut mask = mask(&area, &sharp, radius);
     let kernel = (blur(shadow.blur) / 2.0).round() as usize;
     if kernel > 0 {
         blur_mask(&mut mask, width as usize, height as usize, kernel);
@@ -73,13 +85,13 @@ fn blur(value: f32) -> f32 {
 ///
 /// A pixel is covered when it falls in the rectangle with its corners rounded,
 /// which is the shape of the box the shadow copies.
-fn mask(area: &Rect, radius: f32) -> Vec<u8> {
+fn mask(area: &Rect, sharp: &Rect, radius: f32) -> Vec<u8> {
     let mut mask = vec![0_u8; area.width as usize * area.height as usize];
     for row in 0..i64::from(area.height) {
         for column in 0..i64::from(area.width) {
             let x = i64::from(area.x) + column;
             let y = i64::from(area.y) + row;
-            if rect::inside(*area, radius, x, y) {
+            if rect::inside(*sharp, radius, x, y) {
                 if let Some(cell) =
                     mask.get_mut(row as usize * area.width as usize + column as usize)
                 {

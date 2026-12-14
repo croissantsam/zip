@@ -11,7 +11,7 @@
 //! elements to drop.
 
 use super::bindings::{
-    node_from_object, string, throw_dom_error, throw_dom_exception, throw_type_error,
+    node_from_object, node_object, string, throw_dom_error, throw_dom_exception, throw_type_error,
 };
 use super::dom::{self, Insertion};
 use super::{ScriptError, with_session_mut};
@@ -196,14 +196,46 @@ fn partial_update(
         )
     });
     match outcome {
-        Some(Ok(inserted)) => {
-            if run_scripts && let Some(inserted) = inserted {
-                run_inserted_scripts(scope, inserted);
+        Some(Ok(Some(update))) => {
+            attach_declarative_shadow_roots(scope, &update.inserted);
+            if run_scripts && update.runs_scripts {
+                run_inserted_scripts(scope, update.inserted);
             }
         }
+        Some(Ok(None)) | None => {}
         Some(Err(error)) => throw_dom_error(scope, error),
-        None => {}
     }
+}
+
+/// Attaches the declarative shadow roots of the nodes one call inserted.
+///
+/// A `<template shadowrootmode>` becomes the shadow root of its parent element,
+/// and the template leaves the tree. The shadow classes hold their records in
+/// JavaScript, so the host builds the array of new nodes and lets
+/// `__zipAttachDeclarativeShadowRoots` walk it.
+fn attach_declarative_shadow_roots(scope: &mut PinScope<'_, '_>, inserted: &[NodeId]) {
+    if inserted.is_empty() {
+        return;
+    }
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, "__zipAttachDeclarativeShadowRoots") else {
+        return;
+    };
+    let Some(function) = global.get(scope, key.into()) else {
+        return;
+    };
+    if !function.is_function() {
+        return;
+    }
+    let array = Array::new(scope, inserted.len() as i32);
+    for (index, node) in inserted.iter().enumerate() {
+        let object = node_object(scope, *node);
+        array.set_index(scope, index as u32, object.into());
+    }
+    let function = function.cast::<v8::Function>();
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    function.call(&try_catch, global.into(), &[array.into()]);
 }
 
 /// Runs the scripts of the nodes one call inserted, in document order.

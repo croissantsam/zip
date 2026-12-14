@@ -41,6 +41,11 @@ const CLASSES: &str = r#"
   Object.defineProperty(Document.prototype, Symbol.toStringTag, {
     value: 'Document', configurable: true
   });
+  // `document.forms` is the live collection of the forms of the document.
+  Object.defineProperty(Document.prototype, 'forms', {
+    get: function () { return globalThis.__zipDocumentForms(this); },
+    configurable: true
+  });
   globalThis.Document = Document;
 
   // An XML document made by `createDocument` has its own interface, and it is

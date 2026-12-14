@@ -26,7 +26,8 @@
 //! - `window.history`, `window.name`, `window.length` and `window.open` reach
 //!   the page through the `WindowHost` bridge of `zip-js`. A realm notes its
 //!   writes and the page applies them when the realm closes; a `window.open`
-//!   request waits for the host in [`Page::take_window_requests`].
+//!   request gets a proxy identifier at once, and a host opens the page with
+//!   [`Engine::open_window_requests`] and links it to the proxy.
 //! - Page scripts through V8, in the `zip-js` crate. A host
 //!   calls [`Page::run_script`] for one script, or [`Page::open_script_realm`]
 //!   for a realm that keeps its globals and microtask queue across
