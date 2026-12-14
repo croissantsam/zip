@@ -3,7 +3,7 @@
 This is a plan, not a new part of the charter. The test rules stay in §16, the
 brick rules in §4 and the rendering boundary in §3 and §18.
 
-Status: steps 1 and 2 exist. `zip-wpt-reftest` finds the 18,992 case files
+Status: steps 1 and 2 exist. `zip-wpt-reftest` finds the 18,990 case files
 under `css/` at the pin and records every one as a skip with reason `no-render`;
 its expectation file lists them. `zip-engine` has `RgbaImage` and `Page::render`,
 which returns the white canvas of the viewport. There is no layout, no paint of
@@ -24,13 +24,15 @@ reference page, then compares the pixels:
 - `reftest-wait` on `<html>` tells the runner to wait for the page script.
 
 The case is upstream code. We never write a test and we never edit a case: the
-case is the failing test of the TDD loop. The pinned checkout holds 18,992
+case is the failing test of the TDD loop. The pinned checkout holds 18,990
 reftest case files under `tests/wpt/css`, and the reference pages are part of
 WPT too.
 
-Only `<link>` counts. One upstream file writes `<line rel="match">`, a typo in
-`css/css-images/gradient/gradient-eval-010.html`, and WPT does not treat it as a
-reftest either, so the runner leaves it out.
+Only a real `<link>` element counts, and the brick's HTML parser decides what is
+one. One upstream file writes `<line rel="match">`, a typo in
+`css/css-images/gradient/gradient-eval-010.html`, and two more write their
+`<link rel="match">` inside an HTML comment. WPT does not treat those files as
+reftests either, so the runner leaves them out.
 
 ## What blocks the slice today
 
@@ -130,7 +132,7 @@ cargo run -p zip-conformance -- compare \
 
 ## Counts
 
-- Scope: the reftest case files of the pinned checkout, 18,992 under `css/` at
+- Scope: the reftest case files of the pinned checkout, 18,990 under `css/` at
   the pin.
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.

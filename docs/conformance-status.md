@@ -18,7 +18,7 @@ run, never from this page.
 | WPT, html5lib parser cases | `3d7a5a5` | 62 case files, 1,973 cases | 1,973 cases | 2.5% of the 78,097 WPT test files |
 | WPT, `url/` cases | `3d7a5a5` | 4 run files, 1,376 cases | 1,376 cases | 100% of the 1,376 cases |
 | WPT, `dom/` harness | `3d7a5a5` | 611 run files of 868, 61,011 tests | 55,153 tests | 90% of the 61,011 tests |
-| WPT, reftests | `3d7a5a5` | 18,992 case files under `css/`, all skipped: no render | 0 | 0% of the 18,992 reftest files |
+| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`, all skipped: no render | 0 | 0% of the 18,990 reftest files |
 | Test262 | `e4a5a93b` | No case wired, 54,293 test files | 0 | 0% |
 
 Completion puts the whole suite in the scope and the passing checks in the

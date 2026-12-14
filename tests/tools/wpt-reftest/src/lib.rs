@@ -2,18 +2,25 @@
 //!
 //! A reftest is a document with a `<link rel="match">` or a
 //! `<link rel="mismatch">` reference. WPT renders both pages and compares their
-//! pixels. Zip has no layout and no paint yet, so this runner finds the cases
+//! pixels. The HTML parser of the `html5lib-parser` brick reads the markup, so a
+//! tag inside a comment or a script is not a link. Zip has no layout and no paint
+//! yet, so this runner finds the cases
 //! and records every one as a skip with the reason `no-render`. The rendering
 //! step and the comparison arrive with the first paint slice, planned in
 //! `docs/first-paint-plan.md`.
 //!
 //! One result is written per case file, which is WPT's own granularity.
 
+use html5lib_parser::{ParseOptions, parse_into};
 use std::fmt;
 use std::fmt::Write as _;
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
+
+mod tree;
+
+use tree::Probe;
 
 /// Directory under the suite root that holds the reftest scope.
 pub const DEFAULT_SCOPE: &str = "css";
@@ -129,11 +136,10 @@ pub fn run_suite(suite: &Path, revision: &str, filter: &str) -> Result<RunSummar
             source,
         })?;
         let text = String::from_utf8_lossy(&bytes);
-        let Some(link) = reftest_link(&text) else {
+        let Some(href) = reftest_href(&text) else {
             continue;
         };
-        let reference =
-            resolve(&path, &link.href).filter(|reference| suite.join(reference).is_file());
+        let reference = resolve(&path, &href).filter(|reference| suite.join(reference).is_file());
         let outcome = match &reference {
             Some(_) => Outcome::Skip(NO_RENDER.to_owned()),
             None => Outcome::Skip(NO_REFERENCE.to_owned()),
@@ -212,21 +218,18 @@ impl RunSummary {
     }
 }
 
-/// One `<link rel="match">` or `<link rel="mismatch">` of a case.
-struct Link {
-    href: String,
-}
-
-/// Returns the first reftest link of a document.
-fn reftest_link(html: &str) -> Option<Link> {
-    let mut from = 0;
-    while let Some(start) = find_ci(html, "<link", from) {
-        let rest = &html[start..];
-        let end = rest.find('>')?;
-        let tag = &rest[..end];
-        from = start + end + 1;
-
-        let Some(rel) = attribute(tag, "rel") else {
+/// Returns the reference href of a case, from its first reftest link.
+///
+/// The brick's parser builds a tree, so only a real `link` element counts: a
+/// tag inside a comment, a style or a script is text, and an unknown element
+/// such as the `<line>` of one upstream file is not a link.
+fn reftest_href(html: &str) -> Option<String> {
+    let probe = parse_into(Probe::new(), html, ParseOptions::default());
+    for node in probe.elements() {
+        if probe.name(node) != Some("link") {
+            continue;
+        }
+        let Some(rel) = probe.attribute(node, "rel") else {
             continue;
         };
         let is_reference = rel.split_ascii_whitespace().any(|token| {
@@ -235,82 +238,11 @@ fn reftest_link(html: &str) -> Option<Link> {
         if !is_reference {
             continue;
         }
-        let Some(href) = attribute(tag, "href") else {
-            continue;
-        };
-        return Some(Link {
-            href: href.to_owned(),
-        });
-    }
-    None
-}
-
-/// Finds `needle` in `haystack`, ignoring ASCII case, from `from`.
-fn find_ci(haystack: &str, needle: &str, from: usize) -> Option<usize> {
-    let bytes = haystack.as_bytes();
-    let needle = needle.as_bytes();
-    if needle.is_empty() {
-        return None;
-    }
-    let last = bytes.len().checked_sub(needle.len())?;
-    let mut index = from.min(last);
-    while index <= last {
-        if bytes
-            .get(index..index + needle.len())
-            .is_some_and(|window| window.eq_ignore_ascii_case(needle))
-        {
-            return Some(index);
+        if let Some(href) = probe.attribute(node, "href") {
+            return Some(href.to_owned());
         }
-        index += 1;
     }
     None
-}
-
-/// Reads one attribute value from a tag slice.
-fn attribute<'tag>(tag: &'tag str, name: &str) -> Option<&'tag str> {
-    let bytes = tag.as_bytes();
-    let name = name.as_bytes();
-    let last = bytes.len().checked_sub(name.len())?;
-    let mut index = 0;
-    while index <= last {
-        if bytes
-            .get(index..index + name.len())
-            .is_some_and(|window| window.eq_ignore_ascii_case(name))
-            && (index == 0 || !is_name_byte(bytes[index - 1]))
-            && bytes
-                .get(index + name.len())
-                .is_none_or(|byte| !is_name_byte(*byte))
-        {
-            let mut after = index + name.len();
-            while bytes.get(after).is_some_and(u8::is_ascii_whitespace) {
-                after += 1;
-            }
-            if bytes.get(after) == Some(&b'=') {
-                after += 1;
-                while bytes.get(after).is_some_and(u8::is_ascii_whitespace) {
-                    after += 1;
-                }
-                let quote = *bytes.get(after)?;
-                if quote == b'"' || quote == b'\'' {
-                    let start = after + 1;
-                    let length = tag.get(start..)?.find(char::from(quote))?;
-                    return tag.get(start..start + length);
-                }
-                let end = tag
-                    .get(after..)?
-                    .find(char::is_whitespace)
-                    .map_or(tag.len(), |offset| after + offset);
-                return tag.get(after..end);
-            }
-        }
-        index += 1;
-    }
-    None
-}
-
-/// Reports whether a byte can be part of an attribute name.
-fn is_name_byte(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_' || byte == b':' || byte == b'#'
 }
 
 /// Resolves a reference href against a case path, without touching the disk.

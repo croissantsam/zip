@@ -3,8 +3,9 @@
 # Cases: reftests of the pinned WPT checkout, run by zip-wpt-reftest.
 # A case passes when its page and its reference page render the same pixels.
 # The runner does not render yet, so every case is a recorded skip with the
-# reason no-render. Remove a line when Zip starts to pass the case: a recorded
-# skip that the runner executes is reported as a stale skip.
+# reason no-render. A link inside an HTML comment is not a case, because the
+# brick's parser reads the markup. Remove a line when Zip starts to pass the
+# case: a recorded skip that the runner executes is reported as a stale skip.
 # The plan is in docs/first-paint-plan.md.
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
@@ -15126,7 +15127,6 @@ skip css/css-transforms/css-transform-3d-rotateZ-negative.html @paint 1 case not
 skip css/css-transforms/css-transform-3d-rotateZ-positive.html @paint 1 case not rendered: the engine has no layout or paint yet
 skip css/css-transforms/css-transform-3d-transform-style.html @paint 1 case not rendered: the engine has no layout or paint yet
 skip css/css-transforms/css-transform-animate-translate-implied-y.html @paint 1 case not rendered: the engine has no layout or paint yet
-skip css/css-transforms/css-transform-inherit-rotate.html @paint 1 case not rendered: the reference file is missing
 skip css/css-transforms/css-transform-inherit-scale.html @paint 1 case not rendered: the engine has no layout or paint yet
 skip css/css-transforms/css-transform-scale-001-manual.html @paint 1 case not rendered: the engine has no layout or paint yet
 skip css/css-transforms/css-transform-scale-002.html @paint 1 case not rendered: the engine has no layout or paint yet
@@ -17339,7 +17339,6 @@ skip css/css-view-transitions/navigation/resources/chromium-paint-holding-timeou
 skip css/css-view-transitions/navigation/root-element-transition-iframe-cross-origin.sub.html @paint 1 case not rendered: the engine has no layout or paint yet
 skip css/css-view-transitions/navigation/root-element-transition-iframe-with-startVT-on-main.html @paint 1 case not rendered: the engine has no layout or paint yet
 skip css/css-view-transitions/navigation/root-element-transition-iframe.html @paint 1 case not rendered: the engine has no layout or paint yet
-skip css/css-view-transitions/navigation/transition-to-prerender-manual.html @paint 1 case not rendered: the reference file is missing
 skip css/css-view-transitions/nested/adjust-transform-with-scale.tentative.html @paint 1 case not rendered: the engine has no layout or paint yet
 skip css/css-view-transitions/nested/adjust-transform.tentative.html @paint 1 case not rendered: the engine has no layout or paint yet
 skip css/css-view-transitions/nested/compute-explicit-name-direct.tentative.html @paint 1 case not rendered: the engine has no layout or paint yet

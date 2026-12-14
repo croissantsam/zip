@@ -36,18 +36,24 @@ compare steps arrive with the first paint slice, planned in
   `zip-conformance compare` decides pass or fail.
 - The runner uses no network, no WebDriver and no script. A scripted case is a
   skip with a reason.
-- Comment and script text is not parsed; only `<link>` tags are read.
+- The HTML parser of the `html5lib-parser` brick reads each case into a probe
+  tree, so only a real `link` element counts. A link inside a comment, a style
+  or a script is text, and a misspelled element such as one upstream `<line>`
+  is not a link. The parser drops nothing else the runner needs.
 
 ## Dependencies
 
-`zip-conformance` only. The engine dependency arrives with the render step; do
-not add it before there is a call to make.
+`html5lib-parser` and `zip-conformance`. The parser is the brick, used by path
+like `zip-dom` uses it; a parsing fix goes into the brick, never into this
+crate. The engine dependency arrives with the render step; do not add it before
+there is a call to make.
 
 ## Module layout
 
 | File | Responsibility |
 |---|---|
-| `src/lib.rs` | Discovery, link reading, path resolution, results file |
+| `src/lib.rs` | Discovery, link lookup, path resolution, results file |
+| `src/tree.rs` | The probe tree that the parser fills |
 | `src/main.rs` | Command line |
 
 ## Build and run
