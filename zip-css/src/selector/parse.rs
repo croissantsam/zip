@@ -252,6 +252,7 @@ impl<'t, 'a> Parser<'t, 'a> {
                 "only-child" => PseudoClass::OnlyChild,
                 "only-of-type" => PseudoClass::OnlyOfType,
                 "empty" => PseudoClass::Empty,
+                "invalid" => PseudoClass::Invalid,
                 "scope" => PseudoClass::Scope,
                 "root" => PseudoClass::Root,
                 "host" => PseudoClass::Host,
@@ -558,7 +559,7 @@ fn parse_has(items: &[Token<'_>]) -> Result<HasSelector, SelectorError> {
 
 /// Adds a `:scope` compound in front of `selector`, joined by `combinator`.
 fn anchor(combinator: Combinator, selector: Selector) -> Selector {
-    let scope = CompoundSelector::new(vec![SimpleSelector::Pseudo(PseudoClass::Scope)]);
+    let scope = CompoundSelector::new(vec![SimpleSelector::Pseudo(PseudoClass::HasAnchor)]);
     let mut compounds = Vec::with_capacity(selector.compounds().len() + 1);
     compounds.push(scope);
     compounds.extend(selector.compounds().iter().cloned());

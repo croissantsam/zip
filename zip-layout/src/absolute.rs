@@ -80,6 +80,7 @@ pub(crate) fn layout_absolute(
         clip: None,
         clips: clips(style),
         transform: None,
+        z_index: z_index(style),
     });
 
     let inside = Containing {

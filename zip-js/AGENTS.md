@@ -32,7 +32,9 @@ CSS layout or the shell.
   move a virtual clock so a test can age a cached entry.
 - `ScriptRealm::pump`: one step of the network side of the event loop. It
   drains the response pieces through `__zipNetPart` before the finished queue,
-  which it settles through `__zipNetSettle`.
+  which it settles through `__zipNetSettle`. A request remembers the realm root
+  that started it, and a piece or a finished response is delivered in that
+  realm, so a `fetch` of a frame resolves in the frame and not in the page.
 - `CookieBridge`, `set_bridge`, `set_document_url`: the cookie store that
   `document.cookie` asks. The jar stays in the host; this crate only declares
   the two calls and keeps the URL of the page.
@@ -374,8 +376,10 @@ a  plain `location` object. The setters go back through the brick, so a value
   bytes of its `src` through
   `set_frame_loader` (`FrameLoader`): the engine never reads a file or a
   socket itself, and a host that gives `None` leaves the frame empty. A script
-  of a frame whose `src` is a `data:` URL is decoded by the realm, and another
-  script source comes from the same loader. A frame has no navigation.
+  of a frame whose `src`   is a `data:` URL is decoded by the realm, and another
+  script source comes from the same loader. A navigation marks the old frame
+  window inactive, and the network drops its late responses without an XHR
+  event. A frame has no navigation.
 - `navigator.cookieEnabled` answers `true`, and so does the navigator of a
   frame that a cookie policy would block: the realm has one cookie store.
 - `window.history`, `window.name`, `window.length`, `window.opener`,
@@ -520,7 +524,9 @@ a  plain `location` object. The setters go back through the brick, so a value
   A click a script starts with `element.click()` is trusted. An `on*` handler attribute is a listener
   added at the position of its assignment; a body or frameset forwards it to
   the window, and `onload` on an element is stored only, because `frame` calls
-  it itself.
+  it itself. `window.postMessage` sets `event.source` to the global of the
+  realm that called it, read from the entered context, so a frame can reply to
+  the page with `event.source.postMessage`.
 
 ## Script modules
 

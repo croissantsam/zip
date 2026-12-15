@@ -19,6 +19,14 @@ pub(crate) enum Scheme {
     Absolute,
 }
 
+/// Reads the `z-index` of a box. `auto` and an unreadable value give zero,
+/// which paints in document order.
+pub(crate) fn z_index(style: Option<&ComputedStyle<'_>>) -> i32 {
+    style
+        .and_then(|style| style.get(PropertyId::ZIndex).trim().parse().ok())
+        .unwrap_or(0)
+}
+
 /// Reads the positioning scheme of a box.
 ///
 /// `fixed` is absolute against the viewport, and `sticky` behaves as `static`

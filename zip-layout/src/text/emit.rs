@@ -34,6 +34,8 @@ pub(super) struct Frame {
     /// The containing block of the box, which the positioned descendants of
     /// its inline boxes resolve against.
     pub containing: Containing,
+    /// `z-index` of the block that holds the runs.
+    pub z_index: i32,
 }
 
 /// Where the runs of a block go, and where the block children of an inline box
@@ -141,11 +143,11 @@ pub(super) fn emit<'f>(
                     x + offset + placed.x
                 };
                 if let Some(paint) = control.paint {
-                    let mut frame = paint;
+                    let mut paint_frame = paint;
                     // The rectangle of a run is its content box, and the
                     // fragment grows it by the padding, so the border stands
                     // on the edge of the border box.
-                    frame.padding = [0.0; 4];
+                    paint_frame.padding = [0.0; 4];
                     sink.runs().push(TextRun {
                         x: left,
                         y: top,
@@ -154,7 +156,8 @@ pub(super) fn emit<'f>(
                         color: [0, 0, 0, 0],
                         decoration: None,
                         clip: None,
-                        paint: Some(frame),
+                        paint: Some(paint_frame),
+                        z_index: frame.z_index,
                     });
                 }
                 let (across, down) = control.inner_origin();
@@ -171,6 +174,7 @@ pub(super) fn emit<'f>(
                     trim_start: false,
                     trim_end: false,
                     containing: frame.containing,
+                    z_index: frame.z_index,
                 };
                 emit(&inner, &inner_frame, document, styles, sink);
                 continue;
@@ -188,8 +192,8 @@ pub(super) fn emit<'f>(
                 };
                 let box_top = top + placed.dy;
                 if let Some(paint) = inside.paint {
-                    let mut frame = paint;
-                    frame.padding = [0.0; 4];
+                    let mut paint_frame = paint;
+                    paint_frame.padding = [0.0; 4];
                     sink.runs().push(TextRun {
                         x: left,
                         y: box_top,
@@ -198,7 +202,8 @@ pub(super) fn emit<'f>(
                         color: [0, 0, 0, 0],
                         decoration: None,
                         clip: None,
-                        paint: Some(frame),
+                        paint: Some(paint_frame),
+                        z_index: frame.z_index,
                     });
                 }
                 let (across, down) = inside.inner_origin();
@@ -252,6 +257,7 @@ pub(super) fn emit<'f>(
                     trim_start: false,
                     trim_end: false,
                     containing: inner_containing,
+                    z_index: frame.z_index,
                 };
                 emit(&inner, &inner_frame, document, styles, sink);
                 continue;
@@ -280,6 +286,7 @@ pub(super) fn emit<'f>(
                         decoration: None,
                         clip: None,
                         paint: placed.style.paint,
+                        z_index: frame.z_index,
                     };
                     append(sink.runs(), run);
                 }
@@ -310,6 +317,7 @@ pub(super) fn emit<'f>(
                 color: placed.style.color,
                 decoration,
                 clip: None,
+                z_index: frame.z_index,
                 paint: placed.style.paint,
             };
             append(sink.runs(), run);

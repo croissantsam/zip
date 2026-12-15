@@ -166,6 +166,7 @@ fn layout<'f>(
             width: content_width,
             height: None,
         }),
+        z_index: crate::style::z_index(styles.get(node)),
     };
     emit(&lines, &frame, document, styles, sink)
 }

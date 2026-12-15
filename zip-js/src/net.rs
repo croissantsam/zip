@@ -20,8 +20,10 @@
 //! without an encoding guess.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::fmt;
 use v8::{FunctionCallbackArguments, Integer, PinScope, ReturnValue, Value};
+use zip_dom::NodeId;
 
 use crate::ScriptError;
 
@@ -341,6 +343,8 @@ pub trait Network {
 thread_local! {
     /// The network of the open realm of this thread, if the host gave one.
     static NETWORK: RefCell<Option<Box<dyn Network>>> = const { RefCell::new(None) };
+    /// The realm root that started each request still waiting for its answer.
+    static REQUEST_REALMS: RefCell<HashMap<u64, NodeId>> = RefCell::new(HashMap::new());
 }
 
 /// Sets the network that page requests use on this thread.
@@ -501,7 +505,14 @@ fn fetch_start(
 ) {
     let request = read_request(scope, &arguments);
     let identifier = match start(request) {
-        Ok(id) => id.get() as i32,
+        Ok(id) => {
+            if let Some(root) = crate::realm::current_realm_root(scope) {
+                REQUEST_REALMS.with(|cell| {
+                    cell.borrow_mut().insert(id.get(), root);
+                });
+            }
+            id.get() as i32
+        }
         Err(_) => -1,
     };
     return_value.set(Integer::new(scope, identifier).into());
@@ -606,6 +617,24 @@ pub(crate) fn settle(
     id: RequestId,
     result: Result<Response, NetError>,
 ) {
+    let root = REQUEST_REALMS.with(|cell| cell.borrow_mut().remove(&id.get()));
+    if let Some(root) = root
+        && crate::realm::current_realm_root(scope) != Some(root)
+        && let Some(context) = crate::realm::context_of_realm_root(scope, root)
+    {
+        let scope = &mut v8::ContextScope::new(scope, context);
+        settle_in_realm(scope, id, result);
+        return;
+    }
+    settle_in_realm(scope, id, result);
+}
+
+/// Settles one request in the realm of the current context.
+fn settle_in_realm(
+    scope: &mut PinScope<'_, '_>,
+    id: RequestId,
+    result: Result<Response, NetError>,
+) {
     let global = scope.get_current_context().global(scope);
     let Some(key) = v8::String::new(scope, "__zipNetSettle") else {
         return;
@@ -668,6 +697,20 @@ pub(crate) fn settle(
 /// The call reaches `__zipNetPart` of the realm, which gives the piece to the
 /// request that owns the identifier when it asked for pieces.
 pub(crate) fn part(scope: &mut PinScope<'_, '_>, id: RequestId, part: ResponsePart) {
+    let root = REQUEST_REALMS.with(|cell| cell.borrow().get(&id.get()).copied());
+    if let Some(root) = root
+        && crate::realm::current_realm_root(scope) != Some(root)
+        && let Some(context) = crate::realm::context_of_realm_root(scope, root)
+    {
+        let scope = &mut v8::ContextScope::new(scope, context);
+        part_in_realm(scope, id, part);
+        return;
+    }
+    part_in_realm(scope, id, part);
+}
+
+/// Reports one response piece in the realm of the current context.
+fn part_in_realm(scope: &mut PinScope<'_, '_>, id: RequestId, part: ResponsePart) {
     let global = scope.get_current_context().global(scope);
     let Some(key) = v8::String::new(scope, "__zipNetPart") else {
         return;

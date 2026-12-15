@@ -114,6 +114,7 @@ function resetCanvasState(data, width, height) {
   data.clip = null;
   data.pen = new Pen();
   data.stack = [];
+  data.layer = null;
   var tooLarge = width > 32767 || height > 32767 || width * height > 16777216;
   if (tooLarge) {
     data.surface = { width: width, height: height, data: new Uint8ClampedArray(0), invalid: true };
@@ -147,7 +148,8 @@ function newContext(owner, alpha) {
     matrix: matIdentity(),
     clip: null,
     surface: null,
-    pen: new Pen()
+    pen: new Pen(),
+    layer: null
   };
   Object.defineProperty(ctx, '__zipData', {
     value: data, writable: false, enumerable: false, configurable: false
@@ -684,13 +686,54 @@ defineAccessor('shadowOffsetY', function () {
   if (isFinite(number)) data.state.shadowOffsetY = number;
 }, true);
 
+// The syntax of a CSS filter list for `ctx.filter`: one or more filter
+// functions. Returns the text with its outer spaces removed, or null when the
+// text is not a filter list.
+function validFilterText(text) {
+  var trimmed = String(text).trim();
+  if (trimmed === 'none') return 'none';
+  if (trimmed === '') return null;
+  var rest = trimmed;
+  var length = 0;
+  while (rest.length > 0) {
+    var match = /^\s*([a-z-]+)\(([^()]*)\)/i.exec(rest);
+    if (match === null) return null;
+    var name = match[1].toLowerCase();
+    var argument = match[2].trim();
+    if (argument === '') return null;
+    var number = '[+-]?(?:\\d+\\.?\\d*|\\.\\d+)';
+    if (name === 'blur' || name === 'hue-rotate') {
+      var unit = /^(?:px|em|rem|ex|ch|vw|vh|vmin|vmax|cm|mm|in|pt|pc|q|deg|rad|grad|turn)$/i;
+      if (!new RegExp('^' + number + '([a-z]+)$', 'i').test(argument)) return null;
+      var parts = new RegExp('^' + number + '([a-z]+)$', 'i').exec(argument);
+      if (!unit.test(parts[1])) return null;
+    } else if (name === 'brightness' || name === 'contrast' || name === 'grayscale' ||
+        name === 'invert' || name === 'opacity' || name === 'saturate' || name === 'sepia') {
+      if (!new RegExp('^' + number + '%?$', 'i').test(argument)) return null;
+    } else if (name === 'drop-shadow') {
+      if (argument.length === 0) return null;
+    } else if (name === 'url') {
+      if (argument.length === 0) return null;
+    } else {
+      return null;
+    }
+    length += match[0].length;
+    rest = rest.slice(match[0].length);
+    if (rest.length > 0 && !/^\s/.test(rest)) return null;
+  }
+  return length > 0 ? trimmed : null;
+}
+
 defineAccessor('filter', function () {
   return ensureSurface(this).state.filter;
 }, function (value) {
   var data = ensureSurface(this);
-  var text = String(value);
-  if (text === 'none' || text === '') data.state.filter = 'none';
-  else data.state.filter = text;
+  if (value instanceof CanvasFilter) {
+    data.state.filter = value;
+    return;
+  }
+  var text = validFilterText(value);
+  if (text !== null) data.state.filter = text;
 }, true);
 
 defineAccessor('imageSmoothingEnabled', function () {
@@ -797,6 +840,12 @@ defineMethod('save', function save() {
 
 defineMethod('restore', function restore() {
   var data = ensureSurface(this);
+  // A layer owns its saved state: restore cannot pop the state of the
+  // context that existed before the layer.
+  if (data.layer !== null && data.layer !== undefined &&
+      (data.stack === undefined || data.stack.length <= data.layer.saveDepth)) {
+    throw domError('InvalidStateError', 'restore cannot cross the layer');
+  }
   if (data.stack === undefined || data.stack.length === 0) return;
   var entry = data.stack.pop();
   data.state = entry.state;
@@ -808,6 +857,224 @@ defineMethod('reset', function reset() {
   var data = ensureSurface(this);
   var width = data.surface.width, height = data.surface.height;
   resetCanvasState(data, width, height);
+});
+
+function hasOpenLayer(owner) {
+  var ctx = CONTEXTS.get(owner);
+  if (ctx === undefined) return false;
+  var data = ctx.__zipData;
+  return data !== undefined && data.layer !== null && data.layer !== undefined;
+}
+
+function checkLayerOptions(options) {
+  if (options === undefined || options === null) return;
+  if (typeof options !== 'object' && typeof options !== 'function') {
+    throw new TypeError('the layer options are not an object');
+  }
+  var filter = options.filter;
+  if (filter === null || filter === undefined || typeof filter !== 'object' ||
+      Array.isArray(filter)) return;
+  checkFilterEntry(filter);
+}
+
+// The CanvasFilter init dictionary, as the constructor and the layer options
+// read it. A name the engine does not know is kept as it is.
+function checkFilterEntry(entry) {
+  if (entry === null || entry === undefined || typeof entry !== 'object') {
+    throw new TypeError('the filter is not an object');
+  }
+  var name = entry.name;
+  if (name === 'gaussianBlur') {
+    var deviation = entry.stdDeviation;
+    if (typeof deviation === 'number') {
+      if (!isFinite(deviation) || deviation < 0) {
+        throw new TypeError('the standard deviation is not a valid number');
+      }
+      return;
+    }
+    if (!Array.isArray(deviation) || deviation.length < 1 || deviation.length > 2) {
+      throw new TypeError('the standard deviation is not a valid number');
+    }
+    for (var index = 0; index < deviation.length; index++) {
+      var value = deviation[index];
+      if (typeof value !== 'number' || !isFinite(value) || value < 0) {
+        throw new TypeError('the standard deviation is not a valid number');
+      }
+    }
+    return;
+  }
+  if (name === 'convolveMatrix') {
+    var kernel = entry.kernelMatrix;
+    if (!Array.isArray(kernel) || kernel.length < 1) {
+      throw new TypeError('the kernel matrix is not a matrix');
+    }
+    var width = -1;
+    for (var row = 0; row < kernel.length; row++) {
+      var line = kernel[row];
+      if (!Array.isArray(line)) {
+        throw new TypeError('the kernel matrix is not a matrix');
+      }
+      if (width === -1) width = line.length;
+      else if (line.length !== width) {
+        throw new TypeError('the kernel matrix is not a matrix');
+      }
+      if (kernel.length > 1 && line.length === 0) {
+        throw new TypeError('the kernel matrix is not a matrix');
+      }
+      for (var column = 0; column < line.length; column++) {
+        var number = line[column];
+        if (typeof number !== 'number' || !isFinite(number)) {
+          throw new TypeError('the kernel matrix holds a non-number');
+        }
+      }
+    }
+    return;
+  }
+  if (name === 'colorMatrix') {
+    var type = entry.type;
+    if (type === 'hueRotate' || type === 'saturate') {
+      if (typeof entry.values !== 'number' || !isFinite(entry.values)) {
+        throw new TypeError('the color matrix value is not a number');
+      }
+      return;
+    }
+    if (type === 'luminanceToAlpha') return;
+    var values = entry.values;
+    if (!Array.isArray(values) || values.length !== 20) {
+      throw new TypeError('the color matrix values are not 20 numbers');
+    }
+    for (var item = 0; item < values.length; item++) {
+      if (typeof values[item] !== 'number' || !isFinite(values[item])) {
+        throw new TypeError('the color matrix value is not a number');
+      }
+    }
+    return;
+  }
+  if (name === 'dropShadow') {
+    checkDropShadow(entry);
+    return;
+  }
+  if (name === 'turbulence') {
+    checkTurbulence(entry);
+  }
+}
+
+function hasOwn(object, key) {
+  return Object.prototype.hasOwnProperty.call(object, key);
+}
+
+// WebIDL number conversion: null, booleans and one-item arrays convert to a
+// number; a non-finite result throws a TypeError.
+function filterNumber(value) {
+  var number = Number(value);
+  if (!isFinite(number)) throw new TypeError('the filter value is not a finite number');
+  return number;
+}
+
+function checkDropShadow(entry) {
+  var keys = ['dx', 'dy', 'floodOpacity'];
+  for (var index = 0; index < keys.length; index++) {
+    if (hasOwn(entry, keys[index])) filterNumber(entry[keys[index]]);
+  }
+  if (hasOwn(entry, 'stdDeviation')) {
+    var deviation = entry.stdDeviation;
+    if (Array.isArray(deviation)) {
+      if (deviation.length > 2) {
+        throw new TypeError('the standard deviation is not a valid number');
+      }
+      for (var part = 0; part < deviation.length; part++) {
+        filterNumber(deviation[part]);
+      }
+    } else {
+      filterNumber(deviation);
+    }
+  }
+  if (hasOwn(entry, 'floodColor')) {
+    var color = entry.floodColor;
+    if (typeof color !== 'string') {
+      throw new TypeError('the flood color is not a string');
+    }
+    if (color.trim() !== 'canvas' && parseColor(color) === null) {
+      throw new TypeError('the flood color is not a color');
+    }
+  }
+}
+
+function checkTurbulence(entry) {
+  if (hasOwn(entry, 'baseFrequency')) {
+    var frequency = entry.baseFrequency;
+    if (Array.isArray(frequency)) {
+      if (frequency.length > 2) {
+        throw new TypeError('the base frequency is not a valid number');
+      }
+      for (var part = 0; part < frequency.length; part++) {
+        if (filterNumber(frequency[part]) < 0) {
+          throw new TypeError('the base frequency is negative');
+        }
+      }
+    } else if (filterNumber(frequency) < 0) {
+      throw new TypeError('the base frequency is negative');
+    }
+  }
+  if (hasOwn(entry, 'numOctaves') && filterNumber(entry.numOctaves) < 0) {
+    throw new TypeError('the octave count is negative');
+  }
+  if (hasOwn(entry, 'seed')) filterNumber(entry.seed);
+  if (hasOwn(entry, 'stitchTiles') && entry.stitchTiles !== 'stitch' &&
+      entry.stitchTiles !== 'noStitch') {
+    throw new TypeError('the stitch tiles value is not valid');
+  }
+  if (hasOwn(entry, 'type') && entry.type !== 'fractalNoise' &&
+      entry.type !== 'turbulence') {
+    throw new TypeError('the turbulence type is not valid');
+  }
+}
+
+function CanvasFilter(init) {
+  if (!(this instanceof CanvasFilter)) {
+    throw new TypeError("Failed to construct 'CanvasFilter': use new");
+  }
+  var entries;
+  if (init === undefined || init === null) entries = [];
+  else if (Array.isArray(init)) entries = init;
+  else if (typeof init === 'object') entries = [init];
+  else throw new TypeError('the filter init is not an object');
+  for (var index = 0; index < entries.length; index++) {
+    checkFilterEntry(entries[index]);
+  }
+  Object.defineProperty(this, Symbol.toStringTag, {
+    value: 'CanvasFilter', configurable: true
+  });
+}
+
+defineMethod('beginLayer', function beginLayer(options) {
+  var data = ensureSurface(this);
+  if (data.layer !== null && data.layer !== undefined) {
+    throw domError('InvalidStateError', 'a layer is already open');
+  }
+  checkLayerOptions(options);
+  data.layer = { state: copyState(data.state), saveDepth: data.stack.length };
+  var state = data.state;
+  state.globalAlpha = 1;
+  state.globalCompositeOperation = 'source-over';
+  state.shadowColor = 'rgba(0, 0, 0, 0)';
+  state.shadowColorValue = { r: 0, g: 0, b: 0, a: 0 };
+  state.shadowBlur = 0;
+  state.shadowOffsetX = 0;
+  state.shadowOffsetY = 0;
+  state.filter = 'none';
+});
+
+defineMethod('endLayer', function endLayer() {
+  var data = ensureSurface(this);
+  if (data.layer === null || data.layer === undefined) {
+    throw domError('InvalidStateError', 'no layer is open');
+  }
+  if (data.stack !== undefined && data.stack.length > data.layer.saveDepth) {
+    throw domError('InvalidStateError', 'a saved state was not restored');
+  }
+  data.state = data.layer.state;
+  data.layer = null;
 });
 
 function applyMatrix(ctx, a, b, c, d, e, f) {
@@ -1198,6 +1465,9 @@ defineMethod('createPattern', function createPattern(image, repetition) {
     sourceKind = 'data';
     data = { width: image.width, height: image.height, data: image.data };
   } else if (isCanvasLike(image)) {
+    if (hasOpenLayer(image)) {
+      throw domError('InvalidStateError', 'the source canvas has an open layer');
+    }
     var canvasSize = ownerSize(image);
     if (canvasSize[0] === 0 || canvasSize[1] === 0) {
       throw domError('InvalidStateError', 'the source canvas is empty');
@@ -1444,6 +1714,9 @@ defineMethod('createImageData', function createImageData(first, second, third) {
 
 defineMethod('getImageData', function getImageData(sx, sy, sw, sh, settings) {
   var data = ensureSurface(this);
+  if (data.layer !== null && data.layer !== undefined) {
+    throw domError('InvalidStateError', 'a layer is open');
+  }
   if (data.surface.invalid) throw domError('InvalidStateError', 'the canvas is too large');
   var values = [];
   for (var i = 0; i < 4; i++) {
@@ -1483,6 +1756,9 @@ defineMethod('getImageData', function getImageData(sx, sy, sw, sh, settings) {
 
 defineMethod('putImageData', function putImageData(image, dx, dy, dirtyX, dirtyY, dirtyWidth, dirtyHeight) {
   var data = ensureSurface(this);
+  if (data.layer !== null && data.layer !== undefined) {
+    throw domError('InvalidStateError', 'a layer is open');
+  }
   if (data.surface.invalid) return;
   if (!(image instanceof ImageData)) throw new TypeError('the argument is not ImageData');
   if (arguments.length < 3) throw new TypeError('3 arguments required');
@@ -2078,6 +2354,9 @@ defineMethod('drawImage', function drawImage(image, dx, dy, dw, dh) {
   var data = ensureSurface(this);
   if (!isImageSource(image)) throw new TypeError('the image is not an image source');
   if (isCanvasLike(image)) {
+    if (hasOpenLayer(image)) {
+      throw domError('InvalidStateError', 'the source canvas has an open layer');
+    }
     var canvasSize = ownerSize(image);
     if (canvasSize[0] === 0 || canvasSize[1] === 0) {
       throw domError('InvalidStateError', 'the source canvas is empty');
@@ -2433,13 +2712,24 @@ Object.defineProperty(OffscreenCanvas.prototype, 'width', {
   set: function (value) {
     var info = OFFSCREEN_DATA.get(this);
     if (info === undefined) throw new TypeError('Illegal invocation');
-    var number = Number(value);
-    info.width = isFinite(number) && number > 0 ? Math.floor(number) : 0;
+    info.width = enforcedUnsignedLong(value, 'width');
     resetOwnerContext(this);
   },
   enumerable: true,
   configurable: true
 });
+
+// An IDL unsigned long with [EnforceRange]: out-of-range and non-finite values
+// throw a TypeError, and a finite value is truncated toward zero.
+function enforcedUnsignedLong(value, name) {
+  var number = Number(value);
+  if (!isFinite(number)) throw new TypeError('the ' + name + ' is out of range');
+  number = number < 0 ? Math.ceil(number) : Math.floor(number);
+  if (number < 0 || number > 4294967295) {
+    throw new TypeError('the ' + name + ' is out of range');
+  }
+  return number;
+}
 
 Object.defineProperty(OffscreenCanvas.prototype, 'height', {
   get: function () {
@@ -2450,8 +2740,7 @@ Object.defineProperty(OffscreenCanvas.prototype, 'height', {
   set: function (value) {
     var info = OFFSCREEN_DATA.get(this);
     if (info === undefined) throw new TypeError('Illegal invocation');
-    var number = Number(value);
-    info.height = isFinite(number) && number > 0 ? Math.floor(number) : 0;
+    info.height = enforcedUnsignedLong(value, 'height');
     resetOwnerContext(this);
   },
   enumerable: true,
@@ -2483,6 +2772,9 @@ Object.defineProperty(OffscreenCanvas.prototype, 'transferToImageBitmap', {
   value: function transferToImageBitmap() {
     var info = OFFSCREEN_DATA.get(this);
     if (info === undefined) throw new TypeError('Illegal invocation');
+    if (hasOpenLayer(this)) {
+      throw domError('InvalidStateError', 'a layer is open');
+    }
     var ctx = CONTEXTS.get(this);
     var width = info.width, height = info.height;
     if (width > 32767 || height > 32767 || width * height > 16777216) {
@@ -2532,6 +2824,9 @@ Object.defineProperty(OffscreenCanvas.prototype, 'convertToBlob', {
   value: function convertToBlob(options) {
     var info = OFFSCREEN_DATA.get(this);
     if (info === undefined) throw new TypeError('Illegal invocation');
+    if (hasOpenLayer(this)) {
+      return Promise.reject(domError('InvalidStateError', 'a layer is open'));
+    }
     var type = options !== undefined && options !== null && options.type !== undefined
       ? String(options.type).toLowerCase() : 'image/png';
     if (type !== 'image/png') type = 'image/png';
@@ -2564,6 +2859,9 @@ function installCanvasMethods(prototype) {
   Object.defineProperty(prototype, 'toDataURL', {
     value: function toDataURL(type, quality) {
       if (!canvasElementOf(this)) return undefined;
+      if (hasOpenLayer(this)) {
+        throw domError('InvalidStateError', 'a layer is open');
+      }
       var snapshot = surfaceSnapshot(this);
       var png = encodePng(snapshot.width, snapshot.height, snapshot.data);
       void type;
@@ -2578,6 +2876,9 @@ function installCanvasMethods(prototype) {
       if (!canvasElementOf(this)) return undefined;
       if (typeof callback !== 'function') {
         throw new TypeError("Failed to execute 'toBlob': the callback is not a function");
+      }
+      if (hasOpenLayer(this)) {
+        throw domError('InvalidStateError', 'a layer is open');
       }
       var owner = this;
       void type;
@@ -2653,6 +2954,7 @@ function OffscreenCanvasRenderingContext2D() {
 
 globalThis.CanvasRenderingContext2D = CanvasRenderingContext2D;
 globalThis.OffscreenCanvasRenderingContext2D = OffscreenCanvasRenderingContext2D;
+globalThis.CanvasFilter = CanvasFilter;
 globalThis.CanvasGradient = CanvasGradient;
 globalThis.CanvasPattern = CanvasPattern;
 globalThis.ImageData = ImageData;
@@ -2770,6 +3072,10 @@ if (typeof globalThis.createImageBitmap !== 'function') {
         return;
       }
       if (isCanvasLike(image)) {
+        if (hasOpenLayer(image)) {
+          reject(domError('InvalidStateError', 'the source canvas has an open layer'));
+          return;
+        }
         var size = ownerSize(image);
         var source = snapshotSource(image);
         var pixels = source !== null
@@ -2846,6 +3152,66 @@ try {
       if (height !== undefined) element.setAttribute('height', String(height));
       return element;
     };
+  }
+} catch (error) {
+  // A document that refuses the constructor keeps its own.
+}
+
+try {
+  // The canvas text metrics know the test fonts by family name, so a face
+  // that loads is enough for a page to use them.
+  if (typeof globalThis.FontFace !== 'function') {
+    function FontFace(family, source, descriptors) {
+      if (!(this instanceof FontFace)) {
+        throw new TypeError("Failed to construct 'FontFace': use new");
+      }
+      this.family = String(family);
+      this.style = 'normal';
+      this.weight = 'normal';
+      this.stretch = 'normal';
+      this.unicodeRange = 'U+0-10FFFF';
+      this.variant = 'normal';
+      this.featureSettings = 'normal';
+      this.variationSettings = 'normal';
+      this.display = 'auto';
+      this.ascentOverride = 'normal';
+      this.descentOverride = 'normal';
+      this.lineGapOverride = 'normal';
+      if (descriptors !== undefined && descriptors !== null && typeof descriptors === 'object') {
+        var names = ['style', 'weight', 'stretch', 'unicodeRange', 'variant',
+          'featureSettings', 'variationSettings', 'display', 'ascentOverride',
+          'descentOverride', 'lineGapOverride'];
+        for (var index = 0; index < names.length; index++) {
+          var value = descriptors[names[index]];
+          if (value !== undefined) this[names[index]] = String(value);
+        }
+      }
+      this.status = 'unloaded';
+      var face = this;
+      var loaded = null;
+      Object.defineProperty(this, 'loaded', {
+        get: function () {
+          if (loaded === null) loaded = face.load();
+          return loaded;
+        },
+        configurable: true
+      });
+      Object.defineProperty(this, '__zipSource', {
+        value: source === undefined || source === null ? '' : source,
+        writable: true, configurable: true, enumerable: false
+      });
+    }
+    FontFace.prototype.load = function () {
+      this.status = 'loaded';
+      return Promise.resolve(this);
+    };
+    Object.defineProperty(FontFace.prototype, Symbol.toStringTag, {
+      value: 'FontFace', configurable: true
+    });
+    Object.defineProperty(FontFace.prototype, 'loaded', {
+      get: function () { return Promise.resolve(this); }, configurable: true
+    });
+    globalThis.FontFace = FontFace;
   }
 } catch (error) {
   // A document that refuses the constructor keeps its own.

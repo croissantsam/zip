@@ -225,6 +225,7 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
                 containing: Some([0.0, 0.0, viewport_width, viewport_height]),
             },
         ),
+        z_index: z_index(body_style),
     };
 
     let root =
@@ -295,6 +296,7 @@ fn html_box(style: Option<&ComputedStyle<'_>>, viewport: ViewportSize, body: Blo
                 containing: Some([0.0, 0.0, viewport_width, viewport_height]),
             },
         ),
+        z_index: z_index(style),
     }
 }
 

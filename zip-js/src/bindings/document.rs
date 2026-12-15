@@ -433,7 +433,9 @@ pub(crate) fn document_object_for<'s>(
     // JavaScript, so a second call for the same root must return the cached
     // object without installing anything again. `ownerDocument` reads this on
     // every call, and a test file reads it many times per test.
-    if let Some(existing) = wrapper::cached_node(scope, root)
+    let existing = wrapper::cached_node(scope, root)
+        .or_else(|| super::super::realm::node_wrapper(scope, root));
+    if let Some(existing) = existing
         && is_document_object(scope, existing)
     {
         return existing;

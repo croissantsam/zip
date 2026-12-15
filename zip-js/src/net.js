@@ -1565,6 +1565,11 @@
   // The host calls this once for each finished request.
   globalThis.__zipNetSettle = function (id, ok, status, statusText, flatHeaders,
                                         bodyText, url, redirected) {
+    // A frame that navigated away is no longer active: its requests are
+    // cancelled without an event, as a browser does.
+    if (globalThis.__zipFrameActive === false) {
+      return;
+    }
     // `XMLHttpRequest` starts through the same bridge, so it takes its own
     // identifiers first.
     var xhr = globalThis.__zipXhrPending;
@@ -1666,6 +1671,9 @@
 
   // The host calls this for each piece of a response that streams in.
   globalThis.__zipNetPart = function (id, kind, status, text, headers, url) {
+    if (globalThis.__zipFrameActive === false) {
+      return;
+    }
     var parts = globalThis.__zipXhrParts;
     if (parts === undefined || parts === null) {
       return;

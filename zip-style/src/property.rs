@@ -56,6 +56,8 @@ pub enum PropertyId {
     BackgroundImage,
     /// `position`
     Position,
+    /// `z-index`
+    ZIndex,
     /// `top`
     Top,
     /// `right`
@@ -237,6 +239,7 @@ impl PropertyId {
         Self::BorderRadius,
         Self::BackgroundImage,
         Self::Position,
+        Self::ZIndex,
         Self::Top,
         Self::Right,
         Self::Bottom,
@@ -350,6 +353,7 @@ impl PropertyId {
             Self::BorderRadius => "border-radius",
             Self::BackgroundImage => "background-image",
             Self::Position => "position",
+            Self::ZIndex => "z-index",
             Self::Top => "top",
             Self::Right => "right",
             Self::Bottom => "bottom",
@@ -450,6 +454,7 @@ impl PropertyId {
             | Self::BorderRadius
             | Self::BackgroundImage
             | Self::Position
+            | Self::ZIndex
             | Self::Top
             | Self::Right
             | Self::Bottom
@@ -564,6 +569,7 @@ impl PropertyId {
             Self::BorderRadius => "0px",
             Self::BackgroundImage => "none",
             Self::Position => "static",
+            Self::ZIndex => "auto",
             Self::Top | Self::Right | Self::Bottom | Self::Left => "auto",
             Self::Float => "none",
             Self::Overflow => "visible",
@@ -641,5 +647,5 @@ impl PropertyId {
 
 impl PropertyId {
     /// Number of known properties.
-    pub const COUNT: usize = 100;
+    pub const COUNT: usize = 101;
 }

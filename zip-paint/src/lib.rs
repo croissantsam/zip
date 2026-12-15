@@ -115,29 +115,45 @@ pub fn paint(layout: &Layout, viewport: ViewportSize) -> Option<RgbaImage> {
         // The root background reached the canvas too, so only its shadow paints.
         paint_shadow(&mut image, &root);
     }
-    for child in layout.children() {
+    let children = layout.children();
+    for child in children {
         let masks = ancestor_masks(&ancestors, child);
         paint_box_masked(&mut image, child, &masks);
         ancestors.push(*child);
     }
-    // Text paints over the boxes, because a box paints its background before
-    // its own text and a later sibling does not overlap an earlier one. A run
-    // of a transformed box moves with that box.
     let mut boxes = Vec::new();
     if let Some(body) = layout.body() {
         boxes.push(body);
     }
-    boxes.extend_from_slice(layout.children());
+    boxes.extend_from_slice(children);
     let runs = transform::runs(layout.text(), &boxes);
+    // A negative `z-index` paints its text before the text of the normal flow,
+    // so a red reference layer behind a green page stays hidden. The boxes keep
+    // document order, which puts a negative child over the background of its
+    // parent, as a stacking context asks.
+    let (negative, normal): (Vec<_>, Vec<_>) = runs.into_iter().partition(|run| run.z_index < 0);
+    paint_text(&mut image, &negative, &boxes, layout.root());
+    paint_text(&mut image, &normal, &boxes, layout.root());
+    gap::paint(&mut image, layout);
+    Some(image)
+}
+
+/// Paints text runs, with the `clip-path` of every box that holds them.
+fn paint_text(
+    image: &mut RgbaImage,
+    runs: &[zip_layout::TextRun],
+    boxes: &[zip_layout::BlockBox],
+    root: Option<zip_layout::BlockBox>,
+) {
     // A `clip-path` of a box masks its text too. Save the pixels of each masked
     // box that holds a run before the text paints, then put back what the shape
     // rejects.
     let mut text_masks = Vec::new();
     let mut masked_boxes: Vec<zip_layout::BlockBox> = Vec::new();
-    if let Some(root) = layout.root() {
+    if let Some(root) = root {
         masked_boxes.push(root);
     }
-    masked_boxes.extend_from_slice(&boxes);
+    masked_boxes.extend_from_slice(boxes);
     for block in &masked_boxes {
         if block.clip_path.is_none() || block.transform.is_some() {
             continue;
@@ -160,15 +176,13 @@ pub fn paint(layout: &Layout, viewport: ViewportSize) -> Option<RgbaImage> {
         let Some(polygon) = clip::Polygon::of(block) else {
             continue;
         };
-        let saved = clip::save(&image, area);
+        let saved = clip::save(image, area);
         text_masks.push((area, polygon, saved));
     }
-    text::paint(&mut image, &runs);
+    text::paint(image, runs);
     for (area, polygon, saved) in &text_masks {
-        clip::restore(&mut image, *area, polygon, saved);
+        clip::restore(image, *area, polygon, saved);
     }
-    gap::paint(&mut image, layout);
-    Some(image)
 }
 
 /// Returns the `clip-path` masks of every ancestor that holds `block`.

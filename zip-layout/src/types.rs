@@ -81,6 +81,9 @@ pub struct BlockBox {
     /// The 2D transform of the box, when `transform` names one the reader
     /// understands. Absent means the box paints where layout put it.
     pub transform: Option<Transform>,
+    /// `z-index` of the box. A negative value paints before the boxes and the
+    /// text of the normal flow.
+    pub z_index: i32,
 }
 
 /// The most corners a `clip-path` polygon can carry here.
@@ -346,6 +349,8 @@ pub struct TextRun {
     /// What the inline element of this run paints behind it, when it declares
     /// a background or a border. Absent for text of the block itself.
     pub paint: Option<InlinePaint>,
+    /// `z-index` of the block that holds the run.
+    pub z_index: i32,
 }
 
 impl Layout {

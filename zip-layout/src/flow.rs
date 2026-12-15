@@ -334,6 +334,7 @@ pub(crate) fn layout_block_sized(
         clip: None,
         clips: clips(style),
         transform: None,
+        z_index: z_index(style),
     });
 
     let collapse_first = metrics.border_width == 0.0 && metrics.padding_top == 0.0;

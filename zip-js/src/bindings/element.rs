@@ -618,7 +618,20 @@ pub(crate) fn element_get_attribute(
     // An HTML element lowercases the name, as `setAttribute` does.
     let name = with_session(|session| dom::attribute_name(&session.document, node, &name))
         .unwrap_or_else(|| name.to_ascii_lowercase());
-    let value = with_session(|session| session.document.attribute(node, &name).map(str::to_owned));
+    let value = with_session(|session| {
+        let element = session.document.node(node)?.as_element()?;
+        element
+            .attributes()
+            .iter()
+            .find(|attribute| {
+                let qualified = match attribute.prefix() {
+                    Some(prefix) => format!("{prefix}:{}", attribute.name()),
+                    None => attribute.name().to_owned(),
+                };
+                qualified == name
+            })
+            .map(|attribute| attribute.value().to_owned())
+    });
     match value {
         Some(Some(value)) => {
             if let Some(value) = string(scope, &value) {

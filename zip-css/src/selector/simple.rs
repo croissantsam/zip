@@ -187,6 +187,13 @@ pub enum PseudoClass {
     Has(HasSelector),
     /// `:empty`: no element child and no text with data.
     Empty,
+    /// `:invalid`: a form control that fails constraint validation, or a
+    /// `fieldset` with an invalid descendant.
+    Invalid,
+    /// The internal `:scope` anchor that `:has()` puts in front of its
+    /// relative selector. It compares with the `:has()` subject, not with the
+    /// scope of the surrounding query.
+    HasAnchor,
     /// `:scope`: the element the selector is scoped to.
     Scope,
     /// A state pseudo-class that never matches yet: `:hover`, `:active` and

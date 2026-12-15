@@ -1361,10 +1361,23 @@ const EVENTS: &str = r#"
   // task, as the HTML standard has it.
   Object.defineProperty(globalThis, 'postMessage', {
     value: function postMessage(message, targetOrigin) {
+      // The event source is the realm that called `postMessage`, not the
+      // realm of the window that received it. The entered context is the
+      // caller when a script of another realm calls this method.
+      var source = globalThis;
+      if (typeof globalThis.__zipEnteredRealmGlobal === 'function') {
+        try {
+          var entered = globalThis.__zipEnteredRealmGlobal();
+          if (entered !== null && entered !== undefined &&
+              typeof entered === 'object') {
+            source = entered;
+          }
+        } catch (ignored) {}
+      }
       var init = {
         data: message,
         origin: arguments.length > 1 ? String(targetOrigin) : '',
-        source: globalThis
+        source: source
       };
       laterTask(function () {
         globalThis.dispatchEvent(new MessageEvent('message', init));
@@ -1621,7 +1634,27 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
         .ok_or_else(|| error("cannot install the event classes"))?;
     let global = scope.get_current_context().global(scope);
     crate::bindings::set_function(scope, global, "__zipRealmGlobalOf", realm_global_of);
+    crate::bindings::set_function(
+        scope,
+        global,
+        "__zipEnteredRealmGlobal",
+        entered_realm_global,
+    );
     Ok(())
+}
+
+/// Returns the global of the realm that entered the current call.
+///
+/// A host function of one realm called by a script of another realm reads the
+/// context V8 entered through the C++ API, which is the caller's realm.
+fn entered_realm_global(
+    scope: &mut PinScope<'_, '_>,
+    _arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let context = scope.get_entered_or_microtask_context();
+    let global = context.global(scope);
+    return_value.set(global.into());
 }
 
 /// Returns the global object of the realm that made `value`.

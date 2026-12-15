@@ -2,7 +2,7 @@
 #
 # Cases: dom/ of the pinned WPT checkout, run by zip-wpt-harness.
 # The counts come from `cargo run -p zip-wpt-harness -- dom --details`.
-# The 567 passing files are not listed: an unexpected pass is reported and
+# The 575 passing files are not listed: an unexpected pass is reported and
 # does not fail a run. Remove an entry when Zip starts to pass it.
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
@@ -28,7 +28,6 @@ fail dom/events/Event-dispatch-on-disabled-elements.html @dom 4 of 9 tests pass:
 fail dom/events/Event-dispatch-throwing-multiple-globals.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 skip dom/events/Event-timestamp-high-resolution.https.html @dom not run: needs HTTPS or server templating
 skip dom/events/EventListener-addEventListener.sub.window.js @dom not run: sub test included by another file
-fail dom/events/EventListener-handleEvent-cross-realm.html @dom 3 of 5 tests pass: 2 failed, 0 timed out, harness status 0
 skip dom/events/EventListener-incumbent-global-1.sub.html @dom not run: needs HTTPS or server templating
 skip dom/events/EventListener-incumbent-global-2.sub.html @dom not run: needs HTTPS or server templating
 skip dom/events/EventListener-incumbent-global-subframe-1.sub.html @dom not run: needs HTTPS or server templating
@@ -43,7 +42,6 @@ fail dom/events/event-global-is-still-set-when-reporting-exception-onerror.html 
 fail dom/events/event-global.html @dom 7 of 8 tests pass: 0 failed, 1 timed out, harness status 2
 skip dom/events/event-global.worker.js @dom not run: needs a worker runtime
 fail dom/events/event-listener-not-fully-active-adopted-node.html @dom 1 of 5 tests pass: 4 failed, 0 timed out, harness status 0
-fail dom/events/event-listener-not-fully-active-callback.html @dom 3 of 4 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/event-listener-not-fully-active-navigated.html @dom 1 of 3 tests pass: 2 failed, 0 timed out, harness status 0
 skip dom/events/keypress-dispatch-crash.html @dom not run: not a testharness test
 fail dom/events/mouse-event-retarget.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
@@ -109,7 +107,6 @@ fail dom/events/webkit-transition-end-event.html @dom 0 tests declared: 0 failed
 skip dom/idlharness.any.js @dom not run: runs only in a worker
 skip dom/idlharness.window.js @dom not run: needs the WPT variant wrapper
 # dom/nodes
-fail dom/nodes/DOMImplementation-createDocument-no-browsing-context.html @dom 3 of 5 tests pass: 2 failed, 0 timed out, harness status 0
 skip dom/nodes/DOMImplementation-createDocument-with-null-browsing-context-crash.html @dom not run: not a testharness test
 skip dom/nodes/DOMImplementation-createHTMLDocument-with-null-browsing-context-crash.html @dom not run: not a testharness test
 fail dom/nodes/Document-URL.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
@@ -169,7 +166,6 @@ skip dom/nodes/Document-createElement-namespace-tests/xhtml_ns_removed.xml @dom 
 # dom/nodes
 fail dom/nodes/Document-createEvent-touchevent.window.js @dom 0 of 3 tests pass: 3 failed, 0 timed out, harness status 0
 skip dom/nodes/Document-createEvent.https.html @dom not run: needs HTTPS or server templating
-fail dom/nodes/Element-closest.html @dom 27 of 29 tests pass: 2 failed, 0 timed out, harness status 0
 skip dom/nodes/Element-getElementsByTagName-change-document-HTMLNess-iframe.xml @dom not run: not a testharness test
 fail dom/nodes/MutationObserver-attributes.html @dom 39 of 42 tests pass: 0 failed, 3 timed out, harness status 2
 fail dom/nodes/MutationObserver-childList.html @dom 34 of 40 tests pass: 4 failed, 2 timed out, harness status 2
@@ -184,11 +180,9 @@ skip dom/nodes/Node-isEqualNode-iframe1.xml @dom not run: not a testharness test
 skip dom/nodes/Node-isEqualNode-iframe2.xml @dom not run: not a testharness test
 skip dom/nodes/Node-parentNode-iframe.html @dom not run: not a testharness test
 skip dom/nodes/ParentNode-querySelector-All-content.html @dom not run: not a testharness test
-fail dom/nodes/ParentNode-querySelector-All.html @dom 1971 of 1975 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/nodes/ParentNode-querySelector-escapes.html @dom 62 of 68 tests pass: 6 failed, 0 timed out, harness status 0
 fail dom/nodes/adoption.window.js @dom 3 of 6 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/nodes/attach-shadow-realm-after-adoption.html @dom 2 of 5 tests pass: 3 failed, 0 timed out, harness status 0
-fail dom/nodes/attributes.html @dom 63 of 67 tests pass: 4 failed, 0 timed out, harness status 0
 # dom/nodes/crashtests
 skip dom/nodes/crashtests/adopt-shadow-host-with-live-collection.html @dom not run: not a testharness test
 skip dom/nodes/crashtests/attribute-index-when-no-attributes.html @dom not run: not a testharness test
@@ -291,7 +285,6 @@ fail dom/nodes/moveBefore/stylesheet-cascade-order.html @dom 0 of 1 tests pass: 
 fail dom/nodes/moveBefore/stylesheet-no-refetch.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
 # dom/nodes
 skip dom/nodes/node-appendchild-crash.html @dom not run: not a testharness test
-fail dom/nodes/processing-instruction-attributes.html @dom 753 of 755 tests pass: 2 failed, 0 timed out, harness status 0
 skip dom/nodes/query-target-in-load-event.part.html @dom not run: not a testharness test
 skip dom/nodes/remove-from-shadow-host-and-adopt-into-iframe.html @dom not run: not a testharness test
 skip dom/nodes/replaceWith-document-element-crash.html @dom not run: not a testharness test
@@ -328,7 +321,6 @@ fail dom/ranges/tentative/OpaqueRange-update-event-order.html @dom 2 of 4 tests 
 # dom
 skip dom/slot-recalc.html @dom not run: not a testharness test
 # dom/traversal
-fail dom/traversal/TreeWalker-acceptNode-filter-cross-realm.html @dom 3 of 5 tests pass: 2 failed, 0 timed out, harness status 0
 # dom/traversal/support
 skip dom/traversal/support/TreeWalker-acceptNode-filter-cross-realm-null-browsing-context-subframe.html @dom not run: not a testharness test
 skip dom/traversal/support/empty-document.html @dom not run: not a testharness test

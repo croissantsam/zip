@@ -256,7 +256,10 @@ fn realm_root_of_document(root: NodeId) -> Option<NodeId> {
 }
 
 /// Returns the context of a realm named by its realm root.
-fn context_of_realm_root<'s>(scope: &PinScope<'s, '_>, root: NodeId) -> Option<Local<'s, Context>> {
+pub(crate) fn context_of_realm_root<'s>(
+    scope: &PinScope<'s, '_>,
+    root: NodeId,
+) -> Option<Local<'s, Context>> {
     let frame = FRAME_REALMS.with(|cell| {
         cell.borrow()
             .iter()

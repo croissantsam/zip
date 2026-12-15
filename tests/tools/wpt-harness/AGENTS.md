@@ -39,9 +39,10 @@ runs promise jobs between steps and page network work advances.
   out of the suite, a `5xx` reply, a malformed reply and `X-Frame-Options:
   DENY` all give no document, and `contentDocument` is `null`. A `4xx` reply
   gives the small error document a browser shows, so the frame still navigates,
-  fires `load` and keeps the address it asked for. Reading the file from disk
-  made the status line and the field lines into HTML, so no frame was ever
-  `null`.
+  fires `load` and keeps the address it asked for. That error document carries
+  no driver script, so a helper that checks for the cookie script takes its
+  fallback path. Reading the file from disk made the status line and the field
+  lines into HTML, so no frame was ever `null`.
 - A script whose `src` is `data:text/javascript,…` is decoded with the
   `DataUrl` parser of `zip-net` and runs as an inline script, because the
   loopback server cannot answer a `data:` URL. A body that is not UTF-8, and
@@ -67,8 +68,10 @@ runs promise jobs between steps and page network work advances.
   drag with a `DataTransfer` and sends `dragstart`; a move during a drag sends
   `dragenter` and `dragover`; and a release sends `pointerup`, `mouseup`, then
   `drop` and `dragend` for a drag, or `click` for a plain press. A key action
-  sends `keydown` or `keyup`, and a pause does nothing. A frame realm opens
-  inside the engine, so the harness cannot fill its commands.
+  sends `keydown` or `keyup`, and a pause does nothing. A frame document gets
+  a small driver from `src/runner.rs` with the same cookie commands, and its
+  `delete_all_cookies` clears the cookies of the document path and of each
+  parent path.
 - The bindings lay nothing out, so `document.elementFromPoint` and
   `document.elementsFromPoint` are harness functions: the second answers every
   element of the document, so the element the driver looks for is in the

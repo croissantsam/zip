@@ -150,6 +150,14 @@ fn target_node(document: &Document, node: NodeId, target: Option<&str>) -> Optio
     while let Some(parent) = document.node(root).and_then(|current| current.parent()) {
         root = parent;
     }
+    // Only a document tree has a URL fragment target; a detached subtree
+    // cannot be the target of its document.
+    if !document
+        .node(root)
+        .is_some_and(|current| current.data().is_document())
+    {
+        return None;
+    }
     document.find_by_id_of(root, id)
 }
 

@@ -129,7 +129,7 @@ pub(crate) fn matches<F: ElementFacts>(
     let Some(last) = compounds.len().checked_sub(1) else {
         return false;
     };
-    match_from(facts, node, compounds, combinators, last, scope)
+    match_from(facts, node, compounds, combinators, last, scope, None)
 }
 
 /// Matches the compound at `index` and then the compounds to its left.
@@ -140,8 +140,9 @@ fn match_from<F: ElementFacts>(
     combinators: &[Combinator],
     index: usize,
     scope: Option<F::Node>,
+    anchor: Option<F::Node>,
 ) -> bool {
-    if !matches_compound(facts, node, &compounds[index], scope) {
+    if !matches_compound(facts, node, &compounds[index], scope, anchor) {
         return false;
     }
     if index == 0 {
@@ -150,12 +151,28 @@ fn match_from<F: ElementFacts>(
     let previous = index - 1;
     match combinators[previous] {
         Combinator::Child => facts.parent(node).is_some_and(|parent| {
-            match_from(facts, parent, compounds, combinators, previous, scope)
+            match_from(
+                facts,
+                parent,
+                compounds,
+                combinators,
+                previous,
+                scope,
+                anchor,
+            )
         }),
         Combinator::Descendant => {
             let mut ancestor = facts.parent(node);
             while let Some(parent) = ancestor {
-                if match_from(facts, parent, compounds, combinators, previous, scope) {
+                if match_from(
+                    facts,
+                    parent,
+                    compounds,
+                    combinators,
+                    previous,
+                    scope,
+                    anchor,
+                ) {
                     return true;
                 }
                 ancestor = facts.parent(parent);
@@ -163,12 +180,28 @@ fn match_from<F: ElementFacts>(
             false
         }
         Combinator::NextSibling => facts.previous_sibling(node).is_some_and(|sibling| {
-            match_from(facts, sibling, compounds, combinators, previous, scope)
+            match_from(
+                facts,
+                sibling,
+                compounds,
+                combinators,
+                previous,
+                scope,
+                anchor,
+            )
         }),
         Combinator::SubsequentSibling => {
             let mut sibling = facts.previous_sibling(node);
             while let Some(current) = sibling {
-                if match_from(facts, current, compounds, combinators, previous, scope) {
+                if match_from(
+                    facts,
+                    current,
+                    compounds,
+                    combinators,
+                    previous,
+                    scope,
+                    anchor,
+                ) {
                     return true;
                 }
                 sibling = facts.previous_sibling(current);
@@ -184,11 +217,12 @@ fn matches_compound<F: ElementFacts>(
     node: F::Node,
     compound: &CompoundSelector,
     scope: Option<F::Node>,
+    anchor: Option<F::Node>,
 ) -> bool {
     compound
         .simples()
         .iter()
-        .all(|simple| matches_simple(facts, node, simple, scope))
+        .all(|simple| matches_simple(facts, node, simple, scope, anchor))
 }
 
 /// Returns true when one simple selector matches `node`.
@@ -197,6 +231,7 @@ fn matches_simple<F: ElementFacts>(
     node: F::Node,
     simple: &SimpleSelector,
     scope: Option<F::Node>,
+    anchor: Option<F::Node>,
 ) -> bool {
     match simple {
         // A type selector matches an element of the namespace it names. `*`
@@ -229,7 +264,7 @@ fn matches_simple<F: ElementFacts>(
             };
             value.is_some_and(|value| attribute.matches(value))
         }
-        SimpleSelector::Pseudo(pseudo) => pseudo.matches_node(facts, node, scope),
+        SimpleSelector::Pseudo(pseudo) => pseudo.matches_node(facts, node, scope, anchor),
     }
 }
 
@@ -243,6 +278,7 @@ impl PseudoClass {
         facts: &F,
         node: F::Node,
         scope: Option<F::Node>,
+        anchor: Option<F::Node>,
     ) -> bool {
         match self {
             Self::Is(list) | Self::Where(list) => list.matches_with_scope(facts, node, scope),
@@ -251,6 +287,8 @@ impl PseudoClass {
                 Some(scope) => node == scope,
                 None => facts.local_name(node).is_some() && facts.parent(node).is_none(),
             },
+            Self::HasAnchor => anchor == Some(node),
+            Self::Invalid => is_invalid(facts, node),
             Self::FirstChild => facts.element_index(node) == Some(1),
             Self::LastChild => {
                 facts.local_name(node).is_some() && facts.next_sibling(node).is_none()
@@ -300,7 +338,7 @@ impl PseudoClass {
             Self::Has(has) => has
                 .selectors()
                 .iter()
-                .any(|selector| matches_in_subtree(facts, node, selector, Some(node))),
+                .any(|selector| matches_in_subtree(facts, node, selector, scope, Some(node))),
             Self::Never => false,
         }
     }
@@ -345,17 +383,18 @@ fn matches_in_subtree<F: ElementFacts>(
     subject: F::Node,
     selector: &Selector,
     scope: Option<F::Node>,
+    anchor: Option<F::Node>,
 ) -> bool {
     let mut sibling = facts.next_sibling(subject);
     while let Some(current) = sibling {
-        if matches_at(facts, current, selector, scope) {
+        if matches_at(facts, current, selector, scope, anchor) {
             return true;
         }
         sibling = facts.next_sibling(current);
     }
     let mut child = facts.first_child(subject);
     while let Some(current) = child {
-        if matches_at(facts, current, selector, scope) {
+        if matches_at(facts, current, selector, scope, anchor) {
             return true;
         }
         child = facts.next_sibling(current);
@@ -369,17 +408,26 @@ fn matches_at<F: ElementFacts>(
     node: F::Node,
     selector: &Selector,
     scope: Option<F::Node>,
+    anchor: Option<F::Node>,
 ) -> bool {
     let compounds = selector.compounds();
     let Some(last) = compounds.len().checked_sub(1) else {
         return false;
     };
-    if match_from(facts, node, compounds, selector.combinators(), last, scope) {
+    if match_from(
+        facts,
+        node,
+        compounds,
+        selector.combinators(),
+        last,
+        scope,
+        anchor,
+    ) {
         return true;
     }
     let mut child = facts.first_child(node);
     while let Some(current) = child {
-        if matches_at(facts, current, selector, scope) {
+        if matches_at(facts, current, selector, scope, anchor) {
             return true;
         }
         child = facts.next_sibling(current);
@@ -440,6 +488,107 @@ fn has_same_type_after<F: ElementFacts>(facts: &F, node: F::Node) -> bool {
         sibling = facts.next_sibling(current);
     }
     false
+}
+
+/// Returns true when the element fails constraint validation, for `:invalid`.
+fn is_invalid<F: ElementFacts>(facts: &F, node: F::Node) -> bool {
+    let Some(name) = facts.local_name(node).map(str::to_ascii_lowercase) else {
+        return false;
+    };
+    match name.as_str() {
+        "fieldset" => {
+            let mut child = facts.first_child(node);
+            while let Some(current) = child {
+                if is_invalid_descendant(facts, current) {
+                    return true;
+                }
+                child = facts.next_sibling(current);
+            }
+            false
+        }
+        "input" | "select" | "textarea" => {
+            !is_disabled(facts, node) && invalid_control(facts, node, &name)
+        }
+        _ => false,
+    }
+}
+
+/// Returns true when `node` or one of its descendants is an invalid control.
+fn is_invalid_descendant<F: ElementFacts>(facts: &F, node: F::Node) -> bool {
+    if let Some(name) = facts.local_name(node).map(str::to_ascii_lowercase)
+        && matches!(name.as_str(), "input" | "select" | "textarea")
+        && !is_disabled(facts, node)
+        && invalid_control(facts, node, &name)
+    {
+        return true;
+    }
+    let mut child = facts.first_child(node);
+    while let Some(current) = child {
+        if is_invalid_descendant(facts, current) {
+            return true;
+        }
+        child = facts.next_sibling(current);
+    }
+    false
+}
+
+/// Returns true when one form control fails its constraints.
+fn invalid_control<F: ElementFacts>(facts: &F, node: F::Node, name: &str) -> bool {
+    if facts.attribute(node, "required").is_none() {
+        return false;
+    }
+    match name {
+        "input" => {
+            let kind = facts
+                .attribute(node, "type")
+                .unwrap_or("text")
+                .to_ascii_lowercase();
+            match kind.as_str() {
+                "hidden" | "submit" | "reset" | "button" | "image" => false,
+                "checkbox" | "radio" => !is_checked(facts, node),
+                _ => facts.attribute(node, "value").unwrap_or("").is_empty(),
+            }
+        }
+        "select" => {
+            let mut child = facts.first_child(node);
+            while let Some(current) = child {
+                if facts
+                    .local_name(current)
+                    .is_some_and(|local| local.eq_ignore_ascii_case("option"))
+                    && facts.attribute(current, "selected").is_some()
+                {
+                    return false;
+                }
+                if let Some(option) = first_option_descendant(facts, current)
+                    && facts.attribute(option, "selected").is_some()
+                {
+                    return false;
+                }
+                child = facts.next_sibling(current);
+            }
+            true
+        }
+        "textarea" => facts.is_empty(node),
+        _ => false,
+    }
+}
+
+/// Returns the first `option` descendant of `node`.
+fn first_option_descendant<F: ElementFacts>(facts: &F, node: F::Node) -> Option<F::Node> {
+    if facts
+        .local_name(node)
+        .is_some_and(|name| name.eq_ignore_ascii_case("option"))
+    {
+        return Some(node);
+    }
+    let mut child = facts.first_child(node);
+    while let Some(current) = child {
+        if let Some(found) = first_option_descendant(facts, current) {
+            return Some(found);
+        }
+        child = facts.next_sibling(current);
+    }
+    None
 }
 
 /// Returns true when the element is a control that knows `:disabled`.

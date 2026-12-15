@@ -607,8 +607,7 @@ fn frame_source(origin: &str, base: &Path, url: &str, network: &SharedNetwork) -
         // navigates, fires `load`, and its location keeps the address it asked
         // for. A 5xx or a reply the client rejects still gives no document.
         if (400..500).contains(&response.status) {
-            let path = format!("/{}", segments.join("/"));
-            return Some(with_frame_driver(&error_document(), &path));
+            return Some(error_document());
         }
         return None;
     }
@@ -699,7 +698,7 @@ const FRAME_DRIVER: &str = r#"(function () {
     return String(doc.cookie || '');
   }
   function paths() {
-    var out = ['/'];
+    var out = [path, '/'];
     var rest = path;
     while (rest.length > 1) {
       var cut = rest.lastIndexOf('/');

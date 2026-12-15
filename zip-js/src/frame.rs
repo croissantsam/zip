@@ -224,6 +224,7 @@ const FRAMES: &str = r#"
         window_[name] = timerFor(name, window_);
       }
     }
+    window_.__zipFrameActive = true;
     WINDOWS.set(frame, window_);
     DOCUMENTS.set(frame, document_);
     ROOTS.set(frame, parsed.__node);
@@ -232,6 +233,10 @@ const FRAMES: &str = r#"
   }
 
   function reset(frame, source) {
+    var oldWindow = WINDOWS.get(frame);
+    if (oldWindow !== null && oldWindow !== undefined) {
+      oldWindow.__zipFrameActive = false;
+    }
     SOURCES.set(frame, source);
     DOCUMENTS.delete(frame);
     WINDOWS.delete(frame);

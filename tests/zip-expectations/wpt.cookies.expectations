@@ -3,7 +3,6 @@ suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
 skip cookies/attributes/attributes-ctl.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip cookies/attributes/domain.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail cookies/attributes/path-redirect.html @cookies 18 tests, 0 passed, 0 failed, 18 timed out, 0.1s
 skip cookies/attributes/resources/domain-child.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip cookies/attributes/resources/path.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip cookies/attributes/resources/path/one.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -38,7 +37,6 @@ skip cookies/partitioned-cookies/resources/partitioned-cookies-empty-embed.html 
 fail cookies/partitioned-cookies/resources/partitioned-cookies-samesite-attributes-embed.html @cookies 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
 fail cookies/partitioned-cookies/resources/partitioned-cookies-top-level-redirect.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail cookies/path/match-percent-encoded.https.window.js @cookies 10 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail cookies/path/match.html @cookies 16 tests, 8 passed, 0 failed, 8 timed out, 0.2s
 skip cookies/prefix/__Host-Http.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip cookies/prefix/__Http.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip cookies/prefix/__host.document-cookie.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
