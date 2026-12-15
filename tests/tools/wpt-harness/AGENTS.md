@@ -87,11 +87,12 @@ runs promise jobs between steps and page network work advances.
   beside the pointer and mouse events. `test_driver.click` sends a trusted
   press and release (`pointerdown`, `mousedown`, `pointerup`, `mouseup`) before
   the activation behavior of the element.
-- A page that declared no test yet is not finished while a zero-delay callback
-  is queued, so a test that awaits animation frames before it calls
-  `promise_test` still declares its test; a page that declares nothing after
-  2,000 idle steps ends with `the file declared no tests`. A harness status of
-  ERROR or TIMEOUT records its message as the first failure.
+- A page that declared no test yet is not finished while a callback is queued
+  or a request is pending, so a test that awaits animation frames, a timer or
+  the response that posts its first result still declares its test; a page
+  that declares nothing after 2,000 idle steps ends with `the file declared no
+  tests`. A harness status of ERROR or TIMEOUT records its message as the
+  first failure.
 - A `*-manual.html` file waits for a person to edit a control, so its test body
   never runs here. It stays a failure with `the file declared no tests`.
 - There is one result per test file, in path order. A file passes only when it
@@ -116,12 +117,22 @@ runs promise jobs between steps and page network work advances.
 - A timer with a delay runs only after five turns without progress. testharness
   arms one ten second global timeout per run, and running it at once ended every
   `fetch` file at its first response, with every test counted as a timeout.
-  Delays are compressed, so their order is kept but their wall-clock time is
-  not. Each compressed timer also moves the page clock of the harness forward
-  by its delay (`Date.now` reads the real time plus that offset), so a test
-  that waits for a cache entry to age sees the time pass.
+  Delays are compressed by `TIME_SCALE = 10`, so their order is kept but their
+  wall-clock time is not; Python handler sleeps use the same scale with a 0.5
+  second cap, and `?pipe=trickle(...)` keeps its chunk count. Each compressed
+  timer also moves the page clock of the harness forward by its delay
+  (`Date.now` reads the real time plus that offset), so a test that waits for
+  a cache entry to age sees the time pass. A timer made with
+  `__zipRequestTimer` is a network timeout: it can fire while its request is on
+  the wire, while the other delayed page timers still wait for the network to
+  settle.
 - A file whose tests stop settling after 400 quiet turns ends with those tests
   counted as timeouts, and the first failure line says how many never finished.
+- A file that runs longer than 180 seconds is stopped through
+  `ScriptRealm::abort_handle` and recorded as a failure with "the file ran
+  longer than 180 seconds". A script that loops forever, such as a custom
+  element constructor that rebuilds the tree it walks, cannot hold the whole
+  run.
 - Timers run shortest delay first, and promise jobs run after each evaluation.
   A `promise_test` can therefore make progress between steps. A test that waits
   for a page API the engine lacks still times out.
@@ -132,20 +143,23 @@ runs promise jobs between steps and page network work advances.
 - The server answers like the WPT server where a case can see it: a `.headers`
   sidecar rewrites the headers of its resource, a `.asis` file goes on the wire
   byte for byte, and a `*.py` handler runs through `python3` with the surface of
-  `src/http/python.rs` and a 10 second limit. `?status=` and `?delay=` are the
-  only helpers outside that rule; a case uses the suite's own handler when it
-  has one. A handler that writes through `response.writer` owns the whole
-  reply, status line included.
+  `src/http/python.rs` and a 10 second limit. `?status=`, `?delay=` and
+  `?pipe=header(name,value)|...` are the only helpers outside that rule; a case
+  uses the suite's own handler when it has one. A handler that writes through
+  `response.writer` owns the whole reply, status line included.
 - A handler may return a body, `(headers, body)` or `(status, headers, body)`,
   as the WPT server takes them, and reads `request.GET`, `request.POST`,
   `request.headers`, `request.method` and `request.body`. A request header value
   keeps one byte per code point from the wire to the handler and back, so a
-  handler reflects the bytes it received. `items()` maps each
-  name to the list of its values, as the WPT server does, because
-  `redirect.py` reads `item[1][0]` for the first value.
+  handler reflects the bytes it received. A `multipart/form-data` body is split
+  into its parts: a plain part is its bytes, and a part with a `filename` is an
+  object with `filename`, `headers` and a `file` buffer, as the upload handlers
+  read them. `items()` maps each name to the list of its values, as the WPT
+  server does, because `redirect.py` reads `item[1][0]` for the first value.
 - `request.server.stash` keeps a value between two requests of one test. Each
   handler runs in a new process, so the value is a file in a stash directory
-  the server makes for the run and removes when it stops.
+  the server makes for the run and removes when it stops. Its `lock` is a
+  context manager that accepts `with stash.lock:` without a wait.
 - The server listens on two loopback ports, and the second port is a second
   origin. `{{ports[http][0]}}` and `{{ports[http][1]}}` name them.
 - `{{host}}` is `localhost`, because this machine has no `web-platform.test`

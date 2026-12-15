@@ -391,6 +391,13 @@ const EVENTS: &str = r#"
     }
   }
 
+  // The bindings of other modules report an exception of a callback through
+  // this hook, so the window `error` event sees it as a browser's does.
+  Object.defineProperty(globalThis, '__zipReportException', {
+    value: reportException,
+    configurable: true
+  });
+
   // Calls the listeners of one target. `phase` selects capture listeners, bubble
   // listeners, or both at the target. The list is copied first, so a listener
   // added during the call waits for the next dispatch.
@@ -652,7 +659,8 @@ const EVENTS: &str = r#"
   }
 
   function getter(object, name, read) {
-    Object.defineProperty(object, name, { get: read, configurable: true });
+    // A WebIDL attribute is enumerable on its prototype.
+    Object.defineProperty(object, name, { get: read, configurable: true, enumerable: true });
   }
 
   function setter(object, name, write) {
@@ -1185,6 +1193,9 @@ const EVENTS: &str = r#"
   });
 
   globalThis.Event = Event;
+  // The realm keeps its own constructor, so a page that deletes the global
+  // `Event` still receives the events the engine makes.
+  globalThis.__zipEventClass = Event;
   globalThis.CustomEvent = CustomEvent;
 
   // `ProgressEvent` is the event of a request that moves bytes. `xhr` builds
@@ -1507,6 +1518,7 @@ const EVENTS: &str = r#"
         if (known !== undefined && known !== null) return known;
         if (forwarding) return reflectedOrRecent(this, name);
         if (target === globalThis) return recentAttributeHandler(name);
+        if (target.nodeType === 1) return attributeHandler(target, name);
         return null;
       },
       set: function (value) {

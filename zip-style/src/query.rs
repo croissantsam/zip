@@ -33,7 +33,7 @@ pub fn query_selector_with_target(
     target: Option<&str>,
 ) -> Result<Option<NodeId>, SelectorError> {
     let selectors = parse_selector_list(selector)?;
-    let facts = DomFacts::with_target(document, target_node(document, start, target));
+    let facts = DomFacts::with_target(document, target_node(document, start, target), start);
     let scope = scope_of(document, start);
     Ok(descendants(document, start)
         .filter(|node| is_element(document, *node))
@@ -61,7 +61,7 @@ pub fn query_selector_all_with_target(
     target: Option<&str>,
 ) -> Result<Vec<NodeId>, SelectorError> {
     let selectors = parse_selector_list(selector)?;
-    let facts = DomFacts::with_target(document, target_node(document, start, target));
+    let facts = DomFacts::with_target(document, target_node(document, start, target), start);
     let scope = scope_of(document, start);
     Ok(descendants(document, start)
         .filter(|node| is_element(document, *node))
@@ -85,7 +85,7 @@ pub fn matches_with_target(
     target: Option<&str>,
 ) -> Result<bool, SelectorError> {
     let selectors = parse_selector_list(selector)?;
-    let facts = DomFacts::with_target(document, target_node(document, node, target));
+    let facts = DomFacts::with_target(document, target_node(document, node, target), node);
     Ok(selectors.matches_with_scope(&facts, node, Some(node)))
 }
 
@@ -110,7 +110,7 @@ pub fn closest_with_target(
     target: Option<&str>,
 ) -> Result<Option<NodeId>, SelectorError> {
     let selectors = parse_selector_list(selector)?;
-    let facts = DomFacts::with_target(document, target_node(document, node, target));
+    let facts = DomFacts::with_target(document, target_node(document, node, target), node);
     let mut current = Some(node);
     while let Some(candidate) = current {
         if selectors.matches_with_scope(&facts, candidate, Some(node)) {
@@ -169,11 +169,20 @@ fn descendants(document: &Document, start: NodeId) -> Descendants<'_> {
 }
 
 /// Pushes the children of `node` in reverse, so the first child is on top.
+///
+/// The contents fragment of a template element is stored under it, but it is
+/// not a child in the DOM tree, so a query does not walk into it.
 fn push_children(document: &Document, node: NodeId, stack: &mut Vec<NodeId>) {
     let Some(current) = document.node(node) else {
         return;
     };
     for child in current.children().iter().rev() {
+        if document
+            .node(*child)
+            .is_some_and(|child| child.data().is_template_contents())
+        {
+            continue;
+        }
         stack.push(*child);
     }
 }

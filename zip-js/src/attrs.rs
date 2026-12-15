@@ -10,7 +10,7 @@
 //! attribute is removed. The element wrapper is the key, so a second wrapper
 //! of the same element gets its own `Attr` objects.
 
-use super::bindings::{error, node_from_object, set_function, string};
+use super::bindings::{error, node_from_object, node_object, set_function, string};
 use super::dom::{self, NodeKind};
 use super::mutation;
 use super::{with_session, with_session_mut};
@@ -395,7 +395,75 @@ const CLASSES: &str = r#"
     return namespace + '\u0000' + String(row[1]);
   }
 
-  function attributeFor(element, row) {
+  // The global object of another realm, found through the `Document` class of
+  // that realm. A `null` answer keeps the current realm.
+  function realmGlobalOf(object) {
+    try {
+      var constructors = object.constructor;
+      if (constructors === null || constructors === undefined) {
+        return null;
+      }
+      var realm = constructors.constructor('return this')();
+      return realm === null || realm === undefined ? null : realm;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  // The realm of each attribute, noted when the attribute is written. It
+  // sits on the element object under a shared symbol, so every realm reads
+  // the same map.
+  var ATTR_REALM_KEY = Symbol.for('zip.attributeRealms');
+
+  function realmMapOf(element) {
+    var map = element[ATTR_REALM_KEY];
+    if (map === undefined || map === null) {
+      map = new Map();
+      try {
+        Object.defineProperty(element, ATTR_REALM_KEY, {
+          value: map, writable: true, configurable: true
+        });
+      } catch (error) {
+        return null;
+      }
+    }
+    return map;
+  }
+
+  globalThis.__zipNoteAttributeRealm = function (element, namespace, local, realm) {
+    if (realm === null || realm === undefined) {
+      return;
+    }
+    var map = realmMapOf(element);
+    if (map === null) {
+      return;
+    }
+    var uri = namespace === null || namespace === undefined ? '' : String(namespace);
+    map.set(uri + '\u0000' + String(local), realm);
+  };
+
+  function attributeFor(element, row, delegated) {
+    // An attribute takes the realm of the node document of its element when
+    // it is added, also after an adoption moved the element.
+    if (delegated !== true) {
+      var mapRealms = element[ATTR_REALM_KEY];
+      if (mapRealms !== undefined && mapRealms !== null) {
+        var addedRealm = mapRealms.get(identityKey(row));
+        if (addedRealm !== null && addedRealm !== undefined &&
+            typeof addedRealm.__zipAttributeFor === 'function') {
+          return addedRealm.__zipAttributeFor(element, row, true);
+        }
+      }
+      var ownerDocument = element.ownerDocument;
+      if (ownerDocument !== null && ownerDocument !== undefined &&
+          typeof globalThis.__zipRealmGlobalOfDocument === 'function') {
+        var ownerRealm = globalThis.__zipRealmGlobalOfDocument(ownerDocument);
+        if (ownerRealm !== null && ownerRealm !== undefined &&
+            typeof ownerRealm.__zipAttributeFor === 'function') {
+          return ownerRealm.__zipAttributeFor(element, row, true);
+        }
+      }
+    }
     var map = ownedMap(element);
     var key = identityKey(row);
     var existing = map.get(key);
@@ -995,6 +1063,15 @@ const CLASSES: &str = r#"
       return host.call(this, node, options);
     };
   };
+
+  // An attribute is a node outside the tree, so a tree write refuses it with
+  // `HierarchyRequestError` instead of calling it no node at all.
+  globalThis.__zipIsAttribute = function (value) {
+    return value !== null && typeof value === 'object' && ATTR_BRAND.has(value);
+  };
+  globalThis.__zipAttributeFor = function (element, row, delegated) {
+    return attributeFor(element, row, delegated);
+  };
 })();
 "#;
 
@@ -1007,6 +1084,12 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     set_function(scope, global, "__zipAttributeSetNS", attribute_set_ns);
     set_function(scope, global, "__zipAttributeSetNode", attribute_set_node);
     set_function(scope, global, "__zipAttributeRemove", attribute_remove);
+    set_function(
+        scope,
+        global,
+        "__zipRealmGlobalOfDocument",
+        realm_global_of_document,
+    );
     let source = string(scope, CLASSES).ok_or_else(|| error("cannot allocate the attributes"))?;
     let script = v8::Script::compile(scope, source, None)
         .ok_or_else(|| error("cannot compile the attributes"))?;
@@ -1272,6 +1355,7 @@ fn attribute_set(
     });
     match written {
         Some(Ok(())) => {
+            note_attribute_realm(scope, node, "", &name);
             if observing {
                 mutation::announce_attribute(scope, node, &record_name, old.as_deref());
             }
@@ -1326,6 +1410,7 @@ fn attribute_set_ns(
     });
     match written {
         Some(Ok(())) => {
+            note_attribute_realm(scope, node, &namespace, &local);
             if observing {
                 mutation::announce_attribute(scope, node, &local, old.as_deref());
             }
@@ -1366,7 +1451,7 @@ fn attribute_set_node(
         attribute = attribute.with_prefix(prefix.into_boxed_str());
     }
     if !namespace.is_empty() {
-        attribute = attribute.with_namespace(namespace.into_boxed_str());
+        attribute = attribute.with_namespace(namespace.clone().into_boxed_str());
     }
     let observing = mutation::observing(scope);
     let old = if observing {
@@ -1381,6 +1466,7 @@ fn attribute_set_node(
     let written = with_session_mut(|session| session.document.set_attribute_node(node, attribute));
     match written {
         Some(Ok(())) => {
+            note_attribute_realm(scope, node, &namespace, &local);
             if observing {
                 mutation::announce_attribute(scope, node, &local, old.as_deref());
             }
@@ -1388,6 +1474,77 @@ fn attribute_set_node(
         Some(Err(error)) => super::bindings::throw_dom_error(scope, error),
         None => {}
     }
+}
+
+/// Notes the realm of the node document of `node` for the attribute just
+/// written, so its wrapper takes that realm even after an adoption.
+pub(crate) fn note_attribute_realm(
+    scope: &mut PinScope<'_, '_>,
+    node: NodeId,
+    namespace: &str,
+    local: &str,
+) {
+    let Some(document) = crate::realm::node_document_of(node) else {
+        return;
+    };
+    let Some(context) = crate::realm::context_of_node(scope, document) else {
+        return;
+    };
+    let realm = context.global(scope);
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, "__zipNoteAttributeRealm") else {
+        return;
+    };
+    let Some(hook) = global
+        .get(scope, key.into())
+        .and_then(|value| Local::<v8::Function>::try_from(value).ok())
+    else {
+        return;
+    };
+    let element = node_object(scope, node);
+    let Some(namespace) = string(scope, namespace) else {
+        return;
+    };
+    let Some(local) = string(scope, local) else {
+        return;
+    };
+    let _ = hook.call(
+        scope,
+        global.into(),
+        &[element.into(), namespace.into(), local.into(), realm.into()],
+    );
+}
+
+/// Returns the global object of the realm that owns the document, when it is
+/// another realm than the caller.
+fn realm_global_of_document(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(object) = Local::<Object>::try_from(arguments.get(0)).ok() else {
+        return_value.set(v8::null(scope).into());
+        return;
+    };
+    let Some(node) = node_from_object(scope, object) else {
+        return_value.set(v8::null(scope).into());
+        return;
+    };
+    let root = with_session(|session| session.document.document_of(node)).flatten();
+    let Some(root) = root else {
+        return_value.set(v8::null(scope).into());
+        return;
+    };
+    let Some(context) = crate::realm::context_of_node(scope, root) else {
+        return_value.set(v8::null(scope).into());
+        return;
+    };
+    if context == scope.get_current_context() {
+        return_value.set(v8::null(scope).into());
+        return;
+    }
+    let global = context.global(scope);
+    return_value.set(global.into());
 }
 
 /// Removes one attribute, and announces the change to the observers.

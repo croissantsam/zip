@@ -46,7 +46,7 @@ M2 is in progress:
 - `zip-css`: the CSS tokenizer, the stylesheet parser and the selector matcher.
   It parses selectors and matches one against element facts; it never reads the
   DOM.
-- `zip-style`: the cascade and the computed styles of 56 properties. It walks
+- `zip-style`: the cascade and the computed styles of 100 properties. It walks
   the document once, so a parent is always computed before its children. It
   reads the `style` attribute and expands the `margin`, `padding`, `background`,
   `border` and `border-radius` shorthands.

@@ -91,7 +91,13 @@ pub(super) fn spacing(text: &str, font_size: f32) -> f32 {
         .get(..5)
         .is_some_and(|head| head.eq_ignore_ascii_case("calc("))
     {
-        return crate::calc_px(text, font_size, font_size).unwrap_or(0.0);
+        return crate::color::calc::eval_px(
+            text,
+            f64::from(font_size),
+            f64::from(font_size),
+            f64::from(font_size),
+        )
+        .map_or(0.0, |value| value as f32);
     }
     if let Some(percent) = text.strip_suffix('%') {
         if let Ok(value) = percent.trim().parse::<f32>() {
@@ -145,7 +151,10 @@ pub(super) fn decoration(
         text if text.eq_ignore_ascii_case("auto") || text.eq_ignore_ascii_case("from-font") => {
             automatic
         }
-        text => pixel(text).map_or(automatic, |value| value.max(1.0)),
+        text => {
+            let value = spacing(text, font_size);
+            if value > 0.0 { value } else { automatic }
+        }
     };
     Some(Decoration {
         underline,
@@ -214,7 +223,11 @@ pub(super) fn inset_value(text: &str) -> Inset {
 /// `currentcolor` takes the text color, as CSS says. A transparent background
 /// and a border of zero width leave `None`, so a plain inline element costs the
 /// painter nothing.
-pub(super) fn inline_paint(style: &ComputedStyle<'_>, text: [u8; 4]) -> Option<InlinePaint> {
+pub(super) fn inline_paint(
+    style: &ComputedStyle<'_>,
+    text: [u8; 4],
+    font_size: f32,
+) -> Option<InlinePaint> {
     let background =
         color::parse(style.get(PropertyId::BackgroundColor)).filter(|color| color[3] > 0);
     let border_width = pixel(style.get(PropertyId::BorderWidth)).unwrap_or(0.0);
@@ -226,10 +239,10 @@ pub(super) fn inline_paint(style: &ComputedStyle<'_>, text: [u8; 4]) -> Option<I
         color::parse(declared)
     };
     let padding = [
-        pixel(style.get(PropertyId::PaddingTop)).unwrap_or(0.0),
-        pixel(style.get(PropertyId::PaddingRight)).unwrap_or(0.0),
-        pixel(style.get(PropertyId::PaddingBottom)).unwrap_or(0.0),
-        pixel(style.get(PropertyId::PaddingLeft)).unwrap_or(0.0),
+        spacing(style.get(PropertyId::PaddingTop), font_size).max(0.0),
+        spacing(style.get(PropertyId::PaddingRight), font_size).max(0.0),
+        spacing(style.get(PropertyId::PaddingBottom), font_size).max(0.0),
+        spacing(style.get(PropertyId::PaddingLeft), font_size).max(0.0),
     ];
     let paint = InlinePaint {
         background,

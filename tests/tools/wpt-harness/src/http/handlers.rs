@@ -47,6 +47,21 @@ fn static_file(file: &Path, request: &Request, ports: Ports) -> Vec<u8> {
     if let Some(sidecar) = sidecar_headers(file) {
         headers.extend(sidecar);
     }
+    // A `pipe=header(name,value)|...` query adds fields to a static reply, as
+    // the WPT server does for a case that needs CORS headers on a file.
+    if let Some(pipe) = query_value(request.query(), "pipe") {
+        for part in pipe.split('|') {
+            if let Some(argument) = part
+                .trim()
+                .strip_prefix("header(")
+                .and_then(|rest| rest.strip_suffix(')'))
+            {
+                if let Some((name, value)) = argument.split_once(',') {
+                    headers.push((name.trim().to_owned(), value.trim().to_owned()));
+                }
+            }
+        }
+    }
     // A `.sub.` resource holds `{{...}}` placeholders the WPT server fills in
     // with the host, the ports and the location of the run.
     if file
@@ -71,6 +86,16 @@ fn static_file(file: &Path, request: &Request, ports: Ports) -> Vec<u8> {
         .filter(|millis| *millis <= 10_000)
     {
         std::thread::sleep(Duration::from_millis(millis));
+    }
+    // A `trickle(delay)` pipe holds a static reply back as the WPT server does;
+    // the harness runs the delay on its compressed clock.
+    if let Some(pipe) = query_value(request.query(), "pipe") {
+        if let Some(millis) = trickle_millis(&pipe) {
+            let scaled = (millis / 10).min(500);
+            if scaled > 0 {
+                std::thread::sleep(Duration::from_millis(scaled));
+            }
+        }
     }
     if !headers
         .iter()
@@ -105,6 +130,29 @@ fn static_file(file: &Path, request: &Request, ports: Ports) -> Vec<u8> {
     let mut bytes = reply.into_bytes();
     bytes.extend_from_slice(&body);
     bytes
+}
+
+/// Returns the delay in milliseconds of a `trickle(...)` pipe, when it has
+/// one. `trickle(d1)` names one second and `trickle(100:d2)` names 100 ms.
+fn trickle_millis(pipe: &str) -> Option<u64> {
+    for part in pipe.split('|') {
+        let Some(argument) = part
+            .trim()
+            .strip_prefix("trickle(")
+            .and_then(|rest| rest.strip_suffix(')'))
+        else {
+            continue;
+        };
+        let first = argument.split(':').next().unwrap_or("").trim();
+        if let Some(digits) = first.strip_prefix('d') {
+            if let Ok(seconds) = digits.parse::<u64>() {
+                return Some(seconds.saturating_mul(1000));
+            }
+        } else if let Ok(millis) = first.parse::<u64>() {
+            return Some(millis);
+        }
+    }
+    None
 }
 
 /// Reads the `NAME.headers` sidecar of a resource, when it has one.

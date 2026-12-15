@@ -22,8 +22,10 @@ const CLASSES: &str = r#"
   });
   DOMImplementation.prototype.hasFeature = function () { return true; };
   DOMImplementation.prototype.createHTMLDocument = function (title) {
-    var name = title === undefined ? '' : String(title);
-    return globalThis.__zipCreateHTMLDocument.call(this, name);
+    if (arguments.length === 0 || title === undefined) {
+      return globalThis.__zipCreateHTMLDocument.call(this);
+    }
+    return globalThis.__zipCreateHTMLDocument.call(this, String(title));
   };
   DOMImplementation.prototype.createDocument = function (namespace, qualifiedName, doctype) {
     // The IDL requires the qualified name and gives it

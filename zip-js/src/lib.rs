@@ -75,7 +75,7 @@ pub use net::{
     CredentialsMode, NetError, Network, Request, RequestCache, RequestId, RequestMode, Response,
     set_network,
 };
-pub use realm::{ScriptEvaluation, ScriptRealm};
+pub use realm::{ScriptAbort, ScriptEvaluation, ScriptRealm};
 pub use window::{WindowError, WindowHost, set_window_host};
 
 use std::cell::RefCell;

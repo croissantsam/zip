@@ -44,7 +44,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use whatwg_url_parser::{Url, UrlError};
 
-pub use request::{CredentialsRequestMode, HttpRequest};
+pub use request::{CredentialsRequestMode, HttpRequest, RequestMode};
 pub use response::HttpResponse;
 
 /// How much of the page URL a request tells the servers it reaches.
@@ -206,6 +206,8 @@ pub enum HttpError {
     BodyTooLarge,
     /// A `data:` URL that the client cannot decode yet.
     DataUrl(DataUrlError),
+    /// The CORS protocol refused the request or its response.
+    Cors,
 }
 
 impl fmt::Display for HttpError {
@@ -219,6 +221,7 @@ impl fmt::Display for HttpError {
             Self::TooManyRedirects => formatter.write_str("too many redirects"),
             Self::BodyTooLarge => formatter.write_str("the response body is too large"),
             Self::DataUrl(error) => write!(formatter, "invalid data URL: {error}"),
+            Self::Cors => formatter.write_str("the CORS protocol refused the request"),
         }
     }
 }
@@ -288,6 +291,7 @@ pub struct Client {
     max_body_bytes: usize,
     cookies: Arc<Mutex<CookieJar>>,
     cache: Arc<Mutex<HttpCache>>,
+    preflight: Arc<Mutex<PreflightCache>>,
 }
 
 impl Default for Client {
@@ -306,6 +310,7 @@ impl Client {
             max_body_bytes: 64 * 1024 * 1024,
             cookies: Arc::new(Mutex::new(CookieJar::new())),
             cache: Arc::new(Mutex::new(HttpCache::new())),
+            preflight: Arc::new(Mutex::new(PreflightCache::new())),
         }
     }
 
@@ -342,6 +347,9 @@ impl Client {
     /// host with a real clock only ignores the call.
     pub fn advance_time(&self, millis: u64) {
         self.cache().advance_time(millis);
+        if let Ok(mut preflight) = self.preflight.lock() {
+            preflight.advance_time(millis);
+        }
     }
 
     /// Returns the cookies the jar sends for `url`.
@@ -444,13 +452,33 @@ impl Client {
             let response = data_response(&request, self.max_body_bytes)?;
             return Ok(Fetched::new(response, request.url().clone()));
         }
+        let cors_mode = request.mode() == RequestMode::Cors;
+        if cors_mode {
+            if let Some(page) = page_origin.as_deref() {
+                if is_cross_origin(&request, page) {
+                    check_url_credentials(&request)?;
+                    self.preflight(&request, page)?;
+                }
+            }
+        }
         // A page that stops at the first redirect decides what its response
         // means, and a stored entry is the end of a chain, so neither the
         // cache nor a second hop takes part.
         if policy == RedirectPolicy::Stop {
             let response = self.send_once(&request)?;
+            if cors_mode {
+                if let Some(page) = page_origin.as_deref() {
+                    if is_cross_origin(&request, page) {
+                        cors_check(&response, page, include_credentials(&request))?;
+                    }
+                }
+            }
             self.cache().invalidated_by(&request, &response);
-            return Ok(Fetched::new(response, request.url().clone()));
+            return Ok(finish(
+                Fetched::new(response, request.url().clone()),
+                &request,
+                page_origin.as_deref(),
+            ));
         }
         let mut stale = false;
         let mut completing = None;
@@ -468,7 +496,11 @@ impl Client {
             let looked_up = self.cache().lookup(&request);
             match looked_up {
                 CacheLookup::Fresh(response) => {
-                    return Ok(Fetched::new(*response, request.url().clone()));
+                    return Ok(finish(
+                        Fetched::new(*response, request.url().clone()),
+                        &request,
+                        page_origin.as_deref(),
+                    ));
                 }
                 CacheLookup::Stale => {
                     stale = true;
@@ -479,7 +511,11 @@ impl Client {
             }
         }
         if only_if_cached {
-            return Ok(Fetched::new(gateway_timeout(), request.url().clone()));
+            return Ok(finish(
+                Fetched::new(gateway_timeout(), request.url().clone()),
+                &request,
+                page_origin.as_deref(),
+            ));
         }
         if stale {
             request = self.cache().conditional(&request);
@@ -495,7 +531,22 @@ impl Client {
         // `Origin` field of the hops after it is `null`.
         let mut tainted = false;
         let response = loop {
+            if hops > 0 && cors_mode {
+                if let Some(page) = page_origin.as_deref() {
+                    if is_cross_origin(&request, page) {
+                        check_url_credentials(&request)?;
+                        self.preflight(&request, page)?;
+                    }
+                }
+            }
             let response = self.send_once(&request)?;
+            if cors_mode {
+                if let Some(page) = page_origin.as_deref() {
+                    if is_cross_origin(&request, page) {
+                        cors_check(&response, page, include_credentials(&request))?;
+                    }
+                }
+            }
             let Some(next) = redirect(&request, &response)? else {
                 break response;
             };
@@ -521,20 +572,28 @@ impl Client {
             // An unsafe method changes what the cache holds, even though the
             // request itself neither reads nor writes an entry.
             self.cache().invalidated_by(&request, &response);
-            return Ok(Fetched {
-                response,
-                url,
-                redirected,
-            });
+            return Ok(finish(
+                Fetched {
+                    response,
+                    url,
+                    redirected,
+                },
+                &request,
+                page_origin.as_deref(),
+            ));
         }
         // A page never sees a `304`: it is the validation of a stored response.
         if stale && response.status == 304 {
             if let Some(stored) = self.cache().validated(&request, &response) {
-                return Ok(Fetched {
-                    response: stored,
-                    url,
-                    redirected,
-                });
+                return Ok(finish(
+                    Fetched {
+                        response: stored,
+                        url,
+                        redirected,
+                    },
+                    &request,
+                    page_origin.as_deref(),
+                ));
             }
             // The entry left the cache, so the validator means nothing here:
             // ask once more without it rather than hand the page a `304`.
@@ -542,19 +601,34 @@ impl Client {
             plain.remove_header("if-none-match");
             plain.remove_header("if-modified-since");
             let response = self.send_once(&plain)?;
+            if cors_mode {
+                if let Some(page) = page_origin.as_deref() {
+                    if is_cross_origin(&plain, page) {
+                        cors_check(&response, page, include_credentials(&plain))?;
+                    }
+                }
+            }
             self.cache().store(&plain, &response);
-            return Ok(Fetched {
+            return Ok(finish(
+                Fetched {
+                    response,
+                    url,
+                    redirected,
+                },
+                &request,
+                page_origin.as_deref(),
+            ));
+        }
+        self.cache().store(&request, &response);
+        Ok(finish(
+            Fetched {
                 response,
                 url,
                 redirected,
-            });
-        }
-        self.cache().store(&request, &response);
-        Ok(Fetched {
-            response,
-            url,
-            redirected,
-        })
+            },
+            &request,
+            page_origin.as_deref(),
+        ))
     }
 
     /// Sends one request, without following a redirect.
@@ -562,6 +636,21 @@ impl Client {
     /// The request gains the `Cookie` field of its own URL, and every
     /// `Set-Cookie` field of the response goes into the jar of the page.
     fn send_once(&self, request: &HttpRequest) -> Result<HttpResponse, HttpError> {
+        self.send_raw(request, true)
+    }
+
+    /// Sends the `OPTIONS` probe of a CORS preflight with no cookie of the
+    /// page and no cookie stored from the answer.
+    fn send_preflight(&self, request: &HttpRequest) -> Result<HttpResponse, HttpError> {
+        self.send_raw(request, false)
+    }
+
+    /// Sends one request, with or without the cookies of the page.
+    fn send_raw(
+        &self,
+        request: &HttpRequest,
+        with_cookies: bool,
+    ) -> Result<HttpResponse, HttpError> {
         let mut request = request.clone();
         let url = request.url();
         if url.scheme() != "http" {
@@ -571,7 +660,7 @@ impl Client {
         let port = url.port().unwrap_or(80);
         // A page cannot set `Cookie` itself, so a value that is already there
         // came from the jar of a redirect hop: keep the one the jar sends.
-        if request.header("cookie").is_none() {
+        if with_cookies && request.header("cookie").is_none() {
             let sent = self.cookies.lock().ok().and_then(|jar| jar.header_for(url));
             if let Some(value) = sent {
                 request = request.with_header("Cookie", &value);
@@ -594,14 +683,56 @@ impl Client {
         let response = response::read(&mut reader, request.method(), self.max_body_bytes)?;
         // A `Set-Cookie` field never combines with another, so each one is a
         // cookie of its own, stored against the URL that answered.
-        for (name, value) in &response.headers {
-            if name.eq_ignore_ascii_case("set-cookie") {
-                if let Ok(mut jar) = self.cookies.lock() {
-                    jar.store(&url, &cookie_text(value));
+        if with_cookies {
+            for (name, value) in &response.headers {
+                if name.eq_ignore_ascii_case("set-cookie") {
+                    if let Ok(mut jar) = self.cookies.lock() {
+                        jar.store(&url, &cookie_text(value));
+                    }
                 }
             }
         }
         Ok(response)
+    }
+
+    /// Sends the `OPTIONS` probe of a CORS request when it needs one, unless
+    /// the preflight cache already holds its answer.
+    fn preflight(&self, request: &HttpRequest, page_origin: &str) -> Result<(), HttpError> {
+        let headers = cors_unsafe_headers(request);
+        let safe_method = matches!(
+            request.method().to_ascii_uppercase().as_str(),
+            "GET" | "HEAD" | "POST"
+        );
+        if safe_method && !request.force_preflight() && headers.is_empty() {
+            return Ok(());
+        }
+        let url = request.url().as_str().to_owned();
+        let method = request.method().to_owned();
+        let include = include_credentials(request);
+        let cached = self
+            .preflight
+            .lock()
+            .map(|mut cache| cache.contains(page_origin, &url, &method, &headers, include))
+            .unwrap_or(false);
+        if cached {
+            return Ok(());
+        }
+        let mut probe = HttpRequest::new("OPTIONS", &url)?;
+        probe = probe
+            .with_header("Origin", page_origin)
+            .with_header("Access-Control-Request-Method", &method)
+            .with_credentials(CredentialsRequestMode::Omit);
+        if !headers.is_empty() {
+            probe = probe.with_header("Access-Control-Request-Headers", &headers.join(", "));
+        }
+        let response = self.send_preflight(&probe)?;
+        let max_age = check_preflight(&response, page_origin, include, &method, &headers)?;
+        if max_age > 0 {
+            if let Ok(mut cache) = self.preflight.lock() {
+                cache.store(page_origin, &url, &method, &headers, include, max_age);
+            }
+        }
+        Ok(())
     }
 }
 
@@ -617,6 +748,304 @@ fn cookie_text(value: &str) -> String {
         .filter_map(|character| u8::try_from(character as u32).ok())
         .collect();
     String::from_utf8_lossy(&bytes).into_owned()
+}
+
+/// The preflight answers of the page, with the time they have left.
+///
+/// One entry answers one origin, one URL, one method and one set of header
+/// names until its `Access-Control-Max-Age` runs out, so a second request of
+/// the same shape skips its `OPTIONS` probe.
+#[derive(Debug, Default)]
+struct PreflightCache {
+    entries: Vec<PreflightEntry>,
+}
+
+/// One cached preflight answer.
+#[derive(Debug)]
+struct PreflightEntry {
+    origin: String,
+    url: String,
+    method: String,
+    headers: Vec<String>,
+    include_credentials: bool,
+    remaining_ms: u64,
+}
+
+impl PreflightCache {
+    /// Creates an empty cache.
+    fn new() -> Self {
+        Self::default()
+    }
+
+    /// Ages every entry by `millis` milliseconds and drops the expired ones.
+    fn advance_time(&mut self, millis: u64) {
+        for entry in &mut self.entries {
+            entry.remaining_ms = entry.remaining_ms.saturating_sub(millis);
+        }
+        self.entries.retain(|entry| entry.remaining_ms > 0);
+    }
+
+    /// Reports whether a fresh entry covers the request.
+    fn contains(
+        &mut self,
+        origin: &str,
+        url: &str,
+        method: &str,
+        headers: &[String],
+        include_credentials: bool,
+    ) -> bool {
+        self.advance_time(0);
+        self.entries.iter().any(|entry| {
+            entry.origin == origin
+                && entry.url == url
+                && entry.method == method
+                && entry.headers == headers
+                && entry.include_credentials == include_credentials
+        })
+    }
+
+    /// Stores one answer for `max_age_seconds` seconds.
+    fn store(
+        &mut self,
+        origin: &str,
+        url: &str,
+        method: &str,
+        headers: &[String],
+        include_credentials: bool,
+        max_age_seconds: u32,
+    ) {
+        self.entries.retain(|entry| {
+            !(entry.origin == origin
+                && entry.url == url
+                && entry.method == method
+                && entry.headers == headers
+                && entry.include_credentials == include_credentials)
+        });
+        self.entries.push(PreflightEntry {
+            origin: origin.to_owned(),
+            url: url.to_owned(),
+            method: method.to_owned(),
+            headers: headers.to_vec(),
+            include_credentials,
+            remaining_ms: u64::from(max_age_seconds).saturating_mul(1000),
+        });
+    }
+}
+
+/// The response header names a cross-origin script may always read.
+const SAFELISTED_RESPONSE_HEADERS: &[&str] = &[
+    "cache-control",
+    "content-language",
+    "content-length",
+    "content-type",
+    "expires",
+    "last-modified",
+    "pragma",
+];
+
+/// Request header names the transport adds itself and never lists in a
+/// preflight: a page cannot set them, or they describe the connection.
+const REQUEST_HEADERS_NOT_LISTED: &[&str] = &[
+    "accept-encoding",
+    "cache-control",
+    "connection",
+    "content-length",
+    "cookie",
+    "host",
+    "origin",
+    "pragma",
+    "referer",
+    "transfer-encoding",
+    "user-agent",
+];
+
+/// Reports whether `name` with `value` is a CORS-safelisted request header.
+fn is_cors_safelisted(name: &str, value: &str) -> bool {
+    match name {
+        "accept" | "accept-language" | "content-language" | "range" => true,
+        "content-type" => {
+            let essence = value
+                .split(';')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_ascii_lowercase();
+            matches!(
+                essence.as_str(),
+                "application/x-www-form-urlencoded" | "multipart/form-data" | "text/plain"
+            )
+        }
+        _ => false,
+    }
+}
+
+/// The sorted, lowercase names of the request headers that a preflight must
+/// list in `Access-Control-Request-Headers`.
+fn cors_unsafe_headers(request: &HttpRequest) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for (name, value) in request.headers() {
+        let lower = name.to_ascii_lowercase();
+        if REQUEST_HEADERS_NOT_LISTED.contains(&lower.as_str()) {
+            continue;
+        }
+        if is_cors_safelisted(&lower, value) {
+            continue;
+        }
+        if !names.contains(&lower) {
+            names.push(lower);
+        }
+    }
+    names.sort();
+    names
+}
+
+/// The trimmed values of every `name` header of `response`, split on commas
+/// and lowercased.
+fn header_list(response: &HttpResponse, name: &str) -> Vec<String> {
+    response
+        .headers
+        .iter()
+        .filter(|(field, _)| field.eq_ignore_ascii_case(name))
+        .flat_map(|(_, value)| value.split(','))
+        .map(|value| value.trim().to_ascii_lowercase())
+        .filter(|value| !value.is_empty())
+        .collect()
+}
+
+/// The trimmed value of `name` when the response has exactly one such header.
+fn single_header<'a>(response: &'a HttpResponse, name: &str) -> Option<&'a str> {
+    let mut values = response
+        .headers
+        .iter()
+        .filter(|(field, _)| field.eq_ignore_ascii_case(name))
+        .map(|(_, value)| value.trim());
+    let first = values.next()?;
+    if values.next().is_some() {
+        return None;
+    }
+    Some(first)
+}
+
+/// Reports whether the request carries credentials across an origin.
+fn include_credentials(request: &HttpRequest) -> bool {
+    request.credentials() == CredentialsRequestMode::Include
+}
+
+/// Reports whether `request` leaves the origin of its page.
+fn is_cross_origin(request: &HttpRequest, page_origin: &str) -> bool {
+    request.url().origin().as_deref() != Some(page_origin)
+}
+
+/// Refuses a CORS request whose URL carries user information, as the standard
+/// turns it into a network error.
+fn check_url_credentials(request: &HttpRequest) -> Result<(), HttpError> {
+    let url = request.url();
+    if url.username().is_some() || url.password().is_some() {
+        return Err(HttpError::Cors);
+    }
+    Ok(())
+}
+
+/// Checks one response against the CORS protocol for `page_origin`.
+fn cors_check(
+    response: &HttpResponse,
+    page_origin: &str,
+    include_credentials: bool,
+) -> Result<(), HttpError> {
+    let Some(value) = single_header(response, "access-control-allow-origin") else {
+        return Err(HttpError::Cors);
+    };
+    let allowed = if value == "*" {
+        !include_credentials
+    } else {
+        value == page_origin
+    };
+    if !allowed {
+        return Err(HttpError::Cors);
+    }
+    if include_credentials {
+        let credentials = single_header(response, "access-control-allow-credentials")
+            .is_some_and(|value| value.eq_ignore_ascii_case("true"));
+        if !credentials {
+            return Err(HttpError::Cors);
+        }
+    }
+    Ok(())
+}
+
+/// Checks the answer of one preflight and returns its `Access-Control-Max-Age`
+/// in seconds, or zero when it must not be cached.
+fn check_preflight(
+    response: &HttpResponse,
+    page_origin: &str,
+    include_credentials: bool,
+    method: &str,
+    headers: &[String],
+) -> Result<u32, HttpError> {
+    if !(200..300).contains(&response.status) {
+        return Err(HttpError::Cors);
+    }
+    cors_check(response, page_origin, include_credentials)?;
+    let safe_method = matches!(
+        method.to_ascii_uppercase().as_str(),
+        "GET" | "HEAD" | "POST"
+    );
+    if !safe_method {
+        let methods = header_list(response, "access-control-allow-methods");
+        let wildcard = !include_credentials && methods.iter().any(|value| value == "*");
+        let wanted = method.to_ascii_lowercase();
+        if !wildcard && !methods.contains(&wanted) {
+            return Err(HttpError::Cors);
+        }
+    }
+    if !headers.is_empty() {
+        let allowed = header_list(response, "access-control-allow-headers");
+        let wildcard = !include_credentials && allowed.iter().any(|value| value == "*");
+        for header in headers {
+            if !wildcard && !allowed.iter().any(|value| value == header) {
+                return Err(HttpError::Cors);
+            }
+        }
+    }
+    let max_age = single_header(response, "access-control-max-age")
+        .and_then(|value| value.parse::<i64>().ok())
+        .unwrap_or(0);
+    Ok(u32::try_from(max_age.max(0)).unwrap_or(u32::MAX))
+}
+
+/// Filters the headers of a cross-origin CORS response and reports whether it
+/// leaves its page origin at all.
+fn finish(mut fetched: Fetched, request: &HttpRequest, page_origin: Option<&str>) -> Fetched {
+    if request.mode() != RequestMode::Cors {
+        return fetched;
+    }
+    let Some(page) = page_origin else {
+        return fetched;
+    };
+    if fetched.url.origin().as_deref() == Some(page) {
+        return fetched;
+    }
+    let include = include_credentials(request);
+    let mut names: Vec<String> = SAFELISTED_RESPONSE_HEADERS
+        .iter()
+        .map(|name| (*name).to_owned())
+        .collect();
+    let mut wildcard = false;
+    for value in header_list(&fetched.response, "access-control-expose-headers") {
+        if value == "*" {
+            wildcard = true;
+        } else {
+            names.push(value);
+        }
+    }
+    if wildcard && !include {
+        return fetched;
+    }
+    fetched.response.headers.retain(|(name, _)| {
+        let lower = name.to_ascii_lowercase();
+        names.contains(&lower)
+    });
+    fetched
 }
 
 /// Builds the `504 Gateway Timeout` answer of a request that allows only a

@@ -19,6 +19,22 @@ pub enum CredentialsRequestMode {
     Include,
 }
 
+/// What cross-origin behavior a request asks for.
+///
+/// The three values of `RequestInit.mode`. A `cors` request to another
+/// origin answers to the CORS protocol: preflight, response check and header
+/// filtering. A `no-cors` request crosses origins without those checks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RequestMode {
+    /// Only the origin of the page is allowed, `same-origin`.
+    SameOrigin,
+    /// Another origin is allowed through CORS, `cors`.
+    #[default]
+    Cors,
+    /// Another origin is allowed without CORS, `no-cors`.
+    NoCors,
+}
+
 /// One HTTP request, resolved against its base URL.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HttpRequest {
@@ -27,6 +43,8 @@ pub struct HttpRequest {
     headers: Vec<(String, String)>,
     body: Vec<u8>,
     credentials: CredentialsRequestMode,
+    mode: RequestMode,
+    force_preflight: bool,
 }
 
 impl HttpRequest {
@@ -47,6 +65,8 @@ impl HttpRequest {
             headers: Vec::new(),
             body: Vec::new(),
             credentials: CredentialsRequestMode::default(),
+            mode: RequestMode::default(),
+            force_preflight: false,
         })
     }
 
@@ -118,6 +138,29 @@ impl HttpRequest {
     /// Sets what the request asks about credentials.
     pub fn with_credentials(mut self, mode: CredentialsRequestMode) -> Self {
         self.credentials = mode;
+        self
+    }
+
+    /// Returns what cross-origin behavior the request asks for.
+    pub fn mode(&self) -> RequestMode {
+        self.mode
+    }
+
+    /// Sets what cross-origin behavior the request asks for.
+    pub fn with_mode(mut self, mode: RequestMode) -> Self {
+        self.mode = mode;
+        self
+    }
+
+    /// Reports whether the request always needs a CORS preflight, as an
+    /// asynchronous upload with listeners does.
+    pub fn force_preflight(&self) -> bool {
+        self.force_preflight
+    }
+
+    /// Sets whether the request always needs a CORS preflight.
+    pub fn with_force_preflight(mut self, force: bool) -> Self {
+        self.force_preflight = force;
         self
     }
 

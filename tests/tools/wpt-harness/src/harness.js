@@ -60,8 +60,17 @@
       return realmPostMessage.call(globalThis, message, targetOrigin);
     }
   };
+  // A delayed page timer and a delayed handler run on the same compressed
+  // clock while a request is in flight: one step is TIME_SCALE milliseconds
+  // of the page, so a timeout and a slow response keep their real order.
+  var TIME_SCALE = 10;
+  var realNow = Date.now;
   var timerIds = 1;
-  function addTimer(callback, delay, repeat) {
+  function timerDue(delay) {
+    var amount = Number(delay) || 0;
+    return realNow.call(Date) + (amount > 0 ? Math.max(1, Math.ceil(amount / TIME_SCALE)) : 0);
+  }
+  function addTimer(callback, delay, repeat, network) {
     var id = timerIds++;
     if (typeof callback === 'function') {
       state.timers.push({
@@ -69,11 +78,19 @@
         callback: callback,
         delay: Number(delay) || 0,
         seq: state.timerSeq++,
-        repeat: repeat
+        repeat: repeat,
+        network: network === true,
+        due: timerDue(delay)
       });
     }
     return id;
   }
+  // The timeout timer of an `XMLHttpRequest` is a network timer: it can fire
+  // while its request is on the wire, while the other page timers wait for the
+  // request to settle, as a browser schedules them.
+  globalThis.__zipRequestTimer = function (callback, delay) {
+    return addTimer(callback, delay, false, true);
+  };
   // A timer the page cancelled is marked, so a callback that runs in the same
   // batch does not fire; an interval that stays alive is queued again after
   // its callback.
@@ -102,7 +119,6 @@
   // delay, so a test that waits on real time (`step_timeout(..., 3000)` in the
   // cache cases) sees the page clock move as if the delay had elapsed. The
   // real clock stays the base, so a test that reads time twice sees it move.
-  var realNow = Date.now;
   var clockOffset = 0;
   Date.now = function () { return realNow.call(Date) + clockOffset; };
   globalThis.performance = globalThis.performance || {
@@ -759,6 +775,12 @@
       // where a navigation reports that parsing is complete and then that the
       // window is complete.
       var document = globalThis.document;
+      // A parsed iframe starts its load with the page; its load runs before
+      // the window load event.
+      if (typeof globalThis.__zipPrimeFrames === 'function') {
+        globalThis.__zipPrimeFrames(document);
+      }
+      dispatchLifecycle(document, 'readystatechange');
       dispatchLifecycle(document, 'DOMContentLoaded');
       for (var index = 0; index < state.loadHandlers.length; index += 1) {
         try {
@@ -822,11 +844,61 @@
             callback: timer.callback,
             delay: timer.delay,
             seq: state.timerSeq++,
-            repeat: true
+            repeat: true,
+            network: timer.network === true,
+            due: timerDue(timer.delay)
           });
         }
         delete state.cancelled[timer.id];
       }
+      return '1';
+    },
+
+    // While a request is on the wire, a network timeout whose compressed
+    // delay has passed runs, so it can fire before a slow response arrives.
+    due: function () {
+      var now = realNow.call(Date);
+      for (var index = 0; index < state.timers.length; index += 1) {
+        var timer = state.timers[index];
+        if (timer.network === true && timer.due <= now) return '1';
+      }
+      return '0';
+    },
+
+    stepDue: function () {
+      var now = realNow.call(Date);
+      var best = -1;
+      for (var index = 0; index < state.timers.length; index += 1) {
+        var candidate = state.timers[index];
+        if (candidate.network !== true || candidate.due > now) continue;
+        if (best === -1 || candidate.due < state.timers[best].due ||
+            (candidate.due === state.timers[best].due &&
+             candidate.seq < state.timers[best].seq)) {
+          best = index;
+        }
+      }
+      if (best === -1) return '0';
+      var timer = state.timers.splice(best, 1)[0];
+      if (timer.delay > 0) {
+        advanceClock(timer.delay);
+      }
+      try {
+        timer.callback();
+      } catch (error) {
+        state.scriptErrors.push(String(error));
+        recordFailure('timer: ' + error);
+      }
+      if (timer.repeat && state.cancelled[timer.id] !== true) {
+        state.timers.push({
+          id: timer.id,
+          callback: timer.callback,
+          delay: timer.delay,
+          seq: state.timerSeq++,
+          repeat: true,
+          due: timerDue(timer.delay)
+        });
+      }
+      delete state.cancelled[timer.id];
       return '1';
     },
 
@@ -841,15 +913,18 @@
       return Math.max(0, state.total - state.results);
     },
 
-    // A page that declared no test yet but has a zero-delay callback queued, as
-    // a test that awaits an animation frame before it calls `promise_test`
-    // does. The file is not done while that callback may still declare one.
+    // Tests that the file has declared so far. A file that declares its first
+    // test from a network callback is not empty while that request is pending.
+    declared: function () {
+      return state.total;
+    },
+
+    // A page that declared no test yet but has a callback queued, as a test
+    // that awaits a timer before it calls `promise_test` does. The file is not
+    // done while that callback may still declare one.
     waiting: function () {
       if (state.total > 0) return 0;
-      for (var index = 0; index < state.timers.length; index += 1) {
-        if (state.timers[index].delay === 0) return 1;
-      }
-      return 0;
+      return state.timers.length > 0 ? 1 : 0;
     },
 
     // The loop state, for the runner: declared tests, finished tests, queued

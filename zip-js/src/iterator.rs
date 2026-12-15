@@ -44,6 +44,23 @@ const CLASSES: &str = r#"
     if (filter === null) {
       return 1;
     }
+    // A filter of a document that is not fully active is not called: the
+    // realm of a removed frame has no active browsing context.
+    var callback = typeof filter === 'function' ? filter : filter.acceptNode;
+    try {
+      if (typeof callback === 'function') {
+        var realmWindow = callback.constructor.constructor('return this')();
+        var realmFrame = realmWindow && realmWindow.frameElement;
+        if (realmFrame !== null && realmFrame !== undefined &&
+            realmFrame.isConnected === false) {
+          throw new DOMException('The document is not fully active.', 'InvalidStateError');
+        }
+      }
+    } catch (error) {
+      if (error !== null && typeof error === 'object' && error.name === 'InvalidStateError') {
+        throw error;
+      }
+    }
     iterator.__active = true;
     try {
       var result = typeof filter === 'function'
@@ -154,7 +171,17 @@ const CLASSES: &str = r#"
     }
   }
 
+  // A traversal of a document that is not fully active throws before it
+  // calls the filter: the realm of a removed frame is no longer active.
+  function requireActive() {
+    var frame = globalThis.frameElement;
+    if (frame !== null && frame !== undefined && frame.isConnected === false) {
+      throw new DOMException('The document is not fully active.', 'InvalidStateError');
+    }
+  }
+
   function traverse(iterator, type) {
+    requireActive();
     iterator.__candidate = { node: iterator.__reference, before: iterator.__pointerBefore };
     var result = null;
     var filtered = null;

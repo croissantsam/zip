@@ -17,7 +17,23 @@ use std::time::{Duration, Instant};
 
 /// The driver that gives a handler the WPT request and response objects.
 const DRIVER: &str = r#"
-import hashlib, os, pickle, sys, types, urllib.parse
+import hashlib, io, os, pickle, sys, time as _time, types, urllib.parse
+
+# The harness runs handlers on a compressed clock, ten times faster than the
+# page's timer clock, and caps one sleep at half a second so a killed request
+# cannot hold the server. A handler's sleep and a page timer then keep their
+# real order in a timeout case.
+_real_sleep = _time.sleep
+
+def _scaled_sleep(seconds):
+    try:
+        amount = float(seconds)
+    except (TypeError, ValueError):
+        return
+    if amount > 0:
+        _real_sleep(min(amount / 10.0, 0.5))
+
+_time.sleep = _scaled_sleep
 
 # A handler imports `wptserve.utils` for its byte helpers. The real package
 # pulls in the whole server, which needs Python modules this machine lacks, so
@@ -174,11 +190,126 @@ def _pairs(text):
                       urllib.parse.unquote_to_bytes(value.replace(b'+', b' '))))
     return pairs
 
+# The headers of one part of a multipart body, read with a bytes or a text
+# name. A file field in a handler asks for `value.headers[u"Content-Type"]`.
+class FieldHeaders:
+    def __init__(self, pairs):
+        self.pairs = pairs
+    def __getitem__(self, key):
+        wanted = _fold(key)
+        for name, value in self.pairs:
+            if _fold(name) == wanted:
+                return value
+        return None
+    def get(self, key, default=None):
+        value = self[key]
+        return default if value is None else value
+
+class UploadedFile:
+    def __init__(self, filename, headers, content):
+        self.filename = filename
+        self.headers = FieldHeaders(headers)
+        self.file = io.BytesIO(content)
+
+def _header_params(value):
+    params = {}
+    index = 0
+    length = len(value)
+    while index < length:
+        while index < length and value[index:index + 1] in (b';', b' '):
+            index += 1
+        start = index
+        while index < length and value[index:index + 1] not in (b'=', b';'):
+            index += 1
+        name = value[start:index].strip().lower()
+        if index >= length or value[index:index + 1] == b';':
+            index += 1
+            continue
+        index += 1
+        if index < length and value[index:index + 1] == b'"':
+            index += 1
+            out = b''
+            while index < length:
+                ch = value[index:index + 1]
+                if ch == b'\\' and index + 1 < length:
+                    out += value[index + 1:index + 2]
+                    index += 2
+                elif ch == b'"':
+                    index += 1
+                    break
+                else:
+                    out += ch
+                    index += 1
+            params[name] = out
+        else:
+            start = index
+            while index < length and value[index:index + 1] != b';':
+                index += 1
+            params[name] = value[start:index].strip()
+    return params
+
+def _multipart_boundary(content_type):
+    lower = content_type.lower()
+    if not lower.startswith(b'multipart/form-data'):
+        return None
+    for part in content_type.split(b';')[1:]:
+        name, _, value = part.strip().partition(b'=')
+        if name.strip().lower() == b'boundary':
+            value = value.strip()
+            if len(value) >= 2 and value.startswith(b'"') and value.endswith(b'"'):
+                value = value[1:-1]
+            return value or None
+    return None
+
+def _multipart_pairs(body, boundary):
+    pairs = []
+    delimiter = b'--' + boundary
+    for chunk in body.split(delimiter)[1:]:
+        if chunk.startswith(b'--'):
+            break
+        if chunk.startswith(b'\r\n'):
+            chunk = chunk[2:]
+        head, separator, content = chunk.partition(b'\r\n\r\n')
+        if not separator:
+            continue
+        if content.endswith(b'\r\n'):
+            content = content[:-2]
+        fields = []
+        disposition = b''
+        for line in head.split(b'\r\n'):
+            name, colon, value = line.partition(b':')
+            if not colon:
+                continue
+            fields.append((name.strip(), value.strip()))
+            if name.strip().lower() == b'content-disposition':
+                disposition = value.strip()
+        params = _header_params(disposition)
+        name = params.get(b'name', b'')
+        if b'filename' in params:
+            value = UploadedFile(params[b'filename'], fields, content)
+        else:
+            value = content
+        pairs.append((name, value))
+    return pairs
+
+def _post_pairs(body, content_type):
+    boundary = _multipart_boundary(content_type)
+    if boundary is not None:
+        return _multipart_pairs(body, boundary)
+    return _pairs(body)
+
 # The WPT stash keeps a value between two requests of one test. Each handler
 # runs in a new process, so the value lives in a file named by its token.
+class _StashLock:
+    def __enter__(self):
+        return self
+    def __exit__(self, *args):
+        return False
+
 class Stash:
     def __init__(self, directory):
         self.directory = directory
+        self.lock = _StashLock()
     def _path(self, key):
         if isinstance(key, str):
             key = key.encode()
@@ -255,7 +386,8 @@ class Request:
         self.url_parts = types.SimpleNamespace(
             scheme=_scheme, netloc=_netloc, path=_path,
             query=query.encode('latin-1'), fragment='')
-        self.POST = MultiDict(_pairs(body))
+        content_type = self.headers.get(b"content-type", b"")
+        self.POST = MultiDict(_post_pairs(body, content_type))
         self.server = types.SimpleNamespace(stash=Stash(sys.argv[2]))
 
 class Response:

@@ -422,6 +422,12 @@ fn write_attribute_ns(
             .set_attribute_ns(node, namespace, prefix, local, value)
     }) {
         Some(Ok(())) => {
+            super::super::attrs::note_attribute_realm(scope, node, namespace, local);
+            // Replacing a handler attribute such as `onwheel` keeps its
+            // listener, which must read the new text on the next dispatch.
+            if namespace.is_empty() {
+                note_content_handler(scope, node, record_name, value);
+            }
             if observing {
                 super::super::mutation::announce_attribute(
                     scope,
@@ -449,8 +455,13 @@ pub(crate) fn write_attribute(
     } else {
         None
     };
-    match with_session_mut(|session| session.document.set_attribute(node, name, value)) {
+    match with_session_mut(|session| {
+        session
+            .document
+            .set_attribute_preserving_case(node, name, value)
+    }) {
         Some(Ok(())) => {
+            super::super::attrs::note_attribute_realm(scope, node, "", name);
             note_content_handler(scope, node, name, value);
             if observing {
                 super::super::mutation::announce_attribute(

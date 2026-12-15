@@ -21,6 +21,27 @@ enum InsertionError {
     NotFound,
 }
 
+/// Reports whether an argument is an `Attr`, a node outside the tree.
+///
+/// An attribute is a node, so a tree write that receives one refuses it with
+/// `HierarchyRequestError`, not with a `TypeError` of an argument that is no
+/// node.
+fn is_attribute(scope: &PinScope<'_, '_>, value: v8::Local<'_, Value>) -> bool {
+    let Some(key) = string(scope, "__zipIsAttribute") else {
+        return false;
+    };
+    let global = scope.get_current_context().global(scope);
+    let Some(hook) = global
+        .get(scope, key.into())
+        .and_then(|result| v8::Local::<v8::Function>::try_from(result).ok())
+    else {
+        return false;
+    };
+    let undefined = v8::undefined(scope);
+    hook.call(scope, undefined.into(), &[value])
+        .is_some_and(|result| result.is_true())
+}
+
 /// Throws the `DOMException` of a rejected insertion.
 fn throw_insertion(scope: &PinScope<'_, '_>, error: InsertionError) {
     match error {
@@ -196,6 +217,10 @@ pub(crate) fn node_append_child(
         return;
     };
     let Some(child) = node_argument(scope, arguments.get(0)) else {
+        if is_attribute(scope, arguments.get(0)) {
+            throw_insertion(scope, InsertionError::Hierarchy);
+            return;
+        }
         throw_type_error(scope, "not a DOM node");
         return;
     };
@@ -220,6 +245,19 @@ pub(crate) fn node_append_child(
     } else {
         None
     };
+    // A child that leaves another parent leaves it before it lands here.
+    let old_parent = if observing {
+        with_session(|session| session.document.node(child).and_then(|node| node.parent()))
+            .flatten()
+            .filter(|old_parent| *old_parent != parent)
+    } else {
+        None
+    };
+    let (old_previous, old_next) = if old_parent.is_some() {
+        session_siblings(child)
+    } else {
+        (None, None)
+    };
     super::super::custom_elements::disconnect_before(scope, &[child]);
     match with_session_mut(|session| dom::insert_before(&mut session.document, parent, child, None))
     {
@@ -227,6 +265,16 @@ pub(crate) fn node_append_child(
             clear_nonce(child);
             super::super::shadow::notify(scope, parent);
             if observing {
+                if let Some(old_parent) = old_parent {
+                    super::super::mutation::announce_child_list(
+                        scope,
+                        old_parent,
+                        &[],
+                        &[child],
+                        old_previous,
+                        old_next,
+                    );
+                }
                 super::super::mutation::announce_child_list(
                     scope,
                     parent,
@@ -294,6 +342,10 @@ pub(crate) fn node_insert_before(
         return;
     };
     let Some(child) = node_argument(scope, arguments.get(0)) else {
+        if is_attribute(scope, arguments.get(0)) {
+            throw_insertion(scope, InsertionError::Hierarchy);
+            return;
+        }
         throw_type_error(scope, "not a DOM node");
         return;
     };
@@ -337,6 +389,18 @@ pub(crate) fn node_insert_before(
     } else {
         None
     };
+    let old_parent = if observing {
+        with_session(|session| session.document.node(child).and_then(|node| node.parent()))
+            .flatten()
+            .filter(|old_parent| *old_parent != parent)
+    } else {
+        None
+    };
+    let (old_previous, old_next) = if old_parent.is_some() {
+        session_siblings(child)
+    } else {
+        (None, None)
+    };
     super::super::custom_elements::disconnect_before(scope, &[child]);
     match with_session_mut(|session| {
         dom::insert_before(&mut session.document, parent, child, reference)
@@ -345,6 +409,16 @@ pub(crate) fn node_insert_before(
             clear_nonce(child);
             super::super::shadow::notify(scope, parent);
             if observing {
+                if let Some(old_parent) = old_parent {
+                    super::super::mutation::announce_child_list(
+                        scope,
+                        old_parent,
+                        &[],
+                        &[child],
+                        old_previous,
+                        old_next,
+                    );
+                }
                 super::super::mutation::announce_child_list(
                     scope,
                     parent,
@@ -579,6 +653,22 @@ pub(crate) fn node_replace_all(
     } else {
         Vec::new()
     };
+    // A node that comes from another parent leaves it before it lands here, so
+    // the observers of that parent see its removal first, one record each.
+    let mut moves = Vec::new();
+    if observing {
+        for &node in &landed {
+            let old_parent =
+                with_session(|session| session.document.node(node).and_then(|node| node.parent()))
+                    .flatten();
+            if let Some(old_parent) = old_parent
+                && old_parent != parent
+            {
+                let (previous, next) = session_siblings(node);
+                moves.push((old_parent, node, previous, next));
+            }
+        }
+    }
     let existing =
         with_session(|session| children_of(&session.document, parent)).unwrap_or_default();
     super::super::custom_elements::disconnect_before(scope, &existing);
@@ -595,6 +685,18 @@ pub(crate) fn node_replace_all(
     match result {
         Some(Ok(())) => {
             super::super::shadow::notify(scope, parent);
+            if observing {
+                for (old_parent, node, previous, next) in moves {
+                    super::super::mutation::announce_child_list(
+                        scope,
+                        old_parent,
+                        &[],
+                        &[node],
+                        previous,
+                        next,
+                    );
+                }
+            }
             if observing && (!removed.is_empty() || !added.is_empty()) {
                 super::super::mutation::announce_child_list(
                     scope, parent, &added, &removed, None, None,
@@ -618,6 +720,10 @@ pub(crate) fn node_replace_child(
         return;
     };
     let Some(new_child) = node_argument(scope, arguments.get(0)) else {
+        if is_attribute(scope, arguments.get(0)) {
+            throw_insertion(scope, InsertionError::Hierarchy);
+            return;
+        }
         throw_type_error(scope, "not a DOM node");
         return;
     };
@@ -654,6 +760,23 @@ pub(crate) fn node_replace_child(
     } else {
         (None, None)
     };
+    let old_parent = if observing {
+        with_session(|session| {
+            session
+                .document
+                .node(new_child)
+                .and_then(|node| node.parent())
+        })
+        .flatten()
+        .filter(|old_parent| *old_parent != parent)
+    } else {
+        None
+    };
+    let (old_previous, old_next) = if old_parent.is_some() {
+        session_siblings(new_child)
+    } else {
+        (None, None)
+    };
     super::super::custom_elements::disconnect_before(scope, &[old_child]);
     match with_session_mut(|session| {
         dom::replace_child(&mut session.document, parent, new_child, old_child)
@@ -661,6 +784,16 @@ pub(crate) fn node_replace_child(
         Some(Ok(())) => {
             super::super::shadow::notify(scope, parent);
             if observing {
+                if let Some(old_parent) = old_parent {
+                    super::super::mutation::announce_child_list(
+                        scope,
+                        old_parent,
+                        &[],
+                        &[new_child],
+                        old_previous,
+                        old_next,
+                    );
+                }
                 super::super::mutation::announce_child_list(
                     scope,
                     parent,

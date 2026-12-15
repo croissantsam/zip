@@ -35,7 +35,9 @@ parent, the parent chain never cycles, and `NodeId` stays valid for the
 document's life.
 
 The XML parser writes only through the public mutation methods of the document.
-It normalizes line ends (`\r\n` and `\r` read back as `\n`) in text and CDATA,
+A `template` element in the XHTML namespace gets a contents fragment, and its
+children go into that fragment, as in an HTML document; a `template` in another
+namespace keeps its children directly. It normalizes line ends (`\r\n` and `\r` read back as `\n`) in text and CDATA,
 reads a literal tab or line break in an attribute value back as one space,
 applies the XML `QName` rules to element and attribute names (one colon at
 most, and no empty part), refuses a reserved `xmlns` prefix, and never expands

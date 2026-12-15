@@ -25,6 +25,12 @@ pub(super) struct Placed {
     /// True for a space, false for a tab: `justify` stretches a space and
     /// leaves a tab at its stop.
     pub(super) space: bool,
+    /// True when the space survives the end of a line: a preserved space or a
+    /// Unicode space separator, which `finish` never drops.
+    pub(super) keep: bool,
+    /// True when the space hangs at the end of its line: it paints but takes
+    /// no room in the line width, so alignment and justification ignore it.
+    pub(super) hang: bool,
     /// The control box this piece stands for, when it is a `textarea`.
     pub(super) control: Option<Box<Control>>,
     /// The box this piece stands for, when it is an inline-block element.
@@ -74,6 +80,27 @@ pub(super) fn build(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
                 line.width = indent.after_break;
                 hung = false;
             }
+            Token::Edge { style, width: edge } => {
+                if !line.placed.is_empty() && line.width + edge > width {
+                    finish(&mut lines, &mut line);
+                    line.width = indent.rest;
+                }
+                hung = false;
+                line.placed.push(Placed {
+                    x: line.width,
+                    width: *edge,
+                    style: *style,
+                    glyph: false,
+                    space: false,
+                    keep: false,
+                    hang: false,
+                    control: None,
+                    inline: None,
+                    dy: 0.0,
+                });
+                line.width += edge;
+                line.height = line.height.max(style.line_height);
+            }
             Token::ZeroWidth { wraps } => opportunity = *wraps,
             Token::Space { style, keep } => {
                 if line.placed.is_empty() && !keep {
@@ -100,19 +127,20 @@ pub(super) fn build(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
                         finish(&mut lines, &mut line);
                         line.width = indent.rest;
                         hung = false;
-                        place(&mut line, *style, advance, true);
+                        place(&mut line, *style, advance, true, *keep, false);
                         line.width += advance;
                         continue;
                     }
                     // A preserved space that does not fit hangs at the end of
-                    // its line: it keeps its place but adds no width, so the
-                    // next token starts a new line, as CSS says. Every space of
-                    // a run hangs the same way.
-                    place(&mut line, *style, 0.0, true);
+                    // its line: it keeps its advance for its inline background,
+                    // but adds no width to the line, so the next token starts a
+                    // new line, as CSS says. Every space of a run hangs the
+                    // same way.
+                    place(&mut line, *style, advance, true, *keep, true);
                     hung = true;
                     continue;
                 }
-                place(&mut line, *style, advance, true);
+                place(&mut line, *style, advance, true, *keep, false);
                 line.width += advance;
                 hung = false;
             }
@@ -126,6 +154,8 @@ pub(super) fn build(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
                     style: *style,
                     glyph: false,
                     space: false,
+                    keep: false,
+                    hang: false,
                     control: None,
                     inline: None,
                     dy: 0.0,
@@ -145,18 +175,18 @@ pub(super) fn build(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
                 let advance = style.tab_advance(line.width);
                 let fits = line.width + advance <= width;
                 if fits {
-                    place(&mut line, *style, advance, false);
+                    place(&mut line, *style, advance, false, false, false);
                     line.width += advance;
                 } else if style.white_space.wraps() {
                     // A tab that does not fit hangs at the end of its line,
                     // and the next token starts a new line, which is what
                     // `pre-wrap` and `break-spaces` ask for.
-                    place(&mut line, *style, 0.0, false);
+                    place(&mut line, *style, 0.0, false, false, false);
                     hung = true;
                 } else if line.placed.is_empty() {
                     // A tab that never wraps runs past the end of an empty
                     // line instead of hanging, as `pre` asks for.
-                    place(&mut line, *style, advance, false);
+                    place(&mut line, *style, advance, false, false, false);
                     line.width += advance;
                 } else {
                     // A tab that never wraps breaks the line at the space
@@ -165,7 +195,7 @@ pub(super) fn build(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
                     line.width = indent.rest;
                     hung = false;
                     let advance = style.tab_advance(line.width);
-                    place(&mut line, *style, advance, false);
+                    place(&mut line, *style, advance, false, false, false);
                     line.width += advance;
                 }
             }
@@ -188,6 +218,8 @@ pub(super) fn build(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
                     style: control.style,
                     glyph: false,
                     space: false,
+                    keep: false,
+                    hang: false,
                     control: Some(control.clone()),
                     inline: None,
                     dy: 0.0,
@@ -212,6 +244,8 @@ pub(super) fn build(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
                     style: inside.style,
                     glyph: false,
                     space: false,
+                    keep: false,
+                    hang: false,
                     control: None,
                     inline: Some(inside.clone()),
                     dy: 0.0,
@@ -255,6 +289,8 @@ pub(super) fn build(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
                         style: *style,
                         glyph: true,
                         space: false,
+                        keep: false,
+                        hang: false,
                         control: None,
                         inline: None,
                         dy: 0.0,
@@ -288,7 +324,7 @@ pub(super) fn build(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
 }
 
 /// Appends one space or tab of one line, and gives it its height.
-fn place(line: &mut Line, style: TextStyle, advance: f32, space: bool) {
+fn place(line: &mut Line, style: TextStyle, advance: f32, space: bool, keep: bool, hang: bool) {
     let x = line.width;
     line.placed.push(Placed {
         x,
@@ -296,6 +332,8 @@ fn place(line: &mut Line, style: TextStyle, advance: f32, space: bool) {
         style,
         glyph: false,
         space,
+        keep,
+        hang,
         control: None,
         inline: None,
         dy: 0.0,
@@ -310,6 +348,7 @@ fn finish(lines: &mut Vec<Line>, line: &mut Line) {
             && placed.control.is_none()
             && placed.inline.is_none()
             && placed.space
+            && !placed.keep
             && !placed.style.white_space.keeps_spaces()
     }) {
         if let Some(placed) = line.placed.pop() {
@@ -344,6 +383,15 @@ fn finish(lines: &mut Vec<Line>, line: &mut Line) {
             })
             .map_or(0, |index| index + 1)
     };
+    // A preserved space at the end of a line hangs: it paints its inline
+    // background, but justification does not stretch it and it takes no room
+    // in the line. The block after the loop puts the last line's space back
+    // into the width that alignment measures against.
+    for placed in &mut line.placed[end..] {
+        if placed.space {
+            placed.hang = true;
+        }
+    }
     line.width = line.placed[..end]
         .iter()
         .map(|placed| placed.x + placed.width)

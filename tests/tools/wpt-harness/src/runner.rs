@@ -477,9 +477,42 @@ fn run_scripts(server: &Server, path: &str, mut page: Page, extraction: Extracti
         Err(error) => return failure(path, format!("cannot open a script realm: {error}")),
     };
     let origin = server.origin();
+    // A script can loop forever, such as a custom element constructor that
+    // rebuilds the tree it walks. A watchdog thread stops the script when the
+    // file runs past the limit, so one file cannot hold the whole run.
+    let abort = realm.abort_handle();
+    let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let expired = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stop = done.clone();
+    let fired = expired.clone();
+    let watchdog = std::thread::spawn(move || {
+        let step = Duration::from_millis(100);
+        let mut waited = Duration::ZERO;
+        while waited < FILE_TIME_LIMIT {
+            if stop.load(std::sync::atomic::Ordering::Relaxed) {
+                return;
+            }
+            std::thread::sleep(step);
+            waited += step;
+        }
+        fired.store(true, std::sync::atomic::Ordering::Relaxed);
+        abort.terminate();
+    });
     let result = run_realm(
         &mut realm, path, &origin, &harness, &drivers, &sources, &network,
     );
+    done.store(true, std::sync::atomic::Ordering::Relaxed);
+    let _ = watchdog.join();
+    if expired.load(std::sync::atomic::Ordering::Relaxed) {
+        drop(realm);
+        return failure(
+            path,
+            format!(
+                "the file ran longer than {} seconds",
+                FILE_TIME_LIMIT.as_secs()
+            ),
+        );
+    }
     drop(realm);
     // A realm makes its window writes when it closes, so the form submissions
     // of the file arrive here. A GET to a named frame already navigated that
@@ -766,6 +799,9 @@ fn is_loopback_authority(authority: &str) -> bool {
     )
 }
 
+/// The longest time one test file may run before the harness stops it.
+const FILE_TIME_LIMIT: Duration = Duration::from_secs(180);
+
 /// Runs one test file in an open realm and returns its report.
 fn run_realm(
     realm: &mut ScriptRealm<'_>,
@@ -860,7 +896,13 @@ fn run_realm(
             let waiting = evaluate(realm, "__zipHarness.waiting();")?
                 .and_then(|value| value.parse::<usize>().ok())
                 .unwrap_or(0);
-            if waiting == 0 || idle >= IDLE_STEPS {
+            let declared = evaluate(realm, "__zipHarness.declared();")?
+                .and_then(|value| value.parse::<usize>().ok())
+                .unwrap_or(0);
+            // A file that has declared no test yet may still get its first test
+            // from the answer of a pending request.
+            let waiting_for_first_test = declared == 0 && network.pending();
+            if (waiting == 0 && !waiting_for_first_test) || idle >= IDLE_STEPS {
                 exhausted = false;
                 break;
             }
@@ -873,7 +915,14 @@ fn run_realm(
         let moved = settled > 0 || stepped.as_deref() == Some("1") || state != last;
         last = state;
         if network.pending() {
-            std::thread::sleep(Duration::from_millis(1));
+            // A delayed timer whose compressed delay has passed still runs,
+            // so an `XMLHttpRequest` timeout fires before a slow response.
+            let due = evaluate(realm, "__zipHarness.due();")?.is_some_and(|value| value == "1");
+            if due {
+                let _ = evaluate(realm, "__zipHarness.stepDue();")?;
+            } else {
+                std::thread::sleep(Duration::from_millis(1));
+            }
             stall = 0;
             continue;
         }

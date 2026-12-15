@@ -122,7 +122,7 @@ Keep each file at or below 400 lines and split by responsibility.
 
 ## Supported subset (start of M2)
 
-Eighty-seven properties: `display`, `visibility`, `color`, `background-color`,
+One hundred properties: `display`, `visibility`, `color`, `background-color`,
 `font-size`, `font-weight`, `font-style`, `text-align`, `width`, `height`, the
 four `margin-*`, the four `padding-*`, `border-width`, `border-style`,
 `border-color`, `border-radius`, `background-image`, `position`, `top`,
@@ -140,11 +140,17 @@ four `margin-*`, the four `padding-*`, `border-width`, `border-style`,
 `flex-direction`, `justify-content`, `align-items`, `row-gap`, `column-gap`,
 `flex-grow`, `flex-shrink`, `align-self`, `flex-basis`, `min-width`,
 `max-width`, `min-height`, `max-height`, `clip-path`, `vertical-align`, `rule-width`,
-`rule-style`, `rule-color` and `box-sizing` (initial `content-box`, the two
-box models only, not inherited). `attr(name)` is resolved at cascade time when it
+`rule-style`, `rule-color`, `box-sizing` (initial `content-box`, the two
+box models only, not inherited), `grid-template-columns`, `grid-template-rows`,
+`grid-template-areas`, `grid-auto-columns`, `grid-auto-rows`, `grid-auto-flow`,
+`grid-column-start`, `grid-column-end`, `grid-row-start`, `grid-row-end`,
+`justify-items`, `justify-self` and `order`. `attr(name)` is resolved at cascade time when it
 forms the whole value, or the only argument of `max()`. The `row-rule`, `column-rule` and `rule`
 shorthands fill the three rule parts, and the cascade holds one rule for both
-axes. `background` and `flex-flow` reset the parts they omit. The `flex-flow`
+axes. `grid-column` and `grid-row` split a start and an end line, `grid-area`
+splits four, `grid-template` and `grid` split rows and columns on a slash,
+`place-items`, `place-content` and `place-self` split `align` then `justify`,
+and `gap` sets `row-gap` then `column-gap`. `background` and `flex-flow` reset the parts they omit. The `flex-flow`
 shorthand sets a direction and a wrap in either order, `flex` sets grow, shrink
 and basis, and `gap` sets `row-gap` then `column-gap`. The three
 border longhands

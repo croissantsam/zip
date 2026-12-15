@@ -487,6 +487,31 @@ const WINDOW: &str = r#"
     enumerable: true,
     configurable: true
   });
+
+  // The window is an instance of `Window`, whose prototype inherits
+  // `EventTarget`, as the interfaces of a browser chain.
+  var WindowProto = Object.create(Object.getPrototypeOf(globalThis));
+  var Window = function Window() {};
+  Window.prototype = WindowProto;
+  Object.defineProperty(WindowProto, 'constructor', {
+    value: Window, writable: true, configurable: true
+  });
+  Object.setPrototypeOf(globalThis, WindowProto);
+  Object.defineProperty(globalThis, 'Window', {
+    value: Window, writable: true, configurable: true
+  });
+
+  // `window.stop()` stops the open loads of the document; the asynchronous
+  // requests of the page receive their abort events in a later task.
+  Object.defineProperty(view, 'stop', {
+    value: function stop() {
+      if (typeof globalThis.__zipXhrStopAll === 'function') {
+        globalThis.__zipXhrStopAll();
+      }
+    },
+    writable: true,
+    configurable: true
+  });
 })();
 "#;
 

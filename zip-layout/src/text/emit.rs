@@ -114,7 +114,7 @@ pub(super) fn emit<'f>(
         let spaces = line
             .placed
             .iter()
-            .filter(|placed| placed.space && placed.width > 0.0)
+            .filter(|placed| placed.space && !placed.hang && placed.width > 0.0)
             .count();
         // A preserved tab keeps its tab stop: stretching the spaces of its
         // line would move the stops, so CSS leaves such a line unjustified.
@@ -258,8 +258,30 @@ pub(super) fn emit<'f>(
             }
             if !placed.glyph {
                 // `justify` stretches a space and leaves a tab at its stop.
-                if placed.space && placed.width > 0.0 {
+                if placed.space && !placed.hang && placed.width > 0.0 {
                     shift += extra;
+                }
+                // A space inside an inline element paints that element's
+                // background and border, as a glyph would. A transparent run
+                // carries the paint and paints no glyph.
+                if placed.space && placed.width > 0.0 && placed.style.paint.is_some() {
+                    let leading = ((height - placed.style.font_size) / 2.0).max(0.0);
+                    let left = if rtl {
+                        x + width - (offset + placed.x + shift) - placed.width
+                    } else {
+                        x + offset + placed.x + shift
+                    };
+                    let run = TextRun {
+                        x: left,
+                        y: top + leading,
+                        width: placed.width,
+                        height: placed.style.font_size,
+                        color: [0, 0, 0, 0],
+                        decoration: None,
+                        clip: None,
+                        paint: placed.style.paint,
+                    };
+                    append(sink.runs(), run);
                 }
                 continue;
             }

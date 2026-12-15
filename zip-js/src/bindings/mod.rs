@@ -172,9 +172,7 @@ pub(crate) fn hide_interfaces(scope: &mut PinScope<'_, '_>) -> Result<(), Script
         "TextEncoder",
         "TextDecoder",
     ];
-    let mut source = String::from(
-        "(function () {\n  var names = [",
-    );
+    let mut source = String::from("(function () {\n  var names = [");
     for (index, name) in NAMES.iter().enumerate() {
         if index > 0 {
             source.push(',');
@@ -186,7 +184,8 @@ pub(crate) fn hide_interfaces(scope: &mut PinScope<'_, '_>) -> Result<(), Script
     source.push_str(
             "];\n  for (var i = 0; i < names.length; i++) {\n    var d = Object.getOwnPropertyDescriptor(globalThis, names[i]);\n    if (d !== undefined && d.enumerable === true && d.configurable === true) {\n      var value = globalThis[names[i]];\n      Object.defineProperty(globalThis, names[i], {\n        value: value, writable: true, enumerable: false, configurable: true\n      });\n    }\n  }\n})();\n",
     );
-    let text = v8::String::new(scope, &source).ok_or_else(|| error("cannot allocate interfaces"))?;
+    let text =
+        v8::String::new(scope, &source).ok_or_else(|| error("cannot allocate interfaces"))?;
     let script = v8::Script::compile(scope, text, None)
         .ok_or_else(|| error("cannot compile the interface hiding"))?;
     script

@@ -187,9 +187,25 @@ never touches a script.
   `ch`, `ex` and `rem` lengths resolve inside a shape. A `path()`, a `url()` or
   an unknown form gives no clip.
 - `Layout::rules()` holds the gap rules the flex pass adds: one `Rule` per gap
-  that carries a rule, with its rectangle in viewport pixels and its axis
-  (`horizontal` true between rows). The painter draws them; the flex pass does
-  not fill the list yet.
+  that carries a rule, with its rectangle in viewport pixels, its axis
+  (`horizontal` true between rows), the line width, the color and the style.
+  The painter draws them.
+- A child whose `display` is `grid`, `inline-grid`, `inline grid`, `grid-lanes`,
+  `inline-grid-lanes` or `inline grid-lanes` is a block child laid out by
+  `grid.rs` and `grid_style.rs`: explicit tracks of a length, a percentage, an
+  `auto`, an `fr` or a simple `minmax()`, `repeat()` with a count or with
+  `auto-fill` and `auto-fit`, implicit tracks, placement by line number and
+  span, auto-placement with `dense`, `order`, `row-gap`/`column-gap`, the
+  `justify`/`align` items, self and content alignment. Subgrid, named lines and
+  fragmenting grids stay out.
+- `box-sizing: border-box` makes a declared `width`, `height`, `min-width`,
+  `max-width`, `min-height` and `max-height` include the padding and the
+  border of the box; `content-box` keeps the content-only sizes.
+- The user agent gives a fixed list of block elements (`div`, `p`, `h1` to
+  `h6`, lists, `section`, `article`, `header`, `footer`, `nav`, `main`, `form`,
+  `fieldset`, `hr`, `address`, `details`, `summary`, `menu`, `center`, ...) a
+  block box while their `display` is the initial `inline`. A `pre` element
+  keeps its white space, as a user agent sheet would give it.
 - A `clip-path` polygon is carried to the painter on `BlockBox::clip_path`.
 - `Flow` carries the viewport size, and `horizontal_in`, `length_px_in` and
   `used_height_in` resolve the window units. Vertical margins and the offsets

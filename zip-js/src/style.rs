@@ -156,7 +156,11 @@ const CLASSES: &str = r#"
   }
 
   function textOf(element) {
-    var text = globalThis.__zipAttributeGet(element, 'style', false);
+    // Only the null-namespace `style` attribute is inline style; a namespaced
+    // attribute of the same name stays out of it.
+    var text = globalThis.__zipGetAttributeNS !== undefined
+      ? globalThis.__zipGetAttributeNS(element, '', 'style')
+      : globalThis.__zipAttributeGet(element, 'style', false);
     return text === null ? '' : text;
   }
 

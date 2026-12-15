@@ -111,6 +111,14 @@ pub(super) struct TextStyle {
     /// What the inline element paints behind this text, when it declares a
     /// background or a border.
     pub(super) paint: Option<InlinePaint>,
+    /// Left padding of the inline element, in CSS pixels.
+    pub(super) left_padding: f32,
+    /// Right padding of the inline element, in CSS pixels.
+    pub(super) right_padding: f32,
+    /// Left margin of the inline element, in CSS pixels; negative pulls in.
+    pub(super) left_margin: f32,
+    /// Right margin of the inline element, in CSS pixels; negative pulls in.
+    pub(super) right_margin: f32,
 }
 
 impl TextStyle {
@@ -129,6 +137,10 @@ impl TextStyle {
                 underline_offset: 0.0,
                 inset: [Inset::Px(0.0), Inset::Px(0.0)],
                 paint: None,
+                left_padding: 0.0,
+                right_padding: 0.0,
+                left_margin: 0.0,
+                right_margin: 0.0,
             };
         };
         let color = color::parse(style.get(PropertyId::Color)).unwrap_or([0, 0, 0, 255]);
@@ -151,7 +163,11 @@ impl TextStyle {
                 font_size,
             ),
             inset: inset(style.get(PropertyId::TextDecorationInset)),
-            paint: inline_paint(style, color),
+            paint: inline_paint(style, color, font_size),
+            left_padding: spacing(style.get(PropertyId::PaddingLeft), font_size).max(0.0),
+            right_padding: spacing(style.get(PropertyId::PaddingRight), font_size).max(0.0),
+            left_margin: spacing(style.get(PropertyId::MarginLeft), font_size),
+            right_margin: spacing(style.get(PropertyId::MarginRight), font_size),
         }
     }
 
@@ -231,6 +247,10 @@ pub(super) fn block_style(
     // runs must not paint a second fragment around themselves.
     let mut style = TextStyle::read(styles.get(node), size);
     style.paint = None;
+    style.left_padding = 0.0;
+    style.right_padding = 0.0;
+    style.left_margin = 0.0;
+    style.right_margin = 0.0;
     // A `pre` element keeps its white space by the user agent stylesheet.
     if style.white_space == WhiteSpace::Normal
         && document

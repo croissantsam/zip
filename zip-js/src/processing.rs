@@ -368,6 +368,18 @@ const CLASSES: &str = r#"
   if (prototypes) {
     prototypes.processingInstruction = ProcessingInstruction.prototype;
   }
+  // `hasAttributes` is not a member of `Node` (the historical-features case
+  // checks that), but a processing instruction reads its pseudo-attributes
+  // with it, as its sibling attribute methods do.
+  Object.defineProperty(ProcessingInstruction.prototype, 'hasAttributes', {
+    value: function () {
+      instruction(this);
+      return attributesOf(this).length > 0;
+    },
+    writable: true,
+    enumerable: true,
+    configurable: true
+  });
   Object.defineProperty(ProcessingInstruction.prototype, Symbol.toStringTag, {
     value: 'ProcessingInstruction', configurable: true
   });

@@ -138,7 +138,10 @@ CSS layout or the shell.
   `formAction` reflects `formaction` on a button or an input, with the address
   of the document when the attribute is absent or empty.
 - `new FormData(form)` builds the entry list and fires `formdata` at the form
-  with that list; a listener may add entries and they reach the submission.
+  with a different `FormData` that starts with those entries. Entries a
+  listener adds during the event join the constructed `FormData`; changes to
+  the event object after the event do not. Building another `FormData` for the
+  same form inside its `formdata` event throws `InvalidStateError`.
   `form.submit()` builds the list, fires `formdata` and submits a `GET`: a
   target that names a frame navigates that frame, and `_blank` asks
   `window.open`. A `POST`, and a target of `_self`, `_parent`, `_top` or none,
@@ -245,16 +248,20 @@ a  plain `location` object. The setters go back through the brick, so a value
   `application/x-www-form-urlencoded;charset=UTF-8` when the author set no
   `Content-Type`; a charset parameter the author set becomes UTF-8; a string
   body is a USVString of UTF-8 bytes, one code point per byte, so a lone
-  surrogate reaches the server as U+FFFD; an `ArrayBuffer` or a view of one is
-  its bytes and implies no type; a `SharedArrayBuffer`, or a view of one,
-  throws `TypeError`; `GET` and `HEAD` send neither a body nor a type.
+  surrogate reaches the server as U+FFFD; a `Document` body is its root
+  element markup encoded as UTF-8; an `ArrayBuffer` or a view of one is its
+  bytes and implies no type; a `SharedArrayBuffer`, or a view of one, throws
+  `TypeError`; `GET` and `HEAD` send neither a body nor a type.
 - A `blob` response carries the final MIME type, parsed and serialized by the
   algorithms of the MIME Sniffing standard: the override wins, the response
   `Content-Type` follows, and `text/xml` is the last resort, while a
   `overrideMimeType` that does not parse becomes `application/octet-stream`.
-  `responseXML` parses an HTML or XML final type with the `DOMParser` of the
-  realm, keeps `null` for an empty response type with an HTML type, and stays
-  `null` after an abort or a network error.
+  The final charset is the override charset, then the response charset, then
+  UTF-8; an override without a charset keeps the response charset, and a label
+  the realm's `TextDecoder` does not know falls back to UTF-8. `responseXML`
+  parses an HTML or XML final type with the `DOMParser` of the realm, keeps
+  `null` for an empty response type with an HTML type, and stays `null` after
+  an abort or a network error.
 - `XMLHttpRequest` sets the status and the headers before the state reaches
   `HEADERS_RECEIVED`, combines every value of one response header name with a
   comma in `getResponseHeader`, and clears the response before the
@@ -265,8 +272,8 @@ a  plain `location` object. The setters go back through the brick, so a value
   takes a form and a submitter: a submitter the form does not own throws
   `NotFoundError`, one that is not a submit or image button throws `TypeError`,
   and its entry sits at its place in tree order, or first when the button names
-  the form from outside it. The `formdata` event carries a copy of the entries,
-  so a listener writes to the copy.
+  the form from outside it. The `formdata` event carries its own object for the
+  entries.
 - `URL.createObjectURL` keeps a blob in the realm under `blob:zip/N`, and
   `__zipObjectUrl` reads it back. An `XMLHttpRequest` of such a URL answers
   from the blob, never from the host: `200` with the blob type, or `206` with
@@ -290,12 +297,23 @@ a  plain `location` object. The setters go back through the brick, so a value
   no upload event. A failure goes to `DONE` and throws `NetworkError`. A
   `Blob` body sends its stored bytes, with its type as the content type only
   when it has one.
+- An asynchronous `timeout` counts from `send()`; changing it in flight leaves
+  the elapsed time counted against the new value, and a remaining time of zero
+  or less times out on a zero-delay timer. A timeout cancels the host request,
+  sets `DONE` with status 0, fires `timeout` then `loadend`, and returns to
+  `UNSENT` without an abort event. The timer uses `__zipRequestTimer` when a
+  host offers it, so a network timeout can fire while the request is on the
+  wire. `window.stop()` cancels every active request, and an error thrown by an
+  `on*` handler is reported to the `error` event of `window`. `Window` is the
+  interface of the global object: a realm whose page script checks
+  `self instanceof Window` must build its global chain before the test runs.
 - Every event the agent makes is trusted, so `isTrusted` is true and only a
   script-made event reads false. `loadstart`, `progress`, `load`, `error`,
   `abort`, `loadend` and `timeout` are `ProgressEvent`s that carry the bytes the
   request moved; `readystatechange` is an `Event`. `ProgressEvent` takes one
-  required argument, so `ProgressEvent.length` is 1, and its interface object
-  reports a read-only `prototype`, as the interface test checks.
+  required argument, so `ProgressEvent.length` is 1, its attributes are
+  enumerable getters on the prototype, and its interface object reports a
+  read-only `prototype`, as the interface test checks.
 - A frame document has its frame's window: `contentDocument.defaultView ===
   contentWindow`, `contentWindow.document === contentDocument` and
   `contentWindow.frameElement === frame`. It runs its `script` elements once

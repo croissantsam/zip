@@ -302,18 +302,6 @@ pub(crate) fn vertical_margin(
     }
 }
 
-/// Resolves a `calc()` expression to CSS pixels, with percentages of `base`.
-///
-/// The text pass reads `word-spacing: calc(100% + 6em)` with this helper:
-/// percentages there are shares of the font size, which the caller passes as
-/// `base`.
-pub(crate) fn calc_px(value: &str, font_size: f32, base: f32) -> Option<f32> {
-    let inside = calc_inside(value.trim())?;
-    let sum = expression(inside, font_size)?;
-    let resolved = sum.px + sum.percent * base;
-    resolved.is_finite().then_some(resolved)
-}
-
 /// Returns a declared height in CSS pixels, with the size of the viewport.
 ///
 /// `None` means `auto`, or a percentage of a containing block that has no

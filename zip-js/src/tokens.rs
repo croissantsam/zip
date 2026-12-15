@@ -346,6 +346,9 @@ const CLASSES: &str = r#"
   defineTokenList('sizes', 'sizes', function (element) {
     return element.namespaceURI === HTML && isOneOf(element, ['link']);
   });
+  // The interface object is a global of its own, though a page reaches a list
+  // through `classList`.
+  globalThis.DOMTokenList = DOMTokenList;
 })();
 "#;
 

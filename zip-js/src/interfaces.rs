@@ -25,6 +25,17 @@ mod reflect;
 const CLASSES: &str = r#"
 (function () {
   'use strict';
+  // HTML attributes of the reflection list are the null-namespace ones;
+  // a namespaced attribute of the same name is not the HTML attribute.
+  function plainGet(element, name) {
+    if (globalThis.__zipGetAttributeNS !== undefined) {
+      return globalThis.__zipGetAttributeNS(element, '', name);
+    }
+    return element.getAttribute(name);
+  }
+  function plainHas(element, name) {
+    return plainGet(element, name) !== null;
+  }
 
   var HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
 
@@ -320,14 +331,14 @@ const CLASSES: &str = r#"
   }
 
   function inputType(element) {
-    var value = element.getAttribute('type');
+    var value = plainGet(element, 'type');
     if (value === null) return 'text';
     var lowered = asciiLower(value);
     return INPUT_TYPES[lowered] === true ? lowered : 'text';
   }
 
   function buttonTypeOf(element) {
-    var value = element.getAttribute('type');
+    var value = plainGet(element, 'type');
     if (value === null) return 'submit';
     var lowered = asciiLower(value);
     if (lowered === 'reset' || lowered === 'button') return lowered;
@@ -337,7 +348,7 @@ const CLASSES: &str = r#"
   function checkedOf(element) {
     var stored = CHECKED.get(element);
     if (stored !== undefined) return stored === true;
-    return element.hasAttribute('checked');
+    return plainHas(element, 'checked');
   }
 
   // An element is rendered when it is in the document, also inside a shadow
@@ -356,7 +367,7 @@ const CLASSES: &str = r#"
   // form by id in the root of the element, and an ancestor `form` is the
   // default. A move changes the answer, so the getter reads the tree each time.
   function formOwner(element) {
-    var id = element.getAttribute('form');
+    var id = plainGet(element, 'form');
     if (id !== null && id !== '') {
       var document = element.ownerDocument;
       var root = element.getRootNode === undefined ? document : element.getRootNode();
@@ -376,7 +387,7 @@ const CLASSES: &str = r#"
   }
 
   function radioGroup(element) {
-    var name = element.getAttribute('name');
+    var name = plainGet(element, 'name');
     var document = element.ownerDocument;
     var group = [];
     if (name === null || name === '' || document === null || document === undefined) {
@@ -387,7 +398,7 @@ const CLASSES: &str = r#"
     for (var index = 0; index < all.length; index += 1) {
       var other = all[index];
       if (other === element) continue;
-      if (other.getAttribute('name') !== name) continue;
+      if (plainGet(other, 'name') !== name) continue;
       if (formOwner(other) !== owner) continue;
       group.push(other);
     }
@@ -428,7 +439,7 @@ const CLASSES: &str = r#"
   };
 
   function labeledControl(label) {
-    var id = label.getAttribute('for');
+    var id = plainGet(label, 'for');
     if (id !== null && id !== '') {
       var document = label.ownerDocument;
       var root = label.getRootNode === undefined ? document : label.getRootNode();
@@ -465,9 +476,9 @@ const CLASSES: &str = r#"
   }
 
   function toggleDetails(element) {
-    if (element.hasAttribute('open')) element.removeAttribute('open');
+    if (plainHas(element, 'open')) element.removeAttribute('open');
     else element.setAttribute('open', '');
-    element.dispatchEvent(new globalThis.Event('toggle', {
+    element.dispatchEvent(new (globalThis.__zipEventClass || globalThis.Event)('toggle', {
       bubbles: false, cancelable: false
     }));
   }
@@ -494,7 +505,7 @@ const CLASSES: &str = r#"
   // an own `href` property on an element of another namespace, and that value
   // counts too; an empty one names no link.
   function linkHref(element) {
-    var value = element.getAttribute('href');
+    var value = plainGet(element, 'href');
     if (value !== null) return String(value);
     if (typeof element.href === 'string') {
       return element.href === '' ? null : element.href;
@@ -507,7 +518,7 @@ const CLASSES: &str = r#"
   // accessors live there and check the tag, as `form` and `checked` do.
   getter(Element.prototype, 'href', function () {
     if (this.localName !== 'a' && this.localName !== 'area') return undefined;
-    var value = this.getAttribute('href');
+    var value = plainGet(this, 'href');
     if (value === null) return '';
     var text = String(value);
     var base = formBase(this);
@@ -573,7 +584,7 @@ const CLASSES: &str = r#"
     var newURL = baseURL() + currentHash();
     if (typeof globalThis.setTimeout !== 'function') return;
     globalThis.setTimeout(function () {
-      var event = new globalThis.Event('hashchange', {
+      var event = new (globalThis.__zipEventClass || globalThis.Event)('hashchange', {
         bubbles: false, cancelable: false
       });
       Object.defineProperty(event, 'oldURL', {value: oldURL, configurable: true});
@@ -626,7 +637,7 @@ const CLASSES: &str = r#"
   }
 
   function fire(target, type, bubbles, cancelable) {
-    target.dispatchEvent(new globalThis.Event(type, {
+    target.dispatchEvent(new (globalThis.__zipEventClass || globalThis.Event)(type, {
       bubbles: bubbles, cancelable: cancelable
     }));
   }
@@ -711,7 +722,7 @@ const CLASSES: &str = r#"
   // is that string, another value is true, and an absent attribute is false.
   getter(Element.prototype, 'hidden', function () {
     if (this === null || typeof this !== 'object') return undefined;
-    var value = this.getAttribute('hidden');
+    var value = plainGet(this, 'hidden');
     if (value === null) return false;
     if (asciiLower(value) === 'until-found') return 'until-found';
     return true;
@@ -735,7 +746,7 @@ const CLASSES: &str = r#"
   });
 
   getter(HTMLElement.prototype, 'disabled', function () {
-    return this.hasAttribute('disabled');
+    return plainHas(this, 'disabled');
   });
   setter(HTMLElement.prototype, 'disabled', function (value) {
     if (value) this.setAttribute('disabled', '');
@@ -800,7 +811,7 @@ const CLASSES: &str = r#"
     if (this.localName === 'button') return buttonTypeOf(this);
     if (this.localName === 'textarea') return 'textarea';
     if (this.localName === 'select') {
-      return this.hasAttribute('multiple') ? 'select-multiple' : 'select-one';
+      return plainHas(this, 'multiple') ? 'select-multiple' : 'select-one';
     }
     return undefined;
   });
@@ -817,7 +828,7 @@ const CLASSES: &str = r#"
   getter(Element.prototype, 'disabled', function () {
     if (this === null || typeof this !== 'object') return undefined;
     if (DISABLEABLE[this.localName] !== true) return undefined;
-    return this.hasAttribute('disabled');
+    return plainHas(this, 'disabled');
   });
   setter(Element.prototype, 'disabled', function (value) {
     if (this === null || typeof this !== 'object') return;
@@ -830,7 +841,7 @@ const CLASSES: &str = r#"
         this.localName !== 'form' && this.localName !== 'slot') {
       return undefined;
     }
-    var value = this.getAttribute('name');
+    var value = plainGet(this, 'name');
     return value === null ? '' : String(value);
   });
   setter(Element.prototype, 'name', function (value) {
@@ -838,7 +849,7 @@ const CLASSES: &str = r#"
   });
   getter(Element.prototype, 'open', function () {
     if (this.localName !== 'details') return undefined;
-    return this.hasAttribute('open');
+    return plainHas(this, 'open');
   });
   setter(Element.prototype, 'open', function (value) {
     if (this.localName !== 'details') return;
@@ -1202,8 +1213,8 @@ const CLASSES: &str = r#"
   }
 
   function rangeBounds(element) {
-    var minText = element.getAttribute('min');
-    var maxText = element.getAttribute('max');
+    var minText = plainGet(element, 'min');
+    var maxText = plainGet(element, 'max');
     var min = minText !== null && isValidFloat(String(minText)) ? Number(minText) : 0;
     var max = maxText !== null && isValidFloat(String(maxText)) ? Number(maxText) : 100;
     if (max < min) max = min;
@@ -1219,7 +1230,7 @@ const CLASSES: &str = r#"
     }
     if (kind === 'email') {
       var email = text.replace(/[\r\n]/g, '');
-      if (element.hasAttribute('multiple')) {
+      if (plainHas(element, 'multiple')) {
         return email.split(',').map(function (part) { return part.trim(); }).join(',');
       }
       return email.trim();
@@ -1255,7 +1266,7 @@ const CLASSES: &str = r#"
 
   function defaultValueOf(element) {
     if (isTextarea(element)) return childTextContent(element);
-    var attribute = element.getAttribute('value');
+    var attribute = plainGet(element, 'value');
     return attribute === null ? '' : String(attribute);
   }
 
@@ -1268,7 +1279,7 @@ const CLASSES: &str = r#"
     var kind = inputType(element);
     var value = VALUES.get(element);
     if (value === undefined) {
-      var attribute = element.getAttribute('value');
+      var attribute = plainGet(element, 'value');
       if (attribute === null) {
         value = (kind === 'checkbox' || kind === 'radio') ? 'on' : '';
       } else {
@@ -1370,7 +1381,7 @@ const CLASSES: &str = r#"
   // A parsed element keeps `Element.prototype` and not the prototype of its
   // interface, so the accessors of a form control live there and check the tag.
   function optionValue(option) {
-    var value = option.getAttribute('value');
+    var value = plainGet(option, 'value');
     if (value !== null) return String(value);
     var text = option.textContent;
     return text === null || text === undefined ? '' : String(text);
@@ -1379,7 +1390,7 @@ const CLASSES: &str = r#"
   function selectValue(select) {
     var options = select.querySelectorAll('option');
     for (var index = 0; index < options.length; index++) {
-      if (options[index].hasAttribute('selected')) return optionValue(options[index]);
+      if (plainHas(options[index], 'selected')) return optionValue(options[index]);
     }
     return options.length > 0 ? optionValue(options[0]) : '';
   }
@@ -1393,7 +1404,7 @@ const CLASSES: &str = r#"
     var options = select.querySelectorAll('option');
     for (var index = 0; index < options.length; index++) {
       if (SELECT_DEFAULTS.has(options[index]) === false) {
-        SELECT_DEFAULTS.set(options[index], options[index].hasAttribute('selected'));
+        SELECT_DEFAULTS.set(options[index], plainHas(options[index], 'selected'));
       }
     }
   }
@@ -1437,19 +1448,19 @@ const CLASSES: &str = r#"
   });
   getter(Element.prototype, 'selected', function () {
     if (this.localName !== 'option') return undefined;
-    return this.hasAttribute('selected');
+    return plainHas(this, 'selected');
   });
   setter(Element.prototype, 'selected', function (value) {
     if (this.localName !== 'option') return;
     if (SELECT_DEFAULTS.has(this) === false) {
-      SELECT_DEFAULTS.set(this, this.hasAttribute('selected'));
+      SELECT_DEFAULTS.set(this, plainHas(this, 'selected'));
     }
     if (value) this.setAttribute('selected', '');
     else this.removeAttribute('selected');
   });
   getter(Element.prototype, 'defaultSelected', function () {
     if (this.localName !== 'option') return undefined;
-    return this.hasAttribute('selected');
+    return plainHas(this, 'selected');
   });
   setter(Element.prototype, 'defaultSelected', function (value) {
     if (this.localName !== 'option') return;
@@ -1458,7 +1469,7 @@ const CLASSES: &str = r#"
   });
   getter(Element.prototype, 'defaultChecked', function () {
     if (this.localName !== 'input') return undefined;
-    return this.hasAttribute('checked');
+    return plainHas(this, 'checked');
   });
   setter(Element.prototype, 'defaultChecked', function (value) {
     if (this.localName !== 'input') return;
@@ -1471,7 +1482,7 @@ const CLASSES: &str = r#"
     }
     var options = this.querySelectorAll('option');
     for (var index = 0; index < options.length; index++) {
-      if (options[index].hasAttribute('selected')) return index;
+      if (plainHas(options[index], 'selected')) return index;
     }
     return -1;
   });
@@ -1509,7 +1520,7 @@ const CLASSES: &str = r#"
   // `dirName` reflects the `dirname` attribute of an input or a textarea.
   getter(Element.prototype, 'dirName', function () {
     if (this.localName !== 'input' && this.localName !== 'textarea') return undefined;
-    var value = this.getAttribute('dirname');
+    var value = plainGet(this, 'dirname');
     return value === null ? '' : String(value);
   });
   setter(Element.prototype, 'dirName', function (value) {
@@ -1783,10 +1794,10 @@ const CLASSES: &str = r#"
   }
 
   function isDisabledControl(element) {
-    if (element.hasAttribute('disabled')) return true;
+    if (plainHas(element, 'disabled')) return true;
     var node = element.parentNode;
     while (node !== null && node !== undefined) {
-      if (node.localName === 'fieldset' && node.hasAttribute('disabled')) {
+      if (node.localName === 'fieldset' && plainHas(node, 'disabled')) {
         var legend = null;
         var children = node.childNodes;
         if (children !== undefined && children !== null) {
@@ -1828,7 +1839,7 @@ const CLASSES: &str = r#"
   function isMutableControl(element) {
     if (!isValidationCandidate(element)) return false;
     if (isDisabledControl(element)) return false;
-    if (isTextControl(element) && element.hasAttribute('readonly')) return false;
+    if (isTextControl(element) && plainHas(element, 'readonly')) return false;
     return true;
   }
 
@@ -1836,21 +1847,21 @@ const CLASSES: &str = r#"
     if (!isValidationCandidate(element)) return false;
     var name = element.localName;
     if (name === 'input' && inputType(element) === 'checkbox') {
-      return element.hasAttribute('required') && checkedOf(element) !== true;
+      return plainHas(element, 'required') && checkedOf(element) !== true;
     }
     if (name === 'input' && inputType(element) === 'file') {
-      if (!element.hasAttribute('required')) return false;
+      if (!plainHas(element, 'required')) return false;
       var chosen = FILES.get(element);
       return chosen === undefined || chosen.length === 0;
     }
     if (name === 'select') {
-      return element.hasAttribute('required') && selectValue(element) === '';
+      return plainHas(element, 'required') && selectValue(element) === '';
     }
     if (name === 'input' && inputType(element) === 'radio') {
-      var radioName = element.getAttribute('name');
+      var radioName = plainGet(element, 'name');
       if (radioName === null || String(radioName) === '') return false;
       var group = radioGroup(element);
-      var required = element.hasAttribute('required');
+      var required = plainHas(element, 'required');
       for (var slot = 0; slot < group.length; slot++) {
         if (group[slot].hasAttribute('required')) required = true;
       }
@@ -1862,7 +1873,7 @@ const CLASSES: &str = r#"
       return true;
     }
     if (!isMutableControl(element)) return false;
-    if (!element.hasAttribute('required')) return false;
+    if (!plainHas(element, 'required')) return false;
     if (name === 'textarea') return controlValue(element) === '';
     if (name !== 'input') return false;
     return controlValue(element) === '';
@@ -1876,7 +1887,7 @@ const CLASSES: &str = r#"
     if (value === '') return false;
     if (kind === 'email') {
       var text = value.trim();
-      var parts = element.hasAttribute('multiple') ? text.split(',') : [text];
+      var parts = plainHas(element, 'multiple') ? text.split(',') : [text];
       for (var index = 0; index < parts.length; index++) {
         if (EMAIL_PATTERN.test(parts[index].trim()) === false) return true;
       }
@@ -1904,11 +1915,11 @@ const CLASSES: &str = r#"
   function patternMismatchOf(element) {
     if (!isValidationCandidate(element) || !isInput(element)) return false;
     var kind = inputType(element);
-    var pattern = element.getAttribute('pattern');
+    var pattern = plainGet(element, 'pattern');
     if (pattern === null) return false;
     var value = controlValue(element);
     if (value === '') return false;
-    if (kind === 'email' && element.hasAttribute('multiple')) {
+    if (kind === 'email' && plainHas(element, 'multiple')) {
       var regexMultiple = compilePattern(pattern);
       if (regexMultiple === null) return false;
       var parts = value.split(',');
@@ -2127,7 +2138,7 @@ const CLASSES: &str = r#"
   // negative or unparsable step attribute falls back to the default of the
   // type, as the standard says.
   function stepSizeOf(element, kind) {
-    var text = element.getAttribute('step');
+    var text = plainGet(element, 'step');
     if (text !== null) {
       var trimmed = String(text).trim();
       if (asciiLower(trimmed) === 'any') return null;
@@ -2145,8 +2156,8 @@ const CLASSES: &str = r#"
     if (STEP_TYPES[kind] !== true) throw stepError();
     var step = stepSizeOf(element, kind);
     if (step === null) throw stepError();
-    var minText = element.getAttribute('min');
-    var maxText = element.getAttribute('max');
+    var minText = plainGet(element, 'min');
+    var maxText = plainGet(element, 'max');
     var min = minText === null ? null : unitsOf(kind, String(minText));
     var max = maxText === null ? null : unitsOf(kind, String(maxText));
     if (min !== null && max !== null && min > max) return;
@@ -2195,12 +2206,12 @@ const CLASSES: &str = r#"
     if (!isValidationCandidate(element) || !isInput(element)) return false;
     var kind = inputType(element);
     if (STEP_TYPES[kind] !== true) return false;
-    var maxText = element.getAttribute('max');
+    var maxText = plainGet(element, 'max');
     if (maxText === null) return false;
     var value = unitsOf(kind, controlValue(element));
     var max = unitsOf(kind, String(maxText));
     if (value === null || max === null) return false;
-    var minText = element.getAttribute('min');
+    var minText = plainGet(element, 'min');
     var min = minText === null ? null : unitsOf(kind, String(minText));
     if (min !== null && max < min) return value > max && value < min;
     return value > max;
@@ -2210,12 +2221,12 @@ const CLASSES: &str = r#"
     if (!isValidationCandidate(element) || !isInput(element)) return false;
     var kind = inputType(element);
     if (STEP_TYPES[kind] !== true) return false;
-    var minText = element.getAttribute('min');
+    var minText = plainGet(element, 'min');
     if (minText === null) return false;
     var value = unitsOf(kind, controlValue(element));
     var min = unitsOf(kind, String(minText));
     if (value === null || min === null) return false;
-    var maxText = element.getAttribute('max');
+    var maxText = plainGet(element, 'max');
     var max = maxText === null ? null : unitsOf(kind, String(maxText));
     if (max !== null && max < min) return value > max && value < min;
     return value < min;
@@ -2259,20 +2270,20 @@ const CLASSES: &str = r#"
     if (!isValidationCandidate(element) || !isInput(element)) return false;
     var kind = inputType(element);
     if (STEP_TYPES[kind] !== true) return false;
-    var stepText = element.getAttribute('step');
+    var stepText = plainGet(element, 'step');
     if (stepText !== null && asciiLower(String(stepText).trim()) === 'any') return false;
     var valueText;
     var baseText;
     if (kind === 'number' || kind === 'range') {
       valueText = controlValue(element);
       if (valueText === '' || isValidFloat(valueText) === false) return false;
-      var minText = element.getAttribute('min');
+      var minText = plainGet(element, 'min');
       baseText = minText !== null && isValidFloat(String(minText).trim()) ? String(minText).trim() : '0';
     } else {
       var value = unitsOf(kind, controlValue(element));
       if (value === null) return false;
       valueText = String(value);
-      baseText = String(stepBase(kind, element.getAttribute('min')));
+      baseText = String(stepBase(kind, plainGet(element, 'min')));
     }
     var step = defaultStep(kind);
     if (stepText !== null && isValidFloat(String(stepText).trim())) {
@@ -2355,7 +2366,7 @@ const CLASSES: &str = r#"
     if (LISTED_FORM[this.localName] !== true) return undefined;
     if (!isValidationCandidate(this)) return false;
     if (isDisabledControl(this)) return false;
-    if (isTextControl(this) && this.hasAttribute('readonly')) return false;
+    if (isTextControl(this) && plainHas(this, 'readonly')) return false;
     return !hasDatalistAncestor(this);
   });
   getter(Element.prototype, 'validationMessage', function () {

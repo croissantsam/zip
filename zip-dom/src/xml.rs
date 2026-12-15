@@ -31,6 +31,10 @@ const DEPTH_LIMIT: usize = 512;
 /// The namespace of the `xml` prefix, which needs no declaration.
 const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
 
+/// The XHTML namespace, where a `template` element keeps its children in its
+/// contents fragment even in an XML document.
+const HTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
+
 /// The namespace of a namespace declaration attribute.
 ///
 /// `xmlns` and `xmlns:x` are attributes in this namespace, so a lookup of a
@@ -186,6 +190,7 @@ impl Parser<'_, '_> {
             self.skip_whitespace();
             if self.eat("/>") {
                 let element = self.build(qualified_name, attributes)?;
+                self.content_target(element)?;
                 let own = self.own_bindings(element);
                 self.scope.truncate(self.scope.len() - own);
                 return Some(element);
@@ -207,6 +212,7 @@ impl Parser<'_, '_> {
             attributes.push((name, value));
         }
         let element = self.build(qualified_name, attributes)?;
+        let target = self.content_target(element)?;
         loop {
             if self.at_end() {
                 return None;
@@ -226,22 +232,40 @@ impl Parser<'_, '_> {
             }
             if self.starts_with("<!--") {
                 let node = self.comment()?;
-                self.document.append_child(element, node).ok()?;
+                self.document.append_child(target, node).ok()?;
             } else if self.starts_with("<![CDATA[") {
                 let node = self.cdata()?;
-                self.document.append_child(element, node).ok()?;
+                self.document.append_child(target, node).ok()?;
             } else if self.starts_with("<?") {
                 let node = self.processing_instruction()?;
-                self.document.append_child(element, node).ok()?;
+                self.document.append_child(target, node).ok()?;
             } else if self.starts_with("<") {
                 let node = self.element(depth + 1)?;
-                self.document.append_child(element, node).ok()?;
+                self.document.append_child(target, node).ok()?;
             } else {
                 let text = self.text()?;
                 let node = self.document.create_text(&text);
-                self.document.append_child(element, node).ok()?;
+                self.document.append_child(target, node).ok()?;
             }
         }
+    }
+
+    /// Returns the node that receives the children of `element`: a `template`
+    /// in the XHTML namespace has a contents fragment, as in an HTML document.
+    fn content_target(&mut self, element: NodeId) -> Option<NodeId> {
+        let is_template = self
+            .document
+            .node(element)
+            .and_then(|node| node.data().as_element())
+            .is_some_and(|item| {
+                item.namespace_uri() == HTML_NAMESPACE && item.name() == "template"
+            });
+        if !is_template {
+            return Some(element);
+        }
+        let contents = self.document.create_template_contents();
+        self.document.append_child(element, contents).ok()?;
+        Some(contents)
     }
 
     /// Returns how many bindings the scope of `element` added.

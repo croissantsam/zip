@@ -92,6 +92,17 @@ const CLASSES: &str = r#"
     return new TypeError(message);
   }
 
+  function invalidState(message) {
+    if (typeof globalThis.DOMException === 'function') {
+      return new globalThis.DOMException(message, 'InvalidStateError');
+    }
+    return new TypeError(message);
+  }
+
+  // The forms whose `formdata` event is running, so a listener cannot build a
+  // second entry list for the same form while the first one is dispatched.
+  var FIRING_FORM = new WeakSet();
+
   // The value of a form control, as the entry list keeps it.
   function controlValue(control) {
     var value = control.value;
@@ -282,15 +293,26 @@ const CLASSES: &str = r#"
         (form === null || (typeof form !== 'object' && typeof form !== 'function'))) {
       throw new TypeError("Failed to construct 'FormData': the form is not an element");
     }
+    if (form !== undefined && form !== null && FIRING_FORM.has(form)) {
+      throw invalidState("Failed to construct 'FormData': a formdata event is already running");
+    }
     var entries = [];
     var controls = [];
     if (form !== undefined && form !== null) {
-      var found = typeof form.querySelectorAll === 'function'
-        ? form.querySelectorAll('input, select, textarea, button')
-        : form.elements;
+      // `form.elements` also holds a control outside the form that names it
+      // through its `form` attribute, which a descendant query misses.
+      var found = form.elements !== undefined && form.elements !== null
+        ? form.elements
+        : (typeof form.querySelectorAll === 'function'
+          ? form.querySelectorAll('input, select, textarea, button')
+          : null);
       if (found !== null && found !== undefined) {
         for (var index = 0; index < found.length; index++) {
-          controls.push(found[index]);
+          var tag = String(found[index].nodeName === undefined
+            ? '' : found[index].nodeName).toUpperCase();
+          if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'BUTTON') {
+            controls.push(found[index]);
+          }
         }
       }
     }
@@ -352,9 +374,18 @@ const CLASSES: &str = r#"
     ENTRIES.set(this, entries);
     if (form !== undefined && form !== null) {
       FORM_BUILT.add(this);
-      // The event carries a FormData of its own, with the same entries, so a
-      // listener that adds one changes the copy and not the constructed data.
-      fireFormData(form, copyOf(entries));
+      // The event gets a FormData of its own that starts with these entries.
+      // Entries a listener adds during the event join the constructed data;
+      // the event object and the constructed object stay different, so a later
+      // change to the event object does not change the constructed data.
+      var eventData = copyOf(entries);
+      fireFormData(form, eventData);
+      var collected = entriesOf(eventData);
+      var finished = [];
+      for (var index = 0; index < collected.length; index++) {
+        finished.push([collected[index][0], collected[index][1]]);
+      }
+      ENTRIES.set(this, finished);
     }
   }
 
@@ -376,9 +407,14 @@ const CLASSES: &str = r#"
         typeof form.dispatchEvent !== 'function') {
       return;
     }
-    form.dispatchEvent(new globalThis.FormDataEvent('formdata', {
-      formData: data, bubbles: true, cancelable: false
-    }));
+    FIRING_FORM.add(form);
+    try {
+      form.dispatchEvent(new globalThis.FormDataEvent('formdata', {
+        formData: data, bubbles: true, cancelable: false
+      }));
+    } finally {
+      FIRING_FORM.delete(form);
+    }
   }
 
   // The submission algorithm. A submission builds the entry list, then sends

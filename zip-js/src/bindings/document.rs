@@ -387,7 +387,7 @@ const CLASSES: &str = r#"
   // source leaves it alone, and a `<base>` inserted into the copy wins over it.
   Object.defineProperty(Document.prototype, 'cloneNode', {
     value: function (deep) {
-      var copy = globalThis.__zipCloneDocument(this, deep === true);
+      var copy = globalThis.__zipCloneDocument(this, Boolean(deep));
       if (copy !== null && copy !== undefined) {
         var url = this.__zipDocumentURL;
         if (typeof url === 'string') {
@@ -2112,6 +2112,18 @@ fn resource_content_type(
         Some("image/svg+xml")
     } else if extension.eq_ignore_ascii_case("xml") {
         Some("application/xml")
+    } else if extension.eq_ignore_ascii_case("gif") {
+        Some("image/gif")
+    } else if extension.eq_ignore_ascii_case("png") {
+        Some("image/png")
+    } else if extension.eq_ignore_ascii_case("jpg") || extension.eq_ignore_ascii_case("jpeg") {
+        Some("image/jpeg")
+    } else if extension.eq_ignore_ascii_case("bmp") {
+        Some("image/bmp")
+    } else if extension.eq_ignore_ascii_case("css") {
+        Some("text/css")
+    } else if extension.eq_ignore_ascii_case("txt") {
+        Some("text/plain")
     } else {
         None
     }

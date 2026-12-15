@@ -118,7 +118,7 @@ const ABORT: &str = r#"
         algorithms[step].run();
       }
       if (state.aborted === false) continue;
-      var event = new globalThis.Event('abort');
+      var event = new (globalThis.__zipEventClass || globalThis.Event)('abort');
       // The agent aborts a signal, so its event is trusted.
       if (typeof globalThis.__zipTrustEvent === 'function') {
         globalThis.__zipTrustEvent(event);

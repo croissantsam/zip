@@ -39,6 +39,13 @@ pub(super) enum Token {
     },
     /// A line feed that starts a new line.
     Break,
+    /// Horizontal padding of an inline element edge, which takes room.
+    Edge {
+        /// Style of the inline element.
+        style: TextStyle,
+        /// Width of the edge, in CSS pixels.
+        width: f32,
+    },
     /// A zero width space, which offers a break point without taking room.
     ZeroWidth {
         /// True when the white space of the break offers a soft wrap.
@@ -72,6 +79,24 @@ pub(super) fn collect(
         return;
     };
     if let Some(text) = current.data().as_text() {
+        // HTML drops one line feed right after a `<pre>` start tag, as the
+        // parser does for `<textarea>`.
+        let text = if current.parent().is_some_and(|parent| {
+            document
+                .node(parent)
+                .and_then(|node| node.as_element())
+                .is_some_and(|element| element.qualified_name().eq_ignore_ascii_case("pre"))
+                && document
+                    .node(parent)
+                    .and_then(|node| node.children().first().copied())
+                    == Some(node)
+        }) {
+            text.strip_prefix("\r\n")
+                .or_else(|| text.strip_prefix('\n'))
+                .unwrap_or(text)
+        } else {
+            text
+        };
         append(text, style, tokens, pending);
         return;
     }
@@ -145,6 +170,13 @@ pub(super) fn collect(
         return;
     }
     let (child_style, child_text) = resolve(computed, style, size_text);
+    let left_edge = child_style.left_padding + child_style.left_margin;
+    if left_edge != 0.0 {
+        tokens.push(Token::Edge {
+            style: child_style,
+            width: left_edge,
+        });
+    }
     for child in current.children() {
         collect(
             document,
@@ -156,6 +188,13 @@ pub(super) fn collect(
             tokens,
             pending,
         );
+    }
+    let right_edge = child_style.right_padding + child_style.right_margin;
+    if right_edge != 0.0 {
+        tokens.push(Token::Edge {
+            style: child_style,
+            width: right_edge,
+        });
     }
 }
 
@@ -241,6 +280,15 @@ fn forced_break(character: char) -> bool {
     )
 }
 
+/// Reports whether a character is a Unicode space separator (Zs) other than
+/// the non-breaking space.
+fn is_space_separator(character: char) -> bool {
+    matches!(
+        character,
+        '\u{1680}' | '\u{2000}'..='\u{200A}' | '\u{202F}' | '\u{205F}' | '\u{3000}'
+    )
+}
+
 /// Reports whether a character is white space the text pass collapses.
 ///
 /// CSS names a fixed set: space, tab, line feed, carriage return and form
@@ -299,11 +347,10 @@ pub(super) fn append(
             pending.written(character);
             continue;
         }
-        // The ideographic space is a space separator, not a glyph: it advances
-        // one font size, paints nothing, never collapses and hangs at the end
-        // of a line, which is what `white-space: pre` and `normal` both ask
-        // for. Ahem draws nothing for it, so it must not paint a square.
-        if character == '\u{3000}' {
+        // A Unicode space separator other than no-break space is a space, not
+        // a glyph: it advances one font size and paints nothing, and Ahem
+        // draws nothing for it. It never collapses.
+        if is_space_separator(character) {
             pending.emit(character, style, tokens);
             flush(tokens);
             tokens.push(Token::Space {

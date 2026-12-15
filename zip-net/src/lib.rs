@@ -31,5 +31,6 @@ pub use data::{DataUrl, DataUrlError};
 pub use encoding::{DecodeError, DecodedHtml, TextEncoding, decode_html, decode_html_with_charset};
 pub use http::{
     Client, CredentialsRequestMode, Fetched, HttpError, HttpRequest, HttpResponse, RedirectPolicy,
+    RequestMode,
 };
 pub use whatwg_url_parser::{Url, UrlError};

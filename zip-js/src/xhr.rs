@@ -54,6 +54,9 @@ const CLASSES: &str = r#"
   // the one that a blocking request must not carry.
   var TIMEOUT = new WeakMap();
   var CREDENTIALS = new WeakMap();
+  // The asynchronous requests whose events can still arrive, so
+  // `window.stop()` can abort them.
+  var ACTIVE = new Set();
 
   function stateOf(request) {
     var state = STATE.get(request);
@@ -171,6 +174,30 @@ const CLASSES: &str = r#"
         contentType: 'application/x-www-form-urlencoded;charset=UTF-8'
       };
     }
+    // A Document body is serialized to markup before it is encoded, so a lone
+    // surrogate becomes U+FFFD instead of a broken UTF-8 sequence.
+    if (typeof body === 'object' && body !== null && body.nodeType === 9 &&
+        body.documentElement !== null && body.documentElement !== undefined &&
+        typeof body.documentElement.outerHTML === 'string') {
+      var markup = body.documentElement.outerHTML;
+      var htmlDocument = body.contentType === undefined || body.contentType === null ||
+        String(body.contentType).toLowerCase() === 'text/html';
+      return {
+        text: utf8Bytes(toUSVString(markup)),
+        contentType: htmlDocument
+          ? 'text/html;charset=UTF-8' : 'application/xml;charset=UTF-8'
+      };
+    }
+    // A FormData body is encoded as multipart with the boundary of the shared
+    // serializer, so fetch and XHR send the same bytes.
+    if (typeof globalThis.FormData === 'function' &&
+        body instanceof globalThis.FormData &&
+        typeof globalThis.__zipSerializeFormData === 'function') {
+      return {
+        text: globalThis.__zipSerializeFormData(body),
+        contentType: 'multipart/form-data;boundary=' + globalThis.__zipFormBoundary
+      };
+    }
     // A Blob is its stored bytes. Its type is the content type it implies,
     // and a Blob with no type leaves the header out, as the standard says.
     if (typeof globalThis.Blob === 'function' &&
@@ -190,6 +217,19 @@ const CLASSES: &str = r#"
       text: utf8Bytes(toUSVString(body)),
       contentType: 'text/plain;charset=UTF-8'
     };
+  }
+
+  // The URL of the document that owns this realm, sent as the referrer of a
+  // request so the transport knows the origin of the page.
+  function pageUrl() {
+    if (typeof document !== 'undefined' && typeof document.URL === 'string' &&
+        document.URL !== '') {
+      return document.URL;
+    }
+    if (typeof location !== 'undefined' && typeof location.href === 'string') {
+      return location.href;
+    }
+    return '';
   }
 
   // The charset parameter of an author-set `Content-Type` becomes UTF-8 when
@@ -377,15 +417,25 @@ const CLASSES: &str = r#"
     return state.override === null ? responseMimeType(state) : state.override;
   }
 
-  // The charset parameter of a MIME type, lowercase. A type without one is
-  // UTF-8, as the XHR standard says for the text of a response.
+  // The charset parameter of a MIME type, or null when it has none.
   function charsetOf(record) {
     for (var index = 0; index < record.parameters.length; index += 1) {
       if (record.parameters[index][0] === 'charset') {
-        return String(record.parameters[index][1]).trim().toLowerCase();
+        return String(record.parameters[index][1]).trim();
       }
     }
-    return 'utf-8';
+    return null;
+  }
+
+  // The override charset wins, then the response charset, then UTF-8. An
+  // override without a charset keeps the charset of the response.
+  function finalCharset(state) {
+    var override = state.override === null ? null : charsetOf(state.override);
+    if (override !== null) {
+      return override;
+    }
+    var response = charsetOf(responseMimeType(state));
+    return response === null ? 'utf-8' : response;
   }
 
   // UTF-16, which `TextDecoder` of the realm does not read: a byte order mark
@@ -405,16 +455,30 @@ const CLASSES: &str = r#"
     return text;
   }
 
-  // The text of the response: its bytes decoded by the charset of the final
-  // MIME type. A label the realm does not decode keeps one code point per byte,
-  // which is how the host bridge delivers the body.
+  // Decodes bytes with the encoding named by a charset label. A label the
+  // realm does not know falls back to UTF-8, whose replacement characters
+  // match the XHR tests for a bogus charset.
+  function decodeLabel(label, raw) {
+    if (typeof globalThis.TextDecoder !== 'function') {
+      return null;
+    }
+    var name = label === '' ? 'utf-8' : label;
+    try {
+      return new globalThis.TextDecoder(name).decode(raw);
+    } catch (error) {
+      try {
+        return new globalThis.TextDecoder('utf-8').decode(raw);
+      } catch (fallback) {
+        return null;
+      }
+    }
+  }
+
+  // The text of the response: its bytes decoded by the final charset. A label
+  // the realm cannot decode keeps one code point per byte, as the host bridge
+  // delivers the body.
   function decodedText(state) {
-    var label = charsetOf(finalMimeType(state));
-    var known = label === '' || label === 'utf-8' || label === 'utf8' ||
-                label === 'us-ascii' || label === 'ascii' ||
-                label === 'windows-1252' || label === 'iso-8859-1' ||
-                label === 'latin1' || label === 'l1' || label === 'cp1252';
-    if (known === false || typeof globalThis.TextDecoder !== 'function') {
+    if (typeof globalThis.TextDecoder !== 'function') {
       return state.text;
     }
     var raw = bytesOf(state.text);
@@ -424,11 +488,8 @@ const CLASSES: &str = r#"
     if (raw.length >= 2 && raw[0] === 0xfe && raw[1] === 0xff) {
       return decodeUtf16(raw.subarray(2), false);
     }
-    try {
-      return new globalThis.TextDecoder(label).decode(raw);
-    } catch (error) {
-      return state.text;
-    }
+    var decoded = decodeLabel(finalCharset(state), raw);
+    return decoded === null ? state.text : decoded;
   }
 
   // A JSON response always decodes UTF-8, whatever its charset says, and the
@@ -612,6 +673,12 @@ const CLASSES: &str = r#"
     return 0;
   }
 
+  function reportListenerError(error) {
+    if (typeof globalThis.__zipReportException === 'function') {
+      globalThis.__zipReportException(error);
+    }
+  }
+
   function fire(request, type, loaded, total) {
     var state = stateOf(request);
     var bytes = loaded === undefined ? state.text.length : loaded;
@@ -628,9 +695,88 @@ const CLASSES: &str = r#"
       try {
         handler.call(request, event);
       } catch (error) {
-        // Same rule as above.
+        // An error of a handler reaches the window error event, as a browser
+        // does, and does not stop the rest of the transfer.
+        reportListenerError(error);
       }
     }
+  }
+
+  function clearTimeoutTimer(state) {
+    if (state.timeout_timer !== null && state.timeout_timer !== undefined &&
+        typeof globalThis.clearTimeout === 'function') {
+      globalThis.clearTimeout(state.timeout_timer);
+    }
+    state.timeout_timer = null;
+  }
+
+  // Stops the network request of a page request and forgets its timer.
+  function cancelNetwork(request) {
+    var state = stateOf(request);
+    if (state.id >= 0) {
+      if (typeof globalThis.__zipFetchCancel === 'function') {
+        globalThis.__zipFetchCancel(state.id);
+      }
+      if (globalThis.__zipXhrPending !== undefined && globalThis.__zipXhrPending !== null &&
+          typeof globalThis.__zipXhrPending.delete === 'function') {
+        globalThis.__zipXhrPending.delete(state.id);
+      }
+      state.id = -1;
+    }
+    ACTIVE.delete(request);
+    clearTimeoutTimer(state);
+  }
+
+  // A timeout belongs to the request on the wire, so a host that distinguishes
+  // network timers gets it through its own hook; another host uses the plain
+  // timer of the page.
+  function scheduleTimer(callback, delay) {
+    if (typeof globalThis.__zipRequestTimer === 'function') {
+      return globalThis.__zipRequestTimer(callback, delay);
+    }
+    return globalThis.setTimeout(callback, delay);
+  }
+
+  function armTimeout(request, delay) {
+    var state = stateOf(request);
+    clearTimeoutTimer(state);
+    if (!(delay > 0) || typeof globalThis.setTimeout !== 'function') {
+      return;
+    }
+    state.timeout_timer = scheduleTimer(function () {
+      var current = stateOf(request);
+      if (current !== state || current.sent !== true || current.readyState === 4) {
+        return;
+      }
+      current.timeout_timer = null;
+      handleTimeout(request);
+    }, delay);
+  }
+
+  function handleTimeout(request) {
+    var state = stateOf(request);
+    if (state.sent !== true || state.readyState === 4) {
+      return;
+    }
+    cancelNetwork(request);
+    state.sent = false;
+    state.failed = true;
+    state.document = null;
+    state.status = 0;
+    state.statusText = '';
+    state.text = '';
+    state.headers = [];
+    state.responseUrl = '';
+    setReadyState(request, 4);
+    if (state.upload_complete !== true) {
+      state.upload_complete = true;
+      if (state.upload_events === true) {
+        fireUpload(request, 'timeout');
+        fireUpload(request, 'loadend');
+      }
+    }
+    fire(request, 'timeout');
+    fire(request, 'loadend');
   }
 
   function setReadyState(request, value) {
@@ -648,12 +794,34 @@ const CLASSES: &str = r#"
     }
   }
 
-  function makeUpload() {
+  function makeUpload(owner) {
     var listeners = new Map();
+    var handlers = {};
     var upload = Object.create(XMLHttpRequestUpload.prototype);
     upload.__listeners = listeners;
+    ['loadstart', 'progress', 'abort', 'error', 'load', 'timeout', 'loadend'].forEach(function (type) {
+      Object.defineProperty(upload, 'on' + type, {
+        get: function () { return handlers[type] || null; },
+        set: function (value) {
+          if (typeof value === 'function') {
+            handlers[type] = value;
+            var ownerState = STATE.get(owner);
+            if (ownerState !== undefined) {
+              ownerState.upload_listeners = true;
+            }
+          } else {
+            handlers[type] = null;
+          }
+        },
+        configurable: true
+      });
+    });
     upload.addEventListener = function (type, listener) {
       if (typeof listener !== 'function') return;
+      var ownerState = STATE.get(owner);
+      if (ownerState !== undefined) {
+        ownerState.upload_listeners = true;
+      }
       var key = String(type);
       var list = listeners.get(key);
       if (list === undefined) {
@@ -694,6 +862,7 @@ const CLASSES: &str = r#"
         handler.call(upload, event);
       } catch (error) {
         // Same rule as above.
+        reportListenerError(error);
       }
     }
   }
@@ -719,6 +888,11 @@ const CLASSES: &str = r#"
       headers_sent: [],
       sent: false,
       upload_complete: false,
+      upload_listeners: false,
+      upload_events: false,
+      upload_bytes: 0,
+      timeout_timer: null,
+      send_time: 0,
       id: -1,
       generation: 0
     });
@@ -732,6 +906,7 @@ const CLASSES: &str = r#"
     if (sync && (TIMEOUT.get(this) || 0) !== 0) {
       throw domException('A synchronous request has no timeout', 'InvalidAccessError');
     }
+    cancelNetwork(this);
     state.generation += 1;
     state.method = String(method).toUpperCase();
     state.url = String(url);
@@ -739,6 +914,8 @@ const CLASSES: &str = r#"
     state.sent = false;
     state.id = -1;
     state.upload_complete = false;
+    state.upload_events = false;
+    state.upload_bytes = 0;
     state.headers_sent = [];
     state.status = 0;
     state.statusText = '';
@@ -747,7 +924,13 @@ const CLASSES: &str = r#"
     state.responseUrl = '';
     state.document = undefined;
     state.failed = false;
-    setReadyState(this, 1);
+    // The standard fires `readystatechange` only when the state changes, so an
+    // `open()` after `window.stop()` keeps the opened state without an event.
+    var previous = state.readyState;
+    state.readyState = 1;
+    if (previous !== 1) {
+      fire(this, 'readystatechange');
+    }
   };
 
   XMLHttpRequest.prototype.setRequestHeader = function setRequestHeader(name, value) {
@@ -785,6 +968,7 @@ const CLASSES: &str = r#"
     }
     state.sent = true;
     state.generation += 1;
+    state.send_time = typeof Date.now === 'function' ? Date.now() : 0;
     var generation = state.generation;
     // The body decides part of the headers: a `URLSearchParams` body is
     // form-encoded and carries the form MIME type, and a string body is text.
@@ -793,6 +977,11 @@ const CLASSES: &str = r#"
     // upload event.
     state.upload_complete = init.text === null;
     var uploadBytes = init.text === null ? 0 : init.text.length;
+    state.upload_bytes = uploadBytes;
+    // `send` snapshots the upload listeners registered so far: only those
+    // force a preflight and receive the completion events of the upload.
+    state.upload_events = state.upload_listeners === true && state.sync !== true &&
+      init.text !== null;
     // A blocking request announces nothing before its answer: the standard
     // fires the start events of an asynchronous transfer only, and the response
     // reaches the page before `send` returns.
@@ -810,14 +999,6 @@ const CLASSES: &str = r#"
         author[1] = withUtf8Charset(author[1]);
       }
     }
-    // A body uploads whole on this transport, so the upload events of a
-    // request with a body fire together, before the response can arrive. A
-    // request with no body fires none.
-    if (state.sync !== true && state.upload_complete !== true) {
-      fireUpload(this, 'progress', uploadBytes, uploadBytes);
-      fireUpload(this, 'load', uploadBytes, uploadBytes);
-      fireUpload(this, 'loadend', uploadBytes, uploadBytes);
-    }
     // A listener of a start event may abort the request or open it again, and
     // then this send is no longer the one it was.
     if (stateOf(this).sent !== true || stateOf(this).generation !== generation) {
@@ -828,12 +1009,17 @@ const CLASSES: &str = r#"
       flat += state.headers_sent[index][0] + '\u0000' + state.headers_sent[index][1] + '\n';
     }
     var payload = init.text;
+    var forcePreflight = state.upload_events === true &&
+      state.method !== 'GET' && state.method !== 'HEAD';
+    var credentials = CREDENTIALS.get(this) === true ? 'include' : 'same-origin';
+    var referrer = pageUrl();
     // A blocking request is answered before `send` returns: the state goes from
     // opened straight to done, then `load` and `loadend` follow. A request that
     // fails goes to done with no status and throws `NetworkError`.
     if (state.sync === true) {
       var answer = typeof globalThis.__zipFetchSync === 'function'
-          ? globalThis.__zipFetchSync(state.method, state.url, flat, payload)
+          ? globalThis.__zipFetchSync(state.method, state.url, flat, payload,
+                                     'follow', referrer, '', '', credentials, 'cors', false)
           : null;
       if (answer === null || answer === undefined) {
         var failed = stateOf(this);
@@ -872,15 +1058,36 @@ const CLASSES: &str = r#"
       if (record.sent !== true || record.id !== settleId) {
         return;
       }
-      record.upload_complete = true;
+      ACTIVE.delete(request);
+      clearTimeoutTimer(record);
+      // The response has left the wire, so a listener that aborts must not
+      // cancel an identifier the host already settled.
+      record.id = -1;
       // A network error never reaches HEADERS_RECEIVED: the response is a
       // failure, so the state goes to done with no status and no header.
       if (ok !== true) {
         record.failed = true;
         setReadyState(request, 4);
+        if (record.upload_complete !== true) {
+          record.upload_complete = true;
+          if (record.upload_events === true) {
+            fireUpload(request, 'error');
+            fireUpload(request, 'loadend');
+          }
+        }
         fire(request, 'error');
         fire(request, 'loadend');
         return;
+      }
+      // The upload finishes before the response is announced, so its last
+      // events belong to the listeners that existed when `send` ran.
+      if (record.upload_complete !== true) {
+        record.upload_complete = true;
+        if (record.upload_events === true) {
+          fireUpload(request, 'progress', record.upload_bytes, record.upload_bytes);
+          fireUpload(request, 'load', record.upload_bytes, record.upload_bytes);
+          fireUpload(request, 'loadend', record.upload_bytes, record.upload_bytes);
+        }
       }
       // The status and the headers belong to the response, so a listener of
       // the state change to HEADERS_RECEIVED already reads them.
@@ -949,7 +1156,9 @@ const CLASSES: &str = r#"
       fire(this, 'loadend');
       return;
     }
-    var id = globalThis.__zipFetchStart(state.method, state.url, flat, payload);
+    var id = globalThis.__zipFetchStart(state.method, state.url, flat, payload,
+                                       'follow', referrer, '', '', credentials, 'cors',
+                                       forcePreflight);
     if (typeof id !== 'number' || id < 0) {
       fire(this, 'error');
       fire(this, 'loadend');
@@ -957,7 +1166,12 @@ const CLASSES: &str = r#"
     }
     state.id = id;
     settleId = id;
+    ACTIVE.add(this);
     globalThis.__zipXhrPending.set(id, settle);
+    var timeout = TIMEOUT.get(this) || 0;
+    if (timeout > 0) {
+      armTimeout(this, timeout);
+    }
   };
 
   // The state table of the standard. A request in the unsent state, or opened
@@ -974,6 +1188,8 @@ const CLASSES: &str = r#"
     if (state.readyState === 4) {
       // The done state returns to unsent with no event, and the response it
       // carried is gone: no status, no header, no body, no document.
+      clearTimeoutTimer(state);
+      ACTIVE.delete(this);
       state.sent = false;
       state.readyState = 0;
       state.failed = true;
@@ -985,15 +1201,7 @@ const CLASSES: &str = r#"
       state.document = undefined;
       return;
     }
-    if (state.id >= 0) {
-      // The request is left to finish on the wire, and its callback ignores the
-      // response because `sent` is false. A cancel would be right on the wire,
-      // but a cancelled request never counts as settled in the host, so
-      // `Network::pending()` would stay true and the runner would wait for it
-      // until its step budget runs out. Restore the cancel call here once the
-      // host counts a cancelled request as settled.
-      state.id = -1;
-    }
+    cancelNetwork(this);
     state.sent = false;
     // The response is a network error before the state reaches done, so the
     // `readystatechange` of that state already reads no status and no header.
@@ -1017,7 +1225,7 @@ const CLASSES: &str = r#"
     get: function () {
       if (this.__upload === undefined) {
         Object.defineProperty(this, '__upload', {
-          value: makeUpload(), writable: false, configurable: false
+          value: makeUpload(this), writable: false, configurable: false
         });
       }
       return this.__upload;
@@ -1214,7 +1422,33 @@ const CLASSES: &str = r#"
       if (state.sync === true) {
         throw domException('A synchronous request has no timeout', 'InvalidAccessError');
       }
-      TIMEOUT.set(this, next);
+      var value = Number(next);
+      if (!isFinite(value) || value < 0) {
+        value = 0;
+      } else {
+        value = Math.floor(value);
+      }
+      TIMEOUT.set(this, value);
+      // The timeout is measured from the start of `send`, so a value set
+      // while the request is in flight counts the time already spent.
+      if (state.sent === true && state.readyState !== 4) {
+        if (value === 0) {
+          clearTimeoutTimer(state);
+        } else {
+          var now = typeof Date.now === 'function' ? Date.now() : 0;
+          var elapsed = now - state.send_time;
+          var remaining = value - (elapsed > 0 ? elapsed : 0);
+          if (remaining > 0) {
+            armTimeout(this, remaining);
+          } else {
+            var request = this;
+            clearTimeoutTimer(state);
+            state.timeout_timer = scheduleTimer(function () {
+              handleTimeout(request);
+            }, 0);
+          }
+        }
+      }
     },
     configurable: true
   });
@@ -1249,6 +1483,51 @@ const CLASSES: &str = r#"
       { type: 'application', subtype: 'octet-stream', parameters: [] };
   };
 
+  // `window.stop()` aborts every asynchronous request of the page in a later
+  // task, so the page that calls it receives the abort events asynchronously.
+  globalThis.__zipXhrStopAll = function () {
+    var active = [];
+    ACTIVE.forEach(function (request) { active.push(request); });
+    for (var index = 0; index < active.length; index += 1) {
+      (function (request) {
+        var state = stateOf(request);
+        if (state.sent !== true || state.readyState === 4) {
+          return;
+        }
+        var generation = state.generation;
+        globalThis.setTimeout(function () {
+          var current = stateOf(request);
+          if (current !== state || current.generation !== generation) {
+            return;
+          }
+          if (current.sent !== true || current.readyState === 4) {
+            return;
+          }
+          cancelNetwork(request);
+          current.sent = false;
+          current.failed = true;
+          current.document = null;
+          current.status = 0;
+          current.statusText = '';
+          current.text = '';
+          current.headers = [];
+          current.responseUrl = '';
+          setReadyState(request, 4);
+          if (current.upload_complete !== true) {
+            current.upload_complete = true;
+            if (current.upload_events === true) {
+              fireUpload(request, 'abort');
+              fireUpload(request, 'loadend');
+            }
+          }
+          fire(request, 'abort');
+          fire(request, 'loadend');
+          current.readyState = 0;
+        }, 0);
+      })(active[index]);
+    }
+  };
+
   globalThis.XMLHttpRequestUpload = XMLHttpRequestUpload;
 
   Object.defineProperty(XMLHttpRequest.prototype, Symbol.toStringTag, {
@@ -1263,6 +1542,11 @@ const CLASSES: &str = r#"
   Object.defineProperty(XMLHttpRequest, 'HEADERS_RECEIVED', { value: 2 });
   Object.defineProperty(XMLHttpRequest, 'LOADING', { value: 3 });
   Object.defineProperty(XMLHttpRequest, 'DONE', { value: 4 });
+  Object.defineProperty(XMLHttpRequest.prototype, 'UNSENT', { value: 0 });
+  Object.defineProperty(XMLHttpRequest.prototype, 'OPENED', { value: 1 });
+  Object.defineProperty(XMLHttpRequest.prototype, 'HEADERS_RECEIVED', { value: 2 });
+  Object.defineProperty(XMLHttpRequest.prototype, 'LOADING', { value: 3 });
+  Object.defineProperty(XMLHttpRequest.prototype, 'DONE', { value: 4 });
 
   globalThis.XMLHttpRequest = XMLHttpRequest;
 })();

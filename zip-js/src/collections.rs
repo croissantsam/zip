@@ -167,6 +167,12 @@ const CLASSES: &str = r#"
         return Reflect.set(object, key, value);
       },
       deleteProperty: function (object, key) {
+        // An expando set before the name appeared is an ordinary own property:
+        // it hides the named property, and deleting it brings the named
+        // property back.
+        if (Reflect.getOwnPropertyDescriptor(object, key) !== undefined) {
+          return Reflect.deleteProperty(object, key);
+        }
         if (isIndex(key) && Number(key) < items().length) {
           return false;
         }
@@ -195,6 +201,10 @@ const CLASSES: &str = r#"
         return keys;
       },
       getOwnPropertyDescriptor: function (object, key) {
+        var own = Reflect.getOwnPropertyDescriptor(object, key);
+        if (own !== undefined) {
+          return own;
+        }
         if (isIndex(key)) {
           var list = items();
           var index = Number(key);
@@ -505,7 +515,16 @@ const CLASSES: &str = r#"
   };
   globalThis.__zipFormElements = function (form) {
     return collectionFrom(function () {
-      return descendants(form, function (element) {
+      // A control belongs to the form through its `form` attribute too, so the
+      // walk covers the whole tree of the form, not only its descendants.
+      var root = form.getRootNode === undefined ? form.ownerDocument : form.getRootNode();
+      if (root === null || root === undefined) {
+        root = form.ownerDocument;
+      }
+      if (root === null || root === undefined) {
+        return [];
+      }
+      return descendants(root, function (element) {
         return element.namespaceURI === XHTML_NS && LISTED[element.localName] === true &&
           element.form === form;
       });

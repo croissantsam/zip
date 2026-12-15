@@ -70,6 +70,6 @@ pub use net::{HttpNetwork, SharedNetwork};
 pub use page::{DocumentLifecycle, Page};
 pub use window_host::{FormSubmission, WindowRequest};
 pub use zip_base::ViewportSize;
-pub use zip_js::{FrameLoader, ScriptEvaluation, ScriptOutcome, ScriptRealm};
+pub use zip_js::{FrameLoader, ScriptAbort, ScriptEvaluation, ScriptOutcome, ScriptRealm};
 pub use zip_js::{NetError, Network, Request, RequestId, Response};
 pub use zip_paint::RgbaImage;

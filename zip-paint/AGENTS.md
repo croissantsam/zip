@@ -97,6 +97,10 @@ glyph of Ahem, the test font of WPT, is exactly a square of the font size, so
 the box of the run is the glyph. Runs paint after every box, and a run of a zero
 side or a clear color paints nothing. A later box that covers an earlier line
 would paint over it, which CSS would not do.
+- The gap rules of the layout paint after the text: each `Rule` draws a line
+  of `line_width` centred in its gap, across the gap, in its color and with its
+  style (`solid`, `dashed`, `dotted`, `double`; the other styles paint solid
+  and `none` paints nothing).
 - Images and any font other than Ahem are not painted.
 
 ## Dependencies

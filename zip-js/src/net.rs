@@ -201,6 +201,9 @@ pub struct Request {
     pub credentials: CredentialsMode,
     /// What cross-origin behavior the request asks for.
     pub mode: RequestMode,
+    /// Whether an upload listener forces a CORS preflight, as an
+    /// asynchronous `XMLHttpRequest` with a body does.
+    pub force_preflight: bool,
 }
 
 impl Request {
@@ -529,6 +532,7 @@ fn read_request(
         cache: RequestCache::parse(&arguments.get(7).to_rust_string_lossy(scope)),
         credentials: CredentialsMode::parse(&arguments.get(8).to_rust_string_lossy(scope)),
         mode: RequestMode::parse(&arguments.get(9).to_rust_string_lossy(scope)),
+        force_preflight: arguments.get(10).is_true(),
     }
 }
 

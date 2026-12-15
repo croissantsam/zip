@@ -20,7 +20,7 @@ use std::thread;
 use zip_js::{
     CookieBridge, CredentialsMode, NetError, Network, Request, RequestCache, RequestId, Response,
 };
-use zip_net::{Client, CredentialsRequestMode, HttpRequest, RedirectPolicy, Url};
+use zip_net::{Client, CredentialsRequestMode, HttpRequest, RedirectPolicy, RequestMode, Url};
 
 use crate::EngineError;
 
@@ -436,6 +436,12 @@ fn send(client: &Client, base: Option<&Url>, request: &Request) -> Result<Respon
         CredentialsMode::Include => CredentialsRequestMode::Include,
         CredentialsMode::SameOrigin => CredentialsRequestMode::SameOrigin,
     });
+    http = http.with_mode(match request.mode {
+        zip_js::RequestMode::SameOrigin => RequestMode::SameOrigin,
+        zip_js::RequestMode::Cors => RequestMode::Cors,
+        zip_js::RequestMode::NoCors => RequestMode::NoCors,
+    });
+    http = http.with_force_preflight(request.force_preflight);
     // A page that asked for `manual` or `error` decides itself, so the client
     // stops at the first redirect and hands it over.
     let policy = if request.stops_at_redirect() {

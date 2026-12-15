@@ -24,7 +24,15 @@ const WHITE_SPACES: [&str; 6] = [
 ];
 
 /// The `text-align` values, in the physical or logical form.
-const TEXT_ALIGNS: [&str; 6] = ["start", "end", "left", "right", "center", "justify"];
+const TEXT_ALIGNS: [&str; 7] = [
+    "start",
+    "end",
+    "left",
+    "right",
+    "center",
+    "justify",
+    "justify-all",
+];
 
 /// The `font-weight` keywords of the simple `font` shorthand.
 const FONT_WEIGHTS: [&str; 3] = ["bold", "bolder", "lighter"];
@@ -218,8 +226,9 @@ pub(crate) fn spacing(value: &str) -> Option<&str> {
         return Some(word);
     }
     // A negative length is legal here, and every unit layout reads is accepted,
-    // `calc()` included, because the text pass resolves it the same way.
-    is_pixel(word).then_some(word)
+    // `calc()` and percentages included, because the text pass resolves them
+    // the same way.
+    (is_pixel(word) || is_percentage(word)).then_some(word)
 }
 
 /// Reads a `white-space` value: the six keywords the text pass knows.

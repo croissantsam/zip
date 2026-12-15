@@ -147,13 +147,66 @@ never from reading the code.
 
 | Run | Cases | Pass | Fail | Skip |
 |---|---|---|---|---|
-| `css/`, engine against engine | 18,990 | 905 | 1,781 | 16,304 |
-| `css/css-text`, engine against engine | 1,547 | 185 | 174 | 1,188 |
+| `css/`, engine against engine | 18,990 | 1,125 | 2,000 | 15,865 |
+| `css/css-text`, engine against engine | 1,547 | 216 | 144 | 1,187 |
 
-- Full run: 905 pass, 1,781 fail and 16,304 skip with reason 8,558 `text`,
-  4,065 `script`, 1,643 `resource`, 1,328 `element`, 693 `color` and 17
-  `missing`. The expectation file comes from that run, 18,085 entries, and
-  `compare --complete` says `18085 expected outcomes matched`.
+- Full run: 1,125 pass, 2,000 fail and 15,865 skip with reason 8,558 `text`,
+  4,065 `script`, 1,643 `resource`, 1,328 `element`, 254 `color` and 17
+  `missing`. The expectation file comes from that run, 17,865 entries, and
+  `compare --complete` says `17865 expected outcomes matched`.
+- Lot 1 of the solo reftest work fixes the text pass: inline elements now take
+  their horizontal padding and margin in the line (`Token::Edge`); a preserved
+  space at the end of a line hangs, keeps its advance only to paint its inline
+  background, and is ignored by alignment and justification; `word-spacing`
+  accepts percentages and a `calc()` with unitless numbers; `text-align:
+  justify-all` reaches the cascade; a `<pre>` drops one leading line feed; and
+  `text-decoration-thickness` reads `em`, percentages and `calc()`, with the
+  line no longer capped at the line height. `css/css-text` goes from 205 to 216
+  pass (`word-spacing` 1 to 3, `letter-spacing` 5 to 9,
+  `white-space` 72 to 79, `text-align` 32 to 38), and `css/css-text-decor` goes
+  from 24 to 26. Eleven pages that passed before now fail, all recorded in the
+  expectation file: seven `text-autospace` pages pass negative space via inline
+  margins, which now move their reference spans, so the missing `text-autospace`
+  feature shows; two `clip-path` inline `padding-box` pages now see the inline
+  padding, one `hanging-punctuation` and one `ruby` line-breaking page also
+  changed. The net gain is 24 pages fixed and 11 lost.
+- Grid containers are laid out: explicit tracks (a length, a percentage, `auto`,
+  `fr`, simple `minmax()`), `repeat()` with a count or with `auto-fill` and
+  `auto-fit`, implicit tracks from `grid-auto-*`, placement by line number,
+  span, area and `order`, auto-placement with `dense`, `row-gap`/`column-gap`,
+  and the `justify`/`align` items, self and content alignment. A `display` of
+  `grid-lanes` or `inline-grid-lanes` falls back to the grid layout.
+  `css/css-grid` goes from 91 to 149 pass and `css/css-gaps` from 11 to 109,
+  because the grid tracks keep their gaps. Subgrid, named lines, baseline
+  alignment and fragmentation stay out: 52 grid pages that passed while
+  `display: grid` was ignored now fail, and `css/css-align` stays at 14 pass.
+- Flex gap rules are laid out and painted: one `Rule` per gap with a
+  `row-rule` or `column-rule`, and the painter draws the line in its style and
+  color. `css/css-flexbox` goes from 23 to 26 pass (`flex-wrap: balance`,
+  collapsed items, paint order, `row-reverse`). Five complex
+  `css-gaps/flex` pages (rule break, inset, overlap-join) that passed while no
+  gap rule painted now fail.
+- `box-sizing: border-box` reaches layout: a declared `width`, `height`,
+  `min-width`, `max-width`, `min-height` and `max-height` include the padding
+  and the border. The text pass transforms segment breaks, handles no-break and
+  zero-width spaces, and keeps `pre` white space: `css/css-text` goes from 185
+  to 205 pass. Seventeen text pages that passed before fail now: fifteen U+1680
+  `break-spaces` pages, one `text-indent` page that uses `<pre>` and one
+  `hanging-punctuation` page.
+- Paint and geometry read more colors, relative colors, `calc()` colors, conic
+  and repeating gradients, more `clip-path` shapes, shadows and border styles:
+  `css/css-images` goes from 32 to 45 pass, `css/css-backgrounds` from 14 to
+  17, `css/css-borders` from 25 to 26, `css/css-shapes` from 12 to 22 and
+  `filter-effects` from 20 to 21. A floating box with `width: auto` shrinks to
+  fit its content, and a wider list of block tags (`p`, `section`, `article`,
+  headings, lists, ...) is block-level by the user agent.
+- Ninety-three pages that passed before now fail and 300 pages that did not
+  pass now pass (92 fail to pass and 208 skip to pass), all recorded in the
+  expectation file. Besides the grid, flex gap and text groups named above:
+  six `shape-outside` shape-box pages, two `flexbox` abspos safe-alignment
+  pages, two `text-box-trim` inline pages, one `overflow` clip-margin page, one
+  `box-shadow` multiple page and a handful of single pages in `css-break`,
+  `css-contain`, `css-sizing`, `css-ui`, `css-will-change` and `motion`.
 - `flex-wrap`, `align-content`, `clear` and `direction` reach layout again,
   through the flow values of the cascade. `flex-wrap: balance` splits lines by
   width in a row and by height in a column, and an item with `visibility:
@@ -167,7 +220,8 @@ never from reading the code.
   `clip-path` masks the canvas. `css/css-masking/clip-path` goes from 10 to 22
   pass and `css/css-transforms` from 80 to 81.
 - The cascade stores `box-sizing` and flattens `@media` blocks that always
-  apply (`all`, `screen`, `not print`). Layout does not read `box-sizing` yet.
+  apply (`all`, `screen`, `not print`). Layout did not read `box-sizing` at
+  this point; it does now.
   Skip reasons name the missing detail, such as the font family, the missing
   `url()` or the tag of an element the painter cannot draw.
 - Twelve cases that passed before now fail, all recorded in the expectation
@@ -375,9 +429,9 @@ never from reading the code.
 - `cargo clippy -p zip-layout -p zip-paint -p zip-style -p zip-wpt-reftest
   --all-targets -- -D warnings`: clean. The workspace run stops earlier, in
   `zip-js`, on five functions the network work still leaves unused.
-- `cargo run -p zip-conformance -- check`: 18,085 entries, 1,781 known failures,
-  16,304 skipped.
-- `cargo run -p zip-conformance -- compare --complete`: 18,085 matched.
+- `cargo run -p zip-conformance -- check`: 17,865 entries, 2,000 known failures,
+  15,865 skipped.
+- `cargo run -p zip-conformance -- compare --complete`: 17,865 matched.
 
 ## Work order
 
@@ -424,11 +478,11 @@ never from reading the code.
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance-status.md` says which scope it uses.
-- The full run of the pin gives 905 pass, 1,781 fail and 16,304 skip: 693
+- The full run of the pin gives 1,125 pass, 2,000 fail and 15,865 skip: 254
   pairs paint the same single color (`color`), 8,558 have text in another font,
   1,643 need a resource, 1,328 hold an element the engine cannot paint, 4,065
-  run a script and 17 lack the reference file. 905 of 18,990 files is 4.8%, and
-  every other file carries a stated reason, as §16 requires.
+  run a script and 17 lack the reference file. 1,125 of 18,990 files is 5.9%,
+  and every other file carries a stated reason, as §16 requires.
 
 ## Risks
 

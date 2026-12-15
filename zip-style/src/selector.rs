@@ -11,6 +11,8 @@ pub(crate) struct DomFacts<'a> {
     document: &'a Document,
     /// The element the URL fragment of the document names, for `:target`.
     target: Option<NodeId>,
+    /// Whether the tree rooted at the anchor is an HTML document.
+    html: bool,
 }
 
 impl<'a> DomFacts<'a> {
@@ -19,12 +21,21 @@ impl<'a> DomFacts<'a> {
         Self {
             document,
             target: None,
+            html: is_html_tree(document, document.root()),
         }
     }
 
     /// Creates a view of one document whose URL fragment names `target`.
-    pub(crate) fn with_target(document: &'a Document, target: Option<NodeId>) -> Self {
-        Self { document, target }
+    pub(crate) fn with_target(
+        document: &'a Document,
+        target: Option<NodeId>,
+        anchor: NodeId,
+    ) -> Self {
+        Self {
+            document,
+            target,
+            html: is_html_tree(document, anchor),
+        }
     }
 
     /// Returns the value of one attribute of `node`, in no namespace.
@@ -53,8 +64,11 @@ impl<'a> DomFacts<'a> {
     /// apart. An empty URI is the HTML namespace too: `createElement` gives one
     /// to the elements it makes.
     fn ignores_case(&self, node: NodeId) -> bool {
-        self.namespace_uri(node)
-            .is_none_or(|uri| uri.is_empty() || uri == XHTML_NAMESPACE)
+        match self.namespace_uri(node) {
+            Some(uri) if uri == XHTML_NAMESPACE => true,
+            Some(uri) if !uri.is_empty() => false,
+            _ => self.html,
+        }
     }
 
     /// Finds an attribute of `node` by namespace and local name.
@@ -80,6 +94,13 @@ impl<'a> DomFacts<'a> {
             })
             .map(|attribute| attribute.value())
     }
+}
+
+/// Returns true when the tree that holds `node` is an HTML document.
+fn is_html_tree(document: &Document, node: NodeId) -> bool {
+    document
+        .root_of(node)
+        .is_some_and(|root| document.is_html_document(root))
 }
 
 /// Compares two names, ignoring ASCII case when the element asks for it.
@@ -108,6 +129,10 @@ impl ElementFacts for DomFacts<'_> {
             .data()
             .as_element()
             .map(|element| element.namespace_uri())
+    }
+
+    fn is_html_element(&self, node: Self::Node) -> bool {
+        self.ignores_case(node)
     }
 
     fn attribute_in(

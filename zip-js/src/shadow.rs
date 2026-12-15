@@ -162,11 +162,19 @@ const CLASSES: &str = r#"
     }
   };
 
+  // The slot names of HTML are the null-namespace attributes only.
+  function plainAttribute(element, name) {
+    if (globalThis.__zipGetAttributeNS !== undefined) {
+      return globalThis.__zipGetAttributeNS(element, '', name);
+    }
+    return element.getAttribute(name);
+  }
+
   // Finds the first slot with `name` in tree order below `root`.
   function firstNamedSlot(root, name) {
     var slots = root.querySelectorAll('slot');
     for (var index = 0; index < slots.length; index++) {
-      var value = slots[index].getAttribute('name');
+      var value = plainAttribute(slots[index], 'name');
       if ((value === null ? '' : String(value)) === name) {
         return slots[index];
       }
@@ -189,7 +197,7 @@ const CLASSES: &str = r#"
       for (var index = 0; index < slots.length; index++) {
         var slot = slots[index];
         assigned.set(slot, []);
-        var nameValue = slot.getAttribute('name');
+        var nameValue = plainAttribute(slot, 'name');
         var slotName = nameValue === null ? '' : String(nameValue);
         if (byName.has(slotName) === false) {
           byName.set(slotName, slot);
@@ -200,7 +208,7 @@ const CLASSES: &str = r#"
         var child = children[childIndex];
         var wanted = null;
         if (child.nodeType === 1) {
-          var value = child.getAttribute('slot');
+          var value = plainAttribute(child, 'slot');
           wanted = value === null ? '' : String(value);
         } else if (child.nodeType === 3) {
           wanted = '';
@@ -320,6 +328,19 @@ const CLASSES: &str = r#"
   };
 
   var elementProto = Element.prototype;
+  Object.defineProperty(elementProto, 'slot', {
+    get: function () {
+      var value = plainAttribute(this, 'slot');
+      return value === null ? '' : String(value);
+    },
+    set: function (value) {
+      if (typeof globalThis.__zipAttributeSet === 'function') {
+        globalThis.__zipAttributeSet(this, 'slot', String(value));
+      }
+    },
+    enumerable: true,
+    configurable: true
+  });
   Object.defineProperty(elementProto, 'assignedSlot', {
     get: function () {
       recompute();

@@ -42,11 +42,16 @@ const ENGINE: &str = r#"
   // page method, so an overridden `getAttribute` or `setAttribute` has no
   // effect on the value, and every write still reaches the observers.
   var attrGet = globalThis.__zipAttributeGet;
+  var attrGetNS = globalThis.__zipGetAttributeNS;
   var attrSet = globalThis.__zipAttributeSet;
   var attrRemove = globalThis.__zipAttributeRemove;
 
   function getAttr(element, name) {
-    var value = attrGet(element, name, false);
+    // A reflected HTML attribute is the null-namespace one, for the same
+    // reason a namespaced `style` or `slot` stays out of the HTML property.
+    var value = typeof attrGetNS === 'function'
+      ? attrGetNS(element, '', name)
+      : attrGet(element, name, false);
     return value === undefined ? null : value;
   }
 

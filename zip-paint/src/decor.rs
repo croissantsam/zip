@@ -69,7 +69,7 @@ fn paint_group(image: &mut RgbaImage, group: &[TextRun], decoration: &Decoration
     } else {
         0
     };
-    let thickness = thickness(decoration, height);
+    let thickness = thickness(decoration);
     // Ahem has its ascent at 0.8 of the em, so the alphabetic baseline sits
     // there. An underline starts at the baseline and hangs below it, which is
     // what `text-underline-offset: 0` means, and a line-through crosses the
@@ -140,9 +140,9 @@ fn line(
 ///
 /// A declared thickness a reader cannot use, or no thickness at all, gives one
 /// pixel, which keeps a decoration visible on a small font.
-fn thickness(decoration: &Decoration, height: u32) -> u32 {
+fn thickness(decoration: &Decoration) -> u32 {
     if decoration.thickness.is_finite() && decoration.thickness > 0.0 {
-        (decoration.thickness.round().max(1.0) as u32).min(height)
+        decoration.thickness.round().max(1.0) as u32
     } else {
         1
     }

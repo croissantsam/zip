@@ -55,12 +55,17 @@ impl Control {
         let height = crate::length_px(computed, PropertyId::Height, base)
             .unwrap_or_else(|| rows.max(1.0) * style.line_height);
         let rtl = is_rtl(document, styles, node);
+        let paint = style.paint;
+        let mut inner = style;
+        // The control paints its own box; its inner text must not paint a
+        // second copy of the border and the background around every run.
+        inner.paint = None;
         Self {
-            style,
+            style: inner,
             text,
             width: width.max(0.0),
             height: height.max(0.0),
-            paint: style.paint,
+            paint,
             align: alignment(computed, rtl),
             rtl,
         }

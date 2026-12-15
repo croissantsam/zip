@@ -136,6 +136,23 @@ TLS and connection pools belong here when implemented.
   keeps the fields and drops the body. A base64 payload returns
   `HttpError::DataUrl` until the decoder supports it.
 
+A request has a mode: `same-origin`, `cors` (the default) or `no-cors`. A
+`cors` request to another origin answers to the CORS protocol. A method outside
+`GET`, `HEAD` and `POST`, a header outside the safelisted names, or a forced
+preflight (an upload listener on an asynchronous `XMLHttpRequest` with a body)
+sends an `OPTIONS` probe with `Origin`, `Access-Control-Request-Method` and
+`Access-Control-Request-Headers` before the request. The answer must be `2xx`
+and allow the origin, the method and every listed header; a `*` origin is
+refused when credentials are included, and included credentials need
+`Access-Control-Allow-Credentials: true`. Its `Access-Control-Max-Age` caches
+the answer by origin, URL, method, header names and credentials mode, and
+`Client::advance_time` ages that cache with the HTTP cache. Every response hop,
+including redirects, is checked, a URL with user information in a `cors`
+request is a network error, and the headers of a cross-origin response are
+filtered to the safelisted names plus `Access-Control-Expose-Headers`. A failed
+check returns `HttpError::Cors`. Preflight probes carry no cookies and store
+none.
+
 Not implemented: IDNA conversion, so hosts must be ASCII; `file:` host rules;
 full opaque path rules beyond merging a relative reference into the base path;
 base64 data payloads; `https:` and TLS; connection reuse; content coding
@@ -143,7 +160,9 @@ base64 data payloads; `https:` and TLS; connection reuse; content coding
 `Upgrade` and WebSocket; HTTP/2; a public suffix list; port-bound cookies;
 the page cache modes `reload`, `force-cache` and `no-store` beyond the request
 headers the engine writes; a header value that is not UTF-8, so a `Location`
-with a raw `0xff` byte loses it.
+with a raw `0xff` byte loses it; the byte checks of safelisted `Content-Type`
+and `Range` values, private network access, and credentials-mode gating of the
+cookie jar.
 
 ## Invariants
 

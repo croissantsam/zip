@@ -17,10 +17,6 @@ const HTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
 ///
 /// An empty URI is the HTML namespace too, because `createElement` gives one to
 /// the elements it makes.
-fn is_html_namespace(namespace: Option<&str>) -> bool {
-    namespace.is_none_or(|uri| uri.is_empty() || uri == HTML_NAMESPACE)
-}
-
 /// Element facts that selector matching needs.
 ///
 /// `zip-css` never reads a document. A caller implements this trait over its
@@ -36,6 +32,14 @@ pub trait ElementFacts {
     /// Returns the element namespace URI, or `None` when the element has none
     /// or the node is not an element.
     fn namespace_uri(&self, node: Self::Node) -> Option<&str>;
+
+    /// Returns true when the names of `node` compare ignoring ASCII case.
+    ///
+    /// Only an element in the HTML namespace of an HTML document does.
+    fn is_html_element(&self, node: Self::Node) -> bool {
+        let namespace = self.namespace_uri(node);
+        namespace.is_none_or(|uri| uri.is_empty() || uri == HTML_NAMESPACE)
+    }
 
     /// Returns an attribute value by namespace and local name.
     ///
@@ -199,7 +203,7 @@ fn matches_simple<F: ElementFacts>(
             let namespace = facts.namespace_uri(node);
             selector.namespace().matches(namespace)
                 && selector.local_name().is_none_or(|expected| {
-                    if is_html_namespace(namespace) {
+                    if facts.is_html_element(node) {
                         name.eq_ignore_ascii_case(expected)
                     } else {
                         name == expected

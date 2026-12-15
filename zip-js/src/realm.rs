@@ -417,6 +417,29 @@ pub struct ScriptEvaluation {
 
 /// A page's JavaScript realm, kept open across evaluations.
 ///
+/// Stops the script that runs in a realm from another thread.
+///
+/// A host uses it to end a script that does not return, such as a loop the
+/// page started. The evaluation that the stop interrupts returns a typed
+/// [`ScriptError`]; the realm stays open and can run more scripts after
+/// [`ScriptAbort::resume`].
+#[derive(Clone)]
+pub struct ScriptAbort {
+    handle: v8::IsolateHandle,
+}
+
+impl ScriptAbort {
+    /// Stops the running script. Returns `false` when the isolate is gone.
+    pub fn terminate(&self) -> bool {
+        self.handle.terminate_execution()
+    }
+
+    /// Lets the realm run scripts again after [`terminate`](Self::terminate).
+    pub fn resume(&self) -> bool {
+        self.handle.cancel_terminate_execution()
+    }
+}
+
 /// The realm keeps its globals and its microtask queue. V8 runs pending
 /// promise jobs after each evaluation returns to the host, so one evaluation
 /// can start a promise and a later evaluation can read its effect. Dropping
@@ -535,6 +558,13 @@ impl<'a> ScriptRealm<'a> {
             super::net::settle(scope, id, result);
         }
         count
+    }
+
+    /// Returns a handle that stops the running script from another thread.
+    pub fn abort_handle(&self) -> ScriptAbort {
+        ScriptAbort {
+            handle: self.isolate.thread_safe_handle(),
+        }
     }
 
     /// Evaluates one script and returns its completion and counts.

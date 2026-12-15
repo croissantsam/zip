@@ -32,6 +32,17 @@ use zip_dom::NodeId;
 const FRAMES: &str = r#"
 (function () {
   'use strict';
+  // HTML attributes of the reflection list are the null-namespace ones;
+  // a namespaced attribute of the same name is not the HTML attribute.
+  function plainGet(element, name) {
+    if (globalThis.__zipGetAttributeNS !== undefined) {
+      return globalThis.__zipGetAttributeNS(element, '', name);
+    }
+    return element.getAttribute(name);
+  }
+  function plainHas(element, name) {
+    return plainGet(element, name) !== null;
+  }
 
   if (globalThis.__zipFrameClasses === true) {
     return;
@@ -64,11 +75,11 @@ const FRAMES: &str = r#"
   // `src` asks the host for the text. A source the host does not have gives an
   // empty document.
   function sourceOf(frame) {
-    var srcdoc = frame.getAttribute('srcdoc');
+    var srcdoc = plainGet(frame, 'srcdoc');
     if (srcdoc !== null) {
       return 'srcdoc:' + srcdoc;
     }
-    var src = frame.getAttribute('src');
+    var src = plainGet(frame, 'src');
     return src === null ? '' : 'src:' + src;
   }
 
@@ -231,7 +242,7 @@ const FRAMES: &str = r#"
   // `src`, an empty one, `about:blank` or a `srcdoc`. Any other frame waits for
   // its load.
   function immediate(frame) {
-    if (frame.getAttribute('srcdoc') !== null) {
+    if (plainGet(frame, 'srcdoc') !== null) {
       return true;
     }
     // A host that gave a loader has the resource at once, so the frame builds
@@ -241,7 +252,7 @@ const FRAMES: &str = r#"
         globalThis.__zipHasFrameLoader()) {
       return true;
     }
-    var src = frame.getAttribute('src');
+    var src = plainGet(frame, 'src');
     return src === null || src === '' || src === 'about:blank';
   }
 
@@ -287,11 +298,11 @@ const FRAMES: &str = r#"
     var scripts = document_.querySelectorAll('script');
     for (var index = 0; index < scripts.length; index++) {
       var script = scripts[index];
-      var type = script.getAttribute('type');
+      var type = plainGet(script, 'type');
       if (type !== null && type !== '' && !/java|ecma/i.test(type)) {
         continue;
       }
-      var source = script.getAttribute('src');
+      var source = plainGet(script, 'src');
       var text = source === null
         ? script.textContent
         : globalThis.__zipLoadFrameSource(source);
@@ -384,6 +395,24 @@ const FRAMES: &str = r#"
     });
   }
 
+  // Schedules the frames that the parsed document already holds. The harness
+  // calls this once the page scripts have run, as a browser starts a parsed
+  // frame during parsing and delivers its load later.
+  globalThis.__zipPrimeFrames = function (root) {
+    if (root === null || root === undefined || typeof root.querySelectorAll !== 'function') {
+      return;
+    }
+    var frames = root.querySelectorAll('iframe');
+    for (var index = 0; index < frames.length; index++) {
+      var frame = frames[index];
+      if (frame === null || frame === undefined || typeof frame !== 'object' ||
+          frame.nodeType !== 1 || frame.localName !== 'iframe') {
+        continue;
+      }
+      schedule(frame);
+    }
+  };
+
   // Collects the elements of a fragment, before the call empties it.
   function collectFrames(node, into) {
     if (node === null || typeof node !== 'object' || node.nodeType !== 11) {
@@ -469,7 +498,7 @@ const FRAMES: &str = r#"
   // current surface, where neither property exists.
   Object.defineProperty(ELEMENT, 'src', {
     get: function () {
-      return this.localName === 'iframe' ? this.getAttribute('src') || '' : undefined;
+      return this.localName === 'iframe' ? plainGet(this, 'src') || '' : undefined;
     },
     set: function (value) {
       if (this.localName !== 'iframe') {
@@ -482,7 +511,7 @@ const FRAMES: &str = r#"
   });
   Object.defineProperty(ELEMENT, 'srcdoc', {
     get: function () {
-      return this.localName === 'iframe' ? this.getAttribute('srcdoc') || '' : undefined;
+      return this.localName === 'iframe' ? plainGet(this, 'srcdoc') || '' : undefined;
     },
     set: function (value) {
       if (this.localName !== 'iframe') {
@@ -499,6 +528,10 @@ const FRAMES: &str = r#"
       if (this.localName !== 'iframe') {
         return null;
       }
+      // A frame outside a document has no browsing context.
+      if (this.isConnected !== true) {
+        return null;
+      }
       // A frame that reads no resource has its document; a frame with a `src`
       // reports the one its load built, or null while it loads.
       return immediate(this) ? documentOf(this) : built(this);
@@ -508,6 +541,10 @@ const FRAMES: &str = r#"
   Object.defineProperty(ELEMENT, 'contentWindow', {
     get: function () {
       if (this.localName !== 'iframe') {
+        return null;
+      }
+      // A frame outside a document has no browsing context.
+      if (this.isConnected !== true) {
         return null;
       }
       if (immediate(this)) {
@@ -532,11 +569,11 @@ const FRAMES: &str = r#"
     var frames = document_.querySelectorAll('iframe');
     for (var index = 0; index < frames.length; index++) {
       var frame = frames[index];
-      if (String(frame.getAttribute('name') || '') !== wanted) {
+      if (String(plainGet(frame, 'name') || '') !== wanted) {
         continue;
       }
       // `srcdoc` wins over `src`, so a frame that carries one drops it.
-      if (frame.getAttribute('srcdoc') !== null) {
+      if (plainGet(frame, 'srcdoc') !== null) {
         frame.removeAttribute('srcdoc');
       }
       frame.src = String(url);

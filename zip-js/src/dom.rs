@@ -501,6 +501,15 @@ pub(crate) fn replace_child(
     if contains(document, new_child, parent) {
         return Err(DomError::Cycle);
     }
+    if kind(document, new_child) == Some(NodeKind::TemplateContents) {
+        // A fragment is never adopted itself: its children take the place of
+        // the old child, in order, and the fragment stays empty.
+        let reference = next_sibling(document, old_child);
+        for item in document.take_children(new_child) {
+            insert_before(document, parent, item, reference)?;
+        }
+        return document.remove_child(parent, old_child);
+    }
     if let Some(existing) = document.node(new_child).and_then(|node| node.parent()) {
         document.remove_child(existing, new_child)?;
     }
