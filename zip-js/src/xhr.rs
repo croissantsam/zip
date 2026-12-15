@@ -171,6 +171,21 @@ const CLASSES: &str = r#"
         contentType: 'application/x-www-form-urlencoded;charset=UTF-8'
       };
     }
+    // A Blob is its stored bytes. Its type is the content type it implies,
+    // and a Blob with no type leaves the header out, as the standard says.
+    if (typeof globalThis.Blob === 'function' &&
+        body instanceof globalThis.Blob) {
+      var stored = globalThis.Blob.__bytes(body);
+      var blobText = '';
+      for (var offset = 0; offset < stored.length; offset += 1) {
+        blobText += String.fromCharCode(stored[offset]);
+      }
+      var blobType = body.type;
+      return {
+        text: blobText,
+        contentType: blobType === '' ? null : blobType
+      };
+    }
     return {
       text: utf8Bytes(toUSVString(body)),
       contentType: 'text/plain;charset=UTF-8'

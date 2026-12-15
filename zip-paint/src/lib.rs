@@ -21,6 +21,7 @@
 mod border;
 mod clip;
 mod decor;
+mod gap;
 mod gradient;
 mod image;
 mod outline;
@@ -106,6 +107,7 @@ pub fn paint(layout: &Layout, viewport: ViewportSize) -> Option<RgbaImage> {
     boxes.extend_from_slice(layout.children());
     let runs = transform::runs(layout.text(), &boxes);
     text::paint(&mut image, &runs);
+    gap::paint(&mut image, layout);
     Some(image)
 }
 

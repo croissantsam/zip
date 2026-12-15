@@ -14,6 +14,18 @@ use std::time::Duration;
 /// Answers one request with the bytes to write on the wire.
 pub(crate) fn respond(root: &Path, request: &Request, ports: Ports, stash: &Path) -> Vec<u8> {
     let path = percent_decode(request.path());
+    // The suite server renders a directory listing for its root, and a case
+    // reads `/` to get a non-empty document. A short page stands in for it.
+    if path == "/" || path.is_empty() {
+        let body = b"<!doctype html><title>WPT</title><p>WPT test root</p>";
+        let head = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        );
+        let mut reply = head.into_bytes();
+        reply.extend_from_slice(body);
+        return reply;
+    }
     let Some(file) = resolve(root, &path) else {
         return not_found();
     };

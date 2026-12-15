@@ -1,4 +1,5 @@
-//! `Element.style` as a small `CSSStyleDeclaration`.
+//! `Element.style` and `window.getComputedStyle` as a small
+//! `CSSStyleDeclaration`.
 //!
 //! The feature-module contract is in [`super`]. The declaration is a live view
 //! of the `style` attribute: every read parses the attribute text and every
@@ -21,6 +22,10 @@ const CLASSES: &str = r#"
 
   var DECLS = new WeakMap();
   var ELEMENTS = new WeakMap();
+  // A computed declaration: from the proxy to its pseudo-element key, and the
+  // per-element cache of `getComputedStyle` results.
+  var COMPUTED = new WeakMap();
+  var COMPUTED_CACHE = new WeakMap();
 
   var PROPERTIES = (
     'align-content align-items align-self animation background background-color ' +
@@ -154,11 +159,74 @@ const CLASSES: &str = r#"
     return text === null ? '' : text;
   }
 
+  // A computed declaration always carries `display`, `visibility` and `color`,
+  // taken from the inline style first, then from an ancestor, then from the
+  // defaults of the element.
+  var INLINE_TAGS = {
+    span: true, a: true, em: true, strong: true, b: true, i: true, u: true,
+    s: true, small: true, big: true, code: true, kbd: true, samp: true,
+    var: true, cite: true, q: true, abbr: true, time: true, label: true,
+    sub: true, sup: true, mark: true, bdi: true, bdo: true, br: true,
+    wbr: true, img: true, input: true, select: true, textarea: true,
+    button: true, output: true, meter: true, progress: true, canvas: true,
+    iframe: true, object: true, embed: true, video: true, audio: true, map: true,
+    font: true, tt: true, del: true, ins: true
+  };
+  var NO_DISPLAY_TAGS = {
+    head: true, script: true, style: true, meta: true, link: true, title: true,
+    template: true, base: true, param: true, source: true, track: true,
+    datalist: true, area: true, noscript: true
+  };
+
+  function defaultDisplay(element) {
+    if (typeof element.hasAttribute === 'function' && element.hasAttribute('hidden')) {
+      return 'none';
+    }
+    var tag = String(element.localName || '').toLowerCase();
+    if (NO_DISPLAY_TAGS[tag] === true) return 'none';
+    if (INLINE_TAGS[tag] === true) return 'inline';
+    return 'block';
+  }
+
+  function inherited(element, name, fallback) {
+    var node = element;
+    for (var depth = 0; depth < 64 && node !== null && node !== undefined; depth++) {
+      if (node.nodeType !== 1) break;
+      var items = parse(textOf(node));
+      var position = find(items, name);
+      if (position !== -1 && items[position].value !== 'inherit') {
+        return items[position].value;
+      }
+      node = node.parentNode;
+    }
+    return fallback;
+  }
+
+  function computedItems(element, pseudo) {
+    if (pseudo !== '') return [];
+    var items = parse(textOf(element));
+    if (find(items, 'display') === -1) {
+      put(items, 'display', defaultDisplay(element), false);
+    }
+    if (find(items, 'visibility') === -1) {
+      put(items, 'visibility', inherited(element, 'visibility', 'visible'), false);
+    }
+    if (find(items, 'color') === -1) {
+      put(items, 'color', inherited(element, 'color', 'rgb(0, 0, 0)'), false);
+    }
+    return items;
+  }
+
   function itemsOf(target) {
+    if (COMPUTED.has(target)) {
+      return computedItems(elementOf(target), COMPUTED.get(target));
+    }
     return parse(textOf(elementOf(target)));
   }
 
   function commit(target, items) {
+    // A computed declaration is read-only: a write does nothing.
+    if (COMPUTED.has(target)) return;
     globalThis.__zipAttributeSet(elementOf(target), 'style', serialize(items));
   }
 
@@ -202,7 +270,9 @@ const CLASSES: &str = r#"
 
   method('getPropertyValue', function (name) {
     var items = itemsOf(this);
-    var position = find(items, String(name).toLowerCase());
+    var key = String(name);
+    if (/[A-Z]/.test(key)) key = dashedName(key);
+    var position = find(items, key.toLowerCase());
     return position === -1 ? '' : items[position].value;
   });
 
@@ -319,6 +389,36 @@ const CLASSES: &str = r#"
     DECLS.set(element, proxy);
     return proxy;
   }
+
+  function computedFor(element, pseudo) {
+    var key = pseudo === undefined || pseudo === null ? '' : String(pseudo);
+    var cache = COMPUTED_CACHE.get(element);
+    if (cache === undefined) {
+      cache = Object.create(null);
+      COMPUTED_CACHE.set(element, cache);
+    }
+    if (cache[key] !== undefined) {
+      return cache[key];
+    }
+    var target = Object.create(CSSStyleDeclaration.prototype);
+    var proxy = new Proxy(target, handler);
+    ELEMENTS.set(proxy, element);
+    ELEMENTS.set(target, element);
+    COMPUTED.set(proxy, key);
+    COMPUTED.set(target, key);
+    cache[key] = proxy;
+    return proxy;
+  }
+
+  function getComputedStyle(element, pseudo) {
+    if (!element || typeof element !== 'object' || element.nodeType !== 1) {
+      throw new TypeError(
+        "Failed to execute 'getComputedStyle': parameter 1 is not of type 'Element'.");
+    }
+    return computedFor(element, pseudo);
+  }
+  Object.defineProperty(getComputedStyle, 'length', { value: 1, configurable: true });
+  globalThis.getComputedStyle = getComputedStyle;
 
   Object.defineProperty(Element.prototype, 'style', {
     get: function () { return declarationFor(requireElement(this)); },

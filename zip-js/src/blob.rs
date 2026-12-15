@@ -211,6 +211,12 @@ const CLASSES: &str = r#"
     blob.__type = normalizeType(type);
     return blob;
   };
+  // The bytes of a Blob without a promise: the body of a request needs them
+  // at once. It sits on the constructor, not on the prototype, so the
+  // interface object stays as the IDL describes it.
+  Object.defineProperty(Blob, '__bytes', {
+    value: blobBytes, configurable: true
+  });
   Object.defineProperty(Blob.prototype, Symbol.toStringTag, {
     value: 'Blob', configurable: true
   });

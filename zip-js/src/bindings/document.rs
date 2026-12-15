@@ -685,7 +685,7 @@ fn install_document_methods(scope: &mut PinScope<'_, '_>) {
         "createAttributeNS",
         document_create_attribute_ns,
     );
-    // install_realm_wrappers(scope); // TEMP disabled for bisect
+    install_realm_wrappers(scope);
 }
 
 /// Wraps the methods whose result must belong to the realm of their receiver.
