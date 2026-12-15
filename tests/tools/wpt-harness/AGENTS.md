@@ -36,10 +36,23 @@ runs promise jobs between steps and page network work advances.
   document, so the runner gives the page a frame loader that requests the `src`
   from the server with the `zip-net` client, as a browser does. A frame URL is
   either absolute on the server or relative to the test file; a path that walks
-  out of the suite, a reply that is not `2xx`, a malformed reply and
-  `X-Frame-Options: DENY` all give no document, and `contentDocument` is `null`.
-  Reading the file from disk made the status line and the field lines into
-  HTML, so no frame was ever `null`.
+  out of the suite, a `5xx` reply, a malformed reply and `X-Frame-Options:
+  DENY` all give no document, and `contentDocument` is `null`. A `4xx` reply
+  gives the small error document a browser shows, so the frame still navigates,
+  fires `load` and keeps the address it asked for. Reading the file from disk
+  made the status line and the field lines into HTML, so no frame was ever
+  `null`.
+- A script whose `src` is `data:text/javascript,…` is decoded with the
+  `DataUrl` parser of `zip-net` and runs as an inline script, because the
+  loopback server cannot answer a `data:` URL. A body that is not UTF-8, and
+  every other unresolved source, still fails the file.
+- A test page carries the address of its test file, so `document.URL`, a
+  relative `fetch` and a form action resolve against the suite server. A page
+  with no address makes a relative action an invalid URL.
+- A realm makes its form submissions when it closes. A `GET` to a named frame
+  already navigated that frame inside the realm. A submission that would
+  replace the test page cannot run, because the harness has one page and the
+  report of its tests: `ZIP_HARNESS_DEBUG=1` logs it, and the report stays.
 - `testdriver.js` sets its default command object when it loads, and the
   checkout ships an empty `testdriver-vendor.js`, so every command throws. After
   the scripts and before any test body runs, the harness fills the cookie
@@ -47,7 +60,14 @@ runs promise jobs between steps and page network work advances.
   `document.cookie`. It also fills `send_keys`, which inserts each character at
   the caret of the control and fires `keydown`, `beforeinput` and `input`, and
   `click`, which runs the activation of the element; the fallbacks of
-  `testdriver.js` wait for an event that nothing sends. A frame realm opens
+  `testdriver.js` wait for an event that nothing sends. It also fills
+  `action_sequence`, one tick at a time: a pointer move whose origin is an
+  element targets that element, because the bindings lay nothing out; a press
+  sends `pointerdown` and `mousedown`; a press on a draggable element starts a
+  drag with a `DataTransfer` and sends `dragstart`; a move during a drag sends
+  `dragenter` and `dragover`; and a release sends `pointerup`, `mouseup`, then
+  `drop` and `dragend` for a drag, or `click` for a plain press. A key action
+  sends `keydown` or `keyup`, and a pause does nothing. A frame realm opens
   inside the engine, so the harness cannot fill its commands.
 - The bindings lay nothing out, so `document.elementFromPoint` and
   `document.elementsFromPoint` are harness functions: the second answers every

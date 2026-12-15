@@ -147,13 +147,13 @@ never from reading the code.
 
 | Run | Cases | Pass | Fail | Skip |
 |---|---|---|---|---|
-| `css/`, engine against engine | 18,990 | 788 | 1,707 | 16,495 |
-| `css/css-text`, engine against engine | 1,547 | 166 | 193 | 1,188 |
+| `css/`, engine against engine | 18,990 | 861 | 1,765 | 16,364 |
+| `css/css-text`, engine against engine | 1,547 | 175 | 184 | 1,188 |
 
-- Full run: 788 pass, 1,707 fail and 16,495 skip with reason 8,543 `text`,
-  4,086 `script`, 1,653 `resource`, 1,313 `element`, 881 `blank` and 17
-  `no-reference`. The expectation file comes from that run, 18,202 entries, and
-  `compare --complete` says `18202 expected outcomes matched`.
+- Full run: 861 pass, 1,765 fail and 16,364 skip with reason 8,543 `text`,
+  4,086 `script`, 1,653 `resource`, 1,317 `paint`, 748 `color` and 17 `missing`.
+  The expectation file comes from that run, 18,129 entries, and
+  `compare --complete` says `18129 expected outcomes matched`.
 - Floats are laid out: `float: left|right` keeps its margin box in the band of
   the flow, following content wraps beside the floats of its first band, a
   negative margin lets two floats overlap, and a box that starts a formatting
@@ -209,6 +209,37 @@ never from reading the code.
   gained three pages and lost four `css/css-gaps/flex` fragmentation pages and
   two `balance` pages, which passed only because the items overflowed. It waits
   for the gap rules to be painted.
+- A `clip-path` polygon masks the background, the gradient, the border and
+  the shadow of its box (`zip-paint/src/clip.rs`). `css/css-masking` goes from
+  11 to 12 pass. Two `corner-shape` pages fail now because their reference
+  uses a `clip-path`: they passed while the mask was ignored. The text of a
+  masked box is not clipped yet.
+- `display: inline-block` builds a real inline box in the text pass
+  (`text/inline_box.rs`): its width from `width` or its content, its height
+  from its content, and its own border and background. `css/css-text` goes
+  from 166 to 175 pass, the six `trailing-space-and-text-alignment-*` pages
+  come back, and `css/css-align` goes from 1 to 14 pass. Its block children
+  still need the flow pass.
+- `vw`, `vh`, `vmin` and `vmax` resolve against the viewport, which the `Flow`
+  now carries (`length/viewport.rs`, `length/horizontal.rs`): `css/css-values`
+  goes from 9 to 12 pass. Vertical margins and the offsets do not take the
+  viewport yet.
+- `background` and `flex-flow` reset the parts they omit (`background: none`
+  clears the color): no page moves.
+- A block child of an inline element (block-in-inline) is laid out by the
+  block flow: the wrapper in the flow (`span` or `a`) yields the blocks it
+  holds (`flow/inline_blocks.rs`), a zero-height box without border or padding
+  collapses through, and an inline box honours `vertical-align` (`top`,
+  `bottom`, `middle`, a length, a percentage). `css/CSS2` goes from 17 to 36
+  pass, `box-display` from 0 to 16, and `css/css-inline` gains four
+  `text-box-trim-block-in-inline-end` pages while losing three `-start` ones
+  that passed only because the block was invisible.
+- `attr(name)` is resolved at cascade time when it forms the whole value, or
+  the only argument of `max()`. `css/css-values` goes from 12 to 19 pass.
+  `color-mix()` in sRGB is read in `color.rs` but gains no page yet.
+- The `clip-path` mask reads `circle()`, `ellipse()` and `inset()` as well as
+  `polygon()`; no page moves, because most remaining cases use an SVG
+  `url(#clip)` or the text of a masked box.
 - A tile smaller than a pixel paints its whole area, so
   `background-size-near-zero-gradient` passes, and an outer shadow keeps half
   its blur past the edge. `css/css-backgrounds` goes from 13 to 14 pass.
@@ -356,10 +387,10 @@ never from reading the code.
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance-status.md` says which scope it uses.
-- The full run of the pin gives 788 pass, 1,707 fail and 16,495 skip: 881
+- The full run of the pin gives 861 pass, 1,765 fail and 16,364 skip: 748
   pairs paint the same single color (`color`), 8,543 have text in another font,
   1,653 need a resource, 1,317 hold an element the engine cannot paint, 4,086
-  run a script and 17 lack the reference file. 788 of 18,990 files is 4.1%, and
+  run a script and 17 lack the reference file. 861 of 18,990 files is 4.5%, and
   every other file carries a stated reason, as §16 requires.
 
 ## Risks

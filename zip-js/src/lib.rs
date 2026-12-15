@@ -11,7 +11,8 @@
 //! `iterator`, `traversal`, `events`, `abort`, `observable`, `attrs`, `tokens`,
 //! `namespaces`, `implementation`, `interfaces`, `processing`, `dataset`,
 //! `order`, `style`, `parser`, `selection`, `move_before`, `shadow`, `frame`,
-//! `net`, `url_api`, `blob`, `xhr`, `cookie` and `encode`. A module holds everything the area
+//! `net`, `url_api`, `blob`, `xhr`, `cookie`, `encode`, `storage` and
+//! `broadcast`. A module holds everything the area
 //! needs and owns its own file and test file. It offers:
 //!
 //! - `install(scope)`: compile its JavaScript classes and add its globals.
@@ -27,8 +28,11 @@ mod abort;
 mod attrs;
 mod bindings;
 mod blob;
+mod broadcast;
+mod canvas;
 mod collections;
 mod cookie;
+mod custom_elements;
 mod data_transfer;
 mod dataset;
 mod dom;
@@ -56,6 +60,7 @@ mod search_params;
 mod selection;
 mod serializer;
 mod shadow;
+mod storage;
 mod style;
 mod tokens;
 mod traversal;

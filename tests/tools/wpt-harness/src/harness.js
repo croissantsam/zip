@@ -246,6 +246,175 @@
     element.value = value.slice(0, start) + text + value.slice(end);
   }
 
+  // The pointer state of one action source: where it is, what it holds and the
+  // drag it started.
+  function pointerState() {
+    return { x: 0, y: 0, target: null, buttons: 0, drag: null };
+  }
+
+  // The center of an element. The bindings lay nothing out, so every rectangle
+  // is empty and the center is the origin.
+  function centerOf(element) {
+    if (element === null || element === undefined) return [0, 0];
+    if (typeof element.getBoundingClientRect !== 'function') return [0, 0];
+    var rect = element.getBoundingClientRect();
+    return [rect.left + rect.width / 2, rect.top + rect.height / 2];
+  }
+
+  function mouseEvent(type, x, y, button, buttons) {
+    var init = {
+      bubbles: true, cancelable: true, composed: true,
+      clientX: x, clientY: y, button: button, buttons: buttons
+    };
+    if (typeof globalThis.MouseEvent === 'function') {
+      try { return new globalThis.MouseEvent(type, init); } catch (error) {}
+    }
+    return new globalThis.Event(type, {bubbles: true, cancelable: true});
+  }
+
+  function dragEvent(type, dataTransfer) {
+    var event = new globalThis.Event(type, {bubbles: true, cancelable: true});
+    try {
+      Object.defineProperty(event, 'dataTransfer', {value: dataTransfer});
+    } catch (error) {}
+    return event;
+  }
+
+  function newDataTransfer() {
+    if (typeof globalThis.DataTransfer === 'function') {
+      try { return new globalThis.DataTransfer(); } catch (error) {}
+    }
+    return {
+      dropEffect: 'none', effectAllowed: 'uninitialized', types: [], files: [],
+      setData: function () {}, getData: function () { return ''; },
+      clearData: function () {}, setDragImage: function () {}
+    };
+  }
+
+  // An element a press starts a drag on: the `draggable` attribute, a link or
+  // an image with a source, as the HTML standard says.
+  function draggableElement(element) {
+    if (element === null || element === undefined || element.nodeType !== 1) return false;
+    if (element.getAttribute('draggable') === 'true') return true;
+    if (element.localName === 'img' && element.hasAttribute('src')) return true;
+    if (element.localName === 'a' && element.hasAttribute('href')) return true;
+    return false;
+  }
+
+  function dispatch(target, event) {
+    if (target === null || target === undefined) return true;
+    if (typeof target.dispatchEvent !== 'function') return true;
+    try { return target.dispatchEvent(event); } catch (error) { return true; }
+  }
+
+  // Runs one WebDriver action sequence: pointer moves, presses and releases,
+  // key presses and pauses, one tick at a time. A move whose origin is an
+  // element targets that element, because the bindings lay nothing out. A
+  // press on a draggable element starts a drag, and the release drops it on
+  // the element under the pointer.
+  function performActions(actions) {
+    var sources = [];
+    if (actions !== null && actions !== undefined && typeof actions.length === 'number') {
+      for (var index = 0; index < actions.length; index += 1) {
+        var source = actions[index];
+        if (source === null || typeof source !== 'object') continue;
+        sources.push({
+          actions: source.actions === undefined || source.actions === null
+            ? [] : source.actions,
+          pointer: pointerState()
+        });
+      }
+    }
+    var ticks = 0;
+    for (var s = 0; s < sources.length; s += 1) {
+      if (sources[s].actions.length > ticks) ticks = sources[s].actions.length;
+    }
+    for (var tick = 0; tick < ticks; tick += 1) {
+      for (var i = 0; i < sources.length; i += 1) {
+        var action = sources[i].actions[tick];
+        if (action === null || action === undefined) continue;
+        runAction(sources[i].pointer, action);
+      }
+    }
+    return Promise.resolve();
+  }
+
+  function runAction(pointer, action) {
+    if (action.type === 'pointerMove') {
+      var target = pointer.target;
+      if (action.origin !== null && typeof action.origin === 'object' &&
+          action.origin.nodeType === 1) {
+        target = action.origin;
+        var center = centerOf(target);
+        pointer.x = center[0];
+        pointer.y = center[1];
+      } else if (typeof action.x === 'number' && typeof action.y === 'number') {
+        pointer.x = action.x;
+        pointer.y = action.y;
+        if (target === null && typeof document.elementFromPoint === 'function') {
+          target = document.elementFromPoint(pointer.x, pointer.y);
+        }
+      }
+      if (target !== null && target !== undefined) {
+        if (pointer.drag !== null && pointer.drag.target !== target) {
+          dispatch(pointer.drag.target, dragEvent('dragleave', pointer.drag.data));
+          dispatch(target, dragEvent('dragenter', pointer.drag.data));
+          pointer.drag.target = target;
+        }
+        dispatch(target, mouseEvent('pointermove', pointer.x, pointer.y, -1, pointer.buttons));
+        dispatch(target, mouseEvent('mousemove', pointer.x, pointer.y, -1, pointer.buttons));
+        if (pointer.drag !== null) {
+          dispatch(target, dragEvent('dragover', pointer.drag.data));
+        }
+      }
+      pointer.target = target;
+      return;
+    }
+    if (action.type === 'pointerDown') {
+      var button = typeof action.button === 'number' ? action.button : 0;
+      pointer.buttons = pointer.buttons | (1 << button);
+      var downTarget = pointer.target;
+      dispatch(downTarget, mouseEvent('pointerdown', pointer.x, pointer.y, button, pointer.buttons));
+      dispatch(downTarget, mouseEvent('mousedown', pointer.x, pointer.y, button, pointer.buttons));
+      if (button === 0 && draggableElement(downTarget)) {
+        var data = newDataTransfer();
+        pointer.drag = { source: downTarget, target: downTarget, data: data };
+        dispatch(downTarget, dragEvent('dragstart', data));
+      }
+      return;
+    }
+    if (action.type === 'pointerUp') {
+      var upButton = typeof action.button === 'number' ? action.button : 0;
+      var upTarget = pointer.target;
+      dispatch(upTarget, mouseEvent('pointerup', pointer.x, pointer.y, upButton, pointer.buttons));
+      dispatch(upTarget, mouseEvent('mouseup', pointer.x, pointer.y, upButton, pointer.buttons));
+      pointer.buttons = pointer.buttons & ~(1 << upButton);
+      if (pointer.drag !== null) {
+        var drag = pointer.drag;
+        pointer.drag = null;
+        if (drag.target !== null && drag.target !== drag.source) {
+          dispatch(drag.target, dragEvent('drop', drag.data));
+        }
+        dispatch(drag.source, dragEvent('dragend', drag.data));
+        return;
+      }
+      if (upButton === 0) {
+        dispatch(upTarget, mouseEvent('click', pointer.x, pointer.y, upButton, 0));
+      }
+      return;
+    }
+    if (action.type === 'keyDown' || action.type === 'keyUp') {
+      var type = action.type === 'keyDown' ? 'keydown' : 'keyup';
+      var keyTarget = document.activeElement === null || document.activeElement === undefined
+        ? document.body : document.activeElement;
+      var event = new globalThis.Event(type, {bubbles: true, cancelable: true});
+      try { Object.defineProperty(event, 'key', {value: action.value}); } catch (error) {}
+      dispatch(keyTarget, event);
+      return;
+    }
+    // A pause, and any action this harness does not model, does nothing.
+  }
+
   // Reads the cookies the page can see as the objects WebDriver returns.
   function visibleCookies() {
     var visible = cookieString();
@@ -262,7 +431,9 @@
         domain: '',
         secure: false,
         httpOnly: false,
-        sameSite: 'None',
+        // A cookie with no `SameSite` attribute is `Lax` in a browser, and
+        // the WebDriver view reports that default.
+        sameSite: 'Lax',
         expiry: null
       });
     }
@@ -320,6 +491,11 @@
           fireEdit(element, 'input', key);
         }
         return Promise.resolve();
+      };
+      // The vendor file is empty, so the WebDriver action sequence is not
+      // available: run it here, over the pointer and key events of the realm.
+      driver.action_sequence = function (actions) {
+        return performActions(actions);
       };
       // The fallback waits for a click that nothing sends; run the activation
       // behavior of the element instead.

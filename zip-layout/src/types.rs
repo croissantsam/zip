@@ -9,6 +9,24 @@ use crate::Gradient;
 /// The default margin of the `body` element, in CSS pixels.
 pub const BODY_MARGIN: f32 = 8.0;
 
+/// The shape of a corner of a border box, from `corner-shape`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CornerShape {
+    /// A circular arc, the default.
+    #[default]
+    Round,
+    /// The corner cut by one straight line.
+    Bevel,
+    /// One arc that bends the corner inward.
+    Scoop,
+    /// Two inward arcs that meet in a point.
+    Notch,
+    /// A square corner that ignores the radius.
+    Square,
+    /// A superellipse, approximated by the painter.
+    Squircle,
+}
+
 /// A block box in viewport coordinates, in CSS pixels.
 ///
 /// The box is the border box: content plus padding plus border. The border is
@@ -36,6 +54,8 @@ pub struct BlockBox {
     /// Corner radius of the border box, in CSS pixels. The slice reads one
     /// uniform radius; zero gives square corners.
     pub border_radius: f32,
+    /// Shape of the corners, from `corner-shape`; one shape for all four.
+    pub corner_shape: CornerShape,
     /// Area that clips the box, when `clip-path` names a polygon the reader
     /// understands. Points are in CSS pixels from the top left of the border
     /// box, in path order.
@@ -69,15 +89,58 @@ pub struct BlockBox {
 /// fixed. A polygon with more corners gives no clip.
 pub const MAX_CLIP_POINTS: usize = 16;
 
-/// A `clip-path` polygon, resolved to the border box of its box.
+/// The shape of a `clip-path`, resolved to the border box of its box.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Clip {
-    /// The corners of the polygon, in CSS pixels from the top left of the
-    /// border box, in the order a `polygon()` names them. Only the first
-    /// [`Clip::count`] entries are used.
-    pub points: [[f32; 2]; MAX_CLIP_POINTS],
-    /// How many corners the polygon has.
-    pub count: usize,
+pub enum Clip {
+    /// A `polygon()`: the corners in CSS pixels from the top left of the
+    /// border box, in path order. Only the first `count` entries are used.
+    Polygon {
+        /// The corners, at most [`MAX_CLIP_POINTS`].
+        points: [[f32; 2]; MAX_CLIP_POINTS],
+        /// How many corners the polygon has.
+        count: usize,
+    },
+    /// A `circle(radius at center)`, in CSS pixels from the top left.
+    Circle {
+        /// Centre of the circle, in CSS pixels from the top left.
+        center: [f32; 2],
+        /// Radius of the circle, in CSS pixels.
+        radius: f32,
+    },
+    /// An `ellipse(rx ry at center)`, in CSS pixels from the top left.
+    Ellipse {
+        /// Centre of the ellipse, in CSS pixels from the top left.
+        center: [f32; 2],
+        /// Horizontal and vertical radii, in CSS pixels.
+        radii: [f32; 2],
+    },
+    /// An `inset(top right bottom left)`, in CSS pixels from the border edges.
+    Inset {
+        /// Distance from the left border edge to the inner box.
+        left: f32,
+        /// Distance from the top border edge to the inner box.
+        top: f32,
+        /// Distance from the right border edge to the inner box.
+        right: f32,
+        /// Distance from the bottom border edge to the inner box.
+        bottom: f32,
+    },
+}
+
+/// One gap rule to paint: the rectangle of a gap and its axis.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rule {
+    /// Distance from the left edge of the viewport to the rectangle.
+    pub x: f32,
+    /// Distance from the top edge of the viewport to the rectangle.
+    pub y: f32,
+    /// Width of the rectangle, in CSS pixels.
+    pub width: f32,
+    /// Height of the rectangle, in CSS pixels.
+    pub height: f32,
+    /// True for a rule between rows, which is a horizontal line; false for a
+    /// rule between columns.
+    pub horizontal: bool,
 }
 
 /// A 2D transform of a box, with `transform-origin` already applied.
@@ -246,6 +309,7 @@ pub struct Layout {
     pub(crate) body: Option<BlockBox>,
     pub(crate) children: Vec<BlockBox>,
     pub(crate) text: Vec<TextRun>,
+    pub(crate) rules: Vec<Rule>,
 }
 
 /// One stretch of text, in viewport coordinates.
@@ -310,5 +374,15 @@ impl Layout {
     #[must_use]
     pub fn text(&self) -> &[TextRun] {
         &self.text
+    }
+
+    /// Returns the gap rules of the page, in paint order.
+    ///
+    /// The flex pass fills one entry per gap that carries a rule, with the
+    /// rectangle of the gap and its axis. The painter draws the line of the
+    /// rule inside that rectangle.
+    #[must_use]
+    pub fn rules(&self) -> &[Rule] {
+        &self.rules
     }
 }

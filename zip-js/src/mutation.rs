@@ -112,7 +112,12 @@ const CLASSES: &str = r#"
     for (var index = 0; index < this.__observations.length; index++) {
       if (this.__observations[index].transient === true) continue;
       if (this.__observations[index].target === target) {
+        var replaced = this.__observations[index];
         this.__observations[index] = observation;
+        // A transient registration of a removed subtree lives only as long as
+        // the registration that made it. Observing the same target again ends
+        // the registrations of that node, so a write inside it queues no more.
+        this.__observations = dropTransients(this.__observations, replaced);
         return;
       }
     }
@@ -151,7 +156,6 @@ const CLASSES: &str = r#"
     this.__callback = callback;
     this.__records = [];
     this.__observations = [];
-    this.__scheduled = false;
     observers.push(this);
   }
   MutationObserver.prototype.observe = observe;
@@ -160,6 +164,29 @@ const CLASSES: &str = r#"
 
   function nodeList(nodes) {
     return nodes;
+  }
+
+  // A transient registration of a removed subtree ends with the registration
+  // that made it, and so does a transient that such a registration made in
+  // turn, at any depth.
+  function dropTransients(observations, source) {
+    var gone = [source];
+    var changed = true;
+    while (changed) {
+      changed = false;
+      var kept = [];
+      for (var index = 0; index < observations.length; index++) {
+        var entry = observations[index];
+        if (entry.transient === true && gone.indexOf(entry.source) !== -1) {
+          gone.push(entry);
+          changed = true;
+          continue;
+        }
+        kept.push(entry);
+      }
+      observations = kept;
+    }
+    return observations;
   }
 
   function isDescendant(root, node) {
@@ -183,30 +210,37 @@ const CLASSES: &str = r#"
     return observation.subtree && isDescendant(observation.target, target);
   }
 
-  function schedule(observer) {
-    if (observer.__scheduled) return;
-    observer.__scheduled = true;
+  // One microtask serves every observer of the realm, and it notifies them in
+  // the order they were created, whatever the order of their records.
+  var notificationQueued = false;
+  function queueNotification() {
+    if (notificationQueued) return;
+    notificationQueued = true;
     Promise.resolve().then(function () {
-      observer.__scheduled = false;
-      // A removed subtree stays observed only until this notification, so the
-      // temporary registrations go before the callback runs.
-      observer.__observations = observer.__observations.filter(function (observation) {
-        return observation.transient !== true;
-      });
-      var pending = observer.__records;
-      if (pending.length === 0) return;
-      observer.__records = [];
-      try {
-        observer.__callback.call(observer, pending, observer);
-      } catch (error) {
-        // A throwing observer has no effect on the other observers.
+      notificationQueued = false;
+      var snapshot = observers.slice();
+      for (var index = 0; index < snapshot.length; index++) {
+        var observer = snapshot[index];
+        // A removed subtree stays observed only until this notification, so the
+        // temporary registrations go before the callback runs.
+        observer.__observations = observer.__observations.filter(function (observation) {
+          return observation.transient !== true;
+        });
+        var pending = observer.__records;
+        if (pending.length === 0) continue;
+        observer.__records = [];
+        try {
+          observer.__callback.call(observer, pending, observer);
+        } catch (error) {
+          // A throwing observer has no effect on the other observers.
+        }
       }
     });
   }
 
   function enqueue(observer, record) {
     observer.__records.push(record);
-    schedule(observer);
+    queueNotification();
   }
 
   function record(type, target, added, removed, previous, next, name, namespace, oldValue) {
@@ -215,11 +249,15 @@ const CLASSES: &str = r#"
     // the observers are notified, so a write inside it still queues a record.
     // The registration is temporary: the notification drops it.
     if (type === 'childList' && removed.length > 0) {
+      var addedTransient = false;
       for (var registered = 0; registered < observers.length; registered++) {
         var watched = observers[registered].__observations;
         for (var entry = 0; entry < watched.length; entry++) {
           var source = watched[entry];
-          if (source.transient === true || !source.subtree) continue;
+          // A temporary registration covers its own subtree too, so a node
+          // removed from a subtree that is only observed because it was removed
+          // is still observed until the notification.
+          if (!source.subtree) continue;
           // The registration covers the whole subtree, whichever record type
           // the observer watches, so the covered test ignores the type.
           if (source.target !== target && !isDescendant(source.target, target)) continue;
@@ -233,11 +271,16 @@ const CLASSES: &str = r#"
               attributeOldValue: source.attributeOldValue,
               characterDataOldValue: source.characterDataOldValue,
               attributeFilter: source.attributeFilter,
-              transient: true
+              transient: true,
+              source: source
             });
+            addedTransient = true;
           }
         }
       }
+      // The notification runs even when the removal queues no record for the
+      // observer, because the temporary registrations end with it.
+      if (addedTransient) queueNotification();
     }
     var state = {
       type: type,
@@ -335,6 +378,25 @@ pub(crate) fn announce_child_list(
     if !observing(scope) {
         return;
     }
+    // A record for an insertion names the siblings the inserted run has in its
+    // new parent. The callers pass the siblings of the child before it moved,
+    // which are the ones of its old parent, so the record reads them from the
+    // tree. A record that also removes nodes (replace, replace all, textContent)
+    // keeps the values of its caller: the standard asks for null or for the
+    // siblings the removed node had before the change.
+    let (previous, next) = if !added.is_empty() && removed.is_empty() {
+        let first = added[0];
+        let last = added[added.len() - 1];
+        super::with_session(|session| {
+            (
+                super::dom::sibling(&session.document, first, false),
+                super::dom::sibling(&session.document, last, true),
+            )
+        })
+        .unwrap_or((previous, next))
+    } else {
+        (previous, next)
+    };
     let target = node_object(scope, target).into();
     let added = node_array(scope, added);
     let removed = node_array(scope, removed);

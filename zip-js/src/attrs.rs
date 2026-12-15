@@ -139,10 +139,34 @@ const CLASSES: &str = r#"
     return state;
   }
 
+  // The stored row of an attribute, found by its namespace and local name. A
+  // lookup by qualified name alone answers the first of two attributes that
+  // share a name in different namespaces, which is not the one the page holds.
+  function rowOf(state, rows) {
+    var local = state.localName;
+    if (local === undefined) {
+      return null;
+    }
+    var namespace = state.namespaceURI === null || state.namespaceURI === undefined
+      ? '' : String(state.namespaceURI);
+    for (var index = 0; index < rows.length; index++) {
+      var rowNamespace = rows[index][4] === null || rows[index][4] === undefined
+        ? '' : String(rows[index][4]);
+      if (rows[index][1] === local && rowNamespace === namespace) {
+        return rows[index];
+      }
+    }
+    return null;
+  }
+
   function valueOf(attr) {
     var state = stateOf(attr);
     if (state.element === null) {
       return state.value;
+    }
+    var row = rowOf(state, rowsOf(state.element) || []);
+    if (row !== null) {
+      return row[3];
     }
     var stored = globalThis.__zipAttributeGet(state.element, infoOf(attr).name, true);
     return stored === null ? '' : stored;
@@ -153,6 +177,12 @@ const CLASSES: &str = r#"
     var text = String(value);
     if (state.element === null) {
       state.value = text;
+      return;
+    }
+    var row = rowOf(state, rowsOf(state.element) || []);
+    if (row !== null) {
+      var namespace = row[4] === null || row[4] === undefined ? '' : String(row[4]);
+      globalThis.__zipAttributeSetNS(state.element, namespace, row[2], row[1], text);
       return;
     }
     globalThis.__zipAttributeSet(state.element, infoOf(attr).name, text);
@@ -185,6 +215,10 @@ const CLASSES: &str = r#"
     var state = stateOf(attr);
     if (state.element !== null) {
       var rows = rowsOf(state.element) || [];
+      var exact = rowOf(state, rows);
+      if (exact !== null) {
+        return storedRow(exact);
+      }
       var index;
       for (index = 0; index < rows.length; index++) {
         if (rows[index][0] === state.name) {
@@ -361,8 +395,18 @@ const CLASSES: &str = r#"
       return existing;
     }
     var attr = Object.create(Attr.prototype);
-    STATE.set(attr, { element: element, name: row[0], value: '' });
+    // The namespace and the local name stay with the wrapper, so two
+    // attributes of one qualified name keep their own parts.
+    STATE.set(attr, {
+      element: element,
+      name: row[0],
+      value: '',
+      localName: row[1],
+      prefix: row[2],
+      namespaceURI: row[4]
+    });
     ATTR_BRAND.add(attr);
+    attr.__zipOwner = element.ownerDocument;
     map.set(key, attr);
     return attr;
   }
@@ -435,6 +479,8 @@ const CLASSES: &str = r#"
     globalThis.__zipAttributeSetNode(element, info.localName, info.prefix, namespace, valueOf(attr));
     state.element = element;
     state.value = '';
+    // The attribute belongs to the document of its new element.
+    attr.__zipOwner = element.ownerDocument;
     ownedMap(element).set(
       identityKey([info.name, info.localName, info.prefix, '', namespace]), attr);
     if (previous !== null) {
@@ -471,6 +517,8 @@ const CLASSES: &str = r#"
     globalThis.__zipAttributeSetNS(element, namespace, info.prefix, info.localName, value);
     state.element = element;
     state.value = '';
+    // The attribute belongs to the document of its new element.
+    attr.__zipOwner = element.ownerDocument;
     ownedMap(element).set(
       identityKey([info.name, info.localName, info.prefix, '', namespace]), attr);
     if (previous !== null) {
@@ -637,7 +685,7 @@ const CLASSES: &str = r#"
       if (key === 'length' || isIndex(key)) {
         return true;
       }
-      if (typeof key === 'string' && nameSupported(target, key)) {
+      if (typeof key === 'string' && supportedKey(target, key)) {
         return true;
       }
       return Reflect.has(target, key);
@@ -691,6 +739,27 @@ const CLASSES: &str = r#"
     return element !== undefined && Number(key) < requireElement(element).length;
   }
 
+  // The names the map answers: the qualified name of each attribute. An HTML
+  // element in an HTML document answers only the names that are all lowercase,
+  // because its stored names were lowercased; any other element answers every
+  // name as it stands. Matching the list keeps `ownKeys`, `has` and
+  // `getOwnPropertyDescriptor` in step, as a proxy needs.
+  function nameKeys(element) {
+    var rows = requireElement(element);
+    var lowerOnly = element.namespaceURI === XHTML_NS && inHtmlDocument(element);
+    var names = [];
+    for (var index = 0; index < rows.length; index++) {
+      var name = String(rows[index][0]);
+      if (lowerOnly && name !== name.toLowerCase()) {
+        continue;
+      }
+      if (names.indexOf(name) === -1) {
+        names.push(name);
+      }
+    }
+    return names;
+  }
+
   function supportedKey(target, key) {
     if (isIndexKey(target, key)) {
       return true;
@@ -702,7 +771,7 @@ const CLASSES: &str = r#"
     if (element === undefined) {
       return false;
     }
-    return findAttribute(element, requireElement(element), key, false) !== null;
+    return nameKeys(element).indexOf(key) !== -1;
   }
 
   function supportedKeys(target) {
@@ -714,6 +783,12 @@ const CLASSES: &str = r#"
     var rows = requireElement(element);
     for (var index = 0; index < rows.length; index++) {
       keys.push(String(index));
+    }
+    var names = nameKeys(element);
+    for (index = 0; index < names.length; index++) {
+      if (keys.indexOf(names[index]) === -1) {
+        keys.push(names[index]);
+      }
     }
     var extra = Reflect.ownKeys(target);
     for (index = 0; index < extra.length; index++) {

@@ -141,7 +141,9 @@ part of the embedding API yet. DOM documents stay private to pages.
   with a base URL resolves a relative page URL against it, and a network
   without one accepts absolute `http:` URLs only. `https:` returns
   `UnsupportedScheme` until TLS arrives, and a page with no network rejects
-  every request.
+  every request. `HttpNetwork::fetch_frame` and its `SharedNetwork` twin send
+  one request with the client of the page and return the raw response, so a
+  frame navigation shares the cookie jar of the page.
 - The `zip-layout` crate keeps the `body` box and its block children. Width, height,
   `margin-*` and `padding-*` come from the cascade when they are pixel lengths;
   otherwise the body is inset by 8px and as wide as the viewport leaves, and a

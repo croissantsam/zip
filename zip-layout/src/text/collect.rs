@@ -6,6 +6,7 @@
 //! it out.
 
 use super::control::Control;
+use super::inline_box::InlineBox;
 use super::style::{TextStyle, resolve};
 use crate::is_block_child;
 use zip_dom::{Document, NodeId};
@@ -35,6 +36,9 @@ pub(super) enum Token {
     Break,
     /// A `textarea` control, which takes its own box.
     Control(Box<Control>),
+    /// An element whose `display` is `inline-block`, which takes a box of its
+    /// own around the inline content of the element.
+    Inline(Box<InlineBox>),
 }
 
 /// Walks the inline content of one node and appends its pieces to `tokens`.
@@ -109,6 +113,18 @@ pub(super) fn collect(
             text,
         );
         tokens.push(Token::Control(Box::new(control)));
+        *pending = false;
+        return;
+    }
+    if computed.is_some_and(|style| {
+        style
+            .get(PropertyId::Display)
+            .eq_ignore_ascii_case("inline-block")
+    }) {
+        // An inline-block is a box in the line, not text: its content sits in
+        // that box, so it never joins the line of the block.
+        let inline_block = InlineBox::read(document, styles, node, style, size_text, base);
+        tokens.push(Token::Inline(Box::new(inline_block)));
         *pending = false;
         return;
     }

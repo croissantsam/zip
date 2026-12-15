@@ -8,6 +8,7 @@
 
 use super::collect::Token;
 use super::control::Control;
+use super::inline_box::InlineBox;
 use super::style::{Indent, TextStyle, WhiteSpace};
 
 /// One glyph placed on a line, in line coordinates.
@@ -26,6 +27,11 @@ pub(super) struct Placed {
     pub(super) space: bool,
     /// The control box this piece stands for, when it is a `textarea`.
     pub(super) control: Option<Box<Control>>,
+    /// The box this piece stands for, when it is an inline-block element.
+    pub(super) inline: Option<Box<InlineBox>>,
+    /// Offset of the top of an inline-block box from the top of its line box,
+    /// from `vertical-align`. Zero for everything else.
+    pub(super) dy: f32,
 }
 
 /// One line box.
@@ -148,6 +154,32 @@ pub(super) fn build(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
                     glyph: false,
                     space: false,
                     control: Some(control.clone()),
+                    inline: None,
+                    dy: 0.0,
+                });
+                line.width += advance;
+                line.height = line.height.max(height);
+            }
+            Token::Inline(inside) => {
+                // An inline-block box takes its room in the line it stands in,
+                // and it starts a new line only when it does not fit.
+                let advance = inside.outer_width();
+                if !line.placed.is_empty() && line.width + advance > width {
+                    finish(&mut lines, &mut line);
+                    line.width = indent.rest;
+                }
+                hung = false;
+                let x = line.width;
+                let height = inside.outer_height();
+                line.placed.push(Placed {
+                    x,
+                    width: advance,
+                    style: inside.style,
+                    glyph: false,
+                    space: false,
+                    control: None,
+                    inline: Some(inside.clone()),
+                    dy: 0.0,
                 });
                 line.width += advance;
                 line.height = line.height.max(height);
@@ -181,6 +213,8 @@ pub(super) fn build(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
                         glyph: true,
                         space: false,
                         control: None,
+                        inline: None,
+                        dy: 0.0,
                     });
                     line.width += advance;
                     line.height = line.height.max(style.line_height);
@@ -190,6 +224,22 @@ pub(super) fn build(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
     }
     if !line.placed.is_empty() {
         finish(&mut lines, &mut line);
+    }
+    // A preserved space at the end of the last line is not a soft wrap: CSS
+    // keeps its advance in the width that alignment measures against, so a
+    // trailing space of `pre-wrap` does not hang in a box that ends there.
+    if let Some(last) = lines.last_mut() {
+        let preserved = last.placed.last().is_some_and(|placed| {
+            !placed.glyph
+                && placed.control.is_none()
+                && placed.inline.is_none()
+                && placed.space
+                && placed.style.white_space.keeps_spaces()
+                && placed.style.white_space != WhiteSpace::BreakSpaces
+        });
+        if preserved && let Some(end) = last.placed.last() {
+            last.width = last.width.max(end.x + end.width);
+        }
     }
     lines
 }
@@ -204,6 +254,8 @@ fn place(line: &mut Line, style: TextStyle, advance: f32, space: bool) {
         glyph: false,
         space,
         control: None,
+        inline: None,
+        dy: 0.0,
     });
     line.height = line.height.max(style.line_height);
 }
@@ -211,7 +263,10 @@ fn place(line: &mut Line, style: TextStyle, advance: f32, space: bool) {
 /// Closes one line box, dropping the spaces it ends with.
 fn finish(lines: &mut Vec<Line>, line: &mut Line) {
     while line.placed.last().is_some_and(|placed| {
-        !placed.glyph && placed.control.is_none() && !placed.style.white_space.keeps_spaces()
+        !placed.glyph
+            && placed.control.is_none()
+            && placed.inline.is_none()
+            && !placed.style.white_space.keeps_spaces()
     }) {
         if let Some(placed) = line.placed.pop() {
             line.width -= placed.width;
@@ -240,12 +295,20 @@ fn finish(lines: &mut Vec<Line>, line: &mut Line) {
     } else {
         line.placed
             .iter()
-            .rposition(|placed| placed.glyph || placed.control.is_some())
+            .rposition(|placed| placed.glyph || placed.control.is_some() || placed.inline.is_some())
             .map_or(0, |index| index + 1)
     };
     line.width = line.placed[..end]
         .iter()
         .map(|placed| placed.x + placed.width)
         .fold(0.0, f32::max);
+    // An inline-block box keeps its place in the line box that its own height
+    // and the text around it settle on, as its `vertical-align` says.
+    let line_height = line.height;
+    for placed in &mut line.placed {
+        if let Some(inside) = &placed.inline {
+            placed.dy = inside.vertical().offset(line_height, inside.outer_height());
+        }
+    }
     lines.push(std::mem::take(line));
 }

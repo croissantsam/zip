@@ -16,6 +16,7 @@ use relative::relative_offsets;
 use zip_dom::{Document, NodeId};
 use zip_style::ComputedStyles;
 
+mod inline_blocks;
 mod relative;
 mod size;
 
@@ -47,6 +48,12 @@ pub(crate) struct Flow<'a> {
     pub(crate) boxes: &'a mut Vec<BlockBox>,
     /// Text runs, in paint order.
     pub(crate) runs: &'a mut Vec<TextRun>,
+    /// Gap rules to paint, in paint order. The flex pass adds to it.
+    #[allow(dead_code)]
+    pub(crate) rules: &'a mut Vec<Rule>,
+    /// Size of the viewport, which `vw`, `vh`, `vmin` and `vmax` resolve
+    /// against.
+    pub(crate) viewport: zip_base::ViewportSize,
 }
 
 /// Lays out the block children of one node, one below the other.
@@ -104,16 +111,18 @@ fn layout_children_floating(
     let mut pending_bottom: f32 = 0.0;
     let mut first = true;
     let mut floats = float::Floats::new();
-    let Some(node) = document.node(parent) else {
+    if document.node(parent).is_none() {
         return (0.0, floats);
-    };
-    for child in node.children() {
+    }
+    // A block held by an inline wrapper takes the wrapper's place when the
+    // wrapper carries no content before it; `inline_blocks` explains when.
+    for child in inline_blocks::children(document, styles, parent) {
+        let style = styles.get(child);
         // A flex container is block-level in the flow even when its `display`
         // is `flex`, which `is_block_child` does not accept.
-        let style = styles.get(*child);
         // `display: flow-root` is a block box too, and `is_block_child` does not
         // read it.
-        if !is_block_child(document, *child, styles)
+        if !is_block_child(document, child, styles)
             && !flex::is_flex(style)
             && !float::block_level(style)
         {
@@ -124,7 +133,7 @@ fn layout_children_floating(
         if let Some(side) = float::side(style) {
             layout_float(
                 document,
-                *child,
+                child,
                 styles,
                 side,
                 top,
@@ -138,7 +147,7 @@ fn layout_children_floating(
         let margin_top = if first && collapse_first {
             0.0
         } else {
-            outer_top_margin(document, *child, styles, content.width)
+            outer_top_margin(document, child, styles, content.width)
         };
         let child_top = if first {
             top + margin_top
@@ -148,23 +157,31 @@ fn layout_children_floating(
         // `clear` moves the box below the floats it names before its own
         // layout starts, so its top margin is kept and its content follows.
         let clear = float::clear(style);
-        let child_top = floats
-            .clearance(clear, child_top)
-            .map_or(child_top, |edge| edge);
+        let clearance = floats.clearance(clear, child_top);
+        let child_top = clearance.unwrap_or(child_top);
         if scheme(style) == Scheme::Absolute {
             // Out of the flow: it gives no height to the parent and no place
             // to its siblings, and it does not collapse a margin with them.
             layout_absolute(
-                document, *child, styles, child_top, content, containing, flow,
+                document, child, styles, child_top, content, containing, flow,
             );
             continue;
         }
         let start = flow.boxes.len();
         let run_start = flow.runs.len();
         let height = layout_block(
-            document, *child, styles, child_top, content, containing, flow,
+            document, child, styles, child_top, content, containing, flow,
         );
         let mut bottom = child_top + height;
+        if height == 0.0 && clearance.is_none() {
+            // A box of zero height with no border and no padding lets its top
+            // and bottom margins collapse with each other and with the margins
+            // around it: nothing advances, and the largest margin survives.
+            let margin_bottom = vertical_margin(style, PropertyId::MarginBottom, content.width);
+            pending_bottom = pending_bottom.max(margin_top).max(margin_bottom);
+            first = false;
+            continue;
+        }
         // A box that establishes its own block formatting context starts below
         // the floats it would overlap.
         if float::establishes(style) {
@@ -274,7 +291,7 @@ pub(crate) fn layout_block_sized(
     flow: &mut Flow<'_>,
 ) -> f32 {
     let style = styles.get(node);
-    let mut metrics = horizontal(style, parent.width, 0.0);
+    let mut metrics = horizontal_in(style, parent.width, 0.0, Some(flow.viewport));
     if let Some(imposed) = width {
         metrics.content_width = imposed.max(0.0);
     }
@@ -322,7 +339,7 @@ pub(crate) fn layout_block_sized(
         x: x + metrics.border_width + metrics.padding_left,
         y: border_top + metrics.border_width + metrics.padding_top,
         width: metrics.content_width,
-        height: used_height(style, parent.height),
+        height: used_height_in(style, parent.height, Some(flow.viewport)),
     };
     let (children_height, floats) = layout_children_floating(
         document,

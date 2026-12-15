@@ -24,15 +24,22 @@ const CLASSES: &str = r#"
   DOMImplementation.prototype.hasFeature = function () { return true; };
   DOMImplementation.prototype.createHTMLDocument = function (title) {
     var name = title === undefined ? '' : String(title);
-    return globalThis.__zipCreateHTMLDocument(name);
+    return globalThis.__zipCreateHTMLDocument.call(this, name);
   };
   DOMImplementation.prototype.createDocument = function (namespace, qualifiedName, doctype) {
+    // The IDL requires the qualified name and gives it
+    // `[LegacyNullToEmptyString]`: a missing name is a TypeError, a `null` name
+    // is empty, and `undefined` is the text "undefined".
+    if (arguments.length < 2) {
+      throw new TypeError("createDocument needs 2 arguments");
+    }
     var uri = namespace === undefined || namespace === null ? '' : String(namespace);
-    var name = qualifiedName === undefined || qualifiedName === null ? '' : String(qualifiedName);
-    return globalThis.__zipCreateDocument(uri, name, doctype === undefined ? null : doctype);
+    var name = qualifiedName === null ? '' : String(qualifiedName);
+    return globalThis.__zipCreateDocument.call(this, uri, name, doctype === undefined ? null : doctype);
   };
   DOMImplementation.prototype.createDocumentType = function (name, publicId, systemId) {
-    return globalThis.__zipCreateDocumentType(
+    return globalThis.__zipCreateDocumentType.call(
+      this,
       String(name),
       publicId === undefined || publicId === null ? '' : String(publicId),
       systemId === undefined || systemId === null ? '' : String(systemId)

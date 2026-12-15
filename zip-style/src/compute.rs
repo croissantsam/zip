@@ -57,7 +57,7 @@ impl<'a> ComputedStyles<'a> {
             if is_element {
                 ignored += cascade::collect(&facts, node, sheets, &mut candidates);
                 let inline = inline_declarations(document, node);
-                ignored += cascade::collect_inline(&inline, &mut candidates);
+                ignored += cascade::collect_inline(&inline, &facts, node, &mut candidates);
                 cascade::apply(&mut candidates, &mut style);
                 resolve_current_color(&mut style);
                 elements += 1;

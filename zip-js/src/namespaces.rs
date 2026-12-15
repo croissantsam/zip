@@ -80,7 +80,16 @@ const CLASSES: &str = r#"
   });
 
   define(Node.prototype, 'lookupNamespaceURI', function (prefix) {
-    return lookupNamespaceURI(this, prefix === null || prefix === undefined ? null : String(prefix));
+    var node = this;
+    // An attribute is not in the tree, so the walk starts at its element. A
+    // detached attribute (`ownerElement` null) has no tree and names nothing.
+    if (node !== null && typeof node === 'object' && node.nodeType === 2) {
+      node = node.ownerElement;
+      if (node === null || node === undefined) {
+        return null;
+      }
+    }
+    return lookupNamespaceURI(node, prefix === null || prefix === undefined ? null : String(prefix));
   });
   define(Node.prototype, 'lookupPrefix', function (namespace) {
     return lookupPrefix(this, ns(namespace));
@@ -319,10 +328,21 @@ fn set_attribute_ns(
             return;
         }
     };
+    // A write that finds the attribute already there changes its value only,
+    // so the prefix it was stored with stays what it was.
+    let stored = with_session(|session| {
+        find_ns(&session.document, node, &namespace, &local)
+            .map(|attribute| attribute.prefix().map(str::to_owned))
+    })
+    .flatten();
+    let prefix = match &stored {
+        Some(existing) => existing.as_deref(),
+        None => prefix.as_deref(),
+    };
     let result = with_session_mut(|session| {
         session
             .document
-            .set_attribute_ns(node, &namespace, prefix.as_deref(), &local, &value)
+            .set_attribute_ns(node, &namespace, prefix, &local, &value)
     });
     if let Some(Err(error)) = result {
         throw_dom_error(scope, error);
@@ -560,12 +580,11 @@ fn starting_element(document: &Document, node: NodeId) -> Option<NodeId> {
         _ if data.is_document_fragment() || data.is_template_contents() => None,
         _ => {
             let parent = document.node(node)?.parent()?;
-            if matches!(document.node(parent)?.data(), NodeData::Element(_)) {
-                Some(parent)
-            } else if document.node(parent)?.data().is_document() {
-                document_element(document, parent)
-            } else {
-                None
+            // A parent that is a document is not an element: the node stands
+            // outside the tree of elements, and the walk finds nothing.
+            match document.node(parent)?.data() {
+                NodeData::Element(_) => Some(parent),
+                _ => None,
             }
         }
     }

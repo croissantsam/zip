@@ -144,12 +144,44 @@ const FRAMES: &str = r#"
           hash: resolved.hash
         };
       } catch (error) {}
+    } else {
+      // A frame with no source has the initial empty document, whose address
+      // is `about:blank`, not the address of the page that holds it. The
+      // window of the empty frame keeps the location of its page, because a
+      // case that waits for a load skips `about:blank` and would never see the
+      // load of its form submission.
+      window_.__zipRealmDocumentUrl = 'about:blank';
     }
     var document_ = window_.document;
+    // The page that holds the frame is the referrer of its document, and a
+    // document with no doctype is in quirks mode, as a browsing context starts.
+    var pageUrl = globalThis.location && globalThis.location.href;
+    if (typeof pageUrl === 'string' && pageUrl !== '') {
+      document_.__zipReferrer = pageUrl;
+    }
+    if (document_.__zipCompatMode === undefined) {
+      document_.__zipCompatMode =
+        document_.doctype === null ? 'BackCompat' : 'CSS1Compat';
+    }
     FRAMES_OF.set(document_, frame);
     window_.parent = globalThis;
     window_.top = globalThis;
     window_.frameElement = frame;
+    // `opener` is an own accessor on a frame window: it answers null, and the
+    // first write replaces it with a data property, as a `WindowProxy` does.
+    // The setter writes to the window itself, not to its `this`: a page saves
+    // the accessor and calls it, as the WPT case does.
+    var openerWindow = window_;
+    Object.defineProperty(window_, 'opener', {
+      get: function () { return null; },
+      set: function (value) {
+        Object.defineProperty(openerWindow, 'opener', {
+          value: value, writable: true, enumerable: true, configurable: true
+        });
+      },
+      enumerable: true,
+      configurable: true
+    });
     for (var index = 0; index < TIMERS.length; index++) {
       var name = TIMERS[index];
       if (typeof globalThis[name] === 'function' && typeof window_[name] !== 'function') {

@@ -144,6 +144,49 @@ pub(super) fn emit(lines: &[Line], frame: &Frame, runs: &mut Vec<TextRun>) -> f3
                 emit(&inner, &inner_frame, runs);
                 continue;
             }
+            if let Some(inside) = &placed.inline {
+                // An inline-block box paints its own border and background,
+                // then its content is laid out inside its content box, at its
+                // own width, alignment and direction.
+                let outer_width = inside.outer_width();
+                let outer_height = inside.outer_height();
+                let left = if rtl {
+                    x + width - (offset + placed.x) - outer_width
+                } else {
+                    x + offset + placed.x
+                };
+                let box_top = top + placed.dy;
+                if let Some(paint) = inside.paint {
+                    let mut frame = paint;
+                    frame.padding = [0.0; 4];
+                    runs.push(TextRun {
+                        x: left,
+                        y: box_top,
+                        width: outer_width,
+                        height: outer_height,
+                        color: [0, 0, 0, 0],
+                        decoration: None,
+                        clip: None,
+                        paint: Some(frame),
+                    });
+                }
+                let (across, down) = inside.inner_origin();
+                let inner_width = inside.width().max(0.0);
+                let inner = inside.lines();
+                let inner_frame = Frame {
+                    x: left + across,
+                    y: box_top + down,
+                    width: inner_width,
+                    align: inside.align,
+                    last_align: inside.align,
+                    rtl: inside.rtl,
+                    line_height: inside.style.line_height,
+                    trim_start: false,
+                    trim_end: false,
+                };
+                emit(&inner, &inner_frame, runs);
+                continue;
+            }
             if !placed.glyph {
                 // `justify` stretches a space and leaves a tab at its stop.
                 if placed.space && placed.width > 0.0 {

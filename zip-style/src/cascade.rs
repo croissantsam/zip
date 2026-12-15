@@ -61,7 +61,7 @@ pub(crate) struct Candidate<'a> {
 /// Returns how often a matched declaration named a property the crate does not
 /// know, so the caller can report it.
 pub(crate) fn collect<'a>(
-    facts: &DomFacts<'_>,
+    facts: &DomFacts<'a>,
     node: NodeId,
     sheets: &[&StyleSheet<'a>],
     out: &mut Vec<Candidate<'a>>,
@@ -80,7 +80,7 @@ pub(crate) fn collect<'a>(
                 order: rule.order(),
             };
             for (index, declaration) in rule.declarations().iter().enumerate() {
-                ignored += push(out, weight, index, declaration);
+                ignored += push(out, weight, index, declaration, facts, node);
             }
         }
     }
@@ -94,6 +94,8 @@ pub(crate) fn collect<'a>(
 /// unsupported property.
 pub(crate) fn collect_inline<'a>(
     declarations: &[Declaration<'a>],
+    facts: &DomFacts<'a>,
+    node: NodeId,
     out: &mut Vec<Candidate<'a>>,
 ) -> usize {
     let weight = Weight {
@@ -104,7 +106,7 @@ pub(crate) fn collect_inline<'a>(
     };
     let mut ignored = 0;
     for (index, declaration) in declarations.iter().enumerate() {
-        ignored += push(out, weight, index, declaration);
+        ignored += push(out, weight, index, declaration, facts, node);
     }
     ignored
 }
@@ -118,10 +120,18 @@ fn push<'a>(
     weight: Weight,
     index: usize,
     declaration: &Declaration<'a>,
+    facts: &DomFacts<'a>,
+    node: NodeId,
 ) -> usize {
     let important = declaration.is_important();
     let name = declaration.name();
-    let value = declaration.value();
+    let value = match resolve_attr(declaration.value(), facts, node) {
+        AttrText::Kept => declaration.value(),
+        AttrText::Value(found) => found,
+        // The declaration is known but its `attr()` cannot be read, so it is
+        // dropped like any unreadable value.
+        AttrText::Invalid => return 0,
+    };
     let mut add = |property: PropertyId, value: &'a str, offset: usize| {
         out.push(Candidate {
             important,
@@ -159,12 +169,29 @@ fn push<'a>(
 
     if name.eq_ignore_ascii_case("background") {
         let parts = value::background(value);
-        if let Some(color) = parts.color {
-            add(PropertyId::BackgroundColor, color, 0);
+        let named = parts.color.is_some()
+            || parts.image.is_some()
+            || parts.repeat.is_some()
+            || parts.position.is_some()
+            || parts.size.is_some()
+            || parts.clip.is_some();
+        if !named && !value.trim().eq_ignore_ascii_case("none") {
+            // A value that names no part the reader knows is not a background:
+            // it must not reset anything.
+            return 0;
         }
-        if let Some(image) = parts.image {
-            add(PropertyId::BackgroundImage, image, 1);
-        }
+        // A part the value omits resets, as the shorthand does: `background:
+        // none` clears the color, and `background: red` clears the image.
+        add(
+            PropertyId::BackgroundColor,
+            parts.color.unwrap_or(PropertyId::BackgroundColor.initial()),
+            0,
+        );
+        add(
+            PropertyId::BackgroundImage,
+            parts.image.unwrap_or(PropertyId::BackgroundImage.initial()),
+            1,
+        );
         // A layer names its repeat, its position, its size after the `/`, and
         // its clip area. A part the value omits resets, as the shorthand does.
         let longhands = [
@@ -401,12 +428,17 @@ fn push<'a>(
         if direction.is_none() && wrap.is_none() {
             return 1;
         }
-        if let Some(found) = direction {
-            add(PropertyId::FlexDirection, found, 0);
-        }
-        if let Some(found) = wrap {
-            add(PropertyId::FlexWrap, found, 1);
-        }
+        // A part the value omits resets, as the shorthand does.
+        add(
+            PropertyId::FlexDirection,
+            direction.unwrap_or(PropertyId::FlexDirection.initial()),
+            0,
+        );
+        add(
+            PropertyId::FlexWrap,
+            wrap.unwrap_or(PropertyId::FlexWrap.initial()),
+            1,
+        );
         return 0;
     }
 
@@ -684,3 +716,181 @@ pub(crate) fn apply<'a>(candidates: &mut [Candidate<'a>], style: &mut ComputedSt
         style.set(candidate.property, candidate.value);
     }
 }
+
+/// The text an `attr()` declaration resolves to.
+enum AttrText<'a> {
+    /// The declaration has no `attr()` at its top: keep it as written.
+    Kept,
+    /// The declaration resolved to text borrowed from the element or the sheet.
+    Value(&'a str),
+    /// The `attr()` cannot be read: the declaration is dropped.
+    Invalid,
+}
+
+/// Resolves a declaration whose whole value is `attr(...)` or `max(attr(...))`.
+///
+/// The attribute value borrows the document and a fallback borrows the sheet,
+/// so both live as long as the computed style. An `attr()` buried in a larger
+/// expression is not rewritten: a computed style borrows its text and cannot
+/// own the new string that a rewrite would need.
+fn resolve_attr<'a>(value: &'a str, facts: &DomFacts<'a>, node: NodeId) -> AttrText<'a> {
+    let value = value.trim();
+    let inner = if let Some(inner) = strip_call(value, "attr") {
+        inner
+    } else if let Some(outer) = strip_call(value, "max") {
+        // `max(attr(...))` with one argument is that argument.
+        let outer = outer.trim();
+        if split_top_comma(outer).is_none_or(|(_, tail)| tail.is_some()) {
+            return AttrText::Kept;
+        }
+        match strip_call(outer, "attr") {
+            Some(inner) => inner,
+            None => return AttrText::Kept,
+        }
+    } else {
+        return AttrText::Kept;
+    };
+    match cast_attr(inner, facts, node) {
+        Some(text) => AttrText::Value(text),
+        None => AttrText::Invalid,
+    }
+}
+
+/// Resolves the inside of `attr()`: the cast of the attribute and its fallback.
+fn cast_attr<'a>(inner: &'a str, facts: &DomFacts<'a>, node: NodeId) -> Option<&'a str> {
+    let (head, fallback) = split_top_comma(inner)?;
+    let head = head.trim();
+    let name_end = head.find(char::is_whitespace).unwrap_or(head.len());
+    let name = head.get(..name_end)?;
+    if name.is_empty() {
+        return None;
+    }
+    let kind = strip_call(head.get(name_end..)?.trim(), "type")?.trim();
+    let kind = kind.strip_prefix('<')?.strip_suffix('>')?.trim();
+    let attribute = facts.attribute_value(node, name).map(str::trim);
+    let valid = attribute.is_some_and(|text| {
+        if kind.eq_ignore_ascii_case("length") {
+            is_length(text)
+        } else if kind.eq_ignore_ascii_case("color") {
+            is_color(text)
+        } else {
+            false
+        }
+    });
+    match (valid, fallback.map(str::trim)) {
+        (true, _) => attribute,
+        (false, Some(text)) if !text.is_empty() => Some(text),
+        _ => None,
+    }
+}
+
+/// Splits a call `function(...)` into its arguments, when the parentheses
+/// match.
+fn strip_call<'a>(text: &'a str, function: &str) -> Option<&'a str> {
+    let text = text.trim();
+    if !text
+        .get(..function.len())
+        .is_some_and(|head| head.eq_ignore_ascii_case(function))
+    {
+        return None;
+    }
+    let inner = text.get(function.len()..)?.trim_start().strip_prefix('(')?;
+    let inner = inner.strip_suffix(')')?;
+    let mut depth = 1_i32;
+    for character in inner.chars() {
+        match character {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return None;
+                }
+            }
+            _ => {}
+        }
+    }
+    (depth == 1).then_some(inner)
+}
+
+/// Splits text on the first comma outside parentheses.
+fn split_top_comma(text: &str) -> Option<(&str, Option<&str>)> {
+    let mut depth = 0_i32;
+    for (index, character) in text.char_indices() {
+        match character {
+            '(' => depth += 1,
+            ')' => {
+                if depth == 0 {
+                    return None;
+                }
+                depth -= 1;
+            }
+            ',' if depth == 0 => {
+                return Some((text.get(..index)?, text.get(index + 1..)));
+            }
+            _ => {}
+        }
+    }
+    Some((text, None))
+}
+
+/// Reports whether a word is a length, as `attr(x type(<length>))` casts it.
+fn is_length(text: &str) -> bool {
+    let text = text.trim();
+    if text == "0" {
+        return true;
+    }
+    let digits = text.trim_start_matches(['+', '-']);
+    let end = digits
+        .find(|character: char| !character.is_ascii_digit() && character != '.')
+        .unwrap_or(digits.len());
+    if end == 0 {
+        return false;
+    }
+    let unit = digits.get(end..).unwrap_or("");
+    matches!(
+        unit.to_ascii_lowercase().as_str(),
+        "px" | "em"
+            | "rem"
+            | "ex"
+            | "ch"
+            | "in"
+            | "cm"
+            | "mm"
+            | "pt"
+            | "pc"
+            | "q"
+            | "vw"
+            | "vh"
+            | "vmin"
+            | "vmax"
+            | "%"
+    )
+}
+
+/// Reports whether a word is a color, as `attr(x type(<color>))` casts it.
+///
+/// Hexadecimal colors, the `rgb()` and `hsl()` functions and the named colors
+/// count; a value the reader does not know falls back.
+fn is_color(text: &str) -> bool {
+    let text = text.trim();
+    if let Some(hex) = text.strip_prefix('#') {
+        return matches!(hex.len(), 3 | 4 | 6 | 8)
+            && hex.chars().all(|character| character.is_ascii_hexdigit());
+    }
+    if let Some(open) = text.find('(') {
+        let name = text.get(..open).unwrap_or("").trim();
+        return text.ends_with(')')
+            && ["rgb", "rgba", "hsl", "hsla"]
+                .iter()
+                .any(|function| name.eq_ignore_ascii_case(function));
+    }
+    COLOR_NAMES
+        .split_whitespace()
+        .any(|name| name.eq_ignore_ascii_case(text))
+}
+
+/// The named colors of CSS Color 4, plus `transparent` and `currentcolor`.
+///
+/// The list mirrors the table of `zip-layout::color`, which reads colors for
+/// the painter; `zip-style` cannot depend on that crate.
+const COLOR_NAMES: &str = "aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen transparent currentcolor";

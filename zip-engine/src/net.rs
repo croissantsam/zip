@@ -132,6 +132,30 @@ impl HttpNetwork {
         self.client.store_cookie(url, field);
     }
 
+    /// Fetches one frame document with the client of the page.
+    ///
+    /// A frame navigation is a request of the page, so the jar of the page
+    /// reads the cookies it sends and keeps the ones the reply sets. The chain
+    /// of redirects is followed, as a browser does for a frame. `None` means
+    /// the URL does not parse or the request failed.
+    #[must_use]
+    pub fn fetch_frame(&self, url: &str) -> Option<Response> {
+        let url = Url::parse(url).ok()?;
+        let request = HttpRequest::get(url.as_str()).ok()?;
+        let fetched = self
+            .client
+            .send_with(request, RedirectPolicy::Follow)
+            .ok()?;
+        Some(Response {
+            status: fetched.response.status,
+            status_text: fetched.response.status_text,
+            headers: fetched.response.headers,
+            body: fetched.response.body,
+            url: fetched.url.as_str().to_owned(),
+            redirected: fetched.redirected,
+        })
+    }
+
     /// Returns the channel to the worker, and starts the worker once.
     fn sender(&self) -> Sender<Job> {
         if let Some(sender) = self.jobs.get() {
@@ -265,6 +289,12 @@ impl SharedNetwork {
     /// Stores one `Set-Cookie` field against `url`, as `document.cookie` does.
     pub fn store_cookie(&self, url: &str, field: &str) {
         self.0.store_cookie(url, field);
+    }
+
+    /// Fetches one frame document with the client of the page.
+    #[must_use]
+    pub fn fetch_frame(&self, url: &str) -> Option<Response> {
+        self.0.fetch_frame(url)
     }
 }
 

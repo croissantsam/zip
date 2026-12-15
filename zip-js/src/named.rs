@@ -17,8 +17,9 @@ use super::bindings::{error, string};
 use crate::ScriptError;
 use std::cell::{Cell, RefCell};
 use v8::{
-    Function, Global, Intercepted, Local, Name, NamedPropertyHandlerConfiguration, ObjectTemplate,
-    PinScope, PropertyCallbackArguments, ReturnValue, Value,
+    Function, Global, IndexedPropertyHandlerConfiguration, Intercepted, Local, Name,
+    NamedPropertyHandlerConfiguration, ObjectTemplate, PinScope, PropertyCallbackArguments,
+    ReturnValue, Value,
 };
 
 thread_local! {
@@ -113,12 +114,19 @@ const NAMED: &str = r#"
     return undefined;
   }
 
+  // The window of a child browsing context: `window[0]` is the window of the
+  // first `iframe` of the document, as `window.frames[0]` is.
+  var INDEX = /^(0|[1-9][0-9]*)$/;
+
   // A named property never throws: a name the document cannot answer is
   // absent, whatever the document does while it looks.
   globalThis.__zipNamedLookup = function (name) {
     try {
       if (name === 'frames') {
         return frameList(globalThis.document);
+      }
+      if (INDEX.test(name)) {
+        return frameList(globalThis.document).item(Number(name));
       }
       return lookup(globalThis.document, name);
     } catch (error) {
@@ -143,6 +151,12 @@ pub(crate) fn prepare<'s, 'i>(scope: &mut PinScope<'s, 'i, ()>) -> Local<'s, Obj
         .getter(named_getter)
         .flags(v8::PropertyHandlerFlags::NON_MASKING);
     template.set_named_property_handler(configuration);
+    // `window[0]` is an index, and V8 sends an index to the indexed handler
+    // before the named one, so the child windows need this second handler.
+    let indexed = IndexedPropertyHandlerConfiguration::new()
+        .getter(indexed_getter)
+        .flags(v8::PropertyHandlerFlags::NON_MASKING);
+    template.set_indexed_property_handler(indexed);
     GLOBAL_TEMPLATE.with(|cell| *cell.borrow_mut() = Some(Global::new(scope, template)));
     template
 }
@@ -197,6 +211,23 @@ fn named_getter(
     resolve(scope, name, return_value)
 }
 
+/// Answers one index of the global through the child windows.
+///
+/// V8 asks this handler for `window[0]` because the key is an array index, and
+/// the documented lookup of a number is the window of that child frame.
+fn indexed_getter(
+    scope: &mut PinScope<'_, '_>,
+    index: u32,
+    _arguments: PropertyCallbackArguments<'_>,
+    return_value: ReturnValue<'_, Value>,
+) -> Intercepted {
+    if RESOLVING.with(|flag| flag.replace(true)) {
+        return Intercepted::kNo;
+    }
+    let _guard = Resolving;
+    resolve_text(scope, &index.to_string(), return_value)
+}
+
 /// Clears the resolving flag when the handler returns, on every path.
 struct Resolving;
 
@@ -210,9 +241,18 @@ impl Drop for Resolving {
 fn resolve(
     scope: &mut PinScope<'_, '_>,
     name: Local<'_, Name>,
-    mut return_value: ReturnValue<'_, Value>,
+    return_value: ReturnValue<'_, Value>,
 ) -> Intercepted {
     let key = name.to_rust_string_lossy(scope);
+    resolve_text(scope, &key, return_value)
+}
+
+/// Resolves one name, as text, through the JavaScript helper of the realm.
+fn resolve_text(
+    scope: &mut PinScope<'_, '_>,
+    key: &str,
+    mut return_value: ReturnValue<'_, Value>,
+) -> Intercepted {
     if key.is_empty() {
         return Intercepted::kNo;
     }
@@ -226,7 +266,7 @@ fn resolve(
     if !helper.is_function() {
         return Intercepted::kNo;
     }
-    let Some(argument) = string(scope, &key) else {
+    let Some(argument) = string(scope, key) else {
         return Intercepted::kNo;
     };
     let function = helper.cast::<Function>();

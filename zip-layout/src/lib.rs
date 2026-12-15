@@ -60,6 +60,7 @@
 mod absolute;
 mod clip;
 mod color;
+mod corner;
 mod flex;
 mod flex_style;
 mod float;
@@ -76,12 +77,13 @@ mod types;
 
 pub use color::Gradient;
 pub use types::{
-    BODY_MARGIN, Background, BlockBox, BorderStyle, BoxShadow, Clip, Decoration, Layout,
-    MAX_CLIP_POINTS, Outline, TextRun, Transform,
+    BODY_MARGIN, Background, BlockBox, BorderStyle, BoxShadow, Clip, CornerShape, Decoration,
+    Layout, MAX_CLIP_POINTS, Outline, Rule, TextRun, Transform,
 };
 
 pub(crate) use absolute::layout_absolute;
 pub(crate) use clip::clip_path;
+pub(crate) use corner::corner_shape;
 pub(crate) use flow::*;
 pub(crate) use length::*;
 pub(crate) use margin::*;
@@ -117,9 +119,9 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
     let body_style = styles.get(body);
     let viewport_width = viewport.width() as f32;
     let viewport_height = viewport.height() as f32;
-    let metrics = horizontal(body_style, viewport_width, BODY_MARGIN);
+    let metrics = horizontal_in(body_style, viewport_width, BODY_MARGIN, Some(viewport));
     let margin_top = body_outer_top_margin(document, body, &styles, viewport_width);
-    let body_height = used_height(body_style, Some(viewport_height));
+    let body_height = used_height_in(body_style, Some(viewport_height), Some(viewport));
 
     let collapse_first = metrics.border_width == 0.0 && metrics.padding_top == 0.0;
     // An absolutely positioned descendant places itself against the body
@@ -147,6 +149,7 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
         height: body_height,
     };
     let mut runs = Vec::new();
+    let mut rules = Vec::new();
     // The inline content of the body follows its block children. A page that
     // mixes the two keeps the text after the blocks, which is exact only when
     // a block starts every content group.
@@ -154,6 +157,8 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
         let mut flow = Flow {
             boxes: &mut children,
             runs: &mut runs,
+            rules: &mut rules,
+            viewport,
         };
         let children_height = layout_children(
             document,
@@ -193,6 +198,7 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
         border_color: metrics.border_color,
         border_style: border_kind(body_style),
         border_radius: radius(body_style, box_width, box_height),
+        corner_shape: corner_shape(body_style),
         clip_path: clip_path(body_style, box_width, box_height),
         gradient: gradient(body_style, box_width, box_height),
         layer: layer(
@@ -241,6 +247,7 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
         body: Some(body_box),
         children,
         text: runs,
+        rules,
     }
 }
 
@@ -252,9 +259,10 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
 fn html_box(style: Option<&ComputedStyle<'_>>, viewport: ViewportSize, body: BlockBox) -> BlockBox {
     let viewport_width = viewport.width() as f32;
     let viewport_height = viewport.height() as f32;
-    let width = length_px(style, PropertyId::Width, viewport_width).unwrap_or(viewport_width);
-    let height =
-        used_height(style, Some(viewport_height)).unwrap_or((body.y + body.height).max(0.0));
+    let width = length_px_in(style, PropertyId::Width, viewport_width, Some(viewport))
+        .unwrap_or(viewport_width);
+    let height = used_height_in(style, Some(viewport_height), Some(viewport))
+        .unwrap_or((body.y + body.height).max(0.0));
     let (border_width, border_color) = border(style);
     BlockBox {
         x: 0.0,
@@ -266,6 +274,7 @@ fn html_box(style: Option<&ComputedStyle<'_>>, viewport: ViewportSize, body: Blo
         border_color,
         border_style: border_kind(style),
         border_radius: radius(style, width, height),
+        corner_shape: corner_shape(style),
         clip_path: clip_path(style, width, height),
         gradient: gradient(style, width, height),
         layer: layer(style, 0.0, 0.0, width, height),

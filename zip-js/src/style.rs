@@ -322,6 +322,11 @@ const CLASSES: &str = r#"
 
   Object.defineProperty(Element.prototype, 'style', {
     get: function () { return declarationFor(requireElement(this)); },
+    // The attribute is `[PutForwards=cssText]`, so a write replaces the text
+    // of the `style` attribute instead of the declaration object.
+    set: function (value) {
+      commit(declarationFor(requireElement(this)), parse(String(value)));
+    },
     enumerable: true,
     configurable: true
   });

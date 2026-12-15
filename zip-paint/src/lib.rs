@@ -19,6 +19,7 @@
 #![forbid(unsafe_code)]
 
 mod border;
+mod clip;
 mod decor;
 mod gradient;
 mod image;
@@ -141,6 +142,12 @@ fn paint_box(image: &mut RgbaImage, block: &zip_layout::BlockBox) {
 /// the rectangle it occupies.
 fn paint_layers(image: &mut RgbaImage, block: &zip_layout::BlockBox, frame: Rect) {
     let radius = frame.radius(block.border_radius);
+    // A `clip-path` keeps the layers of this box inside its polygon: the pixels
+    // of the frame are saved first, and the ones the path rejects come back
+    // after the box paints. A shadow or an outline that reaches past the frame
+    // is not masked.
+    let mask = clip::Polygon::of(block);
+    let saved = mask.as_ref().map(|_| clip::save(image, frame));
 
     if let Some(shadow) = block.shadow {
         shadow::paint(image, frame, radius, &shadow);
@@ -168,6 +175,9 @@ fn paint_layers(image: &mut RgbaImage, block: &zip_layout::BlockBox, frame: Rect
     }
     if let Some(outline) = block.outline {
         outline::paint(image, frame, &outline);
+    }
+    if let (Some(polygon), Some(saved)) = (&mask, saved) {
+        clip::restore(image, frame, polygon, &saved);
     }
 }
 

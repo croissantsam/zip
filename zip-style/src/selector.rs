@@ -17,6 +17,25 @@ impl<'a> DomFacts<'a> {
         Self { document }
     }
 
+    /// Returns the value of one attribute of `node`, in no namespace.
+    ///
+    /// The text borrows the document, so it lives as long as the computed
+    /// style that may hold it. This is what an `attr()` declaration reads.
+    pub(crate) fn attribute_value(&self, node: NodeId, local_name: &str) -> Option<&'a str> {
+        let ignore_case = self.ignores_case(node);
+        self.document
+            .node(node)?
+            .data()
+            .as_element()?
+            .attributes()
+            .iter()
+            .find(|attribute| {
+                attribute.namespace().is_none()
+                    && name_matches(attribute.name(), local_name, ignore_case)
+            })
+            .map(|attribute| attribute.value())
+    }
+
     /// Returns true when the names of `node` compare ignoring ASCII case.
     ///
     /// Only an element in the HTML namespace does, as Selectors Level 4 says.

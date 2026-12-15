@@ -173,6 +173,17 @@ never touches a script.
 - `layout_block` reads `width` from the style. `layout_block_sized` takes the
   same box with an imposed content width instead, which `flex-shrink` and a
   `min-content` size need.
+- `clip_path` holds the `clip-path` shape of a box, resolved to its border
+  box: a `polygon()` of up to sixteen corners, a `circle()`, an `ellipse()` or
+  an `inset()`. A `path()`, a `url()` or an unknown form gives no clip.
+- `Layout::rules()` holds the gap rules the flex pass adds: one `Rule` per gap
+  that carries a rule, with its rectangle in viewport pixels and its axis
+  (`horizontal` true between rows). The painter draws them; the flex pass does
+  not fill the list yet.
+- A `clip-path` polygon is carried to the painter on `BlockBox::clip_path`.
+- `Flow` carries the viewport size, and `horizontal_in`, `length_px_in` and
+  `used_height_in` resolve the window units. Vertical margins and the offsets
+  still read a length without the viewport.
 - A run whose text sits in an inline element carries `paint`: the background
   color, the border and the padding of that element, so the painter can draw a
   fragment per line. It is absent for text outside such an element, and an
@@ -205,6 +216,7 @@ computed styles. Never add `zip-engine`: the dependency goes the other way.
 | `src/style.rs` | The box values read from the computed style: border, radius, background, gradient, overflow |
 | `src/flow.rs` | The block flow and the shift of a subtree |
 | `src/flow/size.rs` | `min-width`, `max-width`, `min-height` and `max-height` of a block box |
+| `src/flow/inline_blocks.rs` | The blocks a `span` or `a` wrapper yields to the block flow (block-in-inline) |
 | `src/flow/relative.rs` | The offset of a `position: relative` box |
 | `src/absolute.rs` | The absolute placement, against a positioned ancestor or the viewport |
 | `src/float.rs` | The float of a line: `float: left|right`, the band and the outer sizes |
@@ -236,6 +248,9 @@ computed styles. Never add `zip-engine`: the dependency goes the other way.
 | `src/length/calc.rs` | Reads `calc()` as a pixel part plus a percentage part |
 | `src/text/collect.rs` | The inline content of a block as tokens, after white space collapsing |
 | `src/text/control.rs` | The box of a `textarea`, from `cols`, `rows`, `width` and `height` |
+| `src/text/inline_box.rs` | The inline box of `display: inline-block`, sized from `width` or its content |
+| `src/length/viewport.rs` | `vw`, `vh`, `vmin` and `vmax` against the viewport |
+| `src/length/horizontal.rs` | `horizontal`, the margins, the padding and `width` of a box |
 | `src/length/function.rs` | `min()`, `max()` and `clamp()` as a pixel part plus a percentage part |
 | `src/text/lines.rs` | The line boxes and where a line breaks |
 | `src/text/emit.rs` | The runs of a line, its alignment, `text-box-trim` |

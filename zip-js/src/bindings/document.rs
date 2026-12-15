@@ -46,6 +46,135 @@ const CLASSES: &str = r#"
     get: function () { return globalThis.__zipDocumentForms(this); },
     configurable: true
   });
+
+  // `document.designMode` is a state of one document: `off` until a script
+  // turns it on, and a value other than `on` or `off` is ignored. The command
+  // API reads it, and an editing command runs only while it is on.
+  var DESIGN_MODE = new WeakMap();
+  var COMMANDS = {
+    delete: true, forwarddelete: true, inserthtml: true, inserttext: true,
+    insertparagraph: true, insertlinebreak: true, undo: true, redo: true,
+    selectall: true, bold: true, italic: true, underline: true,
+    strikethrough: true, subscript: true, superscript: true, createlink: true,
+    unlink: true, formatblock: true, indent: true, outdent: true,
+    copy: true, cut: true, paste: true
+  };
+  Object.defineProperty(Document.prototype, 'designMode', {
+    get: function () { return DESIGN_MODE.get(this) === true ? 'on' : 'off'; },
+    set: function (value) {
+      var text = String(value).toLowerCase();
+      if (text === 'on') DESIGN_MODE.set(this, true);
+      else if (text === 'off') DESIGN_MODE.set(this, false);
+    },
+    configurable: true
+  });
+  globalThis.__zipDesignMode = function (document) {
+    return DESIGN_MODE.get(document) === true;
+  };
+  // The command API belongs to an HTML document alone: another document
+  // throws `InvalidStateError`, as the standard says.
+  function requireHtmlDocument(document) {
+    if (document.contentType !== 'text/html') {
+      throw new DOMException(
+        'The document is not an HTML document', 'InvalidStateError');
+    }
+  }
+  Document.prototype.queryCommandSupported = function (command) {
+    requireHtmlDocument(this);
+    return COMMANDS[String(command).toLowerCase()] === true;
+  };
+  Document.prototype.queryCommandEnabled = function (command) {
+    requireHtmlDocument(this);
+    var name = String(command).toLowerCase();
+    if (COMMANDS[name] !== true) return false;
+    if (DESIGN_MODE.get(this) === true) return true;
+    return focusedControl(this) !== null;
+  };
+
+  // The text control that has the focus of a document, or null. The focus
+  // state belongs to `interfaces`, so the read goes through its hook.
+  function focusedControl(document) {
+    var active = typeof globalThis.__zipActiveElement === 'function'
+      ? globalThis.__zipActiveElement(document) : null;
+    if (active === null || active === undefined || active === document.body) return null;
+    return active.localName === 'input' || active.localName === 'textarea' ? active : null;
+  }
+
+  // `execCommand('delete')`: the selection goes, or the character before the
+  // caret of a focused text control.
+  globalThis.__zipDeleteSelection = function (document) {
+    var selection = typeof globalThis.getSelection === 'function'
+      ? globalThis.getSelection() : null;
+    if (selection === null || selection === undefined) return false;
+    if (selection.isCollapsed === true) {
+      var control = focusedControl(document);
+      if (control === null) return false;
+      var value = String(control.value);
+      var start = control.selectionStart === null ? value.length : control.selectionStart;
+      var end = control.selectionEnd === null ? value.length : control.selectionEnd;
+      if (start === end) {
+        if (start === 0) return false;
+        control.setRangeText('', start - 1, end, 'end');
+      } else {
+        control.setRangeText('', start, end, 'end');
+      }
+      return true;
+    }
+    selection.deleteFromDocument();
+    return true;
+  };
+
+  // `execCommand('insertHTML')`: a focused text control takes the text of the
+  // markup, and a design-mode document takes its nodes at the selection.
+  globalThis.__zipInsertHTML = function (document, html) {
+    var text = String(html);
+    var parsed = null;
+    try {
+      if (typeof globalThis.DOMParser === 'function') {
+        parsed = new globalThis.DOMParser().parseFromString(text, 'text/html');
+      }
+    } catch (error) {
+      parsed = null;
+    }
+    var control = focusedControl(document);
+    if (control !== null) {
+      var plain = parsed === null || parsed.body === null ? text : parsed.body.textContent;
+      return globalThis.__zipInsertText(control, plain === null ? '' : String(plain));
+    }
+    if (DESIGN_MODE.get(document) !== true) return false;
+    var selection = typeof globalThis.getSelection === 'function'
+      ? globalThis.getSelection() : null;
+    if (selection === null || selection === undefined || selection.rangeCount === 0) return false;
+    var body = parsed === null ? null : parsed.body;
+    if (body === null) return false;
+    var range = selection.getRangeAt(0);
+    range.deleteContents();
+    var fragment = document.createDocumentFragment();
+    while (body.firstChild !== null) fragment.appendChild(body.firstChild);
+    range.insertNode(fragment);
+    return true;
+  };
+
+  // `execCommand('selectAll')`: the value of a focused text control, or the
+  // contents of the body of a design-mode document.
+  globalThis.__zipSelectAll = function (document) {
+    var control = focusedControl(document);
+    if (control !== null) {
+      control.select();
+      return true;
+    }
+    if (DESIGN_MODE.get(document) !== true) return false;
+    var selection = typeof globalThis.getSelection === 'function'
+      ? globalThis.getSelection() : null;
+    var body = document.body;
+    if (selection === null || selection === undefined || body === null) return false;
+    var range = document.createRange();
+    range.selectNodeContents(body);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return true;
+  };
+
   globalThis.Document = Document;
 
   // An XML document made by `createDocument` has its own interface, and it is
@@ -202,6 +331,49 @@ const CLASSES: &str = r#"
     configurable: true
   });
 
+  // `document.domain` starts as the host of the URL of the document. A write
+  // accepts the host or a suffix of it, as the origin relaxation does, and
+  // refuses anything else with `SecurityError`.
+  function documentHost(document) {
+    if (typeof URL !== 'function') {
+      return '';
+    }
+    try {
+      return new URL(document.URL).hostname;
+    } catch (error) {
+      return '';
+    }
+  }
+
+  Object.defineProperty(Document.prototype, 'domain', {
+    get: function () {
+      var stored = this.__zipDomain;
+      return typeof stored === 'string' ? stored : documentHost(this);
+    },
+    set: function (value) {
+      var host = documentHost(this);
+      var wanted = String(value);
+      if (wanted !== host &&
+          (host === '' || host.length <= wanted.length ||
+           host.slice(host.length - wanted.length - 1) !== '.' + wanted)) {
+        throw new DOMException(
+          'The domain is not a suffix of the host', 'SecurityError');
+      }
+      this.__zipDomain = wanted;
+    },
+    configurable: true
+  });
+
+  // `document.referrer` is the address of the page that loaded this one. A
+  // document that a host loaded with no referrer answers the empty string.
+  Object.defineProperty(Document.prototype, 'referrer', {
+    get: function () {
+      var noted = this.__zipReferrer;
+      return typeof noted === 'string' ? noted : '';
+    },
+    configurable: true
+  });
+
   // A document cannot go through `Node.prototype.cloneNode`, which copies one
   // node into the tree it already belongs to. The copy of a document is a new
   // document root, so the host builds it.
@@ -267,48 +439,12 @@ pub(crate) fn document_object_for<'s>(
     let realm_installed = realm_surface(scope);
     if !realm_installed {
         install_classes(scope);
+        // The methods go onto `Document.prototype` before a module wraps one:
+        // `processing` and `attrs` keep the creator they find and call it.
+        install_document_methods(scope);
     }
     let document = node_object(scope, root);
     set_prototype_to_document(scope, document, root);
-    set_function(scope, document, "write", document_write);
-    set_function(scope, document, "open", document_open);
-    set_function(scope, document, "close", document_close);
-    set_function(scope, document, "execCommand", document_exec_command);
-    set_function(scope, document, "createElement", document_create_element);
-    set_function(
-        scope,
-        document,
-        "createElementNS",
-        document_create_element_ns,
-    );
-    set_function(scope, document, "createComment", document_create_comment);
-    set_function(scope, document, "createTextNode", document_create_text);
-    set_function(
-        scope,
-        document,
-        "createProcessingInstruction",
-        document_create_processing_instruction,
-    );
-    set_function(
-        scope,
-        document,
-        "createCDATASection",
-        document_create_cdata_section,
-    );
-    set_function(
-        scope,
-        document,
-        "createDocumentFragment",
-        document_create_fragment,
-    );
-    set_function(scope, document, "adoptNode", document_adopt_node);
-    set_function(scope, document, "importNode", document_import_node);
-    set_function(
-        scope,
-        document,
-        "getElementById",
-        document_get_element_by_id,
-    );
     set_getter_setter(
         scope,
         document,
@@ -319,6 +455,7 @@ pub(crate) fn document_object_for<'s>(
     set_getter(scope, document, "contentType", document_get_content_type);
     set_getter(scope, document, "location", document_get_location);
     set_getter(scope, document, "compatMode", document_get_compat_mode);
+    set_getter(scope, document, "readyState", document_get_ready_state);
     set_getter(scope, document, "characterSet", document_get_character_set);
     set_getter(scope, document, "charset", document_get_character_set);
     set_getter(scope, document, "inputEncoding", document_get_character_set);
@@ -456,6 +593,224 @@ fn mark_realm_surface(scope: &mut PinScope<'_, '_>) {
     }
 }
 
+/// Returns the prototype object of the interface `name` of the realm.
+fn interface_prototype<'s>(scope: &mut PinScope<'s, '_>, name: &str) -> Option<Local<'s, Object>> {
+    let global = scope.get_current_context().global(scope);
+    let constructor = string(scope, name)
+        .and_then(|key| global.get(scope, key.into()))?
+        .to_object(scope)?;
+    string(scope, "prototype")
+        .and_then(|key| constructor.get(scope, key.into()))?
+        .to_object(scope)
+}
+
+/// Runs `body` in the realm of the object `receiver`.
+///
+/// A method of a frame realm can be called with a document of the page as
+/// `this`. The DOM standard creates a node in the realm of its node document,
+/// so a creator enters the realm of its receiver: the context in which the
+/// document object was made.
+fn in_realm_of<'s>(
+    scope: &mut PinScope<'s, '_>,
+    receiver: Local<'_, Object>,
+    body: impl FnOnce(&mut PinScope<'s, '_>),
+) {
+    match wrapper::realm_of_object(scope, receiver) {
+        Some(context) => {
+            let scope = &mut v8::ContextScope::new(scope, context);
+            body(scope);
+        }
+        None => body(scope),
+    }
+}
+
+/// Installs the methods of `Document` on `Document.prototype`.
+///
+/// A method of the interface lives on the prototype object, as WebIDL says, so
+/// a method of a frame realm can be called with a document of the page as
+/// `this`. The node it creates then belongs to the realm of that document, not
+/// to the realm that runs the method.
+fn install_document_methods(scope: &mut PinScope<'_, '_>) {
+    let Some(prototype) = interface_prototype(scope, "Document") else {
+        return;
+    };
+    set_function(scope, prototype, "write", document_write);
+    set_function(scope, prototype, "open", document_open);
+    set_function(scope, prototype, "close", document_close);
+    set_function(scope, prototype, "execCommand", document_exec_command);
+    set_function(scope, prototype, "createElement", document_create_element);
+    set_function(
+        scope,
+        prototype,
+        "createElementNS",
+        document_create_element_ns,
+    );
+    set_function(scope, prototype, "createComment", document_create_comment);
+    set_function(scope, prototype, "createTextNode", document_create_text);
+    set_function(
+        scope,
+        prototype,
+        "createProcessingInstruction",
+        document_create_processing_instruction,
+    );
+    set_function(
+        scope,
+        prototype,
+        "createCDATASection",
+        document_create_cdata_section,
+    );
+    set_function(
+        scope,
+        prototype,
+        "createDocumentFragment",
+        document_create_fragment,
+    );
+    set_function(scope, prototype, "adoptNode", document_adopt_node);
+    set_function(scope, prototype, "importNode", document_import_node);
+    set_function(
+        scope,
+        prototype,
+        "getElementById",
+        document_get_element_by_id,
+    );
+    set_function(
+        scope,
+        prototype,
+        "createAttribute",
+        document_create_attribute,
+    );
+    set_function(
+        scope,
+        prototype,
+        "createAttributeNS",
+        document_create_attribute_ns,
+    );
+    // install_realm_wrappers(scope); // TEMP disabled for bisect
+}
+
+/// Wraps the methods whose result must belong to the realm of their receiver.
+///
+/// `Node.prototype.cloneNode` and `Range.prototype.cloneContents` build a node,
+/// and the DOM standard gives that node to the realm of the node document of
+/// the receiver, not to the realm that runs the method.
+fn install_realm_wrappers(scope: &mut PinScope<'_, '_>) {
+    if let Some(node) = wrapper::prototype_object(scope, "node") {
+        set_function(scope, node, "cloneNode", node_clone_in_realm);
+    }
+    // `Range.prototype.cloneContents` is JavaScript of `range.rs` that reads the
+    // `document` of the realm where it was compiled. The original stays under a
+    // private name of the prototype, so the wrapper calls the method of the
+    // realm that receives the call.
+    if let Some(range) = interface_prototype(scope, "Range")
+        && let (Some(method), Some(private)) = (
+            string(scope, "cloneContents").and_then(|key| range.get(scope, key.into())),
+            string(scope, "__zipRealmCloneContents"),
+        )
+    {
+        range.set(scope, private.into(), method);
+        set_function(scope, range, "cloneContents", range_clone_contents_in_realm);
+    }
+}
+
+/// Runs `Node.prototype.cloneNode` in the realm of its node.
+fn node_clone_in_realm(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    return_value: ReturnValue<'_, Value>,
+) {
+    in_realm_of(scope, arguments.this(), |scope| {
+        super::tree::node_clone(scope, arguments, return_value);
+    });
+}
+
+/// Runs `Range.prototype.cloneContents` in the realm of its range.
+fn range_clone_contents_in_realm(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(context) = wrapper::realm_of_object(scope, arguments.this()) else {
+        return;
+    };
+    let scope = &mut v8::ContextScope::new(scope, context);
+    let Some(range) = interface_prototype(scope, "Range") else {
+        return;
+    };
+    let Some(method) =
+        string(scope, "__zipRealmCloneContents").and_then(|key| range.get(scope, key.into()))
+    else {
+        return;
+    };
+    let Ok(function) = Local::<v8::Function>::try_from(method) else {
+        return;
+    };
+    if let Some(value) = function.call(scope, arguments.this().into(), &[]) {
+        return_value.set(value);
+    }
+}
+
+/// Calls the factory `global_name` of the realm that runs the method.
+fn call_realm_factory(
+    scope: &mut PinScope<'_, '_>,
+    receiver: Local<'_, Object>,
+    global_name: &str,
+    args: &[Local<'_, Value>],
+    return_value: &mut ReturnValue<'_, Value>,
+) {
+    let global = scope.get_current_context().global(scope);
+    let Some(function) = string(scope, global_name)
+        .and_then(|key| global.get(scope, key.into()))
+        .and_then(|value| Local::<v8::Function>::try_from(value).ok())
+    else {
+        return;
+    };
+    if let Some(value) = function.call(scope, receiver.into(), args) {
+        return_value.set(value);
+    }
+}
+
+/// Runs `Document.prototype.createAttribute`.
+///
+/// The attribute objects live in the JavaScript of `attrs`, so this enters the
+/// realm of the document that receives the call and runs the factory of that
+/// realm there: an attribute made for a page document by a method of a frame
+/// realm is an attribute of the page realm.
+fn document_create_attribute(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let name = arguments.get(0);
+    in_realm_of(scope, arguments.this(), |scope| {
+        call_realm_factory(
+            scope,
+            arguments.this(),
+            "__zipCreateAttribute",
+            &[name],
+            &mut return_value,
+        );
+    });
+}
+
+/// Runs `Document.prototype.createAttributeNS`.
+fn document_create_attribute_ns(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let namespace = arguments.get(0);
+    let qualified = arguments.get(1);
+    in_realm_of(scope, arguments.this(), |scope| {
+        call_realm_factory(
+            scope,
+            arguments.this(),
+            "__zipCreateAttributeNS",
+            &[namespace, qualified],
+            &mut return_value,
+        );
+    });
+}
+
 /// Runs the `Document` constructor: a new, empty XML document.
 fn document_new(
     scope: &mut PinScope<'_, '_>,
@@ -500,12 +855,16 @@ fn create_html_document(
 ) {
     let given = arguments.length() > 0 && !arguments.get(0).is_undefined();
     let title = given.then(|| arguments.get(0).to_rust_string_lossy(scope));
-    let root =
-        with_session_mut(|session| build_html_document(&mut session.document, title.as_deref()));
-    if let Some(Some(root)) = root {
-        give_html_interfaces(scope, root);
-        return_value.set(document_object_for(scope, root).into());
-    }
+    let receiver = arguments.this();
+    in_realm_of(scope, receiver, |scope| {
+        let root = with_session_mut(|session| {
+            build_html_document(&mut session.document, title.as_deref())
+        });
+        if let Some(Some(root)) = root {
+            give_html_interfaces(scope, root);
+            return_value.set(document_object_for(scope, root).into());
+        }
+    });
 }
 
 /// Gives the elements of a created HTML document the interface of their tag.
@@ -596,12 +955,15 @@ fn create_document_type(
         optional(public_id),
         optional(system_id),
     );
-    let node = with_session_mut(|session| session.document.create_doctype(doctype));
-    if let Some(node) = node {
-        let object = doctype_object(scope, node);
-        remember_owner(scope, object, arguments.this());
-        return_value.set(object.into());
-    }
+    let receiver = arguments.this();
+    in_realm_of(scope, receiver, |scope| {
+        let node = with_session_mut(|session| session.document.create_doctype(doctype));
+        if let Some(node) = node {
+            let object = doctype_object(scope, node);
+            remember_owner(scope, object, receiver);
+            return_value.set(object.into());
+        }
+    });
 }
 
 /// Runs `DOMImplementation.createDocument`.
@@ -613,8 +975,20 @@ fn create_document(
     arguments: FunctionCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
+    // The IDL is `createDocument(optional DOMString namespace, [LegacyNullToEmptyString]
+    // DOMString qualifiedName, optional DocumentType? doctype = null)`: the
+    // qualified name is required, a `null` name is empty, and `undefined` is
+    // the text "undefined", as `String(undefined)` gives.
+    if arguments.length() < 2 {
+        throw_type_error(scope, "createDocument needs a qualified name");
+        return;
+    }
     let namespace = argument_string(scope, arguments.get(0)).unwrap_or_default();
-    let qualified = argument_string(scope, arguments.get(1));
+    let qualified = if arguments.get(1).is_null() {
+        String::new()
+    } else {
+        arguments.get(1).to_rust_string_lossy(scope)
+    };
     let doctype_value = arguments.get(2);
     let doctype = if doctype_value.is_null_or_undefined() {
         None
@@ -635,45 +1009,50 @@ fn create_document(
         }
         node
     };
-    let parts = match qualified.as_deref() {
-        None | Some("") => None,
-        Some(qualified) => {
-            match super::super::namespaces::parse_qualified_name(&namespace, qualified) {
-                Ok(parts) => Some(parts),
-                Err(name) => {
-                    throw_dom_exception(scope, name, "the name is not a valid qualified name");
-                    return;
-                }
+    let parts = if qualified.is_empty() {
+        None
+    } else {
+        match super::super::namespaces::parse_qualified_name(&namespace, &qualified) {
+            Ok(parts) => Some(parts),
+            Err(name) => {
+                throw_dom_exception(scope, name, "the name is not a valid qualified name");
+                return;
             }
         }
     };
-    let root = with_session_mut(|session| {
-        let document = &mut session.document;
-        let root = document.create_document(false);
-        // The doctype joins the new document itself; `insert_before` moves it
-        // when it already hangs under a root, and the suite asserts identity.
-        if let Some(doctype) = doctype {
-            dom::insert_before(document, root, doctype, None).ok()?;
+    let receiver = arguments.this();
+    in_realm_of(scope, receiver, |scope| {
+        let root = with_session_mut(|session| {
+            let document = &mut session.document;
+            let root = document.create_document(false);
+            // The doctype joins the new document itself; `insert_before` moves it
+            // when it already hangs under a root, and the suite asserts identity.
+            if let Some(doctype) = doctype {
+                dom::insert_before(document, root, doctype, None).ok()?;
+            }
+            if let Some((prefix, local)) = parts {
+                let element = document.create_element_ns(&namespace, prefix.as_deref(), &local);
+                document.append_child(root, element).ok()?;
+            }
+            Some(root)
+        });
+        if let Some(Some(root)) = root {
+            let document = document_object_for(scope, root);
+            set_prototype_to(scope, document, "XMLDocument");
+            // The store only knows HTML and XML, so the creator notes the type it
+            // asked for: the namespace gives an XHTML or an SVG document even
+            // when the document has no element of its own.
+            let content_type = if namespace == XHTML_NAMESPACE {
+                "application/xhtml+xml"
+            } else if namespace == SVG_NAMESPACE {
+                "image/svg+xml"
+            } else {
+                "application/xml"
+            };
+            record_content_type(scope, document, content_type);
+            return_value.set(document.into());
         }
-        if let Some((prefix, local)) = parts {
-            let element = document.create_element_ns(&namespace, prefix.as_deref(), &local);
-            document.append_child(root, element).ok()?;
-        }
-        Some(root)
     });
-    if let Some(Some(root)) = root {
-        let document = document_object_for(scope, root);
-        set_prototype_to(scope, document, "XMLDocument");
-        // The store only knows HTML and XML, so the creator notes the type it
-        // asked for: an XML document in the XHTML namespace is XHTML.
-        let content_type = if namespace == XHTML_NAMESPACE {
-            "application/xhtml+xml"
-        } else {
-            "application/xml"
-        };
-        record_content_type(scope, document, content_type);
-        return_value.set(document.into());
-    }
 }
 
 /// Reports whether the XML document at `root` is an XHTML document.
@@ -762,7 +1141,9 @@ fn clone_document(
         Some(root)
     });
     if let Some(Some(root)) = copy {
-        return_value.set(document_object_for(scope, root).into());
+        in_realm_of(scope, object, |scope| {
+            return_value.set(document_object_for(scope, root).into());
+        });
     }
 }
 
@@ -1004,11 +1385,13 @@ pub(crate) fn document_close(
 
 /// Runs `document.execCommand`.
 ///
-/// The command API edits a design-mode document. Zip has no editing host, so
-/// only `insertText` runs: it inserts its third argument at the caret of the
-/// focused field through the bindings, which fire `beforeinput` and `input`.
-/// Every other command reports `false` and changes nothing, as the standard
-/// allows for a command that the document cannot run.
+/// The command API edits a design-mode document. `insertText` and `insertHTML`
+/// write at the caret of the focused field through the bindings, which fire
+/// `beforeinput` and `input`. `delete` removes the selection, or the character
+/// before the caret of a text control, and `selectAll` selects the value of a
+/// control or the body of a design-mode document. Every other command reports
+/// `false` and changes nothing, as the standard allows for a command that the
+/// document cannot run.
 pub(crate) fn document_exec_command(
     scope: &mut PinScope<'_, '_>,
     arguments: FunctionCallbackArguments<'_>,
@@ -1018,12 +1401,58 @@ pub(crate) fn document_exec_command(
         .get(0)
         .to_rust_string_lossy(scope)
         .to_ascii_lowercase();
+    let document = arguments.this().into();
     let mut done = false;
-    if command == "inserttext" {
-        let text = arguments.get(2).to_rust_string_lossy(scope);
-        done = insert_text(scope, arguments.this().into(), &text);
+    match command.as_str() {
+        "inserttext" => {
+            let text = arguments.get(2).to_rust_string_lossy(scope);
+            done = insert_text(scope, document, &text);
+        }
+        "inserthtml" => {
+            let html = arguments.get(2).to_rust_string_lossy(scope);
+            done = call_document_helper(scope, document, "__zipInsertHTML", Some(&html));
+        }
+        "delete" | "forwarddelete" => {
+            done = call_document_helper(scope, document, "__zipDeleteSelection", None);
+        }
+        "selectall" => {
+            done = call_document_helper(scope, document, "__zipSelectAll", None);
+        }
+        _ => {}
     }
     return_value.set(v8::Boolean::new(scope, done).into());
+}
+
+/// Calls one JavaScript helper of the document with its text argument.
+///
+/// The helper lives in the document classes, because the selection and the
+/// text state belong to the realm. A missing helper reports `false`.
+fn call_document_helper(
+    scope: &mut PinScope<'_, '_>,
+    document: v8::Local<'_, Value>,
+    name: &str,
+    text: Option<&str>,
+) -> bool {
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = v8::String::new(scope, name) else {
+        return false;
+    };
+    let Some(function) = global
+        .get(scope, key.into())
+        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    else {
+        return false;
+    };
+    let result = match text {
+        Some(text) => {
+            let Some(value) = v8::String::new(scope, text) else {
+                return false;
+            };
+            function.call(scope, global.into(), &[document, value.into()])
+        }
+        None => function.call(scope, global.into(), &[document]),
+    };
+    result.is_some_and(|value| value.is_true())
 }
 
 /// Inserts `text` at the caret of the focused field of a document.
@@ -1073,55 +1502,62 @@ pub(crate) fn document_create_element(
         );
         return;
     }
-    let root = root_of_receiver(scope, arguments.this());
+    let receiver = arguments.this();
+    let root = root_of_receiver(scope, receiver);
     // `createElement` gives an HTML element in an HTML document, and also in
     // an XHTML document; only the lowercasing of the name belongs to an HTML
     // document alone. An XML document makes a null-namespace element. A
     // document a creator made notes its type, and that note decides: a
     // `DOMParser` XHTML document holds no `xmlns`, so its element alone would
-    // read as XML.
+    // read as XML. A document loaded from a resource takes the type its URL
+    // names, which the extension decides.
     enum Kind {
         Html,
         Xhtml,
         Xml,
     }
-    let noted = arguments
-        .this()
-        .is_object()
-        .then(|| noted_content_type(scope, arguments.this().cast::<Object>()))
-        .flatten();
+    let noted = noted_content_type(scope, receiver);
     let kind = match noted.as_deref() {
         Some("text/html") => Some(Kind::Html),
         Some("application/xhtml+xml") => Some(Kind::Xhtml),
         Some(_) => Some(Kind::Xml),
-        None => root
-            .and_then(|root| {
-                with_session(|session| {
-                    let document = &session.document;
-                    if document.is_html_document(root) {
-                        Some(Kind::Html)
-                    } else if is_xhtml_document(document, root) {
-                        Some(Kind::Xhtml)
-                    } else {
-                        Some(Kind::Xml)
-                    }
-                })
+        None => resource_content_type(scope, receiver)
+            .map(|content_type| match content_type {
+                "text/html" => Kind::Html,
+                "application/xhtml+xml" => Kind::Xhtml,
+                _ => Kind::Xml,
             })
-            .flatten(),
+            .or_else(|| {
+                root.and_then(|root| {
+                    with_session(|session| {
+                        let document = &session.document;
+                        if document.is_html_document(root) {
+                            Some(Kind::Html)
+                        } else if is_xhtml_document(document, root) {
+                            Some(Kind::Xhtml)
+                        } else {
+                            Some(Kind::Xml)
+                        }
+                    })
+                })
+                .flatten()
+            }),
     }
     .unwrap_or(Kind::Html);
-    let node = with_session_mut(|session| match kind {
-        Kind::Html => session.document.create_element(&name),
-        Kind::Xhtml => session
-            .document
-            .create_element_ns(XHTML_NAMESPACE, None, &name),
-        Kind::Xml => session.document.create_element_ns("", None, &name),
+    in_realm_of(scope, receiver, |scope| {
+        let node = with_session_mut(|session| match kind {
+            Kind::Html => session.document.create_element(&name),
+            Kind::Xhtml => session
+                .document
+                .create_element_ns(XHTML_NAMESPACE, None, &name),
+            Kind::Xml => session.document.create_element_ns("", None, &name),
+        });
+        if let Some(node) = node {
+            let object = node_object(scope, node);
+            remember_owner(scope, object, receiver);
+            return_value.set(object.into());
+        }
     });
-    if let Some(node) = node {
-        let object = node_object(scope, node);
-        remember_owner(scope, object, arguments.this());
-        return_value.set(object.into());
-    }
 }
 
 /// Runs `document.createElementNS`.
@@ -1145,16 +1581,19 @@ pub(crate) fn document_create_element_ns(
                 return;
             }
         };
-    let node = with_session_mut(|session| {
-        session
-            .document
-            .create_element_ns(&namespace, prefix.as_deref(), &local_name)
+    let receiver = arguments.this();
+    in_realm_of(scope, receiver, |scope| {
+        let node = with_session_mut(|session| {
+            session
+                .document
+                .create_element_ns(&namespace, prefix.as_deref(), &local_name)
+        });
+        if let Some(node) = node {
+            let object = node_object(scope, node);
+            remember_owner(scope, object, receiver);
+            return_value.set(object.into());
+        }
     });
-    if let Some(node) = node {
-        let object = node_object(scope, node);
-        remember_owner(scope, object, arguments.this());
-        return_value.set(object.into());
-    }
 }
 
 /// Runs `document.createComment`.
@@ -1164,12 +1603,15 @@ pub(crate) fn document_create_comment(
     mut return_value: ReturnValue<'_, Value>,
 ) {
     let text = arguments.get(0).to_rust_string_lossy(scope);
-    let node = with_session_mut(|session| session.document.create_comment(&text));
-    if let Some(node) = node {
-        let object = node_object(scope, node);
-        remember_owner(scope, object, arguments.this());
-        return_value.set(object.into());
-    }
+    let receiver = arguments.this();
+    in_realm_of(scope, receiver, |scope| {
+        let node = with_session_mut(|session| session.document.create_comment(&text));
+        if let Some(node) = node {
+            let object = node_object(scope, node);
+            remember_owner(scope, object, receiver);
+            return_value.set(object.into());
+        }
+    });
 }
 
 /// Runs `document.createTextNode`.
@@ -1179,12 +1621,15 @@ pub(crate) fn document_create_text(
     mut return_value: ReturnValue<'_, Value>,
 ) {
     let text = arguments.get(0).to_rust_string_lossy(scope);
-    let node = with_session_mut(|session| session.document.create_text(&text));
-    if let Some(node) = node {
-        let object = node_object(scope, node);
-        remember_owner(scope, object, arguments.this());
-        return_value.set(object.into());
-    }
+    let receiver = arguments.this();
+    in_realm_of(scope, receiver, |scope| {
+        let node = with_session_mut(|session| session.document.create_text(&text));
+        if let Some(node) = node {
+            let object = node_object(scope, node);
+            remember_owner(scope, object, receiver);
+            return_value.set(object.into());
+        }
+    });
 }
 
 /// Runs `document.createCDATASection`.
@@ -1220,12 +1665,15 @@ pub(crate) fn document_create_cdata_section(
     }
     // The store has a CDATA node kind, so the section reports `nodeType` 4 and
     // the name `#cdata-section`, as the DOM standard says.
-    let node = with_session_mut(|session| session.document.create_cdata(&data));
-    if let Some(node) = node {
-        let object = node_object(scope, node);
-        remember_owner(scope, object, arguments.this());
-        return_value.set(object.into());
-    }
+    let receiver = arguments.this();
+    in_realm_of(scope, receiver, |scope| {
+        let node = with_session_mut(|session| session.document.create_cdata(&data));
+        if let Some(node) = node {
+            let object = node_object(scope, node);
+            remember_owner(scope, object, receiver);
+            return_value.set(object.into());
+        }
+    });
 }
 
 /// Runs `document.createProcessingInstruction`.
@@ -1236,14 +1684,17 @@ pub(crate) fn document_create_processing_instruction(
 ) {
     let target = arguments.get(0).to_rust_string_lossy(scope);
     let data = arguments.get(1).to_rust_string_lossy(scope);
-    let node = with_session_mut(|session| {
-        dom::create_processing_instruction(&mut session.document, &target, &data)
+    let receiver = arguments.this();
+    in_realm_of(scope, receiver, |scope| {
+        let node = with_session_mut(|session| {
+            dom::create_processing_instruction(&mut session.document, &target, &data)
+        });
+        if let Some(node) = node {
+            let object = node_object(scope, node);
+            remember_owner(scope, object, receiver);
+            return_value.set(object.into());
+        }
     });
-    if let Some(node) = node {
-        let object = node_object(scope, node);
-        remember_owner(scope, object, arguments.this());
-        return_value.set(object.into());
-    }
 }
 
 /// Runs `document.createDocumentFragment`.
@@ -1252,13 +1703,16 @@ pub(crate) fn document_create_fragment(
     arguments: FunctionCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
-    let node = with_session_mut(|session| dom::create_fragment(&mut session.document));
-    if let Some(node) = node {
-        let object = node_object(scope, node);
-        install_parent_node(scope, object);
-        remember_owner(scope, object, arguments.this());
-        return_value.set(object.into());
-    }
+    let receiver = arguments.this();
+    in_realm_of(scope, receiver, |scope| {
+        let node = with_session_mut(|session| dom::create_fragment(&mut session.document));
+        if let Some(node) = node {
+            let object = node_object(scope, node);
+            install_parent_node(scope, object);
+            remember_owner(scope, object, receiver);
+            return_value.set(object.into());
+        }
+    });
 }
 
 /// Runs `document.adoptNode`.
@@ -1281,7 +1735,8 @@ pub(crate) fn document_adopt_node(
         throw_dom_exception(scope, "NotSupportedError", "a document cannot be adopted");
         return;
     }
-    let root = root_of_receiver(scope, arguments.this());
+    let receiver = arguments.this();
+    let root = root_of_receiver(scope, receiver);
     if root.is_some() {
         with_session_mut(|session| {
             if let Some(parent) = session.document.node(node).and_then(|node| node.parent()) {
@@ -1292,9 +1747,11 @@ pub(crate) fn document_adopt_node(
     // The adopted node leaves its tree, so its new document is the one that
     // adopted it: it notes that document on the wrapper, and a descendant reads
     // it by walking up to this node.
-    let object = node_object(scope, node);
-    remember_owner(scope, object, arguments.this());
-    return_value.set(object.into());
+    in_realm_of(scope, receiver, |scope| {
+        let object = node_object(scope, node);
+        remember_owner(scope, object, receiver);
+        return_value.set(object.into());
+    });
 }
 
 /// Runs `document.importNode`.
@@ -1315,8 +1772,9 @@ pub(crate) fn document_import_node(
         return;
     }
     let deep = arguments.get(1).is_true();
+    let receiver = arguments.this();
     let copy = with_session_mut(|session| dom::clone_node(&mut session.document, node, deep));
-    match copy {
+    in_realm_of(scope, receiver, |scope| match copy {
         Some(Ok(copy)) => {
             let doctype = with_session(|session| {
                 session
@@ -1330,12 +1788,12 @@ pub(crate) fn document_import_node(
             } else {
                 node_object(scope, copy)
             };
-            remember_owner(scope, object, arguments.this());
+            remember_owner(scope, object, receiver);
             return_value.set(object.into());
         }
         Some(Err(error)) => throw_dom_error(scope, error),
         None => {}
-    }
+    });
 }
 
 /// Runs `document.getElementById`.
@@ -1422,6 +1880,22 @@ fn document_get_compat_mode(
     let noted = noted_string(scope, arguments.holder(), "__zipCompatMode")
         .unwrap_or_else(|| String::from("CSS1Compat"));
     if let Some(value) = string(scope, &noted) {
+        return_value.set(value.into());
+    }
+}
+
+/// Reads `document.readyState`.
+///
+/// A page parses its document before a script runs, and a frame builds its own
+/// document before it runs a script, so every document a script can read is
+/// already complete.
+fn document_get_ready_state(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    _arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    if let Some(value) = string(scope, "complete") {
         return_value.set(value.into());
     }
 }
@@ -1556,6 +2030,34 @@ fn noted_content_type(scope: &mut PinScope<'_, '_>, holder: Local<'_, Object>) -
         .map(|value| value.to_rust_string_lossy(scope))
 }
 
+/// Returns the content type that the URL of a document names, when the path
+/// of its URL ends in an extension with a type of its own.
+///
+/// The harness serves an XHTML, SVG and XML resource as `application/xml`, so
+/// the stored type cannot tell them apart. The path extension is what the
+/// parser of a frame already reads to pick its parser, so it decides the type
+/// too: `.xhtml` is XHTML, `.svg` is SVG and `.xml` is XML.
+fn resource_content_type(
+    scope: &mut PinScope<'_, '_>,
+    holder: Local<'_, Object>,
+) -> Option<&'static str> {
+    let url = noted_string(scope, holder, "URL")?;
+    let path = url.split(['?', '#']).next().unwrap_or(url.as_str());
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let (_, extension) = name.rsplit_once('.')?;
+    if extension.eq_ignore_ascii_case("html") || extension.eq_ignore_ascii_case("htm") {
+        Some("text/html")
+    } else if extension.eq_ignore_ascii_case("xhtml") {
+        Some("application/xhtml+xml")
+    } else if extension.eq_ignore_ascii_case("svg") {
+        Some("image/svg+xml")
+    } else if extension.eq_ignore_ascii_case("xml") {
+        Some("application/xml")
+    } else {
+        None
+    }
+}
+
 /// Reads `document.contentType`.
 pub(crate) fn document_get_content_type(
     scope: &mut PinScope<'_, '_>,
@@ -1568,13 +2070,27 @@ pub(crate) fn document_get_content_type(
     // A noted type wins, except for plain XML: the namespace of the document
     // element may still make it XHTML or SVG, and a creator notes
     // `application/xml` before it adds that element.
-    if let Some(content_type) = noted.filter(|noted| noted != "application/xml") {
-        if let Some(value) = string(scope, &content_type) {
+    if let Some(content_type) = noted.as_deref().filter(|noted| *noted != "application/xml") {
+        if let Some(value) = string(scope, content_type) {
             return_value.set(value.into());
         }
         return;
     }
     let root = root_of_receiver(scope, holder);
+    // A document loaded from a resource reports the type its URL names. The
+    // store knows only HTML and XML, and the harness serves XHTML, SVG and XML
+    // all as `application/xml`, so the extension decides. A type a creator
+    // noted wins over the URL: a `DOMParser` document carries the URL of the
+    // page that parsed it.
+    if noted.is_none()
+        && root.is_some()
+        && let Some(content_type) = resource_content_type(scope, holder)
+    {
+        if let Some(value) = string(scope, content_type) {
+            return_value.set(value.into());
+        }
+        return;
+    }
     let content_type = with_session(|session| {
         let root = root?;
         let document = &session.document;

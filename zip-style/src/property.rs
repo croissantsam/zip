@@ -152,6 +152,8 @@ pub enum PropertyId {
     Direction,
     /// `clip-path`
     ClipPath,
+    /// `vertical-align`
+    VerticalAlign,
     /// `rule-width`
     RuleWidth,
     /// `rule-style`
@@ -258,6 +260,7 @@ impl PropertyId {
         Self::ColumnGap,
         Self::FlexGrow,
         Self::ClipPath,
+        Self::VerticalAlign,
         Self::RuleWidth,
         Self::RuleStyle,
         Self::RuleColor,
@@ -356,6 +359,7 @@ impl PropertyId {
             Self::ColumnGap => "column-gap",
             Self::FlexGrow => "flex-grow",
             Self::ClipPath => "clip-path",
+            Self::VerticalAlign => "vertical-align",
             Self::RuleWidth => "rule-width",
             Self::RuleStyle => "rule-style",
             Self::RuleColor => "rule-color",
@@ -426,6 +430,7 @@ impl PropertyId {
             | Self::FlexShrink
             | Self::AlignSelf
             | Self::ClipPath
+            | Self::VerticalAlign
             | Self::RuleWidth
             | Self::RuleStyle
             | Self::RuleColor
@@ -536,6 +541,7 @@ impl PropertyId {
             Self::RowGap | Self::ColumnGap => "normal",
             Self::FlexGrow => "0",
             Self::ClipPath => "none",
+            Self::VerticalAlign => "baseline",
             Self::RuleWidth => "medium",
             Self::RuleStyle => "none",
             Self::RuleColor => "black",
@@ -554,5 +560,5 @@ impl PropertyId {
 
 impl PropertyId {
     /// Number of known properties.
-    pub const COUNT: usize = 85;
+    pub const COUNT: usize = 86;
 }

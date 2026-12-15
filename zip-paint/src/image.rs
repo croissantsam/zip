@@ -100,6 +100,23 @@ impl RgbaImage {
         &self.pixels
     }
 
+    /// Sets one pixel, and does nothing outside the image.
+    pub(crate) fn set_pixel(&mut self, x: u32, y: u32, rgba: [u8; 4]) {
+        if x >= self.width || y >= self.height {
+            return;
+        }
+        let offset = (usize::try_from(y).ok().and_then(|row| {
+            usize::try_from(self.width)
+                .ok()
+                .and_then(|width| row.checked_mul(width))
+        }))
+        .and_then(|start| start.checked_add(usize::try_from(x).ok()?))
+        .and_then(|index| index.checked_mul(4));
+        if let Some(pixel) = offset.and_then(|offset| self.pixels.get_mut(offset..offset + 4)) {
+            pixel.copy_from_slice(&rgba);
+        }
+    }
+
     /// Returns one pixel, or `None` outside the image.
     #[must_use]
     pub fn pixel(&self, x: u32, y: u32) -> Option<[u8; 4]> {

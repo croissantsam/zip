@@ -74,6 +74,7 @@ pub(crate) fn open_frame_realm<'s>(
         }
         super::bindings::install_with_root(scope, context, Some(root))?;
         super::named::install(scope)?;
+        super::custom_elements::install(scope)?;
         super::url_api::install(scope)?;
         super::search_params::install(scope)?;
         super::blob::install(scope)?;
@@ -83,11 +84,14 @@ pub(crate) fn open_frame_realm<'s>(
         super::xhr::install(scope)?;
         super::events::install(scope)?;
         super::window::install(scope)?;
+        super::broadcast::install(scope)?;
         super::history::install(scope)?;
         super::abort::install(scope)?;
         super::observable::install(scope)?;
         super::xpath::install(scope)?;
         super::serializer::install(scope)?;
+        super::storage::install(scope)?;
+        super::canvas::install(scope)?;
         super::positional::install(scope)?;
         context.global(scope)
     };
@@ -274,6 +278,7 @@ impl<'a> ScriptRealm<'a> {
             }
             let installed = super::bindings::install(scope, context)
                 .and_then(|()| super::named::install(scope))
+                .and_then(|()| super::custom_elements::install(scope))
                 .and_then(|()| super::url_api::install(scope))
                 .and_then(|()| super::search_params::install(scope))
                 .and_then(|()| super::blob::install(scope))
@@ -283,11 +288,14 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| super::xhr::install(scope))
                 .and_then(|()| super::events::install(scope))
                 .and_then(|()| super::window::install(scope))
+                .and_then(|()| super::broadcast::install(scope))
                 .and_then(|()| super::history::install(scope))
                 .and_then(|()| super::abort::install(scope))
                 .and_then(|()| super::observable::install(scope))
                 .and_then(|()| super::xpath::install(scope))
                 .and_then(|()| super::serializer::install(scope))
+                .and_then(|()| super::storage::install(scope))
+                .and_then(|()| super::canvas::install(scope))
                 .and_then(|()| super::positional::install(scope));
             if installed.is_ok() {
                 // A frame realm builds the wrapper of a page node in this

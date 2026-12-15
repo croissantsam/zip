@@ -28,10 +28,13 @@ pub(crate) fn layout_absolute(
     let style = styles.get(node);
     let base = containing.width;
     let (border_width, border_color) = border(style);
-    let padding_left = length_px(style, PropertyId::PaddingLeft, base).unwrap_or(0.0);
-    let padding_right = length_px(style, PropertyId::PaddingRight, base).unwrap_or(0.0);
-    let padding_top = length_px(style, PropertyId::PaddingTop, base).unwrap_or(0.0);
-    let padding_bottom = length_px(style, PropertyId::PaddingBottom, base).unwrap_or(0.0);
+    let viewport = Some(flow.viewport);
+    let padding_left = length_px_in(style, PropertyId::PaddingLeft, base, viewport).unwrap_or(0.0);
+    let padding_right =
+        length_px_in(style, PropertyId::PaddingRight, base, viewport).unwrap_or(0.0);
+    let padding_top = length_px_in(style, PropertyId::PaddingTop, base, viewport).unwrap_or(0.0);
+    let padding_bottom =
+        length_px_in(style, PropertyId::PaddingBottom, base, viewport).unwrap_or(0.0);
     let margin_left = margin_px(style, PropertyId::MarginLeft, base);
     let margin_right = margin_px(style, PropertyId::MarginRight, base);
     let margin_top = margin_px(style, PropertyId::MarginTop, base);
@@ -49,10 +52,12 @@ pub(crate) fn layout_absolute(
             }
             _ => (containing.width - edges_x - margin_left - margin_right).max(0.0),
         },
-        Some(declared) => declared.resolve(base).map_or(0.0, |value| value.max(0.0)),
+        Some(declared) => declared
+            .resolve_in(base, viewport)
+            .map_or(0.0, |value| value.max(0.0)),
     };
     let box_width = content_width + edges_x;
-    let declared_height = used_height(style, containing.height);
+    let declared_height = used_height_in(style, containing.height, viewport);
 
     let index = flow.boxes.len();
     let run_start = flow.runs.len();

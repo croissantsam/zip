@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use zip_conformance::ObservedStatus;
 use zip_engine::{HttpNetwork, Page, ScriptRealm, SharedNetwork, ViewportSize};
-use zip_net::{Client, HttpRequest};
+use zip_net::{DataUrl, Url};
 
 /// The outcome of one test file.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -359,9 +359,28 @@ fn run_xml_document(server: &Server, path: &str) -> FileOutcome {
 }
 
 /// Runs the scripts of one HTML test document and records the result.
+///
+/// The page carries the address of its test file, because a form action, a
+/// relative `fetch` and `document.URL` resolve against it, as they do in a
+/// browser. A page without that address reads an empty document URL, and a
+/// relative action becomes an invalid URL.
 fn run_html(server: &Server, path: &str, html: &str) -> FileOutcome {
-    let page = Page::from_html(html, ViewportSize::new(1024, 768));
+    let url = format!("{}/{path}", server.origin());
+    let viewport = ViewportSize::new(1024, 768);
+    let page = Page::from_html_at_url(html, viewport, &url)
+        .unwrap_or_else(|_| Page::from_html(html, viewport));
     run_scripts(server, path, page, extract(html, path))
+}
+
+/// Decodes a `data:` script source, or returns `None` for another URL.
+///
+/// A test writes `data:text/javascript,…` for a script that the loopback
+/// server cannot answer. The payload is percent-decoded, or base64 when the
+/// media type says so, and a body that is not UTF-8 is not a script.
+fn data_script(source: &str) -> Option<String> {
+    let url = Url::parse(source).ok()?;
+    let data = DataUrl::parse(&url).ok()??;
+    String::from_utf8(data.bytes().to_vec()).ok()
 }
 
 /// Runs the scripts of one parsed test document in a realm over `page`.
@@ -396,9 +415,10 @@ fn run_scripts(server: &Server, path: &str, mut page: Page, extraction: Extracti
                     sources.push(text);
                 }
             }
-            PageScript::Unresolved(source) => {
-                return failure(path, format!("cannot serve the script {source}"));
-            }
+            PageScript::Unresolved(source) => match data_script(&source) {
+                Some(text) => sources.push(text),
+                None => return failure(path, format!("cannot serve the script {source}")),
+            },
         }
     }
     let Some(harness) = harness else {
@@ -424,8 +444,12 @@ fn run_scripts(server: &Server, path: &str, mut page: Page, extraction: Extracti
     };
     page.set_network(Some(Box::new(network.clone())));
     let frame_origin = server.origin();
+    // A frame navigation is a request of the page, so it goes through the
+    // client of the page: the jar reads the cookies it sends and keeps the
+    // ones the reply sets.
+    let frame_network = network.clone();
     page.set_frame_loader(Some(Box::new(move |url: &str| {
-        frame_source(&frame_origin, &base, url)
+        frame_source(&frame_origin, &base, url, &frame_network)
     })));
     let mut realm = match page.open_script_realm() {
         Ok(realm) => realm,
@@ -436,6 +460,23 @@ fn run_scripts(server: &Server, path: &str, mut page: Page, extraction: Extracti
         &mut realm, path, &origin, &harness, &drivers, &sources, &network,
     );
     drop(realm);
+    // A realm makes its window writes when it closes, so the form submissions
+    // of the file arrive here. A GET to a named frame already navigated that
+    // frame inside the realm. A submission that would replace this page cannot
+    // run: the harness has one page and the report of its tests. Note it for
+    // the debug log, and keep the report.
+    let submissions = page.take_form_submissions();
+    if std::env::var_os("ZIP_HARNESS_DEBUG").is_some() {
+        for submission in submissions {
+            eprintln!(
+                "form {path}: {} {} target {:?} ({} bytes)",
+                submission.method,
+                submission.url,
+                submission.target,
+                submission.body.len()
+            );
+        }
+    }
     match result {
         Ok((report, first_failure)) => classify(path, report, first_failure),
         Err(detail) => failure(path, detail),
@@ -450,7 +491,7 @@ fn run_scripts(server: &Server, path: &str, mut page: Page, extraction: Extracti
 /// `null`. A frame URL is either absolute on the suite server or relative to
 /// the test file; a path that leaves the suite, a reply that is not `2xx`, a
 /// malformed reply, and `X-Frame-Options: DENY` all give no document.
-fn frame_source(origin: &str, base: &Path, url: &str) -> Option<String> {
+fn frame_source(origin: &str, base: &Path, url: &str, network: &SharedNetwork) -> Option<String> {
     let url = url.trim();
     // A `srcdoc` frame or an empty source is not a request: zip-js builds that
     // document from its own text.
@@ -495,17 +536,28 @@ fn frame_source(origin: &str, base: &Path, url: &str) -> Option<String> {
         target.push('?');
         target.push_str(query);
     }
-    let request = HttpRequest::get(&target)
-        .ok()?
-        .with_header("Connection", "close");
-    let response = Client::new().send(request).ok()?;
+    let response = network.fetch_frame(&target)?;
     if std::env::var_os("ZIP_HARNESS_DEBUG").is_some() {
         eprintln!("frame {target}: status {}", response.status);
     }
-    if !response.ok() {
+    let header = |name: &str| {
+        response
+            .headers
+            .iter()
+            .find(|(field, _)| field.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    };
+    if !(200..300).contains(&response.status) {
+        // A browser shows an error document for a 4xx reply: the frame
+        // navigates, fires `load`, and its location keeps the address it asked
+        // for. A 5xx or a reply the client rejects still gives no document.
+        if (400..500).contains(&response.status) {
+            let path = format!("/{}", segments.join("/"));
+            return Some(with_frame_driver(&error_document(), &path));
+        }
         return None;
     }
-    if let Some(field) = response.header("x-frame-options") {
+    if let Some(field) = header("x-frame-options") {
         if field
             .split(',')
             .any(|part| part.trim().eq_ignore_ascii_case("deny"))
@@ -517,7 +569,7 @@ fn frame_source(origin: &str, base: &Path, url: &str) -> Option<String> {
     // sheet or any other resource is served byte for byte: a marker added to a
     // `.js` file makes it start with `<script>`, so the frame runs nothing at
     // all, and its own copy of `testdriver.js` never installs the driver.
-    let document = match response.header("content-type") {
+    let document = match header("content-type") {
         Some(field) => field.to_ascii_lowercase().contains("html"),
         None => segments.last().is_none_or(|name| {
             !name.contains('.') || name.ends_with(".html") || name.ends_with(".htm")
@@ -556,6 +608,17 @@ fn with_frame_driver(html: &str, path: &str) -> String {
     let mut out = html.to_owned();
     out.push_str(&tag);
     out
+}
+
+/// Builds the document a browser shows for a 4xx reply to a frame.
+///
+/// The frame still navigates and fires `load`, and its location is the address
+/// it asked for; only a 5xx or a reply the client rejects gives no document.
+fn error_document() -> String {
+    String::from(
+        "<!doctype html><meta charset=utf-8><title>404 Not Found</title>\
+         <body><p>The server cannot find this document.</p></body>",
+    )
 }
 
 /// Returns the byte offset of the last `needle` in `haystack`, ignoring case.

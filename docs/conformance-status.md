@@ -17,14 +17,14 @@ run, never from this page.
 |---|---|---|---|---|
 | WPT, html5lib parser cases | `3d7a5a5` | 62 case files, 1,973 cases | 1,973 cases | 2.5% of the 78,097 WPT test files |
 | WPT, `url/` cases | `3d7a5a5` | 4 run files, 1,376 cases | 1,376 cases | 100% of the 1,376 cases |
-| WPT, `dom/` harness | `3d7a5a5` | 731 run files of 868, 61,775 tests | 60,972 tests | 99% of the 61,775 tests |
-| WPT, `fetch/` harness | `3d7a5a5` | 92 run files of 57 recorded, 1,458 tests | 1,238 tests | 85% of the 1,458 tests |
-| WPT, `domparsing/` harness | `3d7a5a5` | 108 files, 2,580 tests | 984 tests | 38% of the 2,580 tests |
+| WPT, `dom/` harness | `3d7a5a5` | 731 run files of 868, 61,793 tests | 61,111 tests | 99% of the 61,793 tests |
+| WPT, `fetch/` harness | `3d7a5a5` | 92 run files of 57 recorded, 1,458 tests | 1,241 tests | 85% of the 1,458 tests |
+| WPT, `domparsing/` harness | `3d7a5a5` | 108 files, 2,650 tests | 984 tests | 37% of the 2,650 tests |
 | WPT, `mathml/` harness | `3d7a5a5` | 651 files, 2,902 tests | 40 tests | 1.4% of the 2,902 tests |
 | WPT, `html/` harness | `3d7a5a5` | 12,636 run files, 96,378 tests | 11,561 tests | 12.0% of the 96,378 tests |
 | WPT, `conformance-checkers/` | `3d7a5a5` | 4,400 files, 0 tests | 0 | 0% |
 | WPT, eight area harnesses | `3d7a5a5` | `svg/`, `referrer-policy/`, `content-security-policy/`, `mixed-content/`, `service-workers/`, `shadow-dom/`, `navigation-api/`, `webvtt/`: 7,137 files, 49,570 tests | 1,292 tests | 2.6% of the 49,570 tests |
-| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 788 pass, 1,707 fail, 16,495 skip | 788 case files | 4.1% of the 18,990 reftest files |
+| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 861 pass, 1,765 fail, 16,364 skip | 861 case files | 4.5% of the 18,990 reftest files |
 | Test262, V8 | `e4a5a93b` | 53,999 files of 54,293, 85,152 cases | 82,825 cases | 97.3% of the 85,152 cases |
 | Test262, Zip host | `e4a5a93b` | 53,999 files of 54,293, 85,152 cases | 82,788 cases | 97.2% of the 85,152 cases |
 
@@ -39,12 +39,12 @@ reads counts as not run, not as a measured failure.
 |---|---:|---:|---|---:|---:|---:|
 | `html/syntax/parsing` (outside the 78,097) | 62 `.dat` | — | cases | 1,973 | 0 | 0% |
 | `url/` | 6 | 0.0% | cases | 1,376 | 0 | 0% |
-| `dom/` | 796 | 1.0% | subtests | 60,954 | 821 | 1.3% |
-| `fetch/` | 346 | 0.4% | tests | 1,238 | 220 | 15.1% |
-| `cookies/` | 61 | 0.1% | tests | 424 | 117 (46 fail, 71 timeout) | 21.6% |
+| `dom/` | 796 | 1.0% | subtests | 61,111 | 682 | 1.1% |
+| `fetch/` | 346 | 0.4% | tests | 1,241 | 217 | 14.9% |
+| `cookies/` | 61 | 0.1% | tests | 477 | 64 (33 fail, 31 timeout) | 11.8% |
 | `xhr/` | 146 | 0.2% | tests | 495 | 128 (120 fail, 8 timeout) | 20.5% |
 | `domparsing/` | 104 | 0.1% | tests | 192 | 4,960 (4,576 fail, 384 timeout) | 96.3% |
-| `css/` reftests | 18,990 | 24.3% | files | 788 | 18,202 (1,707 fail, 16,495 skip) | 95.9% |
+| `css/` reftests | 18,990 | 24.3% | files | 861 | 18,129 (1,765 fail, 16,364 skip) | 95.5% |
 | `css/` other cases | 21,554 | 27.6% | files | 0 | 21,554 not run | 100% |
 | `html/` outside the parser cases | 12,275 | 15.7% | tests | 11,561 | 84,817 | 88.0% |
 | `conformance-checkers/` | 4,172 | 5.3% | files | 0 | 4,172 not run | 100% |
@@ -334,12 +334,24 @@ waits for an event or a promise that never settles. The usual missing APIs:
   `dom/observable` pass whole. One file stays in timeout because a
   `setInterval` that fires more than once does not settle the timer driver of
   the harness, not because of the API.
-- `element.createValueRange` of the tentative `OpaqueRange` suite is missing, so
-  its files fail whole.
+- `element.createValueRange` of the tentative `OpaqueRange` suite exists, and
+  8 of its 19 files pass whole. The other 11 fail 80 checks that need the
+  geometry of a line and a point, which the bindings do not lay out.
 - A shadow tree has no slots, no `assignedSlot` and no flattened tree, which
   costs the range and event files that walk one.
-- `MutationObserver` misses some childList records, and some
-  `DOMImplementation.createDocument` cases fail.
+- `MutationObserver` keeps one microtask for the realm and reports observers in
+  the order of their creation. A transient observer holds its record until the
+  notification, a new `observe` on the same target drops its transients at
+  every depth, and a removed node stays observed until that notification.
+  `MutationObserver-transient-registered-observers` passes 17 of 17 and
+  `MutationObserver-callback-order` 3 of 3. Some childList records are still
+  missing, because `dom.rs` announces them and some mutations it does not
+  announce, and some `DOMImplementation.createDocument` cases fail.
+- The `NamedNodeMap` of an element lists the qualified attribute names in
+  `ownKeys` as well as the indices. `setAttributeNS` keeps the prefix of an
+  attribute that exists, and `lookupNamespaceURI` starts from the owner
+  element of an attribute. `Node-lookupNamespaceURI` passes 75 of 75 and
+  `attributes.html` 57 of 67.
 
 The harness skips a file for one of four reasons:
 
@@ -589,7 +601,10 @@ In order of what moves the number most:
    and the sanitizer — which holds 1,528 of its remaining checks. A declarative
    shadow root does not attach, and an inserted `<script>` runs only through the
    `Unsafe` family.
-3. `element.createValueRange` in the tentative `OpaqueRange` suite.
+3. The geometry of the tentative `OpaqueRange` suite, whose other files
+   pass: `getBoundingClientRect` answers zero for every element, so a value
+   range has no width, and `highlight` and `highlightsFromPoint` need the CSS
+   Custom Highlight API.
 4. A handler content attribute such as `onclick` set through `setAttribute`
    installs no listener: it costs `remove-unscopable` and others.
    `shadowRoot.getElementById` is missing, and `createDocumentType` refuses a

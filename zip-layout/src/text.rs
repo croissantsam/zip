@@ -20,6 +20,7 @@
 mod collect;
 mod control;
 mod emit;
+mod inline_box;
 mod lines;
 mod style;
 

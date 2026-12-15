@@ -166,6 +166,86 @@ const WINDOW: &str = r#"
   var view = globalThis;
   var closedHere = false;
 
+  // The listeners of a window proxy. A proxy is not an EventTarget of the
+  // bindings, because those need a node of the tree, so it keeps its own list.
+  var LISTENERS = new WeakMap();
+
+  function listenersOf(target) {
+    var list = LISTENERS.get(target);
+    if (list === undefined) {
+      list = [];
+      LISTENERS.set(target, list);
+    }
+    return list;
+  }
+
+  function dispatchMessage(target, event) {
+    var list = listenersOf(target).slice();
+    for (var index = 0; index < list.length; index++) {
+      var listener = list[index];
+      try {
+        if (typeof listener === 'function') listener.call(target, event);
+        else if (listener !== null && typeof listener === 'object' &&
+                 typeof listener.handleEvent === 'function') {
+          listener.handleEvent(event);
+        }
+      } catch (error) {}
+    }
+    if (typeof target.__zipOnMessage === 'function') {
+      try {
+        target.__zipOnMessage.call(target, event);
+      } catch (error) {}
+    }
+  }
+
+  // The text of a `data:text/html` address, or null for any other address.
+  function dataText(href) {
+    var text = String(href);
+    if (text.slice(0, 5).toLowerCase() !== 'data:') return null;
+    var comma = text.indexOf(',');
+    if (comma < 0) return null;
+    var meta = text.slice(5, comma).toLowerCase();
+    if (meta.indexOf('text/html') < 0) return null;
+    var body = text.slice(comma + 1);
+    try {
+      if (meta.slice(-7) === ';base64') {
+        var raw = atob(body);
+        var bytes = new Uint8Array(raw.length);
+        for (var index = 0; index < raw.length; index++) {
+          bytes[index] = raw.charCodeAt(index);
+        }
+        return new TextDecoder().decode(bytes);
+      }
+      return decodeURIComponent(body);
+    } catch (error) {
+      return null;
+    }
+  }
+
+  // The document of a window that the engine did not make: `about:blank` and a
+  // `data:text/html` address parse here, in the realm that opened it. Another
+  // address gives no document, as a cross-origin window does.
+  function windowDocument(href) {
+    var page = globalThis.document;
+    if (page === null || page === undefined) return null;
+    var text = dataText(href);
+    if (text === null) {
+      var lowered = String(href).toLowerCase();
+      if (lowered !== '' && lowered !== 'about:blank') return null;
+      try {
+        return page.implementation.createHTMLDocument('');
+      } catch (error) {
+        return null;
+      }
+    }
+    if (typeof DOMParser !== 'function') return null;
+    try {
+      return new DOMParser().parseFromString(text, 'text/html');
+    } catch (error) {
+      return null;
+    }
+  }
+
   function count(value) {
     var number = Number(value);
     return number === number && number > 0 ? number : 0;
@@ -189,6 +269,65 @@ const WINDOW: &str = r#"
     // replaces it with a data property, as the WindowProxy object does.
     Object.defineProperty(this, 'opener', {
       get: function () { return this.__zipWindowOpener; },
+      enumerable: true,
+      configurable: true
+    });
+
+    // The document of an empty window or of a `data:` address lives in this
+    // realm, and the first read builds it. Another address has no document.
+    var proxy = this;
+    Object.defineProperty(this, 'document', {
+      get: function () {
+        if (proxy.__zipDocument === undefined) {
+          proxy.__zipDocument = windowDocument(href);
+        }
+        return proxy.__zipDocument;
+      },
+      configurable: true
+    });
+
+    // A proxy delivers `message` to its own listeners: the page that holds it
+    // is the only realm it has.
+    Object.defineProperty(this, 'postMessage', {
+      value: function postMessage(data, targetOrigin) {
+        var init = {
+          data: data,
+          origin: targetOrigin === undefined || targetOrigin === null
+            ? '' : String(targetOrigin),
+          source: view
+        };
+        var deliver = function () {
+          var event = new MessageEvent('message', init);
+          dispatchMessage(proxy, event);
+        };
+        if (typeof setTimeout === 'function') setTimeout(deliver, 0);
+        else deliver();
+      },
+      writable: true,
+      configurable: true
+    });
+    Object.defineProperty(this, 'addEventListener', {
+      value: function addEventListener(type, listener) {
+        if (type !== 'message' || listener === null || listener === undefined) return;
+        var list = listenersOf(proxy);
+        if (list.indexOf(listener) < 0) list.push(listener);
+      },
+      writable: true,
+      configurable: true
+    });
+    Object.defineProperty(this, 'removeEventListener', {
+      value: function removeEventListener(type, listener) {
+        if (type !== 'message') return;
+        var list = listenersOf(proxy);
+        var index = list.indexOf(listener);
+        if (index >= 0) list.splice(index, 1);
+      },
+      writable: true,
+      configurable: true
+    });
+    Object.defineProperty(this, 'onmessage', {
+      get: function () { return proxy.__zipOnMessage; },
+      set: function (value) { proxy.__zipOnMessage = value; },
       enumerable: true,
       configurable: true
     });
@@ -330,6 +469,22 @@ const WINDOW: &str = r#"
       globalThis.__zipWindowClose(-1);
     },
     writable: true,
+    configurable: true
+  });
+
+  // `navigator.cookieEnabled` says whether the document may store a cookie.
+  // A frame without cookie access keeps the legacy answer, true, because its
+  // write is refused by the sandbox rather than ignored.
+  if (globalThis.navigator === undefined) {
+    Object.defineProperty(view, 'navigator', {
+      value: {},
+      writable: true,
+      configurable: true
+    });
+  }
+  Object.defineProperty(globalThis.navigator, 'cookieEnabled', {
+    get: function () { return true; },
+    enumerable: true,
     configurable: true
   });
 })();

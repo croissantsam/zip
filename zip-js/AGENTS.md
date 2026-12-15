@@ -143,6 +143,13 @@ CSS layout or the shell.
   exist, with the traversal methods of each. The traversal runs in JavaScript
   over the node wrappers, because the document stays private to the session. A
   filter that calls back into its walker throws `InvalidStateError`.
+- `element.createValueRange(start, end)` makes a `ValueRange` over the value of
+  a `textarea`, or of an `input` of type `text`, `search`, `url`, `tel` or
+  `password`. Any other element throws `NotSupportedError`, and an offset past
+  the value throws `IndexSizeError`. The offsets follow the value: a write to
+  `value` resets the range, and `setRangeText` shifts an offset after the
+  replaced segment and pulls one inside it to the start. A control that leaves
+  the document, or changes its `type`, disconnects the range.
 - `document.createRange` and `new Range()` exist, with the boundary methods,
   the content methods and the `StaticRange` constructor. A range updates on the
   tree mutations it can see. `Range.createContextualFragment` parses its markup
@@ -285,10 +292,15 @@ a  plain `location` object. The setters go back through the brick, so a value
   because `node::install_node_methods` runs after the modules and would replace
   a wrapper there. `__zipNavigateFrame(name, url)` gives a new address to the
   `src` of a named frame, and the window of a frame answers `location` from the
-  URL of its document. A frame asks its host for the bytes of its `src` through
+  URL of its document. The window of a frame carries an own `opener` accessor
+  that answers null; the first write replaces it with a data property, and the
+  saved setter writes to the window it came from. A frame asks its host for the
+  bytes of its `src` through
   `set_frame_loader` (`FrameLoader`): the engine never reads a file or a
   socket itself, and a host that gives `None` leaves the frame empty. A frame
   runs no script and has no navigation.
+- `navigator.cookieEnabled` answers `true`, and so does the navigator of a
+  frame that a cookie policy would block: the realm has one cookie store.
 - `window.history`, `window.name`, `window.length`, `window.opener`,
   `window.closed` and `window.open` read and write through `WindowHost`, which
   a host installs with `set_window_host`. Every method has a default, so a
@@ -307,30 +319,73 @@ a  plain `location` object. The setters go back through the brick, so a value
   proxy object on a later call until it is closed. The `opener` of a proxy is
   an own accessor, and a write replaces it with a data property, as the
   `WindowProxy` object does; the getter of the page answers a proxy receiver
-  with the opener that proxy keeps.
+  with the opener that proxy keeps. A proxy also answers `document` for
+  `about:blank` and for a `data:text/html` address, parsed in the realm of the
+  opener; another address has no document. Its `postMessage` delivers a
+  `message` event to its own listeners in a later task, because a proxy is not
+  an event target of the bindings, and `onmessage` sets the one handler.
+- `document.domain` answers the host of the URL of the document, and a write
+  accepts that host or a suffix of it and refuses the rest with
+  `SecurityError`. `document.referrer` answers the address a host noted on the
+  document, or `""`; a frame document notes the address of the page that holds
+  it, and a frame with no source has the address `about:blank`. A frame
+  document with no doctype answers `compatMode` `BackCompat`, and every
+  document a script reads answers `readyState` `complete`. `localStorage` and `sessionStorage` are `Storage` objects
+  of the realm, with `getItem`, `setItem`, `removeItem`, `clear`, `key`,
+  `length` and named access; the engine keeps no store, so a reload starts
+  empty. `window.status` is a string the page reads and writes, and nothing
+  paints it. `navigator.userActivation` answers `isActive` and `hasBeenActive`
+  false, because the engine has no user activation yet. `BroadcastChannel`
+  keeps its channels in the realm: `postMessage` delivers a `MessageEvent` in a
+  later task to the other open channels of the same name, and `close` removes
+  the channel.
 - `Element.getClientRects` and `getBoundingClientRect` answer a zero-size
   rectangle, because the bindings lay nothing out; the test driver reads `[0]`.
-  `document.execCommand` answers `false`, except `insertText`: that one
-  inserts its text at the caret of the focused field and fires a trusted,
-  cancelable `beforeinput` and then `input`. A listener that cancels the
-  `beforeinput` leaves the value alone. `onbeforeinput` is a handler like
-  `oninput`, on the element and on the window.
+  `document.execCommand` answers `false`, except `insertText` and `insertHTML`,
+  which insert at the caret of the focused field and fire a trusted, cancelable
+  `beforeinput` and then `input`, and `delete` and `selectAll`, which edit the
+  selection or the focused control. A listener that cancels the `beforeinput`
+  leaves the value alone. `onbeforeinput` is a handler like `oninput`, on the
+  element and on the window. `document.designMode` is `off` until a script sets
+  `on`, and any other value is ignored. `queryCommandSupported` and
+  `queryCommandEnabled` answer for the known commands, and both throw
+  `InvalidStateError` on a document that is not HTML.
+- `valueAsNumber` reads a `number` or `range` value as its number, a `date`, `week`, `time` or `datetime-local` value as milliseconds, and a `month` value as months since 1970; an empty or invalid value gives `NaN`. Its setter writes the canonical text of that number, clears the value for `NaN`, and throws `TypeError` for an infinite number. `valueAsDate` answers a `Date` for `date`, `month`, `week` and `time`, `null` for `datetime-local`, and its setter throws `InvalidStateError` for any other type and `TypeError` for a value that is not a `Date`; `null` clears the value. `stepUp(n)` and `stepDown(n)` share one algorithm: a type that cannot step, or `step="any"`, throws `InvalidStateError`; an empty value starts at zero, a value below the minimum stays put, an unaligned value first moves to the nearest aligned value in the direction of the step, and the result clamps to the maximum or the minimum. `step` reflects its attribute, and an empty, negative or unparsable step falls back to the default of the type.
 - `input.dirName` and `textarea.dirName` reflect `dirname`, and a form-built
   `FormData` adds the `dirname` entry of a control that applies it. A form
   reset also puts an `output` back to its `defaultValue`, selects the first
   option of a single select that has no selection, and resets the checkedness,
   the file list, the text values and the option selection.
+- `HTMLCanvasElement` has `getContext('2d')`, which answers one shared
+  `CanvasRenderingContext2D` per canvas, and `toDataURL()` answers one fixed
+  1x1 PNG. The context records no pixel: the drawing calls do nothing and
+  `getImageData` gives transparent black. The methods sit on
+  `Element.prototype` guarded by the tag, because a parsed canvas keeps that
+  prototype; `width` and `height` stay on `HTMLCanvasElement.prototype`, so a
+  `width` on an image input keeps its own accessor.
 - `load` is never fired from inside another `load`: `frame` counts the handlers
   that are running (`FIRING`) and sends the next one to a microtask, so a test
   that sets the source of a second frame inside its handler sees the outer one
   finish first.
+- Named access answers a child window: `window.frames` is the collection of
+  the child windows, `window[<i>]` is the window of the i-th frame, and
+  `window.<id>` or `window.<name>` is the window of a frame element, the element
+  itself for any other element.
+- `customElements` is the registry: `define` checks the name, refuses a name the
+  standard reserves and refuses a second definition of one name, and
+  `get`, `getName` and `whenDefined` read it back. An element does not upgrade
+  yet: the factory of the bindings gives every element the prototype of its tag
+  and `HTMLElement` is not constructible, so a defined element keeps the
+  surface of its tag.
 - The store keeps only an HTML or XML kind, so a document notes the content
   type its creator asked for (`__zipContentType`). Without it a `parsererror`
   document, whose element is in the XHTML namespace, would call itself XHTML.
 - `HTMLElement`, `HTMLUnknownElement` and the per-tag interfaces exist, and
   `document.createElement` and `createElementNS` give a created element the
   prototype of its interface. An element the parser built keeps
-  `Element.prototype`.
+  `Element.prototype`, so `instanceof` reads the namespace and the local name
+  through `Symbol.hasInstance`: a parsed `input` is an `HTMLInputElement`, and
+  a tag with no interface is an `HTMLUnknownElement`.
 - `setAttribute` lowercases the name on an element in the HTML namespace, and
   `nodeName` returns the HTML-uppercased qualified name. A namespaced attribute
   keeps its case, and the `*NS` methods compare the local name exactly.
@@ -383,7 +438,8 @@ a  plain `location` object. The setters go back through the brick, so a value
 `src/` keeps one page API area per module: `range`, `mutation`,
 `collections`, `iterator`, `traversal`, `events`, `attrs`, `tokens`,
 `namespaces`, `implementation`, `interfaces`, `processing`, `dataset`,
-`order` (document order, `isEqualNode`), `style` (`CSSStyleDeclaration`),
+`order` (document order, `isEqualNode`), `style` (`CSSStyleDeclaration`,
+whose `element.style` property takes a string as `PutForwards=cssText`),
 `parser` (`DOMParser`), `selection` (`Selection`, `getSelection`),
 `move_before` (`Node.moveBefore`), `shadow` (`attachShadow`, `ShadowRoot`),
 `net` (`Headers`, `Request`, `Response`, `fetch`), `url_api` (`URL`),
@@ -393,8 +449,9 @@ a  plain `location` object. The setters go back through the brick, so a value
 `encode` (`btoa`, `atob`), `frame` (the `iframe` document, its window and its
 `load`), `window` (`window.open`, `window.name`, `window.length` and the
 `WindowHost` bridge), `history` (`window.history` and `popstate`), `xpath`
-(`XPathResult`, `document.evaluate`) and `named` (`window.frames`,
-`window.<id>` and `window.<name>`). A
+(`XPathResult`, `document.evaluate`), `named` (`window.frames`,
+`window.<id>`, `window.<name>` and `window[<i>]`), `custom_elements`
+(`customElements`) and `canvas` (`HTMLCanvasElement`, the 2D context). A
 module offers `install(scope)` for its
 classes and globals and `install_document(scope, object)` for its `document`
 methods; `bindings` calls both. A module owns its file and its test file under

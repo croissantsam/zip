@@ -8,7 +8,7 @@ use super::super::with_session;
 use super::element::*;
 use super::node::*;
 use super::support::*;
-use v8::{Local, Object, PinScope, Value};
+use v8::{Context, Local, Object, PinScope, Value};
 use zip_dom::NodeId;
 /// Builds the wrapper object of one node, or returns the one the page has.
 ///
@@ -34,6 +34,38 @@ pub(crate) fn node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Loc
     realm::remember_wrapper(scope, node, object);
     object
 }
+/// Returns the realm of an object: the context in which it was made.
+///
+/// A method of a frame realm can be called with a document or a node of the
+/// page as `this`. The DOM standard creates a node in the realm of its node
+/// document, so a creator reads the realm of its receiver from the context in
+/// which that receiver was made.
+pub(crate) fn realm_of_object<'s>(
+    scope: &PinScope<'s, '_>,
+    object: Local<'_, Object>,
+) -> Option<Local<'s, Context>> {
+    // A node takes the realm of its node document. A frame document names that
+    // realm even when the wrapper of the document was first made in the page
+    // realm, as the parser makes it before the frame opens.
+    if let Some(node) = node_from_object(scope, object)
+        && let Some(root) = with_session(|session| {
+            let document = &session.document;
+            let mut current = node;
+            loop {
+                match document.node(current)?.parent() {
+                    Some(parent) => current = parent,
+                    None => return Some(current),
+                }
+            }
+        })
+        .flatten()
+        && let Some(context) = realm::context_of_root(scope, root)
+    {
+        return Some(context);
+    }
+    object.get_creation_context(scope)
+}
+
 /// Builds the wrapper object of one node in the current realm and caches it
 /// there.
 fn build_node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s, Object> {

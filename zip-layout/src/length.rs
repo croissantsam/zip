@@ -3,15 +3,19 @@
 //! A length is a pixel value, a percentage, `auto` or a font-relative unit, and
 //! this module resolves each against a base or the font size of its element.
 
-use crate::*;
 use zip_style::{ComputedStyle, PropertyId};
 
 mod calc;
 mod function;
+mod horizontal;
+mod viewport;
 
 use calc::{Sum, calc_inside, expression, function as function_name};
 pub(crate) use function::Function;
 use function::{read as read_function, resolve as resolve_function};
+pub(crate) use horizontal::{Horizontal, horizontal, horizontal_in};
+pub(crate) use viewport::ViewportUnit;
+use zip_base::ViewportSize;
 
 /// Font size of the root element, which `rem` resolves against.
 pub(crate) const ROOT_FONT: f32 = 16.0;
@@ -31,6 +35,15 @@ pub(crate) enum Length {
         px: f32,
         /// The percentage part, kept as a fraction of the base.
         percent: f32,
+    },
+    /// A viewport unit, `vw`, `vh`, `vmin` or `vmax`, kept as a factor.
+    ///
+    /// It resolves where the viewport size is known, in [`Length::resolve_in`].
+    Viewport {
+        /// Which of the four units it is.
+        unit: ViewportUnit,
+        /// How many units of one percent of the viewport it is.
+        factor: f32,
     },
     /// A `min()`, `max()` or `clamp()` of up to four lengths.
     ///
@@ -90,6 +103,9 @@ impl Length {
                 return resolved.is_finite().then_some(Self::Px(resolved));
             }
         }
+        if let Some((unit, factor)) = ViewportUnit::read(value) {
+            return Some(Self::Viewport { unit, factor });
+        }
         if value == "0" || value.eq_ignore_ascii_case("0PX") {
             return Some(Self::Px(0.0));
         }
@@ -97,9 +113,24 @@ impl Length {
     }
 
     /// Returns the length in CSS pixels, or `None` for `auto`.
+    ///
+    /// A viewport unit has no size to resolve against here and gives `None`;
+    /// [`Length::resolve_in`] is the form that carries the viewport.
     pub(crate) fn resolve(self, base: f32) -> Option<f32> {
+        self.resolve_in(base, None)
+    }
+
+    /// Returns the length in CSS pixels, with the size of the viewport.
+    ///
+    /// `None` means `auto`, or a viewport unit that no caller could resolve.
+    pub(crate) fn resolve_in(self, base: f32, viewport: Option<ViewportSize>) -> Option<f32> {
         match self {
             Self::Auto => None,
+            Self::Viewport { unit, factor } => {
+                let viewport = viewport?;
+                let value = unit.resolve(factor, viewport);
+                value.is_finite().then_some(value)
+            }
             Self::Px(value) => value.is_finite().then_some(value),
             Self::Percent(fraction) => {
                 let value = base * fraction;
@@ -172,77 +203,6 @@ pub(crate) fn margin_px(style: Option<&ComputedStyle<'_>>, property: PropertyId,
     }
 }
 
-/// The horizontal metrics of one block inside a containing block.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Horizontal {
-    /// Used left margin, in CSS pixels.
-    pub(crate) margin_left: f32,
-    /// Left padding, in CSS pixels.
-    pub(crate) padding_left: f32,
-    /// Right padding, in CSS pixels.
-    pub(crate) padding_right: f32,
-    /// Top padding, in CSS pixels.
-    pub(crate) padding_top: f32,
-    /// Bottom padding, in CSS pixels.
-    pub(crate) padding_bottom: f32,
-    /// Border width on each side, in CSS pixels.
-    pub(crate) border_width: f32,
-    /// Border color, when the box paints a border.
-    pub(crate) border_color: Option<[u8; 4]>,
-    /// Used content width, in CSS pixels.
-    pub(crate) content_width: f32,
-}
-
-/// Resolves the horizontal metrics of one block.
-///
-/// `base` is the width of the containing block content box: a percentage and
-/// the free space of an `auto` margin resolve against it. `default_margin` is
-/// the user agent margin of the element, [`BODY_MARGIN`] for the body and zero
-/// for a descendant.
-pub(crate) fn horizontal(
-    style: Option<&ComputedStyle<'_>>,
-    base: f32,
-    default_margin: f32,
-) -> Horizontal {
-    let (border_width, border_color) = border(style);
-    let padding_left = length_px(style, PropertyId::PaddingLeft, base).unwrap_or(0.0);
-    let padding_right = length_px(style, PropertyId::PaddingRight, base).unwrap_or(0.0);
-    let padding_top = length_px(style, PropertyId::PaddingTop, base).unwrap_or(0.0);
-    let padding_bottom = length_px(style, PropertyId::PaddingBottom, base).unwrap_or(0.0);
-
-    let left = margin(style, PropertyId::MarginLeft, base, default_margin);
-    let right = margin(style, PropertyId::MarginRight, base, default_margin);
-    let edges = padding_left + padding_right + 2.0 * border_width;
-    let fill = |left: f32, right: f32| (base - left - right - edges).max(0.0);
-    let content_width = match length(style, PropertyId::Width) {
-        Some(declared) => declared.resolve(base).map_or_else(
-            || fill(left.unwrap_or(0.0), right.unwrap_or(0.0)),
-            |value| value.max(0.0),
-        ),
-        None => fill(left.unwrap_or(0.0), right.unwrap_or(0.0)),
-    };
-
-    // A box whose width is `auto` fills the containing block, so no free space
-    // is left and its `auto` margins end up at zero. A box of declared width
-    // gives its free space to the `auto` sides, half each when both are `auto`.
-    let free = (base - content_width - edges - left.unwrap_or(0.0) - right.unwrap_or(0.0)).max(0.0);
-    let margin_left = match (left, right) {
-        (Some(left), _) => left,
-        (None, Some(_)) => free,
-        (None, None) => free / 2.0,
-    };
-    Horizontal {
-        margin_left,
-        padding_left,
-        padding_right,
-        padding_top,
-        padding_bottom,
-        border_width,
-        border_color,
-        content_width,
-    }
-}
-
 /// Returns the declared length of a property, when the cascade sets one.
 pub(crate) fn length(style: Option<&ComputedStyle<'_>>, property: PropertyId) -> Option<Length> {
     let style = style?;
@@ -292,8 +252,21 @@ pub(crate) fn length_px(
     property: PropertyId,
     base: f32,
 ) -> Option<f32> {
+    length_px_in(style, property, base, None)
+}
+
+/// Returns a declared length in CSS pixels, with the size of the viewport.
+///
+/// `None` means `auto`, a form the reader refuses, or a viewport unit that no
+/// viewport could resolve.
+pub(crate) fn length_px_in(
+    style: Option<&ComputedStyle<'_>>,
+    property: PropertyId,
+    base: f32,
+    viewport: Option<ViewportSize>,
+) -> Option<f32> {
     length(style, property)?
-        .resolve(base)
+        .resolve_in(base, viewport)
         .map(|value| value.max(0.0))
 }
 
@@ -329,15 +302,21 @@ pub(crate) fn vertical_margin(
     }
 }
 
-/// Returns a declared height in CSS pixels, when the containing block has a
-/// definite height.
+/// Returns a declared height in CSS pixels, with the size of the viewport.
 ///
-/// A percentage height of an indefinite containing block is `auto`, which is
-/// what CSS does with it.
-pub(crate) fn used_height(style: Option<&ComputedStyle<'_>>, base: Option<f32>) -> Option<f32> {
+/// `None` means `auto`, or a percentage of a containing block that has no
+/// definite height.
+pub(crate) fn used_height_in(
+    style: Option<&ComputedStyle<'_>>,
+    base: Option<f32>,
+    viewport: Option<ViewportSize>,
+) -> Option<f32> {
     let declared = length(style, PropertyId::Height)?;
     match declared {
         Length::Auto => None,
+        Length::Viewport { .. } => declared
+            .resolve_in(0.0, viewport)
+            .map(|value| value.max(0.0)),
         Length::Px(value) => value.is_finite().then_some(value.max(0.0)),
         Length::Percent(fraction) => base.map(|base| (base * fraction).max(0.0)),
         Length::Calc { px, percent } => match base {
