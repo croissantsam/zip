@@ -312,6 +312,7 @@ pub(crate) fn layout_block_sized(
         border_color: metrics.border_color,
         border_style: border_kind(style),
         border_radius: 0.0,
+        corner_shape: CornerShape::Round,
         clip_path: None,
         gradient: None,
         layer: None,
@@ -368,6 +369,7 @@ pub(crate) fn layout_block_sized(
         block.height = height;
         block.gradient = gradient(style, width, height);
         block.border_radius = radius(style, width, height);
+        block.corner_shape = corner_shape(style);
         block.clip_path = clip_path(style, width, height);
         block.layer = layer(style, x, border_top, width, height);
         // A relative box moves after this pass, but its offset path is measured
