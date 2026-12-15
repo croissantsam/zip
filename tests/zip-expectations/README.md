@@ -41,8 +41,7 @@ same harness. The `wpt.svg.expectations`, `wpt.referrer-policy.expectations`,
 `wpt.service-workers.expectations`, `wpt.shadow-dom.expectations`,
 `wpt.navigation-api.expectations` and `wpt.webvtt.expectations` entries cover
 their areas, through the same harness. `wpt.conformance-checkers.expectations`
-records that area with 0 tests: it checks markup, not browser behavior. The `wpt.fetch.expectations` entries cover the `fetch/` directories that run,
-through the same harness. The `wpt.cookies.expectations` and
+records that area with 0 tests: it checks markup, not browser behavior. The `wpt.fetch.expectations` entries cover `fetch/`, through the same harness. The `wpt.cookies.expectations` and
 `wpt.xhr.expectations` entries cover `cookies/` and `xhr/` the same way. The `test262.expectations` entries cover the Test262
 files on bare V8, and `test262.host.expectations` covers them in the Zip host
 realm; both run by `zip-test262`. The

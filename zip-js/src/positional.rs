@@ -213,7 +213,7 @@ fn partial_update(
 /// and the template leaves the tree. The shadow classes hold their records in
 /// JavaScript, so the host builds the array of new nodes and lets
 /// `__zipAttachDeclarativeShadowRoots` walk it.
-fn attach_declarative_shadow_roots(scope: &mut PinScope<'_, '_>, inserted: &[NodeId]) {
+pub(crate) fn attach_declarative_shadow_roots(scope: &mut PinScope<'_, '_>, inserted: &[NodeId]) {
     if inserted.is_empty() {
         return;
     }

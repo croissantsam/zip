@@ -35,6 +35,10 @@ thread_local! {
     /// The node document a creator noted for the root of a detached tree, so a
     /// later adoption reads the document the node leaves.
     static OWNER_DOCUMENTS: RefCell<HashMap<u32, u32>> = RefCell::new(HashMap::new());
+    /// The inert document that owns the contents of the templates of one
+    /// document. A template-contents owner document maps to itself, so a
+    /// template inside template contents keeps the same owner.
+    static TEMPLATE_OWNERS: RefCell<HashMap<u32, u32>> = RefCell::new(HashMap::new());
 }
 
 /// The security token that every realm of one page shares.
@@ -44,7 +48,7 @@ thread_local! {
 /// makes one token object and every frame realm gets that same object: a token
 /// of its own in each realm throws `TypeError: no access` when the page reads a
 /// node that lives in a frame, and the other way round.
-fn origin_token<'s>(scope: &mut PinScope<'s, '_>) -> Option<Local<'s, v8::Value>> {
+pub(crate) fn origin_token<'s>(scope: &mut PinScope<'s, '_>) -> Option<Local<'s, v8::Value>> {
     if let Some(token) =
         ORIGIN_TOKEN.with(|cell| cell.borrow().as_ref().map(|token| Local::new(scope, token)))
     {
@@ -83,6 +87,7 @@ pub(crate) fn open_frame_realm<'s>(
             context.set_security_token(token);
         }
         super::bindings::install_with_root(scope, context, Some(root))?;
+        super::crypto::install(scope)?;
         super::named::install(scope)?;
         super::custom_elements::install(scope)?;
         super::url_api::install(scope)?;
@@ -93,6 +98,7 @@ pub(crate) fn open_frame_realm<'s>(
         super::net::install(scope)?;
         super::xhr::install(scope)?;
         super::events::install(scope)?;
+        super::worker::install(scope)?;
         super::window::install(scope)?;
         super::broadcast::install(scope)?;
         super::history::install(scope)?;
@@ -280,6 +286,25 @@ pub(crate) fn context_of_realm_root<'s>(
     })
 }
 
+/// Returns the template-contents owner document of `document`, and makes one
+/// when the document has none yet. The document itself is the owner when it
+/// already is a template-contents owner document.
+pub(crate) fn template_contents_owner(document: NodeId) -> Option<NodeId> {
+    if let Some(found) = TEMPLATE_OWNERS.with(|cell| cell.borrow().get(&document.get()).copied()) {
+        return NodeId::from_raw(found);
+    }
+    // The template contents owner document is an HTML document, so its
+    // `createElement` lowercases a name.
+    let inert = super::with_session_mut(|session| Some(session.document.create_document(true)))
+        .flatten()?;
+    TEMPLATE_OWNERS.with(|cell| {
+        let mut map = cell.borrow_mut();
+        map.insert(document.get(), inert.get());
+        map.insert(inert.get(), inert.get());
+    });
+    Some(inert)
+}
+
 /// Notes the node document of a detached root a creator made.
 pub(crate) fn remember_owner_document(node: NodeId, document: NodeId) {
     OWNER_DOCUMENTS.with(|cell| {
@@ -370,6 +395,38 @@ pub(crate) fn remember_adopted(scope: &PinScope<'_, '_>, child: NodeId, old: Nod
     });
 }
 
+/// Drops the cached wrappers and node maps of a document before a live parse
+/// replaces it.
+///
+/// The new document starts its node ids at the same numbers as the old one, so
+/// a cached wrapper of an old node would otherwise answer for a new node of
+/// another kind. The wrapper of the document root stays, because the page
+/// keeps its one `document` object.
+pub(crate) fn reset_document_wrappers(scope: &mut PinScope<'_, '_>) {
+    let Some(root) = super::with_session(|session| Some(session.document.root())).flatten() else {
+        return;
+    };
+    let global = scope.get_current_context().global(scope);
+    if let Some(key) = super::bindings::string(scope, "__zipNodeCache") {
+        let _ = global.set(scope, key.into(), Object::new(scope).into());
+    }
+    NODE_WRAPPERS.with(|cell| {
+        let mut wrappers = cell.borrow_mut();
+        let slot = wrappers
+            .get_mut(root.get() as usize)
+            .and_then(|slot| slot.take());
+        wrappers.clear();
+        if let Some(slot) = slot {
+            wrappers.resize_with(root.get() as usize + 1, || None);
+            wrappers[root.get() as usize] = Some(slot);
+        }
+    });
+    DOCUMENT_REALMS.with(|cell| cell.borrow_mut().clear());
+    CREATION_REALMS.with(|cell| cell.borrow_mut().clear());
+    OWNER_DOCUMENTS.with(|cell| cell.borrow_mut().clear());
+    TEMPLATE_OWNERS.with(|cell| cell.borrow_mut().clear());
+}
+
 /// Returns the context of the realm that owns `root`.
 ///
 /// A frame document root names the realm of its frame. The page root names the
@@ -402,7 +459,9 @@ pub(crate) fn close_frame_realms() {
     DOCUMENT_REALMS.with(|cell| cell.borrow_mut().clear());
     CREATION_REALMS.with(|cell| cell.borrow_mut().clear());
     OWNER_DOCUMENTS.with(|cell| cell.borrow_mut().clear());
+    TEMPLATE_OWNERS.with(|cell| cell.borrow_mut().clear());
     super::connection::clear();
+    super::worker::clear();
 }
 
 /// The result of one evaluation in a [`ScriptRealm`].
@@ -496,6 +555,7 @@ impl<'a> ScriptRealm<'a> {
                 context.set_security_token(token);
             }
             let installed = super::bindings::install(scope, context)
+                .and_then(|()| super::crypto::install(scope))
                 .and_then(|()| super::named::install(scope))
                 .and_then(|()| super::custom_elements::install(scope))
                 .and_then(|()| super::url_api::install(scope))
@@ -506,6 +566,7 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| super::net::install(scope))
                 .and_then(|()| super::xhr::install(scope))
                 .and_then(|()| super::events::install(scope))
+                .and_then(|()| super::worker::install(scope))
                 .and_then(|()| super::window::install(scope))
                 .and_then(|()| super::broadcast::install(scope))
                 .and_then(|()| super::history::install(scope))
@@ -551,10 +612,11 @@ impl<'a> ScriptRealm<'a> {
     pub fn pump(&mut self) -> usize {
         let finished = super::net::take_finished();
         let parts = super::net::take_parts();
-        if finished.is_empty() && parts.is_empty() {
+        let workers = super::worker::has_pending();
+        if finished.is_empty() && parts.is_empty() && !workers {
             return 0;
         }
-        let count = finished.len() + parts.len();
+        let mut count = finished.len() + parts.len();
         let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut self.isolate));
         let scope = &mut handle_scope.init();
         let context = Local::new(scope, &self.context);
@@ -565,7 +627,37 @@ impl<'a> ScriptRealm<'a> {
         for (id, result) in finished {
             super::net::settle(scope, id, result);
         }
+        count += super::worker::pump(scope);
         count
+    }
+
+    /// Parses `html` as the page document and runs its scripts as the parser
+    /// reads them.
+    ///
+    /// A script runs when the parser reaches its end tag, before the next
+    /// token is read. The parser writes reach `MutationObserver` before the
+    /// next script, and microtasks run before and after each script. The final
+    /// tree replaces the document of the page.
+    pub fn parse_html(&mut self, html: &str) {
+        let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut self.isolate));
+        let scope = &mut handle_scope.init();
+        let context = Local::new(scope, &self.context);
+        let scope = &mut v8::ContextScope::new(scope, context);
+        super::live_parser::parse_html_live(scope, html);
+    }
+
+    /// Parses `xml` as the page document and runs its XHTML scripts as the
+    /// parser reads them.
+    ///
+    /// Returns `false` when the text is not well formed; the page document
+    /// keeps the part that was parsed.
+    #[must_use]
+    pub fn parse_xml(&mut self, xml: &str) -> bool {
+        let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut self.isolate));
+        let scope = &mut handle_scope.init();
+        let context = Local::new(scope, &self.context);
+        let scope = &mut v8::ContextScope::new(scope, context);
+        super::live_parser::parse_xml_live(scope, xml)
     }
 
     /// Returns a handle that stops the running script from another thread.

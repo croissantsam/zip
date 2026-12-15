@@ -6,6 +6,9 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+brotli = "8"
+flate2 = "1"
+ruzstd = "0.9"
 whatwg-url-parser = { path = "../third-party/whatwg-url-parser" }
 
 [lints]

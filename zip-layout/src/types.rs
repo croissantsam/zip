@@ -67,6 +67,8 @@ pub struct BlockBox {
     /// size or clip area is not the initial one. Absent means one tile that
     /// covers the border box, which is what the painter did before.
     pub layer: Option<Background>,
+    /// True when `background-clip: text` clips the background to the text.
+    pub background_clip_text: bool,
     /// Outer shadow of the box, when `box-shadow` declares one the reader
     /// understands.
     pub shadow: Option<BoxShadow>,

@@ -22,6 +22,19 @@ pub(crate) fn is_grid(style: Option<&ComputedStyle<'_>>) -> bool {
     grid_style::is_grid(style)
 }
 
+/// Reports whether this grid declares a subgrid track axis.
+pub(crate) fn is_subgrid(style: Option<&ComputedStyle<'_>>) -> bool {
+    let Some(style) = style else {
+        return false;
+    };
+    [
+        style.get(PropertyId::GridTemplateColumns),
+        style.get(PropertyId::GridTemplateRows),
+    ]
+    .iter()
+    .any(|value| value.to_ascii_lowercase().contains("subgrid"))
+}
+
 /// What one laid-out item needs to be moved to its cell.
 struct ItemBox {
     /// The placed item.
@@ -307,7 +320,7 @@ pub(crate) fn layout_grid(
         });
         if align == Align::Stretch
             && height_auto
-            && cell_height - margin_top - margin_bottom > box_height
+            && (clips(child_style) || cell_height - margin_top - margin_bottom > box_height)
             && let Some(block) = flow.boxes.get_mut(item.start)
         {
             block.height = (cell_height - margin_top - margin_bottom).max(0.0);
@@ -322,6 +335,17 @@ pub(crate) fn layout_grid(
         }
         shift(&mut flow.boxes[item.start..item.end], dx, dy);
         shift_runs(&mut flow.runs[item.run_start..item.run_end], dx, dy);
+        if clips(child_style)
+            && let Some(block) = flow.boxes.get(item.start).copied()
+        {
+            let block_clip = [
+                block.x + block.border_width,
+                block.y + block.border_width,
+                block.x + block.width - block.border_width,
+                block.y + block.height - block.border_width,
+            ];
+            crate::clip_runs(&mut flow.runs[item.run_start..item.run_end], block_clip);
+        }
     }
     total_height
 }

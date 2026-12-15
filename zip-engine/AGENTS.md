@@ -41,8 +41,10 @@ AppKit, the C ABI, browser chrome, CSS, layout or rendering internals.
 - `Page::from_html`: one page without an engine. `Page::from_html_at_url`
   gives that page an absolute address as its first history entry.
 - `Page::run_script`, `Page::open_script_realm`, `ScriptOutcome`,
-  `ScriptRealm`, `ScriptEvaluation`, `FrameLoader`: re-exported from `zip-js`,
-  which owns the realm and the DOM bindings.
+  `ScriptRealm`, `ScriptEvaluation`, `FrameLoader`, `ScriptLoader`,
+  `ScriptSource`: re-exported from `zip-js`, which owns the realm and the DOM
+  bindings. `Page::set_script_loader` gives an external script its text and
+  response type.
 - `Page::set_network`, `Network`, `Request`, `Response`, `RequestId`,
   `NetError`, `HttpNetwork`, `SharedNetwork`: the transport under page
   `fetch`. `zip-js` owns the promise; this crate owns the socket.

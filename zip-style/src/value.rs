@@ -659,7 +659,7 @@ pub(crate) fn text_box_trim(value: &str) -> Option<&str> {
 
 /// Reports whether a word names a background clip area.
 fn is_clip(word: &str) -> bool {
-    ["border-box", "padding-box", "content-box"]
+    ["border-box", "padding-box", "content-box", "text"]
         .iter()
         .any(|keyword| keyword.eq_ignore_ascii_case(word))
 }
@@ -673,6 +673,9 @@ pub(crate) fn is_border_width(word: &str) -> bool {
         || word
             .strip_suffix("px")
             .or_else(|| word.strip_suffix("PX"))
+            .or_else(|| word.strip_suffix("em"))
+            .or_else(|| word.strip_suffix("rem"))
+            .or_else(|| word.strip_suffix("ch"))
             .is_some_and(|number| number.trim().parse::<f32>().is_ok())
 }
 

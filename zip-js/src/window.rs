@@ -16,7 +16,7 @@
 
 use crate::ScriptError;
 use crate::bindings::{error, set_function, string, throw_dom_exception};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
 
@@ -129,6 +129,19 @@ pub trait WindowHost: Send + Sync {
 
 thread_local! {
     static HOST: RefCell<Option<Arc<dyn WindowHost>>> = const { RefCell::new(None) };
+    /// Set while a frame fires its unload events: a browser refuses a popup
+    /// from a page that is being unloaded, as the term nesting level does.
+    static UNLOADING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Marks whether an unload of a frame is in progress.
+pub(crate) fn set_unloading(value: bool) {
+    UNLOADING.with(|cell| cell.set(value));
+}
+
+/// Reports whether a frame unload is in progress.
+pub(crate) fn is_unloading() -> bool {
+    UNLOADING.with(|cell| cell.get())
 }
 
 /// Installs the windows and the history that the page bindings read and write.
@@ -279,7 +292,11 @@ const WINDOW: &str = r#"
     Object.defineProperty(this, 'document', {
       get: function () {
         if (proxy.__zipDocument === undefined) {
-          proxy.__zipDocument = windowDocument(href);
+          var made = windowDocument(href);
+          if (made !== null && made !== undefined) {
+            try { made.__zipDefaultView = proxy; } catch (error) {}
+          }
+          proxy.__zipDocument = made;
         }
         return proxy.__zipDocument;
       },
@@ -378,6 +395,14 @@ const WINDOW: &str = r#"
     configurable: true
   });
 
+  Object.defineProperty(WindowProxy.prototype, 'open', {
+    value: function open(url, target, features) {
+      return globalThis.open(url, target, features);
+    },
+    writable: true,
+    configurable: true
+  });
+
   Object.defineProperty(WindowProxy.prototype, 'close', {
     value: function close() { globalThis.__zipWindowClose(this.__zipWindowId); },
     writable: true,
@@ -443,6 +468,10 @@ const WINDOW: &str = r#"
 
   Object.defineProperty(view, 'open', {
     value: function open(url, target, features) {
+      if (typeof globalThis.__zipUnloading === 'function' &&
+          globalThis.__zipUnloading()) {
+        return null;
+      }
       var href = url === undefined || url === null ? 'about:blank' : String(url);
       var name = target === undefined || target === null ? '_blank' : String(target);
       var windowFeatures = features === undefined || features === null ? '' : String(features);
@@ -529,6 +558,8 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     set_function(scope, global, "__zipWindowClosed", window_closed);
     set_function(scope, global, "__zipWindowClose", window_close);
     set_function(scope, global, "__zipWindowOpen", window_open);
+    set_function(scope, global, "__zipSetUnloading", set_unloading_binding);
+    set_function(scope, global, "__zipUnloading", window_unloading);
     set_function(scope, global, "__zipFrameCount", frame_count);
     let source =
         string(scope, WINDOW).ok_or_else(|| error("cannot allocate the window bindings"))?;
@@ -594,12 +625,35 @@ fn window_close(
     with_host(|host| host.close(id), ());
 }
 
+/// Runs `__zipSetUnloading`: marks whether an unload of a frame is running.
+fn set_unloading_binding(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let value = arguments.get(0).boolean_value(scope);
+    set_unloading(value);
+}
+
+/// Runs `__zipUnloading`: whether an unload of a frame is in progress.
+fn window_unloading(
+    scope: &mut PinScope<'_, '_>,
+    _arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    return_value.set(v8::Boolean::new(scope, is_unloading()).into());
+}
+
 /// Runs `__zipWindowOpen`: the identifier of the new window, or `-1`.
 fn window_open(
     scope: &mut PinScope<'_, '_>,
     arguments: FunctionCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
+    if is_unloading() {
+        return_value.set(v8::Number::new(scope, -1.0).into());
+        return;
+    }
     let url = optional_text(&arguments, scope, 0);
     let target = arguments.get(1).to_rust_string_lossy(scope);
     let features = arguments.get(2).to_rust_string_lossy(scope);

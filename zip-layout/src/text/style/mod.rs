@@ -115,6 +115,11 @@ pub(super) struct TextStyle {
     pub(super) color: [u8; 4],
     /// How the text treats white space.
     pub(super) white_space: WhiteSpace,
+    /// True when a word may break between two glyphs to avoid overflow, from
+    /// `overflow-wrap` or `word-break`.
+    pub(super) break_words: bool,
+    /// True when a break between two glyphs lowers the min-content width.
+    pub(super) breaks_min_content: bool,
     /// Character case and width transform.
     pub(super) transform: TextTransform,
     /// Decoration lines of this text, from `text-decoration-*`.
@@ -136,6 +141,39 @@ pub(super) struct TextStyle {
     pub(super) left_margin: f32,
     /// Right margin of the inline element, in CSS pixels; negative pulls in.
     pub(super) right_margin: f32,
+    /// Left border width of the inline element, in CSS pixels.
+    pub(super) left_border: f32,
+    /// Right border width of the inline element, in CSS pixels.
+    pub(super) right_border: f32,
+}
+
+/// Returns the width of one side of an inline border, in CSS pixels.
+fn side_border(
+    style: &ComputedStyle<'_>,
+    width: PropertyId,
+    kind: PropertyId,
+    font_size: f32,
+) -> f32 {
+    let side_style = style.get(kind);
+    if !side_style.eq_ignore_ascii_case("none")
+        && !side_style.eq_ignore_ascii_case("hidden")
+        && !side_style.trim().is_empty()
+    {
+        return spacing(style.get(width), font_size).max(0.0);
+    }
+    if border_none(style) {
+        0.0
+    } else {
+        spacing(style.get(PropertyId::BorderWidth), font_size).max(0.0)
+    }
+}
+
+/// Reports whether a box border has no width or a style that paints nothing.
+fn border_none(style: &ComputedStyle<'_>) -> bool {
+    let border_style = style.get(PropertyId::BorderStyle);
+    border_style.eq_ignore_ascii_case("none")
+        || border_style.eq_ignore_ascii_case("hidden")
+        || border_style.trim().is_empty()
 }
 
 /// Reads `text-transform` into the forms the text pass applies.
@@ -165,6 +203,8 @@ impl TextStyle {
                 word_spacing: 0.0,
                 color: [0, 0, 0, 255],
                 white_space: WhiteSpace::Normal,
+                break_words: false,
+                breaks_min_content: false,
                 transform: TextTransform::None,
                 decoration: None,
                 tab_size: 8.0,
@@ -175,6 +215,8 @@ impl TextStyle {
                 right_padding: 0.0,
                 left_margin: 0.0,
                 right_margin: 0.0,
+                left_border: 0.0,
+                right_border: 0.0,
             };
         };
         let color = color::parse(style.get(PropertyId::Color)).unwrap_or([0, 0, 0, 255]);
@@ -183,6 +225,15 @@ impl TextStyle {
                 underline_offset(style.get(PropertyId::TextUnderlineOffset), font_size);
             decoration
         });
+        let overflow_wrap = style.get(PropertyId::OverflowWrap);
+        let word_break = style.get(PropertyId::WordBreak);
+        let break_words = overflow_wrap.eq_ignore_ascii_case("break-word")
+            || overflow_wrap.eq_ignore_ascii_case("anywhere")
+            || word_break.eq_ignore_ascii_case("break-all")
+            || word_break.eq_ignore_ascii_case("break-word");
+        let breaks_min_content = overflow_wrap.eq_ignore_ascii_case("anywhere")
+            || word_break.eq_ignore_ascii_case("break-all")
+            || word_break.eq_ignore_ascii_case("break-word");
         Self {
             font_size,
             line_height: line_height(style.get(PropertyId::LineHeight), font_size),
@@ -190,6 +241,8 @@ impl TextStyle {
             word_spacing: spacing(style.get(PropertyId::WordSpacing), font_size),
             color,
             white_space: WhiteSpace::read(style.get(PropertyId::WhiteSpace)),
+            break_words,
+            breaks_min_content,
             transform: transform(style.get(PropertyId::TextTransform)),
             decoration,
             tab_size: tab_size(style.get(PropertyId::TabSize), font_size),
@@ -203,6 +256,18 @@ impl TextStyle {
             right_padding: spacing(style.get(PropertyId::PaddingRight), font_size).max(0.0),
             left_margin: spacing(style.get(PropertyId::MarginLeft), font_size),
             right_margin: spacing(style.get(PropertyId::MarginRight), font_size),
+            left_border: side_border(
+                style,
+                PropertyId::BorderLeftWidth,
+                PropertyId::BorderLeftStyle,
+                font_size,
+            ),
+            right_border: side_border(
+                style,
+                PropertyId::BorderRightWidth,
+                PropertyId::BorderRightStyle,
+                font_size,
+            ),
         }
     }
 
@@ -286,6 +351,8 @@ pub(super) fn block_style(
     style.right_padding = 0.0;
     style.left_margin = 0.0;
     style.right_margin = 0.0;
+    style.left_border = 0.0;
+    style.right_border = 0.0;
     // A `pre` element keeps its white space by the user agent stylesheet.
     if style.white_space == WhiteSpace::Normal
         && document
@@ -333,6 +400,10 @@ pub(super) struct Indent {
     pub(super) rest: f32,
     /// Indent of a line after a forced break, in CSS pixels.
     pub(super) after_break: f32,
+    /// True when `hanging-punctuation: first` is set.
+    pub(super) hang_first: bool,
+    /// True when `hanging-punctuation: last` is set.
+    pub(super) hang_last: bool,
 }
 
 impl Indent {
@@ -342,6 +413,8 @@ impl Indent {
             first: 0.0,
             rest: 0.0,
             after_break: 0.0,
+            hang_first: false,
+            hang_last: false,
         }
     }
 }
@@ -379,10 +452,19 @@ pub(super) fn text_indent(style: Option<&ComputedStyle<'_>>, width: f32, font_si
     } else {
         0.0
     };
+    let hanging = style.get(PropertyId::HangingPunctuation);
+    let hang_first = hanging
+        .split_whitespace()
+        .any(|word| word.eq_ignore_ascii_case("first"));
+    let hang_last = hanging
+        .split_whitespace()
+        .any(|word| word.eq_ignore_ascii_case("last"));
     Indent {
         first,
         rest,
         after_break,
+        hang_first,
+        hang_last,
     }
 }
 

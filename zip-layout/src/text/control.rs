@@ -29,6 +29,8 @@ pub(super) struct Control {
     pub(super) align: Alignment,
     /// True when the text inside the control runs right to left.
     pub(super) rtl: bool,
+    /// True when the control clips its content to its padding box.
+    clips: bool,
 }
 
 impl Control {
@@ -55,6 +57,7 @@ impl Control {
         let height = crate::length_px(computed, PropertyId::Height, base)
             .unwrap_or_else(|| rows.max(1.0) * style.line_height);
         let rtl = is_rtl(document, styles, node);
+        let clips = crate::clips(computed);
         let paint = style.paint;
         let mut inner = style;
         // The control paints its own box; its inner text must not paint a
@@ -68,7 +71,13 @@ impl Control {
             paint,
             align: alignment(computed, rtl),
             rtl,
+            clips,
         }
+    }
+
+    /// True when the control clips its content to its padding box.
+    pub(super) fn clips(&self) -> bool {
+        self.clips
     }
 
     /// Width of the border, in CSS pixels; zero when the box paints none.

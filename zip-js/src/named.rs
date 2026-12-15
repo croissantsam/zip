@@ -72,10 +72,27 @@ const NAMED: &str = r#"
     return element;
   }
 
+  var FRAME_ORDER = new WeakMap();
+  var NEXT_FRAME = 1;
+  function orderOf(element) {
+    var order = FRAME_ORDER.get(element);
+    if (order === undefined) {
+      order = NEXT_FRAME;
+      NEXT_FRAME += 1;
+      FRAME_ORDER.set(element, order);
+    }
+    return order;
+  }
   function frameList(doc) {
     var windows = [];
     if (doc) {
-      var elements = doc.querySelectorAll(FRAMES);
+      var elements = Array.prototype.slice.call(doc.querySelectorAll(FRAMES));
+      for (var orderIndex = 0; orderIndex < elements.length; orderIndex++) {
+        orderOf(elements[orderIndex]);
+      }
+      elements.sort(function (first, second) {
+        return orderOf(first) - orderOf(second);
+      });
       for (var index = 0; index < elements.length; index++) {
         var view = elements[index].contentWindow;
         if (view) {

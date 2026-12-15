@@ -260,6 +260,10 @@ pub enum ResponsePart {
         headers: Vec<(String, String)>,
         /// URL of the response: the last hop of a redirect chain.
         url: String,
+        /// Whether the chain followed at least one redirect.
+        redirected: bool,
+        /// Every URL of the chain, in request order, ending with `url`.
+        url_list: Vec<String>,
     },
     /// One piece of the response body.
     Chunk(Vec<u8>),
@@ -345,6 +349,8 @@ thread_local! {
     static NETWORK: RefCell<Option<Box<dyn Network>>> = const { RefCell::new(None) };
     /// The realm root that started each request still waiting for its answer.
     static REQUEST_REALMS: RefCell<HashMap<u64, NodeId>> = RefCell::new(HashMap::new());
+    /// The worker that started each request still waiting for its answer.
+    static REQUEST_WORKERS: RefCell<HashMap<u64, u64>> = RefCell::new(HashMap::new());
 }
 
 /// Sets the network that page requests use on this thread.
@@ -506,7 +512,11 @@ fn fetch_start(
     let request = read_request(scope, &arguments);
     let identifier = match start(request) {
         Ok(id) => {
-            if let Some(root) = crate::realm::current_realm_root(scope) {
+            if let Some(worker) = crate::worker::current_worker_id(scope) {
+                REQUEST_WORKERS.with(|cell| {
+                    cell.borrow_mut().insert(id.get(), worker);
+                });
+            } else if let Some(root) = crate::realm::current_realm_root(scope) {
                 REQUEST_REALMS.with(|cell| {
                     cell.borrow_mut().insert(id.get(), root);
                 });
@@ -617,6 +627,13 @@ pub(crate) fn settle(
     id: RequestId,
     result: Result<Response, NetError>,
 ) {
+    let worker = REQUEST_WORKERS.with(|cell| cell.borrow_mut().remove(&id.get()));
+    if let Some(worker) = worker {
+        crate::worker::with_worker_context(scope, worker, |scope| {
+            settle_in_realm(scope, id, result)
+        });
+        return;
+    }
     let root = REQUEST_REALMS.with(|cell| cell.borrow_mut().remove(&id.get()));
     if let Some(root) = root
         && crate::realm::current_realm_root(scope) != Some(root)
@@ -703,6 +720,11 @@ fn settle_in_realm(
 /// The call reaches `__zipNetPart` of the realm, which gives the piece to the
 /// request that owns the identifier when it asked for pieces.
 pub(crate) fn part(scope: &mut PinScope<'_, '_>, id: RequestId, part: ResponsePart) {
+    let worker = REQUEST_WORKERS.with(|cell| cell.borrow().get(&id.get()).copied());
+    if let Some(worker) = worker {
+        crate::worker::with_worker_context(scope, worker, |scope| part_in_realm(scope, id, part));
+        return;
+    }
     let root = REQUEST_REALMS.with(|cell| cell.borrow().get(&id.get()).copied());
     if let Some(root) = root
         && crate::realm::current_realm_root(scope) != Some(root)
@@ -727,20 +749,32 @@ fn part_in_realm(scope: &mut PinScope<'_, '_>, id: RequestId, part: ResponsePart
     let Ok(function) = v8::Local::<v8::Function>::try_from(value) else {
         return;
     };
-    let (kind, status, second, third, fourth) = match part {
+    let (kind, status, second, third, fourth, redirected, url_list) = match part {
         ResponsePart::Head {
             status,
             status_text,
             headers,
             url,
+            redirected,
+            url_list,
         } => (
             0,
             status as i32,
             status_text,
             flatten_headers(&headers),
             url,
+            redirected,
+            url_list.join("\n"),
         ),
-        ResponsePart::Chunk(bytes) => (1, 0, String::new(), latin1(&bytes), String::new()),
+        ResponsePart::Chunk(bytes) => (
+            1,
+            0,
+            String::new(),
+            latin1(&bytes),
+            String::new(),
+            false,
+            String::new(),
+        ),
     };
     let id_value = Integer::new(scope, id.get() as i32);
     let kind_value = Integer::new(scope, kind);
@@ -754,6 +788,9 @@ fn part_in_realm(scope: &mut PinScope<'_, '_>, id: RequestId, part: ResponsePart
     let Some(fourth_value) = v8::String::new(scope, &fourth) else {
         return;
     };
+    let Some(url_list_value) = v8::String::new(scope, &url_list) else {
+        return;
+    };
     let arguments = [
         id_value.into(),
         kind_value.into(),
@@ -761,6 +798,8 @@ fn part_in_realm(scope: &mut PinScope<'_, '_>, id: RequestId, part: ResponsePart
         second_value.into(),
         third_value.into(),
         fourth_value.into(),
+        v8::Boolean::new(scope, redirected).into(),
+        url_list_value.into(),
     ];
     function.call(scope, global.into(), &arguments);
 }

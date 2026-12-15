@@ -232,7 +232,7 @@ fn handle(mut stream: TcpStream, root: &Path, ports: Ports, stash: &Path) -> std
             stream.write_all(&reply)?;
             stream.flush()
         }
-        handlers::Reply::Handler(file) => python::serve(&file, &request, stash, &mut stream),
+        handlers::Reply::Handler(file) => python::serve(&file, root, &request, stash, &mut stream),
     }
 }
 

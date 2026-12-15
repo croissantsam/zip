@@ -33,6 +33,7 @@ mod canvas;
 mod collections;
 mod connection;
 mod cookie;
+mod crypto;
 mod custom_elements;
 mod data_transfer;
 mod dataset;
@@ -45,6 +46,7 @@ mod history;
 mod implementation;
 mod interfaces;
 mod iterator;
+mod live_parser;
 mod move_before;
 mod mutation;
 mod named;
@@ -67,6 +69,7 @@ mod tokens;
 mod traversal;
 mod url_api;
 mod window;
+mod worker;
 mod xhr;
 mod xpath;
 
@@ -85,11 +88,41 @@ use std::sync::Once;
 use v8::{Local, PinScope, Value};
 use zip_dom::{Document, NodeId};
 
+/// The text and response metadata of a frame resource a host loads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FrameSource {
+    /// The source text of the frame.
+    pub text: String,
+    /// The `Content-Type` field of the response, as the server sent it.
+    pub content_type: Option<String>,
+    /// URL of the response after redirects, or empty when the host does not know it.
+    pub url: String,
+}
+
 /// The function a host gives to load the source of a frame resource.
 ///
-/// It receives the URL of the frame and returns the text to parse, or `None`
-/// when the host has no such resource.
-pub type FrameLoader = Box<dyn FnMut(&str) -> Option<String>>;
+/// It receives the URL of the frame and returns its text, type and final URL,
+/// or `None` when the host has no such resource.
+pub type FrameLoader = Box<dyn FnMut(&str) -> Option<FrameSource>>;
+
+/// The text and response type of an external script a host loads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScriptSource {
+    /// The source text of the script.
+    pub text: String,
+    /// The `Content-Type` field of the response, as the server sent it.
+    pub content_type: Option<String>,
+    /// Whether the response carries `X-Content-Type-Options: nosniff`.
+    pub nosniff: bool,
+    /// URL of the response after redirects, or empty when the host does not know it.
+    pub url: String,
+}
+
+/// The function a host gives to load the source of an external script.
+///
+/// It receives the URL of the script and returns its text with the type of the
+/// response, or `None` when the host has no such resource.
+pub type ScriptLoader = Box<dyn FnMut(&str) -> Option<ScriptSource>>;
 
 /// The document that a realm runs over.
 ///
@@ -115,6 +148,10 @@ thread_local! {
     static FRAME_LOADER: RefCell<Option<FrameLoader>> = const { RefCell::new(None) };
 }
 
+thread_local! {
+    static SCRIPT_LOADER: RefCell<Option<ScriptLoader>> = const { RefCell::new(None) };
+}
+
 /// Sets the loader that a frame uses for its `src`.
 ///
 /// The loader belongs to the thread, because a realm borrows the document the
@@ -129,8 +166,24 @@ pub fn set_frame_loader(loader: Option<FrameLoader>) {
 /// `None` means the host has no such resource, and the frame keeps an empty
 /// document. Nothing here reads the network or the file system: the host owns
 /// both.
-pub(crate) fn load_frame_source(url: &str) -> Option<String> {
+pub(crate) fn load_frame_source(url: &str) -> Option<FrameSource> {
     FRAME_LOADER.with(|cell| cell.borrow_mut().as_mut().and_then(|loader| loader(url)))
+}
+
+/// Sets the loader that an external script uses for its `src`.
+///
+/// The loader belongs to the thread, like the frame loader. A host sets it
+/// before it opens the realm; `None` means that no external script loads.
+pub fn set_script_loader(loader: Option<ScriptLoader>) {
+    SCRIPT_LOADER.with(|cell| *cell.borrow_mut() = loader);
+}
+
+/// Loads the source and response type of an external script.
+///
+/// `None` means the host has no such resource. Nothing here reads the network
+/// or the file system: the host owns both.
+pub(crate) fn load_script_resource(url: &str) -> Option<ScriptSource> {
+    SCRIPT_LOADER.with(|cell| cell.borrow_mut().as_mut().and_then(|loader| loader(url)))
 }
 
 /// Reports whether the host gave a loader that a frame uses for its `src`.

@@ -105,6 +105,21 @@ fn build_node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s
             set_getter(scope, object, "namespaceURI", element_get_namespace_uri);
             set_getter(scope, object, "prefix", element_get_prefix);
             set_getter(scope, object, "localName", element_get_local_name);
+            // The wrapper keeps `Element.prototype`, and its own `constructor`
+            // names the interface of its tag.
+            if let Some(name) = string(scope, "__zipElementInterfaceConstructor")
+                && let Some(global) = Some(scope.get_current_context().global(scope))
+                && let Some(function) = global.get(scope, name.into())
+                && function.is_function()
+                && let Some(constructor) = string(scope, "constructor")
+                && let Some(interface) =
+                    function
+                        .cast::<v8::Function>()
+                        .call(scope, global.into(), &[object.into()])
+                && !interface.is_null_or_undefined()
+            {
+                object.set(scope, constructor.into(), interface);
+            }
             // The content of a template is its fragment child, and only a
             // template element has one.
             if is_template_node(node) {

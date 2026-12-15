@@ -884,20 +884,15 @@ skip css/css-backgrounds/background-clip/clip-text-dynamic-text-change.html @pai
 skip css/css-backgrounds/background-clip/clip-text-ellipsis.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-backgrounds/background-clip/clip-text-flex.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-backgrounds/background-clip/clip-text-fragmentation.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-backgrounds/background-clip/clip-text-inline-block-child.html @paint the page differs from its reference
 skip css/css-backgrounds/background-clip/clip-text-inline.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-backgrounds/background-clip/clip-text-multi-line.html @paint the page differs from its reference
 skip css/css-backgrounds/background-clip/clip-text-multiline-background-image.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-backgrounds/background-clip/clip-text-multiline-linebreak.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-backgrounds/background-clip/clip-text-on-body-not-propagated-to-root.html @paint the page differs from its reference
 skip css/css-backgrounds/background-clip/clip-text-on-body-propagated-to-root.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-backgrounds/background-clip/clip-text-on-body-scroll.html @paint 1 case not rendered: a page runs a script
 skip css/css-backgrounds/background-clip/clip-text-on-root.html @paint 1 case not rendered: a page has text (no font declaration)
 fail css/css-backgrounds/background-clip/clip-text-out-of-flow-child.html @paint the page differs from its reference
-fail css/css-backgrounds/background-clip/clip-text-relative-child.html @paint the page differs from its reference
 skip css/css-backgrounds/background-clip/clip-text-scaled.html @paint 1 case not rendered: a page has text (no font declaration)
 fail css/css-backgrounds/background-clip/clip-text-stacking-context-child-002.html @paint the page differs from its reference
-fail css/css-backgrounds/background-clip/clip-text-stacking-context-child.html @paint the page differs from its reference
 skip css/css-backgrounds/background-clip/clip-text-text-decorations.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-backgrounds/background-clip/clip-text-text-emphasis.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-backgrounds/background-clip/clip-text-transform.html @paint 1 case not rendered: a page has text (no font declaration)
@@ -3627,7 +3622,6 @@ skip css/css-contain/content-visibility/content-visibility-animation-and-scroll.
 skip css/css-contain/content-visibility/content-visibility-animation-becomes-visible.html @paint 1 case not rendered: a page runs a script
 skip css/css-contain/content-visibility/content-visibility-auto-img-001.html @paint 1 case not rendered: a page runs a script
 skip css/css-contain/content-visibility/content-visibility-auto-in-iframe.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <iframe>
-fail css/css-contain/content-visibility/content-visibility-auto-intrinsic-width.html @paint the page differs from its reference
 skip css/css-contain/content-visibility/content-visibility-auto-nested-scroll.html @paint 1 case not rendered: a page runs a script
 skip css/css-contain/content-visibility/content-visibility-auto-nested.html @paint 1 case not rendered: a page runs a script
 skip css/css-contain/content-visibility/content-visibility-auto-print.html @paint 1 case not rendered: a page has text (no font declaration)
@@ -4293,7 +4287,6 @@ fail css/css-flexbox/abspos/flex-abspos-staticpos-margin-002.html @paint the pag
 fail css/css-flexbox/abspos/flex-abspos-staticpos-margin-003.html @paint the page differs from its reference
 fail css/css-flexbox/abspos/flexbox-abspos-child-001a.html @paint the page differs from its reference
 fail css/css-flexbox/abspos/flexbox-abspos-child-001b.html @paint the page differs from its reference
-fail css/css-flexbox/abspos/flexbox-abspos-child-002.html @paint the page differs from its reference
 skip css/css-flexbox/abspos/flexbox_absolute-atomic.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-flexbox/abspos/flexbox_inline-abspos.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-flexbox/abspos/position-absolute-005.html @paint 1 case not rendered: a page runs a script
@@ -6400,7 +6393,6 @@ skip css/css-grid/grid-definition/grid-support-named-grid-lines-002.html @paint 
 skip css/css-grid/grid-definition/grid-support-named-grid-lines-003.html @paint 1 case not rendered: a page has text (no font declaration)
 fail css/css-grid/grid-definition/grid-template-columns-fit-content-001.html @paint the page differs from its reference
 fail css/css-grid/grid-definition/grid-template-rows-fit-content-001.html @paint the page differs from its reference
-fail css/css-grid/grid-flex-spanning-items-001.html @paint the page differs from its reference
 skip css/css-grid/grid-flexible-track-free-space-distribution.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-grid/grid-fragmentation-between-rows-001-print.tentative.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-grid/grid-in-table-cell-with-img.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
@@ -6834,20 +6826,14 @@ skip css/css-grid/grid-lanes/grid-placement/row-explicit-placement-006.tentative
 skip css/css-grid/grid-lanes/grid-placement/row-explicit-placement-007.tentative.html @paint 1 case not rendered: a page runs a script
 skip css/css-grid/grid-lanes/grid-placement/row-explicit-placement-008.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-grid/grid-lanes/intrinsic-sizing/column-intrinsic-inline-container-size.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-001.html @paint the page differs from its reference
-fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-002.html @paint the page differs from its reference
-fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-003.html @paint the page differs from its reference
-fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-004.html @paint the page differs from its reference
-fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-005.html @paint the page differs from its reference
 skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-006.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-007.html @paint the page differs from its reference
 skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-008.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-010.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-011.html @paint 1 case not rendered: a page runs a script
-fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-013.html @paint the page differs from its reference
 skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-014.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-015.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-logical-001.html @paint 1 case not rendered: a page has text (no font declaration)
+skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-row-005.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-row-001.html @paint the page differs from its reference
 fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-row-002.html @paint the page differs from its reference
 fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-row-003.html @paint the page differs from its reference
@@ -6989,7 +6975,6 @@ skip css/css-grid/grid-lanes/item-placement/row-negative-margin-002.html @paint 
 skip css/css-grid/grid-lanes/item-placement/row-negative-margin-003.html @paint 1 case not rendered: a page has text (no font declaration)
 fail css/css-grid/grid-lanes/item-placement/row-negative-margin-004.html @paint the page differs from its reference
 skip css/css-grid/grid-lanes/items/column-flex-and-intrinsic-sizes.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-grid/grid-lanes/items/column-flex-spanning-items.html @paint the page differs from its reference
 skip css/css-grid/grid-lanes/items/column-intrinsic-track-sizes-min-size.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-grid/grid-lanes/items/column-item-minmax-img-001.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 skip css/css-grid/grid-lanes/items/column-item-minmax-img-002.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
@@ -10220,9 +10205,7 @@ skip css/css-overflow/single-axis-overflow-clip-rtl.html @paint 1 case not rende
 skip css/css-overflow/single-axis-overflow-scroll-to-clip.html @paint 1 case not rendered: a page runs a script
 skip css/css-overflow/single-axis-scroll-container-independent-formatting-context.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-overflow/table-max-content-with-scrollable-descendant.html @paint 1 case not rendered: both pages paint the same color
-fail css/css-overflow/text-overflow-001.html @paint the page differs from its reference
 fail css/css-overflow/text-overflow-002.html @paint the page differs from its reference
-fail css/css-overflow/text-overflow-003.html @paint the page differs from its reference
 fail css/css-overflow/text-overflow-004.html @paint the page differs from its reference
 skip css/css-overflow/text-overflow-005.html @paint 1 case not rendered: a page runs a script
 skip css/css-overflow/text-overflow-006.html @paint 1 case not rendered: a page has text (no font declaration)
@@ -10246,7 +10229,6 @@ skip css/css-overflow/text-overflow-028.html @paint 1 case not rendered: a page 
 skip css/css-overflow/text-overflow-029.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-overflow/text-overflow-030.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-overflow/text-overflow-change-color.html @paint 1 case not rendered: a page runs a script
-fail css/css-overflow/text-overflow-ellipsis-001.html @paint the page differs from its reference
 fail css/css-overflow/text-overflow-ellipsis-002.html @paint the page differs from its reference
 skip css/css-overflow/text-overflow-ellipsis-003.html @paint 1 case not rendered: a page runs a script
 skip css/css-overflow/text-overflow-ellipsis-bidi-grapheme-001.html @paint 1 case not rendered: a page has text (no font declaration)
@@ -10256,7 +10238,6 @@ skip css/css-overflow/text-overflow-ellipsis-editing-input.html @paint 1 case no
 fail css/css-overflow/text-overflow-ellipsis-first-line.html @paint the page differs from its reference
 skip css/css-overflow/text-overflow-ellipsis-indent-001.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-overflow/text-overflow-ellipsis-multiline-001.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-overflow/text-overflow-ellipsis-rtl-001.html @paint the page differs from its reference
 skip css/css-overflow/text-overflow-ellipsis-textarea-with-caret.html @paint 1 case not rendered: a page runs a script
 fail css/css-overflow/text-overflow-ellipsis-vertical-001.html @paint the page differs from its reference
 fail css/css-overflow/text-overflow-ellipsis-vertical-rtl-001.html @paint the page differs from its reference
@@ -12040,9 +12021,7 @@ skip css/css-sizing/block-size-with-min-or-max-content-6.html @paint 1 case not 
 skip css/css-sizing/block-size-with-min-or-max-content-7.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-sizing/block-size-with-min-or-max-content-table-1a.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-sizing/block-size-with-min-or-max-content-table-1b.html @paint 1 case not rendered: both pages paint the same color
-fail css/css-sizing/border-box-and-max-content-001.html @paint the page differs from its reference
 fail css/css-sizing/border-box-and-max-content-002.html @paint the page differs from its reference
-fail css/css-sizing/border-box-and-max-content-003.html @paint the page differs from its reference
 skip css/css-sizing/calc-margins-block.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-sizing/calc-margins-fieldset-content.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-sizing/calc-margins-fieldset-legend.html @paint 1 case not rendered: a page has text (no font declaration)
@@ -12053,28 +12032,18 @@ skip css/css-sizing/canvas-intrinsic-dynamic.html @paint 1 case not rendered: a 
 skip css/css-sizing/clone-intrinsic-size.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-sizing/clone-nowrap-intrinsic-size-bidi.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-sizing/clone-nowrap-intrinsic-size.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-001.html @paint the page differs from its reference
-fail css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-002.html @paint the page differs from its reference
-fail css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-003.html @paint the page differs from its reference
-fail css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-004.html @paint the page differs from its reference
-fail css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-005.html @paint the page differs from its reference
 skip css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-006.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-007.html @paint the page differs from its reference
 skip css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-008.html @paint 1 case not rendered: a page has text (no font declaration)
 fail css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-010.html @paint the page differs from its reference
-fail css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-011.html @paint the page differs from its reference
 skip css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-012.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 skip css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-013.html @paint 1 case not rendered: a page runs a script
 skip css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-014.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-015.html @paint 1 case not rendered: a page has text (no font declaration)
 fail css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-016.html @paint the page differs from its reference
 skip css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-017.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-019.html @paint the page differs from its reference
 skip css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-020.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 fail css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-021.html @paint the page differs from its reference
-fail css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-022.html @paint the page differs from its reference
 fail css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-023.html @paint the page differs from its reference
-fail css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-024.html @paint the page differs from its reference
 fail css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-025.html @paint the page differs from its reference
 skip css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-026.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-027.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
@@ -12139,8 +12108,6 @@ skip css/css-sizing/intrinsic-height-abspos-percentage-child-004.html @paint 1 c
 skip css/css-sizing/intrinsic-height-abspos-percentage-child.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-sizing/intrinsic-height-abspos-stretch-percentage-child.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-sizing/intrinsic-height-fixedpos-percentage-child.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-sizing/intrinsic-percent-non-replaced-001.html @paint the page differs from its reference
-fail css/css-sizing/intrinsic-percent-non-replaced-002.html @paint the page differs from its reference
 fail css/css-sizing/intrinsic-percent-non-replaced-003.html @paint the page differs from its reference
 skip css/css-sizing/intrinsic-percent-non-replaced-007.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-sizing/intrinsic-percent-non-replaced-008.html @paint 1 case not rendered: a page has text (no font declaration)
@@ -12521,14 +12488,12 @@ fail css/css-text/hanging-punctuation/hanging-punctuation-allow-end-inlines.html
 fail css/css-text/hanging-punctuation/hanging-punctuation-allow-end.html @paint the page differs from its reference
 skip css/css-text/hanging-punctuation/hanging-punctuation-block-bound-001.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/hanging-punctuation/hanging-punctuation-first-002.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-text/hanging-punctuation/hanging-punctuation-first-and-last-together.html @paint the page differs from its reference
 skip css/css-text/hanging-punctuation/hanging-punctuation-first-ascii-quote.html @paint 1 case not rendered: a page runs a script
 fail css/css-text/hanging-punctuation/hanging-punctuation-first-rtl.html @paint the page differs from its reference
 fail css/css-text/hanging-punctuation/hanging-punctuation-first-whitespace.html @paint the page differs from its reference
 fail css/css-text/hanging-punctuation/hanging-punctuation-first.html @paint the page differs from its reference
 skip css/css-text/hanging-punctuation/hanging-punctuation-inline-001.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/hanging-punctuation/hanging-punctuation-inline-bound-001.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-text/hanging-punctuation/hanging-punctuation-last-ascii-quote.html @paint the page differs from its reference
 fail css/css-text/hanging-punctuation/hanging-punctuation-last-rtl.html @paint the page differs from its reference
 fail css/css-text/hanging-punctuation/hanging-punctuation-last-whitespace.html @paint the page differs from its reference
 fail css/css-text/hanging-punctuation/hanging-punctuation-last.html @paint the page differs from its reference
@@ -12900,14 +12865,12 @@ skip css/css-text/line-breaking/segment-break-transformation-ignorable-1.html @p
 skip css/css-text/line-breaking/segment-break-transformation-punctuation-001.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/line-breaking/segment-break-transformation-punctuation-002.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/line-breaking/segment-break-transformation-punctuation-003.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-text/overflow-wrap/overflow-wrap-002.html @paint the page differs from its reference
 skip css/css-text/overflow-wrap/overflow-wrap-anywhere-001.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/overflow-wrap/overflow-wrap-anywhere-002.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/overflow-wrap/overflow-wrap-anywhere-003.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/overflow-wrap/overflow-wrap-anywhere-004.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/overflow-wrap/overflow-wrap-anywhere-005.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/overflow-wrap/overflow-wrap-anywhere-006.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-text/overflow-wrap/overflow-wrap-anywhere-008.html @paint the page differs from its reference
 skip css/css-text/overflow-wrap/overflow-wrap-anywhere-009.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/overflow-wrap/overflow-wrap-anywhere-010.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/overflow-wrap/overflow-wrap-anywhere-011.html @paint 1 case not rendered: a page has text (no font declaration)
@@ -12933,16 +12896,12 @@ skip css/css-text/overflow-wrap/overflow-wrap-cluster-001.html @paint 1 case not
 skip css/css-text/overflow-wrap/overflow-wrap-cluster-002.html @paint 1 case not rendered: a page has text (no font declaration)
 fail css/css-text/overflow-wrap/overflow-wrap-min-content-size-001.html @paint the page differs from its reference
 skip css/css-text/overflow-wrap/overflow-wrap-min-content-size-002.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-text/overflow-wrap/overflow-wrap-min-content-size-004.html @paint the page differs from its reference
-fail css/css-text/overflow-wrap/overflow-wrap-min-content-size-005.html @paint the page differs from its reference
-fail css/css-text/overflow-wrap/overflow-wrap-min-content-size-006.html @paint the page differs from its reference
 skip css/css-text/overflow-wrap/overflow-wrap-min-content-size-007.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/overflow-wrap/overflow-wrap-min-content-size-008.html @paint 1 case not rendered: a page has text (no font declaration)
 fail css/css-text/overflow-wrap/overflow-wrap-min-content-size-009.html @paint the page differs from its reference
 skip css/css-text/overflow-wrap/overflow-wrap-normal-keep-all-001.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/overflow-wrap/overflow-wrap-shaping-001.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-text/overflow-wrap/overflow-wrap-shaping-002.html @paint 1 case not rendered: a page needs a resource: url()
-fail css/css-text/overflow-wrap/word-wrap-002.html @paint the page differs from its reference
 skip css/css-text/shaping/monospace-contextual-forms-incremental.html @paint 1 case not rendered: a page runs a script
 skip css/css-text/shaping/reference/shaping-000-ref.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-text/shaping/reference/shaping-001-ref.html @paint 1 case not rendered: a page needs a resource: url()
@@ -13138,9 +13097,7 @@ skip css/css-text/text-indent/text-indent-dynamic-hanging-001.html @paint 1 case
 skip css/css-text/text-indent/text-indent-dynamic-hanging-002.html @paint 1 case not rendered: a page runs a script
 fail css/css-text/text-indent/text-indent-each-line-after-block-level-box.html @paint the page differs from its reference
 fail css/css-text/text-indent/text-indent-each-line-hanging.html @paint the page differs from its reference
-fail css/css-text/text-indent/text-indent-length-001.html @paint the page differs from its reference
 fail css/css-text/text-indent/text-indent-length-002.html @paint the page differs from its reference
-fail css/css-text/text-indent/text-indent-min-max-content-001.html @paint the page differs from its reference
 skip css/css-text/text-indent/text-indent-overflow.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/text-indent/text-indent-percentage-002.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/text-indent/text-indent-percentage-003.html @paint 1 case not rendered: a page has text (no font declaration)
@@ -13212,7 +13169,6 @@ skip css/css-text/text-transform/text-transform-full-size-kana-005.html @paint 1
 skip css/css-text/text-transform/text-transform-full-size-kana-006.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/text-transform/text-transform-full-size-kana-007.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/text-transform/text-transform-full-size-kana-008.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-text/text-transform/text-transform-fullwidth-008.html @paint the page differs from its reference
 fail css/css-text/text-transform/text-transform-fullwidth-009.html @paint the page differs from its reference
 skip css/css-text/text-transform/text-transform-fullwidth-010.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/text-transform/text-transform-fullwidth-011.html @paint 1 case not rendered: a page has text (no font declaration)
@@ -13332,9 +13288,6 @@ skip css/css-text/white-space/break-spaces-newline-013.html @paint 1 case not re
 skip css/css-text/white-space/break-spaces-newline-014.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/break-spaces-newline-015.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/break-spaces-newline-016.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-text/white-space/break-spaces-tab-004.html @paint the page differs from its reference
-fail css/css-text/white-space/break-spaces-tab-005.html @paint the page differs from its reference
-fail css/css-text/white-space/break-spaces-tab-006.html @paint the page differs from its reference
 skip css/css-text/white-space/break-spaces-with-ideographic-space-002.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/break-spaces-with-ideographic-space-003.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/break-spaces-with-ideographic-space-005.html @paint 1 case not rendered: a page has text (no font declaration)
@@ -13441,7 +13394,6 @@ skip css/css-text/white-space/pre-line-052.html @paint 1 case not rendered: a pa
 skip css/css-text/white-space/pre-line-with-space-and-newline.html @paint 1 case not rendered: a page runs a script
 skip css/css-text/white-space/pre-wrap-008.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/pre-wrap-009.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-text/white-space/pre-wrap-017.html @paint the page differs from its reference
 skip css/css-text/white-space/pre-wrap-018.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/pre-wrap-051.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/pre-wrap-052.html @paint 1 case not rendered: a page has text (no font declaration)
@@ -13450,7 +13402,6 @@ fail css/css-text/white-space/pre-wrap-align-end-002.html @paint the page differ
 fail css/css-text/white-space/pre-wrap-align-left-002.html @paint the page differs from its reference
 fail css/css-text/white-space/pre-wrap-align-right-002.html @paint the page differs from its reference
 fail css/css-text/white-space/pre-wrap-align-start-002.html @paint the page differs from its reference
-fail css/css-text/white-space/pre-wrap-float-001.html @paint the page differs from its reference
 skip css/css-text/white-space/pre-wrap-leading-spaces-001.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/pre-wrap-leading-spaces-002.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/pre-wrap-leading-spaces-003.html @paint 1 case not rendered: a page has text (no font declaration)
@@ -13515,9 +13466,6 @@ fail css/css-text/white-space/text-wrap-balance-text-indent-001.html @paint the 
 skip css/css-text/white-space/text-wrap-balance-word-spacing-001.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 skip css/css-text/white-space/text-wrap-nowrap-001.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/textarea-always-preserves-spaces-001.tentative.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-text/white-space/textarea-break-spaces-001.html @paint the page differs from its reference
-fail css/css-text/white-space/textarea-pre-wrap-011.html @paint the page differs from its reference
-fail css/css-text/white-space/textarea-pre-wrap-012.html @paint the page differs from its reference
 skip css/css-text/white-space/textarea-pre-wrap-014.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/trailing-ideographic-space-001.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/trailing-ideographic-space-002.html @paint 1 case not rendered: a page has text (no font declaration)
@@ -13558,35 +13506,12 @@ skip css/css-text/white-space/trailing-ogham-007.html @paint 1 case not rendered
 skip css/css-text/white-space/trailing-other-space-separators-001.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/trailing-other-space-separators-003.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/trailing-other-space-separators-004.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-text/white-space/trailing-other-space-separators-break-spaces-001.html @paint the page differs from its reference
-fail css/css-text/white-space/trailing-other-space-separators-break-spaces-002.html @paint the page differs from its reference
-fail css/css-text/white-space/trailing-other-space-separators-break-spaces-003.html @paint the page differs from its reference
-fail css/css-text/white-space/trailing-other-space-separators-break-spaces-004.html @paint the page differs from its reference
-fail css/css-text/white-space/trailing-other-space-separators-break-spaces-005.html @paint the page differs from its reference
-fail css/css-text/white-space/trailing-other-space-separators-break-spaces-006.html @paint the page differs from its reference
-fail css/css-text/white-space/trailing-other-space-separators-break-spaces-007.html @paint the page differs from its reference
-fail css/css-text/white-space/trailing-other-space-separators-break-spaces-008.html @paint the page differs from its reference
-fail css/css-text/white-space/trailing-other-space-separators-break-spaces-009.html @paint the page differs from its reference
-fail css/css-text/white-space/trailing-other-space-separators-break-spaces-010.html @paint the page differs from its reference
-fail css/css-text/white-space/trailing-other-space-separators-break-spaces-011.html @paint the page differs from its reference
-fail css/css-text/white-space/trailing-other-space-separators-break-spaces-012.html @paint the page differs from its reference
-fail css/css-text/white-space/trailing-other-space-separators-break-spaces-013.html @paint the page differs from its reference
-fail css/css-text/white-space/trailing-other-space-separators-break-spaces-014.html @paint the page differs from its reference
-fail css/css-text/white-space/trailing-other-space-separators-break-spaces-015.html @paint the page differs from its reference
 skip css/css-text/white-space/trailing-space-align-start.tentative.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-text/white-space/trailing-space-and-text-alignment-002.html @paint the page differs from its reference
-fail css/css-text/white-space/trailing-space-and-text-alignment-004.html @paint the page differs from its reference
-fail css/css-text/white-space/trailing-space-and-text-alignment-rtl-002.html @paint the page differs from its reference
 fail css/css-text/white-space/trailing-space-and-text-alignment-rtl-004.html @paint the page differs from its reference
 skip css/css-text/white-space/trailing-space-rtl-001.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/white-space-applies-to-text-001.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/white-space-empty-text-sibling.html @paint 1 case not rendered: a page runs a script
-fail css/css-text/white-space/white-space-intrinsic-size-001.html @paint the page differs from its reference
-fail css/css-text/white-space/white-space-intrinsic-size-002.html @paint the page differs from its reference
-fail css/css-text/white-space/white-space-intrinsic-size-003.html @paint the page differs from its reference
 skip css/css-text/white-space/white-space-intrinsic-size-004.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-text/white-space/white-space-intrinsic-size-005.html @paint the page differs from its reference
-fail css/css-text/white-space/white-space-intrinsic-size-006.html @paint the page differs from its reference
 skip css/css-text/white-space/white-space-intrinsic-size-013.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/white-space-intrinsic-size-014.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/white-space-intrinsic-size-015.html @paint 1 case not rendered: a page has text (no font declaration)
@@ -13615,7 +13540,6 @@ skip css/css-text/white-space/white-space-pre-wrap-justify-003.html @paint 1 cas
 skip css/css-text/white-space/white-space-pre-wrap-justify-004.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/white-space-pre-wrap-justify-005.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/white-space-pre-wrap-trailing-spaces-001.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-text/white-space/white-space-pre-wrap-trailing-spaces-003.html @paint the page differs from its reference
 skip css/css-text/white-space/white-space-pre-wrap-trailing-spaces-013.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/white-space-pre-wrap-trailing-spaces-021.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/white-space-pre-wrap-trailing-spaces-022.html @paint 1 case not rendered: a page has text (no font declaration)
@@ -13796,21 +13720,9 @@ skip css/css-text/word-spacing/word-spacing-combining-mark-001.html @paint 1 cas
 skip css/css-text/word-spacing/word-spacing-combining-mark-002.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-text/word-spacing/word-spacing-negative-value-001.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/word-spacing/word-spacing-percent-001.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-text/wrap-inside/wrap-inside-avoid-block-child.html @paint the page differs from its reference
-fail css/css-text/wrap-inside/wrap-inside-avoid-break-before-then-inside.html @paint the page differs from its reference
 skip css/css-text/wrap-inside/wrap-inside-avoid-dynamic.html @paint 1 case not rendered: a page runs a script
-fail css/css-text/wrap-inside/wrap-inside-avoid-inline-block-child.html @paint the page differs from its reference
-fail css/css-text/wrap-inside/wrap-inside-avoid-inline-flex-child.html @paint the page differs from its reference
-fail css/css-text/wrap-inside/wrap-inside-avoid-inline-grid-child.html @paint the page differs from its reference
 skip css/css-text/wrap-inside/wrap-inside-avoid-inline-table-child.html @paint 1 case not rendered: both pages paint the same color
-fail css/css-text/wrap-inside/wrap-inside-avoid-keeps-box-together.html @paint the page differs from its reference
-fail css/css-text/wrap-inside/wrap-inside-avoid-nested-auto.html @paint the page differs from its reference
-fail css/css-text/wrap-inside/wrap-inside-avoid-nested-deep.html @paint the page differs from its reference
-fail css/css-text/wrap-inside/wrap-inside-avoid-nested-only.html @paint the page differs from its reference
-fail css/css-text/wrap-inside/wrap-inside-avoid-nested.html @paint the page differs from its reference
-fail css/css-text/wrap-inside/wrap-inside-avoid-nowrap-child.html @paint the page differs from its reference
 skip css/css-text/wrap-inside/wrap-inside-avoid-removed-dynamic.html @paint 1 case not rendered: a page runs a script
-fail css/css-text/wrap-inside/wrap-inside-avoid-siblings.html @paint the page differs from its reference
 skip css/css-text/writing-system/writing-system-font-001.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/writing-system/writing-system-line-break-001.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/writing-system/writing-system-line-break-002.html @paint 1 case not rendered: a page has text (no font declaration)
@@ -13939,9 +13851,7 @@ fail css/css-text-decor/text-decoration-thickness-linethrough-descendant-004.htm
 skip css/css-text-decor/text-decoration-thickness-non-inherit.html @paint 1 case not rendered: a page has text (no font declaration)
 fail css/css-text-decor/text-decoration-thickness-overline-001.html @paint the page differs from its reference
 fail css/css-text-decor/text-decoration-thickness-percent-001.html @paint the page differs from its reference
-fail css/css-text-decor/text-decoration-thickness-scroll-001.html @paint the page differs from its reference
 skip css/css-text-decor/text-decoration-thickness-single2.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-text-decor/text-decoration-thickness-underline-001.html @paint the page differs from its reference
 fail css/css-text-decor/text-decoration-thickness-vertical-001.html @paint the page differs from its reference
 fail css/css-text-decor/text-decoration-thickness-vertical-002.html @paint the page differs from its reference
 skip css/css-text-decor/text-decoration-underline-wavy-covers-whole-line-length-001.html @paint 1 case not rendered: a page has text (no font declaration)
@@ -14695,7 +14605,6 @@ skip css/css-transforms/transform-singular-001.html @paint 1 case not rendered: 
 fail css/css-transforms/transform-stacking-002.html @paint the page differs from its reference
 fail css/css-transforms/transform-stacking-003.html @paint the page differs from its reference
 fail css/css-transforms/transform-stacking-004.html @paint the page differs from its reference
-fail css/css-transforms/transform-style-stacking-context.html @paint the page differs from its reference
 skip css/css-transforms/transform-table-001.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-transforms/transform-table-002.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-transforms/transform-table-003.html @paint 1 case not rendered: a page has text (no font declaration)
@@ -16642,7 +16551,6 @@ fail css/css-will-change/will-change-fixpos-cb-transform-1.html @paint the page 
 fail css/css-will-change/will-change-fixpos-cb-transform-style-1.html @paint the page differs from its reference
 fail css/css-will-change/will-change-fixpos-cb-translate-1.html @paint the page differs from its reference
 fail css/css-will-change/will-change-fixpos-cb-webkit-perspective-1.html @paint the page differs from its reference
-fail css/css-will-change/will-change-stacking-context-backdrop-filter-1.html @paint the page differs from its reference
 fail css/css-will-change/will-change-stacking-context-height-1.html @paint the page differs from its reference
 fail css/css-will-change/will-change-stacking-context-opacity-2.html @paint the page differs from its reference
 skip css/css-will-change/will-change-stacking-context-z-index-2.html @paint 1 case not rendered: a page has text (no font declaration)

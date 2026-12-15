@@ -53,7 +53,28 @@ pub(crate) fn element_get_content(
     })
     .flatten();
     if let Some(fragment) = contents {
-        return_value.set(node_object(scope, fragment).into());
+        let object = node_object(scope, fragment);
+        if let Some(key) = string(scope, "__zipIsTemplateContents") {
+            object.set(scope, key.into(), v8::Boolean::new(scope, true).into());
+        }
+        // The content fragment of a template belongs to the template-contents
+        // owner document of the document that holds the template. An explicit
+        // adoption already put an owner on the wrapper, and that one stays.
+        let owner_missing = string(scope, "__zipOwner").is_some_and(|key| {
+            object
+                .get(scope, key.into())
+                .is_none_or(|value| value.is_undefined())
+        });
+        if owner_missing
+            && let Some(document) = super::super::realm::node_document_of(element)
+            && let Some(inert) = super::super::realm::template_contents_owner(document)
+        {
+            let owner = super::document::document_object_for(scope, inert);
+            if let Some(key) = string(scope, "__zipOwner") {
+                object.set(scope, key.into(), owner.into());
+            }
+        }
+        return_value.set(object.into());
     }
 }
 /// Reads `textContent` of an element.
@@ -281,7 +302,7 @@ pub(crate) fn element_set_id(
     let Some(node) = node_from_object(scope, arguments.holder()) else {
         return;
     };
-    let value = value.to_rust_string_lossy(scope);
+    let value = super::dom_string(scope, value);
     write_attribute(scope, node, "id", &value, "id");
 }
 /// Reads `className`.
@@ -524,6 +545,11 @@ pub(crate) fn set_inner_html(
     match with_session_mut(|session| dom::set_inner_html(&mut session.document, node, &html)) {
         Some(Ok(())) => {
             super::super::shadow::notify(scope, node);
+            let added = session_children(node);
+            for child in &added {
+                super::super::connection::mark_subtree(*child);
+            }
+            super::super::connection::post_connection(scope, node, &added);
             if observing {
                 let after = session_children(node);
                 // A node with no children keeps none when the text is empty, so
@@ -586,6 +612,11 @@ pub(crate) fn set_outer_html(
     let parent = with_session(|session| session.document.node(node).and_then(|node| node.parent()))
         .flatten();
     let observing = super::super::mutation::observing(scope);
+    let (previous, next) = if observing {
+        session_siblings(node)
+    } else {
+        (None, None)
+    };
     let added =
         match with_session_mut(|session| dom::set_outer_html(&mut session.document, node, &html)) {
             Some(Ok(added)) => added,
@@ -597,11 +628,13 @@ pub(crate) fn set_outer_html(
         };
     if let Some(parent) = parent {
         super::super::shadow::notify(scope, parent);
-    }
-    if observing {
-        if let Some(parent) = parent {
-            super::super::mutation::announce_child_list(scope, parent, &added, &[node], None, None);
+        for child in &added {
+            super::super::connection::mark_subtree(*child);
         }
+        super::super::connection::post_connection(scope, parent, &added);
+    }
+    if observing && let Some(parent) = parent {
+        super::super::mutation::announce_child_list(scope, parent, &added, &[node], previous, next);
     }
 }
 

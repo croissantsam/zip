@@ -12,14 +12,15 @@
 //! [`super::load_frame_source`], because the engine reads no file and opens no
 //! socket itself. A source the host does not have gives no document at all: the
 //! `load` event still fires, because a browser reports a failed load with one,
-//! but the frame stays empty.
+//! but the frame stays empty. Removing a frame from the document fires
+//! `pagehide` and `unload` on its window before it disconnects.
 //!
 //! A form submission with a frame target reaches [`CLASSES`] through
 //! `__zipNavigateFrame`: the frame whose `name` matches gets the address as its
 //! `src`, so it loads and fires `load` as a navigation does. The window of a
 //! frame reads its own address from its `location` object.
 
-use super::bindings::{error, set_function, string};
+use super::bindings::{error, node_object, set_function, string};
 use crate::ScriptError;
 use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
 use zip_dom::NodeId;
@@ -29,7 +30,8 @@ use zip_net::{DataUrl, Url};
 ///
 /// The classes are installed before the global `document` exists, so nothing
 /// here reads it: the element prototype comes from the class table, and the
-/// `load` event follows the tree writes and the source attributes.
+/// `load`, `pagehide` and `unload` events follow the tree writes and the
+/// source attributes.
 const FRAMES: &str = r#"
 (function () {
   'use strict';
@@ -69,6 +71,11 @@ const FRAMES: &str = r#"
   // Frames whose DOM insertion is done but whose insertion steps have not
   // run yet. A batch insertion of several iframes marks all of them first.
   var INSERTING = new WeakSet();
+  // Frames that were connected before a tree write moved them, so the write
+  // reloads them as a browser does.
+  var MOVED = new WeakSet();
+  // Frames that a `location` write is navigating, whose load is a task.
+  var NAVIGATING = new WeakSet();
 
   // The page helpers a frame document may call. A frame realm is separate, so
   // the timers of the page are copied into it, and they run on its queue.
@@ -104,6 +111,176 @@ const FRAMES: &str = r#"
     return typeof loaded === 'string' ? loaded : null;
   }
 
+  // Reads a CSS length against the viewport, for the lazy-loading check.
+  function lengthPx(text, base) {
+    if (text === null || text === undefined) return 0;
+    var match = /^(-?[0-9.]+)(px|vh|vw|vmin|vmax|%)?$/.exec(String(text).trim());
+    if (match === null) return 0;
+    var number = parseFloat(match[1]);
+    var unit = match[2] || 'px';
+    var vw = typeof globalThis.innerWidth === 'number' ? globalThis.innerWidth : 1024;
+    var vh = typeof globalThis.innerHeight === 'number' ? globalThis.innerHeight : 768;
+    if (unit === 'vh') return number * vh / 100;
+    if (unit === 'vw') return number * vw / 100;
+    if (unit === 'vmin') return number * Math.min(vw, vh) / 100;
+    if (unit === 'vmax') return number * Math.max(vw, vh) / 100;
+    if (unit === '%') return number * (base || 0) / 100;
+    return number;
+  }
+
+  // Reports whether a frame is so far from the viewport that a browser delays
+  // its load. The bindings have no layout, so the position comes from the
+  // sizes of the siblings around the frame and its ancestors.
+  function frameFarFromViewport(frame) {
+    try {
+      if (typeof globalThis.getComputedStyle !== 'function') return false;
+      var vw = typeof globalThis.innerWidth === 'number' ? globalThis.innerWidth : 1024;
+      var vh = typeof globalThis.innerHeight === 'number' ? globalThis.innerHeight : 768;
+      var x = 0;
+      var y = 0;
+      var node = frame;
+      while (node !== null && node !== undefined && node.nodeType === 1) {
+        var parent = node.parentElement;
+        if (parent === null || parent === undefined || parent.nodeType !== 1) break;
+        var style = globalThis.getComputedStyle(parent);
+        var display = String(style.getPropertyValue('display') || '');
+        var direction = String(style.getPropertyValue('flex-direction') || '');
+        var row = /flex/.test(display) && !/column/.test(direction);
+        var width = lengthPx(style.getPropertyValue('width'), vw);
+        var height = lengthPx(style.getPropertyValue('height'), vh);
+        for (var sibling = node.previousElementSibling; sibling !== null &&
+             sibling !== undefined; sibling = sibling.previousElementSibling) {
+          var siblingStyle = globalThis.getComputedStyle(sibling);
+          if (row) {
+            x += lengthPx(siblingStyle.getPropertyValue('width'), width || vw);
+          } else {
+            y += lengthPx(siblingStyle.getPropertyValue('height'), height || vh);
+          }
+        }
+        node = parent;
+      }
+      return x > vw + 1250 || y > vh + 1250;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function lazyDeferred(frame) {
+    var loading = plainGet(frame, 'loading');
+    return loading !== null && String(loading).toLowerCase() === 'lazy' &&
+      frameFarFromViewport(frame);
+  }
+
+  // Reports whether the source of a frame has another origin than the page.
+  function frameIsCrossOrigin(frame) {
+    try {
+      if (plainGet(frame, 'srcdoc') !== null) return false;
+      var src = plainGet(frame, 'src');
+      if (src === null || src === '' || src === 'about:blank' ||
+          /^\s*javascript:/i.test(src)) {
+        return false;
+      }
+      var here = globalThis.location && globalThis.location.href;
+      if (typeof here !== 'string' || here === '') return false;
+      var resolved = new globalThis.URL(src, here);
+      var base = new globalThis.URL(here);
+      return resolved.origin !== base.origin;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function dispatchLifecycle(target, name, view) {
+    if (target === null || target === undefined ||
+        typeof target.dispatchEvent !== 'function') {
+      return;
+    }
+    try {
+      var EventCtor = view && view.Event ? view.Event : globalThis.Event;
+      target.dispatchEvent(new EventCtor(name));
+    } catch (error) {}
+  }
+
+  function fireUnload(window_, document_) {
+    if (window_ === null || window_ === undefined) return;
+    dispatchLifecycle(window_, 'pagehide', window_);
+    if (document_ !== null && document_ !== undefined) {
+      dispatchLifecycle(document_, 'visibilitychange', window_);
+    }
+    dispatchLifecycle(window_, 'beforeunload', window_);
+    dispatchLifecycle(window_, 'unload', window_);
+  }
+
+  function parseLocation(target, fallback) {
+    try {
+      return new globalThis.URL(String(target), fallback);
+    } catch (error) {}
+    try {
+      return new globalThis.URL(fallback);
+    } catch (error) {}
+    return {
+      href: String(target), origin: '', protocol: '', host: '', hostname: '',
+      port: '', pathname: '', search: '', hash: ''
+    };
+  }
+
+  function navigateFrame(frame, value) {
+    if (!isFrame(frame)) return;
+    var oldWindow = WINDOWS.get(frame);
+    var oldDocument = DOCUMENTS.get(frame);
+    if (oldWindow !== undefined && oldWindow !== null &&
+        oldWindow.__zipFrameActive !== false) {
+      globalThis.__zipSetUnloading(true);
+      try {
+        fireUnload(oldWindow, oldDocument);
+      } finally {
+        globalThis.__zipSetUnloading(false);
+      }
+    }
+    if (plainGet(frame, 'srcdoc') !== null) {
+      frame.removeAttribute('srcdoc');
+    }
+    NAVIGATING.add(frame);
+    frame.setAttribute('src', String(value));
+    schedule(frame);
+  }
+
+  function installLocation(window_, frame, initial, base) {
+    var here = initial;
+    var object = {
+      origin: here.origin, protocol: here.protocol, host: here.host,
+      hostname: here.hostname, port: here.port, pathname: here.pathname,
+      search: here.search, hash: here.hash
+    };
+    function sync(url) {
+      object.origin = url.origin;
+      object.protocol = url.protocol;
+      object.host = url.host;
+      object.hostname = url.hostname;
+      object.port = url.port;
+      object.pathname = url.pathname;
+      object.search = url.search;
+      object.hash = url.hash;
+    }
+    Object.defineProperty(object, 'href', {
+      get: function () { return here.href; },
+      set: function (value) {
+        var next = parseLocation(value, here.href);
+        here = next;
+        sync(next);
+        navigateFrame(frame, String(value));
+      },
+      enumerable: true,
+      configurable: true
+    });
+    object.assign = function (value) { object.href = value; };
+    object.replace = function (value) { object.href = value; };
+    object.reload = function () { navigateFrame(frame, here.href); };
+    object.toString = function () { return object.href; };
+    window_.location = object;
+    return object;
+  }
+
   // A timer of a frame that left the document never runs: a browser discards
   // the timers of a detached frame, so a callback of its realm does nothing.
   function timerFor(name, window_) {
@@ -135,16 +312,64 @@ const FRAMES: &str = r#"
   function buildFrame(frame, source) {
     var url = source.slice(0, 4) === 'src:' ? source.slice(4) : '';
     var path = url.split('?')[0].split('#')[0];
-    var text = textOf(source);
-    if (text === null) {
-      return false;
+    var content = typeof globalThis.__zipLoadFrameResource === 'function' &&
+      source.slice(0, 4) === 'src:' && url !== '' && url !== 'about:blank'
+      ? globalThis.__zipLoadFrameResource(url) : null;
+    var text;
+    var finalUrl = '';
+    var responseType = null;
+    if (source.slice(0, 4) === 'src:' && /^blob:/i.test(url) &&
+        typeof globalThis.__zipObjectUrl === 'function' &&
+        typeof Blob !== 'undefined' && typeof Blob.__bytes === 'function') {
+      var blob = globalThis.__zipObjectUrl(url);
+      if (blob === undefined || blob === null) {
+        return false;
+      }
+      var bytes = Blob.__bytes(blob);
+      text = new globalThis.TextDecoder('utf-8').decode(bytes);
+      finalUrl = url;
+      responseType = typeof blob.type === 'string' && blob.type !== ''
+        ? blob.type : 'text/html';
+    } else if (content !== null && content !== undefined) {
+      if (content.text === null || content.text === undefined) {
+        return false;
+      }
+      text = String(content.text);
+      finalUrl = typeof content.url === 'string' ? content.url : '';
+      responseType = typeof content.contentType === 'string'
+        ? content.contentType.split(';')[0].trim().toLowerCase() : null;
+    } else if (source.slice(0, 4) === 'src:' && /^javascript:/i.test(url)) {
+      // A `javascript:` URL replaces the frame document with the text of its
+      // result, parsed as HTML in the realm of the page.
+      var code = url.slice(11);
+      try {
+        code = decodeURIComponent(code);
+      } catch (error) {}
+      var value = '';
+      try {
+        value = String((0, eval)(code));
+      } catch (error) {}
+      text = value;
+      responseType = 'text/html';
+    } else {
+      text = textOf(source);
+      if (text === null) {
+        return false;
+      }
     }
     var parsed = null;
     // An XML, SVG or XHTML resource is parsed as XML, like a browser does; a
     // source that the XML parser rejects falls back to HTML, which gives the
     // document a `body` that a test can still walk.
-    if (/\.(xml|svg|xhtml)$/i.test(path)) {
+    var xmlType = responseType !== null &&
+      /(^|\/)([a-z0-9.+-]*\+)?xml$/.test(responseType);
+    var wantsXml = xmlType || /\.(xml|svg|xhtml)$/i.test(path);
+    if (wantsXml) {
       parsed = globalThis.__zipParseXML(text);
+      if ((parsed === null || parsed === undefined) &&
+          typeof globalThis.__zipParseXMLError === 'function') {
+        parsed = globalThis.__zipParseXMLError();
+      }
     }
     if (parsed === null || parsed === undefined) {
       parsed = globalThis.__zipParseHTML(text);
@@ -160,28 +385,26 @@ const FRAMES: &str = r#"
     if (window_ === undefined || window_ === null) {
       return false;
     }
+    if (responseType !== null && responseType !== 'application/xml') {
+      window_.document.__zipContentType = responseType;
+    }
     // A frame document has a URL of its own, and the cookie jar reads that
     // path, not the path of the page that holds the frame.
     if (url !== '') {
       try {
         var here = globalThis.location && globalThis.location.href;
+        var target = finalUrl !== '' ? finalUrl : url;
+        var hashAt = url.indexOf('#');
         var resolved = typeof here === 'string' && here !== ''
-          ? new globalThis.URL(url, here)
-          : new globalThis.URL(url);
+          ? new globalThis.URL(target, here)
+          : new globalThis.URL(target);
+        if (resolved.hash === '' && hashAt >= 0) {
+          resolved.hash = url.slice(hashAt);
+        }
         window_.__zipRealmDocumentUrl = resolved.href;
         // A frame window reads the address of its own document, so a form
         // submission that navigates the frame shows its query there.
-        window_.location = {
-          href: resolved.href,
-          origin: resolved.origin,
-          protocol: resolved.protocol,
-          host: resolved.host,
-          hostname: resolved.hostname,
-          port: resolved.port,
-          pathname: resolved.pathname,
-          search: resolved.search,
-          hash: resolved.hash
-        };
+        installLocation(window_, frame, resolved, resolved.href);
       } catch (error) {}
     } else {
       // A frame with no source has the initial empty document, whose address
@@ -190,6 +413,12 @@ const FRAMES: &str = r#"
       // case that waits for a load skips `about:blank` and would never see the
       // load of its form submission.
       window_.__zipRealmDocumentUrl = 'about:blank';
+      var pageHref = globalThis.location && globalThis.location.href;
+      if (typeof pageHref === 'string' && pageHref !== '') {
+        installLocation(window_, frame, parseLocation(pageHref, pageHref), pageHref);
+      } else {
+        installLocation(window_, frame, parseLocation('about:blank', 'about:blank'), 'about:blank');
+      }
     }
     var document_ = window_.document;
     // An empty frame document and a `srcdoc` document inherit the base URL of
@@ -215,6 +444,14 @@ const FRAMES: &str = r#"
     window_.parent = globalThis;
     window_.top = globalThis;
     window_.frameElement = frame;
+    var frameName = plainGet(frame, 'name');
+    frameName = frameName === null ? '' : String(frameName);
+    Object.defineProperty(window_, 'name', {
+      get: function () { return frameName; },
+      set: function (value) { frameName = String(value); },
+      enumerable: true,
+      configurable: true
+    });
     // `opener` is an own accessor on a frame window: it answers null, and the
     // first write replaces it with a data property, as a `WindowProxy` does.
     // The setter writes to the window itself, not to its `this`: a page saves
@@ -260,6 +497,9 @@ const FRAMES: &str = r#"
   // `src`, an empty one, `about:blank` or a `srcdoc`. Any other frame waits for
   // its load.
   function immediate(frame) {
+    if (lazyDeferred(frame)) {
+      return false;
+    }
     if (plainGet(frame, 'srcdoc') !== null) {
       return true;
     }
@@ -393,14 +633,33 @@ const FRAMES: &str = r#"
 
   function schedule(frame) {
     INSERTING.delete(frame);
+    var moved = MOVED.delete(frame);
+    if (moved) {
+      // A frame that moved to another place in the document reloads, so its
+      // old document and its old load are gone.
+      var oldWindow = WINDOWS.get(frame);
+      if (oldWindow !== undefined && oldWindow !== null) {
+        oldWindow.__zipFrameActive = false;
+      }
+      DOCUMENTS.delete(frame);
+      WINDOWS.delete(frame);
+      ROOTS.delete(frame);
+      FIRED.delete(frame);
+      PENDING.delete(frame);
+      SOURCES.delete(frame);
+    }
+    var navigating = NAVIGATING.has(frame);
     var source = sourceOf(frame);
+    if (lazyDeferred(frame)) {
+      return;
+    }
     if (PENDING.get(frame) === source || FIRED.get(frame) === source) {
       return;
     }
     if (!frame.isConnected) {
       return;
     }
-    if (typeof frame.onload === 'function' && FIRING === 0) {
+    if (!navigating && typeof frame.onload === 'function' && FIRING === 0) {
       if (SOURCES.get(frame) !== source) {
         reset(frame, source);
       }
@@ -409,8 +668,12 @@ const FRAMES: &str = r#"
       return;
     }
     PENDING.set(frame, source);
-    Promise.resolve().then(function () {
+    var later = navigating && typeof setTimeout === 'function'
+      ? function (callback) { setTimeout(callback, 0); }
+      : function (callback) { Promise.resolve().then(callback); };
+    later(function () {
       PENDING.delete(frame);
+      NAVIGATING.delete(frame);
       if (!frame.isConnected) {
         return;
       }
@@ -457,6 +720,49 @@ const FRAMES: &str = r#"
     schedule(frame);
   };
 
+  // Runs the unload events of the frames a tree write removes from the
+  // document. The write has not run yet, so the frame is still connected and
+  // its window can run the handlers a page gave it.
+  globalThis.__zipFrameDisconnect = function (node) {
+    if (node === null || node === undefined || typeof node !== 'object') {
+      return;
+    }
+    var frames = [];
+    collectTree(node, frames);
+    var leaving = [];
+    for (var index = 0; index < frames.length; index++) {
+      var frame = frames[index];
+      if (frame.isConnected !== true || frame.parentNode === null) {
+        continue;
+      }
+      var window_ = WINDOWS.get(frame);
+      if (window_ === undefined || window_ === null ||
+          window_.__zipFrameActive === false) {
+        continue;
+      }
+      leaving.push(window_);
+    }
+    if (leaving.length === 0) {
+      return;
+    }
+    // Destroying a child navigable queues a task: `pagehide` and `unload` do
+    // not run in the middle of the tree write that removed the frame.
+    Promise.resolve().then(function () {
+      globalThis.__zipSetUnloading(true);
+      try {
+        for (var at = 0; at < leaving.length; at++) {
+          var window_ = leaving[at];
+          if (window_.__zipFrameActive === false) {
+            continue;
+          }
+          fireUnload(window_, window_.document);
+        }
+      } finally {
+        globalThis.__zipSetUnloading(false);
+      }
+    });
+  };
+
   // Collects the frames a tree write brings into the document, in tree order.
   function collectTree(node, into) {
     if (node === null || typeof node !== 'object') {
@@ -499,6 +805,9 @@ const FRAMES: &str = r#"
         collectTree(arguments[index], brought);
       }
       for (index = 0; index < brought.length; index++) {
+        if (brought[index].isConnected === true) {
+          MOVED.add(brought[index]);
+        }
         INSERTING.add(brought[index]);
       }
       var current = TREE[name];
@@ -572,6 +881,10 @@ const FRAMES: &str = r#"
       }
       // A frame outside a document has no browsing context.
       if (this.isConnected !== true || INSERTING.has(this) || !hasBrowsingContext(this)) {
+        return null;
+      }
+      // A cross-origin document is not exposed to the page that holds it.
+      if (frameIsCrossOrigin(this)) {
         return null;
       }
       // A frame that reads no resource has its document; a frame with a `src`
@@ -697,6 +1010,7 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
         .ok_or_else(|| error("cannot install the frame classes"))?;
     let global = scope.get_current_context().global(scope);
     set_function(scope, global, "__zipLoadFrameSource", load_frame_source);
+    set_function(scope, global, "__zipLoadFrameResource", load_frame_resource);
     set_function(
         scope,
         global,
@@ -742,6 +1056,29 @@ fn open_frame_realm(
     }
 }
 
+/// Runs the `pagehide` and `unload` events of the frames a tree write removes.
+///
+/// Called before the write, while the frame is still connected: a listener of
+/// a disconnected frame does not run in this engine.
+pub(crate) fn disconnect_before(scope: &mut PinScope<'_, '_>, nodes: &[NodeId]) {
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, "__zipFrameDisconnect") else {
+        return;
+    };
+    let Some(hook) = global
+        .get(scope, key.into())
+        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    else {
+        return;
+    };
+    for node in nodes {
+        let object = node_object(scope, *node);
+        let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+        let try_catch = try_catch.init();
+        let _ = hook.call(&try_catch, global.into(), &[object.into()]);
+    }
+}
+
 /// Runs `__zipEvalInFrame`: one script of a frame document, in its realm.
 ///
 /// A script that throws is ignored: a browser reports the error and still
@@ -772,11 +1109,56 @@ fn load_frame_source(
     mut return_value: ReturnValue<'_, Value>,
 ) {
     let url = arguments.get(0).to_rust_string_lossy(scope);
-    if let Some(text) = super::load_frame_source(&url)
-        && let Some(value) = string(scope, &text)
+    if let Some(source) = super::load_frame_source(&url)
+        && let Some(value) = string(scope, &source.text)
     {
         return_value.set(value.into());
     }
+}
+
+/// Runs `__zipLoadFrameResource`: the text, response type and final URL of a
+/// frame source as an object, or undefined.
+fn load_frame_resource(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let url = arguments.get(0).to_rust_string_lossy(scope);
+    let source = if url.starts_with("data:") {
+        Url::parse(&url).ok().and_then(|parsed| {
+            DataUrl::parse(&parsed).ok().flatten().map(|data| {
+                let text = String::from_utf8_lossy(data.bytes()).into_owned();
+                crate::FrameSource {
+                    text,
+                    content_type: Some(data.content_type().to_owned()),
+                    url: url.clone(),
+                }
+            })
+        })
+    } else {
+        super::load_frame_source(&url)
+    };
+    let Some(source) = source else {
+        return;
+    };
+    let object = v8::Object::new(scope);
+    let Some(text) = string(scope, &source.text) else {
+        return;
+    };
+    let Some(text_key) = string(scope, "text") else {
+        return;
+    };
+    let _ = object.set(scope, text_key.into(), text.into());
+    if let Some(content_type) = source.content_type.as_deref()
+        && let (Some(key), Some(value)) =
+            (string(scope, "contentType"), string(scope, content_type))
+    {
+        let _ = object.set(scope, key.into(), value.into());
+    }
+    if let (Some(key), Some(value)) = (string(scope, "url"), string(scope, &source.url)) {
+        let _ = object.set(scope, key.into(), value.into());
+    }
+    return_value.set(object.into());
 }
 
 /// Runs `__zipLoadFrameScriptSource`: the text of a script of a frame.
@@ -794,7 +1176,7 @@ fn load_frame_script_source(
             .and_then(|parsed| DataUrl::parse(&parsed).ok().flatten())
             .and_then(|data| String::from_utf8(data.bytes().to_vec()).ok())
     } else {
-        super::load_frame_source(&url)
+        super::load_frame_source(&url).map(|source| source.text)
     };
     if let Some(text) = text
         && let Some(value) = string(scope, &text)

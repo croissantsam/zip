@@ -1146,7 +1146,11 @@ const EVENTS: &str = r#"
   };
 
   function notSupported(name) {
-    var error = new Error("The interface '" + name + "' is not supported.");
+    var message = "The interface '" + name + "' is not supported.";
+    if (typeof DOMException === 'function') {
+      return new DOMException(message, 'NotSupportedError');
+    }
+    var error = new Error(message);
     error.name = 'NotSupportedError';
     return error;
   }
@@ -1376,32 +1380,35 @@ const EVENTS: &str = r#"
   }
 
   // Nodes and the document become event targets. The methods are shared, and a
-  // wrapper of any node of one document reaches the same listener list.
-  var nodePrototype = globalThis.__zipPrototypes.node;
-  Object.defineProperty(nodePrototype, 'addEventListener', {
-    value: addEventListener, writable: true, configurable: true
-  });
-  Object.defineProperty(nodePrototype, 'removeEventListener', {
-    value: removeEventListener, writable: true, configurable: true
-  });
-  Object.defineProperty(nodePrototype, 'dispatchEvent', {
-    value: dispatchEvent, writable: true, configurable: true
-  });
-  // The node prototype inherits from EventTarget, so the document and every
-  // node stay in the DOM prototype chain and are event targets too.
-  Object.setPrototypeOf(nodePrototype, EventTarget.prototype);
-  // `createEvent` belongs to a document, and a document a script made is a
-  // node wrapper, so the node prototype carries the method and the call checks
-  // the node kind.
-  function documentCreateEvent(interfaceName) {
-    if (this === null || this === undefined || this.nodeType !== 9) {
-      throw new TypeError('Illegal invocation');
+  // wrapper of any node of one document reaches the same listener list. A
+  // worker realm has no document and no node prototypes.
+  var nodePrototype = globalThis.__zipPrototypes && globalThis.__zipPrototypes.node;
+  if (nodePrototype !== undefined && nodePrototype !== null) {
+    Object.defineProperty(nodePrototype, 'addEventListener', {
+      value: addEventListener, writable: true, configurable: true
+    });
+    Object.defineProperty(nodePrototype, 'removeEventListener', {
+      value: removeEventListener, writable: true, configurable: true
+    });
+    Object.defineProperty(nodePrototype, 'dispatchEvent', {
+      value: dispatchEvent, writable: true, configurable: true
+    });
+    // The node prototype inherits from EventTarget, so the document and every
+    // node stay in the DOM prototype chain and are event targets too.
+    Object.setPrototypeOf(nodePrototype, EventTarget.prototype);
+    // `createEvent` belongs to a document, and a document a script made is a
+    // node wrapper, so the node prototype carries the method and the call checks
+    // the node kind.
+    function documentCreateEvent(interfaceName) {
+      if (this === null || this === undefined || this.nodeType !== 9) {
+        throw new TypeError('Illegal invocation');
+      }
+      return createEvent(interfaceName);
     }
-    return createEvent(interfaceName);
+    Object.defineProperty(nodePrototype, 'createEvent', {
+      value: documentCreateEvent, writable: true, configurable: true
+    });
   }
-  Object.defineProperty(globalThis.__zipPrototypes.node, 'createEvent', {
-    value: documentCreateEvent, writable: true, configurable: true
-  });
 
   // The window is an event target of its own: it ends the path of a document
   // event, and a test may add a listener to it or dispatch at it. The window
@@ -1522,7 +1529,7 @@ const EVENTS: &str = r#"
     'onpointermove', 'onpointerout', 'onpointerover', 'onpointerup', 'onpopstate',
     'onreadystatechange', 'onreset', 'onresize', 'onscroll', 'onstorage',
     'onsubmit', 'ontoggle', 'ontouchend', 'ontouchmove', 'ontouchstart', 'onunload',
-    'onwheel'
+    'onvisibilitychange', 'onwheel'
   ];
 
   function handlerMap(target) {
@@ -1666,22 +1673,24 @@ const EVENTS: &str = r#"
 
   // Every created body or frameset is noted, so a window handler can find the
   // content attribute a test just set on a detached element.
-  var createElementKnown = documentTarget.createElement;
-  if (typeof createElementKnown === 'function') {
-    Object.defineProperty(documentTarget, 'createElement', {
-      value: function () {
-        var element = createElementKnown.apply(this, arguments);
-        noteForwarding(element);
-        return element;
-      },
-      writable: true,
-      configurable: true
-    });
+  if (documentTarget !== undefined && documentTarget !== null) {
+    var createElementKnown = documentTarget.createElement;
+    if (typeof createElementKnown === 'function') {
+      Object.defineProperty(documentTarget, 'createElement', {
+        value: function () {
+          var element = createElementKnown.apply(this, arguments);
+          noteForwarding(element);
+          return element;
+        },
+        writable: true,
+        configurable: true
+      });
+    }
   }
 
   // A parsed element keeps the element prototype, and only an element a
   // creator made gets its interface prototype, so the handlers go on both.
-  var elementPrototype = globalThis.__zipPrototypes.element;
+  var elementPrototype = globalThis.__zipPrototypes && globalThis.__zipPrototypes.element;
 
   // A content attribute such as `onclick` is a handler as soon as it is
   // written, not only when a script reads the property: the attribute methods
@@ -1709,11 +1718,13 @@ const EVENTS: &str = r#"
     noteContentHandler(this, name, value);
   };
   HANDLER_NAMES.forEach(function (name) {
-    installHandler(elementPrototype, name);
-    var html = globalThis.HTMLElement;
-    if (html !== undefined && html.prototype !== undefined &&
-        html.prototype !== elementPrototype) {
-      installHandler(html.prototype, name);
+    if (elementPrototype !== undefined && elementPrototype !== null) {
+      installHandler(elementPrototype, name);
+      var html = globalThis.HTMLElement;
+      if (html !== undefined && html.prototype !== undefined &&
+          html.prototype !== elementPrototype) {
+        installHandler(html.prototype, name);
+      }
     }
     installHandler(globalThis, name);
   });

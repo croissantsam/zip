@@ -187,9 +187,10 @@ impl HttpRequest {
 
     /// Writes the request head and body as bytes for one connection.
     ///
-    /// `Host` and `Connection: close` are added when the page set no value for
-    /// them, and `Content-Length` follows the body when there is no explicit
-    /// length and no transfer coding.
+    /// `Host`, `Connection: keep-alive` and `Accept-Encoding` are added when
+    /// the page set no value for them, and `Content-Length` follows the body
+    /// when there is no explicit length and no transfer coding. A request with
+    /// a `Range` field asks for `Accept-Encoding: identity`.
     ///
     /// # Errors
     ///
@@ -206,6 +207,7 @@ impl HttpRequest {
         let has_length = self.header("content-length").is_some();
         let has_coding = self.header("transfer-encoding").is_some();
         let has_connection = self.header("connection").is_some();
+        let has_encoding = self.header("accept-encoding").is_some();
 
         for (name, value) in &self.headers {
             if name.is_empty() || !name.bytes().all(is_token) {
@@ -231,7 +233,16 @@ impl HttpRequest {
             head.extend_from_slice(b"\r\n");
         }
         if !has_connection {
-            head.extend_from_slice(b"Connection: close\r\n");
+            head.extend_from_slice(b"Connection: keep-alive\r\n");
+        }
+        if !has_encoding {
+            // A range request asks for the bytes as they are, so it tells the
+            // server not to code the selected body, as the suite expects.
+            if self.header("range").is_some() {
+                head.extend_from_slice(b"Accept-Encoding: identity\r\n");
+            } else {
+                head.extend_from_slice(b"Accept-Encoding: gzip, deflate, br, zstd\r\n");
+            }
         }
         if !self.body.is_empty() && !has_length && !has_coding {
             head.extend_from_slice(b"Content-Length: ");

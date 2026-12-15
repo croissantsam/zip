@@ -414,11 +414,15 @@ fn send_progress(
                 status_text,
                 headers,
                 url,
+                redirected,
+                url_list,
             } => ResponsePart::Head {
                 status,
                 status_text,
                 headers,
                 url,
+                redirected,
+                url_list,
             },
             ResponseProgress::Chunk(bytes) => ResponsePart::Chunk(bytes),
         };

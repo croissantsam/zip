@@ -26,6 +26,10 @@ const CLASSES: &str = r#"
   // per-element cache of `getComputedStyle` results.
   var COMPUTED = new WeakMap();
   var COMPUTED_CACHE = new WeakMap();
+  var SHEETS = new WeakMap();
+  var STYLE_SHEETS = new WeakMap();
+  var LINK_SHEETS = new WeakMap();
+  var LINK_STATE = new WeakMap();
 
   var PROPERTIES = (
     'align-content align-items align-self animation background background-color ' +
@@ -244,9 +248,300 @@ const CLASSES: &str = r#"
     return isFinite(number) ? number : 0;
   }
 
+  // Splits a stylesheet into top-level rules. Nested blocks of an at-rule are
+  // kept in the text of that rule; the selectors and declarations of plain
+  // rules are parsed on demand.
+  function parseRules(text) {
+    var source = String(text);
+    var rules = [];
+    var index = 0;
+    var length = source.length;
+    while (index < length) {
+      while (index < length) {
+        var ch = source.charCodeAt(index);
+        if (ch === 32 || ch === 9 || ch === 10 || ch === 12 || ch === 13) {
+          index++;
+        } else if (source.slice(index, index + 2) === '/*') {
+          var closeComment = source.indexOf('*/', index + 2);
+          index = closeComment === -1 ? length : closeComment + 2;
+        } else {
+          break;
+        }
+      }
+      if (index >= length) break;
+      var start = index;
+      var quote = '';
+      while (index < length) {
+        var code = source.charAt(index);
+        if (quote !== '') {
+          if (code === '\\') { index += 2; continue; }
+          if (code === quote) quote = '';
+          index++;
+          continue;
+        }
+        if (code === '"' || code === "'") { quote = code; index++; continue; }
+        if (source.slice(index, index + 2) === '/*') {
+          var nextComment = source.indexOf('*/', index + 2);
+          index = nextComment === -1 ? length : nextComment + 2;
+          continue;
+        }
+        if (code === '{' || code === ';') break;
+        index++;
+      }
+      if (index >= length) break;
+      if (source.charAt(index) === ';') {
+        index++;
+        continue;
+      }
+      var prelude = source.slice(start, index).trim();
+      var bodyStart = index + 1;
+      var depth = 1;
+      index = bodyStart;
+      quote = '';
+      while (index < length && depth > 0) {
+        var bodyCode = source.charAt(index);
+        if (quote !== '') {
+          if (bodyCode === '\\') { index += 2; continue; }
+          if (bodyCode === quote) quote = '';
+          index++;
+          continue;
+        }
+        if (bodyCode === '"' || bodyCode === "'") { quote = bodyCode; index++; continue; }
+        if (source.slice(index, index + 2) === '/*') {
+          var bodyComment = source.indexOf('*/', index + 2);
+          index = bodyComment === -1 ? length : bodyComment + 2;
+          continue;
+        }
+        if (bodyCode === '{') depth++;
+        else if (bodyCode === '}') depth--;
+        index++;
+      }
+      var bodyEnd = depth === 0 ? index - 1 : length;
+      var body = source.slice(bodyStart, bodyEnd);
+      if (prelude !== '' && prelude.charAt(0) !== '@') {
+        rules.push({
+          selectorText: prelude,
+          cssText: prelude + ' {' + body + '}',
+          declarations: parse(body)
+        });
+      }
+    }
+    return rules;
+  }
+
+  function ruleList(rules) {
+    var list = {
+      length: rules.length,
+      item: function (index) {
+        var position = toUnsignedLong(index);
+        return position >= rules.length ? null : rules[position];
+      }
+    };
+    Object.defineProperty(list, Symbol.iterator, {
+      value: function () { return rules[Symbol.iterator](); },
+      configurable: true
+    });
+    for (var index = 0; index < rules.length; index++) {
+      Object.defineProperty(list, index, {
+        value: rules[index], enumerable: true, configurable: true
+      });
+    }
+    return list;
+  }
+
+  function CSSStyleSheet() {
+    throw new TypeError('Illegal constructor');
+  }
+  Object.defineProperty(CSSStyleSheet.prototype, Symbol.toStringTag, {
+    value: 'CSSStyleSheet', configurable: true
+  });
+  Object.defineProperty(CSSStyleSheet.prototype, 'cssRules', {
+    get: function () {
+      var rules = SHEETS.get(this);
+      if (rules === undefined) {
+        throw new TypeError('Illegal invocation');
+      }
+      if (rules.list === undefined) {
+        rules.list = ruleList(rules.rules);
+      }
+      return rules.list;
+    },
+    enumerable: true,
+    configurable: true
+  });
+  globalThis.CSSStyleSheet = CSSStyleSheet;
+
+  function makeSheet(text) {
+    var sheet = Object.create(CSSStyleSheet.prototype);
+    var rules = parseRules(text);
+    for (var index = 0; index < rules.length; index++) {
+      Object.defineProperty(rules[index], 'type', {
+        value: 1, enumerable: true, configurable: true
+      });
+    }
+    SHEETS.set(sheet, {rules: rules});
+    return sheet;
+  }
+
+  function styleSheetFor(element) {
+    if (element.isConnected !== true) {
+      return null;
+    }
+    var text = typeof element.textContent === 'string' ? element.textContent : '';
+    var cached = STYLE_SHEETS.get(element);
+    if (cached !== undefined && cached.text === text) {
+      return cached.sheet;
+    }
+    var sheet = makeSheet(text);
+    STYLE_SHEETS.set(element, {text: text, sheet: sheet});
+    return sheet;
+  }
+
+  function relTokens(element) {
+    var raw = typeof element.getAttribute === 'function'
+      ? element.getAttribute('rel') : null;
+    if (raw === null || raw === undefined) return [];
+    return String(raw).toLowerCase().split(/\s+/).filter(function (token) {
+      return token !== '';
+    });
+  }
+
+  function isStylesheetLink(element) {
+    return relTokens(element).indexOf('stylesheet') !== -1;
+  }
+
+  function isAlternateLink(element) {
+    return relTokens(element).indexOf('alternate') !== -1;
+  }
+
+  function linkActive(element) {
+    if (element.isConnected !== true || !isStylesheetLink(element)) {
+      return false;
+    }
+    if (!isAlternateLink(element)) {
+      return true;
+    }
+    var title = element.getAttribute('title');
+    var name = title === null || title === undefined ? '' : String(title).trim();
+    if (name === '') return false;
+    var document_ = element.ownerDocument || globalThis.document;
+    return document_ !== null && document_ !== undefined &&
+      document_.__zipDefaultStyleTitle === name;
+  }
+
+  function linkCssText(element) {
+    var href = typeof element.getAttribute === 'function'
+      ? element.getAttribute('href') : null;
+    if (href === null || href === undefined) return '';
+    var value = String(href).trim();
+    if (value.slice(0, 5).toLowerCase() !== 'data:') return '';
+    var comma = value.indexOf(',');
+    if (comma === -1) return '';
+    var header = value.slice(5, comma).toLowerCase();
+    var payload = value.slice(comma + 1);
+    try {
+      if (header.indexOf(';base64') !== -1) {
+        return atob(payload);
+      }
+      return decodeURIComponent(payload);
+    } catch (error) {
+      return payload;
+    }
+  }
+
+  globalThis.__zipProcessLink = function (link) {
+    if (link === null || typeof link !== 'object' || link.nodeType !== 1 ||
+        link.localName !== 'link' || !isStylesheetLink(link)) {
+      return;
+    }
+    if (LINK_STATE.has(link)) {
+      return;
+    }
+    var state = {scheduled: true, sheet: null, done: false};
+    LINK_STATE.set(link, state);
+    Promise.resolve().then(function () {
+      if (state.done) return;
+      state.done = true;
+      if (link.isConnected !== true) return;
+      var sheet = makeSheet(linkCssText(link));
+      state.sheet = sheet;
+      LINK_SHEETS.set(link, sheet);
+      try {
+        var event = new Event('load');
+        if (typeof link.dispatchEvent === 'function') {
+          link.dispatchEvent(event);
+        }
+        var handler = link.onload;
+        if (typeof handler === 'function') {
+          if (typeof globalThis.__zipInvokeEventHandler === 'function') {
+            globalThis.__zipInvokeEventHandler(handler, link, event);
+          } else {
+            handler.call(link, event);
+          }
+        }
+      } catch (error) {}
+    });
+  };
+
+  function documentStylesheets(element) {
+    var rules = [];
+    var document_ = element.ownerDocument || globalThis.document;
+    if (document_ === null || document_ === undefined ||
+        typeof document_.querySelectorAll !== 'function') {
+      return rules;
+    }
+    var nodes = document_.querySelectorAll('style,link');
+    for (var index = 0; index < nodes.length; index++) {
+      var node = nodes[index];
+      if (node.localName === 'style') {
+        var styleText = typeof node.textContent === 'string' ? node.textContent : '';
+        var styleRules = parseRules(styleText);
+        for (var at = 0; at < styleRules.length; at++) {
+          rules.push(styleRules[at]);
+        }
+      } else if (node.localName === 'link' && linkActive(node)) {
+        var linkRules = parseRules(linkCssText(node));
+        for (var pos = 0; pos < linkRules.length; pos++) {
+          rules.push(linkRules[pos]);
+        }
+      }
+    }
+    return rules;
+  }
+
+  function stylesheetItems(element) {
+    var items = [];
+    var rules = documentStylesheets(element);
+    for (var index = 0; index < rules.length; index++) {
+      var selectors = rules[index].selectorText.split(',');
+      var matched = false;
+      for (var at = 0; at < selectors.length; at++) {
+        var selector = selectors[at].trim();
+        if (selector === '') continue;
+        try {
+          if (typeof element.matches === 'function' && element.matches(selector)) {
+            matched = true;
+            break;
+          }
+        } catch (error) {}
+      }
+      if (!matched) continue;
+      var declarations = rules[index].declarations;
+      for (var pos = 0; pos < declarations.length; pos++) {
+        put(items, declarations[pos].name, declarations[pos].value,
+          declarations[pos].important);
+      }
+    }
+    return items;
+  }
+
   function computedItems(element, pseudo) {
     if (pseudo !== '') return [];
-    var items = parse(textOf(element));
+    var items = stylesheetItems(element);
+    var inline = parse(textOf(element));
+    for (var at = 0; at < inline.length; at++) {
+      put(items, inline[at].name, inline[at].value, inline[at].important);
+    }
     if (find(items, 'display') === -1) {
       put(items, 'display', defaultDisplay(element), false);
     }
@@ -486,6 +781,22 @@ const CLASSES: &str = r#"
   });
 
   globalThis.CSSStyleDeclaration = CSSStyleDeclaration;
+
+  // A parsed element keeps `Element.prototype`, so the accessor sits there
+  // and checks the name of the element.
+  Object.defineProperty(Element.prototype, 'sheet', {
+    get: function () {
+      requireElement(this);
+      if (this.localName === 'style') return styleSheetFor(this);
+      if (this.localName === 'link') {
+        var sheet = LINK_SHEETS.get(this);
+        return sheet === undefined ? null : sheet;
+      }
+      return null;
+    },
+    enumerable: true,
+    configurable: true
+  });
 })();
 "#;
 

@@ -219,6 +219,66 @@ pub(crate) fn gradient(
 /// initial values, so a page that declares none of them paints as it did. A
 /// gradient has no intrinsic size, so `auto`, `cover` and `contain` all fill
 /// the area.
+/// Returns the intrinsic content width and height of a box with size
+/// containment, when `contain: size` and `contain-intrinsic-size` set one.
+pub(crate) fn contain_intrinsic_size(style: Option<&ComputedStyle<'_>>) -> Option<(f32, f32)> {
+    let style = style?;
+    let contained = style
+        .get(PropertyId::Contain)
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .any(|word| word.eq_ignore_ascii_case("size"));
+    if !contained {
+        return None;
+    }
+    let text = style.get(PropertyId::ContainIntrinsicSize).trim();
+    let mut values = [None, None];
+    let mut count = 0;
+    for word in text.split_whitespace() {
+        if word.eq_ignore_ascii_case("none") || word.eq_ignore_ascii_case("auto") {
+            continue;
+        }
+        let value = crate::pixel(word)?;
+        if count < 2 {
+            values[count] = Some(value.max(0.0));
+        }
+        count += 1;
+    }
+    match count {
+        1 => {
+            let width = values[0]?;
+            Some((width, width))
+        }
+        2 => Some((values[0]?, values[1]?)),
+        _ => None,
+    }
+}
+
+/// Returns a width keyword when a box asks for an intrinsic width.
+pub(crate) fn width_keyword(style: Option<&ComputedStyle<'_>>) -> Option<&'static str> {
+    let text = style?.get(PropertyId::Width).trim();
+    ["min-content", "max-content", "fit-content"]
+        .into_iter()
+        .find(|word| text.eq_ignore_ascii_case(word))
+}
+
+/// Reports whether a box clips its background to its text.
+pub(crate) fn background_clip_text(style: Option<&ComputedStyle<'_>>) -> bool {
+    style.is_some_and(|style| {
+        let clip = style.get(PropertyId::BackgroundClip);
+        let has_text = clip
+            .split(|c: char| c == ',' || c.is_whitespace())
+            .any(|word| word.eq_ignore_ascii_case("text"));
+        let image = style.get(PropertyId::BackgroundImage);
+        let interpolated = image.to_ascii_lowercase().contains("var(")
+            || image
+                .split(|c: char| c == ',' || c == '(' || c == ')' || c.is_whitespace())
+                .any(|word| word.eq_ignore_ascii_case("in"));
+        let transparent =
+            color::parse(style.get(PropertyId::Color)).is_some_and(|color| color[3] == 0);
+        has_text && !interpolated && transparent
+    })
+}
+
 pub(crate) fn layer(
     style: Option<&ComputedStyle<'_>>,
     x: f32,

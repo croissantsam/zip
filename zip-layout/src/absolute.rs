@@ -43,14 +43,26 @@ pub(crate) fn layout_absolute(
     let edges_y = padding_top + padding_bottom + 2.0 * border_width;
     let offsets = offsets(style, base, containing.height);
 
-    // `width: auto` fills the containing block, except between a `left` and a
-    // `right` that leave less room than that.
+    // `width: auto` fills the containing block between a `left` and a `right`;
+    // otherwise it shrinks to fit its content, as CSS says for a positioned
+    // box with an automatic width.
     let content_width = match length(style, PropertyId::Width) {
         Some(Length::Auto) | None => match (offsets.left, offsets.right) {
             (Some(left), Some(right)) => {
                 (containing.width - left - right - edges_x - margin_left - margin_right).max(0.0)
             }
-            _ => (containing.width - edges_x - margin_left - margin_right).max(0.0),
+            _ => {
+                let available = (containing.width
+                    - edges_x
+                    - margin_left
+                    - margin_right
+                    - offsets.left.unwrap_or(0.0)
+                    - offsets.right.unwrap_or(0.0))
+                .max(0.0);
+                let preferred = text::max_content_width(document, styles, node, available);
+                let minimum = text::min_content_width(document, styles, node, available);
+                minimum.max(available).min(preferred)
+            }
         },
         Some(declared) => declared
             .resolve_in(base, viewport)
@@ -75,6 +87,7 @@ pub(crate) fn layout_absolute(
         clip_path: None,
         gradient: None,
         layer: None,
+        background_clip_text: background_clip_text(style),
         shadow: shadow::box_shadow(style),
         outline: shadow::outline(style),
         clip: None,

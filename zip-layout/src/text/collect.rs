@@ -32,6 +32,12 @@ pub(super) enum Token {
         /// Style of the space.
         style: TextStyle,
     },
+    /// A glue space (U+2007, U+202F), which advances but paints nothing and
+    /// forbids a break on both sides.
+    GlueSpace {
+        /// Style of the space.
+        style: TextStyle,
+    },
     /// One tab, which advances to the next tab stop of its line.
     Tab {
         /// Style of the tab.
@@ -51,6 +57,13 @@ pub(super) enum Token {
         /// True when the white space of the break offers a soft wrap.
         wraps: bool,
     },
+    /// A soft hyphen, which shows a hyphen only when the line breaks there.
+    SoftHyphen {
+        /// Style of the hyphen.
+        style: TextStyle,
+    },
+    /// A group of inline content with `wrap-inside: avoid`.
+    Avoid(Vec<Token>),
     /// A `textarea` control, which takes its own box.
     Control(Box<Control>),
     /// An element whose `display` is `inline-block`, which takes a box of its
@@ -121,6 +134,18 @@ pub(super) fn collect(
     if computed.is_some_and(|style| style.get(PropertyId::Display).eq_ignore_ascii_case("none")) {
         return;
     }
+    if name.eq_ignore_ascii_case("wbr") {
+        // A `<wbr>` offers the same break opportunity as a zero width space,
+        // without taking room or painting anything.
+        let (child_style, _) = resolve(computed, style, size_text);
+        pending.emit('\u{200B}', &child_style, tokens);
+        flush(tokens);
+        tokens.push(Token::ZeroWidth {
+            wraps: child_style.white_space.wraps(),
+        });
+        pending.written('\u{200B}');
+        return;
+    }
     // A `textarea` is a control, not text: its content sits in its own box, so
     // it never joins the line of the block it stands in.
     if name.eq_ignore_ascii_case("textarea") {
@@ -150,7 +175,19 @@ pub(super) fn collect(
             rows,
             text,
         );
+        if child_style.left_margin != 0.0 {
+            tokens.push(Token::Edge {
+                style: child_style,
+                width: child_style.left_margin,
+            });
+        }
         tokens.push(Token::Control(Box::new(control)));
+        if child_style.right_margin != 0.0 {
+            tokens.push(Token::Edge {
+                style: child_style,
+                width: child_style.right_margin,
+            });
+        }
         *pending = Pending::default();
         return;
     }
@@ -170,6 +207,52 @@ pub(super) fn collect(
         return;
     }
     let (child_style, child_text) = resolve(computed, style, size_text);
+    let own_avoid = computed.is_some_and(|computed| {
+        computed
+            .get(PropertyId::WrapInside)
+            .trim()
+            .eq_ignore_ascii_case("avoid")
+    });
+    if own_avoid {
+        pending.flush_space(style, tokens);
+        let mut inner = Vec::new();
+        let mut inner_pending = Pending::default();
+        let left_edge = child_style.left_padding + child_style.left_margin;
+        if left_edge != 0.0 {
+            inner.push(Token::Edge {
+                style: child_style,
+                width: left_edge,
+            });
+        }
+        for child in current.children() {
+            collect(
+                document,
+                styles,
+                *child,
+                &child_style,
+                &child_text,
+                base,
+                &mut inner,
+                &mut inner_pending,
+            );
+        }
+        let right_edge = child_style.right_padding + child_style.right_margin;
+        if right_edge != 0.0 {
+            inner.push(Token::Edge {
+                style: child_style,
+                width: right_edge,
+            });
+        }
+        inner_pending.flush_space(&child_style, &mut inner);
+        if has_break(&inner) {
+            flush(tokens);
+            tokens.extend(inner);
+        } else {
+            flush(tokens);
+            tokens.push(Token::Avoid(inner));
+        }
+        return;
+    }
     let left_edge = child_style.left_padding + child_style.left_margin;
     if left_edge != 0.0 {
         tokens.push(Token::Edge {
@@ -233,10 +316,36 @@ impl Pending {
         });
     }
 
+    /// Writes a waiting collapsible space before a grouped inline box, so the
+    /// space stays outside the group and a break may occur before it.
+    pub(super) fn flush_space(&mut self, style: &TextStyle, tokens: &mut Vec<Token>) {
+        if self.space || self.segment {
+            let removable = false;
+            self.space = false;
+            self.segment = false;
+            if !removable {
+                flush(tokens);
+                tokens.push(Token::Space {
+                    style: *style,
+                    keep: false,
+                });
+            }
+        }
+    }
+
     /// Remembers the last character written, for the next segment break.
     fn written(&mut self, character: char) {
         self.last = Some(character);
     }
+}
+
+/// Reports whether a token list holds a forced line break.
+fn has_break(tokens: &[Token]) -> bool {
+    tokens.iter().any(|token| match token {
+        Token::Break => true,
+        Token::Avoid(inner) => has_break(inner),
+        _ => false,
+    })
 }
 
 /// Reports whether a collapsible segment break between `before` and `after` disappears.
@@ -401,6 +510,15 @@ pub(super) fn append(
             pending.written(character);
             continue;
         }
+        // Figure space and narrow no-break space are glue (U+2007, U+202F):
+        // they advance like a space but offer no break on either side.
+        if matches!(character, '\u{2007}' | '\u{202F}') {
+            pending.emit(character, style, tokens);
+            flush(tokens);
+            tokens.push(Token::GlueSpace { style: *style });
+            pending.written(character);
+            continue;
+        }
         // A Unicode space separator other than no-break space is a space, not
         // a glyph: it advances one font size and paints nothing, and Ahem
         // draws nothing for it. It never collapses.
@@ -423,6 +541,13 @@ pub(super) fn append(
             tokens.push(Token::ZeroWidth {
                 wraps: white_space.wraps(),
             });
+            pending.written(character);
+            continue;
+        }
+        if character == '\u{00AD}' {
+            pending.emit(character, style, tokens);
+            flush(tokens);
+            tokens.push(Token::SoftHyphen { style: *style });
             pending.written(character);
             continue;
         }

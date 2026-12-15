@@ -39,5 +39,26 @@ pub(crate) fn shift_runs(runs: &mut [TextRun], dx: f32, dy: f32) {
     for run in runs {
         run.x += dx;
         run.y += dy;
+        if let Some(clip) = run.clip.as_mut() {
+            clip[0] += dx;
+            clip[1] += dy;
+            clip[2] += dx;
+            clip[3] += dy;
+        }
+    }
+}
+
+/// Meets the clip rectangle of every run with `clip`.
+pub(crate) fn clip_runs(runs: &mut [TextRun], clip: [f32; 4]) {
+    for run in runs {
+        run.clip = Some(match run.clip {
+            Some(inner) => [
+                inner[0].max(clip[0]),
+                inner[1].max(clip[1]),
+                inner[2].min(clip[2]),
+                inner[3].min(clip[3]),
+            ],
+            None => clip,
+        });
     }
 }

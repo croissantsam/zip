@@ -58,6 +58,40 @@ pub(crate) fn error(message: &str) -> ScriptError {
 pub(crate) fn string<'s>(scope: &PinScope<'s, '_>, value: &str) -> Option<Local<'s, v8::String>> {
     v8::String::new(scope, value)
 }
+/// Reads a JavaScript string, keeping lone surrogates distinct from U+FFFD.
+///
+/// A lone surrogate becomes a private-use character outside plane 0, so a
+/// selector that writes U+FFFD does not match an id that holds a lone
+/// surrogate. Valid scalar values take the usual encoding.
+pub(crate) fn dom_string(scope: &PinScope<'_, '_>, value: Local<'_, v8::Value>) -> String {
+    let Some(text) = value.to_string(scope) else {
+        return String::new();
+    };
+    let mut units = vec![0u16; text.length()];
+    text.write_v2(scope, 0, &mut units, v8::WriteFlags::empty());
+    let mut out = String::with_capacity(units.len());
+    let mut index = 0;
+    while index < units.len() {
+        let unit = units[index];
+        if (0xd800..=0xdbff).contains(&unit)
+            && index + 1 < units.len()
+            && (0xdc00..=0xdfff).contains(&units[index + 1])
+        {
+            let code =
+                0x10000 + ((u32::from(unit - 0xd800)) << 10) + u32::from(units[index + 1] - 0xdc00);
+            out.push(char::from_u32(code).unwrap_or('\u{fffd}'));
+            index += 2;
+        } else if (0xd800..=0xdfff).contains(&unit) {
+            let code = 0xf0000 + u32::from(unit - 0xd800);
+            out.push(char::from_u32(code).unwrap_or('\u{fffd}'));
+            index += 1;
+        } else {
+            out.push(char::from_u32(u32::from(unit)).unwrap_or('\u{fffd}'));
+            index += 1;
+        }
+    }
+    out
+}
 /// Adds a method to an object.
 pub(crate) fn set_function(
     scope: &mut PinScope<'_, '_>,

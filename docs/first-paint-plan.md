@@ -147,13 +147,32 @@ never from reading the code.
 
 | Run | Cases | Pass | Fail | Skip |
 |---|---|---|---|---|
-| `css/`, engine against engine | 18,990 | 1,174 | 1,939 | 15,877 |
-| `css/css-text`, engine against engine | 1,547 | 228 | 132 | 1,187 |
+| `css/`, engine against engine | 18,990 | 1,266 | 1,846 | 15,878 |
+| `css/css-text`, engine against engine | 1,547 | 283 | 77 | 1,187 |
 
-- Full run: 1,174 pass, 1,939 fail and 15,877 skip with reason 8,558 `text`,
-  4,065 `script`, 1,643 `resource`, 1,328 `element`, 266 `color` and 17
-  `missing`. The expectation file comes from that run, 17,816 entries, and
-  `compare --complete` says `17816 expected outcomes matched`.
+- Full run: 1,266 pass, 1,846 fail and 15,878 skip with reason 8,558 `text`,
+  4,065 `script`, 1,643 `resource`, 1,328 `element`, 267 `color` and 17
+  `missing`. The expectation file comes from that run, 17,724 entries, and
+  `compare --complete` says `17724 expected outcomes matched`.
+- The white-space reftest lot reads the remaining `css/css-text/white-space`
+  failures except bidi, right-to-left alignment and `text-wrap: balance`:
+  restored trailing spaces on ordinary last lines, hanging spaces in controls,
+  block and inline clipping, float line obstacles, word breaking and the
+  `word-wrap` alias, soft hyphens, `tab-size` lengths, intrinsic min/max-content
+  sizing, shrink-to-fit absolute boxes, positive `z-index` paint order, logical
+  `inline-size` keywords, grid item stretch and clipping, and
+  `-webkit-text-fill-color`. `css/css-text/white-space` goes from 99 to 111 pass
+  and from 23 to 11 fail; the 11 remaining are the excluded bidi/right-to-left
+  and `text-wrap: balance` cases. `css/css-text` goes from 262 to 283 pass and
+  from 98 to 77 fail. The run gains 40 pages and loses none: 41 failing pages
+  leave the fail list, 40 pass and one skips as `color`.
+- Solo Lot 2 reads the `break-spaces` cluster: a preserved space or tab that
+  does not fit moves the last glyph of a breakable pair to the next line with
+  it, a tab takes its room on its line, `<wbr>` offers its break opportunity,
+  an inline control keeps its horizontal margin, and U+2007/U+202F act as glue
+  spaces with no break on either side. `css/css-text/white-space` goes from 79
+  to 99 pass and from 43 to 23 fail, `css/css-text` goes from 242 to 262 pass
+  and from 118 to 98 fail, and the full run gains 20 pages with no loss.
 - Lot 2 gives the `body` its user agent margin of 8 pixels in the cascade
   before the author sheets, so an author `margin: 0` wins, and a declared zero
   length stays zero. The run gains 35 pages and loses 6: fifteen
@@ -178,6 +197,33 @@ never from reading the code.
   `ß` passes and the two `full-width` end-of-line pages `006` and `007` stay
   green; `008` and `009` still fail. The run gains seven pages and loses none.
   `css/css-text` goes from 227 to 228 pass and from 133 to 132 fail.
+- Lot 5 reads `hanging-punctuation` for `first` and `last`. It stores the
+  character of every glyph, shifts the first line when it starts with opening
+  punctuation, and leaves closing punctuation of the last line out of the line
+  width. A non-zero border on the hanging side blocks the hang. The run gains
+  two pages (`last-ascii-quote` and `first-and-last-together`) and loses none.
+  `css/css-text` goes from 228 to 230 pass and from 132 to 130 fail.
+- Lot 6 reads `wrap-inside: avoid`. Inline boxes with `avoid` become groups of
+  tokens in line building. A group that fits in the block width stays whole on
+  one line, and a group that does not fit breaks before the box, then inside it
+  as a last resort. Forced breaks are kept outside the grouping. All twelve
+  failing `wrap-inside` pages pass, and the run gains twelve pages with no loss.
+  `css/css-text` goes from 230 to 242 pass and from 130 to 118 fail.
+- Lot 7 reads `background-clip: text` for boxes with a transparent text color
+  and a background color or gradient. The box skips its normal background, and
+  the painter paints it into a temporary canvas, then copies only pixels under
+  the runs inside the box. The root and body background propagation skip such
+  boxes. Five pages pass (`multi-line`, `inline-block-child`, `relative-child`,
+  `on-body-not-propagated-to-root`, `stacking-context-child`), and the run gains
+  five pages with no loss. `css/css-backgrounds` goes from 17 to 22 pass and
+  from 44 to 39 fail.
+- Lot 8 reads `contain-intrinsic-size` with `contain: size`. A block with size
+  containment takes its intrinsic width and height when the size is automatic.
+  A width of `min-content`, `max-content` or `fit-content` in a subtree with
+  containment uses that intrinsic width. Intrinsic widths now include the
+  edges of inline-block children. Eight `css-sizing` pages pass, and five
+  `grid-lanes` pages pass too, with no loss. `css/css-sizing` goes from 34 to 42
+  pass and from 32 to 24 fail. The run gains thirteen pages.
 - Lot 1 of the solo reftest work fixes the text pass: inline elements now take
   their horizontal padding and margin in the line (`Token::Edge`); a preserved
   space at the end of a line hangs, keeps its advance only to paint its inline
@@ -453,9 +499,15 @@ never from reading the code.
 - `cargo clippy -p zip-layout -p zip-paint -p zip-style -p zip-wpt-reftest
   --all-targets -- -D warnings`: clean. The workspace run stops earlier, in
   `zip-js`, on five functions the network work still leaves unused.
-- `cargo run -p zip-conformance -- check`: 17,816 entries, 1,939 known failures,
-  15,877 skipped.
-- `cargo run -p zip-conformance -- compare --complete`: 17,816 matched.
+- `cargo run -p zip-conformance -- check`: 17,724 entries, 1,846 known failures,
+  15,878 skipped.
+- `cargo run -p zip-conformance -- compare --complete`: 17,724 matched.
+- `cargo run -p zip-wpt-reftest -- --verify-passes --jobs 4 --references
+  target/reftest-references` (before Solo Lot 2): 1,206 passes, 255 confirmed,
+  951 disproved, 0 unverified, in 709 s. The disproved set is large because Chromium draws the
+  descriptive text of a page with a real font where the engine draws Ahem
+  squares, so a text page reads as a false failure; judge the confirmed list,
+  not the disproved total.
 
 ## Work order
 
@@ -502,10 +554,10 @@ never from reading the code.
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance-status.md` says which scope it uses.
-- The full run of the pin gives 1,174 pass, 1,939 fail and 15,877 skip: 266
+- The full run of the pin gives 1,266 pass, 1,846 fail and 15,878 skip: 267
   pairs paint the same single color (`color`), 8,558 have text in another font,
   1,643 need a resource, 1,328 hold an element the engine cannot paint, 4,065
-  run a script and 17 lack the reference file. 1,174 of 18,990 files is 6.2%,
+  run a script and 17 lack the reference file. 1,266 of 18,990 files is 6.7%,
   and every other file carries a stated reason, as §16 requires.
 
 ## Risks

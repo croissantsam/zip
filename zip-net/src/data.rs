@@ -1,9 +1,13 @@
 //! Data URL decoding.
 //!
-//! A payload is either percent-decoded or, after a `;base64` flag, decoded by
-//! the forgiving-base64 algorithm of the Infra standard. `+` is kept literally,
-//! as required for data URLs.
+//! The processor follows the `data:` URL processor of Fetch: the input is the
+//! serialized URL without its scheme and fragment, the media type is
+//! everything before the first comma, and the payload is percent-decoded. A
+//! media type that ends with `;base64` decodes the decoded payload with the
+//! forgiving-base64 algorithm, and a media type that the MIME Sniffing parser
+//! rejects becomes `text/plain;charset=US-ASCII`.
 
+use crate::mime::MimeType;
 use std::fmt;
 use whatwg_url_parser::Url;
 
@@ -11,6 +15,7 @@ use whatwg_url_parser::Url;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DataUrl {
     mime_type: String,
+    content_type: String,
     charset: Option<String>,
     bytes: Vec<u8>,
 }
@@ -23,49 +28,43 @@ impl DataUrl {
         if url.scheme() != "data" {
             return Ok(None);
         }
-        let (metadata, payload) = url
-            .path()
-            .split_once(',')
-            .ok_or(DataUrlError::MissingComma)?;
-        let mut parts: Vec<&str> = metadata.split(';').collect();
-        let media_type = parts.first().copied().unwrap_or_default();
-        let mime_type = if media_type.trim().is_empty() {
-            "text/plain".to_owned()
-        } else {
-            media_type.trim().to_ascii_lowercase()
+        let Some(rest) = url.as_str().strip_prefix("data:") else {
+            return Ok(None);
         };
-        // The standard gives the flag to the last parameter only, so
-        // `data:text/plain;x=base64;base64,` is base64 and `data:;base64=x,`
-        // is not.
-        let base64 = parts
-            .last()
-            .is_some_and(|parameter| parameter.trim().eq_ignore_ascii_case("base64"));
-        if base64 {
-            parts.pop();
-        }
-        let mut charset = None;
-        for parameter in parts.into_iter().skip(1) {
-            let Some((name, value)) = parameter.split_once('=') else {
-                continue;
-            };
-            if !name.trim().eq_ignore_ascii_case("charset") {
-                continue;
-            }
-            let value = value
-                .trim()
-                .trim_matches(|character| character == '"' || character == '\'');
-            if !value.is_empty() {
-                charset = Some(value.to_ascii_lowercase());
-            }
-        }
-        let bytes = if base64 {
-            decode_base64(payload)?
-        } else {
-            percent_decode(payload)?
+        let input = match rest.split_once('#') {
+            Some((before, _)) => before,
+            None => rest,
         };
+        let Some((metadata, payload)) = input.split_once(',') else {
+            return Err(DataUrlError::MissingComma);
+        };
+        let mut media_type = metadata
+            .trim_matches(|character: char| character.is_ascii_whitespace())
+            .to_owned();
+        let mut bytes = percent_decode(payload);
+        // A `base64` flag is a `;` followed by spaces and the word, at the end
+        // of the media type. It is read before the parameters are parsed, so
+        // `;base64;charset=x` keeps its charset and does not decode base64.
+        if ends_with_base64(&media_type) {
+            media_type.truncate(media_type.len() - 6);
+            while media_type.ends_with(' ') {
+                media_type.pop();
+            }
+            if media_type.ends_with(';') {
+                media_type.pop();
+            }
+            bytes = decode_base64(&bytes)?;
+        }
+        if media_type.starts_with(';') {
+            media_type.insert_str(0, "text/plain");
+        }
+        let parsed = MimeType::parse(&media_type).unwrap_or_else(MimeType::data_default);
         Ok(Some(Self {
-            mime_type,
-            charset,
+            mime_type: parsed.essence().to_owned(),
+            charset: parsed
+                .parameter("charset")
+                .map(|value| value.to_ascii_lowercase()),
+            content_type: parsed.serialize(),
             bytes,
         }))
     }
@@ -73,6 +72,12 @@ impl DataUrl {
     /// Returns the lowercase media type without parameters.
     pub fn mime_type(&self) -> &str {
         &self.mime_type
+    }
+
+    /// Returns the media type with its parameters, as the `Content-Type` of
+    /// the response carries it.
+    pub fn content_type(&self) -> &str {
+        &self.content_type
     }
 
     /// Returns the lowercase `charset` parameter, when one is present.
@@ -98,8 +103,6 @@ pub enum DataUrlError {
     MissingComma,
     /// A base64 payload has a character outside the alphabet or a bad length.
     InvalidBase64,
-    /// A percent escape is incomplete or not hexadecimal.
-    InvalidPercentEncoding,
 }
 
 impl fmt::Display for DataUrlError {
@@ -107,7 +110,6 @@ impl fmt::Display for DataUrlError {
         let message = match self {
             Self::MissingComma => "data URL has no comma",
             Self::InvalidBase64 => "data URL has an invalid base64 payload",
-            Self::InvalidPercentEncoding => "data URL has invalid percent encoding",
         };
         formatter.write_str(message)
     }
@@ -115,14 +117,25 @@ impl fmt::Display for DataUrlError {
 
 impl std::error::Error for DataUrlError {}
 
+/// Reports whether `media_type` ends with `;`, spaces and `base64`, without
+/// regard to the case of the word.
+fn ends_with_base64(media_type: &str) -> bool {
+    let lowered = media_type.to_ascii_lowercase();
+    let Some(head) = lowered.strip_suffix("base64") else {
+        return false;
+    };
+    head.trim_end_matches(' ').ends_with(';')
+}
+
 /// Decodes a base64 payload with the forgiving-base64 algorithm.
 ///
 /// ASCII whitespace is removed. When the cleaned length is a multiple of four,
 /// one or two trailing `=` are removed. A length with remainder one fails, and
-/// so does any character outside the alphabet, `-` and `_` included.
-fn decode_base64(payload: &str) -> Result<Vec<u8>, DataUrlError> {
+/// so does any byte outside the alphabet, `-` and `_` included.
+fn decode_base64(payload: &[u8]) -> Result<Vec<u8>, DataUrlError> {
     let mut cleaned: Vec<u8> = payload
-        .bytes()
+        .iter()
+        .copied()
         .filter(|byte| !byte.is_ascii_whitespace())
         .collect();
     if cleaned.len() % 4 == 0 {
@@ -163,30 +176,25 @@ fn base64_value(byte: u8) -> Option<u8> {
     }
 }
 
-fn percent_decode(payload: &str) -> Result<Vec<u8>, DataUrlError> {
+/// Percent-decodes a payload; a `%` that is not followed by two hexadecimal
+/// digits stays literal, as URL percent-decoding does.
+fn percent_decode(payload: &str) -> Vec<u8> {
     let input = payload.as_bytes();
     let mut output = Vec::with_capacity(input.len());
     let mut index = 0;
     while index < input.len() {
-        if input[index] != b'%' {
-            output.push(input[index]);
-            index += 1;
+        if input[index] == b'%'
+            && let Some(high) = input.get(index + 1).copied().and_then(hex_value)
+            && let Some(low) = input.get(index + 2).copied().and_then(hex_value)
+        {
+            output.push((high << 4) | low);
+            index += 3;
             continue;
         }
-        let high = input
-            .get(index + 1)
-            .copied()
-            .and_then(hex_value)
-            .ok_or(DataUrlError::InvalidPercentEncoding)?;
-        let low = input
-            .get(index + 2)
-            .copied()
-            .and_then(hex_value)
-            .ok_or(DataUrlError::InvalidPercentEncoding)?;
-        output.push((high << 4) | low);
-        index += 3;
+        output.push(input[index]);
+        index += 1;
     }
-    Ok(output)
+    output
 }
 
 fn hex_value(byte: u8) -> Option<u8> {

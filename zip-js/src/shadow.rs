@@ -29,6 +29,22 @@ const CLASSES: &str = r#"
   var HOSTS = new WeakMap();
   // The record of one root: its host and its mode.
   var ROOTS = new WeakMap();
+  // A shadow root and its host carry their record as a hidden property too,
+  // so another realm that calls a method on them reads the same record.
+  function rootRecord(root) {
+    if (root === null || (typeof root !== 'object' && typeof root !== 'function')) {
+      return undefined;
+    }
+    var record = ROOTS.get(root);
+    return record === undefined ? root.__zipShadowRecord : record;
+  }
+  function hostRecord(host) {
+    if (host === null || (typeof host !== 'object' && typeof host !== 'function')) {
+      return undefined;
+    }
+    var record = HOSTS.get(host);
+    return record === undefined ? host.__zipHostShadowRecord : record;
+  }
   // Every shadow root of the realm, so a slot assignment pass can find them.
   var ROOT_LIST = new Set();
   // The slottables assigned to one slot, in tree order.
@@ -37,6 +53,9 @@ const CLASSES: &str = r#"
   var NODE_SLOT = new WeakMap();
   // The slots whose assigned nodes changed since the last notification.
   var CHANGED = new Set();
+  // The fallback children of a slot, and every slot seen by a pass.
+  var FALLBACK = new WeakMap();
+  var KNOWN_SLOTS = new Set();
   var SCHEDULED = false;
 
   function ShadowRoot() {
@@ -51,7 +70,7 @@ const CLASSES: &str = r#"
   });
 
   function recordOf(root) {
-    var record = ROOTS.get(root);
+    var record = rootRecord(root);
     if (record === undefined) {
       throw new TypeError('Illegal invocation');
     }
@@ -76,6 +95,48 @@ const CLASSES: &str = r#"
     globalThis.__zipSetInnerHTML(this, String(value));
   });
 
+  // Creates a shadow root in the realm of the host's node document.
+  function attachShadowHere(host, init) {
+    if (!host || host.nodeType !== 1) {
+      throw new TypeError('Illegal invocation');
+    }
+    var mode = init === null || init === undefined ? undefined : init.mode;
+    if (mode !== OPEN && mode !== CLOSED) {
+      throw new TypeError("The mode must be 'open' or 'closed'");
+    }
+    var owner = host.ownerDocument;
+    if (owner === null || owner === undefined) {
+      throw new DOMException(
+        'The element has no document', 'NotSupportedError');
+    }
+    if (hostRecord(host) !== undefined) {
+      throw new DOMException(
+        'The element already hosts a shadow tree', 'NotSupportedError');
+    }
+    var clonable = init.clonable === true;
+    var delegatesFocus = init.delegatesFocus === true;
+    var root = owner.createDocumentFragment();
+    Object.setPrototypeOf(root, ShadowRoot.prototype);
+    root.__zipShadowRoot = true;
+    var rootRecordValue = { host: host, mode: mode, clonable: clonable };
+    ROOTS.set(root, rootRecordValue);
+    Object.defineProperty(root, '__zipShadowRecord', {
+      value: rootRecordValue, configurable: true
+    });
+    var hostRecordValue = {
+      root: root, mode: mode, clonable: clonable, delegatesFocus: delegatesFocus
+    };
+    HOSTS.set(host, hostRecordValue);
+    Object.defineProperty(host, '__zipHostShadowRecord', {
+      value: hostRecordValue, configurable: true
+    });
+    ROOT_LIST.add(root);
+    scheduleSlotChange();
+    return root;
+  }
+
+  globalThis.__zipAttachShadowHere = attachShadowHere;
+
   // `Element.attachShadow` and `Element.shadowRoot`.
   var proto = Element.prototype;
   if (Object.prototype.hasOwnProperty.call(proto, 'attachShadow') === false) {
@@ -84,30 +145,17 @@ const CLASSES: &str = r#"
         if (!this || this.nodeType !== 1) {
           throw new TypeError('Illegal invocation');
         }
-        var mode = init === null || init === undefined ? undefined : init.mode;
-        if (mode !== OPEN && mode !== CLOSED) {
-          throw new TypeError("The mode must be 'open' or 'closed'");
-        }
-        if (HOSTS.has(this)) {
-          throw new DOMException(
-            'The element already hosts a shadow tree', 'NotSupportedError');
-        }
         var owner = this.ownerDocument;
-        if (owner === null || owner === undefined) {
-          throw new DOMException(
-            'The element has no document', 'NotSupportedError');
+        if (owner !== null && owner !== undefined &&
+            typeof globalThis.__zipRealmGlobalOfDocument === 'function') {
+          var ownerRealm = globalThis.__zipRealmGlobalOfDocument(owner);
+          if (ownerRealm !== null && ownerRealm !== undefined &&
+              ownerRealm !== globalThis &&
+              typeof ownerRealm.__zipAttachShadowHere === 'function') {
+            return ownerRealm.__zipAttachShadowHere(this, init);
+          }
         }
-        var clonable = init.clonable === true;
-        var delegatesFocus = init.delegatesFocus === true;
-        var root = owner.createDocumentFragment();
-        Object.setPrototypeOf(root, ShadowRoot.prototype);
-        ROOTS.set(root, { host: this, mode: mode, clonable: clonable });
-        HOSTS.set(this, {
-          root: root, mode: mode, clonable: clonable, delegatesFocus: delegatesFocus
-        });
-        ROOT_LIST.add(root);
-        scheduleSlotChange();
-        return root;
+        return attachShadowHere(this, init);
       },
       writable: true, enumerable: true, configurable: true
     });
@@ -116,7 +164,7 @@ const CLASSES: &str = r#"
         if (!this || this.nodeType !== 1) {
           return null;
         }
-        var record = HOSTS.get(this);
+        var record = hostRecord(this);
         return record === undefined || record.mode !== OPEN ? null : record.root;
       },
       enumerable: true, configurable: true
@@ -143,7 +191,7 @@ const CLASSES: &str = r#"
       var host = node.parentNode;
       if ((mode === OPEN || mode === CLOSED) &&
           host !== null && host !== undefined && host.nodeType === 1 &&
-          HOSTS.has(host) === false) {
+          hostRecord(host) === undefined) {
         var root = host.attachShadow({ mode: mode });
         if (node.content !== null && node.content !== undefined) {
           root.appendChild(node.content);
@@ -184,9 +232,22 @@ const CLASSES: &str = r#"
 
   // Runs the assign slottables algorithm for every shadow root of the realm.
   // A slot whose assigned node list changed is noted for one `slotchange`.
+  function sameList(first, second) {
+    if (first.length !== second.length) {
+      return false;
+    }
+    for (var index = 0; index < first.length; index++) {
+      if (first[index] !== second[index]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   function recompute() {
+    var present = new Set();
     ROOT_LIST.forEach(function (root) {
-      var record = ROOTS.get(root);
+      var record = rootRecord(root);
       if (record === undefined) {
         ROOT_LIST.delete(root);
         return;
@@ -196,12 +257,15 @@ const CLASSES: &str = r#"
       var byName = new Map();
       for (var index = 0; index < slots.length; index++) {
         var slot = slots[index];
+        present.add(slot);
+        KNOWN_SLOTS.add(slot);
         assigned.set(slot, []);
         var nameValue = plainAttribute(slot, 'name');
         var slotName = nameValue === null ? '' : String(nameValue);
         if (byName.has(slotName) === false) {
           byName.set(slotName, slot);
         }
+
       }
       var children = record.host.childNodes;
       for (var childIndex = 0; childIndex < children.length; childIndex++) {
@@ -228,15 +292,18 @@ const CLASSES: &str = r#"
         if (old === undefined) {
           old = [];
         }
-        var changed = old.length !== next.length;
-        if (!changed) {
-          for (var position = 0; position < old.length; position++) {
-            if (old[position] !== next[position]) {
-              changed = true;
-              break;
-            }
-          }
+        var fallbackNow = [];
+        var currentChildren = current.childNodes;
+        for (var c = 0; c < currentChildren.length; c++) {
+          fallbackNow.push(currentChildren[c]);
         }
+        var oldFallback = FALLBACK.get(current);
+        if (oldFallback === undefined) {
+          oldFallback = [];
+        }
+        var changed = sameList(old, next) === false ||
+                      sameList(oldFallback, fallbackNow) === false;
+        FALLBACK.set(current, fallbackNow);
         for (var oldIndex = 0; oldIndex < old.length; oldIndex++) {
           if (NODE_SLOT.get(old[oldIndex]) === current) {
             NODE_SLOT.delete(old[oldIndex]);
@@ -250,6 +317,25 @@ const CLASSES: &str = r#"
           CHANGED.add(current);
         }
       }
+    });
+    Array.from(KNOWN_SLOTS).forEach(function (slot) {
+      if (present.has(slot)) {
+        return;
+      }
+      KNOWN_SLOTS.delete(slot);
+      var old = ASSIGNED.get(slot);
+      if (old === undefined) {
+        return;
+      }
+      for (var index = 0; index < old.length; index++) {
+        if (NODE_SLOT.get(old[index]) === slot) {
+          NODE_SLOT.delete(old[index]);
+        }
+      }
+      if (old.length > 0) {
+        CHANGED.add(slot);
+      }
+      ASSIGNED.set(slot, []);
     });
   }
 
@@ -283,7 +369,7 @@ const CLASSES: &str = r#"
         if (node === null || node === undefined) {
           return false;
         }
-        var record = ROOTS.get(node);
+        var record = rootRecord(node);
         if (record !== undefined) {
           node = record.host;
           continue;
@@ -299,20 +385,20 @@ const CLASSES: &str = r#"
   });
 
   globalThis.__zipShadowHost = function (node) {
-    var record = ROOTS.get(node);
+    var record = rootRecord(node);
     return record === undefined ? null : record.host;
   };
 
   // The shadow root of a host, open or closed, for the post-connection walk.
   globalThis.__zipShadowRootOf = function (node) {
-    var record = HOSTS.get(node);
+    var record = hostRecord(node);
     return record === undefined ? null : record.root;
   };
 
   // Cloning a host whose shadow root is clonable gives the copy a shadow root
   // with a deep copy of the tree, as `clone a node` of the standard says.
   globalThis.__zipCloneShadow = function (original, copy) {
-    var record = HOSTS.get(original);
+    var record = hostRecord(original);
     if (record === undefined || record.clonable !== true) {
       return;
     }
@@ -450,6 +536,29 @@ pub(crate) fn clone_shadow(scope: &mut PinScope<'_, '_>, original: NodeId, copy:
     let second = crate::bindings::node_object(scope, copy);
     let undefined = v8::undefined(scope);
     let _ = hook.call(scope, undefined.into(), &[first.into(), second.into()]);
+}
+
+/// Attaches the declarative shadow roots of an initial document.
+///
+/// The HTML parser leaves `<template shadowrootmode>` elements in the tree,
+/// so the shadow classes walk the document once the global `document` exists.
+pub(crate) fn attach_initial_roots(
+    scope: &mut PinScope<'_, '_>,
+    document: v8::Local<'_, v8::Object>,
+) {
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, "__zipAttachDeclarativeShadowRoots") else {
+        return;
+    };
+    let Some(function) = global
+        .get(scope, key.into())
+        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    else {
+        return;
+    };
+    let array = v8::Array::new(scope, 1);
+    array.set_index(scope, 0, document.into());
+    let _ = function.call(scope, global.into(), &[array.into()]);
 }
 
 /// Tells the shadow trees of the realm that a tree write happened.

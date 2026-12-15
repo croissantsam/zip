@@ -17,14 +17,14 @@ the pins below. Take new counts from a new run, never from this page.
 |---|---|---|---|---|
 | WPT, html5lib parser cases | `3d7a5a5` | 62 case files, 1,973 cases | 1,973 cases | 2.5% of the 78,097 WPT test files |
 | WPT, `url/` cases | `3d7a5a5` | 4 run files, 1,376 cases | 1,376 cases | 100% of the 1,376 cases |
-| WPT, `dom/` harness | `3d7a5a5` | 731 run files of 868, 63,234 tests | 62,850 tests | 99% of the 63,234 tests |
-| WPT, `fetch/` harness | `3d7a5a5` | 92 run files of 31 recorded, 1,454 tests | 1,369 tests | 94% of the 1,454 tests |
+| WPT, `dom/` harness | `3d7a5a5` | 731 run files of 868, 61,841 tests | 61,581 tests | 99% of the 61,841 tests |
+| WPT, `fetch/` harness | `3d7a5a5` | 595 files, 3,846 tests | 2,534 tests | 66% of the 3,846 tests |
 | WPT, `domparsing/` harness | `3d7a5a5` | 108 files, 2,650 tests | 984 tests | 37% of the 2,650 tests |
 | WPT, `mathml/` harness | `3d7a5a5` | 651 files, 2,902 tests | 40 tests | 1.4% of the 2,902 tests |
-| WPT, `html/` harness | `3d7a5a5` | 12,636 run files, 106,704 tests | 84,215 tests | 79% of the 106,704 tests |
+| WPT, `html/` harness | `3d7a5a5` | 12,636 run files, 107,369 tests | 85,169 tests | 79% of the 107,369 tests |
 | WPT, `conformance-checkers/` | `3d7a5a5` | 4,400 files, 0 tests | 0 | 0% |
 | WPT, eight area harnesses | `3d7a5a5` | `svg/`, `referrer-policy/`, `content-security-policy/`, `mixed-content/`, `service-workers/`, `shadow-dom/`, `navigation-api/`, `webvtt/`: 7,137 files, 49,570 tests | 1,292 tests | 2.6% of the 49,570 tests |
-| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 1,174 pass, 1,939 fail, 15,877 skip | 1,174 case files | 6.2% of the 18,990 reftest files |
+| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 1,266 pass, 1,846 fail, 15,878 skip | 1,266 case files | 6.7% of the 18,990 reftest files |
 | Test262, V8 | `e4a5a93b` | 53,999 files of 54,293, 85,152 cases | 82,825 cases | 97.3% of the 85,152 cases |
 | Test262, Zip host | `e4a5a93b` | 53,999 files of 54,293, 85,152 cases | 82,788 cases | 97.2% of the 85,152 cases |
 
@@ -39,14 +39,14 @@ reads counts as not run, not as a measured failure.
 |---|---:|---:|---|---:|---:|---:|
 | `html/syntax/parsing` (outside the 78,097) | 62 `.dat` | — | cases | 1,973 | 0 | 0% |
 | `url/` | 6 | 0.0% | cases | 1,376 | 0 | 0% |
-| `dom/` | 796 | 1.0% | subtests | 62,850 | 383 (316 fail, 68 timeout) | 0.6% |
-| `fetch/` | 346 | 0.4% | tests | 1,369 | 85 | 5.8% |
-| `cookies/` | 61 | 0.1% | tests | 507 | 36 (31 fail, 5 timeout) | 6.6% |
-| `xhr/` | 146 | 0.2% | tests | 627 | 10 (10 fail) | 1.6% |
+| `dom/` | 796 | 1.0% | subtests | 61,581 | 260 (207 fail, 53 timeout) | 0.4% |
+| `fetch/` | 346 | 0.4% | tests | 2,534 | 1,312 (951 fail, 361 timeout) | 34.1% |
+| `cookies/` | 61 | 0.1% | tests | 508 | 35 (31 fail, 4 timeout) | 6.4% |
+| `xhr/` | 146 | 0.2% | tests | 632 | 11 (11 fail) | 1.7% |
 | `domparsing/` | 104 | 0.1% | tests | 192 | 4,960 (4,576 fail, 384 timeout) | 96.3% |
-| `css/` reftests | 18,990 | 24.3% | files | 1,174 | 17,816 (1,939 fail, 15,877 skip) | 93.8% |
+| `css/` reftests | 18,990 | 24.3% | files | 1,266 | 17,724 (1,846 fail, 15,878 skip) | 93.3% |
 | `css/` other cases | 21,554 | 27.6% | files | 0 | 21,554 not run | 100% |
-| `html/` outside the parser cases | 12,275 | 15.7% | tests | 84,215 | 22,489 (17,965 fail, 4,524 timeout) | 26.7% |
+| `html/` outside the parser cases | 12,275 | 15.7% | tests | 85,169 | 22,200 (17,779 fail, 4,410 timeout) | 20.7% |
 | `conformance-checkers/` | 4,172 | 5.3% | files | 0 | 4,172 not run | 100% |
 | `svg/` | 2,652 | 3.4% | tests | 646 | 7,638 (7,368 fail, 270 timeout) | 92.2% |
 | `referrer-policy/` | 1,487 | 1.9% | tests | 2 | 15,086 (2,626 fail, 12,460 timeout) | 100.0% |
@@ -66,7 +66,7 @@ the files that no runner reads yet.
 
 The `dom/` harness also reads `.any.js` and `.js` files that the 78,097 file
 count leaves out, so its own scope is 868 files. The same holds for `fetch/`
-(57 recorded files) and `domparsing/` (108 files). The `mathml/` harness reads 651
+(595 files) and `domparsing/` (108 files). The `mathml/` harness reads 651
 files: the rest of its 870 files are `.mjs` files that it does not classify.
 The `html/` harness reads 12,636 files: the 12,275 WPT files plus 361 variant
 files. `conformance-checkers/` validates markup rather than browser behavior.
@@ -90,18 +90,19 @@ Compare the passing count first; the percentage moves with both sides.
 `wpt.html.expectations`, `wpt.url.expectations` and `wpt.reftest.expectations`
 record every failing and every skipped file, so CI fails on a new failure and
 reports a new pass. Zip runs the parser cases, part of `url/`, part of `dom/`,
-part of `fetch/`, `cookies/`, `xhr/`, `domparsing/`, `mathml/`, `html/`, the
-eight area harnesses
-and the `css/` reftests today, and nothing else of WPT.
+`fetch/`, `cookies/`, `xhr/`, `domparsing/`, `mathml/`, `html/`, the eight area
+harnesses and the `css/` reftests today, and nothing else of WPT.
 
-The `fetch/` row counts the six directories that run and compare today:
-`fetch/api/headers/`, `fetch/api/basic/`, `fetch/api/redirect/`,
-`fetch/content-length/`, `fetch/h1-parsing/` and `fetch/http-cache/`. Twelve of
-the 17 files of `fetch/http-cache/` pass whole. The rest need a popup that opens
-another window, or a stored response that is both a cache hit and a fresh body. `wpt.fetch.expectations` holds every recorded file of the
-network scope, so the row grows as the rest of that list starts to run; it is
-not the whole of `fetch/` yet. A run of `fetch` as one directory also reaches
-files with no entry, so it is not a complete run until that list covers them.
+The `fetch/` row counts the whole `fetch/` directory: the harness reads every
+file of the area, and `wpt.fetch.expectations` records every failing and
+skipped file of the run. The transport parts pass whole (`fetch/api/headers/`,
+`fetch/content-length/`, `fetch/content-disposition/`,
+`fetch/content-encoding/`) or nearly, and `fetch/http-cache/` passes every
+file except the popup and post-patch cases. What is left falls into groups:
+connections are not reused, so `fetch/connection-pool/` times out;
+`FetchLater`, stale-while-revalidate and compression dictionaries are not
+implemented; the fetch metadata headers are missing. The rest needs a page
+API, a popup, a worker or an `https` origin.
 
 ## The suites
 
@@ -111,7 +112,7 @@ instead.
 
 | Suite | Path | What runs today |
 |---|---|---|
-| WPT | `tests/wpt` | `html/syntax/parsing/resources/*.dat`; `url/`; `dom/`, `domparsing/`, `mathml/`, `html/`, eight other areas and part of `fetch/` through `zip-wpt-harness`; the `css/` reftests through `zip-wpt-reftest` |
+| WPT | `tests/wpt` | `html/syntax/parsing/resources/*.dat`; `url/`; `dom/`, `domparsing/`, `mathml/`, `html/`, `fetch/`, eight other areas through `zip-wpt-harness`; the `css/` reftests through `zip-wpt-reftest` |
 | Test262 | `tests/test262` | 53,999 files through `zip-test262`, on V8 and in the Zip host realm; module, async, agent and ECMA-402 files skip |
 
 A pin changes in three places together: the submodule checkout, the `revision`
@@ -189,8 +190,7 @@ waits for an event or a promise that never settles. The usual missing APIs:
   What is left: `matchesTag` lowercases the argument for every element, a node
   name ignores the kind of the root, `lookupPrefix` is
   missing, `document.contains()` with no argument does not throw,
-  `CDATASection` needs a node type in the `dom-tree` brick, and the XML parser
-  queues no mutation record.
+  `CDATASection` needs a node type in the `dom-tree` brick.
 - The two `Document-characterSet-normalization` files pass whole. The harness
   serves `encoding.py`, and the document name comes from the first `meta`
   declaration, or from `http-equiv`, as a canonical encoding name. The name
@@ -279,6 +279,13 @@ waits for an event or a promise that never settles. The usual missing APIs:
   of 132.
 - `a.href` and `area.href` resolve against the base URL of the document, and a
   link with an empty own `href` does not follow.
+- Every node interface prototype carries its own `Symbol.toStringTag`, and
+  `Element.prototype` answers it from the local name of the interface, so
+  `Object.prototype.toString` names the node interface. A valid custom element
+  name is an `HTMLElement` until a definition upgrades it, and the local name
+  table matches the HTML standard: `blockquote` and `q` are `HTMLQuoteElement`,
+  `xmp` and `listing` are `HTMLPreElement`, `details` is `HTMLDetailsElement`.
+  `interfaces.html` passes whole.
 - The XML parser refuses a name with an empty part or a second colon, and a
   reserved `xmlns` or `xml:` prefix, so `<span :test="testing">` is not well
   formed and `DOMParser` answers with a `parsererror`.
@@ -355,10 +362,17 @@ waits for an event or a promise that never settles. The usual missing APIs:
   `MutationObserver-transient-registered-observers` passes 17 of 17, and
   `MutationObserver-callback-order` 3 of 3. An insertion record reads its
   previous and next sibling in the tree after the insertion, so a moved node
-  reports the right sibling, and `MutationObserver-childList` passes 28 of 40.
-  A move still gives no removal record (`bindings/tree.rs`), the range methods
-  in `range.rs` and `outerHTML` announce nothing, and the harness parses the
-  page before its scripts run, so the two files on parser insertions fail.
+  reports the right sibling, and `MutationObserver-childList` passes whole.
+  The HTML and XML parsers run their scripts during the parse, before reading
+  the next token, and queue their insertions with the siblings captured at the
+  insertion, so `MutationObserver-document` and
+  `MutationObserver-xml-parser` pass whole. `Range.deleteContents`,
+  `Range.extractContents`, `Range.insertNode` and `Range.surroundContents`
+  queue their child-list records through the tree writes and their
+  character-data records through the data write of `bindings/node.rs`, and
+  the `outerHTML` setter announces its replacement with the previous and next
+  siblings of the removed element. A move is announced as a removal record on
+  the old parent and an insertion record on the new parent (`bindings/tree.rs`).
 - The `NamedNodeMap` of an element lists the qualified attribute names in
   `ownKeys` as well as the indices. `setAttributeNS` keeps the prefix of an
   attribute that exists, and `lookupNamespaceURI` starts from the owner

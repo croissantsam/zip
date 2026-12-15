@@ -33,6 +33,9 @@ pub(crate) fn respond(root: &Path, request: &Request, ports: Ports) -> Reply {
         reply.extend_from_slice(body);
         return Reply::Bytes(reply);
     }
+    if path.ends_with(".any.worker.js") {
+        return Reply::Bytes(worker_wrapper(root, &path));
+    }
     let Some(file) = resolve(root, &path) else {
         return Reply::Bytes(not_found());
     };
@@ -55,17 +58,29 @@ fn static_file(file: &Path, request: &Request, ports: Ports) -> Vec<u8> {
         headers.extend(sidecar);
     }
     // A `pipe=header(name,value)|...` query adds fields to a static reply, as
-    // the WPT server does for a case that needs CORS headers on a file.
+    // the WPT server does for a case that needs CORS headers on a file. A
+    // `pipe=status(code)` sets the status of the reply.
+    let mut pipe_status: Option<u16> = None;
     if let Some(pipe) = query_value(request.query(), "pipe") {
         for part in pipe.split('|') {
+            let part = part.trim();
             if let Some(argument) = part
-                .trim()
                 .strip_prefix("header(")
                 .and_then(|rest| rest.strip_suffix(')'))
             {
                 if let Some((name, value)) = argument.split_once(',') {
                     headers.push((name.trim().to_owned(), value.trim().to_owned()));
                 }
+            } else if let Some(argument) = part
+                .strip_prefix("status(")
+                .and_then(|rest| rest.strip_suffix(')'))
+                && let Some(status) = argument
+                    .trim()
+                    .parse::<u16>()
+                    .ok()
+                    .filter(|status| (100..1000).contains(status))
+            {
+                pipe_status = Some(status);
             }
         }
     }
@@ -79,11 +94,13 @@ fn static_file(file: &Path, request: &Request, ports: Ports) -> Vec<u8> {
         let text = String::from_utf8_lossy(&body).into_owned();
         body = substitute(&text, request, ports).into_bytes();
     }
-    let (status, reason) = match query_value(request.query(), "status").and_then(|value| {
-        value
-            .parse::<u16>()
-            .ok()
-            .filter(|status| (100..1000).contains(status))
+    let (status, reason) = match pipe_status.or_else(|| {
+        query_value(request.query(), "status").and_then(|value| {
+            value
+                .parse::<u16>()
+                .ok()
+                .filter(|status| (100..1000).contains(status))
+        })
     }) {
         Some(status) => (status, reason_phrase(status)),
         None => (200, "OK"),
@@ -137,6 +154,61 @@ fn static_file(file: &Path, request: &Request, ports: Ports) -> Vec<u8> {
     let mut bytes = reply.into_bytes();
     bytes.extend_from_slice(&body);
     bytes
+}
+
+/// Builds the classic worker wrapper of one `.any.worker.js` request.
+///
+/// The suite generates this script for a `.any.js` test: it sets the worker
+/// markers of `self.GLOBAL`, loads the test harness and the scripts of the
+/// `META: script=` lines, then loads the test file itself and calls `done()`.
+fn worker_wrapper(root: &Path, path: &str) -> Vec<u8> {
+    let source_path = format!("{}.any.js", path.trim_end_matches(".any.worker.js"));
+    let Some(file) = resolve(root, &source_path) else {
+        return not_found();
+    };
+    let Ok(source) = std::fs::read_to_string(&file) else {
+        return not_found();
+    };
+    let mut imports = String::new();
+    let mut title = None;
+    for line in source.lines() {
+        let Some(meta) = line.trim().strip_prefix("// META:") else {
+            continue;
+        };
+        let meta = meta.trim();
+        if let Some(value) = meta.strip_prefix("script=") {
+            let value = value.trim();
+            if !value.is_empty() {
+                let escaped = value.replace('\\', "\\\\").replace('"', "\\\"");
+                imports.push_str(&format!("importScripts(\"{escaped}\");\n"));
+            }
+        } else if let Some(value) = meta.strip_prefix("title=") {
+            let value = value.trim();
+            if !value.is_empty() {
+                title = Some(value.replace('\\', "\\\\").replace('"', "\\\""));
+            }
+        }
+    }
+    let meta = match title {
+        Some(title) => format!("self.META_TITLE = \"{title}\";\n"),
+        None => String::new(),
+    };
+    let body = format!(
+        "{meta}self.GLOBAL = {{\n  isWindow: function() {{ return false; }},\n  isWorker: function() {{ return true; }},\n  isShadowRealm: function() {{ return false; }},\n}};\nimportScripts(\"/resources/testharness.js\");\n{imports}importScripts(\"{source_path}\");\ndone();\n"
+    );
+    text_reply("200 OK", "text/javascript; charset=utf-8", &body)
+}
+
+/// Builds a reply with a UTF-8 text body.
+fn text_reply(status: &str, content_type: &str, body: &str) -> Vec<u8> {
+    let bytes = body.as_bytes();
+    let head = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        bytes.len()
+    );
+    let mut reply = head.into_bytes();
+    reply.extend_from_slice(bytes);
+    reply
 }
 
 /// Returns the delay in milliseconds of a `trickle(...)` pipe, when it has
@@ -265,11 +337,18 @@ fn reason_phrase(status: u16) -> &'static str {
 fn content_type(file: &Path) -> &'static str {
     match file.extension().and_then(|extension| extension.to_str()) {
         Some("html") | Some("htm") => "text/html; charset=utf-8",
-        Some("xhtml") | Some("svg") | Some("xml") => "application/xml; charset=utf-8",
+        Some("xhtml") => "application/xhtml+xml; charset=utf-8",
+        Some("svg") => "image/svg+xml; charset=utf-8",
+        Some("xml") => "application/xml; charset=utf-8",
         Some("js") | Some("mjs") => "text/javascript; charset=utf-8",
         Some("css") => "text/css; charset=utf-8",
         Some("json") => "application/json",
         Some("txt") => "text/plain; charset=utf-8",
+        Some("gif") => "image/gif",
+        Some("png") => "image/png",
+        Some("jpg") | Some("jpeg") => "image/jpeg",
+        Some("bmp") => "image/bmp",
+        Some("webp") => "image/webp",
         _ => "application/octet-stream",
     }
 }

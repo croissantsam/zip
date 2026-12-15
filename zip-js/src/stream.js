@@ -3,9 +3,9 @@
 // Installed once per realm by `zip_js::net::install`, before the network
 // classes. It covers what a page does with a body: an underlying source with
 // `start`, `pull` and `cancel`, the controller with `enqueue`, `close` and
-// `error`, and one default reader with `read`, `cancel`, `releaseLock` and
-// `closed`. A chunk is a `Uint8Array`; a value of another type is passed to
-// the page as it was enqueued, as the standard says.
+// `error`, a default reader and a BYOB reader, each with `read`, `cancel`,
+// `releaseLock` and `closed`. A chunk is a `Uint8Array`; a value of another
+// type is passed to the page as it was enqueued, as the standard says.
 (function () {
   'use strict';
 
@@ -42,6 +42,20 @@
     return fallback;
   }
 
+  // Copies the next queued chunk into a BYOB view and returns the filled part
+  // of that view. Bytes that do not fit stay at the front of the queue.
+  function byobDeliver(state, view) {
+    var target = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+    var chunk = state.queue.shift();
+    var bytes = chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk);
+    var count = Math.min(bytes.length, target.length);
+    target.set(bytes.subarray(0, count));
+    if (count < bytes.length) {
+      state.queue.unshift(bytes.subarray(count));
+    }
+    return { value: new Uint8Array(view.buffer, view.byteOffset, count), done: false };
+  }
+
   // Resolves the reader that waits for the next chunk, or rejects it when the
   // stream errored.
   function settle(state) {
@@ -57,13 +71,25 @@
     if (state.queue.length > 0) {
       while (state.waiters.length > 0 && state.queue.length > 0) {
         var waiter = state.waiters.shift();
-        waiter.resolve({ value: state.queue.shift(), done: false });
+        if (waiter.view === undefined) {
+          waiter.resolve({ value: state.queue.shift(), done: false });
+        } else {
+          waiter.resolve(byobDeliver(state, waiter.view));
+        }
       }
       return;
     }
     if (state.closed) {
       while (state.waiters.length > 0) {
-        state.waiters.shift().resolve({ value: undefined, done: true });
+        var done = state.waiters.shift();
+        if (done.view === undefined) {
+          done.resolve({ value: undefined, done: true });
+        } else {
+          done.resolve({
+            value: new Uint8Array(done.view.buffer, done.view.byteOffset, 0),
+            done: true
+          });
+        }
       }
     }
   }
@@ -110,6 +136,32 @@
     }
     var promise = new Promise(function (resolve, reject) {
       state.waiters.push({ resolve: resolve, reject: reject });
+    });
+    pull(state);
+    return promise;
+  }
+
+  function byobRead(state, view) {
+    if (!ArrayBuffer.isView(view)) {
+      return Promise.reject(new TypeError('The view is not an ArrayBufferView'));
+    }
+    if (view.byteLength === 0) {
+      return Promise.reject(new TypeError('The view has zero length'));
+    }
+    if (state.errored) {
+      return Promise.reject(state.error);
+    }
+    if (state.queue.length > 0) {
+      return Promise.resolve(byobDeliver(state, view));
+    }
+    if (state.closed) {
+      return Promise.resolve({
+        value: new Uint8Array(view.buffer, view.byteOffset, 0),
+        done: true
+      });
+    }
+    var promise = new Promise(function (resolve, reject) {
+      state.waiters.push({ resolve: resolve, reject: reject, view: view });
     });
     pull(state);
     return promise;
@@ -191,14 +243,20 @@
     }
   }
 
-  var READER = ReadableStreamDefaultReader.prototype;
+  function ReadableStreamBYOBReader() {
+    if (!new.target) {
+      throw new TypeError("Failed to construct 'ReadableStreamBYOBReader': use 'new'");
+    }
+  }
 
-  ReadableStream.prototype.getReader = function getReader() {
-    var state = stateOf(this);
+  var READER = ReadableStreamDefaultReader.prototype;
+  var BYOB_READER = ReadableStreamBYOBReader.prototype;
+
+  function makeReader(stream, state, prototype) {
     if (state.reader !== null) {
       throw new TypeError('The stream is locked to another reader');
     }
-    var reader = Object.create(READER);
+    var reader = Object.create(prototype);
     var closed = new Promise(function (resolve, reject) {
       if (state.errored) {
         reject(state.error);
@@ -208,9 +266,21 @@
         state.closeWaiters.push({ resolve: resolve, reject: reject });
       }
     });
-    READERS.set(reader, { stream: this, state: state, closed: closed });
+    READERS.set(reader, { stream: stream, state: state, closed: closed, reader: reader });
     state.reader = reader;
     return reader;
+  }
+
+  ReadableStream.prototype.getReader = function getReader(options) {
+    var state = stateOf(this);
+    var mode = options === undefined || options === null ? undefined : options.mode;
+    if (mode === undefined) {
+      return makeReader(this, state, READER);
+    }
+    if (mode === 'byob') {
+      return makeReader(this, state, BYOB_READER);
+    }
+    throw new TypeError("The reader mode is not 'byob' or undefined");
   };
 
   Object.defineProperty(ReadableStream.prototype, 'locked', {
@@ -220,11 +290,7 @@
     configurable: true
   });
 
-  ReadableStream.prototype.cancel = function cancel(reason) {
-    var state = stateOf(this);
-    if (state.reader !== null) {
-      return Promise.reject(new TypeError('The stream is locked'));
-    }
+  function cancelStream(state, reason) {
     if (!state.closed && !state.errored) {
       state.closed = true;
       settle(state);
@@ -237,43 +303,18 @@
       }
     }
     return Promise.resolve(undefined);
+  }
+
+  ReadableStream.prototype.cancel = function cancel(reason) {
+    var state = stateOf(this);
+    if (state.reader !== null) {
+      return Promise.reject(new TypeError('The stream is locked'));
+    }
+    return cancelStream(state, reason);
   };
 
-  defineReaderMethod('read', function read() {
-    var state = readerState(this);
-    return readFrom(state.state);
-  });
-
-  defineReaderMethod('cancel', function cancel(reason) {
-    var state = readerState(this);
-    return state.stream.cancel(reason);
-  });
-
-  defineReaderMethod('releaseLock', function releaseLock() {
-    var state = readerState(this);
-    if (state.state.reader === state.stream) {
-      state.state.reader = null;
-    }
-  });
-
-  Object.defineProperty(READER, 'closed', {
-    get: function () {
-      return readerState(this).closed;
-    },
-    configurable: true
-  });
-
-  Object.defineProperty(READER, Symbol.toStringTag, {
-    value: 'ReadableStreamDefaultReader',
-    configurable: true
-  });
-  Object.defineProperty(ReadableStream.prototype, Symbol.toStringTag, {
-    value: 'ReadableStream',
-    configurable: true
-  });
-
-  function defineReaderMethod(name, method) {
-    Object.defineProperty(READER, name, {
+  function defineReaderMethod(prototype, name, method) {
+    Object.defineProperty(prototype, name, {
       value: method,
       writable: true,
       enumerable: true,
@@ -281,6 +322,46 @@
     });
   }
 
+  function defineReaderPrototype(prototype, tag, withView) {
+    defineReaderMethod(prototype, 'read', withView
+      ? function read(view) {
+          var state = readerState(this);
+          return byobRead(state.state, view);
+        }
+      : function read() {
+          var state = readerState(this);
+          return readFrom(state.state);
+        });
+    defineReaderMethod(prototype, 'cancel', function cancel(reason) {
+      var entry = readerState(this);
+      return cancelStream(entry.state, reason);
+    });
+    defineReaderMethod(prototype, 'releaseLock', function releaseLock() {
+      var entry = readerState(this);
+      if (entry.state.reader === entry.reader) {
+        entry.state.reader = null;
+      }
+    });
+    Object.defineProperty(prototype, 'closed', {
+      get: function () {
+        return readerState(this).closed;
+      },
+      configurable: true
+    });
+    Object.defineProperty(prototype, Symbol.toStringTag, {
+      value: tag,
+      configurable: true
+    });
+  }
+
+  defineReaderPrototype(READER, 'ReadableStreamDefaultReader', false);
+  defineReaderPrototype(BYOB_READER, 'ReadableStreamBYOBReader', true);
+  Object.defineProperty(ReadableStream.prototype, Symbol.toStringTag, {
+    value: 'ReadableStream',
+    configurable: true
+  });
+
   globalThis.ReadableStream = ReadableStream;
   globalThis.ReadableStreamDefaultReader = ReadableStreamDefaultReader;
+  globalThis.ReadableStreamBYOBReader = ReadableStreamBYOBReader;
 })();

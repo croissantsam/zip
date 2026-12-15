@@ -39,10 +39,16 @@ runs promise jobs between steps and page network work advances.
   out of the suite, a `5xx` reply, a malformed reply and `X-Frame-Options:
   DENY` all give no document, and `contentDocument` is `null`. A `4xx` reply
   gives the small error document a browser shows, so the frame still navigates,
-  fires `load` and keeps the address it asked for. That error document carries
-  no driver script, so a helper that checks for the cookie script takes its
-  fallback path. Reading the file from disk made the status line and the field
-  lines into HTML, so no frame was ever `null`.
+  fires `load` and keeps the address it asked for. A frame URL that names a
+  directory keeps its trailing slash, so the document of `/path/` keeps the
+  cookie path `/path/`; the directory request gets the `4xx` reply. That error
+  document carries no driver script, so a helper that checks for the cookie
+  script takes its fallback path. Reading the file from disk made the status
+  line and the field lines into HTML, so no frame was ever `null`.
+- An external script is loaded through the page script loader over the same
+  server and client as a frame. It gets the response body and its
+  `Content-Type` and `X-Content-Type-Options` fields, with no frame driver
+  added, so the realm can block a type that the MIME rules reject.
 - A script whose `src` is `data:text/javascript,…` is decoded with the
   `DataUrl` parser of `zip-net` and runs as an inline script, because the
   loopback server cannot answer a `data:` URL. A body that is not UTF-8, and
@@ -71,7 +77,9 @@ runs promise jobs between steps and page network work advances.
   sends `keydown` or `keyup`, and a pause does nothing. A frame document gets
   a small driver from `src/runner.rs` with the same cookie commands, and its
   `delete_all_cookies` clears the cookies of the document path and of each
-  parent path.
+  parent path. The driver is added only to a frame document that loads
+  `testdriver` or the cookie helpers; adding it to every frame leaves its
+  script text in the `textContent` of the frame body.
 - The bindings lay nothing out, so `document.elementFromPoint` and
   `document.elementsFromPoint` are harness functions: the second answers every
   element of the document, so the element the driver looks for is in the
@@ -147,15 +155,19 @@ runs promise jobs between steps and page network work advances.
   sidecar rewrites the headers of its resource, a `.asis` file goes on the wire
   byte for byte, and a `*.py` handler runs through `python3` with the surface of
   `src/http/python.rs` and a 10 second limit. `?status=`, `?delay=` and
-  `?pipe=header(name,value)|...` are the only helpers outside that rule; a case
-  uses the suite's own handler when it has one. A handler that writes through
+  `?pipe=header(name,value)|status(code)|...` are the only helpers outside that
+  rule; a case uses the suite's own handler when it has one. A handler that writes through
   `response.writer` owns the whole reply, status line included. A handler
   streams its bytes to the socket while it runs, so a page request can read
   the head and body before the handler exits; a handler that fails before it
   writes anything answers `500`.
 - A handler may return a body, `(headers, body)` or `(status, headers, body)`,
   as the WPT server takes them, and reads `request.GET`, `request.POST`,
-  `request.headers`, `request.method` and `request.body`. A request header value
+  `request.headers`, `request.method`, `request.body`, `request.client_address`,
+  `request.doc_root` (the checkout path, for a handler that reads a media file)
+  and `request.url_parts` (`scheme`, `netloc`, `path`, `query`, `hostname`,
+  `port`). A `response.status` code given as bytes, as a handler passes a query
+  parameter, is read as a number. A request header value
   keeps one byte per code point from the wire to the handler and back, so a
   handler reflects the bytes it received. A `multipart/form-data` body is split
   into its parts: a plain part is its bytes, and a part with a `filename` is an
@@ -167,8 +179,11 @@ runs promise jobs between steps and page network work advances.
   and `get_list` returns every value in order.
 - `request.server.stash` keeps a value between two requests of one test. Each
   handler runs in a new process, so the value is a file in a stash directory
-  the server makes for the run and removes when it stops. Its `lock` is a
-  context manager that accepts `with stash.lock:` without a wait.
+  the server makes for the run and removes when it stops. Its `put`, `take`
+  and `delete` accept an optional path that scopes the key, like wptserve. Its
+  `lock` is a context manager that accepts `with stash.lock:` without a wait.
+- A handler can import `wptserve.handlers.json_handler`, the decorator that
+  serializes its return value as JSON with `Content-Type` and `Content-Length`.
 - The server listens on two loopback ports, and the second port is a second
   origin. `{{ports[http][0]}}` and `{{ports[http][1]}}` name them.
 - `{{host}}` is `localhost`, because this machine has no `web-platform.test`

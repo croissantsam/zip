@@ -182,15 +182,12 @@ pub(super) fn underline_offset(text: &str, font_size: f32) -> f32 {
 /// cell of Ahem is the font size wide.
 pub(super) fn tab_size(text: &str, font_size: f32) -> f32 {
     let text = text.trim();
-    if let Some(pixels) = pixel(text) {
-        return if font_size > 0.0 {
-            (pixels / font_size).max(1.0)
-        } else {
-            8.0
-        };
-    }
     if let Ok(cells) = text.parse::<f32>() {
         return cells.max(1.0);
+    }
+    let pixels = spacing(text, font_size);
+    if pixels > 0.0 && font_size > 0.0 {
+        return (pixels / font_size).max(1.0);
     }
     8.0
 }

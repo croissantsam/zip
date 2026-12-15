@@ -408,6 +408,25 @@ pub(crate) fn find_element(document: &Document, name: &str) -> Option<NodeId> {
     })
 }
 
+/// Finds the first element called `name` at or below `root`.
+pub(crate) fn find_element_in(document: &Document, root: NodeId, name: &str) -> Option<NodeId> {
+    let mut stack = vec![root];
+    while let Some(current) = stack.pop() {
+        if document
+            .element_name(current)
+            .is_some_and(|found| found.eq_ignore_ascii_case(name))
+        {
+            return Some(current);
+        }
+        if let Some(node) = document.node(current) {
+            for child in node.children().iter().rev() {
+                stack.push(*child);
+            }
+        }
+    }
+    None
+}
+
 /// Finds the first element whose `id` attribute equals `id`.
 pub(crate) fn find_by_id(document: &Document, id: &str) -> Option<NodeId> {
     visit(document, |document, node| {
@@ -568,13 +587,17 @@ pub(crate) fn set_text_content(
 /// The fragment is parsed in its own document, so every node is copied into
 /// `document` before it is attached. The returned count is the number of source
 /// nodes that were copied.
-pub(crate) fn write_html(document: &mut Document, html: &str) -> Result<usize, DomError> {
+pub(crate) fn write_html(
+    document: &mut Document,
+    root: NodeId,
+    html: &str,
+) -> Result<usize, DomError> {
     let fragment = zip_dom::parse_fragment(
         html,
         "body",
         html5lib_parser::ParseOptions { scripting: true },
     );
-    let target = find_element(document, "body").unwrap_or_else(|| document.root());
+    let target = find_element_in(document, root, "body").unwrap_or(root);
     let source_root = fragment.root();
     let children: Vec<NodeId> = fragment
         .node(source_root)
@@ -584,6 +607,44 @@ pub(crate) fn write_html(document: &mut Document, html: &str) -> Result<usize, D
     let mut copied = 0;
     for child in children {
         import_node(&fragment, child, document, target, &mut copied)?;
+    }
+    Ok(copied)
+}
+
+/// Parses `html` as a whole HTML document into the children of `root`.
+///
+/// A document without a parser (`document.open()` or `createHTMLDocument`)
+/// gets its `html`, `head` and `body` from the parser, so a leading `script`
+/// lands in the head as it does in a browser. The old children go first.
+pub(crate) fn write_document_html(
+    document: &mut Document,
+    root: NodeId,
+    html: &str,
+) -> Result<usize, DomError> {
+    let fragment = zip_dom::parse_fragment(
+        html,
+        "html",
+        html5lib_parser::ParseOptions { scripting: true },
+    );
+    let children: Vec<NodeId> = document
+        .node(root)
+        .map(|node| node.children().to_vec())
+        .unwrap_or_default();
+    for child in children {
+        document.remove_child(root, child)?;
+    }
+    // The fragment parser gives the head and the body of the document without
+    // the `html` root, so a fresh `html` element holds them.
+    let html = document.create_element("html");
+    document.append_child(root, html)?;
+    let source_root = fragment.root();
+    let source_children: Vec<NodeId> = fragment
+        .node(source_root)
+        .map(|node| node.children().to_vec())
+        .unwrap_or_default();
+    let mut copied = 0;
+    for child in source_children {
+        import_node(&fragment, child, document, html, &mut copied)?;
     }
     Ok(copied)
 }
@@ -730,6 +791,9 @@ fn clone_into(
         NodeData::TemplateContents => document.create_template_contents(),
     };
 
+    if super::connection::script_started(source) {
+        super::connection::mark_script_started(cloned);
+    }
     if let Some(parent) = parent {
         document.append_child(parent, cloned)?;
     }

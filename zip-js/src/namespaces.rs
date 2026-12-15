@@ -13,6 +13,7 @@ use super::attrs;
 use super::bindings::{
     node_from_object, set_function, string, throw_dom_error, throw_dom_exception,
 };
+use super::mutation;
 use super::{with_session, with_session_mut};
 use crate::ScriptError;
 use v8::{Array, FunctionCallbackArguments, Local, Object, PinScope, ReturnValue, Value};
@@ -339,13 +340,29 @@ fn set_attribute_ns(
         Some(existing) => existing.as_deref(),
         None => prefix.as_deref(),
     };
+    let observing = mutation::observing(scope);
+    let old = if observing {
+        with_session(|session| {
+            find_ns(&session.document, node, &namespace, &local)
+                .map(|attribute| attribute.value().to_owned())
+        })
+        .flatten()
+    } else {
+        None
+    };
     let result = with_session_mut(|session| {
         session
             .document
             .set_attribute_ns(node, &namespace, prefix, &local, &value)
     });
-    if let Some(Err(error)) = result {
-        throw_dom_error(scope, error);
+    match result {
+        Some(Ok(())) => {
+            if observing {
+                mutation::announce_attribute_ns(scope, node, &local, &namespace, old.as_deref());
+            }
+        }
+        Some(Err(error)) => throw_dom_error(scope, error),
+        None => {}
     }
 }
 
@@ -383,13 +400,29 @@ fn remove_attribute_ns(
     // The removal goes by namespace and local name, not by name alone: a plain
     // attribute of the same local name may come first in the list, and it must
     // stay.
+    let observing = mutation::observing(scope);
+    let old = if observing {
+        with_session(|session| {
+            find_ns(&session.document, node, &namespace, &local)
+                .map(|attribute| attribute.value().to_owned())
+        })
+        .flatten()
+    } else {
+        None
+    };
     let result = with_session_mut(|session| {
         session
             .document
             .remove_attribute_ns(node, &namespace, &local)
     });
-    if let Some(Err(error)) = result {
-        throw_dom_error(scope, error);
+    match result {
+        Some(Ok(())) => {
+            if observing && old.is_some() {
+                mutation::announce_attribute_ns(scope, node, &local, &namespace, old.as_deref());
+            }
+        }
+        Some(Err(error)) => throw_dom_error(scope, error),
+        None => {}
     }
 }
 

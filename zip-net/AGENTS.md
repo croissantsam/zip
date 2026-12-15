@@ -11,9 +11,8 @@ TLS and connection pools belong here when implemented.
 - `Url`, `UrlError`: absolute parsing, relative resolution with `Url::join`,
   host lowercasing, dot-segment removal, percent normalization, default-port
   removal and normalized serialization.
-- `DataUrl`, `DataUrlError`: non-base64 `data:` URL decoding with percent
-  escapes and an optional charset parameter. Base64 payloads are rejected
-  until implemented.
+- `DataUrl`, `DataUrlError`: `data:` URL decoding with percent escapes or a
+  base64 payload, and an optional charset parameter.
 - `decode_html`, `decode_html_with_charset`, `DecodedHtml`, `DecodeError`,
   `TextEncoding`: BOM, transport charset and `<meta charset>` detection plus
   text decoding.
@@ -31,8 +30,9 @@ TLS and connection pools belong here when implemented.
   follows the chain.
 - `ResponseProgress` and `Client::send_referring_progress`: the head and the
   decoded body pieces of a response as the connection delivers them, with the
-  headers the page may read. A response from the cache, from a `data:` URL or
-  from a request that stops at a redirect reports no piece.
+  headers the page may read. The head also carries whether the chain followed a
+  redirect and every URL of the chain. A response from the cache, from a
+  `data:` URL or from a request that stops at a redirect reports no piece.
 - `Client::cookies_for` and `Client::store_cookie`: the page form of the jar,
   `name=value` pairs for `document.cookie` without the `HttpOnly` cookies.
 - `CookieJar`, `StoreOutcome`, `SameSite`: RFC 6265 storage and the `Cookie`
@@ -58,7 +58,10 @@ TLS and connection pools belong here when implemented.
   Windows-1252. Only the first 1024 bytes are scanned for `<meta charset>`;
   comments, scripts and styles are skipped during the scan.
 
-- HTTP: `http:` over one TCP connection per request, with `Connection: close`.
+- HTTP: `http:` over one TCP connection per request, with
+  `Connection: keep-alive`; the client closes its socket after one response. A
+  `421` response is retried once on a new connection, and a `425` is not
+  retried.
   A line ends with `\r\n` or with a lone `\n`, and one head uses one of the
   two throughout: the status line sets the style, and a later line that ends
   the other way is an error. A bare `CR`, a `\r` that follows a lone `\n`, a
@@ -70,7 +73,8 @@ TLS and connection pools belong here when implemented.
   also ends at the end of the connection, so a server that closes after its
   last field line sends a complete response with no body; `status-code.py` of
   the `h1-parsing` cases relies on it. The status code is one to three digits, 0 to 999, and an
-  interim `1xx` response is skipped. Header names are tokens, values take
+  interim `1xx` response is skipped, except `101`, which is a final response
+  with no body. Header names are tokens, values take
   `HTAB`, printable ASCII and obs-text, and duplicate pairs are kept in wire
   order. A field name and value are byte strings in both directions: every
   byte below `0x100` is one code point of the `String` that carries it, so a
@@ -80,14 +84,27 @@ TLS and connection pools belong here when implemented.
   and a raw UTF-8 sequence becomes its three escapes. Body framing is `Content-Length`, chunked, none for `HEAD`, `204` and
   `304`, and end of file otherwise. `send_referring_progress` reports the head
   before the body and each decoded body piece as it arrives, so a page request
-  can see a response before its body is complete. Every `Content-Length` value, split on a
+  can see a response before its body is complete. Body framing is checked before
+  the head goes out, so a conflicting `Content-Length` or a transfer coding whose
+  last coding is not `chunked` fails before the page sees the head. Every
+  `Content-Length` value, split on a
   comma and trimmed, must be the same text: two that differ are an error, and a
   single value that is not a decimal number is ignored, so the body runs to the
   end of the connection. `301`, `302` and `303` turn a `POST` into a body-less
   `GET`; `307` and `308` keep the method and the body; `303` also turns any
   other method except `GET` and `HEAD` into `GET`. A redirect that empties the
-  body drops `Content-Length`, `Content-Type`, `Transfer-Encoding`,
-  `Content-Encoding`, `Content-Language` and `Content-Location`. `Authorization`
+  body drops   `Content-Length`, `Content-Type`, `Transfer-Encoding`,
+  `Content-Encoding`, `Content-Language` and `Content-Location`. `Content-Encoding`
+  is decoded before the page sees the body: `gzip` (and `x-gzip`), `deflate`
+  (zlib-wrapped or raw), `br` and `zstd`, the codings applied last first, each
+  step bounded to the same 64 MiB. The client adds `Accept-Encoding: gzip,
+  deflate, br, zstd` when the page set no value, and `Accept-Encoding: identity`
+  when the request has a   `Range` field. A coding that is unknown, a body that does not decode and a
+  zstd frame whose window is above 8 MB fail the body of the response after the
+  head was reported, not the head. A CORS-safelisted request header value is at
+  most 128 bytes long, and `Range` is safelisted only as one simple byte range:
+  `bytes=START-`, `bytes=START-END` or `bytes=-END` with only digits (and no
+  whitespace), a start that is not past the end, and no empty start. `Authorization`
   is dropped when a redirect leaves the origin. Header section 64 KiB, 1024
   field lines, body 64 MiB and 20 redirects are the limits.
 - Referrer and origin: `Client::send_referring` takes the URL of the page and
@@ -131,7 +148,8 @@ TLS and connection pools belong here when implemented.
   `max-stale` and `only-if-cached`, a `206` range, and the invalidation that an
   unsafe method asks for. `only-if-cached` answers a fresh entry, and a `504
   Gateway Timeout` with no socket when the cache holds none. A page never sees
-  a `304`: it gets the stored response. A `No-Vary-Search` field makes two
+  a `304` from the cache: it gets the stored response, while a request that
+  carries its own conditional field skips the cache and gets the `304`. A `No-Vary-Search` field makes two
   URLs one resource: the cache ignores the parameters the field names, or all
   of them except the ones it keeps, and their order when `key-order` asks for
   it. A field the cache cannot read compares the URLs exactly.
@@ -139,11 +157,20 @@ TLS and connection pools belong here when implemented.
   ahead of the real time, so a harness that fires delayed timers at once sees
   a stored entry age by the delay of the timer.
 - A `data:` URL is answered by the client, not by a socket: status `200`, the
-  media type of the URL and its charset as `content-type`, the length as
-  `content-length`, and the decoded payload as the body. `text/plain` without a
-  charset is `text/plain;charset=US-ASCII`, as the URL standard says. `HEAD`
-  keeps the fields and drops the body. A base64 payload returns
-  `HttpError::DataUrl` until the decoder supports it.
+  serialized media type of the URL as `content-type`, the length as
+  `content-length`, and the decoded payload as the body. The input is the
+  serialized URL without `data:` and the fragment; the media type is the text
+  before the first comma, trimmed of ASCII whitespace, and the payload is
+  percent-decoded (`%` without two hex digits stays literal). A media type
+  that ends with `;`, spaces and `base64` (any case) removes that flag and
+  decodes the decoded payload with forgiving-base64, so a payload with a byte
+  outside the alphabet or a length with remainder one returns
+  `HttpError::DataUrl`. A media type that starts with `;` gets `text/plain` in
+  front, and the result is parsed and serialized as in the MIME Sniffing
+  standard (`src/mime.rs`): essence and parameter names lowercase, parameter
+  values keep their case and are quoted when needed. A media type the parser
+  rejects, or an empty one, becomes `text/plain;charset=US-ASCII`. `HEAD` keeps
+  the fields and drops the body.
 
 A request has a mode: `same-origin`, `cors` (the default) or `no-cors`. A
 `cors` request to another origin answers to the CORS protocol. A method outside
@@ -164,8 +191,8 @@ none.
 
 Not implemented: IDNA conversion, so hosts must be ASCII; `file:` host rules;
 full opaque path rules beyond merging a relative reference into the base path;
-base64 data payloads; `https:` and TLS; connection reuse; content coding
-(gzip, deflate, brotli), because the client sends no `Accept-Encoding`;
+`https:` and TLS; connection reuse; a content coding other than `gzip`,
+`deflate`, `br` and `zstd`; a zstd frame whose window is above 8 MB;
 `Upgrade` and WebSocket; HTTP/2; a public suffix list; port-bound cookies;
 the page cache modes `reload`, `force-cache` and `no-store` beyond the request
 headers the engine writes; a header value that is not UTF-8, so a `Location`
@@ -198,17 +225,22 @@ cookie jar.
 | `src/url/tests.rs` | URL parsing and resolution tests |
 | `src/encoding.rs` | HTML charset detection and decoding |
 | `src/data.rs` | `data:` URL decoding |
+| `src/mime.rs` | MIME type parsing and serialization for `data:` URLs |
 | `src/http.rs` | `Client`, `HttpError`, the connection and the redirect rule |
 | `src/http/request.rs` | `HttpRequest` and its wire form |
 | `src/http/response.rs` | Status line, field lines, body framing, chunked decoding |
+| `src/http/content.rs` | `Content-Encoding` parsing and gzip, deflate, brotli, zstd decoding |
 | `src/cookie.rs` | `CookieJar`: RFC 6265 storage, the `Cookie` field, `document.cookie` |
 | `src/cache.rs` | `HttpCache`: stored responses, freshness, `304` validation |
 
 ## Dependencies
 
-`whatwg-url-parser`, by path. The HTTP client uses `std::net` and `std::io`
-only. Do not add a TLS, cookie or HTTP library before milestone M4; a content
-coding needs a crate, so add it with the case that needs it and say why.
+`whatwg-url-parser`, by path; `flate2` for gzip and deflate, `brotli` for
+`br` and `ruzstd` for `zstd`, all pure Rust. `fetch/content-encoding` needs
+all four codings, so the three decoder crates are added for it. The HTTP
+client itself uses `std::net` and `std::io` only; do not add a TLS, cookie or
+HTTP library before milestone M4, and add a content coding only with the case
+that needs it.
 
 ## Tests
 
@@ -221,18 +253,19 @@ This crate has no test of its own. The byte decoder and the data URLs are
 checked through the suites that use them, and a gap is recorded in
 `docs/conformance-status.md` (§16).
 
-The HTTP client, the jar and the cache are checked by the WPT
-`fetch/h1-parsing/`, `fetch/content-length/`, `cookies/` and
-`fetch/http-cache/` cases through `zip-wpt-harness`. Those cases reach the
-client only through `fetch()` in `zip-js`, so they cannot run while the page
-binding is missing; the run and its expectation live in
-`tests/zip-expectations/wpt.fetch.expectations`.
+The HTTP client, the jar and the cache are checked by the WPT `fetch/`,
+`cookies/` and `xhr/` cases through `zip-wpt-harness`. Those cases reach the
+client through `fetch()` and `XMLHttpRequest` in `zip-js`; the runs and their
+expectations live in `tests/zip-expectations/`.
 
-The 2026-12-15 run shows the jar and the cache working under WPT: `cookies/`
-passes 481 of its 541 checks and 28 of its 126 files, and the four `fetch/`
-directories this crate owns pass 38 of 40, 221 of 234, 137 of 139 and 362 of
-382 checks. What is left in those directories needs a page API, a popup, an
-`https` origin or a real clock, not the transport. Measure a
+The whole `fetch/` directory now runs and compares. The 2026-12-15 run passes
+2,534 of 3,846 checks and 122 of 595 files. The jar and the cache work under
+WPT: `cookies/` passes 508 of its 543 checks and 30 of its 126 files, and the
+`fetch/` directories this crate owns pass 40 of 40 (`content-length/`), 293 of
+293 (`api/headers/`), 222 of 234 (`h1-parsing/`), 137 of 139 (`http-cache/`)
+and 13 of 13 files (36 of 36 checks) of `content-encoding/` checks. Connection
+reuse is still missing; what else is left in those directories needs a page
+API, a popup, an `https` origin or a real clock, not the transport. Measure a
 change to the jar or the cache with a throw-away example that serves
 `Set-Cookie` and `Cache-Control` over a loopback listener, and delete it after
 the run.

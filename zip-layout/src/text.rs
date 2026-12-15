@@ -26,6 +26,7 @@ mod collect;
 mod control;
 mod emit;
 mod inline_box;
+mod intrinsic;
 mod lines;
 mod style;
 
@@ -34,8 +35,8 @@ use collect::{Pending, Token};
 use emit::{Frame, Sink, emit};
 use inline_box::InlineBox;
 use style::{
-    Alignment, Indent, alignment, block_style, is_rtl, justifies_all, last_alignment,
-    text_box_trim, text_indent,
+    Alignment, alignment, block_style, is_rtl, justifies_all, last_alignment, text_box_trim,
+    text_indent,
 };
 use zip_base::ViewportSize;
 use zip_dom::{Document, NodeId};
@@ -59,7 +60,9 @@ pub(crate) fn layout_inline(
     runs: &mut Vec<TextRun>,
 ) -> f32 {
     let mut sink = Sink::Runs(runs);
-    layout(document, styles, node, x, y, width, None, &mut sink)
+    layout(
+        document, styles, node, x, y, width, None, None, None, None, &mut sink,
+    )
 }
 
 /// Lays out the inline content of one block into the layout flow.
@@ -77,6 +80,9 @@ pub(crate) fn layout_inline_in<'f>(
     y: f32,
     width: f32,
     containing: Containing,
+    own: &crate::float::Floats,
+    outside: &crate::float::Floats,
+    clip: Option<[f32; 4]>,
     flow: &mut Flow<'f>,
 ) -> f32 {
     let mut sink = Sink::Flow(flow);
@@ -88,6 +94,9 @@ pub(crate) fn layout_inline_in<'f>(
         y,
         width,
         Some(containing),
+        Some(own),
+        Some(outside),
+        clip,
         &mut sink,
     )
 }
@@ -103,6 +112,9 @@ fn layout<'f>(
     y: f32,
     width: f32,
     containing: Option<Containing>,
+    own: Option<&crate::float::Floats>,
+    outside: Option<&crate::float::Floats>,
+    clip: Option<[f32; 4]>,
     sink: &mut Sink<'_, 'f>,
 ) -> f32 {
     let (style, text) = block_style(document, styles, node);
@@ -150,6 +162,18 @@ fn layout<'f>(
         }
     });
     let (trim_start, trim_end) = text_box_trim(styles.get(node));
+    let mut obstacles = Vec::new();
+    for floats in [own, outside].into_iter().flatten() {
+        for (from_left, left, top, right, bottom) in floats.rects() {
+            obstacles.push(lines::Obstacle {
+                from_left,
+                left,
+                right,
+                top,
+                bottom,
+            });
+        }
+    }
     let frame = Frame {
         x,
         y,
@@ -167,6 +191,8 @@ fn layout<'f>(
             height: None,
         }),
         z_index: crate::style::z_index(styles.get(node)),
+        clip,
+        obstacles,
     };
     emit(&lines, &frame, document, styles, sink)
 }
@@ -183,6 +209,9 @@ pub(crate) fn max_content_width(
     available: f32,
 ) -> f32 {
     let (style, text) = block_style(document, styles, node);
+    if let Some((intrinsic, _)) = crate::contain_intrinsic_size(styles.get(node)) {
+        return intrinsic;
+    }
     let mut tokens = Vec::new();
     let mut pending = Pending::default();
     if let Some(current) = document.node(node) {
@@ -201,27 +230,77 @@ pub(crate) fn max_content_width(
     }
     let mut widest = 0.0f32;
     if !tokens.is_empty() {
-        let lines = lines::build(&tokens, f32::MAX, Indent::none());
-        widest = lines.iter().map(|line| line.width).fold(0.0, f32::max);
+        widest = intrinsic::preferred_width(&tokens);
     }
     let base = available.max(0.0);
     for child in crate::flow::inline_blocks::children(document, styles, node) {
         let computed = styles.get(child);
         let margins = crate::margin_px(computed, PropertyId::MarginLeft, base)
             + crate::margin_px(computed, PropertyId::MarginRight, base);
+        let metrics = crate::horizontal(computed, base, 0.0);
+        let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
         let width = match crate::length(computed, PropertyId::Width) {
-            Some(crate::Length::Auto) | None => max_content_width(document, styles, child, base),
-            Some(_) => {
-                let metrics = crate::horizontal(computed, base, 0.0);
-                metrics.content_width
-                    + metrics.padding_left
-                    + metrics.padding_right
-                    + 2.0 * metrics.border_width
+            Some(crate::Length::Auto) | None => {
+                max_content_width(document, styles, child, base) + edges
             }
+            Some(_) => metrics.content_width + edges,
         };
         widest = widest.max(width + margins);
     }
     widest.max(0.0)
+}
+
+/// The preferred minimum width of the content of a block, for a float that
+/// shrinks to fit its content and for `width: min-content`.
+///
+/// The inline content is measured on the narrowest lines it can wrap into,
+/// and the block children add their own preferred minimum widths.
+pub(crate) fn min_content_width(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+    available: f32,
+) -> f32 {
+    let (style, text) = block_style(document, styles, node);
+    if let Some((intrinsic, _)) = crate::contain_intrinsic_size(styles.get(node)) {
+        return intrinsic;
+    }
+    let mut tokens = Vec::new();
+    let mut pending = Pending::default();
+    if let Some(current) = document.node(node) {
+        for child in current.children() {
+            collect::collect(
+                document,
+                styles,
+                *child,
+                &style,
+                &text,
+                available.max(0.0),
+                &mut tokens,
+                &mut pending,
+            );
+        }
+    }
+    let mut narrowest = 0.0f32;
+    if !tokens.is_empty() {
+        narrowest = intrinsic::min_content_width(&tokens);
+    }
+    let base = available.max(0.0);
+    for child in crate::flow::inline_blocks::children(document, styles, node) {
+        let computed = styles.get(child);
+        let margins = crate::margin_px(computed, PropertyId::MarginLeft, base)
+            + crate::margin_px(computed, PropertyId::MarginRight, base);
+        let metrics = crate::horizontal(computed, base, 0.0);
+        let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
+        let width = match crate::length(computed, PropertyId::Width) {
+            Some(crate::Length::Auto) | None => {
+                min_content_width(document, styles, child, base) + edges
+            }
+            Some(_) => metrics.content_width + edges,
+        };
+        narrowest = narrowest.max(width + margins);
+    }
+    narrowest.max(0.0)
 }
 
 /// Measures the block children of every inline box of a block, before the lines

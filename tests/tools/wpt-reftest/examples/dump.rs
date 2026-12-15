@@ -25,7 +25,12 @@ fn main() {
                     colors.len() - 1
                 }
             };
-            line.push(".#abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".chars().nth(i.min(63)).unwrap());
+            line.push(
+                ".#abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+                    .chars()
+                    .nth(i.min(63))
+                    .unwrap(),
+            );
         }
         println!("{y:3} {line}");
     }

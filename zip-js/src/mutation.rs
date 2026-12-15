@@ -213,7 +213,13 @@ const CLASSES: &str = r#"
   // One microtask serves every observer of the realm, and it notifies them in
   // the order they were created, whatever the order of their records.
   var notificationQueued = false;
+  var batching = false;
+  var pendingNotifications = false;
   function queueNotification() {
+    if (batching) {
+      pendingNotifications = true;
+      return;
+    }
     if (notificationQueued) return;
     notificationQueued = true;
     Promise.resolve().then(function () {
@@ -232,7 +238,16 @@ const CLASSES: &str = r#"
         try {
           observer.__callback.call(observer, pending, observer);
         } catch (error) {
-          // A throwing observer has no effect on the other observers.
+          // A throwing observer has no effect on the other observers, and the
+          // exception is reported in the global of its callback.
+          var callback = observer.__callback;
+          var realm = typeof globalThis.__zipRealmGlobalOf === 'function'
+            ? globalThis.__zipRealmGlobalOf(callback) : null;
+          if (realm && typeof realm.__zipReportException === 'function') {
+            realm.__zipReportException(error);
+          } else if (typeof globalThis.__zipReportException === 'function') {
+            globalThis.__zipReportException(error);
+          }
         }
       }
     });
@@ -329,6 +344,20 @@ const CLASSES: &str = r#"
   ) {
     record(type, target, added, removed, previous, next, name, namespace, oldValue);
   };
+  // A batch queues one notification after every record is in place, so the
+  // observer receives the records of one parser step together. V8 runs a
+  // microtask checkpoint when each call from Rust returns, so a batch keeps
+  // the notification promise from being queued until the last record.
+  globalThis.__zipBeginMutationBatch = function () {
+    batching = true;
+  };
+  globalThis.__zipEndMutationBatch = function () {
+    batching = false;
+    if (pendingNotifications) {
+      pendingNotifications = false;
+      queueNotification();
+    }
+  };
 
   globalThis.MutationObserver = MutationObserver;
   globalThis.MutationRecord = MutationRecord;
@@ -397,6 +426,38 @@ pub(crate) fn announce_child_list(
     } else {
         (previous, next)
     };
+    emit_child_list(scope, target, added, removed, previous, next);
+}
+
+/// Announces a child list change with the siblings the caller captured.
+///
+/// The parser inserts nodes directly into its tree, so the siblings at the
+/// moment of the insertion are the ones the record must name. The ordinary
+/// [`announce_child_list`] reads the siblings from the tree afterwards, which
+/// is too late when later siblings follow before the script runs.
+pub(crate) fn announce_child_list_exact(
+    scope: &mut PinScope<'_, '_>,
+    target: NodeId,
+    added: &[NodeId],
+    removed: &[NodeId],
+    previous: Option<NodeId>,
+    next: Option<NodeId>,
+) {
+    if !observing(scope) {
+        return;
+    }
+    emit_child_list(scope, target, added, removed, previous, next);
+}
+
+/// Builds and queues one child list mutation record.
+fn emit_child_list(
+    scope: &mut PinScope<'_, '_>,
+    target: NodeId,
+    added: &[NodeId],
+    removed: &[NodeId],
+    previous: Option<NodeId>,
+    next: Option<NodeId>,
+) {
     let target = node_object(scope, target).into();
     let added = node_array(scope, added);
     let removed = node_array(scope, removed);
@@ -410,6 +471,7 @@ pub(crate) fn announce_child_list(
         removed,
         previous,
         next,
+        None,
         None,
         None,
     );
@@ -440,6 +502,44 @@ pub(crate) fn announce_attribute(
         v8::null(scope).into(),
         v8::null(scope).into(),
         name_value,
+        None,
+        old_value,
+    );
+}
+
+/// Announces a namespaced attribute change to the observers of the realm.
+pub(crate) fn announce_attribute_ns(
+    scope: &mut PinScope<'_, '_>,
+    target: NodeId,
+    name: &str,
+    namespace: &str,
+    old: Option<&str>,
+) {
+    if !observing(scope) {
+        return;
+    }
+    let target = node_object(scope, target).into();
+    let empty = v8::Array::new(scope, 0);
+    let name = string(scope, name);
+    let namespace = if namespace.is_empty() {
+        None
+    } else {
+        string(scope, namespace)
+    };
+    let old = old.and_then(|value| string(scope, value));
+    let name_value = name.map(|value| value.into());
+    let namespace_value = namespace.map(|value| value.into());
+    let old_value = old.map(|value| value.into());
+    call(
+        scope,
+        "attributes",
+        target,
+        empty.into(),
+        empty.into(),
+        v8::null(scope).into(),
+        v8::null(scope).into(),
+        name_value,
+        namespace_value,
         old_value,
     );
 }
@@ -465,6 +565,7 @@ pub(crate) fn announce_character_data(
         empty.into(),
         v8::null(scope).into(),
         v8::null(scope).into(),
+        None,
         None,
         old_value,
     );
@@ -503,6 +604,7 @@ fn call(
     previous: Local<'_, Value>,
     next: Local<'_, Value>,
     name: Option<Local<'_, Value>>,
+    namespace: Option<Local<'_, Value>>,
     old_value: Option<Local<'_, Value>>,
 ) {
     let global = scope.get_current_context().global(scope);
@@ -530,7 +632,7 @@ fn call(
         previous,
         next,
         name.unwrap_or(missing),
-        missing,
+        namespace.unwrap_or(missing),
         old_value.unwrap_or(missing),
     ];
     function.call(&try_catch, global.into(), &arguments);

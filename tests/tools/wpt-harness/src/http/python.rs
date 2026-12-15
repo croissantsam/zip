@@ -4,7 +4,10 @@
 //! harness does the same with `python3` and a small driver, because a handler
 //! is data from the suite, not code of this crate. The driver gives the handler
 //! the parts the cases use: `request.GET`, `request.headers`, the method, the
-//! body, a `response.writer`, `response.status` and `response.headers`.
+//! body, `request.client_address`, `request.url_parts`, a `response.writer`,
+//! `response.status` and `response.headers`. The handler can import
+//! `wptserve.handlers` for `json_handler`, and the stash accepts an optional
+//! path with the key as wptserve does.
 //!
 //! A handler that writes raw bytes with `response.add_required_headers = False`
 //! sends exactly those bytes. A handler that returns a body gets a status line,
@@ -21,7 +24,7 @@ use std::time::{Duration, Instant};
 
 /// The driver that gives a handler the WPT request and response objects.
 const DRIVER: &str = r#"
-import hashlib, io, os, pickle, sys, time as _time, types, urllib.parse
+import hashlib, io, json, os, pickle, sys, time as _time, types, urllib.parse
 
 # The harness runs handlers on a compressed clock, ten times faster than the
 # page's timer clock, and caps one sleep at half a second so a killed request
@@ -57,9 +60,30 @@ _wptserve.__path__ = []
 _utils = types.ModuleType("wptserve.utils")
 _utils.isomorphic_encode = _isomorphic_encode
 _utils.isomorphic_decode = _isomorphic_decode
+_handlers = types.ModuleType("wptserve.handlers")
+
+def _json_handler(func):
+    def handler(request, response):
+        rv = func(request, response)
+        response.headers.set("Content-Type", "application/json")
+        enc = json.dumps
+        if isinstance(rv, tuple):
+            rv = list(rv)
+            value = tuple(rv[:-1] + [enc(rv[-1])])
+            length = len(value[-1])
+        else:
+            value = enc(rv)
+            length = len(value)
+        response.headers.set("Content-Length", length)
+        return value
+    return handler
+
+_handlers.json_handler = _json_handler
 _wptserve.utils = _utils
+_wptserve.handlers = _handlers
 sys.modules["wptserve"] = _wptserve
 sys.modules["wptserve.utils"] = _utils
+sys.modules["wptserve.handlers"] = _handlers
 
 def _fold(name):
     return name.lower() if isinstance(name, bytes) else name.lower().encode()
@@ -107,16 +131,37 @@ class MultiDict:
 class Headers:
     def __init__(self):
         self.items = []
+    def _fold(self, name):
+        if isinstance(name, bytes):
+            name = name.decode("latin-1")
+        return name.lower()
     def set(self, name, value):
-        self.items = [(n, v) for (n, v) in self.items if n.lower() != name.lower()]
+        folded = self._fold(name)
+        self.items = [(n, v) for (n, v) in self.items if self._fold(n) != folded]
         self.items.append((name, value))
     def append(self, name, value):
         self.items.append((name, value))
     def get(self, name, default=None):
+        folded = self._fold(name)
         for (n, v) in self.items:
-            if n.lower() == name.lower():
+            if self._fold(n) == folded:
                 return v
         return default
+    def __getitem__(self, name):
+        value = self.get(name)
+        if value is None:
+            raise KeyError(name)
+        return value
+    def __setitem__(self, name, value):
+        self.set(name, value)
+    def __delitem__(self, name):
+        folded = self._fold(name)
+        kept = [(n, v) for (n, v) in self.items if self._fold(n) != folded]
+        if len(kept) == len(self.items):
+            raise KeyError(name)
+        self.items = kept
+    def __contains__(self, name):
+        return self.get(name) is not None
     def __iter__(self):
         return iter(self.items)
 
@@ -317,7 +362,8 @@ def _post_pairs(body, content_type):
     return _pairs(body)
 
 # The WPT stash keeps a value between two requests of one test. Each handler
-# runs in a new process, so the value lives in a file named by its token.
+# runs in a new process, so the value lives in a file named by its token. A
+# path given with the key scopes the token, as wptserve does.
 class _StashLock:
     def __enter__(self):
         return self
@@ -328,27 +374,33 @@ class Stash:
     def __init__(self, directory):
         self.directory = directory
         self.lock = _StashLock()
-    def _path(self, key):
+    def _path(self, key, path=None):
         if isinstance(key, str):
             key = key.encode()
+        if path is not None:
+            if isinstance(path, str):
+                path = path.encode()
+            key = path + b"|" + key
         return os.path.join(self.directory, hashlib.sha1(key).hexdigest())
-    def take(self, key):
-        path = self._path(key)
+    def take(self, key, path=None):
+        file_path = self._path(key, path)
         try:
-            with open(path, 'rb') as handle:
+            with open(file_path, 'rb') as handle:
                 raw = handle.read()
         except (IOError, OSError):
             return None
-        self.delete(key)
+        self.delete(key, path)
         return pickle.loads(raw)
-    def put(self, key, value):
-        with open(self._path(key), 'wb') as handle:
+    def put(self, key, value, path=None):
+        if value is None:
+            raise ValueError("SharedStash value may not be set to None")
+        with open(self._path(key, path), 'wb') as handle:
             handle.write(pickle.dumps(value))
-    def set(self, key, value):
-        self.put(key, value)
-    def delete(self, key):
+    def set(self, key, value, path=None):
+        self.put(key, value, path)
+    def delete(self, key, path=None):
         try:
-            os.remove(self._path(key))
+            os.remove(self._path(key, path))
         except OSError:
             pass
 
@@ -389,7 +441,7 @@ class Cookies:
         return self.first(name, default)
 
 class Request:
-    def __init__(self, method, target, headers, body):
+    def __init__(self, method, target, headers, body, client_port, server_port):
         self.method = method
         self.url = target
         self.headers = MultiDict(headers)
@@ -402,16 +454,25 @@ class Request:
         self.GET = MultiDict(_pairs(query.encode('latin-1')))
         # A handler reads the URL in parts: a scheme and a host as text, a
         # query as bytes. `content.py` answers on `request.url_parts.query`.
-        if '://' in target:
-            _scheme, _, _rest = target.partition('://')
+        _head_target = target.partition('?')[0]
+        if '://' in _head_target:
+            _scheme, _, _rest = _head_target.partition('://')
             _netloc, _, _rest = _rest.partition('/')
             _path = '/' + _rest
         else:
-            _scheme, _netloc, _path = 'http', '', target
+            _scheme, _netloc, _path = 'http', '', _head_target
         _path = _path.partition('?')[0].partition('#')[0]
+        if _netloc:
+            _hostname, _separator, _port = _netloc.rpartition(':')
+            if not _separator or _port == '':
+                _hostname, _port = _netloc, str(server_port)
+        else:
+            _hostname, _port = '127.0.0.1', str(server_port)
+        self.client_address = ("127.0.0.1", client_port)
         self.url_parts = types.SimpleNamespace(
             scheme=_scheme, netloc=_netloc, path=_path,
-            query=query.encode('latin-1'), fragment='')
+            query=query.encode('latin-1'), fragment='',
+            hostname=_hostname, port=int(_port))
         content_type = self.headers.get(b"content-type", b"")
         self.POST = MultiDict(_post_pairs(body, content_type))
         self.server = types.SimpleNamespace(stash=Stash(sys.argv[2]))
@@ -472,7 +533,7 @@ class Response:
         status = self.status or (200, b"OK")
         if isinstance(status, int):
             status = (status, b"OK")
-        code, reason = status[0], status[1]
+        code, reason = int(status[0]), status[1]
         if isinstance(reason, bytes):
             reason = reason.decode("latin-1")
         lines = ["HTTP/1.1 %d %s" % (code, reason)]
@@ -498,7 +559,8 @@ for line in lines[2:]:
     name, _, value = line.partition(b": ")
     headers.append((name, value))
 
-request = Request(method, target, headers, body)
+request = Request(method, target, headers, body, int(sys.argv[3]), int(sys.argv[4]))
+request.doc_root = sys.argv[5]
 response = Response()
 
 # A handler imports the helpers of its own suite, as
@@ -549,7 +611,7 @@ else:
         status = (status, {301: b"Moved Permanently", 302: b"Found", 303: b"See Other",
                            304: b"Not Modified", 307: b"Temporary Redirect",
                            308: b"Permanent Redirect"}.get(status, b"OK"))
-    code, reason = status[0], status[1]
+    code, reason = int(status[0]), status[1]
     if isinstance(reason, bytes):
         reason = reason.decode("latin-1")
     headers_out = list(response.headers) + list(extra)
@@ -578,11 +640,20 @@ sys.stdout.buffer.flush()
 /// case cannot stop a run.
 pub(crate) fn serve(
     file: &Path,
+    root: &Path,
     request: &Request,
     stash: &Path,
     stream: &mut TcpStream,
 ) -> std::io::Result<()> {
-    let mut child = match spawn(file, stash) {
+    let client_port = stream
+        .peer_addr()
+        .map(|address| address.port())
+        .unwrap_or(0);
+    let server_port = stream
+        .local_addr()
+        .map(|address| address.port())
+        .unwrap_or(0);
+    let mut child = match spawn(file, root, stash, client_port, server_port) {
         Ok(child) => child,
         Err(message) => return write_failure(stream, &message),
     };
@@ -674,12 +745,21 @@ pub(crate) fn serve(
 }
 
 /// Starts `python3` with the driver and one handler.
-fn spawn(file: &Path, stash: &Path) -> Result<std::process::Child, String> {
+fn spawn(
+    file: &Path,
+    root: &Path,
+    stash: &Path,
+    client_port: u16,
+    server_port: u16,
+) -> Result<std::process::Child, String> {
     Command::new("python3")
         .arg("-c")
         .arg(DRIVER)
         .arg(file)
         .arg(stash)
+        .arg(client_port.to_string())
+        .arg(server_port.to_string())
+        .arg(root)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

@@ -1402,25 +1402,28 @@ const CLASSES: &str = r#"
     return values.length === 0 ? null : values.join(', ');
   };
 
-  // One line per name, in the order the names first arrived, with every value
-  // of that name combined by a comma, as a header list does.
+  // One line per name, sorted by lowercase name, with every value of that
+  // name combined by a comma, as a header list does.
   XMLHttpRequest.prototype.getAllResponseHeaders = function getAllResponseHeaders() {
     var state = stateOf(this);
-    var lines = '';
-    var seen = [];
+    var names = [];
     for (var index = 0; index < state.headers.length; index++) {
       var name = state.headers[index][0].toLowerCase();
-      if (seen.indexOf(name) !== -1) {
-        continue;
+      if (names.indexOf(name) === -1) {
+        names.push(name);
       }
-      seen.push(name);
+    }
+    names.sort();
+    var lines = '';
+    for (var sort = 0; sort < names.length; sort++) {
+      var ordered = names[sort];
       var values = [];
       for (var other = 0; other < state.headers.length; other++) {
-        if (state.headers[other][0].toLowerCase() === name) {
+        if (state.headers[other][0].toLowerCase() === ordered) {
           values.push(state.headers[other][1]);
         }
       }
-      lines += name + ': ' + values.join(', ') + '\r\n';
+      lines += ordered + ': ' + values.join(', ') + '\r\n';
     }
     return lines;
   };
@@ -1554,6 +1557,10 @@ const CLASSES: &str = r#"
       var state = stateOf(this);
       var value = String(next);
       if (TYPES[value] !== true) {
+        return;
+      }
+      // A worker has no document, so the document response type is ignored.
+      if (value === 'document' && globalThis.__zipWorkerRealm === true) {
         return;
       }
       if (state.readyState === 3 || state.readyState === 4) {

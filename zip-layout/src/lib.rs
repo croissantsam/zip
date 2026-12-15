@@ -90,7 +90,7 @@ pub(crate) use flow::*;
 pub(crate) use length::*;
 pub(crate) use margin::*;
 pub(crate) use offset::Place;
-pub(crate) use shift::{relative_delta, shift, shift_runs};
+pub(crate) use shift::{clip_runs, relative_delta, shift, shift_runs};
 pub(crate) use style::*;
 
 use zip_base::ViewportSize;
@@ -210,6 +210,7 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
             box_width,
             box_height,
         ),
+        background_clip_text: background_clip_text(body_style),
         shadow: shadow::box_shadow(body_style),
         outline: shadow::outline(body_style),
         clip: None,
@@ -281,6 +282,7 @@ fn html_box(style: Option<&ComputedStyle<'_>>, viewport: ViewportSize, body: Blo
         clip_path: clip_path(style, width, height),
         gradient: gradient(style, width, height),
         layer: layer(style, 0.0, 0.0, width, height),
+        background_clip_text: background_clip_text(style),
         shadow: shadow::box_shadow(style),
         outline: shadow::outline(style),
         clip: None,

@@ -10,7 +10,7 @@ pub(crate) fn is_valid_escape(input: &str, backslash: usize) -> bool {
     if bytes.get(backslash) != Some(&b'\\') {
         return false;
     }
-    !matches!(bytes.get(backslash + 1), None | Some(b'\n' | b'\r' | 0x0c))
+    !matches!(bytes.get(backslash + 1), Some(b'\n' | b'\r' | 0x0c))
 }
 
 /// Returns the offset just past the escape that starts at `backslash`.
@@ -54,7 +54,7 @@ pub fn decode_escapes(text: &str) -> String {
         let next = index + 1;
         match bytes.get(next) {
             None => {
-                output.push('\\');
+                output.push('\u{fffd}');
                 index = next;
             }
             Some(&b'\r') | Some(&b'\n') | Some(&0x0c) => index = skip_one_whitespace(text, next),

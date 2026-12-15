@@ -9,9 +9,10 @@
 //!
 //! - `http:` over a TCP connection. `https:` returns
 //!   [`HttpError::UnsupportedScheme`] until TLS arrives.
-//! - One response per connection: every request asks for `Connection: close`
-//!   and reads the body to end of file when no length is given. There is no
-//!   connection pool yet.
+//! - One response per connection: every request asks for `Connection:
+//!   keep-alive`, closes its own socket after the response and reads the body
+//!   to end of file when no length is given. There is no connection pool yet.
+//! - A `421` response is retried once on a new connection.
 //! - Line endings: `\r\n` and a lone `\n` terminate a line, as RFC 9112
 //!   allows. A bare `\r`, and a field line that folds, is an error. A line
 //!   that ends at the end of file, without its terminator, is an error.
@@ -23,14 +24,18 @@
 //! - Body framing: `Content-Length` (duplicate values must agree), chunked
 //!   transfer coding, no body for `HEAD`, `204` and `304`, and end of file
 //!   otherwise. No transfer coding other than `chunked` is supported.
-//! - Content coding: none. The client sends no `Accept-Encoding`, so a server
-//!   has no reason to compress.
+//! - Content coding: `gzip`, `deflate`, `br` and `zstd` are decoded. The
+//!   client sends `Accept-Encoding: gzip, deflate, br, zstd` when the page did
+//!   not set the field and the request carries no `Range`, and it sends
+//!   `Accept-Encoding: identity` for a `Range` request. A body that does not
+//!   decode fails the body of the response, not its head.
 //! - Redirects: followed up to the client limit, or stopped at the first hop
 //!   when the page asks for `manual` or `error` and decides itself.
 //!
 //! The parser follows the WPT `fetch/h1-parsing/` and `fetch/content-length/`
 //! cases. `docs/conformance-status.md` records what runs.
 
+mod content;
 mod request;
 mod response;
 
@@ -213,8 +218,10 @@ pub enum HttpError {
     TooManyRedirects,
     /// The response body is larger than the client allows.
     BodyTooLarge,
-    /// A `data:` URL that the client cannot decode yet.
+    /// A `data:` URL that does not decode.
     DataUrl(DataUrlError),
+    /// The response body does not decode with its `Content-Encoding`.
+    ContentCoding,
     /// The CORS protocol refused the request or its response.
     Cors,
 }
@@ -230,6 +237,9 @@ impl fmt::Display for HttpError {
             Self::TooManyRedirects => formatter.write_str("too many redirects"),
             Self::BodyTooLarge => formatter.write_str("the response body is too large"),
             Self::DataUrl(error) => write!(formatter, "invalid data URL: {error}"),
+            Self::ContentCoding => {
+                formatter.write_str("the body does not decode with its Content-Encoding")
+            }
             Self::Cors => formatter.write_str("the CORS protocol refused the request"),
         }
     }
@@ -306,9 +316,22 @@ pub enum ResponseProgress {
         headers: Vec<(String, String)>,
         /// The URL that answered the request.
         url: String,
+        /// Whether the chain followed at least one redirect.
+        redirected: bool,
+        /// Every URL of the chain, in request order, ending with `url`.
+        url_list: Vec<String>,
     },
     /// One piece of the decoded body, as the connection delivered it.
     Chunk(Vec<u8>),
+}
+
+/// The redirect chain of a response whose pieces are reported.
+#[derive(Clone, Copy)]
+struct ResponseChain<'a> {
+    /// Whether the chain followed at least one redirect.
+    redirected: bool,
+    /// Every URL of the chain, in request order.
+    urls: &'a [String],
 }
 
 /// What the observer of one response head decides.
@@ -567,7 +590,8 @@ impl Client {
                 .split(',')
                 .any(|directive| directive.trim().eq_ignore_ascii_case("only-if-cached"))
         });
-        if cacheable(&request) {
+        let cache_ok = cacheable(&request);
+        if cache_ok {
             // The guard of the lookup must drop before the cache is asked
             // again: a second lock of the same mutex on one thread waits
             // forever.
@@ -625,6 +649,10 @@ impl Client {
                     page_origin.as_deref(),
                     cors_mode,
                     stale,
+                    ResponseChain {
+                        redirected,
+                        urls: &urls,
+                    },
                     &mut **sink,
                 )?,
                 None => self.send_once(&request)?,
@@ -657,7 +685,7 @@ impl Client {
             apply_origin(&mut request, page_origin.as_deref(), tainted, true);
         };
         let url = request.url().clone();
-        if !cacheable(&request) {
+        if !cache_ok {
             // An unsafe method changes what the cache holds, even though the
             // request itself neither reads nor writes an entry.
             self.cache().invalidated_by(&request, &response);
@@ -744,10 +772,17 @@ impl Client {
         request: &HttpRequest,
         with_cookies: bool,
     ) -> Result<HttpResponse, HttpError> {
-        let (mut reader, url) = self.exchange(request, with_cookies)?;
-        let response = response::read(&mut reader, request.method(), self.max_body_bytes)?;
-        self.store_cookies(with_cookies, &url, &response.headers);
-        Ok(response)
+        let mut retried = false;
+        loop {
+            let (mut reader, url) = self.exchange(request, with_cookies)?;
+            let response = response::read(&mut reader, request.method(), self.max_body_bytes)?;
+            self.store_cookies(with_cookies, &url, &response.headers);
+            if response.status == 421 && !retried {
+                retried = true;
+                continue;
+            }
+            return Ok(response);
+        }
     }
 
     /// Sends one request and reports its head and body pieces to a sink.
@@ -755,39 +790,50 @@ impl Client {
         &self,
         request: &HttpRequest,
         with_cookies: bool,
+        chain: ResponseChain<'_>,
         decide: &mut dyn FnMut(&HttpResponse) -> Result<ObserveHead, HttpError>,
         emit: &mut dyn FnMut(ResponseProgress),
     ) -> Result<HttpResponse, HttpError> {
-        let (mut reader, url) = self.exchange(request, with_cookies)?;
-        let mut head = response::read_head_response(&mut reader)?;
-        // A `Set-Cookie` field never combines with another, so each one is a
-        // cookie of its own, stored against the URL that answered.
-        self.store_cookies(with_cookies, &url, &head.headers);
-        let body = match decide(&head)? {
-            ObserveHead::Skip => response::read_body_plain(
-                &mut reader,
-                &head,
-                request.method(),
-                self.max_body_bytes,
-            )?,
-            ObserveHead::Emit { headers } => {
-                emit(ResponseProgress::Head {
-                    status: head.status,
-                    status_text: head.status_text.clone(),
-                    headers,
-                    url: url.as_str().to_owned(),
-                });
-                response::read_body_observed(
+        let mut retried = false;
+        loop {
+            let (mut reader, url) = self.exchange(request, with_cookies)?;
+            let mut head = response::read_head_response(&mut reader)?;
+            // A `Set-Cookie` field never combines with another, so each one is a
+            // cookie of its own, stored against the URL that answered.
+            self.store_cookies(with_cookies, &url, &head.headers);
+            if head.status == 421 && !retried {
+                retried = true;
+                continue;
+            }
+            let body = match decide(&head)? {
+                ObserveHead::Skip => response::read_body_plain(
                     &mut reader,
                     &head,
                     request.method(),
                     self.max_body_bytes,
-                    &mut |piece| emit(ResponseProgress::Chunk(piece.to_vec())),
-                )?
-            }
-        };
-        head.body = body;
-        Ok(head)
+                )?,
+                ObserveHead::Emit { headers } => {
+                    response::check_body_framing(&head, request.method())?;
+                    emit(ResponseProgress::Head {
+                        status: head.status,
+                        status_text: head.status_text.clone(),
+                        headers,
+                        url: url.as_str().to_owned(),
+                        redirected: chain.redirected,
+                        url_list: chain.urls.to_vec(),
+                    });
+                    response::read_body_observed(
+                        &mut reader,
+                        &head,
+                        request.method(),
+                        self.max_body_bytes,
+                        &mut |piece| emit(ResponseProgress::Chunk(piece.to_vec())),
+                    )?
+                }
+            };
+            head.body = body;
+            return Ok(head);
+        }
     }
 
     /// Opens one connection, sends `request` and returns its reader and URL.
@@ -849,6 +895,7 @@ impl Client {
         page_origin: Option<&str>,
         cors_mode: bool,
         stale: bool,
+        chain: ResponseChain<'_>,
         sink: &mut dyn FnMut(ResponseProgress),
     ) -> Result<HttpResponse, HttpError> {
         let mut decide = |head: &HttpResponse| -> Result<ObserveHead, HttpError> {
@@ -868,7 +915,7 @@ impl Client {
             let headers = visible_headers(&head.headers, request, page_origin, request.url());
             Ok(ObserveHead::Emit { headers })
         };
-        self.send_raw_observed(request, true, &mut decide, sink)
+        self.send_raw_observed(request, true, chain, &mut decide, sink)
     }
 
     /// Sends the `OPTIONS` probe of a CORS request when it needs one, unless
@@ -1037,8 +1084,12 @@ const REQUEST_HEADERS_NOT_LISTED: &[&str] = &[
 
 /// Reports whether `name` with `value` is a CORS-safelisted request header.
 fn is_cors_safelisted(name: &str, value: &str) -> bool {
+    if value.len() > 128 {
+        return false;
+    }
     match name {
-        "accept" | "accept-language" | "content-language" | "range" => true,
+        "accept" | "accept-language" | "content-language" => true,
+        "range" => is_simple_range(value),
         "content-type" => {
             let essence = value
                 .split(';')
@@ -1052,6 +1103,35 @@ fn is_cors_safelisted(name: &str, value: &str) -> bool {
             )
         }
         _ => false,
+    }
+}
+
+/// Reports whether `value` is a simple range header value that the CORS
+/// protocol safelists: `bytes=START-`, `bytes=START-END` or `bytes=-END` with
+/// only digits, and a start that is not past the end. A suffix range with no
+/// start, such as `bytes=-500`, is not safelisted.
+fn is_simple_range(value: &str) -> bool {
+    let Some(range) = value.strip_prefix("bytes=") else {
+        return false;
+    };
+    let Some((start, end)) = range.split_once('-') else {
+        return false;
+    };
+    if start.is_empty() || !start.bytes().all(|byte| byte.is_ascii_digit()) {
+        return false;
+    }
+    if end.bytes().any(|byte| !byte.is_ascii_digit()) {
+        return false;
+    }
+    if end.is_empty() {
+        return true;
+    }
+    let start = start.trim_start_matches('0');
+    let end = end.trim_start_matches('0');
+    match start.len().cmp(&end.len()) {
+        std::cmp::Ordering::Less => true,
+        std::cmp::Ordering::Greater => false,
+        std::cmp::Ordering::Equal => start <= end,
     }
 }
 
@@ -1255,10 +1335,22 @@ fn gateway_timeout() -> HttpResponse {
 
 /// Reports whether a request may read and write the cache.
 ///
-/// Only a `GET` without a `no-store` request directive takes part. A page that
-/// asks for a fresh copy bypasses the stored one, as RFC 9111 says.
+/// Only a `GET` without a `no-store` request directive and without a
+/// conditional header of its own takes part. A page that asks for a fresh copy
+/// bypasses the stored one, as RFC 9111 says, and a `304` to its own `If-Match`
+/// or `If-None-Match` goes back to the page, as the Fetch standard says.
 fn cacheable(request: &HttpRequest) -> bool {
+    const CONDITIONAL: [&str; 5] = [
+        "if-match",
+        "if-modified-since",
+        "if-none-match",
+        "if-range",
+        "if-unmodified-since",
+    ];
     request.method().eq_ignore_ascii_case("GET")
+        && !CONDITIONAL
+            .iter()
+            .any(|name| request.header(name).is_some())
         && !request.header("cache-control").is_some_and(|value| {
             value
                 .split(',')
@@ -1278,22 +1370,7 @@ fn data_response(request: &HttpRequest, max_body: usize) -> Result<HttpResponse,
     if data.bytes().len() > max_body {
         return Err(HttpError::BodyTooLarge);
     }
-    // A data URL with no media type defaults to `text/plain` with US-ASCII, as
-    // the URL standard says; a declared `text/plain` carries a charset only
-    // when the URL names one.
-    let declared = request
-        .url()
-        .as_str()
-        .strip_prefix("data:")
-        .and_then(|rest| rest.split(',').next())
-        .and_then(|meta| meta.split(';').next())
-        .is_some_and(|media| media.contains('/'));
-    let content_type = match (data.mime_type(), data.charset()) {
-        ("text/plain", None) if declared => "text/plain".to_owned(),
-        ("text/plain", None) => "text/plain;charset=US-ASCII".to_owned(),
-        (mime, None) => mime.to_owned(),
-        (mime, Some(charset)) => format!("{mime};charset={charset}"),
-    };
+    let content_type = data.content_type().to_owned();
     let body = if request.method().eq_ignore_ascii_case("HEAD") {
         Vec::new()
     } else {

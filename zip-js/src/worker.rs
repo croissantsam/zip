@@ -1,0 +1,963 @@
+//! Dedicated web workers run in a second V8 context over the page isolate.
+//!
+//! A worker has its own global and its own classes, but shares the document
+//! arena and the thread-local network of the page. The page creates one with
+//! `new Worker(url)`: this module loads the script through the script loader of
+//! the host, installs the worker surface without the DOM, and evaluates the
+//! script in the worker context. `self.postMessage` queues a message for the
+//! page, and the page `Worker.postMessage` queues one for the worker; both
+//! queues are delivered in a later turn of [`ScriptRealm::pump`](crate::ScriptRealm::pump).
+//!
+//! A worker timer delegates to the timer functions of the page realm, so the
+//! compressed clock of a host sees it. The callback itself runs in the worker
+//! context, as a worker task does, and a closed or terminated worker runs no
+//! callback.
+//!
+//! Requests started by a worker are routed back to the worker context by the
+//! network bridge of [`super::net`], so a `fetch` or an `XMLHttpRequest` inside
+//! a worker settles in the worker realm.
+
+use crate::ScriptError;
+use crate::bindings::{error, set_function, string};
+use std::cell::RefCell;
+use std::collections::{HashMap, VecDeque};
+use v8::{
+    Context, Function, FunctionCallbackArguments, Global, Integer, Local, PinScope, ReturnValue,
+    Value,
+};
+
+/// The minimal worker global, installed before the shared feature modules.
+const PREAMBLE: &str = r#"
+(function () {
+  'use strict';
+  if (globalThis.__zipWorkerRealm === true) {
+    return;
+  }
+  globalThis.__zipWorkerRealm = true;
+  globalThis.self = globalThis;
+  if (typeof globalThis.console !== 'object' || globalThis.console === null) {
+    globalThis.console = {
+      log: function () {}, warn: function () {}, error: function () {}
+    };
+  }
+  globalThis.navigator = { userAgent: 'Zip/0.1', platform: '', language: 'en' };
+  globalThis.performance = { now: function () { return Date.now(); } };
+  if (typeof globalThis.queueMicrotask !== 'function') {
+    globalThis.queueMicrotask = function (callback) {
+      Promise.resolve().then(callback);
+    };
+  }
+  function DOMException(message, name) {
+    if (!(this instanceof DOMException)) {
+      return new DOMException(message, name);
+    }
+    var text = message === undefined ? '' : String(message);
+    var error = new Error(text);
+    Object.setPrototypeOf(error, DOMException.prototype);
+    error.name = name === undefined ? 'Error' : String(name);
+    return error;
+  }
+  DOMException.prototype = Object.create(Error.prototype);
+  Object.defineProperty(DOMException.prototype, 'constructor', {
+    value: DOMException, writable: true, configurable: true
+  });
+  ['IndexSizeError', 'HierarchyRequestError', 'WrongDocumentError',
+   'InvalidCharacterError', 'NoModificationAllowedError', 'NotFoundError',
+   'NotSupportedError', 'InUseAttributeError', 'InvalidStateError',
+   'SyntaxError', 'InvalidModificationError', 'NamespaceError',
+   'InvalidAccessError', 'TypeMismatchError', 'SecurityError',
+   'NetworkError', 'AbortError', 'URLMismatchError', 'QuotaExceededError',
+   'TimeoutError', 'InvalidNodeTypeError', 'DataCloneError'].forEach(function (name, index) {
+    Object.defineProperty(DOMException, name, {
+      value: index + 1, writable: false, enumerable: true, configurable: false
+    });
+    Object.defineProperty(DOMException.prototype, name, {
+      value: index + 1, writable: false, enumerable: true, configurable: false
+    });
+  });
+  globalThis.DOMException = DOMException;
+})();
+"#;
+
+/// The worker-only classes and methods, installed after the shared modules.
+const SURFACE: &str = r#"
+(function () {
+  'use strict';
+  function WorkerGlobalScope() {
+    throw new TypeError('Illegal constructor');
+  }
+  WorkerGlobalScope.prototype = Object.create(globalThis.EventTarget.prototype);
+  Object.defineProperty(WorkerGlobalScope.prototype, 'constructor', {
+    value: WorkerGlobalScope, writable: true, configurable: true
+  });
+  WorkerGlobalScope.prototype.postMessage = function () {
+    throw new TypeError('Illegal invocation');
+  };
+  WorkerGlobalScope.prototype.close = function () {};
+  function DedicatedWorkerGlobalScope() {
+    throw new TypeError('Illegal constructor');
+  }
+  DedicatedWorkerGlobalScope.prototype = Object.create(WorkerGlobalScope.prototype);
+  Object.defineProperty(DedicatedWorkerGlobalScope.prototype, 'constructor', {
+    value: DedicatedWorkerGlobalScope, writable: true, configurable: true
+  });
+  globalThis.WorkerGlobalScope = WorkerGlobalScope;
+  globalThis.DedicatedWorkerGlobalScope = DedicatedWorkerGlobalScope;
+  Object.setPrototypeOf(globalThis, DedicatedWorkerGlobalScope.prototype);
+
+  var href = String(globalThis.__zipWorkerUrl || '');
+  var locationObject;
+  if (typeof globalThis.URL === 'function') {
+    try {
+      locationObject = new globalThis.URL(href);
+    } catch (error) {
+      locationObject = null;
+    }
+  }
+  if (locationObject === undefined || locationObject === null) {
+    locationObject = {
+      href: href, origin: '', protocol: 'http:', host: '', hostname: '',
+      port: '', pathname: '/', search: '', hash: '',
+      toString: function () { return this.href; }
+    };
+  }
+  globalThis.location = locationObject;
+
+  globalThis.importScripts = function importScripts() {
+    for (var index = 0; index < arguments.length; index += 1) {
+      var resolved = new globalThis.URL(String(arguments[index]), href).href;
+      var text = globalThis.__zipWorkerLoadScript(resolved);
+      if (typeof text !== 'string') {
+        throw new globalThis.DOMException('The script could not be loaded', 'NetworkError');
+      }
+      (0, eval)(text);
+    }
+  };
+  globalThis.postMessage = function postMessage(message) {
+    globalThis.__zipWorkerPostMessage(message);
+  };
+  globalThis.close = function close() {
+    globalThis.__zipWorkerClose();
+  };
+  globalThis.__zipWorkerOnMessage = function (data) {
+    var event = new globalThis.MessageEvent('message', { data: data });
+    globalThis.dispatchEvent(event);
+  };
+  globalThis.setTimeout = function (callback, delay) {
+    return globalThis.__zipWorkerSetTimer(callback, Number(delay) || 0, false);
+  };
+  globalThis.setInterval = function (callback, delay) {
+    return globalThis.__zipWorkerSetTimer(callback, Number(delay) || 0, true);
+  };
+  globalThis.clearTimeout = function (id) {
+    globalThis.__zipWorkerClearTimer(Number(id));
+  };
+  globalThis.clearInterval = globalThis.clearTimeout;
+  globalThis.requestAnimationFrame = function (callback) {
+    return globalThis.setTimeout(callback, 0);
+  };
+  globalThis.cancelAnimationFrame = function () {};
+
+  // A worker has no document, so responseXML is not exposed there.
+  if (typeof globalThis.XMLHttpRequest === 'function' &&
+      globalThis.XMLHttpRequest.prototype !== null &&
+      globalThis.XMLHttpRequest.prototype !== undefined) {
+    try {
+      delete globalThis.XMLHttpRequest.prototype.responseXML;
+    } catch (error) {}
+  }
+})();
+"#;
+
+/// The page-side `Worker` class and the delivery hooks of one realm.
+const PAGE: &str = r#"
+(function () {
+  'use strict';
+  if (globalThis.__zipWorkerPageInstalled === true) {
+    return;
+  }
+  globalThis.__zipWorkerPageInstalled = true;
+  var workers = new Map();
+  var timers = new Map();
+
+  function pageUrl() {
+    if (typeof document !== 'undefined' && typeof document.URL === 'string' &&
+        document.URL !== '') {
+      return document.URL;
+    }
+    if (typeof location !== 'undefined' && typeof location.href === 'string') {
+      return location.href;
+    }
+    return '';
+  }
+
+  function resolveUrl(input) {
+    var text = String(input);
+    if (text.indexOf('blob:') === 0) return text;
+    var base = pageUrl();
+    if (typeof globalThis.URL === 'function') {
+      try {
+        return new globalThis.URL(text, base).href;
+      } catch (error) {}
+    }
+    return text;
+  }
+
+  function Worker(url) {
+    if (!new.target) {
+      throw new TypeError("Failed to construct 'Worker': use 'new'");
+    }
+    if (arguments.length < 1) {
+      throw new TypeError("Failed to construct 'Worker': 1 argument required");
+    }
+    var href = resolveUrl(url);
+    var source = null;
+    if (href.indexOf('blob:') === 0) {
+      var blob = typeof globalThis.__zipObjectUrl === 'function'
+        ? globalThis.__zipObjectUrl(href) : undefined;
+      if (blob !== undefined && blob !== null &&
+          typeof globalThis.Blob === 'function' &&
+          typeof globalThis.Blob.__bytes === 'function') {
+        try {
+          var bytes = new Uint8Array(globalThis.Blob.__bytes(blob));
+          source = new globalThis.TextDecoder('utf-8').decode(bytes);
+        } catch (error) {
+          source = null;
+        }
+      }
+    }
+    var id = globalThis.__zipWorkerCreate(href, source);
+    if (!(id > 0)) {
+      throw new TypeError("Failed to load worker script");
+    }
+    this.__zipWorkerId = id;
+    this.__zipOnMessage = null;
+    this.__zipOnError = null;
+    workers.set(id, this);
+  }
+
+  if (typeof globalThis.EventTarget === 'function') {
+    Object.setPrototypeOf(Worker.prototype, globalThis.EventTarget.prototype);
+  }
+  Object.defineProperty(Worker.prototype, 'constructor', {
+    value: Worker, writable: true, configurable: true
+  });
+  Worker.prototype.postMessage = function postMessage(message) {
+    globalThis.__zipWorkerPostToWorker(this.__zipWorkerId, message);
+  };
+  Worker.prototype.terminate = function terminate() {
+    globalThis.__zipWorkerTerminate(this.__zipWorkerId);
+  };
+  Object.defineProperty(Worker.prototype, 'onmessage', {
+    get: function () { return this.__zipOnMessage; },
+    set: function (value) {
+      this.__zipOnMessage = typeof value === 'function' ? value : null;
+    },
+    configurable: true
+  });
+  Object.defineProperty(Worker.prototype, 'onerror', {
+    get: function () { return this.__zipOnError; },
+    set: function (value) {
+      this.__zipOnError = typeof value === 'function' ? value : null;
+    },
+    configurable: true
+  });
+  Object.defineProperty(Worker.prototype, Symbol.toStringTag, {
+    value: 'Worker', configurable: true
+  });
+  globalThis.Worker = Worker;
+
+  globalThis.__zipWorkerDeliver = function (id, data) {
+    var worker = workers.get(id);
+    if (worker === undefined) return;
+    var event = new globalThis.MessageEvent('message', { data: data });
+    try {
+      worker.dispatchEvent(event);
+    } catch (error) {}
+    if (typeof worker.__zipOnMessage === 'function') {
+      try {
+        worker.__zipOnMessage.call(worker, event);
+      } catch (error) {}
+    }
+  };
+  globalThis.__zipWorkerDeliverError = function (id, message) {
+    var worker = workers.get(id);
+    if (worker === undefined) return;
+    var event = new globalThis.ErrorEvent('error', {
+      message: String(message), cancelable: true
+    });
+    try {
+      worker.dispatchEvent(event);
+    } catch (error) {}
+    if (typeof worker.__zipOnError === 'function') {
+      try {
+        worker.__zipOnError.call(worker, event.message, '', 0, 0, null);
+      } catch (error) {}
+    }
+  };
+  globalThis.__zipWorkerPageSetTimer = function (workerId, token, delay, repeat) {
+    var callback = function () {
+      if (!repeat) timers.delete(token);
+      if (typeof globalThis.__zipWorkerTimerFire === 'function') {
+        globalThis.__zipWorkerTimerFire(token);
+      }
+    };
+    var handle = repeat
+      ? globalThis.setInterval(callback, delay)
+      : globalThis.setTimeout(callback, delay);
+    timers.set(token, { handle: handle, worker: workerId, repeat: repeat });
+    return handle;
+  };
+  globalThis.__zipWorkerPageClearTimer = function (token) {
+    var entry = timers.get(token);
+    if (entry === undefined) return;
+    timers.delete(token);
+    if (entry.repeat && typeof globalThis.clearInterval === 'function') {
+      globalThis.clearInterval(entry.handle);
+    } else {
+      globalThis.clearTimeout(entry.handle);
+    }
+  };
+  globalThis.__zipWorkerClearTimers = function (workerId) {
+    var tokens = [];
+    timers.forEach(function (entry, token) {
+      if (entry.worker === workerId) tokens.push(token);
+    });
+    for (var index = 0; index < tokens.length; index += 1) {
+      var entry = timers.get(tokens[index]);
+      timers.delete(tokens[index]);
+      if (entry !== undefined) globalThis.clearTimeout(entry.handle);
+    }
+  };
+})();
+"#;
+
+struct Timer {
+    worker: u64,
+    callback: Global<Function>,
+    repeat: bool,
+}
+
+struct Worker {
+    context: Global<Context>,
+    page_context: Global<Context>,
+    closed: bool,
+    terminated: bool,
+}
+
+enum PageEvent {
+    Message { worker: u64, data: Global<Value> },
+    Error { worker: u64, message: String },
+}
+
+#[derive(Default)]
+struct State {
+    next_id: u64,
+    next_token: u64,
+    workers: HashMap<u64, Worker>,
+    timers: HashMap<u64, Timer>,
+    to_page: VecDeque<PageEvent>,
+    to_worker: VecDeque<(u64, Global<Value>)>,
+}
+
+thread_local! {
+    static STATE: RefCell<State> = RefCell::new(State::default());
+}
+
+/// Returns the worker that owns the current V8 context, when there is one.
+pub(crate) fn current_worker_id(scope: &PinScope<'_, '_>) -> Option<u64> {
+    let current = scope.get_current_context();
+    STATE.with(|cell| {
+        cell.borrow()
+            .workers
+            .iter()
+            .find(|(_, worker)| Local::new(scope, &worker.context) == current)
+            .map(|(id, _)| *id)
+    })
+}
+
+/// Runs `run` in the V8 context of `worker`, when that worker exists.
+pub(crate) fn with_worker_context(
+    scope: &mut PinScope<'_, '_>,
+    worker: u64,
+    run: impl FnOnce(&mut PinScope<'_, '_>),
+) -> bool {
+    let context = STATE.with(|cell| {
+        cell.borrow()
+            .workers
+            .get(&worker)
+            .map(|entry| Local::new(scope, &entry.context))
+    });
+    let Some(context) = context else {
+        return false;
+    };
+    let scope = &mut v8::ContextScope::new(scope, context);
+    run(scope);
+    true
+}
+
+/// Releases the workers and the timers of the closed realm.
+///
+/// A worker context and its callbacks belong to the isolate of the page, so
+/// they go away before it does: a handle of a disposed isolate cannot be read
+/// in the next realm of the thread.
+pub(crate) fn clear() {
+    STATE.with(|cell| {
+        let mut state = cell.borrow_mut();
+        state.workers.clear();
+        state.timers.clear();
+        state.to_page.clear();
+        state.to_worker.clear();
+    });
+}
+
+/// Reports whether a page or worker message waits for delivery.
+pub(crate) fn has_pending() -> bool {
+    STATE.with(|cell| {
+        let state = cell.borrow();
+        !state.to_page.is_empty() || !state.to_worker.is_empty()
+    })
+}
+
+/// Delivers queued worker messages in the current turn of the event loop.
+pub(crate) fn pump(scope: &mut PinScope<'_, '_>) -> usize {
+    let mut count = 0;
+    // A bounded batch keeps a message ping-pong from holding the isolate in one
+    // turn; the remaining messages arrive on the next pump.
+    for _ in 0..256 {
+        let page_event = STATE.with(|cell| cell.borrow_mut().to_page.pop_front());
+        if let Some(event) = page_event {
+            deliver_page_event(scope, event);
+            count += 1;
+            continue;
+        }
+        let worker_event = STATE.with(|cell| cell.borrow_mut().to_worker.pop_front());
+        if let Some((worker, data)) = worker_event {
+            deliver_worker_message(scope, worker, data);
+            count += 1;
+            continue;
+        }
+        break;
+    }
+    count
+}
+
+fn deliver_page_event(scope: &mut PinScope<'_, '_>, event: PageEvent) {
+    let (worker, data, message) = match event {
+        PageEvent::Message { worker, data } => (worker, Some(data), None),
+        PageEvent::Error { worker, message } => (worker, None, Some(message)),
+    };
+    let context = STATE.with(|cell| {
+        cell.borrow()
+            .workers
+            .get(&worker)
+            .map(|entry| Local::new(scope, &entry.page_context))
+    });
+    let Some(context) = context else {
+        return;
+    };
+    let scope = &mut v8::ContextScope::new(scope, context);
+    let global = scope.get_current_context().global(scope);
+    let (name, value) = if let Some(data) = data {
+        let value = Local::new(scope, &data);
+        ("__zipWorkerDeliver", value)
+    } else {
+        let text = message.unwrap_or_default();
+        let Some(value) = string(scope, &text) else {
+            return;
+        };
+        ("__zipWorkerDeliverError", value.into())
+    };
+    let Some(key) = string(scope, name) else {
+        return;
+    };
+    let Some(function) = global.get(scope, key.into()) else {
+        return;
+    };
+    let Ok(function) = Local::<Function>::try_from(function) else {
+        return;
+    };
+    let id = Integer::new(scope, worker as i32).into();
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    function.call(&try_catch, global.into(), &[id, value]);
+}
+
+fn deliver_worker_message(scope: &mut PinScope<'_, '_>, worker: u64, data: Global<Value>) {
+    let context = STATE.with(|cell| {
+        let state = cell.borrow();
+        let entry = state.workers.get(&worker)?;
+        if entry.closed || entry.terminated {
+            return None;
+        }
+        Some(Local::new(scope, &entry.context))
+    });
+    let Some(context) = context else {
+        return;
+    };
+    let scope = &mut v8::ContextScope::new(scope, context);
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, "__zipWorkerOnMessage") else {
+        return;
+    };
+    let Some(function) = global.get(scope, key.into()) else {
+        return;
+    };
+    let Ok(function) = Local::<Function>::try_from(function) else {
+        return;
+    };
+    let value = Local::new(scope, &data);
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    function.call(&try_catch, global.into(), &[value]);
+}
+
+/// Installs the page-side `Worker` class and its host bridge in one realm.
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    let global = scope.get_current_context().global(scope);
+    set_function(scope, global, "__zipWorkerCreate", worker_create);
+    set_function(
+        scope,
+        global,
+        "__zipWorkerPostToWorker",
+        worker_post_to_worker,
+    );
+    set_function(scope, global, "__zipWorkerTerminate", worker_terminate);
+    set_function(scope, global, "__zipWorkerTimerFire", worker_timer_fire);
+    let source = string(scope, PAGE).ok_or_else(|| error("cannot allocate the workers"))?;
+    let script = v8::Script::compile(scope, source, None)
+        .ok_or_else(|| error("cannot compile the workers"))?;
+    script
+        .run(scope)
+        .ok_or_else(|| error("cannot install the workers"))?;
+    Ok(())
+}
+
+/// Runs `__zipWorkerCreate`: loads a worker script and opens its realm.
+fn worker_create(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let requested = arguments.get(0).to_rust_string_lossy(scope);
+    let source_value = arguments.get(1);
+    let (source, url) = if source_value.is_null_or_undefined() {
+        let Some(loaded) = crate::load_script_resource(&requested) else {
+            return_value.set(Integer::new(scope, 0).into());
+            return;
+        };
+        let url = if loaded.url.is_empty() {
+            requested
+        } else {
+            loaded.url
+        };
+        (loaded.text, url)
+    } else {
+        (source_value.to_rust_string_lossy(scope), requested)
+    };
+    match spawn(scope, &url, &source) {
+        Ok(id) => return_value.set(Integer::new(scope, id as i32).into()),
+        Err(_) => return_value.set(Integer::new(scope, 0).into()),
+    }
+}
+
+fn spawn(scope: &mut PinScope<'_, '_>, url: &str, source: &str) -> Result<u64, ScriptError> {
+    let page_context = scope.get_current_context();
+    let page_context_handle = Global::new(scope, page_context);
+    let id = STATE.with(|cell| {
+        let mut state = cell.borrow_mut();
+        state.next_id += 1;
+        state.next_id
+    });
+    let context = Context::new(scope, Default::default());
+    {
+        let scope = &mut v8::ContextScope::new(scope, context);
+        if let Some(token) = super::realm::origin_token(scope) {
+            context.set_security_token(token);
+        }
+        install_worker(scope, url)?;
+    }
+    let context_handle = Global::new(scope, context);
+    STATE.with(|cell| {
+        cell.borrow_mut().workers.insert(
+            id,
+            Worker {
+                context: context_handle,
+                page_context: page_context_handle,
+                closed: false,
+                terminated: false,
+            },
+        );
+    });
+    let failure = {
+        let scope = &mut v8::ContextScope::new(scope, context);
+        crate::eval_in_scope(scope, source)
+            .err()
+            .map(|error| error.to_string())
+    };
+    if let Some(message) = failure {
+        STATE.with(|cell| {
+            cell.borrow_mut().to_page.push_back(PageEvent::Error {
+                worker: id,
+                message,
+            });
+        });
+    }
+    Ok(id)
+}
+
+fn install_worker(scope: &mut PinScope<'_, '_>, url: &str) -> Result<(), ScriptError> {
+    let preamble =
+        string(scope, PREAMBLE).ok_or_else(|| error("cannot allocate the worker preamble"))?;
+    let script = v8::Script::compile(scope, preamble, None)
+        .ok_or_else(|| error("cannot compile the worker preamble"))?;
+    script
+        .run(scope)
+        .ok_or_else(|| error("cannot install the worker preamble"))?;
+    super::crypto::install(scope)?;
+    super::url_api::install(scope)?;
+    super::search_params::install(scope)?;
+    super::blob::install(scope)?;
+    super::encode::install(scope)?;
+    super::net::install(scope)?;
+    super::xhr::install(scope)?;
+    super::events::install(scope)?;
+    super::abort::install(scope)?;
+    let global = scope.get_current_context().global(scope);
+    if let Some(value) = string(scope, url)
+        && let Some(key) = string(scope, "__zipWorkerUrl")
+    {
+        global.set(scope, key.into(), value.into());
+    }
+    set_function(scope, global, "__zipWorkerPostMessage", worker_post_message);
+    set_function(scope, global, "__zipWorkerClose", worker_close);
+    set_function(scope, global, "__zipWorkerSetTimer", worker_set_timer);
+    set_function(scope, global, "__zipWorkerClearTimer", worker_clear_timer);
+    set_function(scope, global, "__zipWorkerLoadScript", worker_load_script);
+    let surface =
+        string(scope, SURFACE).ok_or_else(|| error("cannot allocate the worker surface"))?;
+    let script = v8::Script::compile(scope, surface, None)
+        .ok_or_else(|| error("cannot compile the worker surface"))?;
+    script
+        .run(scope)
+        .ok_or_else(|| error("cannot install the worker surface"))?;
+    Ok(())
+}
+
+/// Runs `__zipWorkerLoadScript`: returns the source of one worker resource.
+fn worker_load_script(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let url = arguments.get(0).to_rust_string_lossy(scope);
+    if let Some(loaded) = crate::load_script_resource(&url)
+        && let Some(text) = string(scope, &loaded.text)
+    {
+        return_value.set(text.into());
+    }
+}
+
+/// Runs `__zipWorkerPostMessage` of a worker: queues a message for the page.
+fn worker_post_message(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let Some(worker) = current_worker_id(scope) else {
+        return;
+    };
+    let closed = STATE.with(|cell| {
+        cell.borrow()
+            .workers
+            .get(&worker)
+            .is_none_or(|entry| entry.closed || entry.terminated)
+    });
+    if closed {
+        return;
+    }
+    let data = Global::new(scope, arguments.get(0));
+    STATE.with(|cell| {
+        cell.borrow_mut()
+            .to_page
+            .push_back(PageEvent::Message { worker, data });
+    });
+}
+
+/// Runs `__zipWorkerClose` of a worker: stops its tasks but keeps its queue.
+fn worker_close(
+    scope: &mut PinScope<'_, '_>,
+    _arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let Some(worker) = current_worker_id(scope) else {
+        return;
+    };
+    STATE.with(|cell| {
+        if let Some(entry) = cell.borrow_mut().workers.get_mut(&worker) {
+            entry.closed = true;
+        }
+    });
+    clear_worker_timers(scope, worker);
+}
+
+/// Runs `__zipWorkerPostToWorker` on the page: queues a message for a worker.
+fn worker_post_to_worker(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let Some(raw) = arguments.get(0).number_value(scope) else {
+        return;
+    };
+    if !raw.is_finite() || raw <= 0.0 {
+        return;
+    }
+    let worker = raw as u64;
+    let open = STATE.with(|cell| {
+        cell.borrow()
+            .workers
+            .get(&worker)
+            .is_some_and(|entry| !entry.closed && !entry.terminated)
+    });
+    if !open {
+        return;
+    }
+    let data = Global::new(scope, arguments.get(1));
+    STATE.with(|cell| {
+        cell.borrow_mut().to_worker.push_back((worker, data));
+    });
+}
+
+/// Runs `__zipWorkerTerminate` on the page: stops a worker and drops its queue.
+fn worker_terminate(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let Some(raw) = arguments.get(0).number_value(scope) else {
+        return;
+    };
+    if !raw.is_finite() || raw <= 0.0 {
+        return;
+    }
+    let worker = raw as u64;
+    STATE.with(|cell| {
+        let mut state = cell.borrow_mut();
+        if let Some(entry) = state.workers.get_mut(&worker) {
+            entry.closed = true;
+            entry.terminated = true;
+        }
+        state.to_worker.retain(|(id, _)| *id != worker);
+        state.to_page.retain(|event| match event {
+            PageEvent::Message { worker: id, .. } | PageEvent::Error { worker: id, .. } => {
+                *id != worker
+            }
+        });
+    });
+    clear_worker_timers(scope, worker);
+}
+
+fn clear_worker_timers(scope: &mut PinScope<'_, '_>, worker: u64) {
+    STATE.with(|cell| {
+        cell.borrow_mut()
+            .timers
+            .retain(|_, timer| timer.worker != worker);
+    });
+    page_clear_all_timers(scope, worker);
+}
+
+/// Runs `__zipWorkerSetTimer` of a worker: stores the callback and arms a page timer.
+fn worker_set_timer(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(callback) = Local::<Function>::try_from(arguments.get(0)).ok() else {
+        return;
+    };
+    let Some(worker) = current_worker_id(scope) else {
+        return;
+    };
+    let delay = arguments
+        .get(1)
+        .number_value(scope)
+        .unwrap_or(0.0)
+        .clamp(0.0, 4_294_967_295.0);
+    let repeat = arguments.get(2).boolean_value(scope);
+    let token = STATE.with(|cell| {
+        let mut state = cell.borrow_mut();
+        state.next_token += 1;
+        state.next_token
+    });
+    STATE.with(|cell| {
+        cell.borrow_mut().timers.insert(
+            token,
+            Timer {
+                worker,
+                callback: Global::new(scope, callback),
+                repeat,
+            },
+        );
+    });
+    if !page_set_timer(scope, worker, token, delay, repeat) {
+        STATE.with(|cell| {
+            cell.borrow_mut().timers.remove(&token);
+        });
+        return;
+    }
+    return_value.set(v8::Number::new(scope, token as f64).into());
+}
+
+/// Runs `__zipWorkerClearTimer` of a worker: drops one timer.
+fn worker_clear_timer(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let Some(raw) = arguments.get(0).number_value(scope) else {
+        return;
+    };
+    if !raw.is_finite() || raw <= 0.0 {
+        return;
+    }
+    let token = raw as u64;
+    let timer = STATE.with(|cell| cell.borrow_mut().timers.remove(&token));
+    let Some(timer) = timer else {
+        return;
+    };
+    page_clear_timer(scope, timer.worker, token);
+}
+
+/// Runs `__zipWorkerTimerFire` on the page: calls one timer in its worker.
+fn worker_timer_fire(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let Some(raw) = arguments.get(0).number_value(scope) else {
+        return;
+    };
+    if !raw.is_finite() || raw <= 0.0 {
+        return;
+    }
+    let token = raw as u64;
+    let repeat = STATE.with(|cell| cell.borrow().timers.get(&token).map(|timer| timer.repeat));
+    let entry = match repeat {
+        Some(true) => STATE.with(|cell| {
+            let state = cell.borrow();
+            state
+                .timers
+                .get(&token)
+                .map(|timer| (timer.worker, Local::new(scope, &timer.callback)))
+        }),
+        Some(false) => STATE.with(|cell| {
+            cell.borrow_mut().timers.remove(&token).map(|timer| {
+                let worker = timer.worker;
+                (worker, Local::new(scope, &timer.callback))
+            })
+        }),
+        None => None,
+    };
+    let Some((worker, callback)) = entry else {
+        return;
+    };
+    let context = STATE.with(|cell| {
+        let state = cell.borrow();
+        let entry = state.workers.get(&worker)?;
+        if entry.closed || entry.terminated {
+            return None;
+        }
+        Some(Local::new(scope, &entry.context))
+    });
+    let Some(context) = context else {
+        return;
+    };
+    let scope = &mut v8::ContextScope::new(scope, context);
+    let global = scope.get_current_context().global(scope);
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    callback.call(&try_catch, global.into(), &[]);
+}
+
+fn page_set_timer(
+    scope: &mut PinScope<'_, '_>,
+    worker: u64,
+    token: u64,
+    delay: f64,
+    repeat: bool,
+) -> bool {
+    let context = STATE.with(|cell| {
+        cell.borrow()
+            .workers
+            .get(&worker)
+            .map(|entry| Local::new(scope, &entry.page_context))
+    });
+    let Some(context) = context else {
+        return false;
+    };
+    let scope = &mut v8::ContextScope::new(scope, context);
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, "__zipWorkerPageSetTimer") else {
+        return false;
+    };
+    let Some(value) = global.get(scope, key.into()) else {
+        return false;
+    };
+    let Ok(function) = Local::<Function>::try_from(value) else {
+        return false;
+    };
+    let arguments = [
+        Integer::new(scope, worker as i32).into(),
+        Integer::new(scope, token as i32).into(),
+        v8::Number::new(scope, delay).into(),
+        v8::Boolean::new(scope, repeat).into(),
+    ];
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    function
+        .call(&try_catch, global.into(), &arguments)
+        .is_some()
+}
+
+fn call_page_timer(
+    scope: &mut PinScope<'_, '_>,
+    worker: u64,
+    name: &str,
+    token: Option<u64>,
+) -> bool {
+    let context = STATE.with(|cell| {
+        cell.borrow()
+            .workers
+            .get(&worker)
+            .map(|entry| Local::new(scope, &entry.page_context))
+    });
+    let Some(context) = context else {
+        return false;
+    };
+    let scope = &mut v8::ContextScope::new(scope, context);
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, name) else {
+        return false;
+    };
+    let Some(value) = global.get(scope, key.into()) else {
+        return false;
+    };
+    let Ok(function) = Local::<Function>::try_from(value) else {
+        return false;
+    };
+    let argument = Integer::new(scope, token.unwrap_or(worker) as i32).into();
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    function
+        .call(&try_catch, global.into(), &[argument])
+        .is_some()
+}
+
+fn page_clear_timer(scope: &mut PinScope<'_, '_>, worker: u64, token: u64) -> bool {
+    call_page_timer(scope, worker, "__zipWorkerPageClearTimer", Some(token))
+}
+
+fn page_clear_all_timers(scope: &mut PinScope<'_, '_>, worker: u64) -> bool {
+    call_page_timer(scope, worker, "__zipWorkerClearTimers", None)
+}

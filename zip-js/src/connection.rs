@@ -86,11 +86,75 @@ const CLASSES: &str = r#"
     return CLASSIC[name] === true;
   }
 
+  function javascriptMime(essence) {
+    return essence !== '' && CLASSIC[essence] === true;
+  }
+
+  // Reports whether the MIME type of a response blocks a classic script. An
+  // image, audio or video type and text/csv always block it. A type that is
+  // not JavaScript blocks a response with nosniff, while text/html and
+  // text/plain load without that field, as the HTML standard says.
+  function blockedByMime(contentType, nosniff) {
+    if (contentType === null || contentType === undefined) {
+      return false;
+    }
+    var essence = String(contentType).split(';')[0].trim().toLowerCase();
+    if (essence === '') {
+      return false;
+    }
+    if (javascriptMime(essence)) {
+      return false;
+    }
+    if (essence === 'text/csv' || essence.indexOf('image/') === 0 ||
+        essence.indexOf('audio/') === 0 || essence.indexOf('video/') === 0) {
+      return true;
+    }
+    return nosniff === true;
+  }
+
+  // Fires the `load` or `error` event of a script element. The event module
+  // leaves `onload` of an element to its driver, so this calls that handler
+  // itself, as the frame module does for a frame.
+  function fireScriptEvent(node, type) {
+    var document = node.ownerDocument || globalThis.document;
+    var view = document === null || document === undefined
+      ? null : document.defaultView;
+    if (typeof node.dispatchEvent !== 'function') {
+      return;
+    }
+    var event = new Event(type);
+    node.dispatchEvent(event);
+    if (type === 'load') {
+      var handler = node.onload;
+      if (typeof handler === 'function') {
+        try {
+          if (typeof globalThis.__zipInvokeEventHandler === 'function') {
+            globalThis.__zipInvokeEventHandler(handler, node, event);
+          } else {
+            handler.call(node, event);
+          }
+        } catch (error) {
+          report(error, view);
+        }
+      }
+    }
+  }
+
   // A connected `<meta name=referrer>` sets the referrer policy that later
   // requests of its document use.
   function processMeta(node) {
     if (node === null || typeof node !== 'object' || node.nodeType !== 1 ||
         node.localName !== 'meta' || node.isConnected !== true) {
+      return;
+    }
+    var equiv = node.getAttribute('http-equiv');
+    if (equiv !== null && String(equiv).trim().toLowerCase() === 'default-style') {
+      var document_ = node.ownerDocument || globalThis.document;
+      if (document_ !== null && document_ !== undefined) {
+        var title = node.getAttribute('content');
+        document_.__zipDefaultStyleTitle =
+          title === null ? '' : String(title).trim();
+      }
       return;
     }
     var name = node.getAttribute('name');
@@ -130,6 +194,39 @@ const CLASSES: &str = r#"
     return source;
   }
 
+  // Returns the source text of a parser-inserted script element. An external
+  // script asks the host loader synchronously; a type that blocks execution,
+  // a missing source and an empty body give null. Used by the live parser,
+  // which has to run a classic script before it reads the next token.
+  globalThis.__zipParserScriptText = function (node) {
+    if (node === null || typeof node !== 'object' || node.nodeType !== 1 ||
+        node.localName !== 'script') {
+      return null;
+    }
+    var space = node.namespaceURI;
+    if (space !== XHTML && space !== SVG) {
+      return null;
+    }
+    if (!classicType(node)) {
+      return null;
+    }
+    var external = externalSource(node);
+    if (external !== null) {
+      var loaded = typeof globalThis.__zipLoadScriptSource === 'function'
+        ? globalThis.__zipLoadScriptSource(external) : undefined;
+      if (loaded === null || loaded === undefined) {
+        return null;
+      }
+      var text = loaded[0];
+      if (typeof text !== 'string' || blockedByMime(loaded[1], loaded[2] === true)) {
+        return null;
+      }
+      return text === '' ? null : text;
+    }
+    var inline = scriptText(node);
+    return inline === '' ? null : inline;
+  };
+
   // Runs a connected script element that has not started yet: a source from
   // the host when it has a `src`, and its own text otherwise.
   function prepare(node) {
@@ -165,11 +262,33 @@ const CLASSES: &str = r#"
         if (externalSource(node) === null) {
           return;
         }
+        // A script of a frame that left the document never runs: a browser
+        // destroys the document and its script thread when the frame goes.
+        var scriptDocument = node.ownerDocument;
+        var scriptView = scriptDocument === null || scriptDocument === undefined
+          ? null : scriptDocument.defaultView;
+        if (scriptView !== null && scriptView !== undefined &&
+            scriptView.frameElement !== null && scriptView.frameElement !== undefined &&
+            scriptView.frameElement.isConnected === false) {
+          return;
+        }
+        if (scriptView !== null && scriptView !== undefined &&
+            scriptView.__zipFrameActive === false) {
+          return;
+        }
         var loaded = typeof globalThis.__zipLoadScriptSource === 'function'
           ? globalThis.__zipLoadScriptSource(external) : undefined;
-        if (typeof loaded === 'string') {
-          run(node, loaded);
+        if (loaded === null || loaded === undefined) {
+          fireScriptEvent(node, 'error');
+          return;
         }
+        var text = loaded[0];
+        if (typeof text !== 'string' || blockedByMime(loaded[1], loaded[2] === true)) {
+          fireScriptEvent(node, 'error');
+          return;
+        }
+        run(node, text);
+        fireScriptEvent(node, 'load');
       });
       return;
     }
@@ -267,6 +386,10 @@ const CLASSES: &str = r#"
         if (child.nodeType === 1 && child.localName === 'meta') {
           processMeta(child);
         }
+        if (child.nodeType === 1 && child.localName === 'link' &&
+            typeof globalThis.__zipProcessLink === 'function') {
+          globalThis.__zipProcessLink(child);
+        }
         if (child.nodeType === 1 && child.localName === 'script') {
           prepare(child);
         }
@@ -334,29 +457,50 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     Ok(())
 }
 
-/// Runs `__zipLoadScriptSource`: the text of an external script, or undefined.
+/// Runs `__zipLoadScriptSource`: the text, MIME type and nosniff flag of an
+/// external script, or undefined.
 ///
-/// A `data:` URL is decoded here; any other URL comes from the host loader, as
-/// a frame source does. The engine reads no file and opens no socket itself.
+/// A `data:` URL is decoded here; any other URL comes from the host script
+/// loader. The engine reads no file and opens no socket itself.
 fn load_script_source(
     scope: &mut PinScope<'_, '_>,
     arguments: FunctionCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
     let url = arguments.get(0).to_rust_string_lossy(scope);
-    let text = if url.starts_with("data:") {
-        Url::parse(&url)
+    let (text, content_type, nosniff) = if url.starts_with("data:") {
+        let data = Url::parse(&url)
             .ok()
-            .and_then(|parsed| DataUrl::parse(&parsed).ok().flatten())
-            .and_then(|data| String::from_utf8(data.bytes().to_vec()).ok())
+            .and_then(|parsed| DataUrl::parse(&parsed).ok().flatten());
+        match data {
+            Some(data) => (
+                String::from_utf8(data.bytes().to_vec()).ok(),
+                Some(data.content_type().to_owned()),
+                false,
+            ),
+            None => (None, None, false),
+        }
     } else {
-        crate::load_frame_source(&url)
+        match crate::load_script_resource(&url) {
+            Some(source) => (Some(source.text), source.content_type, source.nosniff),
+            None => (None, None, false),
+        }
     };
-    if let Some(text) = text
-        && let Some(value) = string(scope, &text)
+    let Some(text) = text else {
+        return;
+    };
+    let Some(text_value) = string(scope, &text) else {
+        return;
+    };
+    let array = Array::new(scope, 3);
+    array.set_index(scope, 0, text_value.into());
+    if let Some(content_type) = content_type
+        && let Some(value) = string(scope, &content_type)
     {
-        return_value.set(value.into());
+        array.set_index(scope, 1, value.into());
     }
+    array.set_index(scope, 2, v8::Boolean::new(scope, nosniff).into());
+    return_value.set(array.into());
 }
 
 /// Returns whether the script element already started.
@@ -440,6 +584,18 @@ pub(crate) fn mark_subtree(root: NodeId) {
         for id in scripts {
             started.insert(id);
         }
+    });
+}
+
+/// Returns whether a script element already started.
+pub(crate) fn script_started(node: NodeId) -> bool {
+    STARTED_SCRIPTS.with(|cell| cell.borrow().contains(&node.get()))
+}
+
+/// Marks a cloned script element as already started.
+pub(crate) fn mark_script_started(node: NodeId) {
+    STARTED_SCRIPTS.with(|cell| {
+        cell.borrow_mut().insert(node.get());
     });
 }
 

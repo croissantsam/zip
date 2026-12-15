@@ -109,6 +109,8 @@ pub(super) struct InlineBox {
     /// True when the box is positioned (`position` other than `static`), so it
     /// is the containing block of its positioned descendants.
     positioned: bool,
+    /// True when the box clips its content to its padding box.
+    clips: bool,
 }
 
 impl InlineBox {
@@ -174,6 +176,7 @@ impl InlineBox {
             blocks_width,
             blocks_height: 0.0,
             positioned: crate::scheme(computed) != crate::Scheme::Flow,
+            clips: crate::clips(computed),
         }
     }
 
@@ -191,6 +194,11 @@ impl InlineBox {
     /// descendants.
     pub(super) fn positioned(&self) -> bool {
         self.positioned
+    }
+
+    /// True when the box clips its content to its padding box.
+    pub(super) fn clips(&self) -> bool {
+        self.clips
     }
 
     /// The declared height of the content box, when it has one.

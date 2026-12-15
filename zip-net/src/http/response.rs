@@ -1,5 +1,6 @@
 //! Reading one HTTP/1.1 response from a connection.
 
+use super::content;
 use super::{HttpError, io_error, is_field_value, is_token, trim_ows};
 use std::io::{BufRead, Read};
 
@@ -67,6 +68,14 @@ impl HttpResponse {
     }
 }
 
+/// Reports whether `status` is an interim response that the reader skips.
+///
+/// `101` is a final response of its own, with no body, as
+/// `fetch/security/1xx-response.any.js` expects.
+fn is_interim(status: u16) -> bool {
+    (100..200).contains(&status) && status != 101
+}
+
 /// Reads one response, skipping interim `1xx` responses.
 pub(crate) fn read<R: BufRead>(
     reader: &mut R,
@@ -75,7 +84,7 @@ pub(crate) fn read<R: BufRead>(
 ) -> Result<HttpResponse, HttpError> {
     for _ in 0..MAX_INTERIM {
         let (status, status_text, headers) = read_head(reader)?;
-        if (100..200).contains(&status) {
+        if is_interim(status) {
             continue;
         }
         let body = read_body(reader, status, method, &headers, max_body)?;
@@ -96,7 +105,7 @@ pub(crate) fn read<R: BufRead>(
 pub(super) fn read_head_response<R: BufRead>(reader: &mut R) -> Result<HttpResponse, HttpError> {
     for _ in 0..MAX_INTERIM {
         let (status, status_text, headers) = read_head(reader)?;
-        if (100..200).contains(&status) {
+        if is_interim(status) {
             continue;
         }
         return Ok(HttpResponse {
@@ -107,6 +116,31 @@ pub(super) fn read_head_response<R: BufRead>(reader: &mut R) -> Result<HttpRespo
         });
     }
     Err(HttpError::InvalidResponse("too many interim responses"))
+}
+
+/// Checks the body framing fields of a response before its head goes out.
+///
+/// A conflicting `Content-Length` or a transfer coding whose last coding is
+/// not `chunked` is a network error, so the head must not reach the page
+/// before that error.
+pub(super) fn check_body_framing(head: &HttpResponse, method: &str) -> Result<(), HttpError> {
+    if method.eq_ignore_ascii_case("HEAD")
+        || (100..200).contains(&head.status)
+        || head.status == 204
+        || head.status == 304
+    {
+        return Ok(());
+    }
+    if let Some(chunked) = transfer_coding(&head.headers)? {
+        if !chunked {
+            return Err(HttpError::InvalidResponse(
+                "the transfer coding is not chunked",
+            ));
+        }
+        return Ok(());
+    }
+    content_length(&head.headers)?;
+    Ok(())
 }
 
 /// Reads the body of a response whose head was already read, reporting each
@@ -369,6 +403,28 @@ fn read_body_with<R: BufRead>(
     {
         return Ok(Vec::new());
     }
+    let codings = content::codings(headers)?;
+    if codings.is_empty() {
+        return read_framed(reader, headers, max_body, on_chunk);
+    }
+    // A coded body is decoded before the page reads it. The head already went
+    // out, so a body that does not decode fails the body of the response and
+    // not the response itself.
+    let raw = read_framed(reader, headers, max_body, None)?;
+    let body = content::decode(&codings, raw, max_body)?;
+    if let Some(sink) = on_chunk {
+        content::emit(&body, sink);
+    }
+    Ok(body)
+}
+
+/// Reads the body with the framing that its fields give, without decoding it.
+fn read_framed<R: BufRead>(
+    reader: &mut R,
+    headers: &[(String, String)],
+    max_body: usize,
+    on_chunk: ChunkSink<'_>,
+) -> Result<Vec<u8>, HttpError> {
     if let Some(chunked) = transfer_coding(headers)? {
         if !chunked {
             return Err(HttpError::InvalidResponse(

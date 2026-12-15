@@ -76,16 +76,28 @@ pub fn paint(layout: &Layout, viewport: ViewportSize) -> Option<RgbaImage> {
     // With no root background, the body one reaches the canvas, and the body
     // box does not paint it a second time. The color and the gradient of the
     // same box propagate together.
-    let root_background = visible(layout.root().and_then(|root| root.background));
-    let body_background = visible(layout.body().and_then(|body| body.background));
+    let root_background = visible(
+        layout
+            .root()
+            .filter(|root| !root.background_clip_text)
+            .and_then(|root| root.background),
+    );
+    let body_background = visible(
+        layout
+            .body()
+            .filter(|body| !body.background_clip_text)
+            .and_then(|body| body.background),
+    );
     if let Some(background) = root_background.or(body_background) {
         rect::paint(&mut image, canvas, background);
     }
     let root_gradient = layout
         .root()
+        .filter(|root| !root.background_clip_text)
         .and_then(|root| root.gradient.map(|image| (image, root)));
     let body_gradient = layout
         .body()
+        .filter(|body| !body.background_clip_text)
         .and_then(|body| body.gradient.map(|image| (image, body)));
     if let Some((gradient, source)) = root_gradient.or(body_gradient) {
         gradient::paint_canvas(&mut image, canvas, Rect::of_box(&source), &gradient);
@@ -102,7 +114,7 @@ pub fn paint(layout: &Layout, viewport: ViewportSize) -> Option<RgbaImage> {
     }
     if let Some(body) = layout.body() {
         let masks = ancestor_masks(&ancestors, &body);
-        if root_background.is_some() {
+        if root_background.is_some() || body.background_clip_text {
             paint_box_masked(&mut image, &body, &masks);
         } else {
             // The body background reached the canvas, so its box does not paint a
@@ -127,6 +139,7 @@ pub fn paint(layout: &Layout, viewport: ViewportSize) -> Option<RgbaImage> {
     }
     boxes.extend_from_slice(children);
     let runs = transform::runs(layout.text(), &boxes);
+    paint_clip_text(&mut image, &runs, &boxes, layout.root());
     // A negative `z-index` paints its text before the text of the normal flow,
     // so a red reference layer behind a green page stays hidden. The boxes keep
     // document order, which puts a negative child over the background of its
@@ -136,6 +149,82 @@ pub fn paint(layout: &Layout, viewport: ViewportSize) -> Option<RgbaImage> {
     paint_text(&mut image, &normal, &boxes, layout.root());
     gap::paint(&mut image, layout);
     Some(image)
+}
+
+/// Paints the background of each `background-clip: text` box under the glyphs
+/// of the runs it holds.
+///
+/// The background paints into a temporary canvas, then only the pixels of the
+/// runs inside the box copy onto the page. That keeps gradients in the box
+/// geometry and clips each line to its glyphs.
+fn paint_clip_text(
+    image: &mut RgbaImage,
+    runs: &[zip_layout::TextRun],
+    boxes: &[zip_layout::BlockBox],
+    root: Option<zip_layout::BlockBox>,
+) {
+    let mut clip_boxes = Vec::new();
+    if let Some(root) = root
+        && root.background_clip_text
+    {
+        clip_boxes.push(root);
+    }
+    clip_boxes.extend(
+        boxes
+            .iter()
+            .copied()
+            .filter(|block| block.background_clip_text),
+    );
+    for block in clip_boxes {
+        if block.background.is_none() && block.gradient.is_none() {
+            continue;
+        }
+        let holds_run = |run: &zip_layout::TextRun| {
+            let x = run.x + run.width / 2.0;
+            let y = run.y + run.height / 2.0;
+            x >= block.x
+                && y >= block.y
+                && x <= block.x + block.width
+                && y <= block.y + block.height
+        };
+        if !runs.iter().any(&holds_run) {
+            continue;
+        }
+        let Some(mut layer_image) = RgbaImage::new(image.width(), image.height()) else {
+            continue;
+        };
+        let frame = Rect::of_box(&block);
+        let radius = frame.radius(block.border_radius);
+        paint_background(&mut layer_image, &block, frame, radius);
+        for run in runs.iter().filter(|run| holds_run(run)) {
+            let area = Rect {
+                x: run.x.round() as i32,
+                y: run.y.round() as i32,
+                width: run.width.max(0.0).round() as u32,
+                height: run.height.max(0.0).round() as u32,
+            }
+            .clip(run.clip)
+            .clip(block.clip);
+            if area.is_empty() {
+                continue;
+            }
+            for y in area.y..area.y + area.height as i32 {
+                for x in area.x..area.x + area.width as i32 {
+                    if x < 0 || y < 0 {
+                        continue;
+                    }
+                    let offset = ((y as u32 * layer_image.width() + x as u32) * 4) as usize;
+                    let Some(pixel) = layer_image.pixels().get(offset..offset + 4) else {
+                        continue;
+                    };
+                    if pixel[3] == 0 {
+                        continue;
+                    }
+                    image.set_pixel(x as u32, y as u32, [pixel[0], pixel[1], pixel[2], pixel[3]]);
+                }
+            }
+        }
+    }
 }
 
 /// Paints text runs, with the `clip-path` of every box that holds them.
@@ -319,16 +408,8 @@ fn paint_layers(image: &mut RgbaImage, block: &zip_layout::BlockBox, frame: Rect
     if let Some(shadow) = block.shadow {
         shadow::paint(image, frame, radius, &shadow, block.corner_shape);
     }
-    if let Some(background) = visible(block.background) {
-        rect::fill_shaped(image, frame, frame, background, radius, block.corner_shape);
-    }
-    if let Some(gradient) = block.gradient {
-        // A layer repeats one tile across the area `background-clip` keeps; a
-        // box with no layer paints its gradient once over the border box.
-        match block.layer {
-            Some(layer) => tile::paint(image, &layer, &gradient),
-            None => gradient::paint(image, frame, &gradient, radius, block.corner_shape),
-        }
+    if !block.background_clip_text {
+        paint_background(image, block, frame, radius);
     }
     if let Some(color) = visible(block.border_color) {
         border::paint(
@@ -346,6 +427,21 @@ fn paint_layers(image: &mut RgbaImage, block: &zip_layout::BlockBox, frame: Rect
     }
     if let (Some(polygon), Some(saved)) = (&mask, saved) {
         clip::restore(image, mask_area, polygon, &saved);
+    }
+}
+
+/// Paints the background color and the gradient of a box into `frame`.
+fn paint_background(image: &mut RgbaImage, block: &zip_layout::BlockBox, frame: Rect, radius: f32) {
+    if let Some(background) = visible(block.background) {
+        rect::fill_shaped(image, frame, frame, background, radius, block.corner_shape);
+    }
+    if let Some(gradient) = block.gradient {
+        // A layer repeats one tile across the area `background-clip` keeps; a
+        // box with no layer paints its gradient once over the border box.
+        match block.layer {
+            Some(layer) => tile::paint(image, &layer, &gradient),
+            None => gradient::paint(image, frame, &gradient, radius, block.corner_shape),
+        }
     }
 }
 

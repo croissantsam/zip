@@ -240,17 +240,24 @@ const CLASSES: &str = r#"
     if (node.nodeType === 9) {
       return null;
     }
-    var top = node;
-    while (top.parentNode !== null) {
-      top = top.parentNode;
+    // Ownership follows the root of the tree, or the template-contents
+    // fragment that holds the node. The creator or `adoptNode` notes that
+    // owner on the root, so a child follows the root and not its own creator.
+    var current = node;
+    while (current !== null && current !== undefined) {
+      if (current.__zipIsTemplateContents === true) {
+        break;
+      }
+      var parent = current.parentNode;
+      if (parent === null || parent === undefined) {
+        break;
+      }
+      current = parent;
     }
-    if (top.nodeType === 9) {
-      return globalThis.__zipDocumentObject(top);
+    if (current !== null && current !== undefined && current.nodeType === 9) {
+      return globalThis.__zipDocumentObject(current);
     }
-    // A detached subtree belongs to the document that made its root, which a
-    // creator or `adoptNode` noted on that root: a child of an adopted node
-    // follows the root, not the document that made the child itself.
-    var owner = top.__zipOwner;
+    var owner = current === null || current === undefined ? undefined : current.__zipOwner;
     if (owner === undefined) {
       owner = node.__zipOwner;
     }
@@ -330,6 +337,10 @@ const CLASSES: &str = r#"
   // that built it; the hook is absent in a realm without frames.
   Object.defineProperty(Document.prototype, 'defaultView', {
     get: function () {
+      var stored = this.__zipDefaultView;
+      if (stored !== null && stored !== undefined) {
+        return stored;
+      }
       if (this === globalThis.document) {
         return globalThis;
       }
@@ -1167,7 +1178,7 @@ fn clone_document(
         };
         let root = document.create_document(html);
         for child in children {
-            let clone = document.clone_node(child, true).ok()?;
+            let clone = dom::clone_node(document, child, true).ok()?;
             dom::insert_before(document, root, clone, None).ok()?;
         }
         Some(root)
@@ -1355,18 +1366,50 @@ pub(crate) fn document_write(
     }
     let bytes = text.len();
     let page = with_session(|session| session.page);
-    if root_of_receiver(scope, arguments.this()) != page {
+    let root = root_of_receiver(scope, arguments.this());
+    let is_page = root == page;
+    let Some(root) = root else {
         return;
+    };
+    if !is_page {
+        let is_html =
+            with_session(|session| session.document.is_html_document(root)).unwrap_or(false);
+        if !is_html {
+            return;
+        }
     }
 
     let result = with_session_mut(|session| {
         session.writes += 1;
         session.bytes += bytes;
-        dom::write_html(&mut session.document, &text)
+        if is_page {
+            dom::write_html(&mut session.document, root, &text)
+        } else {
+            dom::write_document_html(&mut session.document, root, &text)
+        }
     });
 
-    if let Some(Err(error)) = result {
-        throw_dom_error(scope, error);
+    match result {
+        Some(Ok(_)) => {
+            if !is_page {
+                // A document with no browsing context never runs the scripts
+                // its parser made, even after a tree moves one into a page.
+                crate::connection::mark_subtree(root);
+                let inserted = with_session(|session| {
+                    dom::find_element_in(&session.document, root, "body").and_then(|body| {
+                        session
+                            .document
+                            .node(body)
+                            .map(|node| node.children().to_vec())
+                    })
+                })
+                .flatten()
+                .unwrap_or_default();
+                super::super::positional::attach_declarative_shadow_roots(scope, &inserted);
+            }
+        }
+        Some(Err(error)) => throw_dom_error(scope, error),
+        None => {}
     }
 }
 
@@ -1611,6 +1654,7 @@ pub(crate) fn document_create_element(
         if let Some(node) = node {
             let object = node_object(scope, node);
             remember_owner(scope, object, receiver);
+            super::super::custom_elements::created(scope, object, arguments.get(1));
             return_value.set(object.into());
         }
     });
@@ -1647,6 +1691,7 @@ pub(crate) fn document_create_element_ns(
         if let Some(node) = node {
             let object = node_object(scope, node);
             remember_owner(scope, object, receiver);
+            super::super::custom_elements::created(scope, object, arguments.get(2));
             return_value.set(object.into());
         }
     });
@@ -1785,6 +1830,21 @@ pub(crate) fn document_adopt_node(
         throw_type_error(scope, "adoptNode needs a node");
         return;
     };
+    let shadow_root = arguments.get(0).to_object(scope).is_some_and(|object| {
+        string(scope, "__zipShadowRoot").is_some_and(|key| {
+            object
+                .get(scope, key.into())
+                .is_some_and(|value| value.is_true())
+        })
+    });
+    if shadow_root {
+        throw_dom_exception(
+            scope,
+            "HierarchyRequestError",
+            "a shadow root cannot be adopted",
+        );
+        return;
+    }
     if with_session(|session| session.document.is_document_root(node)).unwrap_or(false) {
         // The DOM standard says a document cannot be adopted, and reports it as
         // a not-supported error.
@@ -1794,17 +1854,26 @@ pub(crate) fn document_adopt_node(
     let receiver = arguments.this();
     let root = root_of_receiver(scope, receiver);
     let old_document = super::super::realm::node_document_of(node);
-    if let (Some(old), Some(target)) = (
-        old_document,
-        node_from_object(scope, receiver).and_then(super::super::realm::node_document_of),
-    ) && old != target
+    let target_document =
+        node_from_object(scope, receiver).and_then(super::super::realm::node_document_of);
+    if let (Some(old), Some(target)) = (old_document, target_document)
+        && old != target
     {
         super::super::realm::remember_adopted(scope, node, old);
     }
     if root.is_some() {
         with_session_mut(|session| {
+            let template_contents = session
+                .document
+                .node(node)
+                .is_some_and(|node| matches!(node.data(), zip_dom::NodeData::TemplateContents));
             if let Some(parent) = session.document.node(node).and_then(|node| node.parent()) {
-                let _ = session.document.remove_child(parent, node);
+                // The content fragment of a template hangs below the template
+                // only inside the store: adopting the fragment itself leaves
+                // the template and its content together.
+                if !template_contents {
+                    let _ = session.document.remove_child(parent, node);
+                }
             }
         });
     }
@@ -1814,6 +1883,61 @@ pub(crate) fn document_adopt_node(
     in_realm_of(scope, receiver, |scope| {
         let object = node_object(scope, node);
         remember_owner(scope, object, receiver);
+        // Adopting a template element runs the template adopting steps: every
+        // template contents fragment below it follows the target document's
+        // template-contents owner document.
+        let is_template = with_session(|session| {
+            session
+                .document
+                .node(node)
+                .and_then(|node| node.data().as_element())
+                .is_some_and(|element| element.name() == "template")
+        })
+        .unwrap_or(false);
+        if is_template && let Some(target) = target_document {
+            let mut templates = Vec::new();
+            with_session(|session| {
+                let mut stack = vec![node];
+                while let Some(current) = stack.pop() {
+                    if let Some(data) = session.document.node(current) {
+                        if data
+                            .data()
+                            .as_element()
+                            .is_some_and(|element| element.name() == "template")
+                        {
+                            templates.push(current);
+                        }
+                        for child in data.children() {
+                            stack.push(*child);
+                        }
+                    }
+                }
+                Some(())
+            });
+            if let Some(inert) = super::super::realm::template_contents_owner(target) {
+                let inert_object = document_object_for(scope, inert);
+                let contents: Vec<NodeId> = templates
+                    .into_iter()
+                    .filter_map(|template| {
+                        with_session(|session| {
+                            session.document.node(template).and_then(|node| {
+                                node.children().iter().copied().find(|child| {
+                                    dom::kind(&session.document, *child)
+                                        == Some(dom::NodeKind::TemplateContents)
+                                })
+                            })
+                        })
+                        .flatten()
+                    })
+                    .collect();
+                if let Some(key) = string(scope, "__zipOwner") {
+                    for fragment in contents {
+                        let wrapper = node_object(scope, fragment);
+                        wrapper.set(scope, key.into(), inert_object.into());
+                    }
+                }
+            }
+        }
         return_value.set(object.into());
     });
 }

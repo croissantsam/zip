@@ -313,10 +313,24 @@ fn push<'a>(
         .any(|side| name.eq_ignore_ascii_case(side))
     {
         // One uniform slot cannot hold one side. The top side is the one that
-        // slot means, so only `border-top` sets it and the other three sides
-        // apply nothing.
+        // slot means, so only `border-top` sets it. The left and right sides
+        // keep their own width and style for hanging punctuation.
         if name.eq_ignore_ascii_case("border-top") {
             push_border(&mut add, value);
+        } else if name.eq_ignore_ascii_case("border-left") {
+            push_side(
+                &mut add,
+                value,
+                PropertyId::BorderLeftWidth,
+                PropertyId::BorderLeftStyle,
+            );
+        } else if name.eq_ignore_ascii_case("border-right") {
+            push_side(
+                &mut add,
+                value,
+                PropertyId::BorderRightWidth,
+                PropertyId::BorderRightStyle,
+            );
         }
         return 0;
     }
@@ -625,6 +639,23 @@ fn push<'a>(
         return 0;
     }
 
+    if name.eq_ignore_ascii_case("inline-size") {
+        let value = value.trim();
+        if matches!(value, "min-content" | "max-content" | "fit-content") {
+            add(PropertyId::Width, value, 0);
+        }
+        return 0;
+    }
+
+    if name.eq_ignore_ascii_case("block-size") {
+        return 0;
+    }
+
+    if name.eq_ignore_ascii_case("-webkit-text-fill-color") {
+        add(PropertyId::Color, value, 0);
+        return 0;
+    }
+
     if name.eq_ignore_ascii_case("box-sizing") {
         // A value the reader does not know is dropped, so layout never sees a
         // box model it cannot honour.
@@ -722,7 +753,7 @@ fn text_property(name: &str) -> Option<PropertyId> {
         Some(PropertyId::OutlineOffset)
     } else if name.eq_ignore_ascii_case("box-shadow") {
         Some(PropertyId::BoxShadow)
-    } else if name.eq_ignore_ascii_case("overflow-wrap") {
+    } else if name.eq_ignore_ascii_case("overflow-wrap") || name.eq_ignore_ascii_case("word-wrap") {
         Some(PropertyId::OverflowWrap)
     } else if name.eq_ignore_ascii_case("word-break") {
         Some(PropertyId::WordBreak)
@@ -889,6 +920,18 @@ fn push_border<'a>(add: &mut impl FnMut(PropertyId, &'a str, usize), value: &'a 
         parts.color.unwrap_or(PropertyId::BorderColor.initial()),
         2,
     );
+}
+
+/// Adds the width and style of one side of a border shorthand.
+fn push_side<'a>(
+    add: &mut impl FnMut(PropertyId, &'a str, usize),
+    value: &'a str,
+    width: PropertyId,
+    style: PropertyId,
+) {
+    let parts = value::border(value);
+    add(width, parts.width.unwrap_or(width.initial()), 0);
+    add(style, parts.style.unwrap_or(style.initial()), 1);
 }
 
 /// Adds the three parts of a gap rule: width, style and color.

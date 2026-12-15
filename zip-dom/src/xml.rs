@@ -78,9 +78,23 @@ pub fn parse_xml_fragment(input: &str, bindings: &[(String, String)]) -> Option<
         scope: bindings.to_vec(),
         entities: Vec::new(),
         expanded: 0,
+        hooks: None,
     };
     parser.fragment()?;
     Some(document)
+}
+
+/// Receives the tree writes and the scripts of a live XML parse.
+///
+/// The engine uses it to announce parser insertions to `MutationObserver` and
+/// to run an XHTML `script` element when the parser reaches its end tag. A
+/// parse without hooks runs the document and writes the tree only.
+pub trait XmlParseHooks {
+    /// Notes that `child` was appended to `parent` after `previous`.
+    fn child_inserted(&mut self, parent: NodeId, child: NodeId, previous: Option<NodeId>);
+
+    /// Runs the script element `element` against `document`.
+    fn run_script(&mut self, document: &mut Document, element: NodeId, source: &str);
 }
 
 /// Parses `input` as the children of `root`.
@@ -100,6 +114,34 @@ pub fn parse_xml_into(document: &mut Document, root: NodeId, input: &str) -> Opt
         scope: Vec::new(),
         entities: Vec::new(),
         expanded: 0,
+        hooks: None,
+    };
+    parser.document()
+}
+
+/// Parses `input` as the children of `root` and calls `hooks` for its writes
+/// and its XHTML scripts.
+///
+/// `root` must be an empty document root. Returns `None` when the text is not
+/// well formed.
+pub fn parse_xml_into_with_hooks(
+    document: &mut Document,
+    root: NodeId,
+    input: &str,
+    hooks: &mut dyn XmlParseHooks,
+) -> Option<()> {
+    if !document.is_document_root(root) {
+        return None;
+    }
+    let mut parser = Parser {
+        source: Cow::Borrowed(input),
+        position: 0,
+        document,
+        root,
+        scope: Vec::new(),
+        entities: Vec::new(),
+        expanded: 0,
+        hooks: Some(hooks),
     };
     parser.document()
 }
@@ -116,7 +158,7 @@ enum Reference {
 }
 
 /// The state of one parse.
-struct Parser<'a, 'd> {
+struct Parser<'a, 'd, 'h> {
     source: Cow<'a, str>,
     position: usize,
     document: &'d mut Document,
@@ -126,9 +168,46 @@ struct Parser<'a, 'd> {
     entities: Vec<(String, String)>,
     /// How many entity references the parse expanded so far.
     expanded: usize,
+    /// The optional hooks of a live parse.
+    hooks: Option<&'h mut dyn XmlParseHooks>,
 }
 
-impl Parser<'_, '_> {
+impl Parser<'_, '_, '_> {
+    /// Appends `child` to `parent` and tells the hooks of the write.
+    fn append(&mut self, parent: NodeId, child: NodeId) -> Option<()> {
+        let previous = self
+            .document
+            .node(parent)
+            .and_then(|node| node.children().last().copied());
+        self.document.append_child(parent, child).ok()?;
+        let hooks = self.hooks.take();
+        if let Some(hook) = hooks {
+            hook.child_inserted(parent, child, previous);
+            self.hooks = Some(hook);
+        }
+        Some(())
+    }
+
+    /// Runs the XHTML script element `node` when it has just connected.
+    fn maybe_script(&mut self, node: NodeId) {
+        let is_script = self
+            .document
+            .node(node)
+            .and_then(|node| node.data().as_element())
+            .is_some_and(|element| {
+                element.namespace_uri() == HTML_NAMESPACE && element.name() == "script"
+            });
+        if !is_script {
+            return;
+        }
+        let source = self.document.text_content(node).unwrap_or_default();
+        let hooks = self.hooks.take();
+        if let Some(hook) = hooks {
+            hook.run_script(self.document, node, &source);
+            self.hooks = Some(hook);
+        }
+    }
+
     /// Reads the prolog, the root element and the epilog.
     fn document(&mut self) -> Option<()> {
         self.skip_whitespace();
@@ -143,23 +222,23 @@ impl Parser<'_, '_> {
             }
             if self.starts_with("<!--") {
                 let node = self.comment()?;
-                self.document.append_child(self.root, node).ok()?;
+                self.append(self.root, node)?;
             } else if self.starts_with("<?") {
                 let node = self.processing_instruction()?;
-                self.document.append_child(self.root, node).ok()?;
+                self.append(self.root, node)?;
             } else if self.starts_with("<!DOCTYPE") {
                 if root_element.is_some() {
                     return None;
                 }
                 let node = self.doctype()?;
-                self.document.append_child(self.root, node).ok()?;
+                self.append(self.root, node)?;
             } else if self.starts_with("<") {
                 if root_element.is_some() {
                     return None;
                 }
                 let depth = 0;
-                let node = self.element(depth)?;
-                self.document.append_child(self.root, node).ok()?;
+                let node = self.element_into(self.root, depth)?;
+                self.maybe_script(node);
                 root_element = Some(node);
             } else {
                 return None;
@@ -178,7 +257,12 @@ impl Parser<'_, '_> {
     }
 
     /// Reads one element, with its attributes, its scope and its content.
-    fn element(&mut self, depth: usize) -> Option<NodeId> {
+    ///
+    /// The element joins `parent` right after its start tag, before its content
+    /// is read, as a browser inserts it. A script in its content therefore sees
+    /// the element in the document, and the hooks of a live parse receive the
+    /// writes in document order.
+    fn element_into(&mut self, parent: NodeId, depth: usize) -> Option<NodeId> {
         if depth > DEPTH_LIMIT {
             return None;
         }
@@ -190,6 +274,7 @@ impl Parser<'_, '_> {
             self.skip_whitespace();
             if self.eat("/>") {
                 let element = self.build(qualified_name, attributes)?;
+                self.append(parent, element)?;
                 self.content_target(element)?;
                 let own = self.own_bindings(element);
                 self.scope.truncate(self.scope.len() - own);
@@ -212,6 +297,7 @@ impl Parser<'_, '_> {
             attributes.push((name, value));
         }
         let element = self.build(qualified_name, attributes)?;
+        self.append(parent, element)?;
         let target = self.content_target(element)?;
         loop {
             if self.at_end() {
@@ -232,20 +318,20 @@ impl Parser<'_, '_> {
             }
             if self.starts_with("<!--") {
                 let node = self.comment()?;
-                self.document.append_child(target, node).ok()?;
+                self.append(target, node)?;
             } else if self.starts_with("<![CDATA[") {
                 let node = self.cdata()?;
-                self.document.append_child(target, node).ok()?;
+                self.append(target, node)?;
             } else if self.starts_with("<?") {
                 let node = self.processing_instruction()?;
-                self.document.append_child(target, node).ok()?;
+                self.append(target, node)?;
             } else if self.starts_with("<") {
-                let node = self.element(depth + 1)?;
-                self.document.append_child(target, node).ok()?;
+                let node = self.element_into(target, depth + 1)?;
+                self.maybe_script(node);
             } else {
                 let text = self.text()?;
                 let node = self.document.create_text(&text);
-                self.document.append_child(target, node).ok()?;
+                self.append(target, node)?;
             }
         }
     }
@@ -264,7 +350,7 @@ impl Parser<'_, '_> {
             return Some(element);
         }
         let contents = self.document.create_template_contents();
-        self.document.append_child(element, contents).ok()?;
+        self.append(element, contents)?;
         Some(contents)
     }
 
@@ -720,22 +806,21 @@ impl Parser<'_, '_> {
             }
             if self.starts_with("<!--") {
                 let node = self.comment()?;
-                self.document.append_child(self.root, node).ok()?;
+                self.append(self.root, node)?;
             } else if self.starts_with("<![CDATA[") {
                 let node = self.cdata()?;
-                self.document.append_child(self.root, node).ok()?;
+                self.append(self.root, node)?;
             } else if self.starts_with("<?") {
                 let node = self.processing_instruction()?;
-                self.document.append_child(self.root, node).ok()?;
+                self.append(self.root, node)?;
             } else if self.starts_with("</") {
                 return None;
             } else if self.starts_with("<") {
-                let node = self.element(0)?;
-                self.document.append_child(self.root, node).ok()?;
+                self.element_into(self.root, 0)?;
             } else {
                 let text = self.text()?;
                 let node = self.document.create_text(&text);
-                self.document.append_child(self.root, node).ok()?;
+                self.append(self.root, node)?;
             }
         }
     }

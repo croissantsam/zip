@@ -473,7 +473,10 @@ function parseLightDark(text, element) {
       scheme = 'light';
     }
   }
-  return parseElementColor((scheme === 'dark' ? parts[1] : parts[0]).trim(), element);
+  var light = parseElementColor(parts[0].trim(), element);
+  var dark = parseElementColor(parts[1].trim(), element);
+  if (light === null || dark === null) return null;
+  return scheme === 'dark' ? dark : light;
 }
 
 function parseMixComponent(part, element) {

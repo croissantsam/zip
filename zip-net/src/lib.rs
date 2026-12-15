@@ -26,6 +26,7 @@ mod cookie;
 mod data;
 mod encoding;
 mod http;
+mod mime;
 
 pub use data::{DataUrl, DataUrlError};
 pub use encoding::{DecodeError, DecodedHtml, TextEncoding, decode_html, decode_html_with_charset};

@@ -284,8 +284,7 @@ pub(crate) fn node_append_child(
                     );
                 }
                 let from_fragment = with_session(|session| {
-                    dom::kind(&session.document, child)
-                        == Some(dom::NodeKind::TemplateContents)
+                    dom::kind(&session.document, child) == Some(dom::NodeKind::TemplateContents)
                 })
                 .unwrap_or(false);
                 if from_fragment && !landed.is_empty() {
@@ -339,6 +338,7 @@ pub(crate) fn node_remove_child(
         (None, None)
     };
     super::super::custom_elements::disconnect_before(scope, &[child]);
+    super::super::frame::disconnect_before(scope, &[child]);
     match with_session_mut(|session| session.document.remove_child(parent, child)) {
         Some(Ok(())) => {
             super::super::shadow::notify(scope, parent);
@@ -453,8 +453,7 @@ pub(crate) fn node_insert_before(
                     );
                 }
                 let from_fragment = with_session(|session| {
-                    dom::kind(&session.document, child)
-                        == Some(dom::NodeKind::TemplateContents)
+                    dom::kind(&session.document, child) == Some(dom::NodeKind::TemplateContents)
                 })
                 .unwrap_or(false);
                 if from_fragment && !landed.is_empty() {
@@ -509,6 +508,7 @@ pub(crate) fn node_remove(
         (None, None)
     };
     super::super::custom_elements::disconnect_before(scope, &[node]);
+    super::super::frame::disconnect_before(scope, &[node]);
     match with_session_mut(|session| dom::remove(&mut session.document, node)) {
         Some(Ok(())) => {
             if let Some(parent) = removed {
@@ -724,6 +724,7 @@ pub(crate) fn node_replace_all(
     let existing =
         with_session(|session| children_of(&session.document, parent)).unwrap_or_default();
     super::super::custom_elements::disconnect_before(scope, &existing);
+    super::super::frame::disconnect_before(scope, &existing);
     let result = with_session_mut(|session| {
         let document = &mut session.document;
         for child in children_of(document, parent) {
@@ -827,6 +828,7 @@ pub(crate) fn node_replace_child(
         (None, None)
     };
     super::super::custom_elements::disconnect_before(scope, &[old_child]);
+    super::super::frame::disconnect_before(scope, &[old_child]);
     match with_session_mut(|session| {
         dom::replace_child(&mut session.document, parent, new_child, old_child)
     }) {

@@ -287,7 +287,7 @@
     'access-control-request-headers': true,
     'access-control-request-method': true, 'connection': true,
     'content-length': true, 'cookie': true, 'cookie2': true, 'date': true,
-    'expect': true, 'host': true, 'keep-alive': true, 'origin': true,
+    'dnt': true, 'expect': true, 'host': true, 'keep-alive': true, 'origin': true,
     'referer': true, 'set-cookie': true, 'te': true, 'trailer': true,
     'transfer-encoding': true, 'upgrade': true, 'via': true,
     // Compression dictionary names: forbidden for a request, allowed in a
@@ -966,6 +966,9 @@
       var bytes = bodyBytes(bodyRecord(this));
       return bytes.then(decodeUtf8);
     });
+    defineMethod(prototype, 'bytes', function bytes() {
+      return bodyBytes(bodyRecord(this));
+    });
     defineMethod(prototype, 'json', function json() {
       return this.text().then(function (body) {
         return JSON.parse(body);
@@ -1515,6 +1518,136 @@
     return new globalThis.DOMException('signal is aborted without reason', 'AbortError');
   }
 
+  // Parses a Range field value as "parse a single range header value" does
+  // with whitespace allowed. Returns `[start, end]` where either part may be
+  // null, or null when the value is not one byte range.
+  function parseSingleRange(value) {
+    if (value.slice(0, 5) !== 'bytes') {
+      return null;
+    }
+    var position = 5;
+    var length = value.length;
+    function skipWhitespace() {
+      while (position < length) {
+        var character = value.charAt(position);
+        if (character !== ' ' && character !== '\t') {
+          break;
+        }
+        position += 1;
+      }
+    }
+    function digits() {
+      var start = position;
+      while (position < length) {
+        var code = value.charCodeAt(position);
+        if (code < 0x30 || code > 0x39) {
+          break;
+        }
+        position += 1;
+      }
+      return value.slice(start, position);
+    }
+    skipWhitespace();
+    if (position >= length || value.charAt(position) !== '=') {
+      return null;
+    }
+    position += 1;
+    skipWhitespace();
+    var startDigits = digits();
+    skipWhitespace();
+    if (position >= length || value.charAt(position) !== '-') {
+      return null;
+    }
+    position += 1;
+    skipWhitespace();
+    var endDigits = digits();
+    if (position < length) {
+      return null;
+    }
+    if (startDigits === '' && endDigits === '') {
+      return null;
+    }
+    var start = startDigits === '' ? null : parseInt(startDigits, 10);
+    var end = endDigits === '' ? null : parseInt(endDigits, 10);
+    if (start !== null && end !== null && start > end) {
+      return null;
+    }
+    return [start, end];
+  }
+
+  // Builds the response of a fetch of a blob URL of the realm, with the
+  // single-range rule of the Fetch standard. Returns undefined when the fetch
+  // is not a blob GET or HEAD, and null when it is a network error.
+  function blobFetch(record, url) {
+    if (record.method !== 'GET' && record.method !== 'HEAD') {
+      return undefined;
+    }
+    if (typeof globalThis.__zipObjectUrl !== 'function' ||
+        typeof Blob !== 'function' || typeof Blob.__bytes !== 'function') {
+      return null;
+    }
+    var blob = globalThis.__zipObjectUrl(url);
+    if (blob === undefined || blob === null) {
+      return null;
+    }
+    var bytes = Blob.__bytes(blob);
+    var type = typeof blob.type === 'string' ? blob.type : '';
+    var rangeValue = combinedValue(record.state.list, 'range');
+    var status = 200;
+    var statusText = 'OK';
+    var body = bytes;
+    var headers = [
+      ['content-type', type],
+      ['content-length', String(bytes.length)]
+    ];
+    if (rangeValue !== null) {
+      var range = parseSingleRange(rangeValue);
+      if (range === null) {
+        return null;
+      }
+      var fullLength = bytes.length;
+      var start = range[0];
+      var end = range[1];
+      if (start === null) {
+        if (end > fullLength) {
+          end = fullLength;
+        }
+        start = fullLength - end;
+        end = start + end - 1;
+      } else {
+        if (start >= fullLength) {
+          return null;
+        }
+        if (end === null || end >= fullLength) {
+          end = fullLength - 1;
+        }
+      }
+      if (start < 0 || end < start) {
+        return null;
+      }
+      status = 206;
+      statusText = 'Partial Content';
+      body = bytes.slice(start, end + 1);
+      headers = [
+        ['content-type', type],
+        ['content-length', String(end - start + 1)],
+        ['content-range', 'bytes ' + start + '-' + end + '/' + fullLength]
+      ];
+    }
+    return {
+      status: status,
+      statusText: statusText,
+      type: 'basic',
+      url: url,
+      redirected: false,
+      nullBody: record.method === 'HEAD',
+      state: { list: headers, guard: 'immutable' },
+      bodyUsed: false,
+      buffer: record.method === 'HEAD' ? null : body,
+      stream: null
+    };
+  }
+
   function fetch(input, init) {
     return new Promise(function (resolve, reject) {
       var request;
@@ -1529,6 +1662,18 @@
       if (signal !== null && signal !== undefined && signal.aborted === true) {
         reject(abortReason(signal));
         return;
+      }
+      var target = absoluteUrl(record.url);
+      if (target.slice(0, 5) === 'blob:') {
+        var local = blobFetch(record, target);
+        if (local === null) {
+          reject(new TypeError('Failed to fetch'));
+          return;
+        }
+        if (local !== undefined) {
+          resolve(responseFor(local));
+          return;
+        }
       }
       if (typeof globalThis.__zipFetchStart !== 'function') {
         reject(new TypeError('fetch is not supported by this host'));
@@ -1554,7 +1699,8 @@
                                          body,
                                          record.redirect, record.referrer,
                                          record.referrerPolicy, record.cache,
-                                         record.credentials, record.mode);
+                                         record.credentials, record.mode,
+                                         false, true);
       if (typeof id !== 'number' || id < 0) {
         reject(new TypeError('Failed to fetch'));
         return;
@@ -1567,7 +1713,10 @@
         mode: record.mode,
         redirect: record.redirect,
         signal: signal,
-        onAbort: null
+        onAbort: null,
+        head: false,
+        record: null,
+        controller: null
       };
       PENDING.set(id, pending);
       if (signal !== null && signal !== undefined &&
@@ -1580,11 +1729,65 @@
           if (typeof globalThis.__zipFetchCancel === 'function') {
             globalThis.__zipFetchCancel(id);
           }
+          if (pending.head === true) {
+            if (pending.controller !== null) {
+              pending.controller.error(abortReason(signal));
+            }
+            return;
+          }
           reject(abortReason(signal));
         };
         signal.addEventListener('abort', pending.onAbort);
       }
     });
+  }
+
+  // Builds the response of a fetch when its head arrives, before its body.
+  // A redirect, a reply refused by the request mode, or a reply with no head
+  // piece stays on the finish path, which carries the whole body.
+  function startFetchHead(pending, status, statusText, flatHeaders, url,
+                          redirected, urlList) {
+    if (pending.head === true || (status >= 300 && status <= 399)) {
+      return;
+    }
+    var finalUrl = typeof url === 'string' && url !== '' ? url : pending.url;
+    var pageHref = absoluteUrl(defaultReferrer());
+    var finalOrigin = originOf(finalUrl);
+    var opaqueOrigin = finalOrigin === null || finalOrigin === 'null';
+    var same = opaqueOrigin || sameOrigin(pageHref, finalUrl);
+    var crossed = !opaqueOrigin && chainCrossedOrigin(urlList, pageHref);
+    if (pending.mode === 'same-origin' && !same) {
+      return;
+    }
+    if (pending.mode === 'no-cors' && (!same || crossed)) {
+      return;
+    }
+    var responseType = pending.mode === 'cors' && (!same || crossed)
+      ? 'cors' : 'basic';
+    var nullBody = status === 101 || status === 103 || status === 204 ||
+                   status === 205 || status === 304 || pending.method === 'HEAD';
+    var record = {
+      status: status,
+      statusText: typeof statusText === 'string' ? statusText : '',
+      type: responseType,
+      url: finalUrl,
+      redirected: redirected === true,
+      nullBody: nullBody,
+      state: { list: parseHeaders(flatHeaders), guard: 'immutable' },
+      bodyUsed: false,
+      buffer: null,
+      stream: null
+    };
+    if (!nullBody) {
+      record.stream = new globalThis.ReadableStream({
+        start: function (controller) {
+          pending.controller = controller;
+        }
+      });
+    }
+    pending.head = true;
+    pending.record = record;
+    pending.resolve(responseFor(record));
   }
 
   // The host calls this once for each finished request.
@@ -1615,6 +1818,29 @@
         pending.signal !== undefined &&
         typeof pending.signal.removeEventListener === 'function') {
       pending.signal.removeEventListener('abort', pending.onAbort);
+    }
+    if (pending.head === true) {
+      if (ok === true) {
+        var streamed = pending.record;
+        if (streamed !== null && streamed !== undefined) {
+          var finalUrl = typeof url === 'string' && url !== '' ? url : pending.url;
+          var pageHref = absoluteUrl(defaultReferrer());
+          var finalOrigin = originOf(finalUrl);
+          var opaqueOrigin = finalOrigin === null || finalOrigin === 'null';
+          var same = opaqueOrigin || sameOrigin(pageHref, finalUrl);
+          var crossed = !opaqueOrigin && chainCrossedOrigin(urlList, pageHref);
+          streamed.url = finalUrl;
+          streamed.redirected = redirected === true;
+          streamed.type = pending.mode === 'cors' && (!same || crossed)
+            ? 'cors' : 'basic';
+        }
+        if (pending.controller !== null) {
+          pending.controller.close();
+        }
+      } else if (pending.controller !== null) {
+        pending.controller.error(new TypeError('Failed to fetch'));
+      }
+      return;
     }
     if (ok !== true) {
       pending.reject(new TypeError('Failed to fetch'));
@@ -1703,22 +1929,43 @@
   };
 
   // The host calls this for each piece of a response that streams in.
-  globalThis.__zipNetPart = function (id, kind, status, text, headers, url) {
+  globalThis.__zipNetPart = function (id, kind, status, text, headers, url,
+                                        redirected, urlList) {
     if (globalThis.__zipFrameActive === false) {
       return;
     }
     var parts = globalThis.__zipXhrParts;
-    if (parts === undefined || parts === null) {
-      return;
+    if (parts !== undefined && parts !== null) {
+      var receive = parts.get(id);
+      if (receive !== undefined) {
+        if (kind === 0) {
+          receive('head', status, text, headers, url);
+        } else {
+          receive('chunk', headers);
+        }
+        return;
+      }
     }
-    var receive = parts.get(id);
-    if (receive === undefined) {
+    var pending = PENDING.get(id);
+    if (pending === undefined) {
       return;
     }
     if (kind === 0) {
-      receive('head', status, text, headers, url);
-    } else {
-      receive('chunk', headers);
+      startFetchHead(pending, status, text, headers, url, redirected, urlList);
+      return;
+    }
+    if (kind === 1) {
+      if (pending.head !== true || pending.controller === null ||
+          pending.record === null || pending.record === undefined ||
+          pending.record.nullBody === true) {
+        return;
+      }
+      try {
+        pending.controller.enqueue(
+          fromByteStringBody(typeof headers === 'string' ? headers : ''));
+      } catch (error) {
+        // The page cancelled or errored the body stream: drop the rest.
+      }
     }
   };
 

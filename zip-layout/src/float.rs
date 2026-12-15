@@ -138,6 +138,7 @@ impl Floats {
             Side::Left => content.x,
             Side::Right => content.x + content.width - width,
         };
+        let mut blocked = false;
         for _ in 0..16 {
             let Some(placed) = self.placed.iter().find(|placed| {
                 placed.shares(top, height)
@@ -146,6 +147,7 @@ impl Floats {
             }) else {
                 break;
             };
+            blocked = true;
             left = match side {
                 Side::Left => placed.right,
                 Side::Right => placed.left - width,
@@ -153,9 +155,10 @@ impl Floats {
         }
         let inside =
             left + EPSILON >= content.x && left + width - EPSILON <= content.x + content.width;
-        // A float wider than the band overhangs the inline end of a left band.
+        // A float wider than the band overhangs the inline end of a left band,
+        // but a float beside another float that does not fit moves down.
         let overhangs = width - EPSILON <= content.width && left <= content.x + content.width;
-        (inside || (overhangs && left <= content.x)).then_some(left)
+        (inside || (!blocked && overhangs && left <= content.x)).then_some(left)
     }
 
     /// Returns the lowest bottom among the floats that share the band at `top`.
@@ -165,6 +168,24 @@ impl Floats {
             .filter(|placed| placed.shares(top, height))
             .map(|placed| placed.bottom)
             .reduce(f32::max)
+    }
+
+    /// Returns the margin boxes of the placed floats, in the order they were
+    /// placed: `true` for a left float and `false` for a right float, then
+    /// `left`, `top`, `right` and `bottom` in viewport pixels.
+    pub(crate) fn rects(&self) -> Vec<(bool, f32, f32, f32, f32)> {
+        self.placed
+            .iter()
+            .map(|placed| {
+                (
+                    placed.side == Side::Left,
+                    placed.left,
+                    placed.top,
+                    placed.right,
+                    placed.bottom,
+                )
+            })
+            .collect()
     }
 
     /// Returns the free inline space of a block at `top`: its left edge and its

@@ -12,7 +12,9 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use zip_conformance::ObservedStatus;
-use zip_engine::{HttpNetwork, Page, ScriptRealm, SharedNetwork, ViewportSize};
+use zip_engine::{
+    FrameSource, HttpNetwork, Page, ScriptRealm, ScriptSource, SharedNetwork, ViewportSize,
+};
 use zip_net::{DataUrl, Url};
 
 /// The outcome of one test file.
@@ -356,6 +358,14 @@ fn run_script_test(server: &Server, path: &str) -> FileOutcome {
     run_html(server, path, &wrapper.html)
 }
 
+/// The markup that a live parse reads into the document of the page.
+enum LiveInput {
+    /// HTML source.
+    Html(String),
+    /// XML source of an XHTML, SVG or XML document.
+    Xml(String),
+}
+
 /// Loads one XML test file, parses it with the XML entry point and records it.
 ///
 /// An `.xhtml`, `.svg` or `.xml` test is a document in its own namespace, so it
@@ -375,8 +385,8 @@ fn run_xml_document(server: &Server, path: &str) -> FileOutcome {
         return failure(path, "the test document is not well-formed XML".to_owned());
     };
     let extraction = extract_xml(&document, path);
-    let page = Page::from_document(document, ViewportSize::new(1024, 768));
-    run_scripts(server, path, page, extraction)
+    let page = Page::from_document(zip_dom::Document::new_xml(), ViewportSize::new(1024, 768));
+    run_scripts(server, path, page, extraction, LiveInput::Xml(text))
 }
 
 /// Runs the scripts of one HTML test document and records the result.
@@ -388,9 +398,15 @@ fn run_xml_document(server: &Server, path: &str) -> FileOutcome {
 fn run_html(server: &Server, path: &str, html: &str) -> FileOutcome {
     let url = format!("{}/{path}", server.origin());
     let viewport = ViewportSize::new(1024, 768);
-    let page = Page::from_html_at_url(html, viewport, &url)
-        .unwrap_or_else(|_| Page::from_html(html, viewport));
-    run_scripts(server, path, page, extract(html, path))
+    let page = Page::from_html_at_url("", viewport, &url)
+        .unwrap_or_else(|_| Page::from_html("", viewport));
+    run_scripts(
+        server,
+        path,
+        page,
+        extract(html, path),
+        LiveInput::Html(html.to_owned()),
+    )
 }
 
 /// Decodes a `data:` script source, or returns `None` for another URL.
@@ -405,41 +421,50 @@ fn data_script(source: &str) -> Option<String> {
 }
 
 /// Runs the scripts of one parsed test document in a realm over `page`.
-fn run_scripts(server: &Server, path: &str, mut page: Page, extraction: Extraction) -> FileOutcome {
+fn run_scripts(
+    server: &Server,
+    path: &str,
+    mut page: Page,
+    extraction: Extraction,
+    input: LiveInput,
+) -> FileOutcome {
     if extraction.module {
         return skipped(path, "ES module test needs module loading");
     }
 
     let mut harness = None;
-    let mut sources = Vec::new();
     // The driver script of the suite must run before `collect()`: the harness
     // fills its commands there, and a test body calls them at once.
     let mut drivers = Vec::new();
     for script in extraction.scripts {
         match script {
-            PageScript::Inline(source) => sources.push(source),
+            PageScript::Inline(_) => {}
             PageScript::External(source) => {
                 if source.ends_with("resources/testharnessreport.js") {
                     continue;
                 }
-                let text = match server.get(&source) {
-                    Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
-                    Err(error) => {
-                        return failure(path, format!("cannot load the script {source}: {error}"));
+                if source.ends_with("resources/testharness.js") || source.contains("testdriver") {
+                    let text = match server.get(&source) {
+                        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+                        Err(error) => {
+                            return failure(
+                                path,
+                                format!("cannot load the script {source}: {error}"),
+                            );
+                        }
+                    };
+                    if source.ends_with("resources/testharness.js") {
+                        harness = Some(text);
+                    } else {
+                        drivers.push(text);
                     }
-                };
-                if source.ends_with("resources/testharness.js") {
-                    harness = Some(text);
-                } else if source.contains("testdriver") {
-                    drivers.push(text);
-                } else {
-                    sources.push(text);
                 }
             }
-            PageScript::Unresolved(source) => match data_script(&source) {
-                Some(text) => sources.push(text),
-                None => return failure(path, format!("cannot serve the script {source}")),
-            },
+            PageScript::Unresolved(source) => {
+                if data_script(&source).is_none() {
+                    return failure(path, format!("cannot serve the script {source}"));
+                }
+            }
         }
     }
     let Some(harness) = harness else {
@@ -469,8 +494,31 @@ fn run_scripts(server: &Server, path: &str, mut page: Page, extraction: Extracti
     // client of the page: the jar reads the cookies it sends and keeps the
     // ones the reply sets.
     let frame_network = network.clone();
+    let frame_base = base.clone();
     page.set_frame_loader(Some(Box::new(move |url: &str| {
-        frame_source(&frame_origin, &base, url, &frame_network)
+        frame_source(&frame_origin, &frame_base, url, &frame_network)
+    })));
+    // An external script is also a request of the page, and its response type
+    // decides whether the MIME type blocks its execution.
+    let script_origin = server.origin();
+    let script_network = network.clone();
+    page.set_script_loader(Some(Box::new(move |url: &str| {
+        // The harness and driver scripts already ran before the parse, so the
+        // live parser sees an empty source for them and does not run them
+        // twice. Every other script loads at its position in the document.
+        let path = url.split(['?', '#']).next().unwrap_or(url);
+        if path.ends_with("resources/testharness.js")
+            || path.ends_with("resources/testharnessreport.js")
+            || path.contains("testdriver")
+        {
+            return Some(ScriptSource {
+                text: String::new(),
+                content_type: Some("text/javascript".to_owned()),
+                nosniff: false,
+                url: url.to_owned(),
+            });
+        }
+        script_source(&script_origin, &base, url, &script_network)
     })));
     let mut realm = match page.open_script_realm() {
         Ok(realm) => realm,
@@ -500,7 +548,7 @@ fn run_scripts(server: &Server, path: &str, mut page: Page, extraction: Extracti
     });
     let images = preload_images(server, path, &extraction.images);
     let result = run_realm(
-        &mut realm, path, &origin, &harness, &drivers, &sources, &network, &images,
+        &mut realm, path, &origin, &harness, &drivers, &input, &network, &images,
     );
     done.store(true, std::sync::atomic::Ordering::Relaxed);
     let _ = watchdog.join();
@@ -538,30 +586,28 @@ fn run_scripts(server: &Server, path: &str, mut page: Page, extraction: Extracti
     }
 }
 
-/// Loads the document of a frame over the suite server, or returns `None`.
+/// The absolute URL and path of a suite resource the runner loads.
+struct ResourceTarget {
+    /// The absolute URL, with the query string.
+    url: String,
+    /// The path on the suite server, without the query string.
+    path: String,
+}
+
+/// Resolves a suite URL or a path relative to the test file.
 ///
-/// A frame is a second document, so a browser sends a request for it. The old
-/// path read the file from disk and handed its bytes to the frame as HTML: the
-/// status line and the field lines became text, so `contentDocument` was never
-/// `null`. A frame URL is either absolute on the suite server or relative to
-/// the test file; a path that leaves the suite, a reply that is not `2xx`, a
-/// malformed reply, and `X-Frame-Options: DENY` all give no document.
-fn frame_source(origin: &str, base: &Path, url: &str, network: &SharedNetwork) -> Option<String> {
-    let url = url.trim();
-    // A `srcdoc` frame or an empty source is not a request: zip-js builds that
-    // document from its own text.
-    if url.is_empty() || url.starts_with("about:") || url.starts_with("data:") {
-        return None;
-    }
+/// A path that leaves the suite, an empty path and a path with a backslash
+/// give `None`. Only loopback origins are accepted.
+fn resolve_resource(origin: &str, base: &Path, url: &str) -> Option<ResourceTarget> {
     let (request_origin, rest) = match url.strip_prefix("http://") {
         Some(rest) => {
             let (authority, path) = rest.split_once('/')?;
             if !is_loopback_authority(authority) {
                 return None;
             }
-            (format!("http://{authority}"), path)
+            (format!("http://{authority}"), format!("/{path}"))
         }
-        None => (origin.to_owned(), url),
+        None => (origin.to_owned(), url.to_owned()),
     };
     let (path, query) = match rest.split_once('?') {
         Some((path, query)) => (path, Some(query.split('#').next().unwrap_or(""))),
@@ -570,6 +616,7 @@ fn frame_source(origin: &str, base: &Path, url: &str, network: &SharedNetwork) -
     if path.contains('\\') {
         return None;
     }
+    let trailing_slash = path.ends_with('/');
     let mut segments: Vec<&str> = Vec::new();
     if !path.starts_with('/') {
         segments.extend(base.iter().filter_map(|segment| segment.to_str()));
@@ -586,14 +633,47 @@ fn frame_source(origin: &str, base: &Path, url: &str, network: &SharedNetwork) -
     if segments.is_empty() {
         return None;
     }
-    let mut target = format!("{request_origin}/{}", segments.join("/"));
-    if let Some(query) = query {
-        target.push('?');
-        target.push_str(query);
+    // A directory URL keeps its trailing slash: a frame at `/path/` asks for
+    // the directory, and its cookies have the `/path/` path.
+    let mut path = format!("/{}", segments.join("/"));
+    if trailing_slash {
+        path.push('/');
     }
-    let response = network.fetch_frame(&target)?;
+    let mut url = format!("{request_origin}{path}");
+    if let Some(query) = query {
+        url.push('?');
+        url.push_str(query);
+    }
+    Some(ResourceTarget { url, path })
+}
+
+/// Loads the document of a frame over the suite server, or returns `None`.
+///
+/// A frame is a second document, so a browser sends a request for it. The old
+/// path read the file from disk and handed its bytes to the frame as HTML: the
+/// status line and the field lines became text, so `contentDocument` was never
+/// `null`. A frame URL is either absolute on the suite server or relative to
+/// the test file; a path that leaves the suite, a reply that is not `2xx`, a
+/// malformed reply, and `X-Frame-Options: DENY` all give no document.
+fn frame_source(
+    origin: &str,
+    base: &Path,
+    url: &str,
+    network: &SharedNetwork,
+) -> Option<FrameSource> {
+    let url = url.trim();
+    // A `srcdoc` frame or an empty source is not a request: zip-js builds that
+    // document from its own text.
+    if url.is_empty() || url.starts_with("about:") || url.starts_with("data:") {
+        return None;
+    }
+    if url.to_ascii_lowercase().starts_with("javascript:") {
+        return None;
+    }
+    let target = resolve_resource(origin, base, url)?;
+    let response = network.fetch_frame(&target.url)?;
     if std::env::var_os("ZIP_HARNESS_DEBUG").is_some() {
-        eprintln!("frame {target}: status {}", response.status);
+        eprintln!("frame {}: status {}", target.url, response.status);
     }
     let header = |name: &str| {
         response
@@ -607,7 +687,11 @@ fn frame_source(origin: &str, base: &Path, url: &str, network: &SharedNetwork) -
         // navigates, fires `load`, and its location keeps the address it asked
         // for. A 5xx or a reply the client rejects still gives no document.
         if (400..500).contains(&response.status) {
-            return Some(error_document());
+            return Some(FrameSource {
+                text: error_document(),
+                content_type: None,
+                url: target.url,
+            });
         }
         return None;
     }
@@ -623,21 +707,82 @@ fn frame_source(origin: &str, base: &Path, url: &str, network: &SharedNetwork) -
     // sheet or any other resource is served byte for byte: a marker added to a
     // `.js` file makes it start with `<script>`, so the frame runs nothing at
     // all, and its own copy of `testdriver.js` never installs the driver.
-    let document = match header("content-type") {
-        Some(field) => field.to_ascii_lowercase().contains("html"),
-        None => segments.last().is_none_or(|name| {
+    let content_type = header("content-type").map(str::to_owned);
+    let document = match content_type.as_deref() {
+        Some(field) => field
+            .split(';')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .eq_ignore_ascii_case("text/html"),
+        None => {
+            let name = target.path.rsplit('/').next().unwrap_or("");
             !name.contains('.') || name.ends_with(".html") || name.ends_with(".htm")
-        }),
+        }
     };
     let html = String::from_utf8_lossy(&response.body).into_owned();
-    if document {
-        Some(with_frame_driver(
-            &html,
-            &format!("/{}", segments.join("/")),
-        ))
+    // The driver is for the cookie cases, whose frames load `testdriver.js` or
+    // the cookie helper. Adding it to every frame leaves its script text in the
+    // `textContent` of the frame body, which a case that reads the body sees.
+    let needs_driver = [
+        "testdriver",
+        "test_driver",
+        "setTestContextUsingRootWindow",
+        "cookie-test.js",
+    ]
+    .iter()
+    .any(|needle| html.contains(needle));
+    let text = if document && needs_driver {
+        with_frame_driver(&html, &target.path)
     } else {
-        Some(html)
+        html
+    };
+    Some(FrameSource {
+        text,
+        content_type,
+        url: response.url,
+    })
+}
+
+/// Loads an external script with its response type, or returns `None`.
+///
+/// The script gets the bytes of an `ok` reply and the fields that decide
+/// whether a MIME type blocks it. A reply that is not `2xx` gives no script.
+fn script_source(
+    origin: &str,
+    base: &Path,
+    url: &str,
+    network: &SharedNetwork,
+) -> Option<ScriptSource> {
+    let url = url.trim();
+    if url.is_empty() || url.starts_with("about:") || url.starts_with("data:") {
+        return None;
     }
+    let target = resolve_resource(origin, base, url)?;
+    let response = network.fetch_frame(&target.url)?;
+    if std::env::var_os("ZIP_HARNESS_DEBUG").is_some() {
+        eprintln!("script {}: status {}", target.url, response.status);
+    }
+    if !(200..300).contains(&response.status) {
+        return None;
+    }
+    let header = |name: &str| {
+        response
+            .headers
+            .iter()
+            .find(|(field, _)| field.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    };
+    Some(ScriptSource {
+        text: String::from_utf8_lossy(&response.body).into_owned(),
+        content_type: header("content-type").map(str::to_owned),
+        nosniff: header("x-content-type-options").is_some_and(|field| {
+            field
+                .split(',')
+                .any(|part| part.trim().eq_ignore_ascii_case("nosniff"))
+        }),
+        url: response.url,
+    })
 }
 
 /// Adds the driver commands of the harness to a frame document.
@@ -839,7 +984,7 @@ fn run_realm(
     origin: &str,
     harness: &str,
     drivers: &[String],
-    sources: &[String],
+    input: &LiveInput,
     network: &SharedNetwork,
     images: &[(String, Option<Vec<u8>>)],
 ) -> Result<(Report, Option<String>), String> {
@@ -860,16 +1005,15 @@ fn run_realm(
     }
     evaluate(realm, "__zipHarness.driver();")?;
     evaluate(realm, "__zipHarness.collect();")?;
-    for script in sources {
-        // A test script runs as a classic script, so its top-level `var`
-        // declarations become globals that the next script can read. An `eval`
-        // would keep them in its own scope.
-        if let Err(error) = realm.eval(script) {
-            let message = error.to_string();
-            evaluate(
-                realm,
-                &format!("__zipHarness.scriptError({});", js_string(&message)),
-            )?;
+    match input {
+        LiveInput::Html(html) => realm.parse_html(html),
+        LiveInput::Xml(xml) => {
+            if !realm.parse_xml(xml) {
+                evaluate(
+                    realm,
+                    "__zipHarness.scriptError(\"the test document is not well-formed XML\");",
+                )?;
+            }
         }
     }
     if !images.is_empty() {

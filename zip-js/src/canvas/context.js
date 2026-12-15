@@ -1,6 +1,10 @@
 // The 2D canvas context, its paint objects, ImageData and the canvas elements.
 
 var CONTEXTS = new WeakMap();
+var BITMAP_CONTEXTS = new WeakMap();
+var BITMAP_DATA = new WeakMap();
+var PLACEHOLDERS = new WeakMap();
+var DETACHED_OFFSCREENS = new WeakSet();
 var GRADIENT_DATA = new WeakMap();
 var PATTERN_DATA = new WeakMap();
 var PATH2D_DATA = new WeakMap();
@@ -282,6 +286,13 @@ function snapshotSource(image) {
     if (size[0] <= 0 || size[1] <= 0) return null;
     var ctx = CONTEXTS.get(image);
     if (ctx === undefined) {
+      var presented = bitmapPresentation(image);
+      if (presented !== null) {
+        return {
+          width: presented.width, height: presented.height,
+          data: new Uint8ClampedArray(presented.data)
+        };
+      }
       return { width: size[0], height: size[1], data: new Uint8ClampedArray(size[0] * size[1] * 4) };
     }
     var data = ensureSurface(ctx);
@@ -488,7 +499,7 @@ defineAccessor('canvas', function () {
 function readContextSettings(options) {
   var settings = {
     alpha: true, colorSpace: 'srgb', desynchronized: false,
-    willReadFrequently: false
+    willReadFrequently: false, colorType: 'unorm8', toneMapping: 'standard'
   };
   if (options === undefined || options === null) return settings;
   if (typeof options !== 'object' && typeof options !== 'function') return settings;
@@ -497,12 +508,22 @@ function readContextSettings(options) {
   var colorSpace = options.colorSpace;
   if (colorSpace !== undefined) {
     var text = String(colorSpace);
-    settings.colorSpace = text === 'display-p3' ? 'display-p3' : 'srgb';
+    settings.colorSpace = text === 'display-p3' || text === 'srgb-linear' ||
+      text === 'display-p3-linear' ? text : 'srgb';
   }
   var desynchronized = options.desynchronized;
   if (desynchronized !== undefined) settings.desynchronized = Boolean(desynchronized);
   var willReadOften = options.willReadFrequently;
   if (willReadOften !== undefined) settings.willReadFrequently = Boolean(willReadOften);
+  var colorType = options.colorType;
+  if (colorType !== undefined) {
+    settings.colorType = String(colorType) === 'float16' ? 'float16' : 'unorm8';
+  }
+  var toneMapping = options.toneMapping;
+  if (toneMapping !== undefined && toneMapping !== null) {
+    var mode = String(toneMapping.mode === undefined ? 'standard' : toneMapping.mode);
+    settings.toneMapping = mode === 'extended' ? 'extended' : 'standard';
+  }
   return settings;
 }
 
@@ -518,9 +539,18 @@ function requestContext(owner, type, options, count, throwUnknown) {
     return null;
   }
   var settings = readContextSettings(options);
-  if (contextId !== '2d') return null;
+  if (PLACEHOLDERS.has(owner)) {
+    throw domError('InvalidStateError', 'the canvas control belongs to an OffscreenCanvas');
+  }
+  if (DETACHED_OFFSCREENS.has(owner)) {
+    throw domError('InvalidStateError', 'the OffscreenCanvas is detached');
+  }
   var existing = CONTEXTS.get(owner);
-  if (existing !== undefined) return existing;
+  if (existing !== undefined) return contextId === '2d' ? existing : null;
+  var bitmap = BITMAP_CONTEXTS.get(owner);
+  if (bitmap !== undefined) return contextId === 'bitmaprenderer' ? bitmap : null;
+  if (contextId === 'bitmaprenderer') return newBitmapRenderingContext(owner);
+  if (contextId !== '2d') return null;
   var ctx = newContext(owner, true);
   ensureSurface(ctx);
   var data = ctx.__zipData;
@@ -538,13 +568,19 @@ defineMethod('getContextAttributes', function getContextAttributes() {
   var settings = data.settings;
   var alpha = data.alpha !== false;
   if (settings === undefined) {
-    return { alpha: alpha, colorSpace: 'srgb', desynchronized: false, willReadFrequently: false };
+    return {
+      alpha: alpha, colorSpace: 'srgb', desynchronized: false,
+      willReadFrequently: false, colorType: 'unorm8',
+      toneMapping: { mode: 'standard' }
+    };
   }
   return {
     alpha: alpha,
-    colorSpace: settings.colorSpace === 'display-p3' ? 'display-p3' : 'srgb',
+    colorSpace: settings.colorSpace,
     desynchronized: settings.desynchronized === true,
-    willReadFrequently: settings.willReadFrequently === true
+    willReadFrequently: settings.willReadFrequently === true,
+    colorType: settings.colorType === 'float16' ? 'float16' : 'unorm8',
+    toneMapping: { mode: settings.toneMapping === 'extended' ? 'extended' : 'standard' }
   };
 });
 
@@ -1248,12 +1284,19 @@ defineMethod('getTransform', function getTransform() {
   var data = ensureSurface(this);
   var m = data.matrix.slice();
   var identity = m[0] === 1 && m[1] === 0 && m[2] === 0 && m[3] === 1 && m[4] === 0 && m[5] === 0;
+  function matrix16() {
+    return [m[0], m[1], 0, 0, m[2], m[3], 0, 0, 0, 0, 1, 0, m[4], m[5], 0, 1];
+  }
   return {
     a: m[0], b: m[1], c: m[2], d: m[3], e: m[4], f: m[5],
-    m11: m[0], m12: m[1], m21: m[2], m22: m[3], m41: m[4], m42: m[5],
+    m11: m[0], m12: m[1], m13: 0, m14: 0,
+    m21: m[2], m22: m[3], m23: 0, m24: 0,
+    m31: 0, m32: 0, m33: 1, m34: 0,
+    m41: m[4], m42: m[5], m43: 0, m44: 1,
     is2D: true,
     isIdentity: identity,
-    toFloat32Array: function () { return new Float32Array(m); },
+    toFloat32Array: function () { return new Float32Array(matrix16()); },
+    toFloat64Array: function () { return new Float64Array(matrix16()); },
     toString: function () { return 'matrix(' + m.join(', ') + ')'; }
   };
 });
@@ -1452,6 +1495,8 @@ defineMethod('isPointInStroke', function isPointInStroke(first, second, third) {
     ? PATH2D_DATA.get(path).subs
     : transformSubs(data.pen.subs, inverse);
   var point = matApply(inverse, x, y);
+  var dash = data.state.lineDash;
+  if (dash.length > 0) subs = dashSubs(subs, dash, data.state.lineDashOffset);
   return pointInStrokeSubs(subs, point[0], point[1], data.state.lineWidth,
     data.state.lineCap, data.state.lineJoin);
 });
@@ -2538,6 +2583,8 @@ defineMethod('drawImage', function drawImage(image, dx, dy, dw, dh) {
     pattern: {
       source: source,
       repetition: 'no-repeat',
+      smooth: data.state.imageSmoothingEnabled !== false,
+      clampEdges: data.state.imageSmoothingEnabled !== false,
       sampleInverse: matScaleMatrix(
         scaleX, scaleY, sx - destX * scaleX, sy - destY * scaleY)
     }
@@ -2782,6 +2829,47 @@ function ImageBitmap() {
   throw new TypeError('Illegal constructor');
 }
 
+function ImageBitmapRenderingContext() {
+  throw new TypeError('Illegal constructor');
+}
+
+function newBitmapRenderingContext(owner) {
+  var ctx = Object.create(ImageBitmapRenderingContext.prototype);
+  var data = { owner: owner, bitmap: null };
+  BITMAP_DATA.set(ctx, data);
+  BITMAP_CONTEXTS.set(owner, ctx);
+  return ctx;
+}
+
+Object.defineProperty(ImageBitmapRenderingContext.prototype, 'canvas', {
+  get: function () {
+    var data = BITMAP_DATA.get(this);
+    if (data === undefined) throw new TypeError('Illegal invocation');
+    return data.owner;
+  },
+  enumerable: true,
+  configurable: true
+});
+
+Object.defineProperty(ImageBitmapRenderingContext.prototype, 'transferFromImageBitmap', {
+  value: function transferFromImageBitmap(bitmap) {
+    var data = BITMAP_DATA.get(this);
+    if (data === undefined) throw new TypeError('Illegal invocation');
+    if (arguments.length < 1) {
+      throw new TypeError("Failed to execute 'transferFromImageBitmap': 1 argument required");
+    }
+    if (bitmap !== null && !(bitmap instanceof ImageBitmap)) {
+      throw new TypeError('the image bitmap is not an ImageBitmap');
+    }
+    if (bitmap !== null && IMAGEBITMAP_DATA.get(bitmap) === undefined) {
+      throw domError('InvalidStateError', 'the image bitmap is closed');
+    }
+    data.bitmap = bitmap;
+  },
+  writable: true,
+  configurable: true
+});
+
 function createImageBitmapInstance(width, height, data) {
   var bitmap = Object.create(ImageBitmap.prototype);
   var info = { width: width, height: height, data: data };
@@ -2804,11 +2892,10 @@ function OffscreenCanvas(width, height) {
   if (arguments.length < 2) {
     throw new TypeError("Failed to construct 'OffscreenCanvas': 2 arguments required");
   }
-  var number = Number(width), second = Number(height);
-  if (!isFinite(number) || !isFinite(second)) {
-    throw new TypeError('the size is not finite');
-  }
-  OFFSCREEN_DATA.set(this, { width: toUnsignedLong(width), height: toUnsignedLong(height) });
+  OFFSCREEN_DATA.set(this, {
+    width: enforcedUnsignedLong(width, 'width'),
+    height: enforcedUnsignedLong(height, 'height')
+  });
   Object.defineProperty(this, '__zipOffscreen', { value: true });
 }
 
@@ -2816,11 +2903,15 @@ Object.defineProperty(OffscreenCanvas.prototype, 'width', {
   get: function () {
     var info = OFFSCREEN_DATA.get(this);
     if (info === undefined) throw new TypeError('Illegal invocation');
+    if (DETACHED_OFFSCREENS.has(this)) return 0;
     return info.width;
   },
   set: function (value) {
     var info = OFFSCREEN_DATA.get(this);
     if (info === undefined) throw new TypeError('Illegal invocation');
+    if (DETACHED_OFFSCREENS.has(this)) {
+      throw domError('InvalidStateError', 'the OffscreenCanvas is detached');
+    }
     info.width = enforcedUnsignedLong(value, 'width');
     resetOwnerContext(this);
   },
@@ -2844,11 +2935,15 @@ Object.defineProperty(OffscreenCanvas.prototype, 'height', {
   get: function () {
     var info = OFFSCREEN_DATA.get(this);
     if (info === undefined) throw new TypeError('Illegal invocation');
+    if (DETACHED_OFFSCREENS.has(this)) return 0;
     return info.height;
   },
   set: function (value) {
     var info = OFFSCREEN_DATA.get(this);
     if (info === undefined) throw new TypeError('Illegal invocation');
+    if (DETACHED_OFFSCREENS.has(this)) {
+      throw domError('InvalidStateError', 'the OffscreenCanvas is detached');
+    }
     info.height = enforcedUnsignedLong(value, 'height');
     resetOwnerContext(this);
   },
@@ -2857,12 +2952,34 @@ Object.defineProperty(OffscreenCanvas.prototype, 'height', {
 });
 
 function resetOwnerContext(owner) {
+  var bitmap = BITMAP_CONTEXTS.get(owner);
+  if (bitmap !== undefined) {
+    var bitmapData = BITMAP_DATA.get(bitmap);
+    if (bitmapData !== undefined) bitmapData.bitmap = null;
+    return;
+  }
   var ctx = CONTEXTS.get(owner);
   if (ctx === undefined) return;
   var data = CONTEXT_DATA_OF(ctx);
   var size = ownerSize(owner);
   resetCanvasState(data, size[0], size[1]);
   data.stack = [];
+}
+
+function bitmapPresentation(owner) {
+  var ctx = BITMAP_CONTEXTS.get(owner);
+  if (ctx === undefined) return null;
+  var data = BITMAP_DATA.get(ctx);
+  var size = ownerSize(owner);
+  if (data !== undefined && data.bitmap !== null) {
+    var info = IMAGEBITMAP_DATA.get(data.bitmap);
+    if (info !== undefined) {
+      return { width: info.width, height: info.height, data: info.data };
+    }
+  }
+  if (size[0] < 0 || size[1] < 0) return null;
+  var blank = new Uint8ClampedArray(size[0] * size[1] * 4);
+  return { width: size[0], height: size[1], data: blank };
 }
 
 function CONTEXT_DATA_OF(ctx) { return ctx.__zipData; }
@@ -2881,19 +2998,29 @@ Object.defineProperty(OffscreenCanvas.prototype, 'transferToImageBitmap', {
   value: function transferToImageBitmap() {
     var info = OFFSCREEN_DATA.get(this);
     if (info === undefined) throw new TypeError('Illegal invocation');
+    if (DETACHED_OFFSCREENS.has(this)) {
+      throw domError('InvalidStateError', 'the OffscreenCanvas is detached');
+    }
     if (hasOpenLayer(this)) {
       throw domError('InvalidStateError', 'a layer is open');
     }
     var ctx = CONTEXTS.get(this);
+    if (ctx === undefined) {
+      throw domError('InvalidStateError', 'the canvas has no context');
+    }
     var width = info.width, height = info.height;
     if (width > 32767 || height > 32767 || width * height > 16777216) {
       return createImageBitmapInstance(0, 0, new Uint8ClampedArray(0));
     }
     var pixels = new Uint8ClampedArray(width * height * 4);
-    if (ctx !== undefined) {
-      var data = ensureSurface(ctx);
-      if (!data.surface.invalid) pixels.set(data.surface.data);
-      resetCanvasState(data, width, height);
+    var data = ensureSurface(ctx);
+    if (!data.surface.invalid) pixels.set(data.surface.data);
+    // Transfer keeps the context state and clears the bitmap to the canvas
+    // clear color (transparent black, or opaque black when alpha is off).
+    var surfaceBytes = data.surface.data;
+    surfaceBytes.fill(0);
+    if (data.alpha === false) {
+      for (var byte = 3; byte < surfaceBytes.length; byte += 4) surfaceBytes[byte] = 255;
     }
     return createImageBitmapInstance(width, height, pixels);
   },
@@ -2912,6 +3039,10 @@ function surfaceSnapshot(owner) {
         data: data.surface.data
       };
     }
+  }
+  var presented = bitmapPresentation(owner);
+  if (presented !== null) {
+    return { width: presented.width, height: presented.height, data: presented.data };
   }
   var blank = new Uint8ClampedArray(size[0] * size[1] * 4);
   if (ctx === undefined && size[0] * size[1] <= 16777216) {
@@ -2957,6 +3088,20 @@ function canvasElementOf(value) {
 }
 
 function installCanvasMethods(prototype) {
+  Object.defineProperty(prototype, 'transferControlToOffscreen', {
+    value: function transferControlToOffscreen() {
+      if (!canvasElementOf(this)) return undefined;
+      if (PLACEHOLDERS.has(this) || CONTEXTS.has(this) || BITMAP_CONTEXTS.has(this)) {
+        throw domError('InvalidStateError', 'the canvas already has a context or placeholder');
+      }
+      var size = ownerSize(this);
+      var offscreen = new OffscreenCanvas(size[0], size[1]);
+      PLACEHOLDERS.set(this, offscreen);
+      return offscreen;
+    },
+    writable: true,
+    configurable: true
+  });
   Object.defineProperty(prototype, 'getContext', {
     value: function getContext(type, options) {
       if (!canvasElementOf(this)) return undefined;
@@ -3029,6 +3174,9 @@ function installCanvasReset() {
         return descriptor.get.call(this);
       },
       set: function (value) {
+        if (canvasElementOf(this) && PLACEHOLDERS.has(this)) {
+          throw domError('InvalidStateError', 'the canvas is a placeholder for an OffscreenCanvas');
+        }
         descriptor.set.call(this, value);
         if (canvasElementOf(this)) resetOwnerContext(this);
       }
@@ -3150,6 +3298,7 @@ globalThis.CanvasPattern = CanvasPattern;
 globalThis.ImageData = ImageData;
 globalThis.Path2D = Path2D;
 globalThis.ImageBitmap = ImageBitmap;
+globalThis.ImageBitmapRenderingContext = ImageBitmapRenderingContext;
 globalThis.OffscreenCanvas = OffscreenCanvas;
 
 function lockInterface(constructor, name) {
@@ -3170,6 +3319,7 @@ lockInterface(CanvasPattern, 'CanvasPattern');
 lockInterface(ImageData, 'ImageData');
 lockInterface(Path2D, 'Path2D');
 lockInterface(ImageBitmap, 'ImageBitmap');
+lockInterface(ImageBitmapRenderingContext, 'ImageBitmapRenderingContext');
 lockInterface(OffscreenCanvas, 'OffscreenCanvas');
 
 // A parsed canvas keeps Element.prototype, so the interface tag comes from a
@@ -3186,6 +3336,121 @@ if (typeof Element === 'function' && typeof Element.prototype === 'object' &&
       return undefined;
     }
   });
+}
+
+function cloneStructuredValue(value, seen, transferSet) {
+  if (value === null || typeof value !== 'object') {
+    if (typeof value === 'function' || typeof value === 'symbol') {
+      throw domError('DataCloneError', 'the value cannot be cloned');
+    }
+    return value;
+  }
+  if (seen.has(value)) return seen.get(value);
+  if (value instanceof OffscreenCanvas) {
+    if (!transferSet.has(value) || DETACHED_OFFSCREENS.has(value)) {
+      throw domError('DataCloneError', 'the OffscreenCanvas cannot be cloned');
+    }
+    var info = OFFSCREEN_DATA.get(value);
+    var copy = new OffscreenCanvas(info.width, info.height);
+    DETACHED_OFFSCREENS.add(value);
+    seen.set(value, copy);
+    var originalContext = CONTEXTS.get(value);
+    if (originalContext !== undefined) {
+      var originalData = originalContext.__zipData;
+      if (originalData !== undefined) {
+        var copied = newContext(copy, originalData.alpha !== false);
+        var copiedData = ensureSurface(copied);
+        copiedData.state = copyState(originalData.state);
+        copiedData.matrix = originalData.matrix.slice();
+        if (!copiedData.surface.invalid && !originalData.surface.invalid &&
+            copiedData.surface.width === originalData.surface.width &&
+            copiedData.surface.height === originalData.surface.height) {
+          copiedData.surface.data.set(originalData.surface.data);
+        }
+      }
+    }
+    return copy;
+  }
+  if (value instanceof ImageBitmap) {
+    var bitmapInfo = IMAGEBITMAP_DATA.get(value);
+    if (transferSet.has(value)) return value;
+    if (bitmapInfo === undefined) throw domError('DataCloneError', 'the ImageBitmap cannot be cloned');
+    return createImageBitmapInstance(bitmapInfo.width, bitmapInfo.height,
+      new Uint8ClampedArray(bitmapInfo.data));
+  }
+  if (value instanceof ImageData) {
+    return new ImageData(new Uint8ClampedArray(value.data), value.width, value.height);
+  }
+  if (value instanceof ArrayBuffer) {
+    return value.slice(0);
+  }
+  if (ArrayBuffer.isView(value)) {
+    var buffer = value.buffer.slice(0);
+    if (value instanceof DataView) {
+      return new DataView(buffer, value.byteOffset, value.byteLength);
+    }
+    return new value.constructor(buffer, value.byteOffset, value.length);
+  }
+  if (value instanceof Date) return new Date(value.getTime());
+  if (value instanceof RegExp) return new RegExp(value.source, value.flags);
+  if (value instanceof Map) {
+    var map = new Map();
+    seen.set(value, map);
+    value.forEach(function (item, key) {
+      map.set(cloneStructuredValue(key, seen, transferSet), cloneStructuredValue(item, seen, transferSet));
+    });
+    return map;
+  }
+  if (value instanceof Set) {
+    var set = new Set();
+    seen.set(value, set);
+    value.forEach(function (item) {
+      set.add(cloneStructuredValue(item, seen, transferSet));
+    });
+    return set;
+  }
+  if (Array.isArray(value)) {
+    var array = [];
+    seen.set(value, array);
+    for (var i = 0; i < value.length; i++) {
+      array.push(cloneStructuredValue(value[i], seen, transferSet));
+    }
+    return array;
+  }
+  if (typeof value.getAttribute === 'function' && typeof value.localName === 'string') {
+    throw domError('DataCloneError', 'a DOM node cannot be cloned');
+  }
+  var object = {};
+  seen.set(value, object);
+  for (var key in value) {
+    if (Object.prototype.hasOwnProperty.call(value, key)) {
+      object[key] = cloneStructuredValue(value[key], seen, transferSet);
+    }
+  }
+  return object;
+}
+
+if (typeof globalThis.structuredClone !== 'function') {
+  globalThis.structuredClone = function structuredClone(value, options) {
+    var transferSet = new Set();
+    if (options !== undefined && options !== null && options.transfer !== undefined) {
+      var list = options.transfer;
+      if (list !== null && typeof list === 'object') {
+        for (var i = 0; i < list.length; i++) {
+          var item = list[i];
+          if (transferSet.has(item)) {
+            throw domError('DataCloneError', 'the transfer list holds a duplicate value');
+          }
+          if (!(item instanceof OffscreenCanvas) && !(item instanceof ImageBitmap) &&
+              !(item instanceof ArrayBuffer)) {
+            throw domError('DataCloneError', 'the value is not transferable');
+          }
+          transferSet.add(item);
+        }
+      }
+    }
+    return cloneStructuredValue(value, new Map(), transferSet);
+  };
 }
 
 if (typeof globalThis.DOMMatrix !== 'function') {

@@ -20,6 +20,9 @@ CSS layout or the shell.
   message. A host turns it into a failure of its own type.
 - `FrameLoader`, `set_frame_loader`: the host function that gives a frame the
   text of its `src`. Nothing here reads a file or a socket.
+- `ScriptLoader`, `ScriptSource`, `set_script_loader`: the host function that
+  gives an external script its text and response type. Nothing here reads a
+  file or a socket.
 - `Network`, `set_network`, `Request`, `Response`, `RequestId`, `NetError`: the
   transport under `fetch`. The host starts a request and reports its response;
   this crate owns the promise. Nothing here opens a socket. A `Request` carries
@@ -28,7 +31,8 @@ CSS layout or the shell.
   mode (`RequestMode`); a `Response` carries its final URL, whether a redirect
   was followed, and the URL list of the chain. `Request::stream_progress` asks
   the host for the response pieces; `ResponsePart` and `Network::take_parts`
-  carry them before the finished response. `Network::advance_time` lets a host
+  carry them before the finished response, and a head piece carries whether the
+  chain followed a redirect and its URL list. `Network::advance_time` lets a host
   move a virtual clock so a test can age a cached entry.
 - `ScriptRealm::pump`: one step of the network side of the event loop. It
   drains the response pieces through `__zipNetPart` before the finished queue,
@@ -72,15 +76,27 @@ CSS layout or the shell.
 - The browser adds two headers that the page never sees in `request.headers`:
   `accept: */*` when the page set none, and `origin` for a method other than
   `GET` or `HEAD`. The host adds `User-Agent`, `Accept-Language` and a
-  `Content-Length: 0` for a body-less `POST`, `PUT` or `PATCH`.
+  `Content-Length: 0` for a body-less `POST`, `PUT` or `PATCH`. The HTTP client
+  of `zip-net` adds `Accept-Encoding: gzip, deflate, br, zstd` when the page
+  set none (`identity` when the request carries `Range`) and decodes the body
+  before the page sees it; a body that does not decode fails the body stream,
+  not the resolved response.
 - A response to `HEAD` and a `101`, `103`, `204`, `205` or `304` response has no
   body: `Response.body` is `null` and `text()` answers an empty string. Any
   other response body is a `ReadableStream` of `src/stream.js`, the minimal
   class this realm installs before `src/net.js`: a source with `start`, `pull`
-  and `cancel`, a controller with `enqueue`, `close` and `error`, and one
-  default reader. The bytes are enqueued in chunks of at most 16 KiB. A
-  response that arrives whole is one buffered stream; the transport does not
-  yet deliver a body by pieces.
+  and `cancel`, a controller with `enqueue`, `close` and `error`, a default
+  reader and a BYOB reader (`getReader({mode: 'byob'})`, `read(view)` fills the
+  view and returns the filled part, and bytes that do not fit stay queued).
+  The body mixin also has `bytes()`. The bytes are enqueued in chunks of at
+  most 16 KiB; a piece that arrives after the page cancelled the stream is
+  dropped. A
+  response that arrives whole is one buffered stream. A response with a head
+  piece resolves `fetch` when the head arrives: each body piece of the transport
+  is enqueued in the stream, the end closes it, and a network error after the
+  head errors the stream with `TypeError` instead of rejecting the resolved
+  promise. A response with no head piece, from the cache, from a `data:` URL or
+  from a request that stops at a redirect, keeps the whole-response path.
 - A `same-origin` request that lands on another origin is a network error.
   A response keeps the `basic` type only when the page origin matches every
   hop of its chain; a chain that leaves the page origin gives `cors` for a
@@ -92,6 +108,14 @@ CSS layout or the shell.
   content survives without an array buffer handle. `TextEncoder` and
   `TextDecoder` do not exist in the isolate, so `src/net.js` carries its own
   UTF-8 encoder and decoder.
+- `crypto.subtle.digest` comes from `src/crypto.js`, installed in the page,
+  frame and worker realms. It covers SHA-256 and resolves to an `ArrayBuffer`;
+  another algorithm rejects with a `NotSupportedError`.
+- A `fetch` of a `blob:` URL of the realm reads the blob from the object URL
+  lookup without a socket. A `Range` field with one byte range answers `206`
+  with `Content-Range` and the selected bytes; a range the standard rejects,
+  such as several ranges, a suffix with no start or a start past the end, is a
+  network error. `GET` and `HEAD` only; another method goes to the host.
 - A script sees one wrapper object per node for the life of its realm, so two
   reads of the same node compare equal. `document` is the wrapper of the root
   node, so it has the node methods and properties too.
@@ -295,8 +319,11 @@ a  plain `location` object. The setters go back through the brick, so a value
 - A tree write that connects a classic script element with a non-empty `src`
   marks it started at once and runs its text in a task, so a synchronous
   `XMLHttpRequest` that follows the insertion ends before the script runs.
-  `__zipLoadScriptSource` gives the text: a `data:` URL is decoded by this
-  crate and any other URL comes from the host loader.
+  `__zipLoadScriptSource` gives the text, response type and `nosniff` flag: a
+  `data:` URL is decoded by this crate and any other URL comes from the host
+  script loader. An image, audio or video type, `text/csv`, or a type that is
+  not JavaScript on a `nosniff` response blocks the script: it does not run and
+  fires `error`. A script that loads runs and then fires `load`.
 - `FormData` is an ordered entry list. A `Blob` in an entry is a `File`
   named `blob`, or the filename the author gave, and a form-built `FormData`
   refuses a filename. A name and a string value are `USVString`s. A constructor
@@ -319,7 +346,7 @@ a  plain `location` object. The setters go back through the brick, so a value
   `responseText` and `response` decode by the charset of the final type, UTF-8
   when none names one, and drop a BOM. A `blob` response keeps its media type
   as written, so `charset=GBK` keeps its case. `getAllResponseHeaders` joins
-  the fields of one name with `, ` on a single line. `withCredentials` throws
+  the fields of one name with `, ` on a single line, in sorted name order. `withCredentials` throws
   outside `UNSENT` and `OPENED` and after `send`, and `timeout` throws on a
   blocking request.
 - `send()` on a request opened with `async` false runs on the page thread and
@@ -386,8 +413,10 @@ a  plain `location` object. The setters go back through the brick, so a value
   bytes of its `src` through
   `set_frame_loader` (`FrameLoader`): the engine never reads a file or a
   socket itself, and a host that gives `None` leaves the frame empty. A script
-  of a frame whose `src`   is a `data:` URL is decoded by the realm, and another
-  script source comes from the same loader. A navigation marks the old frame
+  of a frame whose `src` is a `data:` URL is decoded by the realm, and another
+  parsed script source comes from the same loader. A script inserted into a
+  connected tree asks `set_script_loader` (`ScriptLoader`, `ScriptSource`) for
+  its text and response type, so the realm checks the MIME type. A navigation marks the old frame
   window inactive, and the network drops its late responses without an XHR
   event. A frame has no navigation.
 - `navigator.cookieEnabled` answers `true`, and so does the navigator of a
@@ -463,7 +492,8 @@ a  plain `location` object. The setters go back through the brick, so a value
 - `load` is never fired from inside another `load`: `frame` counts the handlers
   that are running (`FIRING`) and sends the next one to a microtask, so a test
   that sets the source of a second frame inside its handler sees the outer one
-  finish first.
+  finish first. Removing a frame from the document fires `pagehide` and
+  `unload` on its window before the tree write disconnects it.
 - Named access answers a child window: `window.frames` is the collection of
   the child windows, `window[<i>]` is the window of the i-th frame, and
   `window.<id>` or `window.<name>` is the window of a frame element, the element
@@ -482,7 +512,13 @@ a  plain `location` object. The setters go back through the brick, so a value
   prototype of its interface. An element the parser built keeps
   `Element.prototype`, so `instanceof` reads the namespace and the local name
   through `Symbol.hasInstance`: a parsed `input` is an `HTMLInputElement`, and
-  a tag with no interface is an `HTMLUnknownElement`.
+  a tag with no interface is an `HTMLUnknownElement`. A valid custom element
+  name (lowercase, with a hyphen, not reserved) is an `HTMLElement`; any other
+  unknown name is an `HTMLUnknownElement`.
+- Each node interface prototype carries its own `Symbol.toStringTag`, so
+  `Object.prototype.toString` names the interface of a node. `Element.prototype`
+  answers it with a getter that reads the interface of the local name, because
+  a parsed element keeps that prototype.
 - `setAttribute` lowercases the name on an element in the HTML namespace, and
   `nodeName` returns the HTML-uppercased qualified name. A namespaced attribute
   keeps its case, and the `*NS` methods compare the local name exactly.
@@ -551,8 +587,9 @@ whose `element.style` property takes a string as `PutForwards=cssText`),
 `search_params` (`URLSearchParams`, `URL.prototype.searchParams`),
 `blob` (`Blob`, `TextDecoder`, `TextEncoder`), `xhr` (`XMLHttpRequest`),
 `cookie` (`document.cookie`, `document.URL`, the page location),
-`encode` (`btoa`, `atob`), `frame` (the `iframe` document, its window and its
-`load`), `window` (`window.open`, `window.name`, `window.length` and the
+`encode` (`btoa`, `atob`), `crypto` (`crypto.subtle.digest`), `frame` (the
+`iframe` document, its window, its
+`load` and its `pagehide`/`unload`), `window` (`window.open`, `window.name`, `window.length` and the
 `WindowHost` bridge), `history` (`window.history` and `popstate`), `xpath`
 (`XPathResult`, `document.evaluate`), `named` (`window.frames`,
 `window.<id>`, `window.<name>` and `window[<i>]`), `custom_elements`

@@ -36,6 +36,11 @@ pub(super) struct Frame {
     pub containing: Containing,
     /// `z-index` of the block that holds the runs.
     pub z_index: i32,
+    /// Clip rectangle of the runs of this frame, in viewport pixels: `left`,
+    /// `top`, `right`, `bottom`. Absent when nothing clips them.
+    pub clip: Option<[f32; 4]>,
+    /// Floats that line boxes of the block keep clear of.
+    pub obstacles: Vec<lines::Obstacle>,
 }
 
 /// Where the runs of a block go, and where the block children of an inline box
@@ -65,7 +70,7 @@ pub(super) fn emit<'f>(
     styles: &ComputedStyles<'_>,
     sink: &mut Sink<'_, 'f>,
 ) -> f32 {
-    let (x, y, width) = (frame.x, frame.y, frame.width);
+    let y = frame.y;
     let (align, last_align, default_height) = (frame.align, frame.last_align, frame.line_height);
     let rtl = frame.rtl;
     // `text-box-trim` takes back the half-leading of the first and of the last
@@ -103,6 +108,33 @@ pub(super) fn emit<'f>(
         } else {
             align
         };
+        // Shorten the line box to the room the floats leave on its band. A line
+        // that does not fit beside a float shifts down to the next band until
+        // it fits, which leaves the bands it skips empty.
+        let mut line_top = top;
+        let (band_left, band_width) = loop {
+            let mut left = 0.0_f32;
+            let mut right = frame.width;
+            for obstacle in &frame.obstacles {
+                let overlaps =
+                    obstacle.bottom - line_top > 0.001 && line_top + height - obstacle.top > 0.001;
+                if !overlaps {
+                    continue;
+                }
+                if obstacle.from_left {
+                    left = left.max((obstacle.right - frame.x).clamp(0.0, frame.width));
+                } else {
+                    right = right.min((obstacle.left - frame.x).clamp(0.0, frame.width));
+                }
+            }
+            let width = (right.max(left) - left).max(0.0);
+            if !line.wraps || width >= frame.width - 0.5 || line.width <= width + 0.5 {
+                break (left, width);
+            }
+            line_top += height;
+        };
+        top = line_top;
+        let (x, width) = (frame.x + band_left, band_width);
         let free = (width - line.width).max(0.0);
         // The offset is measured from the start edge. A right to left line is
         // mirrored below, so the same offset lands on the right edge.
@@ -155,14 +187,29 @@ pub(super) fn emit<'f>(
                         height: outer_height,
                         color: [0, 0, 0, 0],
                         decoration: None,
-                        clip: None,
+                        clip: frame.clip,
                         paint: Some(paint_frame),
                         z_index: frame.z_index,
                     });
                 }
                 let (across, down) = control.inner_origin();
                 let inner_width = control.width.max(0.0);
-                let inner = lines::build(&control.tokens(), inner_width, Indent::none());
+                let inner =
+                    lines::build_hanging_last(&control.tokens(), inner_width, Indent::none());
+                let clip = if control.clips() {
+                    let border = control.border();
+                    Some(meet_clip(
+                        frame.clip,
+                        [
+                            left + border,
+                            top + border,
+                            left + outer_width - border,
+                            top + outer_height - border,
+                        ],
+                    ))
+                } else {
+                    frame.clip
+                };
                 let inner_frame = Frame {
                     x: left + across,
                     y: top + down,
@@ -175,6 +222,8 @@ pub(super) fn emit<'f>(
                     trim_end: false,
                     containing: frame.containing,
                     z_index: frame.z_index,
+                    clip,
+                    obstacles: Vec::new(),
                 };
                 emit(&inner, &inner_frame, document, styles, sink);
                 continue;
@@ -201,7 +250,7 @@ pub(super) fn emit<'f>(
                         height: outer_height,
                         color: [0, 0, 0, 0],
                         decoration: None,
-                        clip: None,
+                        clip: frame.clip,
                         paint: Some(paint_frame),
                         z_index: frame.z_index,
                     });
@@ -246,6 +295,19 @@ pub(super) fn emit<'f>(
                     );
                 }
                 let inner = inside.lines();
+                let clip = if inside.clips() {
+                    Some(meet_clip(
+                        frame.clip,
+                        [
+                            left + border,
+                            box_top + border,
+                            left + outer_width - border,
+                            box_top + outer_height - border,
+                        ],
+                    ))
+                } else {
+                    frame.clip
+                };
                 let inner_frame = Frame {
                     x: left + across,
                     y: box_top + down + blocks_height,
@@ -258,6 +320,8 @@ pub(super) fn emit<'f>(
                     trim_end: false,
                     containing: inner_containing,
                     z_index: frame.z_index,
+                    clip,
+                    obstacles: Vec::new(),
                 };
                 emit(&inner, &inner_frame, document, styles, sink);
                 continue;
@@ -284,7 +348,7 @@ pub(super) fn emit<'f>(
                         height: placed.style.font_size,
                         color: [0, 0, 0, 0],
                         decoration: None,
-                        clip: None,
+                        clip: frame.clip,
                         paint: placed.style.paint,
                         z_index: frame.z_index,
                     };
@@ -316,7 +380,7 @@ pub(super) fn emit<'f>(
                 height: placed.style.font_size,
                 color: placed.style.color,
                 decoration,
-                clip: None,
+                clip: frame.clip,
                 z_index: frame.z_index,
                 paint: placed.style.paint,
             };
@@ -325,6 +389,19 @@ pub(super) fn emit<'f>(
         top += height;
     }
     (top - y - end_trim).max(0.0)
+}
+
+/// Meets two clip rectangles, keeping the inner edges of both.
+fn meet_clip(outer: Option<[f32; 4]>, inner: [f32; 4]) -> [f32; 4] {
+    match outer {
+        Some([left, top, right, bottom]) => [
+            inner[0].max(left),
+            inner[1].max(top),
+            inner[2].min(right),
+            inner[3].min(bottom),
+        ],
+        None => inner,
+    }
 }
 
 /// Appends one run, or widens the previous one when the two touch and look the

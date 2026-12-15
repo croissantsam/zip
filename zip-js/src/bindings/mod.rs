@@ -17,7 +17,8 @@ mod support;
 mod tree;
 mod wrapper;
 
-pub(crate) use support::{error, set_function, set_getter, string};
+pub(crate) use document::document_object;
+pub(crate) use support::{dom_string, error, set_function, set_getter, string};
 pub(crate) use support::{throw_dom_error, throw_dom_exception, throw_type_error};
 pub(crate) use wrapper::{node_from_object, node_object};
 
@@ -75,12 +76,16 @@ pub(crate) fn install_with_root(
     super::style::install(scope)?;
     super::parser::install(scope)?;
     node::install_node_methods(scope)?;
+    let page_realm = root.is_none();
     let document = match root {
         Some(root) => document::document_object_for(scope, root),
         None => document::document_object(scope),
     };
     let global = context.global(scope);
     install_global(scope, global, "document", document.into())?;
+    if page_realm {
+        super::shadow::attach_initial_roots(scope, document);
+    }
     install_global(scope, global, "window", global.into())?;
     install_global(scope, global, "self", global.into())?;
     // A page is its own parent and its own top. A frame replaces both when its

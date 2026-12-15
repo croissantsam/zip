@@ -11,7 +11,7 @@ use std::num::NonZeroU64;
 use std::sync::Arc;
 use zip_base::ViewportSize;
 use zip_dom::{Document, NodeId};
-use zip_js::{FrameLoader, Network, ScriptHost, ScriptOutcome, ScriptRealm};
+use zip_js::{FrameLoader, Network, ScriptHost, ScriptLoader, ScriptOutcome, ScriptRealm};
 use zip_paint::RgbaImage;
 
 /// Lifecycle state of the document in a page.
@@ -223,6 +223,17 @@ impl Page {
     /// set it before `open_script_realm`, and replace it for the next page.
     pub fn set_frame_loader(&mut self, loader: Option<FrameLoader>) {
         zip_js::set_frame_loader(loader);
+    }
+
+    /// Sets the function that loads the text and type of an external script.
+    ///
+    /// A classic script with a `src` gives the URL to this function and runs
+    /// the text it returns, unless the MIME type blocks the response or it is
+    /// not JavaScript with `nosniff`. `None` means that no external script
+    /// loads. The loader belongs to the thread: set it before
+    /// `open_script_realm`, and replace it for the next page.
+    pub fn set_script_loader(&mut self, loader: Option<ScriptLoader>) {
+        zip_js::set_script_loader(loader);
     }
 
     /// Sets the network that page requests use.

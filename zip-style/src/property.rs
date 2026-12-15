@@ -46,6 +46,14 @@ pub enum PropertyId {
     PaddingLeft,
     /// `border-width`
     BorderWidth,
+    /// `border-left-width`
+    BorderLeftWidth,
+    /// `border-left-style`
+    BorderLeftStyle,
+    /// `border-right-width`
+    BorderRightWidth,
+    /// `border-right-style`
+    BorderRightStyle,
     /// `border-style`
     BorderStyle,
     /// `border-color`
@@ -80,6 +88,8 @@ pub enum PropertyId {
     WhiteSpace,
     /// `text-indent`
     TextIndent,
+    /// `hanging-punctuation`
+    HangingPunctuation,
     /// `text-transform`
     TextTransform,
     /// `text-decoration-line`
@@ -106,6 +116,12 @@ pub enum PropertyId {
     OverflowWrap,
     /// `word-break`
     WordBreak,
+    /// `wrap-inside`
+    WrapInside,
+    /// `contain`
+    Contain,
+    /// `contain-intrinsic-size`
+    ContainIntrinsicSize,
     /// `text-underline-offset`
     TextUnderlineOffset,
     /// `text-decoration-inset`
@@ -160,6 +176,8 @@ pub enum PropertyId {
     Clear,
     /// `direction`
     Direction,
+    /// `writing-mode`
+    WritingMode,
     /// `clip-path`
     ClipPath,
     /// `vertical-align`
@@ -242,6 +260,10 @@ impl PropertyId {
         Self::PaddingBottom,
         Self::PaddingLeft,
         Self::BorderWidth,
+        Self::BorderLeftWidth,
+        Self::BorderLeftStyle,
+        Self::BorderRightWidth,
+        Self::BorderRightStyle,
         Self::BorderStyle,
         Self::BorderColor,
         Self::BorderRadius,
@@ -259,6 +281,7 @@ impl PropertyId {
         Self::WordSpacing,
         Self::WhiteSpace,
         Self::TextIndent,
+        Self::HangingPunctuation,
         Self::TextTransform,
         Self::TextDecorationLine,
         Self::TextDecorationColor,
@@ -272,6 +295,9 @@ impl PropertyId {
         Self::BoxShadow,
         Self::OverflowWrap,
         Self::WordBreak,
+        Self::WrapInside,
+        Self::Contain,
+        Self::ContainIntrinsicSize,
         Self::TextUnderlineOffset,
         Self::TextDecorationInset,
         Self::TabSize,
@@ -299,6 +325,7 @@ impl PropertyId {
         Self::AlignContent,
         Self::Clear,
         Self::Direction,
+        Self::WritingMode,
         Self::RowGap,
         Self::ColumnGap,
         Self::FlexGrow,
@@ -360,6 +387,10 @@ impl PropertyId {
             Self::PaddingBottom => "padding-bottom",
             Self::PaddingLeft => "padding-left",
             Self::BorderWidth => "border-width",
+            Self::BorderLeftWidth => "border-left-width",
+            Self::BorderLeftStyle => "border-left-style",
+            Self::BorderRightWidth => "border-right-width",
+            Self::BorderRightStyle => "border-right-style",
             Self::BorderStyle => "border-style",
             Self::BorderColor => "border-color",
             Self::BorderRadius => "border-radius",
@@ -377,6 +408,7 @@ impl PropertyId {
             Self::WordSpacing => "word-spacing",
             Self::WhiteSpace => "white-space",
             Self::TextIndent => "text-indent",
+            Self::HangingPunctuation => "hanging-punctuation",
             Self::TextTransform => "text-transform",
             Self::TextDecorationLine => "text-decoration-line",
             Self::TextDecorationColor => "text-decoration-color",
@@ -390,6 +422,9 @@ impl PropertyId {
             Self::BoxShadow => "box-shadow",
             Self::OverflowWrap => "overflow-wrap",
             Self::WordBreak => "word-break",
+            Self::WrapInside => "wrap-inside",
+            Self::Contain => "contain",
+            Self::ContainIntrinsicSize => "contain-intrinsic-size",
             Self::TextUnderlineOffset => "text-underline-offset",
             Self::TextDecorationInset => "text-decoration-inset",
             Self::TabSize => "tab-size",
@@ -417,6 +452,7 @@ impl PropertyId {
             Self::AlignContent => "align-content",
             Self::Clear => "clear",
             Self::Direction => "direction",
+            Self::WritingMode => "writing-mode",
             Self::RowGap => "row-gap",
             Self::ColumnGap => "column-gap",
             Self::FlexGrow => "flex-grow",
@@ -465,6 +501,10 @@ impl PropertyId {
             | Self::PaddingBottom
             | Self::PaddingLeft
             | Self::BorderWidth
+            | Self::BorderLeftWidth
+            | Self::BorderLeftStyle
+            | Self::BorderRightWidth
+            | Self::BorderRightStyle
             | Self::BorderStyle
             | Self::BorderColor
             | Self::BorderRadius
@@ -538,6 +578,7 @@ impl PropertyId {
             | Self::WordSpacing
             | Self::WhiteSpace
             | Self::TextIndent
+            | Self::HangingPunctuation
             | Self::TextTransform
             | Self::TextDecorationLine
             | Self::TextDecorationColor
@@ -546,6 +587,9 @@ impl PropertyId {
             | Self::TextShadow
             | Self::OverflowWrap
             | Self::WordBreak
+            | Self::WrapInside
+            | Self::Contain
+            | Self::ContainIntrinsicSize
             | Self::TextUnderlineOffset
             | Self::TextDecorationInset
             | Self::TabSize
@@ -556,7 +600,8 @@ impl PropertyId {
             | Self::FontWeight
             | Self::FontStyle
             | Self::TextAlign
-            | Self::Direction => true,
+            | Self::Direction
+            | Self::WritingMode => true,
         }
     }
 
@@ -583,7 +628,8 @@ impl PropertyId {
             | Self::PaddingRight
             | Self::PaddingBottom
             | Self::PaddingLeft => "0px",
-            Self::BorderWidth => "0px",
+            Self::BorderWidth | Self::BorderLeftWidth | Self::BorderRightWidth => "0px",
+            Self::BorderLeftStyle | Self::BorderRightStyle => "none",
             Self::BorderStyle => "none",
             Self::BorderColor => "currentcolor",
             Self::BorderRadius => "0px",
@@ -598,6 +644,7 @@ impl PropertyId {
             Self::WordSpacing => "normal",
             Self::WhiteSpace => "normal",
             Self::TextIndent => "0px",
+            Self::HangingPunctuation => "none",
             Self::TextTransform => "none",
             Self::TextDecorationLine => "none",
             Self::TextDecorationColor => "currentcolor",
@@ -611,6 +658,8 @@ impl PropertyId {
             Self::BoxShadow => "none",
             Self::OverflowWrap => "normal",
             Self::WordBreak => "normal",
+            Self::WrapInside => "auto",
+            Self::Contain | Self::ContainIntrinsicSize => "none",
             Self::TextUnderlineOffset => "auto",
             Self::TextDecorationInset => "auto",
             Self::TabSize => "8",
@@ -638,6 +687,7 @@ impl PropertyId {
             Self::AlignContent => "normal",
             Self::Clear => "none",
             Self::Direction => "ltr",
+            Self::WritingMode => "horizontal-tb",
             Self::RowGap | Self::ColumnGap => "normal",
             Self::FlexGrow => "0",
             Self::ClipPath => "none",
@@ -671,5 +721,5 @@ impl PropertyId {
 
 impl PropertyId {
     /// Number of known properties.
-    pub const COUNT: usize = 105;
+    pub const COUNT: usize = 114;
 }

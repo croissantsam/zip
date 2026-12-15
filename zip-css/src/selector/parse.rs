@@ -16,7 +16,15 @@ use crate::tokenize;
 /// A namespace prefix that nobody declares, a pseudo-element the matcher does
 /// not know and a malformed term make the list invalid.
 pub fn parse_selector_list(input: &str) -> Result<SelectorList, SelectorError> {
-    let tokens = tokenize(input);
+    // CSS preprocessing turns a NUL into U+FFFD before tokenizing.
+    let cleaned;
+    let source = if input.contains('\0') {
+        cleaned = input.replace('\0', "\u{fffd}");
+        &cleaned
+    } else {
+        input
+    };
+    let tokens = tokenize(source);
     Parser {
         items: tokens.as_slice(),
     }

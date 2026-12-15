@@ -77,21 +77,37 @@ const CLASSES: &str = r#"
     Object.defineProperty(constructor.prototype, Symbol.toStringTag, {
       value: name, configurable: true
     });
+    Object.defineProperty(constructor, '__zipRealmGlobal', {
+      value: globalThis, configurable: true
+    });
     // A parsed element keeps `Element.prototype`, so `instanceof` reads the
     // namespace and the local name instead of the prototype chain. The tag map
     // is filled below, and a call reads it after this block has run.
     Object.defineProperty(constructor, Symbol.hasInstance, {
       value: function (value) {
+        if (this !== constructor) {
+          return Function.prototype[Symbol.hasInstance].call(this, value);
+        }
         if (value === null || typeof value !== 'object') return false;
+        var own = Object.getOwnPropertyDescriptor(value, 'constructor');
+        if (own !== undefined && typeof own.value === 'function' &&
+            own.value.__zipRealmGlobal !== undefined &&
+            own.value.__zipRealmGlobal !== globalThis) {
+          return false;
+        }
         if (value.nodeType !== 1 || value.namespaceURI !== HTML_NAMESPACE) return false;
         if (name === 'HTMLElement') return true;
         var localName = value.localName;
-        var expected = typeof NAMES === 'object' && NAMES !== null
+        var expected = typeof NAMES === 'object' && NAMES !== null &&
+          Object.prototype.hasOwnProperty.call(NAMES, localName)
           ? NAMES[localName] : undefined;
+        if (expected === undefined) {
+          expected = typeof isCustomElementName === 'function' &&
+            isCustomElementName(localName) ? 'HTMLElement' : 'HTMLUnknownElement';
+        }
         if (name === 'HTMLMediaElement') {
           return expected === 'HTMLAudioElement' || expected === 'HTMLVideoElement';
         }
-        if (name === 'HTMLUnknownElement') return expected === undefined;
         return expected === name;
       },
       configurable: true
@@ -107,12 +123,23 @@ const CLASSES: &str = r#"
   define(HTMLMediaElement, 'NETWORK_IDLE', 1);
   define(HTMLMediaElement, 'NETWORK_LOADING', 2);
   define(HTMLMediaElement, 'NETWORK_NO_SOURCE', 3);
-  function mediaNetworkState() {
-    if (this === null || typeof this !== 'object' ||
-        !(this instanceof HTMLMediaElement)) {
-      throw new TypeError('Illegal invocation');
+  // The constants sit on the interface prototype too, so an element reads
+  // `media.NETWORK_EMPTY`. A parsed media element keeps `Element.prototype`,
+  // so the four also go there, as the `networkState` accessor does.
+  ['NETWORK_EMPTY', 'NETWORK_IDLE', 'NETWORK_LOADING', 'NETWORK_NO_SOURCE'].forEach(function (name, index) {
+    define(HTMLMediaElement.prototype, name, index);
+    define(Element.prototype, name, index);
+  });
+  // The network state of a media element follows the resource selection
+  // algorithm: a `src` attribute or a `source` child gives NETWORK_NO_SOURCE,
+  // and the element falls back to NETWORK_EMPTY at the next stable state.
+  var MEDIA_STATE = new WeakMap();
+  var MEDIA_SETTLE = new WeakSet();
+  function mediaBaseState(element) {
+    if (element.hasAttribute && element.hasAttribute('src')) {
+      return 3;
     }
-    var children = this.childNodes;
+    var children = element.childNodes;
     for (var index = 0; children !== undefined && index < children.length; index++) {
       var child = children[index];
       if (child !== null && child !== undefined && child.nodeType === 1 &&
@@ -122,6 +149,27 @@ const CLASSES: &str = r#"
     }
     return 0;
   }
+  function mediaNetworkState() {
+    if (this === null || typeof this !== 'object' ||
+        !(this instanceof HTMLMediaElement)) {
+      throw new TypeError('Illegal invocation');
+    }
+    var element = this;
+    var base = mediaBaseState(element);
+    var state = MEDIA_STATE.get(element) || 0;
+    if (base > state) {
+      state = base;
+      MEDIA_STATE.set(element, state);
+    }
+    if (state === 3 && !MEDIA_SETTLE.has(element)) {
+      MEDIA_SETTLE.add(element);
+      Promise.resolve().then(function () {
+        MEDIA_SETTLE.delete(element);
+        MEDIA_STATE.set(element, mediaBaseState(element));
+      });
+    }
+    return state;
+  }
   var networkStateGet = { get: mediaNetworkState, enumerable: true, configurable: true };
   Object.defineProperty(HTMLMediaElement.prototype, 'networkState', networkStateGet);
   // A parsed media element keeps `Element.prototype`, so the accessor also
@@ -130,6 +178,7 @@ const CLASSES: &str = r#"
   var byInterface = Object.create(null);
   byInterface.HTMLElement = HTMLElement;
   byInterface.HTMLMediaElement = HTMLMediaElement;
+  byInterface.HTMLUnknownElement = HTMLUnknownElement;
 
   function htmlInterface(name) {
     var constructor = byInterface[name];
@@ -147,14 +196,15 @@ const CLASSES: &str = r#"
     a: 'HTMLAnchorElement', abbr: 'HTMLElement', acronym: 'HTMLElement',
     address: 'HTMLElement', area: 'HTMLAreaElement', article: 'HTMLElement',
     aside: 'HTMLElement', audio: 'HTMLAudioElement', b: 'HTMLElement',
-    base: 'HTMLBaseElement', bdi: 'HTMLElement', bdo: 'HTMLElement',
-    bgsound: 'HTMLElement', big: 'HTMLElement', blockquote: 'HTMLElement',
+    base: 'HTMLBaseElement', basefont: 'HTMLElement', bdi: 'HTMLElement',
+    bdo: 'HTMLElement', bgsound: 'HTMLUnknownElement', big: 'HTMLElement',
+    blockquote: 'HTMLQuoteElement',
     body: 'HTMLBodyElement', br: 'HTMLBRElement', button: 'HTMLButtonElement',
     canvas: 'HTMLCanvasElement', caption: 'HTMLTableCaptionElement',
     center: 'HTMLElement', cite: 'HTMLElement', code: 'HTMLElement',
     col: 'HTMLTableColElement', colgroup: 'HTMLTableColElement',
     data: 'HTMLDataElement', datalist: 'HTMLDataListElement', dd: 'HTMLElement',
-    del: 'HTMLModElement', details: 'HTMLElement', dfn: 'HTMLElement',
+    del: 'HTMLModElement', details: 'HTMLDetailsElement', dfn: 'HTMLElement',
     dialog: 'HTMLDialogElement', dir: 'HTMLDirectoryElement',
     div: 'HTMLDivElement', dl: 'HTMLDListElement', dt: 'HTMLElement',
     em: 'HTMLElement', embed: 'HTMLEmbedElement',
@@ -167,24 +217,27 @@ const CLASSES: &str = r#"
     h6: 'HTMLHeadingElement', head: 'HTMLHeadElement', header: 'HTMLElement',
     hgroup: 'HTMLElement', hr: 'HTMLHRElement', html: 'HTMLHtmlElement',
     i: 'HTMLElement', iframe: 'HTMLIFrameElement', img: 'HTMLImageElement',
-    input: 'HTMLInputElement', ins: 'HTMLModElement', isindex: 'HTMLElement',
+    input: 'HTMLInputElement', ins: 'HTMLModElement', isindex: 'HTMLUnknownElement',
     kbd: 'HTMLElement', label: 'HTMLLabelElement',
     legend: 'HTMLLegendElement', li: 'HTMLLIElement', link: 'HTMLLinkElement',
+    listing: 'HTMLPreElement',
     main: 'HTMLElement', map: 'HTMLMapElement', mark: 'HTMLElement',
-    marquee: 'HTMLElement', menu: 'HTMLMenuElement', meta: 'HTMLMetaElement',
+    marquee: 'HTMLMarqueeElement', menu: 'HTMLMenuElement', meta: 'HTMLMetaElement',
     meter: 'HTMLMeterElement', nav: 'HTMLElement', nobr: 'HTMLElement',
-    noframes: 'HTMLElement', noscript: 'HTMLElement',
+    noembed: 'HTMLElement', noframes: 'HTMLElement', noscript: 'HTMLElement',
     object: 'HTMLObjectElement', ol: 'HTMLOListElement',
     optgroup: 'HTMLOptGroupElement', option: 'HTMLOptionElement',
     output: 'HTMLOutputElement', p: 'HTMLParagraphElement',
     param: 'HTMLParamElement', picture: 'HTMLPictureElement',
+    plaintext: 'HTMLElement',
     pre: 'HTMLPreElement', progress: 'HTMLProgressElement',
-    q: 'HTMLQuoteElement', rp: 'HTMLElement', rt: 'HTMLElement',
+    q: 'HTMLQuoteElement', rb: 'HTMLElement', rp: 'HTMLElement', rt: 'HTMLElement',
+    rtc: 'HTMLElement',
     ruby: 'HTMLElement', s: 'HTMLElement', samp: 'HTMLElement',
     script: 'HTMLScriptElement', search: 'HTMLElement',
     section: 'HTMLElement', select: 'HTMLSelectElement',
     slot: 'HTMLSlotElement', small: 'HTMLElement',
-    source: 'HTMLSourceElement', spacer: 'HTMLElement', span: 'HTMLSpanElement',
+    source: 'HTMLSourceElement', spacer: 'HTMLUnknownElement', span: 'HTMLSpanElement',
     strike: 'HTMLElement', strong: 'HTMLElement', style: 'HTMLStyleElement',
     sub: 'HTMLElement', summary: 'HTMLElement', sup: 'HTMLElement',
     table: 'HTMLTableElement', tbody: 'HTMLTableSectionElement',
@@ -194,7 +247,7 @@ const CLASSES: &str = r#"
     time: 'HTMLTimeElement', title: 'HTMLTitleElement',
     tr: 'HTMLTableRowElement', track: 'HTMLTrackElement', tt: 'HTMLElement',
     u: 'HTMLElement', ul: 'HTMLUListElement', var: 'HTMLElement',
-    video: 'HTMLVideoElement', wbr: 'HTMLElement'
+    video: 'HTMLVideoElement', wbr: 'HTMLElement', xmp: 'HTMLPreElement'
   };
 
   var PROTOTYPES = Object.create(null);
@@ -202,6 +255,52 @@ const CLASSES: &str = r#"
     PROTOTYPES[name] = htmlInterface(NAMES[name]).prototype;
   }
   PROTOTYPES.__unknown = HTMLUnknownElement.prototype;
+  PROTOTYPES.__htmlelement = HTMLElement.prototype;
+
+  // The names the standard reserves, which cannot become a custom element.
+  var RESERVED = {
+    'annotation-xml': true, 'color-profile': true, 'font-face': true,
+    'font-face-src': true, 'font-face-uri': true, 'font-face-format': true,
+    'font-face-name': true, 'missing-glyph': true
+  };
+  function isCustomElementName(name) {
+    if (name.length === 0 || RESERVED[name] === true) return false;
+    var first = name.charCodeAt(0);
+    if (first < 97 || first > 122) return false;
+    if (name.indexOf('-') < 0) return false;
+    for (var index = 0; index < name.length; index++) {
+      var code = name.codePointAt(index);
+      if (code > 0xffff) index++;
+      var allowed = (code >= 97 && code <= 122) || (code >= 48 && code <= 57) ||
+        code === 45 || code === 46 || code === 95 || code === 0xb7 ||
+        (code >= 0xc0 && code <= 0xd6) || (code >= 0xd8 && code <= 0xf6) ||
+        (code >= 0xf8 && code <= 0x37d) || (code >= 0x37f && code <= 0x1fff) ||
+        (code >= 0x200c && code <= 0x200d) || (code >= 0x203f && code <= 0x2040) ||
+        (code >= 0x2070 && code <= 0x218f) || (code >= 0x2c00 && code <= 0x2fef) ||
+        (code >= 0x3001 && code <= 0xd7ff) || (code >= 0xf900 && code <= 0xfdcf) ||
+        (code >= 0xfdf0 && code <= 0xfffd) || (code >= 0x10000 && code <= 0xeffff);
+      if (!allowed) return false;
+    }
+    return true;
+  }
+  globalThis.__zipElementInterfaceConstructor = function (element) {
+    if (element === null || typeof element !== 'object' ||
+        element.namespaceURI !== HTML_NAMESPACE) {
+      return null;
+    }
+    var localName = element.localName;
+    if (typeof localName !== 'string') {
+      return null;
+    }
+    var name = Object.prototype.hasOwnProperty.call(NAMES, localName)
+      ? NAMES[localName] : undefined;
+    if (name === undefined) {
+      // A valid custom element name has HTMLElement as its interface until a
+      // definition upgrades it; any other unknown name is an unknown element.
+      return isCustomElementName(localName) ? HTMLElement : HTMLUnknownElement;
+    }
+    return htmlInterface(name);
+  };
 
   function adopt(element) {
     if (element === null || typeof element !== 'object') {
@@ -216,7 +315,10 @@ const CLASSES: &str = r#"
     }
     var prototype = PROTOTYPES[localName];
     if (prototype === undefined) {
-      prototype = PROTOTYPES.__unknown;
+      // A valid custom element name is an HTMLElement, as the class string
+      // says; any other unknown name is an unknown element.
+      prototype = isCustomElementName(localName)
+        ? PROTOTYPES.__htmlelement : PROTOTYPES.__unknown;
     }
     Object.setPrototypeOf(element, prototype);
     wrapClone(element);
@@ -316,6 +418,17 @@ const CLASSES: &str = r#"
       ACTIVE.set(document, element);
       fireFocusEvent(element, 'focus', false, previous === document.body ? null : previous);
       fireFocusEvent(element, 'focusin', true, previous === document.body ? null : previous);
+      // A focused element of a child browsing context also focuses its
+      // browsing context container in the parent document.
+      var view = document.defaultView;
+      if (view !== null && view !== undefined &&
+          view.frameElement !== null && view.frameElement !== undefined) {
+        var parentView = view.parent;
+        if (parentView !== null && parentView !== undefined &&
+            typeof parentView.__zipSetFocus === 'function') {
+          parentView.__zipSetFocus(view.frameElement, true);
+        }
+      }
       return;
     }
     if (previous !== element) return;

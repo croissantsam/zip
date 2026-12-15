@@ -115,6 +115,7 @@ fn layout_children_floating(
     let mut pending_bottom: f32 = 0.0;
     let mut first = true;
     let mut floats = float::Floats::new();
+    let mut deferred: Vec<(NodeId, f32)> = Vec::new();
     if document.node(parent).is_none() {
         return (0.0, floats);
     }
@@ -140,7 +141,7 @@ fn layout_children_floating(
                 child,
                 styles,
                 side,
-                top,
+                top + pending_bottom,
                 content,
                 containing,
                 &mut floats,
@@ -166,15 +167,21 @@ fn layout_children_floating(
         if scheme(style) == Scheme::Absolute {
             // Out of the flow: it gives no height to the parent and no place
             // to its siblings, and it does not collapse a margin with them.
-            layout_absolute(
-                document, child, styles, child_top, content, containing, flow,
-            );
+            // A positive `z-index` paints above its flow siblings, so it waits
+            // until they are laid out before it takes its runs and boxes.
+            if z_index(style) > 0 {
+                deferred.push((child, child_top));
+            } else {
+                layout_absolute(
+                    document, child, styles, child_top, content, containing, flow,
+                );
+            }
             continue;
         }
         let start = flow.boxes.len();
         let run_start = flow.runs.len();
-        let height = layout_block(
-            document, child, styles, child_top, content, containing, flow,
+        let height = layout_block_beside(
+            document, child, styles, child_top, content, containing, &floats, flow,
         );
         let mut bottom = child_top + height;
         if height == 0.0 && clearance.is_none() {
@@ -208,6 +215,11 @@ fn layout_children_floating(
         top = bottom;
         pending_bottom = vertical_margin(style, PropertyId::MarginBottom, content.width);
         first = false;
+    }
+    for (child, child_top) in deferred {
+        layout_absolute(
+            document, child, styles, child_top, content, containing, flow,
+        );
     }
     (top - content.y + pending_bottom, floats)
 }
@@ -246,10 +258,12 @@ fn layout_float(
     // A float with an automatic width shrinks to fit its content, bounded by
     // the width of the containing block.
     let imposed = match length(style, PropertyId::Width) {
-        Some(Length::Auto) | None => Some(
-            text::max_content_width(document, styles, node, content.width)
-                .min(content.width.max(0.0)),
-        ),
+        Some(Length::Auto) | None => {
+            let available = content.width.max(0.0);
+            let preferred = text::max_content_width(document, styles, node, available);
+            let minimum = text::min_content_width(document, styles, node, available);
+            Some(minimum.max(available).min(preferred))
+        }
         Some(_) => None,
     };
     let height = layout_block_sized(
@@ -287,6 +301,24 @@ pub(crate) fn layout_block(
     )
 }
 
+/// Lays out one block box whose line boxes keep clear of the floats of its
+/// parent container.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn layout_block_beside(
+    document: &Document,
+    node: NodeId,
+    styles: &ComputedStyles<'_>,
+    border_top: f32,
+    parent: ContentRect,
+    containing: Containing,
+    outside: &float::Floats,
+    flow: &mut Flow<'_>,
+) -> f32 {
+    layout_block_inner(
+        document, node, styles, border_top, parent, containing, None, outside, flow,
+    )
+}
+
 /// Lays out one block box with an imposed content width.
 ///
 /// `Some(width)` takes the place of the `width` read from the style, which a
@@ -303,10 +335,66 @@ pub(crate) fn layout_block_sized(
     width: Option<f32>,
     flow: &mut Flow<'_>,
 ) -> f32 {
+    layout_block_inner(
+        document,
+        node,
+        styles,
+        border_top,
+        parent,
+        containing,
+        width,
+        &float::Floats::new(),
+        flow,
+    )
+}
+
+/// The body of [`layout_block`], with the floats that line boxes must keep
+/// clear of.
+#[allow(clippy::too_many_arguments)]
+fn layout_block_inner(
+    document: &Document,
+    node: NodeId,
+    styles: &ComputedStyles<'_>,
+    border_top: f32,
+    parent: ContentRect,
+    containing: Containing,
+    width: Option<f32>,
+    outside: &float::Floats,
+    flow: &mut Flow<'_>,
+) -> f32 {
     let style = styles.get(node);
     let mut metrics = horizontal_in(style, parent.width, 0.0, Some(flow.viewport));
     if let Some(imposed) = width {
         metrics.content_width = imposed.max(0.0);
+    }
+    let vertical = style.is_some_and(|style| {
+        let mode = style.get(PropertyId::WritingMode).trim();
+        mode.eq_ignore_ascii_case("vertical-rl")
+            || mode.eq_ignore_ascii_case("vertical-lr")
+            || mode.eq_ignore_ascii_case("sideways-rl")
+            || mode.eq_ignore_ascii_case("sideways-lr")
+    });
+    if !vertical
+        && !grid::is_subgrid(style)
+        && let Some(keyword) = width_keyword(style)
+    {
+        let intrinsic = if keyword.eq_ignore_ascii_case("min-content") {
+            text::min_content_width(document, styles, node, parent.width)
+        } else {
+            let maximum = text::max_content_width(document, styles, node, parent.width);
+            if keyword.eq_ignore_ascii_case("fit-content") {
+                let minimum = text::min_content_width(document, styles, node, parent.width);
+                minimum.max(maximum.min(parent.width.max(0.0)))
+            } else {
+                maximum
+            }
+        };
+        let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
+        metrics.content_width = if border_box(style) {
+            (intrinsic - edges).max(0.0)
+        } else {
+            intrinsic.max(0.0)
+        };
     }
     clamp_width(style, parent.width, &mut metrics);
     let x = parent.x + metrics.margin_left;
@@ -315,6 +403,7 @@ pub(crate) fn layout_block_sized(
         + metrics.padding_right
         + 2.0 * metrics.border_width;
     let index = flow.boxes.len();
+    let run_start = flow.runs.len();
     flow.boxes.push(BlockBox {
         x,
         y: border_top,
@@ -329,6 +418,7 @@ pub(crate) fn layout_block_sized(
         clip_path: None,
         gradient: None,
         layer: None,
+        background_clip_text: background_clip_text(style),
         shadow: shadow::box_shadow(style),
         outline: shadow::outline(style),
         clip: None,
@@ -369,17 +459,35 @@ pub(crate) fn layout_block_sized(
     // the floats of the first band.
     let text_top = content.y + children_height;
     let (text_x, text_width) = floats.free(text_top, content);
+    let clip = clips(style).then(|| {
+        let left = x + metrics.border_width;
+        let top = border_top + metrics.border_width;
+        let right = x + width - metrics.border_width;
+        let bottom = content.height.map_or(border_top + 1.0e7, |height| {
+            content.y + height + metrics.padding_bottom
+        });
+        [left, top, right, bottom]
+    });
     let text_height = text::layout_inline_in(
-        document, styles, node, text_x, text_top, text_width, inside, flow,
+        document, styles, node, text_x, text_top, text_width, inside, &floats, outside, clip, flow,
     );
-    let content_height = clamp_height(
-        style,
-        parent.height,
-        parent.width,
-        content.height.unwrap_or(children_height + text_height),
-    );
+    let auto_height = content.height.unwrap_or_else(|| {
+        contain_intrinsic_size(style)
+            .map(|(_, height)| height)
+            .unwrap_or(children_height + text_height)
+    });
+    let content_height = clamp_height(style, parent.height, parent.width, auto_height);
     let height =
         content_height + metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
+    if clips(style) {
+        let block_clip = [
+            x + metrics.border_width,
+            border_top + metrics.border_width,
+            x + width - metrics.border_width,
+            border_top + height - metrics.border_width,
+        ];
+        crate::clip_runs(&mut flow.runs[run_start..], block_clip);
+    }
     if let Some(block) = flow.boxes.get_mut(index) {
         block.height = height;
         block.gradient = gradient(style, width, height);

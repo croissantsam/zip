@@ -27,6 +27,13 @@ const CLASSES: &str = r#"
   function data(node) {
     return node.nodeValue === null ? '' : node.nodeValue;
   }
+  // Replaces the data through the binding, so the mutation is announced even
+  // when the page has replaced a data accessor on a node or its prototype.
+  function replaceData(node, text) {
+    var before = data(node).length;
+    globalThis.__zipSetData(node, text);
+    globalThis.__zipRangeUpdates.replacedData(node, 0, before, text.length);
+  }
   // A processing instruction and a comment are character data too, and their
   // `length` is the length of their data. A document type has none, so the
   // data read is the one that every character-data node shares.
@@ -269,7 +276,7 @@ const CLASSES: &str = r#"
   }
   function cutAfter(node, offset) {
     if (isCharacter(node)) {
-      node.data = data(node).slice(0, offset);
+      replaceData(node, data(node).slice(0, offset));
       return;
     }
     var children = node.childNodes;
@@ -279,7 +286,7 @@ const CLASSES: &str = r#"
   }
   function cutBefore(node, offset) {
     if (isCharacter(node)) {
-      node.data = data(node).slice(offset);
+      replaceData(node, data(node).slice(offset));
       return;
     }
     var children = node.childNodes;
@@ -307,7 +314,7 @@ const CLASSES: &str = r#"
   }
   function cloneWithData(node, text) {
     var copy = node.cloneNode(false);
-    copy.data = text;
+    replaceData(copy, text);
     return copy;
   }
 
@@ -404,7 +411,7 @@ const CLASSES: &str = r#"
     var deepest = levels.containers[levels.containers.length - 1];
     if (isCharacter(node)) {
       deepest.appendChild(cloneWithData(node, data(node).slice(offset)));
-      node.data = data(node).slice(0, offset);
+      replaceData(node, data(node).slice(0, offset));
     } else {
       var children = node.childNodes;
       while (children.length > offset) {
@@ -454,7 +461,7 @@ const CLASSES: &str = r#"
     }
     if (isCharacter(node)) {
       container.appendChild(cloneWithData(node, data(node).slice(0, offset)));
-      node.data = data(node).slice(offset);
+      replaceData(node, data(node).slice(offset));
     } else {
       for (var index = 0; index < offset && node.childNodes.length > 0; index++) {
         container.appendChild(node.childNodes[0]);
@@ -558,7 +565,7 @@ const CLASSES: &str = r#"
     }
     var text = data(node);
     var tail = node.ownerDocument.createTextNode(text.slice(offset));
-    node.data = text.slice(0, offset);
+    replaceData(node, text.slice(0, offset));
     if (node.parentNode !== null) {
       node.parentNode.insertBefore(tail, node.nextSibling);
     }
@@ -996,7 +1003,10 @@ const CLASSES: &str = r#"
       var endOffset = this.__end.offset;
       if (startNode === endNode) {
         if (isCharacter(startNode)) {
-          startNode.data = data(startNode).slice(0, startOffset) + data(startNode).slice(endOffset);
+          replaceData(
+            startNode,
+            data(startNode).slice(0, startOffset) + data(startNode).slice(endOffset)
+          );
         } else {
           var children = startNode.childNodes;
           for (var index = endOffset - 1; index >= startOffset; index--) {
@@ -1037,8 +1047,10 @@ const CLASSES: &str = r#"
           fragment.appendChild(
             cloneWithData(startNode, data(startNode).slice(startOffset, endOffset))
           );
-          startNode.data =
-            data(startNode).slice(0, startOffset) + data(startNode).slice(endOffset);
+          replaceData(
+            startNode,
+            data(startNode).slice(0, startOffset) + data(startNode).slice(endOffset)
+          );
         } else {
           var children = startNode.childNodes;
           for (var index = startOffset; index < endOffset && children.length > startOffset; index++) {
@@ -1059,7 +1071,7 @@ const CLASSES: &str = r#"
           fragment.appendChild(
             cloneWithData(parts.first, data(parts.first).slice(startOffset))
           );
-          parts.first.data = data(parts.first).slice(0, startOffset);
+          replaceData(parts.first, data(parts.first).slice(0, startOffset));
         } else {
           var firstClone = parts.first.cloneNode(false);
           moveAfter(parts.first, startNode, startOffset, firstClone);
@@ -1074,7 +1086,7 @@ const CLASSES: &str = r#"
           fragment.appendChild(
             cloneWithData(parts.last, data(parts.last).slice(0, endOffset))
           );
-          parts.last.data = data(parts.last).slice(endOffset);
+          replaceData(parts.last, data(parts.last).slice(endOffset));
         } else {
           var lastClone = parts.last.cloneNode(false);
           moveBefore(parts.last, endNode, endOffset, lastClone);
@@ -1215,6 +1227,47 @@ const CLASSES: &str = r#"
       return makeRangeLike(this, this.__start, this.__end);
     },
     detach: function () {},
+    expand: function (unit) {
+      sync(this);
+      var node = this.__start.node;
+      if (!isText(node)) {
+        return;
+      }
+      var text = data(node);
+      var offset = this.__start.offset;
+      if (unit !== 'word' && unit !== 'sentence' &&
+          unit !== 'block' && unit !== 'document') {
+        throw new TypeError('Unknown range unit: ' + unit);
+      }
+      var start = 0;
+      var end = text.length;
+      if (unit === 'word') {
+        var isWord = function (character) {
+          return /[\p{L}\p{N}_']/u.test(character);
+        };
+        start = offset;
+        end = offset;
+        while (start > 0 && isWord(text.charAt(start - 1))) start--;
+        while (end < text.length && isWord(text.charAt(end))) end++;
+        // A collapsed point next to a word joins that word when the point
+        // touches it; otherwise the range stays collapsed on the text.
+        if (start === end && offset < text.length && isWord(text.charAt(offset))) {
+          end = offset + 1;
+          while (end < text.length && isWord(text.charAt(end))) end++;
+        }
+      } else if (unit === 'sentence') {
+        start = 0;
+        while (start < offset && !/[.!?]/.test(text.charAt(start))) start++;
+        if (start < offset && /[.!?]/.test(text.charAt(start))) start++;
+        while (start < offset && /\s/.test(text.charAt(start))) start++;
+        end = start;
+        while (end < text.length && !/[.!?]/.test(text.charAt(end))) end++;
+        if (end < text.length) end++;
+        while (end > start && /\s/.test(text.charAt(end - 1))) end--;
+      }
+      this.setStart(node, start);
+      this.setEnd(node, end);
+    },
     toString: function () {
       sync(this);
       var output = '';
@@ -1422,45 +1475,47 @@ const LIVE: &str = r#"
   // parent before the insertion shifts the offsets of the new one.
   // The position of each moved node in its old parent, read once per parent.
   //
-  // A fragment of n children used to ask for each position on its own, and one
-  // position costs the walk from the first sibling, so the move cost n squared
-  // steps of `nextSibling`. One walk of each parent answers all of them.
-  function positionsOf(moved) {
-    var byParent = new Map();
+  // The first loop counts how many moved nodes each old parent has. A single
+  // move then uses `fastIndexOf`, which is constant time at either end, and
+  // only a parent that loses several children pays for one walk of its child
+  // list. A fragment of n children used to ask for each position on its own,
+  // which cost n squared steps of `nextSibling`.
+  function movingState(node) {
+    var moved = movingNodes(node);
+    var removed = [];
+    var counts = new Map();
+    for (var index = 0; index < moved.length; index++) {
+      var parent = moved[index].parentNode;
+      if (parent !== null) {
+        counts.set(parent, (counts.get(parent) || 0) + 1);
+      }
+    }
+    var positions = new Map();
     for (var index = 0; index < moved.length; index++) {
       var parent = moved[index].parentNode;
       if (parent === null) {
         continue;
       }
-      var positions = byParent.get(parent);
-      if (positions === undefined) {
-        positions = new Map();
-        var position = 0;
-        for (var child = parent.firstChild; child !== null; child = child.nextSibling) {
-          positions.set(child, position);
-          position += 1;
-        }
-        byParent.set(parent, positions);
-      }
-    }
-    return byParent;
-  }
-
-  function movingState(node) {
-    var moved = movingNodes(node);
-    var removed = [];
-    var positions = positionsOf(moved);
-    for (var index = 0; index < moved.length; index++) {
-      var parent = moved[index].parentNode;
-      if (parent !== null) {
+      var at;
+      if (counts.get(parent) === 1) {
+        at = fastIndexOf(parent, moved[index]);
+      } else {
         var inParent = positions.get(parent);
-        var at = inParent === undefined ? fastIndexOf(parent, moved[index]) : inParent.get(moved[index]);
-        removed.push({
-          parent: parent,
-          index: at === undefined ? fastIndexOf(parent, moved[index]) : at,
-          node: moved[index]
-        });
+        if (inParent === undefined) {
+          inParent = new Map();
+          var position = 0;
+          for (var child = parent.firstChild; child !== null; child = child.nextSibling) {
+            inParent.set(child, position);
+            position += 1;
+          }
+          positions.set(parent, inParent);
+        }
+        at = inParent.get(moved[index]);
+        if (at === undefined) {
+          at = fastIndexOf(parent, moved[index]);
+        }
       }
+      removed.push({ parent: parent, index: at, node: moved[index] });
     }
     return { moved: moved, removed: removed };
   }
@@ -1962,6 +2017,116 @@ const OPAQUE: &str = r#"
       writable: textDescriptor.writable,
       enumerable: textDescriptor.enumerable,
       configurable: true
+    });
+  }
+
+  // Highlights and the CSS.highlights registry.
+  var HIGHLIGHT_RANGES = new WeakMap();
+  function Highlight() {
+    if (!(this instanceof Highlight)) {
+      throw new TypeError("Failed to construct 'Highlight': constructor requires 'new'.");
+    }
+    var ranges = new Set();
+    for (var index = 0; index < arguments.length; index++) {
+      var range = arguments[index];
+      if (!(range instanceof AbstractRange)) {
+        throw new TypeError('The value is not an AbstractRange');
+      }
+      ranges.add(range);
+    }
+    HIGHLIGHT_RANGES.set(this, ranges);
+  }
+  function highlightSet(highlight) {
+    var set = HIGHLIGHT_RANGES.get(highlight);
+    if (set === undefined) {
+      throw new TypeError('Illegal invocation');
+    }
+    return set;
+  }
+  Object.defineProperty(Highlight.prototype, Symbol.toStringTag, {
+    value: 'Highlight', configurable: true
+  });
+  Object.defineProperty(Highlight.prototype, 'size', {
+    get: function () { return highlightSet(this).size; },
+    configurable: true
+  });
+  Highlight.prototype.add = function (range) {
+    if (!(range instanceof AbstractRange)) {
+      throw new TypeError('The value is not an AbstractRange');
+    }
+    highlightSet(this).add(range);
+    return this;
+  };
+  Highlight.prototype.delete = function (range) {
+    return highlightSet(this).delete(range);
+  };
+  Highlight.prototype.has = function (range) {
+    return highlightSet(this).has(range);
+  };
+  Highlight.prototype.clear = function () {
+    highlightSet(this).clear();
+  };
+  Highlight.prototype.forEach = function (callback, thisArg) {
+    highlightSet(this).forEach(callback, thisArg);
+  };
+  Highlight.prototype.values = function () {
+    return highlightSet(this).values();
+  };
+  Highlight.prototype.keys = function () {
+    return highlightSet(this).keys();
+  };
+  Highlight.prototype.entries = function () {
+    return highlightSet(this).entries();
+  };
+  Highlight.prototype[Symbol.iterator] = Highlight.prototype.values;
+  globalThis.Highlight = Highlight;
+
+  function HighlightRegistry() {
+    throw new TypeError('Illegal constructor');
+  }
+  var HIGHLIGHTS = new Map();
+  Object.defineProperty(HighlightRegistry.prototype, Symbol.toStringTag, {
+    value: 'HighlightRegistry', configurable: true
+  });
+  Object.defineProperty(HighlightRegistry.prototype, 'size', {
+    get: function () { return HIGHLIGHTS.size; },
+    configurable: true
+  });
+  HighlightRegistry.prototype.set = function (name, highlight) {
+    if (!(highlight instanceof Highlight)) {
+      throw new TypeError('The value is not a Highlight');
+    }
+    HIGHLIGHTS.set(String(name), highlight);
+    return this;
+  };
+  HighlightRegistry.prototype.clear = function () { HIGHLIGHTS.clear(); };
+  HighlightRegistry.prototype.delete = function (name) {
+    return HIGHLIGHTS.delete(String(name));
+  };
+  HighlightRegistry.prototype.get = function (name) {
+    return HIGHLIGHTS.get(String(name));
+  };
+  HighlightRegistry.prototype.has = function (name) {
+    return HIGHLIGHTS.has(String(name));
+  };
+  HighlightRegistry.prototype.forEach = function (callback, thisArg) {
+    HIGHLIGHTS.forEach(function (highlight, name) {
+      callback.call(thisArg, highlight, name, this);
+    }, this);
+  };
+  HighlightRegistry.prototype.keys = function () { return HIGHLIGHTS.keys(); };
+  HighlightRegistry.prototype.values = function () { return HIGHLIGHTS.values(); };
+  HighlightRegistry.prototype.entries = function () { return HIGHLIGHTS.entries(); };
+  HighlightRegistry.prototype[Symbol.iterator] = HighlightRegistry.prototype.entries;
+  HighlightRegistry.prototype.highlightsFromPoint = function () { return []; };
+  globalThis.HighlightRegistry = HighlightRegistry;
+  if (globalThis.CSS === undefined || globalThis.CSS === null) {
+    globalThis.CSS = {};
+  }
+  if (globalThis.CSS.highlights === undefined) {
+    Object.defineProperty(globalThis.CSS, 'highlights', {
+      value: Object.create(HighlightRegistry.prototype),
+      writable: true, enumerable: true, configurable: true
     });
   }
 })();

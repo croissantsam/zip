@@ -27,7 +27,7 @@ use super::bindings::{error, node_from_object, node_object, set_function, string
 use super::realm;
 use super::with_session_mut;
 use crate::ScriptError;
-use v8::{Array, FunctionCallbackArguments, PinScope, ReturnValue, Value};
+use v8::{Array, FunctionCallbackArguments, Local, PinScope, ReturnValue, Value};
 use zip_dom::NodeId;
 
 /// The registry, the custom element state and the hooks.
@@ -285,8 +285,33 @@ const CLASSES: &str = r#"
     }
   }
 
+  // The window of the node document of an element, or null when the document
+  // has no browsing context.
+  function documentRealmOf(element) {
+    try {
+      var document = element.ownerDocument;
+      if (document === null || document === undefined) {
+        return null;
+      }
+      var view = document.defaultView;
+      return view === null || view === undefined ? null : view;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  // The global registry of the node document of an element.
+  function documentRegistry(element) {
+    var view = documentRealmOf(element);
+    if (view === null) {
+      return GLOBAL;
+    }
+    var registry = view.customElements;
+    return registry === undefined || registry === null ? GLOBAL : registry;
+  }
+
   // Returns the registry of an element: its own, the one of the shadow root
-  // that holds it, or the global registry of the realm.
+  // that holds it, or the global registry of its node document.
   function registryFor(element) {
     var own = ELEMENT_REGISTRY.get(element);
     if (own !== undefined) {
@@ -307,10 +332,10 @@ const CLASSES: &str = r#"
         if (chosen !== undefined) {
           return chosen;
         }
-        return GLOBAL;
+        return documentRegistry(element);
       }
     }
-    return GLOBAL;
+    return documentRegistry(element);
   }
 
   // Returns the definition an element names in its registry, or undefined.
@@ -413,7 +438,18 @@ const CLASSES: &str = r#"
   }
 
   // Upgrades the unknown candidate `element` when its registry defines it.
+  // The upgrade runs in the realm of the node document, which owns the
+  // registry and the constructor of the definition.
   function upgradeCandidate(element) {
+    var view = documentRealmOf(element);
+    if (view !== null && view !== globalThis &&
+        typeof view.__zipCustomElementUpgradeCandidate === 'function') {
+      return view.__zipCustomElementUpgradeCandidate(element);
+    }
+    return upgradeCandidateLocal(element);
+  }
+
+  function upgradeCandidateLocal(element) {
     var state = STATES.get(element);
     if (state !== undefined && state.state === 'custom') {
       return state;
@@ -506,7 +542,18 @@ const CLASSES: &str = r#"
   var hasInstance = Object.getOwnPropertyDescriptor(
     NativeHTMLElement, Symbol.hasInstance);
   if (hasInstance !== undefined) {
-    Object.defineProperty(HTMLElement, Symbol.hasInstance, hasInstance);
+    // A parsed element keeps `Element.prototype`, so the interface check of
+    // `HTMLElement` must still read the node kind when `this` is the wrapper
+    // below. A subclass keeps the prototype-chain check.
+    Object.defineProperty(HTMLElement, Symbol.hasInstance, {
+      value: function (value) {
+        if (this === HTMLElement || this === NativeHTMLElement) {
+          return hasInstance.value.call(NativeHTMLElement, value);
+        }
+        return Function.prototype[Symbol.hasInstance].call(this, value);
+      },
+      configurable: true
+    });
   }
   Object.defineProperty(HTMLElement.prototype, 'constructor', {
     value: HTMLElement, writable: true, configurable: true
@@ -577,34 +624,30 @@ const CLASSES: &str = r#"
     configurable: true
   });
 
+  globalThis.__zipCustomElementUpgradeCandidate = function (element) {
+    return upgradeCandidateLocal(element);
+  };
+
   // The hook of `document.createElement` and `createElementNS`: an element the
   // creator made takes its `is` and registry options and upgrades at once.
-  globalThis.__zipCustomElementCreated = function (element, args) {
+  globalThis.__zipCustomElementCreated = function (element, options) {
     if (element === null || typeof element !== 'object' || element.nodeType !== 1) {
       return;
     }
     if (element.namespaceURI !== XHTML) {
       return;
     }
-    var options;
-    if (args !== undefined && args !== null) {
-      if (args.length >= 3 && args[2] !== null && typeof args[2] === 'object') {
-        options = args[2];
-      } else if (args.length === 2 && args[1] !== null && typeof args[1] === 'object') {
-        options = args[1];
-      }
-    }
-    if (options !== undefined) {
-      var registryOption = options.customElementRegistry;
-      if (registryOption !== undefined) {
-        ELEMENT_REGISTRY.set(element, registryOption);
-      }
+    var registryOption;
+    if (options !== undefined && options !== null &&
+        (typeof options === 'object' || typeof options === 'function')) {
+      registryOption = options.customElementRegistry;
       var isOption = options.is;
       if (isOption !== undefined && isOption !== null) {
-        var isName = String(isOption);
-        element.setAttribute('is', isName);
+        element.setAttribute('is', String(isOption));
       }
     }
+    ELEMENT_REGISTRY.set(element,
+      registryOption === undefined ? documentRegistry(element) : registryOption);
     upgradeCandidate(element);
   };
 
@@ -711,6 +754,27 @@ const CLASSES: &str = r#"
   };
 })();
 "#;
+
+/// Runs the creation hook after `document.createElement` or
+/// `createElementNS` builds an element: the element takes its options and
+/// upgrades at once.
+pub(crate) fn created(
+    scope: &mut PinScope<'_, '_>,
+    element: Local<'_, v8::Object>,
+    options: Local<'_, Value>,
+) {
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, "__zipCustomElementCreated") else {
+        return;
+    };
+    let Some(hook) = global
+        .get(scope, key.into())
+        .and_then(|value| Local::<v8::Function>::try_from(value).ok())
+    else {
+        return;
+    };
+    let _ = hook.call(scope, global.into(), &[element.into(), options]);
+}
 
 /// Installs `customElements` into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
