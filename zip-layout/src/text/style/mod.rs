@@ -85,6 +85,21 @@ pub(super) enum Inset {
     Percent(f32),
 }
 
+/// How `text-transform` changes the characters of a text run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum TextTransform {
+    /// No change.
+    None,
+    /// Uppercase every letter.
+    Uppercase,
+    /// Lowercase every letter.
+    Lowercase,
+    /// Uppercase the first letter of every word.
+    Capitalize,
+    /// Map ASCII spaces and printable characters to their full-width forms.
+    FullWidth,
+}
+
 /// The style of one stretch of inline text.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct TextStyle {
@@ -100,6 +115,8 @@ pub(super) struct TextStyle {
     pub(super) color: [u8; 4],
     /// How the text treats white space.
     pub(super) white_space: WhiteSpace,
+    /// Character case and width transform.
+    pub(super) transform: TextTransform,
     /// Decoration lines of this text, from `text-decoration-*`.
     pub(super) decoration: Option<Decoration>,
     /// Number of character cells between two tab stops, from `tab-size`.
@@ -121,6 +138,22 @@ pub(super) struct TextStyle {
     pub(super) right_margin: f32,
 }
 
+/// Reads `text-transform` into the forms the text pass applies.
+fn transform(text: &str) -> TextTransform {
+    let text = text.trim();
+    if text.eq_ignore_ascii_case("uppercase") {
+        TextTransform::Uppercase
+    } else if text.eq_ignore_ascii_case("lowercase") {
+        TextTransform::Lowercase
+    } else if text.eq_ignore_ascii_case("capitalize") {
+        TextTransform::Capitalize
+    } else if text.eq_ignore_ascii_case("full-width") {
+        TextTransform::FullWidth
+    } else {
+        TextTransform::None
+    }
+}
+
 impl TextStyle {
     /// Reads the text properties of one element whose font size is resolved.
     fn read(style: Option<&ComputedStyle<'_>>, font_size: f32) -> Self {
@@ -132,6 +165,7 @@ impl TextStyle {
                 word_spacing: 0.0,
                 color: [0, 0, 0, 255],
                 white_space: WhiteSpace::Normal,
+                transform: TextTransform::None,
                 decoration: None,
                 tab_size: 8.0,
                 underline_offset: 0.0,
@@ -156,6 +190,7 @@ impl TextStyle {
             word_spacing: spacing(style.get(PropertyId::WordSpacing), font_size),
             color,
             white_space: WhiteSpace::read(style.get(PropertyId::WhiteSpace)),
+            transform: transform(style.get(PropertyId::TextTransform)),
             decoration,
             tab_size: tab_size(style.get(PropertyId::TabSize), font_size),
             underline_offset: underline_offset(

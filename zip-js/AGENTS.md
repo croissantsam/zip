@@ -81,8 +81,13 @@ CSS layout or the shell.
   default reader. The bytes are enqueued in chunks of at most 16 KiB. A
   response that arrives whole is one buffered stream; the transport does not
   yet deliver a body by pieces.
-- A `same-origin` request that lands on another origin is a network error, and
-  a `no-cors` request that lands on another origin is an opaque response.
+- A `same-origin` request that lands on another origin is a network error.
+  A response keeps the `basic` type only when the page origin matches every
+  hop of its chain; a chain that leaves the page origin gives `cors` for a
+  `cors` request and `opaque` for a `no-cors` request. A URL with an opaque
+  origin such as `data:` stays `basic`. A `manual` redirect of a same-origin
+  `no-cors` request is an opaque redirect, while a cross-origin one is a
+  network error.
 - A body crosses the host boundary as one code point per byte, so binary
   content survives without an array buffer handle. `TextEncoder` and
   `TextDecoder` do not exist in the isolate, so `src/net.js` carries its own
@@ -287,6 +292,11 @@ a  plain `location` object. The setters go back through the brick, so a value
   imported script does not run when it connects. `document.permissionsPolicy`
   lists `sync-xhr` in `features()`, the Permissions Policy feature that
   `XMLHttpRequest` integrates with.
+- A tree write that connects a classic script element with a non-empty `src`
+  marks it started at once and runs its text in a task, so a synchronous
+  `XMLHttpRequest` that follows the insertion ends before the script runs.
+  `__zipLoadScriptSource` gives the text: a `data:` URL is decoded by this
+  crate and any other URL comes from the host loader.
 - `FormData` is an ordered entry list. A `Blob` in an entry is a `File`
   named `blob`, or the filename the author gave, and a form-built `FormData`
   refuses a filename. A name and a string value are `USVString`s. A constructor

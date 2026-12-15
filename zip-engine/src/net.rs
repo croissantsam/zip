@@ -168,7 +168,7 @@ impl HttpNetwork {
             body: fetched.response.body,
             url: fetched.url.as_str().to_owned(),
             redirected: fetched.redirected,
-            url_list: vec![fetched.url.as_str().to_owned()],
+            url_list: fetched.url_list,
         })
     }
 
@@ -522,6 +522,6 @@ fn response_of(fetched: Fetched) -> Response {
         body: fetched.response.body,
         url: fetched.url.as_str().to_owned(),
         redirected: fetched.redirected,
-        url_list: vec![fetched.url.as_str().to_owned()],
+        url_list: fetched.url_list,
     }
 }

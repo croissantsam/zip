@@ -149,21 +149,30 @@ fn origin(page: &Url) -> String {
 
 /// Sets the `Origin` field of one request for its current URL.
 ///
-/// The standard sends `Origin` when the request crosses an origin, and the
-/// value is always the origin of the document, never the one of the hop. A
-/// same-origin request carries no field, whatever its method. A request whose
-/// chain left the origin of the document and came back carries `null`, because
-/// the standard taints the origin of such a request.
-fn apply_origin(request: &mut HttpRequest, page_origin: Option<&str>, tainted: bool) {
+/// The standard sends `Origin` when the request crosses an origin, whatever
+/// the method, and the value is always the origin of the document, never the
+/// one of the hop. The first hop of a same-origin request carries it when the
+/// method is not `GET` or `HEAD`, as `fetch/api/basic/request-headers.any.js`
+/// checks; a redirected same-origin hop carries none. A request whose chain
+/// left the origin of the document and came back carries `null`, because the
+/// standard taints the origin of such a request.
+fn apply_origin(
+    request: &mut HttpRequest,
+    page_origin: Option<&str>,
+    tainted: bool,
+    redirected: bool,
+) {
     let Some(page_origin) = page_origin else {
         return;
     };
     let cross = request.url().origin().as_deref() != Some(page_origin);
+    let method = request.method();
+    let first_same_origin = !redirected && method != "GET" && method != "HEAD";
     let mut next = request.clone();
     next.remove_header("origin");
     if tainted {
         next = next.with_header("origin", "null");
-    } else if cross {
+    } else if cross || first_same_origin {
         next = next.with_header("origin", page_origin);
     }
     *request = next;
@@ -262,12 +271,15 @@ pub struct Fetched {
     pub url: Url,
     /// Whether at least one redirect was followed.
     pub redirected: bool,
+    /// Every URL of the chain, in request order, ending with `url`.
+    pub url_list: Vec<String>,
 }
 
 impl Fetched {
     /// Wraps a response that was not redirected.
     fn new(response: HttpResponse, url: Url) -> Self {
         Self {
+            url_list: vec![url.as_str().to_owned()],
             response,
             url,
             redirected: false,
@@ -510,7 +522,7 @@ impl Client {
             .and_then(|page| page.origin());
         let mut referrer_policy = ReferrerPolicy::parse(referrer_policy);
         apply_referrer(&mut request, &mut current, referrer_policy);
-        apply_origin(&mut request, page_origin.as_deref(), false);
+        apply_origin(&mut request, page_origin.as_deref(), false, false);
         // A `data:` URL needs no socket: the client decodes it and answers as
         // the user agent that owns the bytes. `fetch/api/basic/scheme-data`
         // checks the status, the content type and the body.
@@ -592,11 +604,13 @@ impl Client {
         }
         let mut hops = 0;
         let mut redirected = false;
+        let mut urls = Vec::new();
         // The standard taints the origin of a request whose redirect chain
         // leaves the origin of the document and then crosses again, so the
         // `Origin` field of the hops after it is `null`.
         let mut tainted = false;
         let response = loop {
+            urls.push(request.url().as_str().to_owned());
             if hops > 0 && cors_mode {
                 if let Some(page) = page_origin.as_deref() {
                     if is_cross_origin(&request, page) {
@@ -640,7 +654,7 @@ impl Client {
             }
             request = next;
             apply_referrer(&mut request, &mut current, referrer_policy);
-            apply_origin(&mut request, page_origin.as_deref(), tainted);
+            apply_origin(&mut request, page_origin.as_deref(), tainted, true);
         };
         let url = request.url().clone();
         if !cacheable(&request) {
@@ -652,6 +666,7 @@ impl Client {
                     response,
                     url,
                     redirected,
+                    url_list: urls,
                 },
                 &request,
                 page_origin.as_deref(),
@@ -665,6 +680,7 @@ impl Client {
                         response: stored,
                         url,
                         redirected,
+                        url_list: urls,
                     },
                     &request,
                     page_origin.as_deref(),
@@ -689,6 +705,7 @@ impl Client {
                     response,
                     url,
                     redirected,
+                    url_list: urls,
                 },
                 &request,
                 page_origin.as_deref(),
@@ -700,6 +717,7 @@ impl Client {
                 response,
                 url,
                 redirected,
+                url_list: urls,
             },
             &request,
             page_origin.as_deref(),
@@ -1260,9 +1278,18 @@ fn data_response(request: &HttpRequest, max_body: usize) -> Result<HttpResponse,
     if data.bytes().len() > max_body {
         return Err(HttpError::BodyTooLarge);
     }
-    // A `text/plain` data URL defaults to US-ASCII, as the URL standard says;
-    // any other media type carries a charset only when the URL names one.
+    // A data URL with no media type defaults to `text/plain` with US-ASCII, as
+    // the URL standard says; a declared `text/plain` carries a charset only
+    // when the URL names one.
+    let declared = request
+        .url()
+        .as_str()
+        .strip_prefix("data:")
+        .and_then(|rest| rest.split(',').next())
+        .and_then(|meta| meta.split(';').next())
+        .is_some_and(|media| media.contains('/'));
     let content_type = match (data.mime_type(), data.charset()) {
+        ("text/plain", None) if declared => "text/plain".to_owned(),
         ("text/plain", None) => "text/plain;charset=US-ASCII".to_owned(),
         (mime, None) => mime.to_owned(),
         (mime, Some(charset)) => format!("{mime};charset={charset}"),

@@ -794,7 +794,12 @@
       var onload = globalThis.onload;
       if (typeof onload === 'function') {
         try {
-          onload.call(globalThis, new HarnessEvent('load'));
+          var loadEvent = new HarnessEvent('load');
+          if (typeof globalThis.__zipInvokeEventHandler === 'function') {
+            globalThis.__zipInvokeEventHandler(onload, globalThis, loadEvent);
+          } else {
+            onload.call(globalThis, loadEvent);
+          }
         } catch (error) {
           state.scriptErrors.push(String(error));
           recordFailure('load: ' + error);

@@ -120,6 +120,12 @@ const NAMED: &str = r#"
   // first `iframe` of the document, as `window.frames[0]` is.
   var INDEX = /^(0|[1-9][0-9]*)$/;
 
+  // The number of child browsing contexts of this document: the frames and
+  // iframes that finished their insertion steps.
+  globalThis.__zipDocumentFrameCount = function () {
+    return frameList(globalThis.document).length;
+  };
+
   // A named property never throws: a name the document cannot answer is
   // absent, whatever the document does while it looks.
   globalThis.__zipNamedLookup = function (name) {
@@ -128,7 +134,8 @@ const NAMED: &str = r#"
         return frameList(globalThis.document);
       }
       if (INDEX.test(name)) {
-        return frameList(globalThis.document).item(Number(name));
+        var indexed = frameList(globalThis.document).item(Number(name));
+        return indexed === null ? undefined : indexed;
       }
       return lookup(globalThis.document, name);
     } catch (error) {
@@ -199,7 +206,7 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
 fn named_getter(
     scope: &mut PinScope<'_, '_>,
     name: Local<'_, Name>,
-    _arguments: PropertyCallbackArguments<'_>,
+    arguments: PropertyCallbackArguments<'_>,
     return_value: ReturnValue<'_, Value>,
 ) -> Intercepted {
     let key: Local<'_, Value> = name.into();
@@ -210,7 +217,8 @@ fn named_getter(
         return Intercepted::kNo;
     }
     let _guard = Resolving;
-    resolve(scope, name, return_value)
+    let context = arguments.holder().get_creation_context(scope);
+    resolve(scope, name, context, return_value)
 }
 
 /// Answers one index of the global through the child windows.
@@ -220,14 +228,15 @@ fn named_getter(
 fn indexed_getter(
     scope: &mut PinScope<'_, '_>,
     index: u32,
-    _arguments: PropertyCallbackArguments<'_>,
+    arguments: PropertyCallbackArguments<'_>,
     return_value: ReturnValue<'_, Value>,
 ) -> Intercepted {
     if RESOLVING.with(|flag| flag.replace(true)) {
         return Intercepted::kNo;
     }
     let _guard = Resolving;
-    resolve_text(scope, &index.to_string(), return_value)
+    let context = arguments.holder().get_creation_context(scope);
+    resolve_text(scope, &index.to_string(), context, return_value)
 }
 
 /// Clears the resolving flag when the handler returns, on every path.
@@ -243,16 +252,18 @@ impl Drop for Resolving {
 fn resolve(
     scope: &mut PinScope<'_, '_>,
     name: Local<'_, Name>,
+    context: Option<Local<'_, v8::Context>>,
     return_value: ReturnValue<'_, Value>,
 ) -> Intercepted {
     let key = name.to_rust_string_lossy(scope);
-    resolve_text(scope, &key, return_value)
+    resolve_text(scope, &key, context, return_value)
 }
 
 /// Resolves one name, as text, through the JavaScript helper of the realm.
 fn resolve_text(
     scope: &mut PinScope<'_, '_>,
     key: &str,
+    context: Option<Local<'_, v8::Context>>,
     mut return_value: ReturnValue<'_, Value>,
 ) -> Intercepted {
     if key.is_empty() {
@@ -261,7 +272,8 @@ fn resolve_text(
     let Some(helper_name) = string(scope, "__zipNamedLookup") else {
         return Intercepted::kNo;
     };
-    let global = scope.get_current_context().global(scope);
+    let target = context.unwrap_or_else(|| scope.get_current_context());
+    let global = target.global(scope);
     let Some(helper) = global.get(scope, helper_name.into()) else {
         return Intercepted::kNo;
     };

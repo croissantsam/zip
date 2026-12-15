@@ -94,17 +94,14 @@ function appendArc(pts, cx, cy, rx, ry, rotation, start, end, anticlockwise, mat
   var sweep;
   if (!anticlockwise) {
     var clockwiseDelta = end - start;
-    if (Math.abs(clockwiseDelta) >= TWO_PI) sweep = TWO_PI;
-    else {
-      sweep = clockwiseDelta % TWO_PI;
-      if (sweep < 0) sweep += TWO_PI;
-    }
+    if (clockwiseDelta >= TWO_PI) sweep = TWO_PI;
+    else sweep = ((clockwiseDelta % TWO_PI) + TWO_PI) % TWO_PI;
   } else {
     var anticlockwiseDelta = start - end;
-    if (Math.abs(anticlockwiseDelta) >= TWO_PI) sweep = -TWO_PI;
+    if (anticlockwiseDelta >= TWO_PI) sweep = -TWO_PI;
     else {
-      sweep = anticlockwiseDelta % TWO_PI;
-      if (sweep > 0) sweep -= TWO_PI;
+      var wrapped = ((end - start) % TWO_PI + TWO_PI) % TWO_PI;
+      sweep = wrapped === 0 ? 0 : -(TWO_PI - wrapped);
     }
   }
   var scale = matrix ? matScale(matrix) : 1;

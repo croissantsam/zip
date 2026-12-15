@@ -423,7 +423,12 @@ const WINDOW: &str = r#"
   });
 
   Object.defineProperty(view, 'length', {
-    get: function () { return count(globalThis.__zipFrameCount()); },
+    get: function () {
+      if (typeof globalThis.__zipDocumentFrameCount === 'function') {
+        return count(globalThis.__zipDocumentFrameCount());
+      }
+      return count(globalThis.__zipFrameCount());
+    },
     configurable: true
   });
 

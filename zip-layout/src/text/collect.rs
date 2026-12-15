@@ -7,7 +7,7 @@
 
 use super::control::Control;
 use super::inline_box::InlineBox;
-use super::style::{TextStyle, WhiteSpace, resolve};
+use super::style::{TextStyle, TextTransform, WhiteSpace, resolve};
 use crate::is_block_child;
 use zip_dom::{Document, NodeId};
 use zip_style::{ComputedStyles, PropertyId};
@@ -313,6 +313,52 @@ fn content(document: &Document, children: &[NodeId], text: &mut String) {
     }
 }
 
+/// Applies `text-transform` to the characters of one text node.
+fn transform_text(text: &str, transform: TextTransform, collapse: bool) -> String {
+    match transform {
+        TextTransform::None => text.to_string(),
+        TextTransform::Uppercase => text.chars().flat_map(char::to_uppercase).collect(),
+        TextTransform::Lowercase => text.chars().flat_map(char::to_lowercase).collect(),
+        TextTransform::Capitalize => {
+            let mut start = true;
+            let mut out = String::new();
+            for character in text.chars() {
+                if character.is_whitespace() {
+                    start = true;
+                    out.push(character);
+                } else if start {
+                    start = false;
+                    out.extend(character.to_uppercase());
+                } else {
+                    out.push(character);
+                }
+            }
+            out
+        }
+        TextTransform::FullWidth => {
+            let mut space = false;
+            let mut out = String::new();
+            for character in text.chars() {
+                if character == ' ' {
+                    if collapse && space {
+                        continue;
+                    }
+                    space = true;
+                    out.push('\u{3000}');
+                } else {
+                    space = false;
+                    if ('!'..='~').contains(&character) {
+                        out.push(char::from_u32(character as u32 + 0xFEE0).unwrap_or(character));
+                    } else {
+                        out.push(character);
+                    }
+                }
+            }
+            out
+        }
+    }
+}
+
 /// Appends the characters of one text node, applying white space rules.
 pub(super) fn append(
     text: &str,
@@ -321,6 +367,14 @@ pub(super) fn append(
     pending: &mut Pending,
 ) {
     let white_space = style.white_space;
+    let transformed;
+    let text = match style.transform {
+        TextTransform::None => text,
+        transform => {
+            transformed = transform_text(text, transform, !white_space.keeps_spaces());
+            &transformed
+        }
+    };
     let mut characters = text.chars().peekable();
     while let Some(mut character) = characters.next() {
         // A carriage return stands for a line feed, and CRLF counts as one.

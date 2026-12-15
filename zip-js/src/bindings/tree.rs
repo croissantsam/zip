@@ -240,20 +240,18 @@ pub(crate) fn node_append_child(
     } else {
         Vec::new()
     };
-    let previous = if observing {
-        session_siblings(child).0
-    } else {
-        None
-    };
-    // A child that leaves another parent leaves it before it lands here.
-    let old_parent = if observing {
+    // A child that leaves another parent leaves it before it lands here. A
+    // child that already belongs to this parent leaves it too, and its removal
+    // is a record of its own, before the addition.
+    let old_parent_all = if observing {
         with_session(|session| session.document.node(child).and_then(|node| node.parent()))
             .flatten()
-            .filter(|old_parent| *old_parent != parent)
     } else {
         None
     };
-    let (old_previous, old_next) = if old_parent.is_some() {
+    let old_parent = old_parent_all.filter(|old_parent| *old_parent != parent);
+    let same_parent = old_parent_all == Some(parent);
+    let (old_previous, old_next) = if old_parent_all.is_some() {
         session_siblings(child)
     } else {
         (None, None)
@@ -275,6 +273,35 @@ pub(crate) fn node_append_child(
                         old_next,
                     );
                 }
+                if same_parent {
+                    super::super::mutation::announce_child_list(
+                        scope,
+                        parent,
+                        &[],
+                        &[child],
+                        old_previous,
+                        old_next,
+                    );
+                }
+                let from_fragment = with_session(|session| {
+                    dom::kind(&session.document, child)
+                        == Some(dom::NodeKind::TemplateContents)
+                })
+                .unwrap_or(false);
+                if from_fragment && !landed.is_empty() {
+                    super::super::mutation::announce_child_list(
+                        scope,
+                        child,
+                        &[],
+                        &landed,
+                        None,
+                        None,
+                    );
+                }
+                let previous = landed
+                    .first()
+                    .map(|first| session_siblings(*first).0)
+                    .unwrap_or(None);
                 super::super::mutation::announce_child_list(
                     scope,
                     parent,
@@ -384,19 +411,15 @@ pub(crate) fn node_insert_before(
     } else {
         Vec::new()
     };
-    let previous = if observing {
-        session_siblings(child).0
-    } else {
-        None
-    };
-    let old_parent = if observing {
+    let old_parent_all = if observing {
         with_session(|session| session.document.node(child).and_then(|node| node.parent()))
             .flatten()
-            .filter(|old_parent| *old_parent != parent)
     } else {
         None
     };
-    let (old_previous, old_next) = if old_parent.is_some() {
+    let old_parent = old_parent_all.filter(|old_parent| *old_parent != parent);
+    let same_parent = old_parent_all == Some(parent);
+    let (old_previous, old_next) = if old_parent_all.is_some() {
         session_siblings(child)
     } else {
         (None, None)
@@ -419,6 +442,35 @@ pub(crate) fn node_insert_before(
                         old_next,
                     );
                 }
+                if same_parent {
+                    super::super::mutation::announce_child_list(
+                        scope,
+                        parent,
+                        &[],
+                        &[child],
+                        old_previous,
+                        old_next,
+                    );
+                }
+                let from_fragment = with_session(|session| {
+                    dom::kind(&session.document, child)
+                        == Some(dom::NodeKind::TemplateContents)
+                })
+                .unwrap_or(false);
+                if from_fragment && !landed.is_empty() {
+                    super::super::mutation::announce_child_list(
+                        scope,
+                        child,
+                        &[],
+                        &landed,
+                        None,
+                        None,
+                    );
+                }
+                let previous = landed
+                    .first()
+                    .map(|first| session_siblings(*first).0)
+                    .unwrap_or(None);
                 super::super::mutation::announce_child_list(
                     scope,
                     parent,
@@ -755,12 +807,7 @@ pub(crate) fn node_replace_child(
     } else {
         Vec::new()
     };
-    let (previous, next) = if observing {
-        session_siblings(old_child)
-    } else {
-        (None, None)
-    };
-    let old_parent = if observing {
+    let old_parent_all = if observing {
         with_session(|session| {
             session
                 .document
@@ -768,11 +815,13 @@ pub(crate) fn node_replace_child(
                 .and_then(|node| node.parent())
         })
         .flatten()
-        .filter(|old_parent| *old_parent != parent)
     } else {
         None
     };
-    let (old_previous, old_next) = if old_parent.is_some() {
+    let old_parent = old_parent_all.filter(|old_parent| *old_parent != parent);
+    let self_replace = new_child == old_child;
+    let same_parent = old_parent_all == Some(parent) && !self_replace;
+    let (old_previous, old_next) = if old_parent_all.is_some() {
         session_siblings(new_child)
     } else {
         (None, None)
@@ -794,14 +843,43 @@ pub(crate) fn node_replace_child(
                         old_next,
                     );
                 }
-                super::super::mutation::announce_child_list(
-                    scope,
-                    parent,
-                    &added,
-                    &[old_child],
-                    previous,
-                    next,
-                );
+                if same_parent {
+                    super::super::mutation::announce_child_list(
+                        scope,
+                        parent,
+                        &[],
+                        &[new_child],
+                        old_previous,
+                        old_next,
+                    );
+                }
+                if self_replace {
+                    super::super::mutation::announce_child_list(
+                        scope,
+                        parent,
+                        &[],
+                        &[new_child],
+                        None,
+                        None,
+                    );
+                    super::super::mutation::announce_child_list(
+                        scope,
+                        parent,
+                        &added,
+                        &[],
+                        None,
+                        None,
+                    );
+                } else {
+                    super::super::mutation::announce_child_list(
+                        scope,
+                        parent,
+                        &added,
+                        &[old_child],
+                        None,
+                        None,
+                    );
+                }
             }
             super::super::connection::post_connection(scope, parent, &landed);
             return_value.set(node_object(scope, old_child).into());

@@ -50,7 +50,7 @@
       return body.type === '' ? null : body.type;
     }
     if (typeof FormData === 'function' && body instanceof FormData) {
-      return 'multipart/form-data;boundary=' + FORM_BOUNDARY;
+      return 'multipart/form-data; boundary=' + FORM_BOUNDARY;
     }
     return null;
   }
@@ -1472,6 +1472,30 @@
     return origin !== null && origin === originOf(right);
   }
 
+  // Reports whether any hop of the response chain has another origin than
+  // the page. A URL with an opaque origin such as `data:` keeps a basic
+  // response, as the standard says.
+  function chainCrossedOrigin(urlList, pageHref) {
+    if (typeof urlList !== 'string' || urlList === '') {
+      return false;
+    }
+    var pageOrigin = originOf(pageHref);
+    if (pageOrigin === null || pageOrigin === 'null') {
+      return false;
+    }
+    var hops = urlList.split('\n');
+    for (var index = 0; index < hops.length; index++) {
+      var origin = originOf(hops[index]);
+      if (origin === null || origin === 'null') {
+        continue;
+      }
+      if (origin !== pageOrigin) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   // The absolute form of a request URL, used to compare two origins. A relative
   // URL resolves against the page, as the host will resolve it.
   function absoluteUrl(href) {
@@ -1511,8 +1535,9 @@
         return;
       }
       var body = record.buffer === null ? null : toByteStringBody(record.buffer);
-      // The browser adds `accept` and, for a method with a body, `origin` to
-      // the request it sends, although neither shows in the request headers.
+      // The browser adds `accept` and, for a method other than GET or HEAD,
+      // `origin` to the request it sends, although neither shows in the
+      // request headers.
       var wire = record.state.list.slice();
       if (combinedValue(wire, 'accept') === null) {
         wire.push(['accept', '*/*']);
@@ -1564,7 +1589,7 @@
 
   // The host calls this once for each finished request.
   globalThis.__zipNetSettle = function (id, ok, status, statusText, flatHeaders,
-                                        bodyText, url, redirected) {
+                                        bodyText, url, redirected, urlList) {
     // A frame that navigated away is no longer active: its requests are
     // cancelled without an event, as a browser does.
     if (globalThis.__zipFrameActive === false) {
@@ -1596,6 +1621,11 @@
       return;
     }
     var finalUrl = typeof url === 'string' && url !== '' ? url : pending.url;
+    var pageHref = absoluteUrl(defaultReferrer());
+    var finalOrigin = originOf(finalUrl);
+    var opaqueOrigin = finalOrigin === null || finalOrigin === 'null';
+    var same = opaqueOrigin || sameOrigin(pageHref, finalUrl);
+    var crossed = !opaqueOrigin && chainCrossedOrigin(urlList, pageHref);
     if (status >= 300 && status <= 399) {
       // `error` turns a redirect into a network error, and `manual` hands the
       // page an opaque redirect: no status, no header, no body.
@@ -1604,9 +1634,10 @@
         return;
       }
       if (pending.redirect === 'manual') {
-        // A `no-cors` request cannot look at a redirect at all: the standard
-        // makes it a network error instead of an opaque redirect.
-        if (pending.mode === 'no-cors') {
+        // A cross-origin `no-cors` request cannot look at a redirect at all:
+        // the standard makes it a network error instead of an opaque
+        // redirect, while a same-origin one still gets the opaque redirect.
+        if (pending.mode === 'no-cors' && !sameOrigin(pageHref, finalUrl)) {
           pending.reject(new TypeError('Failed to fetch'));
           return;
         }
@@ -1627,16 +1658,14 @@
     // A `same-origin` request that lands on another origin is a network error.
     // The page's own URL is the origin a response is compared against; a URL
     // with an opaque origin such as `data:` matches itself.
-    if (pending.mode === 'same-origin' &&
-        !sameOrigin(absoluteUrl(defaultReferrer()), finalUrl) &&
-        originOf(finalUrl) !== 'null') {
+    if (pending.mode === 'same-origin' && !same) {
       pending.reject(new TypeError('Failed to fetch'));
       return;
     }
-    // A `no-cors` request sees a basic response only when the response is
-    // same-origin; anything else is opaque: no status, no header, no body.
-    if (pending.mode === 'no-cors' &&
-        !sameOrigin(absoluteUrl(defaultReferrer()), finalUrl)) {
+    // A `no-cors` request sees a basic response only when every hop of the
+    // response chain is same-origin; anything else is opaque: no status, no
+    // header, no body.
+    if (pending.mode === 'no-cors' && (!same || crossed)) {
       pending.resolve(responseFor({
         status: 0,
         statusText: '',
@@ -1650,6 +1679,10 @@
       }));
       return;
     }
+    // A `cors` request to another origin, or one whose chain crossed another
+    // origin, has the `cors` type; a same-origin one keeps `basic`.
+    var responseType = pending.mode === 'cors' && (!same || crossed)
+      ? 'cors' : 'basic';
     // A null-body status and the reply to HEAD have no body at all.
     var nullBody = status === 101 || status === 103 || status === 204 ||
                    status === 205 || status === 304 || pending.method === 'HEAD';
@@ -1657,7 +1690,7 @@
     var record = {
       status: status,
       statusText: typeof statusText === 'string' ? statusText : '',
-      type: 'basic',
+      type: responseType,
       url: finalUrl,
       redirected: redirected === true,
       nullBody: nullBody,

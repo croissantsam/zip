@@ -13217,7 +13217,6 @@ fail css/css-text/text-transform/text-transform-fullwidth-009.html @paint the pa
 skip css/css-text/text-transform/text-transform-fullwidth-010.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/text-transform/text-transform-fullwidth-011.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/text-transform/text-transform-fullwidth-012.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-text/text-transform/text-transform-letter-spacing-001.html @paint the page differs from its reference
 skip css/css-text/text-transform/text-transform-letter-spacing-002.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/text-transform/text-transform-multiple-001.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/text-transform/text-transform-shaping-001.html @paint 1 case not rendered: a page has text (no font declaration)
@@ -14272,12 +14271,6 @@ fail css/css-transforms/huge-length-tiny-scale.html @paint the page differs from
 skip css/css-transforms/individual-transform/change-rotate-property.html @paint 1 case not rendered: a page runs a script
 skip css/css-transforms/individual-transform/change-scale-property.html @paint 1 case not rendered: a page runs a script
 skip css/css-transforms/individual-transform/change-translate-property.html @paint 1 case not rendered: a page runs a script
-fail css/css-transforms/individual-transform/individual-transform-1.html @paint the page differs from its reference
-fail css/css-transforms/individual-transform/individual-transform-2a.html @paint the page differs from its reference
-fail css/css-transforms/individual-transform/individual-transform-2b.html @paint the page differs from its reference
-fail css/css-transforms/individual-transform/individual-transform-2c.html @paint the page differs from its reference
-fail css/css-transforms/individual-transform/individual-transform-2d.html @paint the page differs from its reference
-fail css/css-transforms/individual-transform/individual-transform-2e.html @paint the page differs from its reference
 skip css/css-transforms/individual-transform/individual-transform-3.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-transforms/individual-transform/stacking-context-001.html @paint 1 case not rendered: a page runs a script
 skip css/css-transforms/individual-transform/stacking-context-002.html @paint 1 case not rendered: a page has text (no font declaration)

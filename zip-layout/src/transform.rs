@@ -37,9 +37,76 @@ pub(crate) fn of(style: Option<&ComputedStyle<'_>>, width: f32, height: f32) -> 
         height,
         font: font_size_px(style),
     };
-    let matrix = list(style.get(PropertyId::Transform).trim(), basis)?;
+    let transform_text = style.get(PropertyId::Transform).trim();
+    let base = if transform_text.is_empty() || transform_text.eq_ignore_ascii_case("none") {
+        None
+    } else {
+        Some(list(transform_text, basis)?)
+    };
+    let translate = individual(style, PropertyId::Translate, basis)?;
+    let rotate = individual(style, PropertyId::Rotate, basis)?;
+    let scale = individual(style, PropertyId::Scale, basis)?;
+    let mut matrix = base.unwrap_or(Matrix::IDENTITY);
+    let mut found = base.is_some();
+    for part in [scale, rotate, translate].into_iter().flatten() {
+        matrix = part.multiply(matrix);
+        found = true;
+    }
+    if !found {
+        return None;
+    }
     let origin = origin(style.get(PropertyId::TransformOrigin), basis);
     Some(matrix.pivot(origin))
+}
+
+/// Reads one individual transform property: `translate`, `rotate` or `scale`.
+///
+/// `Ok`-like `None` means the property is `none` or empty, so it adds no matrix.
+fn individual(
+    style: &ComputedStyle<'_>,
+    property: PropertyId,
+    basis: Basis,
+) -> Option<Option<Matrix>> {
+    let text = style.get(property).trim();
+    if text.is_empty() || text.eq_ignore_ascii_case("none") {
+        return Some(None);
+    }
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let matrix = if property == PropertyId::Translate {
+        let x = length(words.first()?, basis, true)?;
+        let y = match words.get(1) {
+            Some(word) => length(word, basis, false)?,
+            None => 0.0,
+        };
+        Matrix {
+            e: x,
+            f: y,
+            ..Matrix::IDENTITY
+        }
+    } else if property == PropertyId::Scale {
+        let x = factor(words.first()?)?;
+        let y = match words.get(1) {
+            Some(word) => factor(word)?,
+            None => x,
+        };
+        Matrix {
+            a: x,
+            d: y,
+            ..Matrix::IDENTITY
+        }
+    } else if property == PropertyId::Rotate && words.len() == 1 {
+        let (sin, cos) = angle(words[0])?.sin_cos();
+        Matrix {
+            a: cos,
+            b: sin,
+            c: -sin,
+            d: cos,
+            ..Matrix::IDENTITY
+        }
+    } else {
+        return None;
+    };
+    Some(Some(matrix))
 }
 
 /// One 2D matrix: `x' = a*x + c*y + e`, `y' = b*x + d*y + f`.

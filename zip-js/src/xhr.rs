@@ -773,16 +773,6 @@ const CLASSES: &str = r#"
     } catch (error) {
       // A listener that throws has no effect on the rest of the dispatch.
     }
-    var handler = request['on' + type];
-    if (typeof handler === 'function') {
-      try {
-        handler.call(request, event);
-      } catch (error) {
-        // An error of a handler reaches the window error event, as a browser
-        // does, and does not stop the rest of the transfer.
-        reportListenerError(error);
-      }
-    }
   }
 
   function clearTimeoutTimer(state) {

@@ -437,14 +437,21 @@ const EVENTS: &str = r#"
     if (inline === null && (list === null || list.length === 0)) return;
     if (inline !== null) {
       state.currentTarget = currentTarget;
+      var inlineRestore = null;
       if (shows) {
-        windowEvent = insideShadowTree(currentTarget) ? undefined : event;
+        var hidden = state.shadowHidden !== undefined && state.shadowHidden.has(currentTarget);
+        inlineRestore = setEventForRealm(
+          realmGlobalOf(inline), hidden ? undefined : event);
       }
       try {
-        inline.call(currentTarget, event);
-      } catch (error) {
-        state.errors += 1;
-        reportException(error);
+        try {
+          inline.call(currentTarget, event);
+        } catch (error) {
+          state.errors += 1;
+          reportException(error);
+        }
+      } finally {
+        if (inlineRestore !== null) inlineRestore();
       }
       if (state.stopImmediate) return;
     }
@@ -460,14 +467,21 @@ const EVENTS: &str = r#"
       if (!isActiveGlobal(listener.realm)) continue;
       state.currentTarget = currentTarget;
       state.passive = listener.passive;
+      var listenerRestore = null;
       if (shows) {
-        windowEvent = insideShadowTree(currentTarget) ? undefined : event;
+        var hiddenTarget = state.shadowHidden !== undefined && state.shadowHidden.has(currentTarget);
+        listenerRestore = setEventForRealm(
+          listener.realm, hiddenTarget ? undefined : event);
       }
       try {
-        callListener(listener, currentTarget, event);
-      } catch (error) {
-        state.errors += 1;
-        reportException(realmError(error, listener.realm), listener.realm);
+        try {
+          callListener(listener, currentTarget, event);
+        } catch (error) {
+          state.errors += 1;
+          reportException(realmError(error, listener.realm), listener.realm);
+        }
+      } finally {
+        if (listenerRestore !== null) listenerRestore();
       }
       state.passive = false;
       if (state.stopImmediate) return;
@@ -507,6 +521,16 @@ const EVENTS: &str = r#"
     state.freshTrust = false;
     var target = this === null || this === undefined ? globalThis : this;
     if (keyOf(target) === null) return true;
+    // A canceled event whose target is its own retargeted related target
+    // returns false with no listener and clears its target state.
+    var originalRelated = state.relatedTarget;
+    if (state.canceled && target === retarget(originalRelated, target) &&
+        target !== originalRelated) {
+      state.target = null;
+      if (originalRelated !== undefined) state.relatedTarget = null;
+      state.path = [];
+      return false;
+    }
 
     var path = [target];
     var current = parentOf(target, state.composed);
@@ -552,19 +576,27 @@ const EVENTS: &str = r#"
     // The stop flags keep the value they had before the dispatch: a listener
     // that called stopPropagation before it sent the event stops everything,
     // as a browser does.
-    var previousEvent = windowEvent;
     var showsDispatch = eventAccessor !== null && windowEventIsOurs();
-    if (showsDispatch) windowEvent = event;
     // A related target of a shadow tree stands for its host unless the target
     // sits in the same tree. A target or a related target inside a shadow tree
     // leaves the event with no target after the dispatch, as the DOM standard
     // says, so the shadow tree does not leak to the listeners outside it.
     var previousRelated = state.relatedTarget;
     var hasRelated = previousRelated !== undefined;
-    var clearTargets = isNode(target) && isShadowRoot(treeRoot(target));
+    var clearTargets = (isNode(target) && isShadowRoot(treeRoot(target))) ||
+        (isShadowRoot(previousRelated) && isNode(target) &&
+         treeRoot(target) === documentTarget);
     if (hasRelated) state.relatedTarget = retarget(previousRelated, target);
     state.target = target;
     state.path = path.slice();
+    state.shadowHidden = new WeakSet();
+    for (var hiddenIndex = 0; hiddenIndex < path.length; hiddenIndex += 1) {
+      var pathNode = path[hiddenIndex];
+      if (pathNode !== null && (typeof pathNode === 'object' || typeof pathNode === 'function') &&
+          insideShadowTree(pathNode)) {
+        state.shadowHidden.add(pathNode);
+      }
+    }
     state.phase = 0;
     state.currentTarget = null;
     state.dispatching = true;
@@ -587,11 +619,11 @@ const EVENTS: &str = r#"
         }
       }
     } finally {
-      if (showsDispatch) windowEvent = previousEvent;
       if (clearTargets) {
         state.target = null;
         if (hasRelated) state.relatedTarget = null;
       }
+      state.shadowHidden = undefined;
       state.dispatching = false;
       state.stop = false;
       state.stopImmediate = false;
@@ -620,6 +652,25 @@ const EVENTS: &str = r#"
   Object.defineProperty(EventTarget.prototype, 'constructor', {
     value: EventTarget, writable: true, configurable: true
   });
+
+  // A minimal FileReader: an event target with the state constants of the
+  // interface. Reading files is not available in the page realm yet.
+  function FileReader() {
+    if (!(this instanceof FileReader)) {
+      throw new TypeError("Failed to construct 'FileReader': constructor requires 'new'.");
+    }
+  }
+  FileReader.prototype = Object.create(EventTarget.prototype);
+  Object.defineProperty(FileReader.prototype, 'constructor', {
+    value: FileReader, writable: true, configurable: true
+  });
+  FileReader.EMPTY = 0;
+  FileReader.LOADING = 1;
+  FileReader.DONE = 2;
+  FileReader.prototype.EMPTY = 0;
+  FileReader.prototype.LOADING = 1;
+  FileReader.prototype.DONE = 2;
+  globalThis.FileReader = FileReader;
 
   function Event(type, eventInitDict) {
     if (!(this instanceof Event)) {
@@ -1406,6 +1457,48 @@ const EVENTS: &str = r#"
     return descriptor !== undefined && descriptor.get === eventAccessor.get;
   }
 
+  // A listener sees the event through the `event` property of its own realm,
+  // not the realm of the object it was registered on. The restore function
+  // puts the previous event of that realm back after the call.
+  function setEventForRealm(realm, value) {
+    var global = realm === null || realm === undefined ? globalThis : realm;
+    if (global === globalThis) {
+      if (!windowEventIsOurs()) return function () {};
+      var previous = windowEvent;
+      windowEvent = value;
+      return function () { windowEvent = previous; };
+    }
+    if (typeof global.__zipSetEventForRealm === 'function') {
+      return global.__zipSetEventForRealm(value);
+    }
+    return function () {};
+  }
+  Object.defineProperty(globalThis, '__zipSetEventForRealm', {
+    value: function (value) {
+      if (!windowEventIsOurs()) return function () {};
+      var previous = windowEvent;
+      windowEvent = value;
+      return function () { windowEvent = previous; };
+    },
+    configurable: true
+  });
+  // Runs one handler with the event visible as `window.event` of its realm.
+  // The frame module calls the `onload` properties itself, as a browser's
+  // frame load does, and those calls sit outside a dispatch of the event.
+  Object.defineProperty(globalThis, '__zipInvokeEventHandler', {
+    value: function (callback, thisArg, event) {
+      var realm = realmGlobalOf(callback);
+      var restore = setEventForRealm(
+        realm, insideShadowTree(thisArg) ? undefined : event);
+      try {
+        return callback.call(thisArg, event);
+      } finally {
+        restore();
+      }
+    },
+    configurable: true
+  });
+
   // Event handler IDL attributes, `onclick` and its family. A handler is an
   // event listener that is added when the handler is first set, so it keeps its
   // place among the listeners of its target. The wrapper reads the current
@@ -1550,7 +1643,11 @@ const EVENTS: &str = r#"
         var target = forwards(this) ? globalThis : this;
         var fn = typeof value === 'function' ? value : null;
         handlerMap(target).set(name, fn);
-        if (fn !== null && NO_HANDLER_LISTENER[name] !== true) {
+        // An element's `load` listener is driven by the frame module, except
+        // on a non-element event target such as `XMLHttpRequest`.
+        var drivenByFrame = NO_HANDLER_LISTENER[name] === true &&
+            (target === globalThis || target.nodeType === 1);
+        if (fn !== null && !drivenByFrame) {
           ensureHandlerListener(target, name);
         }
       }
@@ -1616,6 +1713,16 @@ const EVENTS: &str = r#"
     }
     installHandler(globalThis, name);
   });
+  // `XMLHttpRequest` has its own event handler attributes. They are event
+  // listeners of the request, so a handler set with `xhr.onload` runs through
+  // `dispatchEvent` in registration order.
+  var xhrProto = globalThis.XMLHttpRequest && globalThis.XMLHttpRequest.prototype;
+  if (xhrProto !== undefined && xhrProto !== null) {
+    ['onloadstart', 'onprogress', 'onabort', 'onerror', 'onload', 'ontimeout',
+     'onloadend', 'onreadystatechange'].forEach(function (name) {
+      installHandler(xhrProto, name);
+    });
+  }
 })();
 "#;
 

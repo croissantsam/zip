@@ -645,7 +645,7 @@ fn settle_in_realm(
     let Ok(function) = v8::Local::<v8::Function>::try_from(value) else {
         return;
     };
-    let (ok, status, status_text, headers, body, url, redirected) = match result {
+    let (ok, status, status_text, headers, body, url, redirected, url_list) = match result {
         Ok(response) => (
             true,
             response.status as i32,
@@ -654,6 +654,7 @@ fn settle_in_realm(
             latin1(&response.body),
             response.url,
             response.redirected,
+            response.url_list.join("\n"),
         ),
         Err(_) => (
             false,
@@ -663,6 +664,7 @@ fn settle_in_realm(
             String::new(),
             String::new(),
             false,
+            String::new(),
         ),
     };
     let id_value = Integer::new(scope, id.get() as i32);
@@ -679,6 +681,9 @@ fn settle_in_realm(
     let Some(url_value) = v8::String::new(scope, &url) else {
         return;
     };
+    let Some(url_list_value) = v8::String::new(scope, &url_list) else {
+        return;
+    };
     let arguments = [
         id_value.into(),
         v8::Boolean::new(scope, ok).into(),
@@ -688,6 +693,7 @@ fn settle_in_realm(
         body_value.into(),
         url_value.into(),
         v8::Boolean::new(scope, redirected).into(),
+        url_list_value.into(),
     ];
     function.call(scope, global.into(), &arguments);
 }

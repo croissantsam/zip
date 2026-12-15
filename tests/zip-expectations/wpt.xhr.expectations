@@ -19,7 +19,6 @@ fail xhr/status.h2.window.js @xhr 7 tests, 0 passed, 7 failed, 0 timed out, 0.2s
 fail xhr/xmlhttprequest-sync-block-defer-scripts-subframe.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip xhr/xmlhttprequest-sync-default-permissions-policy.tentative.sub.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail xhr/xmlhttprequest-sync-not-hang-scriptloader-subframe.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail xhr/xmlhttprequest-sync-not-hang-scriptloader.html @xhr 1 tests, 0 passed, 0 failed, 1 timed out, 0.0s
 fail xhr/xmlhttprequest-timeout-worker-aborted.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail xhr/xmlhttprequest-timeout-worker-overrides.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail xhr/xmlhttprequest-timeout-worker-overridesexpires.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s

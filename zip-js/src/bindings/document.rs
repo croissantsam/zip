@@ -299,18 +299,21 @@ const CLASSES: &str = r#"
   }
 
   function documentBaseURL(document) {
+    var fallback = typeof document.__zipFallbackBaseURL === 'string'
+      ? document.__zipFallbackBaseURL : document.URL;
     var href = documentHref(document);
     if (href !== null) {
-      var resolved = resolveHref(href, document.URL);
-      if (resolved !== null) {
+      var resolved = resolveHref(href, fallback);
+      if (resolved !== null && !/^data:/i.test(resolved)) {
         return resolved;
       }
+      return fallback;
     }
     var copied = document.__zipBaseURL;
     if (typeof copied === 'string') {
       return copied;
     }
-    return document.URL;
+    return fallback;
   }
 
   Object.defineProperty(Node.prototype, 'baseURI', {
@@ -394,6 +397,9 @@ const CLASSES: &str = r#"
           copy.__zipDocumentURL = url;
         }
         copy.__zipBaseURL = documentBaseURL(this);
+        if (typeof this.__zipFallbackBaseURL === 'string') {
+          copy.__zipFallbackBaseURL = this.__zipFallbackBaseURL;
+        }
       }
       return copy;
     },

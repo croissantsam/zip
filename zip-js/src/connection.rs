@@ -20,6 +20,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use v8::{Array, FunctionCallbackArguments, Local, PinScope, ReturnValue, Value};
 use zip_dom::{Namespace, NodeId};
+use zip_net::{DataUrl, Url};
 
 thread_local! {
     /// The script elements that already started, by node id. A script of a
@@ -107,7 +108,30 @@ const CLASSES: &str = r#"
     }
   }
 
-  // Runs a connected script element that has not started yet and has text.
+  // The resolved address of a script element that names a source, or null
+  // when the element has no `src` or it is empty.
+  function externalSource(node) {
+    var src = node.getAttribute('src');
+    if (src === null || String(src).trim() === '') {
+      return null;
+    }
+    var source = String(src).trim();
+    try {
+      var document = node.ownerDocument || globalThis.document;
+      var base = document === null || document === undefined
+        ? undefined : document.baseURI;
+      if (typeof base !== 'string' || base === '') {
+        base = globalThis.location && globalThis.location.href;
+      }
+      if (typeof URL === 'function' && typeof base === 'string' && base !== '') {
+        return new URL(source, base).href;
+      }
+    } catch (error) {}
+    return source;
+  }
+
+  // Runs a connected script element that has not started yet: a source from
+  // the host when it has a `src`, and its own text otherwise.
   function prepare(node) {
     if (node === null || typeof node !== 'object' || node.nodeType !== 1) {
       return;
@@ -126,6 +150,27 @@ const CLASSES: &str = r#"
       return;
     }
     if (!classicType(node)) {
+      return;
+    }
+    var external = externalSource(node);
+    if (external !== null) {
+      // A script with a source loads and runs as a task, not inside the tree
+      // write: a synchronous XHR that follows the insertion still reaches its
+      // end before the script runs.
+      globalThis.__zipScriptMarkStarted(node);
+      var later = typeof queueMicrotask === 'function'
+        ? queueMicrotask
+        : function (callback) { Promise.resolve().then(callback); };
+      later(function () {
+        if (externalSource(node) === null) {
+          return;
+        }
+        var loaded = typeof globalThis.__zipLoadScriptSource === 'function'
+          ? globalThis.__zipLoadScriptSource(external) : undefined;
+        if (typeof loaded === 'string') {
+          run(node, loaded);
+        }
+      });
       return;
     }
     var text = scriptText(node);
@@ -214,6 +259,11 @@ const CLASSES: &str = r#"
     }
     for (var index = 0; index < nodes.length; index++) {
       walk(nodes[index], function (child) {
+        if (child.nodeType === 1 &&
+            (child.localName === 'iframe' || child.localName === 'frame') &&
+            typeof globalThis.__zipFrameInsert === 'function') {
+          globalThis.__zipFrameInsert(child);
+        }
         if (child.nodeType === 1 && child.localName === 'meta') {
           processMeta(child);
         }
@@ -280,7 +330,33 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let global = scope.get_current_context().global(scope);
     super::bindings::set_function(scope, global, "__zipScriptHasStarted", script_has_started);
     super::bindings::set_function(scope, global, "__zipScriptMarkStarted", script_mark_started);
+    super::bindings::set_function(scope, global, "__zipLoadScriptSource", load_script_source);
     Ok(())
+}
+
+/// Runs `__zipLoadScriptSource`: the text of an external script, or undefined.
+///
+/// A `data:` URL is decoded here; any other URL comes from the host loader, as
+/// a frame source does. The engine reads no file and opens no socket itself.
+fn load_script_source(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let url = arguments.get(0).to_rust_string_lossy(scope);
+    let text = if url.starts_with("data:") {
+        Url::parse(&url)
+            .ok()
+            .and_then(|parsed| DataUrl::parse(&parsed).ok().flatten())
+            .and_then(|data| String::from_utf8(data.bytes().to_vec()).ok())
+    } else {
+        crate::load_frame_source(&url)
+    };
+    if let Some(text) = text
+        && let Some(value) = string(scope, &text)
+    {
+        return_value.set(value.into());
+    }
 }
 
 /// Returns whether the script element already started.

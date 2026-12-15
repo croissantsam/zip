@@ -215,6 +215,35 @@ const CLASSES: &str = r#"
     return fallback;
   }
 
+  // The width and height of a canvas are its content attributes, parsed as
+  // non-negative integers, and the computed value is that size in CSS pixels.
+  // A missing attribute gives the default canvas size; an attribute that does
+  // not start with digits gives zero.
+  function canvasDimension(element, name, fallback) {
+    var text = typeof element.getAttribute === 'function' ? element.getAttribute(name) : null;
+    if (text === null || text === undefined) return fallback;
+    var value = String(text);
+    var index = 0;
+    while (index < value.length) {
+      var space = value.charCodeAt(index);
+      if (space === 32 || space === 9 || space === 10 || space === 12 || space === 13) {
+        index++;
+      } else {
+        break;
+      }
+    }
+    if (value.charAt(index) === '+') index++;
+    var start = index;
+    while (index < value.length) {
+      var code = value.charCodeAt(index);
+      if (code < 48 || code > 57) break;
+      index++;
+    }
+    if (index === start) return 0;
+    var number = Number(value.slice(start, index));
+    return isFinite(number) ? number : 0;
+  }
+
   function computedItems(element, pseudo) {
     if (pseudo !== '') return [];
     var items = parse(textOf(element));
@@ -229,6 +258,15 @@ const CLASSES: &str = r#"
     }
     if (find(items, 'content-visibility') === -1) {
       put(items, 'content-visibility', hiddenUntilFound(element) ? 'hidden' : 'visible', false);
+    }
+    if (element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
+        element.localName === 'canvas') {
+      if (find(items, 'width') === -1) {
+        put(items, 'width', canvasDimension(element, 'width', 300) + 'px', false);
+      }
+      if (find(items, 'height') === -1) {
+        put(items, 'height', canvasDimension(element, 'height', 150) + 'px', false);
+      }
     }
     return items;
   }

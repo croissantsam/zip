@@ -80,6 +80,8 @@ pub enum PropertyId {
     WhiteSpace,
     /// `text-indent`
     TextIndent,
+    /// `text-transform`
+    TextTransform,
     /// `text-decoration-line`
     TextDecorationLine,
     /// `text-decoration-color`
@@ -126,6 +128,12 @@ pub enum PropertyId {
     Transform,
     /// `transform-origin`
     TransformOrigin,
+    /// `translate`
+    Translate,
+    /// `rotate`
+    Rotate,
+    /// `scale`
+    Scale,
     /// `offset-path`
     OffsetPath,
     /// `offset-distance`
@@ -251,6 +259,7 @@ impl PropertyId {
         Self::WordSpacing,
         Self::WhiteSpace,
         Self::TextIndent,
+        Self::TextTransform,
         Self::TextDecorationLine,
         Self::TextDecorationColor,
         Self::TextDecorationStyle,
@@ -274,6 +283,9 @@ impl PropertyId {
         Self::TextBoxTrim,
         Self::Transform,
         Self::TransformOrigin,
+        Self::Translate,
+        Self::Rotate,
+        Self::Scale,
         Self::OffsetPath,
         Self::OffsetDistance,
         Self::OffsetRotate,
@@ -365,6 +377,7 @@ impl PropertyId {
             Self::WordSpacing => "word-spacing",
             Self::WhiteSpace => "white-space",
             Self::TextIndent => "text-indent",
+            Self::TextTransform => "text-transform",
             Self::TextDecorationLine => "text-decoration-line",
             Self::TextDecorationColor => "text-decoration-color",
             Self::TextDecorationStyle => "text-decoration-style",
@@ -388,6 +401,9 @@ impl PropertyId {
             Self::TextBoxTrim => "text-box-trim",
             Self::Transform => "transform",
             Self::TransformOrigin => "transform-origin",
+            Self::Translate => "translate",
+            Self::Rotate => "rotate",
+            Self::Scale => "scale",
             Self::OffsetPath => "offset-path",
             Self::OffsetDistance => "offset-distance",
             Self::OffsetRotate => "offset-rotate",
@@ -473,6 +489,9 @@ impl PropertyId {
             | Self::TextBoxTrim
             | Self::Transform
             | Self::TransformOrigin
+            | Self::Translate
+            | Self::Rotate
+            | Self::Scale
             | Self::OffsetPath
             | Self::OffsetDistance
             | Self::OffsetRotate
@@ -519,6 +538,7 @@ impl PropertyId {
             | Self::WordSpacing
             | Self::WhiteSpace
             | Self::TextIndent
+            | Self::TextTransform
             | Self::TextDecorationLine
             | Self::TextDecorationColor
             | Self::TextDecorationStyle
@@ -578,6 +598,7 @@ impl PropertyId {
             Self::WordSpacing => "normal",
             Self::WhiteSpace => "normal",
             Self::TextIndent => "0px",
+            Self::TextTransform => "none",
             Self::TextDecorationLine => "none",
             Self::TextDecorationColor => "currentcolor",
             Self::TextDecorationStyle => "solid",
@@ -601,6 +622,9 @@ impl PropertyId {
             Self::TextBoxTrim => "none",
             Self::Transform => "none",
             Self::TransformOrigin => "50% 50%",
+            Self::Translate => "none",
+            Self::Rotate => "none",
+            Self::Scale => "none",
             Self::OffsetPath => "none",
             Self::OffsetDistance => "0px",
             Self::OffsetRotate => "auto",
@@ -647,5 +671,5 @@ impl PropertyId {
 
 impl PropertyId {
     /// Number of known properties.
-    pub const COUNT: usize = 101;
+    pub const COUNT: usize = 105;
 }

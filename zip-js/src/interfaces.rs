@@ -288,8 +288,16 @@ const CLASSES: &str = r#"
     return element === undefined ? document.body : element;
   }
 
-  function fireFocusEvent(node, type, bubbles) {
-    var event = new Event(type, { bubbles: bubbles, composed: true });
+  function fireFocusEvent(node, type, bubbles, related) {
+    var event;
+    if (typeof FocusEvent === 'function') {
+      event = new FocusEvent(type, {
+        bubbles: bubbles, composed: true,
+        relatedTarget: related === undefined ? null : related
+      });
+    } else {
+      event = new Event(type, { bubbles: bubbles, composed: true });
+    }
     node.dispatchEvent(event);
   }
 
@@ -302,24 +310,26 @@ const CLASSES: &str = r#"
       // `body` is the default and is not a focusable element, so it does not
       // get a `blur` when the first element takes the focus.
       if (previous !== null && previous !== undefined && previous !== document.body) {
-        fireFocusEvent(previous, 'blur', false);
-        fireFocusEvent(previous, 'focusout', true);
+        fireFocusEvent(previous, 'blur', false, element);
+        fireFocusEvent(previous, 'focusout', true, element);
       }
       ACTIVE.set(document, element);
-      fireFocusEvent(element, 'focus', false);
-      fireFocusEvent(element, 'focusin', true);
+      fireFocusEvent(element, 'focus', false, previous === document.body ? null : previous);
+      fireFocusEvent(element, 'focusin', true, previous === document.body ? null : previous);
       return;
     }
     if (previous !== element) return;
     ACTIVE.delete(document);
-    fireFocusEvent(element, 'blur', false);
-    fireFocusEvent(element, 'focusout', true);
+    fireFocusEvent(element, 'blur', false, null);
+    fireFocusEvent(element, 'focusout', true, null);
   };
 
   function focus() {
     var document = this.ownerDocument;
-    // An element outside the document cannot take the focus.
-    if (!document || typeof document.contains !== 'function' || !document.contains(this)) {
+    // An element outside the document cannot take the focus. A node in a
+    // shadow tree of a connected host is connected even though the document
+    // does not hold it in its own tree.
+    if (!document || this.isConnected !== true) {
       return;
     }
     globalThis.__zipSetFocus(this, true);

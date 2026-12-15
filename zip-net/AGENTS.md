@@ -25,9 +25,10 @@ TLS and connection pools belong here when implemented.
   sends them. It owns no promise: the engine decides what a page sees.
 - `RedirectPolicy`: `Follow` walks the chain, `Stop` returns the first hop so
   the page can make it an opaque redirect or a failure.
-- `Fetched`: a response with the URL that produced it and whether a redirect
-  was followed. `Client::send_with` returns it; `Client::send` keeps the plain
-  response and follows the chain.
+- `Fetched`: a response with the URL that produced it, the URL list of its
+  chain in request order, and whether a redirect was followed.
+  `Client::send_with` returns it; `Client::send` keeps the plain response and
+  follows the chain.
 - `ResponseProgress` and `Client::send_referring_progress`: the head and the
   decoded body pieces of a response as the connection delivers them, with the
   headers the page may read. A response from the cache, from a `data:` URL or
@@ -96,10 +97,12 @@ TLS and connection pools belong here when implemented.
   `strict-origin-when-cross-origin`, and a redirect response that carries
   `Referrer-Policy` sets the policy of the hops after it. Once a policy emptied
   the referrer it stays empty, so a later policy cannot bring it back. `Origin`
-  is the page origin, and only a hop that crosses an origin carries it, whether
-  the method is `GET` or not. A chain that leaves the page origin and then
-  crosses again taints the request, so the hops after it carry `Origin: null`,
-  as `fetch/api/redirect/redirect-origin.any.js` checks. The policy of the
+  is the page origin: a hop that crosses an origin carries it, whatever the
+  method, and the first hop of a same-origin request carries it when the
+  method is not `GET` or `HEAD`. A redirected same-origin hop carries none. A
+  chain that leaves the page origin and then crosses again taints the request,
+  so the hops after it carry `Origin: null`, as
+  `fetch/api/redirect/redirect-origin.any.js` checks. The policy of the
   document itself, from a `<meta>` or a response field, is not read: a page
   that sets it is not supported.
 - Cookies: `Set-Cookie` parsing covers `Domain`, `Path`, `Expires`, `Max-Age`,

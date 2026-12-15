@@ -66,6 +66,9 @@ const FRAMES: &str = r#"
   var FIRED = new WeakMap();
   var PENDING = new WeakMap();
   var SCRIPTED = new WeakSet();
+  // Frames whose DOM insertion is done but whose insertion steps have not
+  // run yet. A batch insertion of several iframes marks all of them first.
+  var INSERTING = new WeakSet();
 
   // The page helpers a frame document may call. A frame realm is separate, so
   // the timers of the page are copied into it, and they run on its queue.
@@ -189,6 +192,15 @@ const FRAMES: &str = r#"
       window_.__zipRealmDocumentUrl = 'about:blank';
     }
     var document_ = window_.document;
+    // An empty frame document and a `srcdoc` document inherit the base URL of
+    // the page that holds them; their own URL is `about:blank`.
+    if (url === '' || url === 'about:blank') {
+      var embeddingBase = globalThis.document && globalThis.document.baseURI;
+      if (typeof embeddingBase === 'string') {
+        document_.__zipBaseURL = embeddingBase;
+        document_.__zipFallbackBaseURL = embeddingBase;
+      }
+    }
     // The page that holds the frame is the referrer of its document, and a
     // document with no doctype is in quirks mode, as a browsing context starts.
     var pageUrl = globalThis.location && globalThis.location.href;
@@ -351,10 +363,21 @@ const FRAMES: &str = r#"
       }
       var handler = frame.onload;
       if (typeof handler === 'function') {
-        handler.call(frame, event);
+        var invokeHandler = globalThis.__zipInvokeEventHandler;
+        if (typeof invokeHandler === 'function') {
+          invokeHandler(handler, frame, event);
+        } else {
+          handler.call(frame, event);
+        }
       }
       if (window_ !== undefined && typeof window_.onload === 'function') {
-        window_.onload.call(window_, new window_.Event('load'));
+        var frameLoad = new window_.Event('load');
+        var invokeWindowHandler = globalThis.__zipInvokeEventHandler;
+        if (typeof invokeWindowHandler === 'function') {
+          invokeWindowHandler(window_.onload, window_, frameLoad);
+        } else {
+          window_.onload.call(window_, frameLoad);
+        }
       }
     } finally {
       FIRING -= 1;
@@ -369,6 +392,7 @@ const FRAMES: &str = r#"
   var FIRING = 0;
 
   function schedule(frame) {
+    INSERTING.delete(frame);
     var source = sourceOf(frame);
     if (PENDING.get(frame) === source || FIRED.get(frame) === source) {
       return;
@@ -419,25 +443,27 @@ const FRAMES: &str = r#"
     }
   };
 
-  // Collects the elements of a fragment, before the call empties it.
-  function collectFrames(node, into) {
-    if (node === null || typeof node !== 'object' || node.nodeType !== 11) {
-      return;
-    }
-    for (var child = node.firstChild; child !== null; child = child.nextSibling) {
-      if (child.nodeType === 1) {
-        into.push(child);
-      }
-    }
+  // True for a frame element: an `iframe` or an obsolete `frame`.
+  function isFrame(frame) {
+    return frame.localName === 'iframe' || frame.localName === 'frame';
   }
 
-  // Walks what a tree write brings into the document.
-  function noteTree(node) {
+  // Runs the insertion steps of one frame, in the order of the tree write.
+  globalThis.__zipFrameInsert = function (frame) {
+    if (frame === null || frame === undefined || typeof frame !== 'object' ||
+        frame.nodeType !== 1 || !isFrame(frame)) {
+      return;
+    }
+    schedule(frame);
+  };
+
+  // Collects the frames a tree write brings into the document, in tree order.
+  function collectTree(node, into) {
     if (node === null || typeof node !== 'object') {
       return;
     }
-    if (node.nodeType === 1 && node.localName === 'iframe') {
-      schedule(node);
+    if (node.nodeType === 1 && isFrame(node)) {
+      into.push(node);
       return;
     }
     if (node.nodeType !== 11 && node.nodeType !== 1) {
@@ -447,7 +473,7 @@ const FRAMES: &str = r#"
     // fragment has no selector method and no `firstElementChild`.
     for (var child = node.firstChild; child !== null; child = child.nextSibling) {
       if (child.nodeType === 1) {
-        noteTree(child);
+        collectTree(child, into);
       }
     }
   }
@@ -462,11 +488,18 @@ const FRAMES: &str = r#"
     }
     var original = typeof known === 'function' ? known : null;
     var wrapped = function () {
-      // A fragment is empty once its children move, so its children are read
-      // before the call and noted after it.
-      var carried = [];
-      for (var index = 0; index < arguments.length; index++) {
-        collectFrames(arguments[index], carried);
+      // A fragment is empty once its children move, so its frames are read
+      // before the call, in tree order. All frames are connected before any
+      // insertion steps run, so a frame whose turn has not come yet stays out
+      // of the frame tree.
+      var brought = [];
+      var count = name === 'append' || name === 'prepend'
+        ? arguments.length : Math.min(1, arguments.length);
+      for (var index = 0; index < count; index++) {
+        collectTree(arguments[index], brought);
+      }
+      for (index = 0; index < brought.length; index++) {
+        INSERTING.add(brought[index]);
       }
       var current = TREE[name];
       var call = typeof current === 'function' ? current : original;
@@ -474,11 +507,8 @@ const FRAMES: &str = r#"
         throw new TypeError(name + ' is not a function');
       }
       var result = call.apply(this, arguments);
-      for (index = 0; index < arguments.length; index++) {
-        noteTree(arguments[index]);
-      }
-      for (index = 0; index < carried.length; index++) {
-        noteTree(carried[index]);
+      for (index = 0; index < brought.length; index++) {
+        schedule(brought[index]);
       }
       return result;
     };
@@ -504,10 +534,10 @@ const FRAMES: &str = r#"
   // current surface, where neither property exists.
   Object.defineProperty(ELEMENT, 'src', {
     get: function () {
-      return this.localName === 'iframe' ? plainGet(this, 'src') || '' : undefined;
+      return isFrame(this) ? plainGet(this, 'src') || '' : undefined;
     },
     set: function (value) {
-      if (this.localName !== 'iframe') {
+      if (!isFrame(this)) {
         return;
       }
       this.setAttribute('src', String(value));
@@ -537,11 +567,11 @@ const FRAMES: &str = r#"
 
   Object.defineProperty(ELEMENT, 'contentDocument', {
     get: function () {
-      if (this.localName !== 'iframe') {
+      if (!isFrame(this)) {
         return null;
       }
       // A frame outside a document has no browsing context.
-      if (this.isConnected !== true || !hasBrowsingContext(this)) {
+      if (this.isConnected !== true || INSERTING.has(this) || !hasBrowsingContext(this)) {
         return null;
       }
       // A frame that reads no resource has its document; a frame with a `src`
@@ -552,11 +582,12 @@ const FRAMES: &str = r#"
   });
   Object.defineProperty(ELEMENT, 'contentWindow', {
     get: function () {
-      if (this.localName !== 'iframe') {
+      if (!isFrame(this)) {
         return null;
       }
-      // A frame outside a document has no browsing context.
-      if (this.isConnected !== true || !hasBrowsingContext(this)) {
+      // A frame outside a document has no browsing context. A frame that is
+      // connected but waits for its insertion steps has none yet either.
+      if (this.isConnected !== true || INSERTING.has(this) || !hasBrowsingContext(this)) {
         return null;
       }
       if (immediate(this)) {
@@ -628,7 +659,7 @@ const FRAMES: &str = r#"
     if (element === null || typeof element !== 'object' || element.nodeType !== 1) {
       return;
     }
-    if (element.localName !== 'iframe' || (name !== 'src' && name !== 'srcdoc')) {
+    if (!isFrame(element) || (name !== 'src' && name !== 'srcdoc')) {
       return;
     }
     schedule(element);

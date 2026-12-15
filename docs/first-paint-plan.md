@@ -147,13 +147,13 @@ never from reading the code.
 
 | Run | Cases | Pass | Fail | Skip |
 |---|---|---|---|---|
-| `css/`, engine against engine | 18,990 | 1,167 | 1,946 | 15,877 |
-| `css/css-text`, engine against engine | 1,547 | 227 | 133 | 1,187 |
+| `css/`, engine against engine | 18,990 | 1,174 | 1,939 | 15,877 |
+| `css/css-text`, engine against engine | 1,547 | 228 | 132 | 1,187 |
 
-- Full run: 1,167 pass, 1,946 fail and 15,877 skip with reason 8,558 `text`,
+- Full run: 1,174 pass, 1,939 fail and 15,877 skip with reason 8,558 `text`,
   4,065 `script`, 1,643 `resource`, 1,328 `element`, 266 `color` and 17
-  `missing`. The expectation file comes from that run, 17,823 entries, and
-  `compare --complete` says `17823 expected outcomes matched`.
+  `missing`. The expectation file comes from that run, 17,816 entries, and
+  `compare --complete` says `17816 expected outcomes matched`.
 - Lot 2 gives the `body` its user agent margin of 8 pixels in the cascade
   before the author sheets, so an author `margin: 0` wins, and a declared zero
   length stays zero. The run gains 35 pages and loses 6: fifteen
@@ -169,6 +169,15 @@ never from reading the code.
   none: eleven `css-text/line-breaking` pages whose red reference layer was
   hiding the green text, and two `css-shapes` pages. `css/css-text` goes from
   216 to 227 pass and from 144 to 133 fail.
+- Lot 4 reads the individual transform properties `translate`, `rotate` and
+  `scale`: it combines them in the CSS order `translate * rotate * scale *
+  transform` before `transform-origin`. All six `individual-transform` pages
+  pass. It also reads `text-transform` for `uppercase`, `lowercase`,
+  `capitalize` and `full-width`, with collapsed spaces handled before the
+  full-width mapping and preserved spaces kept. The `letter-spacing` page with
+  `ß` passes and the two `full-width` end-of-line pages `006` and `007` stay
+  green; `008` and `009` still fail. The run gains seven pages and loses none.
+  `css/css-text` goes from 227 to 228 pass and from 133 to 132 fail.
 - Lot 1 of the solo reftest work fixes the text pass: inline elements now take
   their horizontal padding and margin in the line (`Token::Edge`); a preserved
   space at the end of a line hangs, keeps its advance only to paint its inline
@@ -444,9 +453,9 @@ never from reading the code.
 - `cargo clippy -p zip-layout -p zip-paint -p zip-style -p zip-wpt-reftest
   --all-targets -- -D warnings`: clean. The workspace run stops earlier, in
   `zip-js`, on five functions the network work still leaves unused.
-- `cargo run -p zip-conformance -- check`: 17,823 entries, 1,946 known failures,
+- `cargo run -p zip-conformance -- check`: 17,816 entries, 1,939 known failures,
   15,877 skipped.
-- `cargo run -p zip-conformance -- compare --complete`: 17,823 matched.
+- `cargo run -p zip-conformance -- compare --complete`: 17,816 matched.
 
 ## Work order
 
@@ -493,10 +502,10 @@ never from reading the code.
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance-status.md` says which scope it uses.
-- The full run of the pin gives 1,167 pass, 1,946 fail and 15,877 skip: 266
+- The full run of the pin gives 1,174 pass, 1,939 fail and 15,877 skip: 266
   pairs paint the same single color (`color`), 8,558 have text in another font,
   1,643 need a resource, 1,328 hold an element the engine cannot paint, 4,065
-  run a script and 17 lack the reference file. 1,167 of 18,990 files is 6.1%,
+  run a script and 17 lack the reference file. 1,174 of 18,990 files is 6.2%,
   and every other file carries a stated reason, as §16 requires.
 
 ## Risks

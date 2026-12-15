@@ -482,34 +482,71 @@ defineAccessor('canvas', function () {
   return contextData(this).owner;
 }, function () {}, true);
 
+// Reads the settings dictionary in the order of its members in the
+// specification. A getter can run script, so the context mode may change
+// while this runs; the caller checks the mode after the read.
+function readContextSettings(options) {
+  var settings = {
+    alpha: true, colorSpace: 'srgb', desynchronized: false,
+    willReadFrequently: false
+  };
+  if (options === undefined || options === null) return settings;
+  if (typeof options !== 'object' && typeof options !== 'function') return settings;
+  var alpha = options.alpha;
+  if (alpha !== undefined) settings.alpha = Boolean(alpha);
+  var colorSpace = options.colorSpace;
+  if (colorSpace !== undefined) {
+    var text = String(colorSpace);
+    settings.colorSpace = text === 'display-p3' ? 'display-p3' : 'srgb';
+  }
+  var desynchronized = options.desynchronized;
+  if (desynchronized !== undefined) settings.desynchronized = Boolean(desynchronized);
+  var willReadOften = options.willReadFrequently;
+  if (willReadOften !== undefined) settings.willReadFrequently = Boolean(willReadOften);
+  return settings;
+}
+
 function requestContext(owner, type, options, count, throwUnknown) {
   if (count === 0) throw new TypeError('the context type is required');
   var contextId = String(type);
-  if (contextId !== '2d') {
+  var known = contextId === '2d' || contextId === 'bitmaprenderer' ||
+    contextId === 'webgl' || contextId === 'webgl2';
+  if (!known) {
     // An OffscreenCanvas throws for a name that is not a canvas context;
     // a canvas element answers null.
-    if (throwUnknown === true && contextId !== 'bitmaprenderer' &&
-        contextId !== 'webgl' && contextId !== 'webgl2') {
-      throw new TypeError('the context type is not supported');
-    }
+    if (throwUnknown === true) throw new TypeError('the context type is not supported');
     return null;
   }
+  var settings = readContextSettings(options);
+  if (contextId !== '2d') return null;
   var existing = CONTEXTS.get(owner);
   if (existing !== undefined) return existing;
   var ctx = newContext(owner, true);
   ensureSurface(ctx);
-  var alpha = true;
-  if (options !== undefined && options !== null && typeof options === 'object') {
-    var value = options.alpha;
-    if (value !== undefined) alpha = Boolean(value);
-  }
-  if (!alpha) {
-    var data = ctx.__zipData;
+  var data = ctx.__zipData;
+  data.settings = settings;
+  if (!settings.alpha) {
     data.alpha = false;
     resetCanvasState(data, data.surface.width, data.surface.height);
+    data.settings = settings;
   }
   return ctx;
 }
+
+defineMethod('getContextAttributes', function getContextAttributes() {
+  var data = ensureSurface(this);
+  var settings = data.settings;
+  var alpha = data.alpha !== false;
+  if (settings === undefined) {
+    return { alpha: alpha, colorSpace: 'srgb', desynchronized: false, willReadFrequently: false };
+  }
+  return {
+    alpha: alpha,
+    colorSpace: settings.colorSpace === 'display-p3' ? 'display-p3' : 'srgb',
+    desynchronized: settings.desynchronized === true,
+    willReadFrequently: settings.willReadFrequently === true
+  };
+});
 
 defineAccessor('fillStyle', function () {
   return paintValue(ensureSurface(this).state.fill);
@@ -539,10 +576,83 @@ function setPaint(ctx, which, value) {
     data.state[which] = { kind: 'pattern', pattern: value };
     return;
   }
+  var objectColor = colorFromColorObject(value);
+  if (objectColor !== null) {
+    data.state[which] = { kind: 'color', color: objectColor };
+    return;
+  }
   var element = data.owner && typeof data.owner.getAttribute === 'function' ? data.owner : null;
   var color = parseElementColor(String(value), element);
   if (color === null) return;
   data.state[which] = { kind: 'color', color: color };
+}
+
+function clampFraction(value) {
+  if (!(value > 0)) return 0;
+  if (value > 1) return 1;
+  return value;
+}
+
+// A component of CSSRGB or CSSHSL: a number, or a CSS unit value.
+function cssFraction(value) {
+  if (typeof value === 'number') return isFinite(value) ? value : null;
+  if (typeof value === 'string') {
+    var text = value.trim();
+    if (text === 'none') return 0;
+    if (text.charAt(text.length - 1) === '%') {
+      var percent = Number(text.slice(0, -1));
+      return isFinite(percent) ? percent / 100 : null;
+    }
+    var plain = Number(text);
+    return isFinite(plain) ? plain : null;
+  }
+  if (value !== null && typeof value === 'object' && typeof value.value === 'number' &&
+      isFinite(value.value)) {
+    return value.unit === '%' ? value.value / 100 : value.value;
+  }
+  return null;
+}
+
+function cssAngle(value) {
+  if (typeof value === 'number') return isFinite(value) ? value : null;
+  if (value !== null && typeof value === 'object' && typeof value.value === 'number' &&
+      isFinite(value.value)) {
+    if (value.unit === 'turn') return value.value * 360;
+    if (value.unit === 'grad') return value.value * 0.9;
+    if (value.unit === 'rad') return value.value * 180 / Math.PI;
+    return value.value;
+  }
+  return cssFraction(value) === null ? null : Number(value);
+}
+
+function colorFromColorObject(value) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
+  if (value instanceof CSSRGB) {
+    var red = cssFraction(value.r), green = cssFraction(value.g), blue = cssFraction(value.b);
+    var alpha = value.alpha === undefined ? 1 : cssFraction(value.alpha);
+    if (red === null || green === null || blue === null || alpha === null) return null;
+    return { r: clampFraction(red) * 255, g: clampFraction(green) * 255,
+      b: clampFraction(blue) * 255, a: clampFraction(alpha) };
+  }
+  if (value instanceof CSSHSL) {
+    var hue = cssAngle(value.h);
+    var saturation = cssFraction(value.s);
+    var lightness = cssFraction(value.l);
+    var hslAlpha = value.alpha === undefined ? 1 : cssFraction(value.alpha);
+    if (hue === null || saturation === null || lightness === null || hslAlpha === null) {
+      return null;
+    }
+    var rgb = hslToRgb(hue, clampFraction(saturation), clampFraction(lightness));
+    return { r: Math.min(255, Math.max(0, rgb.r)), g: Math.min(255, Math.max(0, rgb.g)),
+      b: Math.min(255, Math.max(0, rgb.b)), a: clampFraction(hslAlpha) };
+  }
+  var r = value.r, g = value.g, b = value.b;
+  if (typeof r !== 'number' || typeof g !== 'number' || typeof b !== 'number') return null;
+  var a = value.a === undefined ? 1 : value.a;
+  if (typeof a !== 'number') return null;
+  if (!isFinite(r) || !isFinite(g) || !isFinite(b) || !isFinite(a)) return null;
+  return { r: clampFraction(r) * 255, g: clampFraction(g) * 255,
+    b: clampFraction(b) * 255, a: clampFraction(a) };
 }
 
 defineAccessor('lineWidth', function () {
@@ -2926,6 +3036,50 @@ function installCanvasReset() {
     });
   });
 }
+// WebIDL requires a TypeError when a call omits a required argument. The
+// methods below read their arguments loosely, so the count check sits in
+// front of them and covers every prototype that carries the method.
+(function enforceRequiredArguments() {
+  var required = {
+    scale: 2, rotate: 1, translate: 2, transform: 6, setTransform: 6,
+    createLinearGradient: 4, createRadialGradient: 6, createPattern: 2,
+    clearRect: 4, fillRect: 4, strokeRect: 4, moveTo: 2, lineTo: 2,
+    quadraticCurveTo: 4, bezierCurveTo: 6, arcTo: 5, rect: 4, arc: 5,
+    isPointInPath: 2, drawFocusRing: 3, fillText: 3, strokeText: 3,
+    measureText: 1, drawImage: 3, getImageData: 4,
+    putImageData: 3, addColorStop: 2
+  };
+  function wrap(prototype) {
+    for (var name in required) {
+      var descriptor = Object.getOwnPropertyDescriptor(prototype, name);
+      if (descriptor === undefined || typeof descriptor.value !== 'function') continue;
+      var original = descriptor.value;
+      if (original.__zipRequiredArguments === true) continue;
+      var count = required[name];
+      var wrapped = (function (method, methodName, needed) {
+        return function () {
+          // setTransform() with no argument is the overload that resets the
+          // transform; one to five arguments are not a valid overload.
+          if (methodName === 'setTransform' && arguments.length === 0) {
+            return method.apply(this, arguments);
+          }
+          if (arguments.length < needed) {
+            throw new TypeError("Failed to execute '" + methodName + "': " + needed +
+              ' arguments required, but only ' + arguments.length + ' present.');
+          }
+          return method.apply(this, arguments);
+        };
+      })(original, name, count);
+      Object.defineProperty(wrapped, '__zipRequiredArguments', { value: true });
+      Object.defineProperty(wrapped, 'length', { value: count, configurable: true });
+      descriptor.value = wrapped;
+      Object.defineProperty(prototype, name, descriptor);
+    }
+  }
+  wrap(CanvasRenderingContext2D.prototype);
+  wrap(CanvasGradient.prototype);
+})();
+
 if (typeof HTMLCanvasElement === 'function') {
   installCanvasMethods(HTMLCanvasElement.prototype);
 }
@@ -2955,6 +3109,43 @@ function OffscreenCanvasRenderingContext2D() {
 globalThis.CanvasRenderingContext2D = CanvasRenderingContext2D;
 globalThis.OffscreenCanvasRenderingContext2D = OffscreenCanvasRenderingContext2D;
 globalThis.CanvasFilter = CanvasFilter;
+
+function CSSRGB(red, green, blue, alpha) {
+  if (!(this instanceof CSSRGB)) {
+    throw new TypeError("Failed to construct 'CSSRGB': use new");
+  }
+  this.r = red;
+  this.g = green;
+  this.b = blue;
+  this.alpha = arguments.length < 4 ? 1 : alpha;
+}
+
+function CSSHSL(hue, saturation, lightness, alpha) {
+  if (!(this instanceof CSSHSL)) {
+    throw new TypeError("Failed to construct 'CSSHSL': use new");
+  }
+  this.h = hue;
+  this.s = saturation;
+  this.l = lightness;
+  this.alpha = arguments.length < 4 ? 1 : alpha;
+}
+
+Object.defineProperty(CSSRGB.prototype, Symbol.toStringTag, {
+  value: 'CSSRGB', configurable: true
+});
+Object.defineProperty(CSSHSL.prototype, Symbol.toStringTag, {
+  value: 'CSSHSL', configurable: true
+});
+globalThis.CSSRGB = CSSRGB;
+globalThis.CSSHSL = CSSHSL;
+if (typeof globalThis.CSS === 'object' && globalThis.CSS !== null) {
+  if (typeof globalThis.CSS.deg !== 'function') {
+    globalThis.CSS.deg = function deg(value) { return { value: Number(value), unit: 'deg' }; };
+  }
+  if (typeof globalThis.CSS.percent !== 'function') {
+    globalThis.CSS.percent = function percent(value) { return { value: Number(value), unit: '%' }; };
+  }
+}
 globalThis.CanvasGradient = CanvasGradient;
 globalThis.CanvasPattern = CanvasPattern;
 globalThis.ImageData = ImageData;
@@ -2981,6 +3172,22 @@ lockInterface(ImageData, 'ImageData');
 lockInterface(Path2D, 'Path2D');
 lockInterface(ImageBitmap, 'ImageBitmap');
 lockInterface(OffscreenCanvas, 'OffscreenCanvas');
+
+// A parsed canvas keeps Element.prototype, so the interface tag comes from a
+// getter there. Other elements still have no tag and keep [object Object].
+if (typeof Element === 'function' && typeof Element.prototype === 'object' &&
+    Element.prototype[Symbol.toStringTag] === undefined) {
+  Object.defineProperty(Element.prototype, Symbol.toStringTag, {
+    configurable: true,
+    get: function () {
+      if (this && this.nodeType === 1 && this.localName === 'canvas' &&
+          this.namespaceURI === 'http://www.w3.org/1999/xhtml') {
+        return 'HTMLCanvasElement';
+      }
+      return undefined;
+    }
+  });
+}
 
 if (typeof globalThis.DOMMatrix !== 'function') {
   function DOMMatrix(init) {
