@@ -52,7 +52,7 @@ pub(crate) fn collapsed_top_margin(
     default_margin: f32,
 ) -> f32 {
     let metrics = horizontal(styles.get(node), base, default_margin);
-    if metrics.border_width > 0.0 || metrics.padding_top > 0.0 {
+    if metrics.border_sides[0].width > 0.0 || metrics.padding_top > 0.0 {
         return margin;
     }
     let Some(first) = first_block_child(document, node, styles) else {

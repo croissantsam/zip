@@ -275,6 +275,38 @@ impl Fetched {
     }
 }
 
+/// One piece of a response as its body arrives.
+///
+/// A client reports the head and the body pieces through
+/// [`Client::send_referring_progress`]; a reader of a page request can show the
+/// response before its body is complete. A response that comes from the cache,
+/// from a `data:` URL or from a request that stops at a redirect reports no
+/// piece.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ResponseProgress {
+    /// The status line and the headers of the response.
+    Head {
+        /// Status code, from 0 to 999.
+        status: u16,
+        /// Reason phrase, empty when the status line had none.
+        status_text: String,
+        /// Field lines visible to the page, in wire order.
+        headers: Vec<(String, String)>,
+        /// The URL that answered the request.
+        url: String,
+    },
+    /// One piece of the decoded body, as the connection delivered it.
+    Chunk(Vec<u8>),
+}
+
+/// What the observer of one response head decides.
+enum ObserveHead {
+    /// Do not report the head or the body pieces.
+    Skip,
+    /// Report the head with the headers visible to the page.
+    Emit { headers: Vec<(String, String)> },
+}
+
 /// An HTTP/1.1 client for page requests.
 ///
 /// One client serves one page. It keeps the cookies that page received and the
@@ -432,10 +464,44 @@ impl Client {
     /// Every failure is an [`HttpError`], as for [`Client::send`].
     pub fn send_referring(
         &self,
+        request: HttpRequest,
+        policy: RedirectPolicy,
+        referrer: Option<&str>,
+        referrer_policy: &str,
+    ) -> Result<Fetched, HttpError> {
+        self.send_referring_inner(request, policy, referrer, referrer_policy, None)
+    }
+
+    /// Sends `request` and reports its head and body pieces as they arrive.
+    ///
+    /// The sink receives the head of the final response before its body, then
+    /// each piece of the body, with the headers a cross-origin CORS response
+    /// exposes to the page. A response from the cache, from a `data:` URL or
+    /// from a request that stops at a redirect reports no piece, and the
+    /// returned [`Fetched`] carries the whole body either way.
+    ///
+    /// # Errors
+    ///
+    /// Every failure is an [`HttpError`], as for [`Client::send`].
+    pub fn send_referring_progress(
+        &self,
+        request: HttpRequest,
+        policy: RedirectPolicy,
+        referrer: Option<&str>,
+        referrer_policy: &str,
+        sink: &mut dyn FnMut(ResponseProgress),
+    ) -> Result<Fetched, HttpError> {
+        self.send_referring_inner(request, policy, referrer, referrer_policy, Some(sink))
+    }
+
+    /// Sends one request and reports its pieces to an optional sink.
+    fn send_referring_inner(
+        &self,
         mut request: HttpRequest,
         policy: RedirectPolicy,
         referrer: Option<&str>,
         referrer_policy: &str,
+        mut progress: Option<&mut dyn FnMut(ResponseProgress)>,
     ) -> Result<Fetched, HttpError> {
         let mut current = referrer.map(str::to_owned);
         let page_origin = current
@@ -539,7 +605,16 @@ impl Client {
                     }
                 }
             }
-            let response = self.send_once(&request)?;
+            let response = match progress.as_mut() {
+                Some(sink) => self.send_once_with_progress(
+                    &request,
+                    page_origin.as_deref(),
+                    cors_mode,
+                    stale,
+                    &mut **sink,
+                )?,
+                None => self.send_once(&request)?,
+            };
             if cors_mode {
                 if let Some(page) = page_origin.as_deref() {
                     if is_cross_origin(&request, page) {
@@ -651,6 +726,58 @@ impl Client {
         request: &HttpRequest,
         with_cookies: bool,
     ) -> Result<HttpResponse, HttpError> {
+        let (mut reader, url) = self.exchange(request, with_cookies)?;
+        let response = response::read(&mut reader, request.method(), self.max_body_bytes)?;
+        self.store_cookies(with_cookies, &url, &response.headers);
+        Ok(response)
+    }
+
+    /// Sends one request and reports its head and body pieces to a sink.
+    fn send_raw_observed(
+        &self,
+        request: &HttpRequest,
+        with_cookies: bool,
+        decide: &mut dyn FnMut(&HttpResponse) -> Result<ObserveHead, HttpError>,
+        emit: &mut dyn FnMut(ResponseProgress),
+    ) -> Result<HttpResponse, HttpError> {
+        let (mut reader, url) = self.exchange(request, with_cookies)?;
+        let mut head = response::read_head_response(&mut reader)?;
+        // A `Set-Cookie` field never combines with another, so each one is a
+        // cookie of its own, stored against the URL that answered.
+        self.store_cookies(with_cookies, &url, &head.headers);
+        let body = match decide(&head)? {
+            ObserveHead::Skip => response::read_body_plain(
+                &mut reader,
+                &head,
+                request.method(),
+                self.max_body_bytes,
+            )?,
+            ObserveHead::Emit { headers } => {
+                emit(ResponseProgress::Head {
+                    status: head.status,
+                    status_text: head.status_text.clone(),
+                    headers,
+                    url: url.as_str().to_owned(),
+                });
+                response::read_body_observed(
+                    &mut reader,
+                    &head,
+                    request.method(),
+                    self.max_body_bytes,
+                    &mut |piece| emit(ResponseProgress::Chunk(piece.to_vec())),
+                )?
+            }
+        };
+        head.body = body;
+        Ok(head)
+    }
+
+    /// Opens one connection, sends `request` and returns its reader and URL.
+    fn exchange(
+        &self,
+        request: &HttpRequest,
+        with_cookies: bool,
+    ) -> Result<(BufReader<TcpStream>, Url), HttpError> {
         let mut request = request.clone();
         let url = request.url();
         if url.scheme() != "http" {
@@ -674,25 +801,56 @@ impl Client {
         stream
             .set_write_timeout(Some(self.timeout))
             .map_err(io_error)?;
-
         let bytes = request.serialize()?;
         let mut writer = &stream;
         writer.write_all(&bytes).map_err(io_error)?;
+        Ok((BufReader::new(stream), url))
+    }
 
-        let mut reader = BufReader::new(stream);
-        let response = response::read(&mut reader, request.method(), self.max_body_bytes)?;
-        // A `Set-Cookie` field never combines with another, so each one is a
-        // cookie of its own, stored against the URL that answered.
-        if with_cookies {
-            for (name, value) in &response.headers {
-                if name.eq_ignore_ascii_case("set-cookie") {
-                    if let Ok(mut jar) = self.cookies.lock() {
-                        jar.store(&url, &cookie_text(value));
-                    }
+    /// Stores the `Set-Cookie` fields of one response in the jar of the page.
+    fn store_cookies(&self, with_cookies: bool, url: &Url, headers: &[(String, String)]) {
+        if !with_cookies {
+            return;
+        }
+        for (name, value) in headers {
+            if name.eq_ignore_ascii_case("set-cookie") {
+                if let Ok(mut jar) = self.cookies.lock() {
+                    jar.store(url, &cookie_text(value));
                 }
             }
         }
-        Ok(response)
+    }
+
+    /// Sends one request and reports its head and body pieces as they arrive.
+    ///
+    /// A redirect response, a validation reply of `304` and a response the
+    /// CORS protocol refuses report no piece to the sink.
+    fn send_once_with_progress(
+        &self,
+        request: &HttpRequest,
+        page_origin: Option<&str>,
+        cors_mode: bool,
+        stale: bool,
+        sink: &mut dyn FnMut(ResponseProgress),
+    ) -> Result<HttpResponse, HttpError> {
+        let mut decide = |head: &HttpResponse| -> Result<ObserveHead, HttpError> {
+            if redirect(request, head)?.is_some() {
+                return Ok(ObserveHead::Skip);
+            }
+            if cors_mode {
+                if let Some(page) = page_origin {
+                    if is_cross_origin(request, page) {
+                        cors_check(head, page, include_credentials(request))?;
+                    }
+                }
+            }
+            if stale && head.status == 304 {
+                return Ok(ObserveHead::Skip);
+            }
+            let headers = visible_headers(&head.headers, request, page_origin, request.url());
+            Ok(ObserveHead::Emit { headers })
+        };
+        self.send_raw_observed(request, true, &mut decide, sink)
     }
 
     /// Sends the `OPTIONS` probe of a CORS request when it needs one, unless
@@ -899,11 +1057,10 @@ fn cors_unsafe_headers(request: &HttpRequest) -> Vec<String> {
     names
 }
 
-/// The trimmed values of every `name` header of `response`, split on commas
+/// The trimmed values of every `name` header of `headers`, split on commas
 /// and lowercased.
-fn header_list(response: &HttpResponse, name: &str) -> Vec<String> {
-    response
-        .headers
+fn header_list(headers: &[(String, String)], name: &str) -> Vec<String> {
+    headers
         .iter()
         .filter(|(field, _)| field.eq_ignore_ascii_case(name))
         .flat_map(|(_, value)| value.split(','))
@@ -991,7 +1148,7 @@ fn check_preflight(
         "GET" | "HEAD" | "POST"
     );
     if !safe_method {
-        let methods = header_list(response, "access-control-allow-methods");
+        let methods = header_list(&response.headers, "access-control-allow-methods");
         let wildcard = !include_credentials && methods.iter().any(|value| value == "*");
         let wanted = method.to_ascii_lowercase();
         if !wildcard && !methods.contains(&wanted) {
@@ -999,7 +1156,7 @@ fn check_preflight(
         }
     }
     if !headers.is_empty() {
-        let allowed = header_list(response, "access-control-allow-headers");
+        let allowed = header_list(&response.headers, "access-control-allow-headers");
         let wildcard = !include_credentials && allowed.iter().any(|value| value == "*");
         for header in headers {
             if !wildcard && !allowed.iter().any(|value| value == header) {
@@ -1013,17 +1170,25 @@ fn check_preflight(
     Ok(u32::try_from(max_age.max(0)).unwrap_or(u32::MAX))
 }
 
-/// Filters the headers of a cross-origin CORS response and reports whether it
-/// leaves its page origin at all.
-fn finish(mut fetched: Fetched, request: &HttpRequest, page_origin: Option<&str>) -> Fetched {
+/// Returns the headers of a response that the page may read.
+///
+/// A cross-origin CORS response shows only the safelisted names and the names
+/// its `Access-Control-Expose-Headers` field lists, and a `*` wildcard exposes
+/// every name only without credentials. Any other response keeps its headers.
+fn visible_headers(
+    headers: &[(String, String)],
+    request: &HttpRequest,
+    page_origin: Option<&str>,
+    url: &Url,
+) -> Vec<(String, String)> {
     if request.mode() != RequestMode::Cors {
-        return fetched;
+        return headers.to_vec();
     }
     let Some(page) = page_origin else {
-        return fetched;
+        return headers.to_vec();
     };
-    if fetched.url.origin().as_deref() == Some(page) {
-        return fetched;
+    if url.origin().as_deref() == Some(page) {
+        return headers.to_vec();
     }
     let include = include_credentials(request);
     let mut names: Vec<String> = SAFELISTED_RESPONSE_HEADERS
@@ -1031,7 +1196,7 @@ fn finish(mut fetched: Fetched, request: &HttpRequest, page_origin: Option<&str>
         .map(|name| (*name).to_owned())
         .collect();
     let mut wildcard = false;
-    for value in header_list(&fetched.response, "access-control-expose-headers") {
+    for value in header_list(headers, "access-control-expose-headers") {
         if value == "*" {
             wildcard = true;
         } else {
@@ -1039,12 +1204,19 @@ fn finish(mut fetched: Fetched, request: &HttpRequest, page_origin: Option<&str>
         }
     }
     if wildcard && !include {
-        return fetched;
+        return headers.to_vec();
     }
-    fetched.response.headers.retain(|(name, _)| {
-        let lower = name.to_ascii_lowercase();
-        names.contains(&lower)
-    });
+    headers
+        .iter()
+        .filter(|(name, _)| names.contains(&name.to_ascii_lowercase()))
+        .cloned()
+        .collect()
+}
+
+/// Filters the headers of a cross-origin CORS response for its page.
+fn finish(mut fetched: Fetched, request: &HttpRequest, page_origin: Option<&str>) -> Fetched {
+    fetched.response.headers =
+        visible_headers(&fetched.response.headers, request, page_origin, &fetched.url);
     fetched
 }
 

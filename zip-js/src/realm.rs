@@ -538,22 +538,27 @@ impl<'a> ScriptRealm<'a> {
     }
 
     /// Advances the network of the page by one step and returns the number of
-    /// responses it took.
+    /// responses and response pieces it took.
     ///
     /// A host runs this between timer steps, in the same loop, so a `fetch`
-    /// resolves on the wire and its promise settles in the realm. A response
-    /// arrives on the worker of the network and waits here for a turn of the
-    /// isolate, because V8 must not be entered from another thread.
+    /// resolves on the wire and its promise settles in the realm. A response or
+    /// one of its pieces arrives on the worker of the network and waits here
+    /// for a turn of the isolate, because V8 must not be entered from another
+    /// thread.
     pub fn pump(&mut self) -> usize {
         let finished = super::net::take_finished();
-        if finished.is_empty() {
+        let parts = super::net::take_parts();
+        if finished.is_empty() && parts.is_empty() {
             return 0;
         }
-        let count = finished.len();
+        let count = finished.len() + parts.len();
         let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut self.isolate));
         let scope = &mut handle_scope.init();
         let context = Local::new(scope, &self.context);
         let scope = &mut v8::ContextScope::new(scope, context);
+        for (id, part) in parts {
+            super::net::part(scope, id, part);
+        }
         for (id, result) in finished {
             super::net::settle(scope, id, result);
         }

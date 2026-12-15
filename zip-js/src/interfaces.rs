@@ -41,6 +41,22 @@ const CLASSES: &str = r#"
 
   function illegal(name) {
     var constructor = function () {
+      var target = new.target;
+      if (target !== undefined && target !== constructor &&
+          typeof globalThis.__zipCustomConstruct === 'function' &&
+          typeof NAMES === 'object' && NAMES !== null) {
+        var tag = null;
+        for (var local in NAMES) {
+          if (NAMES[local] === name) {
+            tag = local;
+            break;
+          }
+        }
+        if (tag !== null) {
+          var built = globalThis.__zipCustomConstruct(target, tag);
+          if (built !== undefined) return built;
+        }
+      }
       throw new TypeError('Illegal constructor');
     };
     Object.defineProperty(constructor, 'name', { value: name, configurable: true });

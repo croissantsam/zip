@@ -59,9 +59,21 @@ impl<'a> ComputedStyles<'a> {
                 .node(node)
                 .is_some_and(|current| current.as_element().is_some());
             if is_element {
-                ignored += cascade::collect(&facts, node, sheets, &mut candidates);
+                ignored +=                 cascade::collect(&facts, node, sheets, &mut candidates);
                 let inline = inline_declarations(document, node);
                 ignored += cascade::collect_inline(&inline, &facts, node, &mut candidates);
+                // The user agent gives the body an 8 pixel margin. Putting it
+                // in the style before the cascade lets an author `margin: 0`
+                // win instead of looking like the initial value.
+                if document
+                    .element_name(node)
+                    .is_some_and(|name| name.eq_ignore_ascii_case("body"))
+                {
+                    style.set(PropertyId::MarginTop, "8px");
+                    style.set(PropertyId::MarginRight, "8px");
+                    style.set(PropertyId::MarginBottom, "8px");
+                    style.set(PropertyId::MarginLeft, "8px");
+                }
                 cascade::apply(&mut candidates, &mut style, &inherited);
                 resolve_current_color(&mut style);
                 elements += 1;

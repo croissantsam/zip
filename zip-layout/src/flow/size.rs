@@ -14,7 +14,10 @@ use zip_style::{ComputedStyle, PropertyId};
 /// the free space that the narrow or the wide box leaves. Returns nothing: the
 /// caller reads the size and the margin back from `metrics`.
 pub(crate) fn clamp_width(style: Option<&ComputedStyle<'_>>, base: f32, metrics: &mut Horizontal) {
-    let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
+    let edges = metrics.padding_left
+        + metrics.padding_right
+        + metrics.border_sides[3].width
+        + metrics.border_sides[1].width;
     let border_box = crate::border_box(style);
     let declared = if border_box {
         metrics.content_width + edges

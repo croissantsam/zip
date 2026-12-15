@@ -51,6 +51,8 @@ pub struct BlockBox {
     pub border_color: Option<[u8; 4]>,
     /// Style of the border, from `border-style`.
     pub border_style: BorderStyle,
+    /// The four sides of the border, in top, right, bottom, left order.
+    pub border_sides: [BorderSide; 4],
     /// Corner radius of the border box, in CSS pixels. The slice reads one
     /// uniform radius; zero gives square corners.
     pub border_radius: f32,
@@ -125,6 +127,26 @@ pub enum Clip {
         /// Distance from the bottom border edge to the inner box.
         bottom: f32,
     },
+}
+
+/// One side of the border of a box.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BorderSide {
+    /// Width of this side, in CSS pixels.
+    pub width: f32,
+    /// Color of this side, when it paints.
+    pub color: Option<[u8; 4]>,
+    /// Style of this side.
+    pub style: BorderStyle,
+}
+
+impl BorderSide {
+    /// A side that paints nothing.
+    pub const NONE: Self = Self {
+        width: 0.0,
+        color: None,
+        style: BorderStyle::None,
+    };
 }
 
 /// One gap rule to paint: the rectangle of a gap and its axis.

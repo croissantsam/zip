@@ -221,19 +221,19 @@ pub(crate) struct GapRule {
 /// width is zero or whose color does not parse paints nothing.
 pub(crate) fn rule(style: Option<&ComputedStyle<'_>>, horizontal: bool) -> Option<GapRule> {
     let style = style?;
-    let (width_name, style_name, color_name) = if horizontal {
-        ("row-rule-width", "row-rule-style", "row-rule-color")
+    let (width_property, style_property, color_property) = if horizontal {
+        (
+            PropertyId::RowRuleWidth,
+            PropertyId::RowRuleStyle,
+            PropertyId::RowRuleColor,
+        )
     } else {
         (
-            "column-rule-width",
-            "column-rule-style",
-            "column-rule-color",
+            PropertyId::ColumnRuleWidth,
+            PropertyId::ColumnRuleStyle,
+            PropertyId::ColumnRuleColor,
         )
     };
-    let named = |name: &str, fallback: PropertyId| PropertyId::from_name(name).unwrap_or(fallback);
-    let width_property = named(width_name, PropertyId::RuleWidth);
-    let style_property = named(style_name, PropertyId::RuleStyle);
-    let color_property = named(color_name, PropertyId::RuleColor);
     let kind = rule_kind(style.get(style_property));
     if kind == BorderStyle::None {
         return None;

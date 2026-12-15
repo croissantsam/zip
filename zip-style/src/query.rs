@@ -32,8 +32,24 @@ pub fn query_selector_with_target(
     selector: &str,
     target: Option<&str>,
 ) -> Result<Option<NodeId>, SelectorError> {
+    query_selector_with_shadow(document, start, selector, target, None)
+}
+
+/// Returns the first matching element, with the host of a queried shadow tree.
+pub fn query_selector_with_shadow(
+    document: &Document,
+    start: NodeId,
+    selector: &str,
+    target: Option<&str>,
+    shadow: Option<(NodeId, NodeId)>,
+) -> Result<Option<NodeId>, SelectorError> {
     let selectors = parse_selector_list(selector)?;
-    let facts = DomFacts::with_target(document, target_node(document, start, target), start);
+    let facts = DomFacts::with_target_and_shadow(
+        document,
+        target_node(document, start, target),
+        start,
+        shadow,
+    );
     let scope = scope_of(document, start);
     Ok(descendants(document, start)
         .filter(|node| is_element(document, *node))

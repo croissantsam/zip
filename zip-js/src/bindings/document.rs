@@ -1887,6 +1887,13 @@ fn document_implementation_for(
     arguments: PropertyCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
+    let receiver = arguments.holder();
+    // The object belongs to the realm of the document that hands it out, so a
+    // frame document gives a `DOMImplementation` of its own realm.
+    let context = node_from_object(scope, receiver)
+        .and_then(|node| super::super::realm::context_of_node(scope, node))
+        .unwrap_or_else(|| scope.get_current_context());
+    let scope = &mut v8::ContextScope::new(scope, context);
     let global = scope.get_current_context().global(scope);
     let Some(factory) = string(scope, "__zipImplementation")
         .and_then(|key| global.get(scope, key.into()))
@@ -1896,7 +1903,6 @@ fn document_implementation_for(
     };
     // The document object is the key, so each document has its own
     // `DOMImplementation` object in the realm.
-    let receiver = arguments.holder();
     let Some(instance) = factory
         .call(scope, global.into(), &[receiver.into()])
         .and_then(|value| value.to_object(scope))
@@ -1904,7 +1910,7 @@ fn document_implementation_for(
         return;
     };
     if let Some(key) = string(scope, "__zipDocument") {
-        instance.set(scope, key.into(), arguments.holder().into());
+        instance.set(scope, key.into(), receiver.into());
     }
     return_value.set(instance.into());
 }

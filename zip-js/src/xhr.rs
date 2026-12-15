@@ -47,6 +47,10 @@ const CLASSES: &str = r#"
   if (globalThis.__zipXhrPending === undefined || globalThis.__zipXhrPending === null) {
     globalThis.__zipXhrPending = new Map();
   }
+  // The requests that asked for the pieces of a streaming response.
+  if (globalThis.__zipXhrParts === undefined || globalThis.__zipXhrParts === null) {
+    globalThis.__zipXhrParts = new Map();
+  }
 
   var STATE = new WeakMap();
 
@@ -455,10 +459,89 @@ const CLASSES: &str = r#"
     return text;
   }
 
+  // Shift_JIS, whose jis0208 index the realm's TextDecoder does not read.
+  // The table holds one UTF-16 code unit per pointer, two bytes little-endian,
+  // in base64; zero marks an unassigned pointer.
+  var SHIFT_JIS_DATA = '__SHIFT_JIS_INDEX__';
+  var SHIFT_JIS_TABLE = null;
+  function shiftJisTable() {
+    if (SHIFT_JIS_TABLE !== null) {
+      return SHIFT_JIS_TABLE;
+    }
+    var table = new Array(8836);
+    var raw = '';
+    if (typeof globalThis.atob === 'function') {
+      try {
+        raw = globalThis.atob(SHIFT_JIS_DATA);
+      } catch (error) {
+        raw = '';
+      }
+    }
+    for (var index = 0; index < table.length; index += 1) {
+      var low = index * 2 < raw.length ? raw.charCodeAt(index * 2) : 0;
+      var high = index * 2 + 1 < raw.length ? raw.charCodeAt(index * 2 + 1) : 0;
+      table[index] = low | (high << 8);
+    }
+    SHIFT_JIS_TABLE = table;
+    return table;
+  }
+
+  function isShiftJisLabel(label) {
+    var name = String(label).trim().toLowerCase();
+    return name === 'shift_jis' || name === 'shift-jis' || name === 'sjis' ||
+      name === 'csshiftjis' || name === 'ms932' || name === 'ms_kanji' ||
+      name === 'windows-31j' || name === 'x-sjis';
+  }
+
+  function decodeShiftJis(bytes) {
+    var table = shiftJisTable();
+    var text = '';
+    var index = 0;
+    while (index < bytes.length) {
+      var byte = bytes[index];
+      if (byte <= 0x7f) {
+        text += String.fromCharCode(byte);
+        index += 1;
+        continue;
+      }
+      if (byte >= 0xa1 && byte <= 0xdf) {
+        text += String.fromCharCode(0xff61 + byte - 0xa1);
+        index += 1;
+        continue;
+      }
+      if ((byte >= 0x81 && byte <= 0x9f) || (byte >= 0xe0 && byte <= 0xfc)) {
+        if (index + 1 >= bytes.length) {
+          text += '\ufffd';
+          index += 1;
+          continue;
+        }
+        var trail = bytes[index + 1];
+        if ((trail >= 0x40 && trail <= 0x7e) || (trail >= 0x80 && trail <= 0xfc)) {
+          var leadOffset = byte < 0xa0 ? 0x81 : 0xc1;
+          var trailOffset = trail < 0x7f ? 0x40 : 0x41;
+          var pointer = (byte - leadOffset) * 188 + trail - trailOffset;
+          var code = pointer >= 0 && pointer < table.length ? table[pointer] : 0;
+          if (code === 0 && pointer >= 8836 && pointer <= 10715) {
+            code = 0xe000 + pointer - 8836;
+          }
+          text += String.fromCharCode(code === 0 ? 0xfffd : code);
+          index += 2;
+          continue;
+        }
+      }
+      text += '\ufffd';
+      index += 1;
+    }
+    return text;
+  }
+
   // Decodes bytes with the encoding named by a charset label. A label the
   // realm does not know falls back to UTF-8, whose replacement characters
   // match the XHR tests for a bogus charset.
   function decodeLabel(label, raw) {
+    if (isShiftJisLabel(label)) {
+      return decodeShiftJis(raw);
+    }
     if (typeof globalThis.TextDecoder !== 'function') {
       return null;
     }
@@ -721,6 +804,10 @@ const CLASSES: &str = r#"
           typeof globalThis.__zipXhrPending.delete === 'function') {
         globalThis.__zipXhrPending.delete(state.id);
       }
+      if (globalThis.__zipXhrParts !== undefined && globalThis.__zipXhrParts !== null &&
+          typeof globalThis.__zipXhrParts.delete === 'function') {
+        globalThis.__zipXhrParts.delete(state.id);
+      }
       state.id = -1;
     }
     ACTIVE.delete(request);
@@ -885,6 +972,8 @@ const CLASSES: &str = r#"
       override: null,
       document: undefined,
       failed: false,
+      head_received: false,
+      chunks_received: 0,
       headers_sent: [],
       sent: false,
       upload_complete: false,
@@ -924,6 +1013,8 @@ const CLASSES: &str = r#"
     state.responseUrl = '';
     state.document = undefined;
     state.failed = false;
+    state.head_received = false;
+    state.chunks_received = 0;
     // The standard fires `readystatechange` only when the state changes, so an
     // `open()` after `window.stop()` keeps the opened state without an event.
     var previous = state.readyState;
@@ -1060,6 +1151,10 @@ const CLASSES: &str = r#"
       }
       ACTIVE.delete(request);
       clearTimeoutTimer(record);
+      if (globalThis.__zipXhrParts !== undefined && globalThis.__zipXhrParts !== null &&
+          typeof globalThis.__zipXhrParts.delete === 'function') {
+        globalThis.__zipXhrParts.delete(settleId);
+      }
       // The response has left the wire, so a listener that aborts must not
       // cancel an identifier the host already settled.
       record.id = -1;
@@ -1067,6 +1162,12 @@ const CLASSES: &str = r#"
       // failure, so the state goes to done with no status and no header.
       if (ok !== true) {
         record.failed = true;
+        record.document = null;
+        record.status = 0;
+        record.statusText = '';
+        record.text = '';
+        record.headers = [];
+        record.responseUrl = '';
         setReadyState(request, 4);
         if (record.upload_complete !== true) {
           record.upload_complete = true;
@@ -1088,6 +1189,26 @@ const CLASSES: &str = r#"
           fireUpload(request, 'load', record.upload_bytes, record.upload_bytes);
           fireUpload(request, 'loadend', record.upload_bytes, record.upload_bytes);
         }
+      }
+      // A response that streamed its head and pieces already fired the state
+      // and progress events of the bytes, so only the end remains.
+      if (record.head_received === true) {
+        record.text = typeof text === 'string' ? text : record.text;
+        var streamedTotal = responseTotal(record.headers);
+        if (record.chunks_received === 0) {
+          setReadyState(request, 3);
+          if (record.sent !== true) {
+            return;
+          }
+          fire(request, 'progress', record.text.length, streamedTotal);
+          if (record.sent !== true) {
+            return;
+          }
+        }
+        setReadyState(request, 4);
+        fire(request, 'load', record.text.length, streamedTotal);
+        fire(request, 'loadend', record.text.length, streamedTotal);
+        return;
       }
       // The status and the headers belong to the response, so a listener of
       // the state change to HEADERS_RECEIVED already reads them.
@@ -1116,6 +1237,47 @@ const CLASSES: &str = r#"
       setReadyState(request, 4);
       fire(request, 'load', record.text.length, announced);
       fire(request, 'loadend', record.text.length, announced);
+    };
+    // The host reports the head and each body piece of a streaming response
+    // through this handler, so the state reaches HEADERS_RECEIVED and LOADING
+    // before the whole body has arrived.
+    var receive = function (kind, first, second, third, fourth) {
+      var record = stateOf(request);
+      if (record.sent !== true || record.id !== settleId) {
+        return;
+      }
+      if (kind === 'head') {
+        if (record.head_received === true) {
+          return;
+        }
+        record.head_received = true;
+        if (record.upload_complete !== true) {
+          record.upload_complete = true;
+          if (record.upload_events === true) {
+            fireUpload(request, 'progress', record.upload_bytes, record.upload_bytes);
+            fireUpload(request, 'load', record.upload_bytes, record.upload_bytes);
+            fireUpload(request, 'loadend', record.upload_bytes, record.upload_bytes);
+          }
+        }
+        record.status = first;
+        record.statusText = typeof second === 'string' ? second : '';
+        record.headers = parseFlatHeaders(third);
+        record.responseUrl = typeof fourth === 'string' ? fourth : '';
+        setReadyState(request, 2);
+        return;
+      }
+      if (kind === 'chunk') {
+        if (record.head_received !== true) {
+          return;
+        }
+        record.text += typeof first === 'string' ? first : '';
+        record.chunks_received += 1;
+        setReadyState(request, 3);
+        if (stateOf(request).sent !== true) {
+          return;
+        }
+        fire(request, 'progress', record.text.length, responseTotal(record.headers));
+      }
     };
     // An object URL names a blob of this realm. The bytes come from it, so the
     // host never sees the request and the range rules of Fetch apply here.
@@ -1158,7 +1320,7 @@ const CLASSES: &str = r#"
     }
     var id = globalThis.__zipFetchStart(state.method, state.url, flat, payload,
                                        'follow', referrer, '', '', credentials, 'cors',
-                                       forcePreflight);
+                                       forcePreflight, true);
     if (typeof id !== 'number' || id < 0) {
       fire(this, 'error');
       fire(this, 'loadend');
@@ -1168,6 +1330,9 @@ const CLASSES: &str = r#"
     settleId = id;
     ACTIVE.add(this);
     globalThis.__zipXhrPending.set(id, settle);
+    if (globalThis.__zipXhrParts !== undefined && globalThis.__zipXhrParts !== null) {
+      globalThis.__zipXhrParts.set(id, receive);
+    }
     var timeout = TIMEOUT.get(this) || 0;
     if (timeout > 0) {
       armTimeout(this, timeout);
@@ -1211,6 +1376,7 @@ const CLASSES: &str = r#"
     state.statusText = '';
     state.text = '';
     state.headers = [];
+    state.responseUrl = '';
     setReadyState(this, 4);
     if (state.upload_complete !== true) {
       fireUpload(this, 'abort');
@@ -1552,10 +1718,15 @@ const CLASSES: &str = r#"
 })();
 "#;
 
+/// The jis0208 index of the Encoding standard as base64, two little-endian
+/// bytes per pointer, for the Shift_JIS decoder of `XMLHttpRequest`.
+const SHIFT_JIS_INDEX: &str = include_str!("xhr_jis0208.txt");
+
 /// Installs the `XMLHttpRequest` class into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    let source = CLASSES.replace("__SHIFT_JIS_INDEX__", SHIFT_JIS_INDEX);
     let source =
-        string(scope, CLASSES).ok_or_else(|| error("cannot allocate the XMLHttpRequest class"))?;
+        string(scope, &source).ok_or_else(|| error("cannot allocate the XMLHttpRequest class"))?;
     let script = v8::Script::compile(scope, source, None)
         .ok_or_else(|| error("cannot compile the XMLHttpRequest class"))?;
     script

@@ -204,6 +204,9 @@ pub struct Request {
     /// Whether an upload listener forces a CORS preflight, as an
     /// asynchronous `XMLHttpRequest` with a body does.
     pub force_preflight: bool,
+    /// Whether the host should report the response head and its body pieces
+    /// as they arrive, as an asynchronous `XMLHttpRequest` asks.
+    pub stream_progress: bool,
 }
 
 impl Request {
@@ -237,6 +240,27 @@ pub struct Response {
     /// A response that followed no redirect has one entry, its own URL. A host
     /// that answers from a blob or a cache fills it with the one URL it knows.
     pub url_list: Vec<String>,
+}
+
+/// One piece of a response that arrived before the request finished.
+///
+/// A host that streams a response reports its pieces through
+/// [`Network::take_parts`] before it reports the finished [`Response`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ResponsePart {
+    /// The status line and the headers of the response.
+    Head {
+        /// Status code, such as `200`.
+        status: u16,
+        /// Reason phrase, empty when the wire had none.
+        status_text: String,
+        /// Header name and value pairs, in wire order.
+        headers: Vec<(String, String)>,
+        /// URL of the response: the last hop of a redirect chain.
+        url: String,
+    },
+    /// One piece of the response body.
+    Chunk(Vec<u8>),
 }
 
 /// Why a request produced no response.
@@ -275,6 +299,14 @@ pub trait Network {
 
     /// Moves every response that arrived since the last call out of the queue.
     fn take_finished(&self, into: &mut Vec<(RequestId, Result<Response, NetError>)>);
+
+    /// Moves the response pieces that arrived since the last call out of the
+    /// queue.
+    ///
+    /// A host that streams a response reports its head and body pieces here
+    /// before it reports the finished response. The default queues nothing,
+    /// so a host that answers whole needs no change.
+    fn take_parts(&self, _into: &mut Vec<(RequestId, ResponsePart)>) {}
 
     /// Stops one request. A response that arrives later is dropped.
     fn cancel(&self, id: RequestId);
@@ -345,6 +377,19 @@ pub(crate) fn take_finished() -> Vec<(RequestId, Result<Response, NetError>)> {
         let mut finished = Vec::new();
         network.take_finished(&mut finished);
         finished
+    })
+}
+
+/// Takes the response pieces that arrived since the last call.
+pub(crate) fn take_parts() -> Vec<(RequestId, ResponsePart)> {
+    NETWORK.with(|cell| {
+        let borrow = cell.borrow();
+        let Some(network) = borrow.as_ref() else {
+            return Vec::new();
+        };
+        let mut parts = Vec::new();
+        network.take_parts(&mut parts);
+        parts
     })
 }
 
@@ -533,6 +578,7 @@ fn read_request(
         credentials: CredentialsMode::parse(&arguments.get(8).to_rust_string_lossy(scope)),
         mode: RequestMode::parse(&arguments.get(9).to_rust_string_lossy(scope)),
         force_preflight: arguments.get(10).is_true(),
+        stream_progress: arguments.get(11).is_true(),
     }
 }
 
@@ -613,6 +659,59 @@ pub(crate) fn settle(
         body_value.into(),
         url_value.into(),
         v8::Boolean::new(scope, redirected).into(),
+    ];
+    function.call(scope, global.into(), &arguments);
+}
+
+/// Reports one piece of a response to the realm.
+///
+/// The call reaches `__zipNetPart` of the realm, which gives the piece to the
+/// request that owns the identifier when it asked for pieces.
+pub(crate) fn part(scope: &mut PinScope<'_, '_>, id: RequestId, part: ResponsePart) {
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = v8::String::new(scope, "__zipNetPart") else {
+        return;
+    };
+    let Some(value) = global.get(scope, key.into()) else {
+        return;
+    };
+    let Ok(function) = v8::Local::<v8::Function>::try_from(value) else {
+        return;
+    };
+    let (kind, status, second, third, fourth) = match part {
+        ResponsePart::Head {
+            status,
+            status_text,
+            headers,
+            url,
+        } => (
+            0,
+            status as i32,
+            status_text,
+            flatten_headers(&headers),
+            url,
+        ),
+        ResponsePart::Chunk(bytes) => (1, 0, String::new(), latin1(&bytes), String::new()),
+    };
+    let id_value = Integer::new(scope, id.get() as i32);
+    let kind_value = Integer::new(scope, kind);
+    let status_value = Integer::new(scope, status);
+    let Some(second_value) = v8::String::new(scope, &second) else {
+        return;
+    };
+    let Some(third_value) = v8::String::new(scope, &third) else {
+        return;
+    };
+    let Some(fourth_value) = v8::String::new(scope, &fourth) else {
+        return;
+    };
+    let arguments = [
+        id_value.into(),
+        kind_value.into(),
+        status_value.into(),
+        second_value.into(),
+        third_value.into(),
+        fourth_value.into(),
     ];
     function.call(scope, global.into(), &arguments);
 }

@@ -11,8 +11,12 @@
 //! its headers and a `Content-Length` built around it.
 
 use super::Request;
+use std::io::Write;
+use std::net::TcpStream;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 /// The driver that gives a handler the WPT request and response objects.
@@ -120,9 +124,23 @@ class Writer:
     def __init__(self):
         self.chunks = []
         self.head_lines = None
+        self.stream = False
+    def start_stream(self):
+        if not self.stream:
+            self.stream = True
+            for piece in self.chunks:
+                sys.stdout.buffer.write(piece)
+            self.chunks = []
+        sys.stdout.buffer.flush()
     def write(self, data):
         if isinstance(data, str):
             data = data.encode()
+        if self.stream:
+            # A handler that owns the framing writes to the socket as it goes,
+            # so the client sees each chunk when the handler sends it.
+            sys.stdout.buffer.write(data)
+            sys.stdout.buffer.flush()
+            return
         self.chunks.append(data)
     def write_content(self, data):
         # The WPT writer writes content bytes as they are once the handler owns
@@ -457,6 +475,7 @@ class Response:
                 value = value.decode("latin-1")
             lines.append("%s: %s" % (name, value))
         self.headers_written = True
+        self.writer.start_stream()
         self.writer.write(("\r\n".join(lines) + "\r\n\r\n").encode("latin-1"))
 
 raw = sys.stdin.buffer.read()
@@ -506,7 +525,9 @@ body_out = result or b""
 raw_out = b"".join(response.writer.chunks)
 # `response.writer` writes to the socket before any header is generated: a
 # handler that only writes there owns the whole reply, status line included.
-if response.headers_written:
+if response.writer.stream:
+    out = body_out
+elif response.headers_written:
     out = raw_out + body_out
 elif raw_out and not body_out:
     out = raw_out
@@ -539,27 +560,111 @@ sys.stdout.buffer.write(out)
 sys.stdout.buffer.flush()
 "#;
 
-/// Runs one handler for one request and returns its reply bytes.
+/// Serves one handler over `stream`, passing its output to the client as it
+/// arrives.
 ///
-/// A handler that is missing, that throws, or that takes longer than the
-/// timeout gives a `500` reply, so one broken case cannot stop a run.
-pub(crate) fn run(file: &Path, request: &Request, stash: &Path) -> Vec<u8> {
-    match invoke(file, request, stash) {
-        Ok(bytes) => bytes,
-        Err(message) => {
-            let body = format!("the harness could not run the handler: {message}\n");
-            let reply = format!(
-                "HTTP/1.1 500 Internal Server Error\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
+/// A handler that owns its framing with `response.write_status_headers()`
+/// streams each body piece while it works. A handler that returns a body writes
+/// the whole reply at exit. A handler that is missing, throws, or runs longer
+/// than the timeout writes a `500` reply when it wrote nothing, so one broken
+/// case cannot stop a run.
+pub(crate) fn serve(
+    file: &Path,
+    request: &Request,
+    stash: &Path,
+    stream: &mut TcpStream,
+) -> std::io::Result<()> {
+    let mut child = match spawn(file, stash) {
+        Ok(child) => child,
+        Err(message) => return write_failure(stream, &message),
+    };
+    let input = request_input(request);
+    if let Some(stdin) = child.stdin.as_mut() {
+        if let Err(error) = stdin.write_all(&input) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return write_failure(
+                stream,
+                &format!("cannot give the handler its request: {error}"),
             );
-            reply.into_bytes()
         }
     }
+    drop(child.stdin.take());
+    let Some(mut out) = child.stdout.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return write_failure(stream, "the handler has no output pipe");
+    };
+    let mut sink = stream.try_clone()?;
+    let written = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&written);
+    let reader = std::thread::spawn(move || -> std::io::Result<()> {
+        let mut buffer = [0u8; 8192];
+        loop {
+            match std::io::Read::read(&mut out, &mut buffer) {
+                Ok(0) => return Ok(()),
+                Ok(read) => {
+                    sink.write_all(&buffer[..read])?;
+                    sink.flush()?;
+                    counter.fetch_add(read, Ordering::Relaxed);
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(error) => return Err(error),
+            }
+        }
+    });
+    let started = Instant::now();
+    let exit;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                exit = Some(status);
+                break;
+            }
+            Ok(None) if started.elapsed() > Duration::from_secs(10) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = reader.join();
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "the handler took longer than 10 seconds",
+                ));
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(5)),
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = reader.join();
+                return Err(error);
+            }
+        }
+    }
+    let _ = reader.join();
+    let mut stderr = String::new();
+    if let Some(mut pipe) = child.stderr.take() {
+        let _ = std::io::Read::read_to_string(&mut pipe, &mut stderr);
+    }
+    if std::env::var_os("ZIP_HARNESS_DEBUG").is_some() {
+        // A handler that answers the wrong bytes, or that throws, is invisible
+        // from the page: the case only times out. One line per handler names
+        // the file, the exit status and what it wrote.
+        let status = exit.and_then(|status| status.code()).unwrap_or(-1);
+        eprintln!(
+            "handler {}: exit {status}, {} bytes, stderr `{}`",
+            file.display(),
+            written.load(Ordering::Relaxed),
+            one_line(&stderr)
+        );
+    }
+    if exit.is_some_and(|status| !status.success()) && written.load(Ordering::Relaxed) == 0 {
+        return write_failure(stream, &format!("the handler failed: {}", one_line(&stderr)));
+    }
+    Ok(())
 }
 
-/// Starts `python3` with the driver and the handler.
-fn invoke(file: &Path, request: &Request, stash: &Path) -> Result<Vec<u8>, String> {
-    let mut child = Command::new("python3")
+/// Starts `python3` with the driver and one handler.
+fn spawn(file: &Path, stash: &Path) -> Result<std::process::Child, String> {
+    Command::new("python3")
         .arg("-c")
         .arg(DRIVER)
         .arg(file)
@@ -568,8 +673,11 @@ fn invoke(file: &Path, request: &Request, stash: &Path) -> Result<Vec<u8>, Strin
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|error| format!("cannot start python3: {error}"))?;
+        .map_err(|error| format!("cannot start python3: {error}"))
+}
 
+/// Builds the bytes that carry one request to the driver.
+fn request_input(request: &Request) -> Vec<u8> {
     // The driver reads the method, the target, the headers and the body, in
     // that order, all cut at a `\r\n` boundary.
     let mut input = format!("{}\r\n{}\r\n", request.method, request.target).into_bytes();
@@ -583,54 +691,18 @@ fn invoke(file: &Path, request: &Request, stash: &Path) -> Result<Vec<u8>, Strin
     }
     input.extend_from_slice(b"\r\n");
     input.extend_from_slice(&request.body);
+    input
+}
 
-    if let Some(stdin) = child.stdin.as_mut() {
-        std::io::Write::write_all(stdin, &input)
-            .map_err(|error| format!("cannot give the handler its request: {error}"))?;
-    }
-    drop(child.stdin.take());
-
-    // A handler that never returns must not stop the run: the wait is bounded
-    // and the child is killed when it runs out.
-    let started = Instant::now();
-    loop {
-        match child.try_wait() {
-            Ok(Some(_)) => break,
-            Ok(None) if started.elapsed() > Duration::from_secs(10) => {
-                let _ = child.kill();
-                return Err("the handler took longer than 10 seconds".to_owned());
-            }
-            Ok(None) => std::thread::sleep(Duration::from_millis(5)),
-            Err(error) => return Err(format!("cannot wait for the handler: {error}")),
-        }
-    }
-    let output = child
-        .wait_with_output()
-        .map_err(|error| format!("cannot read the handler output: {error}"))?;
-    if std::env::var_os("ZIP_HARNESS_DEBUG").is_some() {
-        // A handler that answers the wrong bytes, or that throws, is invisible
-        // from the page: the case only times out. One line per handler names
-        // the file, the exit status and what it wrote.
-        let status = output.status.code().unwrap_or(-1);
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        let first = output
-            .stdout
-            .split(|byte| *byte == b'\n')
-            .next()
-            .unwrap_or(&[]);
-        let reply = String::from_utf8_lossy(first);
-        eprintln!(
-            "handler {}: exit {status}, stderr `{}`, reply `{}`",
-            file.display(),
-            one_line(&stderr),
-            one_line(reply.trim_end())
-        );
-    }
-    if !output.status.success() {
-        let message = String::from_utf8_lossy(&output.stderr);
-        return Err(format!("the handler failed: {}", one_line(&message)));
-    }
-    Ok(output.stdout)
+/// Writes the `500` reply of a handler that could not run.
+fn write_failure(stream: &mut TcpStream, message: &str) -> std::io::Result<()> {
+    let body = format!("the harness could not run the handler: {message}\n");
+    let reply = format!(
+        "HTTP/1.1 500 Internal Server Error\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    stream.write_all(reply.as_bytes())?;
+    stream.flush()
 }
 
 /// Appends `text` to `out` with one code point below `0x100` as one byte.

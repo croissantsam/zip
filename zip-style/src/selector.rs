@@ -13,6 +13,8 @@ pub(crate) struct DomFacts<'a> {
     target: Option<NodeId>,
     /// Whether the tree rooted at the anchor is an HTML document.
     html: bool,
+    /// The shadow root and its host when a query starts in a shadow tree.
+    shadow: Option<(NodeId, NodeId)>,
 }
 
 impl<'a> DomFacts<'a> {
@@ -22,6 +24,7 @@ impl<'a> DomFacts<'a> {
             document,
             target: None,
             html: is_html_tree(document, document.root()),
+            shadow: None,
         }
     }
 
@@ -31,10 +34,21 @@ impl<'a> DomFacts<'a> {
         target: Option<NodeId>,
         anchor: NodeId,
     ) -> Self {
+        Self::with_target_and_shadow(document, target, anchor, None)
+    }
+
+    /// Creates a view of one document, optionally anchored in a shadow tree.
+    pub(crate) fn with_target_and_shadow(
+        document: &'a Document,
+        target: Option<NodeId>,
+        anchor: NodeId,
+        shadow: Option<(NodeId, NodeId)>,
+    ) -> Self {
         Self {
             document,
             target,
             html: is_html_tree(document, anchor),
+            shadow,
         }
     }
 
@@ -182,7 +196,17 @@ impl ElementFacts for DomFacts<'_> {
 
     fn parent(&self, node: Self::Node) -> Option<Self::Node> {
         let parent = self.document.node(node)?.parent()?;
+        if let Some((root, host)) = self.shadow
+            && parent == root
+            && self.document.element_name(host).is_some()
+        {
+            return Some(host);
+        }
         self.document.element_name(parent).map(|_| parent)
+    }
+
+    fn is_shadow_host(&self, node: Self::Node) -> bool {
+        self.shadow.is_some_and(|(_, host)| host == node)
     }
 
     fn previous_sibling(&self, node: Self::Node) -> Option<Self::Node> {

@@ -171,6 +171,8 @@ pub enum PseudoClass {
     Checked,
     /// `:root`: the document element.
     Root,
+    /// `:host`: the element that hosts the shadow tree of the query scope.
+    Host,
     /// `:link`: an `a` or `area` with an `href` attribute.
     Link,
     /// `:visited`: no page has a browsing history, so it never matches.

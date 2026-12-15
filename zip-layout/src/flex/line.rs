@@ -275,7 +275,8 @@ fn align_items(
             let outer_width = margin_x
                 + item.metrics.padding_left
                 + item.metrics.padding_right
-                + 2.0 * item.metrics.border_width
+                + item.metrics.border_sides[0].width
+                + item.metrics.border_sides[2].width
                 + item.metrics.content_width;
             let space = (content.width - outer_width).max(0.0);
             match align_self(style, align) {

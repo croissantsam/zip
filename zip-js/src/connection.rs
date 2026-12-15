@@ -205,15 +205,19 @@ const CLASSES: &str = r#"
 
   // `script.text` reflects the child text content of the script element, as
   // the HTML standard says. A parsed script keeps `Element.prototype`, so the
-  // accessor goes there and checks the tag. The attribute reflection module
-  // installs a generic `text` accessor for `body.text` first, so this one
-  // replaces it: the `hasOwnProperty` guard would leave the generic accessor,
-  // which ignores a script element.
+  // accessor goes there and checks the tag. Another element's `text` (the
+  // obsolete `body.text`, for example) comes from the attribute reflection
+  // module, which installed its accessor first; this one keeps it reachable
+  // for every tag that is not a script.
   // (The accessor is installed after the node surface, so it reads the
   // `textContent` accessor that the bindings installed.)
+  var previousText = Object.getOwnPropertyDescriptor(Element.prototype, 'text');
   Object.defineProperty(Element.prototype, 'text', {
     get: function () {
       if (this.localName !== 'script') {
+        if (previousText !== undefined && typeof previousText.get === 'function') {
+          return previousText.get.call(this);
+        }
         return undefined;
       }
       var text = globalThis.__zipNodeRead(this, 'textContent');
@@ -221,21 +225,11 @@ const CLASSES: &str = r#"
     },
     set: function (value) {
       if (this.localName !== 'script') {
+        if (previousText !== undefined && typeof previousText.set === 'function') {
+          previousText.set.call(this, value);
+        }
         return;
       }
-      globalThis.__zipSetTextContent(
-        this, value === null || value === undefined ? '' : String(value));
-    },
-    configurable: true
-  });
-
-  var elementProto = Element.prototype;
-  Object.defineProperty(elementProto, 'innerText', {
-    get: function () {
-      var text = globalThis.__zipNodeRead(this, 'textContent');
-      return typeof text === 'string' ? text : '';
-    },
-    set: function (value) {
       globalThis.__zipSetTextContent(
         this, value === null || value === undefined ? '' : String(value));
     },
@@ -244,7 +238,10 @@ const CLASSES: &str = r#"
 })();
 "#;
 
-/// Installs the post-connection hook and `innerText` into the realm.
+/// Installs the post-connection hook into the realm.
+///
+/// The `innerText` and `outerText` accessors belong to the `interfaces`
+/// module, which installs them before this one.
 ///
 /// Compiles the JavaScript of the module. Called once per realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {

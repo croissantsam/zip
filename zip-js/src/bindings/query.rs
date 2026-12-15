@@ -6,7 +6,7 @@ use super::super::dom;
 use super::super::with_session;
 use super::support::*;
 use super::wrapper::*;
-use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
+use v8::{FunctionCallbackArguments, Local, PinScope, ReturnValue, Value};
 use zip_dom::NodeId;
 
 /// Runs a selector query for one node.
@@ -21,8 +21,15 @@ pub(crate) fn node_query_selector(
     };
     let selector = arguments.get(1).to_rust_string_lossy(scope);
     let target = target_fragment(scope, node);
+    let shadow = shadow_host(scope, node).map(|host| (node, host));
     let found = with_session(|session| {
-        zip_style::query_selector_with_target(&session.document, node, &selector, target.as_deref())
+        zip_style::query_selector_with_shadow(
+            &session.document,
+            node,
+            &selector,
+            target.as_deref(),
+            shadow,
+        )
     });
     match found {
         Some(Ok(Some(found))) => return_value.set(node_object(scope, found).into()),
@@ -106,6 +113,21 @@ pub(crate) fn node_closest(
         None => {}
     }
 }
+
+/// Returns the host element when `node` is a shadow root.
+fn shadow_host(scope: &mut PinScope<'_, '_>, node: NodeId) -> Option<NodeId> {
+    let global = scope.get_current_context().global(scope);
+    let key = string(scope, "__zipShadowHost")?;
+    let hook = global.get(scope, key.into())?;
+    let hook = Local::<v8::Function>::try_from(hook).ok()?;
+    let object = node_object(scope, node);
+    let result = hook.call(scope, global.into(), &[object.into()])?;
+    if !result.is_object() {
+        return None;
+    }
+    node_from_object(scope, result.to_object(scope)?)
+}
+
 /// Turns a selector failure into a JavaScript `SyntaxError`.
 pub(crate) fn throw_syntax_error(scope: &PinScope<'_, '_>, error: &zip_style::SelectorError) {
     throw_dom_exception(scope, "SyntaxError", &error.to_string());

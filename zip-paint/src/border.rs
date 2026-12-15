@@ -10,7 +10,7 @@
 
 use crate::RgbaImage;
 use crate::rect::{self, Rect};
-use zip_layout::{BorderStyle, CornerShape};
+use zip_layout::{BorderSide, BorderStyle, CornerShape};
 
 /// Paints the border frame of a box.
 ///
@@ -36,6 +36,191 @@ pub(crate) fn paint(
         return;
     }
     paint_frame(image, frame, width, color, style, radius, shape);
+}
+
+/// Paints the four sides of a border, which may differ in width, style and
+/// color. Equal sides take the rounded path above; unequal sides paint one
+/// rectangular band per side, without rounding.
+pub(crate) fn paint_sides(
+    image: &mut RgbaImage,
+    frame: Rect,
+    sides: &[BorderSide; 4],
+    radius: f32,
+    shape: CornerShape,
+) {
+    let uniform = sides.iter().all(|side| {
+        side.width == sides[0].width
+            && side.style == sides[0].style
+            && side.color == sides[0].color
+    });
+    if uniform {
+        if let Some(color) = sides[0].color.filter(|color| color[3] > 0) {
+            paint(
+                image,
+                frame,
+                sides[0].width,
+                color,
+                sides[0].style,
+                radius,
+                shape,
+            );
+        }
+        return;
+    }
+    if frame.is_empty() {
+        return;
+    }
+    let widths: [u32; 4] = std::array::from_fn(|index| {
+        let width = sides[index].width;
+        if width.is_finite() && width > 0.0 {
+            (width.floor() as u32).max(1)
+        } else {
+            0
+        }
+    });
+    let top = widths[0].min(frame.height);
+    let bottom = widths[2].min(frame.height);
+    let left = widths[3].min(frame.width);
+    let right = widths[1].min(frame.width);
+    let bands = [
+        (
+            Rect {
+                height: top,
+                ..frame
+            },
+            true,
+        ),
+        (
+            Rect {
+                x: frame.x + (frame.width.saturating_sub(right)) as i32,
+                width: right,
+                ..frame
+            },
+            false,
+        ),
+        (
+            Rect {
+                y: frame.y + (frame.height.saturating_sub(bottom)) as i32,
+                height: bottom,
+                ..frame
+            },
+            true,
+        ),
+        (
+            Rect {
+                width: left,
+                ..frame
+            },
+            false,
+        ),
+    ];
+    for (index, (band, horizontal)) in bands.into_iter().enumerate() {
+        paint_band(
+            image,
+            band,
+            widths[index],
+            sides[index].style,
+            sides[index].color,
+            horizontal,
+        );
+    }
+}
+
+/// Paints one side band in the style of its side.
+fn paint_band(
+    image: &mut RgbaImage,
+    band: Rect,
+    thickness: u32,
+    style: BorderStyle,
+    color: Option<[u8; 4]>,
+    horizontal: bool,
+) {
+    let Some(color) = color.filter(|color| color[3] > 0) else {
+        return;
+    };
+    if thickness == 0 || band.is_empty() || style == BorderStyle::None {
+        return;
+    }
+    match style {
+        BorderStyle::None => {}
+        BorderStyle::Solid
+        | BorderStyle::Groove
+        | BorderStyle::Ridge
+        | BorderStyle::Inset
+        | BorderStyle::Outset => rect::paint(image, band, color),
+        BorderStyle::Dashed => band_pattern(image, band, thickness, color, horizontal, true),
+        BorderStyle::Dotted => band_pattern(image, band, thickness, color, horizontal, false),
+        BorderStyle::Double => {
+            let part = (thickness / 3).max(1);
+            if horizontal {
+                let first = Rect {
+                    height: part.min(band.height),
+                    ..band
+                };
+                let second = Rect {
+                    y: band.y + band.height.saturating_sub(part) as i32,
+                    height: part.min(band.height),
+                    ..band
+                };
+                rect::paint(image, first, color);
+                rect::paint(image, second, color);
+            } else {
+                let first = Rect {
+                    width: part.min(band.width),
+                    ..band
+                };
+                let second = Rect {
+                    x: band.x + band.width.saturating_sub(part) as i32,
+                    width: part.min(band.width),
+                    ..band
+                };
+                rect::paint(image, first, color);
+                rect::paint(image, second, color);
+            }
+        }
+    }
+}
+
+/// Paints a dashed or dotted band along its length.
+fn band_pattern(
+    image: &mut RgbaImage,
+    band: Rect,
+    thickness: u32,
+    color: [u8; 4],
+    horizontal: bool,
+    dashes: bool,
+) {
+    let unit = thickness.max(1);
+    let length = if horizontal { band.width } else { band.height };
+    let painted = if dashes {
+        unit.saturating_mul(3).min(length)
+    } else {
+        unit.min(length)
+    };
+    let period = if dashes {
+        unit.saturating_mul(4)
+    } else {
+        unit.saturating_mul(2)
+    };
+    let mut offset = 0;
+    while offset < length {
+        let segment = painted.min(length - offset);
+        let part = if horizontal {
+            Rect {
+                x: band.x + offset as i32,
+                width: segment,
+                ..band
+            }
+        } else {
+            Rect {
+                y: band.y + offset as i32,
+                height: segment,
+                ..band
+            }
+        };
+        rect::paint(image, part, color);
+        offset += period.max(1);
+    }
 }
 
 /// Paints a frame of `width` pixels inside `frame`, with square corners.

@@ -73,7 +73,7 @@ mod xpath;
 pub use cookie::{CookieBridge, set_bridge, set_document_url};
 pub use net::{
     CredentialsMode, NetError, Network, Request, RequestCache, RequestId, RequestMode, Response,
-    set_network,
+    ResponsePart, set_network,
 };
 pub use realm::{ScriptAbort, ScriptEvaluation, ScriptRealm};
 pub use window::{WindowError, WindowHost, set_window_host};

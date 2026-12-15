@@ -27,7 +27,9 @@ pub(crate) fn layout_absolute(
 ) {
     let style = styles.get(node);
     let base = containing.width;
-    let (border_width, border_color) = border(style);
+    let border_sides = crate::style::borders(style);
+    let border_width = border_sides.iter().map(|side| side.width).fold(0.0, f32::max);
+    let border_color = border_sides.iter().find_map(|side| side.color);
     let viewport = Some(flow.viewport);
     let padding_left = length_px_in(style, PropertyId::PaddingLeft, base, viewport).unwrap_or(0.0);
     let padding_right =
@@ -39,8 +41,8 @@ pub(crate) fn layout_absolute(
     let margin_right = margin_px(style, PropertyId::MarginRight, base);
     let margin_top = margin_px(style, PropertyId::MarginTop, base);
     let margin_bottom = margin_px(style, PropertyId::MarginBottom, base);
-    let edges_x = padding_left + padding_right + 2.0 * border_width;
-    let edges_y = padding_top + padding_bottom + 2.0 * border_width;
+    let edges_x = padding_left + padding_right + border_sides[3].width + border_sides[1].width;
+    let edges_y = padding_top + padding_bottom + border_sides[0].width + border_sides[2].width;
     let offsets = offsets(style, base, containing.height);
 
     // `width: auto` fills the containing block, except between a `left` and a
@@ -70,6 +72,7 @@ pub(crate) fn layout_absolute(
         border_width,
         border_color,
         border_style: border_kind(style),
+        border_sides,
         border_radius: 0.0,
         corner_shape: CornerShape::Round,
         clip_path: None,
@@ -83,8 +86,8 @@ pub(crate) fn layout_absolute(
     });
 
     let inside = Containing {
-        x: parent.x + margin_left + border_width,
-        y: static_top + border_width,
+        x: parent.x + margin_left + border_sides[3].width,
+        y: static_top + border_sides[0].width,
         width: content_width + padding_left + padding_right,
         height: None,
     };

@@ -6,13 +6,20 @@
 //! change a static reply when a case needs a status or a pause and the suite
 //! holds no handler for it.
 
-use super::python;
 use super::{HOST, Ports, Request, SECOND_HOST, percent_decode, resolve};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// Answers one request with the bytes to write on the wire.
-pub(crate) fn respond(root: &Path, request: &Request, ports: Ports, stash: &Path) -> Vec<u8> {
+/// What the server sends for one request.
+pub(crate) enum Reply {
+    /// The reply bytes, written at once.
+    Bytes(Vec<u8>),
+    /// A Python handler, whose output streams to the client as it arrives.
+    Handler(PathBuf),
+}
+
+/// Answers one request with the reply to write on the wire.
+pub(crate) fn respond(root: &Path, request: &Request, ports: Ports) -> Reply {
     let path = percent_decode(request.path());
     // The suite server renders a directory listing for its root, and a case
     // reads `/` to get a non-empty document. A short page stands in for it.
@@ -24,17 +31,17 @@ pub(crate) fn respond(root: &Path, request: &Request, ports: Ports, stash: &Path
         );
         let mut reply = head.into_bytes();
         reply.extend_from_slice(body);
-        return reply;
+        return Reply::Bytes(reply);
     }
     let Some(file) = resolve(root, &path) else {
-        return not_found();
+        return Reply::Bytes(not_found());
     };
     match file.extension().and_then(|extension| extension.to_str()) {
         // An `.asis` file is a reply already written: status line, headers and
         // body go out byte for byte, as the WPT server sends them.
-        Some("asis") => std::fs::read(&file).unwrap_or_else(|_| not_found()),
-        Some("py") => python::run(&file, request, stash),
-        _ => static_file(&file, request, ports),
+        Some("asis") => Reply::Bytes(std::fs::read(&file).unwrap_or_else(|_| not_found())),
+        Some("py") => Reply::Handler(file),
+        _ => Reply::Bytes(static_file(&file, request, ports)),
     }
 }
 

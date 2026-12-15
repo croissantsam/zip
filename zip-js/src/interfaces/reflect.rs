@@ -616,16 +616,20 @@ const ENGINE: &str = r#"
     });
   }
 
-  // `media` reflects only on `source`. Installing it on `Element.prototype`
-  // would make `'media' in document.createElement('a')` true, so the accessor
-  // sits on the one interface that owns it.
+  // `media` reflects only on `link`, `meta`, `source` and `style`. Installing
+  // it on `Element.prototype` would make `'media' in document.createElement('a')`
+  // true, so the accessor sits on the interfaces that own it.
   for (var name in NAMES) {
     if (name === 'media') continue;
     installAccessor(Element.prototype, name);
   }
-  if (typeof globalThis.HTMLSourceElement === 'function') {
-    installAccessor(globalThis.HTMLSourceElement.prototype, 'media');
-  }
+  ['HTMLSourceElement', 'HTMLLinkElement', 'HTMLMetaElement',
+   'HTMLStyleElement'].forEach(function (interfaceName) {
+    var constructor = globalThis[interfaceName];
+    if (typeof constructor === 'function') {
+      installAccessor(constructor.prototype, 'media');
+    }
+  });
 
   // ----- `translate`: a boolean that reads the attribute and inherits -----
 

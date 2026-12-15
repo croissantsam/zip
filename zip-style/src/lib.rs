@@ -45,7 +45,7 @@ pub use computed::ComputedStyle;
 pub use property::PropertyId;
 pub use query::{
     closest, closest_with_target, matches, matches_with_target, query_selector, query_selector_all,
-    query_selector_all_with_target, query_selector_with_target,
+    query_selector_all_with_target, query_selector_with_shadow, query_selector_with_target,
 };
 pub use stylesheet::{StyleRule, StyleSheet};
 

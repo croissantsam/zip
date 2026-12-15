@@ -2,7 +2,7 @@
 #
 # Cases: dom/ of the pinned WPT checkout, run by zip-wpt-harness.
 # The counts come from `cargo run -p zip-wpt-harness -- dom --details`.
-# The 547 passing files are not listed: an unexpected pass is reported and
+# The 563 passing files are not listed: an unexpected pass is reported and
 # does not fail a run. Remove an entry when Zip starts to pass it.
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
@@ -42,7 +42,6 @@ fail dom/events/event-global-is-still-set-when-coercing-beforeunload-result.html
 fail dom/events/event-global-is-still-set-when-reporting-exception-onerror.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/event-global.html @dom 7 of 8 tests pass: 0 failed, 1 timed out, harness status 2
 skip dom/events/event-global.worker.js @dom not run: needs a worker runtime
-fail dom/events/event-handler-attribute-replace-preserves-passive.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/events/event-listener-not-fully-active-adopted-node.html @dom 1 of 5 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/events/event-listener-not-fully-active-callback.html @dom 3 of 4 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/event-listener-not-fully-active-navigated.html @dom 1 of 3 tests pass: 2 failed, 0 timed out, harness status 0
@@ -52,7 +51,6 @@ fail dom/events/no-focus-events-at-clicking-editable-content-in-link.html @dom 0
 # dom/events/non-cancelable-when-passive
 # dom/events
 fail dom/events/passive-by-default.html @dom 100 of 100 tests pass: 0 failed, 0 timed out, harness status 1
-fail dom/events/pointer-event-document-move.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/relatedTarget.window.js @dom 4 of 6 tests pass: 2 failed, 0 timed out, harness status 0
 skip dom/events/replace-event-listener-null-browsing-context-crash.html @dom not run: not a testharness test
 # dom/events/resources
@@ -114,24 +112,17 @@ skip dom/idlharness.window.js @dom not run: needs the WPT variant wrapper
 fail dom/nodes/DOMImplementation-createDocument-no-browsing-context.html @dom 3 of 5 tests pass: 2 failed, 0 timed out, harness status 0
 skip dom/nodes/DOMImplementation-createDocument-with-null-browsing-context-crash.html @dom not run: not a testharness test
 skip dom/nodes/DOMImplementation-createHTMLDocument-with-null-browsing-context-crash.html @dom not run: not a testharness test
-fail dom/nodes/DOMImplementation-createHTMLDocument.html @dom 11 of 13 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/Document-URL.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/Document-adoptNode-DocumentFragment-with-host.window.js @dom 4 of 7 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/nodes/Document-cloneNode-about-base-url-relative.window.js @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/nodes/Document-cloneNode-about-base-url.window.js @dom 4 of 5 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/Document-cloneNode-srcdoc-base-url.window.js @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0
 # dom/nodes/Document-contentType/contentType
-fail dom/nodes/Document-contentType/contentType/contenttype_bmp.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/Document-contentType/contentType/contenttype_css.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/Document-contentType/contentType/contenttype_datauri_02.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
-fail dom/nodes/Document-contentType/contentType/contenttype_gif.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/Document-contentType/contentType/contenttype_javascripturi.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/Document-contentType/contentType/contenttype_jpg.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/Document-contentType/contentType/contenttype_mimeheader_01.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/Document-contentType/contentType/contenttype_mimeheader_02.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/Document-contentType/contentType/contenttype_mimeheader_03.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/Document-contentType/contentType/contenttype_png.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/Document-contentType/contentType/contenttype_txt.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 # dom/nodes/Document-contentType/resources
 skip dom/nodes/Document-contentType/resources/blob.xml @dom not run: not a testharness test
 # dom/nodes/Document-createElement-namespace-tests
@@ -192,17 +183,13 @@ skip dom/nodes/Node-cloneNode-external-stylesheet-no-bc.sub.html @dom not run: n
 skip dom/nodes/Node-cloneNode-on-inactive-document-crash.html @dom not run: not a testharness test
 skip dom/nodes/Node-isEqualNode-iframe1.xml @dom not run: not a testharness test
 skip dom/nodes/Node-isEqualNode-iframe2.xml @dom not run: not a testharness test
-fail dom/nodes/Node-isEqualNode.html @dom 8 of 9 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/Node-parentNode-iframe.html @dom not run: not a testharness test
 skip dom/nodes/ParentNode-querySelector-All-content.html @dom not run: not a testharness test
 fail dom/nodes/ParentNode-querySelector-All.html @dom 1971 of 1975 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/nodes/ParentNode-querySelector-escapes.html @dom 62 of 68 tests pass: 6 failed, 0 timed out, harness status 0
 fail dom/nodes/ParentNode-querySelector-host-pseudo-class.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/ParentNode-querySelector-xml-capitalization.window.js @dom 2 of 3 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/ProcessingInstruction-escapes-1.xhtml @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/adoption.window.js @dom 3 of 6 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/nodes/attach-shadow-realm-after-adoption.html @dom 2 of 5 tests pass: 3 failed, 0 timed out, harness status 0
-fail dom/nodes/attr-realm-preserved-across-adoption.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/attributes.html @dom 63 of 67 tests pass: 4 failed, 0 timed out, harness status 0
 # dom/nodes/crashtests
 skip dom/nodes/crashtests/adopt-shadow-host-with-live-collection.html @dom not run: not a testharness test
@@ -308,10 +295,8 @@ fail dom/nodes/moveBefore/stylesheet-cascade-order.html @dom 0 of 1 tests pass: 
 fail dom/nodes/moveBefore/stylesheet-no-refetch.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
 # dom/nodes
 skip dom/nodes/node-appendchild-crash.html @dom not run: not a testharness test
-fail dom/nodes/node-realm-preserved-across-frameless-adoption.html @dom 2 of 4 tests pass: 2 failed, 0 timed out, harness status 0
 fail dom/nodes/processing-instruction-attributes.html @dom 753 of 755 tests pass: 2 failed, 0 timed out, harness status 0
 skip dom/nodes/query-target-in-load-event.part.html @dom not run: not a testharness test
-fail dom/nodes/querySelector-mixed-case.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/remove-from-shadow-host-and-adopt-into-iframe.html @dom not run: not a testharness test
 skip dom/nodes/replaceWith-document-element-crash.html @dom not run: not a testharness test
 # dom/observable/tentative
@@ -347,7 +332,6 @@ fail dom/ranges/tentative/OpaqueRange-update-event-order.html @dom 2 of 4 tests 
 # dom
 skip dom/slot-recalc.html @dom not run: not a testharness test
 # dom/traversal
-fail dom/traversal/TreeWalker-acceptNode-filter-cross-realm-null-browsing-context.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/traversal/TreeWalker-acceptNode-filter-cross-realm.html @dom 3 of 5 tests pass: 2 failed, 0 timed out, harness status 0
 # dom/traversal/support
 skip dom/traversal/support/TreeWalker-acceptNode-filter-cross-realm-null-browsing-context-subframe.html @dom not run: not a testharness test

@@ -19,8 +19,12 @@ use std::thread;
 
 use zip_js::{
     CookieBridge, CredentialsMode, NetError, Network, Request, RequestCache, RequestId, Response,
+    ResponsePart,
 };
-use zip_net::{Client, CredentialsRequestMode, HttpRequest, RedirectPolicy, RequestMode, Url};
+use zip_net::{
+    Client, CredentialsRequestMode, Fetched, HttpRequest, RedirectPolicy, RequestMode,
+    ResponseProgress, Url,
+};
 
 use crate::EngineError;
 
@@ -37,6 +41,8 @@ struct Job {
 struct Shared {
     /// Responses that no realm took yet.
     finished: Mutex<Vec<(RequestId, Result<Response, NetError>)>>,
+    /// Response pieces that no realm took yet.
+    parts: Mutex<Vec<(RequestId, ResponsePart)>>,
     /// Requests that a page cancelled, by raw identifier.
     cancelled: Mutex<HashSet<u64>>,
 }
@@ -54,6 +60,13 @@ impl Shared {
     fn push(&self, id: RequestId, result: Result<Response, NetError>) {
         if let Ok(mut finished) = self.finished.lock() {
             finished.push((id, result));
+        }
+    }
+
+    /// Adds one piece of a response that streams in.
+    fn push_part(&self, id: RequestId, part: ResponsePart) {
+        if let Ok(mut parts) = self.parts.lock() {
+            parts.push((id, part));
         }
     }
 }
@@ -242,6 +255,12 @@ impl Network for HttpNetwork {
         self.clamp_settled();
     }
 
+    fn take_parts(&self, into: &mut Vec<(RequestId, ResponsePart)>) {
+        if let Ok(mut parts) = self.shared.parts.lock() {
+            into.append(&mut parts);
+        }
+    }
+
     fn send_blocking(&self, request: Request) -> Result<Response, NetError> {
         // A synchronous `XMLHttpRequest` blocks its page by design, so it waits
         // here instead of on the worker thread.
@@ -328,6 +347,10 @@ impl Network for SharedNetwork {
         self.0.take_finished(into);
     }
 
+    fn take_parts(&self, into: &mut Vec<(RequestId, ResponsePart)>) {
+        self.0.take_parts(into);
+    }
+
     fn cancel(&self, id: RequestId) {
         self.0.cancel(id);
     }
@@ -365,7 +388,11 @@ fn worker(jobs: Receiver<Job>, shared: Arc<Shared>, base: Option<Url>, client: A
         if shared.is_cancelled(job.id) {
             continue;
         }
-        let result = send(&client, base.as_ref(), &job.request);
+        let result = if job.request.stream_progress {
+            send_progress(&client, base.as_ref(), &job.request, &shared, job.id)
+        } else {
+            send(&client, base.as_ref(), &job.request)
+        };
         if shared.is_cancelled(job.id) {
             continue;
         }
@@ -375,6 +402,53 @@ fn worker(jobs: Receiver<Job>, shared: Arc<Shared>, base: Option<Url>, client: A
 
 /// Sends one page request through the HTTP client.
 fn send(client: &Client, base: Option<&Url>, request: &Request) -> Result<Response, NetError> {
+    let (http, policy, referrer) = prepare(base, request)?;
+    let fetched = client
+        .send_referring(http, policy, referrer, &request.referrer_policy)
+        .map_err(|error| NetError::Failed(error.to_string()))?;
+    Ok(response_of(fetched))
+}
+
+/// Sends one page request and reports its response pieces as they arrive.
+fn send_progress(
+    client: &Client,
+    base: Option<&Url>,
+    request: &Request,
+    shared: &Shared,
+    id: RequestId,
+) -> Result<Response, NetError> {
+    let (http, policy, referrer) = prepare(base, request)?;
+    let mut sink = |progress: ResponseProgress| {
+        if shared.is_cancelled(id) {
+            return;
+        }
+        let part = match progress {
+            ResponseProgress::Head {
+                status,
+                status_text,
+                headers,
+                url,
+            } => ResponsePart::Head {
+                status,
+                status_text,
+                headers,
+                url,
+            },
+            ResponseProgress::Chunk(bytes) => ResponsePart::Chunk(bytes),
+        };
+        shared.push_part(id, part);
+    };
+    let fetched = client
+        .send_referring_progress(http, policy, referrer, &request.referrer_policy, &mut sink)
+        .map_err(|error| NetError::Failed(error.to_string()))?;
+    Ok(response_of(fetched))
+}
+
+/// Builds the HTTP request of one page request.
+fn prepare<'a>(
+    base: Option<&Url>,
+    request: &'a Request,
+) -> Result<(HttpRequest, RedirectPolicy, Option<&'a str>), NetError> {
     let url = match base {
         Some(base) => base
             .join(&request.url)
@@ -450,10 +524,12 @@ fn send(client: &Client, base: Option<&Url>, request: &Request) -> Result<Respon
         RedirectPolicy::Follow
     };
     let referrer = (!request.referrer.is_empty()).then_some(request.referrer.as_str());
-    let fetched = client
-        .send_referring(http, policy, referrer, &request.referrer_policy)
-        .map_err(|error| NetError::Failed(error.to_string()))?;
-    Ok(Response {
+    Ok((http, policy, referrer))
+}
+
+/// Builds one response for the realm from a fetched response.
+fn response_of(fetched: Fetched) -> Response {
+    Response {
         status: fetched.response.status,
         status_text: fetched.response.status_text,
         headers: fetched.response.headers,
@@ -461,5 +537,5 @@ fn send(client: &Client, base: Option<&Url>, request: &Request) -> Result<Respon
         url: fetched.url.as_str().to_owned(),
         redirected: fetched.redirected,
         url_list: vec![fetched.url.as_str().to_owned()],
-    })
+    }
 }

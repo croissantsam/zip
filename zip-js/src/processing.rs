@@ -368,6 +368,32 @@ const CLASSES: &str = r#"
   if (prototypes) {
     prototypes.processingInstruction = ProcessingInstruction.prototype;
   }
+  // A stylesheet processing instruction exposes a sheet whose href is the
+  // decoded pseudo-attribute value. The object is stable while the data stays.
+  var SHEETS = new WeakMap();
+  Object.defineProperty(ProcessingInstruction.prototype, 'sheet', {
+    get: function () {
+      var node = instruction(this);
+      if (node.target !== 'xml-stylesheet') {
+        return null;
+      }
+      var attributes = attributesOf(node);
+      var position = indexOf(attributes, 'href');
+      if (position < 0) {
+        return null;
+      }
+      var href = attributes[position][1];
+      var cached = SHEETS.get(node);
+      if (cached !== undefined && cached.href === href) {
+        return cached.sheet;
+      }
+      var sheet = { href: href };
+      SHEETS.set(node, { href: href, sheet: sheet });
+      return sheet;
+    },
+    enumerable: true,
+    configurable: true
+  });
   // `hasAttributes` is not a member of `Node` (the historical-features case
   // checks that), but a processing instruction reads its pseudo-attributes
   // with it, as its sibling attribute methods do.

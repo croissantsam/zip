@@ -532,6 +532,33 @@ const CLASSES: &str = r#"
     }
   }
 
+  // Backs `super()` in a class that extends a built-in HTML interface. The
+  // interface constructor calls this with the derived constructor and its tag.
+  globalThis.__zipCustomConstruct = function (target, localName) {
+    if (CONSTRUCTING !== null && CONSTRUCTING.ctor === target &&
+        CONSTRUCTING.used === false) {
+      CONSTRUCTING.used = true;
+      Object.setPrototypeOf(CONSTRUCTING.element, CONSTRUCTING.def.ctor.prototype);
+      return CONSTRUCTING.element;
+    }
+    var definition = CTOR_DEFS.get(target);
+    if (definition === undefined || definition.extends === null ||
+        definition.extends !== localName) {
+      return undefined;
+    }
+    var element = typeof globalThis.__zipCustomCreate === 'function'
+      ? globalThis.__zipCustomCreate(localName) : undefined;
+    if (element === undefined || element === null) {
+      return undefined;
+    }
+    element.setAttribute('is', definition.name);
+    STATES.set(element, {
+      state: 'custom', def: definition, registry: definition.registry
+    });
+    Object.setPrototypeOf(element, definition.ctor.prototype);
+    return element;
+  };
+
   // Creates the global registry.
   var GLOBAL = new CustomElementRegistry();
   Object.defineProperty(globalThis, 'customElements', {

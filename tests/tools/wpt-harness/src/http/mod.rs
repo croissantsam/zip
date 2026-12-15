@@ -227,9 +227,13 @@ fn handle(mut stream: TcpStream, root: &Path, ports: Ports, stash: &Path) -> std
         // document alone does not show.
         eprintln!("request {} {}", request.method, request.target);
     }
-    let reply = handlers::respond(root, &request, ports, stash);
-    stream.write_all(&reply)?;
-    stream.flush()
+    match handlers::respond(root, &request, ports) {
+        handlers::Reply::Bytes(reply) => {
+            stream.write_all(&reply)?;
+            stream.flush()
+        }
+        handlers::Reply::Handler(file) => python::serve(&file, &request, stash, &mut stream),
+    }
 }
 
 /// Reads one request head and its body, or returns `None` when it is cut short.

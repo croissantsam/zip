@@ -215,7 +215,8 @@ pub(crate) fn max_content_width(
                 metrics.content_width
                     + metrics.padding_left
                     + metrics.padding_right
-                    + 2.0 * metrics.border_width
+                    + metrics.border_sides[3].width
+                    + metrics.border_sides[1].width
             }
         };
         widest = widest.max(width + margins);

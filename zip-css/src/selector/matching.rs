@@ -61,6 +61,12 @@ pub trait ElementFacts {
     /// Returns true when `node` is the document element, so `:root` matches.
     fn is_document_element(&self, node: Self::Node) -> bool;
 
+    /// Returns true when `node` is the host of the queried shadow tree, so
+    /// `:host` matches.
+    fn is_shadow_host(&self, _node: Self::Node) -> bool {
+        false
+    }
+
     /// Returns the `id` attribute value.
     fn id(&self, node: Self::Node) -> Option<&str>;
 
@@ -276,6 +282,7 @@ impl PseudoClass {
             Self::Checked => is_checked(facts, node),
             Self::Empty => facts.is_empty(node),
             Self::Root => facts.is_document_element(node),
+            Self::Host => facts.is_shadow_host(node),
             Self::Link => {
                 facts.local_name(node).is_some_and(|name| {
                     name.eq_ignore_ascii_case("a") || name.eq_ignore_ascii_case("area")

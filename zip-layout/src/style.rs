@@ -44,45 +44,67 @@ pub(crate) fn scheme(style: Option<&ComputedStyle<'_>>) -> Scheme {
 /// they differ, the top side wins. A `currentcolor` border takes the computed
 /// `color` of the element.
 pub(crate) fn border(style: Option<&ComputedStyle<'_>>) -> (f32, Option<[u8; 4]>) {
-    let Some(style) = style else {
-        return (0.0, None);
-    };
-    let border_style = style.get(PropertyId::BorderStyle);
-    if border_style.eq_ignore_ascii_case("none") || border_style.eq_ignore_ascii_case("hidden") {
-        return (0.0, None);
-    }
-    let width = border_width(style.get(PropertyId::BorderWidth));
-    if width <= 0.0 {
-        return (0.0, None);
-    }
-    let text = style.get(PropertyId::BorderColor);
-    let color = if text.trim().eq_ignore_ascii_case("currentcolor") {
-        element_color(style)
-    } else {
-        color::parse_with(text, element_color(style))
-    };
+    let sides = borders(style);
+    let width = sides.iter().map(|side| side.width).fold(0.0, f32::max);
+    let color = sides.iter().find_map(|side| side.color);
     (width, color)
 }
 
-/// Reads the border style of a box, in the three forms the painter draws.
+/// Reads the four border sides of a box, in top, right, bottom, left order.
 ///
-/// A style the painter does not draw yet, such as `double`, `groove` or
-/// `inset`, keeps painting solid: the border box is right and the frame is an
-/// approximation. `none` and `hidden` paint nothing, and `border` gives them a
-/// zero width already.
-pub(crate) fn clips(style: Option<&ComputedStyle<'_>>) -> bool {
+/// A side exists only when its style is neither `none` nor `hidden` and its
+/// width is positive. A `currentcolor` border takes the computed `color` of
+/// the element.
+pub(crate) fn borders(style: Option<&ComputedStyle<'_>>) -> [BorderSide; 4] {
     let Some(style) = style else {
-        return false;
+        return [BorderSide::NONE; 4];
     };
-    let text = style.get(PropertyId::Overflow);
-    !(text.is_empty() || text.eq_ignore_ascii_case("visible"))
+    let widths = [
+        PropertyId::BorderTopWidth,
+        PropertyId::BorderRightWidth,
+        PropertyId::BorderBottomWidth,
+        PropertyId::BorderLeftWidth,
+    ];
+    let styles = [
+        PropertyId::BorderTopStyle,
+        PropertyId::BorderRightStyle,
+        PropertyId::BorderBottomStyle,
+        PropertyId::BorderLeftStyle,
+    ];
+    let colors = [
+        PropertyId::BorderTopColor,
+        PropertyId::BorderRightColor,
+        PropertyId::BorderBottomColor,
+        PropertyId::BorderLeftColor,
+    ];
+    let current = element_color(style);
+    let mut sides = [BorderSide::NONE; 4];
+    for (index, side) in sides.iter_mut().enumerate() {
+        let kind = kind_text(style.get(styles[index]));
+        if kind == BorderStyle::None {
+            continue;
+        }
+        let width = border_width(style.get(widths[index]));
+        if width <= 0.0 {
+            continue;
+        }
+        let text = style.get(colors[index]);
+        let color = if text.trim().eq_ignore_ascii_case("currentcolor") {
+            current
+        } else {
+            color::parse_with(text, current)
+        };
+        *side = BorderSide {
+            width,
+            color,
+            style: kind,
+        };
+    }
+    sides
 }
 
-pub(crate) fn border_kind(style: Option<&ComputedStyle<'_>>) -> BorderStyle {
-    let Some(style) = style else {
-        return BorderStyle::None;
-    };
-    let text = style.get(PropertyId::BorderStyle);
+/// Reads a border style keyword.
+pub(crate) fn kind_text(text: &str) -> BorderStyle {
     if text.eq_ignore_ascii_case("none") || text.eq_ignore_ascii_case("hidden") {
         return BorderStyle::None;
     }
@@ -107,7 +129,31 @@ pub(crate) fn border_kind(style: Option<&ComputedStyle<'_>>) -> BorderStyle {
     if text.eq_ignore_ascii_case("outset") {
         return BorderStyle::Outset;
     }
-    BorderStyle::Solid
+    if text.eq_ignore_ascii_case("solid") {
+        return BorderStyle::Solid;
+    }
+    BorderStyle::None
+}
+
+/// Reads the border style of a box, in the three forms the painter draws.
+///
+/// A style the painter does not draw yet, such as `double`, `groove` or
+/// `inset`, keeps painting solid: the border box is right and the frame is an
+/// approximation. `none` and `hidden` paint nothing, and `border` gives them a
+/// zero width already.
+pub(crate) fn clips(style: Option<&ComputedStyle<'_>>) -> bool {
+    let Some(style) = style else {
+        return false;
+    };
+    let text = style.get(PropertyId::Overflow);
+    !(text.is_empty() || text.eq_ignore_ascii_case("visible"))
+}
+
+pub(crate) fn border_kind(style: Option<&ComputedStyle<'_>>) -> BorderStyle {
+    let Some(style) = style else {
+        return BorderStyle::None;
+    };
+    kind_text(style.get(PropertyId::BorderTopStyle))
 }
 
 /// Reads the corner radius of a box of `width` by `height` CSS pixels.

@@ -86,6 +86,55 @@ pub(crate) fn read<R: BufRead>(
     Err(HttpError::InvalidResponse("too many interim responses"))
 }
 
+/// Reads the head of one response, skipping interim `1xx` responses.
+///
+/// The response carries no body yet, so the caller can decide what to report
+/// before it reads the remainder of the connection.
+pub(super) fn read_head_response<R: BufRead>(reader: &mut R) -> Result<HttpResponse, HttpError> {
+    for _ in 0..MAX_INTERIM {
+        let (status, status_text, headers) = read_head(reader)?;
+        if (100..200).contains(&status) {
+            continue;
+        }
+        return Ok(HttpResponse {
+            status,
+            status_text,
+            headers,
+            body: Vec::new(),
+        });
+    }
+    Err(HttpError::InvalidResponse("too many interim responses"))
+}
+
+/// Reads the body of a response whose head was already read, reporting each
+/// piece as it arrives.
+pub(super) fn read_body_observed<R: BufRead>(
+    reader: &mut R,
+    head: &HttpResponse,
+    method: &str,
+    max_body: usize,
+    on_chunk: &mut dyn FnMut(&[u8]),
+) -> Result<Vec<u8>, HttpError> {
+    read_body_with(
+        reader,
+        head.status,
+        method,
+        &head.headers,
+        max_body,
+        Some(on_chunk),
+    )
+}
+
+/// Reads the body of a response whose head was already read.
+pub(super) fn read_body_plain<R: BufRead>(
+    reader: &mut R,
+    head: &HttpResponse,
+    method: &str,
+    max_body: usize,
+) -> Result<Vec<u8>, HttpError> {
+    read_body_with(reader, head.status, method, &head.headers, max_body, None)
+}
+
 /// Reads the status line and the field lines.
 fn read_head<R: BufRead>(reader: &mut R) -> Result<Head, HttpError> {
     let mut lines = Lines {
@@ -298,6 +347,18 @@ fn read_body<R: BufRead>(
     headers: &[(String, String)],
     max_body: usize,
 ) -> Result<Vec<u8>, HttpError> {
+    read_body_with(reader, status, method, headers, max_body, None)
+}
+
+/// Reads the body of a response, optionally reporting each piece that arrives.
+fn read_body_with<R: BufRead>(
+    reader: &mut R,
+    status: u16,
+    method: &str,
+    headers: &[(String, String)],
+    max_body: usize,
+    on_chunk: Option<&mut dyn FnMut(&[u8])>,
+) -> Result<Vec<u8>, HttpError> {
     if method.eq_ignore_ascii_case("HEAD")
         || (100..200).contains(&status)
         || status == 204
@@ -311,11 +372,11 @@ fn read_body<R: BufRead>(
                 "the transfer coding is not chunked",
             ));
         }
-        return read_chunked(reader, max_body);
+        return read_chunked(reader, max_body, on_chunk);
     }
     match content_length(headers)? {
-        Some(length) => read_fixed(reader, length, max_body),
-        None => read_to_close(reader, max_body),
+        Some(length) => read_fixed(reader, length, max_body, on_chunk),
+        None => read_to_close(reader, max_body, on_chunk),
     }
 }
 
@@ -376,40 +437,67 @@ fn content_length(headers: &[(String, String)]) -> Result<Option<u64>, HttpError
 }
 
 /// Reads exactly `length` bytes.
-fn read_fixed<R: Read>(reader: &mut R, length: u64, max_body: usize) -> Result<Vec<u8>, HttpError> {
+fn read_fixed<R: Read>(
+    reader: &mut R,
+    length: u64,
+    max_body: usize,
+    mut on_chunk: Option<&mut dyn FnMut(&[u8])>,
+) -> Result<Vec<u8>, HttpError> {
     let length = usize::try_from(length).map_err(|_| HttpError::BodyTooLarge)?;
     if length > max_body {
         return Err(HttpError::BodyTooLarge);
     }
-    let mut body = vec![0; length];
-    reader.read_exact(&mut body).map_err(|error| {
-        if error.kind() == std::io::ErrorKind::UnexpectedEof {
-            HttpError::InvalidResponse("the body is shorter than its Content-Length")
-        } else {
-            io_error(error)
+    let mut body = Vec::with_capacity(length.min(64 * 1024));
+    let mut remaining = length;
+    let mut buffer = [0u8; 8192];
+    while remaining > 0 {
+        let want = remaining.min(buffer.len());
+        let read = reader.read(&mut buffer[..want]).map_err(io_error)?;
+        if read == 0 {
+            return Err(HttpError::InvalidResponse(
+                "the body is shorter than its Content-Length",
+            ));
         }
-    })?;
-    Ok(body)
-}
-
-/// Reads the body until the connection closes.
-fn read_to_close<R: Read>(reader: &mut R, max_body: usize) -> Result<Vec<u8>, HttpError> {
-    let limit = u64::try_from(max_body)
-        .unwrap_or(u64::MAX)
-        .saturating_add(1);
-    let mut body = Vec::new();
-    reader
-        .take(limit)
-        .read_to_end(&mut body)
-        .map_err(io_error)?;
-    if body.len() > max_body {
-        return Err(HttpError::BodyTooLarge);
+        let piece = &buffer[..read];
+        body.extend_from_slice(piece);
+        if let Some(sink) = on_chunk.as_deref_mut() {
+            sink(piece);
+        }
+        remaining -= read;
     }
     Ok(body)
 }
 
+/// Reads the body until the connection closes.
+fn read_to_close<R: Read>(
+    reader: &mut R,
+    max_body: usize,
+    mut on_chunk: Option<&mut dyn FnMut(&[u8])>,
+) -> Result<Vec<u8>, HttpError> {
+    let mut body = Vec::new();
+    let mut buffer = [0u8; 8192];
+    loop {
+        let read = reader.read(&mut buffer).map_err(io_error)?;
+        if read == 0 {
+            return Ok(body);
+        }
+        if body.len().saturating_add(read) > max_body {
+            return Err(HttpError::BodyTooLarge);
+        }
+        let piece = &buffer[..read];
+        body.extend_from_slice(piece);
+        if let Some(sink) = on_chunk.as_deref_mut() {
+            sink(piece);
+        }
+    }
+}
+
 /// Reads a chunked body, with its trailers.
-fn read_chunked<R: BufRead>(reader: &mut R, max_body: usize) -> Result<Vec<u8>, HttpError> {
+fn read_chunked<R: BufRead>(
+    reader: &mut R,
+    max_body: usize,
+    mut on_chunk: Option<&mut dyn FnMut(&[u8])>,
+) -> Result<Vec<u8>, HttpError> {
     let mut body = Vec::new();
     loop {
         let mut budget = MAX_CHUNK_LINE;
@@ -433,6 +521,9 @@ fn read_chunked<R: BufRead>(reader: &mut R, max_body: usize) -> Result<Vec<u8>, 
                 io_error(error)
             }
         })?;
+        if let Some(sink) = on_chunk.as_deref_mut() {
+            sink(&body[start..]);
+        }
         let mut budget = MAX_CHUNK_LINE;
         let line = read_line(reader, &mut budget, false)?.ok_or(HttpError::InvalidResponse(
             "a chunk is not followed by a line end",

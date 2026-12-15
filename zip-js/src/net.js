@@ -1660,6 +1660,23 @@
     pending.resolve(responseFor(record));
   };
 
+  // The host calls this for each piece of a response that streams in.
+  globalThis.__zipNetPart = function (id, kind, status, text, headers, url) {
+    var parts = globalThis.__zipXhrParts;
+    if (parts === undefined || parts === null) {
+      return;
+    }
+    var receive = parts.get(id);
+    if (receive === undefined) {
+      return;
+    }
+    if (kind === 0) {
+      receive('head', status, text, headers, url);
+    } else {
+      receive('chunk', headers);
+    }
+  };
+
   globalThis.Headers = Headers;
   globalThis.Request = Request;
   globalThis.Response = Response;
