@@ -671,10 +671,13 @@ const CLASSES: &str = r#"
     if (target.disabled === true) return;
     var form = formOwner(target);
     if (form === null || form.isConnected !== true) return;
-    // The `submit` event of an activation carries the button that ran it.
-    var event = new Event('submit', {bubbles: true, cancelable: true});
+    // The `submit` event of an activation carries the button that ran it, and
+    // a submission follows when no listener cancels the event.
+    var event = trustedEvent('submit', {bubbles: true, cancelable: true});
     Object.defineProperty(event, 'submitter', {value: target, configurable: true});
-    form.dispatchEvent(event);
+    if (form.dispatchEvent(event)) {
+      globalThis.__zipFormSubmit(form, target);
+    }
   };
 
   getter(HTMLElement.prototype, 'disabled', function () {
@@ -790,9 +793,10 @@ const CLASSES: &str = r#"
   });
 
   // The form methods. A parsed element keeps `Element.prototype`, so they live
-  // there and check the tag. The host owns navigation: `submit()` stops after
-  // the entry list and its `formdata` event, and `requestSubmit()` also runs
-  // the `submit` event, which may cancel the submission.
+  // there and check the tag. `submit()` runs the submission algorithm of the
+  // form-data module, and `requestSubmit()` also runs the `submit` event,
+  // which may cancel the submission. A click on a submit button does the same:
+  // a trusted `submit` event, then the submission when nothing cancels it.
   define(Element.prototype, 'submit', function submit() {
     if (this.localName !== 'form') {
       throw new TypeError('Illegal invocation');
@@ -819,7 +823,7 @@ const CLASSES: &str = r#"
       Object.defineProperty(event, 'submitter', {value: submitter, configurable: true});
     }
     if (this.dispatchEvent(event)) {
-      globalThis.__zipFormSubmit(this);
+      globalThis.__zipFormSubmit(this, submitter === null || submitter === undefined ? null : submitter);
     }
   };
   Object.defineProperty(requestSubmit, 'length', {value: 0, configurable: true});
@@ -1567,6 +1571,31 @@ const CLASSES: &str = r#"
       this.dispatchEvent(new Event('select', { bubbles: true }));
     }
   });
+
+  // `document.execCommand('insertText')` inserts at the caret of a text
+  // control and fires a trusted `beforeinput` first. A listener that cancels
+  // the event leaves the value alone, and the `input` event follows the write.
+  globalThis.__zipInsertText = function (element, text) {
+    if (!isTextControl(element)) return false;
+    var value = controlValue(element);
+    var selection = selectionOf(element);
+    var start = clamp(selection.start, value.length);
+    var end = clamp(selection.end, value.length);
+    if (end < start) start = end;
+    var data = String(text);
+    var before = trustedEvent('beforeinput', { bubbles: true, cancelable: true });
+    try {
+      Object.defineProperty(before, 'inputType', { value: 'insertText' });
+    } catch (error) {}
+    try {
+      Object.defineProperty(before, 'data', { value: data });
+    } catch (error) {}
+    if (!element.dispatchEvent(before)) return false;
+    storeValue(element, value.slice(0, start) + data + value.slice(end));
+    storeSelection(element, start + data.length, start + data.length, 'none');
+    element.dispatchEvent(trustedEvent('input', { bubbles: true, cancelable: false }));
+    return true;
+  };
   define(Element.prototype, 'setRangeText', function setRangeText() {
     if (this === null || typeof this !== 'object' || !isTextControl(this)) {
       throw new TypeError('Illegal invocation');

@@ -4,7 +4,6 @@ revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
 skip cookies/attributes/attributes-ctl.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip cookies/attributes/domain.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail cookies/attributes/httponly-overwrite.https.window.js @cookies 8 tests, 4 passed, 4 failed, 0 timed out, 1.4s
-fail cookies/attributes/invalid.html @cookies 26 tests, 20 passed, 6 failed, 0 timed out, 1.7s
 fail cookies/attributes/path-redirect.html @cookies 18 tests, 0 passed, 0 failed, 18 timed out, 0.1s
 skip cookies/attributes/resources/domain-child.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip cookies/attributes/resources/path.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -23,7 +22,6 @@ skip cookies/domain/domain-attribute-matches-host.sub.https.html @cookies 0 test
 skip cookies/domain/domain-attribute-missing.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip cookies/domain/support/idn-child.sub.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail cookies/encoding/charset.html @cookies 6 tests, 0 passed, 6 failed, 0 timed out, 0.4s
-fail cookies/name/name.html @cookies 45 tests, 28 passed, 17 failed, 0 timed out, 2.9s
 fail cookies/navigated-away.html @cookies 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
 skip cookies/ordering/ordering.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip cookies/ordering/resources/ordering-child.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -101,7 +99,6 @@ skip cookies/secure/set-from-http.sub.html @cookies 0 tests, 0 passed, 0 failed,
 skip cookies/secure/set-from-ws.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip cookies/secure/set-from-wss.https.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip cookies/size/attributes.www.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail cookies/size/name-and-value.html @cookies 11 tests, 8 passed, 3 failed, 0 timed out, 0.9s
 fail cookies/third-party-cookies/resources/third-party-cookies-cross-site-embedder-opener.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail cookies/third-party-cookies/resources/third-party-cookies-cross-site-embedder.html @cookies 3 tests, 0 passed, 3 failed, 0 timed out, 0.0s
 fail cookies/third-party-cookies/resources/third-party-cookies-cross-site-popup-opener.html @cookies 3 tests, 0 passed, 3 failed, 0 timed out, 0.0s

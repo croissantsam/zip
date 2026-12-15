@@ -48,6 +48,9 @@ AppKit, the C ABI, browser chrome, CSS, layout or rendering internals.
   `fetch`. `zip-js` owns the promise; this crate owns the socket.
 - `Page::take_window_requests`, `WindowRequest`: the windows a page script
   asked for with `window.open`, each with the proxy identifier it gave back.
+- `Page::take_form_submissions`, `FormSubmission`: the form submissions a page
+  script asked for. A submission carries its absolute URL, its method, its
+  target, its encoding, the urlencoded entry list and the decoded entries.
 - `Engine::open_window_requests`: opens one page for each request of a page
   with `Engine::open_window`, links the page to its proxy and returns the new
   page identifiers.
@@ -95,7 +98,10 @@ part of the embedding API yet. DOM documents stay private to pages.
   keeps the request, and `Page::take_window_requests` gives at most 16 of them
   to the host. The host opens each page with `Engine::open_window_requests`,
   which links the page to its proxy. Closing the page marks the proxy closed,
-  and `close()` on the proxy keeps its identifier closed.
+  and `close()` on the proxy keeps its identifier closed. A `form.submit()` or
+  `form.requestSubmit()` that the realm cannot perform alone calls
+  `WindowHost::submit_form`, and the bridge keeps the request for
+  `Page::take_form_submissions`. A page keeps at most 16 of them.
 - `Page::reload` prepares the entry URL again through `prepare_navigation`, so
   it reloads `about:blank`, a `data:text/html` address and a `blob:` address the
   page still holds. A reload keeps the history entry and drops the changes a

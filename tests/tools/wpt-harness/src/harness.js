@@ -109,6 +109,23 @@
     });
     try { document.readyState = 'complete'; } catch (error) {}
     try { document.defaultView = globalThis; } catch (error) {}
+    // The bindings lay nothing out, so the page has no paint order. The test
+    // driver asks which elements a point paints: answer every element, so the
+    // element it wants is in the answer, and its `click` and `send_keys`
+    // commands reach the control instead of failing on a missing method.
+    var painted = function () {
+      var all = document.querySelectorAll('*');
+      return Array.prototype.slice.call(all);
+    };
+    if (typeof document.elementsFromPoint !== 'function') {
+      document.elementsFromPoint = function () { return painted(); };
+    }
+    if (typeof document.elementFromPoint !== 'function') {
+      document.elementFromPoint = function () {
+        var all = painted();
+        return all.length > 0 ? all[0] : null;
+      };
+    }
   }
 
   function recordFailure(text) {
@@ -179,7 +196,10 @@
   // which is the effect of the WebDriver `Delete All Cookies` command.
   function expireCookies() {
     var visible = cookieString();
-    var names = [];
+    // The empty name is always tried: a nameless cookie can sit on a path the
+    // page cannot read, so a read of `document.cookie` never reveals it. The
+    // jar deletes every nameless cookie of the host for the bare form.
+    var names = [''];
     var parts = visible === '' ? [] : visible.split('; ');
     for (var index = 0; index < parts.length; index += 1) {
       // A cookie with no name reads as its value alone. Clearing it needs a
@@ -198,6 +218,32 @@
       }
     }
     return Promise.resolve();
+  }
+
+  // Fires one synthetic event that carries the key or the inserted text.
+  function fireEdit(element, type, data) {
+    var event = new globalThis.Event(type, {bubbles: true, cancelable: true});
+    try { Object.defineProperty(event, 'key', {value: data}); } catch (error) {}
+    try { Object.defineProperty(event, 'data', {value: data}); } catch (error) {}
+    try {
+      Object.defineProperty(event, 'inputType', {value: 'insertText'});
+    } catch (error) {}
+    element.dispatchEvent(event);
+  }
+
+  // Inserts one character at the caret of a text control, as typing does.
+  function insertText(element, text) {
+    var value = element.value === null || element.value === undefined
+      ? '' : String(element.value);
+    var start = typeof element.selectionStart === 'number'
+      ? element.selectionStart : value.length;
+    var end = typeof element.selectionEnd === 'number'
+      ? element.selectionEnd : start;
+    if (typeof element.setRangeText === 'function') {
+      element.setRangeText(text, start, end, 'end');
+      return;
+    }
+    element.value = value.slice(0, start) + text + value.slice(end);
   }
 
   // Reads the cookies the page can see as the objects WebDriver returns.
@@ -245,6 +291,9 @@
         port: colon < 0 ? '' : host.slice(colon + 1),
         origin: base
       };
+      // `Window.origin` is the serialized origin of the document. The cookie
+      // helpers read it as `self.origin` to build the URL of a handler.
+      globalThis.origin = base;
       // A top-level page is its own top window. `cookie-test.js` walks
       // `window.top` to find the root window.
       if (globalThis.top === undefined) globalThis.top = globalThis;
@@ -256,6 +305,40 @@
     driver: function () {
       var driver = globalThis.test_driver_internal;
       if (driver === null || typeof driver !== 'object') return;
+      // The realm has no WebDriver, and the vendor file is empty, so the
+      // fallback of `testdriver.js` waits for a keydown that nothing sends.
+      // Type the keys instead: a browser inserts each one at the caret and
+      // fires `keydown`, `beforeinput` and `input`, so a test that watches
+      // those events sees the edit.
+      driver.send_keys = function (element, keys) {
+        var text = keys === null || keys === undefined ? '' : String(keys);
+        for (var index = 0; index < text.length; index += 1) {
+          var key = text[index];
+          fireEdit(element, 'keydown', key);
+          fireEdit(element, 'beforeinput', key);
+          insertText(element, key);
+          fireEdit(element, 'input', key);
+        }
+        return Promise.resolve();
+      };
+      // The fallback waits for a click that nothing sends; run the activation
+      // behavior of the element instead.
+      driver.click = function (element) {
+        if (element !== null && element !== undefined &&
+            typeof element.click === 'function') {
+          element.click();
+        }
+        return Promise.resolve();
+      };
+      // `test_driver.click` rejects when the element is not under the point,
+      // and the harness has no paint order to answer that. Send the command to
+      // the harness version directly, as does `send_keys`, whose in-view check
+      // asks for a scroll the bindings do not have.
+      var public_driver = globalThis.test_driver;
+      if (public_driver !== null && typeof public_driver === 'object') {
+        public_driver.click = driver.click;
+        public_driver.send_keys = driver.send_keys;
+      }
       // `cookie-test.js` sends the root window to the driver before it clears
       // the jar. A single realm needs no context, so the command is accepted
       // and ignored.

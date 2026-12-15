@@ -26,6 +26,96 @@ const REQUEST_LIMIT: usize = 16;
 /// The number of opened windows a page tracks for `closed` reads.
 const WINDOW_LIMIT: usize = 32;
 
+/// The number of form submissions a page keeps for its host.
+const FORM_LIMIT: usize = 16;
+
+/// A form submission that a page script asked for.
+///
+/// A realm builds the entry list but cannot navigate the page, so
+/// `form.submit()` and `form.requestSubmit()` note the request here. The page
+/// keeps the requests, and [`Page::take_form_submissions`] gives them to a
+/// host that can send them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FormSubmission {
+    /// The absolute address of the submission, with the query of a `GET`.
+    pub url: String,
+    /// The method, `get` or `post`.
+    pub method: String,
+    /// The target name as the form wrote it, or an empty string.
+    pub target: String,
+    /// The encoding name, such as `application/x-www-form-urlencoded`.
+    pub enctype: String,
+    /// The urlencoded entry list, empty when the form has no entry.
+    pub body: String,
+    /// The entries of `body`, in order, with each name and value decoded.
+    pub entries: Vec<(String, String)>,
+}
+
+impl FormSubmission {
+    /// Builds one submission from the strings a realm reports.
+    fn new(url: String, method: String, target: String, enctype: String, body: String) -> Self {
+        let entries = decode_entries(&body);
+        Self {
+            url,
+            method,
+            target,
+            enctype,
+            body,
+            entries,
+        }
+    }
+}
+
+/// Splits a urlencoded entry list into decoded name/value pairs.
+fn decode_entries(body: &str) -> Vec<(String, String)> {
+    let mut entries = Vec::new();
+    for field in body.split('&') {
+        if field.is_empty() {
+            continue;
+        }
+        let (name, value) = field.split_once('=').unwrap_or((field, ""));
+        entries.push((decode_component(name), decode_component(value)));
+    }
+    entries
+}
+
+/// Decodes one urlencoded component: `+` is a space and `%XX` is a byte.
+///
+/// A malformed escape stays as it is, and a byte sequence that is not UTF-8
+/// becomes the replacement character, because the realm always sends text.
+fn decode_component(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'+' => {
+                out.push(b' ');
+                index += 1;
+            }
+            b'%' if index + 2 < bytes.len() => {
+                let high = (bytes[index + 1] as char).to_digit(16);
+                let low = (bytes[index + 2] as char).to_digit(16);
+                match (high, low) {
+                    (Some(high), Some(low)) => {
+                        out.push((high * 16 + low) as u8);
+                        index += 3;
+                    }
+                    _ => {
+                        out.push(bytes[index]);
+                        index += 1;
+                    }
+                }
+            }
+            byte => {
+                out.push(byte);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 /// One window that a page script opened or asked to open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct WindowSlot {
@@ -83,6 +173,7 @@ struct State {
     current: usize,
     writes: Vec<Write>,
     requests: Vec<WindowRequest>,
+    submissions: Vec<FormSubmission>,
     name: String,
     opener: Option<u64>,
     frames: usize,
@@ -95,6 +186,7 @@ struct State {
 pub(crate) struct Taken {
     writes: Vec<Write>,
     requests: Vec<WindowRequest>,
+    submissions: Vec<FormSubmission>,
     name: String,
     windows: Vec<WindowSlot>,
     next_proxy: u64,
@@ -135,6 +227,7 @@ impl WindowBridge {
                 current,
                 writes: Vec::new(),
                 requests: Vec::new(),
+                submissions: Vec::new(),
                 name: page.window_name.clone().unwrap_or_default(),
                 opener: page.opener.map(|id| id.get()),
                 frames: page.frame_count(),
@@ -154,6 +247,7 @@ impl WindowBridge {
         Taken {
             writes: std::mem::take(&mut state.writes),
             requests: std::mem::take(&mut state.requests),
+            submissions: std::mem::take(&mut state.submissions),
             name: state.name.clone(),
             windows: state.windows.clone(),
             next_proxy: state.next_proxy,
@@ -322,6 +416,28 @@ impl WindowHost for WindowBridge {
         });
         Some(id)
     }
+
+    fn submit_form(
+        &self,
+        url: &str,
+        method: &str,
+        target: &str,
+        enctype: &str,
+        body: &str,
+    ) -> bool {
+        let mut state = self.lock();
+        if state.submissions.len() >= FORM_LIMIT {
+            state.submissions.remove(0);
+        }
+        state.submissions.push(FormSubmission::new(
+            url.to_owned(),
+            method.to_owned(),
+            target.to_owned(),
+            enctype.to_owned(),
+            body.to_owned(),
+        ));
+        true
+    }
 }
 
 impl Page {
@@ -335,6 +451,7 @@ impl Page {
         let Taken {
             writes,
             requests,
+            submissions,
             name,
             windows,
             next_proxy,
@@ -360,6 +477,11 @@ impl Page {
             self.window_requests.extend(requests);
             let excess = self.window_requests.len().saturating_sub(REQUEST_LIMIT);
             self.window_requests.drain(0..excess);
+        }
+        if !submissions.is_empty() {
+            self.form_submissions.extend(submissions);
+            let excess = self.form_submissions.len().saturating_sub(FORM_LIMIT);
+            self.form_submissions.drain(0..excess);
         }
     }
 

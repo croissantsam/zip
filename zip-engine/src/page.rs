@@ -5,7 +5,7 @@ use crate::error::EngineError;
 use crate::frame::FrameDocuments;
 use crate::history::{HistoryEntry, SessionHistory};
 use crate::ids::{ContextId, PageId};
-use crate::window_host::{WindowBridge, WindowRequest, WindowSlot};
+use crate::window_host::{FormSubmission, WindowBridge, WindowRequest, WindowSlot};
 use std::fmt;
 use std::num::NonZeroU64;
 use std::sync::Arc;
@@ -62,6 +62,7 @@ pub struct Page {
     pub(crate) blobs: BlobStore,
     pub(crate) window_host: Option<Arc<WindowBridge>>,
     pub(crate) window_requests: Vec<WindowRequest>,
+    pub(crate) form_submissions: Vec<FormSubmission>,
     pub(crate) windows: Vec<WindowSlot>,
     pub(crate) next_window_id: u64,
 }
@@ -85,6 +86,7 @@ impl Page {
             blobs: BlobStore::new(),
             window_host: None,
             window_requests: Vec::new(),
+            form_submissions: Vec::new(),
             windows: Vec::new(),
             next_window_id: 1,
         }
@@ -115,6 +117,7 @@ impl Page {
             blobs: BlobStore::new(),
             window_host: None,
             window_requests: Vec::new(),
+            form_submissions: Vec::new(),
             windows: Vec::new(),
             next_window_id: 1,
         }
@@ -165,6 +168,7 @@ impl Page {
             blobs: BlobStore::new(),
             window_host: None,
             window_requests: Vec::new(),
+            form_submissions: Vec::new(),
             windows: Vec::new(),
             next_window_id: 1,
         }
@@ -197,6 +201,17 @@ impl Page {
     #[must_use]
     pub fn take_window_requests(&mut self) -> Vec<WindowRequest> {
         std::mem::take(&mut self.window_requests)
+    }
+
+    /// Takes the form submissions that the last realm asked for.
+    ///
+    /// A realm builds the entry list but cannot navigate the page, so
+    /// `form.submit()` and `form.requestSubmit()` note the request there. A
+    /// host that can send it reads the requests here. The page keeps at most
+    /// 16 of them and drops the oldest first.
+    #[must_use]
+    pub fn take_form_submissions(&mut self) -> Vec<FormSubmission> {
+        std::mem::take(&mut self.form_submissions)
     }
 
     /// Sets the function that loads the source of a frame.

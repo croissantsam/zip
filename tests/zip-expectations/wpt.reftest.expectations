@@ -4289,7 +4289,6 @@ skip css/css-display/display-flow-root-001.html @paint 1 case not rendered: a pa
 skip css/css-display/display-flow-root-dynamic.html @paint 1 case not rendered: a page runs a script
 skip css/css-display/display-flow-root-list-item-001.html @paint 1 case not rendered: a page has text
 skip css/css-display/display-inline-dynamic-001.html @paint 1 case not rendered: a page runs a script
-skip css/css-display/display-inline-on-block-container.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-display/display-math-on-pseudo-elements-002.html @paint 1 case not rendered: a page has text
 skip css/css-display/display-none-inline-img.html @paint 1 case not rendered: a page runs a script
 skip css/css-display/display-on-svg-text-content-element.html @paint 1 case not rendered: a page holds an element the engine cannot paint
@@ -4756,7 +4755,6 @@ skip css/css-flexbox/flexbox-safe-overflow-position-004.html @paint 1 case not r
 skip css/css-flexbox/flexbox-safe-overflow-position-005.html @paint 1 case not rendered: a page has text
 skip css/css-flexbox/flexbox-safe-overflow-position-006.html @paint 1 case not rendered: a page has text
 fail css/css-flexbox/flexbox-single-line-clamp-1.html @paint the page differs from its reference
-fail css/css-flexbox/flexbox-single-line-clamp-2.html @paint the page differs from its reference
 fail css/css-flexbox/flexbox-single-line-clamp-3.html @paint the page differs from its reference
 skip css/css-flexbox/flexbox-vert-lr-with-img.html @paint 1 case not rendered: a page holds an element the engine cannot paint
 skip css/css-flexbox/flexbox-with-multi-column-property.html @paint 1 case not rendered: a page needs a resource
@@ -8017,7 +8015,7 @@ skip css/css-images/conic-gradient-angle-negative.html @paint 1 case not rendere
 skip css/css-images/conic-gradient-angle.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-images/conic-gradient-calc-angle-percentage.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-images/conic-gradient-center.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-images/conic-gradient-color-with-sibling-index.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-images/conic-gradient-color-with-sibling-index.html @paint the page differs from its reference
 fail css/css-images/conic-gradient-line-height-relative-units-001.html @paint the page differs from its reference
 fail css/css-images/conic-gradient-line-height-relative-units-002.html @paint the page differs from its reference
 fail css/css-images/conic-gradient-math-function-percentage.html @paint the page differs from its reference
@@ -8172,7 +8170,6 @@ skip css/css-images/image-rendering-mixed-scaled.html @paint 1 case not rendered
 skip css/css-images/image-set/image-set-all-options-invalid.html @paint 1 case not rendered: a page needs a resource
 skip css/css-images/image-set/image-set-calc-x-rendering-2.html @paint 1 case not rendered: a page needs a resource
 skip css/css-images/image-set/image-set-calc-x-rendering.html @paint 1 case not rendered: a page needs a resource
-skip css/css-images/image-set/image-set-conic-gradient-rendering.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-images/image-set/image-set-content-rendering.html @paint 1 case not rendered: a page needs a resource
 skip css/css-images/image-set/image-set-dpcm-rendering.html @paint 1 case not rendered: a page needs a resource
 skip css/css-images/image-set/image-set-dpi-rendering-2.html @paint 1 case not rendered: a page needs a resource
@@ -8180,19 +8177,14 @@ skip css/css-images/image-set/image-set-dpi-rendering.html @paint 1 case not ren
 skip css/css-images/image-set/image-set-dppx-rendering.html @paint 1 case not rendered: a page needs a resource
 skip css/css-images/image-set/image-set-empty-url-rendering.html @paint 1 case not rendered: a page needs a resource
 skip css/css-images/image-set/image-set-first-match-rendering.html @paint 1 case not rendered: a page needs a resource
-fail css/css-images/image-set/image-set-linear-gradient-rendering.html @paint the page differs from its reference
 skip css/css-images/image-set/image-set-negative-resolution-rendering-2.html @paint 1 case not rendered: a page needs a resource
 skip css/css-images/image-set/image-set-negative-resolution-rendering-3.html @paint 1 case not rendered: a page needs a resource
 skip css/css-images/image-set/image-set-negative-resolution-rendering.html @paint 1 case not rendered: a page needs a resource
 skip css/css-images/image-set/image-set-no-res-rendering-2.html @paint 1 case not rendered: a page needs a resource
 skip css/css-images/image-set/image-set-no-res-rendering.html @paint 1 case not rendered: a page needs a resource
 fail css/css-images/image-set/image-set-no-url-rendering.html @paint the page differs from its reference
-fail css/css-images/image-set/image-set-radial-gradient-rendering.html @paint the page differs from its reference
 skip css/css-images/image-set/image-set-rendering-2.html @paint 1 case not rendered: a page needs a resource
 skip css/css-images/image-set/image-set-rendering.html @paint 1 case not rendered: a page needs a resource
-skip css/css-images/image-set/image-set-repeating-conic-gradient-rendering.html @paint 1 case not rendered: both pages paint the same color
-fail css/css-images/image-set/image-set-repeating-linear-gradient-rendering.html @paint the page differs from its reference
-fail css/css-images/image-set/image-set-repeating-radial-gradient-rendering.html @paint the page differs from its reference
 skip css/css-images/image-set/image-set-resolution-001.html @paint 1 case not rendered: a page needs a resource
 skip css/css-images/image-set/image-set-resolution-002.html @paint 1 case not rendered: a page needs a resource
 skip css/css-images/image-set/image-set-resolution-003.html @paint 1 case not rendered: a page needs a resource
@@ -8211,14 +8203,9 @@ fail css/css-images/linear-gradient-body-sibling-index.html @paint the page diff
 fail css/css-images/linear-gradient-calc-em-units.html @paint the page differs from its reference
 fail css/css-images/linear-gradient-sibling-index.html @paint the page differs from its reference
 skip css/css-images/linear-gradient-viewport-units-invalidation.html @paint 1 case not rendered: a page runs a script
-fail css/css-images/multiple-position-color-stop-conic-2.html @paint the page differs from its reference
 fail css/css-images/multiple-position-color-stop-conic.html @paint the page differs from its reference
 fail css/css-images/multiple-position-color-stop-linear.html @paint the page differs from its reference
-fail css/css-images/multiple-position-color-stop-radial-2.html @paint the page differs from its reference
 fail css/css-images/multiple-position-color-stop-radial.html @paint the page differs from its reference
-fail css/css-images/normalization-conic-2.html @paint the page differs from its reference
-fail css/css-images/normalization-conic-degenerate.html @paint the page differs from its reference
-fail css/css-images/normalization-conic.html @paint the page differs from its reference
 skip css/css-images/object-fit-change-svg-001o.html @paint 1 case not rendered: a page runs a script
 skip css/css-images/object-fit-contain-png-001c.html @paint 1 case not rendered: a page runs a script
 skip css/css-images/object-fit-contain-png-001e.html @paint 1 case not rendered: a page needs a resource
@@ -8468,7 +8455,7 @@ skip css/css-images/object-view-box-writing-mode-video.html @paint 1 case not re
 skip css/css-images/object-view-box-xywh-percentage.html @paint 1 case not rendered: a page holds an element the engine cannot paint
 skip css/css-images/object-view-box-xywh.html @paint 1 case not rendered: a page holds an element the engine cannot paint
 skip css/css-images/object-view-box-zoom.html @paint 1 case not rendered: a page runs a script
-skip css/css-images/out-of-range-color-stop-conic.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-images/out-of-range-color-stop-conic.html @paint the page differs from its reference
 fail css/css-images/radial-gradient-container-relative-units-001.html @paint the page differs from its reference
 fail css/css-images/radial-gradient-container-relative-units-002.html @paint the page differs from its reference
 fail css/css-images/radial-gradient-container-relative-units-003.html @paint the page differs from its reference
@@ -13744,14 +13731,6 @@ skip css/css-text/white-space/text-wrap-balance-word-spacing-001.html @paint 1 c
 skip css/css-text/white-space/text-wrap-nowrap-001.html @paint 1 case not rendered: a page has text
 skip css/css-text/white-space/textarea-always-preserves-spaces-001.tentative.html @paint 1 case not rendered: a page has text
 fail css/css-text/white-space/textarea-break-spaces-001.html @paint the page differs from its reference
-fail css/css-text/white-space/textarea-break-spaces-002.html @paint the page differs from its reference
-fail css/css-text/white-space/textarea-pre-wrap-001.html @paint the page differs from its reference
-fail css/css-text/white-space/textarea-pre-wrap-002.html @paint the page differs from its reference
-fail css/css-text/white-space/textarea-pre-wrap-003.html @paint the page differs from its reference
-fail css/css-text/white-space/textarea-pre-wrap-004.html @paint the page differs from its reference
-fail css/css-text/white-space/textarea-pre-wrap-005.html @paint the page differs from its reference
-fail css/css-text/white-space/textarea-pre-wrap-006.html @paint the page differs from its reference
-fail css/css-text/white-space/textarea-pre-wrap-007.html @paint the page differs from its reference
 fail css/css-text/white-space/textarea-pre-wrap-011.html @paint the page differs from its reference
 fail css/css-text/white-space/textarea-pre-wrap-012.html @paint the page differs from its reference
 fail css/css-text/white-space/textarea-pre-wrap-013.html @paint the page differs from its reference
@@ -16045,8 +16024,8 @@ skip css/css-values/calc-border-radius-1.html @paint 1 case not rendered: both p
 fail css/css-values/calc-ch-ex-lang.html @paint the page differs from its reference
 fail css/css-values/calc-height-block-1.html @paint the page differs from its reference
 skip css/css-values/calc-height-table-1.html @paint 1 case not rendered: a page has text
-fail css/css-values/calc-in-calc.html @paint the page differs from its reference
-fail css/css-values/calc-in-max.html @paint the page differs from its reference
+skip css/css-values/calc-in-calc.html @paint 1 case not rendered: both pages paint the same color
+skip css/css-values/calc-in-max.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-values/calc-in-media-queries-001.html @paint the page differs from its reference
 fail css/css-values/calc-in-media-queries-002.html @paint the page differs from its reference
 skip css/css-values/calc-margin-block-1.html @paint 1 case not rendered: a page has text
@@ -16135,10 +16114,8 @@ skip css/css-values/lh-unit-001.html @paint 1 case not rendered: a page has text
 skip css/css-values/lh-unit-002.html @paint 1 case not rendered: a page has text
 skip css/css-values/lh-unit-same-element-font-size-dependency.html @paint 1 case not rendered: a page has text
 skip css/css-values/lh-unit-same-element-line-height-dependency.html @paint 1 case not rendered: a page has text
-fail css/css-values/max-20-arguments.html @paint the page differs from its reference
-fail css/css-values/max-length-percent-001.html @paint the page differs from its reference
+skip css/css-values/max-20-arguments.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-values/max-unitless-zero-invalid.html @paint the page differs from its reference
-fail css/css-values/min-length-percent-001.html @paint the page differs from its reference
 skip css/css-values/min-max-percentage-length-interpolation.html @paint 1 case not rendered: a page has text
 skip css/css-values/negative-calc-to-non-negative-integer.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-values/percentage-rem-low.html @paint 1 case not rendered: a page has text
@@ -18043,7 +18020,6 @@ fail css/css-borders/corner-shape/corner-shape-outline-negative-offset-square.ht
 fail css/css-borders/corner-shape/corner-shape-overflow-clip-margin.html @paint the page differs from its reference
 fail css/css-borders/corner-shape/corner-shape-square.html @paint the page differs from its reference
 fail css/css-images/linear-gradient-non-square.html @paint the page differs from its reference
-fail css/css-images/multiple-position-color-stop-linear-2.html @paint the page differs from its reference
 fail css/css-masking/clip-path/clip-path-halfBorderBox-2a.html @paint the page differs from its reference
 fail css/css-viewport/zoom/matrix-zoom-anim.html @paint the page differs from its reference
 fail css/css-viewport/zoom/translate-matrix-zoom-anim-accumulate.html @paint the page differs from its reference
@@ -18233,3 +18209,9 @@ fail css/css-values/calc-max-height-block-1.html @paint the page differs from it
 fail css/css-flexbox/balance/balance-complex.html @paint the page differs from its reference
 fail css/css-flexbox/flexbox-writing-mode-slr-row-mix.html @paint the page differs from its reference
 fail css/css-anchor-position/anchor-center-002.html @paint the page differs from its reference
+fail css/css-text/white-space/trailing-space-and-text-alignment-001.html @paint the page differs from its reference
+fail css/css-text/white-space/trailing-space-and-text-alignment-003.html @paint the page differs from its reference
+fail css/css-text/white-space/trailing-space-and-text-alignment-005.html @paint the page differs from its reference
+fail css/css-text/white-space/trailing-space-and-text-alignment-rtl-001.html @paint the page differs from its reference
+fail css/css-text/white-space/trailing-space-and-text-alignment-rtl-003.html @paint the page differs from its reference
+fail css/css-text/white-space/trailing-space-and-text-alignment-rtl-005.html @paint the page differs from its reference

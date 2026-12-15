@@ -370,45 +370,94 @@ const CLASSES: &str = r#"
     return children;
   }
 
+  // The containers of the levels below `root`, one per ancestor of the
+  // boundary node, nested from `target` down to the level of the boundary.
+  //
+  // A boundary that sits inside a chain of elements keeps that chain in the
+  // fragment: the standard wraps the content of each level in a shallow clone
+  // of the ancestor of that level. One flat container drops the ancestors
+  // between the partially contained child and the boundary node.
+  function levelContainers(root, node, target) {
+    var path = pathOf(node);
+    var rootDepth = path.lastIndexOf(root);
+    if (rootDepth === -1) {
+      return null;
+    }
+    // A character-data node holds no child, so its clone is the data of the
+    // boundary slice and the levels stop at its parent.
+    var limit = isCharacter(node) ? path.length - 1 : path.length;
+    var containers = [target];
+    for (var depth = rootDepth + 1; depth < limit; depth++) {
+      var clone = path[depth].cloneNode(false);
+      containers[containers.length - 1].appendChild(clone);
+      containers.push(clone);
+    }
+    return { path: path, rootDepth: rootDepth, containers: containers };
+  }
+
   // Moves the suffix of `root` after the boundary point into `target`.
   function moveAfter(root, node, offset, target) {
+    var levels = levelContainers(root, node, target);
+    if (levels === null) {
+      return;
+    }
+    var deepest = levels.containers[levels.containers.length - 1];
     if (isCharacter(node)) {
-      target.appendChild(cloneWithData(node, data(node).slice(offset)));
+      deepest.appendChild(cloneWithData(node, data(node).slice(offset)));
       node.data = data(node).slice(0, offset);
     } else {
       var children = node.childNodes;
       while (children.length > offset) {
-        target.appendChild(children[offset]);
+        deepest.appendChild(children[offset]);
       }
     }
-    var current = node;
-    while (current !== root) {
-      followingSiblings(current).forEach(function (sibling) {
-        target.appendChild(sibling);
+    for (var level = levels.path.length - 1; level > levels.rootDepth; level--) {
+      var container = levels.containers[level - levels.rootDepth - 1];
+      followingSiblings(levels.path[level]).forEach(function (sibling) {
+        container.appendChild(sibling);
       });
-      current = current.parentNode;
     }
+  }
+
+  // The container of the prefix side of a boundary: the siblings of each level
+  // come before the clone of the element of that level, so the levels are built
+  // in order. The prefix side cannot use [`levelContainers`]: it would put the
+  // clone of the boundary ancestor ahead of the siblings that come before it.
+  function prefixContainer(root, node, target, move) {
+    var path = pathOf(node);
+    var rootDepth = path.lastIndexOf(root);
+    if (rootDepth === -1) {
+      return null;
+    }
+    var container = target;
+    for (var depth = rootDepth + 1; depth < path.length; depth++) {
+      precedingSiblings(path[depth]).forEach(function (sibling) {
+        container.appendChild(move ? sibling : sibling.cloneNode(true));
+      });
+      // The boundary content belongs to the container of its parent, so a
+      // character-data node adds no level of its own.
+      if (isCharacter(node) && depth === path.length - 1) {
+        break;
+      }
+      var clone = path[depth].cloneNode(false);
+      container.appendChild(clone);
+      container = clone;
+    }
+    return container;
   }
 
   // Moves the prefix of `root` before the boundary point into `target`.
   function moveBefore(root, node, offset, target) {
-    var path = pathOf(node);
-    var rootDepth = path.lastIndexOf(root);
-    if (rootDepth === -1) {
+    var container = prefixContainer(root, node, target, true);
+    if (container === null) {
       return;
     }
-    for (var depth = rootDepth + 1; depth < path.length; depth++) {
-      precedingSiblings(path[depth]).forEach(function (sibling) {
-        target.appendChild(sibling);
-      });
-    }
     if (isCharacter(node)) {
-      target.appendChild(cloneWithData(node, data(node).slice(0, offset)));
+      container.appendChild(cloneWithData(node, data(node).slice(0, offset)));
       node.data = data(node).slice(offset);
     } else {
-      var children = node.childNodes;
-      for (var index = 0; index < offset && children.length > 0; index++) {
-        target.appendChild(children[0]);
+      for (var index = 0; index < offset && node.childNodes.length > 0; index++) {
+        container.appendChild(node.childNodes[0]);
       }
     }
   }
@@ -445,40 +494,38 @@ const CLASSES: &str = r#"
   // ends at offset 0 of a text node leaves an empty text node in the fragment,
   // as the suite checks. Dropping it changes the child count of the clone.
   function cloneAfter(root, node, offset, target) {
+    var levels = levelContainers(root, node, target);
+    if (levels === null) {
+      return;
+    }
+    var deepest = levels.containers[levels.containers.length - 1];
     if (isCharacter(node)) {
-      target.appendChild(cloneWithData(node, data(node).slice(offset)));
+      deepest.appendChild(cloneWithData(node, data(node).slice(offset)));
     } else {
       var children = node.childNodes;
       for (var index = offset; index < children.length; index++) {
-        target.appendChild(children[index].cloneNode(true));
+        deepest.appendChild(children[index].cloneNode(true));
       }
     }
-    var current = node;
-    while (current !== root) {
-      followingSiblings(current).forEach(function (sibling) {
-        target.appendChild(sibling.cloneNode(true));
+    for (var level = levels.path.length - 1; level > levels.rootDepth; level--) {
+      var container = levels.containers[level - levels.rootDepth - 1];
+      followingSiblings(levels.path[level]).forEach(function (sibling) {
+        container.appendChild(sibling.cloneNode(true));
       });
-      current = current.parentNode;
     }
   }
 
   function cloneBefore(root, node, offset, target) {
-    var path = pathOf(node);
-    var rootDepth = path.lastIndexOf(root);
-    if (rootDepth === -1) {
+    var container = prefixContainer(root, node, target, false);
+    if (container === null) {
       return;
     }
-    for (var depth = rootDepth + 1; depth < path.length; depth++) {
-      precedingSiblings(path[depth]).forEach(function (sibling) {
-        target.appendChild(sibling.cloneNode(true));
-      });
-    }
     if (isCharacter(node)) {
-      target.appendChild(cloneWithData(node, data(node).slice(0, offset)));
+      container.appendChild(cloneWithData(node, data(node).slice(0, offset)));
     } else {
       var children = node.childNodes;
       for (var index = 0; index < offset; index++) {
-        target.appendChild(children[index].cloneNode(true));
+        container.appendChild(children[index].cloneNode(true));
       }
     }
   }
@@ -1629,6 +1676,297 @@ const LIVE: &str = r#"
 })();
 "#;
 
+/// The `OpaqueRange` of a text control, behind `element.createValueRange`.
+///
+/// The range lives in the value of the control, not in the tree, so its two
+/// containers are undefined and its two offsets name code units of that value.
+/// A `value` assignment replaces the whole text, which collapses every range of
+/// the element to the start of the value, while `setRangeText` moves the offsets
+/// by the rules a data change gives a `Range`: an offset after the replaced
+/// segment shifts by the net delta, and an offset inside it moves to its start.
+///
+/// An element that leaves the document, changes its owner document or stops
+/// being a text control drops its ranges on the next read, so a range never
+/// outlives the control it measures.
+const OPAQUE: &str = r#"
+(function () {
+  'use strict';
+
+  if (globalThis.__zipOpaqueRanges === true) {
+    return;
+  }
+  globalThis.__zipOpaqueRanges = true;
+
+  var elementProto = globalThis.Element.prototype;
+  var rangeProto = globalThis.Range.prototype;
+  var staticProto = globalThis.StaticRange === undefined
+    ? null
+    : globalThis.StaticRange.prototype;
+
+  // The two range kinds share one interface, as the DOM standard says.
+  function AbstractRange() {
+    throw new TypeError('Illegal constructor');
+  }
+  Object.defineProperty(AbstractRange.prototype, Symbol.toStringTag, {
+    value: 'AbstractRange', configurable: true
+  });
+  ['startContainer', 'startOffset', 'endContainer', 'endOffset'].forEach(function (name) {
+    Object.defineProperty(AbstractRange.prototype, name, {
+      get: function () { return undefined; }, configurable: true
+    });
+  });
+  Object.defineProperty(AbstractRange.prototype, 'collapsed', {
+    get: function () { return this.startOffset === this.endOffset; },
+    configurable: true
+  });
+  globalThis.AbstractRange = AbstractRange;
+  if (Object.getPrototypeOf(rangeProto) !== AbstractRange.prototype) {
+    Object.setPrototypeOf(rangeProto, AbstractRange.prototype);
+  }
+  if (staticProto !== null && Object.getPrototypeOf(staticProto) !== AbstractRange.prototype) {
+    Object.setPrototypeOf(staticProto, AbstractRange.prototype);
+  }
+
+  // The input types that carry a selection, from the HTML standard.
+  var TYPES = ['text', 'search', 'url', 'tel', 'password'];
+  var ELEMENT_RANGES = new WeakMap();
+
+  function controlType(element) {
+    var local = element.localName;
+    if (local === 'textarea') {
+      return 'textarea';
+    }
+    if (local !== 'input') {
+      return null;
+    }
+    var type = element.type;
+    type = type === undefined || type === null ? 'text' : String(type).toLowerCase();
+    return TYPES.indexOf(type) >= 0 ? type : null;
+  }
+
+  function lengthOf(element) {
+    var value = element.value;
+    return value === undefined || value === null ? 0 : String(value).length;
+  }
+
+  function toIndex(value) {
+    var index = Math.floor(Number(value));
+    if (index !== index || index < 0) {
+      return 0;
+    }
+    return index;
+  }
+
+  function rangesOf(element) {
+    var list = ELEMENT_RANGES.get(element);
+    if (list === undefined) {
+      list = [];
+      ELEMENT_RANGES.set(element, list);
+    }
+    return list;
+  }
+
+  // Drops a range from its control and puts it back at the empty value.
+  function forget(range) {
+    range.__element = null;
+    range.__start = 0;
+    range.__end = 0;
+  }
+
+  // Reads the state of the control the range measures, and disconnects the
+  // range when that control is gone, adopted or no longer a text control.
+  function refresh(range) {
+    var element = range.__element;
+    if (element === null || element === undefined) {
+      return;
+    }
+    if (element.ownerDocument !== range.__document ||
+        (range.__connected && element.isConnected !== true)) {
+      forget(range);
+      return;
+    }
+    if (controlType(element) !== range.__type) {
+      forget(range);
+      return;
+    }
+    var length = lengthOf(element);
+    if (range.__start > length) {
+      range.__start = length;
+    }
+    if (range.__end > length) {
+      range.__end = length;
+    }
+  }
+
+  function OpaqueRange() {
+    throw new TypeError('Illegal constructor');
+  }
+  Object.setPrototypeOf(OpaqueRange.prototype, AbstractRange.prototype);
+  Object.defineProperty(OpaqueRange.prototype, Symbol.toStringTag, {
+    value: 'OpaqueRange', configurable: true
+  });
+  Object.defineProperty(OpaqueRange.prototype, 'startContainer', {
+    get: function () { return undefined; }, configurable: true
+  });
+  Object.defineProperty(OpaqueRange.prototype, 'endContainer', {
+    get: function () { return undefined; }, configurable: true
+  });
+  Object.defineProperty(OpaqueRange.prototype, 'startOffset', {
+    get: function () { refresh(this); return this.__start; }, configurable: true
+  });
+  Object.defineProperty(OpaqueRange.prototype, 'endOffset', {
+    get: function () { refresh(this); return this.__end; }, configurable: true
+  });
+  Object.defineProperty(OpaqueRange.prototype, 'collapsed', {
+    get: function () { refresh(this); return this.__start === this.__end; },
+    configurable: true
+  });
+  Object.defineProperty(OpaqueRange.prototype, 'disconnect', {
+    value: function () { forget(this); },
+    writable: true, enumerable: true, configurable: true
+  });
+  Object.defineProperty(OpaqueRange.prototype, 'getClientRects', {
+    value: function () { return []; },
+    writable: true, enumerable: true, configurable: true
+  });
+  Object.defineProperty(OpaqueRange.prototype, 'getBoundingClientRect', {
+    value: function () {
+      return {
+        x: 0, y: 0, width: 0, height: 0,
+        top: 0, right: 0, bottom: 0, left: 0
+      };
+    },
+    writable: true, enumerable: true, configurable: true
+  });
+  globalThis.OpaqueRange = OpaqueRange;
+
+  Object.defineProperty(elementProto, 'createValueRange', {
+    value: function createValueRange(start, end) {
+      if (this === null || typeof this !== 'object') {
+        throw new TypeError('Illegal invocation');
+      }
+      var type = controlType(this);
+      if (type === null) {
+        throw new DOMException(
+          'The element has no value range.', 'NotSupportedError');
+      }
+      var length = lengthOf(this);
+      var first = toIndex(start === undefined ? 0 : start);
+      var last = toIndex(end === undefined ? first : end);
+      if (first > length || last > length) {
+        throw new DOMException(
+          'The offset is past the end of the value.', 'IndexSizeError');
+      }
+      if (last < first) {
+        last = first;
+      }
+      var range = Object.create(OpaqueRange.prototype);
+      range.__element = this;
+      range.__start = first;
+      range.__end = last;
+      range.__document = this.ownerDocument;
+      range.__type = type;
+      range.__connected = this.isConnected === true;
+      rangesOf(this).push(range);
+      return range;
+    },
+    writable: true, enumerable: true, configurable: true
+  });
+
+  var valueDescriptor = Object.getOwnPropertyDescriptor(elementProto, 'value');
+  var readValue = valueDescriptor !== undefined && typeof valueDescriptor.get === 'function'
+    ? function (element) { return valueDescriptor.get.call(element); }
+    : function () { return undefined; };
+
+  // A `value` assignment replaces the whole text of the control.
+  function collapsedByValue(element) {
+    var list = ELEMENT_RANGES.get(element);
+    if (list === undefined) {
+      return;
+    }
+    for (var index = 0; index < list.length; index += 1) {
+      forget(list[index]);
+    }
+  }
+
+  // An offset that sits after the replaced segment shifts by the net delta, and
+  // one that sits inside it moves to the start of the segment, as a data change
+  // moves the boundary point of a `Range`.
+  function shifted(offset, start, oldEnd, delta) {
+    if (offset > oldEnd) {
+      return offset + delta;
+    }
+    if (offset > start) {
+      return start;
+    }
+    return offset;
+  }
+
+  function moved(element, before, after) {
+    var list = ELEMENT_RANGES.get(element);
+    if (list === undefined) {
+      return;
+    }
+    var shorter = before.length < after.length ? before.length : after.length;
+    var start = 0;
+    while (start < shorter && before.charCodeAt(start) === after.charCodeAt(start)) {
+      start += 1;
+    }
+    var tail = 0;
+    while (tail < shorter - start &&
+           before.charCodeAt(before.length - 1 - tail) ===
+             after.charCodeAt(after.length - 1 - tail)) {
+      tail += 1;
+    }
+    var oldEnd = before.length - tail;
+    var delta = (after.length - tail) - oldEnd;
+    for (var index = 0; index < list.length; index += 1) {
+      var range = list[index];
+      if (range.__element === null) {
+        continue;
+      }
+      range.__start = shifted(range.__start, start, oldEnd, delta);
+      range.__end = shifted(range.__end, start, oldEnd, delta);
+    }
+  }
+
+  if (valueDescriptor !== undefined && typeof valueDescriptor.set === 'function') {
+    Object.defineProperty(elementProto, 'value', {
+      get: valueDescriptor.get,
+      set: function (value) {
+        var before = readValue(this);
+        valueDescriptor.set.call(this, value);
+        var after = readValue(this);
+        if (before !== after) {
+          collapsedByValue(this);
+        }
+      },
+      enumerable: valueDescriptor.enumerable,
+      configurable: true
+    });
+  }
+
+  var textDescriptor = Object.getOwnPropertyDescriptor(elementProto, 'setRangeText');
+  if (textDescriptor !== undefined && typeof textDescriptor.value === 'function') {
+    var setRangeText = textDescriptor.value;
+    Object.defineProperty(elementProto, 'setRangeText', {
+      value: function () {
+        var before = readValue(this);
+        var result = setRangeText.apply(this, arguments);
+        var after = readValue(this);
+        if (typeof before === 'string' && typeof after === 'string' && before !== after) {
+          moved(this, before, after);
+        }
+        return result;
+      },
+      writable: textDescriptor.writable,
+      enumerable: textDescriptor.enumerable,
+      configurable: true
+    });
+  }
+})();
+"#;
+
 /// Runs `Range.createContextualFragment`: the parsed nodes go into a new
 /// fragment of the reference node's document.
 fn contextual_fragment(
@@ -1708,6 +2046,13 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
 /// Adds `document.createRange` to the `document` object.
 pub(crate) fn install_document(scope: &mut PinScope<'_, '_>, document: Local<'_, Object>) {
     if let Some(source) = v8::String::new(scope, LIVE) {
+        if let Some(script) = v8::Script::compile(scope, source, None) {
+            script.run(scope);
+        }
+    }
+    // The value range reads `Element.prototype.value` and `setRangeText`, which
+    // the interface module installed before this call.
+    if let Some(source) = v8::String::new(scope, OPAQUE) {
         if let Some(script) = v8::Script::compile(scope, source, None) {
             script.run(scope);
         }

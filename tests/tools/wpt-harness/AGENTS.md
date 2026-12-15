@@ -44,8 +44,18 @@ runs promise jobs between steps and page network work advances.
   checkout ships an empty `testdriver-vendor.js`, so every command throws. After
   the scripts and before any test body runs, the harness fills the cookie
   commands: `delete_all_cookies`, `get_all_cookies` and `get_named_cookie`, over
-  `document.cookie`. A frame realm opens inside the engine, so the harness
-  cannot fill its commands.
+  `document.cookie`. It also fills `send_keys`, which inserts each character at
+  the caret of the control and fires `keydown`, `beforeinput` and `input`, and
+  `click`, which runs the activation of the element; the fallbacks of
+  `testdriver.js` wait for an event that nothing sends. A frame realm opens
+  inside the engine, so the harness cannot fill its commands.
+- The bindings lay nothing out, so `document.elementFromPoint` and
+  `document.elementsFromPoint` are harness functions: the second answers every
+  element of the document, so the element the driver looks for is in the
+  answer, and `send_keys` and `click` reach the control instead of failing on a
+  missing method. A hit test that needs the real paint order still fails.
+- A `*-manual.html` file waits for a person to edit a control, so its test body
+  never runs here. It stays a failure with `the file declared no tests`.
 - There is one result per test file, in path order. A file passes only when it
   declared at least one test, every test passed and no script threw.
 - A file the harness cannot run yet is a `skip` with a reason. A file with a

@@ -8,9 +8,11 @@
 //! parent's inherits the parent size. Resolving the same declaration a second
 //! time would multiply a relative size, as `body { font-size: 2em }` shows.
 
+mod align;
 mod rtl;
 mod value;
 
+pub(super) use align::{Alignment, alignment, justifies_all, last_alignment};
 pub(super) use rtl::is_rtl;
 
 use crate::types::InlinePaint;
@@ -245,70 +247,6 @@ fn resolve_size(
         return (parent, text);
     }
     (font_size(&text, parent), text)
-}
-
-/// How a line is placed in the content box of its block.
-///
-/// The start and the end follow the direction of the text: the start edge is
-/// the left one of a left to right block and the right one of a right to left
-/// block. The emitter mirrors the glyphs of a right to left line, so the
-/// offsets below are always measured from the start edge.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Alignment {
-    /// Lines start at the start edge.
-    Start,
-    /// Lines are centred.
-    Center,
-    /// Lines end at the end edge.
-    End,
-    /// Lines fill the content box, except the last one.
-    Justify,
-}
-
-/// Reads `text-align-last`, when it names an alignment of its own.
-///
-/// `auto` and a value the reader does not know keep the alignment of the other
-/// lines, which is what `auto` means.
-pub(super) fn last_alignment(style: Option<&ComputedStyle<'_>>, rtl: bool) -> Option<Alignment> {
-    let style = style?;
-    let text = style.get(PropertyId::TextAlignLast);
-    if text.eq_ignore_ascii_case("auto") {
-        return None;
-    }
-    Some(Alignment::read(text, rtl))
-}
-
-impl Alignment {
-    /// Reads an alignment keyword; an unknown one starts at the start edge.
-    ///
-    /// `left` and `right` name a physical edge, so they swap in a right to
-    /// left block, while `start` and `end` name the logical one.
-    fn read(text: &str, rtl: bool) -> Self {
-        let text = text.trim();
-        if text.eq_ignore_ascii_case("center") {
-            Self::Center
-        } else if text.eq_ignore_ascii_case("justify") || text.eq_ignore_ascii_case("justify-all") {
-            Self::Justify
-        } else if text.eq_ignore_ascii_case("start") {
-            Self::Start
-        } else if text.eq_ignore_ascii_case("end") {
-            Self::End
-        } else if text.eq_ignore_ascii_case("left") {
-            if rtl { Self::End } else { Self::Start }
-        } else if text.eq_ignore_ascii_case("right") {
-            if rtl { Self::Start } else { Self::End }
-        } else {
-            Self::Start
-        }
-    }
-}
-
-/// Reads `text-align` with the direction of the block.
-pub(super) fn alignment(style: Option<&ComputedStyle<'_>>, rtl: bool) -> Alignment {
-    match style {
-        Some(style) => Alignment::read(style.get(PropertyId::TextAlign), rtl),
-        None => Alignment::Start,
-    }
 }
 
 /// How far `text-indent` moves the first line and the lines after it.

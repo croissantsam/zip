@@ -330,6 +330,17 @@ fn push<'a>(
         return 0;
     }
 
+    if name.eq_ignore_ascii_case("row-rule")
+        || name.eq_ignore_ascii_case("column-rule")
+        || name.eq_ignore_ascii_case("rule")
+    {
+        // A gap rule names a width, a style and a color. The computed style
+        // holds one rule, so the row and the column share it and the last one
+        // written wins.
+        push_rule(&mut add, value);
+        return 0;
+    }
+
     if name.eq_ignore_ascii_case("flex") {
         // `flex` names a grow, a shrink and a basis. A number fills the grow
         // and then the shrink, and the one word that is not a number is the
@@ -633,6 +644,26 @@ fn push_border<'a>(add: &mut impl FnMut(PropertyId, &'a str, usize), value: &'a 
     add(
         PropertyId::BorderColor,
         parts.color.unwrap_or(PropertyId::BorderColor.initial()),
+        2,
+    );
+}
+
+/// Adds the three parts of a gap rule: width, style and color.
+fn push_rule<'a>(add: &mut impl FnMut(PropertyId, &'a str, usize), value: &'a str) {
+    let parts = value::border(value);
+    add(
+        PropertyId::RuleWidth,
+        parts.width.unwrap_or(PropertyId::RuleWidth.initial()),
+        0,
+    );
+    add(
+        PropertyId::RuleStyle,
+        parts.style.unwrap_or(PropertyId::RuleStyle.initial()),
+        1,
+    );
+    add(
+        PropertyId::RuleColor,
+        parts.color.unwrap_or(PropertyId::RuleColor.initial()),
         2,
     );
 }

@@ -147,13 +147,13 @@ never from reading the code.
 
 | Run | Cases | Pass | Fail | Skip |
 |---|---|---|---|---|
-| `css/`, engine against engine | 18,990 | 770 | 1,723 | 16,497 |
-| `css/css-text`, engine against engine | 1,547 | 164 | 195 | 1,188 |
+| `css/`, engine against engine | 18,990 | 788 | 1,707 | 16,495 |
+| `css/css-text`, engine against engine | 1,547 | 166 | 193 | 1,188 |
 
-- Full run: 770 pass, 1,723 fail and 16,497 skip with reason 8,543 `text`,
-  4,086 `script`, 1,653 `resource`, 1,317 `element`, 881 `blank` and 17
-  `no-reference`. The expectation file comes from that run, 18,220 entries, and
-  `compare --complete` says `18220 expected outcomes matched`.
+- Full run: 788 pass, 1,707 fail and 16,495 skip with reason 8,543 `text`,
+  4,086 `script`, 1,653 `resource`, 1,313 `element`, 881 `blank` and 17
+  `no-reference`. The expectation file comes from that run, 18,202 entries, and
+  `compare --complete` says `18202 expected outcomes matched`.
 - Floats are laid out: `float: left|right` keeps its margin box in the band of
   the flow, following content wraps beside the floats of its first band, a
   negative margin lets two floats overlap, and a box that starts a formatting
@@ -184,6 +184,31 @@ never from reading the code.
   nearest ancestor, and `text-align: start`/`end` follow it: `css/css-text`
   goes from 153 to 164 pass, with `text-align` from 12 to 18 and `white-space`
   from 63 to 68, and no page loses one.
+- A `textarea` gets a box of its own in the text pass (`text/control.rs`):
+  `cols` and `rows` give its width and height, its text breaks inside that
+  width, and the block continues under it. Eight `white-space` cases pass; six
+  `trailing-space-and-text-alignment` cases fail now, because the text of a
+  `textarea` used to join the line and its border is not painted.
+- A conic gradient, a two-position stop (`blue 0% 50%`) and an `image-set()`
+  around a gradient are read and painted: `css/css-images` goes from 20 to 32
+  pass.
+- `min()`, `max()` and `clamp()` resolve as lengths, with a percentage part
+  kept apart: `css/css-values` goes from 7 to 9 pass.
+- `min-width`, `max-width`, `min-height` and `max-height` clamp the used size of
+  a block box (`flow/size.rs`). The four `calc-*-block` pages still fail on the
+  position of their floating columns, not on the bound.
+- A `textarea` is an inline box inside the line (`text/control.rs`): it carries
+  its border, its background and its own width, and its text breaks inside the
+  content box. The eight `textarea-pre-wrap-*` pages keep passing. The six
+  `trailing-space-and-text-alignment-*` pages cannot come back until
+  `display: inline-block` paints a real box: their reference needs one.
+- `min()`, `max()` and `clamp()` take one argument or many, nest inside each
+  other and inside a `calc()`. `css/css-values` goes from 9 pass / 38 fail to
+  9 / 36: two pages move from fail to skip because their box is absolute.
+- `flex-shrink` was written, measured and reverted: with a reduced width it
+  gained three pages and lost four `css/css-gaps/flex` fragmentation pages and
+  two `balance` pages, which passed only because the items overflowed. It waits
+  for the gap rules to be painted.
 - A tile smaller than a pixel paints its whole area, so
   `background-size-near-zero-gradient` passes, and an outer shadow keeps half
   its blur past the edge. `css/css-backgrounds` goes from 13 to 14 pass.
@@ -331,10 +356,10 @@ never from reading the code.
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance-status.md` says which scope it uses.
-- The full run of the pin gives 770 pass, 1,723 fail and 16,497 skip: 881
+- The full run of the pin gives 788 pass, 1,707 fail and 16,495 skip: 881
   pairs paint the same single color (`color`), 8,543 have text in another font,
   1,653 need a resource, 1,317 hold an element the engine cannot paint, 4,086
-  run a script and 17 lack the reference file. 770 of 18,990 files is 4.1%, and
+  run a script and 17 lack the reference file. 788 of 18,990 files is 4.1%, and
   every other file carries a stated reason, as §16 requires.
 
 ## Risks

@@ -1005,14 +1005,57 @@ pub(crate) fn document_close(
 /// Runs `document.execCommand`.
 ///
 /// The command API edits a design-mode document. Zip has no editing host, so
-/// every command reports `false` and changes nothing, as the standard allows
-/// for a command that the document cannot run.
+/// only `insertText` runs: it inserts its third argument at the caret of the
+/// focused field through the bindings, which fire `beforeinput` and `input`.
+/// Every other command reports `false` and changes nothing, as the standard
+/// allows for a command that the document cannot run.
 pub(crate) fn document_exec_command(
-    _scope: &mut PinScope<'_, '_>,
-    _arguments: FunctionCallbackArguments<'_>,
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
-    return_value.set(v8::Boolean::new(_scope, false).into());
+    let command = arguments
+        .get(0)
+        .to_rust_string_lossy(scope)
+        .to_ascii_lowercase();
+    let mut done = false;
+    if command == "inserttext" {
+        let text = arguments.get(2).to_rust_string_lossy(scope);
+        done = insert_text(scope, arguments.this().into(), &text);
+    }
+    return_value.set(v8::Boolean::new(scope, done).into());
+}
+
+/// Inserts `text` at the caret of the focused field of a document.
+///
+/// The two helpers live in JavaScript: the active element belongs to the focus
+/// state of `interfaces`, and the insertion belongs to the text state there.
+fn insert_text(scope: &mut PinScope<'_, '_>, document: v8::Local<'_, Value>, text: &str) -> bool {
+    let global = scope.get_current_context().global(scope);
+    let Some(active_key) = v8::String::new(scope, "__zipActiveElement") else {
+        return false;
+    };
+    let Some(insert_key) = v8::String::new(scope, "__zipInsertText") else {
+        return false;
+    };
+    let active = global
+        .get(scope, active_key.into())
+        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok());
+    let insert = global
+        .get(scope, insert_key.into())
+        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok());
+    let (Some(active), Some(insert)) = (active, insert) else {
+        return false;
+    };
+    let Some(element) = active.call(scope, global.into(), &[document]) else {
+        return false;
+    };
+    let Some(text_value) = v8::String::new(scope, text) else {
+        return false;
+    };
+    insert
+        .call(scope, global.into(), &[element, text_value.into()])
+        .is_some_and(|value| value.is_true())
 }
 
 /// Runs `document.createElement`.
@@ -1385,16 +1428,89 @@ fn document_get_compat_mode(
 
 /// Reads `document.characterSet`, `charset` and `inputEncoding`.
 ///
-/// The store decodes every document as UTF-8, so the three say UTF-8.
+/// The name is the canonical one of the label the first `meta` element of the
+/// document declares, and UTF-8 when it declares none. The parser decodes every
+/// document as UTF-8 today, so a declared legacy encoding names the document
+/// but leaves its text alone: the two files of `dom/nodes` that check the name
+/// are what reads this.
 fn document_get_character_set(
     scope: &mut PinScope<'_, '_>,
     _name: Local<'_, Name>,
-    _arguments: PropertyCallbackArguments<'_>,
+    arguments: PropertyCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
-    if let Some(value) = string(scope, "UTF-8") {
+    let name = declared_charset(scope, arguments.holder())
+        .as_deref()
+        .and_then(zip_net::TextEncoding::canonical_name_of_label)
+        .unwrap_or("UTF-8");
+    if let Some(value) = string(scope, name) {
         return_value.set(value.into());
     }
+}
+
+/// Reads the `charset` label that a document declares.
+///
+/// A document declares its encoding in the first `meta` element that names one:
+/// with `charset`, or with the `charset` parameter of an `http-equiv` of
+/// `content-type`. A document that declares none, and an XML document, has no
+/// label.
+///
+/// The HTML standard ends its prescan at 1024 bytes and this walk does not, so a
+/// declaration past that point still names the document here.
+fn declared_charset(scope: &PinScope<'_, '_>, holder: Local<'_, Object>) -> Option<String> {
+    let root = root_of_receiver(scope, holder)?;
+    with_session(|session| {
+        let document = &session.document;
+        let mut stack = vec![root];
+        while let Some(node) = stack.pop() {
+            if document
+                .element_name(node)
+                .is_some_and(|name| name.eq_ignore_ascii_case("meta"))
+            {
+                if let Some(label) = meta_charset(document, node) {
+                    return Some(label);
+                }
+            }
+            if let Some(found) = document.node(node) {
+                for child in found.children().iter().rev() {
+                    stack.push(*child);
+                }
+            }
+        }
+        None
+    })
+    .flatten()
+}
+
+/// Returns the label that one `meta` element declares, when it declares one.
+fn meta_charset(document: &zip_dom::Document, meta: NodeId) -> Option<String> {
+    if let Some(charset) = document.attribute(meta, "charset") {
+        let label = charset.trim();
+        if !label.is_empty() {
+            return Some(label.to_owned());
+        }
+    }
+    if !document
+        .attribute(meta, "http-equiv")
+        .is_some_and(|value| value.trim().eq_ignore_ascii_case("content-type"))
+    {
+        return None;
+    }
+    charset_of_content(document.attribute(meta, "content")?)
+}
+
+/// Returns the `charset` parameter of a `content` attribute value.
+fn charset_of_content(content: &str) -> Option<String> {
+    content.split(';').skip(1).find_map(|parameter| {
+        let (name, value) = parameter.split_once('=')?;
+        if !name.trim().eq_ignore_ascii_case("charset") {
+            return None;
+        }
+        let value = value
+            .trim()
+            .trim_matches(|character| character == '"' || character == '\'');
+        (!value.is_empty()).then(|| value.to_owned())
+    })
 }
 
 /// Reads `document.URL` and `document.documentURI`.

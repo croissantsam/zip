@@ -129,6 +129,17 @@ impl CookieJar {
     /// as is a field with no valid name or value.
     pub fn store(&mut self, url: &Url, set_cookie: &str) -> StoreOutcome {
         let now = now_seconds();
+        // A cookie with no name cannot be named a second time, so the only form
+        // that deletes one is the empty pair with an expiry in the past. The
+        // WebDriver `Delete All Cookies` command of the harness sends exactly
+        // that once per path it knows.
+        if is_unnamed_deletion(set_cookie, now) {
+            return if self.remove_unnamed(url) {
+                StoreOutcome::Removed
+            } else {
+                StoreOutcome::Rejected
+            };
+        }
         let Some(cookie) = parse_set_cookie(url, set_cookie, now, self.serial) else {
             return StoreOutcome::Rejected;
         };
@@ -225,6 +236,23 @@ impl CookieJar {
             .collect()
     }
 
+    /// Removes every cookie that has no name and belongs to the host of `url`.
+    ///
+    /// The path takes no part: a nameless cookie can sit on any path, and the
+    /// field that deletes it cannot name one. RFC 6265 has no such rule because
+    /// a browser clears its store instead; this call stands in for that.
+    fn remove_unnamed(&mut self, url: &Url) -> bool {
+        let Some(host) = url.host() else {
+            return false;
+        };
+        let host = host.to_ascii_lowercase();
+        let before = self.cookies.len();
+        self.cookies.retain(|stored| {
+            !(stored.name.is_empty() && host_matches_domain(&host, &stored.domain))
+        });
+        before != self.cookies.len()
+    }
+
     /// Removes the cookie with the same name, domain and path.
     fn remove_matching(&mut self, cookie: &Cookie) -> bool {
         let before = self.cookies.len();
@@ -248,6 +276,37 @@ impl CookieJar {
             self.cookies.remove(index);
         }
     }
+}
+
+/// Reports whether a field clears the cookies that have no name.
+///
+/// The pair carries neither a name nor a value, and an attribute puts the
+/// expiry in the past, so nothing is stored. A bare `Set-Cookie: =` has no such
+/// attribute and adds nothing, as the storage model says.
+fn is_unnamed_deletion(field: &str, now: u64) -> bool {
+    let (pair, attributes) = field.split_once(';').unwrap_or((field, ""));
+    let (name, value) = match pair.split_once('=') {
+        Some((name, value)) => (name, value),
+        None => ("", pair),
+    };
+    if !trim_whitespace(name).is_empty() || !trim_whitespace(value).is_empty() {
+        return false;
+    }
+    attributes.split(';').any(|attribute| {
+        let (key, raw) = match attribute.split_once('=') {
+            Some((key, raw)) => (key.trim(), Some(raw.trim())),
+            None => (attribute.trim(), None),
+        };
+        if key.eq_ignore_ascii_case("max-age") {
+            raw.and_then(parse_max_age)
+                .is_some_and(|seconds| seconds <= 0)
+        } else if key.eq_ignore_ascii_case("expires") {
+            raw.and_then(parse_cookie_date)
+                .is_some_and(|expires| expires <= now)
+        } else {
+            false
+        }
+    })
 }
 
 /// Parses one `Set-Cookie` field against the URL that carried it.
@@ -330,7 +389,17 @@ fn parse_set_cookie(url: &Url, field: &str, now: u64, created: u64) -> Option<Co
 
     // A prefixed name is only accepted where the standard allows it. A page
     // on a plain `http` origin sets neither prefix, whatever its attributes.
-    let lower_name = name.to_ascii_lowercase();
+    // A nameless cookie still impersonates a prefix through its value, which
+    // the suite rejects too.
+    let lower_name = if name.is_empty() {
+        value
+            .split('=')
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+    } else {
+        name.to_ascii_lowercase()
+    };
     let secure_scheme = is_secure_scheme(url.scheme());
     if lower_name.starts_with("__secure-") && !(secure && secure_scheme) {
         return None;
@@ -409,28 +478,12 @@ fn trim_whitespace(text: &str) -> &str {
 
 /// Reports whether one byte may appear in a cookie name.
 ///
-/// The set is an HTTP token plus the tab, which the storage model accepts in a
-/// name even though a field value carries it as whitespace.
+/// RFC 6265 does not name the bytes a name may hold: it splits the pair at the
+/// first `=` and stores what is left. The suite agrees, so a space, a quote, a
+/// bracket or a UTF-8 sequence stays in the name, and only a control byte other
+/// than the tab rejects the field.
 fn is_token_byte(byte: u8) -> bool {
-    byte == b'\t'
-        || byte.is_ascii_alphanumeric()
-        || matches!(
-            byte,
-            b'!' | b'#'
-                | b'$'
-                | b'%'
-                | b'&'
-                | b'\''
-                | b'*'
-                | b'+'
-                | b'-'
-                | b'.'
-                | b'^'
-                | b'_'
-                | b'`'
-                | b'|'
-                | b'~'
-        )
+    byte == b'\t' || (0x20..=0x7e).contains(&byte) || byte >= 0x80
 }
 
 /// Returns the request path, with `/` for an empty one.

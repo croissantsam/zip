@@ -4,9 +4,14 @@
 //! entry list; a form constructor copies the successful controls it can read
 //! through the element wrappers. `FormDataEvent` carries that list, as the
 //! form submission algorithm does.
+//!
+//! A submission of the form itself is here too: `__zipFormSubmit` builds the
+//! entry list and the query of a GET submission, then gives a frame target to
+//! the frame module and a `_blank` target to `window.open`. A POST body and a
+//! navigation of the page need the host, so they stop here.
 
 use crate::ScriptError;
-use crate::bindings::{error, string};
+use crate::bindings::{error, set_function, string};
 use v8::PinScope;
 
 /// The `FormData` and `FormDataEvent` classes of one realm.
@@ -137,12 +142,35 @@ const CLASSES: &str = r#"
     return 'ltr';
   }
 
+  // The directionality of a control: its own `dir`, then the `dir` of an
+  // ancestor, as the directionality algorithm inherits it. `dir=auto` takes
+  // the first strong character of the text of the element that carries it.
   function directionOf(control, text) {
-    var declared = typeof control.getAttribute === 'function'
-      ? control.getAttribute('dir') : null;
-    if (declared !== null) {
-      var lowered = String(declared).toLowerCase();
-      if (lowered === 'ltr' || lowered === 'rtl') return lowered;
+    var node = control;
+    for (var depth = 0; depth < 64 && node !== null && node !== undefined; depth++) {
+      // The document ends the walk: it carries no `dir` attribute.
+      if (node.nodeType === 9) break;
+      var declared = null;
+      try {
+        declared = typeof node.getAttribute === 'function' ? node.getAttribute('dir') : null;
+      } catch (error) {
+        declared = null;
+      }
+      if (declared !== null) {
+        var lowered = String(declared).toLowerCase();
+        if (lowered === 'ltr' || lowered === 'rtl') return lowered;
+        if (lowered === 'auto') {
+          if (node === control) return firstStrong(String(text));
+          var own = '';
+          try {
+            own = node.textContent;
+          } catch (error) {
+            own = '';
+          }
+          return firstStrong(String(own === null || own === undefined ? '' : own));
+        }
+      }
+      node = node.parentNode;
     }
     return firstStrong(String(text));
   }
@@ -345,14 +373,127 @@ const CLASSES: &str = r#"
     }));
   }
 
-  // The prefix that `form.submit()` and `form.requestSubmit()` share with the
-  // constructor: build the entry list, then fire `formdata`. The host owns
-  // navigation, so a submission stops there.
-  globalThis.__zipFormSubmit = function (form) {
-    if (form === null || form === undefined) {
+  // The submission algorithm. A submission builds the entry list, then sends
+  // it to the address of the form. The engine has no navigation for `_self`
+  // yet, so the realm does what it can: a GET submission with a frame target
+  // navigates that frame through the host loader, and one with `_blank` asks
+  // the host for a window. A POST body, and a navigation of the page itself,
+  // wait for the host.
+  function submissionMethod(form) {
+    var text = String(form.method === undefined || form.method === null ? 'get' : form.method);
+    text = text.toLowerCase();
+    return text === 'post' || text === 'dialog' ? text : 'get';
+  }
+
+  function submissionTarget(form) {
+    return String(form.target === undefined || form.target === null ? '' : form.target);
+  }
+
+  // The address of a submission, as the page writes it. A relative action
+  // stays relative, so the frame loader resolves it against the address of the
+  // page, as a browser does. A missing or empty action is the document itself.
+  function submissionAddress(form) {
+    var attribute = typeof form.getAttribute === 'function' ? form.getAttribute('action') : null;
+    if (attribute !== null && String(attribute) !== '') return String(attribute);
+    var document = form.ownerDocument;
+    var url = document === null || document === undefined ? null : document.URL;
+    return String(url === undefined || url === null ? '' : url);
+  }
+
+  // A window needs an absolute address.
+  function absoluteAddress(form, url) {
+    var document = form.ownerDocument;
+    var base = document === null || document === undefined ? null : document.URL;
+    if (typeof base !== 'string' || base === '') return url;
+    try {
+      return new URL(url, base).href;
+    } catch (error) {
+      return url;
+    }
+  }
+
+  // One component of a urlencoded body. A space is a `+`, as the encoding says.
+  function encodeComponent(text) {
+    return encodeURIComponent(String(text)).replace(/%20/g, '+');
+  }
+
+  // A file entry travels as its name in the urlencoded form.
+  function entryText(value) {
+    if (value !== null && typeof value === 'object' &&
+        typeof value.name === 'string' && typeof value.size === 'number') {
+      return String(value.name);
+    }
+    return String(value);
+  }
+
+  function queryOf(data) {
+    var parts = [];
+    var list = data.entries();
+    for (var step = list.next(); step.done !== true; step = list.next()) {
+      parts.push(encodeComponent(step.value[0]) + '=' + encodeComponent(entryText(step.value[1])));
+    }
+    return parts.join('&');
+  }
+
+  // The query goes before the fragment, and joins the query of the action.
+  function withQuery(address, query) {
+    if (query === '') return address;
+    var hash = address.indexOf('#');
+    var fragment = hash < 0 ? '' : address.slice(hash);
+    var base = hash < 0 ? address : address.slice(0, hash);
+    var last = base.slice(-1);
+    var separator = last === '?' || last === '&' ? '' : base.indexOf('?') < 0 ? '?' : '&';
+    return base + separator + query + fragment;
+  }
+
+  // The encoding a submission declares. A form with no attribute answers
+  // `application/x-www-form-urlencoded`, which is also the default of the IDL
+  // attribute, so the entry list below is always urlencoded.
+  function enctypeOf(form) {
+    var value = form.enctype;
+    return typeof value === 'string' && value !== ''
+      ? value : 'application/x-www-form-urlencoded';
+  }
+
+  // A submission the realm cannot perform alone reaches the host through this
+  // hook. A host with no navigation refuses, and the realm keeps the fallbacks.
+  function submitToHost(form, data, method, target, url) {
+    if (typeof globalThis.__zipFormSubmitRequest !== 'function') return false;
+    return globalThis.__zipFormSubmitRequest(
+      absoluteAddress(form, url), method, target, enctypeOf(form), queryOf(data)) === true;
+  }
+
+  function submitForm(form, submitter) {
+    if (form === null || form === undefined) return;
+    var data = new FormData(form, submitter);
+    var method = submissionMethod(form);
+    // A dialog submission closes a dialog, which belongs to the host.
+    if (method === 'dialog') return;
+    var target = submissionTarget(form);
+    var url = withQuery(submissionAddress(form), queryOf(data));
+    var hostTarget = target === '' || target === '_self' ||
+      target === '_parent' || target === '_top';
+    // A `POST` carries a body the frame loader cannot send, and a navigation of
+    // the page itself needs the engine, so both ask the host first.
+    if (method === 'post' || hostTarget) {
+      if (submitToHost(form, data, method, target, url)) return;
+      if (method === 'post') return;
+    }
+    if (target === '_blank') {
+      if (typeof globalThis.open === 'function') {
+        globalThis.open(absoluteAddress(form, url), '_blank');
+      }
       return;
     }
-    new FormData(form);
+    if (!hostTarget && typeof globalThis.__zipNavigateFrame === 'function' &&
+        globalThis.__zipNavigateFrame(target, url) === true) {
+      return;
+    }
+    // `_self`, `_parent` and `_top` need the navigation of the host.
+  }
+
+  globalThis.__zipFormSubmit = function (form, submitter) {
+    submitForm(form, submitter === undefined ? null : submitter);
   };
 
   FormData.prototype.append = function append(name, value) {
@@ -526,8 +667,32 @@ const CLASSES: &str = r#"
 })();
 "#;
 
+/// Runs `__zipFormSubmitRequest`: notes a form submission for the host.
+///
+/// The realm has built the entry list and the absolute address. The host
+/// answers whether it took the submission, so the realm can fall back to the
+/// frame it can navigate itself.
+fn form_submit_request(
+    scope: &mut PinScope<'_, '_>,
+    arguments: v8::FunctionCallbackArguments<'_>,
+    mut return_value: v8::ReturnValue<'_, v8::Value>,
+) {
+    let url = arguments.get(0).to_rust_string_lossy(scope);
+    let method = arguments.get(1).to_rust_string_lossy(scope);
+    let target = arguments.get(2).to_rust_string_lossy(scope);
+    let enctype = arguments.get(3).to_rust_string_lossy(scope);
+    let body = arguments.get(4).to_rust_string_lossy(scope);
+    let taken = crate::window::with_host(
+        |host| host.submit_form(&url, &method, &target, &enctype, &body),
+        false,
+    );
+    return_value.set(v8::Boolean::new(scope, taken).into());
+}
+
 /// Installs `FormData` and `FormDataEvent` into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    let global = scope.get_current_context().global(scope);
+    set_function(scope, global, "__zipFormSubmitRequest", form_submit_request);
     let source =
         string(scope, CLASSES).ok_or_else(|| error("cannot allocate the form data classes"))?;
     let script = v8::Script::compile(scope, source, None)

@@ -221,6 +221,12 @@ fn handle(mut stream: TcpStream, root: &Path, ports: Ports, stash: &Path) -> std
     let Some(request) = read_request(&mut stream)? else {
         return Ok(());
     };
+    if std::env::var_os("ZIP_HARNESS_DEBUG").is_some() {
+        // A case that times out often asks for a path the server answers with
+        // a `404`: the request line names the path the page built, which the
+        // document alone does not show.
+        eprintln!("request {} {}", request.method, request.target);
+    }
     let reply = handlers::respond(root, &request, ports, stash);
     stream.write_all(&reply)?;
     stream.flush()

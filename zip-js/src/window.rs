@@ -105,6 +105,26 @@ pub trait WindowHost: Send + Sync {
         let _ = (url, target, features);
         None
     }
+
+    /// Notes a form submission that the realm cannot perform alone.
+    ///
+    /// The realm has already built the entry list. `url` is an absolute
+    /// address and carries the query of a `get`; `method` is `get`, `post` or
+    /// `dialog`; `target` is the target name as the form wrote it; `enctype`
+    /// is the encoding name; and `body` is the urlencoded entry list, empty
+    /// when the form has no successful control. A host that can navigate
+    /// returns `true`, and the realm stops.
+    fn submit_form(
+        &self,
+        url: &str,
+        method: &str,
+        target: &str,
+        enctype: &str,
+        body: &str,
+    ) -> bool {
+        let _ = (url, method, target, enctype, body);
+        false
+    }
 }
 
 thread_local! {

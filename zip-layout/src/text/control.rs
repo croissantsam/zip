@@ -2,12 +2,15 @@
 //!
 //! A `textarea` is a form control, not inline text: its content is its own
 //! text, laid out inside a box of its declared size, or of `cols` columns by
-//! `rows` rows when the page declares no size. The slice paints no control box,
-//! so the text of the control is laid out at the start edge of that box.
+//! `rows` rows when the page declares no size. The box is an inline-level box,
+//! so it takes its room in the line it stands in, and it carries its own
+//! border, padding and alignment.
 
 use super::collect::{Token, append};
-use super::style::TextStyle;
-use zip_style::{ComputedStyle, PropertyId};
+use super::style::{Alignment, TextStyle, alignment, is_rtl};
+use crate::types::InlinePaint;
+use zip_dom::{Document, NodeId};
+use zip_style::{ComputedStyle, ComputedStyles, PropertyId};
 
 /// A `textarea` control placed in the inline content of a block.
 #[derive(Clone, Debug)]
@@ -20,6 +23,12 @@ pub(super) struct Control {
     pub(super) width: f32,
     /// Height of the content box, in CSS pixels.
     pub(super) height: f32,
+    /// The border and the padding of the control box, when it paints any.
+    pub(super) paint: Option<InlinePaint>,
+    /// Alignment of the text inside the control.
+    pub(super) align: Alignment,
+    /// True when the text inside the control runs right to left.
+    pub(super) rtl: bool,
 }
 
 impl Control {
@@ -27,8 +36,13 @@ impl Control {
     ///
     /// A declared `width` or `height` wins, against `base` for a percentage;
     /// without one the control is `cols` characters wide and `rows` lines tall,
-    /// which is what HTML asks for.
+    /// which is what HTML asks for. The declaration sizes the content box, so
+    /// the border and the padding grow the box around it.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn read(
+        document: &Document,
+        styles: &ComputedStyles<'_>,
+        node: NodeId,
         style: TextStyle,
         computed: Option<&ComputedStyle<'_>>,
         base: f32,
@@ -40,12 +54,44 @@ impl Control {
             .unwrap_or_else(|| cols.max(1.0) * style.glyph_width());
         let height = crate::length_px(computed, PropertyId::Height, base)
             .unwrap_or_else(|| rows.max(1.0) * style.line_height);
+        let rtl = is_rtl(document, styles, node);
         Self {
             style,
             text,
-            width,
-            height,
+            width: width.max(0.0),
+            height: height.max(0.0),
+            paint: style.paint,
+            align: alignment(computed, rtl),
+            rtl,
         }
+    }
+
+    /// Width of the border, in CSS pixels; zero when the box paints none.
+    pub(super) fn border(&self) -> f32 {
+        self.paint.map_or(0.0, |paint| paint.border_width)
+    }
+
+    /// Padding of the box: `top`, `right`, `bottom`, `left`.
+    pub(super) fn padding(&self) -> [f32; 4] {
+        self.paint.map_or([0.0; 4], |paint| paint.padding)
+    }
+
+    /// Width of the border box, padding and border included.
+    pub(super) fn outer_width(&self) -> f32 {
+        let padding = self.padding();
+        self.width + padding[1] + padding[3] + 2.0 * self.border()
+    }
+
+    /// Height of the border box, padding and border included.
+    pub(super) fn outer_height(&self) -> f32 {
+        let padding = self.padding();
+        self.height + padding[0] + padding[2] + 2.0 * self.border()
+    }
+
+    /// Offset of the content box from the top left corner of the border box.
+    pub(super) fn inner_origin(&self) -> (f32, f32) {
+        let padding = self.padding();
+        (self.border() + padding[3], self.border() + padding[0])
     }
 
     /// The tokens of the text inside the control.

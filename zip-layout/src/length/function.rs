@@ -2,10 +2,15 @@
 //!
 //! Every argument is kept as a pixel part plus a percentage part, because a
 //! percentage inside the list resolves against the base of the caller, and the
-//! comparison needs that base. Four arguments fit; a longer list is not read.
+//! comparison needs that base. A list whose arguments are all pixels, or all
+//! percentages, compares without a base and folds into one value at read time,
+//! which is how a list of twenty arguments still fits here.
 
 use super::Length;
 use super::calc::{Sum, arguments, expression};
+
+/// The most arguments the reader keeps while it compares.
+const MAX: usize = 20;
 
 /// The three length functions that compare their arguments.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -20,29 +25,112 @@ pub(crate) enum Function {
 
 /// Reads a `min()`, `max()` or `clamp()` into a length.
 ///
-/// `min()` and `max()` take at least two arguments and `clamp()` takes three,
-/// as CSS says; a longer list than this reader holds gives nothing.
+/// `min()` and `max()` take one argument or more and `clamp()` takes three, as
+/// CSS says. A list that compares without a base becomes one sum; a list that
+/// mixes pixels and percentages keeps its arguments, up to four of them.
 pub(super) fn read(kind: &str, inside: &str, font_size: f32) -> Option<Length> {
-    let mut text = [""; 4];
-    let count = arguments(inside, &mut text)?;
-    let fewest = if kind == "clamp" { 3 } else { 2 };
-    if count < fewest || (kind == "clamp" && count != 3) {
+    let (kind, count) = parse(kind, inside)?;
+    let mut args = [Sum::default(); MAX];
+    evaluate(inside, font_size, &mut args)?;
+    if let Some(sum) = fold(kind, &args[..count]) {
+        return Some(Length::Calc {
+            px: sum.px,
+            percent: sum.percent,
+        });
+    }
+    if count > 4 {
         return None;
     }
-    let mut args = [Sum::default(); 4];
-    for (slot, argument) in args.iter_mut().take(count).zip(text) {
-        *slot = expression(argument, font_size)?;
-    }
-    let kind = match kind {
-        "min" => Function::Min,
-        "max" => Function::Max,
-        _ => Function::Clamp,
-    };
     Some(Length::Function {
         kind,
         count: u8::try_from(count).ok()?,
-        args,
+        args: {
+            let mut kept = [Sum::default(); 4];
+            for (slot, value) in kept.iter_mut().zip(args) {
+                *slot = value;
+            }
+            kept
+        },
     })
+}
+
+/// Reads a nested length function into one sum, when its list compares without
+/// a base.
+pub(super) fn sum(kind: &str, inside: &str, font_size: f32) -> Option<Sum> {
+    let (kind, count) = parse(kind, inside)?;
+    let mut args = [Sum::default(); MAX];
+    evaluate(inside, font_size, &mut args)?;
+    fold(kind, &args[..count])
+}
+
+/// Returns the function and the number of arguments it holds.
+fn parse(kind: &str, inside: &str) -> Option<(Function, usize)> {
+    let mut text = [""; MAX];
+    let count = arguments(inside, &mut text)?;
+    let kind = match kind {
+        "min" => Function::Min,
+        "max" => Function::Max,
+        "clamp" => Function::Clamp,
+        _ => return None,
+    };
+    if kind == Function::Clamp && count != 3 {
+        return None;
+    }
+    (count <= MAX).then_some((kind, count))
+}
+
+/// Reads every argument of the list into `out`.
+fn evaluate(inside: &str, font_size: f32, out: &mut [Sum; MAX]) -> Option<usize> {
+    let mut text = [""; MAX];
+    let count = arguments(inside, &mut text)?;
+    for (slot, argument) in out.iter_mut().take(count).zip(text) {
+        *slot = expression(argument, font_size)?;
+    }
+    Some(count)
+}
+
+/// Compares the arguments that need no base, when they all share one kind.
+///
+/// A list of pixel arguments and a list of percentage arguments both compare
+/// on their own; a mixed list needs the base of the caller and gives nothing
+/// here.
+fn fold(kind: Function, args: &[Sum]) -> Option<Sum> {
+    let pixels = args.iter().all(|arg| arg.percent == 0.0);
+    let percents = args.iter().all(|arg| arg.px == 0.0);
+    if !pixels && !percents {
+        return None;
+    }
+    let value = |sum: &Sum| if pixels { sum.px } else { sum.percent };
+    let first = *args.first()?;
+    let picked = match kind {
+        Function::Min => args.iter().copied().fold(first, |left, right| {
+            if value(&right) < value(&left) {
+                right
+            } else {
+                left
+            }
+        }),
+        Function::Max => args.iter().copied().fold(first, |left, right| {
+            if value(&right) > value(&left) {
+                right
+            } else {
+                left
+            }
+        }),
+        Function::Clamp => {
+            let low = *args.first()?;
+            let middle = *args.get(1)?;
+            let high = *args.get(2)?;
+            if value(&middle) < value(&low) {
+                low
+            } else if value(&middle) > value(&high) {
+                high
+            } else {
+                middle
+            }
+        }
+    };
+    picked.px.is_finite().then_some(picked)
 }
 
 /// Picks one value out of the arguments of a length function.

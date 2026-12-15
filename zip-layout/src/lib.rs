@@ -76,11 +76,12 @@ mod types;
 
 pub use color::Gradient;
 pub use types::{
-    BODY_MARGIN, Background, BlockBox, BorderStyle, BoxShadow, Decoration, Layout, Outline,
-    TextRun, Transform,
+    BODY_MARGIN, Background, BlockBox, BorderStyle, BoxShadow, Clip, Decoration, Layout,
+    MAX_CLIP_POINTS, Outline, TextRun, Transform,
 };
 
 pub(crate) use absolute::layout_absolute;
+pub(crate) use clip::clip_path;
 pub(crate) use flow::*;
 pub(crate) use length::*;
 pub(crate) use margin::*;
@@ -192,6 +193,7 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
         border_color: metrics.border_color,
         border_style: border_kind(body_style),
         border_radius: radius(body_style, box_width, box_height),
+        clip_path: clip_path(body_style, box_width, box_height),
         gradient: gradient(body_style, box_width, box_height),
         layer: layer(
             body_style,
@@ -264,6 +266,7 @@ fn html_box(style: Option<&ComputedStyle<'_>>, viewport: ViewportSize, body: Blo
         border_color,
         border_style: border_kind(style),
         border_radius: radius(style, width, height),
+        clip_path: clip_path(style, width, height),
         gradient: gradient(style, width, height),
         layer: layer(style, 0.0, 0.0, width, height),
         shadow: shadow::box_shadow(style),

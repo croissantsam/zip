@@ -6,6 +6,7 @@
 //! length here.
 
 use super::ROOT_FONT;
+use super::function;
 
 /// A length as a pixel part and a percentage part, which `calc()` can sum.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -116,6 +117,12 @@ pub(super) fn arguments<'a>(text: &'a str, out: &mut [&'a str]) -> Option<usize>
 /// division by a length give nothing, as CSS says, and so does a bare number
 /// where a length is expected.
 pub(super) fn expression(text: &str, font_size: f32) -> Option<Sum> {
+    // `calc()` is allowed inside an argument of `min()`, `max()` and `clamp()`,
+    // so the wrapper is opened here before the sum is read.
+    let text = match calc_inside(text.trim()) {
+        Some(inside) => inside,
+        None => text.trim(),
+    };
     let mut calc = Calc {
         text: text.as_bytes(),
         at: 0,
@@ -191,9 +198,13 @@ impl Calc<'_> {
         }
     }
 
-    /// Reads a parenthesized sum, or one length with its unit.
+    /// Reads a parenthesized sum, a nested length function, or one length with
+    /// its unit.
     fn factor(&mut self) -> Option<Sum> {
         self.spaces();
+        if let Some(sum) = self.nested() {
+            return Some(sum);
+        }
         if self.peek() == Some(b'(') {
             self.at += 1;
             let value = self.sum()?;
@@ -206,6 +217,45 @@ impl Calc<'_> {
         }
         let number = self.number()?;
         self.unit(number)
+    }
+
+    /// Reads a `min()`, `max()` or `clamp()` at the cursor, when one starts.
+    ///
+    /// Only a list that compares without a base is read here: the comparison
+    /// happens at read time, because a `calc()` cannot carry a list of mixed
+    /// pixels and percentages.
+    fn nested(&mut self) -> Option<Sum> {
+        let rest = std::str::from_utf8(self.text.get(self.at..)?).ok()?;
+        let open = rest.find('(')?;
+        let name = rest.get(..open)?.trim();
+        let kind = if name.eq_ignore_ascii_case("min") {
+            "min"
+        } else if name.eq_ignore_ascii_case("max") {
+            "max"
+        } else if name.eq_ignore_ascii_case("clamp") {
+            "clamp"
+        } else {
+            return None;
+        };
+        let mut depth = 0usize;
+        let mut close = None;
+        for (at, byte) in rest.bytes().enumerate().skip(open) {
+            match byte {
+                b'(' => depth += 1,
+                b')' => {
+                    depth = depth.checked_sub(1)?;
+                    if depth == 0 {
+                        close = Some(at);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let inside = rest.get(open + 1..close?)?;
+        let sum = function::sum(kind, inside, self.font_size)?;
+        self.at += close? + 1;
+        Some(sum)
     }
 
     /// Reads one signed number.

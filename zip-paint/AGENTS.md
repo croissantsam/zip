@@ -24,11 +24,13 @@ one geometry produces the same pixels in any host.
   together: the canvas takes the color first, then the gradient, and the
   gradient keeps the line of the box it comes from. A gradient of a box smaller
   than the viewport does not repeat yet, and neither does a `background-repeat`.
-- A gradient is linear or radial, and either form can repeat: a repeating
-  gradient folds the sample point back into the interval of its stops. Only the
-  first layer of a `background-image` list is painted. The reader refuses a
-  form it does not know (`conic-gradient`, a corner position in `em`), so the
-  box paints its color alone.
+- A gradient is linear, radial or conic, and either form can repeat: a
+  repeating gradient folds the sample point back into the interval of its
+  stops. A conic gradient turns around the centre of its box from the angle the
+  cascade gives. Only the first layer of a `background-image` list is painted,
+  and an `image-set()` around a gradient picks its first argument. The reader
+  refuses a form it does not know (a corner position in `em`, hue
+  interpolation), so the box paints its color alone.
 - Each block box paints its background over its border box, then its gradient,
   then its border frame inside that box, on the four sides, in `border_width`
   pixels. A box with a zero side, or no border color, paints no border.

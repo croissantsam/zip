@@ -22,11 +22,15 @@ import hashlib, os, pickle, sys, types, urllib.parse
 # A handler imports `wptserve.utils` for its byte helpers. The real package
 # pulls in the whole server, which needs Python modules this machine lacks, so
 # the two helpers are registered here and the import finds them.
+# A byte outside UTF-8 survives the round trip through `surrogateescape`, so
+# the two helpers invert each other: a `Set-Cookie` field of UTF-8 bytes that
+# a handler passes on keeps its bytes. Decoding as latin-1 would turn every
+# byte into a code point and encoding it again would widen each one.
 def _isomorphic_encode(value):
-    return value.encode() if isinstance(value, str) else value
+    return value.encode("utf-8", "surrogateescape") if isinstance(value, str) else value
 
 def _isomorphic_decode(value):
-    return value.decode("latin-1") if isinstance(value, bytes) else value
+    return value.decode("utf-8", "surrogateescape") if isinstance(value, bytes) else value
 
 _wptserve = types.ModuleType("wptserve")
 _wptserve.__path__ = []
@@ -349,6 +353,25 @@ fn invoke(file: &Path, request: &Request, stash: &Path) -> Result<Vec<u8>, Strin
     let output = child
         .wait_with_output()
         .map_err(|error| format!("cannot read the handler output: {error}"))?;
+    if std::env::var_os("ZIP_HARNESS_DEBUG").is_some() {
+        // A handler that answers the wrong bytes, or that throws, is invisible
+        // from the page: the case only times out. One line per handler names
+        // the file, the exit status and what it wrote.
+        let status = output.status.code().unwrap_or(-1);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let first = output
+            .stdout
+            .split(|byte| *byte == b'\n')
+            .next()
+            .unwrap_or(&[]);
+        let reply = String::from_utf8_lossy(first);
+        eprintln!(
+            "handler {}: exit {status}, stderr `{}`, reply `{}`",
+            file.display(),
+            one_line(&stderr),
+            one_line(reply.trim_end())
+        );
+    }
     if !output.status.success() {
         let message = String::from_utf8_lossy(&output.stderr);
         return Err(format!("the handler failed: {}", one_line(&message)));

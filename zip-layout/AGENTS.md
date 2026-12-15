@@ -165,6 +165,14 @@ never touches a script.
   free space of its axis. An item does not shrink below its declared width: a
   `flex-shrink` factor cannot pass a width to `layout_block`. A box that is not
   a flex container takes the block flow unchanged.
+- A `textarea` is a control token in the line: `text/lines.rs` places it as an
+  inline box that wraps to the next line when it does not fit, and
+  `text/control.rs` gives it its border, its background, its width from `cols`
+  or `width`, and its text inside the content box. It still paints no gap of its
+  own and no scrollbar.
+- `layout_block` reads `width` from the style. `layout_block_sized` takes the
+  same box with an imposed content width instead, which `flex-shrink` and a
+  `min-content` size need.
 - A run whose text sits in an inline element carries `paint`: the background
   color, the border and the padding of that element, so the painter can draw a
   fragment per line. It is absent for text outside such an element, and an
@@ -196,6 +204,8 @@ computed styles. Never add `zip-engine`: the dependency goes the other way.
 | `src/length.rs` | `Length`, the font sizes, the margins, the horizontal metrics and the used height |
 | `src/style.rs` | The box values read from the computed style: border, radius, background, gradient, overflow |
 | `src/flow.rs` | The block flow and the shift of a subtree |
+| `src/flow/size.rs` | `min-width`, `max-width`, `min-height` and `max-height` of a block box |
+| `src/flow/relative.rs` | The offset of a `position: relative` box |
 | `src/absolute.rs` | The absolute placement, against a positioned ancestor or the viewport |
 | `src/float.rs` | The float of a line: `float: left|right`, the band and the outer sizes |
 | `src/margin.rs` | The collapse of adjacent margins and the block child test |
@@ -205,6 +215,8 @@ computed styles. Never add `zip-engine`: the dependency goes the other way.
 | `src/text/lines.rs` | Builds and wraps the line boxes of one block |
 | `src/text/emit.rs` | Turns the lines into text runs |
 | `src/text/style/mod.rs` | Reads the text properties of one element: size, line height, spacing, whitespace, indent, decoration |
+| `src/text/style/align.rs` | The alignment of a line, `text-align-last` and `justify-all` |
+| `src/text/style/rtl.rs` | The base direction from `direction` and the `dir` attribute |
 | `src/shadow.rs` | Reads `box-shadow` and `outline-*` into the values the painter draws |
 | `src/clip.rs` | The clip rectangle of an overflowing box, for its descendants and its runs |
 | `src/transform.rs` | Reads `transform` and `transform-origin` into a 2D matrix |
@@ -223,6 +235,8 @@ computed styles. Never add `zip-engine`: the dependency goes the other way.
 | `src/flex_style.rs` | Reads the nine flex properties and the `display: flex` test |
 | `src/length/calc.rs` | Reads `calc()` as a pixel part plus a percentage part |
 | `src/text/collect.rs` | The inline content of a block as tokens, after white space collapsing |
+| `src/text/control.rs` | The box of a `textarea`, from `cols`, `rows`, `width` and `height` |
+| `src/length/function.rs` | `min()`, `max()` and `clamp()` as a pixel part plus a percentage part |
 | `src/text/lines.rs` | The line boxes and where a line breaks |
 | `src/text/emit.rs` | The runs of a line, its alignment, `text-box-trim` |
 

@@ -97,7 +97,17 @@ pub(super) fn collect(
         let cols = attribute("cols").unwrap_or(20.0);
         let rows = attribute("rows").unwrap_or(2.0);
         let (child_style, _) = resolve(computed, style, size_text);
-        let control = Control::read(child_style, computed, base, cols, rows, text);
+        let control = Control::read(
+            document,
+            styles,
+            node,
+            child_style,
+            computed,
+            base,
+            cols,
+            rows,
+            text,
+        );
         tokens.push(Token::Control(Box::new(control)));
         *pending = false;
         return;

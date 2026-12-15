@@ -71,27 +71,6 @@ pub(super) fn emit(lines: &[Line], frame: &Frame, runs: &mut Vec<TextRun>) -> f3
         } else {
             align
         };
-        // The line of a control holds no glyph of its own: its text is laid
-        // out inside the box of the control, with its own width and its own
-        // lines, then the block continues below the box.
-        if let Some(control) = &line.control {
-            let inner_width = control.width.max(0.0);
-            let inner = lines::build(&control.tokens(), inner_width, Indent::none());
-            let inner_frame = Frame {
-                x,
-                y: top,
-                width: inner_width,
-                align: Alignment::Start,
-                last_align: Alignment::Start,
-                rtl: false,
-                line_height: control.style.line_height,
-                trim_start: false,
-                trim_end: false,
-            };
-            emit(&inner, &inner_frame, runs);
-            top += height;
-            continue;
-        }
         let free = (width - line.width).max(0.0);
         // The offset is measured from the start edge. A right to left line is
         // mirrored below, so the same offset lands on the right edge.
@@ -120,6 +99,51 @@ pub(super) fn emit(lines: &[Line], frame: &Frame, runs: &mut Vec<TextRun>) -> f3
         };
         let mut shift = 0.0;
         for placed in &line.placed {
+            if let Some(control) = &placed.control {
+                // A control is a box of its own inside the line. Its border
+                // box paints first, then its text is laid out inside its
+                // content box, with its own width, alignment and direction.
+                let outer_width = control.outer_width();
+                let outer_height = control.outer_height();
+                let left = if rtl {
+                    x + width - (offset + placed.x) - outer_width
+                } else {
+                    x + offset + placed.x
+                };
+                if let Some(paint) = control.paint {
+                    let mut frame = paint;
+                    // The rectangle of a run is its content box, and the
+                    // fragment grows it by the padding, so the border stands
+                    // on the edge of the border box.
+                    frame.padding = [0.0; 4];
+                    runs.push(TextRun {
+                        x: left,
+                        y: top,
+                        width: outer_width,
+                        height: outer_height,
+                        color: [0, 0, 0, 0],
+                        decoration: None,
+                        clip: None,
+                        paint: Some(frame),
+                    });
+                }
+                let (across, down) = control.inner_origin();
+                let inner_width = control.width.max(0.0);
+                let inner = lines::build(&control.tokens(), inner_width, Indent::none());
+                let inner_frame = Frame {
+                    x: left + across,
+                    y: top + down,
+                    width: inner_width,
+                    align: control.align,
+                    last_align: control.align,
+                    rtl: control.rtl,
+                    line_height: control.style.line_height,
+                    trim_start: false,
+                    trim_end: false,
+                };
+                emit(&inner, &inner_frame, runs);
+                continue;
+            }
             if !placed.glyph {
                 // `justify` stretches a space and leaves a tab at its stop.
                 if placed.space && placed.width > 0.0 {

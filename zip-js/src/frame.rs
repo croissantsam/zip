@@ -13,6 +13,11 @@
 //! socket itself. A source the host does not have gives no document at all: the
 //! `load` event still fires, because a browser reports a failed load with one,
 //! but the frame stays empty.
+//!
+//! A form submission with a frame target reaches [`CLASSES`] through
+//! `__zipNavigateFrame`: the frame whose `name` matches gets the address as its
+//! `src`, so it loads and fires `load` as a navigation does. The window of a
+//! frame reads its own address from its `location` object.
 
 use super::bindings::{error, set_function, string};
 use crate::ScriptError;
@@ -125,6 +130,19 @@ const FRAMES: &str = r#"
           ? new globalThis.URL(url, here)
           : new globalThis.URL(url);
         window_.__zipRealmDocumentUrl = resolved.href;
+        // A frame window reads the address of its own document, so a form
+        // submission that navigates the frame shows its query there.
+        window_.location = {
+          href: resolved.href,
+          origin: resolved.origin,
+          protocol: resolved.protocol,
+          host: resolved.host,
+          hostname: resolved.hostname,
+          port: resolved.port,
+          pathname: resolved.pathname,
+          search: resolved.search,
+          hash: resolved.hash
+        };
       } catch (error) {}
     }
     var document_ = window_.document;
@@ -443,6 +461,33 @@ const FRAMES: &str = r#"
     },
     configurable: true
   });
+
+  // Navigates the frame whose `name` is `name` to `url`, as a form submission
+  // with a frame target does. The frame resets its document and fires `load`,
+  // so the address of the frame window follows the new source. Returns whether
+  // a frame of the page took the navigation.
+  globalThis.__zipNavigateFrame = function (name, url) {
+    var document_ = globalThis.document;
+    if (document_ === null || document_ === undefined ||
+        typeof document_.querySelectorAll !== 'function') {
+      return false;
+    }
+    var wanted = String(name);
+    var frames = document_.querySelectorAll('iframe');
+    for (var index = 0; index < frames.length; index++) {
+      var frame = frames[index];
+      if (String(frame.getAttribute('name') || '') !== wanted) {
+        continue;
+      }
+      // `srcdoc` wins over `src`, so a frame that carries one drops it.
+      if (frame.getAttribute('srcdoc') !== null) {
+        frame.removeAttribute('srcdoc');
+      }
+      frame.src = String(url);
+      return true;
+    }
+    return false;
+  };
 
   // `document.defaultView` of a frame document is the window of its frame. The
   // getter in `bindings` asks here, because only this module knows the frame.

@@ -43,7 +43,6 @@ fail xhr/formdata.html @xhr 9 tests, 1 passed, 8 failed, 0 timed out, 0.2s
 fail xhr/formdata/constructor-formelement.html @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail xhr/formdata/constructor-submitter-coordinate.html @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
 fail xhr/formdata/constructor-submitter.html @xhr 9 tests, 2 passed, 7 failed, 0 timed out, 0.0s
-fail xhr/formdata/submitter-coordinate-value.html @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
 fail xhr/idlharness.any.js @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail xhr/loadstart-and-state.html @xhr 2 tests, 1 passed, 1 failed, 0 timed out, 0.0s
 fail xhr/open-after-stop.window.js @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s

@@ -150,6 +150,22 @@ pub enum PropertyId {
     Clear,
     /// `direction`
     Direction,
+    /// `clip-path`
+    ClipPath,
+    /// `rule-width`
+    RuleWidth,
+    /// `rule-style`
+    RuleStyle,
+    /// `rule-color`
+    RuleColor,
+    /// `min-width`
+    MinWidth,
+    /// `max-width`
+    MaxWidth,
+    /// `min-height`
+    MinHeight,
+    /// `max-height`
+    MaxHeight,
     /// `flex-shrink`
     FlexShrink,
     /// `align-self`
@@ -241,6 +257,14 @@ impl PropertyId {
         Self::RowGap,
         Self::ColumnGap,
         Self::FlexGrow,
+        Self::ClipPath,
+        Self::RuleWidth,
+        Self::RuleStyle,
+        Self::RuleColor,
+        Self::MinWidth,
+        Self::MaxWidth,
+        Self::MinHeight,
+        Self::MaxHeight,
         Self::FlexShrink,
         Self::AlignSelf,
         Self::FlexBasis,
@@ -331,6 +355,14 @@ impl PropertyId {
             Self::RowGap => "row-gap",
             Self::ColumnGap => "column-gap",
             Self::FlexGrow => "flex-grow",
+            Self::ClipPath => "clip-path",
+            Self::RuleWidth => "rule-width",
+            Self::RuleStyle => "rule-style",
+            Self::RuleColor => "rule-color",
+            Self::MinWidth => "min-width",
+            Self::MaxWidth => "max-width",
+            Self::MinHeight => "min-height",
+            Self::MaxHeight => "max-height",
             Self::FlexShrink => "flex-shrink",
             Self::AlignSelf => "align-self",
             Self::FlexBasis => "flex-basis",
@@ -393,6 +425,14 @@ impl PropertyId {
             | Self::FlexGrow
             | Self::FlexShrink
             | Self::AlignSelf
+            | Self::ClipPath
+            | Self::RuleWidth
+            | Self::RuleStyle
+            | Self::RuleColor
+            | Self::MinWidth
+            | Self::MaxWidth
+            | Self::MinHeight
+            | Self::MaxHeight
             | Self::FlexBasis => false,
             Self::LineHeight
             | Self::LetterSpacing
@@ -495,6 +535,11 @@ impl PropertyId {
             Self::Direction => "ltr",
             Self::RowGap | Self::ColumnGap => "normal",
             Self::FlexGrow => "0",
+            Self::ClipPath => "none",
+            Self::RuleWidth => "medium",
+            Self::RuleStyle => "none",
+            Self::RuleColor => "black",
+            Self::MinWidth | Self::MaxWidth | Self::MinHeight | Self::MaxHeight => "auto",
             Self::FlexShrink => "1",
             Self::AlignSelf => "auto",
             Self::FlexBasis => "auto",
@@ -509,5 +554,5 @@ impl PropertyId {
 
 impl PropertyId {
     /// Number of known properties.
-    pub const COUNT: usize = 77;
+    pub const COUNT: usize = 85;
 }

@@ -17,14 +17,14 @@ run, never from this page.
 |---|---|---|---|---|
 | WPT, html5lib parser cases | `3d7a5a5` | 62 case files, 1,973 cases | 1,973 cases | 2.5% of the 78,097 WPT test files |
 | WPT, `url/` cases | `3d7a5a5` | 4 run files, 1,376 cases | 1,376 cases | 100% of the 1,376 cases |
-| WPT, `dom/` harness | `3d7a5a5` | 731 run files of 868, 61,772 tests | 60,265 tests | 97% of the 61,772 tests |
+| WPT, `dom/` harness | `3d7a5a5` | 731 run files of 868, 61,775 tests | 60,972 tests | 99% of the 61,775 tests |
 | WPT, `fetch/` harness | `3d7a5a5` | 92 run files of 57 recorded, 1,458 tests | 1,238 tests | 85% of the 1,458 tests |
-| WPT, `domparsing/` harness | `3d7a5a5` | 108 files, 2,576 tests | 981 tests | 38% of the 2,576 tests |
+| WPT, `domparsing/` harness | `3d7a5a5` | 108 files, 2,580 tests | 984 tests | 38% of the 2,580 tests |
 | WPT, `mathml/` harness | `3d7a5a5` | 651 files, 2,902 tests | 40 tests | 1.4% of the 2,902 tests |
 | WPT, `html/` harness | `3d7a5a5` | 12,636 run files, 96,378 tests | 11,561 tests | 12.0% of the 96,378 tests |
 | WPT, `conformance-checkers/` | `3d7a5a5` | 4,400 files, 0 tests | 0 | 0% |
 | WPT, eight area harnesses | `3d7a5a5` | `svg/`, `referrer-policy/`, `content-security-policy/`, `mixed-content/`, `service-workers/`, `shadow-dom/`, `navigation-api/`, `webvtt/`: 7,137 files, 49,570 tests | 1,292 tests | 2.6% of the 49,570 tests |
-| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 770 pass, 1,723 fail, 16,497 skip | 770 case files | 4.1% of the 18,990 reftest files |
+| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 788 pass, 1,707 fail, 16,495 skip | 788 case files | 4.1% of the 18,990 reftest files |
 | Test262, V8 | `e4a5a93b` | 53,999 files of 54,293, 85,152 cases | 82,825 cases | 97.3% of the 85,152 cases |
 | Test262, Zip host | `e4a5a93b` | 53,999 files of 54,293, 85,152 cases | 82,788 cases | 97.2% of the 85,152 cases |
 
@@ -39,12 +39,12 @@ reads counts as not run, not as a measured failure.
 |---|---:|---:|---|---:|---:|---:|
 | `html/syntax/parsing` (outside the 78,097) | 62 `.dat` | — | cases | 1,973 | 0 | 0% |
 | `url/` | 6 | 0.0% | cases | 1,376 | 0 | 0% |
-| `dom/` | 796 | 1.0% | subtests | 59,975 | 1,652 | 2.7% |
+| `dom/` | 796 | 1.0% | subtests | 60,954 | 821 | 1.3% |
 | `fetch/` | 346 | 0.4% | tests | 1,238 | 220 | 15.1% |
-| `cookies/` | 61 | 0.1% | tests | 371 | 170 (99 fail, 71 timeout) | 31.4% |
-| `xhr/` | 146 | 0.2% | tests | 494 | 129 (121 fail, 8 timeout) | 20.7% |
+| `cookies/` | 61 | 0.1% | tests | 424 | 117 (46 fail, 71 timeout) | 21.6% |
+| `xhr/` | 146 | 0.2% | tests | 495 | 128 (120 fail, 8 timeout) | 20.5% |
 | `domparsing/` | 104 | 0.1% | tests | 192 | 4,960 (4,576 fail, 384 timeout) | 96.3% |
-| `css/` reftests | 18,990 | 24.3% | files | 770 | 18,220 (1,723 fail, 16,497 skip) | 95.9% |
+| `css/` reftests | 18,990 | 24.3% | files | 788 | 18,202 (1,707 fail, 16,495 skip) | 95.9% |
 | `css/` other cases | 21,554 | 27.6% | files | 0 | 21,554 not run | 100% |
 | `html/` outside the parser cases | 12,275 | 15.7% | tests | 11,561 | 84,817 | 88.0% |
 | `conformance-checkers/` | 4,172 | 5.3% | files | 0 | 4,172 not run | 100% |
@@ -60,7 +60,7 @@ reads counts as not run, not as a measured failure.
 | All other areas | 11,457 | 14.7% | files | 0 | 11,457 not run | 100% |
 
 `Remaining` is `Does not pass` divided by the measured unit of the row. The
-`97%` of the `dom/` row in the suite table is the share of its subtests that
+`99%` of the `dom/` row in the suite table is the share of its subtests that
 pass; it is not a WPT score. WPT as a whole is 2.5%, and `css/` holds most of
 the files that no runner reads yet.
 
@@ -192,16 +192,20 @@ waits for an event or a promise that never settles. The usual missing APIs:
   missing, `document.contains()` with no argument does not throw,
   `CDATASection` needs a node type in the `dom-tree` brick, and the XML parser
   queues no mutation record.
-- The two `Document-characterSet-normalization` files read a resource that the
-  WPT server generates from `encoding.py`. The checkout does not hold it, so
-  they cannot pass until the harness server builds it. They hold many of the
-  failing checks.
+- The two `Document-characterSet-normalization` files pass whole. The harness
+  serves `encoding.py`, and the document name comes from the first `meta`
+  declaration, or from `http-equiv`, as a canonical encoding name. The name
+  follows the declaration, but the decoder still reads UTF-8 and windows-1252
+  only, and the 1,024-byte pre-scan window is not applied yet.
 - The selector matcher lacks `:has()`, `:target` and `:scope` in a detached SVG
   document, and a lone surrogate in a selector does not match the replaced
   character the document stores. That costs checks in `Element-matches` and
   `ParentNode-querySelector-All`.
-- A range clone of a character-data node appends the tail inside the clone,
-  which costs checks in `processing-instruction-attributes-clone-and-range`.
+- A range clone or extraction keeps one container per level: the content of an
+  element that the range only covers in part goes into a clone of that element,
+  so a text limit nested in `div > span` gives `<div><span>…</span></div>`.
+  `Range-cloneContents-around-shadow` passes 25 of 25 and
+  `Range-extractContents-around-shadow` 44 of 44.
 - A method that `frame.rs` wraps must report the parameter count of the method
   it wraps, because a case reads `parent.moveBefore.length > 1` to pick the
   arguments it passes. The wrapper carries that count now.
@@ -217,6 +221,11 @@ waits for an event or a promise that never settles. The usual missing APIs:
   signal is removed. An event with `composed: true` walks out of a shadow tree
   through its host. `Node.contains` and `Node.isSameNode` take the IDL `Node?`,
   so an absent argument raises `TypeError`.
+- `relatedTarget` follows the retargeting rules: a target inside a shadow tree
+  reports its host, and a `relatedTarget` inside a shadow tree of the target
+  becomes null. A listener runs in the realm where `addEventListener` saw it,
+  so an exception of a listener reaches the global of that realm. `window.event`
+  answers only to the global of the page.
 - `XPathResult` and `document.evaluate` exist, over paths, predicates, unions,
   the node-set comparisons and the core functions, and the detached-nodes file
   passes 19 of 19 in 5 s.
@@ -275,7 +284,15 @@ waits for an event or a promise that never settles. The usual missing APIs:
   formed and `DOMParser` answers with a `parsererror`.
 - A CDATA section keeps its own node kind: `nodeType` 4, the name
   `#cdata-section`, and `<![CDATA[…]]>` on the way back, clone and import
-  included. Its interface sits under `Text`, so it keeps `splitText`.
+  included. Its interface sits under `Text`, so it keeps `splitText`, and the
+  split of a section gives a text node, which the document of the tree can
+  always make. A section that holds `]]>` is refused.
+- The base URL of a document is the URL of its first HTML `<base href>`,
+  resolved against the URL of the document. A copy of a document keeps the URL
+  and the base URL of its source, and a `<base>` inserted into the copy wins.
+  A node that `adoptNode` takes notes its new document, so a descendant reports
+  it. `Document-cloneNode-base-url` passes 10 of its 11 checks; the last needs
+  a frame.
 - A `DOMParser` keeps the URL of its realm from its construction, so the method
   of a frame called from the page returns the URL of the frame.
 - A document the parser makes is a `Document`, even when it holds XML: only
@@ -289,6 +306,12 @@ waits for an event or a promise that never settles. The usual missing APIs:
   notification, and the notification drops the transient record.
 - The state of an event lives under a well-known symbol, so an event made in a
   frame dispatches into another realm.
+- `Observable.from` reads its protocols in the order of the standard:
+  `@@asyncIterator`, then `@@iterator`, then the promise. A subscription that
+  closed before the read touches no iterator, a normal end calls no `return()`,
+  and an abort passes its reason. A failure of the notifier of `takeUntil` ends
+  the result, and `EventTarget.when` builds its observable in the realm of the
+  target. `observable-from` passes 42 of its 48 checks instead of 31.
 - A document in the SVG namespace reports `image/svg+xml`, and a `DOMParser`
   XHTML document makes XHTML elements even without an `xmlns`. A document
   answers `getElementById("")` with null, and `createEvent("TouchEvent")`
@@ -559,24 +582,22 @@ When a change moves a count:
 
 In order of what moves the number most:
 
-1. The encoding resource of the WPT server, which unblocks the two
-   `Document-characterSet-normalization` files and their many checks.
-2. The long tail of `dom/nodes`: most of the failing files lose only one or
+1. The long tail of `dom/nodes`: most of the failing files lose only one or
    two checks, and many declare no test at all because the first line of their
    script throws. One file lost that way is worth many checks.
-3. The stream API of `domparsing/` — `streamAppendHTML`, `streamReplaceWithHTML`
+2. The stream API of `domparsing/` — `streamAppendHTML`, `streamReplaceWithHTML`
    and the sanitizer — which holds 1,528 of its remaining checks. A declarative
    shadow root does not attach, and an inserted `<script>` runs only through the
    `Unsafe` family.
-4. `element.createValueRange` in the tentative `OpaqueRange` suite.
-5. A handler content attribute such as `onclick` set through `setAttribute`
+3. `element.createValueRange` in the tentative `OpaqueRange` suite.
+4. A handler content attribute such as `onclick` set through `setAttribute`
    installs no listener: it costs `remove-unscopable` and others.
    `shadowRoot.getElementById` is missing, and `createDocumentType` refuses a
    name the suite accepts.
-6. The XML leftovers above: the tag match, `lookupPrefix`, and `CDATASection`
+5. The XML leftovers above: the tag match, `lookupPrefix`, and `CDATASection`
    with its node type in the brick.
-7. Shadow DOM slots and the flattened tree, `customElements`, `window.frames`
+6. Shadow DOM slots and the flattened tree, `customElements`, `window.frames`
    as the window proxy, and the timer driver of the harness for a repeating
    interval.
-8. The failing Test262 cases in the V8 and host baselines; each file
+7. The failing Test262 cases in the V8 and host baselines; each file
    names its counts.

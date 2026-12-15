@@ -51,6 +51,72 @@ const EVENTS: &str = r#"
     return new DOMException(message, 'InvalidStateError');
   }
 
+  function isNode(value) {
+    return value !== null && typeof value === 'object' && typeof value.nodeType === 'number';
+  }
+
+  // The root of a node: the nearest ancestor with no parent, which is a shadow
+  // root or a document. A shadow root is a node of kind 11 and names its host.
+  function treeRoot(node) {
+    var current = node;
+    while (isNode(current)) {
+      var parent = current.parentNode;
+      if (parent === null || parent === undefined) return current;
+      current = parent;
+    }
+    return null;
+  }
+
+  function isShadowRoot(value) {
+    if (!isNode(value)) return false;
+    return value.host !== null && value.host !== undefined;
+  }
+
+  // True when `node` sits in the tree of `root`, `root` included.
+  function insideTree(root, node) {
+    var current = node;
+    while (isNode(current)) {
+      if (current === root) return true;
+      var parent = current.parentNode;
+      if (parent === null || parent === undefined) return false;
+      current = parent;
+    }
+    return false;
+  }
+
+  // Retargets `value` against `against`, as the DOM standard's retarget
+  // algorithm says: a node of a shadow tree stands for its host unless the
+  // other side sits inside the same tree.
+  function retarget(value, against) {
+    var current = value;
+    for (;;) {
+      if (!isNode(current)) return current;
+      var root = treeRoot(current);
+      if (!isShadowRoot(root)) return current;
+      if (isNode(against) && insideTree(root, against)) return current;
+      current = root.host;
+    }
+  }
+
+  // The global object of the realm a value belongs to. A listener that throws
+  // reports to the global of its realm, as the callback context of WebIDL says.
+  function realmGlobalOf(value) {
+    try {
+      if (value === null || (typeof value !== 'object' && typeof value !== 'function')) {
+        return globalThis;
+      }
+      var constructor = value.constructor;
+      if (constructor === undefined || constructor === null) return globalThis;
+      var builder = constructor.constructor;
+      if (typeof builder !== 'function') return globalThis;
+      var global = builder('return this')();
+      if (global !== null && typeof global === 'object') return global;
+    } catch (ignored) {
+      return globalThis;
+    }
+    return globalThis;
+  }
+
   function noType(name) {
     return new TypeError("Failed to construct '" + name + "': 1 argument required, but only 0 present.");
   }
@@ -184,7 +250,10 @@ const EVENTS: &str = r#"
       capture: options.capture,
       once: options.once,
       passive: options.passive,
-      removed: false
+      removed: false,
+      // The realm of the listener is fixed when it is added, because an error
+      // it raises is reported to that global even after a proxy is revoked.
+      realm: realmGlobalOf(callback)
     };
     list.push(entry);
     if (linked && typeof signal.addEventListener === 'function') {
@@ -225,17 +294,40 @@ const EVENTS: &str = r#"
     if (callback === null || callback === undefined) return;
     var handle = callback.handleEvent;
     if (typeof handle !== 'function') {
-      throw new TypeError("The listener's handleEvent is not callable.");
+      // The error belongs to the realm of the listener, as the WebIDL callback
+      // context says, so a cross-realm listener throws its own `TypeError`.
+      var realm = listener.realm === undefined ? globalThis : listener.realm;
+      var TypeErrorOfRealm = typeof realm.TypeError === 'function' ? realm.TypeError : TypeError;
+      throw new TypeErrorOfRealm("The listener's handleEvent is not callable.");
     }
     handle.call(callback, event);
+  }
+
+  // An error a listener raises belongs to the realm of the listener. A call
+  // through a revoked proxy makes V8 build its error in the calling realm, so
+  // the report carries the same kind of error from the realm of the listener.
+  function realmError(error, realm) {
+    if (realm === undefined || realm === null || realm === globalThis) return error;
+    if (error === null || typeof error !== 'object') return error;
+    try {
+      var TypeErrorOfRealm = realm.TypeError;
+      if (typeof TypeErrorOfRealm !== 'function') return error;
+      if (error instanceof TypeError && !(error instanceof TypeErrorOfRealm)) {
+        return new TypeErrorOfRealm(String(error.message));
+      }
+    } catch (ignored) {
+      return error;
+    }
+    return error;
   }
 
   // A listener that throws does not stop the dispatch: the error is reported to
   // the window as an `error` event, as the DOM standard says. A listener of that
   // error event that throws ends the report, so it cannot recurse without bound.
   var reporting = false;
-  function reportException(error) {
+  function reportException(error, target) {
     if (reporting) return;
+    var global = target === undefined || target === null ? globalThis : target;
     var message = '';
     try {
       message = error !== null && error !== undefined && error.message !== undefined
@@ -247,7 +339,7 @@ const EVENTS: &str = r#"
     var event = new ErrorEvent('error', { cancelable: true, message: message, error: error });
     reporting = true;
     try {
-      globalThis.dispatchEvent(event);
+      global.dispatchEvent(event);
     } catch (ignored) {
       // A window listener that throws changes nothing.
     } finally {
@@ -312,7 +404,7 @@ const EVENTS: &str = r#"
         callListener(listener, currentTarget, event);
       } catch (error) {
         state.errors += 1;
-        reportException(error);
+        reportException(realmError(error, listener.realm), listener.realm);
       }
       state.passive = false;
       if (state.stopImmediate) return;
@@ -374,6 +466,14 @@ const EVENTS: &str = r#"
     var previousEvent = windowEvent;
     var showsDispatch = eventAccessor !== null && windowEventIsOurs();
     if (showsDispatch) windowEvent = event;
+    // A related target of a shadow tree stands for its host unless the target
+    // sits in the same tree. A target or a related target inside a shadow tree
+    // leaves the event with no target after the dispatch, as the DOM standard
+    // says, so the shadow tree does not leak to the listeners outside it.
+    var previousRelated = state.relatedTarget;
+    var hasRelated = previousRelated !== undefined;
+    var clearTargets = isNode(this) && isShadowRoot(treeRoot(this));
+    if (hasRelated) state.relatedTarget = retarget(previousRelated, this);
     state.target = this;
     state.path = path.slice();
     state.phase = 0;
@@ -399,6 +499,10 @@ const EVENTS: &str = r#"
       }
     } finally {
       if (showsDispatch) windowEvent = previousEvent;
+      if (clearTargets) {
+        state.target = null;
+        if (hasRelated) state.relatedTarget = null;
+      }
       state.dispatching = false;
       state.stop = false;
       state.stopImmediate = false;
@@ -1180,7 +1284,9 @@ const EVENTS: &str = r#"
   // `window.event` is [Replaceable]: a script may replace it with a data
   // property, and a dispatch then leaves the replaced value alone.
   eventAccessor = {
-    get: function () { return windowEvent; },
+    // `window.event` belongs to one global: a frame window is an object of its
+    // own, and its `event` stays undefined even while the page dispatches.
+    get: function () { return this === globalThis ? windowEvent : undefined; },
     set: function (value) {
       Object.defineProperty(globalThis, 'event', {
         value: value, writable: true, enumerable: true, configurable: true
@@ -1208,7 +1314,8 @@ const EVENTS: &str = r#"
   var NO_HANDLER_LISTENER = { onload: true };
 
   var HANDLER_NAMES = [
-    'onabort', 'onblur', 'onchange', 'onclick', 'oncontextmenu', 'oncopy',
+    'onabort', 'onbeforeinput', 'onblur', 'onchange', 'onclick', 'oncontextmenu',
+    'oncopy',
     'oncut', 'ondblclick', 'ondrag', 'ondragend', 'ondragstart', 'ondrop',
     'ondragover', 'onerror', 'onfocus', 'oninput', 'onkeydown', 'onkeypress',
     'onhashchange', 'onkeyup', 'onload', 'onmessage', 'onmousedown', 'onmouseenter',

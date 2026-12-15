@@ -66,6 +66,7 @@ pub(crate) fn layout_absolute(
         border_color,
         border_style: border_kind(style),
         border_radius: 0.0,
+        clip_path: None,
         gradient: None,
         layer: None,
         shadow: shadow::box_shadow(style),
@@ -132,6 +133,7 @@ pub(crate) fn layout_absolute(
         block.height = height;
         block.gradient = gradient(style, box_width, height);
         block.border_radius = radius(style, box_width, height);
+        block.clip_path = clip_path(style, box_width, height);
         block.layer = layer(style, x, y, box_width, height);
         block.transform = transform(
             style,

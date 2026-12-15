@@ -88,6 +88,11 @@ CSS layout or the shell.
   before the markup is read. A sibling position whose parent is missing, or is
   a document, throws `NoModificationAllowedError`. A script in the markup never
   runs.
+- `document.characterSet`, `charset` and `inputEncoding` read the first `meta`
+  that declares a charset, or `http-equiv`, in tree order, and answer its
+  canonical encoding name. UTF-8 answers when nothing declares one. The decoder
+  still reads UTF-8 and windows-1252 only, and the 1,024-byte pre-scan window
+  is not applied.
 - `document.open` empties an HTML document and puts a fresh `html`, `head` and
   `body` in place, so a write that follows lands in the body, and
   `document.close` is a no-op there. Both throw `InvalidStateError` on an XML
@@ -105,8 +110,14 @@ CSS layout or the shell.
   of the document when the attribute is absent or empty.
 - `new FormData(form)` builds the entry list and fires `formdata` at the form
   with that list; a listener may add entries and they reach the submission.
-  `form.submit()` builds the list, fires `formdata` and stops: the host owns
-  navigation. `form.requestSubmit(submitter)` checks that the submitter is a
+  `form.submit()` builds the list, fires `formdata` and submits a `GET`: a
+  target that names a frame navigates that frame, and `_blank` asks
+  `window.open`. A `POST`, and a target of `_self`, `_parent`, `_top` or none,
+  go to `WindowHost::submit_form` with an absolute URL, the method, the target,
+  the encoding and the urlencoded entry list; a host that takes the call stops
+  the realm, and a realm with no host falls back to the frame it can navigate.
+  `form.requestSubmit(submitter)` checks that the
+  submitter is a
   submit button of that form, fires a cancelable bubbling `submit` event that
   carries `submitter`, then submits when the event is not canceled. Both
   methods live on `Element.prototype` and check the tag, because a parsed form
@@ -272,7 +283,9 @@ a  plain `location` object. The setters go back through the brick, so a value
   `appendChild`, `insertBefore` and `replaceChild` are wrapped on
   `Element.prototype` and `Fragment.prototype`, not on `Node.prototype`,
   because `node::install_node_methods` runs after the modules and would replace
-  a wrapper there. A frame asks its host for the bytes of its `src` through
+  a wrapper there. `__zipNavigateFrame(name, url)` gives a new address to the
+  `src` of a named frame, and the window of a frame answers `location` from the
+  URL of its document. A frame asks its host for the bytes of its `src` through
   `set_frame_loader` (`FrameLoader`): the engine never reads a file or a
   socket itself, and a host that gives `None` leaves the frame empty. A frame
   runs no script and has no navigation.
@@ -297,7 +310,11 @@ a  plain `location` object. The setters go back through the brick, so a value
   with the opener that proxy keeps.
 - `Element.getClientRects` and `getBoundingClientRect` answer a zero-size
   rectangle, because the bindings lay nothing out; the test driver reads `[0]`.
-  `document.execCommand` accepts its call and answers `false`.
+  `document.execCommand` answers `false`, except `insertText`: that one
+  inserts its text at the caret of the focused field and fires a trusted,
+  cancelable `beforeinput` and then `input`. A listener that cancels the
+  `beforeinput` leaves the value alone. `onbeforeinput` is a handler like
+  `oninput`, on the element and on the window.
 - `input.dirName` and `textarea.dirName` reflect `dirname`, and a form-built
   `FormData` adds the `dirname` entry of a control that applies it. A form
   reset also puts an `output` back to its `defaultValue`, selects the first

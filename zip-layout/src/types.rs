@@ -36,6 +36,10 @@ pub struct BlockBox {
     /// Corner radius of the border box, in CSS pixels. The slice reads one
     /// uniform radius; zero gives square corners.
     pub border_radius: f32,
+    /// Area that clips the box, when `clip-path` names a polygon the reader
+    /// understands. Points are in CSS pixels from the top left of the border
+    /// box, in path order.
+    pub clip_path: Option<Clip>,
     /// Background gradient of the box, when the cascade declares a
     /// `linear-gradient` the reader understands.
     pub gradient: Option<Gradient>,
@@ -57,6 +61,23 @@ pub struct BlockBox {
     /// The 2D transform of the box, when `transform` names one the reader
     /// understands. Absent means the box paints where layout put it.
     pub transform: Option<Transform>,
+}
+
+/// The most corners a `clip-path` polygon can carry here.
+///
+/// The points live inside the block box, which is copied, so the count is
+/// fixed. A polygon with more corners gives no clip.
+pub const MAX_CLIP_POINTS: usize = 16;
+
+/// A `clip-path` polygon, resolved to the border box of its box.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Clip {
+    /// The corners of the polygon, in CSS pixels from the top left of the
+    /// border box, in the order a `polygon()` names them. Only the first
+    /// [`Clip::count`] entries are used.
+    pub points: [[f32; 2]; MAX_CLIP_POINTS],
+    /// How many corners the polygon has.
+    pub count: usize,
 }
 
 /// A 2D transform of a box, with `transform-origin` already applied.

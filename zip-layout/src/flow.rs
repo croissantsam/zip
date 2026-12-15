@@ -17,6 +17,9 @@ use zip_dom::{Document, NodeId};
 use zip_style::ComputedStyles;
 
 mod relative;
+mod size;
+
+use size::{clamp_height, clamp_width};
 
 /// The rectangle that an absolutely positioned box places itself against.
 ///
@@ -275,6 +278,7 @@ pub(crate) fn layout_block_sized(
     if let Some(imposed) = width {
         metrics.content_width = imposed.max(0.0);
     }
+    clamp_width(style, parent.width, &mut metrics);
     let x = parent.x + metrics.margin_left;
     let width = metrics.content_width
         + metrics.padding_left
@@ -291,6 +295,7 @@ pub(crate) fn layout_block_sized(
         border_color: metrics.border_color,
         border_style: border_kind(style),
         border_radius: 0.0,
+        clip_path: None,
         gradient: None,
         layer: None,
         shadow: shadow::box_shadow(style),
@@ -335,13 +340,18 @@ pub(crate) fn layout_block_sized(
     let text_height = text::layout_inline(
         document, styles, node, text_x, text_top, text_width, flow.runs,
     );
-    let content_height = content.height.unwrap_or(children_height + text_height);
+    let content_height = clamp_height(
+        style,
+        parent.height,
+        content.height.unwrap_or(children_height + text_height),
+    );
     let height =
         content_height + metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
     if let Some(block) = flow.boxes.get_mut(index) {
         block.height = height;
         block.gradient = gradient(style, width, height);
         block.border_radius = radius(style, width, height);
+        block.clip_path = clip_path(style, width, height);
         block.layer = layer(style, x, border_top, width, height);
         // A relative box moves after this pass, but its offset path is measured
         // from where the box ends up, so the shift counts here.

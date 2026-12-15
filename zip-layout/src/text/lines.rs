@@ -11,7 +11,7 @@ use super::control::Control;
 use super::style::{Indent, TextStyle, WhiteSpace};
 
 /// One glyph placed on a line, in line coordinates.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(super) struct Placed {
     /// Left edge of the glyph, from the left edge of the line box.
     pub(super) x: f32,
@@ -24,6 +24,8 @@ pub(super) struct Placed {
     /// True for a space, false for a tab: `justify` stretches a space and
     /// leaves a tab at its stop.
     pub(super) space: bool,
+    /// The control box this piece stands for, when it is a `textarea`.
+    pub(super) control: Option<Box<Control>>,
 }
 
 /// One line box.
@@ -38,8 +40,6 @@ pub(super) struct Line {
     pub(super) width: f32,
     /// Height of the line box, in CSS pixels.
     pub(super) height: f32,
-    /// The control this line holds, when the line is the box of a `textarea`.
-    pub(super) control: Option<Control>,
 }
 
 /// Builds the line boxes of one block content width.
@@ -129,18 +129,28 @@ pub(super) fn build(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
                 }
             }
             Token::Control(control) => {
-                // A control is a box of its own: it starts a line when the line
-                // already holds text, and it takes the height of the box.
-                if !line.placed.is_empty() {
+                // A control is an inline-level box: it takes its room in the
+                // line it stands in, and it starts a new line only when it
+                // does not fit. The box is taller than the text, so the line
+                // grows to its height.
+                let advance = control.outer_width();
+                if !line.placed.is_empty() && line.width + advance > width {
                     finish(&mut lines, &mut line);
                     line.width = indent.rest;
                 }
                 hung = false;
-                let height = control.height.max(control.style.line_height);
-                line.control = Some((**control).clone());
-                line.height = height;
-                finish(&mut lines, &mut line);
-                line.width = indent.rest;
+                let x = line.width;
+                let height = control.outer_height();
+                line.placed.push(Placed {
+                    x,
+                    width: advance,
+                    style: control.style,
+                    glyph: false,
+                    space: false,
+                    control: Some(control.clone()),
+                });
+                line.width += advance;
+                line.height = line.height.max(height);
             }
             Token::Word(word) => {
                 let total: f32 = word.iter().map(|(_, style)| style.glyph_width()).sum();
@@ -170,6 +180,7 @@ pub(super) fn build(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
                         style: *style,
                         glyph: true,
                         space: false,
+                        control: None,
                     });
                     line.width += advance;
                     line.height = line.height.max(style.line_height);
@@ -192,17 +203,16 @@ fn place(line: &mut Line, style: TextStyle, advance: f32, space: bool) {
         style,
         glyph: false,
         space,
+        control: None,
     });
     line.height = line.height.max(style.line_height);
 }
 
 /// Closes one line box, dropping the spaces it ends with.
 fn finish(lines: &mut Vec<Line>, line: &mut Line) {
-    while line
-        .placed
-        .last()
-        .is_some_and(|placed| !placed.glyph && !placed.style.white_space.keeps_spaces())
-    {
+    while line.placed.last().is_some_and(|placed| {
+        !placed.glyph && placed.control.is_none() && !placed.style.white_space.keeps_spaces()
+    }) {
         if let Some(placed) = line.placed.pop() {
             line.width -= placed.width;
         }
@@ -230,7 +240,7 @@ fn finish(lines: &mut Vec<Line>, line: &mut Line) {
     } else {
         line.placed
             .iter()
-            .rposition(|placed| placed.glyph)
+            .rposition(|placed| placed.glyph || placed.control.is_some())
             .map_or(0, |index| index + 1)
     };
     line.width = line.placed[..end]
