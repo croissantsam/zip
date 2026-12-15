@@ -20,18 +20,24 @@
 
 use crate::RgbaImage;
 use crate::rect::{self, Rect};
-use zip_layout::Gradient;
+use zip_layout::{CornerShape, Gradient};
 
 /// Paints the gradient of a box over its background, inside its border box.
 ///
 /// No stop paints nothing, so a box with no gradient keeps its background, and
 /// one stop paints that color, as a gradient with two equal stops does.
-pub(crate) fn paint(image: &mut RgbaImage, frame: Rect, gradient: &Gradient, radius: f32) {
+pub(crate) fn paint(
+    image: &mut RgbaImage,
+    frame: Rect,
+    gradient: &Gradient,
+    radius: f32,
+    shape: CornerShape,
+) {
     let stops = gradient.stops();
     match stops {
         [] => {}
-        [only] => rect::fill(image, frame, frame, only.color, radius),
-        _ => raster(image, frame, frame, gradient, radius),
+        [only] => rect::fill_shaped(image, frame, frame, only.color, radius, shape),
+        _ => raster(image, frame, frame, gradient, radius, shape),
     }
 }
 
@@ -44,7 +50,7 @@ pub(crate) fn paint_tile(image: &mut RgbaImage, area: Rect, tile: Rect, gradient
     match gradient.stops() {
         [] => {}
         [only] => rect::fill(image, area, area, only.color, 0.0),
-        _ => raster(image, area, tile, gradient, 0.0),
+        _ => raster(image, area, tile, gradient, 0.0, CornerShape::Round),
     }
 }
 
@@ -57,7 +63,7 @@ pub(crate) fn paint_canvas(image: &mut RgbaImage, area: Rect, line: Rect, gradie
     match stops {
         [] => {}
         [only] => rect::paint(image, area, only.color),
-        _ => raster(image, area, line, gradient, 0.0),
+        _ => raster(image, area, line, gradient, 0.0, CornerShape::Round),
     }
 }
 
@@ -66,13 +72,20 @@ pub(crate) fn paint_canvas(image: &mut RgbaImage, area: Rect, line: Rect, gradie
 /// `area` is the region to cover and `line` the box whose geometry the stops
 /// follow. A positive `radius` clips the result to the rounded corners of
 /// `line`, which is what a box with a corner radius needs.
-fn raster(image: &mut RgbaImage, area: Rect, line: Rect, gradient: &Gradient, radius: f32) {
+fn raster(
+    image: &mut RgbaImage,
+    area: Rect,
+    line: Rect,
+    gradient: &Gradient,
+    radius: f32,
+    shape: CornerShape,
+) {
     if gradient.is_conic() {
-        conic(image, area, line, gradient, radius);
+        conic(image, area, line, gradient, radius, shape);
     } else if gradient.radial_geometry().is_some() {
-        radial(image, area, line, gradient, radius);
+        radial(image, area, line, gradient, radius, shape);
     } else {
-        linear(image, area, line, gradient, radius);
+        linear(image, area, line, gradient, radius, shape);
     }
 }
 
@@ -81,7 +94,14 @@ fn raster(image: &mut RgbaImage, area: Rect, line: Rect, gradient: &Gradient, ra
 /// A position turns clockwise from the top of the box, and `angle_deg` moves
 /// the start of the cone the same way. The centre pixel takes the start of the
 /// cone, because it has no direction of its own.
-fn conic(image: &mut RgbaImage, area: Rect, line: Rect, gradient: &Gradient, radius: f32) {
+fn conic(
+    image: &mut RgbaImage,
+    area: Rect,
+    line: Rect,
+    gradient: &Gradient,
+    radius: f32,
+    shape: CornerShape,
+) {
     let width = line.width as f32;
     let height = line.height as f32;
     if width.is_nan() || height.is_nan() || width <= 0.0 || height <= 0.0 {
@@ -90,7 +110,7 @@ fn conic(image: &mut RgbaImage, area: Rect, line: Rect, gradient: &Gradient, rad
     let center_x = line.x as f32 + width / 2.0;
     let center_y = line.y as f32 + height / 2.0;
     let start = gradient.angle_deg / 360.0;
-    paint_area(image, area, line, radius, |x, y| {
+    paint_area(image, area, line, radius, shape, |x, y| {
         let across = x as f32 + 0.5 - center_x;
         let down = y as f32 + 0.5 - center_y;
         if across == 0.0 && down == 0.0 {
@@ -102,7 +122,14 @@ fn conic(image: &mut RgbaImage, area: Rect, line: Rect, gradient: &Gradient, rad
 }
 
 /// Paints a linear gradient along its line, through the center of the box.
-fn linear(image: &mut RgbaImage, area: Rect, line: Rect, gradient: &Gradient, radius: f32) {
+fn linear(
+    image: &mut RgbaImage,
+    area: Rect,
+    line: Rect,
+    gradient: &Gradient,
+    radius: f32,
+    shape: CornerShape,
+) {
     let width = line.width as f32;
     let height = line.height as f32;
     let radians = f64::from(gradient.angle_deg).to_radians();
@@ -117,7 +144,7 @@ fn linear(image: &mut RgbaImage, area: Rect, line: Rect, gradient: &Gradient, ra
     let center_x = line.x as f32 + width / 2.0;
     let center_y = line.y as f32 + height / 2.0;
 
-    paint_area(image, area, line, radius, |x, y| {
+    paint_area(image, area, line, radius, shape, |x, y| {
         let pixel_x = x as f32 + 0.5;
         let pixel_y = y as f32 + 0.5;
         let offset = (pixel_x - center_x) * across + (pixel_y - center_y) * down;
@@ -130,21 +157,28 @@ fn linear(image: &mut RgbaImage, area: Rect, line: Rect, gradient: &Gradient, ra
 /// The distance is normalized by the radius of each axis, so a circle in device
 /// pixels and an ellipse that keeps the aspect of the box both give a distance
 /// of 1 on their ending shape.
-fn radial(image: &mut RgbaImage, area: Rect, line: Rect, gradient: &Gradient, radius: f32) {
-    let Some(shape) = gradient.radial_geometry() else {
+fn radial(
+    image: &mut RgbaImage,
+    area: Rect,
+    line: Rect,
+    gradient: &Gradient,
+    radius: f32,
+    shape: CornerShape,
+) {
+    let Some(geometry) = gradient.radial_geometry() else {
         return;
     };
     let width = line.width as f32;
     let height = line.height as f32;
-    let center_x = line.x as f32 + shape.center_x * width;
-    let center_y = line.y as f32 + shape.center_y * height;
-    let radius_x = shape.radius_x * width;
-    let radius_y = shape.radius_y * height;
+    let center_x = line.x as f32 + geometry.center_x * width;
+    let center_y = line.y as f32 + geometry.center_y * height;
+    let radius_x = geometry.radius_x * width;
+    let radius_y = geometry.radius_y * height;
     if radius_x.is_nan() || radius_y.is_nan() || radius_x <= 0.0 || radius_y <= 0.0 {
         return;
     }
 
-    paint_area(image, area, line, radius, |x, y| {
+    paint_area(image, area, line, radius, shape, |x, y| {
         let across = (x as f32 + 0.5 - center_x) / radius_x;
         let down = (y as f32 + 0.5 - center_y) / radius_y;
         sample(gradient, across.hypot(down))
@@ -152,11 +186,13 @@ fn radial(image: &mut RgbaImage, area: Rect, line: Rect, gradient: &Gradient, ra
 }
 
 /// Paints every pixel of `area` that the rounded corners of `line` keep.
+#[allow(clippy::too_many_arguments)]
 fn paint_area(
     image: &mut RgbaImage,
     area: Rect,
     line: Rect,
     radius: f32,
+    shape: CornerShape,
     color: impl Fn(i64, i64) -> [u8; 4],
 ) {
     for row in 0..area.height {
@@ -166,7 +202,7 @@ fn paint_area(
             if !rect::inside(area, 0.0, x, y) {
                 continue;
             }
-            if radius > 0.0 && !rect::inside(line, radius, x, y) {
+            if radius > 0.0 && !rect::inside_shaped(line, radius, shape, x, y) {
                 continue;
             }
             let (Ok(px), Ok(py)) = (u32::try_from(x), u32::try_from(y)) else {

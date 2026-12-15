@@ -16,7 +16,7 @@ use relative::relative_offsets;
 use zip_dom::{Document, NodeId};
 use zip_style::ComputedStyles;
 
-mod inline_blocks;
+pub(crate) mod inline_blocks;
 mod relative;
 mod size;
 
@@ -355,8 +355,8 @@ pub(crate) fn layout_block_sized(
     // the floats of the first band.
     let text_top = content.y + children_height;
     let (text_x, text_width) = floats.free(text_top, content);
-    let text_height = text::layout_inline(
-        document, styles, node, text_x, text_top, text_width, flow.runs,
+    let text_height = text::layout_inline_in(
+        document, styles, node, text_x, text_top, text_width, inside, flow,
     );
     let content_height = clamp_height(
         style,

@@ -5,6 +5,7 @@
 //! a border, and the corner radius of the box clips both.
 
 use crate::RgbaImage;
+use zip_layout::CornerShape;
 
 /// A rectangle of the canvas, in device pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,45 +80,27 @@ impl Rect {
 /// than `radius` from the corner centre. A pixel outside the rectangle never
 /// counts, and a zero radius gives the rectangle itself.
 pub(crate) fn inside(frame: Rect, radius: f32, x: i64, y: i64) -> bool {
-    let left = x - i64::from(frame.x);
-    let top = y - i64::from(frame.y);
-    if left < 0 || top < 0 || left >= i64::from(frame.width) || top >= i64::from(frame.height) {
-        return false;
-    }
-    if radius <= 0.0 {
-        return true;
-    }
-    let width = frame.width as f32;
-    let height = frame.height as f32;
-    let centre_x = left as f32 + 0.5;
-    let centre_y = top as f32 + 0.5;
-    let across = if centre_x < radius {
-        radius - centre_x
-    } else if centre_x > width - radius {
-        centre_x - (width - radius)
-    } else {
-        0.0
-    };
-    let down = if centre_y < radius {
-        radius - centre_y
-    } else if centre_y > height - radius {
-        centre_y - (height - radius)
-    } else {
-        0.0
-    };
-    across * across + down * down <= radius * radius
+    crate::corner::inside(frame, radius, CornerShape::Round, 0.0, x, y)
 }
 
-/// Fills one rectangle of a box, clipped by the rounded corners of the box.
-///
-/// `frame` is the whole border box and carries the radius, `area` is the part
-/// to fill. A square box takes the plain [`RgbaImage::fill_rect`] path, so a
-/// box without a radius paints exactly what it painted before.
-pub(crate) fn fill(image: &mut RgbaImage, frame: Rect, area: Rect, color: [u8; 4], radius: f32) {
+/// Reports whether a pixel is inside a box with the given corner shape.
+pub(crate) fn inside_shaped(frame: Rect, radius: f32, shape: CornerShape, x: i64, y: i64) -> bool {
+    crate::corner::inside(frame, radius, shape, 0.0, x, y)
+}
+
+/// Fills one rectangle of a box, clipped by the shaped corners of the box.
+pub(crate) fn fill_shaped(
+    image: &mut RgbaImage,
+    frame: Rect,
+    area: Rect,
+    color: [u8; 4],
+    radius: f32,
+    shape: CornerShape,
+) {
     if frame.is_empty() || area.is_empty() {
         return;
     }
-    if radius <= 0.0 {
+    if radius <= 0.0 && shape == CornerShape::Round {
         paint(image, area, color);
         return;
     }
@@ -136,7 +119,7 @@ pub(crate) fn fill(image: &mut RgbaImage, frame: Rect, area: Rect, color: [u8; 4
     }
     for row in top..bottom {
         for column in left..right {
-            if !inside(frame, radius, column, row) {
+            if !inside_shaped(frame, radius, shape, column, row) {
                 continue;
             }
             let (Ok(x), Ok(y)) = (u32::try_from(column), u32::try_from(row)) else {
@@ -145,6 +128,49 @@ pub(crate) fn fill(image: &mut RgbaImage, frame: Rect, area: Rect, color: [u8; 4
             set(image, x, y, color);
         }
     }
+}
+
+/// Paints the band of a solid border: inside the shaped box and outside its
+/// inner shape, which the border width strips.
+pub(crate) fn paint_band(
+    image: &mut RgbaImage,
+    frame: Rect,
+    width: f32,
+    color: [u8; 4],
+    radius: f32,
+    shape: CornerShape,
+) {
+    if frame.is_empty() || width <= 0.0 {
+        return;
+    }
+    let image_width = i64::from(image.width());
+    let image_height = i64::from(image.height());
+    let left = i64::from(frame.x).max(0);
+    let top = i64::from(frame.y).max(0);
+    let right = (i64::from(frame.x) + i64::from(frame.width)).min(image_width);
+    let bottom = (i64::from(frame.y) + i64::from(frame.height)).min(image_height);
+    for row in top..bottom {
+        for column in left..right {
+            let outer = crate::corner::inside(frame, radius, shape, 0.0, column, row);
+            let inner = crate::corner::inside(frame, radius, shape, width, column, row);
+            if !outer || inner {
+                continue;
+            }
+            let (Ok(x), Ok(y)) = (u32::try_from(column), u32::try_from(row)) else {
+                continue;
+            };
+            set(image, x, y, color);
+        }
+    }
+}
+
+/// Fills one rectangle of a box, clipped by the rounded corners of the box.
+///
+/// `frame` is the whole border box and carries the radius, `area` is the part
+/// to fill. A square box takes the plain [`RgbaImage::fill_rect`] path, so a
+/// box without a radius paints exactly what it painted before.
+pub(crate) fn fill(image: &mut RgbaImage, frame: Rect, area: Rect, color: [u8; 4], radius: f32) {
+    fill_shaped(image, frame, area, color, radius, CornerShape::Round);
 }
 
 /// Paints one rectangle in one color, opaque or translucent.

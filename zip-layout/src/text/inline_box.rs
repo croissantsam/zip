@@ -2,10 +2,13 @@
 //!
 //! The element takes a box in the line, like a `textarea` control, but its
 //! content is the inline content of the element itself: text, inline elements
-//! and `<br>`. A declared `width` or `height` sizes the content box; without a
-//! width the box is as wide as its content, and without a height it is as tall
-//! as its lines. A block child of the box is not laid out here, and the box
-//! counts no margin: this slice reads neither.
+//! and `<br>`, plus the block children of the element, which the emit pass lays
+//! out in the content box of the inline box. A declared `width` or `height`
+//! sizes the content box; without a width the box is as wide as its content
+//! (the inline content or the block children, whichever is wider, bounded by
+//! the line), and without a height it is as tall as its lines and its block
+//! children. The box counts no margin: this slice does not read one for an
+//! inline-block.
 
 use super::collect::{Token, collect};
 use super::lines;
@@ -94,6 +97,18 @@ pub(super) struct InlineBox {
     available: f32,
     /// Where the box stands in its line: its `vertical-align`.
     vertical: Vertical,
+    /// The element the box stands for, whose block children it lays out.
+    node: NodeId,
+    /// The block children of the element, in document order.
+    blocks: Vec<NodeId>,
+    /// Preferred width of the block children, in CSS pixels.
+    blocks_width: f32,
+    /// Height the block children take in the content box, set by the measure
+    /// pass before the lines are built.
+    blocks_height: f32,
+    /// True when the box is positioned (`position` other than `static`), so it
+    /// is the containing block of its positioned descendants.
+    positioned: bool,
 }
 
 impl InlineBox {
@@ -129,6 +144,21 @@ impl InlineBox {
         }
         let rtl = super::style::is_rtl(document, styles, node);
         let vertical = Vertical::read(computed, style.line_height);
+        let blocks = crate::flow::inline_blocks::children(document, styles, node);
+        let blocks_width = blocks
+            .iter()
+            .map(|child| {
+                block_preferred(
+                    document,
+                    styles,
+                    *child,
+                    &style,
+                    &text,
+                    available.max(0.0),
+                    0,
+                )
+            })
+            .fold(0.0, f32::max);
         Self {
             style,
             tokens,
@@ -139,7 +169,38 @@ impl InlineBox {
             rtl,
             available: available.max(0.0),
             vertical,
+            node,
+            blocks,
+            blocks_width,
+            blocks_height: 0.0,
+            positioned: crate::scheme(computed) != crate::Scheme::Flow,
         }
+    }
+
+    /// True when the element has block children for the emit pass to lay out.
+    pub(super) fn has_blocks(&self) -> bool {
+        !self.blocks.is_empty()
+    }
+
+    /// The element the box stands for.
+    pub(super) fn node(&self) -> NodeId {
+        self.node
+    }
+
+    /// True when the box is the containing block of its positioned
+    /// descendants.
+    pub(super) fn positioned(&self) -> bool {
+        self.positioned
+    }
+
+    /// The declared height of the content box, when it has one.
+    pub(super) fn declared_height(&self) -> Option<f32> {
+        self.height.map(|height| height.max(0.0))
+    }
+
+    /// Records the height the block children take in the content box.
+    pub(super) fn set_blocks_height(&mut self, height: f32) {
+        self.blocks_height = height.max(0.0);
     }
 
     /// Width of the content box, in CSS pixels.
@@ -170,16 +231,20 @@ impl InlineBox {
                 Token::Inline(inside) => line += inside.outer_width(),
             }
         }
-        widest.max(line).min(self.available)
+        widest.max(line).max(self.blocks_width).min(self.available)
     }
 
     /// Height of the content box, in CSS pixels.
+    ///
+    /// The block children come first in the content box and the lines after
+    /// them, as the block flow lays out the blocks of a box before its inline
+    /// content.
     pub(super) fn height(&self) -> f32 {
         if let Some(height) = self.height {
             return height.max(0.0);
         }
         let lines = self.lines();
-        lines
+        let text: f32 = lines
             .iter()
             .map(|line| {
                 if line.height > 0.0 {
@@ -188,7 +253,8 @@ impl InlineBox {
                     self.style.line_height
                 }
             })
-            .sum()
+            .sum();
+        text + self.blocks_height
     }
 
     /// The lines of the content, at the width of the content box.
@@ -228,4 +294,69 @@ impl InlineBox {
         let padding = self.padding();
         (self.border() + padding[3], self.border() + padding[0])
     }
+}
+
+/// Preferred width of one block child of an inline box, in CSS pixels.
+///
+/// A declared `width` gives the outer width (margins, padding and border
+/// included). An `auto` width is the widest of the inline content on one line
+/// and of the block children, which is the shrink-to-fit rule of an inline
+/// box. `depth` bounds a tree deeper than any page this slice lays out.
+fn block_preferred(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+    parent_style: &TextStyle,
+    parent_text: &str,
+    available: f32,
+    depth: usize,
+) -> f32 {
+    if depth > 8 {
+        return 0.0;
+    }
+    let computed = styles.get(node);
+    let (style, text) = super::style::resolve(computed, parent_style, parent_text);
+    let metrics = crate::horizontal(computed, available, 0.0);
+    if let Some(declared) = crate::length_px(computed, PropertyId::Width, available) {
+        let margins = crate::margin_px(computed, PropertyId::MarginLeft, available)
+            + crate::margin_px(computed, PropertyId::MarginRight, available);
+        return declared
+            + metrics.padding_left
+            + metrics.padding_right
+            + 2.0 * metrics.border_width
+            + margins;
+    }
+    let mut tokens = Vec::new();
+    let mut pending = false;
+    if let Some(current) = document.node(node) {
+        for child in current.children() {
+            collect(
+                document,
+                styles,
+                *child,
+                &style,
+                &text,
+                available,
+                &mut tokens,
+                &mut pending,
+            );
+        }
+    }
+    let mut widest = 0.0f32;
+    if !tokens.is_empty() {
+        let lines = lines::build(&tokens, f32::MAX, Indent::none());
+        widest = lines.iter().map(|line| line.width).fold(0.0, f32::max);
+    }
+    for child in crate::flow::inline_blocks::children(document, styles, node) {
+        widest = widest.max(block_preferred(
+            document,
+            styles,
+            child,
+            &style,
+            &text,
+            available,
+            depth + 1,
+        ));
+    }
+    widest.max(0.0)
 }

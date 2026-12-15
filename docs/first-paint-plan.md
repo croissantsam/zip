@@ -147,13 +147,13 @@ never from reading the code.
 
 | Run | Cases | Pass | Fail | Skip |
 |---|---|---|---|---|
-| `css/`, engine against engine | 18,990 | 861 | 1,765 | 16,364 |
+| `css/`, engine against engine | 18,990 | 883 | 1,746 | 16,361 |
 | `css/css-text`, engine against engine | 1,547 | 175 | 184 | 1,188 |
 
-- Full run: 861 pass, 1,765 fail and 16,364 skip with reason 8,543 `text`,
-  4,086 `script`, 1,653 `resource`, 1,317 `paint`, 748 `color` and 17 `missing`.
-  The expectation file comes from that run, 18,129 entries, and
-  `compare --complete` says `18129 expected outcomes matched`.
+- Full run: 883 pass, 1,746 fail and 16,361 skip with reason 8,543 `text`,
+  4,086 `script`, 1,653 `resource`, 1,317 `paint`, 745 `color` and 17 `missing`.
+  The expectation file comes from that run, 18,107 entries, and
+  `compare --complete` says `18107 expected outcomes matched`.
 - Floats are laid out: `float: left|right` keeps its margin box in the band of
   the flow, following content wraps beside the floats of its first band, a
   negative margin lets two floats overlap, and a box that starts a formatting
@@ -240,6 +240,20 @@ never from reading the code.
 - The `clip-path` mask reads `circle()`, `ellipse()` and `inset()` as well as
   `polygon()`; no page moves, because most remaining cases use an SVG
   `url(#clip)` or the text of a masked box.
+- Block-in-inline is complete: a block lifted out of a `span` keeps the text
+  before and after it, and its top margin collapses with its parent
+  (`margin.rs::first_block_child`). `css/CSS2/box-display` goes from 16 to 21
+  pass and 0 fail, `css/CSS2` from 36 to 41. An `inline-block` lays out its
+  block children inside its content box through the new
+  `text::layout_inline_in`.
+- `currentcolor` resolves inside `color-mix()` and relative colours, and the
+  cascade applies `inherit` to any property. `css/css-color` goes from 2 to 18
+  pass. The 15 relative-colour spaces live in `color/relative.rs`.
+- The corner shapes are painted: `bevel`, `scoop`, `notch`, `square`, `round`
+  and a `squircle` approximated by a superellipse, with the border band drawn as
+  the difference of the outer and inner shapes. No page passes yet: most cases
+  declare `box-sizing: border-box`, which the engine does not read, and the
+  per-corner forms need four shapes instead of one.
 - A tile smaller than a pixel paints its whole area, so
   `background-size-near-zero-gradient` passes, and an outer shadow keeps half
   its blur past the edge. `css/css-backgrounds` goes from 13 to 14 pass.
@@ -387,10 +401,10 @@ never from reading the code.
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance-status.md` says which scope it uses.
-- The full run of the pin gives 861 pass, 1,765 fail and 16,364 skip: 748
+- The full run of the pin gives 883 pass, 1,746 fail and 16,361 skip: 745
   pairs paint the same single color (`color`), 8,543 have text in another font,
   1,653 need a resource, 1,317 hold an element the engine cannot paint, 4,086
-  run a script and 17 lack the reference file. 861 of 18,990 files is 4.5%, and
+  run a script and 17 lack the reference file. 883 of 18,990 files is 4.6%, and
   every other file carries a stated reason, as §16 requires.
 
 ## Risks

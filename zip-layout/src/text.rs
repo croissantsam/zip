@@ -16,6 +16,11 @@
 //! absolutely positioned one, is laid out by its own pass, so this module skips
 //! it and its subtree. The collection of the tokens is in `collect.rs`, the
 //! line boxes in `lines.rs`, and the style of the text in `style.rs`.
+//!
+//! An `inline-block` box may hold block children. Its own pass lays them out in
+//! its content box when the layout flow is in reach; before the line that holds
+//! the box is built, a measure pass lays them out in a scratch flow so the box
+//! takes the height they give it.
 
 mod collect;
 mod control;
@@ -24,12 +29,15 @@ mod inline_box;
 mod lines;
 mod style;
 
-use crate::TextRun;
-use emit::{Frame, emit};
+use crate::{Containing, ContentRect, Flow, TextRun};
+use collect::Token;
+use emit::{Frame, Sink, emit};
+use inline_box::InlineBox;
 use style::{
     Alignment, alignment, block_style, is_rtl, justifies_all, last_alignment, text_box_trim,
     text_indent,
 };
+use zip_base::ViewportSize;
 use zip_dom::{Document, NodeId};
 use zip_style::ComputedStyles;
 
@@ -37,7 +45,10 @@ use zip_style::ComputedStyles;
 ///
 /// `x`, `y` and `width` are the top left corner and the width of the content
 /// box. Returns the height the lines add to the content box, which
-/// `text-box-trim` may reduce.
+/// `text-box-trim` may reduce. This form has no layout flow: an inline box that
+/// holds block children keeps the layout of its inline content alone, because
+/// there is no box list to lay the blocks into. A caller that has the flow
+/// calls [`layout_inline_in`] instead.
 pub(crate) fn layout_inline(
     document: &Document,
     styles: &ComputedStyles<'_>,
@@ -46,6 +57,53 @@ pub(crate) fn layout_inline(
     y: f32,
     width: f32,
     runs: &mut Vec<TextRun>,
+) -> f32 {
+    let mut sink = Sink::Runs(runs);
+    layout(document, styles, node, x, y, width, None, &mut sink)
+}
+
+/// Lays out the inline content of one block into the layout flow.
+///
+/// The sibling of [`layout_inline`] for a caller that has the flow: the block
+/// children of an `inline-block` are laid out in its content box, into
+/// `flow.boxes`, and counted in its height. `containing` is the containing
+/// block that positioned descendants of the content resolve against.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn layout_inline_in<'f>(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+    x: f32,
+    y: f32,
+    width: f32,
+    containing: Containing,
+    flow: &mut Flow<'f>,
+) -> f32 {
+    let mut sink = Sink::Flow(flow);
+    layout(
+        document,
+        styles,
+        node,
+        x,
+        y,
+        width,
+        Some(containing),
+        &mut sink,
+    )
+}
+
+/// The body of both entry points: collects the tokens, measures the inline
+/// boxes, builds the lines and emits them into the sink.
+#[allow(clippy::too_many_arguments)]
+fn layout<'f>(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+    x: f32,
+    y: f32,
+    width: f32,
+    containing: Option<Containing>,
+    sink: &mut Sink<'_, 'f>,
 ) -> f32 {
     let (style, text) = block_style(document, styles, node);
     let mut tokens = Vec::new();
@@ -65,6 +123,13 @@ pub(crate) fn layout_inline(
     }
     if tokens.is_empty() {
         return 0.0;
+    }
+    // An inline box with block children takes the height of those blocks, which
+    // is known only after they are laid out. The measure pass lays them out in
+    // a scratch flow, so the box has its height before the line is built.
+    if let Sink::Flow(flow) = sink {
+        let viewport = flow.viewport;
+        measure(document, styles, &mut tokens, viewport);
     }
     let content_width = width.max(0.0);
     let indent = text_indent(styles.get(node), content_width, style.font_size);
@@ -95,6 +160,82 @@ pub(crate) fn layout_inline(
         line_height: style.line_height,
         trim_start,
         trim_end,
+        containing: containing.unwrap_or(Containing {
+            x,
+            y,
+            width: content_width,
+            height: None,
+        }),
     };
-    emit(&lines, &frame, runs)
+    emit(&lines, &frame, document, styles, sink)
+}
+
+/// Measures the block children of every inline box of a block, before the lines
+/// are built.
+///
+/// An inline box may itself hold inline boxes, whose lines count their own block
+/// children, so the walk goes into the tokens of each box first.
+fn measure(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    tokens: &mut [Token],
+    viewport: ViewportSize,
+) {
+    for token in tokens {
+        let Token::Inline(inside) = token else {
+            continue;
+        };
+        measure(document, styles, &mut inside.tokens, viewport);
+        if inside.has_blocks() {
+            let height = measure_blocks(document, styles, inside, viewport);
+            inside.set_blocks_height(height);
+        }
+    }
+}
+
+/// Lays the block children of one inline box out in a scratch flow, to get the
+/// height they take in its content box.
+///
+/// The scratch flow has its own box and run lists, so nothing of the measure
+/// reaches the page. The width is the width of the inline box, and the boxes
+/// start at the origin: only the height matters here.
+fn measure_blocks(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    inside: &InlineBox,
+    viewport: ViewportSize,
+) -> f32 {
+    let width = inside.width().max(0.0);
+    let padding = inside.padding();
+    let border = inside.border();
+    let content = ContentRect {
+        x: 0.0,
+        y: 0.0,
+        width,
+        height: inside.declared_height(),
+    };
+    let containing = Containing {
+        x: 0.0,
+        y: 0.0,
+        width: width + padding[1] + padding[3] + 2.0 * border,
+        height: None,
+    };
+    let mut boxes = Vec::new();
+    let mut runs = Vec::new();
+    let mut rules = Vec::new();
+    let mut scratch = Flow {
+        boxes: &mut boxes,
+        runs: &mut runs,
+        rules: &mut rules,
+        viewport,
+    };
+    crate::layout_children(
+        document,
+        inside.node(),
+        styles,
+        content,
+        false,
+        containing,
+        &mut scratch,
+    )
 }

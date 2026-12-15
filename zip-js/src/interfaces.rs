@@ -199,11 +199,19 @@ const CLASSES: &str = r#"
 
   function wrap(document, method, name, length) {
     var original = document[method];
+    // A document object can be built again for another realm, and the element
+    // of a call takes the interface of that realm. Wrapping once per realm
+    // keeps the last realm outermost and stops a second wrap on the same
+    // realm, which would make the wrapper call itself many times.
+    if (typeof original !== 'function' || original.__zipAdoptRealm === globalThis) {
+      return;
+    }
     var wrapper = function () {
       var element = original.apply(document, arguments);
       adopt(element);
       return element;
     };
+    Object.defineProperty(wrapper, '__zipAdoptRealm', { value: globalThis });
     Object.defineProperty(wrapper, 'name', { value: name, configurable: true });
     Object.defineProperty(wrapper, 'length', { value: length, configurable: true });
     define(document, method, wrapper);
@@ -695,6 +703,33 @@ const CLASSES: &str = r#"
       globalThis.__zipFormSubmit(form, target);
     }
   };
+
+  // `hidden` reflects the `hidden` attribute: `until-found` in any ASCII case
+  // is that string, another value is true, and an absent attribute is false.
+  getter(Element.prototype, 'hidden', function () {
+    if (this === null || typeof this !== 'object') return undefined;
+    var value = this.getAttribute('hidden');
+    if (value === null) return false;
+    if (asciiLower(value) === 'until-found') return 'until-found';
+    return true;
+  });
+  setter(Element.prototype, 'hidden', function (value) {
+    if (this === null || typeof this !== 'object') return;
+    if (typeof value === 'string') {
+      if (asciiLower(value) === 'until-found') {
+        this.setAttribute('hidden', 'until-found');
+        return;
+      }
+      if (value === '') {
+        this.removeAttribute('hidden');
+        return;
+      }
+      this.setAttribute('hidden', '');
+      return;
+    }
+    if (value) this.setAttribute('hidden', '');
+    else this.removeAttribute('hidden');
+  });
 
   getter(HTMLElement.prototype, 'disabled', function () {
     return this.hasAttribute('disabled');

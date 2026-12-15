@@ -57,9 +57,9 @@ pub(crate) fn border(style: Option<&ComputedStyle<'_>>) -> (f32, Option<[u8; 4]>
     }
     let text = style.get(PropertyId::BorderColor);
     let color = if text.trim().eq_ignore_ascii_case("currentcolor") {
-        color::parse(style.get(PropertyId::Color))
+        element_color(style)
     } else {
-        color::parse(text)
+        color::parse_with(text, element_color(style))
     };
     (width, color)
 }
@@ -178,9 +178,19 @@ fn compose(outer: Transform, inner: Transform) -> Transform {
     }
 }
 
+/// Reads `color` of the element, the value `currentcolor` stands for.
+///
+/// The cascade keeps declarations as written, so a `color-mix()` or a relative
+/// color that names `currentcolor` is resolved here against the `color` of the
+/// element that carries the property, not the one that declared it.
+fn element_color(style: &ComputedStyle<'_>) -> Option<[u8; 4]> {
+    color::parse(style.get(PropertyId::Color))
+}
+
 /// Reads the declared background color of a box.
 pub(crate) fn background(style: Option<&ComputedStyle<'_>>) -> Option<[u8; 4]> {
-    style.and_then(|style| color::parse(style.get(PropertyId::BackgroundColor)))
+    let style = style?;
+    color::parse_with(style.get(PropertyId::BackgroundColor), element_color(style))
 }
 
 /// Reads the background gradient of a box that is `width` by `height` CSS

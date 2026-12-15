@@ -8,14 +8,20 @@
 
 use crate::RgbaImage;
 use crate::rect::{self, Rect};
-use zip_layout::BoxShadow;
+use zip_layout::{BoxShadow, CornerShape};
 
 /// Paints the shadow of one box, behind the box itself.
 ///
 /// A transparent color, a box with no pixel or a spread that removes the shadow
 /// paints nothing. The shadow is clipped to the canvas, because an offset may
 /// put part of it outside the page.
-pub(crate) fn paint(image: &mut RgbaImage, frame: Rect, radius: f32, shadow: &BoxShadow) {
+pub(crate) fn paint(
+    image: &mut RgbaImage,
+    frame: Rect,
+    radius: f32,
+    shadow: &BoxShadow,
+    shape: CornerShape,
+) {
     if frame.is_empty() || shadow.color[3] == 0 {
         return;
     }
@@ -55,7 +61,7 @@ pub(crate) fn paint(image: &mut RgbaImage, frame: Rect, radius: f32, shadow: &Bo
         width: width.saturating_sub(2 * pad.max(0) as u32),
         height: height.saturating_sub(2 * pad.max(0) as u32),
     };
-    let mut mask = mask(&area, &sharp, radius);
+    let mut mask = mask(&area, &sharp, radius, shape);
     let kernel = (blur(shadow.blur) / 2.0).round() as usize;
     if kernel > 0 {
         blur_mask(&mut mask, width as usize, height as usize, kernel);
@@ -85,13 +91,13 @@ fn blur(value: f32) -> f32 {
 ///
 /// A pixel is covered when it falls in the rectangle with its corners rounded,
 /// which is the shape of the box the shadow copies.
-fn mask(area: &Rect, sharp: &Rect, radius: f32) -> Vec<u8> {
+fn mask(area: &Rect, sharp: &Rect, radius: f32, shape: CornerShape) -> Vec<u8> {
     let mut mask = vec![0_u8; area.width as usize * area.height as usize];
     for row in 0..i64::from(area.height) {
         for column in 0..i64::from(area.width) {
             let x = i64::from(area.x) + column;
             let y = i64::from(area.y) + row;
-            if rect::inside(*sharp, radius, x, y) {
+            if rect::inside_shaped(*sharp, radius, shape, x, y) {
                 if let Some(cell) =
                     mask.get_mut(row as usize * area.width as usize + column as usize)
                 {

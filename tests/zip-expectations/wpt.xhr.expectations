@@ -58,10 +58,8 @@ skip xhr/resources/well-formed.xml @xhr 0 tests, 0 passed, 0 failed, 0 timed out
 fail xhr/response-body-errors.any.js @xhr 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
 fail xhr/responseType-document-in-worker.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail xhr/responseXML-unavailable-in-worker.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail xhr/responsetype.any.js @xhr 50 tests, 36 passed, 14 failed, 0 timed out, 0.1s
 fail xhr/responsexml-invalid-type.html @xhr 1 tests, 0 passed, 0 failed, 1 timed out, 0.0s
 skip xhr/security-consideration.sub.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail xhr/send-blob-with-no-mime-type.html @xhr 8 tests, 0 passed, 8 failed, 0 timed out, 0.3s
 fail xhr/send-data-es-object.any.js @xhr 3 tests, 2 passed, 1 failed, 0 timed out, 0.1s
 fail xhr/send-data-formdata.any.js @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
 fail xhr/send-document-lone-surrogate.html @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s

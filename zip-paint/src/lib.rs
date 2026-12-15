@@ -20,6 +20,7 @@
 
 mod border;
 mod clip;
+mod corner;
 mod decor;
 mod gap;
 mod gradient;
@@ -152,17 +153,17 @@ fn paint_layers(image: &mut RgbaImage, block: &zip_layout::BlockBox, frame: Rect
     let saved = mask.as_ref().map(|_| clip::save(image, frame));
 
     if let Some(shadow) = block.shadow {
-        shadow::paint(image, frame, radius, &shadow);
+        shadow::paint(image, frame, radius, &shadow, block.corner_shape);
     }
     if let Some(background) = visible(block.background) {
-        rect::fill(image, frame, frame, background, radius);
+        rect::fill_shaped(image, frame, frame, background, radius, block.corner_shape);
     }
     if let Some(gradient) = block.gradient {
         // A layer repeats one tile across the area `background-clip` keeps; a
         // box with no layer paints its gradient once over the border box.
         match block.layer {
             Some(layer) => tile::paint(image, &layer, &gradient),
-            None => gradient::paint(image, frame, &gradient, radius),
+            None => gradient::paint(image, frame, &gradient, radius, block.corner_shape),
         }
     }
     if let Some(color) = visible(block.border_color) {
@@ -173,6 +174,7 @@ fn paint_layers(image: &mut RgbaImage, block: &zip_layout::BlockBox, frame: Rect
             color,
             block.border_style,
             radius,
+            block.corner_shape,
         );
     }
     if let Some(outline) = block.outline {
@@ -188,6 +190,12 @@ fn paint_layers(image: &mut RgbaImage, block: &zip_layout::BlockBox, frame: Rect
 fn paint_shadow(image: &mut RgbaImage, block: &zip_layout::BlockBox) {
     let frame = Rect::of_box(block).clip(block.clip);
     if let Some(shadow) = block.shadow {
-        shadow::paint(image, frame, frame.radius(block.border_radius), &shadow);
+        shadow::paint(
+            image,
+            frame,
+            frame.radius(block.border_radius),
+            &shadow,
+            block.corner_shape,
+        );
     }
 }

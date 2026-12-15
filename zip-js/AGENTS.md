@@ -255,7 +255,9 @@ a  plain `location` object. The setters go back through the brick, so a value
 - `send()` on a request opened with `async` false runs on the page thread and
   returns at `DONE`, with `status`, `responseText`, `response`, `responseURL`
   and `getAllResponseHeaders` ready. It fires no `loadstart`, no `progress` and
-  no upload event. A failure goes to `DONE` and throws `NetworkError`.
+  no upload event. A failure goes to `DONE` and throws `NetworkError`. A
+  `Blob` body sends its stored bytes, with its type as the content type only
+  when it has one.
 - Every event the agent makes is trusted, so `isTrusted` is true and only a
   script-made event reads false. `loadstart`, `progress`, `load`, `error`,
   `abort`, `loadend` and `timeout` are `ProgressEvent`s that carry the bytes the
@@ -341,6 +343,12 @@ a  plain `location` object. The setters go back through the brick, so a value
   the channel.
 - `Element.getClientRects` and `getBoundingClientRect` answer a zero-size
   rectangle, because the bindings lay nothing out; the test driver reads `[0]`.
+  `Element.hidden` reflects the `hidden` attribute: `until-found` in any ASCII
+  case reads and sets that string, another value reads true, and an absent
+  attribute reads false. `getComputedStyle(element)` answers a read-only
+  declaration with `display`, `visibility`, `color` and `content-visibility`:
+  `display` is `none` for a hidden element except `hidden=until-found`, which
+  gives `content-visibility: hidden`.
   `document.execCommand` answers `false`, except `insertText` and `insertHTML`,
   which insert at the caret of the focused field and fire a trusted, cancelable
   `beforeinput` and then `input`, and `delete` and `selectAll`, which edit the

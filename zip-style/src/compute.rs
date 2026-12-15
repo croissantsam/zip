@@ -45,6 +45,10 @@ impl<'a> ComputedStyles<'a> {
                 .and_then(slot)
                 .and_then(|index| values.get(index).copied())
                 .unwrap_or_else(ComputedStyle::initial);
+            // The parent style is kept for the `inherit` keyword: a
+            // non-inherited property reset below still takes the parent value
+            // when the declaration asks for it.
+            let inherited = style;
             for property in PropertyId::ALL {
                 if !property.is_inherited() {
                     style.set(property, property.initial());
@@ -58,7 +62,7 @@ impl<'a> ComputedStyles<'a> {
                 ignored += cascade::collect(&facts, node, sheets, &mut candidates);
                 let inline = inline_declarations(document, node);
                 ignored += cascade::collect_inline(&inline, &facts, node, &mut candidates);
-                cascade::apply(&mut candidates, &mut style);
+                cascade::apply(&mut candidates, &mut style, &inherited);
                 resolve_current_color(&mut style);
                 elements += 1;
             }

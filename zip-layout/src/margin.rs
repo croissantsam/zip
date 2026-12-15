@@ -78,16 +78,30 @@ pub(crate) struct ContentRect {
 }
 
 /// Returns the first block child of a node, in tree order.
+///
+/// A block held by an inline wrapper counts as a child of the parent: the
+/// block flow lifts it there (`flow::inline_blocks`), so its top margin is the
+/// one that collapses with the parent's. A flex container keeps the direct
+/// children only, because its items are its children, not the blocks inside
+/// them.
 pub(crate) fn first_block_child(
     document: &Document,
     node: NodeId,
     styles: &ComputedStyles<'_>,
 ) -> Option<NodeId> {
-    document
-        .node(node)?
-        .children()
-        .iter()
-        .copied()
+    if flex::is_flex(styles.get(node)) {
+        return document
+            .node(node)?
+            .children()
+            .iter()
+            .copied()
+            .find(|child| {
+                is_block_child(document, *child, styles)
+                    && scheme(styles.get(*child)) != Scheme::Absolute
+            });
+    }
+    crate::flow::inline_blocks::children(document, styles, node)
+        .into_iter()
         .find(|child| {
             is_block_child(document, *child, styles)
                 && scheme(styles.get(*child)) != Scheme::Absolute

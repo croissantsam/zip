@@ -32,6 +32,7 @@ const CLASSES: &str = r#"
     'background-image border border-bottom border-collapse border-color border-left ' +
     'border-radius border-right border-spacing border-style border-top border-width ' +
     'bottom box-shadow box-sizing caption-side clear clip color column-count ' +
+    'content-visibility ' +
     'column-gap content cursor display empty-cells filter flex flex-basis ' +
     'flex-direction flex-grow flex-shrink flex-wrap float font font-family font-size ' +
     'font-style font-variant font-weight gap grid grid-area grid-column grid-row ' +
@@ -178,8 +179,16 @@ const CLASSES: &str = r#"
     datalist: true, area: true, noscript: true
   };
 
+  // `hidden=until-found` keeps the box and hides its content instead.
+  function hiddenUntilFound(element) {
+    if (typeof element.getAttribute !== 'function') return false;
+    var value = element.getAttribute('hidden');
+    return value !== null && String(value).toLowerCase() === 'until-found';
+  }
+
   function defaultDisplay(element) {
-    if (typeof element.hasAttribute === 'function' && element.hasAttribute('hidden')) {
+    if (typeof element.hasAttribute === 'function' && element.hasAttribute('hidden') &&
+        !hiddenUntilFound(element)) {
       return 'none';
     }
     var tag = String(element.localName || '').toLowerCase();
@@ -213,6 +222,9 @@ const CLASSES: &str = r#"
     }
     if (find(items, 'color') === -1) {
       put(items, 'color', inherited(element, 'color', 'rgb(0, 0, 0)'), false);
+    }
+    if (find(items, 'content-visibility') === -1) {
+      put(items, 'content-visibility', hiddenUntilFound(element) ? 'hidden' : 'visible', false);
     }
     return items;
   }

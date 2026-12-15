@@ -2,13 +2,12 @@
 //!
 //! CSS breaks an inline box around a block box: the wrapper and its content
 //! become anonymous blocks. The text pass already skips a block child of an
-//! inline element, so the block is laid out by nobody. When the wrapper holds
-//! no inline content before its first block, the wrapper builds nothing above
-//! that block: the block can take the wrapper's place among the block children
-//! of its parent, which is what the reference pages of `block-in-inline` show.
-//! A wrapper with text or a `<br>` before its block is left as it is, because
-//! the anonymous block before it needs a line the text pass lays out after the
-//! block children.
+//! inline element, so the block is laid out by nobody. The wrapper yields its
+//! blocks to the block children of its parent: they take the wrapper's place in
+//! the block flow, and what is left of the wrapper (text, inline elements) is
+//! collected by the text pass of the parent. The reference pages of
+//! `block-in-inline` put the same blocks directly in the parent and their text
+//! through the same text pass, so the two agree.
 
 use crate::*;
 use zip_dom::{Document, NodeId};
@@ -19,9 +18,11 @@ const SILENT: [&str; 6] = ["script", "style", "template", "noscript", "title", "
 
 /// Returns the children of `parent` to lay out in the block flow, in order.
 ///
-/// A block-level child keeps its place. The blocks of an inline wrapper that
-/// carries no content before them take the wrapper's place.
-pub(super) fn children(
+/// A block-level child keeps its place. The blocks of an inline wrapper take
+/// the wrapper's place: the text pass skips a block child of an inline element,
+/// and the inline content of the wrapper keeps its place in the text pass, so
+/// the wrapper yields its blocks whether or not it has text around them.
+pub(crate) fn children(
     document: &Document,
     styles: &ComputedStyles<'_>,
     parent: NodeId,
@@ -95,20 +96,13 @@ fn lift(
         return false;
     }
     let mut local = Vec::new();
-    // True once a block has been found: content that follows it is collected by
-    // the text pass and laid out after the block children, which is its place.
-    let mut after_block = false;
     for child in current.children() {
         let Some(inner) = document.node(*child) else {
             continue;
         };
-        if let Some(text) = inner.data().as_text() {
-            if !visible(text) {
-                continue;
-            }
-            if !after_block {
-                return false;
-            }
+        if inner.data().as_text().is_some() {
+            // Text of the wrapper stays in the text pass of the block it is
+            // laid out in, which lays it out after the block children.
             continue;
         }
         if inner.as_element().is_none() {
@@ -119,25 +113,16 @@ fn lift(
         }
         if block_level(document, *child, styles) {
             local.push(*child);
-            after_block = true;
             continue;
         }
         // Inline content of the wrapper: a `<br>`, a `textarea`, an
-        // inline-block or a positioned box. Before a block it needs a line of
-        // its own, so the wrapper cannot be lifted; after a block the text
-        // pass lays it out in its place.
+        // inline-block or a positioned box. It stays in the line of the block,
+        // which the text pass lays out.
         if inline_content(document, *child, styles) {
-            if !after_block {
-                return false;
-            }
             continue;
         }
-        let before = local.len();
         if !lift(document, styles, *child, &mut local) {
             return false;
-        }
-        if local.len() > before {
-            after_block = true;
         }
     }
     blocks.extend(local);
@@ -178,17 +163,4 @@ fn inline_content(document: &Document, node: NodeId, styles: &ComputedStyles<'_>
             .get(zip_style::PropertyId::Display)
             .eq_ignore_ascii_case("inline-block")
     }) || scheme(computed) != Scheme::Flow
-}
-
-/// Reports whether a text node carries a character that takes room.
-///
-/// White space collapses to nothing before an inline is broken, and a zero
-/// width character paints no glyph, so neither builds an anonymous block.
-fn visible(text: &str) -> bool {
-    !text.chars().all(|character| {
-        matches!(
-            character,
-            ' ' | '\t' | '\n' | '\r' | '\u{0C}' | '\u{200B}' | '\u{200C}' | '\u{200D}' | '\u{FEFF}'
-        )
-    })
 }

@@ -10,7 +10,7 @@
 
 use crate::RgbaImage;
 use crate::rect::{self, Rect};
-use zip_layout::BorderStyle;
+use zip_layout::{BorderStyle, CornerShape};
 
 /// Paints the border frame of a box.
 ///
@@ -23,12 +23,13 @@ pub(crate) fn paint(
     color: [u8; 4],
     style: BorderStyle,
     radius: f32,
+    shape: CornerShape,
 ) {
     let width = declared_width.round().max(0.0) as u32;
     if width == 0 || frame.is_empty() || style == BorderStyle::None {
         return;
     }
-    paint_frame(image, frame, width, color, style, radius);
+    paint_frame(image, frame, width, color, style, radius, shape);
 }
 
 /// Paints a frame of `width` pixels inside `frame`, with square corners.
@@ -42,10 +43,11 @@ pub(crate) fn frame(
     color: [u8; 4],
     style: BorderStyle,
 ) {
-    paint_frame(image, frame, width, color, style, 0.0);
+    paint_frame(image, frame, width, color, style, 0.0, CornerShape::Round);
 }
 
 /// Paints the four bands of a frame, clipped by the radius of `frame`.
+#[allow(clippy::too_many_arguments)]
 fn paint_frame(
     image: &mut RgbaImage,
     frame: Rect,
@@ -53,27 +55,35 @@ fn paint_frame(
     color: [u8; 4],
     style: BorderStyle,
     radius: f32,
+    shape: CornerShape,
 ) {
     if width == 0 || frame.is_empty() {
         return;
     }
     match style {
         BorderStyle::None => {}
-        BorderStyle::Solid => solid(image, frame, width, color, radius),
-        BorderStyle::Dashed => pattern(image, frame, width, color, radius, true),
-        BorderStyle::Dotted => pattern(image, frame, width, color, radius, false),
-        BorderStyle::Double => double(image, frame, width, color, radius),
-        BorderStyle::Groove => carved(image, frame, width, color, radius, true),
-        BorderStyle::Ridge => carved(image, frame, width, color, radius, false),
-        BorderStyle::Inset => bevel(image, frame, width, color, radius, true),
-        BorderStyle::Outset => bevel(image, frame, width, color, radius, false),
+        BorderStyle::Solid => solid(image, frame, width, color, radius, shape),
+        BorderStyle::Dashed => pattern(image, frame, width, color, radius, shape, true),
+        BorderStyle::Dotted => pattern(image, frame, width, color, radius, shape, false),
+        BorderStyle::Double => double(image, frame, width, color, radius, shape),
+        BorderStyle::Groove => carved(image, frame, width, color, radius, shape, true),
+        BorderStyle::Ridge => carved(image, frame, width, color, radius, shape, false),
+        BorderStyle::Inset => bevel(image, frame, width, color, radius, shape, true),
+        BorderStyle::Outset => bevel(image, frame, width, color, radius, shape, false),
     }
 }
 
 /// Paints a `double` frame: two bands of a third of the width, a gap between.
-fn double(image: &mut RgbaImage, frame: Rect, width: u32, color: [u8; 4], radius: f32) {
+fn double(
+    image: &mut RgbaImage,
+    frame: Rect,
+    width: u32,
+    color: [u8; 4],
+    radius: f32,
+    shape: CornerShape,
+) {
     let band = (width / 3).max(1);
-    solid(image, frame, band, color, radius);
+    solid(image, frame, band, color, radius, shape);
     let gap = band;
     let inner = width.saturating_sub(2 * band);
     let edge = (2 * band).min(frame.width / 2).min(frame.height / 2);
@@ -89,7 +99,7 @@ fn double(image: &mut RgbaImage, frame: Rect, width: u32, color: [u8; 4], radius
     if inside.is_empty() {
         return;
     }
-    solid(image, inside, inner, color, 0.0);
+    solid(image, inside, inner, color, 0.0, CornerShape::Round);
 }
 
 /// Paints a `groove` or a `ridge`: two bands, one dark and one light.
@@ -97,12 +107,14 @@ fn double(image: &mut RgbaImage, frame: Rect, width: u32, color: [u8; 4], radius
 /// A groove looks carved, so its outer band is dark on the top and the left and
 /// light on the other two sides; a ridge is the same frame with the tones
 /// swapped.
+#[allow(clippy::too_many_arguments)]
 fn carved(
     image: &mut RgbaImage,
     frame: Rect,
     width: u32,
     color: [u8; 4],
     radius: f32,
+    shape: CornerShape,
     groove: bool,
 ) {
     let light = tint(color, 1.2);
@@ -113,7 +125,7 @@ fn carved(
     } else {
         ((light, dark), (dark, light))
     };
-    sides(image, frame, half, radius, outer.0, outer.1);
+    sides(image, frame, half, radius, shape, outer.0, outer.1);
     let edge = half.min(frame.width / 2).min(frame.height / 2);
     if edge == 0 {
         return;
@@ -126,25 +138,44 @@ fn carved(
     };
     let rest = width.saturating_sub(half);
     if rest > 0 && !inside.is_empty() {
-        sides(image, inside, rest, 0.0, inner.0, inner.1);
+        sides(
+            image,
+            inside,
+            rest,
+            0.0,
+            CornerShape::Round,
+            inner.0,
+            inner.1,
+        );
     }
 }
 
 /// Paints an `inset` or an `outset`: one band, two tones by side.
-fn bevel(image: &mut RgbaImage, frame: Rect, width: u32, color: [u8; 4], radius: f32, inset: bool) {
+#[allow(clippy::too_many_arguments)]
+fn bevel(
+    image: &mut RgbaImage,
+    frame: Rect,
+    width: u32,
+    color: [u8; 4],
+    radius: f32,
+    shape: CornerShape,
+    inset: bool,
+) {
     let light = tint(color, 1.2);
     let dark = tint(color, 0.8);
     let (top_left, bottom_right) = if inset { (dark, light) } else { (light, dark) };
-    sides(image, frame, width, radius, top_left, bottom_right);
+    sides(image, frame, width, radius, shape, top_left, bottom_right);
 }
 
 /// Fills the four bands of a frame with two colors: `top_left` for the top and
 /// the left side, `bottom_right` for the bottom and the right one.
+#[allow(clippy::too_many_arguments)]
 fn sides(
     image: &mut RgbaImage,
     frame: Rect,
     width: u32,
     radius: f32,
+    shape: CornerShape,
     top_left: [u8; 4],
     bottom_right: [u8; 4],
 ) {
@@ -161,8 +192,8 @@ fn sides(
         height: band,
         ..frame
     };
-    rect::fill(image, frame, top, top_left, radius);
-    rect::fill(image, frame, bottom, bottom_right, radius);
+    rect::fill_shaped(image, frame, top, top_left, radius, shape);
+    rect::fill_shaped(image, frame, bottom, bottom_right, radius, shape);
     let middle = frame.height.saturating_sub(band.saturating_mul(2));
     if middle == 0 {
         return;
@@ -179,8 +210,8 @@ fn sides(
         width: band,
         height: middle,
     };
-    rect::fill(image, frame, left, top_left, radius);
-    rect::fill(image, frame, right, bottom_right, radius);
+    rect::fill_shaped(image, frame, left, top_left, radius, shape);
+    rect::fill_shaped(image, frame, right, bottom_right, radius, shape);
 }
 
 /// Returns a color with each channel scaled and clamped.
@@ -189,43 +220,21 @@ fn tint(color: [u8; 4], factor: f32) -> [u8; 4] {
     [scale(color[0]), scale(color[1]), scale(color[2]), color[3]]
 }
 
-/// Paints a solid frame: four bands that meet at the corners.
+/// Paints a solid frame: the pixels of the box inside its shaped outline
+/// that the inner shape of the box, stripped by the border width, leaves out.
 ///
-/// The top and bottom bands span the whole box, the left and right bands fill
-/// the middle. A box thinner than two borders is fully covered.
-fn solid(image: &mut RgbaImage, frame: Rect, width: u32, color: [u8; 4], radius: f32) {
-    let band = width.min(frame.height);
-    let top = Rect {
-        height: band,
-        ..frame
-    };
-    let bottom = Rect {
-        y: frame.y + (frame.height - band) as i32,
-        height: band,
-        ..frame
-    };
-    rect::fill(image, frame, top, color, radius);
-    rect::fill(image, frame, bottom, color, radius);
-
-    let middle = frame.height.saturating_sub(band.saturating_mul(2));
-    if middle == 0 {
-        return;
-    }
-    let side = width.min(frame.width);
-    let left = Rect {
-        x: frame.x,
-        y: frame.y + band as i32,
-        width: side,
-        height: middle,
-    };
-    let right = Rect {
-        x: frame.x + (frame.width - side) as i32,
-        y: frame.y + band as i32,
-        width: side,
-        height: middle,
-    };
-    rect::fill(image, frame, left, color, radius);
-    rect::fill(image, frame, right, color, radius);
+/// The band follows the outline at the corners, so a bevel or a scoop corner
+/// keeps its thickness the way the reference does, and a square border with no
+/// radius paints the same rectangle as before.
+fn solid(
+    image: &mut RgbaImage,
+    frame: Rect,
+    width: u32,
+    color: [u8; 4],
+    radius: f32,
+    shape: CornerShape,
+) {
+    rect::paint_band(image, frame, width as f32, color, radius, shape);
 }
 
 /// Paints a dashed or dotted frame.
@@ -234,12 +243,14 @@ fn solid(image: &mut RgbaImage, frame: Rect, width: u32, color: [u8; 4], radius:
 /// three units of paint and one of gap, a dot is one unit of paint and one of
 /// gap. It starts at the first corner of its side, which keeps two renders of
 /// the same box identical.
+#[allow(clippy::too_many_arguments)]
 fn pattern(
     image: &mut RgbaImage,
     frame: Rect,
     width: u32,
     color: [u8; 4],
     radius: f32,
+    shape: CornerShape,
     dashes: bool,
 ) {
     let band = width.min(frame.height);
@@ -263,6 +274,7 @@ fn pattern(
         dashes,
         color,
         radius,
+        shape,
     );
     run(
         image,
@@ -275,6 +287,7 @@ fn pattern(
         dashes,
         color,
         radius,
+        shape,
     );
 
     let middle = frame.height.saturating_sub(band.saturating_mul(2));
@@ -305,6 +318,7 @@ fn pattern(
         dashes,
         color,
         radius,
+        shape,
     );
     run(
         image,
@@ -317,6 +331,7 @@ fn pattern(
         dashes,
         color,
         radius,
+        shape,
     );
 }
 
@@ -336,6 +351,7 @@ fn run(
     dashes: bool,
     color: [u8; 4],
     radius: f32,
+    shape: CornerShape,
 ) {
     let unit = unit.max(1);
     let painted = if dashes {
@@ -364,7 +380,7 @@ fn run(
                 ..area
             }
         };
-        rect::fill(image, frame, part, color, radius);
+        rect::fill_shaped(image, frame, part, color, radius, shape);
         offset += period.max(1);
     }
 }

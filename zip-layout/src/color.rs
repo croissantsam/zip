@@ -18,6 +18,8 @@
 
 use crate::pixel;
 
+mod relative;
+
 /// One color stop of a gradient.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GradientStop {
@@ -777,7 +779,20 @@ fn resolve_stops(
 /// Returns `None` for an unsupported form, and `Some([0, 0, 0, 0])` for
 /// `transparent`.
 pub(crate) fn parse(text: &str) -> Option<[u8; 4]> {
+    parse_with(text, None)
+}
+
+/// Reads a color, with `current` standing for `currentcolor`.
+///
+/// `current` is the computed `color` of the element that carries the property:
+/// the cascade keeps declarations as written, so a `color-mix()` or a relative
+/// color that names `currentcolor` is resolved here. `None` means the element
+/// has no color to give, and `currentcolor` is unreadable.
+pub(crate) fn parse_with(text: &str, current: Option<[u8; 4]>) -> Option<[u8; 4]> {
     let text = text.trim();
+    if text.eq_ignore_ascii_case("currentcolor") {
+        return current;
+    }
     if text.eq_ignore_ascii_case("transparent") {
         return Some([0, 0, 0, 0]);
     }
@@ -786,17 +801,41 @@ pub(crate) fn parse(text: &str) -> Option<[u8; 4]> {
     }
     if let Some((name, args)) = function_call(text) {
         if name.eq_ignore_ascii_case("rgb") || name.eq_ignore_ascii_case("rgba") {
+            if starts_from(args) {
+                return relative::parse("rgb", args, current);
+            }
             return parse_rgb(args);
         }
         if name.eq_ignore_ascii_case("hsl") || name.eq_ignore_ascii_case("hsla") {
+            if starts_from(args) {
+                return relative::parse("hsl", args, current);
+            }
             return parse_hsl(args);
         }
         if name.eq_ignore_ascii_case("color-mix") {
-            return parse_color_mix(args);
+            return parse_color_mix(args, current);
+        }
+        if name.eq_ignore_ascii_case("hwb")
+            || name.eq_ignore_ascii_case("lab")
+            || name.eq_ignore_ascii_case("lch")
+            || name.eq_ignore_ascii_case("oklab")
+            || name.eq_ignore_ascii_case("oklch")
+            || name.eq_ignore_ascii_case("color")
+        {
+            return relative::parse(name, args, current);
         }
         return None;
     }
     parse_name(text)
+}
+
+/// Reports whether a function argument list opens with `from `.
+fn starts_from(args: &str) -> bool {
+    let args = args.trim_start();
+    args.len() > 5
+        && args
+            .get(..5)
+            .is_some_and(|head| head.eq_ignore_ascii_case("from "))
 }
 
 /// Reads `color-mix(in srgb, color [p%], color [p%])` as 8-bit sRGB.
@@ -805,7 +844,7 @@ pub(crate) fn parse(text: &str) -> Option<[u8; 4]> {
 /// a total over 100% scales both weights down, and a total below 100% keeps
 /// the weights and scales the alpha, as CSS Color 5 says. Neither color can be
 /// `currentcolor`: a color function is read without its element.
-fn parse_color_mix(args: &str) -> Option<[u8; 4]> {
+fn parse_color_mix(args: &str, current: Option<[u8; 4]>) -> Option<[u8; 4]> {
     let parts = top_level_parts(args);
     if parts.len() != 3 {
         return None;
@@ -817,8 +856,8 @@ fn parse_color_mix(args: &str) -> Option<[u8; 4]> {
     {
         return None;
     }
-    let (first, first_percent) = mix_part(parts[1])?;
-    let (second, second_percent) = mix_part(parts[2])?;
+    let (first, first_percent) = mix_part(parts[1], current)?;
+    let (second, second_percent) = mix_part(parts[2], current)?;
     let (mut first_weight, mut second_weight) = match (first_percent, second_percent) {
         (None, None) => (50.0, 50.0),
         (Some(weight), None) => (weight, 100.0 - weight),
@@ -853,7 +892,7 @@ fn parse_color_mix(args: &str) -> Option<[u8; 4]> {
 }
 
 /// Splits one part of a `color-mix()`: a color and an optional percentage.
-fn mix_part(text: &str) -> Option<([u8; 4], Option<f32>)> {
+fn mix_part(text: &str, current: Option<[u8; 4]>) -> Option<([u8; 4], Option<f32>)> {
     let text = text.trim();
     let (color_text, percent) = match text.rsplit_once(char::is_whitespace) {
         Some((head, tail)) if tail.ends_with('%') => {
@@ -865,7 +904,7 @@ fn mix_part(text: &str) -> Option<([u8; 4], Option<f32>)> {
     if percent.is_some_and(|value| !(0.0..=100.0).contains(&value)) {
         return None;
     }
-    Some((parse(color_text)?, percent))
+    Some((parse_with(color_text, current)?, percent))
 }
 
 /// Reads `#rgb`, `#rgba`, `#rrggbb` and `#rrggbbaa`.
@@ -949,9 +988,13 @@ fn parse_hsl(args: &str) -> Option<[u8; 4]> {
     if count != 3 && count != 4 {
         return None;
     }
-    let hue = hue(parts[0])?;
-    let saturation = fraction(parts[1])?;
-    let lightness = fraction(parts[2])?;
+    let hue = if parts[0].trim().eq_ignore_ascii_case("none") {
+        0.0
+    } else {
+        hue(parts[0])?
+    };
+    let saturation = fraction_or_zero(parts[1])?;
+    let lightness = fraction_or_zero(parts[2])?;
     let alpha = match count {
         4 => alpha(parts[3])?,
         _ => 255,
@@ -988,6 +1031,14 @@ fn fraction(text: &str) -> Option<f32> {
         None => text.parse::<f32>().ok()?,
     };
     value.is_finite().then(|| value.clamp(0.0, 1.0))
+}
+
+/// Reads a saturation or a lightness, where `none` counts as zero.
+fn fraction_or_zero(text: &str) -> Option<f32> {
+    if text.trim().eq_ignore_ascii_case("none") {
+        return Some(0.0);
+    }
+    fraction(text)
 }
 
 /// Reads a hue in degrees, from `120` or `120deg`, wrapped to one turn.

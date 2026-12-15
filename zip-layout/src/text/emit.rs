@@ -6,7 +6,9 @@
 
 use super::lines::{self, Line};
 use super::style::{Alignment, Indent};
-use crate::TextRun;
+use crate::{Containing, ContentRect, Flow, TextRun};
+use zip_dom::Document;
+use zip_style::ComputedStyles;
 
 /// Where the lines of one block are placed.
 pub(super) struct Frame {
@@ -29,10 +31,38 @@ pub(super) struct Frame {
     pub trim_start: bool,
     /// True when `text-box-trim` drops the leading below the last line.
     pub trim_end: bool,
+    /// The containing block of the box, which the positioned descendants of
+    /// its inline boxes resolve against.
+    pub containing: Containing,
+}
+
+/// Where the runs of a block go, and where the block children of an inline box
+/// are laid out when the layout flow is in reach.
+pub(super) enum Sink<'a, 'f> {
+    /// Text runs only: a caller that has no layout flow.
+    Runs(&'a mut Vec<TextRun>),
+    /// The flow of the page: its runs and its block boxes.
+    Flow(&'a mut Flow<'f>),
+}
+
+impl Sink<'_, '_> {
+    /// The text runs of the page being emitted.
+    fn runs(&mut self) -> &mut Vec<TextRun> {
+        match self {
+            Self::Runs(runs) => runs,
+            Self::Flow(flow) => flow.runs,
+        }
+    }
 }
 
 /// Turns the lines into text runs, appends them and returns their total height.
-pub(super) fn emit(lines: &[Line], frame: &Frame, runs: &mut Vec<TextRun>) -> f32 {
+pub(super) fn emit<'f>(
+    lines: &[Line],
+    frame: &Frame,
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    sink: &mut Sink<'_, 'f>,
+) -> f32 {
     let (x, y, width) = (frame.x, frame.y, frame.width);
     let (align, last_align, default_height) = (frame.align, frame.last_align, frame.line_height);
     let rtl = frame.rtl;
@@ -116,7 +146,7 @@ pub(super) fn emit(lines: &[Line], frame: &Frame, runs: &mut Vec<TextRun>) -> f3
                     // fragment grows it by the padding, so the border stands
                     // on the edge of the border box.
                     frame.padding = [0.0; 4];
-                    runs.push(TextRun {
+                    sink.runs().push(TextRun {
                         x: left,
                         y: top,
                         width: outer_width,
@@ -140,8 +170,9 @@ pub(super) fn emit(lines: &[Line], frame: &Frame, runs: &mut Vec<TextRun>) -> f3
                     line_height: control.style.line_height,
                     trim_start: false,
                     trim_end: false,
+                    containing: frame.containing,
                 };
-                emit(&inner, &inner_frame, runs);
+                emit(&inner, &inner_frame, document, styles, sink);
                 continue;
             }
             if let Some(inside) = &placed.inline {
@@ -159,7 +190,7 @@ pub(super) fn emit(lines: &[Line], frame: &Frame, runs: &mut Vec<TextRun>) -> f3
                 if let Some(paint) = inside.paint {
                     let mut frame = paint;
                     frame.padding = [0.0; 4];
-                    runs.push(TextRun {
+                    sink.runs().push(TextRun {
                         x: left,
                         y: box_top,
                         width: outer_width,
@@ -172,10 +203,47 @@ pub(super) fn emit(lines: &[Line], frame: &Frame, runs: &mut Vec<TextRun>) -> f3
                 }
                 let (across, down) = inside.inner_origin();
                 let inner_width = inside.width().max(0.0);
+                let border = inside.border();
+                let declared_height = inside.declared_height();
+                // A positioned inline-block is the containing block of its
+                // positioned descendants; a static one leaves them to the
+                // containing block of the block it stands in.
+                let inner_containing = if inside.positioned() {
+                    Containing {
+                        x: left + border,
+                        y: box_top + border,
+                        width: (outer_width - 2.0 * border).max(0.0),
+                        height: None,
+                    }
+                } else {
+                    frame.containing
+                };
+                // The block children of the element take its content box, at
+                // the width of the inline box, and give the box its height.
+                let mut blocks_height = 0.0;
+                if inside.has_blocks()
+                    && let Sink::Flow(flow) = sink
+                {
+                    let content = ContentRect {
+                        x: left + across,
+                        y: box_top + down,
+                        width: inner_width,
+                        height: declared_height,
+                    };
+                    blocks_height = crate::layout_children(
+                        document,
+                        inside.node(),
+                        styles,
+                        content,
+                        false,
+                        inner_containing,
+                        flow,
+                    );
+                }
                 let inner = inside.lines();
                 let inner_frame = Frame {
                     x: left + across,
-                    y: box_top + down,
+                    y: box_top + down + blocks_height,
                     width: inner_width,
                     align: inside.align,
                     last_align: inside.align,
@@ -183,8 +251,9 @@ pub(super) fn emit(lines: &[Line], frame: &Frame, runs: &mut Vec<TextRun>) -> f3
                     line_height: inside.style.line_height,
                     trim_start: false,
                     trim_end: false,
+                    containing: inner_containing,
                 };
-                emit(&inner, &inner_frame, runs);
+                emit(&inner, &inner_frame, document, styles, sink);
                 continue;
             }
             if !placed.glyph {
@@ -221,7 +290,7 @@ pub(super) fn emit(lines: &[Line], frame: &Frame, runs: &mut Vec<TextRun>) -> f3
                 clip: None,
                 paint: placed.style.paint,
             };
-            append(runs, run);
+            append(sink.runs(), run);
         }
         top += height;
     }

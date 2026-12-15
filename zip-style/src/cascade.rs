@@ -701,7 +701,11 @@ fn push_rule<'a>(add: &mut impl FnMut(PropertyId, &'a str, usize), value: &'a st
 }
 
 /// Writes the winning value of every property into `style`.
-pub(crate) fn apply<'a>(candidates: &mut [Candidate<'a>], style: &mut ComputedStyle<'a>) {
+pub(crate) fn apply<'a>(
+    candidates: &mut [Candidate<'a>],
+    style: &mut ComputedStyle<'a>,
+    inherited: &ComputedStyle<'a>,
+) {
     candidates.sort_by_key(|candidate| {
         (
             candidate.important,
@@ -713,7 +717,14 @@ pub(crate) fn apply<'a>(candidates: &mut [Candidate<'a>], style: &mut ComputedSt
         )
     });
     for candidate in candidates.iter() {
-        style.set(candidate.property, candidate.value);
+        // `inherit` takes the parent's value of the same property, even for a
+        // property that is not inherited by default.
+        let value = if candidate.value.trim().eq_ignore_ascii_case("inherit") {
+            inherited.get(candidate.property)
+        } else {
+            candidate.value
+        };
+        style.set(candidate.property, value);
     }
 }
 

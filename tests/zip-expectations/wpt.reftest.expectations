@@ -36,14 +36,9 @@ skip css/CSS2/box/negative-margin-inline-003.html @paint 1 case not rendered: a 
 skip css/CSS2/box/negative-margin-inline-004.html @paint 1 case not rendered: a page has text
 skip css/CSS2/box/negative-margin-inline-005.html @paint 1 case not rendered: a page has text
 skip css/CSS2/box/negative-margin-inline-006.html @paint 1 case not rendered: a page has text
-fail css/CSS2/box-display/block-in-inline-at-start-with-margin-top-collapses-with-parent.html @paint the page differs from its reference
 skip css/CSS2/box-display/block-in-inline-large-margin-bottom.html @paint 1 case not rendered: a page has text
 skip css/CSS2/box-display/block-in-inline-margin-collapses-through-intervening-float.html @paint 1 case not rendered: a page has text
 skip css/CSS2/box-display/block-in-inline-margin-collapses-through-multiple-floats.html @paint 1 case not rendered: a page has text
-fail css/CSS2/box-display/block-in-inline-margin-with-leading-and-trailing-text.html @paint the page differs from its reference
-fail css/CSS2/box-display/block-in-inline-margin-with-leading-text.html @paint the page differs from its reference
-fail css/CSS2/box-display/block-in-inline-margin-with-multi-line-text-before.html @paint the page differs from its reference
-fail css/CSS2/box-display/block-in-inline-margins-collapse-with-trailing-block.html @paint the page differs from its reference
 skip css/CSS2/box-display/block-in-inline-negative-margin-bottom-with-trailing-block.html @paint 1 case not rendered: a page has text
 skip css/CSS2/box-display/block-in-inline-negative-margin-with-intervening-float.html @paint 1 case not rendered: a page has text
 skip css/CSS2/box-display/block-in-inline-negative-mb-collapses-with-positive-mt.html @paint 1 case not rendered: a page has text
@@ -2839,7 +2834,6 @@ skip css/css-color/color-002.html @paint 1 case not rendered: a page has text
 skip css/css-color/color-003.html @paint 1 case not rendered: a page has text
 skip css/css-color/color-layers-no-blend-mode.html @paint 1 case not rendered: a page runs a script
 skip css/css-color/color-mix-basic-001.html @paint 1 case not rendered: a page runs a script
-fail css/css-color/color-mix-currentcolor-001.html @paint the page differs from its reference
 skip css/css-color/color-mix-currentcolor-002.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-color/color-mix-currentcolor-003.html @paint 1 case not rendered: a page has text
 skip css/css-color/color-mix-currentcolor-nested-for-color-property.html @paint 1 case not rendered: a page has text
@@ -3010,22 +3004,7 @@ skip css/css-color/rec2020-gamma-007.html @paint 1 case not rendered: a page has
 skip css/css-color/rec2020-gamma-008.html @paint 1 case not rendered: a page has text
 skip css/css-color/rec2020-gamma-009.html @paint 1 case not rendered: a page has text
 skip css/css-color/rec2020-gamma-010.html @paint 1 case not rendered: a page has text
-fail css/css-color/relative-currentcolor-a98rgb-01.html @paint the page differs from its reference
-fail css/css-color/relative-currentcolor-displayp3-01.html @paint the page differs from its reference
-fail css/css-color/relative-currentcolor-hsl-01.html @paint the page differs from its reference
-fail css/css-color/relative-currentcolor-hsl-02.html @paint the page differs from its reference
-fail css/css-color/relative-currentcolor-hwb-01.html @paint the page differs from its reference
-fail css/css-color/relative-currentcolor-lab-01.html @paint the page differs from its reference
-fail css/css-color/relative-currentcolor-lch-01.html @paint the page differs from its reference
-fail css/css-color/relative-currentcolor-oklab-01.html @paint the page differs from its reference
-fail css/css-color/relative-currentcolor-oklch-01.html @paint the page differs from its reference
-fail css/css-color/relative-currentcolor-prophoto-01.html @paint the page differs from its reference
-fail css/css-color/relative-currentcolor-rec2020-01.html @paint the page differs from its reference
-skip css/css-color/relative-currentcolor-rec2020-02.html @paint 1 case not rendered: both pages paint the same color
-fail css/css-color/relative-currentcolor-rgb-01.html @paint the page differs from its reference
-fail css/css-color/relative-currentcolor-rgb-02.html @paint the page differs from its reference
-fail css/css-color/relative-currentcolor-xyzd50-01.html @paint the page differs from its reference
-fail css/css-color/relative-currentcolor-xyzd65-01.html @paint the page differs from its reference
+fail css/css-color/relative-currentcolor-rec2020-02.html @paint the page differs from its reference
 skip css/css-color/rgb-001.html @paint 1 case not rendered: a page has text
 skip css/css-color/rgb-002.html @paint 1 case not rendered: a page has text
 skip css/css-color/rgb-003.html @paint 1 case not rendered: a page has text
@@ -7993,7 +7972,7 @@ skip css/css-images/css-image-fallbacks-and-annotations002.html @paint 1 case no
 skip css/css-images/css-image-fallbacks-and-annotations003.html @paint 1 case not rendered: a page has text
 skip css/css-images/css-image-fallbacks-and-annotations004.html @paint 1 case not rendered: a page has text
 skip css/css-images/css-image-fallbacks-and-annotations005.html @paint 1 case not rendered: a page needs a resource
-skip css/css-images/gradient/color-mix-variadic-gradient.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-images/gradient/color-mix-variadic-gradient.html @paint the page differs from its reference
 skip css/css-images/gradient/color-scheme-dependent-color-stops.html @paint 1 case not rendered: a page runs a script
 skip css/css-images/gradient/conic-gradient-001.html @paint 1 case not rendered: a page has text
 skip css/css-images/gradient/css-color-4-colors-default-to-oklab-gradient.html @paint 1 case not rendered: a page needs a resource
@@ -8071,7 +8050,7 @@ skip css/css-images/gradient/legacy-color-gradient.html @paint 1 case not render
 skip css/css-images/gradient/legacy-color-with-calc-gradient.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-images/gradient/linear-gradient-relative-currentcolor-stop.html @paint the page differs from its reference
 skip css/css-images/gradient/oklab-gradient.html @paint 1 case not rendered: a page needs a resource
-skip css/css-images/gradient/relative-color-default-to-oklab-gradient.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-images/gradient/relative-color-default-to-oklab-gradient.html @paint the page differs from its reference
 skip css/css-images/gradient/repeating-gradient-hsl-and-oklch.html @paint 1 case not rendered: a page has text
 skip css/css-images/gradient/srgb-gradient.html @paint 1 case not rendered: a page needs a resource
 skip css/css-images/gradient/srgb-linear-gradient.html @paint 1 case not rendered: a page needs a resource
@@ -8453,7 +8432,6 @@ skip css/css-inline/baseline-shift/baseline-shift-length-percentage.html @paint 
 skip css/css-inline/baseline-shift/baseline-shift-top-svg.html @paint 1 case not rendered: a page holds an element the engine cannot paint
 skip css/css-inline/baseline-shift/baseline-shift-top.html @paint 1 case not rendered: a page holds an element the engine cannot paint
 skip css/css-inline/baseline-source/baseline-source-inline-box.html @paint 1 case not rendered: a page has text
-fail css/css-inline/br-line-height-inherited-quirks.html @paint the page differs from its reference
 fail css/css-inline/br-line-height-shrink-quirks.html @paint the page differs from its reference
 fail css/css-inline/br-line-height-stretch-quirks.html @paint the page differs from its reference
 skip css/css-inline/dominant-baseline/dominant-baseline-alignment-baseline.html @paint 1 case not rendered: a page runs a script
@@ -17962,7 +17940,6 @@ fail css/css-sizing/div-top-and-non-auto-margin.tentative.html @paint the page d
 fail css/css-transforms/transform-inherit-001.html @paint the page differs from its reference
 fail css/css-transforms/transform-inherit-002.html @paint the page differs from its reference
 fail css/css-transforms/transform-inherit-origin-001.html @paint the page differs from its reference
-fail css/css-transforms/transform-inherit-origin-002.html @paint the page differs from its reference
 fail css/css-values/calc-offsets-absolute-top-1.html @paint the page differs from its reference
 fail css/css-will-change/will-change-abspos-cb-002.html @paint the page differs from its reference
 fail css/css-will-change/will-change-abspos-cb-003.html @paint the page differs from its reference
@@ -18142,3 +18119,4 @@ fail css/css-inline/text-box-trim/text-box-trim-block-in-inline-start-001.html @
 fail css/css-inline/text-box-trim/text-box-trim-block-in-inline-start-002.html @paint the page differs from its reference
 fail css/css-inline/text-box-trim/text-box-trim-block-in-inline-start-003.html @paint the page differs from its reference
 fail css/css-will-change/will-change-stacking-context-opacity-2.html @paint the page differs from its reference
+fail css/css-sizing/hori-block-size-small-or-larger-than-container-with-min-or-max-content-2b.html @paint the page differs from its reference
