@@ -15,6 +15,9 @@ const MAX_CHUNK_LINE: usize = 8 * 1024;
 /// The status, the reason phrase and the field lines of one response head.
 type Head = (u16, String, Vec<(String, String)>);
 
+/// A callback that receives each decoded body piece, when streaming.
+type ChunkSink<'a> = Option<&'a mut dyn FnMut(&[u8])>;
+
 /// One HTTP response, read from one connection.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HttpResponse {
@@ -357,7 +360,7 @@ fn read_body_with<R: BufRead>(
     method: &str,
     headers: &[(String, String)],
     max_body: usize,
-    on_chunk: Option<&mut dyn FnMut(&[u8])>,
+    on_chunk: ChunkSink<'_>,
 ) -> Result<Vec<u8>, HttpError> {
     if method.eq_ignore_ascii_case("HEAD")
         || (100..200).contains(&status)
@@ -441,7 +444,7 @@ fn read_fixed<R: Read>(
     reader: &mut R,
     length: u64,
     max_body: usize,
-    mut on_chunk: Option<&mut dyn FnMut(&[u8])>,
+    mut on_chunk: ChunkSink<'_>,
 ) -> Result<Vec<u8>, HttpError> {
     let length = usize::try_from(length).map_err(|_| HttpError::BodyTooLarge)?;
     if length > max_body {
@@ -472,7 +475,7 @@ fn read_fixed<R: Read>(
 fn read_to_close<R: Read>(
     reader: &mut R,
     max_body: usize,
-    mut on_chunk: Option<&mut dyn FnMut(&[u8])>,
+    mut on_chunk: ChunkSink<'_>,
 ) -> Result<Vec<u8>, HttpError> {
     let mut body = Vec::new();
     let mut buffer = [0u8; 8192];
@@ -496,7 +499,7 @@ fn read_to_close<R: Read>(
 fn read_chunked<R: BufRead>(
     reader: &mut R,
     max_body: usize,
-    mut on_chunk: Option<&mut dyn FnMut(&[u8])>,
+    mut on_chunk: ChunkSink<'_>,
 ) -> Result<Vec<u8>, HttpError> {
     let mut body = Vec::new();
     loop {

@@ -1714,6 +1714,67 @@ const CLASSES: &str = r#"
   Object.defineProperty(XMLHttpRequest.prototype, 'LOADING', { value: 3 });
   Object.defineProperty(XMLHttpRequest.prototype, 'DONE', { value: 4 });
 
+  // `responseXML` parses its document with XML scripting disabled, so its
+  // script elements already started. A clone or import of such a script keeps
+  // the started mark, as the cloning steps of HTML say, and does not run.
+  function markStartedCopy(source, copy) {
+    if (source === null || source === undefined || typeof source !== 'object' ||
+        copy === null || copy === undefined || typeof copy !== 'object') {
+      return;
+    }
+    if (source.nodeType === 1 && source.localName === 'script' &&
+        typeof globalThis.__zipScriptHasStarted === 'function' &&
+        typeof globalThis.__zipScriptMarkStarted === 'function' &&
+        globalThis.__zipScriptHasStarted(source) === true) {
+      globalThis.__zipScriptMarkStarted(copy);
+    }
+    var from = source.childNodes;
+    var to = copy.childNodes;
+    if (from === undefined || from === null || to === undefined || to === null ||
+        from.length !== to.length) {
+      return;
+    }
+    for (var index = 0; index < from.length; index += 1) {
+      markStartedCopy(from[index], to[index]);
+    }
+  }
+  function wrapImportNode() {
+    var document_ = globalThis.document;
+    if (document_ === null || document_ === undefined ||
+        typeof document_.importNode !== 'function' ||
+        document_.__zipXhrImportNode === true) {
+      return;
+    }
+    var host = document_.importNode;
+    var wrapped = function importNode(node, deep) {
+      var copy = arguments.length > 1
+        ? host.call(this, node, deep)
+        : host.call(this, node);
+      markStartedCopy(node, copy);
+      return copy;
+    };
+    wrapped.__zipXhrImportNode = true;
+    document_.importNode = wrapped;
+  }
+  wrapImportNode();
+
+  // The Permissions Policy features of the document; `sync-xhr` is the one
+  // `XMLHttpRequest` integrates with.
+  function installPermissionsPolicy() {
+    var document_ = globalThis.document;
+    if (document_ === null || document_ === undefined ||
+        typeof document_ !== 'object' || document_.permissionsPolicy !== undefined) {
+      return;
+    }
+    Object.defineProperty(document_, 'permissionsPolicy', {
+      value: {
+        features: function features() { return ['sync-xhr']; }
+      },
+      configurable: true
+    });
+  }
+  installPermissionsPolicy();
+
   globalThis.XMLHttpRequest = XMLHttpRequest;
 })();
 "#;

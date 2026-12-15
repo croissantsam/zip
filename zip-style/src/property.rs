@@ -50,30 +50,6 @@ pub enum PropertyId {
     BorderStyle,
     /// `border-color`
     BorderColor,
-    /// `border-top-width`
-    BorderTopWidth,
-    /// `border-right-width`
-    BorderRightWidth,
-    /// `border-bottom-width`
-    BorderBottomWidth,
-    /// `border-left-width`
-    BorderLeftWidth,
-    /// `border-top-style`
-    BorderTopStyle,
-    /// `border-right-style`
-    BorderRightStyle,
-    /// `border-bottom-style`
-    BorderBottomStyle,
-    /// `border-left-style`
-    BorderLeftStyle,
-    /// `border-top-color`
-    BorderTopColor,
-    /// `border-right-color`
-    BorderRightColor,
-    /// `border-bottom-color`
-    BorderBottomColor,
-    /// `border-left-color`
-    BorderLeftColor,
     /// `border-radius`
     BorderRadius,
     /// `background-image`
@@ -184,18 +160,6 @@ pub enum PropertyId {
     RuleStyle,
     /// `rule-color`
     RuleColor,
-    /// `row-rule-width`
-    RowRuleWidth,
-    /// `row-rule-style`
-    RowRuleStyle,
-    /// `row-rule-color`
-    RowRuleColor,
-    /// `column-rule-width`
-    ColumnRuleWidth,
-    /// `column-rule-style`
-    ColumnRuleStyle,
-    /// `column-rule-color`
-    ColumnRuleColor,
     /// `min-width`
     MinWidth,
     /// `max-width`
@@ -270,18 +234,6 @@ impl PropertyId {
         Self::BorderWidth,
         Self::BorderStyle,
         Self::BorderColor,
-        Self::BorderTopWidth,
-        Self::BorderRightWidth,
-        Self::BorderBottomWidth,
-        Self::BorderLeftWidth,
-        Self::BorderTopStyle,
-        Self::BorderRightStyle,
-        Self::BorderBottomStyle,
-        Self::BorderLeftStyle,
-        Self::BorderTopColor,
-        Self::BorderRightColor,
-        Self::BorderBottomColor,
-        Self::BorderLeftColor,
         Self::BorderRadius,
         Self::BackgroundImage,
         Self::Position,
@@ -340,12 +292,6 @@ impl PropertyId {
         Self::RuleWidth,
         Self::RuleStyle,
         Self::RuleColor,
-        Self::RowRuleWidth,
-        Self::RowRuleStyle,
-        Self::RowRuleColor,
-        Self::ColumnRuleWidth,
-        Self::ColumnRuleStyle,
-        Self::ColumnRuleColor,
         Self::MinWidth,
         Self::MaxWidth,
         Self::MinHeight,
@@ -401,18 +347,6 @@ impl PropertyId {
             Self::BorderWidth => "border-width",
             Self::BorderStyle => "border-style",
             Self::BorderColor => "border-color",
-            Self::BorderTopWidth => "border-top-width",
-            Self::BorderRightWidth => "border-right-width",
-            Self::BorderBottomWidth => "border-bottom-width",
-            Self::BorderLeftWidth => "border-left-width",
-            Self::BorderTopStyle => "border-top-style",
-            Self::BorderRightStyle => "border-right-style",
-            Self::BorderBottomStyle => "border-bottom-style",
-            Self::BorderLeftStyle => "border-left-style",
-            Self::BorderTopColor => "border-top-color",
-            Self::BorderRightColor => "border-right-color",
-            Self::BorderBottomColor => "border-bottom-color",
-            Self::BorderLeftColor => "border-left-color",
             Self::BorderRadius => "border-radius",
             Self::BackgroundImage => "background-image",
             Self::Position => "position",
@@ -471,12 +405,6 @@ impl PropertyId {
             Self::RuleWidth => "rule-width",
             Self::RuleStyle => "rule-style",
             Self::RuleColor => "rule-color",
-            Self::RowRuleWidth => "row-rule-width",
-            Self::RowRuleStyle => "row-rule-style",
-            Self::RowRuleColor => "row-rule-color",
-            Self::ColumnRuleWidth => "column-rule-width",
-            Self::ColumnRuleStyle => "column-rule-style",
-            Self::ColumnRuleColor => "column-rule-color",
             Self::MinWidth => "min-width",
             Self::MaxWidth => "max-width",
             Self::MinHeight => "min-height",
@@ -519,18 +447,6 @@ impl PropertyId {
             | Self::BorderWidth
             | Self::BorderStyle
             | Self::BorderColor
-            | Self::BorderTopWidth
-            | Self::BorderRightWidth
-            | Self::BorderBottomWidth
-            | Self::BorderLeftWidth
-            | Self::BorderTopStyle
-            | Self::BorderRightStyle
-            | Self::BorderBottomStyle
-            | Self::BorderLeftStyle
-            | Self::BorderTopColor
-            | Self::BorderRightColor
-            | Self::BorderBottomColor
-            | Self::BorderLeftColor
             | Self::BorderRadius
             | Self::BackgroundImage
             | Self::Position
@@ -574,12 +490,6 @@ impl PropertyId {
             | Self::RuleWidth
             | Self::RuleStyle
             | Self::RuleColor
-            | Self::RowRuleWidth
-            | Self::RowRuleStyle
-            | Self::RowRuleColor
-            | Self::ColumnRuleWidth
-            | Self::ColumnRuleStyle
-            | Self::ColumnRuleColor
             | Self::MinWidth
             | Self::MaxWidth
             | Self::MinHeight
@@ -648,21 +558,9 @@ impl PropertyId {
             | Self::PaddingRight
             | Self::PaddingBottom
             | Self::PaddingLeft => "0px",
-            Self::BorderWidth
-            | Self::BorderTopWidth
-            | Self::BorderRightWidth
-            | Self::BorderBottomWidth
-            | Self::BorderLeftWidth => "0px",
-            Self::BorderStyle
-            | Self::BorderTopStyle
-            | Self::BorderRightStyle
-            | Self::BorderBottomStyle
-            | Self::BorderLeftStyle => "none",
-            Self::BorderColor
-            | Self::BorderTopColor
-            | Self::BorderRightColor
-            | Self::BorderBottomColor
-            | Self::BorderLeftColor => "currentcolor",
+            Self::BorderWidth => "0px",
+            Self::BorderStyle => "none",
+            Self::BorderColor => "currentcolor",
             Self::BorderRadius => "0px",
             Self::BackgroundImage => "none",
             Self::Position => "static",
@@ -714,9 +612,9 @@ impl PropertyId {
             Self::FlexGrow => "0",
             Self::ClipPath => "none",
             Self::VerticalAlign => "baseline",
-            Self::RuleWidth | Self::RowRuleWidth | Self::ColumnRuleWidth => "medium",
-            Self::RuleStyle | Self::RowRuleStyle | Self::ColumnRuleStyle => "none",
-            Self::RuleColor | Self::RowRuleColor | Self::ColumnRuleColor => "black",
+            Self::RuleWidth => "medium",
+            Self::RuleStyle => "none",
+            Self::RuleColor => "black",
             Self::MinWidth | Self::MaxWidth | Self::MinHeight | Self::MaxHeight => "auto",
             Self::FlexShrink => "1",
             Self::AlignSelf => "auto",
@@ -743,5 +641,5 @@ impl PropertyId {
 
 impl PropertyId {
     /// Number of known properties.
-    pub const COUNT: usize = 118;
+    pub const COUNT: usize = 100;
 }

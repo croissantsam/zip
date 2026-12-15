@@ -322,6 +322,10 @@ function serializeColor(color) {
 
 // Resolves `currentcolor` against the element that owns the canvas.
 function resolveCurrentColor(element) {
+  // An element outside the document has no parent to take the color from.
+  if (element !== undefined && element !== null && element.isConnected === false) {
+    return { r: 0, g: 0, b: 0, a: 1 };
+  }
   try {
     if (typeof getComputedStyle === 'function' && element !== undefined && element !== null) {
       var computed = getComputedStyle(element, null);

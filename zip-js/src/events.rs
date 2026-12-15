@@ -7,7 +7,7 @@
 //! so bubbling needs no host callback per hop and the document stays private.
 
 use crate::ScriptError;
-use v8::PinScope;
+use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
 
 /// The source of the event classes, installed once per realm.
 ///
@@ -101,6 +101,12 @@ const EVENTS: &str = r#"
   // The global object of the realm a value belongs to. A listener that throws
   // reports to the global of its realm, as the callback context of WebIDL says.
   function realmGlobalOf(value) {
+    if (typeof globalThis.__zipRealmGlobalOf === 'function') {
+      try {
+        var viaHost = globalThis.__zipRealmGlobalOf(value);
+        if (viaHost !== null && typeof viaHost === 'object') return viaHost;
+      } catch (ignored) {}
+    }
     try {
       if (value === null || (typeof value !== 'object' && typeof value !== 'function')) {
         return globalThis;
@@ -1400,16 +1406,17 @@ const EVENTS: &str = r#"
   var NO_HANDLER_LISTENER = { onload: true };
 
   var HANDLER_NAMES = [
-    'onabort', 'onbeforeinput', 'onblur', 'onchange', 'onclick', 'oncontextmenu',
-    'oncopy',
-    'oncut', 'ondblclick', 'ondrag', 'ondragend', 'ondragstart', 'ondrop',
-    'ondragover', 'onerror', 'onfocus', 'oninput', 'onkeydown', 'onkeypress',
-    'onhashchange', 'onkeyup', 'onload', 'onmessage', 'onmousedown', 'onmouseenter',
-    'onmouseleave', 'onmousemove', 'onmouseout', 'onmouseover', 'onmouseup',
-    'onpaste', 'onpointercancel', 'onpointerdown', 'onpointermove',
-    'onpointerout', 'onpointerover', 'onpointerup', 'onpopstate',
-    'onreadystatechange', 'onreset', 'onresize', 'onscroll', 'onsubmit',
-    'ontoggle', 'ontouchend', 'ontouchmove', 'ontouchstart', 'onwheel'
+    'onabort', 'onafterprint', 'onbeforeinput', 'onbeforeprint', 'onbeforeunload',
+    'onblur', 'onchange', 'onclick', 'oncontextmenu', 'oncopy', 'oncut',
+    'ondblclick', 'ondrag', 'ondragend', 'ondragstart', 'ondrop', 'ondragover',
+    'onerror', 'onfocus', 'onhashchange', 'oninput', 'onkeydown', 'onkeypress',
+    'onkeyup', 'onload', 'onmessage', 'onmousedown', 'onmouseenter', 'onmouseleave',
+    'onmousemove', 'onmouseout', 'onmouseover', 'onmouseup', 'onoffline', 'ononline',
+    'onpagehide', 'onpageshow', 'onpaste', 'onpointercancel', 'onpointerdown',
+    'onpointermove', 'onpointerout', 'onpointerover', 'onpointerup', 'onpopstate',
+    'onreadystatechange', 'onreset', 'onresize', 'onscroll', 'onstorage',
+    'onsubmit', 'ontoggle', 'ontouchend', 'ontouchmove', 'ontouchstart', 'onunload',
+    'onwheel'
   ];
 
   function handlerMap(target) {
@@ -1491,6 +1498,11 @@ const EVENTS: &str = r#"
         var map = HANDLERS.get(target);
         var fn = map === undefined ? null : map.get(name);
         if (typeof fn !== 'function') return;
+        // The callback belongs to the realm of the current handler function,
+        // which may have been replaced since the listener was added.
+        var realm = realmGlobalOf(fn);
+        entry.realm = realm;
+        if (!isActiveGlobal(realm)) return;
         // `onerror` takes the message and the error, not the event object, as
         // the HTML standard has it.
         if (name === 'onerror' && event !== null && typeof event === 'object' &&
@@ -1607,7 +1619,29 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     script
         .run(scope)
         .ok_or_else(|| error("cannot install the event classes"))?;
+    let global = scope.get_current_context().global(scope);
+    crate::bindings::set_function(scope, global, "__zipRealmGlobalOf", realm_global_of);
     Ok(())
+}
+
+/// Returns the global object of the realm that made `value`.
+///
+/// A revoked proxy refuses property reads, so its realm is read from the V8
+/// creation context instead of its `constructor` chain.
+fn realm_global_of(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(context) = arguments
+        .get(0)
+        .to_object(scope)
+        .and_then(|object| object.get_creation_context(scope))
+    else {
+        return;
+    };
+    let global = context.global(scope);
+    return_value.set(global.into());
 }
 
 /// Builds a typed error for a host binding failure.

@@ -85,6 +85,28 @@ const CLASSES: &str = r#"
     return CLASSIC[name] === true;
   }
 
+  // A connected `<meta name=referrer>` sets the referrer policy that later
+  // requests of its document use.
+  function processMeta(node) {
+    if (node === null || typeof node !== 'object' || node.nodeType !== 1 ||
+        node.localName !== 'meta' || node.isConnected !== true) {
+      return;
+    }
+    var name = node.getAttribute('name');
+    if (name === null || String(name).trim().toLowerCase() !== 'referrer') {
+      return;
+    }
+    var content = node.getAttribute('content');
+    if (content === null) {
+      return;
+    }
+    var policy = String(content).trim().toLowerCase();
+    var document = node.ownerDocument || globalThis.document;
+    if (document !== null && document !== undefined) {
+      document.__zipReferrerPolicy = policy;
+    }
+  }
+
   // Runs a connected script element that has not started yet and has text.
   function prepare(node) {
     if (node === null || typeof node !== 'object' || node.nodeType !== 1) {
@@ -192,6 +214,9 @@ const CLASSES: &str = r#"
     }
     for (var index = 0; index < nodes.length; index++) {
       walk(nodes[index], function (child) {
+        if (child.nodeType === 1 && child.localName === 'meta') {
+          processMeta(child);
+        }
         if (child.nodeType === 1 && child.localName === 'script') {
           prepare(child);
         }

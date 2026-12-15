@@ -136,7 +136,7 @@ fn push<'a>(
         out.push(Candidate {
             important,
             weight,
-            index: index * 16 + offset,
+            index: index * 8 + offset,
             property,
             value,
         });
@@ -285,12 +285,11 @@ fn push<'a>(
         return 0;
     }
 
-    if let Some(properties) = border_longhand(name) {
-        let Some(parts) = shorthand::sides(value) else {
-            return 0;
-        };
-        for (offset, (property, part)) in properties.into_iter().zip(parts).enumerate() {
-            add(property, part, offset);
+    if let Some(property) = border_longhand(name) {
+        // The computed style holds one uniform value, so the top side wins and
+        // the other three are dropped instead of guessed.
+        if let Some(value) = value::top_side(value) {
+            add(property, value, 0);
         }
         return 0;
     }
@@ -305,17 +304,20 @@ fn push<'a>(
     }
 
     if name.eq_ignore_ascii_case("border") {
-        for side in 0..4 {
-            push_border(&mut add, value, side, side * 3);
-        }
+        push_border(&mut add, value);
         return 0;
     }
 
-    if let Some(side) = BORDER_SIDES
+    if BORDER_SIDES
         .iter()
-        .position(|side| side.eq_ignore_ascii_case(name))
+        .any(|side| name.eq_ignore_ascii_case(side))
     {
-        push_border(&mut add, value, side, 0);
+        // One uniform slot cannot hold one side. The top side is the one that
+        // slot means, so only `border-top` sets it and the other three sides
+        // apply nothing.
+        if name.eq_ignore_ascii_case("border-top") {
+            push_border(&mut add, value);
+        }
         return 0;
     }
 
@@ -355,59 +357,14 @@ fn push<'a>(
         return 0;
     }
 
-    if name.eq_ignore_ascii_case("row-rule") {
-        push_rule(
-            &mut add,
-            value,
-            PropertyId::RowRuleWidth,
-            PropertyId::RowRuleStyle,
-            PropertyId::RowRuleColor,
-        );
-        return 0;
-    }
-    if name.eq_ignore_ascii_case("column-rule") {
-        push_rule(
-            &mut add,
-            value,
-            PropertyId::ColumnRuleWidth,
-            PropertyId::ColumnRuleStyle,
-            PropertyId::ColumnRuleColor,
-        );
-        return 0;
-    }
-    if name.eq_ignore_ascii_case("rule") {
-        push_rule(
-            &mut add,
-            value,
-            PropertyId::RowRuleWidth,
-            PropertyId::RowRuleStyle,
-            PropertyId::RowRuleColor,
-        );
-        push_rule(
-            &mut add,
-            value,
-            PropertyId::ColumnRuleWidth,
-            PropertyId::ColumnRuleStyle,
-            PropertyId::ColumnRuleColor,
-        );
-        return 0;
-    }
-    if name.eq_ignore_ascii_case("rule-width")
-        || name.eq_ignore_ascii_case("rule-style")
-        || name.eq_ignore_ascii_case("rule-color")
+    if name.eq_ignore_ascii_case("row-rule")
+        || name.eq_ignore_ascii_case("column-rule")
+        || name.eq_ignore_ascii_case("rule")
     {
-        // The shared rule longhands set the row and the column at once.
-        let width = name.eq_ignore_ascii_case("rule-width");
-        let style = name.eq_ignore_ascii_case("rule-style");
-        let (row, column) = if width {
-            (PropertyId::RowRuleWidth, PropertyId::ColumnRuleWidth)
-        } else if style {
-            (PropertyId::RowRuleStyle, PropertyId::ColumnRuleStyle)
-        } else {
-            (PropertyId::RowRuleColor, PropertyId::ColumnRuleColor)
-        };
-        add(row, value, 0);
-        add(column, value, 1);
+        // A gap rule names a width, a style and a color. The computed style
+        // holds one rule, so the row and the column share it and the last one
+        // written wins.
+        push_rule(&mut add, value);
         return 0;
     }
 
@@ -687,30 +644,15 @@ fn push<'a>(
     }
 }
 
-/// Returns the four side longhands that a `border-width`, `border-style` or
-/// `border-color` declaration names.
-fn border_longhand(name: &str) -> Option<[PropertyId; 4]> {
+/// Returns the longhand that a `border-width`, `border-style` or `border-color`
+/// declaration names.
+fn border_longhand(name: &str) -> Option<PropertyId> {
     if name.eq_ignore_ascii_case("border-width") {
-        Some([
-            PropertyId::BorderTopWidth,
-            PropertyId::BorderRightWidth,
-            PropertyId::BorderBottomWidth,
-            PropertyId::BorderLeftWidth,
-        ])
+        Some(PropertyId::BorderWidth)
     } else if name.eq_ignore_ascii_case("border-style") {
-        Some([
-            PropertyId::BorderTopStyle,
-            PropertyId::BorderRightStyle,
-            PropertyId::BorderBottomStyle,
-            PropertyId::BorderLeftStyle,
-        ])
+        Some(PropertyId::BorderStyle)
     } else if name.eq_ignore_ascii_case("border-color") {
-        Some([
-            PropertyId::BorderTopColor,
-            PropertyId::BorderRightColor,
-            PropertyId::BorderBottomColor,
-            PropertyId::BorderLeftColor,
-        ])
+        Some(PropertyId::BorderColor)
     } else {
         None
     }
@@ -926,55 +868,47 @@ fn slash_parts(value: &str) -> Option<Vec<&str>> {
 /// The four shorthands that name one side of the border box.
 const BORDER_SIDES: [&str; 4] = ["border-top", "border-right", "border-bottom", "border-left"];
 
-/// Adds the three longhands of one side of a `border` or `border-<side>` value.
+/// Adds the three longhands of a `border` or `border-top` shorthand.
 ///
 /// The parts come in any order: one width, one style and one color. A part the
 /// value omits takes its initial value, as CSS resets it.
-fn push_border<'a>(
-    add: &mut impl FnMut(PropertyId, &'a str, usize),
-    value: &'a str,
-    side: usize,
-    offset: usize,
-) {
-    let widths = [
-        PropertyId::BorderTopWidth,
-        PropertyId::BorderRightWidth,
-        PropertyId::BorderBottomWidth,
-        PropertyId::BorderLeftWidth,
-    ];
-    let styles = [
-        PropertyId::BorderTopStyle,
-        PropertyId::BorderRightStyle,
-        PropertyId::BorderBottomStyle,
-        PropertyId::BorderLeftStyle,
-    ];
-    let colors = [
-        PropertyId::BorderTopColor,
-        PropertyId::BorderRightColor,
-        PropertyId::BorderBottomColor,
-        PropertyId::BorderLeftColor,
-    ];
+fn push_border<'a>(add: &mut impl FnMut(PropertyId, &'a str, usize), value: &'a str) {
     let parts = value::border(value);
-    let width = widths[side];
-    let style = styles[side];
-    let color = colors[side];
-    add(width, parts.width.unwrap_or(width.initial()), offset);
-    add(style, parts.style.unwrap_or(style.initial()), offset + 1);
-    add(color, parts.color.unwrap_or(color.initial()), offset + 2);
+    add(
+        PropertyId::BorderWidth,
+        parts.width.unwrap_or(PropertyId::BorderWidth.initial()),
+        0,
+    );
+    add(
+        PropertyId::BorderStyle,
+        parts.style.unwrap_or(PropertyId::BorderStyle.initial()),
+        1,
+    );
+    add(
+        PropertyId::BorderColor,
+        parts.color.unwrap_or(PropertyId::BorderColor.initial()),
+        2,
+    );
 }
 
 /// Adds the three parts of a gap rule: width, style and color.
-fn push_rule<'a>(
-    add: &mut impl FnMut(PropertyId, &'a str, usize),
-    value: &'a str,
-    width: PropertyId,
-    style: PropertyId,
-    color: PropertyId,
-) {
+fn push_rule<'a>(add: &mut impl FnMut(PropertyId, &'a str, usize), value: &'a str) {
     let parts = value::border(value);
-    add(width, parts.width.unwrap_or(width.initial()), 0);
-    add(style, parts.style.unwrap_or(style.initial()), 1);
-    add(color, parts.color.unwrap_or(color.initial()), 2);
+    add(
+        PropertyId::RuleWidth,
+        parts.width.unwrap_or(PropertyId::RuleWidth.initial()),
+        0,
+    );
+    add(
+        PropertyId::RuleStyle,
+        parts.style.unwrap_or(PropertyId::RuleStyle.initial()),
+        1,
+    );
+    add(
+        PropertyId::RuleColor,
+        parts.color.unwrap_or(PropertyId::RuleColor.initial()),
+        2,
+    );
 }
 
 /// Writes the winning value of every property into `style`.

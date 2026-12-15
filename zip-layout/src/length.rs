@@ -345,10 +345,10 @@ pub(crate) fn border_box(style: Option<&ComputedStyle<'_>>) -> bool {
 /// `width_base` resolves a percentage padding, which CSS measures against the
 /// width of the containing block even on the vertical sides.
 pub(crate) fn vertical_edges(style: Option<&ComputedStyle<'_>>, width_base: f32) -> f32 {
-    let borders = crate::style::borders(style);
+    let (border_width, _) = crate::border(style);
     let top = length_px(style, PropertyId::PaddingTop, width_base).unwrap_or(0.0);
     let bottom = length_px(style, PropertyId::PaddingBottom, width_base).unwrap_or(0.0);
-    top + bottom + borders[0].width + borders[2].width
+    top + bottom + 2.0 * border_width
 }
 
 /// Reads a CSS pixel length: a number with `px`, or a bare zero.

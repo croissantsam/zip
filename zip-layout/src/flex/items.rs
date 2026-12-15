@@ -120,10 +120,7 @@ pub(super) fn outer(item: &Item, axis: Axis) -> f32 {
         0.0
     };
     let edges =
-        item.metrics.padding_left
-            + item.metrics.padding_right
-            + item.metrics.border_sides[3].width
-            + item.metrics.border_sides[1].width;
+        item.metrics.padding_left + item.metrics.padding_right + 2.0 * item.metrics.border_width;
     let content = if axis.is_row() {
         item.main
     } else {
@@ -153,8 +150,7 @@ pub(super) fn cross_outer(item: &Item, style: Option<&ComputedStyle<'_>>, base: 
         + right_margin(style, base)
         + item.metrics.padding_left
         + item.metrics.padding_right
-        + item.metrics.border_sides[0].width
-        + item.metrics.border_sides[2].width
+        + 2.0 * item.metrics.border_width
         + item.metrics.content_width
 }
 

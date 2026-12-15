@@ -305,8 +305,7 @@ fn block_preferred(
         return declared
             + metrics.padding_left
             + metrics.padding_right
-            + metrics.border_sides[3].width
-            + metrics.border_sides[1].width
+            + 2.0 * metrics.border_width
             + margins;
     }
     let mut tokens = Vec::new();

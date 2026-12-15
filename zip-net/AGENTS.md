@@ -28,6 +28,10 @@ TLS and connection pools belong here when implemented.
 - `Fetched`: a response with the URL that produced it and whether a redirect
   was followed. `Client::send_with` returns it; `Client::send` keeps the plain
   response and follows the chain.
+- `ResponseProgress` and `Client::send_referring_progress`: the head and the
+  decoded body pieces of a response as the connection delivers them, with the
+  headers the page may read. A response from the cache, from a `data:` URL or
+  from a request that stops at a redirect reports no piece.
 - `Client::cookies_for` and `Client::store_cookie`: the page form of the jar,
   `name=value` pairs for `document.cookie` without the `HttpOnly` cookies.
 - `CookieJar`, `StoreOutcome`, `SameSite`: RFC 6265 storage and the `Cookie`
@@ -73,7 +77,9 @@ TLS and connection pools belong here when implemented.
   UTF-8 guess. A `Location` byte at or above `0x80` is percent-encoded as it
   came when a redirect resolves the reference, so a raw `0xff` becomes `%FF`
   and a raw UTF-8 sequence becomes its three escapes. Body framing is `Content-Length`, chunked, none for `HEAD`, `204` and
-  `304`, and end of file otherwise. Every `Content-Length` value, split on a
+  `304`, and end of file otherwise. `send_referring_progress` reports the head
+  before the body and each decoded body piece as it arrives, so a page request
+  can see a response before its body is complete. Every `Content-Length` value, split on a
   comma and trimmed, must be the same text: two that differ are an error, and a
   single value that is not a decimal number is ignored, so the body runs to the
   end of the connection. `301`, `302` and `303` turn a `POST` into a body-less

@@ -23,6 +23,7 @@ use super::bindings::{error, set_function, string};
 use crate::ScriptError;
 use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
 use zip_dom::NodeId;
+use zip_net::{DataUrl, Url};
 
 /// The frame surface of one realm.
 ///
@@ -305,7 +306,7 @@ const FRAMES: &str = r#"
       var source = plainGet(script, 'src');
       var text = source === null
         ? script.textContent
-        : globalThis.__zipLoadFrameSource(source);
+        : globalThis.__zipLoadFrameScriptSource(source);
       if (typeof text !== 'string' || text.replace(/\s/g, '') === '') {
         continue;
       }
@@ -523,13 +524,19 @@ const FRAMES: &str = r#"
     configurable: true
   });
 
+  function hasBrowsingContext(frame) {
+    var owner = frame.ownerDocument;
+    return owner !== null && owner !== undefined &&
+      owner.defaultView !== null && owner.defaultView !== undefined;
+  }
+
   Object.defineProperty(ELEMENT, 'contentDocument', {
     get: function () {
       if (this.localName !== 'iframe') {
         return null;
       }
       // A frame outside a document has no browsing context.
-      if (this.isConnected !== true) {
+      if (this.isConnected !== true || !hasBrowsingContext(this)) {
         return null;
       }
       // A frame that reads no resource has its document; a frame with a `src`
@@ -544,7 +551,7 @@ const FRAMES: &str = r#"
         return null;
       }
       // A frame outside a document has no browsing context.
-      if (this.isConnected !== true) {
+      if (this.isConnected !== true || !hasBrowsingContext(this)) {
         return null;
       }
       if (immediate(this)) {
@@ -654,6 +661,12 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
         .ok_or_else(|| error("cannot install the frame classes"))?;
     let global = scope.get_current_context().global(scope);
     set_function(scope, global, "__zipLoadFrameSource", load_frame_source);
+    set_function(
+        scope,
+        global,
+        "__zipLoadFrameScriptSource",
+        load_frame_script_source,
+    );
     set_function(scope, global, "__zipHasFrameLoader", has_frame_loader);
     set_function(scope, global, "__zipOpenFrameRealm", open_frame_realm);
     set_function(scope, global, "__zipEvalInFrame", eval_in_frame);
@@ -724,6 +737,30 @@ fn load_frame_source(
 ) {
     let url = arguments.get(0).to_rust_string_lossy(scope);
     if let Some(text) = super::load_frame_source(&url)
+        && let Some(value) = string(scope, &text)
+    {
+        return_value.set(value.into());
+    }
+}
+
+/// Runs `__zipLoadFrameScriptSource`: the text of a script of a frame.
+///
+/// A `data:` URL is decoded here; any other URL comes from the host loader.
+fn load_frame_script_source(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let url = arguments.get(0).to_rust_string_lossy(scope);
+    let text = if url.starts_with("data:") {
+        Url::parse(&url)
+            .ok()
+            .and_then(|parsed| DataUrl::parse(&parsed).ok().flatten())
+            .and_then(|data| String::from_utf8(data.bytes().to_vec()).ok())
+    } else {
+        super::load_frame_source(&url)
+    };
+    if let Some(text) = text
         && let Some(value) = string(scope, &text)
     {
         return_value.set(value.into());

@@ -2,28 +2,21 @@
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
 fail xhr/close-worker-with-xhr-in-progress.html @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
-fail xhr/cookies.http.html @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 skip xhr/cors-expose-star.sub.any.js @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip xhr/event-error-order.sub.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip xhr/event-error.sub.any.js @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail xhr/event-readystatechange-loaded.any.js @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.6s
 fail xhr/formdata/constructor-formelement.html @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail xhr/formdata/constructor-submitter-coordinate.html @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
 fail xhr/idlharness.any.js @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail xhr/overridemimetype-chunked-response.window.js @xhr 4 tests, 0 passed, 4 failed, 0 timed out, 0.1s
-fail xhr/overridemimetype-unsent-state-force-shiftjis.any.js @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
 skip xhr/resources/abort-during-navigation-iframe.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip xhr/resources/access-control-sandboxed-iframe.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip xhr/resources/base.xml @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip xhr/resources/well-formed.xml @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail xhr/responseType-document-in-worker.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail xhr/responseXML-unavailable-in-worker.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail xhr/responseXML-xml-scripting-support-disabled.html @xhr 5 tests, 3 passed, 2 failed, 0 timed out, 0.0s; a script of the responseXML document runs when it is appended, the reply has no scripting-disabled flag
 skip xhr/security-consideration.sub.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail xhr/status.h2.window.js @xhr 7 tests, 0 passed, 7 failed, 0 timed out, 0.2s
-fail xhr/sync-xhr-supported-by-permissions-policy.tentative.html @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
 fail xhr/xmlhttprequest-sync-block-defer-scripts-subframe.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail xhr/xmlhttprequest-sync-block-defer-scripts.html @xhr 1 tests, 0 passed, 0 failed, 1 timed out, 0.0s
 skip xhr/xmlhttprequest-sync-default-permissions-policy.tentative.sub.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail xhr/xmlhttprequest-sync-not-hang-scriptloader-subframe.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail xhr/xmlhttprequest-sync-not-hang-scriptloader.html @xhr 1 tests, 0 passed, 0 failed, 1 timed out, 0.0s

@@ -18,6 +18,8 @@ pub(crate) struct Extraction {
     pub(crate) scripts: Vec<PageScript>,
     /// Whether a script element asks for module loading.
     pub(crate) module: bool,
+    /// The `src` values of the `img` elements, in document order.
+    pub(crate) images: Vec<String>,
 }
 
 /// Extracts the scripts of `html`, relative to `test_path`.
@@ -59,6 +61,11 @@ fn scripts_of(document: &zip_dom::Document, test_path: &str) -> Extraction {
                     document.text_content(current).unwrap_or_default(),
                 )),
             }
+        } else if document.element_name(current) == Some("img")
+            && let Some(source) = document.attribute(current, "src")
+            && !source.trim().is_empty()
+        {
+            extraction.images.push(source.to_owned());
         }
         if let Some(node) = document.node(current) {
             for child in node.children().iter().rev() {

@@ -146,7 +146,10 @@ runs promise jobs between steps and page network work advances.
   `src/http/python.rs` and a 10 second limit. `?status=`, `?delay=` and
   `?pipe=header(name,value)|...` are the only helpers outside that rule; a case
   uses the suite's own handler when it has one. A handler that writes through
-  `response.writer` owns the whole reply, status line included.
+  `response.writer` owns the whole reply, status line included. A handler
+  streams its bytes to the socket while it runs, so a page request can read
+  the head and body before the handler exits; a handler that fails before it
+  writes anything answers `500`.
 - A handler may return a body, `(headers, body)` or `(status, headers, body)`,
   as the WPT server takes them, and reads `request.GET`, `request.POST`,
   `request.headers`, `request.method` and `request.body`. A request header value
@@ -156,6 +159,9 @@ runs promise jobs between steps and page network work advances.
   object with `filename`, `headers` and a `file` buffer, as the upload handlers
   read them. `items()` maps each name to the list of its values, as the WPT
   server does, because `redirect.py` reads `item[1][0]` for the first value.
+  `request.cookies` maps each cookie name to `Morsel` objects with `name` and
+  `value`: `get`, `first` and `last` return a `Morsel`, `[]` returns the last,
+  and `get_list` returns every value in order.
 - `request.server.stash` keeps a value between two requests of one test. Each
   handler runs in a new process, so the value is a file in a stash directory
   the server makes for the run and removes when it stops. Its `lock` is a

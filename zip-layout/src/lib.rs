@@ -79,7 +79,7 @@ mod types;
 
 pub use color::Gradient;
 pub use types::{
-    BODY_MARGIN, Background, BlockBox, BorderSide, BorderStyle, BoxShadow, Clip, CornerShape, Decoration,
+    BODY_MARGIN, Background, BlockBox, BorderStyle, BoxShadow, Clip, CornerShape, Decoration,
     Layout, MAX_CLIP_POINTS, Outline, Rule, TextRun, Transform,
 };
 
@@ -121,14 +121,11 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
     let body_style = styles.get(body);
     let viewport_width = viewport.width() as f32;
     let viewport_height = viewport.height() as f32;
-    let metrics = horizontal_in(body_style, viewport_width, 0.0, Some(viewport));
+    let metrics = horizontal_in(body_style, viewport_width, BODY_MARGIN, Some(viewport));
     let margin_top = body_outer_top_margin(document, body, &styles, viewport_width);
     let body_height = used_height_in(body_style, Some(viewport_height), Some(viewport));
 
-    let border_sides = metrics.border_sides;
-    let border_width = border_sides.iter().map(|side| side.width).fold(0.0, f32::max);
-    let border_color = border_sides.iter().find_map(|side| side.color);
-    let collapse_first = border_sides[0].width == 0.0 && metrics.padding_top == 0.0;
+    let collapse_first = metrics.border_width == 0.0 && metrics.padding_top == 0.0;
     // An absolutely positioned descendant places itself against the body
     // padding box when the body is positioned, and against the viewport
     // otherwise.
@@ -140,16 +137,16 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
             height: Some(viewport_height),
         },
         Scheme::Relative | Scheme::Absolute => Containing {
-            x: metrics.margin_left + border_sides[3].width,
-            y: margin_top + border_sides[0].width,
+            x: metrics.margin_left + metrics.border_width,
+            y: margin_top + metrics.border_width,
             width: (metrics.content_width + metrics.padding_left + metrics.padding_right).max(0.0),
             height: None,
         },
     };
     let mut children = Vec::new();
     let content = ContentRect {
-        x: metrics.margin_left + border_sides[3].width + metrics.padding_left,
-        y: margin_top + border_sides[0].width + metrics.padding_top,
+        x: metrics.margin_left + metrics.border_width + metrics.padding_left,
+        y: margin_top + metrics.border_width + metrics.padding_top,
         width: metrics.content_width,
         height: body_height,
     };
@@ -190,23 +187,18 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
     let box_width = metrics.content_width
         + metrics.padding_left
         + metrics.padding_right
-        + border_sides[3].width
-        + border_sides[1].width;
-    let box_height = content_height
-        + metrics.padding_top
-        + metrics.padding_bottom
-        + border_sides[0].width
-        + border_sides[2].width;
+        + 2.0 * metrics.border_width;
+    let box_height =
+        content_height + metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
     let body_box = BlockBox {
         x: metrics.margin_left,
         y: margin_top,
         width: box_width,
         height: box_height,
         background: background(body_style),
-        border_width,
-        border_color,
+        border_width: metrics.border_width,
+        border_color: metrics.border_color,
         border_style: border_kind(body_style),
-        border_sides,
         border_radius: radius(body_style, box_width, box_height),
         corner_shape: corner_shape(body_style),
         clip_path: clip_path(body_style, box_width, box_height),
@@ -273,9 +265,7 @@ fn html_box(style: Option<&ComputedStyle<'_>>, viewport: ViewportSize, body: Blo
         .unwrap_or(viewport_width);
     let height = used_height_in(style, Some(viewport_height), Some(viewport))
         .unwrap_or((body.y + body.height).max(0.0));
-    let border_sides = crate::style::borders(style);
-    let border_width = border_sides.iter().map(|side| side.width).fold(0.0, f32::max);
-    let border_color = border_sides.iter().find_map(|side| side.color);
+    let (border_width, border_color) = border(style);
     BlockBox {
         x: 0.0,
         y: 0.0,
@@ -285,7 +275,6 @@ fn html_box(style: Option<&ComputedStyle<'_>>, viewport: ViewportSize, body: Blo
         border_width,
         border_color,
         border_style: border_kind(style),
-        border_sides,
         border_radius: radius(style, width, height),
         corner_shape: corner_shape(style),
         clip_path: clip_path(style, width, height),

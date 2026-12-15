@@ -26,9 +26,13 @@ CSS layout or the shell.
   the redirect mode, the referrer and its policy, the cache mode
   (`RequestCache`), the credentials mode (`CredentialsMode`) and the request
   mode (`RequestMode`); a `Response` carries its final URL, whether a redirect
-  was followed, and the URL list of the chain. `Network::advance_time` lets a
-  host move a virtual clock so a test can age a cached entry.
-- `ScriptRealm::pump`: one step of the network side of the event loop.
+  was followed, and the URL list of the chain. `Request::stream_progress` asks
+  the host for the response pieces; `ResponsePart` and `Network::take_parts`
+  carry them before the finished response. `Network::advance_time` lets a host
+  move a virtual clock so a test can age a cached entry.
+- `ScriptRealm::pump`: one step of the network side of the event loop. It
+  drains the response pieces through `__zipNetPart` before the finished queue,
+  which it settles through `__zipNetSettle`.
 - `CookieBridge`, `set_bridge`, `set_document_url`: the cookie store that
   `document.cookie` asks. The jar stays in the host; this crate only declares
   the two calls and keeps the URL of the page.
@@ -258,7 +262,9 @@ a  plain `location` object. The setters go back through the brick, so a value
   `overrideMimeType` that does not parse becomes `application/octet-stream`.
   The final charset is the override charset, then the response charset, then
   UTF-8; an override without a charset keeps the response charset, and a label
-  the realm's `TextDecoder` does not know falls back to UTF-8. `responseXML`
+  the realm's `TextDecoder` does not know falls back to UTF-8. The Shift_JIS
+  labels decode through the jis0208 index in `xhr_jis0208.txt`, because the
+  realm's `TextDecoder` reads only UTF-8 and windows-1252. `responseXML`
   parses an HTML or XML final type with the `DOMParser` of the realm, keeps
   `null` for an empty response type with an HTML type, and stays `null` after
   an abort or a network error.
@@ -266,6 +272,19 @@ a  plain `location` object. The setters go back through the brick, so a value
   `HEADERS_RECEIVED`, combines every value of one response header name with a
   comma in `getResponseHeader`, and clears the response before the
   `readystatechange` of the state an `abort()` ends.
+- An asynchronous `XMLHttpRequest` asks the host for response progress and
+  receives the head and each body piece through `__zipNetPart`. The head moves
+  the state to `HEADERS_RECEIVED` with the status, headers and `responseURL`;
+  each body piece moves it to `LOADING` and fires `progress` before `DONE`. A
+  response that reports no piece takes the whole-response path. `abort()` and
+  a network error clear the status, headers, text and URL before the state
+  they end, and a network error clears them after a streamed body.
+- A script element of a `responseXML` document is already started, because
+  `responseXML` parses its XML with scripting disabled. `document.importNode`
+  copies the started mark to the matching script elements of the copy, so an
+  imported script does not run when it connects. `document.permissionsPolicy`
+  lists `sync-xhr` in `features()`, the Permissions Policy feature that
+  `XMLHttpRequest` integrates with.
 - `FormData` is an ordered entry list. A `Blob` in an entry is a `File`
   named `blob`, or the filename the author gave, and a form-built `FormData`
   refuses a filename. A name and a string value are `USVString`s. A constructor
@@ -354,8 +373,9 @@ a  plain `location` object. The setters go back through the brick, so a value
   saved setter writes to the window it came from. A frame asks its host for the
   bytes of its `src` through
   `set_frame_loader` (`FrameLoader`): the engine never reads a file or a
-  socket itself, and a host that gives `None` leaves the frame empty. A frame
-  runs no script and has no navigation.
+  socket itself, and a host that gives `None` leaves the frame empty. A script
+  of a frame whose `src` is a `data:` URL is decoded by the realm, and another
+  script source comes from the same loader. A frame has no navigation.
 - `navigator.cookieEnabled` answers `true`, and so does the navigator of a
   frame that a cookie policy would block: the realm has one cookie store.
 - `window.history`, `window.name`, `window.length`, `window.opener`,

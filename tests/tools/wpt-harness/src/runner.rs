@@ -498,8 +498,9 @@ fn run_scripts(server: &Server, path: &str, mut page: Page, extraction: Extracti
         fired.store(true, std::sync::atomic::Ordering::Relaxed);
         abort.terminate();
     });
+    let images = preload_images(server, path, &extraction.images);
     let result = run_realm(
-        &mut realm, path, &origin, &harness, &drivers, &sources, &network,
+        &mut realm, path, &origin, &harness, &drivers, &sources, &network, &images,
     );
     done.store(true, std::sync::atomic::Ordering::Relaxed);
     let _ = watchdog.join();
@@ -802,7 +803,37 @@ fn is_loopback_authority(authority: &str) -> bool {
 /// The longest time one test file may run before the harness stops it.
 const FILE_TIME_LIMIT: Duration = Duration::from_secs(180);
 
+/// Reads the image files that the `img` elements of a document name.
+///
+/// The canvas tests draw images from the page into a canvas at once, with no
+/// wait for a load event. A browser has the bytes before the document is
+/// complete, so the runner fetches them from the suite server and hands them
+/// to the realm before `load` runs. A `data:` source and an absolute URL are
+/// not files of the server and are left out.
+fn preload_images(
+    server: &Server,
+    path: &str,
+    sources: &[String],
+) -> Vec<(String, Option<Vec<u8>>)> {
+    let mut images = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for source in sources {
+        if !seen.insert(source) {
+            continue;
+        }
+        if source.trim_start().starts_with("data:") {
+            continue;
+        }
+        let Some(resolved) = crate::scripts::resolve(path, source) else {
+            continue;
+        };
+        images.push((source.clone(), server.get(&resolved).ok()));
+    }
+    images
+}
+
 /// Runs one test file in an open realm and returns its report.
+#[allow(clippy::too_many_arguments)]
 fn run_realm(
     realm: &mut ScriptRealm<'_>,
     path: &str,
@@ -811,6 +842,7 @@ fn run_realm(
     drivers: &[String],
     sources: &[String],
     network: &SharedNetwork,
+    images: &[(String, Option<Vec<u8>>)],
 ) -> Result<(Report, Option<String>), String> {
     evaluate(realm, include_str!("harness.js"))?;
     evaluate(
@@ -840,6 +872,26 @@ fn run_realm(
                 &format!("__zipHarness.scriptError({});", js_string(&message)),
             )?;
         }
+    }
+    if !images.is_empty() {
+        let mut script = String::from("globalThis.__zipPreloadedImages = Object.create(null);");
+        for (source, bytes) in images {
+            match bytes {
+                Some(bytes) => {
+                    let list: Vec<String> = bytes.iter().map(u8::to_string).collect();
+                    script.push_str(&format!(
+                        "globalThis.__zipPreloadedImages[{}] = new Uint8Array([{}]);",
+                        js_string(source),
+                        list.join(",")
+                    ));
+                }
+                None => script.push_str(&format!(
+                    "globalThis.__zipPreloadedImages[{}] = null;",
+                    js_string(source)
+                )),
+            }
+        }
+        evaluate(realm, &script)?;
     }
     evaluate(realm, "__zipHarness.load();")?;
 

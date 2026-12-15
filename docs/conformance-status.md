@@ -17,7 +17,7 @@ the pins below. Take new counts from a new run, never from this page.
 |---|---|---|---|---|
 | WPT, html5lib parser cases | `3d7a5a5` | 62 case files, 1,973 cases | 1,973 cases | 2.5% of the 78,097 WPT test files |
 | WPT, `url/` cases | `3d7a5a5` | 4 run files, 1,376 cases | 1,376 cases | 100% of the 1,376 cases |
-| WPT, `dom/` harness | `3d7a5a5` | 731 run files of 868, 63,234 tests | 62,827 tests | 99% of the 63,234 tests |
+| WPT, `dom/` harness | `3d7a5a5` | 731 run files of 868, 63,234 tests | 62,831 tests | 99% of the 63,234 tests |
 | WPT, `fetch/` harness | `3d7a5a5` | 92 run files of 35 recorded, 1,454 tests | 1,339 tests | 92% of the 1,454 tests |
 | WPT, `domparsing/` harness | `3d7a5a5` | 108 files, 2,650 tests | 984 tests | 37% of the 2,650 tests |
 | WPT, `mathml/` harness | `3d7a5a5` | 651 files, 2,902 tests | 40 tests | 1.4% of the 2,902 tests |
@@ -39,10 +39,10 @@ reads counts as not run, not as a measured failure.
 |---|---:|---:|---|---:|---:|---:|
 | `html/syntax/parsing` (outside the 78,097) | 62 `.dat` | — | cases | 1,973 | 0 | 0% |
 | `url/` | 6 | 0.0% | cases | 1,376 | 0 | 0% |
-| `dom/` | 796 | 1.0% | subtests | 62,827 | 407 (339 fail, 68 timeout) | 0.6% |
+| `dom/` | 796 | 1.0% | subtests | 62,831 | 403 (335 fail, 68 timeout) | 0.6% |
 | `fetch/` | 346 | 0.4% | tests | 1,339 | 115 | 7.9% |
 | `cookies/` | 61 | 0.1% | tests | 481 | 60 (29 fail, 31 timeout) | 11.1% |
-| `xhr/` | 146 | 0.2% | tests | 616 | 21 (19 fail, 2 timeout) | 3.3% |
+| `xhr/` | 146 | 0.2% | tests | 626 | 11 (10 fail, 1 timeout) | 1.7% |
 | `domparsing/` | 104 | 0.1% | tests | 192 | 4,960 (4,576 fail, 384 timeout) | 96.3% |
 | `css/` reftests | 18,990 | 24.3% | files | 1,125 | 17,865 (2,000 fail, 15,865 skip) | 94.1% |
 | `css/` other cases | 21,554 | 27.6% | files | 0 | 21,554 not run | 100% |

@@ -32,6 +32,29 @@ const CLASSES: &str = r#"
     return number < 0 ? number + 4294967296 : number;
   }
 
+  function realmGlobalOf(value) {
+    if (typeof globalThis.__zipRealmGlobalOf === 'function') {
+      try {
+        var global = globalThis.__zipRealmGlobalOf(value);
+        if (global !== null && global !== undefined && typeof global === 'object') {
+          return global;
+        }
+      } catch (ignored) {}
+    }
+    return globalThis;
+  }
+
+  function inRealm(error, realm) {
+    if (realm === null || realm === undefined || realm === globalThis) return error;
+    if (!(error instanceof TypeError)) return error;
+    try {
+      if (error instanceof realm.TypeError) return error;
+      return new realm.TypeError(String(error.message));
+    } catch (ignored) {
+      return error;
+    }
+  }
+
   function filterNode(iterator, node) {
     if (iterator.__active) {
       throw new DOMException('The filter is already active.', 'InvalidStateError');
@@ -46,15 +69,22 @@ const CLASSES: &str = r#"
     }
     // A filter of a document that is not fully active is not called: the
     // realm of a removed frame has no active browsing context.
-    var callback = typeof filter === 'function' ? filter : filter.acceptNode;
+    var realm = realmGlobalOf(filter);
+    var callback;
     try {
-      if (typeof callback === 'function') {
-        var realmWindow = callback.constructor.constructor('return this')();
-        var realmFrame = realmWindow && realmWindow.frameElement;
-        if (realmFrame !== null && realmFrame !== undefined &&
-            realmFrame.isConnected === false) {
-          throw new DOMException('The document is not fully active.', 'InvalidStateError');
-        }
+      callback = typeof filter === 'function' ? filter : filter.acceptNode;
+    } catch (error) {
+      throw inRealm(error, realm);
+    }
+    if (typeof callback !== 'function') {
+      var TypeErrorOfRealm = realm.TypeError || TypeError;
+      throw new TypeErrorOfRealm('The filter is not callable.');
+    }
+    try {
+      var realmFrame = realm && realm.frameElement;
+      if (realmFrame !== null && realmFrame !== undefined &&
+          realmFrame.isConnected === false) {
+        throw new DOMException('The document is not fully active.', 'InvalidStateError');
       }
     } catch (error) {
       if (error !== null && typeof error === 'object' && error.name === 'InvalidStateError') {
@@ -63,9 +93,14 @@ const CLASSES: &str = r#"
     }
     iterator.__active = true;
     try {
-      var result = typeof filter === 'function'
-        ? filter(node)
-        : filter.acceptNode(node);
+      var result;
+      try {
+        result = typeof filter === 'function'
+          ? filter(node)
+          : filter.acceptNode(node);
+      } catch (error) {
+        throw inRealm(error, realm);
+      }
       // The DOM standard accepts only `FILTER_ACCEPT`. A filter that returns
       // `false`, `0`, `undefined` or `FILTER_REJECT` skips the node; a
       // `NodeIterator` has no rejected subtree, so reject and skip are equal.

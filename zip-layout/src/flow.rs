@@ -310,14 +310,10 @@ pub(crate) fn layout_block_sized(
     }
     clamp_width(style, parent.width, &mut metrics);
     let x = parent.x + metrics.margin_left;
-    let border_sides = metrics.border_sides;
-    let border_width = border_sides.iter().map(|side| side.width).fold(0.0, f32::max);
-    let border_color = border_sides.iter().find_map(|side| side.color);
     let width = metrics.content_width
         + metrics.padding_left
         + metrics.padding_right
-        + border_sides[3].width
-        + border_sides[1].width;
+        + 2.0 * metrics.border_width;
     let index = flow.boxes.len();
     flow.boxes.push(BlockBox {
         x,
@@ -325,10 +321,9 @@ pub(crate) fn layout_block_sized(
         width,
         height: 0.0,
         background: background(style),
-        border_width,
-        border_color,
+        border_width: metrics.border_width,
+        border_color: metrics.border_color,
         border_style: border_kind(style),
-        border_sides,
         border_radius: 0.0,
         corner_shape: CornerShape::Round,
         clip_path: None,
@@ -341,22 +336,22 @@ pub(crate) fn layout_block_sized(
         transform: None,
     });
 
-    let collapse_first = border_sides[0].width == 0.0 && metrics.padding_top == 0.0;
+    let collapse_first = metrics.border_width == 0.0 && metrics.padding_top == 0.0;
     // A positioned box becomes the containing block of its absolute
     // descendants. Its height is not known yet, so a `bottom` offset against it
     // counts as `auto`.
     let inside = match scheme(style) {
         Scheme::Flow => containing,
         Scheme::Relative | Scheme::Absolute => Containing {
-            x: x + border_sides[3].width,
-            y: border_top + border_sides[0].width,
+            x: x + metrics.border_width,
+            y: border_top + metrics.border_width,
             width: (metrics.content_width + metrics.padding_left + metrics.padding_right).max(0.0),
             height: None,
         },
     };
     let content = ContentRect {
-        x: x + border_sides[3].width + metrics.padding_left,
-        y: border_top + border_sides[0].width + metrics.padding_top,
+        x: x + metrics.border_width + metrics.padding_left,
+        y: border_top + metrics.border_width + metrics.padding_top,
         width: metrics.content_width,
         height: used_height_in(style, parent.height, Some(flow.viewport)),
     };
@@ -382,11 +377,8 @@ pub(crate) fn layout_block_sized(
         parent.width,
         content.height.unwrap_or(children_height + text_height),
     );
-    let height = content_height
-        + metrics.padding_top
-        + metrics.padding_bottom
-        + border_sides[0].width
-        + border_sides[2].width;
+    let height =
+        content_height + metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
     if let Some(block) = flow.boxes.get_mut(index) {
         block.height = height;
         block.gradient = gradient(style, width, height);

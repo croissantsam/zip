@@ -2,7 +2,7 @@
 #
 # Cases: dom/ of the pinned WPT checkout, run by zip-wpt-harness.
 # The counts come from `cargo run -p zip-wpt-harness -- dom --details`.
-# The 563 passing files are not listed: an unexpected pass is reported and
+# The 567 passing files are not listed: an unexpected pass is reported and
 # does not fail a run. Remove an entry when Zip starts to pass it.
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
@@ -177,7 +177,6 @@ fail dom/nodes/MutationObserver-cross-realm-callback-report-exception.html @dom 
 fail dom/nodes/MutationObserver-document.html @dom 1 of 4 tests pass: 3 failed, 0 timed out, harness status 0
 skip dom/nodes/MutationObserver-nested-crash.html @dom not run: not a testharness test
 fail dom/nodes/MutationObserver-xml-parser.xhtml @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/Node-appendChild-cereactions-vs-script.window.js @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/Node-cloneNode-document-allow-declarative-shadow-roots.window.js @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/Node-cloneNode-external-stylesheet-no-bc.sub.html @dom not run: needs HTTPS or server templating
 skip dom/nodes/Node-cloneNode-on-inactive-document-crash.html @dom not run: not a testharness test
@@ -187,7 +186,6 @@ skip dom/nodes/Node-parentNode-iframe.html @dom not run: not a testharness test
 skip dom/nodes/ParentNode-querySelector-All-content.html @dom not run: not a testharness test
 fail dom/nodes/ParentNode-querySelector-All.html @dom 1971 of 1975 tests pass: 4 failed, 0 timed out, harness status 0
 fail dom/nodes/ParentNode-querySelector-escapes.html @dom 62 of 68 tests pass: 6 failed, 0 timed out, harness status 0
-fail dom/nodes/ParentNode-querySelector-host-pseudo-class.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/adoption.window.js @dom 3 of 6 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/nodes/attach-shadow-realm-after-adoption.html @dom 2 of 5 tests pass: 3 failed, 0 timed out, harness status 0
 fail dom/nodes/attributes.html @dom 63 of 67 tests pass: 4 failed, 0 timed out, harness status 0
@@ -205,10 +203,8 @@ skip dom/nodes/crashtests/replaceWith-blur-cross-document-crash.html @dom not ru
 # dom/nodes
 skip dom/nodes/insertBefore-iframe-crash.html @dom not run: not a testharness test
 # dom/nodes/insertion-removing-steps
-fail dom/nodes/insertion-removing-steps/Node-append-meta-referrer-and-script-from-fragment.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/insertion-removing-steps/Node-appendChild-script-and-default-style-meta-from-fragment.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/insertion-removing-steps/Node-appendChild-script-and-iframe.html @dom 1 of 4 tests pass: 3 failed, 0 timed out, harness status 0
-fail dom/nodes/insertion-removing-steps/Node-appendChild-script-and-source-from-fragment.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/insertion-removing-steps/Node-appendChild-script-and-style.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
 fail dom/nodes/insertion-removing-steps/Node-appendChild-text-and-script-in-style.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/insertion-removing-steps/frame-post-connection-steps.html @dom 0 of 4 tests pass: 4 failed, 0 timed out, harness status 0

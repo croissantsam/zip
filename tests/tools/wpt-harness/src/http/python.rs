@@ -374,11 +374,19 @@ class Cookies:
             self._values.setdefault(name, []).append(Morsel(name, value))
     def __iter__(self):
         return iter(self._values)
+    def __getitem__(self, name):
+        found = self._values[name]
+        return found[-1]
     def get_list(self, name):
         return self._values.get(name, [])
-    def get(self, name, default=None):
+    def first(self, name, default=None):
         found = self._values.get(name)
-        return found[0].value if found else default
+        return found[0] if found else default
+    def last(self, name, default=None):
+        found = self._values.get(name)
+        return found[-1] if found else default
+    def get(self, name, default=None):
+        return self.first(name, default)
 
 class Request:
     def __init__(self, method, target, headers, body):
@@ -657,7 +665,10 @@ pub(crate) fn serve(
         );
     }
     if exit.is_some_and(|status| !status.success()) && written.load(Ordering::Relaxed) == 0 {
-        return write_failure(stream, &format!("the handler failed: {}", one_line(&stderr)));
+        return write_failure(
+            stream,
+            &format!("the handler failed: {}", one_line(&stderr)),
+        );
     }
     Ok(())
 }

@@ -83,8 +83,8 @@ pub struct HttpNetwork {
     shared: Arc<Shared>,
     /// The last identifier given to a page.
     next: AtomicU64,
-    /// Number of responses a realm took, so a host knows what is still in
-    /// flight.
+    /// Number of requests that reached the finished queue and that a realm
+    /// took, so a host knows what is still in flight.
     settled: AtomicU64,
     /// The base URL that a relative page URL resolves against.
     base: Option<Url>,
@@ -211,18 +211,6 @@ impl HttpNetwork {
         self.settled.load(Ordering::Relaxed)
     }
 
-    /// Keeps the settled count at or below the started count.
-    ///
-    /// A request that a page stopped and that also finished can be counted
-    /// twice, once here and once by the worker. The count only answers "is
-    /// anything in flight", so the extra one is dropped.
-    fn clamp_settled(&self) {
-        let started = self.started();
-        if self.settled.load(Ordering::Relaxed) > started {
-            self.settled.store(started, Ordering::Relaxed);
-        }
-    }
-
     /// Lends one network to several pages.
     #[must_use]
     pub fn shared(self) -> SharedNetwork {
@@ -252,7 +240,6 @@ impl Network for HttpNetwork {
                 .fetch_add(finished.len() as u64, Ordering::Relaxed);
             into.append(&mut finished);
         }
-        self.clamp_settled();
     }
 
     fn take_parts(&self, into: &mut Vec<(RequestId, ResponsePart)>) {
@@ -272,19 +259,9 @@ impl Network for HttpNetwork {
     }
 
     fn cancel(&self, id: RequestId) {
-        let first = self
-            .shared
-            .cancelled
-            .lock()
-            .map(|mut cancelled| cancelled.insert(id.get()))
-            .unwrap_or(false);
-        // A stopped request never reaches the finished queue, so it counts as
-        // settled here. Without this, `pending()` stays true for a request that
-        // no response will ever settle, and a host waits for its upper bound.
-        if first && id.get() <= self.started() {
-            self.settled.fetch_add(1, Ordering::Relaxed);
+        if let Ok(mut cancelled) = self.shared.cancelled.lock() {
+            cancelled.insert(id.get());
         }
-        self.clamp_settled();
     }
 }
 
@@ -382,10 +359,13 @@ impl CookieBridge for SharedNetwork {
 /// Runs the requests of one network, one at a time.
 ///
 /// A cancelled request is dropped before it starts and after it finishes, so a
-/// page that stopped it never reads its response.
+/// page that stopped it never reads its response. Its error still enters the
+/// finished queue, so each started request is counted once when a realm takes
+/// it.
 fn worker(jobs: Receiver<Job>, shared: Arc<Shared>, base: Option<Url>, client: Arc<Client>) {
     while let Ok(job) = jobs.recv() {
         if shared.is_cancelled(job.id) {
+            shared.push(job.id, cancelled_error());
             continue;
         }
         let result = if job.request.stream_progress {
@@ -394,10 +374,16 @@ fn worker(jobs: Receiver<Job>, shared: Arc<Shared>, base: Option<Url>, client: A
             send(&client, base.as_ref(), &job.request)
         };
         if shared.is_cancelled(job.id) {
+            shared.push(job.id, cancelled_error());
             continue;
         }
         shared.push(job.id, result);
     }
+}
+
+/// The result of a page request that stopped before its response arrived.
+fn cancelled_error() -> Result<Response, NetError> {
+    Err(NetError::Failed("the request was cancelled".to_owned()))
 }
 
 /// Sends one page request through the HTTP client.

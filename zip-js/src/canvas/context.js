@@ -136,7 +136,10 @@ function ensureSurface(ctx) {
 }
 
 function newContext(owner, alpha) {
-  var ctx = Object.create(CanvasRenderingContext2D.prototype);
+  var proto = owner.__zipOffscreen === true && typeof OffscreenCanvasRenderingContext2D === 'function'
+    ? OffscreenCanvasRenderingContext2D.prototype
+    : CanvasRenderingContext2D.prototype;
+  var ctx = Object.create(proto);
   var data = {
     owner: owner,
     alpha: alpha !== false,
@@ -181,27 +184,77 @@ function drawablePaint(data, which) {
   return paint;
 }
 
-function elementImageSource(element) {
-  var cached = IMAGE_DATA.get(element);
-  if (cached !== undefined) return cached;
+// The image of an `img`, `image` or `video` element: its state and, when the
+// state is 'ready', its pixels. The harness fetches the images that the markup
+// names before it fires load: a source it could not fetch is 'broken', and a
+// source that the page set later and the harness never saw is 'unavailable'.
+function elementImageEntry(element) {
   var src = null;
   try {
     if (element && typeof element.getAttribute === 'function') src = element.getAttribute('src');
   } catch (error) { src = null; }
-  if (typeof src !== 'string' || src.indexOf('data:') !== 0) return null;
-  var comma = src.indexOf(',');
-  if (comma < 0) return null;
-  var meta = src.slice(5, comma).toLowerCase();
-  if (meta.indexOf(';base64') < 0) return null;
-  try {
-    var bytes = base64ToBytes(src.slice(comma + 1));
-    var decoded = decodeImageBytes(bytes);
-    if (decoded === null) return null;
-    IMAGE_DATA.set(element, decoded);
-    return decoded;
-  } catch (error) {
-    return null;
+  if (typeof src !== 'string' || src === '') {
+    return { src: '', status: 'unavailable', image: null };
   }
+  var cached = IMAGE_DATA.get(element);
+  if (cached !== undefined && cached.src === src) return cached;
+  var entry = { src: src, status: 'unavailable', image: null };
+  var bytes = null;
+  if (src.indexOf('data:') === 0) {
+    var comma = src.indexOf(',');
+    if (comma < 0) {
+      entry.status = 'broken';
+      IMAGE_DATA.set(element, entry);
+      return entry;
+    }
+    var meta = src.slice(5, comma).toLowerCase();
+    if (meta.indexOf(';base64') < 0) {
+      entry.status = 'broken';
+      IMAGE_DATA.set(element, entry);
+      return entry;
+    }
+    try {
+      bytes = base64ToBytes(src.slice(comma + 1));
+    } catch (error) {
+      bytes = null;
+    }
+    if (bytes === null) {
+      entry.status = 'broken';
+      IMAGE_DATA.set(element, entry);
+      return entry;
+    }
+  } else {
+    var preloaded = globalThis.__zipPreloadedImages;
+    if (preloaded === undefined || preloaded === null || typeof preloaded !== 'object' ||
+        !Object.prototype.hasOwnProperty.call(preloaded, src)) {
+      IMAGE_DATA.set(element, entry);
+      return entry;
+    }
+    bytes = preloaded[src];
+    if (bytes === null || bytes === undefined) {
+      entry.status = 'broken';
+      IMAGE_DATA.set(element, entry);
+      return entry;
+    }
+  }
+  try {
+    var decoded = decodeImageBytes(bytes);
+    if (decoded === null) {
+      entry.status = 'broken';
+    } else {
+      entry.status = 'ready';
+      entry.image = decoded;
+    }
+  } catch (error) {
+    entry.status = 'broken';
+  }
+  IMAGE_DATA.set(element, entry);
+  return entry;
+}
+
+function elementImageSource(element) {
+  var entry = elementImageEntry(element);
+  return entry.status === 'ready' ? entry.image : null;
 }
 
 function snapshotSource(image) {
@@ -276,18 +329,59 @@ function paintShadowCoverage(ctx, coverage) {
   paintCoverage(ctx, coverage, { kind: 'color', color: state.shadowColorValue }, true);
 }
 
+// A shadow has the alpha of the paint at the place the shape covers, so a
+// transparent paint casts no shadow. The coverage already sits at the shadow
+// offset; the paint is read back at the place the shape itself covers.
+function multiplyShadowAlpha(ctx, coverage, paint, offsetX, offsetY) {
+  if (paint === null || paint === undefined) {
+    coverage.fill(0);
+    return;
+  }
+  var data = contextData(ctx);
+  var surface = data.surface;
+  var width = surface.width, height = surface.height;
+  var constant = paint.kind === 'color' ? paint.color.a : null;
+  var inverse = null;
+  if (constant === null) {
+    inverse = matInverse(data.matrix);
+    if (inverse === null) {
+      coverage.fill(0);
+      return;
+    }
+  }
+  for (var y = 0; y < height; y++) {
+    for (var x = 0; x < width; x++) {
+      var index = y * width + x;
+      var cover = coverage[index];
+      if (cover <= 0) continue;
+      var alpha = constant;
+      if (alpha === null) {
+        var user = matApply(inverse, x - offsetX + 0.5, y - offsetY + 0.5);
+        var color = paint.kind === 'gradient'
+          ? evaluateGradient(paint.gradient, user[0], user[1])
+          : evaluatePattern(paint.pattern, user[0], user[1]);
+        alpha = color === null ? 0 : color.a;
+      }
+      coverage[index] = cover * alpha;
+    }
+  }
+}
+
 function fillSubs(ctx, subs, rule) {
   var data = ensureSurface(ctx);
   if (data.surface.invalid) return;
   var state = data.state;
+  var paint = drawablePaint(data, 'fill');
   if (shadowActive(state)) {
     var shifted = translateSubs(subs, state.shadowOffsetX, state.shadowOffsetY);
     var shadowCoverage = rasterizeInto(shifted, rule, newCoverage(data),
       data.surface.width, data.surface.height, 'add');
+    multiplyShadowAlpha(ctx, shadowCoverage, paint,
+      state.shadowOffsetX, state.shadowOffsetY);
     paintShadowCoverage(ctx, shadowCoverage);
   }
   var coverage = rasterizeInto(subs, rule, newCoverage(data), data.surface.width, data.surface.height, 'add');
-  paintCoverageWith(ctx, coverage);
+  if (paint !== null) paintCoverage(ctx, coverage, paint);
 }
 
 function strokeSubs(ctx, subs) {
@@ -297,12 +391,15 @@ function strokeSubs(ctx, subs) {
   var inverse = matInverse(matrix);
   if (inverse === null) return;
   var state = data.state;
+  var paint = drawablePaint(data, 'stroke');
   if (shadowActive(state)) {
     var shiftedDevice = translateSubs(subs, state.shadowOffsetX, state.shadowOffsetY);
     var shiftedUser = transformSubs(shiftedDevice, inverse);
     var shadowCoverage = newCoverage(data);
     rasterizeStroke(shiftedUser, state.lineWidth, state.lineCap, state.lineJoin,
       state.miterLimit, matrix, shadowCoverage, data.surface.width, data.surface.height);
+    multiplyShadowAlpha(ctx, shadowCoverage, paint,
+      state.shadowOffsetX, state.shadowOffsetY);
     paintShadowCoverage(ctx, shadowCoverage);
   }
   var coverage = newCoverage(data);
@@ -311,7 +408,7 @@ function strokeSubs(ctx, subs) {
     userSubs, state.lineWidth, state.lineCap, state.lineJoin,
     state.miterLimit, matrix, coverage, data.surface.width, data.surface.height
   );
-  paintStrokeWith(ctx, coverage);
+  if (paint !== null) paintCoverage(ctx, coverage, paint);
 }
 
 function clearSubs(ctx, subs) {
@@ -383,9 +480,18 @@ defineAccessor('canvas', function () {
   return contextData(this).owner;
 }, function () {}, true);
 
-function requestContext(owner, type, options, count) {
+function requestContext(owner, type, options, count, throwUnknown) {
   if (count === 0) throw new TypeError('the context type is required');
-  if (String(type) !== '2d') return null;
+  var contextId = String(type);
+  if (contextId !== '2d') {
+    // An OffscreenCanvas throws for a name that is not a canvas context;
+    // a canvas element answers null.
+    if (throwUnknown === true && contextId !== 'bitmaprenderer' &&
+        contextId !== 'webgl' && contextId !== 'webgl2') {
+      throw new TypeError('the context type is not supported');
+    }
+    return null;
+  }
   var existing = CONTEXTS.get(owner);
   if (existing !== undefined) return existing;
   var ctx = newContext(owner, true);
@@ -1096,7 +1202,17 @@ defineMethod('createPattern', function createPattern(image, repetition) {
     if (canvasSize[0] === 0 || canvasSize[1] === 0) {
       throw domError('InvalidStateError', 'the source canvas is empty');
     }
-    image_ = image;
+    // The pattern keeps the pixels the canvas had when the pattern was made,
+    // so a later resize or repaint does not change it.
+    var canvasSnapshot = snapshotSource(image);
+    if (canvasSnapshot === null) {
+      throw domError('InvalidStateError', 'the source canvas is empty');
+    }
+    sourceKind = 'data';
+    data = {
+      width: canvasSnapshot.width, height: canvasSnapshot.height,
+      data: canvasSnapshot.data
+    };
   } else if (image instanceof ImageBitmap) {
     sourceKind = 'data';
     var info = IMAGEBITMAP_DATA.get(image);
@@ -1104,6 +1220,22 @@ defineMethod('createPattern', function createPattern(image, repetition) {
       throw domError('InvalidStateError', 'the source bitmap is empty');
     }
     data = { width: info.width, height: info.height, data: info.data };
+  } else {
+    // An `img`, `image` or `video` element: the pattern keeps the pixels of the
+    // element at the time the pattern was made.
+    var elementEntry = elementImageEntry(image);
+    if (elementEntry.status === 'broken') {
+      throw domError('InvalidStateError', 'the source image could not be decoded');
+    }
+    if (elementEntry.status !== 'ready' || elementEntry.image.width === 0 ||
+        elementEntry.image.height === 0) {
+      return null;
+    }
+    sourceKind = 'data';
+    data = {
+      width: elementEntry.image.width, height: elementEntry.image.height,
+      data: new Uint8ClampedArray(elementEntry.image.data)
+    };
   }
   PATTERN_DATA.set(pattern, {
     kind: sourceKind, image: image_, data: data, repetition: repeat, matrix: null
@@ -1945,19 +2077,57 @@ defineMethod('strokeText', function strokeText(text, x, y, maxWidth) {
 defineMethod('drawImage', function drawImage(image, dx, dy, dw, dh) {
   var data = ensureSurface(this);
   if (!isImageSource(image)) throw new TypeError('the image is not an image source');
-  var source = snapshotSource(image);
+  if (isCanvasLike(image)) {
+    var canvasSize = ownerSize(image);
+    if (canvasSize[0] === 0 || canvasSize[1] === 0) {
+      throw domError('InvalidStateError', 'the source canvas is empty');
+    }
+  }
+  var isElement = image !== null && typeof image === 'object' &&
+    (image.localName === 'img' || image.localName === 'image' || image.localName === 'video');
+  var source;
+  if (isElement) {
+    var elementEntry = elementImageEntry(image);
+    if (elementEntry.status === 'broken') {
+      throw domError('InvalidStateError', 'the source image could not be decoded');
+    }
+    source = elementEntry.status === 'ready'
+      ? {
+        width: elementEntry.image.width, height: elementEntry.image.height,
+        data: new Uint8ClampedArray(elementEntry.image.data)
+      }
+      : null;
+  } else {
+    source = snapshotSource(image);
+  }
   var args = [];
   for (var i = 1; i < arguments.length; i++) {
     var value = Number(arguments[i]);
     if (!isFinite(value)) return;
     args.push(value);
   }
+  var width = source === null ? 0 : source.width;
+  var height = source === null ? 0 : source.height;
+  var sx, sy, sw, sh, destX, destY, destW, destH;
   if (args.length === 2) {
-    args = [args[0], args[1], source ? source.width : 0, source ? source.height : 0];
+    destX = args[0]; destY = args[1]; destW = width; destH = height;
+    sx = 0; sy = 0; sw = width; sh = height;
+  } else if (args.length === 4) {
+    destX = args[0]; destY = args[1]; destW = args[2]; destH = args[3];
+    sx = 0; sy = 0; sw = width; sh = height;
+  } else if (args.length === 8) {
+    sx = args[0]; sy = args[1]; sw = args[2]; sh = args[3];
+    destX = args[4]; destY = args[5]; destW = args[6]; destH = args[7];
+  } else {
+    return;
   }
-  if (args.length !== 4) return;
-  var destX = args[0], destY = args[1], destW = args[2], destH = args[3];
-  if (destW === 0 || destH === 0) return;
+  if (sw === 0 || sh === 0 || destW === 0 || destH === 0) return;
+  // A negative size names a rectangle that starts at the other corner.
+  // It does not turn the image around.
+  if (sw < 0) { sx += sw; sw = -sw; }
+  if (sh < 0) { sy += sh; sh = -sh; }
+  if (destW < 0) { destX += destW; destW = -destW; }
+  if (destH < 0) { destY += destH; destH = -destH; }
   var matrix = data.matrix;
   var corners = [
     matApply(matrix, destX, destY), matApply(matrix, destX + destW, destY),
@@ -1970,26 +2140,29 @@ defineMethod('drawImage', function drawImage(image, dx, dy, dw, dh) {
   var polygon = [{ closed: true, pts: pts }];
   rasterizeInto(polygon, 'nonzero', coverage,
     data.surface.width, data.surface.height, 'add');
-  if (shadowActive(data.state)) {
-    var shadowPolygon = translateSubs(polygon, data.state.shadowOffsetX, data.state.shadowOffsetY);
-    var shadowCoverage = newCoverage(data);
-    rasterizeInto(shadowPolygon, 'nonzero', shadowCoverage,
-      data.surface.width, data.surface.height, 'add');
-    paintShadowCoverage(ctx, shadowCoverage);
-  }
   if (source === null) {
     source = { width: 0, height: 0, data: new Uint8ClampedArray(0) };
   }
-  var scaleX = destW === 0 ? 0 : source.width / destW;
-  var scaleY = destH === 0 ? 0 : source.height / destH;
+  var scaleX = destW === 0 ? 0 : sw / destW;
+  var scaleY = destH === 0 ? 0 : sh / destH;
   var paint = {
     kind: 'pattern',
     pattern: {
       source: source,
       repetition: 'no-repeat',
-      sampleInverse: matScaleMatrix(scaleX, scaleY, -destX * scaleX, -destY * scaleY)
+      sampleInverse: matScaleMatrix(
+        scaleX, scaleY, sx - destX * scaleX, sy - destY * scaleY)
     }
   };
+  if (shadowActive(data.state)) {
+    var shadowPolygon = translateSubs(polygon, data.state.shadowOffsetX, data.state.shadowOffsetY);
+    var shadowCoverage = newCoverage(data);
+    rasterizeInto(shadowPolygon, 'nonzero', shadowCoverage,
+      data.surface.width, data.surface.height, 'add');
+    multiplyShadowAlpha(this, shadowCoverage, paint,
+      data.state.shadowOffsetX, data.state.shadowOffsetY);
+    paintShadowCoverage(this, shadowCoverage);
+  }
   paintCoverage(this, coverage, paint);
 });
 
@@ -2300,7 +2473,7 @@ Object.defineProperty(OffscreenCanvas.prototype, 'getContext', {
   value: function getContext(type, options) {
     var info = OFFSCREEN_DATA.get(this);
     if (info === undefined) throw new TypeError('Illegal invocation');
-    return requestContext(this, type, options, arguments.length);
+    return requestContext(this, type, options, arguments.length, true);
   },
   writable: true,
   configurable: true
@@ -2458,7 +2631,28 @@ if (typeof HTMLCanvasElement === 'function') {
 installCanvasMethods(Element.prototype);
 installCanvasReset();
 
+// The 2D context of an OffscreenCanvas has its own interface, with the same
+// members as the context of a canvas element but its own prototype.
+function OffscreenCanvasRenderingContext2D() {
+  throw new TypeError('Illegal constructor');
+}
+(function copyContextMembers() {
+  var source = CanvasRenderingContext2D.prototype;
+  var target = OffscreenCanvasRenderingContext2D.prototype;
+  function copy(name) {
+    if (name === 'constructor') return;
+    var descriptor = Object.getOwnPropertyDescriptor(source, name);
+    if (descriptor !== undefined) Object.defineProperty(target, name, descriptor);
+  }
+  Object.getOwnPropertyNames(source).forEach(copy);
+  Object.getOwnPropertySymbols(source).forEach(copy);
+  Object.defineProperty(target, Symbol.toStringTag, {
+    value: 'OffscreenCanvasRenderingContext2D', configurable: true
+  });
+})();
+
 globalThis.CanvasRenderingContext2D = CanvasRenderingContext2D;
+globalThis.OffscreenCanvasRenderingContext2D = OffscreenCanvasRenderingContext2D;
 globalThis.CanvasGradient = CanvasGradient;
 globalThis.CanvasPattern = CanvasPattern;
 globalThis.ImageData = ImageData;
@@ -2478,6 +2672,7 @@ function lockInterface(constructor, name) {
   }
 }
 lockInterface(CanvasRenderingContext2D, 'CanvasRenderingContext2D');
+lockInterface(OffscreenCanvasRenderingContext2D, 'OffscreenCanvasRenderingContext2D');
 lockInterface(CanvasGradient, 'CanvasGradient');
 lockInterface(CanvasPattern, 'CanvasPattern');
 lockInterface(ImageData, 'ImageData');
@@ -2599,7 +2794,7 @@ if (typeof globalThis.createImageBitmap !== 'function') {
           var bytes = new Uint8Array(buffer);
           var decoded = decodeImageBytes(bytes);
           if (decoded === null) {
-            reject(new TypeError('the image format is not supported'));
+            reject(domError('InvalidStateError', 'the source image could not be decoded'));
             return;
           }
           resolve(createImageBitmapInstance(decoded.width, decoded.height,
@@ -2628,10 +2823,10 @@ if (typeof globalThis.createImageBitmap !== 'function') {
         }).then(function (buffer) {
           var decodedImage = decodeImageBytes(new Uint8Array(buffer));
           if (decodedImage === null) {
-            reject(new TypeError('the image format is not supported'));
+            reject(domError('InvalidStateError', 'the source image could not be decoded'));
             return;
           }
-          IMAGE_DATA.set(image, decodedImage);
+          IMAGE_DATA.set(image, { src: source, status: 'ready', image: decodedImage });
           resolve(createImageBitmapInstance(decodedImage.width, decodedImage.height,
             new Uint8ClampedArray(decodedImage.data)));
         }, function (error) { reject(error); });

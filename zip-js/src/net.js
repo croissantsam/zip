@@ -332,6 +332,10 @@
 
   // The URL of the document that makes a request, which `Referer` carries.
   function defaultReferrer() {
+    if (typeof document !== 'undefined' &&
+        document.__zipReferrerPolicy === 'no-referrer') {
+      return '';
+    }
     if (typeof document !== 'undefined' && typeof document.URL === 'string' &&
         document.URL !== '') {
       return document.URL;

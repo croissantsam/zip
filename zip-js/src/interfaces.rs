@@ -88,6 +88,9 @@ const CLASSES: &str = r#"
         var localName = value.localName;
         var expected = typeof NAMES === 'object' && NAMES !== null
           ? NAMES[localName] : undefined;
+        if (name === 'HTMLMediaElement') {
+          return expected === 'HTMLAudioElement' || expected === 'HTMLVideoElement';
+        }
         if (name === 'HTMLUnknownElement') return expected === undefined;
         return expected === name;
       },
@@ -99,13 +102,41 @@ const CLASSES: &str = r#"
 
   var HTMLElement = interfaceNamed('HTMLElement', Element);
   var HTMLUnknownElement = interfaceNamed('HTMLUnknownElement', HTMLElement);
+  var HTMLMediaElement = interfaceNamed('HTMLMediaElement', HTMLElement);
+  define(HTMLMediaElement, 'NETWORK_EMPTY', 0);
+  define(HTMLMediaElement, 'NETWORK_IDLE', 1);
+  define(HTMLMediaElement, 'NETWORK_LOADING', 2);
+  define(HTMLMediaElement, 'NETWORK_NO_SOURCE', 3);
+  function mediaNetworkState() {
+    if (this === null || typeof this !== 'object' ||
+        !(this instanceof HTMLMediaElement)) {
+      throw new TypeError('Illegal invocation');
+    }
+    var children = this.childNodes;
+    for (var index = 0; children !== undefined && index < children.length; index++) {
+      var child = children[index];
+      if (child !== null && child !== undefined && child.nodeType === 1 &&
+          child.localName === 'source') {
+        return 3;
+      }
+    }
+    return 0;
+  }
+  var networkStateGet = { get: mediaNetworkState, enumerable: true, configurable: true };
+  Object.defineProperty(HTMLMediaElement.prototype, 'networkState', networkStateGet);
+  // A parsed media element keeps `Element.prototype`, so the accessor also
+  // sits there and checks the element kind itself.
+  Object.defineProperty(Element.prototype, 'networkState', networkStateGet);
   var byInterface = Object.create(null);
   byInterface.HTMLElement = HTMLElement;
+  byInterface.HTMLMediaElement = HTMLMediaElement;
 
   function htmlInterface(name) {
     var constructor = byInterface[name];
     if (constructor === undefined) {
-      constructor = interfaceNamed(name, HTMLElement);
+      var parent = name === 'HTMLAudioElement' || name === 'HTMLVideoElement'
+        ? HTMLMediaElement : HTMLElement;
+      constructor = interfaceNamed(name, parent);
       byInterface[name] = constructor;
     }
     return constructor;

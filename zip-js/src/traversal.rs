@@ -98,6 +98,15 @@ const CLASSES: &str = r#"
   // Builds a TypeError in the realm of `object`, so a filter of another realm
   // sees the error of its own realm.
   function realmTypeError(object, message) {
+    if (typeof globalThis.__zipRealmGlobalOf === 'function') {
+      try {
+        var realm = globalThis.__zipRealmGlobalOf(object);
+        if (realm !== null && realm !== undefined &&
+            typeof realm.TypeError === 'function') {
+          return new realm.TypeError(message);
+        }
+      } catch (ignored) {}
+    }
     try {
       var realmFunction = object.constructor.constructor;
       var RealmTypeError = realmFunction('return TypeError')();

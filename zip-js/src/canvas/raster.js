@@ -93,19 +93,18 @@ function appendCubic(pts, x0, y0, c1x, c1y, c2x, c2y, x1, y1, matrix) {
 function appendArc(pts, cx, cy, rx, ry, rotation, start, end, anticlockwise, matrix) {
   var sweep;
   if (!anticlockwise) {
-    sweep = end - start;
-    if (sweep >= TWO_PI) sweep = TWO_PI;
+    var clockwiseDelta = end - start;
+    if (Math.abs(clockwiseDelta) >= TWO_PI) sweep = TWO_PI;
     else {
-      sweep = sweep % TWO_PI;
+      sweep = clockwiseDelta % TWO_PI;
       if (sweep < 0) sweep += TWO_PI;
     }
   } else {
-    sweep = start - end;
-    if (sweep >= TWO_PI) sweep = -TWO_PI;
+    var anticlockwiseDelta = start - end;
+    if (Math.abs(anticlockwiseDelta) >= TWO_PI) sweep = -TWO_PI;
     else {
-      sweep = sweep % TWO_PI;
-      if (sweep < 0) sweep += TWO_PI;
-      sweep = -sweep;
+      sweep = anticlockwiseDelta % TWO_PI;
+      if (sweep > 0) sweep -= TWO_PI;
     }
   }
   var scale = matrix ? matScale(matrix) : 1;
@@ -403,7 +402,8 @@ function rasterizeStroke(subs, lineWidth, cap, join, miterLimit, matrix, coverag
       var sx = clean[0], sy = clean[1];
       var sdx = clean[2] - sx, sdy = clean[3] - sy;
       var sl = Math.sqrt(sdx * sdx + sdy * sdy);
-      if (sl > 0) addCap(piece, matrix, deviceScale, coverage, width, height, sx, sy, sdx / sl, sdy / sl, half, cap);
+      // The start cap extends behind the first point, against the line.
+      if (sl > 0) addCap(piece, matrix, deviceScale, coverage, width, height, sx, sy, -sdx / sl, -sdy / sl, half, cap);
       var ex = clean[(total - 1) * 2], ey = clean[(total - 1) * 2 + 1];
       var edx = ex - clean[(total - 2) * 2], edy = ey - clean[(total - 2) * 2 + 1];
       var el = Math.sqrt(edx * edx + edy * edy);

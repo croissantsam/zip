@@ -17,8 +17,10 @@ pub(crate) struct Horizontal {
     pub(crate) padding_top: f32,
     /// Bottom padding, in CSS pixels.
     pub(crate) padding_bottom: f32,
-    /// The four sides of the border, top, right, bottom and left.
-    pub(crate) border_sides: [BorderSide; 4],
+    /// Border width on each side, in CSS pixels.
+    pub(crate) border_width: f32,
+    /// Border color, when the box paints a border.
+    pub(crate) border_color: Option<[u8; 4]>,
     /// Used content width, in CSS pixels.
     pub(crate) content_width: f32,
 }
@@ -47,7 +49,7 @@ pub(crate) fn horizontal_in(
     default_margin: f32,
     viewport: Option<ViewportSize>,
 ) -> Horizontal {
-    let border_sides = crate::style::borders(style);
+    let (border_width, border_color) = border(style);
     let padding_left = length_px_in(style, PropertyId::PaddingLeft, base, viewport).unwrap_or(0.0);
     let padding_right =
         length_px_in(style, PropertyId::PaddingRight, base, viewport).unwrap_or(0.0);
@@ -69,7 +71,7 @@ pub(crate) fn horizontal_in(
         default_margin,
         viewport,
     );
-    let edges = padding_left + padding_right + border_sides[3].width + border_sides[1].width;
+    let edges = padding_left + padding_right + 2.0 * border_width;
     let fill = |left: f32, right: f32| (base - left - right - edges).max(0.0);
     let border_box = crate::border_box(style);
     let content_width = match length(style, PropertyId::Width) {
@@ -102,7 +104,8 @@ pub(crate) fn horizontal_in(
         padding_right,
         padding_top,
         padding_bottom,
-        border_sides,
+        border_width,
+        border_color,
         content_width,
     }
 }

@@ -227,79 +227,6 @@ pub(crate) fn layout_grid(
         row_height_base,
         align_content,
     );
-    let grid_left = column_positions.first().copied().unwrap_or(content.x);
-    let grid_top = row_positions.first().copied().unwrap_or(content.y);
-    let grid_width = span_total(&column_sizes, column_gap);
-    let grid_height = span_total(&row_sizes, row_gap);
-    if let Some(rule) = crate::flex_style::rule(style, false) {
-        for (index, size) in column_sizes.iter().enumerate() {
-            if column_gap <= 0.0 || index + 1 >= column_sizes.len() {
-                continue;
-            }
-            let mut hidden = Vec::new();
-            for item in &grid.items {
-                let start = mapped(&col_map, item.col);
-                if start <= index && start + item.col_span > index + 1 {
-                    let first = mapped(&row_map, item.row);
-                    let last = (first + item.row_span).min(row_sizes.len());
-                    if let (Some(top), Some(end)) = (
-                        row_positions.get(first),
-                        last.checked_sub(1)
-                            .and_then(|last| row_positions.get(last).zip(row_sizes.get(last))),
-                    ) {
-                        hidden.push((*top, end.0 + end.1));
-                    }
-                }
-            }
-            for (top, bottom) in remaining(grid_top, grid_top + grid_height, hidden) {
-                flow.rules.push(Rule {
-                    x: column_positions[index] + size,
-                    y: top,
-                    width: column_gap,
-                    height: bottom - top,
-                    horizontal: false,
-                    line_width: rule.width,
-                    color: rule.color,
-                    style: rule.style,
-                });
-            }
-        }
-    }
-    if let Some(rule) = crate::flex_style::rule(style, true) {
-        for (index, size) in row_sizes.iter().enumerate() {
-            if row_gap <= 0.0 || index + 1 >= row_sizes.len() {
-                continue;
-            }
-            let mut hidden = Vec::new();
-            for item in &grid.items {
-                let start = mapped(&row_map, item.row);
-                if start <= index && start + item.row_span > index + 1 {
-                    let first = mapped(&col_map, item.col);
-                    let last = (first + item.col_span).min(column_sizes.len());
-                    if let (Some(left), Some(end)) = (
-                        column_positions.get(first),
-                        last.checked_sub(1).and_then(|last| {
-                            column_positions.get(last).zip(column_sizes.get(last))
-                        }),
-                    ) {
-                        hidden.push((*left, end.0 + end.1));
-                    }
-                }
-            }
-            for (left, right) in remaining(grid_left, grid_left + grid_width, hidden) {
-                flow.rules.push(Rule {
-                    x: left,
-                    y: row_positions[index] + size,
-                    width: right - left,
-                    height: row_gap,
-                    horizontal: true,
-                    line_width: rule.width,
-                    color: rule.color,
-                    style: rule.style,
-                });
-            }
-        }
-    }
 
     let justify_items = grid_style::justify_items(style);
     let align_items = grid_style::align_items(style);
@@ -320,10 +247,7 @@ pub(crate) fn layout_grid(
         ) && let Some(content_height) = used_height_in(child_style, Some(cell_height), viewport)
         {
             let metrics = horizontal_in(child_style, cell_width, 0.0, viewport);
-            let edges = metrics.padding_top
-                + metrics.padding_bottom
-                + metrics.border_sides[0].width
-                + metrics.border_sides[2].width;
+            let edges = metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
             if let Some(block) = flow.boxes.get_mut(item.start) {
                 block.height = (content_height + edges).max(0.0);
             }
@@ -400,26 +324,6 @@ pub(crate) fn layout_grid(
         shift_runs(&mut flow.runs[item.run_start..item.run_end], dx, dy);
     }
     total_height
-}
-
-/// Returns the parts of `[start, end]` that no hidden interval covers.
-fn remaining(start: f32, end: f32, mut hidden: Vec<(f32, f32)>) -> Vec<(f32, f32)> {
-    hidden.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let mut parts = Vec::new();
-    let mut cursor = start;
-    for (left, right) in hidden {
-        if left > cursor {
-            parts.push((cursor, left.min(end)));
-        }
-        cursor = cursor.max(right);
-        if cursor >= end {
-            break;
-        }
-    }
-    if cursor < end {
-        parts.push((cursor, end));
-    }
-    parts
 }
 
 /// Returns which tracks collapse: `auto-fit` tracks that no item covers.
@@ -724,10 +628,7 @@ fn intrinsic_width(
             .resolve(available)
             .map_or(0.0, |value| value.max(0.0)),
     };
-    let edges = metrics.padding_left
-        + metrics.padding_right
-        + metrics.border_sides[3].width
-        + metrics.border_sides[1].width;
+    let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
     let margins = margin_px(style, PropertyId::MarginLeft, available)
         + margin_px(style, PropertyId::MarginRight, available);
     (content + edges + margins).max(0.0)

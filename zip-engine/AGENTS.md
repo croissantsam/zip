@@ -134,10 +134,13 @@ part of the embedding API yet. DOM documents stay private to pages.
 - Page scripts run in the `zip-js` crate, which owns the V8 realm and the
   DOM bindings. Its invariants are in `zip-js/AGENTS.md`.
 - Navigation does not run page scripts. A host calls `run_script` itself.
-- Page `fetch` runs off the script thread. `HttpNetwork` starts one worker on
-  its first request and pushes each finished response into a queue that
-  `ScriptRealm::pump` drains, so V8 never blocks on a socket. One network
-  serves many pages: create one and lend it with `SharedNetwork`. A network
+- Page `fetch` and asynchronous `XMLHttpRequest` run off the script thread.
+  `HttpNetwork` starts one worker on its first request and pushes each finished
+  response, and each piece of a request that asked for progress, into a queue
+  that `ScriptRealm::pump` drains, so V8 never blocks on a socket. A cancelled
+  request pushes one error into the queue too, so `pending` counts every
+  started request once. One network serves many pages: create one and lend it
+  with `SharedNetwork`. A network
   with a base URL resolves a relative page URL against it, and a network
   without one accepts absolute `http:` URLs only. `https:` returns
   `UnsupportedScheme` until TLS arrives, and a page with no network rejects

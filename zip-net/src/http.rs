@@ -1215,8 +1215,12 @@ fn visible_headers(
 
 /// Filters the headers of a cross-origin CORS response for its page.
 fn finish(mut fetched: Fetched, request: &HttpRequest, page_origin: Option<&str>) -> Fetched {
-    fetched.response.headers =
-        visible_headers(&fetched.response.headers, request, page_origin, &fetched.url);
+    fetched.response.headers = visible_headers(
+        &fetched.response.headers,
+        request,
+        page_origin,
+        &fetched.url,
+    );
     fetched
 }
 

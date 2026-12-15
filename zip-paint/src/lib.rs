@@ -316,12 +316,16 @@ fn paint_layers(image: &mut RgbaImage, block: &zip_layout::BlockBox, frame: Rect
             None => gradient::paint(image, frame, &gradient, radius, block.corner_shape),
         }
     }
-    if block.border_sides.iter().any(|side| {
-        side.width > 0.0
-            && side.style != zip_layout::BorderStyle::None
-            && visible(side.color).is_some()
-    }) {
-        border::paint_sides(image, frame, &block.border_sides, radius, block.corner_shape);
+    if let Some(color) = visible(block.border_color) {
+        border::paint(
+            image,
+            frame,
+            block.border_width,
+            color,
+            block.border_style,
+            radius,
+            block.corner_shape,
+        );
     }
     if let Some(outline) = block.outline {
         outline::paint(image, frame, &outline);

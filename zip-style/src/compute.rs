@@ -59,7 +59,7 @@ impl<'a> ComputedStyles<'a> {
                 .node(node)
                 .is_some_and(|current| current.as_element().is_some());
             if is_element {
-                ignored +=                 cascade::collect(&facts, node, sheets, &mut candidates);
+                ignored += cascade::collect(&facts, node, sheets, &mut candidates);
                 let inline = inline_declarations(document, node);
                 ignored += cascade::collect_inline(&inline, &facts, node, &mut candidates);
                 // The user agent gives the body an 8 pixel margin. Putting it
