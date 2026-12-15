@@ -1,4 +1,5 @@
-//! The clip rectangle of the content of a box that overflows.
+//! The clip rectangle of the content of a box that overflows, and the shapes
+//! of `clip-path`.
 //!
 //! CSS clips the content of a box whose `overflow` is not `visible` to its
 //! padding box. This slice has no scroll, so `hidden`, `clip`, `auto` and
@@ -11,15 +12,21 @@
 //! child that overflows its parent on purpose. The clips meet: a run inside two
 //! clipping boxes takes the intersection of the two.
 
-use crate::{BlockBox, Clip, MAX_CLIP_POINTS, TextRun};
+use crate::types::{BlockBox, Clip, MAX_CLIP_POINTS, TextRun};
+use crate::{font_size_px, length_px, style};
 use zip_style::{ComputedStyle, PropertyId};
+
+/// Insets of a reference box from the border box: left, top, right, bottom.
+type Insets = [f32; 4];
 
 /// Reads a `clip-path` shape against the border box of its box.
 ///
-/// A `polygon()`, a `circle()`, an `ellipse()` and an `inset()` are read; a
-/// `path()`, a `url()` or a form the reader does not know gives no clip, and
-/// the box paints unclipped. A percentage resolves against the width for a
-/// coordinate across and the height for a coordinate down.
+/// A `polygon()`, a `circle()`, an `ellipse()`, an `inset()`, a `rect()` and an
+/// `xywh()` are read, and so is a reference box keyword (`border-box`,
+/// `padding-box`, `content-box`, `margin-box` or `half-border-box`) alone or
+/// after a shape. A `path()`, a `shape()`, a `url()` or a form the reader does
+/// not know gives no clip, and the box paints unclipped. A percentage resolves
+/// against the reference box for a coordinate across and down.
 pub(crate) fn clip_path(
     style: Option<&ComputedStyle<'_>>,
     width: f32,
@@ -27,23 +34,229 @@ pub(crate) fn clip_path(
 ) -> Option<Clip> {
     let style = style?;
     let text = style.get(PropertyId::ClipPath).trim();
-    if text.eq_ignore_ascii_case("none") {
+    if text.is_empty() || text.eq_ignore_ascii_case("none") {
         return None;
     }
+    let font = font_size_px(style);
+    let (shape_text, keyword) = split_box(text);
+    let insets = match keyword {
+        Some(keyword) => reference_box(style, keyword, width)?,
+        None => [0.0, 0.0, 0.0, 0.0],
+    };
+    if shape_text.is_empty() {
+        return Some(Clip::Inset {
+            left: insets[0],
+            top: insets[1],
+            right: insets[2],
+            bottom: insets[3],
+        });
+    }
+    let across = (width - insets[0] - insets[2]).max(0.0);
+    let down = (height - insets[1] - insets[3]).max(0.0);
+    let shape = parse_shape(shape_text, across, down, font)?;
+    Some(shift(shape, insets))
+}
+
+/// Splits a leading, trailing or whole geometry-box keyword from the shape.
+fn split_box(text: &str) -> (&str, Option<&str>) {
+    let trimmed = text.trim();
+    if let Some((first, rest)) = trimmed.split_once(char::is_whitespace) {
+        let first = first.trim();
+        let rest = rest.trim();
+        if is_box_keyword(first) && !rest.is_empty() {
+            return (rest, Some(first));
+        }
+    }
+    if let Some(close) = trimmed.rfind(')') {
+        let rest = trimmed[close + 1..].trim();
+        if !rest.is_empty() {
+            if is_box_keyword(rest) {
+                return (trimmed[..=close].trim(), Some(rest));
+            }
+            return (trimmed, None);
+        }
+    } else if is_box_keyword(trimmed) {
+        return ("", Some(trimmed));
+    }
+    (trimmed, None)
+}
+
+/// Reports whether a word names a reference box this reader understands.
+fn is_box_keyword(text: &str) -> bool {
+    [
+        "border-box",
+        "padding-box",
+        "content-box",
+        "margin-box",
+        "half-border-box",
+    ]
+    .iter()
+    .any(|keyword| text.eq_ignore_ascii_case(keyword))
+}
+
+/// Returns the insets of one reference box from the border box.
+fn reference_box(style: &ComputedStyle<'_>, keyword: &str, width: f32) -> Option<Insets> {
+    let border = style::border(Some(style)).0;
+    let padding = |property: PropertyId| length_px(Some(style), property, width).unwrap_or(0.0);
+    let margin = |property: PropertyId| length_px(Some(style), property, width).unwrap_or(0.0);
+    if keyword.eq_ignore_ascii_case("border-box") {
+        Some([0.0, 0.0, 0.0, 0.0])
+    } else if keyword.eq_ignore_ascii_case("padding-box") {
+        Some([border, border, border, border])
+    } else if keyword.eq_ignore_ascii_case("content-box") {
+        Some([
+            border + padding(PropertyId::PaddingLeft),
+            border + padding(PropertyId::PaddingTop),
+            border + padding(PropertyId::PaddingRight),
+            border + padding(PropertyId::PaddingBottom),
+        ])
+    } else if keyword.eq_ignore_ascii_case("margin-box") {
+        Some([
+            -margin(PropertyId::MarginLeft),
+            -margin(PropertyId::MarginTop),
+            -margin(PropertyId::MarginRight),
+            -margin(PropertyId::MarginBottom),
+        ])
+    } else if keyword.eq_ignore_ascii_case("half-border-box") {
+        let half = border / 2.0;
+        Some([half, half, half, half])
+    } else {
+        None
+    }
+}
+
+/// Moves one shape from the reference box into the border box.
+fn shift(clip: Clip, insets: Insets) -> Clip {
+    match clip {
+        Clip::Polygon { mut points, count } => {
+            for point in points.iter_mut().take(count) {
+                point[0] += insets[0];
+                point[1] += insets[1];
+            }
+            Clip::Polygon { points, count }
+        }
+        Clip::Circle {
+            center: [x, y],
+            radius,
+        } => Clip::Circle {
+            center: [x + insets[0], y + insets[1]],
+            radius,
+        },
+        Clip::Ellipse {
+            center: [x, y],
+            radii,
+        } => Clip::Ellipse {
+            center: [x + insets[0], y + insets[1]],
+            radii,
+        },
+        Clip::Inset {
+            left,
+            top,
+            right,
+            bottom,
+        } => Clip::Inset {
+            left: left + insets[0],
+            top: top + insets[1],
+            right: right + insets[2],
+            bottom: bottom + insets[3],
+        },
+    }
+}
+
+/// A clip shape with no pixel, for a `rect()` with reversed edges.
+fn empty_clip() -> Clip {
+    Clip::Polygon {
+        points: [[0.0, 0.0]; MAX_CLIP_POINTS],
+        count: 3,
+    }
+}
+
+/// Reads one shape function in the coordinates of its reference box.
+fn parse_shape(text: &str, width: f32, height: f32, font: f32) -> Option<Clip> {
     let open = text.find('(')?;
     let name = text.get(..open)?.trim();
     let close = text.rfind(')')?;
     let inside = text.get(open + 1..close)?.trim();
     if name.eq_ignore_ascii_case("polygon") {
-        polygon_clip(inside, width, height)
+        polygon_clip(inside, width, height, font)
     } else if name.eq_ignore_ascii_case("circle") {
-        circle_clip(inside, width, height)
+        circle_clip(inside, width, height, font)
     } else if name.eq_ignore_ascii_case("ellipse") {
-        ellipse_clip(inside, width, height)
+        ellipse_clip(inside, width, height, font)
     } else if name.eq_ignore_ascii_case("inset") {
-        inset_clip(inside, width, height)
+        inset_clip(inside, width, height, font)
+    } else if name.eq_ignore_ascii_case("rect") {
+        rect_clip(inside, width, height, font)
+    } else if name.eq_ignore_ascii_case("xywh") {
+        xywh_clip(inside, width, height, font)
+    } else if name.eq_ignore_ascii_case("shape") {
+        shape_clip(inside, width, height, font)
     } else {
         None
+    }
+}
+
+/// Reads the straight-line part of `shape()`: `from`, `hline`, `vline`, `line`
+/// and `close`, with the box keywords `left`, `center`, `right`, `top` and
+/// `bottom`. An arc or curve gives no clip, never a guessed outline.
+fn shape_clip(inside: &str, width: f32, height: f32, font: f32) -> Option<Clip> {
+    let mut points = [[0.0; 2]; MAX_CLIP_POINTS];
+    let mut count = 0;
+    let mut current = [0.0_f32; 2];
+    for (index, command) in inside.split(',').enumerate() {
+        let words: Vec<&str> = command.split_whitespace().collect();
+        let head = words.first().copied().unwrap_or("");
+        if index == 0 {
+            if !head.eq_ignore_ascii_case("from") || words.len() != 3 {
+                return None;
+            }
+            current = [
+                shape_coordinate(words[1], width, font)?,
+                shape_coordinate(words[2], height, font)?,
+            ];
+        } else if head.eq_ignore_ascii_case("close") {
+            break;
+        } else if head.eq_ignore_ascii_case("hline") {
+            if words.len() != 3 || !words[1].eq_ignore_ascii_case("to") {
+                return None;
+            }
+            current = [shape_coordinate(words[2], width, font)?, current[1]];
+        } else if head.eq_ignore_ascii_case("vline") {
+            if words.len() != 3 || !words[1].eq_ignore_ascii_case("to") {
+                return None;
+            }
+            current = [current[0], shape_coordinate(words[2], height, font)?];
+        } else if head.eq_ignore_ascii_case("line") {
+            if words.len() != 4 || !words[1].eq_ignore_ascii_case("to") {
+                return None;
+            }
+            current = [
+                shape_coordinate(words[2], width, font)?,
+                shape_coordinate(words[3], height, font)?,
+            ];
+        } else {
+            return None;
+        }
+        *points.get_mut(count)? = current;
+        count += 1;
+    }
+    if count < 3 {
+        return None;
+    }
+    Some(Clip::Polygon { points, count })
+}
+
+/// Reads one coordinate of `shape()`, where a box keyword names an edge or the
+/// centre of the reference box.
+fn shape_coordinate(text: &str, base: f32, font: f32) -> Option<f32> {
+    if text.eq_ignore_ascii_case("left") || text.eq_ignore_ascii_case("top") {
+        Some(0.0)
+    } else if text.eq_ignore_ascii_case("center") {
+        Some(base * 0.5)
+    } else if text.eq_ignore_ascii_case("right") || text.eq_ignore_ascii_case("bottom") {
+        Some(base)
+    } else {
+        coordinate(text, base, font)
     }
 }
 
@@ -56,7 +269,7 @@ fn split_at(text: &str) -> (&str, &str) {
 }
 
 /// Reads the centre of a circle or an ellipse: `center` when empty.
-fn centre(text: &str, width: f32, height: f32) -> Option<[f32; 2]> {
+fn centre(text: &str, width: f32, height: f32, font: f32) -> Option<[f32; 2]> {
     let text = text.trim();
     if text.is_empty() || text.eq_ignore_ascii_case("center") {
         return Some([width * 0.5, height * 0.5]);
@@ -67,27 +280,32 @@ fn centre(text: &str, width: f32, height: f32) -> Option<[f32; 2]> {
     if words.next().is_some() {
         return None;
     }
-    Some([coordinate(across, width)?, coordinate(down, height)?])
+    Some([
+        coordinate(across, width, font)?,
+        coordinate(down, height, font)?,
+    ])
 }
 
 /// Reads `circle(radius at center)`.
 ///
 /// A percentage radius is taken against the smaller side of the box, which is
 /// the `closest-side` radius of a centred circle.
-fn circle_clip(inside: &str, width: f32, height: f32) -> Option<Clip> {
+fn circle_clip(inside: &str, width: f32, height: f32, font: f32) -> Option<Clip> {
     let (radius, at) = split_at(inside);
-    let center = centre(at, width, height)?;
+    let center = centre(at, width, height, font)?;
     let radius = match radius.trim() {
         "" | "closest-side" => width.min(height) * 0.5,
-        text => coordinate(text, width.min(height))?,
+        "farthest-side" => width.max(height) * 0.5,
+        "closest-corner" | "farthest-corner" => (width * 0.5).hypot(height * 0.5),
+        text => coordinate(text, width.min(height), font)?,
     };
     Some(Clip::Circle { center, radius })
 }
 
 /// Reads `ellipse(rx ry at center)`; a missing radius is `closest-side`.
-fn ellipse_clip(inside: &str, width: f32, height: f32) -> Option<Clip> {
+fn ellipse_clip(inside: &str, width: f32, height: f32, font: f32) -> Option<Clip> {
     let (radii, at) = split_at(inside);
-    let center = centre(at, width, height)?;
+    let center = centre(at, width, height, font)?;
     let mut words = radii.split_whitespace();
     let across = words.next().unwrap_or("closest-side");
     let down = words.next().unwrap_or("closest-side");
@@ -96,11 +314,11 @@ fn ellipse_clip(inside: &str, width: f32, height: f32) -> Option<Clip> {
     }
     let across = match across {
         "closest-side" => width * 0.5,
-        text => coordinate(text, width)?,
+        text => coordinate(text, width, font)?,
     };
     let down = match down {
         "closest-side" => height * 0.5,
-        text => coordinate(text, height)?,
+        text => coordinate(text, height, font)?,
     };
     Some(Clip::Ellipse {
         center,
@@ -110,7 +328,7 @@ fn ellipse_clip(inside: &str, width: f32, height: f32) -> Option<Clip> {
 
 /// Reads `inset(top right bottom left)`, with the margin rule for one to four
 /// values. A `round` part is dropped: only a square inner box is read.
-fn inset_clip(inside: &str, width: f32, height: f32) -> Option<Clip> {
+fn inset_clip(inside: &str, width: f32, height: f32, font: f32) -> Option<Clip> {
     let head = inside.split(" round ").next().unwrap_or(inside);
     let words: Vec<&str> = head.split_whitespace().collect();
     let sides: [&str; 4] = match words.as_slice() {
@@ -120,10 +338,10 @@ fn inset_clip(inside: &str, width: f32, height: f32) -> Option<Clip> {
         [top, right, bottom, left] => [top, right, bottom, left],
         _ => return None,
     };
-    let top = coordinate(sides[0], height)?;
-    let right = coordinate(sides[1], width)?;
-    let bottom = coordinate(sides[2], height)?;
-    let left = coordinate(sides[3], width)?;
+    let top = coordinate(sides[0], height, font)?;
+    let right = coordinate(sides[1], width, font)?;
+    let bottom = coordinate(sides[2], height, font)?;
+    let left = coordinate(sides[3], width, font)?;
     Some(Clip::Inset {
         left,
         top,
@@ -132,8 +350,63 @@ fn inset_clip(inside: &str, width: f32, height: f32) -> Option<Clip> {
     })
 }
 
+/// Reads `rect(top right bottom left)`, whose edges are coordinates from the
+/// top left of the reference box. `auto` takes the opposite edge.
+fn rect_clip(inside: &str, width: f32, height: f32, font: f32) -> Option<Clip> {
+    let head = inside.split(" round ").next().unwrap_or(inside);
+    let words: Vec<&str> = head.split_whitespace().collect();
+    let [top, right, bottom, left] = words.as_slice() else {
+        return None;
+    };
+    let top = edge(top, height, 0.0, font)?;
+    let right = edge(right, width, width, font)?;
+    let bottom = edge(bottom, height, height, font)?;
+    let left = edge(left, width, 0.0, font)?;
+    if right <= left || bottom <= top {
+        return Some(empty_clip());
+    }
+    Some(Clip::Inset {
+        left,
+        top,
+        right: width - right,
+        bottom: height - bottom,
+    })
+}
+
+/// Reads `xywh(x y width height)`, with its origin at the reference box top
+/// left. A `round` part is dropped as `rect()` does.
+fn xywh_clip(inside: &str, width: f32, height: f32, font: f32) -> Option<Clip> {
+    let head = inside.split(" round ").next().unwrap_or(inside);
+    let words: Vec<&str> = head.split_whitespace().collect();
+    let [x, y, w, h] = words.as_slice() else {
+        return None;
+    };
+    let x = coordinate(x, width, font)?;
+    let y = coordinate(y, height, font)?;
+    let w = coordinate(w, width, font)?;
+    let h = coordinate(h, height, font)?;
+    if w <= 0.0 || h <= 0.0 {
+        return Some(empty_clip());
+    }
+    Some(Clip::Inset {
+        left: x,
+        top: y,
+        right: width - x - w,
+        bottom: height - y - h,
+    })
+}
+
+/// Reads one edge of `rect()`: a coordinate or `auto`.
+fn edge(word: &str, base: f32, automatic: f32, font: f32) -> Option<f32> {
+    if word.eq_ignore_ascii_case("auto") {
+        Some(automatic)
+    } else {
+        coordinate(word, base, font)
+    }
+}
+
 /// Reads `polygon(...)`: its corners in path order.
-fn polygon_clip(inside: &str, width: f32, height: f32) -> Option<Clip> {
+fn polygon_clip(inside: &str, width: f32, height: f32, font: f32) -> Option<Clip> {
     let mut points = [[0.0; 2]; MAX_CLIP_POINTS];
     let mut count = 0;
     for part in inside.split(',') {
@@ -142,8 +415,8 @@ fn polygon_clip(inside: &str, width: f32, height: f32) -> Option<Clip> {
             // A fill rule such as `evenodd` is one word, and it names no point.
             continue;
         };
-        let x = coordinate(across, width)?;
-        let y = coordinate(down, height)?;
+        let x = coordinate(across, width, font)?;
+        let y = coordinate(down, height, font)?;
         *points.get_mut(count)? = [x, y];
         count += 1;
     }
@@ -153,17 +426,11 @@ fn polygon_clip(inside: &str, width: f32, height: f32) -> Option<Clip> {
     Some(Clip::Polygon { points, count })
 }
 
-/// Reads one coordinate of a polygon: a percentage, a pixel length or zero.
-fn coordinate(text: &str, base: f32) -> Option<f32> {
-    if let Some(percent) = text.strip_suffix('%') {
-        let value: f32 = percent.trim().parse().ok()?;
-        return Some(base * value / 100.0);
-    }
-    if let Some(pixels) = text.strip_suffix("px") {
-        return pixels.trim().parse().ok();
-    }
-    let value: f32 = text.parse().ok()?;
-    (value == 0.0).then_some(0.0)
+/// Reads one coordinate of a polygon or shape: a length, a percentage, a
+/// font-relative length, zero or a math function.
+fn coordinate(text: &str, base: f32, font: f32) -> Option<f32> {
+    crate::color::calc::eval_px(text, base as f64, font as f64, font as f64 * 1.2)
+        .map(|value| value as f32)
 }
 
 /// Applies the clip of every clipping box to its descendants and its runs.

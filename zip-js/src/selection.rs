@@ -168,6 +168,19 @@ const CLASSES: &str = r#"
     writable: true, configurable: true
   });
 
+  Object.defineProperty(Selection.prototype, 'setBaseAndExtent', {
+    value: function (node, offset, focusNode, focusOffset) {
+      if (node === null || node === undefined ||
+          focusNode === null || focusNode === undefined) {
+        this.__range = null;
+        return;
+      }
+      var range = rangeFor(this);
+      range.setStart(node, sizeOf(offset));
+      range.setEnd(focusNode, sizeOf(focusOffset));
+    }, writable: true, configurable: true
+  });
+
   Object.defineProperty(Selection.prototype, 'collapseToStart', {
     value: function () {
       var range = checkedRange(this, 0);

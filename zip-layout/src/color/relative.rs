@@ -104,6 +104,11 @@ fn parse_color(args: &str) -> Option<[u8; 4]> {
     let mut channels = [0.0_f64; 3];
     for (slot, token) in channels.iter_mut().zip(values) {
         let token = token.trim();
+        if token.eq_ignore_ascii_case("none") {
+            // A missing component resolves to zero when the color stands alone.
+            *slot = 0.0;
+            continue;
+        }
         let value: f64 = match token.strip_suffix('%') {
             Some(number) => number.trim().parse::<f64>().ok()? / 100.0,
             None => token.parse::<f64>().ok()?,

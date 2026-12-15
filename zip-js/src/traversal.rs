@@ -31,6 +31,14 @@ const CLASSES: &str = r#"
     });
   });
 
+  // A node may come from another realm, whose `Node` is another function: the
+  // standard asks for a node, not for one of this realm.
+  function isNode(value) {
+    return value !== null && typeof value === 'object' &&
+           typeof value.nodeType === 'number' &&
+           typeof value.nodeName === 'string';
+  }
+
   function TreeWalker() { throw new TypeError('Illegal constructor'); }
   Object.defineProperty(TreeWalker.prototype, Symbol.toStringTag, {
     value: 'TreeWalker', configurable: true
@@ -62,12 +70,40 @@ const CLASSES: &str = r#"
     }
     walker.__active = true;
     try {
-      var result = typeof filter === 'function'
-        ? filter(node)
-        : filter.acceptNode(node);
+      var result;
+      try {
+        var raw = typeof filter === 'function';
+        var callable = raw ? filter : filter.acceptNode;
+        if (typeof callable !== 'function') {
+          throw realmTypeError(filter, 'The filter is not a function.') ||
+                new TypeError('The filter is not a function.');
+        }
+        // A raw function filter runs with no receiver; an object filter runs
+        // its `acceptNode` on itself.
+        result = callable.call(raw ? undefined : filter, node);
+      } catch (error) {
+        // A filter of another realm gets a TypeError of its own realm, as the
+        // callback interface of the standard says.
+        if (error !== null && typeof error === 'object' && error.name === 'TypeError') {
+          throw realmTypeError(filter, error.message) || error;
+        }
+        throw error;
+      }
       return Number(result);
     } finally {
       walker.__active = false;
+    }
+  }
+
+  // Builds a TypeError in the realm of `object`, so a filter of another realm
+  // sees the error of its own realm.
+  function realmTypeError(object, message) {
+    try {
+      var realmFunction = object.constructor.constructor;
+      var RealmTypeError = realmFunction('return TypeError')();
+      return new RealmTypeError(message);
+    } catch (error) {
+      return null;
     }
   }
 
@@ -209,7 +245,7 @@ const CLASSES: &str = r#"
   Object.defineProperty(TreeWalker.prototype, 'currentNode', {
     get: function () { return this.__current; },
     set: function (value) {
-      if (!(value instanceof Node)) {
+      if (!isNode(value)) {
         throw new TypeError("Failed to set 'currentNode': The value must be a node.");
       }
       this.__current = value;
@@ -246,7 +282,7 @@ const CLASSES: &str = r#"
   });
 
   globalThis.__zipCreateTreeWalker = function (root, whatToShow, filter) {
-    if (!(root instanceof Node)) {
+    if (!isNode(root)) {
       throw new TypeError(
         "Failed to execute 'createTreeWalker' on 'Document': The root must be a node."
       );

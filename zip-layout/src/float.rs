@@ -89,6 +89,10 @@ impl Floats {
         content: ContentRect,
     ) -> [f32; 2] {
         let mut top = line_top;
+        // Rule 5: a float may not sit above an earlier float of the container.
+        if let Some(highest) = self.placed.iter().map(|placed| placed.top).reduce(f32::max) {
+            top = top.max(highest);
+        }
         let mut left = content.x;
         for _ in 0..32 {
             if let Some(found) = self.fit(side, outer.width, top, outer.height, content) {
@@ -160,9 +164,7 @@ impl Floats {
             .iter()
             .filter(|placed| placed.shares(top, height))
             .map(|placed| placed.bottom)
-            .fold(None, |lowest: Option<f32>, bottom| {
-                Some(lowest.map_or(bottom, |value| value.min(bottom)))
-            })
+            .reduce(f32::max)
     }
 
     /// Returns the free inline space of a block at `top`: its left edge and its

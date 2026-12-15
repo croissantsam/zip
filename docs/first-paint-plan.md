@@ -142,18 +142,41 @@ cargo run -p zip-conformance -- compare \
 
 ## State of the comparator
 
-Measured on 2026-12-14 at the pin `3d7a5a5`. Numbers are from the runs below,
+Measured on 2026-12-15 at the pin `3d7a5a5`. Numbers are from the runs below,
 never from reading the code.
 
 | Run | Cases | Pass | Fail | Skip |
 |---|---|---|---|---|
-| `css/`, engine against engine | 18,990 | 883 | 1,746 | 16,361 |
-| `css/css-text`, engine against engine | 1,547 | 175 | 184 | 1,188 |
+| `css/`, engine against engine | 18,990 | 905 | 1,781 | 16,304 |
+| `css/css-text`, engine against engine | 1,547 | 185 | 174 | 1,188 |
 
-- Full run: 883 pass, 1,746 fail and 16,361 skip with reason 8,543 `text`,
-  4,086 `script`, 1,653 `resource`, 1,317 `paint`, 745 `color` and 17 `missing`.
-  The expectation file comes from that run, 18,107 entries, and
-  `compare --complete` says `18107 expected outcomes matched`.
+- Full run: 905 pass, 1,781 fail and 16,304 skip with reason 8,558 `text`,
+  4,065 `script`, 1,643 `resource`, 1,328 `element`, 693 `color` and 17
+  `missing`. The expectation file comes from that run, 18,085 entries, and
+  `compare --complete` says `18085 expected outcomes matched`.
+- `flex-wrap`, `align-content`, `clear` and `direction` reach layout again,
+  through the flow values of the cascade. `flex-wrap: balance` splits lines by
+  width in a row and by height in a column, and an item with `visibility:
+  collapse` leaves the main axis. `css/css-flexbox` goes from 21 to 23 pass,
+  `css/css-text` from 175 to 185, and `css/CSS2/floats` from 14 to 17.
+- A float never starts above an earlier float, a float with `width: auto`
+  shrinks to fit its content, and the rules of `clear` apply. The `lowest`
+  lookup finds the deepest float of the band instead of the highest.
+- `clip-path` reads the reference boxes, `rect()`, `xywh()` and part of
+  `shape()`, and it masks the descendants and the text of its box. The root
+  `clip-path` masks the canvas. `css/css-masking/clip-path` goes from 10 to 22
+  pass and `css/css-transforms` from 80 to 81.
+- The cascade stores `box-sizing` and flattens `@media` blocks that always
+  apply (`all`, `screen`, `not print`). Layout does not read `box-sizing` yet.
+  Skip reasons name the missing detail, such as the font family, the missing
+  `url()` or the tag of an element the painter cannot draw.
+- Twelve cases that passed before now fail, all recorded in the expectation
+  file. Four cases of `css/css-gaps/flex/fragmentation/` and three of
+  `css/css-break/flexbox/` use `columns` fragmentation, which the engine does
+  not lay out, and passed only while `flex-wrap` and `align-content` were
+  dropped. Two `corner-shape` overflow cases fail now because the reference
+  relies on a `clip-path` that the engine now applies. Two `css-overflow` cases
+  and one `filter-effects` case also changed to fail.
 - Floats are laid out: `float: left|right` keeps its margin box in the band of
   the flow, following content wraps beside the floats of its first band, a
   negative margin lets two floats overlap, and a box that starts a formatting
@@ -352,9 +375,9 @@ never from reading the code.
 - `cargo clippy -p zip-layout -p zip-paint -p zip-style -p zip-wpt-reftest
   --all-targets -- -D warnings`: clean. The workspace run stops earlier, in
   `zip-js`, on five functions the network work still leaves unused.
-- `cargo run -p zip-conformance -- check`: 18,587 entries, 918 known failures,
-  17,669 skipped.
-- `cargo run -p zip-conformance -- compare --complete`: 18,587 matched.
+- `cargo run -p zip-conformance -- check`: 18,085 entries, 1,781 known failures,
+  16,304 skipped.
+- `cargo run -p zip-conformance -- compare --complete`: 18,085 matched.
 
 ## Work order
 
@@ -401,10 +424,10 @@ never from reading the code.
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance-status.md` says which scope it uses.
-- The full run of the pin gives 883 pass, 1,746 fail and 16,361 skip: 745
-  pairs paint the same single color (`color`), 8,543 have text in another font,
-  1,653 need a resource, 1,317 hold an element the engine cannot paint, 4,086
-  run a script and 17 lack the reference file. 883 of 18,990 files is 4.6%, and
+- The full run of the pin gives 905 pass, 1,781 fail and 16,304 skip: 693
+  pairs paint the same single color (`color`), 8,558 have text in another font,
+  1,643 need a resource, 1,328 hold an element the engine cannot paint, 4,065
+  run a script and 17 lack the reference file. 905 of 18,990 files is 4.8%, and
   every other file carries a stated reason, as §16 requires.
 
 ## Risks

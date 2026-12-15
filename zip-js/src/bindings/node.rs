@@ -43,6 +43,8 @@ pub(crate) fn install_node_methods(scope: &mut PinScope<'_, '_>) -> Result<(), S
     set_function(scope, global, "__zipChildCount", child_count);
     set_function(scope, global, "__zipInnerHTML", inner_html);
     set_function(scope, global, "__zipSetInnerHTML", set_inner_html);
+    set_function(scope, global, "__zipOuterHTML", outer_html);
+    set_function(scope, global, "__zipSetOuterHTML", set_outer_html);
     set_function(scope, global, "__zipConstructNode", construct_node);
     install_text_surface(scope)?;
     Ok(())
@@ -620,6 +622,11 @@ pub(crate) fn node_set_text_content(
         Some(Ok(())) => {
             if observing {
                 announce_text_content(scope, node, kind, old_data.as_deref(), &added, &removed);
+            }
+            // A text write into a connected script element is its children
+            // changed steps, so a script that now has text runs.
+            if kind == Some(dom::NodeKind::Element) {
+                super::super::connection::post_connection(scope, node, &[]);
             }
         }
         Some(Err(error)) => throw_dom_error(scope, error),

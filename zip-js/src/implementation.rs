@@ -8,9 +8,8 @@
 //! feature strings it used to test are gone. The one `document.implementation`
 //! object per realm follows `[SameObject]`, so the module keeps a singleton.
 
-use super::bindings;
 use crate::ScriptError;
-use v8::{Local, Object, PinScope, PropertyCallbackArguments, ReturnValue, Value};
+use v8::PinScope;
 
 /// The `DOMImplementation` class and its one instance for a realm.
 const CLASSES: &str = r#"
@@ -46,14 +45,18 @@ const CLASSES: &str = r#"
     );
   };
 
-  var instance = null;
+  // One object per document, so two documents of one realm do not share it.
+  var instances = new WeakMap();
   globalThis.DOMImplementation = DOMImplementation;
-  globalThis.__zipImplementation = function () {
-    if (instance === null) {
+  globalThis.__zipImplementation = function (document) {
+    var instance = instances.get(document);
+    if (instance === undefined) {
       instance = Object.create(DOMImplementation.prototype);
+      instances.set(document, instance);
     }
     return instance;
   };
+
 })();
 "#;
 
@@ -67,32 +70,4 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let script = v8::Script::compile(scope, source, None).ok_or_else(error)?;
     script.run(scope).ok_or_else(error)?;
     Ok(())
-}
-
-/// Adds the `implementation` accessor to the `document` object.
-pub(crate) fn install_document(scope: &mut PinScope<'_, '_>, document: Local<'_, Object>) {
-    bindings::set_getter(scope, document, "implementation", document_implementation);
-}
-
-/// Returns the one `DOMImplementation` of the realm.
-fn document_implementation(
-    scope: &mut PinScope<'_, '_>,
-    _name: Local<'_, v8::Name>,
-    _arguments: PropertyCallbackArguments<'_>,
-    mut return_value: ReturnValue<'_, Value>,
-) {
-    let global = scope.get_current_context().global(scope);
-    let Some(key) = bindings::string(scope, "__zipImplementation") else {
-        return;
-    };
-    let Some(value) = global.get(scope, key.into()) else {
-        return;
-    };
-    let Ok(function) = Local::<v8::Function>::try_from(value) else {
-        return;
-    };
-    let undefined = v8::undefined(scope);
-    if let Some(instance) = function.call(scope, undefined.into(), &[]) {
-        return_value.set(instance);
-    }
 }

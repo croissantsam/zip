@@ -6,7 +6,7 @@
 //! so it takes its room in the line it stands in, and it carries its own
 //! border, padding and alignment.
 
-use super::collect::{Token, append};
+use super::collect::{Pending, Token, append};
 use super::style::{Alignment, TextStyle, alignment, is_rtl};
 use crate::types::InlinePaint;
 use zip_dom::{Document, NodeId};
@@ -100,7 +100,7 @@ impl Control {
     /// content of the control, read with the white space rules of its style.
     pub(super) fn tokens(&self) -> Vec<Token> {
         let mut tokens = Vec::new();
-        let mut pending = false;
+        let mut pending = Pending::default();
         let text = self.text.strip_prefix('\n').unwrap_or(&self.text);
         append(text, &self.style, &mut tokens, &mut pending);
         tokens

@@ -356,7 +356,84 @@ pub(crate) fn element_set_attribute(
     }
     let name = with_session(|session| dom::attribute_name(&session.document, node, &name))
         .unwrap_or_else(|| name.to_ascii_lowercase());
-    write_attribute(scope, node, &name, &value, &name.to_ascii_lowercase());
+    // `setAttribute` changes the value of the first attribute whose qualified
+    // name is `name`, in whatever namespace it sits, and creates a plain
+    // attribute only when none carries that name.
+    let existing = with_session(|session| {
+        let element = session.document.node(node)?.data().as_element()?;
+        element.attributes().iter().find_map(|attribute| {
+            let matches = match attribute.prefix() {
+                Some(prefix) => {
+                    name.len() == prefix.len() + 1 + attribute.name().len()
+                        && name[..prefix.len()].eq_ignore_ascii_case(prefix)
+                        && name.as_bytes().get(prefix.len()) == Some(&b':')
+                        && name[prefix.len() + 1..].eq_ignore_ascii_case(attribute.name())
+                }
+                None => name.eq_ignore_ascii_case(attribute.name()),
+            };
+            matches.then(|| {
+                (
+                    attribute.namespace().map(str::to_owned),
+                    attribute.prefix().map(str::to_owned),
+                    attribute.name().to_owned(),
+                )
+            })
+        })
+    })
+    .flatten();
+    match existing {
+        Some((namespace, prefix, local)) => write_attribute_ns(
+            scope,
+            node,
+            namespace.as_deref().unwrap_or(""),
+            prefix.as_deref(),
+            &local,
+            &value,
+            &name.to_ascii_lowercase(),
+        ),
+        None => write_attribute(scope, node, &name, &value, &name.to_ascii_lowercase()),
+    }
+}
+/// Writes one namespaced attribute and announces the change to the observers.
+fn write_attribute_ns(
+    scope: &mut PinScope<'_, '_>,
+    node: NodeId,
+    namespace: &str,
+    prefix: Option<&str>,
+    local: &str,
+    value: &str,
+    record_name: &str,
+) {
+    let observing = super::super::mutation::observing(scope);
+    let old = if observing {
+        with_session(|session| {
+            session
+                .document
+                .attribute(node, record_name)
+                .map(str::to_owned)
+        })
+        .flatten()
+    } else {
+        None
+    };
+    match with_session_mut(|session| {
+        session
+            .document
+            .set_attribute_ns(node, namespace, prefix, local, value)
+    }) {
+        Some(Ok(())) => {
+            if observing {
+                super::super::mutation::announce_attribute(
+                    scope,
+                    node,
+                    record_name,
+                    old.as_deref(),
+                );
+            }
+        }
+        Some(Err(error)) => throw_dom_error(scope, error),
+        None => {}
+    }
 }
 /// Writes one attribute and announces the change to the observers.
 pub(crate) fn write_attribute(
@@ -435,6 +512,7 @@ pub(crate) fn set_inner_html(
     };
     match with_session_mut(|session| dom::set_inner_html(&mut session.document, node, &html)) {
         Some(Ok(())) => {
+            super::super::shadow::notify(scope, node);
             if observing {
                 let after = session_children(node);
                 // A node with no children keeps none when the text is empty, so
@@ -450,6 +528,72 @@ pub(crate) fn set_inner_html(
         None => {}
     }
 }
+/// Reads `Element.outerHTML`.
+pub(crate) fn outer_html(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_argument(scope, arguments.get(0)) else {
+        return;
+    };
+    let markup =
+        with_session(|session| dom::outer_html(&session.document, node)).unwrap_or_default();
+    if let Some(markup) = string(scope, &markup) {
+        return_value.set(markup.into());
+    }
+}
+
+/// Runs the `Element.outerHTML` setter.
+pub(crate) fn set_outer_html(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_argument(scope, arguments.get(0)) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let html = arguments.get(1).to_rust_string_lossy(scope);
+    let parent_kind = with_session(|session| {
+        let document = &session.document;
+        let parent = document.node(node).and_then(|node| node.parent())?;
+        dom::kind(document, parent)
+    })
+    .flatten();
+    if parent_kind == Some(dom::NodeKind::Document) {
+        throw_dom_exception(
+            scope,
+            "NoModificationAllowedError",
+            "the element is the root of a document",
+        );
+        return;
+    }
+    if parent_kind.is_none() {
+        return;
+    }
+    let parent = with_session(|session| session.document.node(node).and_then(|node| node.parent()))
+        .flatten();
+    let observing = super::super::mutation::observing(scope);
+    let added =
+        match with_session_mut(|session| dom::set_outer_html(&mut session.document, node, &html)) {
+            Some(Ok(added)) => added,
+            Some(Err(error)) => {
+                throw_dom_error(scope, error);
+                return;
+            }
+            None => return,
+        };
+    if let Some(parent) = parent {
+        super::super::shadow::notify(scope, parent);
+    }
+    if observing {
+        if let Some(parent) = parent {
+            super::super::mutation::announce_child_list(scope, parent, &added, &[node], None, None);
+        }
+    }
+}
+
 /// Runs `getAttribute`.
 pub(crate) fn element_get_attribute(
     scope: &mut PinScope<'_, '_>,
@@ -460,6 +604,9 @@ pub(crate) fn element_get_attribute(
         return;
     };
     let name = arguments.get(0).to_rust_string_lossy(scope);
+    // An HTML element lowercases the name, as `setAttribute` does.
+    let name = with_session(|session| dom::attribute_name(&session.document, node, &name))
+        .unwrap_or_else(|| name.to_ascii_lowercase());
     let value = with_session(|session| session.document.attribute(node, &name).map(str::to_owned));
     match value {
         Some(Some(value)) => {

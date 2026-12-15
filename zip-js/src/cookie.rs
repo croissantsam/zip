@@ -110,6 +110,13 @@ const ACCESSOR: &str = r#"
         enumerable: true
       });
     } catch (error) {}
+    try {
+      Object.defineProperty(doc, 'documentURI', {
+        get: function () { return url(); },
+        configurable: true,
+        enumerable: true
+      });
+    } catch (error) {}
     // `document.location` is the location of the page, the same object as the
     // `location` global.
     try {

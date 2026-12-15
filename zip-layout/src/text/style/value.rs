@@ -84,15 +84,28 @@ pub(super) fn line_height(text: &str, font_size: f32) -> f32 {
 /// `normal` is zero.
 pub(super) fn spacing(text: &str, font_size: f32) -> f32 {
     let text = text.trim();
-    if let Some(pixels) = pixel(text) {
-        return pixels;
+    if text.eq_ignore_ascii_case("normal") || text.is_empty() {
+        return 0.0;
     }
-    if let Some(em) = text.strip_suffix("em") {
-        if let Ok(value) = em.trim().parse::<f32>() {
-            return font_size * value;
+    if text
+        .get(..5)
+        .is_some_and(|head| head.eq_ignore_ascii_case("calc("))
+    {
+        return crate::calc_px(text, font_size, font_size).unwrap_or(0.0);
+    }
+    if let Some(percent) = text.strip_suffix('%') {
+        if let Ok(value) = percent.trim().parse::<f32>() {
+            return font_size * value / 100.0;
         }
     }
-    0.0
+    for (suffix, unit) in [("rem", 16.0), ("em", font_size), ("ch", font_size)] {
+        if let Some(number) = text.strip_suffix(suffix) {
+            if let Ok(value) = number.trim().parse::<f32>() {
+                return value * unit;
+            }
+        }
+    }
+    pixel(text).unwrap_or(0.0)
 }
 
 /// Reports whether a property holds one of the given keywords.

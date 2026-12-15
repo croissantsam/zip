@@ -89,6 +89,12 @@ pub trait ElementFacts {
     /// element empty. An element child or a text node with data does not.
     fn is_empty(&self, node: Self::Node) -> bool;
 
+    /// Returns true when `node` is the target of the URL fragment of its
+    /// document, so `:target` matches it.
+    fn is_target(&self, _node: Self::Node) -> bool {
+        false
+    }
+
     /// Returns true when the `class` attribute of the element holds `class`.
     ///
     /// Whitespace separates class names and comparison is byte for byte.
@@ -271,9 +277,9 @@ impl PseudoClass {
                     name.eq_ignore_ascii_case("a") || name.eq_ignore_ascii_case("area")
                 }) && facts.attribute(node, "href").is_some()
             }
-            // Zip keeps no browsing history and no URL fragment, so neither
-            // pseudo-class can match here.
-            Self::Visited | Self::Target => false,
+            // Zip keeps no browsing history, so `:visited` cannot match here.
+            Self::Visited => false,
+            Self::Target => facts.is_target(node),
             Self::Lang(languages) => language_of(facts, node).is_some_and(|value| {
                 languages
                     .iter()

@@ -646,6 +646,14 @@
     configurable: true
   });
 
+  Object.defineProperty(Element.prototype, 'outerHTML', {
+    get: function () { return globalThis.__zipOuterHTML(this); },
+    set: function (value) {
+      globalThis.__zipSetOuterHTML(this, value === null ? '' : String(value));
+    },
+    configurable: true
+  });
+
   var NODE_TYPES = [
     ['ELEMENT_NODE', 1], ['ATTRIBUTE_NODE', 2], ['TEXT_NODE', 3],
     ['CDATA_SECTION_NODE', 4], ['ENTITY_REFERENCE_NODE', 5], ['ENTITY_NODE', 6],

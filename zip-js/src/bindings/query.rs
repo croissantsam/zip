@@ -2,10 +2,13 @@
 //!
 //! See `super` for the feature-module contract.
 
+use super::super::dom;
 use super::super::with_session;
 use super::support::*;
 use super::wrapper::*;
 use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
+use zip_dom::NodeId;
+
 /// Runs a selector query for one node.
 pub(crate) fn node_query_selector(
     scope: &mut PinScope<'_, '_>,
@@ -17,8 +20,10 @@ pub(crate) fn node_query_selector(
         return;
     };
     let selector = arguments.get(1).to_rust_string_lossy(scope);
-    let found =
-        with_session(|session| zip_style::query_selector(&session.document, node, &selector));
+    let target = target_fragment(scope, node);
+    let found = with_session(|session| {
+        zip_style::query_selector_with_target(&session.document, node, &selector, target.as_deref())
+    });
     match found {
         Some(Ok(Some(found))) => return_value.set(node_object(scope, found).into()),
         Some(Ok(None)) => return_value.set(v8::null(scope).into()),
@@ -37,8 +42,15 @@ pub(crate) fn node_query_all(
         return;
     };
     let selector = arguments.get(1).to_rust_string_lossy(scope);
-    let found =
-        with_session(|session| zip_style::query_selector_all(&session.document, node, &selector));
+    let target = target_fragment(scope, node);
+    let found = with_session(|session| {
+        zip_style::query_selector_all_with_target(
+            &session.document,
+            node,
+            &selector,
+            target.as_deref(),
+        )
+    });
     match found {
         Some(Ok(nodes)) => {
             let array = v8::Array::new(scope, nodes.len() as i32);
@@ -63,7 +75,10 @@ pub(crate) fn node_matches(
         return;
     };
     let selector = arguments.get(1).to_rust_string_lossy(scope);
-    match with_session(|session| zip_style::matches(&session.document, node, &selector)) {
+    let target = target_fragment(scope, node);
+    match with_session(|session| {
+        zip_style::matches_with_target(&session.document, node, &selector, target.as_deref())
+    }) {
         Some(Ok(found)) => return_value.set(v8::Boolean::new(scope, found).into()),
         Some(Err(error)) => throw_syntax_error(scope, &error),
         None => {}
@@ -80,7 +95,10 @@ pub(crate) fn node_closest(
         return;
     };
     let selector = arguments.get(1).to_rust_string_lossy(scope);
-    let found = with_session(|session| zip_style::closest(&session.document, node, &selector));
+    let target = target_fragment(scope, node);
+    let found = with_session(|session| {
+        zip_style::closest_with_target(&session.document, node, &selector, target.as_deref())
+    });
     match found {
         Some(Ok(Some(found))) => return_value.set(node_object(scope, found).into()),
         Some(Ok(None)) => return_value.set(v8::null(scope).into()),
@@ -91,4 +109,81 @@ pub(crate) fn node_closest(
 /// Turns a selector failure into a JavaScript `SyntaxError`.
 pub(crate) fn throw_syntax_error(scope: &PinScope<'_, '_>, error: &zip_style::SelectorError) {
     throw_dom_exception(scope, "SyntaxError", &error.to_string());
+}
+
+/// Returns the decoded URL fragment of the document that holds `node`.
+///
+/// A node that hangs in no document tree reads the URL of the page document,
+/// because its owner document is that page.
+fn target_fragment(scope: &mut PinScope<'_, '_>, node: NodeId) -> Option<String> {
+    let root = with_session(|session| {
+        let document = &session.document;
+        let mut current = node;
+        loop {
+            match document.node(current).and_then(|node| node.parent()) {
+                Some(parent) => current = parent,
+                None => {
+                    let is_document = dom::kind(document, current) == Some(dom::NodeKind::Document);
+                    return Some(if is_document { current } else { session.page });
+                }
+            }
+        }
+    })
+    .flatten()?;
+    // A frame document notes the address of its own frame on its window, and
+    // the URL property of that document may still answer about:blank.
+    let global = scope.get_current_context().global(scope);
+    if let Some(key) = string(scope, "__zipRealmDocumentUrl")
+        && let Some(value) = global.get(scope, key.into())
+        && value.is_string()
+    {
+        let url = value.to_rust_string_lossy(scope);
+        if url != "about:blank" {
+            return fragment_of(&url);
+        }
+    }
+    let document = node_object(scope, root);
+    let key = string(scope, "URL")?;
+    let url = document.get(scope, key.into())?;
+    if !url.is_string() {
+        return None;
+    }
+    let url = url.to_rust_string_lossy(scope);
+    fragment_of(&url)
+}
+
+/// Returns the decoded fragment of a URL, or `None` when it has none.
+fn fragment_of(url: &str) -> Option<String> {
+    let (_, fragment) = url.split_once('#')?;
+    Some(percent_decode(fragment))
+}
+
+/// Decodes the percent-encoded bytes of a URL fragment as UTF-8.
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut output = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%'
+            && index + 2 < bytes.len()
+            && let (Some(high), Some(low)) = (hex(bytes[index + 1]), hex(bytes[index + 2]))
+        {
+            output.push(high * 16 + low);
+            index += 3;
+            continue;
+        }
+        output.push(bytes[index]);
+        index += 1;
+    }
+    String::from_utf8_lossy(&output).into_owned()
+}
+
+/// Returns the value of one hexadecimal digit.
+fn hex(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
 }

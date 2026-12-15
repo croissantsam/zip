@@ -152,11 +152,21 @@ fn consume_dash(input: &str, start: usize) -> (TokenKind, usize) {
     (TokenKind::Delim('-'), start + 1)
 }
 
-/// Returns true when an identifier or a valid escape starts at `index`.
+/// Returns true when an identifier would start at `index`.
+///
+/// A dash starts an identifier only before an identifier start, another dash
+/// or a valid escape, so `-123` is a number and `#-123` is no ID selector.
 fn starts_identifier(input: &str, index: usize) -> bool {
     let bytes = input.as_bytes();
-    matches!(bytes.get(index), Some(byte) if is_ident_start(*byte) || *byte == b'-')
-        || is_valid_escape(input, index)
+    match bytes.get(index) {
+        Some(b'-') => {
+            matches!(bytes.get(index + 1), Some(byte) if is_ident_start(*byte) || *byte == b'-')
+                || is_valid_escape(input, index + 1)
+        }
+        Some(byte) if is_ident_start(*byte) => true,
+        Some(&b'\\') => is_valid_escape(input, index),
+        _ => false,
+    }
 }
 
 /// Consumes a hash token after the `#`.

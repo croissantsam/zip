@@ -59,10 +59,23 @@ const ABORT: &str = r#"
     STATES.set(signal, {
       aborted: false,
       reason: undefined,
-      dependents: []
+      dependents: [],
+      algorithms: []
     });
     return signal;
   }
+
+  // An abort algorithm runs before the abort event of the signal, as the DOM
+  // standard has it. Modules that add one, such as `observable`, use this
+  // helper, because the page must not see the algorithm in the listener list
+  // of the signal. It returns the function that removes the algorithm again.
+  globalThis.__zipAddAbortAlgorithm = function (signal, algorithm) {
+    var state = stateOf(signal);
+    if (state.aborted) return function () {};
+    var entry = { run: algorithm, removed: false };
+    state.algorithms.push(entry);
+    return function () { entry.removed = true; };
+  };
 
   // Marks `signal` aborted, then every signal it controls, and returns them in
   // the order their events fire. A signal already marked stops the walk, so a
@@ -93,8 +106,24 @@ const ABORT: &str = r#"
 
   function fireAbort(signals) {
     for (var index = 0; index < signals.length; index += 1) {
+      var signal = signals[index];
+      var state = stateOf(signal);
+      // The algorithms of the signal run first, then its abort event.
+      var algorithms = state.algorithms;
+      state.algorithms = [];
+      for (var step = 0; step < algorithms.length; step += 1) {
+        if (algorithms[step].removed) continue;
+        // An exception thrown by an abort algorithm reaches the caller of
+        // `abort()`; the suite checks that an iterator whose `return()` fails.
+        algorithms[step].run();
+      }
+      if (state.aborted === false) continue;
       var event = new globalThis.Event('abort');
-      signals[index].dispatchEvent(event);
+      // The agent aborts a signal, so its event is trusted.
+      if (typeof globalThis.__zipTrustEvent === 'function') {
+        globalThis.__zipTrustEvent(event);
+      }
+      signal.dispatchEvent(event);
     }
   }
 

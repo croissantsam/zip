@@ -18,6 +18,9 @@ use super::bindings::{set_getter, string};
 use crate::ScriptError;
 use v8::{Function, Local, Name, Object, PinScope, PropertyCallbackArguments, ReturnValue, Value};
 
+mod inner_text;
+mod reflect;
+
 /// The interface objects, their tag map and the two creator wrappers.
 const CLASSES: &str = r#"
 (function () {
@@ -824,7 +827,7 @@ const CLASSES: &str = r#"
   });
   getter(Element.prototype, 'name', function () {
     if (this.localName !== 'input' && this.localName !== 'button' &&
-        this.localName !== 'form') {
+        this.localName !== 'form' && this.localName !== 'slot') {
       return undefined;
     }
     var value = this.getAttribute('name');
@@ -2450,9 +2453,14 @@ const CLASSES: &str = r#"
     if (this === null || typeof this !== 'object') return;
     // A disabled form control does not dispatch (HTML standard).
     if (this.disabled === true) return;
-    this.dispatchEvent(new globalThis.MouseEvent('click', {
+    var event = new globalThis.MouseEvent('click', {
       bubbles: true, cancelable: true, composed: true
-    }));
+    });
+    // A click a script starts is trusted, as the HTML standard has it.
+    if (typeof globalThis.__zipTrustEvent === 'function') {
+      globalThis.__zipTrustEvent(event);
+    }
+    this.dispatchEvent(event);
   }
 
   define(Element.prototype, 'click', click);
@@ -2468,6 +2476,8 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let source = v8::String::new(scope, CLASSES).ok_or_else(error)?;
     let script = v8::Script::compile(scope, source, None).ok_or_else(error)?;
     script.run(scope).ok_or_else(error)?;
+    reflect::install(scope)?;
+    inner_text::install(scope)?;
     Ok(())
 }
 
@@ -2508,6 +2518,7 @@ pub(crate) fn install_document(scope: &mut PinScope<'_, '_>, document: Local<'_,
         "activeElement",
         document_get_active_element,
     );
+    reflect::install_document(scope, document);
     let global = scope.get_current_context().global(scope);
     let Some(key) = v8::String::new(scope, "__zipAdoptInterfaces") else {
         return;

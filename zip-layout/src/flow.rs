@@ -101,8 +101,12 @@ fn layout_children_floating(
     containing: Containing,
     flow: &mut Flow<'_>,
 ) -> (f32, float::Floats) {
-    // A flex container places its children on one line, and a block stacks
-    // them; every other box keeps the block path.
+    // A grid container places its children in tracks, a flex container on one
+    // line, and a block stacks them; every other box keeps the block path.
+    if grid::is_grid(styles.get(parent)) {
+        let height = grid::layout_grid(document, parent, styles, content, containing, flow);
+        return (height, float::Floats::new());
+    }
     if flex::is_flex(styles.get(parent)) {
         let height = flex::layout_flex(document, parent, styles, content, containing, flow);
         return (height, float::Floats::new());
@@ -239,8 +243,17 @@ fn layout_float(
     let start = flow.boxes.len();
     let run_start = flow.runs.len();
     let border_top = line_top + margin_top;
-    let height = layout_block(
-        document, node, styles, border_top, content, containing, flow,
+    // A float with an automatic width shrinks to fit its content, bounded by
+    // the width of the containing block.
+    let imposed = match length(style, PropertyId::Width) {
+        Some(Length::Auto) | None => Some(
+            text::max_content_width(document, styles, node, content.width)
+                .min(content.width.max(0.0)),
+        ),
+        Some(_) => None,
+    };
+    let height = layout_block_sized(
+        document, node, styles, border_top, content, containing, imposed, flow,
     );
     let Some((width, x)) = flow.boxes.get(start).map(|block| (block.width, block.x)) else {
         return;
@@ -361,6 +374,7 @@ pub(crate) fn layout_block_sized(
     let content_height = clamp_height(
         style,
         parent.height,
+        parent.width,
         content.height.unwrap_or(children_height + text_height),
     );
     let height =

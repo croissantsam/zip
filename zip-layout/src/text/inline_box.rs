@@ -10,7 +10,7 @@
 //! children. The box counts no margin: this slice does not read one for an
 //! inline-block.
 
-use super::collect::{Token, collect};
+use super::collect::{Pending, Token, collect};
 use super::lines;
 use super::style::{Alignment, Indent, TextStyle};
 use crate::types::InlinePaint;
@@ -127,7 +127,7 @@ impl InlineBox {
         // must not paint a second fragment around themselves.
         let paint = style.paint.take();
         let mut tokens = Vec::new();
-        let mut pending = false;
+        let mut pending = Pending::default();
         if let Some(current) = document.node(node) {
             for child in current.children() {
                 collect(
@@ -211,27 +211,9 @@ impl InlineBox {
         if let Some(width) = self.width {
             return width.max(0.0);
         }
-        let mut line = 0.0f32;
-        let mut widest = 0.0f32;
-        for token in &self.tokens {
-            match token {
-                Token::Word(word) => {
-                    for (_, style) in word {
-                        line += style.glyph_width();
-                    }
-                }
-                Token::Space { style, .. } | Token::Tab { style } => {
-                    line += style.space_width();
-                }
-                Token::Break => {
-                    widest = widest.max(line);
-                    line = 0.0;
-                }
-                Token::Control(control) => line += control.outer_width(),
-                Token::Inline(inside) => line += inside.outer_width(),
-            }
-        }
-        widest.max(line).max(self.blocks_width).min(self.available)
+        let built = lines::build(&self.tokens, f32::MAX, Indent::none());
+        let widest = built.iter().map(|line| line.width).fold(0.0, f32::max);
+        widest.max(self.blocks_width).min(self.available)
     }
 
     /// Height of the content box, in CSS pixels.
@@ -327,7 +309,7 @@ fn block_preferred(
             + margins;
     }
     let mut tokens = Vec::new();
-    let mut pending = false;
+    let mut pending = Pending::default();
     if let Some(current) = document.node(node) {
         for child in current.children() {
             collect(

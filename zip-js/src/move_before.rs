@@ -33,12 +33,58 @@ const MOVE: &str = r#"
 (function () {
   'use strict';
 
+  // The host of a shadow root, or null for a node in no shadow tree.
+  function shadowHost(node) {
+    var hook = globalThis.__zipShadowHost;
+    return typeof hook === 'function' ? hook(node) : null;
+  }
+
+  // The root of a node, following each shadow root to its host.
+  function shadowIncludingRoot(node) {
+    var current = node;
+    for (;;) {
+      while (current.parentNode !== null) {
+        current = current.parentNode;
+      }
+      var host = shadowHost(current);
+      if (host === null || host === undefined) {
+        return current;
+      }
+      current = host;
+    }
+  }
+
+  // True when `candidate` is `of`, one of its ancestors, or the host of the
+  // shadow tree that holds one of its ancestors.
+  function hostIncludingInclusiveAncestor(candidate, of) {
+    var current = of;
+    for (;;) {
+      if (current === candidate) {
+        return true;
+      }
+      var parent = current.parentNode;
+      if (parent !== null) {
+        current = parent;
+        continue;
+      }
+      var host = shadowHost(current);
+      if (host === null || host === undefined) {
+        return false;
+      }
+      current = host;
+    }
+  }
+
   function moveBefore(node, child) {
     if (arguments.length < 2) {
       throw new TypeError(
         '2 arguments required, but only ' + arguments.length + ' present.');
     }
-    globalThis.__zipEnsureMove(this, node, child);
+    // A move compares shadow-including roots, and the shadow trees live in
+    // JavaScript, so the two tree checks run here and the host checks the rest.
+    var sameRoot = shadowIncludingRoot(this) === shadowIncludingRoot(node);
+    var inside = hostIncludingInclusiveAncestor(node, this);
+    globalThis.__zipEnsureMove(this, node, child, sameRoot, inside);
     if (node === child) {
       return;
     }
@@ -46,12 +92,25 @@ const MOVE: &str = r#"
     // A move keeps the nonce of the node, while the insertion at its end
     // empties it, so the value is put back after the move.
     var nonce = node.nodeType === 1 ? node.getAttribute('nonce') : null;
-    if (parent !== null) {
-      parent.removeChild(node);
+    // A move runs no post-connection step: an inserted script does not run
+    // and a script element that receives text stays quiet.
+    var suppressed = globalThis.__zipSuppressConnection;
+    globalThis.__zipSuppressConnection = true;
+    try {
+      if (parent !== null) {
+        parent.removeChild(node);
+      }
+      this.insertBefore(node, child);
+    } finally {
+      globalThis.__zipSuppressConnection = suppressed;
     }
-    this.insertBefore(node, child);
     if (nonce !== null) {
       node.setAttribute('nonce', nonce);
+    }
+    // A move keeps the custom elements connected and runs their move
+    // callbacks, or the disconnected then connected pair.
+    if (typeof globalThis.__zipCustomElementMoved === 'function') {
+      globalThis.__zipCustomElementMoved(node);
     }
   }
 
@@ -111,7 +170,9 @@ fn ensure_move(
             }
         }
     };
-    match with_session(|session| check(&session.document, parent, node, child)) {
+    let same_root = arguments.get(3).boolean_value(scope);
+    let inside = arguments.get(4).boolean_value(scope);
+    match with_session(|session| check(&session.document, parent, node, child, same_root, inside)) {
         Some(Ok(())) => {}
         Some(Err(Refusal::Hierarchy(message))) => {
             throw_dom_exception(scope, "HierarchyRequestError", message);
@@ -125,18 +186,21 @@ fn ensure_move(
 
 /// Applies the checks of the standard in order.
 ///
-/// The shadow-including root of Zip is the root of the tree, because there is
-/// no shadow tree, so a node and its new parent must already share one root.
+/// The two shadow-aware checks arrive from the JavaScript wrapper: `same_root`
+/// is the shadow-including root comparison and `inside` is the host-including
+/// inclusive ancestor test, both of which need the shadow tree edges.
 fn check(
     document: &Document,
     parent: NodeId,
     node: NodeId,
     child: Option<NodeId>,
+    same_root: bool,
+    inside: bool,
 ) -> Result<(), Refusal> {
-    if document.root_of(parent) != document.root_of(node) {
+    if !same_root {
         return Err(Refusal::Hierarchy("a move cannot join two trees"));
     }
-    if dom::contains(document, node, parent) {
+    if inside {
         return Err(Refusal::Hierarchy(
             "the moved node is an ancestor of the parent",
         ));

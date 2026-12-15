@@ -142,12 +142,13 @@ impl Probe {
         false
     }
 
-    /// Returns the source of every element that needs a resource.
+    /// Returns the element name and the source of every element that needs a
+    /// resource.
     ///
     /// The source is `Some` for an element that names a file, and `None` for
     /// an inline `<svg>` or `<canvas>`, which needs no file. A `src` wins over
     /// a `href`, and `data` covers an `<object>` that carries its document.
-    pub(crate) fn resource_sources(&self) -> Vec<Option<String>> {
+    pub(crate) fn resource_sources(&self) -> Vec<(&str, Option<String>)> {
         self.nodes
             .iter()
             .filter_map(|node| {
@@ -164,9 +165,59 @@ impl Probe {
                         .find(|(name, _)| name.eq_ignore_ascii_case(wanted))
                         .map(|(_, value)| value.clone())
                 });
-                Some(source)
+                Some((name, source))
             })
             .collect()
+    }
+
+    /// Reports whether the document holds a `script` element that runs.
+    ///
+    /// A `script` inside a `template` never runs, so its subtree is skipped.
+    /// The parser builds the tree, so the word `script` in a comment, in a
+    /// style block or in text is not a script element.
+    pub(crate) fn has_script(&self) -> bool {
+        let mut pending = vec![0];
+        while let Some(node) = pending.pop() {
+            let current = &self.nodes[node];
+            if let Some(name) = current.name.as_deref() {
+                if name.eq_ignore_ascii_case("template") {
+                    continue;
+                }
+                if name.eq_ignore_ascii_case("script") {
+                    return true;
+                }
+            }
+            for &child in &current.children {
+                pending.push(child);
+            }
+        }
+        false
+    }
+
+    /// Returns the CSS text of the page: the content of its `<style>` elements
+    /// and the `style` attributes of its elements.
+    ///
+    /// Comments and visible text are not CSS, so a `url()` or an `@import`
+    /// written there is not a resource the page needs.
+    pub(crate) fn style_sources(&self) -> Vec<&str> {
+        let mut sources = Vec::new();
+        for (index, node) in self.nodes.iter().enumerate() {
+            if node
+                .name
+                .as_deref()
+                .is_some_and(|name| name.eq_ignore_ascii_case("style"))
+            {
+                for child in &node.children {
+                    if let Some(text) = self.nodes[*child].text.as_deref() {
+                        sources.push(text);
+                    }
+                }
+            }
+            if let Some(style) = self.attribute(index, "style") {
+                sources.push(style);
+            }
+        }
+        sources
     }
 
     /// Reports whether a `link` element names a stylesheet.
@@ -193,21 +244,14 @@ impl Probe {
     pub(crate) fn fonts(&self) -> Fonts {
         let mut ahem = false;
         let mut other = false;
-        for (index, node) in self.nodes.iter().enumerate() {
-            if node
-                .name
-                .as_deref()
-                .is_some_and(|name| name.eq_ignore_ascii_case("style"))
-            {
-                for child in &node.children {
-                    if let Some(text) = self.nodes[*child].text.as_deref() {
-                        classify_fonts(text, &mut ahem, &mut other);
-                    }
+        for source in self.style_sources() {
+            for_each_family(source, &mut |family| {
+                if family.eq_ignore_ascii_case("ahem") {
+                    ahem = true;
+                } else {
+                    other = true;
                 }
-            }
-            if let Some(style) = self.attribute(index, "style") {
-                classify_fonts(style, &mut ahem, &mut other);
-            }
+            });
         }
         match (ahem, other) {
             (_, true) => Fonts::Other,
@@ -216,18 +260,34 @@ impl Probe {
         }
     }
 
+    /// Returns the first font family the page names other than Ahem, when one
+    /// exists.
+    pub(crate) fn other_font(&self) -> Option<String> {
+        for source in self.style_sources() {
+            let mut found = None;
+            for_each_family(source, &mut |family| {
+                if found.is_none() && !family.eq_ignore_ascii_case("ahem") {
+                    found = Some(family.to_owned());
+                }
+            });
+            if found.is_some() {
+                return found;
+            }
+        }
+        None
+    }
+
     fn push(&mut self, node: Node) -> usize {
         self.nodes.push(node);
         self.nodes.len() - 1
     }
 }
 
-/// Adds the font families named by one list of declarations to `ahem` and
-/// `other`.
+/// Calls `visit` for every font family named by one list of declarations.
 ///
 /// A declaration block is split on `;`, and the selector or the brace in front
 /// of a property is dropped, so `div { font: 25px/1 Ahem }` reads as `font`.
-fn classify_fonts(declarations: &str, ahem: &mut bool, other: &mut bool) {
+fn for_each_family<'a>(declarations: &'a str, visit: &mut impl FnMut(&'a str)) {
     for part in declarations.split(';') {
         let part = part.rsplit_once('{').map_or(part, |(_, rule)| rule);
         let Some((name, value)) = part.split_once(':') else {
@@ -242,11 +302,7 @@ fn classify_fonts(declarations: &str, ahem: &mut bool, other: &mut bool) {
             if family.is_empty() || names_no_family(family) {
                 continue;
             }
-            if family.eq_ignore_ascii_case("ahem") {
-                *ahem = true;
-            } else {
-                *other = true;
-            }
+            visit(family);
         }
     }
 }

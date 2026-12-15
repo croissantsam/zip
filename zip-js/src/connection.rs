@@ -1,0 +1,381 @@
+//! The post-connection steps of DOM insertion.
+//!
+//! When a tree write puts a script element into a connected tree, the script
+//! runs at once, after the DOM insertion is complete. A write into a connected
+//! script element is the standard's "children changed steps": the script runs
+//! when it has text and has not started yet. The script runs in the realm of
+//! its document, so a script of a frame runs in the frame.
+//!
+//! The host calls [`post_connection`] after a successful tree write, with the
+//! parent and the nodes that landed. The JavaScript of this module walks the
+//! shadow-including subtree, so a script in a shadow tree runs when its host
+//! becomes connected.
+//!
+//! This module also carries `innerText`, which the insertion cases set on a
+//! script element: the write replaces the text of the element.
+
+use super::bindings::{error, node_from_object, node_object, string};
+use crate::ScriptError;
+use std::cell::RefCell;
+use std::collections::HashSet;
+use v8::{Array, FunctionCallbackArguments, Local, PinScope, ReturnValue, Value};
+use zip_dom::{Namespace, NodeId};
+
+thread_local! {
+    /// The script elements that already started, by node id. A script of a
+    /// parsed document started when its host ran it, so a later tree write
+    /// must not run it again.
+    static STARTED_SCRIPTS: RefCell<HashSet<u32>> = RefCell::new(HashSet::new());
+}
+
+/// The JavaScript side: the hook the host calls and the `innerText` accessor.
+const CLASSES: &str = r#"
+(function () {
+  'use strict';
+
+  if (globalThis.__zipConnectionClasses === true) {
+    return;
+  }
+  globalThis.__zipConnectionClasses = true;
+
+  var XHTML = 'http://www.w3.org/1999/xhtml';
+  var SVG = 'http://www.w3.org/2000/svg';
+  // The types of a classic script. A type the list does not name is a data
+  // block, and a module waits for the module loader.
+  var CLASSIC = {
+    '': true,
+    'text/javascript': true,
+    'application/javascript': true,
+    'application/ecmascript': true,
+    'application/x-ecmascript': true,
+    'application/x-javascript': true,
+    'text/ecmascript': true,
+    'text/javascript1.0': true,
+    'text/javascript1.1': true,
+    'text/javascript1.2': true,
+    'text/javascript1.3': true,
+    'text/javascript1.4': true,
+    'text/javascript1.5': true,
+    'text/jscript': true,
+    'text/livescript': true,
+    'text/x-ecmascript': true,
+    'text/x-javascript': true
+  };
+
+  // The text of a script element is the text of its own text children. A
+  // nested script element keeps its text for itself.
+  function scriptText(node) {
+    var text = '';
+    var children = node.childNodes;
+    for (var index = 0; index < children.length; index++) {
+      var child = children[index];
+      if (child.nodeType === 3 || child.nodeType === 4) {
+        text += child.data;
+      }
+    }
+    return text;
+  }
+
+  function classicType(node) {
+    var type = node.getAttribute('type');
+    if (type === null) {
+      return true;
+    }
+    var name = String(type).trim().toLowerCase();
+    return CLASSIC[name] === true;
+  }
+
+  // Runs a connected script element that has not started yet and has text.
+  function prepare(node) {
+    if (node === null || typeof node !== 'object' || node.nodeType !== 1) {
+      return;
+    }
+    if (node.localName !== 'script') {
+      return;
+    }
+    var space = node.namespaceURI;
+    if (space !== XHTML && space !== SVG) {
+      return;
+    }
+    if (globalThis.__zipScriptHasStarted(node) === true) {
+      return;
+    }
+    if (node.isConnected !== true) {
+      return;
+    }
+    if (!classicType(node)) {
+      return;
+    }
+    var text = scriptText(node);
+    if (text === '') {
+      return;
+    }
+    globalThis.__zipScriptMarkStarted(node);
+    run(node, text);
+  }
+
+  // Runs the text as a classic script of the realm of the document of `node`.
+  // A script that throws leaves the rest of the insertion alone.
+  function run(node, text) {
+    var document = node.ownerDocument || globalThis.document;
+    var view = document === null || document === undefined
+      ? null : document.defaultView;
+    try {
+      if (view !== null && view !== undefined && typeof view.eval === 'function') {
+        view.eval(text);
+      } else {
+        (0, eval)(text);
+      }
+    } catch (error) {
+      report(error, view);
+    }
+  }
+
+  function report(error, view) {
+    if (typeof globalThis.reportError === 'function') {
+      try {
+        globalThis.reportError(error);
+        return;
+      } catch (ignored) {}
+    }
+    if (view !== null && view !== undefined && typeof view.reportError === 'function') {
+      try {
+        view.reportError(error);
+      } catch (ignored) {}
+    }
+  }
+
+  // Walks `node` and its shadow-including descendants in tree order. The
+  // contents of a template never connect, so the walk does not enter them.
+  function walk(node, visit) {
+    if (node === null || typeof node !== 'object') {
+      return;
+    }
+    visit(node);
+    if (node.nodeType === 1) {
+      if (node.localName === 'template' && node.content !== null &&
+          node.content !== undefined) {
+        return;
+      }
+      var shadow = typeof globalThis.__zipShadowRootOf === 'function'
+        ? globalThis.__zipShadowRootOf(node) : null;
+      if (shadow !== null && shadow !== undefined) {
+        var shadowChildren = shadow.childNodes;
+        for (var shadowIndex = 0; shadowIndex < shadowChildren.length; shadowIndex++) {
+          walk(shadowChildren[shadowIndex], visit);
+        }
+      }
+    }
+    var children = node.childNodes;
+    if (children === undefined || children === null) {
+      return;
+    }
+    for (var index = 0; index < children.length; index++) {
+      walk(children[index], visit);
+    }
+  }
+
+  // `moveBefore` moves a node without the insertion steps of `insertBefore`,
+  // so the host sets this flag around the tree writes of a move.
+  globalThis.__zipSuppressConnection = false;
+
+  globalThis.__zipPostConnection = function (parent, nodes) {
+    if (globalThis.__zipSuppressConnection === true) {
+      return;
+    }
+    if (parent !== null && parent !== undefined && parent.nodeType === 1 &&
+        parent.localName === 'script') {
+      prepare(parent);
+    }
+    if (nodes === null || nodes === undefined) {
+      return;
+    }
+    for (var index = 0; index < nodes.length; index++) {
+      walk(nodes[index], function (child) {
+        if (child.nodeType === 1 && child.localName === 'script') {
+          prepare(child);
+        }
+      });
+    }
+    // Elements that became connected upgrade and run `connectedCallback`.
+    if (typeof globalThis.__zipCustomElementConnected === 'function') {
+      globalThis.__zipCustomElementConnected(nodes);
+    }
+  };
+
+  // `script.text` reflects the child text content of the script element, as
+  // the HTML standard says. A parsed script keeps `Element.prototype`, so the
+  // accessor goes there and checks the tag. The attribute reflection module
+  // installs a generic `text` accessor for `body.text` first, so this one
+  // replaces it: the `hasOwnProperty` guard would leave the generic accessor,
+  // which ignores a script element.
+  // (The accessor is installed after the node surface, so it reads the
+  // `textContent` accessor that the bindings installed.)
+  Object.defineProperty(Element.prototype, 'text', {
+    get: function () {
+      if (this.localName !== 'script') {
+        return undefined;
+      }
+      var text = globalThis.__zipNodeRead(this, 'textContent');
+      return typeof text === 'string' ? text : '';
+    },
+    set: function (value) {
+      if (this.localName !== 'script') {
+        return;
+      }
+      globalThis.__zipSetTextContent(
+        this, value === null || value === undefined ? '' : String(value));
+    },
+    configurable: true
+  });
+
+  var elementProto = Element.prototype;
+  Object.defineProperty(elementProto, 'innerText', {
+    get: function () {
+      var text = globalThis.__zipNodeRead(this, 'textContent');
+      return typeof text === 'string' ? text : '';
+    },
+    set: function (value) {
+      globalThis.__zipSetTextContent(
+        this, value === null || value === undefined ? '' : String(value));
+    },
+    configurable: true
+  });
+})();
+"#;
+
+/// Installs the post-connection hook and `innerText` into the realm.
+///
+/// Compiles the JavaScript of the module. Called once per realm.
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    let source =
+        string(scope, CLASSES).ok_or_else(|| error("cannot allocate the connection classes"))?;
+    let script = v8::Script::compile(scope, source, None)
+        .ok_or_else(|| error("cannot compile the connection classes"))?;
+    script
+        .run(scope)
+        .ok_or_else(|| error("cannot install the connection classes"))?;
+    let global = scope.get_current_context().global(scope);
+    super::bindings::set_function(scope, global, "__zipScriptHasStarted", script_has_started);
+    super::bindings::set_function(scope, global, "__zipScriptMarkStarted", script_mark_started);
+    Ok(())
+}
+
+/// Returns whether the script element already started.
+fn script_has_started(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = arguments
+        .get(0)
+        .to_object(scope)
+        .and_then(|object| node_from_object(scope, object))
+    else {
+        return;
+    };
+    let started = STARTED_SCRIPTS.with(|cell| cell.borrow().contains(&node.get()));
+    return_value.set(v8::Boolean::new(scope, started).into());
+}
+
+/// Marks a script element as started.
+fn script_mark_started(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = arguments
+        .get(0)
+        .to_object(scope)
+        .and_then(|object| node_from_object(scope, object))
+    else {
+        return;
+    };
+    STARTED_SCRIPTS.with(|cell| {
+        cell.borrow_mut().insert(node.get());
+    });
+}
+
+/// Marks every script element under `root` as already started.
+///
+/// A host runs the scripts of a parsed document itself, so a later tree write
+/// that connects such a script must not run it a second time.
+pub(crate) fn mark_subtree(root: NodeId) {
+    let scripts = super::with_session(|session| {
+        let document = &session.document;
+        let mut scripts = Vec::new();
+        let mut stack = vec![root];
+        while let Some(current) = stack.pop() {
+            let Some(node) = document.node(current) else {
+                continue;
+            };
+            if let Some(element) = node.data().as_element()
+                && element.name() == "script"
+                && matches!(element.namespace(), Namespace::Html | Namespace::Svg)
+            {
+                // An empty script without a source did not start: a later
+                // write of text into it still runs it.
+                let has_source = element
+                    .attributes()
+                    .iter()
+                    .any(|attribute| attribute.name() == "src");
+                let has_text = !document
+                    .text_content(current)
+                    .unwrap_or_default()
+                    .is_empty();
+                if has_source || has_text {
+                    scripts.push(current.get());
+                }
+            }
+            if matches!(node.data(), zip_dom::NodeData::TemplateContents) {
+                continue;
+            }
+            for child in node.children().iter().rev() {
+                stack.push(*child);
+            }
+        }
+        scripts
+    })
+    .unwrap_or_default();
+    STARTED_SCRIPTS.with(|cell| {
+        let mut started = cell.borrow_mut();
+        for id in scripts {
+            started.insert(id);
+        }
+    });
+}
+
+/// Drops the started set with the realms of the page.
+pub(crate) fn clear() {
+    STARTED_SCRIPTS.with(|cell| cell.borrow_mut().clear());
+}
+
+/// Runs the post-connection steps of a tree write.
+///
+/// `parent` is the node the write landed in, and `nodes` are the nodes that
+/// landed, in tree order. A frame with no script hook does nothing.
+pub(crate) fn post_connection(scope: &mut PinScope<'_, '_>, parent: NodeId, nodes: &[NodeId]) {
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, "__zipPostConnection") else {
+        return;
+    };
+    let Some(hook) = global
+        .get(scope, key.into())
+        .and_then(|value| Local::<v8::Function>::try_from(value).ok())
+    else {
+        return;
+    };
+    let parent_object = node_object(scope, parent);
+    let array = Array::new(scope, nodes.len() as i32);
+    for (index, node) in nodes.iter().enumerate() {
+        let object = node_object(scope, *node);
+        array.set_index(scope, index as u32, object.into());
+    }
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    hook.call(
+        &try_catch,
+        global.into(),
+        &[parent_object.into(), array.into()],
+    );
+}

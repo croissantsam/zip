@@ -30,16 +30,16 @@ mod lines;
 mod style;
 
 use crate::{Containing, ContentRect, Flow, TextRun};
-use collect::Token;
+use collect::{Pending, Token};
 use emit::{Frame, Sink, emit};
 use inline_box::InlineBox;
 use style::{
-    Alignment, alignment, block_style, is_rtl, justifies_all, last_alignment, text_box_trim,
-    text_indent,
+    Alignment, Indent, alignment, block_style, is_rtl, justifies_all, last_alignment,
+    text_box_trim, text_indent,
 };
 use zip_base::ViewportSize;
 use zip_dom::{Document, NodeId};
-use zip_style::ComputedStyles;
+use zip_style::{ComputedStyles, PropertyId};
 
 /// Lays out the inline content of one block and appends its text runs.
 ///
@@ -107,7 +107,7 @@ fn layout<'f>(
 ) -> f32 {
     let (style, text) = block_style(document, styles, node);
     let mut tokens = Vec::new();
-    let mut pending = false;
+    let mut pending = Pending::default();
     let children = document.node(node).map(|node| node.children());
     for child in children.unwrap_or(&[]) {
         collect::collect(
@@ -168,6 +168,59 @@ fn layout<'f>(
         }),
     };
     emit(&lines, &frame, document, styles, sink)
+}
+
+/// The preferred width of the content of a block, for a float that shrinks
+/// to fit its content.
+///
+/// The inline content is measured on one line without wrapping, and the block
+/// children add their own preferred widths, margins included.
+pub(crate) fn max_content_width(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+    available: f32,
+) -> f32 {
+    let (style, text) = block_style(document, styles, node);
+    let mut tokens = Vec::new();
+    let mut pending = Pending::default();
+    if let Some(current) = document.node(node) {
+        for child in current.children() {
+            collect::collect(
+                document,
+                styles,
+                *child,
+                &style,
+                &text,
+                available.max(0.0),
+                &mut tokens,
+                &mut pending,
+            );
+        }
+    }
+    let mut widest = 0.0f32;
+    if !tokens.is_empty() {
+        let lines = lines::build(&tokens, f32::MAX, Indent::none());
+        widest = lines.iter().map(|line| line.width).fold(0.0, f32::max);
+    }
+    let base = available.max(0.0);
+    for child in crate::flow::inline_blocks::children(document, styles, node) {
+        let computed = styles.get(child);
+        let margins = crate::margin_px(computed, PropertyId::MarginLeft, base)
+            + crate::margin_px(computed, PropertyId::MarginRight, base);
+        let width = match crate::length(computed, PropertyId::Width) {
+            Some(crate::Length::Auto) | None => max_content_width(document, styles, child, base),
+            Some(_) => {
+                let metrics = crate::horizontal(computed, base, 0.0);
+                metrics.content_width
+                    + metrics.padding_left
+                    + metrics.padding_right
+                    + 2.0 * metrics.border_width
+            }
+        };
+        widest = widest.max(width + margins);
+    }
+    widest.max(0.0)
 }
 
 /// Measures the block children of every inline box of a block, before the lines

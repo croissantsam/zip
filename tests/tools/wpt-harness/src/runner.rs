@@ -198,10 +198,31 @@ impl Error for RunError {}
 /// `directory` is relative to `suite`, such as `dom`. `revision` is written to
 /// the results file.
 pub fn run_suite(suite: &Path, directory: &str, revision: &str) -> Result<RunSummary, RunError> {
-    let candidates = discover(suite, directory).map_err(|message| RunError::Io {
+    run_suite_matching(suite, directory, revision, None)
+}
+
+/// Runs the document tests of one WPT directory whose path contains `filter`.
+///
+/// `None` runs every file, as [`run_suite`] does. A filter such as
+/// `xhr/event-progress` runs one file or one group of files while iterating.
+///
+/// # Errors
+///
+/// Returns [`RunError::Io`] when the directory cannot be read, [`RunError::NoTests`]
+/// when no file matches, and [`RunError::Server`] when the loopback server fails.
+pub fn run_suite_matching(
+    suite: &Path,
+    directory: &str,
+    revision: &str,
+    filter: Option<&str>,
+) -> Result<RunSummary, RunError> {
+    let mut candidates = discover(suite, directory).map_err(|message| RunError::Io {
         path: suite.join(directory),
         message,
     })?;
+    if let Some(filter) = filter {
+        candidates.retain(|candidate| candidate.path.contains(filter));
+    }
     if candidates.is_empty() {
         return Err(RunError::NoTests {
             directory: suite.join(directory),
@@ -798,6 +819,10 @@ fn run_realm(
     let debug = std::env::var_os("ZIP_HARNESS_DEBUG").is_some();
     let mut stall = 0;
     let mut last = String::new();
+    // Steps spent with no test declared, waiting for a queued zero-delay
+    // callback to declare one. A loop that declares nothing ends here.
+    const IDLE_STEPS: usize = 2_000;
+    let mut idle = 0usize;
     // Tests left when the loop gave up on a promise that never settles.
     let mut stalled = 0;
     let mut exhausted = true;
@@ -828,10 +853,20 @@ fn run_realm(
             );
         }
         // The file is done when no test is left to finish. An empty timer queue
-        // does not say that: a test can wait on a promise.
+        // does not say that: a test can wait on a promise. A page that declared
+        // no test yet may still declare one from a queued zero-delay callback,
+        // as a test that awaits an animation frame before `promise_test` does.
         if pending == 0 {
-            exhausted = false;
-            break;
+            let waiting = evaluate(realm, "__zipHarness.waiting();")?
+                .and_then(|value| value.parse::<usize>().ok())
+                .unwrap_or(0);
+            if waiting == 0 || idle >= IDLE_STEPS {
+                exhausted = false;
+                break;
+            }
+            idle += 1;
+        } else {
+            idle = 0;
         }
         // A request on the wire, a timer that ran, or a change in the counts is
         // progress: the next test can start, so the stall budget resets.

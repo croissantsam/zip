@@ -11,13 +11,11 @@
 //! read: a layer that paints nothing is a fact, and a later layer would paint
 //! a color the first one hides.
 //!
-//! The reader refuses a conic gradient, an image layer, a stop position in
-//! pixels on an elliptical gradient, and a `calc()` value. Every reader is
-//! total: a form it does not support returns `None`, so a box paints nothing
-//! rather than a wrong color.
+//! The reader refuses an image layer and a `calc()` value in some forms.
+//! Every reader is total: a form it does not support returns `None`, so a box
+//! paints nothing rather than a wrong color.
 
-use crate::pixel;
-
+pub(crate) mod calc;
 mod relative;
 
 /// One color stop of a gradient.
@@ -30,7 +28,54 @@ pub struct GradientStop {
 }
 
 /// The largest number of color stops a gradient keeps.
-pub const MAX_GRADIENT_STOPS: usize = 8;
+pub const MAX_GRADIENT_STOPS: usize = 16;
+
+/// The color space a gradient interpolates its stops in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Space {
+    /// sRGB, the default of the older tests.
+    Srgb,
+    /// HSL, with a hue interpolation method.
+    Hsl,
+    /// OKLab.
+    Oklab,
+    /// OKLCH, with a hue interpolation method.
+    Oklch,
+}
+
+/// How a gradient travels around the hue wheel between two stops.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Hue {
+    /// The shorter arc, the default.
+    Shorter,
+    /// The longer arc.
+    Longer,
+    /// The arc that turns clockwise.
+    Increasing,
+    /// The arc that turns counterclockwise.
+    Decreasing,
+}
+
+/// The element context a gradient is read in.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct GradientContext {
+    /// Font size of the element, in CSS pixels, for `em` and `ch`.
+    pub(crate) font: f32,
+    /// Line height of the element, in CSS pixels, for `lh`.
+    pub(crate) line_height: f32,
+    /// Computed `color` of the element, for `currentcolor`.
+    pub(crate) current: Option<[u8; 4]>,
+}
+
+impl Default for GradientContext {
+    fn default() -> Self {
+        Self {
+            font: 16.0,
+            line_height: 19.2,
+            current: None,
+        }
+    }
+}
 
 /// The ending shape of a radial gradient, in fractions of the box.
 ///
@@ -88,6 +133,8 @@ pub struct Gradient {
     radial: Option<Radial>,
     repeating: bool,
     conic: bool,
+    space: Space,
+    hue: Hue,
 }
 
 impl Gradient {
@@ -151,6 +198,35 @@ impl Gradient {
         &self.stops[..self.count]
     }
 
+    /// Returns the interpolation space: 0 sRGB, 1 HSL, 2 OKLab, 3 OKLCH.
+    #[must_use]
+    pub fn interpolation(&self) -> u8 {
+        match self.space {
+            Space::Srgb => 0,
+            Space::Hsl => 1,
+            Space::Oklab => 2,
+            Space::Oklch => 3,
+        }
+    }
+
+    /// Returns the hue method: 0 shorter, 1 longer, 2 increasing, 3 decreasing.
+    #[must_use]
+    pub fn hue_method(&self) -> u8 {
+        match self.hue {
+            Hue::Shorter => 0,
+            Hue::Longer => 1,
+            Hue::Increasing => 2,
+            Hue::Decreasing => 3,
+        }
+    }
+
+    /// Returns the gradient with its interpolation space and hue method.
+    fn with_interpolation(mut self, space: Space, hue: Hue) -> Self {
+        self.space = space;
+        self.hue = hue;
+        self
+    }
+
     /// Builds a gradient from its geometry in one place, so the stops are
     /// copied once whatever the kind.
     fn build(
@@ -173,6 +249,8 @@ impl Gradient {
             radial,
             repeating,
             conic,
+            space: Space::Srgb,
+            hue: Hue::Shorter,
         }
     }
 }
@@ -185,23 +263,63 @@ impl Gradient {
 /// `None` for a form this slice does not read.
 #[must_use]
 pub fn parse_gradient(text: &str, width: f32, height: f32) -> Option<Gradient> {
+    parse_gradient_with(text, width, height, GradientContext::default())
+}
+
+/// Reads one gradient with the font, line height and color of its element.
+///
+/// `context` resolves `em`, `ch`, `lh` and `currentcolor` in the stops and in
+/// the geometry. The first layer of a list wins, because a later one stays
+/// hidden below it. Returns `None` for a form this slice does not read.
+pub(crate) fn parse_gradient_with(
+    text: &str,
+    width: f32,
+    height: f32,
+    context: GradientContext,
+) -> Option<Gradient> {
     let layer = first_layer(text)?;
     let (name, args) = function_call(layer)?;
     let lower = name.trim().to_ascii_lowercase();
     let repeating = lower.starts_with("repeating-");
     let kind = lower.strip_prefix("repeating-").unwrap_or(lower.as_str());
     match kind {
-        "linear-gradient" => parse_linear(args, width, height, repeating),
-        "radial-gradient" => parse_radial(args, width, height, repeating),
-        "conic-gradient" => parse_conic(args, repeating),
+        "linear-gradient" => parse_linear(args, width, height, repeating, context),
+        "radial-gradient" => parse_radial(args, width, height, repeating, context),
+        "conic-gradient" => parse_conic(args, repeating, context),
+        "image" => image_color(args, context),
+        // `cross-fade()` mixes two images; with solid gradients the first one
+        // already fills the box, so it stands for the whole layer.
+        "cross-fade" => {
+            let first = top_level_parts(args).into_iter().next()?;
+            let image = image_part(first)?;
+            parse_gradient_with(image, width, height, context)
+        }
         // `image-set()` picks one image by resolution or type; the first one is
         // the default, so it stands for the whole layer.
         "image-set" => top_level_parts(args)
             .first()
             .and_then(|image| image_part(image))
-            .and_then(|image| parse_gradient(image, width, height)),
+            .and_then(|image| parse_gradient_with(image, width, height, context)),
         _ => None,
     }
+}
+
+/// Reads `image(<color>)` as a gradient of one solid color.
+fn image_color(args: &str, context: GradientContext) -> Option<Gradient> {
+    let color = parse_with(args.trim(), context.current)?;
+    Some(Gradient::new(
+        180.0,
+        &[
+            GradientStop {
+                position: 0.0,
+                color,
+            },
+            GradientStop {
+                position: 1.0,
+                color,
+            },
+        ],
+    ))
 }
 
 /// Returns the first layer of a `background-image` list.
@@ -217,32 +335,133 @@ fn first_layer(text: &str) -> Option<&str> {
 /// The box size turns a stop position in pixels into a fraction of the
 /// gradient line. A direction is optional: `to bottom` is the default, as CSS
 /// says, and the angle is kept clockwise from `to top`.
-fn parse_linear(args: &str, width: f32, height: f32, repeating: bool) -> Option<Gradient> {
+fn parse_linear(
+    args: &str,
+    width: f32,
+    height: f32,
+    repeating: bool,
+    context: GradientContext,
+) -> Option<Gradient> {
     let parts = top_level_parts(args);
-    let (angle, first_stop) = match parts.first().and_then(|part| direction(part)) {
-        Some(angle) => (angle, 1),
-        None => (180.0, 0),
+    let first = parts.first().copied()?;
+    let (prelude, space, hue, has_in) = match interpolation_prelude(first) {
+        Some((before, space, hue)) => (before, space, hue, true),
+        None => (first, Space::Srgb, Hue::Shorter, false),
     };
-    if parts.len().saturating_sub(first_stop) < 2 {
+    let (angle, first_stop) = if prelude.trim().is_empty() {
+        (180.0, usize::from(has_in))
+    } else if let Some(angle) = direction(prelude, width, height) {
+        (angle, 1)
+    } else if has_in {
+        return None;
+    } else {
+        (180.0, 0)
+    };
+    if parts.len() <= first_stop {
         return None;
     }
 
     let line = line_length(angle, width, height);
     let mut colors = [None; MAX_GRADIENT_STOPS];
     let mut positions = [None; MAX_GRADIENT_STOPS];
-    let count = read_stops(&parts, first_stop, &mut colors, &mut positions, |text| {
-        stop_position(text, line)
-    })?;
-    if count < 2 {
+    let count = read_stops(
+        &parts,
+        first_stop,
+        &mut colors,
+        &mut positions,
+        context,
+        |text| stop_position(text, line, context),
+    )?;
+    if count == 0 {
         return None;
     }
     let stops = resolve_stops(&colors[..count], &positions[..count])?;
-    let gradient = Gradient::new(angle, &stops);
+    let gradient = Gradient::new(angle, &stops).with_interpolation(space, hue);
     Some(if repeating {
         gradient.repeating()
     } else {
         gradient
     })
+}
+
+/// Splits a prelude at `in <space> [<method> hue]`.
+///
+/// Returns the text before `in` and the interpolation it names, or `None` when
+/// the prelude names no interpolation method.
+fn interpolation_prelude(text: &str) -> Option<(&str, Space, Hue)> {
+    let lower = text.to_ascii_lowercase();
+    let bytes = lower.as_bytes();
+    let mut depth = 0_usize;
+    let mut found = None;
+    let mut index = 0;
+    while index + 2 <= bytes.len() {
+        match bytes[index] {
+            b'(' => depth += 1,
+            b')' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        if depth == 0
+            && bytes.get(index..index + 2) == Some(b"in")
+            && (index == 0 || bytes.get(index - 1).is_some_and(u8::is_ascii_whitespace))
+            && bytes.get(index + 2).is_none_or(u8::is_ascii_whitespace)
+        {
+            found = Some(index);
+            break;
+        }
+        index += 1;
+    }
+    let at = found?;
+    let before = text.get(..at)?.trim();
+    let mut after = text.get(at + 2..)?.trim();
+    let (space_name, rest) = split_word(after)?;
+    let space = match space_name.to_ascii_lowercase().as_str() {
+        "srgb" | "srgb-linear" | "display-p3" | "a98-rgb" | "prophoto-rgb" | "rec2020" | "xyz"
+        | "xyz-d50" | "xyz-d65" => Space::Srgb,
+        "hsl" | "hwb" => Space::Hsl,
+        "oklab" | "lab" => Space::Oklab,
+        "oklch" | "lch" => Space::Oklch,
+        _ => return None,
+    };
+    after = rest.trim_start();
+    let mut hue = Hue::Shorter;
+    if let Some((method, tail)) = split_word(after) {
+        let parsed = match method.to_ascii_lowercase().as_str() {
+            "shorter" => Some(Hue::Shorter),
+            "longer" => Some(Hue::Longer),
+            "increasing" => Some(Hue::Increasing),
+            "decreasing" => Some(Hue::Decreasing),
+            _ => None,
+        };
+        if let Some(parsed) = parsed {
+            hue = parsed;
+            after = tail.trim_start();
+            if let Some((word, tail)) = split_word(after) {
+                if word.eq_ignore_ascii_case("hue") {
+                    after = tail.trim_start();
+                }
+            }
+        }
+    }
+    // The interpolation method may stand alone, before the direction
+    // (`in hsl longer hue 0deg`) or after it (`to right in hsl longer hue`).
+    let trailing = after.trim();
+    let direction = match (before.is_empty(), trailing.is_empty()) {
+        (true, true) => "",
+        (false, true) => before,
+        (true, false) => trailing,
+        (false, false) => return None,
+    };
+    Some((direction, space, hue))
+}
+
+/// Splits one whitespace separated word from the front of the text.
+fn split_word(text: &str) -> Option<(&str, &str)> {
+    let text = text.trim_start();
+    if text.is_empty() {
+        return None;
+    }
+    let split = text.find(char::is_whitespace).unwrap_or(text.len());
+    Some((text.get(..split)?, text.get(split..)?))
 }
 
 /// Returns the image of an `image-set()` argument, without its resolution or
@@ -268,36 +487,49 @@ fn image_part(text: &str) -> Option<&str> {
 /// Reads a `conic-gradient`.
 ///
 /// `from <angle>` turns the start of the cone, and a stop position is a
-/// fraction of the turn: a percentage, or an angle. `at <position>` would move
-/// the centre of the cone, which the painter keeps at the centre of the box, so
-/// a gradient that names it is not read.
-fn parse_conic(args: &str, repeating: bool) -> Option<Gradient> {
+/// fraction of the turn: a percentage, an angle or a math function. `at
+/// <position>` would move the centre of the cone, which the painter keeps at
+/// the centre of the box, so a gradient that names it is not read.
+fn parse_conic(args: &str, repeating: bool, context: GradientContext) -> Option<Gradient> {
     let parts = top_level_parts(args);
+    let first = parts.first().copied()?;
+    let (prelude, space, hue, has_in) = match interpolation_prelude(first) {
+        Some((before, space, hue)) => (before, space, hue, true),
+        None => (first, Space::Srgb, Hue::Shorter, false),
+    };
     let mut from = 0.0;
-    let mut first_stop = 0;
-    if let Some(prelude) = parts.first().copied() {
+    let mut first_stop = usize::from(has_in);
+    let prelude = prelude.trim();
+    if !prelude.is_empty() {
         if split_once_keyword(prelude, "at").is_some() {
             return None;
         }
         if let Some((_, angle)) = split_once_keyword(prelude, "from") {
-            from = direction(angle)?;
+            from = direction(angle, 1.0, 1.0)?;
             first_stop = 1;
+        } else if has_in {
+            return None;
         }
     }
-    if parts.len().saturating_sub(first_stop) < 2 {
+    if parts.len() <= first_stop {
         return None;
     }
 
     let mut colors = [None; MAX_GRADIENT_STOPS];
     let mut positions = [None; MAX_GRADIENT_STOPS];
-    let count = read_stops(&parts, first_stop, &mut colors, &mut positions, |text| {
-        conic_position(text)
-    })?;
-    if count < 2 {
+    let count = read_stops(
+        &parts,
+        first_stop,
+        &mut colors,
+        &mut positions,
+        context,
+        conic_position,
+    )?;
+    if count == 0 {
         return None;
     }
     let stops = resolve_stops(&colors[..count], &positions[..count])?;
-    let gradient = Gradient::conic(from, &stops);
+    let gradient = Gradient::conic(from, &stops).with_interpolation(space, hue);
     Some(if repeating {
         gradient.repeating()
     } else {
@@ -307,41 +539,54 @@ fn parse_conic(args: &str, repeating: bool) -> Option<Gradient> {
 
 /// Reads one stop position of a conic gradient, as a fraction of the turn.
 fn conic_position(text: &str) -> Option<f32> {
-    if let Some(fraction) = stop_fraction(text) {
-        return Some(fraction);
-    }
-    direction(text).map(|angle| angle / 360.0)
+    calc::eval_angle(text).map(|degrees| (degrees / 360.0) as f32)
 }
 
 /// Reads a `radial-gradient` for a box of the given size.
 ///
-/// A stop position on a radial gradient is a fraction of the ray, so only a
-/// percentage is read: a pixel offset needs the ray of each direction, which
-/// this slice does not compute.
-fn parse_radial(args: &str, width: f32, height: f32, repeating: bool) -> Option<Gradient> {
+/// A stop position on a radial gradient is a fraction of the ray: a percentage
+/// always, and a pixel length only when the ending shape is a circle.
+fn parse_radial(
+    args: &str,
+    width: f32,
+    height: f32,
+    repeating: bool,
+    context: GradientContext,
+) -> Option<Gradient> {
     let parts = top_level_parts(args);
     let first = parts.first().copied()?;
-    let prelude = match split_stop(first) {
-        Some((color, _)) if parse(color).is_some() => None,
-        _ => Some(first),
+    let (prelude, space, hue, first_stop) = match interpolation_prelude(first) {
+        Some((before, space, hue)) => (Some(before), space, hue, 1),
+        None => {
+            let prelude = match split_stop(first) {
+                Some((color, _)) if parse_with(color, context.current).is_some() => None,
+                _ => Some(first),
+            };
+            let stop = usize::from(prelude.is_some());
+            (prelude, Space::Srgb, Hue::Shorter, stop)
+        }
     };
-    let shape = radial_shape(prelude.unwrap_or(""), width, height)?;
+    let shape = radial_shape(prelude.unwrap_or(""), width, height, context)?;
     let ray = radial_ray(shape, width, height);
-    let first_stop = usize::from(prelude.is_some());
-    if parts.len().saturating_sub(first_stop) < 2 {
+    if parts.len() <= first_stop {
         return None;
     }
 
     let mut colors = [None; MAX_GRADIENT_STOPS];
     let mut positions = [None; MAX_GRADIENT_STOPS];
-    let count = read_stops(&parts, first_stop, &mut colors, &mut positions, |text| {
-        stop_offset(text, ray)
-    })?;
-    if count < 2 {
+    let count = read_stops(
+        &parts,
+        first_stop,
+        &mut colors,
+        &mut positions,
+        context,
+        |text| stop_offset(text, ray, context),
+    )?;
+    if count == 0 {
         return None;
     }
     let stops = resolve_stops(&colors[..count], &positions[..count])?;
-    let gradient = Gradient::radial(shape, &stops);
+    let gradient = Gradient::radial(shape, &stops).with_interpolation(space, hue);
     Some(if repeating {
         gradient.repeating()
     } else {
@@ -358,13 +603,18 @@ fn stop_fraction(text: &str) -> Option<f32> {
 
 /// Reads one stop position: a percentage always, and a pixel length only when
 /// the ray has one length in pixels.
-fn stop_offset(text: &str, ray: Option<f32>) -> Option<f32> {
+fn stop_offset(text: &str, ray: Option<f32>, context: GradientContext) -> Option<f32> {
     if let Some(fraction) = stop_fraction(text) {
         return Some(fraction);
     }
-    let pixels = pixel(text)?;
     let ray = ray?;
-    (ray > 0.0).then_some(pixels / ray)
+    let pixels = calc::eval_px(
+        text,
+        ray as f64,
+        context.font as f64,
+        context.line_height as f64,
+    )?;
+    (ray > 0.0).then_some((pixels / ray as f64) as f32)
 }
 
 /// Returns the length of the ray in pixels when the ending shape is a circle.
@@ -383,18 +633,18 @@ fn radial_ray(shape: Radial, width: f32, height: f32) -> Option<f32> {
 /// keyword, one pixel radius (which makes a circle), and an optional `at`
 /// position in pixels, percentages or `center`. An empty prelude is the CSS
 /// default: an ellipse that meets the farthest corner, centred.
-fn radial_shape(text: &str, width: f32, height: f32) -> Option<Radial> {
+fn radial_shape(text: &str, width: f32, height: f32, context: GradientContext) -> Option<Radial> {
     let (shape_text, position_text) = match split_once_keyword(text, "at") {
         Some((shape, position)) => (shape, Some(position)),
         None => (text, None),
     };
-    let (center_x, center_y) = radial_center(position_text, width, height)?;
+    let (center_x, center_y) = radial_center(position_text, width, height, context)?;
 
     let mut circle = false;
     let mut size = RadialSize::FarthestCorner;
     let mut lengths = [0.0_f32; 2];
     let mut count = 0;
-    for token in shape_text.split_ascii_whitespace() {
+    for token in split_values(shape_text) {
         if token.eq_ignore_ascii_case("circle") {
             circle = true;
         } else if token.eq_ignore_ascii_case("ellipse") {
@@ -402,7 +652,11 @@ fn radial_shape(text: &str, width: f32, height: f32) -> Option<Radial> {
         } else if let Some(keyword) = RadialSize::read(token) {
             size = keyword;
         } else {
-            *lengths.get_mut(count)? = pixel(token)?;
+            if token.contains('%') {
+                return None;
+            }
+            *lengths.get_mut(count)? =
+                calc::eval_px(token, 0.0, context.font as f64, context.line_height as f64)? as f32;
             count += 1;
         }
     }
@@ -481,25 +735,36 @@ fn radial_radii(
 /// One value names its own axis and leaves the other at the middle, so `left`
 /// is `0` across and `0.5` down. Two values may name the vertical axis first,
 /// as `top left` does.
-fn radial_center(text: Option<&str>, width: f32, height: f32) -> Option<(f32, f32)> {
+fn radial_center(
+    text: Option<&str>,
+    width: f32,
+    height: f32,
+    context: GradientContext,
+) -> Option<(f32, f32)> {
     let Some(text) = text else {
         return Some((0.5, 0.5));
     };
-    let values: Vec<&str> = text.split_ascii_whitespace().collect();
+    let values = split_values(text);
     match values.as_slice() {
         [] => None,
         [only] => {
             if is_vertical(only) {
-                Some((0.5, axis_fraction(only, height)?))
+                Some((0.5, axis_fraction(only, height, context)?))
             } else {
-                Some((axis_fraction(only, width)?, 0.5))
+                Some((axis_fraction(only, width, context)?, 0.5))
             }
         }
         [first, second] => {
             if is_vertical(first) && !is_vertical(second) {
-                Some((axis_fraction(second, width)?, axis_fraction(first, height)?))
+                Some((
+                    axis_fraction(second, width, context)?,
+                    axis_fraction(first, height, context)?,
+                ))
             } else {
-                Some((axis_fraction(first, width)?, axis_fraction(second, height)?))
+                Some((
+                    axis_fraction(first, width, context)?,
+                    axis_fraction(second, height, context)?,
+                ))
             }
         }
         _ => None,
@@ -513,7 +778,7 @@ fn is_vertical(text: &str) -> bool {
 
 /// Reads one position of a radial centre: a side keyword, `center`, a
 /// percentage or a pixel length along one axis.
-fn axis_fraction(text: &str, length: f32) -> Option<f32> {
+fn axis_fraction(text: &str, length: f32, context: GradientContext) -> Option<f32> {
     let text = text.trim();
     if text.eq_ignore_ascii_case("center") {
         return Some(0.5);
@@ -524,13 +789,46 @@ fn axis_fraction(text: &str, length: f32) -> Option<f32> {
     if text.eq_ignore_ascii_case("right") || text.eq_ignore_ascii_case("bottom") {
         return Some(1.0);
     }
-    if let Some(number) = text.strip_suffix('%') {
-        let value: f32 = number.trim().parse().ok()?;
-        return value.is_finite().then(|| value / 100.0);
-    }
-    let pixels = pixel(text)?;
-    let value = pixels / length.max(1.0);
+    let pixels = calc::eval_px(
+        text,
+        length as f64,
+        context.font as f64,
+        context.line_height as f64,
+    )?;
+    let value = (pixels / length.max(1.0) as f64) as f32;
     value.is_finite().then_some(value)
+}
+
+/// Splits a value list on whitespace that is outside parentheses.
+///
+/// A math function such as `calc(45deg + 12.5%)` stays one token, so a stop
+/// position list and a radial prelude keep their functions whole.
+fn split_values(text: &str) -> Vec<&str> {
+    let mut values = Vec::new();
+    let mut depth = 0_usize;
+    let mut start = None;
+    for (index, character) in text.char_indices() {
+        match character {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            c if c.is_whitespace() && depth == 0 => {
+                if let Some(begin) = start.take() {
+                    if let Some(value) = text.get(begin..index) {
+                        values.push(value);
+                    }
+                }
+                continue;
+            }
+            _ => {}
+        }
+        start.get_or_insert(index);
+    }
+    if let Some(begin) = start
+        && let Some(value) = text.get(begin..)
+    {
+        values.push(value);
+    }
+    values
 }
 
 /// Splits a prelude at one keyword, when the keyword starts a later word.
@@ -604,7 +902,11 @@ fn function_call(text: &str) -> Option<(&str, &str)> {
 
 /// Reads the direction of a `linear-gradient`, in degrees clockwise from
 /// `to top`; `None` when the text is a color stop.
-fn direction(text: &str) -> Option<f32> {
+///
+/// A corner keyword is perpendicular to the diagonal of the box, so its angle
+/// depends on the width and height of the box, as CSS asks: for a box that is
+/// wider than tall, `to bottom right` is steeper than 135 degrees.
+fn direction(text: &str, width: f32, height: f32) -> Option<f32> {
     let text = text.trim();
     if text.len() > 3
         && text
@@ -616,11 +918,14 @@ fn direction(text: &str) -> Option<f32> {
             rest.split_ascii_whitespace()
                 .any(|token| token.eq_ignore_ascii_case(name))
         };
+        let diagonal = (height.max(0.0) as f64)
+            .atan2(width.max(0.0) as f64)
+            .to_degrees() as f32;
         return match (side("top"), side("bottom"), side("left"), side("right")) {
-            (true, _, true, _) => Some(315.0),
-            (true, _, _, true) => Some(45.0),
-            (_, true, true, _) => Some(225.0),
-            (_, true, _, true) => Some(135.0),
+            (true, _, true, _) => Some((360.0 - diagonal).rem_euclid(360.0)),
+            (true, _, _, true) => Some(diagonal),
+            (_, true, true, _) => Some(180.0 + diagonal),
+            (_, true, _, true) => Some(180.0 - diagonal),
             (true, _, _, _) => Some(0.0),
             (_, true, _, _) => Some(180.0),
             (_, _, true, _) => Some(270.0),
@@ -628,52 +933,63 @@ fn direction(text: &str) -> Option<f32> {
             _ => None,
         };
     }
-    if text.len() < 4 || !text.get(text.len() - 3..)?.eq_ignore_ascii_case("deg") {
-        return None;
-    }
-    let angle: f32 = text.get(..text.len() - 3)?.trim().parse().ok()?;
-    angle.is_finite().then(|| angle.rem_euclid(360.0))
+    calc::eval_angle(text).map(|angle| angle.rem_euclid(360.0) as f32)
 }
 
 /// Splits one color stop into its color and the rest of its text.
 ///
 /// The color may be a function such as `rgb(1, 2, 3)`, so the split happens
-/// after the matching parenthesis, not at the first space.
+/// after the matching parenthesis of that color function, not at the first
+/// space. A math function in the stop position (`lime calc(50% + 1px)`) stays
+/// in the rest of the text.
 fn split_stop(text: &str) -> Option<(&str, &str)> {
     let text = text.trim();
     if let Some(open) = text.find('(') {
-        let mut depth = 0_usize;
-        let mut close = None;
-        for (index, character) in text.char_indices() {
-            if index < open {
-                continue;
-            }
-            match character {
-                '(' => depth += 1,
-                ')' => {
-                    depth = depth.saturating_sub(1);
-                    if depth == 0 {
-                        close = Some(index + 1);
-                        break;
+        let name = text.get(..open)?.trim();
+        let function = name.eq_ignore_ascii_case("rgb")
+            || name.eq_ignore_ascii_case("rgba")
+            || name.eq_ignore_ascii_case("hsl")
+            || name.eq_ignore_ascii_case("hsla")
+            || name.eq_ignore_ascii_case("hwb")
+            || name.eq_ignore_ascii_case("lab")
+            || name.eq_ignore_ascii_case("lch")
+            || name.eq_ignore_ascii_case("oklab")
+            || name.eq_ignore_ascii_case("oklch")
+            || name.eq_ignore_ascii_case("color")
+            || name.eq_ignore_ascii_case("color-mix");
+        if function && !name.contains(char::is_whitespace) {
+            let mut depth = 0_usize;
+            let mut close = None;
+            for (index, character) in text.char_indices().skip(open) {
+                match character {
+                    '(' => depth += 1,
+                    ')' => {
+                        depth = depth.saturating_sub(1);
+                        if depth == 0 {
+                            close = Some(index + 1);
+                            break;
+                        }
                     }
+                    _ => {}
                 }
-                _ => {}
             }
+            let close = close?;
+            return Some((text.get(..close)?, text.get(close..)?.trim()));
         }
-        let close = close?;
-        return Some((text.get(..close)?, text.get(close..)?.trim()));
     }
     let split = text.find(char::is_whitespace).unwrap_or(text.len());
     Some((text.get(..split)?, text.get(split..)?.trim()))
 }
 
 /// Reads one stop position as a fraction of the gradient line.
-fn stop_position(text: &str, line: f32) -> Option<f32> {
-    let text = text.trim();
-    if let Some(number) = text.strip_suffix('%') {
-        return number.trim().parse::<f32>().ok().map(|value| value / 100.0);
-    }
-    pixel(text).map(|value| value / line)
+fn stop_position(text: &str, line: f32, context: GradientContext) -> Option<f32> {
+    let pixels = calc::eval_px(
+        text,
+        line as f64,
+        context.font as f64,
+        context.line_height as f64,
+    )?;
+    Some((pixels / line.max(1.0) as f64) as f32)
 }
 
 /// Reads the stops of a gradient into the fixed arrays.
@@ -686,16 +1002,19 @@ fn read_stops(
     first: usize,
     colors: &mut [Option<[u8; 4]>; MAX_GRADIENT_STOPS],
     positions: &mut [Option<f32>; MAX_GRADIENT_STOPS],
+    context: GradientContext,
     offset: impl Fn(&str) -> Option<f32>,
 ) -> Option<usize> {
     let mut count = 0;
     for part in parts.iter().skip(first) {
         let (color_text, rest) = split_stop(part)?;
-        let color = parse(color_text)?;
-        let mut words = rest.split_whitespace();
+        let color = parse_with(color_text, context.current)?;
+        let words = split_values(rest);
+        if words.len() > 2 {
+            return None;
+        }
         let mut pair = [None, None];
-        for slot in pair.iter_mut() {
-            let Some(text) = words.next() else { break };
+        for (slot, text) in pair.iter_mut().zip(words) {
             *slot = Some(offset(text)?);
         }
         *colors.get_mut(count)? = Some(color);
@@ -726,7 +1045,7 @@ fn resolve_stops(
     positions: &[Option<f32>],
 ) -> Option<Vec<GradientStop>> {
     let count = colors.len().min(positions.len());
-    if count < 2 {
+    if count == 0 {
         return None;
     }
     let mut positions = positions.get(..count)?.to_vec();
@@ -1256,3 +1575,38 @@ const NAMED: [(&str, [u8; 3]); 148] = [
     ("yellow", [255, 255, 0]),
     ("yellowgreen", [154, 205, 50]),
 ];
+
+#[cfg(test)]
+mod a4_debug {
+    use super::*;
+    #[test]
+    fn dbg() {
+        let g = parse_gradient(
+            "linear-gradient(to right, blue 0% 50%, green 50%)",
+            100.0,
+            100.0,
+        );
+        eprintln!("mp-linear {:?}", g.as_ref().map(|g| g.stops().to_vec()));
+        let g = parse_gradient(
+            "conic-gradient(from 90deg, red 0 25%, green 25% 50%, blue 50% 75%, black 75% 100%)",
+            200.0,
+            200.0,
+        );
+        eprintln!(
+            "conic-angle {:?}",
+            g.as_ref()
+                .map(|g| (g.stops().to_vec(), g.angle_deg, g.is_conic()))
+        );
+        let g = parse_gradient(
+            "conic-gradient(orange -50% -25%, black -25% 25%, red 25% 50%, green 50% 75%, blue 75% 125%, purple 125% 150%)",
+            200.0,
+            200.0,
+        );
+        eprintln!("conic-range {:?}", g.as_ref().map(|g| g.stops().to_vec()));
+        let g = parse_gradient("linear-gradient(blue calc(2em), yellow)", 100.0, 100.0);
+        eprintln!(
+            "calc-em-default {:?}",
+            g.as_ref().map(|g| g.stops().to_vec())
+        );
+    }
+}

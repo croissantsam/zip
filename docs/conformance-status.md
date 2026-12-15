@@ -10,21 +10,21 @@ number, and keep the other sections free of counts.
 
 ## The record
 
-Counts from a run on 2026-12-14, at the pins below. Take new counts from a new
-run, never from this page.
+Counts from runs on 2026-12-14 and 2026-12-15 (the reftests), at the pins
+below. Take new counts from a new run, never from this page.
 
 | Suite | Pin | What runs | Passing checks | Completion |
 |---|---|---|---|---|
 | WPT, html5lib parser cases | `3d7a5a5` | 62 case files, 1,973 cases | 1,973 cases | 2.5% of the 78,097 WPT test files |
 | WPT, `url/` cases | `3d7a5a5` | 4 run files, 1,376 cases | 1,376 cases | 100% of the 1,376 cases |
-| WPT, `dom/` harness | `3d7a5a5` | 731 run files of 868, 61,793 tests | 61,181 tests | 99% of the 61,793 tests |
-| WPT, `fetch/` harness | `3d7a5a5` | 92 run files of 57 recorded, 1,458 tests | 1,241 tests | 85% of the 1,458 tests |
+| WPT, `dom/` harness | `3d7a5a5` | 731 run files of 868, 63,255 tests | 62,783 tests | 99% of the 63,255 tests |
+| WPT, `fetch/` harness | `3d7a5a5` | 92 run files of 35 recorded, 1,454 tests | 1,338 tests | 92% of the 1,454 tests |
 | WPT, `domparsing/` harness | `3d7a5a5` | 108 files, 2,650 tests | 984 tests | 37% of the 2,650 tests |
 | WPT, `mathml/` harness | `3d7a5a5` | 651 files, 2,902 tests | 40 tests | 1.4% of the 2,902 tests |
 | WPT, `html/` harness | `3d7a5a5` | 12,636 run files, 96,378 tests | 11,561 tests | 12.0% of the 96,378 tests |
 | WPT, `conformance-checkers/` | `3d7a5a5` | 4,400 files, 0 tests | 0 | 0% |
 | WPT, eight area harnesses | `3d7a5a5` | `svg/`, `referrer-policy/`, `content-security-policy/`, `mixed-content/`, `service-workers/`, `shadow-dom/`, `navigation-api/`, `webvtt/`: 7,137 files, 49,570 tests | 1,292 tests | 2.6% of the 49,570 tests |
-| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 883 pass, 1,746 fail, 16,361 skip | 883 case files | 4.6% of the 18,990 reftest files |
+| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 905 pass, 1,781 fail, 16,304 skip | 905 case files | 4.8% of the 18,990 reftest files |
 | Test262, V8 | `e4a5a93b` | 53,999 files of 54,293, 85,152 cases | 82,825 cases | 97.3% of the 85,152 cases |
 | Test262, Zip host | `e4a5a93b` | 53,999 files of 54,293, 85,152 cases | 82,788 cases | 97.2% of the 85,152 cases |
 
@@ -39,12 +39,12 @@ reads counts as not run, not as a measured failure.
 |---|---:|---:|---|---:|---:|---:|
 | `html/syntax/parsing` (outside the 78,097) | 62 `.dat` | — | cases | 1,973 | 0 | 0% |
 | `url/` | 6 | 0.0% | cases | 1,376 | 0 | 0% |
-| `dom/` | 796 | 1.0% | subtests | 61,111 | 682 | 1.1% |
-| `fetch/` | 346 | 0.4% | tests | 1,241 | 217 | 14.9% |
-| `cookies/` | 61 | 0.1% | tests | 477 | 64 (33 fail, 31 timeout) | 11.8% |
-| `xhr/` | 146 | 0.2% | tests | 510 | 113 (105 fail, 8 timeout) | 18.1% |
+| `dom/` | 796 | 1.0% | subtests | 62,783 | 472 (393 fail, 79 timeout) | 0.7% |
+| `fetch/` | 346 | 0.4% | tests | 1,338 | 116 | 8.0% |
+| `cookies/` | 61 | 0.1% | tests | 481 | 60 (29 fail, 31 timeout) | 11.1% |
+| `xhr/` | 146 | 0.2% | tests | 555 | 77 (70 fail, 7 timeout) | 12.2% |
 | `domparsing/` | 104 | 0.1% | tests | 192 | 4,960 (4,576 fail, 384 timeout) | 96.3% |
-| `css/` reftests | 18,990 | 24.3% | files | 883 | 18,107 (1,746 fail, 16,361 skip) | 95.4% |
+| `css/` reftests | 18,990 | 24.3% | files | 905 | 18,085 (1,781 fail, 16,304 skip) | 95.2% |
 | `css/` other cases | 21,554 | 27.6% | files | 0 | 21,554 not run | 100% |
 | `html/` outside the parser cases | 12,275 | 15.7% | tests | 11,561 | 84,817 | 88.0% |
 | `conformance-checkers/` | 4,172 | 5.3% | files | 0 | 4,172 not run | 100% |
@@ -96,10 +96,9 @@ and the `css/` reftests today, and nothing else of WPT.
 
 The `fetch/` row counts the six directories that run and compare today:
 `fetch/api/headers/`, `fetch/api/basic/`, `fetch/api/redirect/`,
-`fetch/content-length/`, `fetch/h1-parsing/` and `fetch/http-cache/`. Six of the
-17 files of `fetch/http-cache/` pass whole. The rest need `Request.cache`, the
-credentials mode in the cache key, the `No-Vary-Search` field, or a clock that
-the harness advances. `wpt.fetch.expectations` holds every recorded file of the
+`fetch/content-length/`, `fetch/h1-parsing/` and `fetch/http-cache/`. Twelve of
+the 17 files of `fetch/http-cache/` pass whole. The rest need a popup that opens
+another window, or a stored response that is both a cache hit and a fresh body. `wpt.fetch.expectations` holds every recorded file of the
 network scope, so the row grows as the rest of that list starts to run; it is
 not the whole of `fetch/` yet. A run of `fetch` as one directory also reaches
 files with no entry, so it is not a complete run until that list covers them.
@@ -197,10 +196,11 @@ waits for an event or a promise that never settles. The usual missing APIs:
   declaration, or from `http-equiv`, as a canonical encoding name. The name
   follows the declaration, but the decoder still reads UTF-8 and windows-1252
   only, and the 1,024-byte pre-scan window is not applied yet.
-- The selector matcher lacks `:has()`, `:target` and `:scope` in a detached SVG
-  document, and a lone surrogate in a selector does not match the replaced
-  character the document stores. That costs checks in `Element-matches` and
-  `ParentNode-querySelector-All`.
+- The selector matcher has `:target`, read from the fragment of the document URL, so `Element-matches` and `Element-webkitMatchesSelector` pass whole. It still lacks `:has()`, `:host` and `:scope` in a detached SVG document, and a lone surrogate in a selector does not match the replaced character the document stores. That costs checks in `ParentNode-querySelector-All`.
+- A trusted input event (`touchstart`, `touchmove`, `wheel`, `mousewheel`) becomes non-cancelable when a passive listener sits on its path, and the harness sends trusted input events and a trusted click. All 42 files of `dom/events/non-cancelable-when-passive` pass. `Element.click()` dispatches a trusted event, and `XMLHttpRequest` inherits `EventTarget`.
+- A frame starts its navigation when a script writes its `src` or `srcdoc` content attribute, through the property, through `setAttribute` or through the HTML attribute reflection, so its `load` event fires and its document arrives.
+- `Element.outerHTML` has a getter and a setter that parses in the context of the parent and keeps the position of the node. `Node.isConnected` walks through shadow hosts. One `DOMImplementation` exists per document, and `createDocumentType` accepts every name except one with a NUL, ASCII whitespace or `>`.
+- A shadow tree has slots: `assignedNodes`, `assignedElements`, `assignedSlot`, `slotchange` and `ShadowRoot.getElementById` exist, and the range content and extraction around a shadow root pass. The tentative `Range.expand` and `getSelection().setBaseAndExtent` are still missing.
 - A range clone or extraction keeps one container per level: the content of an
   element that the range only covers in part goes into a clone of that element,
   so a text limit nested in `div > span` gives `<div><span>…</span></div>`.
@@ -330,9 +330,8 @@ waits for an event or a promise that never settles. The usual missing APIs:
   element its HTML interface wraps `createElement` once per realm, so a
   document object built again for another realm keeps one wrapper per realm and
   the wrapper never calls itself.
-- `attributes.html` still fails ten checks, most of them the `style` reflection
-  of an element, and `moveBefore/form-owner-after-move` loses most of its
-  checks to the form owner and to the CSS timeline.
+- `attributes.html` still fails five checks, and `moveBefore/form-owner-after-move`
+  loses most of its checks to the form owner and to the CSS timeline.
 - `moveBefore` now updates the form owner and carries the value and the
   selection of a control across the move. Most checks of
   `moveBefore/form-owner-after-move` still fail, and many files of that
@@ -364,7 +363,7 @@ waits for an event or a promise that never settles. The usual missing APIs:
   `ownKeys` as well as the indices. `setAttributeNS` keeps the prefix of an
   attribute that exists, and `lookupNamespaceURI` starts from the owner
   element of an attribute. `Node-lookupNamespaceURI` passes 75 of 75 and
-  `attributes.html` 57 of 67.
+  `attributes.html` 62 of 67.
 
 The harness skips a file for one of four reasons:
 
@@ -619,13 +618,11 @@ In order of what moves the number most:
    range has no width, and `highlight` and `highlightsFromPoint` need the CSS
    Custom Highlight API.
 4. A handler content attribute such as `onclick` set through `setAttribute`
-   installs no listener: it costs `remove-unscopable` and others.
-   `shadowRoot.getElementById` is missing, and `createDocumentType` refuses a
-   name the suite accepts.
+   installs no listener: it costs `remove-unscopable` and others. A custom
+   element still cannot upgrade, because `HTMLElement` is not constructible.
 5. The XML leftovers above: the tag match, `lookupPrefix`, and `CDATASection`
    with its node type in the brick.
-6. Shadow DOM slots and the flattened tree, `customElements`, `window.frames`
-   as the window proxy, and the timer driver of the harness for a repeating
-   interval.
+6. The flattened tree, `customElements`, `window.frames` as the window proxy,
+   and the timer driver of the harness for a repeating interval.
 7. The failing Test262 cases in the V8 and host baselines; each file
    names its counts.

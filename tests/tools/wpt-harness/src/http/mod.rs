@@ -253,7 +253,10 @@ fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<Request>> {
         .windows(4)
         .position(|window| window == b"\r\n\r\n")
         .map_or(head.len(), |position| position + 4);
-    let text = String::from_utf8_lossy(&head[..end]).into_owned();
+    // A field value is a byte sequence: one byte becomes one code point below
+    // `0x100`, so a handler reflects the bytes it received
+    // (`fetch/api/headers/header-values.any.js`).
+    let text: String = head[..end].iter().map(|byte| *byte as char).collect();
     let mut lines = text.split("\r\n");
     let mut request_line = lines.next().unwrap_or("").split_whitespace();
     let method = request_line.next().unwrap_or("GET").to_owned();
@@ -264,7 +267,14 @@ fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<Request>> {
             break;
         }
         if let Some((name, value)) = line.split_once(':') {
-            headers.push((name.trim().to_owned(), value.trim().to_owned()));
+            // A field value keeps its trailing spaces: the WPT server reads the
+            // value as it arrived, and a case checks the combining of values
+            // that end in one. Only the optional whitespace after the colon is
+            // dropped, as HTTP says.
+            headers.push((
+                name.trim().to_owned(),
+                value.trim_start_matches([' ', '\t']).to_owned(),
+            ));
         }
     }
     let mut body = head[end..].to_vec();

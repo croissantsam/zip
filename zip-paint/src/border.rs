@@ -25,7 +25,13 @@ pub(crate) fn paint(
     radius: f32,
     shape: CornerShape,
 ) {
-    let width = declared_width.round().max(0.0) as u32;
+    // CSS floors a border width to whole device pixels, but a positive width
+    // below one pixel still paints one pixel.
+    let width = if declared_width.is_finite() && declared_width > 0.0 {
+        (declared_width.floor() as u32).max(1)
+    } else {
+        0
+    };
     if width == 0 || frame.is_empty() || style == BorderStyle::None {
         return;
     }

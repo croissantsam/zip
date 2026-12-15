@@ -103,12 +103,66 @@ class Headers:
 class Writer:
     def __init__(self):
         self.chunks = []
+        self.head_lines = None
     def write(self, data):
         if isinstance(data, str):
             data = data.encode()
         self.chunks.append(data)
+    def write_content(self, data):
+        # The WPT writer writes content bytes as they are once the handler owns
+        # the status line and the headers.
+        self.write(data)
+    def write_status(self, code, reason=None):
+        if reason is None:
+            reason = {200: b"OK", 201: b"Created", 204: b"No Content",
+                      206: b"Partial Content", 301: b"Moved Permanently",
+                      302: b"Found", 303: b"See Other", 304: b"Not Modified",
+                      307: b"Temporary Redirect", 308: b"Permanent Redirect",
+                      400: b"Bad Request", 401: b"Unauthorized",
+                      403: b"Forbidden", 404: b"Not Found",
+                      405: b"Method Not Allowed", 410: b"Gone",
+                      500: b"Internal Server Error", 503: b"Service Unavailable"
+                      }.get(code, b"OK")
+        if isinstance(reason, bytes):
+            reason = reason.decode("latin-1")
+        self.head_lines = ["HTTP/1.1 %d %s" % (code, reason)]
+    def write_header(self, name, value):
+        if self.head_lines is None:
+            self.head_lines = []
+        if isinstance(name, bytes):
+            name = name.decode("latin-1")
+        if isinstance(value, bytes):
+            value = value.decode("latin-1")
+        self.head_lines.append("%s: %s" % (name, value))
+    def end_headers(self):
+        lines = self.head_lines or []
+        self.head_lines = None
+        self.write(("\r\n".join(lines) + "\r\n\r\n").encode("latin-1"))
     def flush(self):
         pass
+
+class RawHeaders:
+    # The request fields as the raw pairs a handler reads through
+    # `raw_items()`; the lookup methods of `MultiDict` stay available.
+    def __init__(self, pairs):
+        self.pairs = pairs
+    def raw_items(self):
+        return list(self.pairs)
+    def get(self, key, default=None):
+        return MultiDict(self.pairs).get(key, default)
+    def get_list(self, key):
+        return MultiDict(self.pairs).get_list(key)
+    def __iter__(self):
+        return iter(self.pairs)
+    def __str__(self):
+        rows = []
+        for (name, value) in self.pairs:
+            if isinstance(name, bytes):
+                name = name.decode("latin-1")
+            if isinstance(value, bytes):
+                value = value.decode("latin-1")
+            rows.append("%s: %s\r\n" % (name, value))
+        return "".join(rows)
 
 def _pairs(text):
     pairs = []
@@ -182,7 +236,7 @@ class Request:
         self.method = method
         self.url = target
         self.headers = MultiDict(headers)
-        self.raw_headers = headers
+        self.raw_headers = RawHeaders(headers)
         self.cookies = Cookies(b"; ".join(self.headers.get_list(b"cookie")))
         self.body = body
         path, _, query = target.partition('?')
@@ -211,6 +265,67 @@ class Response:
         self.add_required_headers = True
         self.close_connection = True
         self.status = (200, b"OK")
+        self.headers_written = False
+        self.content = b""
+    @property
+    def text(self):
+        return self.content
+    @text.setter
+    def text(self, value):
+        self.content = value
+    def set_cookie(self, name, value, expires=None, path=b"/", domain=None,
+                   secure=False, http_only=False, samesite=None):
+        # Builds one Set-Cookie field from the arguments a handler passes.
+        if isinstance(name, str):
+            name = name.encode()
+        if isinstance(value, str):
+            value = value.encode()
+        parts = [name + b"=" + value]
+        if path is not None:
+            if isinstance(path, str):
+                path = path.encode()
+            parts.append(b"Path=" + path)
+        if domain is not None:
+            if isinstance(domain, str):
+                domain = domain.encode()
+            parts.append(b"Domain=" + domain)
+        if expires is not None:
+            import datetime
+            import email.utils
+            if isinstance(expires, datetime.timedelta):
+                expires = datetime.datetime.now(datetime.timezone.utc) + expires
+            if isinstance(expires, datetime.datetime):
+                if expires.tzinfo is None:
+                    expires = expires.replace(tzinfo=datetime.timezone.utc)
+                stamp = email.utils.format_datetime(expires, usegmt=True)
+                parts.append(b"Expires=" + stamp.encode())
+        if secure:
+            parts.append(b"Secure")
+        if http_only:
+            parts.append(b"HttpOnly")
+        if samesite is not None:
+            if isinstance(samesite, bytes):
+                samesite = samesite.decode("latin-1")
+            parts.append(b"SameSite=" + str(samesite).encode())
+        self.headers.append(b"Set-Cookie", b"; ".join(parts))
+    def write_status_headers(self):
+        # Writes the status line and the headers to the writer, so a handler
+        # that streams its body itself owns the framing, as in wptserve.
+        status = self.status or (200, b"OK")
+        if isinstance(status, int):
+            status = (status, b"OK")
+        code, reason = status[0], status[1]
+        if isinstance(reason, bytes):
+            reason = reason.decode("latin-1")
+        lines = ["HTTP/1.1 %d %s" % (code, reason)]
+        for (name, value) in self.headers:
+            if isinstance(name, bytes):
+                name = name.decode("latin-1")
+            if isinstance(value, bytes):
+                value = value.decode("latin-1")
+            lines.append("%s: %s" % (name, value))
+        self.headers_written = True
+        self.writer.write(("\r\n".join(lines) + "\r\n\r\n").encode("latin-1"))
 
 raw = sys.stdin.buffer.read()
 head, _, body = raw.partition(b"\r\n\r\n")
@@ -252,14 +367,16 @@ if isinstance(result, tuple):
     else:
         raise ValueError("the handler returned %d values" % len(result))
 elif result is None:
-    result = b""
+    result = response.content or b""
 if isinstance(result, str):
     result = result.encode()
 body_out = result or b""
 raw_out = b"".join(response.writer.chunks)
 # `response.writer` writes to the socket before any header is generated: a
 # handler that only writes there owns the whole reply, status line included.
-if raw_out and not body_out:
+if response.headers_written:
+    out = raw_out + body_out
+elif raw_out and not body_out:
     out = raw_out
 elif not response.add_required_headers:
     out = raw_out + body_out
@@ -325,7 +442,12 @@ fn invoke(file: &Path, request: &Request, stash: &Path) -> Result<Vec<u8>, Strin
     // that order, all cut at a `\r\n` boundary.
     let mut input = format!("{}\r\n{}\r\n", request.method, request.target).into_bytes();
     for (name, value) in &request.headers {
-        input.extend_from_slice(format!("{name}: {value}\r\n").as_bytes());
+        // A header value is a byte string: one code point below `0x100` is one
+        // byte on the wire to the handler, as it arrived from the page.
+        append_latin1(&mut input, name);
+        input.extend_from_slice(b": ");
+        append_latin1(&mut input, value);
+        input.extend_from_slice(b"\r\n");
     }
     input.extend_from_slice(b"\r\n");
     input.extend_from_slice(&request.body);
@@ -377,6 +499,13 @@ fn invoke(file: &Path, request: &Request, stash: &Path) -> Result<Vec<u8>, Strin
         return Err(format!("the handler failed: {}", one_line(&message)));
     }
     Ok(output.stdout)
+}
+
+/// Appends `text` to `out` with one code point below `0x100` as one byte.
+fn append_latin1(out: &mut Vec<u8>, text: &str) {
+    for character in text.chars() {
+        out.push(u8::try_from(character as u32).unwrap_or(b'?'));
+    }
 }
 
 /// Returns `text` as one short line for a log.

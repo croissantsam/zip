@@ -13,4 +13,4 @@ pub mod runner;
 mod scripts;
 
 pub use http::HarnessServer;
-pub use runner::{FileOutcome, RunError, RunSummary, run_suite};
+pub use runner::{FileOutcome, RunError, RunSummary, run_suite, run_suite_matching};

@@ -253,19 +253,22 @@ const CLASSES: &str = r#"
     appendDirname(entries, control, type, text);
   }
 
-  // The entry a submit button contributes. An image button sends one
-  // coordinate pair at the default origin, as an unactivated click does.
-  function submitterEntryFor(submitter) {
-    var name = submitter.name;
-    if (name === undefined || name === null || String(name) === '') {
-      return null;
-    }
+  // The entries a submit button contributes. An image button sends its two
+  // coordinates at the default origin, as an unactivated click does: the names
+  // carry the name of the button and a dot, or just the axis when it has none.
+  function submitterEntriesFor(submitter) {
+    var raw = submitter.name;
+    var name = raw === undefined || raw === null ? '' : String(raw);
     var kind = String(submitter.type === undefined || submitter.type === null
       ? '' : submitter.type).toLowerCase();
     if (kind === 'image') {
-      return [String(name) + '.x', '0'];
+      var prefix = name === '' ? '' : name + '.';
+      return [[prefix + 'x', '0'], [prefix + 'y', '0']];
     }
-    return [String(name), controlValue(submitter)];
+    if (name === '') {
+      return [];
+    }
+    return [[name, controlValue(submitter)]];
   }
 
   // A `FormData` built from a form takes no filename in `append` or `set`.
@@ -291,7 +294,7 @@ const CLASSES: &str = r#"
         }
       }
     }
-    var entry = null;
+    var submitterEntries = null;
     if (submitter !== undefined && submitter !== null) {
       var owner = submitter.form;
       var owned;
@@ -322,22 +325,27 @@ const CLASSES: &str = r#"
       if (kind !== 'submit' && kind !== 'image') {
         throw new TypeError("Failed to construct 'FormData': the submitter is not a submit button");
       }
-      entry = submitterEntryFor(submitter);
+      submitterEntries = submitterEntriesFor(submitter);
     }
     for (var index = 0; index < controls.length; index++) {
-      if (entry !== null && controls[index] === submitter) {
-        entries.push(entry);
-        if (entry[0] === String(submitter.name)) {
+      if (submitterEntries !== null && submitterEntries.length > 0 &&
+          controls[index] === submitter) {
+        for (var position = 0; position < submitterEntries.length; position++) {
+          entries.push(submitterEntries[position]);
+        }
+        if (submitterEntries[0][0] === String(submitter.name)) {
           appendDirname(entries, submitter, 'submit', controlValue(submitter));
         }
-        entry = null;
+        submitterEntries = null;
       }
       appendControl(entries, controls[index], form);
     }
     // A button that names the form from outside it comes before the controls.
-    if (entry !== null) {
-      entries.unshift(entry);
-      if (entry[0] === String(submitter.name)) {
+    if (submitterEntries !== null && submitterEntries.length > 0) {
+      for (var before = submitterEntries.length - 1; before >= 0; before--) {
+        entries.unshift(submitterEntries[before]);
+      }
+      if (submitterEntries[0][0] === String(submitter.name)) {
         appendDirname(entries, submitter, 'submit', controlValue(submitter));
       }
     }

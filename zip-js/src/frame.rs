@@ -89,6 +89,30 @@ const FRAMES: &str = r#"
     return typeof loaded === 'string' ? loaded : null;
   }
 
+  // A timer of a frame that left the document never runs: a browser discards
+  // the timers of a detached frame, so a callback of its realm does nothing.
+  function timerFor(name, window_) {
+    var original = globalThis[name];
+    if (name !== 'setTimeout' && name !== 'setInterval') {
+      return original;
+    }
+    return function (handler) {
+      var rest = Array.prototype.slice.call(arguments);
+      rest[0] = function () {
+        var frame = window_.frameElement;
+        if (frame !== null && frame !== undefined && frame.isConnected === false) {
+          return;
+        }
+        if (typeof handler === 'function') {
+          handler.apply(window_, Array.prototype.slice.call(arguments));
+        } else {
+          (0, window_.eval)(String(handler));
+        }
+      };
+      return original.apply(window_, rest);
+    };
+  }
+
   // Parses the source into a document of the session store and opens the realm
   // of the frame over it. A frame owns one realm per document, as a browser
   // gives one realm per window, so its scripts, its globals and its node
@@ -185,7 +209,7 @@ const FRAMES: &str = r#"
     for (var index = 0; index < TIMERS.length; index++) {
       var name = TIMERS[index];
       if (typeof globalThis[name] === 'function' && typeof window_[name] !== 'function') {
-        window_[name] = globalThis[name];
+        window_[name] = timerFor(name, window_);
       }
     }
     WINDOWS.set(frame, window_);
@@ -546,6 +570,37 @@ const FRAMES: &str = r#"
   wrapTree(FRAGMENT, 'replaceChild');
   wrapTree(FRAGMENT, 'append');
   wrapTree(FRAGMENT, 'prepend');
+
+  // A write of `src` or `srcdoc` on a frame starts its navigation, whether it
+  // comes from the property, from `setAttribute` or from the reflection of a
+  // content attribute. The attribute bridges exist before this module, and the
+  // reflection module reads them after it, so it sees these wrappers.
+  function noteAttribute(element, name) {
+    if (element === null || typeof element !== 'object' || element.nodeType !== 1) {
+      return;
+    }
+    if (element.localName !== 'iframe' || (name !== 'src' && name !== 'srcdoc')) {
+      return;
+    }
+    schedule(element);
+  }
+  function wrapAttribute(name, read) {
+    var original = globalThis[name];
+    if (typeof original !== 'function' || original.__zipFrameAttribute === true) {
+      return;
+    }
+    var wrapped = function () {
+      var result = original.apply(this, arguments);
+      noteAttribute(arguments[0], read(arguments));
+      return result;
+    };
+    wrapped.__zipFrameAttribute = true;
+    globalThis[name] = wrapped;
+  }
+  wrapAttribute('__zipAttributeSet', function (args) { return args[1]; });
+  wrapAttribute('__zipAttributeSetNS', function (args) { return args[3]; });
+  wrapAttribute('__zipAttributeSetNode', function (args) { return args[1]; });
+  wrapAttribute('__zipAttributeRemove', function (args) { return args[1]; });
 })();
 "#;
 

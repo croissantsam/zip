@@ -11,6 +11,7 @@
 use super::bindings::{error, string};
 use crate::ScriptError;
 use v8::PinScope;
+use zip_dom::NodeId;
 
 /// The shadow classes and the `Element` methods of one realm.
 const CLASSES: &str = r#"
@@ -28,6 +29,15 @@ const CLASSES: &str = r#"
   var HOSTS = new WeakMap();
   // The record of one root: its host and its mode.
   var ROOTS = new WeakMap();
+  // Every shadow root of the realm, so a slot assignment pass can find them.
+  var ROOT_LIST = new Set();
+  // The slottables assigned to one slot, in tree order.
+  var ASSIGNED = new WeakMap();
+  // The slot a slottable is assigned to, or absent.
+  var NODE_SLOT = new WeakMap();
+  // The slots whose assigned nodes changed since the last notification.
+  var CHANGED = new Set();
+  var SCHEDULED = false;
 
   function ShadowRoot() {
     throw new TypeError("ShadowRoot is not constructible");
@@ -56,6 +66,8 @@ const CLASSES: &str = r#"
 
   accessor(ShadowRoot.prototype, 'host', function () { return recordOf(this).host; });
   accessor(ShadowRoot.prototype, 'mode', function () { return recordOf(this).mode; });
+  accessor(ShadowRoot.prototype, 'clonable', function () { return recordOf(this).clonable === true; });
+  accessor(ShadowRoot.prototype, 'delegatesFocus', function () { return recordOf(this).delegatesFocus === true; });
   accessor(ShadowRoot.prototype, 'innerHTML', function () {
     recordOf(this);
     return globalThis.__zipInnerHTML(this);
@@ -85,10 +97,16 @@ const CLASSES: &str = r#"
           throw new DOMException(
             'The element has no document', 'NotSupportedError');
         }
+        var clonable = init.clonable === true;
+        var delegatesFocus = init.delegatesFocus === true;
         var root = owner.createDocumentFragment();
         Object.setPrototypeOf(root, ShadowRoot.prototype);
-        ROOTS.set(root, { host: this, mode: mode });
-        HOSTS.set(this, { root: root, mode: mode });
+        ROOTS.set(root, { host: this, mode: mode, clonable: clonable });
+        HOSTS.set(this, {
+          root: root, mode: mode, clonable: clonable, delegatesFocus: delegatesFocus
+        });
+        ROOT_LIST.add(root);
+        scheduleSlotChange();
         return root;
       },
       writable: true, enumerable: true, configurable: true
@@ -144,6 +162,236 @@ const CLASSES: &str = r#"
     }
   };
 
+  // Finds the first slot with `name` in tree order below `root`.
+  function firstNamedSlot(root, name) {
+    var slots = root.querySelectorAll('slot');
+    for (var index = 0; index < slots.length; index++) {
+      var value = slots[index].getAttribute('name');
+      if ((value === null ? '' : String(value)) === name) {
+        return slots[index];
+      }
+    }
+    return null;
+  }
+
+  // Runs the assign slottables algorithm for every shadow root of the realm.
+  // A slot whose assigned node list changed is noted for one `slotchange`.
+  function recompute() {
+    ROOT_LIST.forEach(function (root) {
+      var record = ROOTS.get(root);
+      if (record === undefined) {
+        ROOT_LIST.delete(root);
+        return;
+      }
+      var slots = root.querySelectorAll('slot');
+      var assigned = new Map();
+      var byName = new Map();
+      for (var index = 0; index < slots.length; index++) {
+        var slot = slots[index];
+        assigned.set(slot, []);
+        var nameValue = slot.getAttribute('name');
+        var slotName = nameValue === null ? '' : String(nameValue);
+        if (byName.has(slotName) === false) {
+          byName.set(slotName, slot);
+        }
+      }
+      var children = record.host.childNodes;
+      for (var childIndex = 0; childIndex < children.length; childIndex++) {
+        var child = children[childIndex];
+        var wanted = null;
+        if (child.nodeType === 1) {
+          var value = child.getAttribute('slot');
+          wanted = value === null ? '' : String(value);
+        } else if (child.nodeType === 3) {
+          wanted = '';
+        }
+        if (wanted === null) {
+          continue;
+        }
+        var target = byName.get(wanted);
+        if (target !== undefined) {
+          assigned.get(target).push(child);
+        }
+      }
+      for (var slotIndex = 0; slotIndex < slots.length; slotIndex++) {
+        var current = slots[slotIndex];
+        var next = assigned.get(current);
+        var old = ASSIGNED.get(current);
+        if (old === undefined) {
+          old = [];
+        }
+        var changed = old.length !== next.length;
+        if (!changed) {
+          for (var position = 0; position < old.length; position++) {
+            if (old[position] !== next[position]) {
+              changed = true;
+              break;
+            }
+          }
+        }
+        for (var oldIndex = 0; oldIndex < old.length; oldIndex++) {
+          if (NODE_SLOT.get(old[oldIndex]) === current) {
+            NODE_SLOT.delete(old[oldIndex]);
+          }
+        }
+        ASSIGNED.set(current, next);
+        for (var nextIndex = 0; nextIndex < next.length; nextIndex++) {
+          NODE_SLOT.set(next[nextIndex], current);
+        }
+        if (changed) {
+          CHANGED.add(current);
+        }
+      }
+    });
+  }
+
+  // Schedules one assignment pass and its `slotchange` events as a microtask.
+  function scheduleSlotChange() {
+    if (SCHEDULED || ROOT_LIST.size === 0) {
+      return;
+    }
+    SCHEDULED = true;
+    Promise.resolve().then(function () {
+      SCHEDULED = false;
+      recompute();
+      var changed = Array.from(CHANGED);
+      CHANGED.clear();
+      for (var index = 0; index < changed.length; index++) {
+        var slot = changed[index];
+        slot.dispatchEvent(new Event('slotchange', { bubbles: true }));
+      }
+    });
+  }
+
+  // A tree write calls this hook: a slot assignment may change.
+  globalThis.__zipSlotMutation = function () {
+    scheduleSlotChange();
+  };
+
+  Object.defineProperty(Node.prototype, 'isConnected', {
+    get: function () {
+      var node = this;
+      for (;;) {
+        if (node === null || node === undefined) {
+          return false;
+        }
+        var record = ROOTS.get(node);
+        if (record !== undefined) {
+          node = record.host;
+          continue;
+        }
+        var parent = node.parentNode;
+        if (parent === null || parent === undefined) {
+          return node.nodeType === 9;
+        }
+        node = parent;
+      }
+    },
+    configurable: true
+  });
+
+  globalThis.__zipShadowHost = function (node) {
+    var record = ROOTS.get(node);
+    return record === undefined ? null : record.host;
+  };
+
+  // The shadow root of a host, open or closed, for the post-connection walk.
+  globalThis.__zipShadowRootOf = function (node) {
+    var record = HOSTS.get(node);
+    return record === undefined ? null : record.root;
+  };
+
+  // Cloning a host whose shadow root is clonable gives the copy a shadow root
+  // with a deep copy of the tree, as `clone a node` of the standard says.
+  globalThis.__zipCloneShadow = function (original, copy) {
+    var record = HOSTS.get(original);
+    if (record === undefined || record.clonable !== true) {
+      return;
+    }
+    var root = copy.attachShadow({
+      mode: record.mode,
+      clonable: true,
+      delegatesFocus: record.delegatesFocus === true
+    });
+    var children = record.root.childNodes;
+    for (var index = 0; index < children.length; index++) {
+      root.appendChild(children[index].cloneNode(true));
+    }
+  };
+
+  var elementProto = Element.prototype;
+  Object.defineProperty(elementProto, 'assignedSlot', {
+    get: function () {
+      recompute();
+      var slot = NODE_SLOT.get(this);
+      return slot === undefined ? null : slot;
+    },
+    configurable: true
+  });
+  var textPrototypes = globalThis.__zipPrototypes;
+  if (textPrototypes && textPrototypes.text) {
+    Object.defineProperty(textPrototypes.text, 'assignedSlot', {
+      get: function () {
+        recompute();
+        var slot = NODE_SLOT.get(this);
+        return slot === undefined ? null : slot;
+      },
+      configurable: true
+    });
+  }
+
+  function slotAssignedNodes(slot, options) {
+    recompute();
+    var list = ASSIGNED.get(slot) || [];
+    if (list.length === 0 && options !== null && options !== undefined && options.flatten) {
+      var fallback = [];
+      var children = slot.childNodes;
+      for (var index = 0; index < children.length; index++) {
+        var child = children[index];
+        if (child.nodeType === 1 && child.localName === 'slot') {
+          var nested = slotAssignedNodes(child, options);
+          for (var nestedIndex = 0; nestedIndex < nested.length; nestedIndex++) {
+            fallback.push(nested[nestedIndex]);
+          }
+        } else {
+          fallback.push(child);
+        }
+      }
+      return fallback;
+    }
+    return list.slice();
+  }
+
+  Element.prototype.assignedNodes = function (options) {
+    if (this === null || typeof this !== 'object' || this.localName !== 'slot') {
+      throw new TypeError('Illegal invocation');
+    }
+    return slotAssignedNodes(this, options);
+  };
+  Element.prototype.assignedElements = function (options) {
+    if (this === null || typeof this !== 'object' || this.localName !== 'slot') {
+      throw new TypeError('Illegal invocation');
+    }
+    return slotAssignedNodes(this, options).filter(function (node) {
+      return node.nodeType === 1;
+    });
+  };
+
+  ShadowRoot.prototype.getElementById = function (id) {
+    recordOf(this);
+    var wanted = String(id);
+    if (wanted === '') {
+      return null;
+    }
+    var all = this.querySelectorAll('*');
+    for (var index = 0; index < all.length; index++) {
+      if (all[index].getAttribute('id') === wanted) {
+        return all[index];
+      }
+    }
+    return null;
+  };
+
   globalThis.ShadowRoot = ShadowRoot;
 })();
 "#;
@@ -160,4 +408,44 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
         .run(scope)
         .ok_or_else(|| error("cannot install the shadow classes"))?;
     Ok(())
+}
+
+/// Copies the clonable shadow root of `original` onto its clone `copy`.
+///
+/// The JavaScript helper does the work, because only it knows the shadow roots
+/// of the realm; a host without a clonable shadow root does nothing.
+pub(crate) fn clone_shadow(scope: &mut PinScope<'_, '_>, original: NodeId, copy: NodeId) {
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, "__zipCloneShadow") else {
+        return;
+    };
+    let Some(hook) = global
+        .get(scope, key.into())
+        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    else {
+        return;
+    };
+    let first = crate::bindings::node_object(scope, original);
+    let second = crate::bindings::node_object(scope, copy);
+    let undefined = v8::undefined(scope);
+    let _ = hook.call(scope, undefined.into(), &[first.into(), second.into()]);
+}
+
+/// Tells the shadow trees of the realm that a tree write happened.
+///
+/// Called after a successful tree write, so a slot assignment can run and a
+/// `slotchange` can fire. A realm with no shadow root does nothing.
+pub(crate) fn notify(scope: &mut PinScope<'_, '_>, _node: NodeId) {
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, "__zipSlotMutation") else {
+        return;
+    };
+    let Some(hook) = global
+        .get(scope, key.into())
+        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    else {
+        return;
+    };
+    let undefined = v8::undefined(scope);
+    let _ = hook.call(scope, undefined.into(), &[]);
 }

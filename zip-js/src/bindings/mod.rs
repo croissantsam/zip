@@ -71,6 +71,7 @@ pub(crate) fn install_with_root(
     super::dataset::install(scope)?;
     super::order::install(scope)?;
     super::shadow::install(scope)?;
+    super::connection::install(scope)?;
     super::style::install(scope)?;
     super::parser::install(scope)?;
     node::install_node_methods(scope)?;
@@ -86,6 +87,112 @@ pub(crate) fn install_with_root(
     // realm opens, so a script that walks up from a frame stops at the page.
     install_global(scope, global, "parent", global.into())?;
     install_global(scope, global, "top", global.into())
+}
+
+/// Makes the interface objects of the global non-enumerable.
+///
+/// WebIDL gives every interface object a non-enumerable property of the global,
+/// so `for (var name in window)` does not list them. The modules install their
+/// constructors by assignment, which makes them enumerable, so this pass runs
+/// after every module and hides the names that exist.
+///
+/// The property stays writable and configurable, so `delete window.Node` still
+/// works.
+pub(crate) fn hide_interfaces(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    const NAMES: &[&str] = &[
+        "Event",
+        "CustomEvent",
+        "EventTarget",
+        "AbortController",
+        "AbortSignal",
+        "Node",
+        "Document",
+        "HTMLDocument",
+        "XMLDocument",
+        "DOMImplementation",
+        "DocumentFragment",
+        "ProcessingInstruction",
+        "DocumentType",
+        "Element",
+        "Attr",
+        "CharacterData",
+        "Text",
+        "CDATASection",
+        "Comment",
+        "NodeIterator",
+        "TreeWalker",
+        "NodeFilter",
+        "NodeList",
+        "NamedNodeMap",
+        "HTMLCollection",
+        "DOMTokenList",
+        "DOMStringMap",
+        "DOMException",
+        "MutationObserver",
+        "MutationRecord",
+        "Range",
+        "StaticRange",
+        "Selection",
+        "ShadowRoot",
+        "DOMParser",
+        "XMLSerializer",
+        "XPathEvaluator",
+        "XPathExpression",
+        "XPathResult",
+        "Observable",
+        "MessageEvent",
+        "MessagePort",
+        "MessageChannel",
+        "ErrorEvent",
+        "UIEvent",
+        "MouseEvent",
+        "FocusEvent",
+        "WheelEvent",
+        "KeyboardEvent",
+        "InputEvent",
+        "PointerEvent",
+        "TouchEvent",
+        "PopStateEvent",
+        "HashChangeEvent",
+        "StorageEvent",
+        "SubmitEvent",
+        "ProgressEvent",
+        "CloseEvent",
+        "XMLHttpRequest",
+        "XMLHttpRequestEventTarget",
+        "FileReader",
+        "Storage",
+        "CSSStyleDeclaration",
+        "URL",
+        "URLSearchParams",
+        "Blob",
+        "File",
+        "FileList",
+        "FormData",
+        "TextEncoder",
+        "TextDecoder",
+    ];
+    let mut source = String::from(
+        "(function () {\n  var names = [",
+    );
+    for (index, name) in NAMES.iter().enumerate() {
+        if index > 0 {
+            source.push(',');
+        }
+        source.push('\'');
+        source.push_str(name);
+        source.push('\'');
+    }
+    source.push_str(
+            "];\n  for (var i = 0; i < names.length; i++) {\n    var d = Object.getOwnPropertyDescriptor(globalThis, names[i]);\n    if (d !== undefined && d.enumerable === true && d.configurable === true) {\n      var value = globalThis[names[i]];\n      Object.defineProperty(globalThis, names[i], {\n        value: value, writable: true, enumerable: false, configurable: true\n      });\n    }\n  }\n})();\n",
+    );
+    let text = v8::String::new(scope, &source).ok_or_else(|| error("cannot allocate interfaces"))?;
+    let script = v8::Script::compile(scope, text, None)
+        .ok_or_else(|| error("cannot compile the interface hiding"))?;
+    script
+        .run(scope)
+        .ok_or_else(|| error("cannot hide the interfaces"))?;
+    Ok(())
 }
 
 /// Sets one property of the global object.

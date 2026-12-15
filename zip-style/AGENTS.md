@@ -47,8 +47,12 @@ Keep each file at or below 400 lines and split by responsibility.
 ## Invariants
 
 - A rule whose selector list is invalid is dropped as a whole and counted in
-  `StyleSheet::skipped_rules`. At-rules are counted in `at_rules` and not
-  applied. `:is()`, `:not()`, `:where()`, `:first-child`, `:last-child`,
+  `StyleSheet::skipped_rules`. An `@media` block whose query applies to the
+  screen with no condition (`all`, `screen`, `not print`) is flattened into
+  the rule list, up to four nested blocks; its rules come after the top-level
+  rules because the CSS parser reports at-rules apart from them. Every other
+  at-rule, including `print` and a condition such as `(min-width: 500px)`, is
+  counted in `at_rules` and not applied. `:is()`, `:not()`, `:where()`, `:first-child`, `:last-child`,
   `:nth-child()`, `:nth-of-type()`, `:empty` and `:scope` are valid selectors,
   and so are `:hover`, `:active` and `:focus`, which never match. A rule with any other
   pseudo-class or a pseudo-element is still dropped.
@@ -118,7 +122,7 @@ Keep each file at or below 400 lines and split by responsibility.
 
 ## Supported subset (start of M2)
 
-Eighty-six properties: `display`, `visibility`, `color`, `background-color`,
+Eighty-seven properties: `display`, `visibility`, `color`, `background-color`,
 `font-size`, `font-weight`, `font-style`, `text-align`, `width`, `height`, the
 four `margin-*`, the four `padding-*`, `border-width`, `border-style`,
 `border-color`, `border-radius`, `background-image`, `position`, `top`,
@@ -136,7 +140,8 @@ four `margin-*`, the four `padding-*`, `border-width`, `border-style`,
 `flex-direction`, `justify-content`, `align-items`, `row-gap`, `column-gap`,
 `flex-grow`, `flex-shrink`, `align-self`, `flex-basis`, `min-width`,
 `max-width`, `min-height`, `max-height`, `clip-path`, `vertical-align`, `rule-width`,
-`rule-style` and `rule-color`. `attr(name)` is resolved at cascade time when it
+`rule-style`, `rule-color` and `box-sizing` (initial `content-box`, the two
+box models only, not inherited). `attr(name)` is resolved at cascade time when it
 forms the whole value, or the only argument of `max()`. The `row-rule`, `column-rule` and `rule`
 shorthands fill the three rule parts, and the cascade holds one rule for both
 axes. `background` and `flex-flow` reset the parts they omit. The `flex-flow`

@@ -44,7 +44,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use whatwg_url_parser::{Url, UrlError};
 
-pub use request::HttpRequest;
+pub use request::{CredentialsRequestMode, HttpRequest};
 pub use response::HttpResponse;
 
 /// How much of the page URL a request tells the servers it reaches.
@@ -147,20 +147,23 @@ fn origin(page: &Url) -> String {
     }
 }
 
-/// Sets the `Referer` field of one request for its current URL.
 /// Sets the `Origin` field of one request for its current URL.
 ///
 /// The standard sends `Origin` when the request crosses an origin, and the
 /// value is always the origin of the document, never the one of the hop. A
-/// same-origin request carries no field, whatever its method.
-fn apply_origin(request: &mut HttpRequest, page_origin: Option<&str>) {
+/// same-origin request carries no field, whatever its method. A request whose
+/// chain left the origin of the document and came back carries `null`, because
+/// the standard taints the origin of such a request.
+fn apply_origin(request: &mut HttpRequest, page_origin: Option<&str>, tainted: bool) {
     let Some(page_origin) = page_origin else {
         return;
     };
     let cross = request.url().origin().as_deref() != Some(page_origin);
     let mut next = request.clone();
     next.remove_header("origin");
-    if cross {
+    if tainted {
+        next = next.with_header("origin", "null");
+    } else if cross {
         next = next.with_header("origin", page_origin);
     }
     *request = next;
@@ -332,6 +335,15 @@ impl Client {
         self.cache.lock().unwrap_or_else(|error| error.into_inner())
     }
 
+    /// Moves the clock of the cache forward by `millis` milliseconds.
+    ///
+    /// A test harness that fires a delayed timer at once advances the page
+    /// clock by the delay, so the age of a stored response grows with it. A
+    /// host with a real clock only ignores the call.
+    pub fn advance_time(&self, millis: u64) {
+        self.cache().advance_time(millis);
+    }
+
     /// Returns the cookies the jar sends for `url`.
     ///
     /// The form is the one `document.cookie` has: `name=value` pairs separated
@@ -347,16 +359,16 @@ impl Client {
             .unwrap_or_default()
     }
 
-    /// Stores one `Set-Cookie` field against `url`.
+    /// Stores one `Set-Cookie` field that a page script wrote against `url`.
     ///
-    /// The page binding of `document.cookie` writes through it, and so does the
-    /// response of a request.
+    /// The page binding of `document.cookie` writes through it. A script cannot
+    /// overwrite an `HttpOnly` cookie, so such a field changes nothing.
     pub fn store_cookie(&self, url: &str, field: &str) {
         let Ok(url) = Url::parse(url) else {
             return;
         };
         if let Ok(mut jar) = self.cookies.lock() {
-            jar.store(&url, field);
+            jar.store_from_script(&url, field);
         }
     }
 
@@ -424,7 +436,7 @@ impl Client {
             .and_then(|page| page.origin());
         let mut referrer_policy = ReferrerPolicy::parse(referrer_policy);
         apply_referrer(&mut request, &mut current, referrer_policy);
-        apply_origin(&mut request, page_origin.as_deref());
+        apply_origin(&mut request, page_origin.as_deref(), false);
         // A `data:` URL needs no socket: the client decodes it and answers as
         // the user agent that owns the bytes. `fetch/api/basic/scheme-data`
         // checks the status, the content type and the body.
@@ -442,6 +454,13 @@ impl Client {
         }
         let mut stale = false;
         let mut completing = None;
+        // `only-if-cached` answers from the cache alone: a fresh entry serves
+        // the request, and anything else is a `504` with no socket opened.
+        let only_if_cached = request.header("cache-control").is_some_and(|value| {
+            value
+                .split(',')
+                .any(|directive| directive.trim().eq_ignore_ascii_case("only-if-cached"))
+        });
         if cacheable(&request) {
             // The guard of the lookup must drop before the cache is asked
             // again: a second lock of the same mutex on one thread waits
@@ -459,6 +478,9 @@ impl Client {
                 }
             }
         }
+        if only_if_cached {
+            return Ok(Fetched::new(gateway_timeout(), request.url().clone()));
+        }
         if stale {
             request = self.cache().conditional(&request);
         }
@@ -468,6 +490,10 @@ impl Client {
         }
         let mut hops = 0;
         let mut redirected = false;
+        // The standard taints the origin of a request whose redirect chain
+        // leaves the origin of the document and then crosses again, so the
+        // `Origin` field of the hops after it is `null`.
+        let mut tainted = false;
         let response = loop {
             let response = self.send_once(&request)?;
             let Some(next) = redirect(&request, &response)? else {
@@ -482,9 +508,13 @@ impl Client {
             if let Some(field) = response.header("referrer-policy") {
                 referrer_policy = ReferrerPolicy::parse(field);
             }
+            let crossed = next.url().origin() != request.url().origin();
+            if crossed && request.url().origin().as_deref() != page_origin.as_deref() {
+                tainted = true;
+            }
             request = next;
             apply_referrer(&mut request, &mut current, referrer_policy);
-            apply_origin(&mut request, page_origin.as_deref());
+            apply_origin(&mut request, page_origin.as_deref(), tainted);
         };
         let url = request.url().clone();
         if !cacheable(&request) {
@@ -567,11 +597,36 @@ impl Client {
         for (name, value) in &response.headers {
             if name.eq_ignore_ascii_case("set-cookie") {
                 if let Ok(mut jar) = self.cookies.lock() {
-                    jar.store(&url, value);
+                    jar.store(&url, &cookie_text(value));
                 }
             }
         }
         Ok(response)
+    }
+}
+
+/// Reads a `Set-Cookie` field as the text of the cookie jar.
+///
+/// The field is a byte string of one code point per byte, and the jar stores
+/// text that `document.cookie` reads as a string: the bytes are decoded as
+/// UTF-8, so a UTF-8 value survives (`cookies/encoding/charset.html`) and a
+/// byte that is not UTF-8 becomes U+FFFD.
+fn cookie_text(value: &str) -> String {
+    let bytes: Vec<u8> = value
+        .chars()
+        .filter_map(|character| u8::try_from(character as u32).ok())
+        .collect();
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+/// Builds the `504 Gateway Timeout` answer of a request that allows only a
+/// cached response, when the cache holds no fresh one.
+fn gateway_timeout() -> HttpResponse {
+    HttpResponse {
+        status: 504,
+        status_text: "Gateway Timeout".to_owned(),
+        headers: Vec::new(),
+        body: Vec::new(),
     }
 }
 
@@ -705,7 +760,7 @@ fn redirect(
     let Some(location) = response.header("location") else {
         return Ok(None);
     };
-    let target = request.url().join(location)?;
+    let target = request.url().join(&location_reference(location))?;
     if target.scheme() != "http" {
         return Err(HttpError::UnsupportedScheme);
     }
@@ -715,9 +770,19 @@ fn redirect(
     if drops_body(response.status, request.method()) {
         next.set_method("GET");
         next.set_body(Vec::new());
-        next.remove_header("content-length");
-        next.remove_header("content-type");
-        next.remove_header("transfer-encoding");
+        // The Fetch standard drops every field that describes the body once a
+        // redirect empties it, so a `Content-Encoding` of the old body never
+        // reaches the next server.
+        for name in [
+            "content-length",
+            "content-type",
+            "transfer-encoding",
+            "content-encoding",
+            "content-language",
+            "content-location",
+        ] {
+            next.remove_header(name);
+        }
     }
     if origin_changed {
         next.remove_header("authorization");
@@ -725,13 +790,36 @@ fn redirect(
     Ok(Some(next))
 }
 
+/// Returns the reference a `Location` field names, for [`Url::join`].
+///
+/// The field is a byte sequence. A byte at or above `0x80` is percent-encoded
+/// as it came, so a raw `0xff` becomes `%FF` and a raw UTF-8 sequence becomes
+/// its three escapes, while an escape the server already wrote stays as it is.
+fn location_reference(location: &str) -> String {
+    let mut reference = String::with_capacity(location.len());
+    for character in location.chars() {
+        let code = character as u32;
+        if code < 0x80 {
+            reference.push(character);
+        } else if let Ok(byte) = u8::try_from(code) {
+            reference.push('%');
+            reference.push_str(&format!("{byte:02X}"));
+        }
+    }
+    reference
+}
+
 /// Reports whether a redirect turns the method into a body-less `GET`.
+///
+/// A `303` keeps a `GET` and a `HEAD` as they are, so a request that already
+/// had no body keeps the fields that describe one, as
+/// `fetch/api/redirect/redirect-method.any.js` checks.
 fn drops_body(status: u16, method: &str) -> bool {
     if method.eq_ignore_ascii_case("HEAD") {
         return false;
     }
     match status {
-        303 => true,
+        303 => !method.eq_ignore_ascii_case("GET"),
         301 | 302 => method.eq_ignore_ascii_case("POST"),
         _ => false,
     }

@@ -10,10 +10,11 @@
 
 use super::items::{Item, cross_outer, vertical_outer};
 use super::line::{item_end, move_item};
+use super::rules;
 use crate::flex_style::{Align, Axis, Justify, Lines, Wrap, align_self, line_share, share};
 use crate::*;
 use zip_dom::Document;
-use zip_style::ComputedStyles;
+use zip_style::{ComputedStyle, ComputedStyles};
 
 /// Where one line of a wrapping column landed on the inline axis.
 struct LineInfo {
@@ -64,10 +65,48 @@ fn break_lines(
     groups
 }
 
+/// Splits the items into the fewest lines with the smallest maximum height.
+///
+/// `balance` asks the lines to be similar in height rather than packed full.
+/// Every candidate line count gets an even split of the items; the first split
+/// whose lines fit the content height wins.
+fn balance_lines(
+    items: &[Item],
+    styles: &ComputedStyles<'_>,
+    base: f32,
+    available: f32,
+    gap: f32,
+) -> Vec<Vec<usize>> {
+    let count = items.len();
+    if count == 0 {
+        return Vec::new();
+    }
+    let height = |index: usize| vertical_outer(styles.get(items[index].node), &items[index], base);
+    for lines in 1..=count {
+        let share = count.div_ceil(lines);
+        let mut groups: Vec<Vec<usize>> = Vec::new();
+        let mut fits = true;
+        for group in (0..count).collect::<Vec<_>>().chunks(share) {
+            let used: f32 = group.iter().map(|&index| height(index)).sum::<f32>()
+                + gap * group.len().saturating_sub(1) as f32;
+            if used > available + 0.01 {
+                fits = false;
+                break;
+            }
+            groups.push(group.to_vec());
+        }
+        if fits {
+            return groups;
+        }
+    }
+    vec![(0..count).collect()]
+}
+
 /// Lays out a wrapping column container and returns the container content height.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn layout(
     document: &Document,
+    box_style: Option<&ComputedStyle<'_>>,
     styles: &ComputedStyles<'_>,
     content: ContentRect,
     containing: Containing,
@@ -103,7 +142,12 @@ pub(super) fn layout(
         }
     }
 
-    let groups = break_lines(items, styles, content.width, content.height, main_gap);
+    let groups = match content.height {
+        Some(available) if wrap.balanced() => {
+            balance_lines(items, styles, content.width, available, main_gap)
+        }
+        _ => break_lines(items, styles, content.width, content.height, main_gap),
+    };
     let mut infos: Vec<LineInfo> = Vec::with_capacity(groups.len());
     for group in &groups {
         let cross = group
@@ -199,5 +243,22 @@ pub(super) fn layout(
         }
         tallest = tallest.max(cursor - start);
     }
-    content.height.unwrap_or(tallest)
+    let height = content.height.unwrap_or(tallest);
+    let mut extents = Vec::with_capacity(infos.len());
+    for (group, info) in groups.iter().zip(infos.iter()) {
+        let left = content.x + info.left;
+        rules::column_line(
+            flow,
+            box_style,
+            styles,
+            items,
+            group,
+            content.width,
+            left,
+            info.cross,
+        );
+        extents.push((left, info.cross));
+    }
+    rules::between_columns(flow, box_style, &extents, content.y, height);
+    height
 }

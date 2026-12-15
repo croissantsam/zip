@@ -21,8 +21,19 @@ pub fn query_selector(
     start: NodeId,
     selector: &str,
 ) -> Result<Option<NodeId>, SelectorError> {
+    query_selector_with_target(document, start, selector, None)
+}
+
+/// Returns the first element under `start` that matches `selector`, with a
+/// decoded URL fragment for `:target`.
+pub fn query_selector_with_target(
+    document: &Document,
+    start: NodeId,
+    selector: &str,
+    target: Option<&str>,
+) -> Result<Option<NodeId>, SelectorError> {
     let selectors = parse_selector_list(selector)?;
-    let facts = DomFacts::new(document);
+    let facts = DomFacts::with_target(document, target_node(document, start, target));
     let scope = scope_of(document, start);
     Ok(descendants(document, start)
         .filter(|node| is_element(document, *node))
@@ -38,8 +49,19 @@ pub fn query_selector_all(
     start: NodeId,
     selector: &str,
 ) -> Result<Vec<NodeId>, SelectorError> {
+    query_selector_all_with_target(document, start, selector, None)
+}
+
+/// Returns every element under `start` that matches `selector`, with a decoded
+/// URL fragment for `:target`.
+pub fn query_selector_all_with_target(
+    document: &Document,
+    start: NodeId,
+    selector: &str,
+    target: Option<&str>,
+) -> Result<Vec<NodeId>, SelectorError> {
     let selectors = parse_selector_list(selector)?;
-    let facts = DomFacts::new(document);
+    let facts = DomFacts::with_target(document, target_node(document, start, target));
     let scope = scope_of(document, start);
     Ok(descendants(document, start)
         .filter(|node| is_element(document, *node))
@@ -51,8 +73,19 @@ pub fn query_selector_all(
 ///
 /// Matching reads the whole document, so a selector may name an ancestor.
 pub fn matches(document: &Document, node: NodeId, selector: &str) -> Result<bool, SelectorError> {
+    matches_with_target(document, node, selector, None)
+}
+
+/// Returns `true` when `selector` matches `node`, with a decoded URL fragment
+/// for `:target`.
+pub fn matches_with_target(
+    document: &Document,
+    node: NodeId,
+    selector: &str,
+    target: Option<&str>,
+) -> Result<bool, SelectorError> {
     let selectors = parse_selector_list(selector)?;
-    let facts = DomFacts::new(document);
+    let facts = DomFacts::with_target(document, target_node(document, node, target));
     Ok(selectors.matches_with_scope(&facts, node, Some(node)))
 }
 
@@ -65,8 +98,19 @@ pub fn closest(
     node: NodeId,
     selector: &str,
 ) -> Result<Option<NodeId>, SelectorError> {
+    closest_with_target(document, node, selector, None)
+}
+
+/// Returns `node` or its nearest ancestor that matches `selector`, with a
+/// decoded URL fragment for `:target`.
+pub fn closest_with_target(
+    document: &Document,
+    node: NodeId,
+    selector: &str,
+    target: Option<&str>,
+) -> Result<Option<NodeId>, SelectorError> {
     let selectors = parse_selector_list(selector)?;
-    let facts = DomFacts::new(document);
+    let facts = DomFacts::with_target(document, target_node(document, node, target));
     let mut current = Some(node);
     while let Some(candidate) = current {
         if selectors.matches_with_scope(&facts, candidate, Some(node)) {
@@ -75,6 +119,22 @@ pub fn closest(
         current = document.node(candidate).and_then(|node| node.parent());
     }
     Ok(None)
+}
+
+/// Finds the element that `:target` names in the tree of `node`.
+///
+/// The fragment matches the `id` attribute exactly, in the tree that holds the
+/// receiver node, so a query in a created document sees that document.
+fn target_node(document: &Document, node: NodeId, target: Option<&str>) -> Option<NodeId> {
+    let id = target?;
+    if id.is_empty() {
+        return None;
+    }
+    let mut root = node;
+    while let Some(parent) = document.node(root).and_then(|current| current.parent()) {
+        root = parent;
+    }
+    document.find_by_id_of(root, id)
 }
 
 /// Returns the element that `:scope` stands for in a query from `start`.

@@ -193,6 +193,88 @@ pub(crate) fn right_margin(style: Option<&ComputedStyle<'_>>, base: f32) -> f32 
     }
 }
 
+/// Reports whether the item is collapsed by `visibility: collapse`.
+pub(crate) fn collapsed(style: Option<&ComputedStyle<'_>>) -> bool {
+    style.is_some_and(|style| {
+        style
+            .get(PropertyId::Visibility)
+            .eq_ignore_ascii_case("collapse")
+    })
+}
+
+/// The rule painted in the gaps of one axis of a flex container.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct GapRule {
+    /// Thickness of the line, in CSS pixels.
+    pub(crate) width: f32,
+    /// Color of the line, as 8-bit sRGB with straight alpha.
+    pub(crate) color: [u8; 4],
+    /// Style of the line.
+    pub(crate) style: BorderStyle,
+}
+
+/// Reads the gap rule of one axis: `row-rule-*` between lines when `horizontal`
+/// is true, `column-rule-*` between items otherwise.
+///
+/// The axis-specific properties win when the cascade knows them, and the shared
+/// `rule-*` properties are the fallback. A rule whose style is `none`, whose
+/// width is zero or whose color does not parse paints nothing.
+pub(crate) fn rule(style: Option<&ComputedStyle<'_>>, horizontal: bool) -> Option<GapRule> {
+    let style = style?;
+    let (width_name, style_name, color_name) = if horizontal {
+        ("row-rule-width", "row-rule-style", "row-rule-color")
+    } else {
+        (
+            "column-rule-width",
+            "column-rule-style",
+            "column-rule-color",
+        )
+    };
+    let named = |name: &str, fallback: PropertyId| PropertyId::from_name(name).unwrap_or(fallback);
+    let width_property = named(width_name, PropertyId::RuleWidth);
+    let style_property = named(style_name, PropertyId::RuleStyle);
+    let color_property = named(color_name, PropertyId::RuleColor);
+    let kind = rule_kind(style.get(style_property));
+    if kind == BorderStyle::None {
+        return None;
+    }
+    let width = border_width(style.get(width_property));
+    if width <= 0.0 {
+        return None;
+    }
+    let current = crate::color::parse(style.get(PropertyId::Color));
+    let color = crate::color::parse_with(style.get(color_property), current)?;
+    Some(GapRule {
+        width,
+        color,
+        style: kind,
+    })
+}
+
+/// Reads a rule style keyword; an unknown value paints nothing.
+fn rule_kind(text: &str) -> BorderStyle {
+    let text = text.trim();
+    if text.eq_ignore_ascii_case("solid") {
+        BorderStyle::Solid
+    } else if text.eq_ignore_ascii_case("dashed") {
+        BorderStyle::Dashed
+    } else if text.eq_ignore_ascii_case("dotted") {
+        BorderStyle::Dotted
+    } else if text.eq_ignore_ascii_case("double") {
+        BorderStyle::Double
+    } else if text.eq_ignore_ascii_case("groove") {
+        BorderStyle::Groove
+    } else if text.eq_ignore_ascii_case("ridge") {
+        BorderStyle::Ridge
+    } else if text.eq_ignore_ascii_case("inset") {
+        BorderStyle::Inset
+    } else if text.eq_ignore_ascii_case("outset") {
+        BorderStyle::Outset
+    } else {
+        BorderStyle::None
+    }
+}
+
 /// Reports whether the content of this box is a flex line.
 pub(crate) fn is_flex(style: Option<&ComputedStyle<'_>>) -> bool {
     let Some(style) = style else {
@@ -204,39 +286,53 @@ pub(crate) fn is_flex(style: Option<&ComputedStyle<'_>>) -> bool {
 
 /// How `flex-wrap` breaks a row container into lines.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Wrap {
-    /// One line.
-    Nowrap,
-    /// Lines follow the cross axis.
-    Lines,
-    /// Lines follow the cross axis, the first line at the cross end.
-    Reverse,
+pub(crate) struct Wrap {
+    /// True when the container can hold more than one line.
+    lines: bool,
+    /// True when the cross axis runs from the end to the start.
+    reverse: bool,
+    /// True when `balance` asks for lines of similar length.
+    balance: bool,
 }
 
 impl Wrap {
     /// Reads `flex-wrap`; an unknown value is `nowrap`.
     pub(crate) fn read(style: Option<&ComputedStyle<'_>>) -> Self {
-        let Some(style) = style else {
-            return Self::Nowrap;
+        let mut wrap = Self {
+            lines: false,
+            reverse: false,
+            balance: false,
         };
-        let text = style.get(PropertyId::FlexWrap);
-        if text.eq_ignore_ascii_case("wrap") {
-            Self::Lines
-        } else if text.eq_ignore_ascii_case("wrap-reverse") {
-            Self::Reverse
-        } else {
-            Self::Nowrap
+        let Some(style) = style else {
+            return wrap;
+        };
+        for token in style.get(PropertyId::FlexWrap).split_whitespace() {
+            if token.eq_ignore_ascii_case("wrap") {
+                wrap.lines = true;
+            } else if token.eq_ignore_ascii_case("wrap-reverse") {
+                wrap.lines = true;
+                wrap.reverse = true;
+            } else if token.eq_ignore_ascii_case("balance") {
+                wrap.lines = true;
+                wrap.balance = true;
+            }
         }
+        wrap
     }
 
     /// True when the container can hold more than one line.
     pub(crate) fn wraps(self) -> bool {
-        !matches!(self, Self::Nowrap)
+        self.lines
     }
 
     /// True when the cross axis runs from the end to the start.
     pub(crate) fn reversed(self) -> bool {
-        matches!(self, Self::Reverse)
+        self.reverse
+    }
+
+    /// True when `balance` asks for lines of similar length.
+    pub(crate) fn balanced(self) -> bool {
+        self.balance
     }
 }
 

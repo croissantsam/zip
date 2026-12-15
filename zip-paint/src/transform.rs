@@ -140,7 +140,7 @@ pub(crate) fn runs(runs: &[TextRun], boxes: &[BlockBox]) -> Vec<TextRun> {
 }
 
 /// Returns the bounding box of the four mapped corners of a box.
-fn bounds(frame: Rect, transform: &Transform) -> Option<Rect> {
+pub(crate) fn bounds(frame: Rect, transform: &Transform) -> Option<Rect> {
     let width = frame.width as f32;
     let height = frame.height as f32;
     let corners = [

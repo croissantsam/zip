@@ -3,6 +3,22 @@
 use super::{HttpError, is_field_value, is_token};
 use whatwg_url_parser::Url;
 
+/// What a request asks about credentials in the HTTP cache.
+///
+/// The three values of `RequestInit.credentials`. The cache keeps one entry
+/// per mode, so a request without credentials never reads or replaces the
+/// stored response of a request that carries them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CredentialsRequestMode {
+    /// Sends no credential, `omit`.
+    Omit,
+    /// Sends a credential to the same origin only, `same-origin`.
+    #[default]
+    SameOrigin,
+    /// Sends a credential to every origin, `include`.
+    Include,
+}
+
 /// One HTTP request, resolved against its base URL.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HttpRequest {
@@ -10,6 +26,7 @@ pub struct HttpRequest {
     url: Url,
     headers: Vec<(String, String)>,
     body: Vec<u8>,
+    credentials: CredentialsRequestMode,
 }
 
 impl HttpRequest {
@@ -29,6 +46,7 @@ impl HttpRequest {
             url: Url::parse(url)?,
             headers: Vec::new(),
             body: Vec::new(),
+            credentials: CredentialsRequestMode::default(),
         })
     }
 
@@ -92,6 +110,17 @@ impl HttpRequest {
         self
     }
 
+    /// Returns what the request asks about credentials.
+    pub fn credentials(&self) -> CredentialsRequestMode {
+        self.credentials
+    }
+
+    /// Sets what the request asks about credentials.
+    pub fn with_credentials(mut self, mode: CredentialsRequestMode) -> Self {
+        self.credentials = mode;
+        self
+    }
+
     /// Replaces the URL, as a redirect does.
     pub(crate) fn set_url(&mut self, url: Url) {
         self.url = url;
@@ -124,11 +153,11 @@ impl HttpRequest {
     /// Returns [`HttpError::InvalidRequest`] for a header name that is not a
     /// token, a value with a forbidden byte, or a URL with no host.
     pub(crate) fn serialize(&self) -> Result<Vec<u8>, HttpError> {
-        let mut head = String::with_capacity(256);
-        head.push_str(&self.method);
-        head.push(' ');
-        head.push_str(&target(&self.url));
-        head.push_str(" HTTP/1.1\r\n");
+        let mut head: Vec<u8> = Vec::with_capacity(256);
+        head.extend_from_slice(self.method.as_bytes());
+        head.push(b' ');
+        head.extend_from_slice(target(&self.url).as_bytes());
+        head.extend_from_slice(b" HTTP/1.1\r\n");
 
         let has_host = self.header("host").is_some();
         let has_length = self.header("content-length").is_some();
@@ -139,35 +168,57 @@ impl HttpRequest {
             if name.is_empty() || !name.bytes().all(is_token) {
                 return Err(HttpError::InvalidRequest("header name is not a token"));
             }
-            if !value.bytes().all(is_field_value) {
+            // A value is a byte string: one code point below `0x100` is one
+            // byte, so a page that set `\xe9` sends the byte `0xe9`, not its
+            // UTF-8 encoding.
+            let bytes = byte_string(value);
+            if !bytes.iter().all(|byte| is_field_value(*byte)) {
                 return Err(HttpError::InvalidRequest(
                     "header value has a forbidden byte",
                 ));
             }
-            head.push_str(name);
-            head.push_str(": ");
-            head.push_str(value);
-            head.push_str("\r\n");
+            head.extend_from_slice(name.as_bytes());
+            head.extend_from_slice(b": ");
+            head.extend_from_slice(&bytes);
+            head.extend_from_slice(b"\r\n");
         }
         if !has_host {
-            head.push_str("Host: ");
-            head.push_str(&authority(&self.url)?);
-            head.push_str("\r\n");
+            head.extend_from_slice(b"Host: ");
+            head.extend_from_slice(authority(&self.url)?.as_bytes());
+            head.extend_from_slice(b"\r\n");
         }
         if !has_connection {
-            head.push_str("Connection: close\r\n");
+            head.extend_from_slice(b"Connection: close\r\n");
         }
         if !self.body.is_empty() && !has_length && !has_coding {
-            head.push_str("Content-Length: ");
-            head.push_str(&self.body.len().to_string());
-            head.push_str("\r\n");
+            head.extend_from_slice(b"Content-Length: ");
+            head.extend_from_slice(self.body.len().to_string().as_bytes());
+            head.extend_from_slice(b"\r\n");
         }
-        head.push_str("\r\n");
-
-        let mut bytes = head.into_bytes();
-        bytes.extend_from_slice(&self.body);
-        Ok(bytes)
+        head.extend_from_slice(b"\r\n");
+        head.extend_from_slice(&self.body);
+        Ok(head)
     }
+}
+
+/// Returns the bytes of one header value.
+///
+/// A code point below `0x100` is one byte, as the Fetch standard's byte string
+/// says, so a page sends the bytes it set. A larger code point is text rather
+/// than a byte string, such as a cookie value the jar built, and goes out as
+/// its UTF-8 encoding.
+fn byte_string(text: &str) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(text.len());
+    for character in text.chars() {
+        let code = character as u32;
+        if code <= 0xff {
+            bytes.push(code as u8);
+        } else {
+            let mut buffer = [0u8; 4];
+            bytes.extend_from_slice(character.encode_utf8(&mut buffer).as_bytes());
+        }
+    }
+    bytes
 }
 
 /// Returns the request target: the path and the query.

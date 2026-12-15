@@ -3,7 +3,6 @@ suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
 skip cookies/attributes/attributes-ctl.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip cookies/attributes/domain.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail cookies/attributes/httponly-overwrite.https.window.js @cookies 8 tests, 4 passed, 4 failed, 0 timed out, 1.4s
 fail cookies/attributes/path-redirect.html @cookies 18 tests, 0 passed, 0 failed, 18 timed out, 0.1s
 skip cookies/attributes/resources/domain-child.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip cookies/attributes/resources/path.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s

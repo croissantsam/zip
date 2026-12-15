@@ -187,6 +187,17 @@ impl TextStyle {
         self.letter_spacing.max(0.0)
     }
 
+    /// The width of the glyph itself, without the letter spacing that follows
+    /// it. A line can end after this width: its spacing falls off the end.
+    pub(super) fn glyph_body(self) -> f32 {
+        self.glyph_width() - self.spacing_after()
+    }
+
+    /// The width of a space without the letter spacing that follows it.
+    pub(super) fn space_body(self) -> f32 {
+        (self.space_width() - self.spacing_after()).max(0.0)
+    }
+
     /// The advance of one space, which paints nothing in Ahem.
     pub(super) fn space_width(self) -> f32 {
         (self.font_size + self.letter_spacing + self.word_spacing).max(0.0)
@@ -220,6 +231,15 @@ pub(super) fn block_style(
     // runs must not paint a second fragment around themselves.
     let mut style = TextStyle::read(styles.get(node), size);
     style.paint = None;
+    // A `pre` element keeps its white space by the user agent stylesheet.
+    if style.white_space == WhiteSpace::Normal
+        && document
+            .node(node)
+            .and_then(|node| node.as_element())
+            .is_some_and(|element| element.qualified_name().eq_ignore_ascii_case("pre"))
+    {
+        style.white_space = WhiteSpace::Pre;
+    }
     (style, text)
 }
 
@@ -254,8 +274,10 @@ fn resolve_size(
 pub(super) struct Indent {
     /// Indent of the first line of the block, in CSS pixels.
     pub(super) first: f32,
-    /// Indent of every other line, in CSS pixels.
+    /// Indent of a line after a soft wrap, in CSS pixels.
     pub(super) rest: f32,
+    /// Indent of a line after a forced break, in CSS pixels.
+    pub(super) after_break: f32,
 }
 
 impl Indent {
@@ -264,6 +286,7 @@ impl Indent {
         Self {
             first: 0.0,
             rest: 0.0,
+            after_break: 0.0,
         }
     }
 }
@@ -282,25 +305,29 @@ pub(super) fn text_indent(style: Option<&ComputedStyle<'_>>, width: f32, font_si
     let text = style.get(PropertyId::TextIndent);
     let mut value = 0.0;
     let mut hanging = false;
+    let mut each_line = false;
     for word in text.split_whitespace() {
         if word.eq_ignore_ascii_case("hanging") {
             hanging = true;
         } else if word.eq_ignore_ascii_case("each-line") {
-            continue;
+            each_line = true;
         } else {
             value = indent_value(word, width, font_size);
         }
     }
-    if hanging {
-        Indent {
-            first: 0.0,
-            rest: value,
-        }
+    let first = if hanging { 0.0 } else { value };
+    let rest = if hanging { value } else { 0.0 };
+    let after_break = if hanging && each_line {
+        0.0
+    } else if hanging || each_line {
+        value
     } else {
-        Indent {
-            first: value,
-            rest: 0.0,
-        }
+        0.0
+    };
+    Indent {
+        first,
+        rest,
+        after_break,
     }
 }
 
@@ -311,7 +338,7 @@ fn indent_value(word: &str, width: f32, font_size: f32) -> f32 {
             return width * value / 100.0;
         }
     }
-    if word.ends_with("em") {
+    if word.ends_with("em") || word.ends_with("ch") || word.ends_with("rem") {
         return spacing(word, font_size);
     }
     pixel(word).unwrap_or(0.0)

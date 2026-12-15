@@ -35,12 +35,14 @@ one geometry produces the same pixels in any host.
   then its border frame inside that box, on the four sides, in `border_width`
   pixels. A box with a zero side, or no border color, paints no border.
 - A `clip-path` shape on the box masks the background, the gradient, the
-  border and the shadow: the painter saves the frame, paints, then restores the
-  pixels the shape rejects (`src/clip.rs`). A polygon uses the even-odd rule, a
-  circle its radius, an ellipse its two radii and an inset its inner rectangle.
-  A pixel shows only when the shape and the corner radius both hold it. The
-  text runs of a masked box are not clipped, and an outline outside the border
-  box is not either.
+  border, the shadow, the outline, the descendants and the text of the box: the
+  painter saves the frame, paints, then restores the pixels the shape rejects
+  (`src/clip.rs`). A polygon uses the even-odd rule, a circle its radius, an
+  ellipse its two radii, an inset, `rect()` and `xywh()` their rectangle, and
+  `shape()` its lines. A pixel shows only when the shape and the corner radius
+  both hold it. A `clip-path` on the root box also masks the canvas. An ancestor
+  that clips with a corner radius or `corner-shape` masks its descendants with
+  the same shape.
 - A corner radius clips the background, the gradient and the border of its box.
   A pixel of a corner is painted when its centre falls in the quarter disc of
   the radius from that corner, and a radius past half the smaller side is

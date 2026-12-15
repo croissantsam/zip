@@ -6,7 +6,7 @@ use std::io::{BufRead, Read};
 /// The largest header section the reader accepts.
 const MAX_HEADER_BYTES: usize = 64 * 1024;
 /// The largest number of field lines the reader accepts.
-const MAX_HEADER_LINES: usize = 200;
+const MAX_HEADER_LINES: usize = 1024;
 /// The largest number of interim responses the reader skips.
 const MAX_INTERIM: usize = 8;
 /// The largest chunk-size line and trailer line the reader accepts.
@@ -91,6 +91,7 @@ fn read_head<R: BufRead>(reader: &mut R) -> Result<Head, HttpError> {
     let mut lines = Lines {
         reader,
         remaining: MAX_HEADER_BYTES,
+        style: None,
         last_bare_lf: false,
     };
     let line = lines
@@ -105,14 +106,8 @@ fn read_head<R: BufRead>(reader: &mut R) -> Result<Head, HttpError> {
     // line relies on it, so end of file ends the loop like a blank line does.
     while let Some(line) = lines.next()? {
         if line.bytes.is_empty() {
-            // The blank line ends the field section. A lone LF does not end it:
-            // `h1-parsing.tentative.html` reads `LF at <leading>` as a message
-            // it must reject, because the end of the head is ambiguous.
-            if line.bare_lf {
-                return Err(HttpError::InvalidResponse(
-                    "the field section ends with a lone LF",
-                ));
-            }
+            // The blank line ends the field section. `Lines` already refused a
+            // line that ends the other way than the status line did.
             break;
         }
         if headers.len() >= MAX_HEADER_LINES {
@@ -131,9 +126,18 @@ struct Line {
 }
 
 /// Reads lines that end with `\r\n` or with a lone `\n`, inside a byte budget.
+///
+/// One head uses one line ending throughout: the status line sets it, and a
+/// later line that ends the other way is an error. A message that mixes the two
+/// is ambiguous, and `h1-parsing.tentative.html` reads every mixed case as a
+/// network error, while `status-code.window.js` and
+/// `content-length/identical-duplicates.asis` send a head that ends every line
+/// with a lone `\n` and expect it to parse.
 struct Lines<'a, R: BufRead> {
     reader: &'a mut R,
     remaining: usize,
+    /// The terminator of the first line: `true` for a lone `\n`.
+    style: Option<bool>,
     /// The line just read ended with a lone `\n`.
     last_bare_lf: bool,
 }
@@ -142,6 +146,17 @@ impl<R: BufRead> Lines<'_, R> {
     /// Returns the next line without its terminator, or `None` at end of file.
     fn next(&mut self) -> Result<Option<Line>, HttpError> {
         let line = read_line(self.reader, &mut self.remaining, self.last_bare_lf)?;
+        if let Some(line) = &line {
+            match self.style {
+                None => self.style = Some(line.bare_lf),
+                Some(style) if style != line.bare_lf => {
+                    return Err(HttpError::InvalidResponse(
+                        "the line ends of the head differ",
+                    ));
+                }
+                Some(_) => {}
+            }
+        }
         self.last_bare_lf = line.as_ref().is_some_and(|line| line.bare_lf);
         Ok(line)
     }
@@ -262,10 +277,17 @@ fn parse_header_line(line: &[u8]) -> Result<(String, String), HttpError> {
             "a field value has a forbidden byte",
         ));
     }
-    Ok((
-        String::from_utf8_lossy(name).into_owned(),
-        String::from_utf8_lossy(value).into_owned(),
-    ))
+    Ok((latin1(name), latin1(value)))
+}
+
+/// Writes bytes as one code point per byte.
+///
+/// A field name and value are byte sequences in HTTP, and a page reads them
+/// back as a byte string: every byte of the wire becomes one character below
+/// `0x100`. A byte the UTF-8 decoder would replace, such as a raw `0xff`, thus
+/// survives for the page and for the `Location` field of a redirect.
+fn latin1(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| *byte as char).collect()
 }
 
 /// Reads the body of a response with the framing its status and fields give.
@@ -320,33 +342,37 @@ fn transfer_coding(headers: &[(String, String)]) -> Result<Option<bool>, HttpErr
 
 /// Reads the `Content-Length` of a response.
 ///
-/// Duplicate values and duplicate lists must agree. An empty value, a sign and
-/// a byte that is not a digit are errors.
+/// Every value of every `Content-Length` field, split on a comma and trimmed,
+/// must be the same text; two values that differ are an error, and so is an
+/// empty value next to another one. A single value that is not a decimal number
+/// is ignored, and the body is read to the end of the connection, as the Fetch
+/// standard says and `fetch/content-length/parsing.window.js` checks. A leading
+/// zero is part of the text, so `030` is 30 and `030` next to `30` is an error.
 fn content_length(headers: &[(String, String)]) -> Result<Option<u64>, HttpError> {
-    let mut found: Option<u64> = None;
+    let mut candidate: Option<&str> = None;
     for (name, value) in headers {
         if !name.eq_ignore_ascii_case("content-length") {
             continue;
         }
         for part in value.split(',') {
             let part = part.trim();
-            if part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()) {
-                return Err(HttpError::InvalidResponse(
-                    "a Content-Length is not a number",
-                ));
-            }
-            let length: u64 = part
-                .parse()
-                .map_err(|_| HttpError::InvalidResponse("a Content-Length is too large"))?;
-            match found {
-                Some(previous) if previous != length => {
+            match candidate {
+                Some(previous) if previous != part => {
                     return Err(HttpError::InvalidResponse("the Content-Lengths disagree"));
                 }
-                _ => found = Some(length),
+                _ => candidate = Some(part),
             }
         }
     }
-    Ok(found)
+    let Some(part) = candidate else {
+        return Ok(None);
+    };
+    if part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Ok(None);
+    }
+    part.parse()
+        .map(Some)
+        .map_err(|_| HttpError::InvalidResponse("a Content-Length is too large"))
 }
 
 /// Reads exactly `length` bytes.

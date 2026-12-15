@@ -1,60 +1,38 @@
 # zip-conformance expectations v1
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
-fail fetch/api/basic/accept-header.any.js @fetch first baseline run: not triaged
 fail fetch/api/basic/block-mime-as-script.html @fetch first baseline run: not triaged
 fail fetch/api/basic/conditional-get.any.js @fetch first baseline run: not triaged
 fail fetch/api/basic/error-after-response.any.js @fetch first baseline run: not triaged
 fail fetch/api/basic/fetch-in-popup-from-iframe.html @fetch first baseline run: not triaged
-fail fetch/api/basic/gc.any.js @fetch first baseline run: not triaged
 fail fetch/api/basic/http-response-code.any.js @fetch first baseline run: not triaged
 skip fetch/api/basic/integrity.sub.any.js @fetch first baseline run: not triaged
 fail fetch/api/basic/keepalive.any.js @fetch first baseline run: not triaged
 fail fetch/api/basic/mediasource.window.js @fetch first baseline run: not triaged
 skip fetch/api/basic/mode-no-cors.sub.any.js @fetch first baseline run: not triaged
-fail fetch/api/basic/mode-same-origin.any.js @fetch first baseline run: not triaged
-fail fetch/api/basic/referrer.any.js @fetch first baseline run: not triaged
 fail fetch/api/basic/request-forbidden-headers.any.js @fetch first baseline run: not triaged
-fail fetch/api/basic/request-head.any.js @fetch first baseline run: not triaged
-fail fetch/api/basic/request-headers-case.any.js @fetch first baseline run: not triaged
 fail fetch/api/basic/request-headers.any.js @fetch first baseline run: not triaged
 fail fetch/api/basic/request-referrer-redirected-worker.html @fetch first baseline run: not triaged
 fail fetch/api/basic/request-upload-421.any.js @fetch first baseline run: not triaged
-fail fetch/api/basic/request-upload.any.js @fetch first baseline run: not triaged
 fail fetch/api/basic/request-upload.h2.any.js @fetch first baseline run: not triaged
-fail fetch/api/basic/response-null-body.any.js @fetch first baseline run: not triaged
 skip fetch/api/basic/response-url.sub.any.js @fetch first baseline run: not triaged
 skip fetch/api/basic/scheme-blob.sub.any.js @fetch first baseline run: not triaged
 fail fetch/api/basic/scheme-data.any.js @fetch first baseline run: not triaged
 skip fetch/api/basic/scheme-others.sub.any.js @fetch first baseline run: not triaged
-fail fetch/api/basic/split-byte-order-mark.any.js @fetch first baseline run: not triaged
 fail fetch/api/basic/status.h2.any.js @fetch first baseline run: not triaged
 fail fetch/api/basic/stream-response.any.js @fetch first baseline run: not triaged
 skip fetch/api/basic/url-parsing.sub.html @fetch first baseline run: not triaged
-fail fetch/api/headers/header-values-last-event-id.any.js @fetch first baseline run: not triaged
-fail fetch/api/headers/header-values.any.js @fetch first baseline run: not triaged
-fail fetch/api/headers/headers-no-cors.any.js @fetch first baseline run: not triaged
 fail fetch/api/redirect/redirect-back-to-original-origin.any.js @fetch first baseline run: not triaged
 fail fetch/api/redirect/redirect-keepalive.any.js @fetch first baseline run: not triaged
 fail fetch/api/redirect/redirect-keepalive.https.any.js @fetch first baseline run: not triaged
-fail fetch/api/redirect/redirect-location-escape.tentative.any.js @fetch first baseline run: not triaged
-fail fetch/api/redirect/redirect-method.any.js @fetch first baseline run: not triaged
 fail fetch/api/redirect/redirect-mode.any.js @fetch first baseline run: not triaged
-fail fetch/api/redirect/redirect-origin.any.js @fetch first baseline run: not triaged
 fail fetch/api/redirect/redirect-upload.h2.any.js @fetch first baseline run: not triaged
 fail fetch/content-length/api-and-duplicate-headers.any.js @fetch first baseline run: not triaged
-fail fetch/content-length/parsing.window.js @fetch first baseline run: not triaged
 fail fetch/content-length/too-long.window.js @fetch first baseline run: not triaged
 fail fetch/h1-parsing/h1-parsing.tentative.html @fetch first baseline run: not triaged
 fail fetch/h1-parsing/resources-with-0x00-in-header.window.js @fetch first baseline run: not triaged
 skip fetch/http-cache/basic-auth-cache-test.html @fetch not a testharness test
-fail fetch/http-cache/cache-mode.any.js @fetch 2 of 5 checks need Request.cache
-fail fetch/http-cache/cc-request.any.js @fetch 2 of 12 checks need Request.cache or a real clock
-fail fetch/http-cache/credentials.tentative.any.js @fetch 2 of 2 checks need the credentials mode in the cache key
-fail fetch/http-cache/freshness.any.js @fetch 1 of 17 checks waits for 3 s of real time that the harness does not advance
-fail fetch/http-cache/no-vary-search.tentative.any.js @fetch 6 of 13 checks need the No-Vary-Search field
 fail fetch/http-cache/post-patch.any.js @fetch 2 of 2 checks want a cache hit and a fresh body at once
-fail fetch/http-cache/pragma-no-cache-with-cache-control.html @fetch 1 of 2 checks gets an empty second body
 fail fetch/http-cache/resources/split-cache-popup-with-iframe.html @fetch support file that needs window.open and postMessage
 fail fetch/http-cache/resources/split-cache-popup.html @fetch support file that needs window.open and postMessage
 fail fetch/http-cache/split-cache.html @fetch 4 checks need window.open and postMessage

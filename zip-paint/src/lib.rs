@@ -64,6 +64,14 @@ pub fn paint(layout: &Layout, viewport: ViewportSize) -> Option<RgbaImage> {
         height: image.height(),
     };
 
+    // A `clip-path` on the root element masks the canvas background and every
+    // descendant.
+    let root_mask = layout
+        .root()
+        .filter(|root| root.clip_path.is_some())
+        .and_then(|root| clip::Polygon::of(&root));
+    let canvas_saved = root_mask.as_ref().map(|_| clip::save(&image, canvas));
+
     // CSS paints the background of the root element over the whole canvas.
     // With no root background, the body one reaches the canvas, and the body
     // box does not paint it a second time. The color and the gradient of the
@@ -82,21 +90,35 @@ pub fn paint(layout: &Layout, viewport: ViewportSize) -> Option<RgbaImage> {
     if let Some((gradient, source)) = root_gradient.or(body_gradient) {
         gradient::paint_canvas(&mut image, canvas, Rect::of_box(&source), &gradient);
     }
-    if root_background.is_some()
-        && let Some(body) = layout.body()
-    {
-        paint_box(&mut image, &body);
-    } else if let Some(body) = layout.body() {
-        // The body background reached the canvas, so its box does not paint a
-        // second time; its shadow still belongs to the page.
-        paint_shadow(&mut image, &body);
+    if let (Some(mask), Some(saved)) = (&root_mask, canvas_saved) {
+        clip::restore(&mut image, canvas, mask, &saved);
+    }
+
+    // Ancestors in paint order, so a descendant meets the `clip-path` of every
+    // box that holds it.
+    let mut ancestors: Vec<zip_layout::BlockBox> = Vec::new();
+    if let Some(root) = layout.root() {
+        ancestors.push(root);
+    }
+    if let Some(body) = layout.body() {
+        let masks = ancestor_masks(&ancestors, &body);
+        if root_background.is_some() {
+            paint_box_masked(&mut image, &body, &masks);
+        } else {
+            // The body background reached the canvas, so its box does not paint a
+            // second time; its shadow still belongs to the page.
+            paint_shadow(&mut image, &body);
+        }
+        ancestors.push(body);
     }
     if let Some(root) = layout.root() {
         // The root background reached the canvas too, so only its shadow paints.
         paint_shadow(&mut image, &root);
     }
     for child in layout.children() {
-        paint_box(&mut image, child);
+        let masks = ancestor_masks(&ancestors, child);
+        paint_box_masked(&mut image, child, &masks);
+        ancestors.push(*child);
     }
     // Text paints over the boxes, because a box paints its background before
     // its own text and a later sibling does not overlap an earlier one. A run
@@ -107,9 +129,125 @@ pub fn paint(layout: &Layout, viewport: ViewportSize) -> Option<RgbaImage> {
     }
     boxes.extend_from_slice(layout.children());
     let runs = transform::runs(layout.text(), &boxes);
+    // A `clip-path` of a box masks its text too. Save the pixels of each masked
+    // box that holds a run before the text paints, then put back what the shape
+    // rejects.
+    let mut text_masks = Vec::new();
+    let mut masked_boxes: Vec<zip_layout::BlockBox> = Vec::new();
+    if let Some(root) = layout.root() {
+        masked_boxes.push(root);
+    }
+    masked_boxes.extend_from_slice(&boxes);
+    for block in &masked_boxes {
+        if block.clip_path.is_none() || block.transform.is_some() {
+            continue;
+        }
+        let area = Rect::of_box(block).clip(block.clip);
+        if area.is_empty() {
+            continue;
+        }
+        let centre = |run: &zip_layout::TextRun| {
+            let x = run.x + run.width / 2.0;
+            let y = run.y + run.height / 2.0;
+            x >= block.x
+                && y >= block.y
+                && x <= block.x + block.width
+                && y <= block.y + block.height
+        };
+        if !runs.iter().any(centre) {
+            continue;
+        }
+        let Some(polygon) = clip::Polygon::of(block) else {
+            continue;
+        };
+        let saved = clip::save(&image, area);
+        text_masks.push((area, polygon, saved));
+    }
     text::paint(&mut image, &runs);
+    for (area, polygon, saved) in &text_masks {
+        clip::restore(&mut image, *area, polygon, saved);
+    }
     gap::paint(&mut image, layout);
     Some(image)
+}
+
+/// Returns the `clip-path` masks of every ancestor that holds `block`.
+fn ancestor_masks(
+    ancestors: &[zip_layout::BlockBox],
+    block: &zip_layout::BlockBox,
+) -> Vec<clip::Polygon> {
+    let mut masks = Vec::new();
+    for ancestor in ancestors {
+        if !holds(ancestor, block) {
+            continue;
+        }
+        if ancestor.clip_path.is_some()
+            && let Some(mask) = clip::Polygon::of(ancestor)
+        {
+            masks.push(mask);
+        }
+        if ancestor.clips
+            && let Some(mask) = clip::Polygon::rounded(ancestor)
+        {
+            masks.push(mask);
+        }
+    }
+    masks
+}
+
+/// Reports whether a point of a box lies in the border box of an ancestor.
+///
+/// The boxes of the page are flat, so ancestry is taken from geometry, as the
+/// overflow clip does: the top left corner or the centre of the box must lie
+/// in the ancestor.
+fn holds(ancestor: &zip_layout::BlockBox, block: &zip_layout::BlockBox) -> bool {
+    let points = [
+        (block.x, block.y),
+        (block.x + block.width / 2.0, block.y + block.height / 2.0),
+    ];
+    points.iter().any(|&(x, y)| {
+        x >= ancestor.x - 0.5
+            && y >= ancestor.y - 0.5
+            && x <= ancestor.x + ancestor.width + 0.5
+            && y <= ancestor.y + ancestor.height + 0.5
+    })
+}
+
+/// Paints one box, then puts back the pixels its ancestor masks reject.
+fn paint_box_masked(image: &mut RgbaImage, block: &zip_layout::BlockBox, masks: &[clip::Polygon]) {
+    if masks.is_empty() {
+        paint_box(image, block);
+        return;
+    }
+    let frame = Rect::of_box(block).clip(block.clip);
+    if frame.is_empty() {
+        return;
+    }
+    let mut area = clip::region(block, frame);
+    if let Some(matrix) = block.transform {
+        if let Some(mapped) = transform::mapped(frame, &matrix) {
+            area = union(area, mapped);
+        } else if let Some(bounds) = transform::bounds(frame, &matrix) {
+            area = union(area, bounds);
+        }
+    }
+    let saved = clip::save(image, area);
+    paint_box(image, block);
+    clip::restore_masks(image, area, masks, &saved);
+}
+
+/// Returns the smallest rectangle that holds both `first` and `second`.
+fn union(first: Rect, second: Rect) -> Rect {
+    let left = first.x.min(second.x);
+    let top = first.y.min(second.y);
+    let right = (first.x + first.width as i32).max(second.x + second.width as i32);
+    let bottom = (first.y + first.height as i32).max(second.y + second.height as i32);
+    Rect {
+        x: left,
+        y: top,
+        width: (right - left).max(0) as u32,
+        height: (bottom - top).max(0) as u32,
+    }
 }
 
 /// Returns the color when it paints something, so a transparent one is absent.
@@ -132,7 +270,14 @@ fn paint_box(image: &mut RgbaImage, block: &zip_layout::BlockBox) {
     }
     if let Some(matrix) = block.transform {
         match transform::mapped(frame, &matrix) {
-            Some(mapped) if !mapped.is_empty() => paint_layers(image, block, mapped),
+            Some(mapped) if !mapped.is_empty() => {
+                let mut scaled = *block;
+                let factor = matrix.a.abs().min(matrix.d.abs());
+                scaled.border_width *= factor;
+                scaled.border_radius *= factor;
+                scaled.clip = None;
+                paint_layers(image, &scaled, mapped);
+            }
             Some(_) => {}
             None => transform::paint(image, block, frame, &matrix),
         }
@@ -150,7 +295,12 @@ fn paint_layers(image: &mut RgbaImage, block: &zip_layout::BlockBox, frame: Rect
     // after the box paints. A shadow or an outline that reaches past the frame
     // is not masked.
     let mask = clip::Polygon::of(block);
-    let saved = mask.as_ref().map(|_| clip::save(image, frame));
+    let mask_area = if mask.is_some() {
+        clip::region(block, frame)
+    } else {
+        frame
+    };
+    let saved = mask.as_ref().map(|_| clip::save(image, mask_area));
 
     if let Some(shadow) = block.shadow {
         shadow::paint(image, frame, radius, &shadow, block.corner_shape);
@@ -181,7 +331,7 @@ fn paint_layers(image: &mut RgbaImage, block: &zip_layout::BlockBox, frame: Rect
         outline::paint(image, frame, &outline);
     }
     if let (Some(polygon), Some(saved)) = (&mask, saved) {
-        clip::restore(image, frame, polygon, &saved);
+        clip::restore(image, mask_area, polygon, &saved);
     }
 }
 

@@ -129,6 +129,50 @@ pub(crate) fn is_block_child(
         .get(node)
         .map_or("inline", |style| style.get(PropertyId::Display));
     display.eq_ignore_ascii_case("block")
-        || (display.eq_ignore_ascii_case("inline")
-            && element.qualified_name().eq_ignore_ascii_case("div"))
+        || grid::is_grid(styles.get(node))
+        || (display.eq_ignore_ascii_case("inline") && block_tag(&element.qualified_name()))
+}
+
+/// Reports whether an element is block-level by the user agent stylesheet.
+///
+/// The crate has no user agent origin. A tag of this list therefore counts as
+/// a block box while its `display` is the initial `inline`, which is what a
+/// browser gives it before any author rule.
+fn block_tag(name: &str) -> bool {
+    const BLOCK_TAGS: [&str; 33] = [
+        "div",
+        "p",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "ul",
+        "ol",
+        "li",
+        "dl",
+        "dt",
+        "dd",
+        "pre",
+        "blockquote",
+        "figure",
+        "figcaption",
+        "section",
+        "article",
+        "aside",
+        "header",
+        "footer",
+        "nav",
+        "main",
+        "form",
+        "fieldset",
+        "hr",
+        "address",
+        "details",
+        "summary",
+        "menu",
+        "center",
+    ];
+    BLOCK_TAGS.iter().any(|tag| tag.eq_ignore_ascii_case(name))
 }

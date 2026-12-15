@@ -283,7 +283,7 @@ pub(crate) fn margin(
     match length(style, property) {
         Some(Length::Auto) => None,
         Some(declared) => match declared.resolve(base) {
-            Some(value) if value > 0.0 => Some(value),
+            Some(value) if value != 0.0 => Some(value),
             _ => Some(default),
         },
         None => Some(default),
@@ -302,32 +302,68 @@ pub(crate) fn vertical_margin(
     }
 }
 
+/// Resolves a `calc()` expression to CSS pixels, with percentages of `base`.
+///
+/// The text pass reads `word-spacing: calc(100% + 6em)` with this helper:
+/// percentages there are shares of the font size, which the caller passes as
+/// `base`.
+pub(crate) fn calc_px(value: &str, font_size: f32, base: f32) -> Option<f32> {
+    let inside = calc_inside(value.trim())?;
+    let sum = expression(inside, font_size)?;
+    let resolved = sum.px + sum.percent * base;
+    resolved.is_finite().then_some(resolved)
+}
+
 /// Returns a declared height in CSS pixels, with the size of the viewport.
 ///
 /// `None` means `auto`, or a percentage of a containing block that has no
-/// definite height.
+/// definite height. The returned height is the content height: with
+/// `box-sizing: border-box` the vertical padding and border come off the
+/// declared border box height.
 pub(crate) fn used_height_in(
     style: Option<&ComputedStyle<'_>>,
     base: Option<f32>,
     viewport: Option<ViewportSize>,
 ) -> Option<f32> {
     let declared = length(style, PropertyId::Height)?;
-    match declared {
-        Length::Auto => None,
-        Length::Viewport { .. } => declared
-            .resolve_in(0.0, viewport)
-            .map(|value| value.max(0.0)),
-        Length::Px(value) => value.is_finite().then_some(value.max(0.0)),
-        Length::Percent(fraction) => base.map(|base| (base * fraction).max(0.0)),
+    let raw = match declared {
+        Length::Auto => return None,
+        Length::Viewport { .. } => declared.resolve_in(0.0, viewport)?,
+        Length::Px(value) => value.is_finite().then_some(value)?,
+        Length::Percent(fraction) => base.map(|base| base * fraction)?,
         Length::Calc { px, percent } => match base {
-            Some(base) => Some((px + base * percent).max(0.0)),
-            None if percent == 0.0 => Some(px.max(0.0)),
-            None => None,
+            Some(base) => px + base * percent,
+            None if percent == 0.0 => px,
+            None => return None,
         },
-        Length::Function { .. } => base
-            .and_then(|base| declared.resolve(base))
-            .map(|px| px.max(0.0)),
-    }
+        Length::Function { .. } => base.and_then(|base| declared.resolve(base))?,
+    };
+    let edges = if border_box(style) {
+        vertical_edges(style, 0.0)
+    } else {
+        0.0
+    };
+    Some((raw.max(0.0) - edges).max(0.0))
+}
+
+/// Reports whether a box sizes its `width` and `height` as border boxes.
+pub(crate) fn border_box(style: Option<&ComputedStyle<'_>>) -> bool {
+    style.is_some_and(|style| {
+        style
+            .get(PropertyId::BoxSizing)
+            .eq_ignore_ascii_case("border-box")
+    })
+}
+
+/// Returns the vertical padding and border edges of a box in CSS pixels.
+///
+/// `width_base` resolves a percentage padding, which CSS measures against the
+/// width of the containing block even on the vertical sides.
+pub(crate) fn vertical_edges(style: Option<&ComputedStyle<'_>>, width_base: f32) -> f32 {
+    let (border_width, _) = crate::border(style);
+    let top = length_px(style, PropertyId::PaddingTop, width_base).unwrap_or(0.0);
+    let bottom = length_px(style, PropertyId::PaddingBottom, width_base).unwrap_or(0.0);
+    top + bottom + 2.0 * border_width
 }
 
 /// Reads a CSS pixel length: a number with `px`, or a bare zero.

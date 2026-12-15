@@ -11,7 +11,7 @@
 
 use crate::RgbaImage;
 use crate::rect::Rect;
-use zip_layout::{BlockBox, Clip};
+use zip_layout::{BlockBox, Clip, CornerShape};
 
 /// One mask shape in device pixels.
 enum Shape {
@@ -27,6 +27,12 @@ enum Shape {
         top: f32,
         right: f32,
         bottom: f32,
+    },
+    /// A box with a corner radius and a corner shape, for an overflow clip.
+    Box {
+        frame: Rect,
+        radius: f32,
+        corner: CornerShape,
     },
 }
 
@@ -81,6 +87,33 @@ impl Polygon {
         Some(Self { shape })
     }
 
+    /// Builds the mask of a box that clips its content with a rounded corner
+    /// or a `corner-shape`, or `None` when its clip is already a plain rect.
+    pub(crate) fn rounded(block: &BlockBox) -> Option<Self> {
+        if block.border_radius <= 0.0 && block.corner_shape == CornerShape::Round {
+            return None;
+        }
+        let frame = Rect::of_box(block);
+        let border = block.border_width.max(0.0).round() as i32;
+        let inner = Rect {
+            x: frame.x + border,
+            y: frame.y + border,
+            width: frame.width.saturating_sub((2 * border).max(0) as u32),
+            height: frame.height.saturating_sub((2 * border).max(0) as u32),
+        };
+        if inner.is_empty() {
+            return None;
+        }
+        let radius = (block.border_radius - block.border_width).max(0.0);
+        Some(Self {
+            shape: Shape::Box {
+                frame: inner,
+                radius,
+                corner: block.corner_shape,
+            },
+        })
+    }
+
     /// Reports whether the centre of pixel `(x, y)` is inside the shape.
     fn contains(&self, x: i64, y: i64) -> bool {
         let x = x as f32 + 0.5;
@@ -126,7 +159,138 @@ impl Polygon {
                 right,
                 bottom,
             } => x >= *left && x <= *right && y >= *top && y <= *bottom,
+            Shape::Box {
+                frame,
+                radius,
+                corner,
+            } => crate::corner::inside(
+                *frame,
+                *radius,
+                *corner,
+                0.0,
+                (x - 0.5) as i64,
+                (y - 0.5) as i64,
+            ),
         }
+    }
+}
+
+/// Returns the canvas rectangle a mask must save and restore.
+///
+/// A `clip-path` clips every layer of its element, including a shadow, an
+/// outline and a shape that reaches past the border box (`margin-box` or a
+/// negative `inset`). This region covers the box and each of those reaches, so
+/// the restore step can put their rejected pixels back.
+pub(crate) fn region(block: &BlockBox, frame: Rect) -> Rect {
+    let mut left = i64::from(frame.x);
+    let mut top = i64::from(frame.y);
+    let mut right = left + i64::from(frame.width);
+    let mut bottom = top + i64::from(frame.height);
+    if let Some(shadow) = block.shadow {
+        let whole = |value: f32| {
+            if value.is_finite() {
+                value.round() as i64
+            } else {
+                0
+            }
+        };
+        let spread = whole(shadow.spread);
+        let pad = spread + whole(shadow.blur.max(0.0) / 2.0).max(0);
+        let x = i64::from(frame.x) + whole(shadow.x);
+        let y = i64::from(frame.y) + whole(shadow.y);
+        let width = i64::from(frame.width) + 2 * spread;
+        let height = i64::from(frame.height) + 2 * spread;
+        left = left.min(x - spread - pad);
+        top = top.min(y - spread - pad);
+        right = right.max(x + width.max(0) + spread + pad);
+        bottom = bottom.max(y + height.max(0) + spread + pad);
+    }
+    if let Some(outline) = block.outline {
+        let whole = |value: f32| {
+            if value.is_finite() {
+                value.round() as i64
+            } else {
+                0
+            }
+        };
+        let reach = whole(outline.offset).abs() + whole(outline.width.max(0.0)).max(0);
+        left -= reach;
+        top -= reach;
+        right += reach;
+        bottom += reach;
+    }
+    if let Some(clip) = block.clip_path {
+        let origin_x = i64::from(frame.x);
+        let origin_y = i64::from(frame.y);
+        match clip {
+            Clip::Inset {
+                left: l,
+                top: t,
+                right: r,
+                bottom: b,
+            } => {
+                if l < 0.0 {
+                    left = left.min(origin_x + l.round() as i64);
+                }
+                if t < 0.0 {
+                    top = top.min(origin_y + t.round() as i64);
+                }
+                if r < 0.0 {
+                    right = right.max(origin_x + i64::from(frame.width) - r.round() as i64);
+                }
+                if b < 0.0 {
+                    bottom = bottom.max(origin_y + i64::from(frame.height) - b.round() as i64);
+                }
+            }
+            Clip::Circle { center, radius } => {
+                let r = if radius.is_finite() {
+                    radius.max(0.0)
+                } else {
+                    0.0
+                };
+                let cx = origin_x + center[0].round() as i64;
+                let cy = origin_y + center[1].round() as i64;
+                left = left.min(cx - r.ceil() as i64);
+                top = top.min(cy - r.ceil() as i64);
+                right = right.max(cx + r.ceil() as i64);
+                bottom = bottom.max(cy + r.ceil() as i64);
+            }
+            Clip::Ellipse { center, radii } => {
+                let rx = if radii[0].is_finite() {
+                    radii[0].max(0.0)
+                } else {
+                    0.0
+                };
+                let ry = if radii[1].is_finite() {
+                    radii[1].max(0.0)
+                } else {
+                    0.0
+                };
+                let cx = origin_x + center[0].round() as i64;
+                let cy = origin_y + center[1].round() as i64;
+                left = left.min(cx - rx.ceil() as i64);
+                top = top.min(cy - ry.ceil() as i64);
+                right = right.max(cx + rx.ceil() as i64);
+                bottom = bottom.max(cy + ry.ceil() as i64);
+            }
+            Clip::Polygon { points, count } => {
+                let count = count.min(points.len());
+                for point in points.iter().take(count) {
+                    let x = origin_x + point[0].round() as i64;
+                    let y = origin_y + point[1].round() as i64;
+                    left = left.min(x);
+                    top = top.min(y);
+                    right = right.max(x);
+                    bottom = bottom.max(y);
+                }
+            }
+        }
+    }
+    Rect {
+        x: i32::try_from(left).unwrap_or(i32::MIN),
+        y: i32::try_from(top).unwrap_or(i32::MIN),
+        width: u32::try_from((right - left).max(0)).unwrap_or(u32::MAX),
+        height: u32::try_from((bottom - top).max(0)).unwrap_or(u32::MAX),
     }
 }
 
@@ -157,11 +321,22 @@ pub(crate) fn save(image: &RgbaImage, frame: Rect) -> Vec<u8> {
     saved
 }
 
-/// Puts back every pixel of `frame` that the shape rejects.
+/// Puts back every pixel of `frame` that one shape rejects.
 ///
 /// `saved` comes from [`save`], which walked the same rectangle. A buffer of the
 /// wrong length restores nothing, so a mask never writes a stale pixel.
 pub(crate) fn restore(image: &mut RgbaImage, frame: Rect, polygon: &Polygon, saved: &[u8]) {
+    restore_masks(image, frame, std::slice::from_ref(polygon), saved);
+}
+
+/// Puts back every pixel of `frame` that any of `masks` rejects.
+///
+/// A pixel of a descendant stays only when every mask of its ancestors holds
+/// it, so the masks meet like nested clips do.
+pub(crate) fn restore_masks(image: &mut RgbaImage, frame: Rect, masks: &[Polygon], saved: &[u8]) {
+    if masks.is_empty() {
+        return;
+    }
     let width = i64::from(image.width());
     let height = i64::from(image.height());
     let left = i64::from(frame.x).max(0);
@@ -175,7 +350,7 @@ pub(crate) fn restore(image: &mut RgbaImage, frame: Rect, polygon: &Polygon, sav
     }
     for row in top..bottom {
         for column in left..right {
-            if polygon.contains(column, row) {
+            if masks.iter().all(|mask| mask.contains(column, row)) {
                 continue;
             }
             let offset = (((row - top) * across + (column - left)) * 4) as usize;

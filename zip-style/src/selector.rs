@@ -9,12 +9,22 @@ const XHTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
 /// Reads the facts that selector matching needs from a document.
 pub(crate) struct DomFacts<'a> {
     document: &'a Document,
+    /// The element the URL fragment of the document names, for `:target`.
+    target: Option<NodeId>,
 }
 
 impl<'a> DomFacts<'a> {
     /// Creates a view of one document.
     pub(crate) fn new(document: &'a Document) -> Self {
-        Self { document }
+        Self {
+            document,
+            target: None,
+        }
+    }
+
+    /// Creates a view of one document whose URL fragment names `target`.
+    pub(crate) fn with_target(document: &'a Document, target: Option<NodeId>) -> Self {
+        Self { document, target }
     }
 
     /// Returns the value of one attribute of `node`, in no namespace.
@@ -83,6 +93,10 @@ fn name_matches(actual: &str, expected: &str, ignore_case: bool) -> bool {
 
 impl ElementFacts for DomFacts<'_> {
     type Node = NodeId;
+
+    fn is_target(&self, node: Self::Node) -> bool {
+        self.target == Some(node)
+    }
 
     fn local_name(&self, node: Self::Node) -> Option<&str> {
         self.document.element_name(node)

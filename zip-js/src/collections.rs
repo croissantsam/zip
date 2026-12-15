@@ -243,8 +243,27 @@ const CLASSES: &str = r#"
     value: function (name) { return findNamed(itemsOf(this), String(name)); },
     writable: true, configurable: true
   });
+  // The iterator reads the live list on every step, so an element inserted
+  // after the iterator was made is still visited.
   Object.defineProperty(HTMLCollection.prototype, Symbol.iterator, {
-    value: function () { return itemsOf(this).slice()[Symbol.iterator](); },
+    value: function () {
+      var collection = this;
+      var index = 0;
+      itemsOf(collection);
+      var iterator = {
+        next: function () {
+          var list = itemsOf(collection);
+          if (index < list.length) {
+            var value = list[index];
+            index += 1;
+            return { value: value, done: false };
+          }
+          return { value: undefined, done: true };
+        }
+      };
+      iterator[Symbol.iterator] = function () { return iterator; };
+      return iterator;
+    },
     writable: true, configurable: true
   });
 
@@ -473,6 +492,41 @@ const CLASSES: &str = r#"
     return collectionFrom(function () {
       return descendants(document, function (element) {
         return element.localName === 'form' && element.namespaceURI === XHTML_NS;
+      });
+    });
+  };
+
+  // `form.elements`: the live collection of the listed elements whose form
+  // owner is the form, in tree order. A parsed form keeps `Element.prototype`,
+  // so the accessor goes there and checks the tag.
+  var LISTED = {
+    button: true, fieldset: true, input: true, object: true, output: true,
+    select: true, textarea: true
+  };
+  globalThis.__zipFormElements = function (form) {
+    return collectionFrom(function () {
+      return descendants(form, function (element) {
+        return element.namespaceURI === XHTML_NS && LISTED[element.localName] === true &&
+          element.form === form;
+      });
+    });
+  };
+  Object.defineProperty(ELEMENT, 'elements', {
+    get: function () {
+      if (this.localName === 'form') {
+        return globalThis.__zipFormElements(this);
+      }
+      return undefined;
+    },
+    configurable: true
+  });
+
+  // `document.scripts`: the live collection of the script elements of the
+  // document. The document module installs the getter.
+  globalThis.__zipDocumentScripts = function (document) {
+    return collectionFrom(function () {
+      return descendants(document, function (element) {
+        return element.localName === 'script' && element.namespaceURI === XHTML_NS;
       });
     });
   };

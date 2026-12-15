@@ -127,6 +127,8 @@ fn parse_html(
     })
     .flatten();
     if let Some(root) = root {
+        super::realm::note_document_root(scope, root);
+        super::connection::mark_subtree(root);
         return_value.set(node_object(scope, root).into());
     }
 }
@@ -148,6 +150,8 @@ fn parse_xml(
     })
     .flatten();
     if let Some(root) = root {
+        super::realm::note_document_root(scope, root);
+        super::connection::mark_subtree(root);
         return_value.set(node_object(scope, root).into());
     } else {
         // `undefined` would slip past the `null` check of the class.

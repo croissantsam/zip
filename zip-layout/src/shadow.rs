@@ -9,7 +9,8 @@
 //! a list the painter does not have. A form the reader does not know returns
 //! `None`, so a box paints no shadow rather than a wrong one.
 
-use crate::{BorderStyle, BoxShadow, Outline, color, pixel};
+use crate::color::calc;
+use crate::{BorderStyle, BoxShadow, Outline, color, font_size_px};
 use zip_style::{ComputedStyle, PropertyId};
 
 /// Reads the outline of one box.
@@ -23,7 +24,8 @@ pub(crate) fn outline(style: Option<&ComputedStyle<'_>>) -> Option<Outline> {
     if declared.eq_ignore_ascii_case("none") || declared.eq_ignore_ascii_case("hidden") {
         return None;
     }
-    let width = line_width(style.get(PropertyId::OutlineWidth));
+    let font = font_size_px(style);
+    let width = line_width(style.get(PropertyId::OutlineWidth), font);
     if width <= 0.0 {
         return None;
     }
@@ -35,7 +37,7 @@ pub(crate) fn outline(style: Option<&ComputedStyle<'_>>) -> Option<Outline> {
     };
     Some(Outline {
         width,
-        offset: pixel(style.get(PropertyId::OutlineOffset)).unwrap_or(0.0),
+        offset: length(style.get(PropertyId::OutlineOffset), font).unwrap_or(0.0),
         color,
         style: if declared.eq_ignore_ascii_case("dashed") {
             BorderStyle::Dashed
@@ -61,17 +63,18 @@ pub(crate) fn box_shadow(style: Option<&ComputedStyle<'_>>) -> Option<BoxShadow>
     let layer = split(value, ',')
         .into_iter()
         .find(|layer| !layer.is_empty() && !layer.eq_ignore_ascii_case("none"))?;
+    let font = font_size_px(style);
     let mut lengths = Vec::new();
     let mut color = None;
     for token in split(layer, ' ') {
         if token.is_empty() || token.eq_ignore_ascii_case("inset") {
             continue;
         }
-        match pixel(token) {
+        match length(token, font) {
             Some(value) => lengths.push(value),
             None => {
                 if color.is_none() {
-                    color = color::parse(token);
+                    color = color::parse_with(token, color::parse(style.get(PropertyId::Color)));
                 }
             }
         }
@@ -90,8 +93,8 @@ pub(crate) fn box_shadow(style: Option<&ComputedStyle<'_>>) -> Option<BoxShadow>
     })
 }
 
-/// Reads an outline width: a pixel length, or one of the three keywords.
-fn line_width(value: &str) -> f32 {
+/// Reads an outline width: a length, or one of the three keywords.
+fn line_width(value: &str, font: f32) -> f32 {
     let value = value.trim();
     if value.eq_ignore_ascii_case("thin") {
         return 1.0;
@@ -102,7 +105,12 @@ fn line_width(value: &str) -> f32 {
     if value.eq_ignore_ascii_case("thick") {
         return 5.0;
     }
-    pixel(value).unwrap_or(0.0)
+    length(value, font).unwrap_or(0.0)
+}
+
+/// Reads one shadow length: a plain length or a math function.
+fn length(text: &str, font: f32) -> Option<f32> {
+    calc::eval_px(text, 0.0, font as f64, font as f64 * 1.2).map(|value| value as f32)
 }
 
 /// Splits a value on one separator, ignoring the ones inside parentheses, so an

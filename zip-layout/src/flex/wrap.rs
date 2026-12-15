@@ -2,10 +2,11 @@
 
 use super::items::{Item, outer_height, row_outer};
 use super::line::{item_end, move_item};
+use super::rules;
 use crate::flex_style::{Align, Axis, Justify, Lines, Wrap, align_self, line_share, share};
 use crate::*;
 use zip_dom::Document;
-use zip_style::ComputedStyles;
+use zip_style::{ComputedStyle, ComputedStyles};
 
 /// Where one line landed on the cross axis.
 struct LineInfo {
@@ -48,10 +49,48 @@ fn break_lines(
     groups
 }
 
+/// Splits the items into the fewest lines with the smallest maximum main size.
+///
+/// `balance` asks the lines to be similar in length rather than packed full.
+/// Every candidate line count gets an even split of the items; the first split
+/// whose lines fit the available width wins.
+fn balance_lines(
+    items: &[Item],
+    styles: &ComputedStyles<'_>,
+    base: f32,
+    available: f32,
+    gap: f32,
+) -> Vec<Vec<usize>> {
+    let count = items.len();
+    if count == 0 {
+        return Vec::new();
+    }
+    let width = |index: usize| row_outer(&items[index], styles.get(items[index].node), base);
+    for lines in 1..=count {
+        let share = count.div_ceil(lines);
+        let mut groups: Vec<Vec<usize>> = Vec::new();
+        let mut fits = true;
+        for group in (0..count).collect::<Vec<_>>().chunks(share) {
+            let used: f32 = group.iter().map(|&index| width(index)).sum::<f32>()
+                + gap * group.len().saturating_sub(1) as f32;
+            if used > available + 0.01 {
+                fits = false;
+                break;
+            }
+            groups.push(group.to_vec());
+        }
+        if fits {
+            return groups;
+        }
+    }
+    vec![(0..count).collect()]
+}
+
 /// Lays out a wrapping row container and returns the container content height.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn layout(
     document: &Document,
+    box_style: Option<&ComputedStyle<'_>>,
     styles: &ComputedStyles<'_>,
     content: ContentRect,
     containing: Containing,
@@ -66,7 +105,11 @@ pub(super) fn layout(
     cross_gap: f32,
 ) -> f32 {
     let available = content.width.max(0.0);
-    let groups = break_lines(items, styles, content.width, available, main_gap);
+    let groups = if wrap.balanced() {
+        balance_lines(items, styles, content.width, available, main_gap)
+    } else {
+        break_lines(items, styles, content.width, available, main_gap)
+    };
     let mut infos: Vec<LineInfo> = Vec::with_capacity(groups.len());
     for group in &groups {
         let gaps = main_gap * group.len().saturating_sub(1) as f32;
@@ -123,22 +166,19 @@ pub(super) fn layout(
             let parent = ContentRect {
                 x: content.x + cursor,
                 y: content.y,
-                width: if items[index].automatic {
-                    items[index].main
-                } else {
-                    content.width
-                },
+                width: items[index].main,
                 height: content.height,
             };
             items[index].start = flow.boxes.len();
             items[index].run = flow.runs.len();
-            items[index].height = layout_block(
+            items[index].height = layout_block_sized(
                 document,
                 items[index].node,
                 styles,
                 content.y,
                 parent,
                 containing,
+                Some(items[index].main),
                 flow,
             );
             if scheme(style) == Scheme::Relative {
@@ -217,5 +257,21 @@ pub(super) fn layout(
             move_item(flow, item, end, 0.0, info.top + dy);
         }
     }
+    let mut extents = Vec::with_capacity(infos.len());
+    for (group, info) in groups.iter().zip(infos.iter()) {
+        let top = content.y + info.top;
+        rules::row_line(
+            flow,
+            box_style,
+            styles,
+            items,
+            group,
+            content.width,
+            top,
+            info.cross,
+        );
+        extents.push((top, info.cross));
+    }
+    rules::between_rows(flow, box_style, &extents, content.x, content.width);
     container
 }

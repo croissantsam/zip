@@ -141,6 +141,13 @@ pub struct Rule {
     /// True for a rule between rows, which is a horizontal line; false for a
     /// rule between columns.
     pub horizontal: bool,
+    /// Thickness of the rule line, from `rule-width`, in CSS pixels.
+    pub line_width: f32,
+    /// Color of the rule line, from `rule-color`, as 8-bit sRGB with straight
+    /// alpha.
+    pub color: [u8; 4],
+    /// Style of the rule line, from `rule-style`.
+    pub style: BorderStyle,
 }
 
 /// A 2D transform of a box, with `transform-origin` already applied.

@@ -71,13 +71,16 @@ never touches a script.
   for its width, and with `top` + `bottom` and `height: auto` for its height. A
   side of `auto` keeps the static position. A percentage offset resolves against
   the containing block, and `bottom` against an automatic height counts as
-  `auto`.
+  `auto`. A declared `height` is the border box height, padding and border
+  included.
 - `float: left|right` takes the box out of the flow and keeps its margin box in
   the band of the flow: following content wraps beside the floats of its first
   band, a negative margin lets two floats overlap, and a box that starts a
   formatting context (`overflow` other than `visible`, `display: flow-root`)
-  goes below the floats it meets. `clear` is not read, and text does not wrap
-  line by line beside a float.
+  goes below the floats it meets. A float never starts above an earlier float,
+  a float with `width: auto` shrinks to fit its content, and `clear` moves a
+  box below the floats on its side. Text does not wrap line by line beside a
+  float.
 - No `z-index` and no stacking context: paint order stays document order.
   `position: relative` on `body` or `html` is not applied, and `vh`, `vw` and
   `calc()` are not read.
@@ -157,14 +160,18 @@ never touches a script.
   `flex-basis` size, then `flex-grow` sharing the free space. `flex-wrap: wrap`
   cuts the items into lines when their outer size and the gaps pass the width,
   and `align-content` places those lines: `stretch`, `start`, `end`, `center`,
-  the three space forms, and `wrap-reverse` in the other order. A column
-  container wraps too: its items are measured once at the origin, because a
-  height exists only after that pass, and `flex/column.rs` then places them; a
-  container of `auto` height stays one line. `align-self` on an item overrides
-  `align-items` of the container, and a `margin: auto` on an item takes the
-  free space of its axis. An item does not shrink below its declared width: a
-  `flex-shrink` factor cannot pass a width to `layout_block`. A box that is not
-  a flex container takes the block flow unchanged.
+  the three space forms, and `wrap-reverse` in the other order. `flex-wrap:
+  balance` splits the items into the fewest lines of similar length, in a row
+  by width and in a column by height. A column container wraps too: its items
+  are measured once at the origin, because a height exists only after that
+  pass, and `flex/column.rs` then places them; a container of `auto` height
+  stays one line. An item with `visibility: collapse` takes no room on the
+  main axis and leaves no gap around it, and its boxes and runs are not
+  painted. `align-self` on an item overrides `align-items` of the container,
+  and a `margin: auto` on an item takes the free space of its axis. An item
+  does not shrink below its declared width: a `flex-shrink` factor cannot pass
+  a width to `layout_block`. A box that is not a flex container takes the block
+  flow unchanged.
 - A `textarea` is a control token in the line: `text/lines.rs` places it as an
   inline box that wraps to the next line when it does not fit, and
   `text/control.rs` gives it its border, its background, its width from `cols`
@@ -174,8 +181,11 @@ never touches a script.
   same box with an imposed content width instead, which `flex-shrink` and a
   `min-content` size need.
 - `clip_path` holds the `clip-path` shape of a box, resolved to its border
-  box: a `polygon()` of up to sixteen corners, a `circle()`, an `ellipse()` or
-  an `inset()`. A `path()`, a `url()` or an unknown form gives no clip.
+  box: a `polygon()` of up to sixteen corners, a `circle()`, an `ellipse()`, an
+  `inset()`, a `rect()`, an `xywh()`, part of `shape()` (`from`, `hline`,
+  `vline`, `line`, `close`), and the reference boxes beside a shape. `em`,
+  `ch`, `ex` and `rem` lengths resolve inside a shape. A `path()`, a `url()` or
+  an unknown form gives no clip.
 - `Layout::rules()` holds the gap rules the flex pass adds: one `Rule` per gap
   that carries a rule, with its rectangle in viewport pixels and its axis
   (`horizontal` true between rows). The painter draws them; the flex pass does

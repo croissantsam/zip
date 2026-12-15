@@ -28,6 +28,9 @@ use crate::ScriptError;
 /// The JavaScript classes and functions of the network surface.
 const NET: &str = include_str!("net.js");
 
+/// The `ReadableStream` that a response body is exposed as.
+const STREAM: &str = include_str!("stream.js");
+
 /// Identifier of one request started through a [`Network`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RequestId(u64);
@@ -75,6 +78,105 @@ impl RedirectMode {
     }
 }
 
+/// What a page asks the client to do with the HTTP cache of its request.
+///
+/// The values are the six names of `RequestInit.cache`. The transport decides
+/// what each one means; a host that keeps no cache reads them as the default.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RequestCache {
+    /// The usual lookup, `default`.
+    #[default]
+    Default,
+    /// Fetches from the network and stores nothing, `no-store`.
+    NoStore,
+    /// Fetches from the network and replaces the stored entry, `reload`.
+    Reload,
+    /// Validates the stored entry with the origin, `no-cache`.
+    NoCache,
+    /// Uses the stored entry without checking its freshness, `force-cache`.
+    ForceCache,
+    /// Uses only a stored entry, `only-if-cached`.
+    OnlyIfCached,
+}
+
+impl RequestCache {
+    /// Reads the `cache` member of a `RequestInit`.
+    ///
+    /// The script side refuses any other value, so an unknown one here can only
+    /// come from a host: it reads as the default.
+    fn parse(value: &str) -> Self {
+        match value {
+            "no-store" => Self::NoStore,
+            "reload" => Self::Reload,
+            "no-cache" => Self::NoCache,
+            "force-cache" => Self::ForceCache,
+            "only-if-cached" => Self::OnlyIfCached,
+            _ => Self::Default,
+        }
+    }
+}
+
+/// What a page asks the client to send as credentials with its request.
+///
+/// The three values of `RequestInit.credentials`. They decide whether the
+/// cookie jar is read and written, and whether the cache key carries them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CredentialsMode {
+    /// Sends no cookie, `omit`.
+    Omit,
+    /// Sends a cookie to the same origin only, `same-origin`.
+    #[default]
+    SameOrigin,
+    /// Sends a cookie to every origin, `include`.
+    Include,
+}
+
+impl CredentialsMode {
+    /// Reads the `credentials` member of a `RequestInit`.
+    ///
+    /// The script side refuses any other value, so an unknown one here can only
+    /// come from a host: it reads as the default.
+    fn parse(value: &str) -> Self {
+        match value {
+            "omit" => Self::Omit,
+            "include" => Self::Include,
+            _ => Self::SameOrigin,
+        }
+    }
+}
+
+/// What a page lets the client do when the answer comes from another origin.
+///
+/// The values of `RequestInit.mode` that the network surface acts on. The
+/// page already applies the same-origin and no-cors rules to the response,
+/// and the transport reads this to decide whether a cross-origin request
+/// needs a CORS preflight.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RequestMode {
+    /// Only the origin of the page is allowed, `same-origin`.
+    SameOrigin,
+    /// Another origin is allowed through CORS, `cors`.
+    #[default]
+    Cors,
+    /// Another origin is allowed without CORS, as an opaque response,
+    /// `no-cors`.
+    NoCors,
+}
+
+impl RequestMode {
+    /// Reads the `mode` member of a `RequestInit`.
+    ///
+    /// The script side refuses any other value, so an unknown one here can
+    /// only come from a host: it reads as the default.
+    fn parse(value: &str) -> Self {
+        match value {
+            "same-origin" => Self::SameOrigin,
+            "no-cors" => Self::NoCors,
+            _ => Self::Cors,
+        }
+    }
+}
+
 /// One request a page makes, already resolved against its base URL.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Request {
@@ -93,6 +195,12 @@ pub struct Request {
     /// The `referrerPolicy` of the request, such as
     /// `strict-origin-when-cross-origin`. An empty string means the default.
     pub referrer_policy: String,
+    /// What to do with the HTTP cache.
+    pub cache: RequestCache,
+    /// What to send as credentials.
+    pub credentials: CredentialsMode,
+    /// What cross-origin behavior the request asks for.
+    pub mode: RequestMode,
 }
 
 impl Request {
@@ -121,6 +229,11 @@ pub struct Response {
     pub url: String,
     /// Whether at least one redirect was followed.
     pub redirected: bool,
+    /// Every URL of the chain, in request order, ending with `url`.
+    ///
+    /// A response that followed no redirect has one entry, its own URL. A host
+    /// that answers from a blob or a cache fills it with the one URL it knows.
+    pub url_list: Vec<String>,
 }
 
 /// Why a request produced no response.
@@ -180,6 +293,14 @@ pub trait Network {
     fn cookie_bridge(&self) -> Option<std::sync::Arc<dyn crate::CookieBridge>> {
         None
     }
+
+    /// Tells the transport that the virtual time of the page moved by
+    /// `millis` milliseconds.
+    ///
+    /// The test harness fires a delayed timer at once and advances the page
+    /// clock by the delay, so a cache that ages an entry by its clock can
+    /// follow. A host that keeps no such clock ignores the call.
+    fn advance_time(&self, _millis: u64) {}
 }
 
 thread_local! {
@@ -250,8 +371,28 @@ pub fn send_blocking(request: Request) -> Result<Response, NetError> {
     })
 }
 
+/// Tells the network of this thread that the page clock moved on.
+///
+/// The harness calls this when it fires a delayed timer, with the delay the
+/// timer asked for. A host with no network, or one that keeps no clock, does
+/// nothing.
+pub(crate) fn advance_time(millis: u64) {
+    NETWORK.with(|cell| {
+        if let Some(network) = cell.borrow().as_ref() {
+            network.advance_time(millis);
+        }
+    });
+}
+
 /// Installs the network classes, `fetch` and the request bridge into a realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    let stream = crate::bindings::string(scope, STREAM)
+        .ok_or_else(|| crate::bindings::error("cannot allocate the stream classes"))?;
+    let stream_script = v8::Script::compile(scope, stream, None)
+        .ok_or_else(|| crate::bindings::error("cannot compile the stream classes"))?;
+    stream_script
+        .run(scope)
+        .ok_or_else(|| crate::bindings::error("cannot install the stream classes"))?;
     let source = crate::bindings::string(scope, NET)
         .ok_or_else(|| crate::bindings::error("cannot allocate the network classes"))?;
     let script = v8::Script::compile(scope, source, None)
@@ -263,7 +404,27 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     crate::bindings::set_function(scope, global, "__zipFetchStart", fetch_start);
     crate::bindings::set_function(scope, global, "__zipFetchCancel", fetch_cancel);
     crate::bindings::set_function(scope, global, "__zipFetchSync", fetch_sync);
+    crate::bindings::set_function(
+        scope,
+        global,
+        "__zipAdvanceNetworkTime",
+        advance_network_time,
+    );
     Ok(())
+}
+
+/// Runs `__zipAdvanceNetworkTime`: passes a page clock step to the host.
+fn advance_network_time(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let Some(raw) = arguments.get(0).number_value(scope) else {
+        return;
+    };
+    if raw.is_finite() && raw > 0.0 {
+        advance_time(raw as u64);
+    }
 }
 
 /// Runs `__zipFetchCancel`: stops one request of the page.
@@ -336,7 +497,10 @@ fn fetch_sync(
     return_value.set(answer.into());
 }
 
-/// Reads the seven arguments both bridges share as one [`Request`].
+/// Reads the ten arguments both bridges share as one [`Request`].
+///
+/// `XMLHttpRequest` passes only the first four, so its redirect mode, referrer,
+/// cache mode, credentials mode and request mode read as their defaults.
 fn read_request(
     scope: &mut PinScope<'_, '_>,
     arguments: &FunctionCallbackArguments<'_>,
@@ -362,6 +526,9 @@ fn read_request(
         redirect: RedirectMode::parse(&arguments.get(4).to_rust_string_lossy(scope)),
         referrer: arguments.get(5).to_rust_string_lossy(scope),
         referrer_policy: arguments.get(6).to_rust_string_lossy(scope),
+        cache: RequestCache::parse(&arguments.get(7).to_rust_string_lossy(scope)),
+        credentials: CredentialsMode::parse(&arguments.get(8).to_rust_string_lossy(scope)),
+        mode: RequestMode::parse(&arguments.get(9).to_rust_string_lossy(scope)),
     }
 }
 

@@ -14,7 +14,13 @@ use zip_style::{ComputedStyle, PropertyId};
 /// the free space that the narrow or the wide box leaves. Returns nothing: the
 /// caller reads the size and the margin back from `metrics`.
 pub(crate) fn clamp_width(style: Option<&ComputedStyle<'_>>, base: f32, metrics: &mut Horizontal) {
-    let declared = metrics.content_width;
+    let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
+    let border_box = crate::border_box(style);
+    let declared = if border_box {
+        metrics.content_width + edges
+    } else {
+        metrics.content_width
+    };
     let mut width = declared;
     if let Some(max) = length_px(style, PropertyId::MaxWidth, base) {
         width = width.min(max);
@@ -25,12 +31,20 @@ pub(crate) fn clamp_width(style: Option<&ComputedStyle<'_>>, base: f32, metrics:
     if width == declared {
         return;
     }
-    metrics.content_width = width.max(0.0);
-    let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
+    let content = if border_box {
+        (width - edges).max(0.0)
+    } else {
+        width.max(0.0)
+    };
+    metrics.content_width = content;
+    let outer = if border_box {
+        (width.max(0.0) - edges).max(0.0) + edges
+    } else {
+        content + edges
+    };
     let left = margin(style, PropertyId::MarginLeft, base, 0.0);
     let right = margin(style, PropertyId::MarginRight, base, 0.0);
-    let free = (base - metrics.content_width - edges - left.unwrap_or(0.0) - right.unwrap_or(0.0))
-        .max(0.0);
+    let free = (base - outer - left.unwrap_or(0.0) - right.unwrap_or(0.0)).max(0.0);
     // The rule of `horizontal`: a declared side keeps its value, one `auto`
     // side takes the free space, and two share it.
     metrics.margin_left = match (left, right) {
@@ -48,14 +62,20 @@ pub(crate) fn clamp_width(style: Option<&ComputedStyle<'_>>, base: f32, metrics:
 pub(crate) fn clamp_height(
     style: Option<&ComputedStyle<'_>>,
     base: Option<f32>,
+    width_base: f32,
     height: f32,
 ) -> f32 {
+    let edges = if crate::border_box(style) {
+        vertical_edges(style, width_base)
+    } else {
+        0.0
+    };
     let mut used = height;
     if let Some(max) = vertical_length(style, PropertyId::MaxHeight, base) {
-        used = used.min(max);
+        used = used.min((max - edges).max(0.0));
     }
     if let Some(min) = vertical_length(style, PropertyId::MinHeight, base) {
-        used = used.max(min);
+        used = used.max((min - edges).max(0.0));
     }
     used.max(0.0)
 }

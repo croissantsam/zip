@@ -54,22 +54,35 @@ TLS and connection pools belong here when implemented.
   comments, scripts and styles are skipped during the scan.
 
 - HTTP: `http:` over one TCP connection per request, with `Connection: close`.
-  A line ends with `\r\n` or with a lone `\n`; a bare `CR`, a `\r` that
-  follows a lone `\n`, a blank line that ends the field section with a lone
-  `\n`, a folded field line and a line cut by the end of the file are errors.
-  The two `\n` rules keep an ambiguous line end from splitting a message, as
-  `h1-parsing.tentative.html` and `lone-cr.window.js` require. The field section
+  A line ends with `\r\n` or with a lone `\n`, and one head uses one of the
+  two throughout: the status line sets the style, and a later line that ends
+  the other way is an error. A bare `CR`, a `\r` that follows a lone `\n`, a
+  folded field line and a line cut by the end of the file are errors. The rule
+  keeps an ambiguous line end from splitting a message, as
+  `h1-parsing.tentative.html` and `lone-cr.window.js` require, while a head
+  that ends every line with a lone `\n` still parses, as `status-code.py` and
+  `content-length/resources/identical-duplicates.asis` send. The field section
   also ends at the end of the connection, so a server that closes after its
   last field line sends a complete response with no body; `status-code.py` of
   the `h1-parsing` cases relies on it. The status code is one to three digits, 0 to 999, and an
   interim `1xx` response is skipped. Header names are tokens, values take
   `HTAB`, printable ASCII and obs-text, and duplicate pairs are kept in wire
-  order. Body framing is `Content-Length` (duplicate values must agree),
-  chunked, none for `HEAD`, `204` and `304`, and end of file otherwise.
-  `301`, `302` and `303` turn a `POST` into a body-less `GET`; `307` and `308`
-  keep the method and the body; `303` also turns any other method except
-  `HEAD` into `GET`. `Authorization` is dropped when a redirect leaves the
-  origin. Header section 64 KiB, body 64 MiB and 20 redirects are the limits.
+  order. A field name and value are byte strings in both directions: every
+  byte below `0x100` is one code point of the `String` that carries it, so a
+  page sends the bytes it set and reads the bytes the server sent without a
+  UTF-8 guess. A `Location` byte at or above `0x80` is percent-encoded as it
+  came when a redirect resolves the reference, so a raw `0xff` becomes `%FF`
+  and a raw UTF-8 sequence becomes its three escapes. Body framing is `Content-Length`, chunked, none for `HEAD`, `204` and
+  `304`, and end of file otherwise. Every `Content-Length` value, split on a
+  comma and trimmed, must be the same text: two that differ are an error, and a
+  single value that is not a decimal number is ignored, so the body runs to the
+  end of the connection. `301`, `302` and `303` turn a `POST` into a body-less
+  `GET`; `307` and `308` keep the method and the body; `303` also turns any
+  other method except `GET` and `HEAD` into `GET`. A redirect that empties the
+  body drops `Content-Length`, `Content-Type`, `Transfer-Encoding`,
+  `Content-Encoding`, `Content-Language` and `Content-Location`. `Authorization`
+  is dropped when a redirect leaves the origin. Header section 64 KiB, 1024
+  field lines, body 64 MiB and 20 redirects are the limits.
 - Referrer and origin: `Client::send_referring` takes the URL of the page and
   its `referrerPolicy`, and writes `Referer` for every hop from the policy
   measured against the hop URL, with the fragment and the credentials removed.
@@ -78,8 +91,11 @@ TLS and connection pools belong here when implemented.
   `Referrer-Policy` sets the policy of the hops after it. Once a policy emptied
   the referrer it stays empty, so a later policy cannot bring it back. `Origin`
   is the page origin, and only a hop that crosses an origin carries it, whether
-  the method is `GET` or not. The policy of the document itself, from a `<meta>`
-  or a response field, is not read: a page that sets it is not supported.
+  the method is `GET` or not. A chain that leaves the page origin and then
+  crosses again taints the request, so the hops after it carry `Origin: null`,
+  as `fetch/api/redirect/redirect-origin.any.js` checks. The policy of the
+  document itself, from a `<meta>` or a response field, is not read: a page
+  that sets it is not supported.
 - Cookies: `Set-Cookie` parsing covers `Domain`, `Path`, `Expires`, `Max-Age`,
   `Secure`, `HttpOnly` and `SameSite`; the field of a request is built with the
   RFC 6265 order and match rules. A value is every byte between the first `=`
@@ -92,16 +108,27 @@ TLS and connection pools belong here when implemented.
   value adds nothing. `Max-Age` takes digits with an optional `-` only, and a
   `__Secure-` or `__Host-` name checks its own rules. A secure cookie needs
   `https`, which the client cannot reach yet, so it stays in the jar and is
-  never sent. A public
+  never sent; a loopback host does not count as secure, because the
+  `cookies/prefix/` cases expect an `http` origin to refuse one. A field that a
+  page script writes cannot overwrite an `HttpOnly` cookie, so
+  `Client::store_cookie` changes nothing there. A public
   suffix list is not pinned, so `Domain=com` is not rejected. `SameSite` is
   kept and not applied: a page has one origin here. 3,000 cookies is the cap.
-- Cache: one entry per URL per `Vary` variant for `GET`, 200 entries,
-  freshness from `Cache-Control: max-age`, `Expires` and `Age`, or the
-  heuristic tenth of the age of a `Last-Modified`. `no-store`, `no-cache`,
-  `ETag` and a `304` work, and so do the request directives `no-cache`,
-  `max-age`, `min-fresh` and `max-stale`, a `206` range, and the invalidation
-  that an unsafe method asks for. A page never sees a `304`: it gets the stored
-  response.
+- Cache: one entry per URL per `Vary` variant and per credentials mode
+  (`CredentialsRequestMode`) for `GET`, 200 entries, freshness from
+  `Cache-Control: max-age`, `Expires` and `Age`, or the heuristic tenth of the
+  age of a `Last-Modified`. `no-store`, `no-cache`, `ETag` and a `304` work,
+  and so do the request directives `no-cache`, `max-age`, `min-fresh`,
+  `max-stale` and `only-if-cached`, a `206` range, and the invalidation that an
+  unsafe method asks for. `only-if-cached` answers a fresh entry, and a `504
+  Gateway Timeout` with no socket when the cache holds none. A page never sees
+  a `304`: it gets the stored response. A `No-Vary-Search` field makes two
+  URLs one resource: the cache ignores the parameters the field names, or all
+  of them except the ones it keeps, and their order when `key-order` asks for
+  it. A field the cache cannot read compares the URLs exactly.
+  `Client::advance_time` moves the clock of the cache `millis` milliseconds
+  ahead of the real time, so a harness that fires delayed timers at once sees
+  a stored entry age by the delay of the timer.
 - A `data:` URL is answered by the client, not by a socket: status `200`, the
   media type of the URL and its charset as `content-type`, the length as
   `content-length`, and the decoded payload as the body. `text/plain` without a
@@ -113,8 +140,10 @@ Not implemented: IDNA conversion, so hosts must be ASCII; `file:` host rules;
 full opaque path rules beyond merging a relative reference into the base path;
 base64 data payloads; `https:` and TLS; connection reuse; content coding
 (gzip, deflate, brotli), because the client sends no `Accept-Encoding`;
-`Upgrade` and WebSocket; HTTP/2; a public suffix list; `No-Vary-Search`;
-the request mode `only-if-cached`, which needs the page binding.
+`Upgrade` and WebSocket; HTTP/2; a public suffix list; port-bound cookies;
+the page cache modes `reload`, `force-cache` and `no-store` beyond the request
+headers the engine writes; a header value that is not UTF-8, so a `Location`
+with a raw `0xff` byte loses it.
 
 ## Invariants
 
@@ -171,9 +200,11 @@ client only through `fetch()` in `zip-js`, so they cannot run while the page
 binding is missing; the run and its expectation live in
 `tests/zip-expectations/wpt.fetch.expectations`.
 
-Both mid-2026 runs show the jar and the cache working under WPT only when the
-case needs no page API: the `cookies/` files read `document.cookie`, and the
-`fetch/http-cache/` files call `btoa`, so both suites sit at zero passing files
-while the transport is right. Measure a change to the jar or the cache with a
-throw-away example that serves `Set-Cookie` and `Cache-Control` over a loopback
-listener, and delete it after the run.
+The 2026-12-15 run shows the jar and the cache working under WPT: `cookies/`
+passes 481 of its 541 checks and 28 of its 126 files, and the four `fetch/`
+directories this crate owns pass 38 of 40, 221 of 234, 137 of 139 and 362 of
+382 checks. What is left in those directories needs a page API, a popup, an
+`https` origin or a real clock, not the transport. Measure a
+change to the jar or the cache with a throw-away example that serves
+`Set-Cookie` and `Cache-Control` over a loopback listener, and delete it after
+the run.

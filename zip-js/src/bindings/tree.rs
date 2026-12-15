@@ -208,8 +208,10 @@ pub(crate) fn node_append_child(
         None => return,
     }
     let observing = super::super::mutation::observing(scope);
+    super::super::realm::note_adoption(scope, parent, child);
+    let landed = inserted_nodes(child);
     let added = if observing {
-        inserted_nodes(child)
+        landed.clone()
     } else {
         Vec::new()
     };
@@ -218,10 +220,12 @@ pub(crate) fn node_append_child(
     } else {
         None
     };
+    super::super::custom_elements::disconnect_before(scope, &[child]);
     match with_session_mut(|session| dom::insert_before(&mut session.document, parent, child, None))
     {
         Some(Ok(())) => {
             clear_nonce(child);
+            super::super::shadow::notify(scope, parent);
             if observing {
                 super::super::mutation::announce_child_list(
                     scope,
@@ -232,6 +236,7 @@ pub(crate) fn node_append_child(
                     None,
                 );
             }
+            super::super::connection::post_connection(scope, parent, &landed);
             return_value.set(node_object(scope, child).into());
         }
         Some(Err(error)) => throw_dom_error(scope, error),
@@ -258,8 +263,10 @@ pub(crate) fn node_remove_child(
     } else {
         (None, None)
     };
+    super::super::custom_elements::disconnect_before(scope, &[child]);
     match with_session_mut(|session| session.document.remove_child(parent, child)) {
         Some(Ok(())) => {
+            super::super::shadow::notify(scope, parent);
             if observing {
                 super::super::mutation::announce_child_list(
                     scope,
@@ -318,8 +325,10 @@ pub(crate) fn node_insert_before(
         None => return,
     }
     let observing = super::super::mutation::observing(scope);
+    super::super::realm::note_adoption(scope, parent, child);
+    let landed = inserted_nodes(child);
     let added = if observing {
-        inserted_nodes(child)
+        landed.clone()
     } else {
         Vec::new()
     };
@@ -328,11 +337,13 @@ pub(crate) fn node_insert_before(
     } else {
         None
     };
+    super::super::custom_elements::disconnect_before(scope, &[child]);
     match with_session_mut(|session| {
         dom::insert_before(&mut session.document, parent, child, reference)
     }) {
         Some(Ok(())) => {
             clear_nonce(child);
+            super::super::shadow::notify(scope, parent);
             if observing {
                 super::super::mutation::announce_child_list(
                     scope,
@@ -343,6 +354,7 @@ pub(crate) fn node_insert_before(
                     reference,
                 );
             }
+            super::super::connection::post_connection(scope, parent, &landed);
             return_value.set(node_object(scope, child).into());
         }
         Some(Err(error)) => throw_dom_error(scope, error),
@@ -370,9 +382,11 @@ pub(crate) fn node_remove(
     } else {
         (None, None)
     };
+    super::super::custom_elements::disconnect_before(scope, &[node]);
     match with_session_mut(|session| dom::remove(&mut session.document, node)) {
         Some(Ok(())) => {
             if let Some(parent) = removed {
+                super::super::shadow::notify(scope, parent);
                 super::super::mutation::announce_child_list(
                     scope,
                     parent,
@@ -399,7 +413,10 @@ pub(crate) fn node_clone(
     };
     let deep = arguments.get(0).boolean_value(scope);
     match with_session_mut(|session| dom::clone_node(&mut session.document, node, deep)) {
-        Some(Ok(clone)) => return_value.set(node_object(scope, clone).into()),
+        Some(Ok(clone)) => {
+            super::super::shadow::clone_shadow(scope, node, clone);
+            return_value.set(node_object(scope, clone).into());
+        }
         Some(Err(error)) => throw_dom_error(scope, error),
         None => {}
     }
@@ -493,26 +510,78 @@ pub(crate) fn node_replace_all(
         }
     };
     if let Some(node) = node {
-        match with_session(|session| check_insertion(&session.document, parent, node, None, None)) {
-            Some(Ok(())) => {}
-            Some(Err(error)) => {
-                throw_insertion(scope, error);
+        // `replaceChildren` removes every child before it inserts, so a
+        // document parent has no element or doctype left when the pre-insert
+        // validity check runs. Only the rules that do not read the existing
+        // children apply.
+        let replacing_document = with_session(|session| {
+            dom::kind(&session.document, parent) == Some(dom::NodeKind::Document)
+        })
+        .unwrap_or(false);
+        if replacing_document {
+            let kind = with_session(|session| dom::kind(&session.document, node)).flatten();
+            let valid = matches!(
+                kind,
+                Some(
+                    dom::NodeKind::Doctype
+                        | dom::NodeKind::Element
+                        | dom::NodeKind::TemplateContents
+                )
+            );
+            if !valid {
+                throw_insertion(scope, InsertionError::Hierarchy);
                 return;
             }
-            None => return,
+            if kind == Some(dom::NodeKind::TemplateContents) {
+                let children = with_session(|session| children_of(&session.document, node))
+                    .unwrap_or_default();
+                let elements = children
+                    .iter()
+                    .filter(|child| {
+                        with_session(|session| dom::kind(&session.document, **child)).flatten()
+                            == Some(dom::NodeKind::Element)
+                    })
+                    .count();
+                let has_text = children.iter().any(|child| {
+                    with_session(|session| dom::kind(&session.document, *child)).flatten()
+                        == Some(dom::NodeKind::Text)
+                });
+                if elements > 1 || has_text {
+                    throw_insertion(scope, InsertionError::Hierarchy);
+                    return;
+                }
+            }
+        } else {
+            match with_session(|session| {
+                check_insertion(&session.document, parent, node, None, None)
+            }) {
+                Some(Ok(())) => {}
+                Some(Err(error)) => {
+                    throw_insertion(scope, error);
+                    return;
+                }
+                None => return,
+            }
         }
     }
     let observing = super::super::mutation::observing(scope);
+    if let Some(node) = node {
+        super::super::realm::note_adoption(scope, parent, node);
+    }
+    let landed = node.map(inserted_nodes).unwrap_or_default();
     let removed = if observing {
         with_session(|session| children_of(&session.document, parent)).unwrap_or_default()
     } else {
         Vec::new()
     };
     let added = if observing {
-        node.map(inserted_nodes).unwrap_or_default()
+        landed.clone()
     } else {
         Vec::new()
     };
+    let existing =
+        with_session(|session| children_of(&session.document, parent)).unwrap_or_default();
+    super::super::custom_elements::disconnect_before(scope, &existing);
     let result = with_session_mut(|session| {
         let document = &mut session.document;
         for child in children_of(document, parent) {
@@ -525,11 +594,13 @@ pub(crate) fn node_replace_all(
     });
     match result {
         Some(Ok(())) => {
+            super::super::shadow::notify(scope, parent);
             if observing && (!removed.is_empty() || !added.is_empty()) {
                 super::super::mutation::announce_child_list(
                     scope, parent, &added, &removed, None, None,
                 );
             }
+            super::super::connection::post_connection(scope, parent, &landed);
         }
         Some(Err(error)) => throw_dom_error(scope, error),
         None => {}
@@ -571,8 +642,10 @@ pub(crate) fn node_replace_child(
         None => return,
     }
     let observing = super::super::mutation::observing(scope);
+    super::super::realm::note_adoption(scope, parent, new_child);
+    let landed = inserted_nodes(new_child);
     let added = if observing {
-        inserted_nodes(new_child)
+        landed.clone()
     } else {
         Vec::new()
     };
@@ -581,10 +654,12 @@ pub(crate) fn node_replace_child(
     } else {
         (None, None)
     };
+    super::super::custom_elements::disconnect_before(scope, &[old_child]);
     match with_session_mut(|session| {
         dom::replace_child(&mut session.document, parent, new_child, old_child)
     }) {
         Some(Ok(())) => {
+            super::super::shadow::notify(scope, parent);
             if observing {
                 super::super::mutation::announce_child_list(
                     scope,
@@ -595,6 +670,7 @@ pub(crate) fn node_replace_child(
                     next,
                 );
             }
+            super::super::connection::post_connection(scope, parent, &landed);
             return_value.set(node_object(scope, old_child).into());
         }
         Some(Err(error)) => throw_dom_error(scope, error),

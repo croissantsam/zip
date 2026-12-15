@@ -1,32 +1,48 @@
-//! `customElements`: the registry of the defined custom element names.
+//! `customElements`: the registry of the defined custom element names, the
+//! upgrade of an element to its custom class, and the connected and
+//! disconnected callbacks.
 //!
-//! The registry holds one constructor per name. `define` checks the name and
-//! the constructor, `get` and `getName` read it back, and `whenDefined` answers
-//! a promise that settles on the definition. A name the standard reserves is
-//! refused with a `SyntaxError`.
+//! The registry holds one definition per name: the constructor, the local name
+//! it extends (`extends` of the options, for a customized built-in) and the
+//! lifecycle callbacks read from its prototype at `define` time. A registry is
+//! the global `customElements`, or an instance of `CustomElementRegistry` that
+//! a shadow root takes in its `customElementRegistry` option.
 //!
-//! An element does not upgrade yet: the element factory of the bindings makes
-//! every element with the prototype of its tag, and `HTMLElement` is not
-//! constructible. A definition therefore stands, but a created element keeps
-//! the surface of its tag. That limit is written in `AGENTS.md`.
+//! An element is a custom element candidate when it is an HTML element whose
+//! local name is a valid custom element name, or when it carries an `is`
+//! attribute that names a definition. The upgrade sets the prototype of the
+//! element to the prototype of the constructor and runs the constructor with
+//! the element as `this`: the constructor of the class calls `super()`, and
+//! the `HTMLElement` constructor here returns the element that is being
+//! upgraded (or a fresh element for `new MyElement()`).
+//!
+//! The host calls the hooks after a tree write: `__zipPostConnection` walks the
+//! new subtree, so a newly connected element upgrades and runs its
+//! `connectedCallback`, and the [`disconnect_before`] helper runs the
+//! `disconnectedCallback` of a subtree that leaves the document before the
+//! write. `moveBefore` calls `__zipCustomElementMoved`, which runs
+//! `connectedMoveCallback` or the disconnected/connected pair.
 
-use super::bindings::string;
+use super::bindings::{error, node_from_object, node_object, set_function, string};
+use super::realm;
+use super::with_session_mut;
 use crate::ScriptError;
-use v8::PinScope;
+use v8::{Array, FunctionCallbackArguments, PinScope, ReturnValue, Value};
+use zip_dom::NodeId;
 
-/// The registry and its JavaScript side.
-const REGISTRY: &str = r#"
+/// The registry, the custom element state and the hooks.
+const CLASSES: &str = r#"
 (function () {
   'use strict';
 
-  if (globalThis.customElements !== undefined) {
+  if (globalThis.__zipCustomElementClasses === true) {
     return;
   }
+  globalThis.__zipCustomElementClasses = true;
 
-  var DEFINITIONS = new Map();
-  var WAITING = new Map();
+  var XHTML = 'http://www.w3.org/1999/xhtml';
 
-  // A custom element name: a lowercase ASCII letter, one hyphen, and no
+  // A valid custom element name: a lowercase ASCII letter, one hyphen, and no
   // uppercase ASCII letter anywhere.
   var VALID = /^[a-z][^A-Z]*-[^A-Z]*$/;
   // The names the standard keeps for its own use.
@@ -36,93 +52,724 @@ const REGISTRY: &str = r#"
     'font-face-name': true, 'missing-glyph': true
   };
 
-  function isValid(name) {
-    return VALID.test(name) && RESERVED[name] !== true;
+  // The HTML tags that a customized built-in can extend.
+  var BUILTIN = {
+    a: true, abbr: true, address: true, area: true, article: true,
+    aside: true, audio: true, b: true, base: true, bdi: true, bdo: true,
+    blockquote: true, body: true, br: true, button: true, canvas: true,
+    caption: true, cite: true, code: true, col: true, colgroup: true,
+    data: true, datalist: true, dd: true, del: true, details: true,
+    dfn: true, dialog: true, div: true, dl: true, dt: true, em: true,
+    embed: true, fieldset: true, figcaption: true, figure: true,
+    footer: true, form: true, h1: true, h2: true, h3: true, h4: true,
+    h5: true, h6: true, head: true, header: true, hgroup: true, hr: true,
+    html: true, i: true, iframe: true, img: true, input: true,
+    ins: true, kbd: true, label: true, legend: true, li: true, link: true,
+    main: true, map: true, mark: true, menu: true, meta: true, meter: true,
+    nav: true, noscript: true, object: true, ol: true, optgroup: true,
+    option: true, output: true, p: true, picture: true, pre: true,
+    progress: true, q: true, rp: true, rt: true, ruby: true, s: true,
+    samp: true, script: true, search: true, section: true, select: true,
+    slot: true, small: true, source: true, span: true, strong: true,
+    style: true, sub: true, summary: true, sup: true, table: true,
+    tbody: true, td: true, template: true, textarea: true, tfoot: true,
+    th: true, thead: true, time: true, title: true, tr: true,
+    track: true, u: true, ul: true, var: true, video: true, wbr: true
+  };
+
+  function isValidName(name) {
+    return typeof name === 'string' && VALID.test(name) && RESERVED[name] !== true;
   }
 
   function syntaxError(message) {
     return new DOMException(message, 'SyntaxError');
   }
 
-  function CustomElementRegistry() {
-    throw new TypeError('Illegal constructor');
+  // element -> {state: 'custom' | 'undefined' | 'failed', def, registry}
+  var STATES = new WeakMap();
+  // element -> the registry an element took from a createElement option
+  var ELEMENT_REGISTRY = new WeakMap();
+  // shadow root -> the registry its attachShadow option gave it
+  var ROOT_REGISTRY = new WeakMap();
+  // registry object -> {definitions, constructors, waiting, roots}
+  var REGISTRIES = new WeakMap();
+  // constructor -> definition, for `new MyElement()`
+  var CTOR_DEFS = new Map();
+
+  function report(error) {
+    if (typeof globalThis.reportError === 'function') {
+      try {
+        globalThis.reportError(error);
+      } catch (ignored) {}
+    }
   }
 
-  CustomElementRegistry.prototype.define = function (name, constructor) {
+  // Returns the state record of one registry object.
+  function recordOf(registry) {
+    var record = REGISTRIES.get(registry);
+    if (record === undefined) {
+      throw new TypeError('Illegal invocation');
+    }
+    return record;
+  }
+
+  function CustomElementRegistry() {
+    if (new.target === undefined) {
+      throw new TypeError(
+        "Class constructor CustomElementRegistry cannot be invoked without 'new'");
+    }
+    var record = {
+      registry: this,
+      definitions: new Map(),
+      constructors: new Map(),
+      waiting: new Map(),
+      roots: new Set()
+    };
+    REGISTRIES.set(this, record);
+  }
+  Object.defineProperty(CustomElementRegistry.prototype, Symbol.toStringTag, {
+    value: 'CustomElementRegistry', configurable: true
+  });
+
+  CustomElementRegistry.prototype.define = function define(name, constructor, options) {
     if (arguments.length < 2) {
       throw new TypeError(
         "Failed to execute 'define': 2 arguments required.");
     }
+    var record = recordOf(this);
     var key = String(name);
-    if (!isValid(key)) {
+    if (!isValidName(key)) {
       throw syntaxError("'" + key + "' is not a valid custom element name");
     }
     if (typeof constructor !== 'function') {
       throw new TypeError('The constructor is not callable');
     }
-    if (DEFINITIONS.has(key)) {
+    if (record.definitions.has(key)) {
       throw new DOMException(
         "the name '" + key + "' is already defined", 'NotSupportedError');
     }
-    DEFINITIONS.set(key, constructor);
-    var waiting = WAITING.get(key);
+    if (record.constructors.has(constructor)) {
+      throw new DOMException(
+        'the constructor is already registered', 'NotSupportedError');
+    }
+    var extendsName = null;
+    if (options !== undefined && options !== null) {
+      var ext = options['extends'];
+      if (ext !== undefined) {
+        var extName = String(ext);
+        if (BUILTIN[extName] !== true) {
+          throw new DOMException(
+            "'" + extName + "' is not a valid built-in element to extend",
+            'NotSupportedError');
+        }
+        extendsName = extName;
+      }
+    }
+    var prototype = constructor.prototype;
+    if (prototype === null ||
+        (typeof prototype !== 'object' && typeof prototype !== 'function')) {
+      throw new TypeError('The constructor has no prototype');
+    }
+    function callback(name) {
+      var value = prototype[name];
+      return typeof value === 'function' ? value : null;
+    }
+    var definition = {
+      name: key,
+      ctor: constructor,
+      extends: extendsName,
+      registry: this,
+      callbacks: {
+        connected: callback('connectedCallback'),
+        disconnected: callback('disconnectedCallback'),
+        connectedMove: callback('connectedMoveCallback'),
+        attributeChanged: callback('attributeChangedCallback')
+      }
+    };
+    record.definitions.set(key, definition);
+    record.constructors.set(constructor, definition);
+    CTOR_DEFS.set(constructor, definition);
+
+    // Upgrade the elements that already exist in the document, or in a shadow
+    // root whose registry this one is.
+    var found = [];
+    if (this === GLOBAL) {
+      collectUpgrades(globalThis.document, definition, this, found);
+    }
+    record.roots.forEach(function (root) {
+      collectUpgrades(root, definition, this, found);
+    }, this);
+    var upgraded = [];
+    for (var index = 0; index < found.length; index++) {
+      var element = found[index];
+      if (upgrade(element, definition, this) === true) {
+        upgraded.push(element);
+      }
+    }
+    for (var second = 0; second < upgraded.length; second++) {
+      var connected = upgraded[second];
+      if (connected.isConnected === true) {
+        callCallback(definition.callbacks.connected, connected);
+      }
+    }
+
+    var waiting = record.waiting.get(key);
     if (waiting !== undefined) {
-      WAITING.delete(key);
-      for (var index = 0; index < waiting.length; index++) {
-        waiting[index](constructor);
+      record.waiting.delete(key);
+      for (var waiter = 0; waiter < waiting.length; waiter++) {
+        waiting[waiter](constructor);
       }
     }
   };
 
-  CustomElementRegistry.prototype.get = function (name) {
-    return DEFINITIONS.get(String(name));
+  CustomElementRegistry.prototype.get = function get(name) {
+    var record = recordOf(this);
+    var definition = record.definitions.get(String(name));
+    return definition === undefined ? undefined : definition.ctor;
   };
 
-  CustomElementRegistry.prototype.getName = function (constructor) {
-    var found = null;
-    DEFINITIONS.forEach(function (value, key) {
-      if (found === null && value === constructor) {
-        found = key;
-      }
-    });
-    return found;
+  CustomElementRegistry.prototype.getName = function getName(constructor) {
+    var record = recordOf(this);
+    var definition = record.constructors.get(constructor);
+    return definition === undefined ? null : definition.name;
   };
 
-  CustomElementRegistry.prototype.whenDefined = function (name) {
+  CustomElementRegistry.prototype.whenDefined = function whenDefined(name) {
+    var record = recordOf(this);
     var key = String(name);
-    if (!isValid(key)) {
-      return Promise.reject(syntaxError("'" + key + "' is not a valid custom element name"));
+    if (!isValidName(key)) {
+      return Promise.reject(
+        syntaxError("'" + key + "' is not a valid custom element name"));
     }
-    var defined = DEFINITIONS.get(key);
+    var defined = record.definitions.get(key);
     if (defined !== undefined) {
-      return Promise.resolve(defined);
+      return Promise.resolve(defined.ctor);
     }
     return new Promise(function (resolve) {
-      var waiting = WAITING.get(key);
+      var waiting = record.waiting.get(key);
       if (waiting === undefined) {
         waiting = [];
-        WAITING.set(key, waiting);
+        record.waiting.set(key, waiting);
       }
       waiting.push(resolve);
     });
   };
 
-  var instance = Object.create(CustomElementRegistry.prototype);
+  // Walks `node` and its shadow-including descendants in tree order. The
+  // contents of a template never connect, so the walk does not enter them.
+  function walk(node, visit) {
+    if (node === null || typeof node !== 'object') {
+      return;
+    }
+    visit(node);
+    if (node.nodeType === 1) {
+      if (node.localName === 'template' && node.content !== null &&
+          node.content !== undefined) {
+        return;
+      }
+      var shadow = typeof globalThis.__zipShadowRootOf === 'function'
+        ? globalThis.__zipShadowRootOf(node) : null;
+      if (shadow !== null && shadow !== undefined) {
+        var shadowChildren = shadow.childNodes;
+        for (var shadowIndex = 0; shadowIndex < shadowChildren.length; shadowIndex++) {
+          walk(shadowChildren[shadowIndex], visit);
+        }
+      }
+    }
+    var children = node.childNodes;
+    if (children === undefined || children === null) {
+      return;
+    }
+    for (var index = 0; index < children.length; index++) {
+      walk(children[index], visit);
+    }
+  }
+
+  // Returns the registry of an element: its own, the one of the shadow root
+  // that holds it, or the global registry of the realm.
+  function registryFor(element) {
+    var own = ELEMENT_REGISTRY.get(element);
+    if (own !== undefined) {
+      return own;
+    }
+    var root = element;
+    for (;;) {
+      var parent = root.parentNode;
+      if (parent === null || parent === undefined) {
+        break;
+      }
+      root = parent;
+    }
+    if (typeof globalThis.__zipShadowHost === 'function') {
+      var host = globalThis.__zipShadowHost(root);
+      if (host !== null && host !== undefined) {
+        var chosen = ROOT_REGISTRY.get(root);
+        if (chosen !== undefined) {
+          return chosen;
+        }
+        return GLOBAL;
+      }
+    }
+    return GLOBAL;
+  }
+
+  // Returns the definition an element names in its registry, or undefined.
+  function definitionFor(element) {
+    if (element === null || typeof element !== 'object' ||
+        element.nodeType !== 1 || element.namespaceURI !== XHTML) {
+      return undefined;
+    }
+    var localName = element.localName;
+    if (typeof localName !== 'string') {
+      return undefined;
+    }
+    var isValue = null;
+    if (typeof element.getAttribute === 'function') {
+      var raw = element.getAttribute('is');
+      if (typeof raw === 'string' && raw !== '') {
+        isValue = raw;
+      }
+    }
+    var name;
+    if (isValue !== null) {
+      name = isValue;
+    } else if (isValidName(localName)) {
+      name = localName;
+    } else {
+      return undefined;
+    }
+    var registry = registryFor(element);
+    var record = REGISTRIES.get(registry);
+    if (record === undefined) {
+      return undefined;
+    }
+    var definition = record.definitions.get(name);
+    if (definition === undefined) {
+      return undefined;
+    }
+    if (definition.extends !== null && definition.extends !== localName) {
+      return undefined;
+    }
+    return definition;
+  }
+
+  // True when `element` is an HTML element that names a custom definition.
+  function isCandidate(element) {
+    if (element === null || typeof element !== 'object' ||
+        element.nodeType !== 1 || element.namespaceURI !== XHTML) {
+      return false;
+    }
+    var localName = element.localName;
+    if (typeof localName !== 'string') {
+      return false;
+    }
+    if (typeof element.getAttribute === 'function') {
+      var raw = element.getAttribute('is');
+      if (typeof raw === 'string' && raw !== '') {
+        return true;
+      }
+    }
+    return isValidName(localName);
+  }
+
+  // The construction record of the upgrade in progress. The `HTMLElement`
+  // constructor returns this element when the class that is being constructed
+  // calls `super()`.
+  var CONSTRUCTING = null;
+
+  // Upgrades `element` to `definition`. Returns true when the constructor ran.
+  function upgrade(element, definition, registry) {
+    var existing = STATES.get(element);
+    if (existing !== undefined && existing.state === 'custom') {
+      return false;
+    }
+    STATES.set(element, {state: 'custom', def: definition, registry: registry});
+    if (Object.getPrototypeOf(element) !== definition.ctor.prototype) {
+      Object.setPrototypeOf(element, definition.ctor.prototype);
+    }
+    var frame = {ctor: definition.ctor, element: element, def: definition, used: false};
+    var previous = CONSTRUCTING;
+    CONSTRUCTING = frame;
+    try {
+      Reflect.construct(definition.ctor, [], definition.ctor);
+    } catch (error) {
+      STATES.set(element, {state: 'failed', def: definition, registry: registry});
+      report(error);
+    } finally {
+      CONSTRUCTING = previous;
+    }
+    return true;
+  }
+
+  function callCallback(callback, element) {
+    if (callback === null || callback === undefined) {
+      return;
+    }
+    try {
+      callback.call(element);
+    } catch (error) {
+      report(error);
+    }
+  }
+
+  // Upgrades the unknown candidate `element` when its registry defines it.
+  function upgradeCandidate(element) {
+    var state = STATES.get(element);
+    if (state !== undefined && state.state === 'custom') {
+      return state;
+    }
+    var definition = definitionFor(element);
+    if (definition === undefined) {
+      if (isCandidate(element) && state === undefined) {
+        STATES.set(element, {
+          state: 'undefined', def: undefined, registry: registryFor(element)
+        });
+      }
+      return STATES.get(element);
+    }
+    upgrade(element, definition, definition.registry);
+    return STATES.get(element);
+  }
+
+  // Finds the unknown candidate elements of a registered definition under
+  // `root`, in shadow-including tree order.
+  function collectUpgrades(root, definition, registry, found) {
+    if (root === null || root === undefined) {
+      return;
+    }
+    walk(root, function (element) {
+      if (element.nodeType !== 1 || element.namespaceURI !== XHTML) {
+        return;
+      }
+      if (registryFor(element) !== registry) {
+        return;
+      }
+      var state = STATES.get(element);
+      if (state !== undefined && state.state !== 'undefined') {
+        return;
+      }
+      var localName = element.localName;
+      if (definition.extends === null) {
+        if (localName !== definition.name) {
+          return;
+        }
+      } else {
+        if (localName !== definition.extends) {
+          return;
+        }
+        var raw = typeof element.getAttribute === 'function'
+          ? element.getAttribute('is') : null;
+        if (raw !== definition.name) {
+          return;
+        }
+      }
+      found.push(element);
+    });
+  }
+
+  // The constructor of `HTMLElement`: `new MyElement()` creates an element,
+  // `super()` inside an upgrade returns the element that is being upgraded,
+  // and a direct `new HTMLElement()` is an illegal constructor.
+  var NativeHTMLElement = globalThis.HTMLElement;
+  function HTMLElement() {
+    if (new.target === undefined || new.target === HTMLElement) {
+      throw new TypeError('Illegal constructor');
+    }
+    if (CONSTRUCTING !== null && CONSTRUCTING.ctor === new.target &&
+        CONSTRUCTING.used === false) {
+      CONSTRUCTING.used = true;
+      Object.setPrototypeOf(CONSTRUCTING.element, CONSTRUCTING.def.ctor.prototype);
+      return CONSTRUCTING.element;
+    }
+    var definition = CTOR_DEFS.get(new.target);
+    if (definition === undefined) {
+      throw new TypeError('Illegal constructor');
+    }
+    var localName = definition.extends !== null ? definition.extends : definition.name;
+    var element = typeof globalThis.__zipCustomCreate === 'function'
+      ? globalThis.__zipCustomCreate(localName) : undefined;
+    if (element === undefined || element === null) {
+      throw new TypeError('Illegal constructor');
+    }
+    if (definition.extends !== null) {
+      element.setAttribute('is', definition.name);
+    }
+    STATES.set(element, {
+      state: 'custom', def: definition, registry: definition.registry
+    });
+    Object.setPrototypeOf(element, definition.ctor.prototype);
+    return element;
+  }
+  Object.defineProperty(HTMLElement, 'name', {value: 'HTMLElement', configurable: true});
+  Object.defineProperty(HTMLElement, 'length', {value: 0, configurable: true});
+  HTMLElement.prototype = NativeHTMLElement.prototype;
+  var hasInstance = Object.getOwnPropertyDescriptor(
+    NativeHTMLElement, Symbol.hasInstance);
+  if (hasInstance !== undefined) {
+    Object.defineProperty(HTMLElement, Symbol.hasInstance, hasInstance);
+  }
+  Object.defineProperty(HTMLElement.prototype, 'constructor', {
+    value: HTMLElement, writable: true, configurable: true
+  });
+  globalThis.HTMLElement = HTMLElement;
+
+  // A custom element is not an HTMLUnknownElement.
+  var Unknown = globalThis.HTMLUnknownElement;
+  if (Unknown !== undefined && Unknown !== null) {
+    var unknownInstance = Object.getOwnPropertyDescriptor(Unknown, Symbol.hasInstance);
+    if (unknownInstance !== undefined && typeof unknownInstance.value === 'function') {
+      var previousInstance = unknownInstance.value;
+      Object.defineProperty(Unknown, Symbol.hasInstance, {
+        value: function (value) {
+          var state = STATES.get(value);
+          if (state !== undefined && state.state === 'custom') {
+            return false;
+          }
+          return previousInstance.call(this, value);
+        },
+        configurable: true
+      });
+    }
+  }
+
+  // Creates the global registry.
+  var GLOBAL = new CustomElementRegistry();
   Object.defineProperty(globalThis, 'customElements', {
-    value: instance, writable: false, enumerable: true, configurable: true
+    value: GLOBAL, writable: false, enumerable: true, configurable: true
   });
   globalThis.CustomElementRegistry = CustomElementRegistry;
+
+  // Element.customElementRegistry.
+  Object.defineProperty(Element.prototype, 'customElementRegistry', {
+    get: function () {
+      if (this === null || typeof this !== 'object' || this.nodeType !== 1) {
+        return undefined;
+      }
+      return registryFor(this);
+    },
+    configurable: true
+  });
+
+  // The hook of `document.createElement` and `createElementNS`: an element the
+  // creator made takes its `is` and registry options and upgrades at once.
+  globalThis.__zipCustomElementCreated = function (element, args) {
+    if (element === null || typeof element !== 'object' || element.nodeType !== 1) {
+      return;
+    }
+    if (element.namespaceURI !== XHTML) {
+      return;
+    }
+    var options;
+    if (args !== undefined && args !== null) {
+      if (args.length >= 3 && args[2] !== null && typeof args[2] === 'object') {
+        options = args[2];
+      } else if (args.length === 2 && args[1] !== null && typeof args[1] === 'object') {
+        options = args[1];
+      }
+    }
+    if (options !== undefined) {
+      var registryOption = options.customElementRegistry;
+      if (registryOption !== undefined) {
+        ELEMENT_REGISTRY.set(element, registryOption);
+      }
+      var isOption = options.is;
+      if (isOption !== undefined && isOption !== null) {
+        var isName = String(isOption);
+        element.setAttribute('is', isName);
+      }
+    }
+    upgradeCandidate(element);
+  };
+
+  // The hook of `attachShadow`: a shadow root with a scoped registry.
+  globalThis.__zipCustomElementShadowRoot = function (root, registry) {
+    if (root === null || typeof root !== 'object') {
+      return;
+    }
+    if (registry === undefined || registry === null) {
+      return;
+    }
+    ROOT_REGISTRY.set(root, registry);
+    var record = REGISTRIES.get(registry);
+    if (record !== undefined) {
+      record.roots.add(root);
+    }
+  };
+
+  // The hook after an insertion: a newly connected element upgrades and runs
+  // its `connectedCallback`.
+  globalThis.__zipCustomElementConnected = function (nodes) {
+    if (nodes === null || nodes === undefined) {
+      return;
+    }
+    for (var index = 0; index < nodes.length; index++) {
+      walk(nodes[index], function (element) {
+        if (element.nodeType !== 1) {
+          return;
+        }
+        if (element.isConnected !== true) {
+          return;
+        }
+        var state = upgradeCandidate(element);
+        if (state !== undefined && state.state === 'custom') {
+          callCallback(state.def.callbacks.connected, element);
+        }
+      });
+    }
+  };
+
+  // The hook before a removal: the disconnected callbacks of a connected
+  // subtree run while the subtree is still connected, as the standard says.
+  globalThis.__zipCustomElementDisconnect = function (nodes) {
+    if (globalThis.__zipSuppressConnection === true) {
+      return;
+    }
+    if (nodes === null || nodes === undefined) {
+      return;
+    }
+    for (var index = 0; index < nodes.length; index++) {
+      var node = nodes[index];
+      if (node === null || typeof node !== 'object' || node.isConnected !== true) {
+        continue;
+      }
+      walk(node, function (element) {
+        if (element.nodeType !== 1) {
+          return;
+        }
+        var state = STATES.get(element);
+        if (state !== undefined && state.state === 'custom') {
+          callCallback(state.def.callbacks.disconnected, element);
+        }
+      });
+    }
+  };
+
+  // The hook after `moveBefore`: the moved node stays connected, and each
+  // custom element in its shadow-including subtree runs `connectedMoveCallback`
+  // when it has one, otherwise `disconnectedCallback` then `connectedCallback`.
+  globalThis.__zipCustomElementMoved = function (node) {
+    if (node === null || typeof node !== 'object' || node.isConnected !== true) {
+      return;
+    }
+    walk(node, function (element) {
+      if (element.nodeType !== 1) {
+        return;
+      }
+      var state = upgradeCandidate(element);
+      if (state === undefined || state.state !== 'custom') {
+        return;
+      }
+      var callbacks = state.def.callbacks;
+      try {
+        if (callbacks.connectedMove !== null) {
+          callbacks.connectedMove.call(element);
+        } else {
+          if (callbacks.disconnected !== null) {
+            callbacks.disconnected.call(element);
+          }
+          if (callbacks.connected !== null) {
+            callbacks.connected.call(element);
+          }
+        }
+      } catch (error) {
+        report(error);
+      }
+    });
+  };
+
+  // Kept for the registry surface: the callbacks of a definition.
+  globalThis.__zipCustomElementCallbacks = function (element) {
+    var state = STATES.get(element);
+    return state === undefined || state.state !== 'custom' ? null : state.def.callbacks;
+  };
 })();
 "#;
 
 /// Installs `customElements` into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let failure = || ScriptError {
-        name: "Error".to_owned(),
-        message: "cannot install the custom element registry".to_owned(),
-    };
-    let source = string(scope, REGISTRY).ok_or_else(failure)?;
-    let script = v8::Script::compile(scope, source, None).ok_or_else(failure)?;
-    script.run(scope).ok_or_else(failure)?;
+    let source = string(scope, CLASSES)
+        .ok_or_else(|| error("cannot allocate the custom element registry"))?;
+    let script = v8::Script::compile(scope, source, None)
+        .ok_or_else(|| error("cannot compile the custom element registry"))?;
+    script
+        .run(scope)
+        .ok_or_else(|| error("cannot install the custom element registry"))?;
+    let global = scope.get_current_context().global(scope);
+    set_function(scope, global, "__zipCustomCreate", host_create);
     Ok(())
+}
+
+/// Creates an element node in the document of the current realm.
+///
+/// The `HTMLElement` constructor of the module calls this for `new MyElement()`:
+/// the element is detached, belongs to the document `document` of the realm and
+/// has the prototype the module then sets.
+fn host_create(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let local_name = arguments.get(0).to_rust_string_lossy(scope);
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, "document") else {
+        return;
+    };
+    let Some(document) = global
+        .get(scope, key.into())
+        .and_then(|value| value.to_object(scope))
+    else {
+        return;
+    };
+    let Some(root) = node_from_object(scope, document) else {
+        return;
+    };
+    let Some(node) = with_session_mut(|session| session.document.create_element(&local_name))
+    else {
+        return;
+    };
+    let object = node_object(scope, node);
+    if let Some(owner_key) = string(scope, "__zipOwner") {
+        let _ = object.set(scope, owner_key.into(), document.into());
+    }
+    realm::remember_owner_document(node, root);
+    return_value.set(object.into());
+}
+
+/// Runs the disconnected callbacks of `nodes` before a tree write removes them.
+///
+/// Called before the write, while the nodes are still connected: a node of a
+/// detached tree reports `isConnected` false and does nothing. A move of
+/// `moveBefore` sets the suppress flag, so its own hook runs the callbacks.
+pub(crate) fn disconnect_before(scope: &mut PinScope<'_, '_>, nodes: &[NodeId]) {
+    call_nodes_hook(scope, "__zipCustomElementDisconnect", nodes);
+}
+
+/// Calls one global hook with an array of node wrappers.
+fn call_nodes_hook(scope: &mut PinScope<'_, '_>, name: &str, nodes: &[NodeId]) {
+    let Some(hook) = hook(scope, name) else {
+        return;
+    };
+    let array = Array::new(scope, nodes.len() as i32);
+    for (index, node) in nodes.iter().enumerate() {
+        let object = node_object(scope, *node);
+        array.set_index(scope, index as u32, object.into());
+    }
+    let this = global(scope);
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    hook.call(&try_catch, this.into(), &[array.into()]);
+}
+
+/// Returns the global hook function of the module, when it exists.
+fn hook<'s>(scope: &mut PinScope<'s, '_>, name: &str) -> Option<v8::Local<'s, v8::Function>> {
+    let global = scope.get_current_context().global(scope);
+    let key = string(scope, name)?;
+    global
+        .get(scope, key.into())
+        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+}
+
+/// Returns the global object of the current context.
+fn global<'s>(scope: &mut PinScope<'s, '_>) -> v8::Local<'s, v8::Object> {
+    scope.get_current_context().global(scope)
 }

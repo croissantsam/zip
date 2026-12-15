@@ -1,15 +1,17 @@
 //! One line of a flex container: the main-axis sharing and the cross placement.
 
-use super::items::{Item, main_size, outer, outer_height, vertical_outer};
+use super::items::{Item, main_size, outer_height, row_outer, vertical_outer};
+use super::rules;
 use crate::flex_style::{Align, Axis, Justify, align_self, right_margin, share};
 use crate::*;
 use zip_dom::Document;
-use zip_style::ComputedStyles;
+use zip_style::{ComputedStyle, ComputedStyles};
 
 /// Lays out every item on one line and returns the container content height.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn layout(
     document: &Document,
+    box_style: Option<&ComputedStyle<'_>>,
     styles: &ComputedStyles<'_>,
     content: ContentRect,
     containing: Containing,
@@ -22,8 +24,19 @@ pub(super) fn layout(
     cross_gap: f32,
 ) -> f32 {
     let reversed = axis.reversed();
-    let fixed: f32 = items.iter().map(|item| outer(item, axis)).sum::<f32>()
-        + main_gap * (items.len() - 1) as f32;
+    let visible = items.iter().filter(|item| !item.collapsed).count();
+    let fixed: f32 = items
+        .iter()
+        .filter(|item| !item.collapsed)
+        .map(|item| {
+            if axis.is_row() {
+                row_outer(item, styles.get(item.node), content.width)
+            } else {
+                vertical_outer(styles.get(item.node), item, content.width)
+            }
+        })
+        .sum::<f32>()
+        + main_gap * visible.saturating_sub(1) as f32;
     // Only a row container knows the main size of its items before they are
     // laid out; a column shares no free space until item heights are measured.
     let available = main_size(content, axis);
@@ -32,9 +45,19 @@ pub(super) fn layout(
     } else {
         0.0
     };
-    let total_grow: f32 = items.iter().map(|item| item.grow).sum();
-    let automatic = items.iter().filter(|item| item.automatic).count();
+    let total_grow: f32 = items
+        .iter()
+        .filter(|item| !item.collapsed)
+        .map(|item| item.grow)
+        .sum();
+    let automatic = items
+        .iter()
+        .filter(|item| item.automatic && !item.collapsed)
+        .count();
     for item in &mut items[..] {
+        if item.collapsed {
+            continue;
+        }
         let share = if total_grow > 0.0 {
             free * item.grow / total_grow
         } else if automatic > 0 {
@@ -44,8 +67,18 @@ pub(super) fn layout(
         };
         item.main += share;
     }
-    let used: f32 = items.iter().map(|item| outer(item, axis)).sum::<f32>()
-        + main_gap * (items.len() - 1) as f32;
+    let used: f32 = items
+        .iter()
+        .filter(|item| !item.collapsed)
+        .map(|item| {
+            if axis.is_row() {
+                row_outer(item, styles.get(item.node), content.width)
+            } else {
+                vertical_outer(styles.get(item.node), item, content.width)
+            }
+        })
+        .sum::<f32>()
+        + main_gap * visible.saturating_sub(1) as f32;
     let leftover = if axis.is_row() {
         (available - used).max(0.0)
     } else {
@@ -56,7 +89,7 @@ pub(super) fn layout(
     let autos = if axis.is_row() {
         items
             .iter()
-            .filter(|item| item.auto_left || item.auto_right)
+            .filter(|item| !item.collapsed && (item.auto_left || item.auto_right))
             .count() as f32
     } else {
         0.0
@@ -64,15 +97,15 @@ pub(super) fn layout(
     let (mut start, between) = if autos > 0.0 {
         (0.0, 0.0)
     } else {
-        share(justify, leftover, items.len())
+        share(justify, leftover, visible)
     };
     let each = if autos > 0.0 { leftover / autos } else { 0.0 };
     if reversed {
         start += leftover;
     }
     place(
-        document, styles, content, containing, flow, items, axis, start, between, main_gap,
-        cross_gap, align, each,
+        document, box_style, styles, content, containing, flow, items, axis, start, between,
+        main_gap, cross_gap, align, each,
     )
 }
 
@@ -80,6 +113,7 @@ pub(super) fn layout(
 #[allow(clippy::too_many_arguments)]
 fn place(
     document: &Document,
+    box_style: Option<&ComputedStyle<'_>>,
     styles: &ComputedStyles<'_>,
     content: ContentRect,
     containing: Containing,
@@ -96,6 +130,22 @@ fn place(
     let mut cursor = start;
     let mut first = true;
     for item in items.iter_mut() {
+        if item.collapsed {
+            item.start = flow.boxes.len();
+            item.run = flow.runs.len();
+            let parent = ContentRect {
+                x: content.x + cursor,
+                y: content.y,
+                width: content.width,
+                height: content.height,
+            };
+            item.height = layout_block(
+                document, item.node, styles, content.y, parent, containing, flow,
+            );
+            flow.boxes.truncate(item.start);
+            flow.runs.truncate(item.run);
+            continue;
+        }
         if !first {
             cursor += main_gap + between;
         }
@@ -109,11 +159,7 @@ fn place(
                 ContentRect {
                     x: content.x + cursor,
                     y: content.y,
-                    width: if item.automatic {
-                        item.main
-                    } else {
-                        content.width
-                    },
+                    width: item.main,
                     height: content.height,
                 },
                 content.y,
@@ -131,7 +177,10 @@ fn place(
         };
         item.start = flow.boxes.len();
         item.run = flow.runs.len();
-        item.height = layout_block(document, item.node, styles, top, parent, containing, flow);
+        let imposed = if axis.is_row() { Some(item.main) } else { None };
+        item.height = layout_block_sized(
+            document, item.node, styles, top, parent, containing, imposed, flow,
+        );
         if scheme(style) == Scheme::Relative {
             let offsets = offsets(style, content.width, content.height);
             let (dx, dy) = relative_delta(&offsets);
@@ -139,7 +188,7 @@ fn place(
             shift_runs(&mut flow.runs[item.run..], dx, dy);
         }
         cursor += if axis.is_row() {
-            outer(item, axis)
+            row_outer(item, styles.get(item.node), content.width)
         } else {
             vertical_outer(styles.get(item.node), item, content.width)
         };
@@ -160,6 +209,30 @@ fn place(
     align_items(
         document, styles, content, flow, items, axis, line, align, cross_gap,
     );
+    let indices: Vec<usize> = (0..items.len()).collect();
+    if axis.is_row() {
+        rules::row_line(
+            flow,
+            box_style,
+            styles,
+            items,
+            &indices,
+            content.width,
+            content.y,
+            line,
+        );
+    } else {
+        rules::column_line(
+            flow,
+            box_style,
+            styles,
+            items,
+            &indices,
+            content.width,
+            content.x,
+            content.width,
+        );
+    }
     line
 }
 
@@ -188,7 +261,8 @@ fn align_items(
                 Align::Center => move_item(flow, item, end, 0.0, (line - outer) / 2.0),
                 Align::End => move_item(flow, item, end, 0.0, line - outer),
                 Align::Stretch => {
-                    if matches!(item.declared_height, Some(Length::Auto) | None)
+                    if !item.collapsed
+                        && matches!(item.declared_height, Some(Length::Auto) | None)
                         && line > outer
                         && let Some(block) = flow.boxes.get_mut(item.start)
                     {

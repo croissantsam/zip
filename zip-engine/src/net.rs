@@ -17,8 +17,10 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 
-use zip_js::{CookieBridge, NetError, Network, Request, RequestId, Response};
-use zip_net::{Client, HttpRequest, RedirectPolicy, Url};
+use zip_js::{
+    CookieBridge, CredentialsMode, NetError, Network, Request, RequestCache, RequestId, Response,
+};
+use zip_net::{Client, CredentialsRequestMode, HttpRequest, RedirectPolicy, Url};
 
 use crate::EngineError;
 
@@ -153,6 +155,7 @@ impl HttpNetwork {
             body: fetched.response.body,
             url: fetched.url.as_str().to_owned(),
             redirected: fetched.redirected,
+            url_list: vec![fetched.url.as_str().to_owned()],
         })
     }
 
@@ -245,6 +248,10 @@ impl Network for HttpNetwork {
         send(&self.client, self.base.as_ref(), &request)
     }
 
+    fn advance_time(&self, millis: u64) {
+        self.client.advance_time(millis);
+    }
+
     fn cancel(&self, id: RequestId) {
         let first = self
             .shared
@@ -329,6 +336,10 @@ impl Network for SharedNetwork {
         self.0.send_blocking(request)
     }
 
+    fn advance_time(&self, millis: u64) {
+        self.0.advance_time(millis);
+    }
+
     fn cookie_bridge(&self) -> Option<std::sync::Arc<dyn zip_js::CookieBridge>> {
         let bridge: std::sync::Arc<dyn zip_js::CookieBridge> = self.0.clone();
         Some(bridge)
@@ -372,12 +383,59 @@ fn send(client: &Client, base: Option<&Url>, request: &Request) -> Result<Respon
     };
     let mut http = HttpRequest::new(&request.method, url.as_str())
         .map_err(|error| NetError::Failed(error.to_string()))?;
+    let has = |wanted: &str| {
+        request
+            .headers
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case(wanted))
+    };
     for (name, value) in &request.headers {
         http = http.with_header(name, value);
+    }
+    // A browser names itself and its language on every request. The page never
+    // sees these, and a page cannot set them.
+    if !has("user-agent") {
+        http = http.with_header("User-Agent", "Zip");
+    }
+    if !has("accept-language") {
+        http = http.with_header("Accept-Language", "en-US,en;q=0.9");
+    }
+    // A method with a body sends a length of zero when the page gave no body,
+    // so the server reads an empty request as one with an empty body.
+    if !has("content-length")
+        && request.body.is_empty()
+        && matches!(request.method.as_str(), "POST" | "PUT" | "PATCH")
+    {
+        http = http.with_header("Content-Length", "0");
+    }
+    // A cache mode the page asked for reaches the wire as the request headers
+    // the standard names, unless the page set those headers itself.
+    match request.cache {
+        RequestCache::NoCache => {
+            if !has("cache-control") {
+                http = http.with_header("Cache-Control", "max-age=0");
+            }
+        }
+        RequestCache::NoStore => {
+            if !has("cache-control") {
+                http = http.with_header("Cache-Control", "no-cache");
+            }
+            if !has("pragma") {
+                http = http.with_header("Pragma", "no-cache");
+            }
+        }
+        _ => {}
     }
     if !request.body.is_empty() {
         http = http.with_body(request.body.clone());
     }
+    // The credentials mode is part of the cache key, so a request without
+    // credentials never reads the stored response of one that carries them.
+    http = http.with_credentials(match request.credentials {
+        CredentialsMode::Omit => CredentialsRequestMode::Omit,
+        CredentialsMode::Include => CredentialsRequestMode::Include,
+        CredentialsMode::SameOrigin => CredentialsRequestMode::SameOrigin,
+    });
     // A page that asked for `manual` or `error` decides itself, so the client
     // stops at the first redirect and hands it over.
     let policy = if request.stops_at_redirect() {
@@ -396,5 +454,6 @@ fn send(client: &Client, base: Option<&Url>, request: &Request) -> Result<Respon
         body: fetched.response.body,
         url: fetched.url.as_str().to_owned(),
         redirected: fetched.redirected,
+        url_list: vec![fetched.url.as_str().to_owned()],
     })
 }

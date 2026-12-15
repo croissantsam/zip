@@ -60,6 +60,12 @@ fn auto_rtl(document: &Document, children: &[NodeId], depth: usize) -> bool {
         };
         if let Some(text) = node.data().as_text() {
             for character in text.chars() {
+                if character == '\u{200F}' || character == '\u{061C}' {
+                    return true;
+                }
+                if character == '\u{200E}' {
+                    return false;
+                }
                 if character.is_alphabetic() {
                     return is_rtl_character(character);
                 }

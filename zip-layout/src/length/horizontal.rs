@@ -73,10 +73,18 @@ pub(crate) fn horizontal_in(
     );
     let edges = padding_left + padding_right + 2.0 * border_width;
     let fill = |left: f32, right: f32| (base - left - right - edges).max(0.0);
+    let border_box = crate::border_box(style);
     let content_width = match length(style, PropertyId::Width) {
         Some(declared) => declared.resolve_in(base, viewport).map_or_else(
             || fill(left.unwrap_or(0.0), right.unwrap_or(0.0)),
-            |value| value.max(0.0),
+            |value| {
+                let width = value.max(0.0);
+                if border_box {
+                    (width - edges).max(0.0)
+                } else {
+                    width
+                }
+            },
         ),
         None => fill(left.unwrap_or(0.0), right.unwrap_or(0.0)),
     };
@@ -116,7 +124,7 @@ fn margin_in(
     match length(style, property) {
         Some(Length::Auto) => None,
         Some(declared) => match declared.resolve_in(base, viewport) {
-            Some(value) if value > 0.0 => Some(value),
+            Some(value) if value != 0.0 => Some(value),
             _ => Some(default),
         },
         None => Some(default),

@@ -73,7 +73,25 @@ runs promise jobs between steps and page network work advances.
   `document.elementsFromPoint` are harness functions: the second answers every
   element of the document, so the element the driver looks for is in the
   answer, and `send_keys` and `click` reach the control instead of failing on a
-  missing method. A hit test that needs the real paint order still fails.
+  missing method. A hit test that needs the real paint order still fails. The
+  harness gives a page a viewport of 1024x768 through `innerWidth` and
+  `innerHeight` when the bindings have none, and a wheel or touch action
+  targets the deepest element that paints: the last element in document order
+  whose tag paints nothing is skipped.
+- The harness marks every input event it sends as trusted through
+  `__zipTrustEvent`, because the input pipeline of a browser makes them trusted
+  and a trusted wheel or touch event becomes non-cancelable when a passive
+  listener sits on its event path. A wheel source sends `mousewheel` and then
+  `wheel` at the element under the point, and a pointer source whose
+  `pointerType` is `touch` sends `touchstart`, `touchmove` and `touchend`
+  beside the pointer and mouse events. `test_driver.click` sends a trusted
+  press and release (`pointerdown`, `mousedown`, `pointerup`, `mouseup`) before
+  the activation behavior of the element.
+- A page that declared no test yet is not finished while a zero-delay callback
+  is queued, so a test that awaits animation frames before it calls
+  `promise_test` still declares its test; a page that declares nothing after
+  2,000 idle steps ends with `the file declared no tests`. A harness status of
+  ERROR or TIMEOUT records its message as the first failure.
 - A `*-manual.html` file waits for a person to edit a control, so its test body
   never runs here. It stays a failure with `the file declared no tests`.
 - There is one result per test file, in path order. A file passes only when it
@@ -99,7 +117,9 @@ runs promise jobs between steps and page network work advances.
   arms one ten second global timeout per run, and running it at once ended every
   `fetch` file at its first response, with every test counted as a timeout.
   Delays are compressed, so their order is kept but their wall-clock time is
-  not.
+  not. Each compressed timer also moves the page clock of the harness forward
+  by its delay (`Date.now` reads the real time plus that offset), so a test
+  that waits for a cache entry to age sees the time pass.
 - A file whose tests stop settling after 400 quiet turns ends with those tests
   counted as timeouts, and the first failure line says how many never finished.
 - Timers run shortest delay first, and promise jobs run after each evaluation.
@@ -118,7 +138,9 @@ runs promise jobs between steps and page network work advances.
   reply, status line included.
 - A handler may return a body, `(headers, body)` or `(status, headers, body)`,
   as the WPT server takes them, and reads `request.GET`, `request.POST`,
-  `request.headers`, `request.method` and `request.body`. `items()` maps each
+  `request.headers`, `request.method` and `request.body`. A request header value
+  keeps one byte per code point from the wire to the handler and back, so a
+  handler reflects the bytes it received. `items()` maps each
   name to the list of its values, as the WPT server does, because
   `redirect.py` reads `item[1][0]` for the first value.
 - `request.server.stash` keeps a value between two requests of one test. Each
@@ -132,7 +154,8 @@ runs promise jobs between steps and page network work advances.
   `www1.127.0.0.1`, which that script would otherwise build, resolves nowhere.
   Every other host substitution is `127.0.0.1` (the `SECOND_HOST` constant).
 - The origin reaches the page, so the `location` the harness installs carries
-  the real port and a relative URL resolves against it.
+  the real port and a relative URL resolves against it. Its `toString` answers
+  `href`, because a case compares a header with `location.toString()`.
 - One `.any.js` file gets the `self.GLOBAL` object of a window run, so
   `self.GLOBAL.isWorker()` answers. A `.window.js` file gets the window
   document without it, as the WPT server builds it.

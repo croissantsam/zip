@@ -538,23 +538,35 @@ fn compare_case(
     let reference_text = inline_stylesheets(suite, reference, &reference_text);
     let reference_probe = parse_into(Probe::new(), &reference_text, ParseOptions::default());
 
-    if contains_ci(test, "<script") || contains_ci(&reference_text, "<script") {
+    if test_probe.has_script() || reference_probe.has_script() {
         return Outcome::Skip(SCRIPT.to_owned());
     }
     let needs = [
-        page_need(test_probe, test, suite, case_path),
-        page_need(&reference_probe, &reference_text, suite, reference),
+        page_need(test_probe, suite, case_path),
+        page_need(&reference_probe, suite, reference),
     ];
     // A file the harness cannot read is the stronger claim about the pair, so
     // it wins over a paint gap on the other page.
-    if needs.contains(&Some(Need::Resource)) {
-        return Outcome::Skip(RESOURCE.to_owned());
+    let mut resource = None;
+    let mut unpainted = None;
+    for need in needs.into_iter().flatten() {
+        match need {
+            Need::Resource(detail) => {
+                resource.get_or_insert(detail);
+            }
+            Need::Unpainted(tag) => {
+                unpainted.get_or_insert(tag);
+            }
+        }
     }
-    if needs.contains(&Some(Need::Unpainted)) {
-        return Outcome::Skip(UNPAINTED.to_owned());
+    if let Some(detail) = resource {
+        return Outcome::Skip(format!("{RESOURCE}: {detail}"));
     }
-    if !text_is_drawable(test_probe, &reference_probe) {
-        return Outcome::Skip(TEXT.to_owned());
+    if let Some(tag) = unpainted {
+        return Outcome::Skip(format!("{UNPAINTED}: <{tag}>"));
+    }
+    if let Some(detail) = undrawable_text(test_probe, &reference_probe) {
+        return Outcome::Skip(format!("{TEXT} ({detail})"));
     }
 
     let viewport = ViewportSize::new(VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
@@ -664,33 +676,46 @@ impl<'a> Pixels<'a> {
     }
 }
 
-/// Reports whether the text of both pages can be painted.
+/// Returns why the text of the two pages cannot be painted, when one page
+/// keeps the pair out.
 ///
 /// The engine draws Ahem, the test font of WPT: every glyph is a filled square
 /// of the font size, so an exact Ahem layout is an exact image. A page with
 /// text renders only when at least one `font` or `font-family` declaration it
 /// carries names Ahem, and none names another family. Any other family keeps
 /// the `text` skip: the engine has no metrics for it and would paint squares
-/// for letters that are not squares.
+/// for letters that are not squares. The detail names the family, or says that
+/// the page names no font at all.
 ///
 /// Both pages of a pair must pass the rule, even the descriptive paragraph the
 /// two files share. Letting a page with no font declaration through was tried
 /// and reverted: it painted that paragraph as squares and turned 30 of the 31
 /// passes of `css-text/white-space` into passes that Chromium disproved.
-fn text_is_drawable(test: &Probe, reference: &Probe) -> bool {
-    [test, reference]
-        .into_iter()
-        .all(|probe| !probe.has_text() || probe.fonts() == Fonts::AhemOnly)
+fn undrawable_text(test: &Probe, reference: &Probe) -> Option<String> {
+    for probe in [test, reference] {
+        if !probe.has_text() {
+            continue;
+        }
+        match probe.fonts() {
+            Fonts::AhemOnly => {}
+            Fonts::Other => {
+                let font = probe.other_font().unwrap_or_else(|| "unknown".to_owned());
+                return Some(format!("font: {font}"));
+            }
+            Fonts::None => return Some("no font declaration".to_owned()),
+        }
+    }
+    None
 }
 
 /// Why a page cannot be compared, when a resource keeps it out.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Need {
     /// A file the harness cannot read.
-    Resource,
+    Resource(String),
     /// A file it can read, or an element with no file, that the engine cannot
     /// paint.
-    Unpainted,
+    Unpainted(String),
 }
 
 /// Returns why a page cannot be compared, from a resource the runner cannot
@@ -701,14 +726,24 @@ enum Need {
 /// file is on disk is a paint gap, not a missing file, and the two reasons must
 /// stay apart in `docs/conformance-status.md`. A leftover `@import` or `url()`
 /// names an image, a font or a sheet the runner could not read, so it stays a
-/// resource.
-fn page_need(probe: &Probe, html: &str, suite: &Path, page: &str) -> Option<Need> {
+/// resource. Only the CSS text is read, so the words `url()` or `<script` in a
+/// comment or in visible prose do not turn a case into a skip.
+fn page_need(probe: &Probe, suite: &Path, page: &str) -> Option<Need> {
     if let Some(need) = element_need(probe, suite, page) {
         return Some(need);
     }
-    let unread =
-        probe.has_stylesheet_link() || contains_ci(html, "url(") || contains_ci(html, "@import");
-    unread.then_some(Need::Resource)
+    if probe.has_stylesheet_link() {
+        return Some(Need::Resource("stylesheet link".to_owned()));
+    }
+    for css in probe.style_sources() {
+        if contains_ci(css, "url(") {
+            return Some(Need::Resource("url()".to_owned()));
+        }
+        if contains_ci(css, "@import") {
+            return Some(Need::Resource("@import".to_owned()));
+        }
+    }
+    None
 }
 
 /// Returns why the resource elements of a page keep it out, when one does.
@@ -718,9 +753,11 @@ fn page_need(probe: &Probe, html: &str, suite: &Path, page: &str) -> Option<Need
 /// remote or empty is [`Need::Resource`], because the runner cannot know what
 /// the page would paint.
 fn element_need(probe: &Probe, suite: &Path, page: &str) -> Option<Need> {
-    let mut present = false;
-    for source in probe.resource_sources() {
-        present = true;
+    let mut present = None;
+    for (name, source) in probe.resource_sources() {
+        if present.is_none() {
+            present = Some(name.to_owned());
+        }
         let Some(source) = source else {
             continue;
         };
@@ -728,14 +765,14 @@ fn element_need(probe: &Probe, suite: &Path, page: &str) -> Option<Need> {
             continue;
         }
         if source.contains("://") || source.starts_with("//") {
-            return Some(Need::Resource);
+            return Some(Need::Resource(source));
         }
         match resolve(page, &source) {
             Some(path) if suite.join(&path).is_file() => {}
-            _ => return Some(Need::Resource),
+            _ => return Some(Need::Resource(source)),
         }
     }
-    present.then_some(Need::Unpainted)
+    present.map(Need::Unpainted)
 }
 
 /// How far two images are apart.

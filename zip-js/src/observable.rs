@@ -44,6 +44,17 @@ const OBSERVABLE: &str = r#"
     return (typeof value === 'object' && value !== null) || typeof value === 'function';
   }
 
+  // A frame document is fully active while its frame element is connected; a
+  // page document is always active here. A Subscriber does nothing in a
+  // detached document, as the Observable standard says.
+  function isFullyActive() {
+    var frame = globalThis.frameElement;
+    if (frame !== undefined && frame !== null && typeof frame.isConnected === 'boolean') {
+      return frame.isConnected;
+    }
+    return true;
+  }
+
   // Reports an exception that no observer handled, as a window `error` event.
   // The line is one, because the case files only assert that it is above zero
   // and a script here has no source location of its own.
@@ -53,6 +64,7 @@ const OBSERVABLE: &str = r#"
   var reporting = false;
   function report(thrown) {
     if (reporting) return;
+    if (!isFullyActive()) return;
     var message = '';
     try {
       message = thrown !== null && thrown !== undefined && thrown.message !== undefined
@@ -112,28 +124,48 @@ const OBSERVABLE: &str = r#"
     }
   });
 
-  // Creates the subscriber of one subscription. A signal that is already
-  // aborted closes it at once, so its initializer never runs.
-  function makeSubscriber(observer, signal) {
+  // Creates the subscriber of one subscription, with no observer and an
+  // active controller.
+  function makeSubscriber() {
     var subscriber = Object.create(Subscriber.prototype);
     var state = {
-      observer: observer,
       observers: [],
       teardowns: [],
       controller: new globalThis.AbortController(),
       active: true
     };
     SUBSCRIBERS.set(subscriber, state);
-    if (signal !== undefined && signal !== null) {
-      if (signal.aborted) {
-        closeSubscription(subscriber, signal.reason);
-      } else {
-        signal.addEventListener('abort', function () {
-          closeSubscription(subscriber, signal.reason);
-        });
-      }
-    }
     return subscriber;
+  }
+
+  function removeObserver(subscriber, observer) {
+    var state = subscriberState(subscriber);
+    var index = state.observers.indexOf(observer);
+    if (index !== -1) state.observers.splice(index, 1);
+  }
+
+  // Adds the abort algorithm of one internal observer to the signal the page
+  // gave to subscribe: the observer leaves the subscriber, and the subscriber
+  // closes when its last observer left. The algorithm runs before the abort
+  // event of the signal, so a chain of subscriptions closes from upstream to
+  // downstream.
+  function bindSignal(subscriber, internal, signal, closeWhenAborted) {
+    if (signal === undefined || signal === null) return;
+    if (!(signal instanceof ABORT_SIGNAL)) return;
+    if (signal.aborted) {
+      removeObserver(subscriber, internal);
+      if (closeWhenAborted) closeSubscription(subscriber, signal.reason);
+      return;
+    }
+    var add = globalThis.__zipAddAbortAlgorithm;
+    if (typeof add !== 'function') return;
+    add(signal, function () {
+      if (!subscriberState(subscriber).active) return;
+      removeObserver(subscriber, internal);
+      if (subscriberState(subscriber).observers.length === 0) {
+        closeSubscription(subscriber, signal.reason);
+      }
+    });
   }
 
   // Closes a subscription: the signal aborts first, so the abort listeners run
@@ -146,6 +178,7 @@ const OBSERVABLE: &str = r#"
     var teardowns = state.teardowns.slice().reverse();
     state.teardowns = [];
     for (var index = 0; index < teardowns.length; index += 1) {
+      if (!isFullyActive()) return;
       try {
         teardowns[index]();
       } catch (thrown) {
@@ -160,6 +193,7 @@ const OBSERVABLE: &str = r#"
       throw new TypeError("Failed to execute 'next' on 'Subscriber': 1 argument required.");
     }
     if (!state.active) return;
+    if (!isFullyActive()) return;
     var observers = state.observers.slice();
     for (var index = 0; index < observers.length; index += 1) {
       observers[index].next(value);
@@ -176,6 +210,7 @@ const OBSERVABLE: &str = r#"
       report(thrown);
       return;
     }
+    if (!isFullyActive()) return;
     var observers = state.observers.slice();
     closeSubscription(this, thrown);
     for (var index = 0; index < observers.length; index += 1) {
@@ -186,6 +221,7 @@ const OBSERVABLE: &str = r#"
   Subscriber.prototype.complete = function () {
     var state = subscriberState(this);
     if (!state.active) return;
+    if (!isFullyActive()) return;
     var observers = state.observers.slice();
     closeSubscription(this);
     for (var index = 0; index < observers.length; index += 1) {
@@ -198,6 +234,7 @@ const OBSERVABLE: &str = r#"
     if (typeof teardown !== 'function') {
       throw new TypeError("Failed to execute 'addTeardown' on 'Subscriber': the argument is not a function.");
     }
+    if (!isFullyActive()) return;
     if (state.active) {
       state.teardowns.push(teardown);
     } else {
@@ -218,7 +255,7 @@ const OBSERVABLE: &str = r#"
     if (typeof callback !== 'function') {
       throw new TypeError("Failed to construct 'Observable': The callback provided as parameter 1 is not a function.");
     }
-    OBSERVABLES.set(this, { initializer: callback });
+    OBSERVABLES.set(this, { initializer: callback, weak: null });
   }
 
   // Reads the observer of `subscribe`: a function is the `next` handler, and an
@@ -266,27 +303,27 @@ const OBSERVABLE: &str = r#"
   }
 
   Observable.prototype.subscribe = function (observer, options) {
+    if (!isFullyActive()) return;
     var state = observableState(this);
     var handlers = normalizeObserver(observer);
-    var signal = isObject(options) ? options.signal : undefined;
-    if (signal !== undefined && signal !== null && !(signal instanceof ABORT_SIGNAL)) {
-      signal = undefined;
-    }
-    var subscriber = makeSubscriber(handlers, signal);
-    var subscriberStateOf = SUBSCRIBERS.get(subscriber);
-    // The initializer runs even when the signal closed the subscription first,
-    // so the producer sees an inactive subscriber and writes nothing.
     var internal = observerOf(handlers);
-    // The user observer is one internal observer; operators add more.
-    subscriberStateOf.observers.push(internal);
+    var signal = isObject(options) ? options.signal : undefined;
+    // An Observable whose subscription is still active reuses its subscriber,
+    // so a second subscription inside a next handler shares one iterator.
+    var weak = state.weak;
+    if (weak !== null && weak !== undefined && subscriberState(weak).active) {
+      subscriberState(weak).observers.push(internal);
+      bindSignal(weak, internal, signal, false);
+      return;
+    }
+    var subscriber = makeSubscriber();
+    subscriberState(subscriber).observers.push(internal);
+    state.weak = subscriber;
+    bindSignal(subscriber, internal, signal, true);
     try {
       state.initializer.call(undefined, subscriber);
     } catch (thrown) {
-      if (subscriberStateOf.active) {
-        Subscriber.prototype.error.call(subscriber, thrown);
-      } else {
-        report(thrown);
-      }
+      Subscriber.prototype.error.call(subscriber, thrown);
     }
   };
 
@@ -378,37 +415,44 @@ const OBSERVABLE: &str = r#"
       // The getter above may close the subscription, so the iterator is only
       // used when the subscription is still active.
       if (!subscriberState(subscriber).active) return;
-      // A normal completion does not close the iterator, so the teardown of a
-      // completed iteration calls nothing.
-      var finished = false;
-      Subscriber.prototype.addTeardown.call(subscriber, function () {
-        if (finished) return;
-        finished = true;
-        if (typeof iterator.return === 'function') {
-          try {
-            iterator.return(subscriberState(subscriber).controller.signal.reason);
-          } catch (ignored) {
-            // A closing iterator that throws changes nothing here.
+      // The close of the iterator is an abort algorithm of the subscription
+      // signal, so it runs on an abort and before the abort event. A normal
+      // completion removes it first, so `return()` is not called then. A
+      // `return()` that throws or gives no object throws out of `abort()`.
+      var removeClose = null;
+      var addAbort = globalThis.__zipAddAbortAlgorithm;
+      if (typeof addAbort === 'function') {
+        removeClose = addAbort(subscriberState(subscriber).controller.signal, function () {
+          if (typeof iterator.return !== 'function') return;
+          var result = iterator.return(subscriberState(subscriber).controller.signal.reason);
+          if (!isObject(result)) {
+            throw new TypeError('Iterator#return() must return an Object');
           }
+        });
+      }
+      function finishedClose() {
+        if (removeClose !== null) {
+          removeClose();
+          removeClose = null;
         }
-      });
+      }
       while (subscriberState(subscriber).active) {
         var result;
         try {
           result = iterator.next();
         } catch (thrown) {
-          finished = true;
+          finishedClose();
           Subscriber.prototype.error.call(subscriber, thrown);
           return;
         }
         if (!isObject(result)) {
-          finished = true;
+          finishedClose();
           Subscriber.prototype.error.call(
             subscriber, new TypeError('The iterator result is not an object'));
           return;
         }
         if (result.done) {
-          finished = true;
+          finishedClose();
           Subscriber.prototype.complete.call(subscriber);
           return;
         }
@@ -506,7 +550,7 @@ const OBSERVABLE: &str = r#"
 
   function operator(observable, initializer) {
     var result = Object.create(Observable.prototype);
-    OBSERVABLES.set(result, { initializer: initializer.bind(undefined, observable) });
+    OBSERVABLES.set(result, { initializer: initializer.bind(undefined, observable), weak: null });
     return result;
   }
 
@@ -604,7 +648,8 @@ const OBSERVABLE: &str = r#"
         // result sees it. A later error reaches the window, because the
         // notifier subscription is closed by then.
         error: function () { Subscriber.prototype.complete.call(subscriber); },
-        complete: function () { Subscriber.prototype.complete.call(subscriber); }
+        // A notifier that completes leaves the result mirroring the source.
+        complete: function () {}
       }, { signal: dependentSignal([signal]) });
       if (!subscriberState(subscriber).active) return;
       observable.subscribe({
@@ -1059,14 +1104,28 @@ const OBSERVABLE: &str = r#"
         }
       }
       var signal = dependentSignal([subscriberState(subscriber).controller.signal]);
+      // The abort handler is an abort algorithm of the subscriber signal, so it
+      // runs before the abort event and only for a consumer-initiated abort.
+      // The source removing it on its own error or completion keeps it silent in
+      // that case.
+      var removeAbort = null;
       if (abort !== null && signal !== undefined) {
-        signal.addEventListener('abort', function () {
-          try {
-            abort(signal.reason);
-          } catch (thrown) {
-            report(thrown);
-          }
-        });
+        var addAbort = globalThis.__zipAddAbortAlgorithm;
+        if (typeof addAbort === 'function') {
+          removeAbort = addAbort(signal, function () {
+            try {
+              abort(signal.reason);
+            } catch (thrown) {
+              report(thrown);
+            }
+          });
+        }
+      }
+      function dropAbort() {
+        if (removeAbort !== null) {
+          removeAbort();
+          removeAbort = null;
+        }
       }
       observable.subscribe({
         next: function (value) {
@@ -1074,6 +1133,7 @@ const OBSERVABLE: &str = r#"
             try {
               next(value);
             } catch (thrown) {
+              dropAbort();
               Subscriber.prototype.error.call(subscriber, thrown);
               return;
             }
@@ -1081,6 +1141,7 @@ const OBSERVABLE: &str = r#"
           Subscriber.prototype.next.call(subscriber, value);
         },
         error: function (thrown) {
+          dropAbort();
           if (error !== null) {
             try {
               error(thrown);
@@ -1092,6 +1153,7 @@ const OBSERVABLE: &str = r#"
           Subscriber.prototype.error.call(subscriber, thrown);
         },
         complete: function () {
+          dropAbort();
           if (complete !== null) {
             try {
               complete();
@@ -1141,6 +1203,14 @@ const OBSERVABLE: &str = r#"
           target.removeEventListener(type, listener, { capture: capture });
         });
       });
+    };
+  }
+  // The window is an event target, so it answers `when` too. The window of
+  // this realm does not inherit the EventTarget prototype yet, so the method
+  // forwards to the one of the receiver's prototype.
+  if (typeof globalThis.when !== 'function') {
+    globalThis.when = function (type, options) {
+      return EVENT_TARGET.prototype.when.call(globalThis, type, options);
     };
   }
 

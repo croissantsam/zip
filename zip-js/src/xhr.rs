@@ -388,6 +388,23 @@ const CLASSES: &str = r#"
     return 'utf-8';
   }
 
+  // UTF-16, which `TextDecoder` of the realm does not read: a byte order mark
+  // at the start of a body switches the whole text to UTF-16, as the
+  // Encoding standard's decode does.
+  function decodeUtf16(bytes, littleEndian) {
+    var text = '';
+    for (var index = 0; index + 1 < bytes.length; index += 2) {
+      var code = littleEndian
+        ? (bytes[index] | (bytes[index + 1] << 8))
+        : ((bytes[index] << 8) | bytes[index + 1]);
+      text += String.fromCharCode(code);
+    }
+    if (bytes.length % 2 === 1) {
+      text += '\ufffd';
+    }
+    return text;
+  }
+
   // The text of the response: its bytes decoded by the charset of the final
   // MIME type. A label the realm does not decode keeps one code point per byte,
   // which is how the host bridge delivers the body.
@@ -400,8 +417,15 @@ const CLASSES: &str = r#"
     if (known === false || typeof globalThis.TextDecoder !== 'function') {
       return state.text;
     }
+    var raw = bytesOf(state.text);
+    if (raw.length >= 2 && raw[0] === 0xff && raw[1] === 0xfe) {
+      return decodeUtf16(raw.subarray(2), true);
+    }
+    if (raw.length >= 2 && raw[0] === 0xfe && raw[1] === 0xff) {
+      return decodeUtf16(raw.subarray(2), false);
+    }
     try {
-      return new globalThis.TextDecoder(label).decode(bytesOf(state.text));
+      return new globalThis.TextDecoder(label).decode(raw);
     } catch (error) {
       return state.text;
     }
@@ -570,25 +594,34 @@ const CLASSES: &str = r#"
     }
     var kind = PROGRESS[type] === true ? 'progress' : 'event';
     return globalThis.__zipTrustedEvent(kind, type, {
-      lengthComputable: loaded > 0,
+      lengthComputable: total > 0,
       loaded: loaded,
       total: total
     }, target);
+  }
+
+  // The announced length of a response, or zero when it has no
+  // `Content-Length`: a ProgressEvent then reports `lengthComputable` false.
+  function responseTotal(headers) {
+    for (var index = 0; index < headers.length; index++) {
+      if (headers[index][0].toLowerCase() === 'content-length') {
+        var value = Number(headers[index][1]);
+        return value > 0 && isFinite(value) ? value : 0;
+      }
+    }
+    return 0;
   }
 
   function fire(request, type, loaded, total) {
     var state = stateOf(request);
     var bytes = loaded === undefined ? state.text.length : loaded;
     var event = makeEvent(type, request, bytes, total === undefined ? bytes : total);
-    var list = state.listeners.get(type);
-    if (list !== undefined) {
-      list.slice().forEach(function (listener) {
-        try {
-          listener.call(request, event);
-        } catch (error) {
-          // A listener that throws has no effect on the rest of the dispatch.
-        }
-      });
+    // `XMLHttpRequest` inherits `EventTarget`, so its listeners run through the
+    // event system of the realm, as the standard says.
+    try {
+      request.dispatchEvent(event);
+    } catch (error) {
+      // A listener that throws has no effect on the rest of the dispatch.
     }
     var handler = request['on' + type];
     if (typeof handler === 'function') {
@@ -607,36 +640,44 @@ const CLASSES: &str = r#"
 
   // The upload object of a request: one listener list, and the handlers that
   // the upload cases attach. It is made on the first read of `upload`, so a
-  // request that never reads it does no work for it.
-  function makeUpload() {
-    var listeners = new Map();
-    return {
-      __listeners: listeners,
-      addEventListener: function (type, listener) {
-        if (typeof listener !== 'function') return;
-        var key = String(type);
-        var list = listeners.get(key);
-        if (list === undefined) {
-          list = [];
-          listeners.set(key, list);
-        }
-        list.push(listener);
-      },
-      removeEventListener: function (type, listener) {
-        var list = listeners.get(String(type));
-        if (list === undefined) return;
-        var index = list.indexOf(listener);
-        if (index !== -1) list.splice(index, 1);
-      }
-    };
+  // request that never reads it does no work for it. Its prototype is the
+  // interface, because the event-order helper tests `instanceof`.
+  function XMLHttpRequestUpload() {
+    if (!new.target) {
+      throw new TypeError("Failed to construct 'XMLHttpRequestUpload': use 'new'");
+    }
   }
 
-  function fireUpload(request, type, total) {
+  function makeUpload() {
+    var listeners = new Map();
+    var upload = Object.create(XMLHttpRequestUpload.prototype);
+    upload.__listeners = listeners;
+    upload.addEventListener = function (type, listener) {
+      if (typeof listener !== 'function') return;
+      var key = String(type);
+      var list = listeners.get(key);
+      if (list === undefined) {
+        list = [];
+        listeners.set(key, list);
+      }
+      list.push(listener);
+    };
+    upload.removeEventListener = function (type, listener) {
+      var list = listeners.get(String(type));
+      if (list === undefined) return;
+      var index = list.indexOf(listener);
+      if (index !== -1) list.splice(index, 1);
+    };
+    return upload;
+  }
+
+  function fireUpload(request, type, total, loaded) {
     var upload = request.__upload;
     if (upload === undefined) {
       return;
     }
-    var event = makeEvent(type, upload, 0, total === undefined ? 0 : total);
+    var moved = loaded === undefined ? 0 : loaded;
+    var event = makeEvent(type, upload, moved, total === undefined ? 0 : total);
     var list = upload.__listeners.get(type);
     if (list !== undefined) {
       list.slice().forEach(function (listener) {
@@ -678,7 +719,8 @@ const CLASSES: &str = r#"
       headers_sent: [],
       sent: false,
       upload_complete: false,
-      id: -1
+      id: -1,
+      generation: 0
     });
   }
 
@@ -690,6 +732,7 @@ const CLASSES: &str = r#"
     if (sync && (TIMEOUT.get(this) || 0) !== 0) {
       throw domException('A synchronous request has no timeout', 'InvalidAccessError');
     }
+    state.generation += 1;
     state.method = String(method).toUpperCase();
     state.url = String(url);
     state.sync = sync;
@@ -717,12 +760,19 @@ const CLASSES: &str = r#"
     if (!validName(header) || invalidValue(text)) {
       throw domException('The header is not valid', 'SyntaxError');
     }
-    state.headers_sent.push([header, text]);
+    // A repeated name combines with the earlier values by a comma, as a
+    // header list does.
+    var existing = headerValue(state, header.toLowerCase());
+    if (existing === null) {
+      state.headers_sent.push([header, text]);
+    } else {
+      existing[1] = existing[1] + ', ' + text;
+    }
   };
 
   XMLHttpRequest.prototype.send = function send(body) {
     var state = stateOf(this);
-    if (state.readyState !== 1) {
+    if (state.readyState !== 1 || state.sent === true) {
       throw domException('The request is not open', 'InvalidStateError');
     }
     // A shared buffer can change under the request, so the standard refuses one
@@ -734,17 +784,23 @@ const CLASSES: &str = r#"
       }
     }
     state.sent = true;
-    state.upload_complete = false;
+    state.generation += 1;
+    var generation = state.generation;
     // The body decides part of the headers: a `URLSearchParams` body is
     // form-encoded and carries the form MIME type, and a string body is text.
     var init = bodyInit(body, state.method);
+    // A request with no body completes its upload at once, so it fires no
+    // upload event.
+    state.upload_complete = init.text === null;
     var uploadBytes = init.text === null ? 0 : init.text.length;
     // A blocking request announces nothing before its answer: the standard
     // fires the start events of an asynchronous transfer only, and the response
     // reaches the page before `send` returns.
     if (state.sync !== true) {
       fire(this, 'loadstart');
-      fireUpload(this, 'loadstart', uploadBytes);
+      if (state.upload_complete !== true) {
+        fireUpload(this, 'loadstart', uploadBytes);
+      }
     }
     if (init.contentType !== null) {
       var author = headerValue(state, 'content-type');
@@ -753,6 +809,19 @@ const CLASSES: &str = r#"
       } else if (body instanceof globalThis.URLSearchParams) {
         author[1] = withUtf8Charset(author[1]);
       }
+    }
+    // A body uploads whole on this transport, so the upload events of a
+    // request with a body fire together, before the response can arrive. A
+    // request with no body fires none.
+    if (state.sync !== true && state.upload_complete !== true) {
+      fireUpload(this, 'progress', uploadBytes, uploadBytes);
+      fireUpload(this, 'load', uploadBytes, uploadBytes);
+      fireUpload(this, 'loadend', uploadBytes, uploadBytes);
+    }
+    // A listener of a start event may abort the request or open it again, and
+    // then this send is no longer the one it was.
+    if (stateOf(this).sent !== true || stateOf(this).generation !== generation) {
+      return;
     }
     var flat = '';
     for (var index = 0; index < state.headers_sent.length; index++) {
@@ -825,14 +894,21 @@ const CLASSES: &str = r#"
       if (record.sent !== true) {
         return;
       }
+      record.text = typeof text === 'string' ? text : '';
+      var announced = responseTotal(record.headers);
       setReadyState(request, 3);
       if (record.sent !== true) {
         return;
       }
-      record.text = typeof text === 'string' ? text : '';
+      // The transfer announced its bytes before the done state, as a browser
+      // fires `progress` before `load`.
+      fire(request, 'progress', record.text.length, announced);
+      if (record.sent !== true) {
+        return;
+      }
       setReadyState(request, 4);
-      fire(request, 'load');
-      fire(request, 'loadend');
+      fire(request, 'load', record.text.length, announced);
+      fire(request, 'loadend', record.text.length, announced);
     };
     // An object URL names a blob of this realm. The bytes come from it, so the
     // host never sees the request and the range rules of Fetch apply here.
@@ -983,26 +1059,6 @@ const CLASSES: &str = r#"
       lines += name + ': ' + values.join(', ') + '\r\n';
     }
     return lines;
-  };
-
-  XMLHttpRequest.prototype.addEventListener = function addEventListener(type, listener) {
-    if (typeof listener !== 'function') return;
-    var state = stateOf(this);
-    var key = String(type);
-    var list = state.listeners.get(key);
-    if (list === undefined) {
-      list = [];
-      state.listeners.set(key, list);
-    }
-    list.push(listener);
-  };
-
-  XMLHttpRequest.prototype.removeEventListener = function removeEventListener(type, listener) {
-    var state = stateOf(this);
-    var list = state.listeners.get(String(type));
-    if (list === undefined) return;
-    var index = list.indexOf(listener);
-    if (index !== -1) list.splice(index, 1);
   };
 
   ['readyState', 'status', 'statusText'].forEach(function (name) {
@@ -1192,6 +1248,15 @@ const CLASSES: &str = r#"
     state.override = parseMimeType(String(mime)) ||
       { type: 'application', subtype: 'octet-stream', parameters: [] };
   };
+
+  globalThis.XMLHttpRequestUpload = XMLHttpRequestUpload;
+
+  Object.defineProperty(XMLHttpRequest.prototype, Symbol.toStringTag, {
+    value: 'XMLHttpRequest', configurable: true
+  });
+  Object.defineProperty(XMLHttpRequestUpload.prototype, Symbol.toStringTag, {
+    value: 'XMLHttpRequestUpload', configurable: true
+  });
 
   Object.defineProperty(XMLHttpRequest, 'UNSENT', { value: 0 });
   Object.defineProperty(XMLHttpRequest, 'OPENED', { value: 1 });

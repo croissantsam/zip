@@ -366,6 +366,25 @@ pub(crate) fn flex_wrap(value: &str) -> Option<&'static str> {
     keyword(value, &["nowrap", "wrap", "wrap-reverse"])
 }
 
+/// Reads the longhand `flex-wrap`: one wrap word, with or without `balance`.
+pub(crate) fn flex_wrap_longhand(value: &str) -> Option<&str> {
+    let mut wrap = None;
+    let mut balance = false;
+    for word in words(value) {
+        if word.eq_ignore_ascii_case("balance") {
+            if balance {
+                return None;
+            }
+            balance = true;
+        } else if wrap.is_none() {
+            wrap = Some(keyword(word, &["nowrap", "wrap", "wrap-reverse"])?);
+        } else {
+            return None;
+        }
+    }
+    (wrap.is_some() || balance).then(|| value.trim())
+}
+
 /// Reads an `align-content` value.
 ///
 /// The baseline forms are not read: they need the baseline of an item, which
@@ -415,6 +434,15 @@ pub(crate) fn corner_shape(value: &str) -> Option<&'static str> {
             .find(|shape| shape.eq_ignore_ascii_case(part))?;
     }
     Some(first)
+}
+
+/// Reads a `box-sizing` value: the two box models the layout can honour.
+pub(crate) fn box_sizing(value: &str) -> Option<&str> {
+    let word = single(value)?;
+    ["content-box", "border-box"]
+        .iter()
+        .any(|keyword| keyword.eq_ignore_ascii_case(word))
+        .then_some(word)
 }
 
 /// Reports whether a word is a length, negative included.

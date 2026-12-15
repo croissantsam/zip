@@ -59,9 +59,11 @@ const NAMED: &str = r#"
            tag === 'object' || tag === 'embed';
   }
 
-  // A frame element answers its window; any other element answers itself.
-  function valueOf(element) {
-    if (isFrame(element)) {
+  // A frame element answers its window when the name matches its `name`
+  // attribute; a match on `id` answers the element itself, as the standard
+  // says.
+  function valueOf(element, byName) {
+    if (byName && isFrame(element)) {
       var view = element.contentWindow;
       if (view) {
         return view;
@@ -103,12 +105,12 @@ const NAMED: &str = r#"
     }
     var byId = doc.getElementById(name);
     if (byId) {
-      return valueOf(byId);
+      return valueOf(byId, false);
     }
     var named = doc.querySelectorAll('[name]');
     for (var index = 0; index < named.length; index++) {
       if (named[index].getAttribute('name') === name) {
-        return valueOf(named[index]);
+        return valueOf(named[index], true);
       }
     }
     return undefined;

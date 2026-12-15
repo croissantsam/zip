@@ -180,6 +180,34 @@ pub enum PropertyId {
     FlexGrow,
     /// `flex-basis`
     FlexBasis,
+    /// `box-sizing`
+    BoxSizing,
+    /// `grid-template-columns`
+    GridTemplateColumns,
+    /// `grid-template-rows`
+    GridTemplateRows,
+    /// `grid-template-areas`
+    GridTemplateAreas,
+    /// `grid-auto-columns`
+    GridAutoColumns,
+    /// `grid-auto-rows`
+    GridAutoRows,
+    /// `grid-auto-flow`
+    GridAutoFlow,
+    /// `grid-column-start`
+    GridColumnStart,
+    /// `grid-column-end`
+    GridColumnEnd,
+    /// `grid-row-start`
+    GridRowStart,
+    /// `grid-row-end`
+    GridRowEnd,
+    /// `justify-items`
+    JustifyItems,
+    /// `justify-self`
+    JustifySelf,
+    /// `order`
+    Order,
 }
 
 impl PropertyId {
@@ -271,6 +299,20 @@ impl PropertyId {
         Self::FlexShrink,
         Self::AlignSelf,
         Self::FlexBasis,
+        Self::BoxSizing,
+        Self::GridTemplateColumns,
+        Self::GridTemplateRows,
+        Self::GridTemplateAreas,
+        Self::GridAutoColumns,
+        Self::GridAutoRows,
+        Self::GridAutoFlow,
+        Self::GridColumnStart,
+        Self::GridColumnEnd,
+        Self::GridRowStart,
+        Self::GridRowEnd,
+        Self::JustifyItems,
+        Self::JustifySelf,
+        Self::Order,
     ];
 
     /// Returns the identifier of one property by its CSS name, ignoring ASCII
@@ -370,6 +412,20 @@ impl PropertyId {
             Self::FlexShrink => "flex-shrink",
             Self::AlignSelf => "align-self",
             Self::FlexBasis => "flex-basis",
+            Self::BoxSizing => "box-sizing",
+            Self::GridTemplateColumns => "grid-template-columns",
+            Self::GridTemplateRows => "grid-template-rows",
+            Self::GridTemplateAreas => "grid-template-areas",
+            Self::GridAutoColumns => "grid-auto-columns",
+            Self::GridAutoRows => "grid-auto-rows",
+            Self::GridAutoFlow => "grid-auto-flow",
+            Self::GridColumnStart => "grid-column-start",
+            Self::GridColumnEnd => "grid-column-end",
+            Self::GridRowStart => "grid-row-start",
+            Self::GridRowEnd => "grid-row-end",
+            Self::JustifyItems => "justify-items",
+            Self::JustifySelf => "justify-self",
+            Self::Order => "order",
         }
     }
 
@@ -438,7 +494,21 @@ impl PropertyId {
             | Self::MaxWidth
             | Self::MinHeight
             | Self::MaxHeight
-            | Self::FlexBasis => false,
+            | Self::FlexBasis
+            | Self::BoxSizing
+            | Self::GridTemplateColumns
+            | Self::GridTemplateRows
+            | Self::GridTemplateAreas
+            | Self::GridAutoColumns
+            | Self::GridAutoRows
+            | Self::GridAutoFlow
+            | Self::GridColumnStart
+            | Self::GridColumnEnd
+            | Self::GridRowStart
+            | Self::GridRowEnd
+            | Self::JustifyItems
+            | Self::JustifySelf
+            | Self::Order => false,
             Self::LineHeight
             | Self::LetterSpacing
             | Self::WordSpacing
@@ -549,6 +619,17 @@ impl PropertyId {
             Self::FlexShrink => "1",
             Self::AlignSelf => "auto",
             Self::FlexBasis => "auto",
+            Self::BoxSizing => "content-box",
+            Self::GridTemplateColumns | Self::GridTemplateRows => "none",
+            Self::GridTemplateAreas => "none",
+            Self::GridAutoColumns | Self::GridAutoRows => "auto",
+            Self::GridAutoFlow => "row",
+            Self::GridColumnStart | Self::GridColumnEnd | Self::GridRowStart | Self::GridRowEnd => {
+                "auto"
+            }
+            Self::JustifyItems => "normal",
+            Self::JustifySelf => "auto",
+            Self::Order => "0",
         }
     }
 
@@ -560,5 +641,5 @@ impl PropertyId {
 
 impl PropertyId {
     /// Number of known properties.
-    pub const COUNT: usize = 86;
+    pub const COUNT: usize = 100;
 }

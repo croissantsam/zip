@@ -31,6 +31,7 @@ mod blob;
 mod broadcast;
 mod canvas;
 mod collections;
+mod connection;
 mod cookie;
 mod custom_elements;
 mod data_transfer;
@@ -70,7 +71,10 @@ mod xhr;
 mod xpath;
 
 pub use cookie::{CookieBridge, set_bridge, set_document_url};
-pub use net::{NetError, Network, Request, RequestId, Response, set_network};
+pub use net::{
+    CredentialsMode, NetError, Network, Request, RequestCache, RequestId, RequestMode, Response,
+    set_network,
+};
 pub use realm::{ScriptEvaluation, ScriptRealm};
 pub use window::{WindowError, WindowHost, set_window_host};
 

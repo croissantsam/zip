@@ -105,7 +105,7 @@ pub(crate) fn layout_absolute(
         flow.runs,
     );
     let height = match declared_height {
-        Some(value) => value,
+        Some(value) => value + edges_y,
         None => match (offsets.top, offsets.bottom, containing.height) {
             (Some(top), Some(bottom), Some(base)) => {
                 (base - top - bottom - edges_y - margin_top - margin_bottom).max(0.0)

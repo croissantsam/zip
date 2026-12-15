@@ -15,14 +15,16 @@
 //!
 //! One cache per page, keyed by URL for `GET` and the two hundred responses it
 //! keeps. A stored entry carries the names of its `Vary` field and the request
-//! values they named, so a request with another variant misses. `private` is
-//! honoured as if it were a page-private cache, which it is. A response with an
-//! `Expires` field keeps the freshness lifetime that field and `Date` give, and
-//! a response with only `Last-Modified` gets the heuristic lifetime of a tenth
-//! of its age. A `206 Partial Content` response is not stored yet, and a
-//! `Content-Location` of an unsafe method is.
+//! values they named, so a request with another variant misses. A response that
+//! names a `No-Vary-Search` field makes two URLs one resource: the cache ignores
+//! the query parameters that field names, and their order when it asks for it.
+//! `private` is honoured as if it were a page-private cache, which it is. A
+//! response with an `Expires` field keeps the freshness lifetime that field and
+//! `Date` give, and a response with only `Last-Modified` gets the heuristic
+//! lifetime of a tenth of its age. A `206 Partial Content` response is not
+//! stored yet, and a `Content-Location` of an unsafe method is.
 
-use crate::http::{HttpRequest, HttpResponse};
+use crate::http::{CredentialsRequestMode, HttpRequest, HttpResponse};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The number of responses the cache keeps before it drops the oldest.
@@ -84,8 +86,74 @@ struct Entry {
     vary: Vec<String>,
     /// The request value of each `Vary` field at the time of the store.
     vary_values: Vec<Option<String>>,
+    /// The `No-Vary-Search` field of the response, when it had one.
+    no_vary: Option<NoVarySearch>,
+    /// What the request that stored the entry asked about credentials.
+    credentials: CredentialsRequestMode,
     /// The order of arrival, so a full cache can drop the oldest entry.
     serial: u64,
+}
+
+/// The `No-Vary-Search` field of a response.
+///
+/// The field tells a cache which parts of the query string do not make two URLs
+/// two resources. A field the cache cannot read is no field at all, so the URLs
+/// must match exactly.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct NoVarySearch {
+    /// True when the order of the remaining parameters does not matter.
+    key_order: bool,
+    /// Which parameters the cache ignores.
+    params: VaryingParams,
+}
+
+/// Which query parameters a `No-Vary-Search` field ignores.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum VaryingParams {
+    /// Every parameter is ignored, except the ones the field keeps.
+    All { except: Vec<String> },
+    /// Only the named parameters are ignored.
+    Only(Vec<String>),
+}
+
+impl NoVarySearch {
+    /// Reports whether two URLs name the same resource under this field.
+    fn same_resource(&self, stored: &str, requested: &str) -> bool {
+        let (stored_base, stored_query) = split_query(stored);
+        let (requested_base, requested_query) = split_query(requested);
+        if stored_base != requested_base {
+            return false;
+        }
+        let mut left = self.kept(stored_query);
+        let mut right = self.kept(requested_query);
+        if self.key_order {
+            left.sort();
+            right.sort();
+        }
+        left == right
+    }
+
+    /// Returns the parameters of `query` that take part in the comparison.
+    fn kept(&self, query: &str) -> Vec<(String, String)> {
+        let pairs: Vec<(String, String)> = query
+            .split('&')
+            .filter(|part| !part.is_empty())
+            .map(|part| match part.split_once('=') {
+                Some((name, value)) => (name.to_owned(), value.to_owned()),
+                None => (part.to_owned(), String::new()),
+            })
+            .collect();
+        match &self.params {
+            VaryingParams::All { except } => pairs
+                .into_iter()
+                .filter(|(name, _)| except.iter().any(|kept| kept == name))
+                .collect(),
+            VaryingParams::Only(ignored) => pairs
+                .into_iter()
+                .filter(|(name, _)| !ignored.iter().any(|ignored| ignored == name))
+                .collect(),
+        }
+    }
 }
 
 impl Entry {
@@ -127,13 +195,32 @@ impl Entry {
     }
 
     /// Reports whether the request named by `vary_values` selects this entry.
+    ///
+    /// The credentials mode takes part too, so an anonymous request never reads
+    /// the entry stored for one that carries credentials. A cached response
+    /// keeps its `Age`, so the store was done with the same credentials as the
+    /// lookup, which already decides whether part of the entry is read.
     fn matches(&self, request: &HttpRequest) -> bool {
-        self.vary
-            .iter()
-            .zip(&self.vary_values)
-            .all(|(name, value)| {
-                request.header(name).map(str::trim) == value.as_deref().map(str::trim)
-            })
+        self.credentials == request.credentials()
+            && self
+                .vary
+                .iter()
+                .zip(&self.vary_values)
+                .all(|(name, value)| {
+                    request.header(name).map(str::trim) == value.as_deref().map(str::trim)
+                })
+    }
+
+    /// Reports whether this entry answers a request for `url`.
+    ///
+    /// The URL must match exactly, unless the response named a
+    /// `No-Vary-Search` field that makes two URLs one resource.
+    fn serves_url(&self, url: &str) -> bool {
+        self.url == url
+            || self
+                .no_vary
+                .as_ref()
+                .is_some_and(|no_vary| no_vary.same_resource(&self.url, url))
     }
 }
 
@@ -144,6 +231,10 @@ pub struct HttpCache {
     entries: Vec<Entry>,
     /// The next arrival serial.
     serial: u64,
+    /// How far the clock of the page moved ahead of the real time, in
+    /// milliseconds. A test harness that fires a delayed timer at once moves it
+    /// so a cached entry ages as the page sees the time pass.
+    clock_offset_ms: u64,
 }
 
 impl HttpCache {
@@ -178,6 +269,20 @@ impl HttpCache {
         self.serial = 0;
     }
 
+    /// Moves the clock of the cache forward by `millis` milliseconds.
+    ///
+    /// The freshness math reads the time as the real clock plus this offset, so
+    /// a test that waits on a timer that a harness fires at once still sees a
+    /// stored entry age by the delay it asked for.
+    pub fn advance_time(&mut self, millis: u64) {
+        self.clock_offset_ms = self.clock_offset_ms.saturating_add(millis);
+    }
+
+    /// Returns the time of the page in seconds since the Unix epoch.
+    fn now_seconds(&self) -> u64 {
+        now_seconds().saturating_add(self.clock_offset_ms / 1000)
+    }
+
     /// Removes the stored response of one URL.
     pub fn invalidate(&mut self, url: &str) {
         let url = without_fragment(url);
@@ -199,7 +304,7 @@ impl HttpCache {
             .entries
             .iter()
             .enumerate()
-            .filter(|(_, entry)| entry.url == url && entry.matches(request))
+            .filter(|(_, entry)| entry.serves_url(&url) && entry.matches(request))
             .max_by_key(|(_, entry)| entry.serial)
             .map(|(index, _)| index)
         else {
@@ -214,7 +319,7 @@ impl HttpCache {
         {
             return CacheLookup::Stale;
         }
-        let age = self.entries[index].current_age(now_seconds());
+        let age = self.entries[index].current_age(self.now_seconds());
         if let Some(max_age) = directive_seconds(&directives, "max-age") {
             // `max-age=0` asks for a fresh copy even when the entry just
             // arrived, as every browser reads it.
@@ -256,7 +361,7 @@ impl HttpCache {
         let entry = self
             .entries
             .iter()
-            .filter(|entry| entry.url == url && entry.matches(request))
+            .filter(|entry| entry.serves_url(&url) && entry.matches(request))
             .max_by_key(|entry| entry.serial)?;
         let range = entry.range?;
         let next = range.start + entry.body.len() as u64;
@@ -280,7 +385,7 @@ impl HttpCache {
         let Some(entry) = self
             .entries
             .iter()
-            .filter(|entry| entry.url == url && entry.matches(request))
+            .filter(|entry| entry.serves_url(&url) && entry.matches(request))
             .max_by_key(|entry| entry.serial)
         else {
             return request.clone();
@@ -343,7 +448,7 @@ impl HttpCache {
 
     /// Adds one entry, replacing the entry of the same URL and variant.
     fn insert(&mut self, request: &HttpRequest, response: &HttpResponse, url: String) {
-        let now = now_seconds();
+        let now = self.now_seconds();
         let directives = directives_of(&response.headers);
         let vary = vary_names(&response.headers);
         let vary_values: Vec<Option<String>> = vary
@@ -368,11 +473,21 @@ impl HttpCache {
             no_cache: directives.iter().any(|directive| directive == "no-cache"),
             vary,
             vary_values,
+            no_vary: response
+                .header("no-vary-search")
+                .and_then(parse_no_vary_search),
+            credentials: request.credentials(),
             serial: self.serial,
         };
         self.serial = self.serial.saturating_add(1);
-        self.entries
-            .retain(|stored| stored.url != entry.url || stored.vary_values != entry.vary_values);
+        // A response replaces the stored one of the same resource and variant,
+        // and a `No-Vary-Search` field makes two URLs one resource. The
+        // credentials mode is part of the variant.
+        self.entries.retain(|stored| {
+            stored.vary_values != entry.vary_values
+                || stored.credentials != entry.credentials
+                || !entry.serves_url(&stored.url)
+        });
         self.entries.push(entry);
         if self.entries.len() > MAX_ENTRIES {
             self.evict_oldest();
@@ -394,10 +509,10 @@ impl HttpCache {
             .entries
             .iter()
             .enumerate()
-            .filter(|(_, entry)| entry.url == url && entry.matches(request))
+            .filter(|(_, entry)| entry.serves_url(&url) && entry.matches(request))
             .max_by_key(|(_, entry)| entry.serial)
             .map(|(index, _)| index)?;
-        let now = now_seconds();
+        let now = self.now_seconds();
         let entry = &mut self.entries[index];
         for (name, value) in &response.headers {
             if name.eq_ignore_ascii_case("content-length")
@@ -529,6 +644,126 @@ fn without_fragment(url: &str) -> String {
         Some((head, _)) => head.to_owned(),
         None => url.to_owned(),
     }
+}
+
+/// Splits a URL into its part before the query and its query.
+fn split_query(url: &str) -> (&str, &str) {
+    match url.split_once('?') {
+        Some((base, query)) => (base, query),
+        None => (url, ""),
+    }
+}
+
+/// Reads a `No-Vary-Search` field.
+///
+/// The field is a structured field dictionary with the members `key-order`,
+/// `params` and `except`. A member the cache does not know, a `params` list next
+/// to an `except` list, and an `except` without `params` all make the field
+/// unreadable, and an unreadable field compares the URLs exactly.
+fn parse_no_vary_search(value: &str) -> Option<NoVarySearch> {
+    let mut key_order = false;
+    // `Some(None)` is a bare `params`, `Some(Some(list))` a list of names.
+    let mut params: Option<Option<Vec<String>>> = None;
+    let mut except: Option<Vec<String>> = None;
+    for member in split_members(value) {
+        let (name, raw) = match member.split_once('=') {
+            Some((name, raw)) => (name.trim(), Some(raw.trim())),
+            None => (member.trim(), None),
+        };
+        match name.to_ascii_lowercase().as_str() {
+            "key-order" => {
+                key_order = match raw {
+                    None | Some("?1") => true,
+                    Some("?0") => false,
+                    Some(_) => return None,
+                };
+            }
+            "params" => {
+                params = Some(match raw {
+                    None | Some("?1") => None,
+                    // No parameter is ignored, so the URLs must match exactly.
+                    Some("?0") => return None,
+                    Some(raw) => Some(parse_inner_list(raw)?),
+                });
+            }
+            "except" => except = Some(parse_inner_list(raw?)?),
+            _ => return None,
+        }
+    }
+    let params = match (params, except) {
+        // `key-order` alone keeps every parameter and ignores their order.
+        (None, None) => VaryingParams::Only(Vec::new()),
+        (None, Some(_)) => return None,
+        (Some(None), except) => VaryingParams::All {
+            except: except.unwrap_or_default(),
+        },
+        (Some(Some(list)), None) => VaryingParams::Only(list),
+        (Some(Some(_)), Some(_)) => return None,
+    };
+    Some(NoVarySearch { key_order, params })
+}
+
+/// Splits the members of a structured field dictionary on its commas.
+///
+/// A comma inside a quoted string or an inner list does not split.
+fn split_members(value: &str) -> Vec<&str> {
+    let mut members = Vec::new();
+    let mut depth = 0_usize;
+    let mut quoted = false;
+    let mut start = 0;
+    for (index, byte) in value.bytes().enumerate() {
+        match byte {
+            b'"' => quoted = !quoted,
+            b'(' if !quoted => depth += 1,
+            b')' if !quoted => depth = depth.saturating_sub(1),
+            b',' if !quoted && depth == 0 => {
+                members.push(&value[start..index]);
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    members.push(&value[start..]);
+    members
+}
+
+/// Reads an inner list such as `("dispatch" "uuid")`.
+fn parse_inner_list(raw: &str) -> Option<Vec<String>> {
+    let inner = raw.strip_prefix('(')?.strip_suffix(')')?;
+    let mut items = Vec::new();
+    let mut chars = inner.chars().peekable();
+    loop {
+        while chars.peek().is_some_and(|c| c.is_whitespace()) {
+            chars.next();
+        }
+        match chars.peek() {
+            None => break,
+            Some('"') => {
+                chars.next();
+                let mut text = String::new();
+                loop {
+                    match chars.next()? {
+                        '"' => break,
+                        '\\' => text.push(chars.next()?),
+                        c => text.push(c),
+                    }
+                }
+                items.push(text);
+            }
+            Some(_) => {
+                let mut text = String::new();
+                while let Some(&c) = chars.peek() {
+                    if c.is_whitespace() {
+                        break;
+                    }
+                    text.push(c);
+                    chars.next();
+                }
+                items.push(text);
+            }
+        }
+    }
+    Some(items)
 }
 
 /// Returns the first value of `name` in `headers`, compared without case.

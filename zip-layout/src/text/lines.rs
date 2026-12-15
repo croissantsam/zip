@@ -63,14 +63,18 @@ pub(super) fn build(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
     // True when the line ends with a space or a tab that hangs: the next token
     // starts a new line, whatever room the hanging one leaves.
     let mut hung = false;
+    // True when a zero width space offered a soft wrap, which the word after
+    // it may take even when its own white space would not wrap.
+    let mut opportunity = false;
     for token in tokens {
         match token {
             Token::Break => {
                 line.forced = true;
                 finish(&mut lines, &mut line);
-                line.width = indent.rest;
+                line.width = indent.after_break;
                 hung = false;
             }
+            Token::ZeroWidth { wraps } => opportunity = *wraps,
             Token::Space { style, keep } => {
                 if line.placed.is_empty() && !keep {
                     continue;
@@ -78,12 +82,26 @@ pub(super) fn build(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
                 let advance = style.space_width();
                 if style.white_space.wraps()
                     && !line.placed.is_empty()
-                    && line.width + advance > width
+                    && line.width + style.space_body() > width
                 {
                     if !keep {
                         finish(&mut lines, &mut line);
                         line.width = indent.rest;
                         hung = false;
+                        continue;
+                    }
+                    // A `break-spaces` space after another space moves to the
+                    // next line and keeps its advance there: a break may sit
+                    // after the earlier space. A lone space that overflows
+                    // stays on its line and hangs.
+                    if style.white_space == WhiteSpace::BreakSpaces
+                        && line.placed.last().is_some_and(|placed| placed.space)
+                    {
+                        finish(&mut lines, &mut line);
+                        line.width = indent.rest;
+                        hung = false;
+                        place(&mut line, *style, advance, true);
+                        line.width += advance;
                         continue;
                     }
                     // A preserved space that does not fit hangs at the end of
@@ -97,6 +115,23 @@ pub(super) fn build(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
                 place(&mut line, *style, advance, true);
                 line.width += advance;
                 hung = false;
+            }
+            Token::NoBreakSpace { style } => {
+                let advance = style.space_width();
+                hung = false;
+                let x = line.width;
+                line.placed.push(Placed {
+                    x,
+                    width: advance,
+                    style: *style,
+                    glyph: false,
+                    space: false,
+                    control: None,
+                    inline: None,
+                    dy: 0.0,
+                });
+                line.width += advance;
+                line.height = line.height.max(style.line_height);
             }
             Token::Tab { style } => {
                 // A `break-spaces` tab after a hanging one starts a new line,
@@ -185,22 +220,30 @@ pub(super) fn build(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
                 line.height = line.height.max(height);
             }
             Token::Word(word) => {
-                let total: f32 = word.iter().map(|(_, style)| style.glyph_width()).sum();
+                let total: f32 = word
+                    .iter()
+                    .map(|(_, style)| style.glyph_width())
+                    .sum::<f32>()
+                    - word.last().map_or(0.0, |(_, style)| style.spacing_after());
                 let wraps = word
                     .first()
                     .is_some_and(|(_, style)| style.white_space.wraps());
-                if wraps && !line.placed.is_empty() && (hung || line.width + total > width) {
+                if (wraps || opportunity)
+                    && !line.placed.is_empty()
+                    && (hung || line.width + total > width)
+                {
                     finish(&mut lines, &mut line);
                     line.width = indent.rest;
                     hung = false;
                 }
+                opportunity = false;
                 // A word that does not fit breaks between two characters.
                 // That is what `overflow-wrap: break-word` asks for, and it is
                 // also how a reference page reads that wraps its word with a
                 // `<br>`, which this slice has no line box for.
                 for (_, style) in word {
                     let advance = style.glyph_width();
-                    if wraps && !line.placed.is_empty() && line.width + advance > width {
+                    if wraps && !line.placed.is_empty() && line.width + style.glyph_body() > width {
                         finish(&mut lines, &mut line);
                         line.width = indent.rest;
                     }
@@ -266,6 +309,7 @@ fn finish(lines: &mut Vec<Line>, line: &mut Line) {
         !placed.glyph
             && placed.control.is_none()
             && placed.inline.is_none()
+            && placed.space
             && !placed.style.white_space.keeps_spaces()
     }) {
         if let Some(placed) = line.placed.pop() {
@@ -295,7 +339,9 @@ fn finish(lines: &mut Vec<Line>, line: &mut Line) {
     } else {
         line.placed
             .iter()
-            .rposition(|placed| placed.glyph || placed.control.is_some() || placed.inline.is_some())
+            .rposition(|placed| {
+                placed.glyph || placed.control.is_some() || placed.inline.is_some() || !placed.space
+            })
             .map_or(0, |index| index + 1)
     };
     line.width = line.placed[..end]

@@ -83,6 +83,9 @@ fn build_node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s
         if let Some(prototype) = prototype(scope, kind) {
             object.set_prototype(scope, prototype);
         }
+        if kind == dom::NodeKind::Doctype {
+            super::document::set_prototype_to(scope, object, "DocumentType");
+        }
     }
     set_getter(scope, object, "nodeType", node_get_type);
     set_getter(scope, object, "nodeName", node_get_name);

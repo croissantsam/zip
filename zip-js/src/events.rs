@@ -117,6 +117,36 @@ const EVENTS: &str = r#"
     return globalThis;
   }
 
+  // A window whose frame element left the document has a document that is no
+  // longer fully active. A listener of such a realm does not run, and neither
+  // does a listener of a target in such a realm, as the DOM standard's inner
+  // invoke says.
+  function isActiveGlobal(global) {
+    if (global === null || global === undefined) return true;
+    try {
+      var frame = global.frameElement;
+      if (frame !== undefined && frame !== null && typeof frame.isConnected === 'boolean') {
+        return frame.isConnected;
+      }
+    } catch (ignored) {}
+    return true;
+  }
+
+  function isActiveTarget(currentTarget) {
+    if (currentTarget === null || currentTarget === undefined) return true;
+    if (currentTarget === globalThis) return isActiveGlobal(globalThis);
+    try {
+      var doc = currentTarget.nodeType === 9
+        ? currentTarget
+        : (currentTarget.ownerDocument || null);
+      if (doc !== null && doc !== undefined) {
+        var view = doc.defaultView;
+        if (view !== null && view !== undefined) return isActiveGlobal(view);
+      }
+    } catch (ignored) {}
+    return isActiveGlobal(realmGlobalOf(currentTarget));
+  }
+
   function noType(name) {
     return new TypeError("Failed to construct '" + name + "': 1 argument required, but only 0 present.");
   }
@@ -207,6 +237,12 @@ const EVENTS: &str = r#"
     };
   }
 
+  // The event types whose listener is passive by default and whose trusted
+  // event becomes non-cancelable when a passive listener is on its path.
+  var PASSIVE_INPUT_TYPES = {
+    touchstart: true, touchmove: true, wheel: true, mousewheel: true
+  };
+
   // A touch or wheel listener on the window, the document, the document element
   // or the body is passive unless the caller says otherwise (DOM standard).
   function defaultPassive(target, type) {
@@ -228,13 +264,20 @@ const EVENTS: &str = r#"
   }
 
   function addEventListener(type, callback, options) {
+    // A nullish receiver names the window, as the HTML standard says.
+    var target = this === null || this === undefined ? globalThis : this;
+    // The harness of a test file collects the `load` handlers of the window in
+    // its own list, as the window of a browser keeps them for the load.
+    if (target === globalThis && typeof globalThis.__zipHarnessLoad === 'function') {
+      globalThis.__zipHarnessLoad(String(type), callback);
+    }
     // The options are read before a null callback returns, because the getters
     // of `capture` and `passive` still run (DOM standard).
-    var key = keyOf(this);
+    var key = keyOf(target);
     if (key === null) return;
     var typeString = String(type);
     var options = optionsOf(options);
-    options.passive = passiveOf(this, typeString, arguments[2]);
+    options.passive = passiveOf(target, typeString, arguments[2]);
     if (callback === null || callback === undefined) return;
     // A signal that is already aborted adds nothing, and a signal that aborts
     // later removes the listener, as `add an event listener` says.
@@ -271,7 +314,8 @@ const EVENTS: &str = r#"
   }
 
   function removeEventListener(type, callback, options) {
-    var key = keyOf(this);
+    var target = this === null || this === undefined ? globalThis : this;
+    var key = keyOf(target);
     if (key === null) return;
     var capture = captureOf(options);
     var list = listFor(key, String(type), false);
@@ -373,6 +417,10 @@ const EVENTS: &str = r#"
     // A content attribute handler is a listener that does not capture, so it
     // runs with the bubble listeners, in the place of its first write.
     var inline = phase === 3 ? contentHandler(currentTarget, state.type) : null;
+    if (inline !== null &&
+        (!isActiveTarget(currentTarget) || !isActiveGlobal(realmGlobalOf(inline)))) {
+      inline = null;
+    }
     if (inline === null && (list === null || list.length === 0)) return;
     if (inline !== null) {
       state.currentTarget = currentTarget;
@@ -395,6 +443,8 @@ const EVENTS: &str = r#"
       if (phase === 1 && !listener.capture) continue;
       if (phase === 3 && listener.capture) continue;
       if (listener.once) removeListener(key, state.type, listener);
+      if (!isActiveTarget(currentTarget)) return;
+      if (!isActiveGlobal(listener.realm)) continue;
       state.currentTarget = currentTarget;
       state.passive = listener.passive;
       if (shows) {
@@ -436,10 +486,17 @@ const EVENTS: &str = r#"
     if (!state.initialized) {
       throw invalidState('The event has not been initialized.');
     }
-    if (keyOf(this) === null) return true;
+    // A trusted event is trusted on the dispatch the agent makes for it. A
+    // script that dispatches it again makes it untrusted (DOM standard).
+    if (state.trusted === true && state.freshTrust !== true) {
+      state.trusted = false;
+    }
+    state.freshTrust = false;
+    var target = this === null || this === undefined ? globalThis : this;
+    if (keyOf(target) === null) return true;
 
-    var path = [this];
-    var current = parentOf(this, state.composed);
+    var path = [target];
+    var current = parentOf(target, state.composed);
     while (current !== null && current !== undefined) {
       path.push(current);
       current = parentOf(current, state.composed);
@@ -447,6 +504,25 @@ const EVENTS: &str = r#"
     // The window is the last target of the page document, as the DOM path has
     // it. A document a script made has no window of its own.
     if (path[path.length - 1] === documentTarget) path.push(globalThis);
+    // A wheel or touch event from the input pipeline is not cancelable when a
+    // passive listener on its path handles it, because the browser cannot wait
+    // for that listener to cancel. A script-made event keeps its own flag.
+    if (state.trusted === true && state.cancelable === true &&
+        PASSIVE_INPUT_TYPES[state.type] === true) {
+      for (var scan = 0; scan < path.length; scan += 1) {
+        var scanKey = keyOf(path[scan]);
+        if (scanKey === null) continue;
+        var scanList = listFor(scanKey, state.type, false);
+        if (scanList === null) continue;
+        for (var at = 0; at < scanList.length; at += 1) {
+          if (scanList[at].passive && !scanList[at].removed) {
+            state.cancelable = false;
+            break;
+          }
+        }
+        if (!state.cancelable) break;
+      }
+    }
 
     var root = path.length - 1;
     // The activation behavior of a click event runs with the dispatch: the
@@ -472,9 +548,9 @@ const EVENTS: &str = r#"
     // says, so the shadow tree does not leak to the listeners outside it.
     var previousRelated = state.relatedTarget;
     var hasRelated = previousRelated !== undefined;
-    var clearTargets = isNode(this) && isShadowRoot(treeRoot(this));
-    if (hasRelated) state.relatedTarget = retarget(previousRelated, this);
-    state.target = this;
+    var clearTargets = isNode(target) && isShadowRoot(treeRoot(target));
+    if (hasRelated) state.relatedTarget = retarget(previousRelated, target);
+    state.target = target;
     state.path = path.slice();
     state.phase = 0;
     state.currentTarget = null;
@@ -1176,8 +1252,26 @@ const EVENTS: &str = r#"
         : new Event(type, init);
       var state = stateOf(event);
       state.trusted = true;
+      state.freshTrust = true;
       state.target = target;
       state.currentTarget = target;
+      return event;
+    },
+    writable: false,
+    configurable: true
+  });
+  // Marks an event the host built as trusted, so `isTrusted` is true and the
+  // passive-listener rule of a wheel or touch event applies. The harness sends
+  // its input events through this.
+  Object.defineProperty(globalThis, '__zipTrustEvent', {
+    value: function (event) {
+      if (event !== null && typeof event === 'object') {
+        var eventState = states.get(event);
+        if (eventState !== undefined) {
+          eventState.trusted = true;
+          eventState.freshTrust = true;
+        }
+      }
       return event;
     },
     writable: false,
@@ -1190,6 +1284,7 @@ const EVENTS: &str = r#"
       var event = new PopStateEvent('popstate', {state: state});
       var eventState = stateOf(event);
       eventState.trusted = true;
+      eventState.freshTrust = true;
       eventState.target = target;
       eventState.currentTarget = target;
       return event;
@@ -1202,6 +1297,15 @@ const EVENTS: &str = r#"
   globalThis.MessageChannel = MessageChannel;
   globalThis.ErrorEvent = ErrorEvent;
   globalThis.EventTarget = EventTarget;
+
+  // `XMLHttpRequest` is an event target: its prototype inherits the one of
+  // `EventTarget`, so a dispatch at a request runs the listeners the standard
+  // way. The `xhr` module installs before this one.
+  var xhrClass = globalThis.XMLHttpRequest;
+  if (typeof xhrClass === 'function' && xhrClass.prototype !== undefined &&
+      xhrClass.prototype !== null) {
+    Object.setPrototypeOf(xhrClass.prototype, EventTarget.prototype);
+  }
 
   // Nodes and the document become event targets. The methods are shared, and a
   // wrapper of any node of one document reaches the same listener list.
@@ -1232,39 +1336,10 @@ const EVENTS: &str = r#"
   });
 
   // The window is an event target of its own: it ends the path of a document
-  // event, and a test may add a listener to it or dispatch at it.
-  //
-  // A WPT runner may install its own `addEventListener` on the window to
-  // collect the `load` handlers it calls itself. Keep the real method in place
-  // and forward each registration to that collector instead.
-  var forwardingAdd = null;
-  function windowAdd(type, callback, options) {
-    addEventListener.call(globalThis, type, callback, options);
-    if (typeof forwardingAdd === 'function') {
-      forwardingAdd.call(globalThis, type, callback, options);
-    }
-  }
-  function windowRemove(type, callback, options) {
-    removeEventListener.call(globalThis, type, callback, options);
-  }
-  Object.defineProperty(globalThis, 'addEventListener', {
-    configurable: true,
-    get: function () { return windowAdd; },
-    set: function (value) { if (typeof value === 'function') forwardingAdd = value; }
-  });
-  Object.defineProperty(globalThis, 'removeEventListener', {
-    configurable: true,
-    get: function () { return windowRemove; },
-    set: function () {}
-  });
-  // A bare `dispatchEvent(event)` has no receiver, so the window method names
-  // the window itself instead of reading `this`.
-  function windowDispatch(event) {
-    return dispatchEvent.call(globalThis, event);
-  }
-  Object.defineProperty(globalThis, 'dispatchEvent', {
-    value: windowDispatch, writable: true, configurable: true
-  });
+  // event, and a test may add a listener to it or dispatch at it. The window
+  // inherits the event methods from `EventTarget.prototype`, so the method
+  // objects are the same ones a node uses, as a browser reports them.
+  Object.setPrototypeOf(globalThis, EventTarget.prototype);
   // `window.postMessage` delivers a `message` event to the window in a later
   // task, as the HTML standard has it.
   Object.defineProperty(globalThis, 'postMessage', {

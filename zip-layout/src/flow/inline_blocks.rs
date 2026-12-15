@@ -53,7 +53,10 @@ pub(crate) fn children(
 /// Reports whether a node is laid out in the block flow.
 fn block_level(document: &Document, node: NodeId, styles: &ComputedStyles<'_>) -> bool {
     let style = styles.get(node);
-    is_block_child(document, node, styles) || flex::is_flex(style) || float::block_level(style)
+    is_block_child(document, node, styles)
+        || flex::is_flex(style)
+        || grid::is_grid(style)
+        || float::block_level(style)
 }
 
 /// Collects the blocks that an inline element holds, and reports whether the

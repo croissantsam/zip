@@ -208,9 +208,77 @@ pub(crate) fn create_processing_instruction(
     document.create_processing_instruction(target, data)
 }
 
+/// Serializes `node` and its descendants as HTML markup.
+///
+/// Only an element has an `outerHTML`; any other node serializes to the empty
+/// string, as the DOM Parsing standard says.
+pub(crate) fn outer_html(document: &Document, node: NodeId) -> String {
+    let mut output = String::new();
+    if kind(document, node) != Some(NodeKind::Element) {
+        return output;
+    }
+    serialize(document, node, &mut output);
+    output
+}
+
+/// Replaces `node` with `html` parsed in the context of its parent.
+///
+/// Returns the nodes that took its place. Nothing changes when the node has no
+/// parent, or when its parent is a document: the caller reports the document
+/// case as `NoModificationAllowedError`.
+pub(crate) fn set_outer_html(
+    document: &mut Document,
+    node: NodeId,
+    html: &str,
+) -> Result<Vec<NodeId>, DomError> {
+    let Some(parent) = document.node(node).and_then(|node| node.parent()) else {
+        return Ok(Vec::new());
+    };
+    if kind(document, parent) == Some(NodeKind::Document) {
+        return Ok(Vec::new());
+    }
+    let context = fragment_context(document, parent);
+    let fragment = zip_dom::parse_fragment(
+        html,
+        &context,
+        html5lib_parser::ParseOptions { scripting: true },
+    );
+    let next = document.node(parent).and_then(|parent| {
+        let children = parent.children();
+        let position = children.iter().position(|child| *child == node)?;
+        children.get(position + 1).copied()
+    });
+    document.remove_child(parent, node)?;
+    let before = document
+        .node(parent)
+        .map(|parent| parent.children().to_vec())
+        .unwrap_or_default();
+    let source_root = fragment.root();
+    let mut copied = 0;
+    import_node(&fragment, source_root, document, parent, &mut copied)?;
+    let after = document
+        .node(parent)
+        .map(|parent| parent.children().to_vec())
+        .unwrap_or_default();
+    let added: Vec<NodeId> = after
+        .iter()
+        .copied()
+        .filter(|child| !before.contains(child))
+        .collect();
+    if let Some(next) = next {
+        for child in &added {
+            document.remove_child(parent, *child)?;
+            document.insert_before(parent, *child, Some(next))?;
+        }
+    }
+    Ok(added)
+}
+
 /// Serializes the children of `node` as HTML markup.
 pub(crate) fn inner_html(document: &Document, node: NodeId) -> String {
     let mut output = String::new();
+    // The children of a template live in its contents fragment.
+    let node = template_contents(document, node).unwrap_or(node);
     let Some(current) = document.node(node) else {
         return output;
     };
@@ -359,9 +427,23 @@ pub(crate) fn contains(document: &Document, node: NodeId, other: NodeId) -> bool
     false
 }
 
-/// Returns `true` when `node` is the document root or one of its descendants.
+/// Returns `true` when the root of `node` is a document.
+///
+/// Every document node is connected, also a document a script made or the
+/// document of a frame. A template keeps its contents in a fragment, and the
+/// nodes of that fragment hang below the template only inside the store, so the
+/// walk stops there: the contents of a template are not in a document.
 pub(crate) fn is_connected(document: &Document, node: NodeId) -> bool {
-    contains(document, document.root(), node)
+    let mut current = node;
+    loop {
+        if kind(document, current) == Some(NodeKind::TemplateContents) {
+            return false;
+        }
+        match document.node(current).and_then(|node| node.parent()) {
+            Some(parent) => current = parent,
+            None => return kind(document, current) == Some(NodeKind::Document),
+        }
+    }
 }
 
 /// Inserts `child` into `parent` before `reference`.
@@ -513,16 +595,40 @@ pub(crate) fn set_inner_html(
         &context,
         html5lib_parser::ParseOptions { scripting: true },
     );
+    // The children of a template live in its contents fragment, so the parse
+    // lands there and not under the template element itself. A template that
+    // no parser built gets its fragment here.
+    let target = match template_contents(document, node) {
+        Some(contents) => contents,
+        None => {
+            let is_template = document
+                .node(node)
+                .and_then(|node| node.data().as_element())
+                .is_some_and(|element| {
+                    element.namespace() == Namespace::Html && element.name() == "template"
+                });
+            if !is_template {
+                node
+            } else {
+                let contents = document.create_template_contents();
+                if document.append_child(node, contents).is_err() {
+                    node
+                } else {
+                    contents
+                }
+            }
+        }
+    };
     let children: Vec<NodeId> = document
-        .node(node)
+        .node(target)
         .map(|node| node.children().to_vec())
         .unwrap_or_default();
     for child in children {
-        document.remove_child(node, child)?;
+        document.remove_child(target, child)?;
     }
     let mut copied = 0;
     let source_root = fragment.root();
-    import_node(&fragment, source_root, document, node, &mut copied)?;
+    import_node(&fragment, source_root, document, target, &mut copied)?;
     Ok(())
 }
 

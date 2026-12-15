@@ -284,11 +284,6 @@ const CLASSES: &str = r#"
     return indexOf(attributesOf(this), String(name)) >= 0;
   });
 
-  define('hasAttributes', function () {
-    instruction(this);
-    return attributesOf(this).length > 0;
-  });
-
   define('getAttributeNames', function () {
     instruction(this);
     return attributesOf(this).map(function (attribute) { return attribute[0]; });

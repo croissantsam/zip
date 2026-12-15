@@ -22,7 +22,12 @@ CSS layout or the shell.
   text of its `src`. Nothing here reads a file or a socket.
 - `Network`, `set_network`, `Request`, `Response`, `RequestId`, `NetError`: the
   transport under `fetch`. The host starts a request and reports its response;
-  this crate owns the promise. Nothing here opens a socket.
+  this crate owns the promise. Nothing here opens a socket. A `Request` carries
+  the redirect mode, the referrer and its policy, the cache mode
+  (`RequestCache`), the credentials mode (`CredentialsMode`) and the request
+  mode (`RequestMode`); a `Response` carries its final URL, whether a redirect
+  was followed, and the URL list of the chain. `Network::advance_time` lets a
+  host move a virtual clock so a test can age a cached entry.
 - `ScriptRealm::pump`: one step of the network side of the event loop.
 - `CookieBridge`, `set_bridge`, `set_document_url`: the cookie store that
   `document.cookie` asks. The jar stays in the host; this crate only declares
@@ -41,13 +46,37 @@ CSS layout or the shell.
   and MIME limits, and `response` drops `set-cookie` and `set-cookie2`. A name
   is checked before the value is read, because a `HeadersInit` record observes
   the order. Iteration sorts names and combines values, except `set-cookie`,
-  and it is live: a write between two steps is visible.
+  and it is live: a write between two steps is visible. `append` joins a
+  repeated name to the first value with `, `, except `set-cookie`, which keeps
+  its own pairs. The name case the page first wrote is kept for the request
+  sent on the wire, while the list itself holds the lowercase name.
 - `fetch()` starts through `Network` and returns a pending promise. The host
   settles it from `ScriptRealm::pump`, which drains the finished queue and calls
   `__zipNetSettle`. A host with no network rejects every request with
   `TypeError: Failed to fetch`, and a script never blocks on a socket. A
-  request keeps `redirect` and `keepalive` as page options: `keepalive` is
-  accepted and read back, and the host still follows a redirect on its own.
+  request keeps `redirect`, `cache`, `credentials`, `mode` and `keepalive` as
+  page options: `keepalive` is accepted and read back, and the host still
+  follows a redirect on its own. `only-if-cached` needs the `same-origin`
+  mode, as the standard says.
+- A `Request` body of a string, a `Blob`, a `URLSearchParams` or a `FormData`
+  gives the request its `content-type` when the page set none: text, the type of
+  the blob, the form encoding, or a multipart type. A buffer and a view of one
+  give none. The bytes of a `Blob` come from the realm, so they reach the host
+  without a promise.
+- The browser adds two headers that the page never sees in `request.headers`:
+  `accept: */*` when the page set none, and `origin` for a method other than
+  `GET` or `HEAD`. The host adds `User-Agent`, `Accept-Language` and a
+  `Content-Length: 0` for a body-less `POST`, `PUT` or `PATCH`.
+- A response to `HEAD` and a `101`, `103`, `204`, `205` or `304` response has no
+  body: `Response.body` is `null` and `text()` answers an empty string. Any
+  other response body is a `ReadableStream` of `src/stream.js`, the minimal
+  class this realm installs before `src/net.js`: a source with `start`, `pull`
+  and `cancel`, a controller with `enqueue`, `close` and `error`, and one
+  default reader. The bytes are enqueued in chunks of at most 16 KiB. A
+  response that arrives whole is one buffered stream; the transport does not
+  yet deliver a body by pieces.
+- A `same-origin` request that lands on another origin is a network error, and
+  a `no-cors` request that lands on another origin is an opaque response.
 - A body crosses the host boundary as one code point per byte, so binary
   content survives without an array buffer handle. `TextEncoder` and
   `TextDecoder` do not exist in the isolate, so `src/net.js` carries its own
@@ -204,6 +233,9 @@ a  plain `location` object. The setters go back through the brick, so a value
   a component cannot hold leaves the URL unchanged. A `searchParams` view of a
   URL rewrites its `search` on every mutation, and it re-reads that `search`
   when the URL changed under it.
+- `XMLHttpRequestUpload` is the interface of `xhr.upload`, so a test can read
+  `instanceof` on the target of an upload event. A request with no body
+  completes its upload at once and fires no upload event.
 - `XMLHttpRequest` starts through the same host bridge as `fetch` and settles
   through the same call. A header value keeps no leading or trailing HTTP
   whitespace before it is checked, so a lone LF or CR is accepted and NUL, CR
@@ -292,9 +324,14 @@ a  plain `location` object. The setters go back through the brick, so a value
   `appendChild`, `insertBefore` and `replaceChild` are wrapped on
   `Element.prototype` and `Fragment.prototype`, not on `Node.prototype`,
   because `node::install_node_methods` runs after the modules and would replace
-  a wrapper there. `__zipNavigateFrame(name, url)` gives a new address to the
-  `src` of a named frame, and the window of a frame answers `location` from the
-  URL of its document. The window of a frame carries an own `opener` accessor
+  a wrapper there. A write of `src` or `srcdoc` on an `iframe` starts its
+  navigation, through the property, through `setAttribute` or through the HTML
+  attribute reflection: the frame module wraps the attribute bridges
+  `__zipAttributeSet`, `__zipAttributeSetNS`, `__zipAttributeSetNode` and
+  `__zipAttributeRemove`, which are installed before it and read by the
+  reflection module after it. `__zipNavigateFrame(name, url)` gives a new
+  address to the `src` of a named frame, and the window of a frame answers
+  `location` from the URL of its document. The window of a frame carries an own `opener` accessor
   that answers null; the first write replaces it with a data property, and the
   saved setter writes to the window it came from. A frame asks its host for the
   bytes of its `src` through
@@ -431,12 +468,18 @@ a  plain `location` object. The setters go back through the brick, so a value
   listener that throws has no effect on the rest of the dispatch.
 - The event classes follow the UI Events surface: `UIEvent`, `FocusEvent`,
   `MouseEvent`, `WheelEvent`, `KeyboardEvent` and `CompositionEvent` copy their
-  members into the base event state, so every getter and the dispatch behave the
-  same. `document.createEvent` accepts the 19 legacy aliases and returns an
+  members into the base event state, so every getter and the dispatch behave   the same. `document.createEvent` accepts the 19 legacy aliases and returns an
   uninitialized event. The window is an event target: it ends the path of a
   document event, `window.event` is `[Replaceable]` and set only during a
   dispatch, and touch and wheel listeners on window, document, documentElement
-  and body are passive by default. An `on*` handler attribute is a listener
+  and body are passive by default. A trusted `touchstart`, `touchmove`,
+  `wheel` or `mousewheel` event becomes non-cancelable when a passive listener
+  handles it on its path; a script-dispatched event keeps its own flag. A
+  trusted event is trusted on the dispatch the host makes for it, and a script
+  that dispatches it again makes `isTrusted` false. `__zipTrustEvent` marks an
+  event the harness builds as trusted, and `XMLHttpRequest.prototype` inherits
+  `EventTarget.prototype`, so a request dispatches through the event system.
+  A click a script starts with `element.click()` is trusted. An `on*` handler attribute is a listener
   added at the position of its assignment; a body or frameset forwards it to
   the window, and `onload` on an element is stored only, because `frame` calls
   it itself.

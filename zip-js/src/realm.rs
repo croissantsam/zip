@@ -3,6 +3,7 @@
 use crate::ScriptError;
 use crate::ScriptHost;
 use std::cell::RefCell;
+use std::collections::HashMap;
 use v8::{Context, Global, Local, Object, OwnedIsolate, PinScope};
 use zip_dom::NodeId;
 
@@ -25,6 +26,15 @@ thread_local! {
     /// arena and is freed with the realm: it cannot outgrow the document, and
     /// it never keeps a node of a finished realm alive.
     static NODE_WRAPPERS: RefCell<Vec<Option<Global<Object>>>> = const { RefCell::new(Vec::new()) };
+    /// The realm root of a document root that is neither the page nor a frame:
+    /// a document a script made, whose realm is the realm that made it.
+    static DOCUMENT_REALMS: RefCell<HashMap<u32, u32>> = RefCell::new(HashMap::new());
+    /// The creation realm of a node whose node document changed after its
+    /// creation. The key is the realm root of its node document at creation.
+    static CREATION_REALMS: RefCell<HashMap<u32, u32>> = RefCell::new(HashMap::new());
+    /// The node document a creator noted for the root of a detached tree, so a
+    /// later adoption reads the document the node leaves.
+    static OWNER_DOCUMENTS: RefCell<HashMap<u32, u32>> = RefCell::new(HashMap::new());
 }
 
 /// The security token that every realm of one page shares.
@@ -93,6 +103,7 @@ pub(crate) fn open_frame_realm<'s>(
         super::storage::install(scope)?;
         super::canvas::install(scope)?;
         super::positional::install(scope)?;
+        super::bindings::hide_interfaces(scope)?;
         context.global(scope)
     };
     let handle = Global::new(scope, context);
@@ -162,13 +173,198 @@ fn document_root(node: NodeId) -> Option<NodeId> {
 /// Returns the context of the realm that owns `node`.
 ///
 /// A node of a frame document belongs to the realm of its frame and a node of
-/// the page belongs to the page realm, whichever realm reads it. A detached node
+/// the page belongs to the page realm, whichever realm reads it. A node that
+/// was adopted keeps the realm of the document that created it. A detached node
 /// has no realm of its own and takes the one that reads it.
 pub(crate) fn context_of_node<'s>(
     scope: &PinScope<'s, '_>,
     node: NodeId,
 ) -> Option<Local<'s, Context>> {
-    context_of_root(scope, document_root(node)?)
+    let creation = CREATION_REALMS.with(|cell| cell.borrow().get(&node.get()).copied());
+    if let Some(key) = creation
+        && let Some(root) = NodeId::from_raw(key)
+        && let Some(context) = context_of_realm_root(scope, root)
+    {
+        return Some(context);
+    }
+    let root = document_root(node)?;
+    if let Some(context) = context_of_root(scope, root) {
+        return Some(context);
+    }
+    // A detached tree takes the realm of the document that created its root,
+    // so a child of a detached node made by a frame document belongs to the
+    // frame.
+    let owner = OWNER_DOCUMENTS
+        .with(|cell| cell.borrow().get(&root.get()).copied())
+        .or_else(|| OWNER_DOCUMENTS.with(|cell| cell.borrow().get(&node.get()).copied()))
+        .and_then(NodeId::from_raw)?;
+    context_of_root(scope, owner)
+}
+
+/// Returns the realm root the current context belongs to.
+///
+/// The realm root of the page realm is the page document root, and the realm
+/// root of a frame realm is the root of the frame document.
+pub(crate) fn current_realm_root(scope: &PinScope<'_, '_>) -> Option<NodeId> {
+    let current = scope.get_current_context();
+    let frame = FRAME_REALMS.with(|cell| {
+        cell.borrow()
+            .iter()
+            .find(|(_, context)| Local::new(scope, context) == current)
+            .map(|(id, _)| *id)
+    });
+    if let Some(id) = frame {
+        return NodeId::from_raw(id);
+    }
+    let page = PAGE_REALM.with(|cell| {
+        cell.borrow()
+            .as_ref()
+            .is_some_and(|context| Local::new(scope, context) == current)
+    });
+    if page {
+        return super::with_session(|session| Some(session.page)).unwrap_or(None);
+    }
+    None
+}
+
+/// Notes the realm of a document root a script just made.
+///
+/// The page root and the frame roots name their own realm; every other document
+/// root takes the realm that created it.
+pub(crate) fn note_document_root(scope: &PinScope<'_, '_>, root: NodeId) {
+    let Some(key) = current_realm_root(scope) else {
+        return;
+    };
+    DOCUMENT_REALMS.with(|cell| {
+        cell.borrow_mut().insert(root.get(), key.get());
+    });
+}
+
+/// Returns the realm root of a document root, or `None` when it has none.
+fn realm_root_of_document(root: NodeId) -> Option<NodeId> {
+    let frame = FRAME_REALMS.with(|cell| cell.borrow().iter().any(|(id, _)| *id == root.get()));
+    if frame {
+        return Some(root);
+    }
+    let page = super::with_session(|session| Some(session.page)).unwrap_or(None);
+    if page == Some(root) {
+        return Some(root);
+    }
+    DOCUMENT_REALMS
+        .with(|cell| cell.borrow().get(&root.get()).copied())
+        .and_then(NodeId::from_raw)
+}
+
+/// Returns the context of a realm named by its realm root.
+fn context_of_realm_root<'s>(scope: &PinScope<'s, '_>, root: NodeId) -> Option<Local<'s, Context>> {
+    let frame = FRAME_REALMS.with(|cell| {
+        cell.borrow()
+            .iter()
+            .find(|(id, _)| *id == root.get())
+            .map(|(_, context)| Local::new(scope, context))
+    });
+    if frame.is_some() {
+        return frame;
+    }
+    let page = super::with_session(|session| Some(session.page)).unwrap_or(None);
+    if page != Some(root) {
+        return None;
+    }
+    PAGE_REALM.with(|cell| {
+        cell.borrow()
+            .as_ref()
+            .map(|context| Local::new(scope, context))
+    })
+}
+
+/// Notes the node document of a detached root a creator made.
+pub(crate) fn remember_owner_document(node: NodeId, document: NodeId) {
+    OWNER_DOCUMENTS.with(|cell| {
+        cell.borrow_mut().insert(node.get(), document.get());
+    });
+}
+
+/// Returns the node document of a node, also when its tree is detached.
+pub(crate) fn node_document_of(node: NodeId) -> Option<NodeId> {
+    node_document(node)
+}
+
+/// Returns the node document of a node, also when its tree is detached.
+fn node_document(node: NodeId) -> Option<NodeId> {
+    let root = super::with_session(|session| {
+        let mut current = node;
+        loop {
+            let parent = session.document.node(current)?.parent();
+            match parent {
+                Some(parent) => current = parent,
+                None => return Some(current),
+            }
+        }
+    })
+    .flatten()?;
+    let is_document =
+        super::with_session(|session| session.document.is_document_root(root)).unwrap_or(false);
+    if is_document {
+        return Some(root);
+    }
+    OWNER_DOCUMENTS
+        .with(|cell| cell.borrow().get(&root.get()).copied())
+        .and_then(NodeId::from_raw)
+        .or_else(|| {
+            OWNER_DOCUMENTS
+                .with(|cell| cell.borrow().get(&node.get()).copied())
+                .and_then(NodeId::from_raw)
+        })
+}
+
+/// Records the creation realm of the unwrapped nodes of a subtree that a write
+/// adopts into another document.
+///
+/// `parent` is the node the write lands in and `child` the node it moves. A
+/// node that already has a wrapper keeps the realm of that wrapper.
+pub(crate) fn note_adoption(scope: &PinScope<'_, '_>, parent: NodeId, child: NodeId) {
+    let Some(target) = node_document(parent) else {
+        return;
+    };
+    let Some(current) = node_document(child) else {
+        return;
+    };
+    if current == target {
+        return;
+    }
+    remember_adopted(scope, child, current);
+}
+
+/// Records the creation realm of a subtree that leaves the document `old`.
+pub(crate) fn remember_adopted(scope: &PinScope<'_, '_>, child: NodeId, old: NodeId) {
+    let Some(realm_root) = realm_root_of_document(old) else {
+        return;
+    };
+    let nodes = super::with_session(|session| {
+        let mut nodes = Vec::new();
+        let mut stack = vec![child];
+        while let Some(current) = stack.pop() {
+            if session.document.node(current).is_none() {
+                continue;
+            }
+            nodes.push(current);
+            if let Some(node) = session.document.node(current) {
+                for grandchild in node.children().iter().rev() {
+                    stack.push(*grandchild);
+                }
+            }
+        }
+        nodes
+    })
+    .unwrap_or_default();
+    CREATION_REALMS.with(|cell| {
+        let mut realms = cell.borrow_mut();
+        for node in nodes {
+            if node_wrapper(scope, node).is_none() && !realms.contains_key(&node.get()) {
+                realms.insert(node.get(), realm_root.get());
+            }
+        }
+    });
 }
 
 /// Returns the context of the realm that owns `root`.
@@ -180,23 +376,13 @@ pub(crate) fn context_of_root<'s>(
     scope: &PinScope<'s, '_>,
     root: NodeId,
 ) -> Option<Local<'s, Context>> {
-    let frame = FRAME_REALMS.with(|cell| {
-        cell.borrow()
-            .iter()
-            .find(|(id, _)| *id == root.get())
-            .map(|(_, context)| Local::new(scope, context))
-    });
-    if frame.is_some() {
-        return frame;
+    if let Some(context) = context_of_realm_root(scope, root) {
+        return Some(context);
     }
-    if !super::with_session(|session| session.page == root).unwrap_or(false) {
-        return None;
-    }
-    PAGE_REALM.with(|cell| {
-        cell.borrow()
-            .as_ref()
-            .map(|context| Local::new(scope, context))
-    })
+    let key = DOCUMENT_REALMS
+        .with(|cell| cell.borrow().get(&root.get()).copied())
+        .and_then(NodeId::from_raw)?;
+    context_of_realm_root(scope, key)
 }
 
 /// Releases the frame realms and the wrappers of the thread.
@@ -210,6 +396,10 @@ pub(crate) fn close_frame_realms() {
     ORIGIN_TOKEN.with(|cell| *cell.borrow_mut() = None);
     PAGE_REALM.with(|cell| *cell.borrow_mut() = None);
     NODE_WRAPPERS.with(|cell| cell.borrow_mut().clear());
+    DOCUMENT_REALMS.with(|cell| cell.borrow_mut().clear());
+    CREATION_REALMS.with(|cell| cell.borrow_mut().clear());
+    OWNER_DOCUMENTS.with(|cell| cell.borrow_mut().clear());
+    super::connection::clear();
 }
 
 /// The result of one evaluation in a [`ScriptRealm`].
@@ -259,6 +449,9 @@ impl<'a> ScriptRealm<'a> {
             });
         };
         super::begin(document);
+        if let Some(page) = super::with_session(|session| Some(session.page)).unwrap_or(None) {
+            super::connection::mark_subtree(page);
+        }
         super::initialize_v8();
         let mut isolate = v8::Isolate::new(Default::default());
         let installed = {
@@ -296,7 +489,8 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| super::serializer::install(scope))
                 .and_then(|()| super::storage::install(scope))
                 .and_then(|()| super::canvas::install(scope))
-                .and_then(|()| super::positional::install(scope));
+                .and_then(|()| super::positional::install(scope))
+                .and_then(|()| super::bindings::hide_interfaces(scope));
             if installed.is_ok() {
                 // A frame realm builds the wrapper of a page node in this
                 // context, so it needs this one from the page realm.

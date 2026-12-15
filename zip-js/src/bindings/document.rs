@@ -46,6 +46,11 @@ const CLASSES: &str = r#"
     get: function () { return globalThis.__zipDocumentForms(this); },
     configurable: true
   });
+  // `document.scripts` is the live collection of the script elements.
+  Object.defineProperty(Document.prototype, 'scripts', {
+    get: function () { return globalThis.__zipDocumentScripts(this); },
+    configurable: true
+  });
 
   // `document.designMode` is a state of one document: `off` until a script
   // turns it on, and a value other than `on` or `off` is ignored. The command
@@ -512,7 +517,6 @@ pub(crate) fn document_object_for<'s>(
     super::super::tokens::install_document(scope, document);
     super::super::attrs::install_document(scope, document);
     super::super::namespaces::install_document(scope, document);
-    super::super::implementation::install_document(scope, document);
     super::super::interfaces::install_document(scope, document);
     super::super::dataset::install_document(scope, document);
     super::super::order::install_document(scope, document);
@@ -820,6 +824,7 @@ fn document_new(
     let Some(root) = with_session_mut(|session| session.document.create_document(false)) else {
         return;
     };
+    super::super::realm::note_document_root(scope, root);
     let object = document_object_for(scope, root);
     set_prototype_to(scope, object, "Document");
     return_value.set(object.into());
@@ -861,8 +866,10 @@ fn create_html_document(
             build_html_document(&mut session.document, title.as_deref())
         });
         if let Some(Some(root)) = root {
-            give_html_interfaces(scope, root);
-            return_value.set(document_object_for(scope, root).into());
+            super::super::realm::note_document_root(scope, root);
+            let document = document_object_for(scope, root);
+            give_html_interfaces(scope, root, document);
+            return_value.set(document.into());
         }
     });
 }
@@ -871,7 +878,7 @@ fn create_html_document(
 ///
 /// Only `createElement` gives an interface today, so the four elements the
 /// builder makes take theirs here.
-fn give_html_interfaces(scope: &mut PinScope<'_, '_>, root: NodeId) {
+fn give_html_interfaces(scope: &mut PinScope<'_, '_>, root: NodeId, document: Local<'_, Object>) {
     for (name, interface) in [
         ("html", "HTMLHtmlElement"),
         ("head", "HTMLHeadElement"),
@@ -881,7 +888,21 @@ fn give_html_interfaces(scope: &mut PinScope<'_, '_>, root: NodeId) {
         if let Some(node) = find_below(root, name) {
             let object = node_object(scope, node);
             set_prototype_to(scope, object, interface);
+            remember_owner(scope, object, document);
         }
+    }
+    let doctype = with_session(|session| {
+        session.document.node(root).and_then(|node| {
+            node.children()
+                .iter()
+                .copied()
+                .find(|child| dom::kind(&session.document, *child) == Some(dom::NodeKind::Doctype))
+        })
+    })
+    .flatten();
+    if let Some(doctype) = doctype {
+        let object = node_object(scope, doctype);
+        remember_owner(scope, object, document);
     }
 }
 
@@ -934,12 +955,14 @@ fn create_document_type(
     mut return_value: ReturnValue<'_, Value>,
 ) {
     let name = arguments.get(0).to_rust_string_lossy(scope);
-    // The suite accepts any doctype name except one that holds `>` or a space,
-    // which it reports as an invalid character.
-    if name
-        .chars()
-        .any(|character| character == '>' || character.is_whitespace() || character.is_control())
-    {
+    // The suite accepts any doctype name except one that holds NUL, ASCII
+    // whitespace or `>`, which it reports as an invalid character.
+    if name.chars().any(|character| {
+        matches!(
+            character,
+            '\0' | '\t' | '\n' | '\u{000C}' | '\r' | ' ' | '>'
+        )
+    }) {
         throw_dom_exception(
             scope,
             "InvalidCharacterError",
@@ -1037,6 +1060,7 @@ fn create_document(
             Some(root)
         });
         if let Some(Some(root)) = root {
+            super::super::realm::note_document_root(scope, root);
             let document = document_object_for(scope, root);
             set_prototype_to(scope, document, "XMLDocument");
             // The store only knows HTML and XML, so the creator notes the type it
@@ -1141,8 +1165,22 @@ fn clone_document(
         Some(root)
     });
     if let Some(Some(root)) = copy {
+        let source_is_xml = std::cell::Cell::new(false);
         in_realm_of(scope, object, |scope| {
-            return_value.set(document_object_for(scope, root).into());
+            if let Some(xml) = interface_prototype(scope, "XMLDocument") {
+                let xml: Local<'_, Value> = xml.into();
+                if object.get_prototype(scope) == Some(xml) {
+                    source_is_xml.set(true);
+                }
+            }
+        });
+        in_realm_of(scope, object, |scope| {
+            super::super::realm::note_document_root(scope, root);
+            let document = document_object_for(scope, root);
+            if source_is_xml.get() {
+                set_prototype_to(scope, document, "XMLDocument");
+            }
+            return_value.set(document.into());
         });
     }
 }
@@ -1171,7 +1209,11 @@ fn set_prototype_to_document(
 }
 
 /// Gives `object` the prototype of the global interface called `name`.
-fn set_prototype_to(scope: &mut PinScope<'_, '_>, object: Local<'_, Object>, name: &str) {
+pub(crate) fn set_prototype_to(
+    scope: &mut PinScope<'_, '_>,
+    object: Local<'_, Object>,
+    name: &str,
+) {
     let global = scope.get_current_context().global(scope);
     let Some(interface) = string(scope, name)
         .and_then(|name| global.get(scope, name.into()))
@@ -1205,6 +1247,12 @@ fn remember_owner(
     }
     if let Some(key) = string(scope, "__zipOwner") {
         object.set(scope, key.into(), receiver.into());
+    }
+    if let (Some(created), Some(document)) = (
+        node_from_object(scope, object),
+        node_from_object(scope, receiver),
+    ) {
+        super::super::realm::remember_owner_document(created, document);
     }
 }
 
@@ -1737,6 +1785,14 @@ pub(crate) fn document_adopt_node(
     }
     let receiver = arguments.this();
     let root = root_of_receiver(scope, receiver);
+    let old_document = super::super::realm::node_document_of(node);
+    if let (Some(old), Some(target)) = (
+        old_document,
+        node_from_object(scope, receiver).and_then(super::super::realm::node_document_of),
+    ) && old != target
+    {
+        super::super::realm::remember_adopted(scope, node, old);
+    }
     if root.is_some() {
         with_session_mut(|session| {
             if let Some(parent) = session.document.node(node).and_then(|node| node.parent()) {
@@ -1838,8 +1894,11 @@ fn document_implementation_for(
     else {
         return;
     };
+    // The document object is the key, so each document has its own
+    // `DOMImplementation` object in the realm.
+    let receiver = arguments.holder();
     let Some(instance) = factory
-        .call(scope, global.into(), &[])
+        .call(scope, global.into(), &[receiver.into()])
         .and_then(|value| value.to_object(scope))
     else {
         return;

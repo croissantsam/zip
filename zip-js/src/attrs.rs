@@ -276,7 +276,15 @@ const CLASSES: &str = r#"
   // document that made it is noted on the wrapper, and the page document is the
   // fallback, as in `documentOf` of `bindings::document`.
   function ownerOf(attr) {
-    stateOf(attr);
+    var state = stateOf(attr);
+    // An attribute belongs to the node document of its element, also after an
+    // adoption moved the element into another document.
+    if (state.element !== null && state.element !== undefined) {
+      var doc = state.element.ownerDocument;
+      if (doc !== null && doc !== undefined) {
+        return doc;
+      }
+    }
     return attr.__zipOwner === undefined ? globalThis.document : attr.__zipOwner;
   }
   accessor(Attr.prototype, 'ownerDocument', function () { return ownerOf(this); });

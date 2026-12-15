@@ -1,6 +1,6 @@
 //! The items of a flex container: their collection and their outer sizes.
 
-use crate::flex_style::{Axis, number, right_margin};
+use crate::flex_style::{Axis, collapsed, number, right_margin};
 use crate::*;
 use zip_dom::{Document, NodeId};
 use zip_style::{ComputedStyle, ComputedStyles, PropertyId};
@@ -18,6 +18,8 @@ pub(super) struct Item {
     pub(super) declared_height: Option<Length>,
     /// The extra content width that `flex-grow` shares.
     pub(super) grow: f32,
+    /// True when `visibility: collapse` removes the item from the main axis.
+    pub(super) collapsed: bool,
     /// True when the item declares no width, so it takes a share of the space.
     pub(super) automatic: bool,
     /// True when the item has an `auto` margin on the main axis of a row.
@@ -72,6 +74,7 @@ pub(super) fn collect(
             main: if automatic { 0.0 } else { main },
             declared_height: length(style, PropertyId::Height),
             grow: number(style, PropertyId::FlexGrow),
+            collapsed: collapsed(style),
             automatic,
             auto_left: is_auto(style, PropertyId::MarginLeft),
             auto_right: is_auto(style, PropertyId::MarginRight),

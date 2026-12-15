@@ -23,6 +23,8 @@
 (function () {
   'use strict';
 
+  // The test may delete the global constructors; the harness keeps them.
+  var HarnessEvent = globalThis.Event;
   var state = {
     loadHandlers: [],
     timers: [],
@@ -35,6 +37,7 @@
     total: 0,
     seen: Object.create(null),
     scriptErrors: [],
+    cancelled: Object.create(null),
     firstFailure: null,
     harnessLoaded: false,
     harnessStatus: -1
@@ -42,12 +45,13 @@
 
   globalThis.self = globalThis;
   globalThis.window = globalThis;
-  globalThis.addEventListener = function (type, callback) {
+  // The event module of the engine calls this for every listener the test adds
+  // to the window; the harness keeps `load` handlers in its own list.
+  globalThis.__zipHarnessLoad = function (type, callback) {
     if (type === 'load' && typeof callback === 'function') {
       state.loadHandlers.push(callback);
     }
   };
-  globalThis.removeEventListener = function () {};
   // The realm delivers a message in a later task; keep that behavior, so a
   // case that waits for `message` settles.
   var realmPostMessage = globalThis.postMessage;
@@ -56,18 +60,35 @@
       return realmPostMessage.call(globalThis, message, targetOrigin);
     }
   };
-  globalThis.setTimeout = function (callback, delay) {
+  var timerIds = 1;
+  function addTimer(callback, delay, repeat) {
+    var id = timerIds++;
     if (typeof callback === 'function') {
       state.timers.push({
+        id: id,
         callback: callback,
         delay: Number(delay) || 0,
-        seq: state.timerSeq++
+        seq: state.timerSeq++,
+        repeat: repeat
       });
     }
-    return state.timerSeq;
+    return id;
+  }
+  // A timer the page cancelled is marked, so a callback that runs in the same
+  // batch does not fire; an interval that stays alive is queued again after
+  // its callback.
+  globalThis.setTimeout = function (callback, delay) {
+    return addTimer(callback, delay, false);
   };
-  globalThis.clearTimeout = function () {};
-  globalThis.setInterval = globalThis.setTimeout;
+  globalThis.setInterval = function (callback, delay) {
+    return addTimer(callback, delay, true);
+  };
+  globalThis.clearTimeout = function (id) {
+    for (var index = state.timers.length - 1; index >= 0; index -= 1) {
+      if (state.timers[index].id === id) state.timers.splice(index, 1);
+    }
+    state.cancelled[id] = true;
+  };
   globalThis.clearInterval = globalThis.clearTimeout;
   globalThis.requestAnimationFrame = function (callback) {
     return globalThis.setTimeout(callback, 0);
@@ -77,9 +98,23 @@
     Promise.resolve().then(callback);
   };
   globalThis.navigator = { userAgent: 'Zip/0.1', platform: '', language: 'en' };
+  // The runner fires a delayed timer at once and advances this clock by the
+  // delay, so a test that waits on real time (`step_timeout(..., 3000)` in the
+  // cache cases) sees the page clock move as if the delay had elapsed. The
+  // real clock stays the base, so a test that reads time twice sees it move.
+  var realNow = Date.now;
+  var clockOffset = 0;
+  Date.now = function () { return realNow.call(Date) + clockOffset; };
   globalThis.performance = globalThis.performance || {
     now: function () { return Date.now(); }
   };
+  function advanceClock(millis) {
+    if (!(millis > 0)) return;
+    clockOffset += millis;
+    if (typeof globalThis.__zipAdvanceNetworkTime === 'function') {
+      try { globalThis.__zipAdvanceNetworkTime(millis); } catch (error) {}
+    }
+  }
   // `performance` is an event target, so a case that listens on it works.
   if (typeof globalThis.EventTarget === 'function') {
     try {
@@ -99,6 +134,8 @@
         try { object[name] = value; } catch (error) {}
       }
     }
+    add(globalThis, 'innerWidth', 1024);
+    add(globalThis, 'innerHeight', 768);
     add(document, 'getElementsByTagName', function () { return []; });
     add(document, 'getElementsByClassName', function () { return []; });
     add(document, 'getElementsByName', function () { return []; });
@@ -149,7 +186,7 @@
     if (typeof target.dispatchEvent !== 'function') return;
     if (typeof globalThis.Event !== 'function') return;
     try {
-      target.dispatchEvent(new globalThis.Event(type, { bubbles: true }));
+      target.dispatchEvent(trusted(new HarnessEvent(type, { bubbles: true })));
     } catch (error) {
       state.scriptErrors.push(String(error));
       recordFailure('load: ' + error);
@@ -222,7 +259,7 @@
 
   // Fires one synthetic event that carries the key or the inserted text.
   function fireEdit(element, type, data) {
-    var event = new globalThis.Event(type, {bubbles: true, cancelable: true});
+    var event = new HarnessEvent(type, {bubbles: true, cancelable: true});
     try { Object.defineProperty(event, 'key', {value: data}); } catch (error) {}
     try { Object.defineProperty(event, 'data', {value: data}); } catch (error) {}
     try {
@@ -261,19 +298,90 @@
     return [rect.left + rect.width / 2, rect.top + rect.height / 2];
   }
 
+  // Marks an event the harness sends as trusted: the input pipeline of a
+  // browser makes the events it dispatches trusted, and a trusted wheel or
+  // touch event is not cancelable when a passive listener sits on its path.
+  function trusted(event) {
+    if (typeof globalThis.__zipTrustEvent === 'function') {
+      try { globalThis.__zipTrustEvent(event); } catch (error) {}
+    }
+    return event;
+  }
+
   function mouseEvent(type, x, y, button, buttons) {
     var init = {
       bubbles: true, cancelable: true, composed: true,
       clientX: x, clientY: y, button: button, buttons: buttons
     };
     if (typeof globalThis.MouseEvent === 'function') {
-      try { return new globalThis.MouseEvent(type, init); } catch (error) {}
+      try { return trusted(new globalThis.MouseEvent(type, init)); } catch (error) {}
     }
-    return new globalThis.Event(type, {bubbles: true, cancelable: true});
+    return trusted(new HarnessEvent(type, {bubbles: true, cancelable: true}));
+  }
+
+  // The element a point hits. The bindings lay nothing out, so the deepest
+  // element that paints stands for it: a point in the middle of the page hits
+  // the content, and an event there bubbles to its ancestors. A script or a
+  // style sheet paints nothing, so the walk skips those tags.
+  var UNPAINTED_TAGS = {
+    script: true, style: true, link: true, meta: true, title: true,
+    head: true, template: true, noscript: true, base: true
+  };
+  function elementUnderPoint(x, y) {
+    var doc = globalThis.document;
+    if (doc !== null && doc !== undefined && typeof doc.querySelectorAll === 'function') {
+      var all = doc.querySelectorAll('*');
+      if (all !== null && all !== undefined) {
+        for (var index = all.length - 1; index >= 0; index -= 1) {
+          var element = all[index];
+          if (element === null || element === undefined) continue;
+          if (typeof element.localName === 'string' &&
+              UNPAINTED_TAGS[element.localName] === true) {
+            continue;
+          }
+          return element;
+        }
+      }
+    }
+    if (doc !== null && doc !== undefined && typeof doc.elementFromPoint === 'function') {
+      return doc.elementFromPoint(x, y);
+    }
+    return doc === null || doc === undefined ? null : doc.body;
+  }
+
+  function wheelEvent(type, x, y, deltaX, deltaY) {
+    var init = {
+      bubbles: true, cancelable: true, composed: true,
+      clientX: x, clientY: y, screenX: x, screenY: y,
+      deltaX: deltaX, deltaY: deltaY, deltaMode: 0
+    };
+    if (typeof globalThis.WheelEvent === 'function') {
+      try { return trusted(new globalThis.WheelEvent(type, init)); } catch (error) {}
+    }
+    return trusted(new HarnessEvent(type, {bubbles: true, cancelable: true, composed: true}));
+  }
+
+  // One touch point of a touch event, and the event that carries it. A touch
+  // event is an `Event` with the three touch lists on it, because the realm
+  // has no `TouchEvent` constructor.
+  function touchEvent(type, target, x, y) {
+    var event = new HarnessEvent(type, {
+      bubbles: true, cancelable: true, composed: true
+    });
+    var point = {
+      identifier: 1, target: target,
+      clientX: x, clientY: y, pageX: x, pageY: y, screenX: x, screenY: y,
+      radiusX: 1, radiusY: 1, force: 1
+    };
+    var active = type === 'touchend' || type === 'touchcancel' ? [] : [point];
+    try { Object.defineProperty(event, 'touches', {value: active}); } catch (error) {}
+    try { Object.defineProperty(event, 'targetTouches', {value: active}); } catch (error) {}
+    try { Object.defineProperty(event, 'changedTouches', {value: [point]}); } catch (error) {}
+    return trusted(event);
   }
 
   function dragEvent(type, dataTransfer) {
-    var event = new globalThis.Event(type, {bubbles: true, cancelable: true});
+    var event = new HarnessEvent(type, {bubbles: true, cancelable: true});
     try {
       Object.defineProperty(event, 'dataTransfer', {value: dataTransfer});
     } catch (error) {}
@@ -318,7 +426,14 @@
       for (var index = 0; index < actions.length; index += 1) {
         var source = actions[index];
         if (source === null || typeof source !== 'object') continue;
+        var pointerType = 'mouse';
+        if (source.parameters !== null && typeof source.parameters === 'object' &&
+            typeof source.parameters.pointerType === 'string') {
+          pointerType = source.parameters.pointerType;
+        }
         sources.push({
+          type: typeof source.type === 'string' ? source.type : 'pointer',
+          pointerType: pointerType,
           actions: source.actions === undefined || source.actions === null
             ? [] : source.actions,
           pointer: pointerState()
@@ -333,13 +448,42 @@
       for (var i = 0; i < sources.length; i += 1) {
         var action = sources[i].actions[tick];
         if (action === null || action === undefined) continue;
-        runAction(sources[i].pointer, action);
+        if (sources[i].type === 'wheel') {
+          runWheelAction(sources[i].pointer, action);
+        } else {
+          runAction(sources[i].pointer, action, sources[i].pointerType);
+        }
       }
     }
     return Promise.resolve();
   }
 
-  function runAction(pointer, action) {
+  // A scroll action of a wheel source sends `mousewheel` and `wheel` at the
+  // element under the point, as a browser does. The viewport size stands for a
+  // point the page did not give, because the bindings have no layout.
+  function runWheelAction(pointer, action) {
+    if (action.type !== 'scroll') return;
+    var viewWidth = typeof globalThis.innerWidth === 'number' ? globalThis.innerWidth : 1024;
+    var viewHeight = typeof globalThis.innerHeight === 'number' ? globalThis.innerHeight : 768;
+    var x = typeof action.x === 'number' && isFinite(action.x) ? action.x : viewWidth / 2;
+    var y = typeof action.y === 'number' && isFinite(action.y) ? action.y : viewHeight / 2;
+    var target = null;
+    if (action.origin !== null && typeof action.origin === 'object' &&
+        action.origin.nodeType === 1) {
+      target = action.origin;
+    } else {
+      target = elementUnderPoint(x, y);
+    }
+    pointer.x = x;
+    pointer.y = y;
+    if (target !== null && target !== undefined) pointer.target = target;
+    var deltaX = typeof action.deltaX === 'number' && isFinite(action.deltaX) ? action.deltaX : 0;
+    var deltaY = typeof action.deltaY === 'number' && isFinite(action.deltaY) ? action.deltaY : 0;
+    dispatch(target, wheelEvent('mousewheel', x, y, deltaX, deltaY));
+    dispatch(target, wheelEvent('wheel', x, y, deltaX, deltaY));
+  }
+
+  function runAction(pointer, action, pointerType) {
     if (action.type === 'pointerMove') {
       var target = pointer.target;
       if (action.origin !== null && typeof action.origin === 'object' &&
@@ -367,6 +511,10 @@
           dispatch(target, dragEvent('dragover', pointer.drag.data));
         }
       }
+      if (pointerType === 'touch' && pointer.buttons !== 0 &&
+          target !== null && target !== undefined) {
+        dispatch(target, touchEvent('touchmove', target, pointer.x, pointer.y));
+      }
       pointer.target = target;
       return;
     }
@@ -374,6 +522,9 @@
       var button = typeof action.button === 'number' ? action.button : 0;
       pointer.buttons = pointer.buttons | (1 << button);
       var downTarget = pointer.target;
+      if (pointerType === 'touch') {
+        dispatch(downTarget, touchEvent('touchstart', downTarget, pointer.x, pointer.y));
+      }
       dispatch(downTarget, mouseEvent('pointerdown', pointer.x, pointer.y, button, pointer.buttons));
       dispatch(downTarget, mouseEvent('mousedown', pointer.x, pointer.y, button, pointer.buttons));
       if (button === 0 && draggableElement(downTarget)) {
@@ -386,6 +537,9 @@
     if (action.type === 'pointerUp') {
       var upButton = typeof action.button === 'number' ? action.button : 0;
       var upTarget = pointer.target;
+      if (pointerType === 'touch') {
+        dispatch(upTarget, touchEvent('touchend', upTarget, pointer.x, pointer.y));
+      }
       dispatch(upTarget, mouseEvent('pointerup', pointer.x, pointer.y, upButton, pointer.buttons));
       dispatch(upTarget, mouseEvent('mouseup', pointer.x, pointer.y, upButton, pointer.buttons));
       pointer.buttons = pointer.buttons & ~(1 << upButton);
@@ -407,7 +561,7 @@
       var type = action.type === 'keyDown' ? 'keydown' : 'keyup';
       var keyTarget = document.activeElement === null || document.activeElement === undefined
         ? document.body : document.activeElement;
-      var event = new globalThis.Event(type, {bubbles: true, cancelable: true});
+      var event = new HarnessEvent(type, {bubbles: true, cancelable: true});
       try { Object.defineProperty(event, 'key', {value: action.value}); } catch (error) {}
       dispatch(keyTarget, event);
       return;
@@ -460,7 +614,10 @@
         // host name.
         hostname: colon < 0 ? host : host.slice(0, colon),
         port: colon < 0 ? '' : host.slice(colon + 1),
-        origin: base
+        origin: base,
+        // A test reads `location.toString()` for the URL of the page; a plain
+        // object would answer `[object Object]`.
+        toString: function () { return this.href; }
       };
       // `Window.origin` is the serialized origin of the document. The cookie
       // helpers read it as `self.origin` to build the URL of a handler.
@@ -497,12 +654,19 @@
       driver.action_sequence = function (actions) {
         return performActions(actions);
       };
-      // The fallback waits for a click that nothing sends; run the activation
-      // behavior of the element instead.
+      // The fallback waits for a click that nothing sends; send the trusted
+      // press and release of a pointer, then run the activation behavior of
+      // the element, as a browser does for a WebDriver click.
       driver.click = function (element) {
-        if (element !== null && element !== undefined &&
-            typeof element.click === 'function') {
-          element.click();
+        if (element !== null && element !== undefined) {
+          var center = centerOf(element);
+          dispatch(element, mouseEvent('pointerdown', center[0], center[1], 0, 1));
+          dispatch(element, mouseEvent('mousedown', center[0], center[1], 0, 1));
+          dispatch(element, mouseEvent('pointerup', center[0], center[1], 0, 0));
+          dispatch(element, mouseEvent('mouseup', center[0], center[1], 0, 0));
+          if (typeof element.click === 'function') {
+            element.click();
+          }
         }
         return Promise.resolve();
       };
@@ -574,7 +738,7 @@
           // The message of an ERROR status names the exception that aborted
           // the run, which no per-test callback reports. An abort without one
           // still leaves the stack of the throw, so keep both.
-          if (status && status.status === 2) {
+          if (status && (status.status === 1 || status.status === 2)) {
             var detail = status.message ? String(status.message) : 'no message';
             if (status.stack) {
               detail += ' | ' + String(status.stack).slice(0, 300);
@@ -608,7 +772,7 @@
       var onload = globalThis.onload;
       if (typeof onload === 'function') {
         try {
-          onload.call(globalThis, new globalThis.Event('load'));
+          onload.call(globalThis, new HarnessEvent('load'));
         } catch (error) {
           state.scriptErrors.push(String(error));
           recordFailure('load: ' + error);
@@ -641,13 +805,27 @@
       while (state.timers.length > 0 && state.timers[0].delay === delay) {
         batch.push(state.timers.shift());
       }
+      if (delay > 0) {
+        advanceClock(delay);
+      }
       for (var index = 0; index < batch.length; index += 1) {
+        var timer = batch[index];
         try {
-          batch[index].callback();
+          timer.callback();
         } catch (error) {
           state.scriptErrors.push(String(error));
           recordFailure('timer: ' + error);
         }
+        if (timer.repeat && state.cancelled[timer.id] !== true) {
+          state.timers.push({
+            id: timer.id,
+            callback: timer.callback,
+            delay: timer.delay,
+            seq: state.timerSeq++,
+            repeat: true
+          });
+        }
+        delete state.cancelled[timer.id];
       }
       return '1';
     },
@@ -661,6 +839,17 @@
     // that is waiting on a promise.
     pending: function () {
       return Math.max(0, state.total - state.results);
+    },
+
+    // A page that declared no test yet but has a zero-delay callback queued, as
+    // a test that awaits an animation frame before it calls `promise_test`
+    // does. The file is not done while that callback may still declare one.
+    waiting: function () {
+      if (state.total > 0) return 0;
+      for (var index = 0; index < state.timers.length; index += 1) {
+        if (state.timers[index].delay === 0) return 1;
+      }
+      return 0;
     },
 
     // The loop state, for the runner: declared tests, finished tests, queued

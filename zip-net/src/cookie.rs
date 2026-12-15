@@ -128,6 +128,19 @@ impl CookieJar {
     /// host of `url` otherwise. A domain the host does not match is rejected,
     /// as is a field with no valid name or value.
     pub fn store(&mut self, url: &Url, set_cookie: &str) -> StoreOutcome {
+        self.store_with(url, set_cookie, false)
+    }
+
+    /// Stores one `Set-Cookie` field that a page script wrote.
+    ///
+    /// A script may not overwrite a cookie that the server marked `HttpOnly`,
+    /// so a field that names one changes nothing, as RFC 6265bis says.
+    pub fn store_from_script(&mut self, url: &Url, set_cookie: &str) -> StoreOutcome {
+        self.store_with(url, set_cookie, true)
+    }
+
+    /// Stores one field, from a response or from a page script.
+    fn store_with(&mut self, url: &Url, set_cookie: &str, from_script: bool) -> StoreOutcome {
         let now = now_seconds();
         // A cookie with no name cannot be named a second time, so the only form
         // that deletes one is the empty pair with an expiry in the past. The
@@ -143,6 +156,15 @@ impl CookieJar {
         let Some(cookie) = parse_set_cookie(url, set_cookie, now, self.serial) else {
             return StoreOutcome::Rejected;
         };
+        // A script may not read, change or delete an `HttpOnly` cookie.
+        if from_script
+            && self
+                .cookies
+                .iter()
+                .any(|stored| stored.http_only && same_key(stored, &cookie))
+        {
+            return StoreOutcome::Rejected;
+        }
         // An expired cookie deletes its stored form instead of adding a dead
         // one, which is how a server logs a script out.
         if cookie.expires.is_some_and(|expires| expires <= now) {
@@ -256,11 +278,7 @@ impl CookieJar {
     /// Removes the cookie with the same name, domain and path.
     fn remove_matching(&mut self, cookie: &Cookie) -> bool {
         let before = self.cookies.len();
-        self.cookies.retain(|stored| {
-            !(stored.name == cookie.name
-                && stored.domain == cookie.domain
-                && stored.path == cookie.path)
-        });
+        self.cookies.retain(|stored| !same_key(stored, cookie));
         before != self.cookies.len()
     }
 
@@ -276,6 +294,12 @@ impl CookieJar {
             self.cookies.remove(index);
         }
     }
+}
+
+/// Reports whether two cookies have the same name, domain and path, which is
+/// the key the storage model replaces on.
+fn same_key(left: &Cookie, right: &Cookie) -> bool {
+    left.name == right.name && left.domain == right.domain && left.path == right.path
 }
 
 /// Reports whether a field clears the cookies that have no name.
@@ -505,6 +529,10 @@ fn default_path(url: &Url) -> String {
 }
 
 /// Reports whether a scheme can carry a secure cookie.
+///
+/// Only a secure scheme counts. A loopback host does not: the `cookies/prefix/`
+/// cases expect a `Secure` cookie of an `http` origin to be refused, even when
+/// the harness serves that origin from `127.0.0.1`.
 fn is_secure_scheme(scheme: &str) -> bool {
     scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("wss")
 }
