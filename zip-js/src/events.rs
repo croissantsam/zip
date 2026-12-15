@@ -1593,7 +1593,7 @@ const EVENTS: &str = r#"
       known = new Map();
       HANDLER_LISTENERS.set(target, known);
     }
-    if (known.has(name)) return;
+    if (known.has(name)) return known.get(name);
     var type = name.slice(2);
     var entry = {
       capture: false,
@@ -1621,6 +1621,7 @@ const EVENTS: &str = r#"
     };
     known.set(name, entry);
     listFor(keyOf(target), type, true).push(entry);
+    return entry;
   }
 
   function installHandler(proto, name) {
@@ -1648,7 +1649,10 @@ const EVENTS: &str = r#"
         var drivenByFrame = NO_HANDLER_LISTENER[name] === true &&
             (target === globalThis || target.nodeType === 1);
         if (fn !== null && !drivenByFrame) {
-          ensureHandlerListener(target, name);
+          var entry = ensureHandlerListener(target, name);
+          if (entry !== undefined) {
+            entry.realm = realmGlobalOf(fn);
+          }
         }
       }
     });

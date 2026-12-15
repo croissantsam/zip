@@ -257,6 +257,90 @@ function parseHwbColor(inner) {
   };
 }
 
+// Splits text at commas that are not inside parentheses.
+function splitTopLevelCommas(text) {
+  var parts = [];
+  var depth = 0;
+  var start = 0;
+  for (var index = 0; index < text.length; index++) {
+    var character = text.charAt(index);
+    if (character === '(') depth++;
+    else if (character === ')') { if (depth > 0) depth--; }
+    else if (character === ',' && depth === 0) {
+      parts.push(text.slice(start, index));
+      start = index + 1;
+    }
+  }
+  parts.push(text.slice(start));
+  return parts;
+}
+
+// Splits text at spaces that are not inside parentheses.
+function splitTopLevelWords(text) {
+  var words = [];
+  var depth = 0;
+  var token = '';
+  for (var index = 0; index < text.length; index++) {
+    var character = text.charAt(index);
+    if (character === '(') { depth++; token += character; }
+    else if (character === ')') { if (depth > 0) depth--; token += character; }
+    else if (character === ' ' || character === '\t' || character === '\n' ||
+        character === '\r' || character === '\f') {
+      if (depth === 0) {
+        if (token !== '') { words.push(token); token = ''; }
+      } else {
+        token += character;
+      }
+    } else {
+      token += character;
+    }
+  }
+  if (token !== '') words.push(token);
+  return words;
+}
+
+function clampUnit(value) {
+  if (!(value > 0)) return 0;
+  if (value > 1) return 1;
+  return value;
+}
+
+// An sRGB color in the CSS color() form: channels 0..1, alpha 0..1.
+function makeSrgbColor(red, green, blue, alpha) {
+  var r = clampUnit(red), g = clampUnit(green), b = clampUnit(blue);
+  var a = clampUnit(alpha === undefined ? 1 : alpha);
+  return {
+    r: r * 255, g: g * 255, b: b * 255, a: a,
+    srgb: { r: r, g: g, b: b }
+  };
+}
+
+function srgbChannelValue(token) {
+  if (token === 'none') return 0;
+  var percent = token.charAt(token.length - 1) === '%';
+  var number = Number(percent ? token.slice(0, -1) : token);
+  if (!isFinite(number)) return null;
+  return percent ? number / 100 : number;
+}
+
+function parseColorSpaceColor(inner) {
+  var words = splitTopLevelWords(inner.trim().toLowerCase());
+  if (words.length < 4 || words[0] !== 'srgb') return null;
+  var red = srgbChannelValue(words[1]);
+  var green = srgbChannelValue(words[2]);
+  var blue = srgbChannelValue(words[3]);
+  if (red === null || green === null || blue === null) return null;
+  var alpha = 1;
+  if (words.length >= 6 && words[4] === '/') {
+    var slashAlpha = srgbChannelValue(words[5]);
+    if (slashAlpha === null) return null;
+    alpha = slashAlpha;
+  } else if (words.length !== 4) {
+    return null;
+  }
+  return makeSrgbColor(red, green, blue, alpha);
+}
+
 // Parses a CSS color string. Returns a color object, { current: true },
 // or null when the text is not a color this module supports.
 function parseColor(text) {
@@ -274,6 +358,7 @@ function parseColor(text) {
     if (name === 'rgb' || name === 'rgba') return parseRgbColor(inner);
     if (name === 'hsl' || name === 'hsla') return parseHslColor(inner);
     if (name === 'hwb') return parseHwbColor(inner);
+    if (name === 'color') return parseColorSpaceColor(inner);
     return null;
   }
   var hex = NAMED_COLORS[body];
@@ -312,7 +397,19 @@ function colorHexByte(value) {
   return text.length === 1 ? '0' + text : text;
 }
 
+function numberText(value) {
+  var rounded = Math.round(value * 1000000) / 1000000;
+  if (rounded === 0) rounded = 0;
+  return String(rounded);
+}
+
 function serializeColor(color) {
+  if (color.srgb !== undefined) {
+    var text = 'color(srgb ' + numberText(color.srgb.r) + ' ' + numberText(color.srgb.g) +
+      ' ' + numberText(color.srgb.b);
+    if (color.a < 1) text += ' / ' + numberText(color.a);
+    return text + ')';
+  }
   if (color.a >= 1) {
     return '#' + colorHexByte(color.r) + colorHexByte(color.g) + colorHexByte(color.b);
   }
@@ -341,9 +438,142 @@ function resolveCurrentColor(element) {
   return { r: 0, g: 0, b: 0, a: 1 };
 }
 
+function colorChannels(color) {
+  if (color.srgb !== undefined) {
+    return {
+      r: color.srgb.r, g: color.srgb.g, b: color.srgb.b,
+      a: color.a === undefined ? 1 : color.a
+    };
+  }
+  return {
+    r: clampUnit(color.r / 255), g: clampUnit(color.g / 255), b: clampUnit(color.b / 255),
+    a: color.a === undefined ? 1 : color.a
+  };
+}
+
+function parseLightDark(text, element) {
+  var open = text.indexOf('(');
+  var close = text.lastIndexOf(')');
+  if (open < 0 || close !== text.length - 1) return null;
+  var parts = splitTopLevelCommas(text.slice(open + 1, close));
+  if (parts.length !== 2) return null;
+  var scheme = 'light';
+  if (element !== null && element !== undefined) {
+    try {
+      if (typeof getComputedStyle === 'function') {
+        var computed = getComputedStyle(element, null);
+        if (computed && typeof computed.getPropertyValue === 'function') {
+          var found = String(computed.getPropertyValue('color-scheme') || '').trim().toLowerCase();
+          if (found !== '' && found !== 'normal') {
+            scheme = found.split(/\s+/)[0] === 'dark' ? 'dark' : 'light';
+          }
+        }
+      }
+    } catch (error) {
+      scheme = 'light';
+    }
+  }
+  return parseElementColor((scheme === 'dark' ? parts[1] : parts[0]).trim(), element);
+}
+
+function parseMixComponent(part, element) {
+  var words = splitTopLevelWords(part.trim());
+  if (words.length === 0) return null;
+  var percent = null;
+  if (words.length > 1) {
+    var last = words[words.length - 1];
+    if (last.charAt(last.length - 1) === '%') {
+      var number = Number(last.slice(0, -1));
+      if (!isFinite(number) || number < 0 || number > 100) return null;
+      percent = number;
+      words.pop();
+    }
+  }
+  var color = parseElementColor(words.join(' '), element);
+  if (color === null) return null;
+  return { color: colorChannels(color), percent: percent };
+}
+
+function parseColorMix(text, element) {
+  var open = text.indexOf('(');
+  var close = text.lastIndexOf(')');
+  if (open < 0 || close !== text.length - 1) return null;
+  var args = splitTopLevelCommas(text.slice(open + 1, close));
+  if (args.length !== 3) return null;
+  var space = args[0].trim().toLowerCase().replace(/\s+/g, ' ');
+  if (space !== 'in srgb') return null;
+  var first = parseMixComponent(args[1], element);
+  var second = parseMixComponent(args[2], element);
+  if (first === null || second === null) return null;
+  var p1 = first.percent, p2 = second.percent;
+  if (p1 === null && p2 === null) { p1 = 50; p2 = 50; }
+  else if (p1 === null) p1 = 100 - p2;
+  else if (p2 === null) p2 = 100 - p1;
+  var sum = p1 + p2;
+  if (sum <= 0) return null;
+  var w1 = p1 / sum, w2 = p2 / sum;
+  var c1 = first.color, c2 = second.color;
+  var alpha = c1.a * w1 + c2.a * w2;
+  var red = 0, green = 0, blue = 0;
+  if (alpha > 0) {
+    red = (c1.r * c1.a * w1 + c2.r * c2.a * w2) / alpha;
+    green = (c1.g * c1.a * w1 + c2.g * c2.a * w2) / alpha;
+    blue = (c1.b * c1.a * w1 + c2.b * c2.a * w2) / alpha;
+  }
+  return makeSrgbColor(red, green, blue, alpha);
+}
+
+function parseRelativeChannel(token, channels) {
+  var lower = token.toLowerCase();
+  if (lower === 'r') return channels.r;
+  if (lower === 'g') return channels.g;
+  if (lower === 'b') return channels.b;
+  if (lower === 'alpha') return channels.a;
+  if (token === '/') return null;
+  var value = srgbChannelValue(token);
+  return value === null ? null : value;
+}
+
+function parseRelativeColor(text, element) {
+  var open = text.indexOf('(');
+  var close = text.lastIndexOf(')');
+  if (open <= 0 || close !== text.length - 1) return null;
+  var name = text.slice(0, open).trim().toLowerCase();
+  if (name !== 'rgb' && name !== 'color') return null;
+  var words = splitTopLevelWords(text.slice(open + 1, close));
+  if (words.length < 2 || words[0].toLowerCase() !== 'from') return null;
+  var origin = parseElementColor(words[1], element);
+  if (origin === null) return null;
+  var channels = colorChannels(origin);
+  var rest;
+  if (name === 'rgb') {
+    rest = words.slice(2);
+  } else {
+    if (words.length < 3 || words[2].toLowerCase() !== 'srgb') return null;
+    rest = words.slice(3);
+  }
+  if (rest.length < 3) return null;
+  var red = parseRelativeChannel(rest[0], channels);
+  var green = parseRelativeChannel(rest[1], channels);
+  var blue = parseRelativeChannel(rest[2], channels);
+  if (red === null || green === null || blue === null) return null;
+  var alpha = channels.a;
+  if (rest.length > 3) {
+    if (rest[3] !== '/' || rest.length < 5) return null;
+    alpha = parseRelativeChannel(rest[4], channels);
+    if (alpha === null) return null;
+  }
+  return makeSrgbColor(red, green, blue, alpha);
+}
+
 // Parses a color string against an element. Returns null when invalid.
 function parseElementColor(text, element) {
-  var color = parseColor(text);
+  if (typeof text !== 'string') return null;
+  var trimmed = text.trim();
+  if (/^light-dark\s*\(/i.test(trimmed)) return parseLightDark(trimmed, element);
+  if (/^color-mix\s*\(/i.test(trimmed)) return parseColorMix(trimmed, element);
+  if (/^(?:rgb|color)\s*\(\s*from\b/i.test(trimmed)) return parseRelativeColor(trimmed, element);
+  var color = parseColor(trimmed);
   if (color === null) return null;
   if (color.current) return resolveCurrentColor(element);
   return color;

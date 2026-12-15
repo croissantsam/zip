@@ -1534,9 +1534,8 @@ Object.defineProperty(CanvasGradient.prototype, 'addColorStop', {
     var number = Number(offset);
     if (!isFinite(number)) throw new TypeError('the offset is not a finite number');
     if (number < 0 || number > 1) throw domError('IndexSizeError', 'the offset is out of range');
-    var parsed = parseColor(String(color));
+    var parsed = parseElementColor(String(color), null);
     if (parsed === null) throw domError('SyntaxError', 'the color is not valid');
-    if (parsed.current) parsed = { r: 0, g: 0, b: 0, a: 1 };
     data.stops.push({ offset: number, color: parsed });
     data.stops.sort(function (a, b) { return a.offset - b.offset; });
   },
