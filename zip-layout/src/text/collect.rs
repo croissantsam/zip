@@ -5,6 +5,7 @@
 //! inline content, so this walk skips it and its subtree: the block pass lays
 //! it out.
 
+use super::control::Control;
 use super::style::{TextStyle, resolve};
 use crate::is_block_child;
 use zip_dom::{Document, NodeId};
@@ -32,6 +33,8 @@ pub(super) enum Token {
     },
     /// A line feed that starts a new line.
     Break,
+    /// A `textarea` control, which takes its own box.
+    Control(Box<Control>),
 }
 
 /// Walks the inline content of one node and appends its pieces to `tokens`.
@@ -40,12 +43,14 @@ pub(super) enum Token {
 /// before an inline element and one written after it collapse into one. Only
 /// the runs this block owns are pushed, so a page keeps its text in document
 /// order.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn collect(
     document: &Document,
     styles: &ComputedStyles<'_>,
     node: NodeId,
     style: &TextStyle,
     size_text: &str,
+    base: f32,
     tokens: &mut Vec<Token>,
     pending: &mut bool,
 ) {
@@ -73,11 +78,31 @@ pub(super) fn collect(
     {
         return;
     }
-    if is_block_child(document, node, styles) {
-        return;
-    }
     let computed = styles.get(node);
     if computed.is_some_and(|style| style.get(PropertyId::Display).eq_ignore_ascii_case("none")) {
+        return;
+    }
+    // A `textarea` is a control, not text: its content sits in its own box, so
+    // it never joins the line of the block it stands in.
+    if name.eq_ignore_ascii_case("textarea") {
+        let mut text = String::new();
+        content(document, current.children(), &mut text);
+        let attribute = |name: &str| {
+            element
+                .attributes()
+                .iter()
+                .find(|attribute| attribute.name().eq_ignore_ascii_case(name))
+                .and_then(|attribute| attribute.value().trim().parse::<f32>().ok())
+        };
+        let cols = attribute("cols").unwrap_or(20.0);
+        let rows = attribute("rows").unwrap_or(2.0);
+        let (child_style, _) = resolve(computed, style, size_text);
+        let control = Control::read(child_style, computed, base, cols, rows, text);
+        tokens.push(Token::Control(Box::new(control)));
+        *pending = false;
+        return;
+    }
+    if is_block_child(document, node, styles) {
         return;
     }
     let (child_style, child_text) = resolve(computed, style, size_text);
@@ -88,6 +113,7 @@ pub(super) fn collect(
             *child,
             &child_style,
             &child_text,
+            base,
             tokens,
             pending,
         );
@@ -104,8 +130,22 @@ fn is_white_space(character: char) -> bool {
     matches!(character, ' ' | '\t' | '\n' | '\r' | '\u{0C}')
 }
 
+/// Appends the text content of a subtree, which is what a control holds.
+fn content(document: &Document, children: &[NodeId], text: &mut String) {
+    for child in children {
+        let Some(node) = document.node(*child) else {
+            continue;
+        };
+        if let Some(value) = node.data().as_text() {
+            text.push_str(value);
+        } else {
+            content(document, node.children(), text);
+        }
+    }
+}
+
 /// Appends the characters of one text node, applying white space rules.
-fn append(text: &str, style: &TextStyle, tokens: &mut Vec<Token>, pending: &mut bool) {
+pub(super) fn append(text: &str, style: &TextStyle, tokens: &mut Vec<Token>, pending: &mut bool) {
     let white_space = style.white_space;
     for character in text.chars() {
         // The ideographic space is a space separator, not a glyph: it advances

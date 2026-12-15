@@ -102,9 +102,10 @@ part of the embedding API yet. DOM documents stay private to pages.
   script made to the document.
 - `Engine::open_window` creates its page in the opener's context and notes the
   opener and the target name. A name that an open page of that context already
-  has reuses the page and navigates it; a reserved name such as `_blank` always
-  makes a new page and gives it no name. It is atomic: a failed navigation
-  closes the page it created.
+  has reuses the page and navigates it; a reserved name (`_blank`, `_self`,
+  `_parent`, `_top`) always makes a new page and gives it no name. A name such
+  as `_current` is not reserved: it names a window like any other name. It is
+  atomic: a failed navigation closes the page it created.
 - `Engine::open_frame` creates a page of the parent's context and records it in
   `Page::frame_ids`. Closing the frame removes it from the list. `frame_count`
   is the length of the list; while the list is empty it falls back to the

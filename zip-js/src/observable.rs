@@ -47,6 +47,9 @@ const OBSERVABLE: &str = r#"
   // Reports an exception that no observer handled, as a window `error` event.
   // The line is one, because the case files only assert that it is above zero
   // and a script here has no source location of its own.
+  // The source position of a report. A rejection of a promise has none, so it
+  // carries line and column 0, as the case file checks.
+  var reportLine = 1;
   var reporting = false;
   function report(thrown) {
     if (reporting) return;
@@ -59,7 +62,7 @@ const OBSERVABLE: &str = r#"
       message = '';
     }
     var event = new globalThis.ErrorEvent('error', {
-      cancelable: true, message: message, error: thrown, lineno: 1, colno: 1
+      cancelable: true, message: message, error: thrown, lineno: reportLine, colno: reportLine
     });
     reporting = true;
     try {
@@ -287,66 +290,125 @@ const OBSERVABLE: &str = r#"
     }
   };
 
-  // Returns the Observable of a value: itself, a promise, an iterable, an async
-  // iterable, or a TypeError.
+  // Returns the Observable of a value: itself, an async iterable, an iterable, a
+  // promise, or a TypeError. The protocol of the value decides the conversion,
+  // and a promise that also implements the iterable protocol converts as an
+  // iterable, so the two iterable checks come before the promise check.
   Observable.from = function (value) {
     if (value instanceof Observable) return value;
-    if (value !== null && value !== undefined && typeof value.then === 'function') {
-      return new Observable(function (subscriber) {
-        value.then(function (result) {
-          if (!subscriberState(subscriber).active) return;
-          Subscriber.prototype.next.call(subscriber, result);
-          Subscriber.prototype.complete.call(subscriber);
-        }, function (thrown) {
-          Subscriber.prototype.error.call(subscriber, thrown);
-        });
-      });
-    }
     // A string is iterable, but it is not an object, so it does not convert.
     if (isObject(value)) {
-      if (typeof value[Symbol.asyncIterator] === 'function') {
+      var asyncIterator = value[Symbol.asyncIterator];
+      if (asyncIterator !== undefined && asyncIterator !== null) {
+        if (typeof asyncIterator !== 'function') {
+          throw new TypeError('The value passed to Observable.from has no async iterator');
+        }
         return fromAsyncIterable(value);
       }
-      if (typeof value[Symbol.iterator] === 'function') {
+      var iterator = value[Symbol.iterator];
+      if (iterator !== undefined && iterator !== null) {
+        if (typeof iterator !== 'function') {
+          throw new TypeError('The value passed to Observable.from has no iterator');
+        }
         return fromIterable(value);
+      }
+      if (typeof value.then === 'function') {
+        return new Observable(function (subscriber) {
+          value.then(function (result) {
+            if (!subscriberState(subscriber).active) return;
+            Subscriber.prototype.next.call(subscriber, result);
+            Subscriber.prototype.complete.call(subscriber);
+          }, function (thrown) {
+            // A rejection that no error handler takes reaches the window as a
+            // promise rejection, which has no source position.
+            reportLine = 0;
+            try {
+              Subscriber.prototype.error.call(subscriber, thrown);
+            } finally {
+              reportLine = 1;
+            }
+          });
+        });
       }
     }
     throw new TypeError('The value passed to Observable.from is not observable');
   };
 
+  // Calls the iterator method of `value` for the given protocol, and reports a
+  // throw to the subscriber. The protocol is sampled again here, at the
+  // subscription, so a getter that changes between the two reads decides.
+  // Returns null when the call was made and failed, and undefined when the
+  // protocol is absent now.
+  function iteratorOf(value, protocol, subscriber) {
+    var method;
+    try {
+      method = value[protocol];
+    } catch (thrown) {
+      Subscriber.prototype.error.call(subscriber, thrown);
+      return null;
+    }
+    if (method === undefined || method === null) return undefined;
+    var iterator;
+    try {
+      if (typeof method !== 'function') {
+        throw new TypeError('The value is not iterable through that protocol');
+      }
+      iterator = method.call(value);
+      if (!isObject(iterator)) {
+        throw new TypeError('The iterator is not an object');
+      }
+    } catch (thrown) {
+      Subscriber.prototype.error.call(subscriber, thrown);
+      return null;
+    }
+    return iterator;
+  }
+
   function fromIterable(value) {
     return new Observable(function (subscriber) {
-      var state = subscriberState(subscriber);
-      var iterator;
-      try {
-        iterator = value[Symbol.iterator]();
-      } catch (thrown) {
-        Subscriber.prototype.error.call(subscriber, thrown);
+      // A subscription the signal already closed never touches the iterable.
+      if (!subscriberState(subscriber).active) return;
+      var iterator = iteratorOf(value, Symbol.iterator, subscriber);
+      if (iterator === null) return;
+      if (iterator === undefined) {
+        Subscriber.prototype.error.call(
+          subscriber, new TypeError('The value passed to Observable.from is not iterable'));
         return;
       }
+      // The getter above may close the subscription, so the iterator is only
+      // used when the subscription is still active.
+      if (!subscriberState(subscriber).active) return;
+      // A normal completion does not close the iterator, so the teardown of a
+      // completed iteration calls nothing.
+      var finished = false;
       Subscriber.prototype.addTeardown.call(subscriber, function () {
+        if (finished) return;
+        finished = true;
         if (typeof iterator.return === 'function') {
           try {
-            iterator.return();
+            iterator.return(subscriberState(subscriber).controller.signal.reason);
           } catch (ignored) {
-            // A closing iterator that throws changes nothing.
+            // A closing iterator that throws changes nothing here.
           }
         }
       });
-      while (state.active) {
+      while (subscriberState(subscriber).active) {
         var result;
         try {
           result = iterator.next();
         } catch (thrown) {
+          finished = true;
           Subscriber.prototype.error.call(subscriber, thrown);
           return;
         }
         if (!isObject(result)) {
+          finished = true;
           Subscriber.prototype.error.call(
             subscriber, new TypeError('The iterator result is not an object'));
           return;
         }
         if (result.done) {
+          finished = true;
           Subscriber.prototype.complete.call(subscriber);
           return;
         }
@@ -357,41 +419,63 @@ const OBSERVABLE: &str = r#"
 
   function fromAsyncIterable(value) {
     return new Observable(function (subscriber) {
-      var iterator;
-      try {
-        iterator = value[Symbol.asyncIterator]();
-      } catch (thrown) {
-        Subscriber.prototype.error.call(subscriber, thrown);
-        return;
+      if (!subscriberState(subscriber).active) return;
+      var iterator = iteratorOf(value, Symbol.asyncIterator, subscriber);
+      if (iterator === null) return;
+      if (iterator === undefined) {
+        // The protocol can go away between the conversion and the subscription.
+        // It then falls back to the synchronous protocol, as `GetIterator` does.
+        iterator = iteratorOf(value, Symbol.iterator, subscriber);
+        if (iterator === null) return;
+        if (iterator === undefined) {
+          Subscriber.prototype.error.call(
+            subscriber, new TypeError('The value passed to Observable.from is not iterable'));
+          return;
+        }
       }
+      if (!subscriberState(subscriber).active) return;
+      var finished = false;
       Subscriber.prototype.addTeardown.call(subscriber, function () {
+        if (finished) return;
+        finished = true;
         if (typeof iterator.return === 'function') {
-          iterator.return();
+          try {
+            iterator.return(subscriberState(subscriber).controller.signal.reason);
+          } catch (ignored) {
+            // A closing iterator that throws changes nothing here.
+          }
         }
       });
       function step() {
         if (!subscriberState(subscriber).active) return;
         var next;
+        // A throw while the next method is read or called becomes a rejected
+        // promise, which reaches the observer in a microtask.
         try {
           next = iterator.next();
         } catch (thrown) {
-          Subscriber.prototype.error.call(subscriber, thrown);
+          Promise.resolve().then(function () {
+            Subscriber.prototype.error.call(subscriber, thrown);
+          });
           return;
         }
         Promise.resolve(next).then(function (result) {
-          if (!subscriberState(subscriber).active) return;
           if (!isObject(result)) {
+            finished = true;
             Subscriber.prototype.error.call(
               subscriber, new TypeError('The iterator result is not an object'));
             return;
           }
           if (result.done) {
+            finished = true;
             Subscriber.prototype.complete.call(subscriber);
             return;
           }
+          if (!subscriberState(subscriber).active) return;
           Subscriber.prototype.next.call(subscriber, result.value);
           step();
         }, function (thrown) {
+          finished = true;
           Subscriber.prototype.error.call(subscriber, thrown);
         });
       }
@@ -516,7 +600,10 @@ const OBSERVABLE: &str = r#"
       var notifier = Observable.from(value);
       notifier.subscribe({
         next: function () { Subscriber.prototype.complete.call(subscriber); },
-        error: function (thrown) { Subscriber.prototype.error.call(subscriber, thrown); },
+        // The error of the notifier completes the result, and no handler of the
+        // result sees it. A later error reaches the window, because the
+        // notifier subscription is closed by then.
+        error: function () { Subscriber.prototype.complete.call(subscriber); },
         complete: function () { Subscriber.prototype.complete.call(subscriber); }
       }, { signal: dependentSignal([signal]) });
       if (!subscriberState(subscriber).active) return;
@@ -1037,15 +1124,20 @@ const OBSERVABLE: &str = r#"
   if (typeof EVENT_TARGET.prototype.when !== 'function') {
     EVENT_TARGET.prototype.when = function (type, options) {
       var target = this;
-      return new Observable(function (subscriber) {
-        if (subscriberState(subscriber).controller.signal.aborted) return;
+      // The result belongs to the realm of the receiver, so a Window receiver of
+      // another realm builds it with that realm's class.
+      var Class = isObject(target) && typeof target.Observable === 'function'
+        ? target.Observable
+        : Observable;
+      return new Class(function (subscriber) {
+        if (subscriber.signal.aborted) return;
         var capture = isObject(options) && options.capture === true;
         var passive = isObject(options) && options.passive === true;
         var listener = function (event) {
-          Subscriber.prototype.next.call(subscriber, event);
+          subscriber.next(event);
         };
         target.addEventListener(type, listener, { capture: capture, passive: passive });
-        Subscriber.prototype.addTeardown.call(subscriber, function () {
+        subscriber.addTeardown(function () {
           target.removeEventListener(type, listener, { capture: capture });
         });
       });

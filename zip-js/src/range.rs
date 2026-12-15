@@ -1557,9 +1557,13 @@ const LIVE: &str = r#"
   wrapDataAccessor('textContent');
 
   if (typeof textProto.splitText !== 'function') {
+    // A CDATA section is character data too, and it inherits `splitText` from
+    // `Text`, so it splits the same way. The tail is a text node, which the
+    // document of the node can always make: a section made by another document
+    // can sit in an HTML tree, where `createCDATASection` throws.
     Object.defineProperty(textProto, 'splitText', {
       value: function (offset) {
-        if (this.nodeType !== 3) {
+        if (this.nodeType !== 3 && this.nodeType !== 4) {
           throw new TypeError('The node is not a text node.');
         }
         var index = toCount(offset);

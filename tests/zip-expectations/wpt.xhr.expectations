@@ -4,7 +4,6 @@ revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
 fail xhr/abort-after-send.any.js @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
 fail xhr/abort-after-stop.window.js @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
 fail xhr/abort-after-timeout.any.js @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 3.1s
-fail xhr/abort-during-done.window.js @xhr 3 tests, 0 passed, 3 failed, 0 timed out, 0.0s
 fail xhr/abort-during-readystatechange.any.js @xhr 1 tests, 0 passed, 0 failed, 1 timed out, 0.0s
 fail xhr/abort-during-upload.any.js @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
 fail xhr/access-control-and-redirects-async-same-origin.any.js @xhr 6 tests, 0 passed, 6 failed, 0 timed out, 0.4s
@@ -60,10 +59,7 @@ skip xhr/resources/well-formed.xml @xhr 0 tests, 0 passed, 0 failed, 0 timed out
 fail xhr/response-body-errors.any.js @xhr 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
 fail xhr/responseType-document-in-worker.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail xhr/responseXML-unavailable-in-worker.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail xhr/responseXML-xml-scripting-support-disabled.html @xhr 5 tests, 0 passed, 5 failed, 0 timed out, 0.0s
 fail xhr/responsetype.any.js @xhr 50 tests, 36 passed, 14 failed, 0 timed out, 0.1s
-fail xhr/responseurl-after-abort.any.js @xhr 5 tests, 0 passed, 5 failed, 0 timed out, 0.0s
-fail xhr/responseurl.html @xhr 2 tests, 0 passed, 2 failed, 0 timed out, 0.0s
 fail xhr/responsexml-invalid-type.html @xhr 1 tests, 0 passed, 0 failed, 1 timed out, 0.0s
 skip xhr/security-consideration.sub.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail xhr/send-blob-with-no-mime-type.html @xhr 8 tests, 0 passed, 8 failed, 0 timed out, 0.3s
@@ -74,7 +70,6 @@ fail xhr/send-send.any.js @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
 fail xhr/setrequestheader-combining.window.js @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
 fail xhr/split-byte-order-mark.any.js @xhr 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s
 fail xhr/status.h2.window.js @xhr 7 tests, 0 passed, 7 failed, 0 timed out, 0.2s
-fail xhr/sync-no-progress.any.js @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
 fail xhr/sync-xhr-and-window-onload.html @xhr 1 tests, 0 passed, 0 failed, 1 timed out, 1.1s
 fail xhr/sync-xhr-supported-by-permissions-policy.tentative.html @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
 fail xhr/template-element.html @xhr 3 tests, 2 passed, 1 failed, 0 timed out, 0.0s

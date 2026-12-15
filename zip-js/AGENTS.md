@@ -224,8 +224,8 @@ a  plain `location` object. The setters go back through the brick, so a value
   start past the end or a reversed range is a network error, and a synchronous
   request throws `NetworkError` for it.
 - `responseType` takes the six names and ignores any other, throws
-  `InvalidStateError` at `LOADING` and `DONE`, and `InvalidAccessError` on a
-  synchronous request. `responseText` throws for a non-text type. `response`
+  `InvalidStateError` at `LOADING` and `DONE`, and also works on a synchronous
+  request. `responseText` throws for a non-text type. `response`
   reads an `ArrayBuffer`, a `Blob` typed by `overrideMimeType` or the response
   `Content-Type`, the parsed JSON, or `null` before the response is done.
   `responseText` and `response` decode by the charset of the final type, UTF-8
@@ -234,6 +234,10 @@ a  plain `location` object. The setters go back through the brick, so a value
   the fields of one name with `, ` on a single line. `withCredentials` throws
   outside `UNSENT` and `OPENED` and after `send`, and `timeout` throws on a
   blocking request.
+- `send()` on a request opened with `async` false runs on the page thread and
+  returns at `DONE`, with `status`, `responseText`, `response`, `responseURL`
+  and `getAllResponseHeaders` ready. It fires no `loadstart`, no `progress` and
+  no upload event. A failure goes to `DONE` and throws `NetworkError`.
 - Every event the agent makes is trusted, so `isTrusted` is true and only a
   script-made event reads false. `loadstart`, `progress`, `load`, `error`,
   `abort`, `loadend` and `timeout` are `ProgressEvent`s that carry the bytes the
@@ -284,6 +288,21 @@ a  plain `location` object. The setters go back through the brick, so a value
   `close` and `focus`; its `document` stays absent. With a host, `window.open`
   gives the proxy at once and notes the request: the host opens the page and
   links it to the proxy, and a page the engine closes reads `closed` true.
+  Only `_blank`, `_self`, `_parent` and `_top` are target keywords: another
+  name that starts with `_`, such as `_current`, names a window. `_self`,
+  `_parent` and `_top` answer this window, and a named window answers the same
+  proxy object on a later call until it is closed. The `opener` of a proxy is
+  an own accessor, and a write replaces it with a data property, as the
+  `WindowProxy` object does; the getter of the page answers a proxy receiver
+  with the opener that proxy keeps.
+- `Element.getClientRects` and `getBoundingClientRect` answer a zero-size
+  rectangle, because the bindings lay nothing out; the test driver reads `[0]`.
+  `document.execCommand` accepts its call and answers `false`.
+- `input.dirName` and `textarea.dirName` reflect `dirname`, and a form-built
+  `FormData` adds the `dirname` entry of a control that applies it. A form
+  reset also puts an `output` back to its `defaultValue`, selects the first
+  option of a single select that has no selection, and resets the checkedness,
+  the file list, the text values and the option selection.
 - `load` is never fired from inside another `load`: `frame` counts the handlers
   that are running (`FIRING`) and sends the next one to a microtask, so a test
   that sets the source of a second frame inside its handler sees the outer one

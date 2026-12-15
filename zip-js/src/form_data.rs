@@ -97,6 +97,61 @@ const CLASSES: &str = r#"
     return usvString(value);
   }
 
+  // `dirname` adds one entry that names the directionality of its control. It
+  // applies to a hidden or text-like input, a submit button and a textarea.
+  var DIRNAME_TYPES = {
+    hidden: true, text: true, search: true, tel: true, url: true, email: true,
+    password: true, submit: true
+  };
+
+  function dirnameAttribute(control) {
+    if (control === null || control === undefined ||
+        typeof control.getAttribute !== 'function') {
+      return null;
+    }
+    var name = control.getAttribute('dirname');
+    return name === null || String(name) === '' ? null : String(name);
+  }
+
+  function dirnameApplies(control, type) {
+    if (dirnameAttribute(control) === null) return false;
+    var local = typeof control.localName === 'string' ? control.localName : '';
+    if (local === 'textarea') return true;
+    return DIRNAME_TYPES[type] === true;
+  }
+
+  // The first strong character decides the direction, and a control whose text
+  // has none is left-to-right, as the directionality algorithm says.
+  function firstStrong(text) {
+    for (var index = 0; index < text.length; index++) {
+      var code = text.charCodeAt(index);
+      if ((code >= 0x0590 && code <= 0x08FF) || (code >= 0xFB1D && code <= 0xFDFF) ||
+          (code >= 0xFE70 && code <= 0xFEFF)) {
+        return 'rtl';
+      }
+      if ((code >= 0x41 && code <= 0x5A) || (code >= 0x61 && code <= 0x7A) ||
+          (code >= 0x00C0 && code <= 0x024F) || (code >= 0x0370 && code <= 0x058F)) {
+        return 'ltr';
+      }
+    }
+    return 'ltr';
+  }
+
+  function directionOf(control, text) {
+    var declared = typeof control.getAttribute === 'function'
+      ? control.getAttribute('dir') : null;
+    if (declared !== null) {
+      var lowered = String(declared).toLowerCase();
+      if (lowered === 'ltr' || lowered === 'rtl') return lowered;
+    }
+    return firstStrong(String(text));
+  }
+
+  function appendDirname(entries, control, type, text) {
+    if (!dirnameApplies(control, type)) return;
+    entries.push([dirnameAttribute(control), directionOf(control, text)]);
+  }
+
   function appendControl(entries, control, form) {
     if (control === null || control === undefined) {
       return;
@@ -165,7 +220,9 @@ const CLASSES: &str = r#"
       }
       return;
     }
-    entries.push([String(name), controlValue(control)]);
+    var text = controlValue(control);
+    entries.push([String(name), text]);
+    appendDirname(entries, control, type, text);
   }
 
   // The entry a submit button contributes. An image button sends one
@@ -242,6 +299,9 @@ const CLASSES: &str = r#"
     for (var index = 0; index < controls.length; index++) {
       if (entry !== null && controls[index] === submitter) {
         entries.push(entry);
+        if (entry[0] === String(submitter.name)) {
+          appendDirname(entries, submitter, 'submit', controlValue(submitter));
+        }
         entry = null;
       }
       appendControl(entries, controls[index], form);
@@ -249,6 +309,9 @@ const CLASSES: &str = r#"
     // A button that names the form from outside it comes before the controls.
     if (entry !== null) {
       entries.unshift(entry);
+      if (entry[0] === String(submitter.name)) {
+        appendDirname(entries, submitter, 'submit', controlValue(submitter));
+      }
     }
     ENTRIES.set(this, entries);
     if (form !== undefined && form !== null) {

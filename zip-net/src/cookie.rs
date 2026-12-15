@@ -264,6 +264,11 @@ fn parse_set_cookie(url: &Url, field: &str, now: u64, created: u64) -> Option<Co
     };
     let name = trim_whitespace(name);
     let value = trim_whitespace(value);
+    // A field with no name and no value carries nothing to store, so
+    // `Set-Cookie: =` and `Set-Cookie: ; bar` add no cookie at all.
+    if name.is_empty() && value.is_empty() {
+        return None;
+    }
     if !name.bytes().all(is_token_byte) || !value.bytes().all(is_value_byte) {
         return None;
     }
@@ -286,22 +291,29 @@ fn parse_set_cookie(url: &Url, field: &str, now: u64, created: u64) -> Option<Co
             None => (attribute.trim(), None),
         };
         if key.eq_ignore_ascii_case("domain") {
-            let candidate = raw?.trim_start_matches('.').to_ascii_lowercase();
-            if candidate.is_empty() {
-                return None;
+            // An attribute with no value names nothing, so it is ignored and
+            // the cookie keeps its host-only form.
+            if let Some(raw) = raw {
+                let candidate = raw.trim_start_matches('.').to_ascii_lowercase();
+                if candidate.is_empty() {
+                    return None;
+                }
+                domain = Some(candidate);
             }
-            domain = Some(candidate);
         } else if key.eq_ignore_ascii_case("path") {
-            let candidate = raw?;
-            path = Some(if candidate.starts_with('/') {
-                candidate.to_owned()
-            } else {
-                default_path(url)
-            });
+            // A bare `Path` keeps the default path instead of rejecting the
+            // cookie, as the storage model says.
+            if let Some(candidate) = raw {
+                path = Some(if candidate.starts_with('/') {
+                    candidate.to_owned()
+                } else {
+                    default_path(url)
+                });
+            }
         } else if key.eq_ignore_ascii_case("expires") {
             expiry = parse_cookie_date(raw?);
         } else if key.eq_ignore_ascii_case("max-age") {
-            max_age = raw?.parse::<i64>().ok();
+            max_age = parse_max_age(raw?);
         } else if key.eq_ignore_ascii_case("secure") {
             secure = true;
         } else if key.eq_ignore_ascii_case("httponly") {
@@ -313,6 +325,20 @@ fn parse_set_cookie(url: &Url, field: &str, now: u64, created: u64) -> Option<Co
                 "none" => SameSite::None,
                 _ => SameSite::Unset,
             };
+        }
+    }
+
+    // A prefixed name is only accepted where the standard allows it. A page
+    // on a plain `http` origin sets neither prefix, whatever its attributes.
+    let lower_name = name.to_ascii_lowercase();
+    let secure_scheme = is_secure_scheme(url.scheme());
+    if lower_name.starts_with("__secure-") && !(secure && secure_scheme) {
+        return None;
+    }
+    if lower_name.starts_with("__host-") {
+        let root_path = path.as_deref() == Some("/");
+        if !secure || !secure_scheme || domain.is_some() || !root_path {
+            return None;
         }
     }
 
@@ -352,12 +378,25 @@ fn parse_set_cookie(url: &Url, field: &str, now: u64, created: u64) -> Option<Co
 
 /// Reports whether one byte may appear in a cookie value.
 ///
-/// A value keeps every visible ASCII byte and a tab, so a comma, a quote, a
-/// backslash or a space is stored as written. A control character other than
-/// the tab, a byte above 0x7e, or a `;` ends the value, so the storage model
-/// rejects it.
+/// A value keeps every visible ASCII byte, a tab and every byte above 0x7e, so
+/// a comma, a quote, a backslash, a space or a UTF-8 sequence is stored as
+/// written. A control character other than the tab, or a `;`, ends the value,
+/// so the storage model rejects it.
 fn is_value_byte(byte: u8) -> bool {
-    byte == b'\t' || (0x20..=0x7e).contains(&byte)
+    byte == b'\t' || (0x20..=0x7e).contains(&byte) || byte >= 0x80
+}
+
+/// Parses the `Max-Age` attribute, which is a run of digits with an optional
+/// leading `-` and nothing else.
+///
+/// A value such as `+0`, `50,399` or `2.63` is not a number, so the attribute
+/// is ignored and the cookie keeps whatever expiry the other attributes give.
+fn parse_max_age(raw: &str) -> Option<i64> {
+    let digits = raw.strip_prefix('-').unwrap_or(raw);
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    raw.parse::<i64>().ok()
 }
 
 /// Trims the space and tab that surround a name or a value.
@@ -368,9 +407,13 @@ fn trim_whitespace(text: &str) -> &str {
     text.trim_matches(|character| character == ' ' || character == '\t')
 }
 
-/// Reports whether one byte belongs to an HTTP token.
+/// Reports whether one byte may appear in a cookie name.
+///
+/// The set is an HTTP token plus the tab, which the storage model accepts in a
+/// name even though a field value carries it as whitespace.
 fn is_token_byte(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric()
+    byte == b'\t'
+        || byte.is_ascii_alphanumeric()
         || matches!(
             byte,
             b'!' | b'#'
@@ -450,15 +493,34 @@ fn path_matches(request: &str, cookie: &str) -> bool {
 /// An unparsable date is treated as the past, as the standard says, so the
 /// cookie is dropped.
 fn parse_cookie_date(value: &str) -> Option<u64> {
-    let rest = value.split_once(',').map_or(value, |(_, rest)| rest).trim();
-    let parts: Vec<&str> = rest.split_whitespace().collect();
-    if parts.len() != 4 {
-        return None;
+    // The standard scans the tokens of the field rather than one fixed layout,
+    // so the zone, a comma, a weekday and a two-digit year all pass through.
+    let mut time = None;
+    let mut day = None;
+    let mut month = None;
+    let mut year = None;
+    for token in
+        value.split(|character: char| !character.is_ascii_alphanumeric() && character != ':')
+    {
+        if token.is_empty() {
+            continue;
+        }
+        if token.contains(':') {
+            time = Some(token);
+        } else if token.bytes().all(|byte| byte.is_ascii_digit()) {
+            if token.len() < 3 && day.is_none() {
+                day = Some(token);
+            } else if year.is_none() {
+                year = Some(token);
+            }
+        } else if let Some(number) = month_number(token) {
+            month = Some(number);
+        }
     }
-    let day: u64 = parts[0].trim_end_matches('-').parse().ok()?;
-    let month = month_number(parts[1].trim_end_matches('-'))?;
-    let year: u64 = parts[2].trim_end_matches('-').parse().ok()?;
-    let mut clock = parts[3].split(':');
+    let (day, month, year, clock) = (day?, month?, year?, time?);
+    let day: u64 = day.parse().ok()?;
+    let year: u64 = year.parse().ok()?;
+    let mut clock = clock.split(':');
     let hour: u64 = clock.next()?.parse().ok()?;
     let minute: u64 = clock.next()?.parse().ok()?;
     let second: u64 = clock.next()?.split_non_digit_prefix().parse().ok()?;

@@ -110,10 +110,16 @@ const CLASSES: &str = r#"
     while (top.parentNode !== null) {
       top = top.parentNode;
     }
-    if (top !== node && top.nodeType === 9) {
+    if (top.nodeType === 9) {
       return globalThis.__zipDocumentObject(top);
     }
-    var owner = node.__zipOwner;
+    // A detached subtree belongs to the document that made its root, which a
+    // creator or `adoptNode` noted on that root: a child of an adopted node
+    // follows the root, not the document that made the child itself.
+    var owner = top.__zipOwner;
+    if (owner === undefined) {
+      owner = node.__zipOwner;
+    }
     return owner === undefined ? globalThis.document : owner;
   }
 
@@ -122,12 +128,61 @@ const CLASSES: &str = r#"
     configurable: true
   });
 
-  // No `<base>` element is read yet, so the base URL of a node is the URL of
-  // its document. The suite checks `baseURI === document.URL`.
+  // The base URL of a document is the URL of its first HTML `<base>` element
+  // with an `href`, resolved against the URL of the document. Without one it
+  // is the URL a clone copied from its source, and last the URL of the
+  // document itself. An XML `<base>` in no namespace is not an HTML one and
+  // does not count.
+  var XHTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
+
+  function documentHref(document) {
+    if (typeof document.getElementsByTagName !== 'function') {
+      return null;
+    }
+    var bases = document.getElementsByTagName('base');
+    for (var index = 0; index < bases.length; index++) {
+      var element = bases[index];
+      if (element.namespaceURI !== XHTML_NAMESPACE) {
+        continue;
+      }
+      var href = element.getAttribute('href');
+      if (href !== null) {
+        return href;
+      }
+    }
+    return null;
+  }
+
+  function resolveHref(href, base) {
+    if (typeof URL !== 'function') {
+      return null;
+    }
+    try {
+      return new URL(href, base).href;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function documentBaseURL(document) {
+    var href = documentHref(document);
+    if (href !== null) {
+      var resolved = resolveHref(href, document.URL);
+      if (resolved !== null) {
+        return resolved;
+      }
+    }
+    var copied = document.__zipBaseURL;
+    if (typeof copied === 'string') {
+      return copied;
+    }
+    return document.URL;
+  }
+
   Object.defineProperty(Node.prototype, 'baseURI', {
     get: function () {
       var document = this.nodeType === 9 ? this : this.ownerDocument;
-      return !document ? null : document.URL;
+      return !document ? null : documentBaseURL(document);
     },
     configurable: true
   });
@@ -150,9 +205,20 @@ const CLASSES: &str = r#"
   // A document cannot go through `Node.prototype.cloneNode`, which copies one
   // node into the tree it already belongs to. The copy of a document is a new
   // document root, so the host builds it.
+  // The copy keeps the URL of the source and the base URL the source had when
+  // the copy was made. That base URL is a snapshot: a later change to the
+  // source leaves it alone, and a `<base>` inserted into the copy wins over it.
   Object.defineProperty(Document.prototype, 'cloneNode', {
     value: function (deep) {
-      return globalThis.__zipCloneDocument(this, deep === true);
+      var copy = globalThis.__zipCloneDocument(this, deep === true);
+      if (copy !== null && copy !== undefined) {
+        var url = this.__zipDocumentURL;
+        if (typeof url === 'string') {
+          copy.__zipDocumentURL = url;
+        }
+        copy.__zipBaseURL = documentBaseURL(this);
+      }
+      return copy;
     },
     writable: true,
     configurable: true
@@ -207,6 +273,7 @@ pub(crate) fn document_object_for<'s>(
     set_function(scope, document, "write", document_write);
     set_function(scope, document, "open", document_open);
     set_function(scope, document, "close", document_close);
+    set_function(scope, document, "execCommand", document_exec_command);
     set_function(scope, document, "createElement", document_create_element);
     set_function(
         scope,
@@ -935,6 +1002,19 @@ pub(crate) fn document_close(
     }
 }
 
+/// Runs `document.execCommand`.
+///
+/// The command API edits a design-mode document. Zip has no editing host, so
+/// every command reports `false` and changes nothing, as the standard allows
+/// for a command that the document cannot run.
+pub(crate) fn document_exec_command(
+    _scope: &mut PinScope<'_, '_>,
+    _arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    return_value.set(v8::Boolean::new(_scope, false).into());
+}
+
 /// Runs `document.createElement`.
 pub(crate) fn document_create_element(
     scope: &mut PinScope<'_, '_>,
@@ -1066,9 +1146,8 @@ pub(crate) fn document_create_text(
 
 /// Runs `document.createCDATASection`.
 ///
-/// The store has no CDATA node kind, so the section is a text node. The
-/// character data and the tree behaviour are the ones of a section, and
-/// `nodeType` stays the one of a text node.
+/// Only an XML document has a CDATA section, and no section can hold the
+/// characters that end one.
 pub(crate) fn document_create_cdata_section(
     scope: &mut PinScope<'_, '_>,
     arguments: FunctionCallbackArguments<'_>,
@@ -1087,7 +1166,18 @@ pub(crate) fn document_create_cdata_section(
         return;
     }
     let data = arguments.get(0).to_rust_string_lossy(scope);
-    let node = with_session_mut(|session| session.document.create_text(&data));
+    // The characters `]]>` cannot appear in a section, because they end it.
+    if data.contains("]]>") {
+        throw_dom_exception(
+            scope,
+            "InvalidCharacterError",
+            "a CDATA section cannot hold the string \"]]>\"",
+        );
+        return;
+    }
+    // The store has a CDATA node kind, so the section reports `nodeType` 4 and
+    // the name `#cdata-section`, as the DOM standard says.
+    let node = with_session_mut(|session| session.document.create_cdata(&data));
     if let Some(node) = node {
         let object = node_object(scope, node);
         remember_owner(scope, object, arguments.this());
@@ -1131,8 +1221,8 @@ pub(crate) fn document_create_fragment(
 /// Runs `document.adoptNode`.
 ///
 /// Ownership follows the tree in this store, so adopting a node means taking
-/// it out of its parent. A detached node reports no document until it joins
-/// one, which is the known gap of this design.
+/// it out of its parent and noting the adopting document on the wrapper. A
+/// detached node reports the document that adopted it.
 pub(crate) fn document_adopt_node(
     scope: &mut PinScope<'_, '_>,
     arguments: FunctionCallbackArguments<'_>,
@@ -1143,11 +1233,9 @@ pub(crate) fn document_adopt_node(
         return;
     };
     if with_session(|session| session.document.is_document_root(node)).unwrap_or(false) {
-        throw_dom_exception(
-            scope,
-            "HierarchyRequestError",
-            "a document cannot be adopted",
-        );
+        // The DOM standard says a document cannot be adopted, and reports it as
+        // a not-supported error.
+        throw_dom_exception(scope, "NotSupportedError", "a document cannot be adopted");
         return;
     }
     let root = root_of_receiver(scope, arguments.this());
@@ -1158,7 +1246,12 @@ pub(crate) fn document_adopt_node(
             }
         });
     }
-    return_value.set(node_object(scope, node).into());
+    // The adopted node leaves its tree, so its new document is the one that
+    // adopted it: it notes that document on the wrapper, and a descendant reads
+    // it by walking up to this node.
+    let object = node_object(scope, node);
+    remember_owner(scope, object, arguments.this());
+    return_value.set(object.into());
 }
 
 /// Runs `document.importNode`.

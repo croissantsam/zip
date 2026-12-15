@@ -1015,7 +1015,7 @@
       var settle = xhr.get(id);
       if (settle !== undefined) {
         xhr.delete(id);
-        settle(ok, status, statusText, flatHeaders, bodyText);
+        settle(ok, status, statusText, flatHeaders, bodyText, url);
         return;
       }
     }

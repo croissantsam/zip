@@ -215,6 +215,12 @@ impl Network for HttpNetwork {
         self.clamp_settled();
     }
 
+    fn send_blocking(&self, request: Request) -> Result<Response, NetError> {
+        // A synchronous `XMLHttpRequest` blocks its page by design, so it waits
+        // here instead of on the worker thread.
+        send(&self.client, self.base.as_ref(), &request)
+    }
+
     fn cancel(&self, id: RequestId) {
         let first = self
             .shared
@@ -287,6 +293,10 @@ impl Network for SharedNetwork {
 
     fn cancel(&self, id: RequestId) {
         self.0.cancel(id);
+    }
+
+    fn send_blocking(&self, request: Request) -> Result<Response, NetError> {
+        self.0.send_blocking(request)
     }
 
     fn cookie_bridge(&self) -> Option<std::sync::Arc<dyn zip_js::CookieBridge>> {

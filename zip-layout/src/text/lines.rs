@@ -7,6 +7,7 @@
 //! room.
 
 use super::collect::Token;
+use super::control::Control;
 use super::style::{Indent, TextStyle, WhiteSpace};
 
 /// One glyph placed on a line, in line coordinates.
@@ -37,6 +38,8 @@ pub(super) struct Line {
     pub(super) width: f32,
     /// Height of the line box, in CSS pixels.
     pub(super) height: f32,
+    /// The control this line holds, when the line is the box of a `textarea`.
+    pub(super) control: Option<Control>,
 }
 
 /// Builds the line boxes of one block content width.
@@ -124,6 +127,20 @@ pub(super) fn build(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
                     place(&mut line, *style, advance, false);
                     line.width += advance;
                 }
+            }
+            Token::Control(control) => {
+                // A control is a box of its own: it starts a line when the line
+                // already holds text, and it takes the height of the box.
+                if !line.placed.is_empty() {
+                    finish(&mut lines, &mut line);
+                    line.width = indent.rest;
+                }
+                hung = false;
+                let height = control.height.max(control.style.line_height);
+                line.control = Some((**control).clone());
+                line.height = height;
+                finish(&mut lines, &mut line);
+                line.width = indent.rest;
             }
             Token::Word(word) => {
                 let total: f32 = word.iter().map(|(_, style)| style.glyph_width()).sum();

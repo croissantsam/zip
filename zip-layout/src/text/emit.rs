@@ -4,8 +4,8 @@
 //! decoration. `justify` fills every line but the last one, and
 //! `text-align-last` may place that last line on its own.
 
-use super::lines::Line;
-use super::style::Alignment;
+use super::lines::{self, Line};
+use super::style::{Alignment, Indent};
 use crate::TextRun;
 
 /// Where the lines of one block are placed.
@@ -71,6 +71,27 @@ pub(super) fn emit(lines: &[Line], frame: &Frame, runs: &mut Vec<TextRun>) -> f3
         } else {
             align
         };
+        // The line of a control holds no glyph of its own: its text is laid
+        // out inside the box of the control, with its own width and its own
+        // lines, then the block continues below the box.
+        if let Some(control) = &line.control {
+            let inner_width = control.width.max(0.0);
+            let inner = lines::build(&control.tokens(), inner_width, Indent::none());
+            let inner_frame = Frame {
+                x,
+                y: top,
+                width: inner_width,
+                align: Alignment::Start,
+                last_align: Alignment::Start,
+                rtl: false,
+                line_height: control.style.line_height,
+                trim_start: false,
+                trim_end: false,
+            };
+            emit(&inner, &inner_frame, runs);
+            top += height;
+            continue;
+        }
         let free = (width - line.width).max(0.0);
         // The offset is measured from the start edge. A right to left line is
         // mirrored below, so the same offset lands on the right edge.

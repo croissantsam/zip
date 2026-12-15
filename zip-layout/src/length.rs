@@ -7,8 +7,11 @@ use crate::*;
 use zip_style::{ComputedStyle, PropertyId};
 
 mod calc;
+mod function;
 
-use calc::{calc_inside, expression};
+use calc::{Sum, calc_inside, expression, function as function_name};
+pub(crate) use function::Function;
+use function::{read as read_function, resolve as resolve_function};
 
 /// Font size of the root element, which `rem` resolves against.
 pub(crate) const ROOT_FONT: f32 = 16.0;
@@ -29,6 +32,18 @@ pub(crate) enum Length {
         /// The percentage part, kept as a fraction of the base.
         percent: f32,
     },
+    /// A `min()`, `max()` or `clamp()` of up to four lengths.
+    ///
+    /// The arguments are kept apart because a percentage inside them resolves
+    /// against the base of the caller, and the comparison needs that base.
+    Function {
+        /// Which of the three functions it is.
+        kind: Function,
+        /// How many arguments `args` holds, at most four.
+        count: u8,
+        /// The arguments, each a pixel part plus a percentage part.
+        args: [Sum; 4],
+    },
 }
 
 impl Length {
@@ -43,6 +58,9 @@ impl Length {
         let value = value.trim();
         if value.eq_ignore_ascii_case("auto") {
             return Some(Self::Auto);
+        }
+        if let Some((kind, inside)) = function_name(value) {
+            return read_function(kind, inside, font_size);
         }
         if let Some(inner) = calc_inside(value) {
             let sum = expression(inner, font_size)?;
@@ -91,6 +109,7 @@ impl Length {
                 let value = px + base * percent;
                 value.is_finite().then_some(value)
             }
+            Self::Function { kind, count, args } => resolve_function(kind, count, &args, base),
         }
     }
 }
@@ -316,7 +335,8 @@ pub(crate) fn vertical_margin(
 /// A percentage height of an indefinite containing block is `auto`, which is
 /// what CSS does with it.
 pub(crate) fn used_height(style: Option<&ComputedStyle<'_>>, base: Option<f32>) -> Option<f32> {
-    match length(style, PropertyId::Height)? {
+    let declared = length(style, PropertyId::Height)?;
+    match declared {
         Length::Auto => None,
         Length::Px(value) => value.is_finite().then_some(value.max(0.0)),
         Length::Percent(fraction) => base.map(|base| (base * fraction).max(0.0)),
@@ -325,6 +345,9 @@ pub(crate) fn used_height(style: Option<&ComputedStyle<'_>>, base: Option<f32>) 
             None if percent == 0.0 => Some(px.max(0.0)),
             None => None,
         },
+        Length::Function { .. } => base
+            .and_then(|base| declared.resolve(base))
+            .map(|px| px.max(0.0)),
     }
 }
 

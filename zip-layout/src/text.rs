@@ -18,6 +18,7 @@
 //! line boxes in `lines.rs`, and the style of the text in `style.rs`.
 
 mod collect;
+mod control;
 mod emit;
 mod lines;
 mod style;
@@ -55,6 +56,7 @@ pub(crate) fn layout_inline(
             *child,
             &style,
             &text,
+            width.max(0.0),
             &mut tokens,
             &mut pending,
         );

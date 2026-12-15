@@ -323,7 +323,9 @@ impl Engine {
         };
         let target = if url.is_empty() { "about:blank" } else { url };
         prepare_navigation(target, &blobs)?;
-        let name = name.filter(|name| !name.is_empty() && !name.starts_with('_'));
+        // Only the four target keywords are reserved. Any other name that
+        // starts with `_`, such as `_current`, names a window.
+        let name = name.filter(|name| !name.is_empty() && !is_reserved_target(name));
         if let Some(page_id) = self.named_window(context_id, name) {
             // A navigation of an existing page queues six events.
             self.ensure_event_capacity(6)?;
@@ -594,4 +596,15 @@ impl Drop for Engine {
     fn drop(&mut self) {
         self.shutdown();
     }
+}
+
+/// Reports whether a target name is one of the four browsing context keywords.
+///
+/// A name that starts with `_` but is not one of them, such as `_current`,
+/// names a window like any other name and is case-sensitive.
+fn is_reserved_target(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "_blank" | "_self" | "_parent" | "_top"
+    )
 }

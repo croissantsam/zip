@@ -41,8 +41,8 @@ reads counts as not run, not as a measured failure.
 | `url/` | 6 | 0.0% | cases | 1,376 | 0 | 0% |
 | `dom/` | 796 | 1.0% | subtests | 59,975 | 1,652 | 2.7% |
 | `fetch/` | 346 | 0.4% | tests | 1,238 | 220 | 15.1% |
-| `cookies/` | 61 | 0.1% | tests | 298 | 137 (105 fail, 32 timeout) | 31.5% |
-| `xhr/` | 146 | 0.2% | tests | 471 | 152 (144 fail, 8 timeout) | 24.4% |
+| `cookies/` | 61 | 0.1% | tests | 371 | 170 (99 fail, 71 timeout) | 31.4% |
+| `xhr/` | 146 | 0.2% | tests | 494 | 129 (121 fail, 8 timeout) | 20.7% |
 | `domparsing/` | 104 | 0.1% | tests | 192 | 4,960 (4,576 fail, 384 timeout) | 96.3% |
 | `css/` reftests | 18,990 | 24.3% | files | 770 | 18,220 (1,723 fail, 16,497 skip) | 95.9% |
 | `css/` other cases | 21,554 | 27.6% | files | 0 | 21,554 not run | 100% |

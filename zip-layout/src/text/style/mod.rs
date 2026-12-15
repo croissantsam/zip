@@ -320,6 +320,16 @@ pub(super) struct Indent {
     pub(super) rest: f32,
 }
 
+impl Indent {
+    /// No indent, for the content of a control or a nested box.
+    pub(super) fn none() -> Self {
+        Self {
+            first: 0.0,
+            rest: 0.0,
+        }
+    }
+}
+
 /// Reads `text-indent` of a block of the given width.
 ///
 /// A pixel length, a percentage of the content width and an `em` length are

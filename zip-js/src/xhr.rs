@@ -7,11 +7,12 @@
 //!
 //! The surface is the part that a page still uses: `open`, `setRequestHeader`,
 //! `send`, `abort`, the ready states, the status and the response text, and the
-//! three handlers. A request is asynchronous; a synchronous request is refused
-//! with `InvalidAccessError`, as a browser refuses it on the main thread. A
-//! `timeout` and a blocking request exclude each other for the same reason: the
-//! attribute refuses to be set, and `open` refuses to open a blocking request
-//! while a timeout is set.
+//! three handlers. A blocking request waits for its answer inside `send`: the
+//! state goes from opened straight to done, the start events are not fired, and
+//! a failure throws `NetworkError`, as the standard says. `responseType` still
+//! refuses a value on one. A `timeout` and a blocking request exclude each
+//! other: the attribute refuses to be set, and `open` refuses to open a
+//! blocking request while a timeout is set.
 //!
 //! The text of a response is decoded by the charset of its MIME type, UTF-8 by
 //! default, and the blob of a `blob` response keeps that MIME type as written.
@@ -651,6 +652,7 @@ const CLASSES: &str = r#"
       statusText: '',
       text: '',
       headers: [],
+      responseUrl: '',
       listeners: new Map(),
       method: null,
       url: null,
@@ -684,6 +686,7 @@ const CLASSES: &str = r#"
     state.statusText = '';
     state.text = '';
     state.headers = [];
+    state.responseUrl = '';
     state.document = undefined;
     state.failed = false;
     setReadyState(this, 1);
@@ -721,13 +724,12 @@ const CLASSES: &str = r#"
     // form-encoded and carries the form MIME type, and a string body is text.
     var init = bodyInit(body, state.method);
     var uploadBytes = init.text === null ? 0 : init.text.length;
-    fire(this, 'loadstart');
-    fireUpload(this, 'loadstart', uploadBytes);
-    if (typeof globalThis.__zipFetchStart !== 'function') {
-      state.sent = false;
-      fire(this, 'error');
-      fire(this, 'loadend');
-      return;
+    // A blocking request announces nothing before its answer: the standard
+    // fires the start events of an asynchronous transfer only, and the response
+    // reaches the page before `send` returns.
+    if (state.sync !== true) {
+      fire(this, 'loadstart');
+      fireUpload(this, 'loadstart', uploadBytes);
     }
     if (init.contentType !== null) {
       var author = headerValue(state, 'content-type');
@@ -742,10 +744,48 @@ const CLASSES: &str = r#"
       flat += state.headers_sent[index][0] + '\u0000' + state.headers_sent[index][1] + '\n';
     }
     var payload = init.text;
+    // A blocking request is answered before `send` returns: the state goes from
+    // opened straight to done, then `load` and `loadend` follow. A request that
+    // fails goes to done with no status and throws `NetworkError`.
+    if (state.sync === true) {
+      var answer = typeof globalThis.__zipFetchSync === 'function'
+          ? globalThis.__zipFetchSync(state.method, state.url, flat, payload)
+          : null;
+      if (answer === null || answer === undefined) {
+        var failed = stateOf(this);
+        failed.failed = true;
+        failed.upload_complete = true;
+        failed.status = 0;
+        failed.statusText = '';
+        failed.text = '';
+        failed.headers = [];
+        failed.responseUrl = '';
+        setReadyState(this, 4);
+        throw domException('The request failed', 'NetworkError');
+      }
+      var blocking = stateOf(this);
+      blocking.upload_complete = true;
+      blocking.status = answer[1];
+      blocking.statusText = typeof answer[2] === 'string' ? answer[2] : '';
+      blocking.headers = parseFlatHeaders(answer[3]);
+      blocking.text = typeof answer[4] === 'string' ? answer[4] : '';
+      blocking.responseUrl = typeof answer[5] === 'string' ? answer[5] : '';
+      setReadyState(this, 4);
+      // A listener of that event may abort, and then no transfer ends.
+      if (stateOf(this).sent !== true) {
+        return;
+      }
+      fire(this, 'load');
+      fire(this, 'loadend');
+      return;
+    }
     var request = this;
-    var settle = function (ok, status, statusText, headers, text) {
+    // The identifier the host gave this send, so a response of an earlier
+    // request on the same object is dropped after `open` and `send` again.
+    var settleId = -1;
+    var settle = function (ok, status, statusText, headers, text, url) {
       var record = stateOf(request);
-      if (record.sent !== true) {
+      if (record.sent !== true || record.id !== settleId) {
         return;
       }
       record.upload_complete = true;
@@ -763,6 +803,7 @@ const CLASSES: &str = r#"
       record.status = status;
       record.statusText = typeof statusText === 'string' ? statusText : '';
       record.headers = parseFlatHeaders(headers);
+      record.responseUrl = typeof url === 'string' ? url : '';
       setReadyState(request, 2);
       // A listener of that event may abort, open again or send again. Once it
       // does, this response is no longer the one the request waits for.
@@ -782,7 +823,10 @@ const CLASSES: &str = r#"
     // host never sees the request and the range rules of Fetch apply here.
     var object = objectUrlOf(state.url);
     if (object !== undefined && typeof object.arrayBuffer === 'function') {
+      // The object URL answers from this realm, so its identifier is the one
+      // that settles the request; `__zipXhrPending` is not involved.
       state.id = -2;
+      settleId = -2;
       var ranged = headerValue(state, 'range');
       // A synchronous request over an object URL has the bytes at hand, so a
       // range the blob cannot answer fails with a network error before the
@@ -821,6 +865,7 @@ const CLASSES: &str = r#"
       return;
     }
     state.id = id;
+    settleId = id;
     globalThis.__zipXhrPending.set(id, settle);
   };
 
@@ -836,8 +881,17 @@ const CLASSES: &str = r#"
       return;
     }
     if (state.readyState === 4) {
+      // The done state returns to unsent with no event, and the response it
+      // carried is gone: no status, no header, no body, no document.
       state.sent = false;
       state.readyState = 0;
+      state.failed = true;
+      state.status = 0;
+      state.statusText = '';
+      state.text = '';
+      state.headers = [];
+      state.responseUrl = '';
+      state.document = undefined;
       return;
     }
     if (state.id >= 0) {
@@ -989,6 +1043,21 @@ const CLASSES: &str = r#"
         return blob;
       }
       return null;
+    },
+    configurable: true
+  });
+
+  // The URL of the response: the last hop of a redirect chain, and the empty
+  // string when the response is a network error or there is none yet.
+  Object.defineProperty(XMLHttpRequest.prototype, 'responseURL', {
+    get: function () {
+      var state = stateOf(this);
+      // The URL arrives with the headers, so it is readable from
+      // HEADERS_RECEIVED on; a network error and the unsent state have none.
+      if (state.readyState < 2 || state.failed === true) {
+        return '';
+      }
+      return typeof state.responseUrl === 'string' ? state.responseUrl : '';
     },
     configurable: true
   });

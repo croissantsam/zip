@@ -85,6 +85,7 @@ pub struct Gradient {
     count: usize,
     radial: Option<Radial>,
     repeating: bool,
+    conic: bool,
 }
 
 impl Gradient {
@@ -94,7 +95,22 @@ impl Gradient {
     /// Extra stops past [`MAX_GRADIENT_STOPS`] are dropped.
     #[must_use]
     pub fn new(angle_deg: f32, stops: &[GradientStop]) -> Self {
-        Self::build(angle_deg, None, false, stops)
+        Self::build(angle_deg, None, false, false, stops)
+    }
+
+    /// Builds a conic gradient from its start angle and its stops.
+    ///
+    /// The angle is degrees clockwise from the top, which is where a turn of
+    /// the cone starts. Extra stops past [`MAX_GRADIENT_STOPS`] are dropped.
+    #[must_use]
+    pub fn conic(angle_deg: f32, stops: &[GradientStop]) -> Self {
+        Self::build(angle_deg, None, false, true, stops)
+    }
+
+    /// Returns true when the gradient turns around its centre.
+    #[must_use]
+    pub fn is_conic(&self) -> bool {
+        self.conic
     }
 
     /// Builds a radial gradient from its ending shape and its stops.
@@ -102,7 +118,7 @@ impl Gradient {
     /// Extra stops past [`MAX_GRADIENT_STOPS`] are dropped.
     #[must_use]
     pub fn radial(shape: Radial, stops: &[GradientStop]) -> Self {
-        Self::build(0.0, Some(shape), false, stops)
+        Self::build(0.0, Some(shape), false, false, stops)
     }
 
     /// Returns the same gradient with its stops repeated over the line or the
@@ -139,6 +155,7 @@ impl Gradient {
         angle_deg: f32,
         radial: Option<Radial>,
         repeating: bool,
+        conic: bool,
         stops: &[GradientStop],
     ) -> Self {
         let mut kept = [GradientStop {
@@ -153,6 +170,7 @@ impl Gradient {
             count,
             radial,
             repeating,
+            conic,
         }
     }
 }
@@ -173,6 +191,13 @@ pub fn parse_gradient(text: &str, width: f32, height: f32) -> Option<Gradient> {
     match kind {
         "linear-gradient" => parse_linear(args, width, height, repeating),
         "radial-gradient" => parse_radial(args, width, height, repeating),
+        "conic-gradient" => parse_conic(args, repeating),
+        // `image-set()` picks one image by resolution or type; the first one is
+        // the default, so it stands for the whole layer.
+        "image-set" => top_level_parts(args)
+            .first()
+            .and_then(|image| image_part(image))
+            .and_then(|image| parse_gradient(image, width, height)),
         _ => None,
     }
 }
@@ -203,21 +228,9 @@ fn parse_linear(args: &str, width: f32, height: f32, repeating: bool) -> Option<
     let line = line_length(angle, width, height);
     let mut colors = [None; MAX_GRADIENT_STOPS];
     let mut positions = [None; MAX_GRADIENT_STOPS];
-    let mut count = 0;
-    for part in parts.iter().skip(first_stop) {
-        let (color_text, rest) = split_stop(part)?;
-        let color = parse(color_text)?;
-        let position = match rest.split_whitespace().next() {
-            Some(text) => Some(stop_position(text, line)?),
-            None => None,
-        };
-        *colors.get_mut(count)? = Some(color);
-        *positions.get_mut(count)? = position;
-        count += 1;
-        if count == MAX_GRADIENT_STOPS {
-            break;
-        }
-    }
+    let count = read_stops(&parts, first_stop, &mut colors, &mut positions, |text| {
+        stop_position(text, line)
+    })?;
     if count < 2 {
         return None;
     }
@@ -228,6 +241,74 @@ fn parse_linear(args: &str, width: f32, height: f32, repeating: bool) -> Option<
     } else {
         gradient
     })
+}
+
+/// Returns the image of an `image-set()` argument, without its resolution or
+/// its type: `linear-gradient(a, b) 2x` gives `linear-gradient(a, b)`.
+fn image_part(text: &str) -> Option<&str> {
+    let text = text.trim();
+    let mut depth = 0_usize;
+    for (index, character) in text.char_indices() {
+        match character {
+            '(' => depth += 1,
+            ')' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return text.get(..index + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Reads a `conic-gradient`.
+///
+/// `from <angle>` turns the start of the cone, and a stop position is a
+/// fraction of the turn: a percentage, or an angle. `at <position>` would move
+/// the centre of the cone, which the painter keeps at the centre of the box, so
+/// a gradient that names it is not read.
+fn parse_conic(args: &str, repeating: bool) -> Option<Gradient> {
+    let parts = top_level_parts(args);
+    let mut from = 0.0;
+    let mut first_stop = 0;
+    if let Some(prelude) = parts.first().copied() {
+        if split_once_keyword(prelude, "at").is_some() {
+            return None;
+        }
+        if let Some((_, angle)) = split_once_keyword(prelude, "from") {
+            from = direction(angle)?;
+            first_stop = 1;
+        }
+    }
+    if parts.len().saturating_sub(first_stop) < 2 {
+        return None;
+    }
+
+    let mut colors = [None; MAX_GRADIENT_STOPS];
+    let mut positions = [None; MAX_GRADIENT_STOPS];
+    let count = read_stops(&parts, first_stop, &mut colors, &mut positions, |text| {
+        conic_position(text)
+    })?;
+    if count < 2 {
+        return None;
+    }
+    let stops = resolve_stops(&colors[..count], &positions[..count])?;
+    let gradient = Gradient::conic(from, &stops);
+    Some(if repeating {
+        gradient.repeating()
+    } else {
+        gradient
+    })
+}
+
+/// Reads one stop position of a conic gradient, as a fraction of the turn.
+fn conic_position(text: &str) -> Option<f32> {
+    if let Some(fraction) = stop_fraction(text) {
+        return Some(fraction);
+    }
+    direction(text).map(|angle| angle / 360.0)
 }
 
 /// Reads a `radial-gradient` for a box of the given size.
@@ -251,21 +332,9 @@ fn parse_radial(args: &str, width: f32, height: f32, repeating: bool) -> Option<
 
     let mut colors = [None; MAX_GRADIENT_STOPS];
     let mut positions = [None; MAX_GRADIENT_STOPS];
-    let mut count = 0;
-    for part in parts.iter().skip(first_stop) {
-        let (color_text, rest) = split_stop(part)?;
-        let color = parse(color_text)?;
-        let position = match rest.split_whitespace().next() {
-            Some(text) => Some(stop_offset(text, ray)?),
-            None => None,
-        };
-        *colors.get_mut(count)? = Some(color);
-        *positions.get_mut(count)? = position;
-        count += 1;
-        if count == MAX_GRADIENT_STOPS {
-            break;
-        }
-    }
+    let count = read_stops(&parts, first_stop, &mut colors, &mut positions, |text| {
+        stop_offset(text, ray)
+    })?;
     if count < 2 {
         return None;
     }
@@ -603,6 +672,46 @@ fn stop_position(text: &str, line: f32) -> Option<f32> {
         return number.trim().parse::<f32>().ok().map(|value| value / 100.0);
     }
     pixel(text).map(|value| value / line)
+}
+
+/// Reads the stops of a gradient into the fixed arrays.
+///
+/// A stop with two positions takes two slots, which is what
+/// `blue 0% 50%` means: the first color holds up to the second position and
+/// then the next color takes over. Returns the number of slots filled.
+fn read_stops(
+    parts: &[&str],
+    first: usize,
+    colors: &mut [Option<[u8; 4]>; MAX_GRADIENT_STOPS],
+    positions: &mut [Option<f32>; MAX_GRADIENT_STOPS],
+    offset: impl Fn(&str) -> Option<f32>,
+) -> Option<usize> {
+    let mut count = 0;
+    for part in parts.iter().skip(first) {
+        let (color_text, rest) = split_stop(part)?;
+        let color = parse(color_text)?;
+        let mut words = rest.split_whitespace();
+        let mut pair = [None, None];
+        for slot in pair.iter_mut() {
+            let Some(text) = words.next() else { break };
+            *slot = Some(offset(text)?);
+        }
+        *colors.get_mut(count)? = Some(color);
+        *positions.get_mut(count)? = pair[0];
+        count += 1;
+        if let Some(second) = pair[1] {
+            if count == MAX_GRADIENT_STOPS {
+                break;
+            }
+            *colors.get_mut(count)? = Some(color);
+            *positions.get_mut(count)? = Some(second);
+            count += 1;
+        }
+        if count == MAX_GRADIENT_STOPS {
+            break;
+        }
+    }
+    Some(count)
 }
 
 /// Fills the positions a stop leaves out and keeps the sequence ordered.

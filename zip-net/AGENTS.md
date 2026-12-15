@@ -87,8 +87,12 @@ TLS and connection pools belong here when implemented.
   and a backslash stay as written, and only a control byte other than the tab,
   a byte above `0x7e` or a length that puts the name and the value together
   over 4 KiB rejects the field. A field with no `=` is a cookie with no name,
-  and a page reads it back as the value alone. A secure cookie needs `https`, which the
-  client cannot reach yet, so it stays in the jar and is never sent. A public
+  and a page reads it back as the value alone. `Expires` follows the standard date
+  algorithm, so a real date removes a cookie, and a field with no name and no
+  value adds nothing. `Max-Age` takes digits with an optional `-` only, and a
+  `__Secure-` or `__Host-` name checks its own rules. A secure cookie needs
+  `https`, which the client cannot reach yet, so it stays in the jar and is
+  never sent. A public
   suffix list is not pinned, so `Domain=com` is not rejected. `SameSite` is
   kept and not applied: a page has one origin here. 3,000 cookies is the cap.
 - Cache: one entry per URL per `Vary` variant for `GET`, 200 entries,

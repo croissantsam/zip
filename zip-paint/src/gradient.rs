@@ -67,11 +67,38 @@ pub(crate) fn paint_canvas(image: &mut RgbaImage, area: Rect, line: Rect, gradie
 /// follow. A positive `radius` clips the result to the rounded corners of
 /// `line`, which is what a box with a corner radius needs.
 fn raster(image: &mut RgbaImage, area: Rect, line: Rect, gradient: &Gradient, radius: f32) {
-    if gradient.radial_geometry().is_some() {
+    if gradient.is_conic() {
+        conic(image, area, line, gradient, radius);
+    } else if gradient.radial_geometry().is_some() {
         radial(image, area, line, gradient, radius);
     } else {
         linear(image, area, line, gradient, radius);
     }
+}
+
+/// Paints a conic gradient around the centre of its box.
+///
+/// A position turns clockwise from the top of the box, and `angle_deg` moves
+/// the start of the cone the same way. The centre pixel takes the start of the
+/// cone, because it has no direction of its own.
+fn conic(image: &mut RgbaImage, area: Rect, line: Rect, gradient: &Gradient, radius: f32) {
+    let width = line.width as f32;
+    let height = line.height as f32;
+    if width.is_nan() || height.is_nan() || width <= 0.0 || height <= 0.0 {
+        return;
+    }
+    let center_x = line.x as f32 + width / 2.0;
+    let center_y = line.y as f32 + height / 2.0;
+    let start = gradient.angle_deg / 360.0;
+    paint_area(image, area, line, radius, |x, y| {
+        let across = x as f32 + 0.5 - center_x;
+        let down = y as f32 + 0.5 - center_y;
+        if across == 0.0 && down == 0.0 {
+            return sample(gradient, start.rem_euclid(1.0));
+        }
+        let turn = across.atan2(-down) / std::f32::consts::TAU;
+        sample(gradient, (turn + start).rem_euclid(1.0))
+    });
 }
 
 /// Paints a linear gradient along its line, through the center of the box.

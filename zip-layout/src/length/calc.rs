@@ -8,12 +8,12 @@
 use super::ROOT_FONT;
 
 /// A length as a pixel part and a percentage part, which `calc()` can sum.
-#[derive(Clone, Copy, Debug, Default)]
-pub(super) struct Sum {
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Sum {
     /// The pixel part of the sum.
-    pub(super) px: f32,
+    pub(crate) px: f32,
     /// The percentage part, as a fraction of the base.
-    pub(super) percent: f32,
+    pub(crate) percent: f32,
 }
 
 impl Sum {
@@ -35,10 +35,78 @@ impl Sum {
 }
 
 /// Returns the text inside `calc(...)`.
-pub(super) fn calc_inside(value: &str) -> Option<&str> {
-    let head = value.get(..5)?;
-    head.eq_ignore_ascii_case("calc(").then_some(())?;
-    value.get(5..)?.strip_suffix(')')
+///
+/// A `calc()` inside a `calc()` is one value, so the nested form is unwrapped
+/// until a plain expression is left.
+pub(super) fn calc_inside(mut value: &str) -> Option<&str> {
+    loop {
+        let head = value.get(..5)?;
+        head.eq_ignore_ascii_case("calc(").then_some(())?;
+        value = value.get(5..)?.strip_suffix(')')?;
+        if !value
+            .trim_start()
+            .get(..5)
+            .is_some_and(|head| head.eq_ignore_ascii_case("calc("))
+        {
+            return Some(value);
+        }
+    }
+}
+
+/// Returns the name of a length function and the text inside it.
+///
+/// `min()`, `max()` and `clamp()` take a list of lengths, so the caller splits
+/// them further; a name the reader does not know gives nothing.
+pub(super) fn function(value: &str) -> Option<(&'static str, &str)> {
+    let value = value.trim();
+    let open = value.find('(')?;
+    let name = value.get(..open)?.trim();
+    let inside = value.get(open + 1..)?.strip_suffix(')')?;
+    let kind = if name.eq_ignore_ascii_case("min") {
+        "min"
+    } else if name.eq_ignore_ascii_case("max") {
+        "max"
+    } else if name.eq_ignore_ascii_case("clamp") {
+        "clamp"
+    } else {
+        return None;
+    };
+    Some((kind, inside))
+}
+
+/// Splits the arguments of a length function at its top-level commas.
+///
+/// Returns the number of arguments written into `out`, or `None` when there
+/// are more arguments than `out` holds or one of them is empty.
+pub(super) fn arguments<'a>(text: &'a str, out: &mut [&'a str]) -> Option<usize> {
+    let mut count = 0;
+    let mut depth = 0usize;
+    let mut start = 0usize;
+    for (at, byte) in text.bytes().enumerate() {
+        match byte {
+            b'(' => depth += 1,
+            b')' => depth = depth.checked_sub(1)?,
+            b',' if depth == 0 => {
+                let argument = text.get(start..at)?.trim();
+                if argument.is_empty() {
+                    return None;
+                }
+                *out.get_mut(count)? = argument;
+                count += 1;
+                start = at + 1;
+            }
+            _ => {}
+        }
+    }
+    if depth != 0 {
+        return None;
+    }
+    let last = text.get(start..)?.trim();
+    if last.is_empty() {
+        return None;
+    }
+    *out.get_mut(count)? = last;
+    Some(count + 1)
 }
 
 /// Reads a `calc()` expression into a sum.

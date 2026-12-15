@@ -163,6 +163,16 @@ pub trait Network {
     /// Stops one request. A response that arrives later is dropped.
     fn cancel(&self, id: RequestId);
 
+    /// Sends one request and waits for its response on the calling thread.
+    ///
+    /// A page that opens `XMLHttpRequest` with `async` false blocks until the
+    /// answer arrives, so this is the one path that lets V8 wait on a socket.
+    /// A host that cannot send that way keeps the default, and the script then
+    /// throws `NetworkError` instead of hanging.
+    fn send_blocking(&self, _request: Request) -> Result<Response, NetError> {
+        Err(NetError::Unavailable)
+    }
+
     /// Returns the cookie pot of this network, when it keeps one.
     ///
     /// `document.cookie` reads and writes through it. A network that keeps no
@@ -227,6 +237,19 @@ pub fn cancel(id: RequestId) {
     });
 }
 
+/// Sends one request and waits for the response on this thread.
+///
+/// This is the path of a synchronous `XMLHttpRequest`: the standard makes the
+/// page wait, so the realm waits with it. A host with no network, or one that
+/// implements no blocking send, gives [`NetError::Unavailable`] and the script
+/// throws `NetworkError`.
+pub fn send_blocking(request: Request) -> Result<Response, NetError> {
+    NETWORK.with(|cell| match cell.borrow().as_ref() {
+        Some(network) => network.send_blocking(request),
+        None => Err(NetError::Unavailable),
+    })
+}
+
 /// Installs the network classes, `fetch` and the request bridge into a realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let source = crate::bindings::string(scope, NET)
@@ -239,6 +262,7 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let global = scope.get_current_context().global(scope);
     crate::bindings::set_function(scope, global, "__zipFetchStart", fetch_start);
     crate::bindings::set_function(scope, global, "__zipFetchCancel", fetch_cancel);
+    crate::bindings::set_function(scope, global, "__zipFetchSync", fetch_sync);
     Ok(())
 }
 
@@ -266,6 +290,57 @@ fn fetch_start(
     arguments: FunctionCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
+    let request = read_request(scope, &arguments);
+    let identifier = match start(request) {
+        Ok(id) => id.get() as i32,
+        Err(_) => -1,
+    };
+    return_value.set(Integer::new(scope, identifier).into());
+}
+
+/// Runs `__zipFetchSync`: sends one page request and waits for its response.
+///
+/// The answer is `null` when the request failed, and the script turns that into
+/// a `NetworkError`. Otherwise it is `[true, status, statusText, headers, body,
+/// url]`, in the form [`settle`] uses.
+fn fetch_sync(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let request = read_request(scope, &arguments);
+    let Ok(response) = send_blocking(request) else {
+        return_value.set(v8::null(scope).into());
+        return;
+    };
+    let answer = v8::Array::new(scope, 6);
+    let status = Integer::new(scope, i32::from(response.status));
+    let Some(status_text) = v8::String::new(scope, &response.status_text) else {
+        return;
+    };
+    let Some(headers) = v8::String::new(scope, &flatten_headers(&response.headers)) else {
+        return;
+    };
+    let Some(body) = v8::String::new(scope, &latin1(&response.body)) else {
+        return;
+    };
+    let Some(url) = v8::String::new(scope, &response.url) else {
+        return;
+    };
+    answer.set_index(scope, 0, v8::Boolean::new(scope, true).into());
+    answer.set_index(scope, 1, status.into());
+    answer.set_index(scope, 2, status_text.into());
+    answer.set_index(scope, 3, headers.into());
+    answer.set_index(scope, 4, body.into());
+    answer.set_index(scope, 5, url.into());
+    return_value.set(answer.into());
+}
+
+/// Reads the seven arguments both bridges share as one [`Request`].
+fn read_request(
+    scope: &mut PinScope<'_, '_>,
+    arguments: &FunctionCallbackArguments<'_>,
+) -> Request {
     let method = arguments.get(0).to_rust_string_lossy(scope);
     let url = arguments.get(1).to_rust_string_lossy(scope);
     let headers = arguments.get(2).to_rust_string_lossy(scope);
@@ -279,23 +354,15 @@ fn fetch_start(
             .map(|character| character as u32 as u8)
             .collect()
     };
-    let redirect = RedirectMode::parse(&arguments.get(4).to_rust_string_lossy(scope));
-    let referrer = arguments.get(5).to_rust_string_lossy(scope);
-    let referrer_policy = arguments.get(6).to_rust_string_lossy(scope);
-    let request = Request {
+    Request {
         method,
         url,
         headers: parse_headers(&headers),
         body,
-        redirect,
-        referrer,
-        referrer_policy,
-    };
-    let identifier = match start(request) {
-        Ok(id) => id.get() as i32,
-        Err(_) => -1,
-    };
-    return_value.set(Integer::new(scope, identifier).into());
+        redirect: RedirectMode::parse(&arguments.get(4).to_rust_string_lossy(scope)),
+        referrer: arguments.get(5).to_rust_string_lossy(scope),
+        referrer_policy: arguments.get(6).to_rust_string_lossy(scope),
+    }
 }
 
 /// Reads the host form of a header list: `name`, NUL, `value`, newline.

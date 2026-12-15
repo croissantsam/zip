@@ -165,6 +165,30 @@ const WINDOW: &str = r#"
       writable: false,
       configurable: true
     });
+    // The `opener` of a window proxy is an own accessor, and the first write
+    // replaces it with a data property, as the WindowProxy object does.
+    Object.defineProperty(this, 'opener', {
+      get: function () { return this.__zipWindowOpener; },
+      enumerable: true,
+      configurable: true
+    });
+  }
+
+  // The window proxy semantics a plain object cannot carry: a write of `opener`
+  // replaces the accessor of the object with the value.
+  function windowProxy(object) {
+    return new Proxy(object, {
+      set: function (target, key, value) {
+        if (key === 'opener') {
+          Object.defineProperty(target, 'opener', {
+            value: value, writable: true, enumerable: true, configurable: true
+          });
+          return true;
+        }
+        target[key] = value;
+        return true;
+      }
+    });
   }
 
   ['window', 'self', 'top', 'parent'].forEach(function (name) {
@@ -225,11 +249,16 @@ const WINDOW: &str = r#"
 
   Object.defineProperty(view, 'opener', {
     get: function () {
+      // The getter of the page also serves a window proxy: called on one, it
+      // answers the opener the proxy keeps inside it.
+      if (this !== null && this !== undefined && this.__zipWindowId !== undefined) {
+        return this.__zipWindowOpener;
+      }
       var id = Number(globalThis.__zipWindowOpener());
       if (!(id >= 0)) {
         return null;
       }
-      return new WindowProxy(id, '', '', null);
+      return windowProxy(new WindowProxy(id, '', '', null));
     },
     configurable: true
   });
@@ -239,18 +268,37 @@ const WINDOW: &str = r#"
     configurable: true
   });
 
+  // The four target keywords, and only them: any other name that starts with
+  // `_` names a window, so `_current` is a normal name.
+  var RESERVED_TARGETS = {
+    '_blank': true, '_self': true, '_parent': true, '_top': true
+  };
+  // A named window that this page opened answers the same proxy object on a
+  // later call with the same name, as a browsing context group does.
+  var OPENED = Object.create(null);
+
   Object.defineProperty(view, 'open', {
     value: function open(url, target, features) {
       var href = url === undefined || url === null ? 'about:blank' : String(url);
       var name = target === undefined || target === null ? '_blank' : String(target);
       var windowFeatures = features === undefined || features === null ? '' : String(features);
+      var lowered = name.toLowerCase();
+      if (RESERVED_TARGETS[lowered] === true) {
+        // With no parent, `_self`, `_parent` and `_top` all name this window.
+        if (lowered !== '_blank') return view;
+      } else {
+        var opened = OPENED[name];
+        if (opened !== undefined && opened.closed !== true) return opened;
+      }
       var id = Number(globalThis.__zipWindowOpen(href, name, windowFeatures));
       if (!(id >= 0)) {
         return null;
       }
       // A reserved target such as `_blank` never names a window.
-      var windowName = name.charAt(0) === '_' ? '' : name;
-      return new WindowProxy(id, href, windowName, view);
+      var windowName = lowered === '_blank' ? '' : name;
+      var proxy = windowProxy(new WindowProxy(id, href, windowName, view));
+      if (lowered !== '_blank') OPENED[name] = proxy;
+      return proxy;
     },
     writable: true,
     configurable: true

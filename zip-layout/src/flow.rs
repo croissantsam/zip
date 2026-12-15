@@ -12,8 +12,11 @@
 
 use crate::text;
 use crate::*;
+use relative::relative_offsets;
 use zip_dom::{Document, NodeId};
-use zip_style::{ComputedStyles, PropertyId};
+use zip_style::ComputedStyles;
+
+mod relative;
 
 /// The rectangle that an absolutely positioned box places itself against.
 ///
@@ -145,12 +148,6 @@ fn layout_children_floating(
         let child_top = floats
             .clearance(clear, child_top)
             .map_or(child_top, |edge| edge);
-        if std::env::var_os("ZIP_DEBUG_CLEAR").is_some() {
-            eprintln!(
-                "clear {clear:?} top {child_top} style {:?}",
-                style.map(|s| s.get(PropertyId::Clear))
-            );
-        }
         if scheme(style) == Scheme::Absolute {
             // Out of the flow: it gives no height to the parent and no place
             // to its siblings, and it does not collapse a margin with them.
@@ -191,43 +188,6 @@ fn layout_children_floating(
     (top - content.y + pending_bottom, floats)
 }
 
-/// Reads the offsets of a `position: relative` box, keeping the pixel part of
-/// a `calc()` that has no percentage part.
-///
-/// A vertical offset needs a definite height to resolve a percentage, and
-/// `offsets` then drops every form that carries one. A `calc(50px)` carries a
-/// percentage part of zero, so its pixel part is a length on its own, which is
-/// the rule `used_height` already follows. Without it a relative box inside a
-/// float of indefinite height loses a plain `calc(50px)` offset.
-fn relative_offsets(
-    style: Option<&zip_style::ComputedStyle<'_>>,
-    width: f32,
-    height: Option<f32>,
-) -> Offsets {
-    let mut offsets = offsets(style, width, height);
-    let Some(named) = style else {
-        return offsets;
-    };
-    if height.is_none() {
-        let vertical = [
-            (PropertyId::Top, &mut offsets.top),
-            (PropertyId::Bottom, &mut offsets.bottom),
-        ];
-        for (property, slot) in vertical {
-            // A declaration that names no percentage at all is a length of its
-            // own. One that names a percentage stays `auto`, even when the
-            // percentages cancel out, because the used value would still
-            // depend on a height this box does not have.
-            if slot.is_none() && !named.get(property).contains('%') {
-                if let Some(Length::Calc { px, .. }) = length(style, property) {
-                    *slot = Some(px);
-                }
-            }
-        }
-    }
-    offsets
-}
-
 /// Lays out one floating box and places its margin box in a line of floats.
 ///
 /// The box is laid out first at the band the flow stands on, then the whole
@@ -251,6 +211,11 @@ fn layout_float(
     let margin_right = float::margin(style, PropertyId::MarginRight, base);
     let margin_top = float::margin(style, PropertyId::MarginTop, base);
     let margin_bottom = float::margin(style, PropertyId::MarginBottom, base);
+    // A float carries `clear` too: it starts below the floats on the side it
+    // names before it looks for room of its own.
+    let line_top = floats
+        .clearance(float::clear(style), line_top)
+        .unwrap_or(line_top);
     let start = flow.boxes.len();
     let run_start = flow.runs.len();
     let border_top = line_top + margin_top;
@@ -284,8 +249,32 @@ pub(crate) fn layout_block(
     containing: Containing,
     flow: &mut Flow<'_>,
 ) -> f32 {
+    layout_block_sized(
+        document, node, styles, border_top, parent, containing, None, flow,
+    )
+}
+
+/// Lays out one block box with an imposed content width.
+///
+/// `Some(width)` takes the place of the `width` read from the style, which a
+/// `flex-shrink` factor and a `min-content` size both need. `None` is the
+/// normal block flow.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn layout_block_sized(
+    document: &Document,
+    node: NodeId,
+    styles: &ComputedStyles<'_>,
+    border_top: f32,
+    parent: ContentRect,
+    containing: Containing,
+    width: Option<f32>,
+    flow: &mut Flow<'_>,
+) -> f32 {
     let style = styles.get(node);
-    let metrics = horizontal(style, parent.width, 0.0);
+    let mut metrics = horizontal(style, parent.width, 0.0);
+    if let Some(imposed) = width {
+        metrics.content_width = imposed.max(0.0);
+    }
     let x = parent.x + metrics.margin_left;
     let width = metrics.content_width
         + metrics.padding_left
