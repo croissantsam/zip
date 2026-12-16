@@ -109,8 +109,14 @@
     } else {
       return false;
     }
-    var display = styleValue(element, 'display').toLowerCase();
-    return display !== 'none';
+          var display = styleValue(element, 'display').toLowerCase();
+      if (display === 'none') return false;
+      if (typeof API.presentation === 'function') {
+        var rawDisplay = API.presentation(element, 'display');
+        if (rawDisplay !== null && rawDisplay !== undefined &&
+            String(rawDisplay).trim().toLowerCase() === 'none') return false;
+      }
+      return true;
   }
   function viewportRect() {
     return {x: 0, y: 0, width: globalThis.innerWidth || 1024,
@@ -305,7 +311,7 @@
           margin: margin, padding: padding, border: border
         };
         boxes.set(child, fo);
-        layoutSvgChildren(child, fo, boxes, viewport);
+        layoutHtmlChildren(child, fo, null, boxes, viewport);
       }
     }
   }
@@ -356,8 +362,219 @@
     return boxes;
   }
 
+  function inSkippedSubtree(element) {
+    var node = element;
+    while (node && node.nodeType === 1) {
+      var name = node.localName || '';
+      if (node.namespaceURI === SVG_NS && SKIP_SVG[name]) return true;
+      var display = styleValue(node, 'display').toLowerCase();
+      if (display === 'none') return true;
+      if (typeof API.presentation === 'function') {
+        var rawDisplay = API.presentation(node, 'display');
+        if (rawDisplay !== null && rawDisplay !== undefined &&
+            String(rawDisplay).trim().toLowerCase() === 'none') return true;
+      }
+      node = node.parentNode;
+    }
+    return false;
+  }
+  function clientRect(x, y, width, height) {
+    return {
+      x: x, y: y, width: width, height: height,
+      top: y, left: x, right: x + width, bottom: y + height,
+      toJSON: function () {
+        return {x: this.x, y: this.y, width: this.width, height: this.height,
+                top: this.top, left: this.left, right: this.right, bottom: this.bottom};
+      }
+    };
+  }
+  function transformedRect(box, matrix) {
+    var points = [
+      [box.x, box.y],
+      [box.x + box.width, box.y],
+      [box.x, box.y + box.height],
+      [box.x + box.width, box.y + box.height]
+    ];
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (var index = 0; index < points.length; index++) {
+      var x = matrix.a * points[index][0] + matrix.c * points[index][1] + matrix.e;
+      var y = matrix.b * points[index][0] + matrix.d * points[index][1] + matrix.f;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    return boxOf(minX, minY, maxX - minX, maxY - minY);
+  }
+  function boxOf(x, y, width, height) {
+    return {x: x, y: y, width: width, height: height};
+  }
+  function elementClientRect(element) {
+    if (inSkippedSubtree(element)) return null;
+    var boxes = layoutDocumentBoxes(element);
+    var box = boxes.get(element);
+    if (box !== undefined) {
+      var resultBox = boxOf(box.x, box.y, box.width, box.height);
+      var transformText = styleValue(element, 'transform');
+      if (transformText !== '' && transformText.toLowerCase() !== 'none' &&
+          typeof API.parseCssTransform === 'function') {
+        var matrix = API.parseCssTransform(transformText, resultBox);
+        if (matrix !== null) resultBox = transformedRect(resultBox, matrix);
+      }
+      return resultBox;
+    }
+    if (element.namespaceURI !== SVG_NS) return null;
+    if (typeof element.getBBox !== 'function') return null;
+    var bbox = element.getBBox({fill: true, stroke: true, markers: true});
+    if (bbox === null || bbox === undefined) return null;
+    var local = boxOf(bbox.x, bbox.y, bbox.width, bbox.height);
+    if (typeof element.getScreenCTM === 'function') {
+      var matrix = element.getScreenCTM();
+      if (matrix !== null && matrix !== undefined) {
+        return transformedRect(local, matrix);
+      }
+    }
+    return local;
+  }
+  var previousRect = Object.getOwnPropertyDescriptor(Element.prototype, 'getBoundingClientRect');
+  Object.defineProperty(Element.prototype, 'getBoundingClientRect', {
+    configurable: true, enumerable: true, writable: true,
+    value: function () {
+      if (this !== null && typeof this === 'object' && this.nodeType === 1) {
+        var box = elementClientRect(this);
+        if (box !== null) return clientRect(box.x, box.y, box.width, box.height);
+      }
+      if (previousRect && typeof previousRect.value === 'function') {
+        return previousRect.value.apply(this, arguments);
+      }
+      return clientRect(0, 0, 0, 0);
+    }
+  });
+  var previousRects = Object.getOwnPropertyDescriptor(Element.prototype, 'getClientRects');
+  Object.defineProperty(Element.prototype, 'getClientRects', {
+    configurable: true, enumerable: true, writable: true,
+    value: function () {
+      if (this !== null && typeof this === 'object' && this.nodeType === 1) {
+        if (this.namespaceURI === SVG_NS || this.namespaceURI === HTML_NS) {
+          var box = elementClientRect(this);
+          if (box === null) {
+            var empty = [];
+            empty.item = function (index) { return this[index] || null; };
+            return empty;
+          }
+          var rect = clientRect(box.x, box.y, box.width, box.height);
+          var list = [rect];
+          list.item = function (index) { return this[index] || null; };
+          return list;
+        }
+      }
+      if (previousRects && typeof previousRects.value === 'function') {
+        return previousRects.value.apply(this, arguments);
+      }
+      var list = [clientRect(0, 0, 0, 0)];
+      list.item = function (index) { return this[index] || null; };
+      return list;
+    }
+  });
+
+  var SCROLL = new WeakMap();
+  if (!Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')) {
+    Object.defineProperty(Element.prototype, 'scrollTop', {
+      configurable: true, enumerable: true,
+      get: function () {
+        var value = SCROLL.get(this);
+        return value && typeof value.top === 'number' ? value.top : 0;
+      },
+      set: function (value) {
+        var state = SCROLL.get(this) || {top: 0, left: 0};
+        state.top = Number(value) || 0;
+        SCROLL.set(this, state);
+      }
+    });
+  }
+  if (!Object.getOwnPropertyDescriptor(Element.prototype, 'scrollLeft')) {
+    Object.defineProperty(Element.prototype, 'scrollLeft', {
+      configurable: true, enumerable: true,
+      get: function () {
+        var value = SCROLL.get(this);
+        return value && typeof value.left === 'number' ? value.left : 0;
+      },
+      set: function (value) {
+        var state = SCROLL.get(this) || {top: 0, left: 0};
+        state.left = Number(value) || 0;
+        SCROLL.set(this, state);
+      }
+    });
+  }
+  function scrollExtent(element, axis) {
+    var row = tableRow(element);
+    var own = row.get(element);
+    if (!own) return 0;
+    return {x: own.x, y: own.y, width: 0, height: 0};
+  }
+  function tableRow(element) { return new Map(); }
+  function scrollSize(element, horizontal) {
+    var origin = layoutDocumentBoxes(element).get(element);
+    var baseWidth = origin !== undefined ? origin.width : 0;
+    var baseHeight = origin !== undefined ? origin.height : 0;
+    var extent = 0;
+    var all = typeof element.querySelectorAll === 'function'
+      ? element.querySelectorAll('*') : [];
+    for (var index = 0; index < all.length; index++) {
+      var childBox = elementClientRect(all[index]);
+      if (childBox === null) continue;
+      if (horizontal) {
+        var right = childBox.x + childBox.width;
+        var left = origin !== undefined ? origin.x : 0;
+        if (right - left > extent) extent = right - left;
+      } else {
+        var bottom = childBox.y + childBox.height;
+        var top = origin !== undefined ? origin.y : 0;
+        if (bottom - top > extent) extent = bottom - top;
+      }
+    }
+    return Math.max(horizontal ? baseWidth : baseHeight, extent);
+  }
+  if (!Object.getOwnPropertyDescriptor(Element.prototype, 'scrollWidth')) {
+    Object.defineProperty(Element.prototype, 'scrollWidth', {
+      configurable: true, enumerable: true,
+      get: function () { return scrollSize(this, true); }
+    });
+  }
+  if (!Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight')) {
+    Object.defineProperty(Element.prototype, 'scrollHeight', {
+      configurable: true, enumerable: true,
+      get: function () { return scrollSize(this, false); }
+    });
+  }
+  if (!Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')) {
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true, enumerable: true, writable: true,
+      value: function () {
+        if (this === null || typeof this !== 'object' || this.nodeType !== 1) return;
+        var rect = elementClientRect(this);
+        if (rect === null) return;
+        var node = this.parentNode;
+        while (node !== null && node !== undefined && node.nodeType === 1) {
+          var overflow = styleValue(node, 'overflow');
+          if (overflow === '') overflow = styleValue(node, 'overflow-y');
+          if (/auto|scroll|hidden/.test(overflow)) {
+            var ancestor = elementClientRect(node);
+            if (ancestor !== null) {
+              var state = SCROLL.get(node) || {top: 0, left: 0};
+              state.top = rect.y - ancestor.y;
+              SCROLL.set(node, state);
+            }
+          }
+          node = node.parentNode;
+        }
+      }
+    });
+  }
+
   API.styleValue = styleValue;
   API.parseCssLength = parseLength;
   API.layoutBoxes = layoutDocumentBoxes;
   API.viewportRect = viewportRect;
+  API.elementClientRect = elementClientRect;
 })();

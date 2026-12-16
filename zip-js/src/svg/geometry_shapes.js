@@ -27,11 +27,29 @@
     if (factor === undefined) return null;
     return value * factor;
   }
+  function animatedValue(element, name) {
+    var hook = globalThis.__zipSvgAnimatedValue;
+    if (typeof hook !== 'function') return null;
+    try {
+      var value = hook(element, name);
+      if (value === null || value === undefined) return null;
+      return String(value);
+    } catch (error) {
+      return null;
+    }
+  }
+  function attributeText(element, name) {
+    var animated = animatedValue(element, name);
+    if (animated !== null) return animated;
+    return element.getAttribute(name);
+  }
   function attrLength(element, name, fallback, basis) {
-    var value = parseNumberText(element.getAttribute(name), basis);
+    var value = parseNumberText(attributeText(element, name), basis);
     return value === null ? fallback : value;
   }
   function presentation(element, name) {
+    var animated = animatedValue(element, name);
+    if (animated !== null) return animated;
     var style = element.getAttribute('style');
     if (style !== null && style !== undefined) {
       var parts = String(style).split(';');
@@ -194,8 +212,8 @@
       var value = parseNumberText(trimmed, basis);
       return value !== null && value >= 0 ? value : null;
     }
-    var rx = one(element.getAttribute('rx'), viewport.width);
-    var ry = one(element.getAttribute('ry'), viewport.height);
+    var rx = one(attributeText(element, 'rx'), viewport.width);
+    var ry = one(attributeText(element, 'ry'), viewport.height);
     if (rx === null && ry === null) return null;
     if (rx === null) rx = ry;
     if (ry === null) ry = rx;
@@ -223,6 +241,13 @@
     }
   }
   function pathData(element) {
+    var animated = animatedValue(element, 'd');
+    if (animated !== null) {
+      var match = /^path\(\s*"([\s\S]*)"\s*\)$/i.exec(animated.trim());
+      if (match !== null) return match[1].replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+      if (animated.trim().toLowerCase() === 'none') return '';
+      return animated;
+    }
     var computed = cssPathData(element);
     if (computed !== null) return computed.data;
     return element.getAttribute('d');
@@ -293,6 +318,24 @@
       var width = attrLength(element, 'width', 0, viewport.width);
       var height = attrLength(element, 'height', 0, viewport.height);
       if (!(width > 0) || !(height > 0)) return null;
+      var radii = ellipseRadii(element);
+      if (radii !== null) {
+        var rx = Math.min(radii.rx, width / 2);
+        var ry = Math.min(radii.ry, height / 2);
+        if (rx > 0 && ry > 0) {
+          var data = 'M ' + (x + rx) + ' ' + y +
+            ' H ' + (x + width - rx) +
+            ' A ' + rx + ' ' + ry + ' 0 0 1 ' + (x + width) + ' ' + (y + ry) +
+            ' V ' + (y + height - ry) +
+            ' A ' + rx + ' ' + ry + ' 0 0 1 ' + (x + width - rx) + ' ' + (y + height) +
+            ' H ' + (x + rx) +
+            ' A ' + rx + ' ' + ry + ' 0 0 1 ' + x + ' ' + (y + height - ry) +
+            ' V ' + (y + ry) +
+            ' A ' + rx + ' ' + ry + ' 0 0 1 ' + (x + rx) + ' ' + y + ' Z';
+          var rounded = globalThis.__zipSvgPathGeometry(data);
+          if (rounded !== null) return rounded;
+        }
+      }
       return rectGeometry(x, y, width, height);
     }
     if (name === 'circle') {
@@ -359,8 +402,8 @@
   function imageBox(element) {
     var x = attrLength(element, 'x', 0);
     var y = attrLength(element, 'y', 0);
-    var rawWidth = parseNumberText(element.getAttribute('width'));
-    var rawHeight = parseNumberText(element.getAttribute('height'));
+    var rawWidth = parseNumberText(attributeText(element, 'width'));
+    var rawHeight = parseNumberText(attributeText(element, 'height'));
     var widthAuto = rawWidth === null || rawWidth < 0;
     var heightAuto = rawHeight === null || rawHeight < 0;
     var width = widthAuto ? 0 : rawWidth;
@@ -440,6 +483,7 @@
   API.boxOf = boxOf;
   API.parseNumberText = parseNumberText;
   API.attrLength = attrLength;
+  API.attributeText = attributeText;
   API.presentation = presentation;
   API.isDisplayNone = isDisplayNone;
   API.unionTwo = unionTwo;

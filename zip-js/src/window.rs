@@ -447,13 +447,18 @@ const WINDOW: &str = r#"
     configurable: true
   });
 
+  // `window.length` is [Replaceable]: a page may assign to it and read the
+  // value back, as the SVGLength cases do to keep a length in a short name.
+  var lengthOverride;
   Object.defineProperty(view, 'length', {
     get: function () {
+      if (lengthOverride !== undefined) return lengthOverride;
       if (typeof globalThis.__zipDocumentFrameCount === 'function') {
         return count(globalThis.__zipDocumentFrameCount());
       }
       return count(globalThis.__zipFrameCount());
     },
+    set: function (value) { lengthOverride = value; },
     configurable: true
   });
 

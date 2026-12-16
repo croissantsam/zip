@@ -104,6 +104,10 @@ const CLASSES: &str = r#"
   accessor(ShadowRoot.prototype, 'mode', function () { return recordOf(this).mode; });
   accessor(ShadowRoot.prototype, 'clonable', function () { return recordOf(this).clonable === true; });
   accessor(ShadowRoot.prototype, 'delegatesFocus', function () { return recordOf(this).delegatesFocus === true; });
+  accessor(ShadowRoot.prototype, 'serializable', function () { return recordOf(this).serializable === true; });
+  accessor(ShadowRoot.prototype, 'slotAssignment', function () {
+    return recordOf(this).slotAssignment === 'manual' ? 'manual' : 'named';
+  });
   accessor(ShadowRoot.prototype, 'innerHTML', function () {
     recordOf(this);
     return globalThis.__zipInnerHTML(this);
@@ -121,17 +125,59 @@ const CLASSES: &str = r#"
     if (mode !== OPEN && mode !== CLOSED) {
       throw new TypeError("The mode must be 'open' or 'closed'");
     }
+    var hostName = typeof host.localName === 'string' ? host.localName : '';
+    var customHost = hostName.indexOf('-') !== -1;
+    var allowedHosts = {
+      article: true, aside: true, blockquote: true, body: true, div: true,
+      footer: true, h1: true, h2: true, h3: true, h4: true, h5: true,
+      h6: true, header: true, main: true, nav: true, p: true, section: true,
+      span: true
+    };
+    if (!customHost && allowedHosts[hostName] !== true) {
+      throw new DOMException(
+        'This element does not support attachShadow', 'NotSupportedError');
+    }
+    if (customHost) {
+      var features = null;
+      try {
+        features = host.constructor && host.constructor.disabledFeatures;
+      } catch (error) {
+        features = null;
+      }
+      if (features !== null && features !== undefined &&
+          typeof features.length === 'number') {
+        for (var featureIndex = 0; featureIndex < features.length; featureIndex++) {
+          if (features[featureIndex] === 'shadow') {
+            throw new DOMException(
+              'This element does not support attachShadow', 'NotSupportedError');
+          }
+        }
+      }
+    }
     var owner = host.ownerDocument;
     if (owner === null || owner === undefined) {
       throw new DOMException(
         'The element has no document', 'NotSupportedError');
     }
-    if (hostRecord(host) !== undefined) {
-      throw new DOMException(
-        'The element already hosts a shadow tree', 'NotSupportedError');
+    var existing = hostRecord(host);
+    if (existing !== undefined) {
+      if (existing.declarative !== true || existing.mode !== mode) {
+        throw new DOMException(
+          'The element already hosts a shadow tree', 'NotSupportedError');
+      }
+      existing.declarative = false;
+      var existingRoot = existing.root;
+      var existingRecord = rootRecord(existingRoot);
+      if (existingRecord !== undefined) existingRecord.declarative = false;
+      while (existingRoot.firstChild !== null) {
+        existingRoot.removeChild(existingRoot.firstChild);
+      }
+      return existingRoot;
     }
     var clonable = init.clonable === true;
     var delegatesFocus = init.delegatesFocus === true;
+    var serializable = init.serializable === true;
+    var slotAssignment = init.slotAssignment === 'manual' ? 'manual' : 'named';
     var root = owner.createDocumentFragment();
     Object.setPrototypeOf(root, ShadowRoot.prototype);
     root.__zipShadowRoot = true;
@@ -140,13 +186,17 @@ const CLASSES: &str = r#"
         typeof globalThis.__zipCustomElementShadowRoot === 'function') {
       globalThis.__zipCustomElementShadowRoot(root, init.customElementRegistry);
     }
-    var rootRecordValue = { host: host, mode: mode, clonable: clonable };
+    var rootRecordValue = {
+      host: host, mode: mode, clonable: clonable, delegatesFocus: delegatesFocus,
+      serializable: serializable, slotAssignment: slotAssignment
+    };
     ROOTS.set(root, rootRecordValue);
     Object.defineProperty(root, '__zipShadowRecord', {
       value: rootRecordValue, configurable: true
     });
     var hostRecordValue = {
-      root: root, mode: mode, clonable: clonable, delegatesFocus: delegatesFocus
+      root: root, mode: mode, clonable: clonable, delegatesFocus: delegatesFocus,
+      serializable: serializable, slotAssignment: slotAssignment
     };
     HOSTS.set(host, hostRecordValue);
     Object.defineProperty(host, '__zipHostShadowRecord', {
@@ -207,17 +257,45 @@ const CLASSES: &str = r#"
     }
   }
 
-  function attachDeclarativeIn(node) {
+  function attachDeclarativeIn(node, skipHost) {
     if (node === null || typeof node !== 'object') {
       return;
     }
-    if (node.nodeType === 1 && node.localName === 'template') {
+    if (skipHost !== true && node.nodeType === 1 && node.localName === 'template') {
       var mode = node.getAttribute('shadowrootmode');
       var host = node.parentNode;
       if ((mode === OPEN || mode === CLOSED) &&
-          host !== null && host !== undefined && host.nodeType === 1 &&
-          hostRecord(host) === undefined) {
-        var root = host.attachShadow({ mode: mode });
+          host !== null && host !== undefined && host.nodeType === 1) {
+        if (hostRecord(host) !== undefined) {
+          return;
+        }
+        var init = { mode: mode };
+        if (node.hasAttribute('shadowrootdelegatesfocus')) init.delegatesFocus = true;
+        if (node.hasAttribute('shadowrootclonable')) init.clonable = true;
+        if (node.hasAttribute('shadowrootserializable')) init.serializable = true;
+        var assignment = node.getAttribute('shadowrootslotassignment');
+        if (assignment !== null && templateLower(assignment) === 'manual') {
+          init.slotAssignment = 'manual';
+        }
+        var root = null;
+        try {
+          root = host.attachShadow(init);
+        } catch (error) {
+          root = null;
+        }
+        if (root === null) {
+          return;
+        }
+        var created = hostRecord(host);
+        if (created !== undefined) {
+          created.declarative = true;
+          created.availableToInternals = true;
+        }
+        var createdRoot = rootRecord(root);
+        if (createdRoot !== undefined) {
+          createdRoot.declarative = true;
+          createdRoot.availableToInternals = true;
+        }
         if (node.content !== null && node.content !== undefined) {
           root.appendChild(node.content);
         }
@@ -229,11 +307,15 @@ const CLASSES: &str = r#"
       }
     }
     attachDeclarativeChildren(node);
+    if (node.nodeType === 1 && node.localName === 'template' &&
+        node.content !== null && node.content !== undefined) {
+      attachDeclarativeChildren(node.content);
+    }
   }
 
   globalThis.__zipAttachDeclarativeShadowRoots = function (nodes) {
     for (var index = 0; index < nodes.length; index++) {
-      attachDeclarativeIn(nodes[index]);
+      attachDeclarativeIn(nodes[index], true);
     }
   };
 
@@ -424,20 +506,45 @@ const CLASSES: &str = r#"
 
   // Cloning a host whose shadow root is clonable gives the copy a shadow root
   // with a deep copy of the tree, as `clone a node` of the standard says.
-  globalThis.__zipCloneShadow = function (original, copy) {
+  function cloneShadows(original, copy) {
     var record = hostRecord(original);
-    if (record === undefined || record.clonable !== true) {
+    if (record !== undefined && record.clonable === true && hostRecord(copy) === undefined) {
+      var root = copy.attachShadow({
+        mode: record.mode,
+        clonable: true,
+        delegatesFocus: record.delegatesFocus === true,
+        serializable: record.serializable === true,
+        slotAssignment: record.slotAssignment === 'manual' ? 'manual' : 'named'
+      });
+      var children = record.root.childNodes;
+      for (var index = 0; index < children.length; index++) {
+        root.appendChild(children[index].cloneNode(true));
+      }
+    }
+    if (original === null || typeof original !== 'object' ||
+        copy === null || typeof copy !== 'object') {
       return;
     }
-    var root = copy.attachShadow({
-      mode: record.mode,
-      clonable: true,
-      delegatesFocus: record.delegatesFocus === true
-    });
-    var children = record.root.childNodes;
-    for (var index = 0; index < children.length; index++) {
-      root.appendChild(children[index].cloneNode(true));
+    if (original.nodeType === 1 && original.localName === 'template' &&
+        original.namespaceURI === 'http://www.w3.org/1999/xhtml') {
+      if (original.content && copy.content) {
+        cloneShadows(original.content, copy.content);
+      }
+      return;
     }
+    var originalChildren = original.childNodes;
+    var copyChildren = copy.childNodes;
+    if (originalChildren === undefined || copyChildren === undefined) {
+      return;
+    }
+    var count = Math.min(originalChildren.length, copyChildren.length);
+    for (var child = 0; child < count; child++) {
+      cloneShadows(originalChildren[child], copyChildren[child]);
+    }
+  }
+
+  globalThis.__zipCloneShadow = function (original, copy) {
+    cloneShadows(original, copy);
   };
 
   var elementProto = Element.prototype;
@@ -526,7 +633,246 @@ const CLASSES: &str = r#"
     return null;
   };
 
+  // HTMLTemplateElement's declarative shadow root attributes. A parsed element
+  // keeps `Element.prototype`, so the accessors also sit there and answer only
+  // for a template in the HTML namespace.
+  function templateLower(text) {
+    return String(text).replace(/[A-Z]/g, function (character) {
+      return String.fromCharCode(character.charCodeAt(0) + 32);
+    });
+  }
+  function templateMode(value) {
+    if (value === null) return '';
+    var lower = templateLower(value);
+    return lower === OPEN || lower === CLOSED ? lower : '';
+  }
+  function templateReflect(prototype) {
+    if (prototype === null || typeof prototype !== 'object') return;
+    Object.defineProperty(prototype, 'shadowRootMode', {
+      get: function () {
+        if (!isTemplateHost(this)) return undefined;
+        return templateMode(this.getAttribute('shadowrootmode'));
+      },
+      set: function (value) {
+        if (!isTemplateHost(this)) return;
+        this.setAttribute('shadowrootmode', String(value));
+      },
+      enumerable: true, configurable: true
+    });
+    Object.defineProperty(prototype, 'shadowRootSlotAssignment', {
+      get: function () {
+        if (!isTemplateHost(this)) return undefined;
+        var value = this.getAttribute('shadowrootslotassignment');
+        return value !== null && templateLower(value) === 'manual' ? 'manual' : 'named';
+      },
+      set: function (value) {
+        if (!isTemplateHost(this)) return;
+        this.setAttribute('shadowrootslotassignment', String(value));
+      },
+      enumerable: true, configurable: true
+    });
+    [['shadowRootDelegatesFocus', 'shadowrootdelegatesfocus'],
+     ['shadowRootClonable', 'shadowrootclonable'],
+     ['shadowRootSerializable', 'shadowrootserializable']].forEach(function (pair) {
+      var idl = pair[0];
+      var attr = pair[1];
+      Object.defineProperty(prototype, idl, {
+        get: function () {
+          if (!isTemplateHost(this)) return undefined;
+          return this.hasAttribute(attr);
+        },
+        set: function (value) {
+          if (!isTemplateHost(this)) return;
+          if (value) this.setAttribute(attr, '');
+          else this.removeAttribute(attr);
+        },
+        enumerable: true, configurable: true
+      });
+    });
+  }
+  function isTemplateHost(element) {
+    return element !== null && typeof element === 'object' && element.nodeType === 1 &&
+      element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
+      element.localName === 'template';
+  }
+  templateReflect(Element.prototype);
+  if (typeof globalThis.HTMLTemplateElement === 'function') {
+    templateReflect(globalThis.HTMLTemplateElement.prototype);
+  }
+
+  function getHTMLOptions(options) {
+    var view = { serializableShadowRoots: false, shadowRoots: new Set() };
+    if (options === null || options === undefined || typeof options !== 'object') {
+      return view;
+    }
+    view.serializableShadowRoots = options.serializableShadowRoots === true;
+    var roots = options.shadowRoots;
+    if (roots !== null && roots !== undefined && typeof roots.length === 'number') {
+      for (var index = 0; index < roots.length; index++) {
+        view.shadowRoots.add(roots[index]);
+      }
+    }
+    return view;
+  }
+  function serializeShadowTemplate(root, view) {
+    var record = rootRecord(root);
+    if (record === undefined) return '';
+    var tag = '<template shadowrootmode="' + (record.mode === CLOSED ? CLOSED : OPEN) + '"';
+    if (record.delegatesFocus === true) tag += ' shadowrootdelegatesfocus=""';
+    if (record.serializable === true) tag += ' shadowrootserializable=""';
+    if (record.slotAssignment === 'manual') tag += ' shadowrootslotassignment="manual"';
+    if (record.clonable === true) tag += ' shadowrootclonable=""';
+    return tag + '>' + serializeShadowChildren(root, view) + '</template>';
+  }
+  function openingTagEnd(markup) {
+    var quote = '';
+    for (var index = 0; index < markup.length; index++) {
+      var character = markup.charAt(index);
+      if (quote !== '') {
+        if (character === quote) quote = '';
+      } else if (character === '"' || character === "'") {
+        quote = character;
+      } else if (character === '>') {
+        return index;
+      }
+    }
+    return -1;
+  }
+  function serializeTextNode(node) {
+    var scratch = document.createElement('div');
+    scratch.appendChild(node.cloneNode(true));
+    return scratch.innerHTML;
+  }
+  function rootIncluded(record, view) {
+    if (record === undefined) return false;
+    return view.shadowRoots.has(record.root) ||
+      (view.serializableShadowRoots === true && record.serializable === true);
+  }
+  function serializeShadowNode(node, view) {
+    if (node.nodeType === 1) {
+      var record = hostRecord(node);
+      var includeRoot = rootIncluded(record, view);
+      if (record === undefined || includeRoot === false) {
+        var rawName = typeof node.localName === 'string' ? node.localName : '';
+        if (rawName === 'script' || rawName === 'style' || rawName === 'textarea' ||
+            rawName === 'title' || rawName === 'xmp' || rawName === 'iframe' ||
+            rawName === 'noembed' || rawName === 'noframes' || rawName === 'plaintext' ||
+            rawName === 'noscript') {
+          return node.outerHTML;
+        }
+        var hasNestedHost = false;
+        var all = node.querySelectorAll('*');
+        for (var at = 0; at < all.length; at++) {
+          var nestedRecord = hostRecord(all[at]);
+          if (nestedRecord !== undefined &&
+              (view.shadowRoots.has(nestedRecord.root) ||
+               (view.serializableShadowRoots === true && nestedRecord.serializable === true))) {
+            hasNestedHost = true;
+            break;
+          }
+        }
+        if (hasNestedHost === false) {
+          return node.outerHTML;
+        }
+      }
+      var outer = node.outerHTML;
+      var openEnd = openingTagEnd(outer);
+      if (openEnd < 0) return outer;
+      var opening = outer.slice(0, openEnd + 1);
+      var closeAt = outer.lastIndexOf('</');
+      var closing = closeAt > openEnd ? outer.slice(closeAt) : '';
+      if (closing === '') return outer;
+      var shadowMarkup = includeRoot ? serializeShadowTemplate(record.root, view) : '';
+      return opening + shadowMarkup + serializeShadowChildren(node, view) + closing;
+    }
+    if (node.nodeType === 3 || node.nodeType === 8) {
+      return serializeTextNode(node);
+    }
+    if (node.nodeType === 7) {
+      return '<?' + node.target + ' ' + node.data + '>';
+    }
+    return '';
+  }
+  function serializeShadowChildren(parent, view) {
+    var markup = '';
+    var children = parent.childNodes;
+    for (var index = 0; index < children.length; index++) {
+      markup += serializeShadowNode(children[index], view);
+    }
+    return markup;
+  }
+  if (Object.prototype.hasOwnProperty.call(Element.prototype, 'getHTML') === false) {
+    Object.defineProperty(Element.prototype, 'getHTML', {
+      value: function getHTML(options) {
+        if (!this || this.nodeType !== 1) {
+          throw new TypeError('Illegal invocation');
+        }
+        var view = getHTMLOptions(options);
+        var record = hostRecord(this);
+        var prefix = rootIncluded(record, view) ? serializeShadowTemplate(record.root, view) : '';
+        return prefix + serializeShadowChildren(this, view);
+      },
+      writable: true, enumerable: true, configurable: true
+    });
+  }
+  Object.defineProperty(ShadowRoot.prototype, 'getHTML', {
+    value: function getHTML(options) {
+      recordOf(this);
+      var view = getHTMLOptions(options);
+      return serializeShadowChildren(this, view);
+    },
+    writable: true, enumerable: true, configurable: true
+  });
+
+  var INTERNALS = new WeakMap();
+
+  function ElementInternals() {
+    throw new TypeError("Illegal constructor");
+  }
+  Object.defineProperty(ElementInternals.prototype, Symbol.toStringTag, {
+    value: 'ElementInternals', configurable: true
+  });
+  Object.defineProperty(ElementInternals.prototype, 'shadowRoot', {
+    get: function () {
+      var host = this.__zipInternalsHost;
+      if (host === undefined) return null;
+      var record = hostRecord(host);
+      if (record === undefined || record.availableToInternals !== true) return null;
+      return record.root;
+    },
+    enumerable: true, configurable: true
+  });
+  ElementInternals.prototype.setFormValue = function () {};
+  ElementInternals.prototype.setValidity = function () {};
+
+  if (Object.prototype.hasOwnProperty.call(Element.prototype, 'attachInternals') === false) {
+    Object.defineProperty(Element.prototype, 'attachInternals', {
+      value: function attachInternals() {
+        if (!this || this.nodeType !== 1) {
+          throw new TypeError('Illegal invocation');
+        }
+        var name = typeof this.localName === 'string' ? this.localName : '';
+        if (name.indexOf('-') === -1) {
+          throw new DOMException(
+            'This element does not support attachInternals', 'NotSupportedError');
+        }
+        if (INTERNALS.has(this)) {
+          throw new DOMException(
+            'This element already has element internals', 'NotSupportedError');
+        }
+        var internals = Object.create(ElementInternals.prototype);
+        Object.defineProperty(internals, '__zipInternalsHost', {
+          value: this, configurable: true
+        });
+        INTERNALS.set(this, internals);
+        return internals;
+      },
+      writable: true, enumerable: true, configurable: true
+    });
+  }
+
   globalThis.ShadowRoot = ShadowRoot;
+  globalThis.ElementInternals = ElementInternals;
 })();
 "#;
 

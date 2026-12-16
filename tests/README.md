@@ -11,6 +11,7 @@ tests/
   tools/zip-conformance/        Expectation checker (workspace crate)
   tools/wpt-html-parser/        Native runner for the html5lib parser cases
   tools/wpt-url/                Native runner for the url/ cases
+  tools/wpt-validator/          Native runner for the conformance-checkers documents
   tools/wpt-harness/            Browser harness for the dom, html and fetch testharness.js cases
   tools/wpt-reftest/            Native runner for the css reftests
 ```
@@ -27,7 +28,7 @@ harness yet. `zip-wpt-harness` runs the `testharness.js` document cases of
 
 | Suite | Path | Revision | What runs today |
 |---|---|---|---|
-| WPT | `tests/wpt` | `3d7a5a5ccb0373abe7072dab20be08072ac99753` | `html/syntax/parsing/resources/*.dat`; `url/`; `dom/`, `domparsing/`, `mathml/`, `html/` and part of `fetch/` through `zip-wpt-harness`; the `css/` reftests through `zip-wpt-reftest` |
+| WPT | `tests/wpt` | `3d7a5a5ccb0373abe7072dab20be08072ac99753` | `html/syntax/parsing/resources/*.dat`; `url/`; `dom/`, `domparsing/`, `mathml/`, `html/` and part of `fetch/` through `zip-wpt-harness`; the `conformance-checkers/` documents through `zip-wpt-validator`; the `css/` reftests through `zip-wpt-reftest` |
 
 A pin changes in three places together: the submodule checkout, the `revision`
 lines of the expectation files, and this table. `zip-conformance
@@ -101,8 +102,14 @@ for area in svg referrer-policy content-security-policy mixed-content \
     --results "target/wpt.$area.results" --complete
 done
 
-# conformance-checkers, html and css. The first reports 0 tests.
-for area in conformance-checkers html css; do
+# The conformance-checkers documents and their expectations.
+cargo run -p zip-wpt-validator -- --out target/wpt.conformance-checkers.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.conformance-checkers.expectations \
+  --results target/wpt.conformance-checkers.results --complete
+
+# html and css.
+for area in html css; do
   cargo run -p zip-wpt-harness -- "$area" --out "target/wpt.$area.results"
   cargo run -p zip-conformance -- compare \
     --expectations "tests/zip-expectations/wpt.$area.expectations" \
@@ -114,6 +121,12 @@ cargo run -p zip-wpt-url -- --out target/wpt.url.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.url.expectations \
   --results target/wpt.url.results --complete
+
+# Run the url/ documents and compare them with their expectations.
+cargo run -p zip-wpt-harness -- url --out target/wpt.url-harness.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.url-harness.expectations \
+  --results target/wpt.url-harness.results --complete
 
 # Render the css reftests and compare them with their expectations.
 cargo run -p zip-wpt-reftest -- --out target/wpt.reftest.results

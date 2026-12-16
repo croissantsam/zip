@@ -64,6 +64,41 @@ const NAVIGATION: &str = r#"
     return hash < 0 ? url : url.slice(0, hash);
   }
 
+  function commitLocation(url) {
+    var target;
+    try {
+      target = new URL(url);
+    } catch (error) {
+      return;
+    }
+    var location = globalThis.location;
+    if (location !== null && typeof location === 'object') {
+      if (typeof location.__zipSetCommittedURL === 'function') {
+        try {
+          location.__zipSetCommittedURL(target.href);
+        } catch (error) {}
+      } else {
+        try {
+          location.href = target.href;
+          location.origin = target.origin;
+          location.protocol = target.protocol;
+          location.host = target.host;
+          location.hostname = target.hostname;
+          location.port = target.port;
+          location.pathname = target.pathname;
+          location.search = target.search;
+          location.hash = target.hash;
+        } catch (error) {}
+      }
+    }
+    if (typeof globalThis.__zipRealmDocumentUrl !== 'string' &&
+        typeof globalThis.__zipSetDocumentUrl === 'function') {
+      try {
+        globalThis.__zipSetDocumentUrl(target.href);
+      } catch (error) {}
+    }
+  }
+
   class NavigationHistoryEntry {
     constructor(token) {
       if (token !== INTERNAL) {
@@ -111,10 +146,23 @@ const NAVIGATION: &str = r#"
 
   class NavigationCurrentEntryChangeEvent extends Event {
     constructor(type, eventInitDict) {
+      if (eventInitDict === undefined || eventInitDict === null ||
+          typeof eventInitDict !== 'object') {
+        throw new TypeError('NavigationCurrentEntryChangeEventInit is required');
+      }
+      if (eventInitDict.from === undefined) {
+        throw new TypeError('The from member is required');
+      }
+      var navigationType = eventInitDict.navigationType === undefined
+        ? null : eventInitDict.navigationType;
+      if (navigationType !== null && navigationType !== 'push' &&
+          navigationType !== 'replace' && navigationType !== 'traverse' &&
+          navigationType !== 'reload') {
+        throw new TypeError('Invalid navigationType');
+      }
       super(type, eventInitDict);
-      var init = eventInitDict && typeof eventInitDict === 'object' ? eventInitDict : {};
-      this.__navigationType = init.navigationType === undefined ? null : init.navigationType;
-      this.__from = init.from === undefined ? null : init.from;
+      this.__navigationType = navigationType;
+      this.__from = eventInitDict.from;
     }
     get navigationType() { return this.__navigationType; }
     get from() { return this.__from; }
@@ -140,18 +188,34 @@ const NAVIGATION: &str = r#"
 
   class NavigateEvent extends Event {
     constructor(type, eventInitDict) {
-      var init = eventInitDict && typeof eventInitDict === 'object' ? eventInitDict : {};
+      if (eventInitDict === undefined || eventInitDict === null ||
+          typeof eventInitDict !== 'object') {
+        throw new TypeError('NavigateEventInit is required');
+      }
+      if (eventInitDict.destination === undefined) {
+        throw new TypeError('The destination member is required');
+      }
+      if (eventInitDict.signal === undefined) {
+        throw new TypeError('The signal member is required');
+      }
+      var init = eventInitDict;
+      var navigationType = init.navigationType === undefined ? 'push' : init.navigationType;
+      if (navigationType !== 'push' && navigationType !== 'replace' &&
+          navigationType !== 'traverse' && navigationType !== 'reload') {
+        throw new TypeError('Invalid navigationType');
+      }
       super(type, init);
-      this.__navigationType = init.navigationType === undefined ? 'push' : init.navigationType;
-      this.__destination = init.destination === undefined ? null : init.destination;
+      this.__navigationType = navigationType;
+      this.__destination = init.destination;
       this.__canIntercept = init.canIntercept === true;
       this.__cancelable = init.cancelable === true;
       this.__userInitiated = init.userInitiated === true;
       this.__hashChange = init.hashChange === true;
-      this.__signal = init.signal === undefined ? null : init.signal;
+      this.__signal = init.signal;
       this.__formData = init.formData === undefined ? null : init.formData;
       this.__downloadRequest = init.downloadRequest === undefined ? null : init.downloadRequest;
       this.__info = init.info;
+      this.__sourceElement = init.sourceElement === undefined ? null : init.sourceElement;
       this.__hasUAVisualTransition = init.hasUAVisualTransition === true;
       this.__intercepted = false;
       this.__handled = Promise.resolve();
@@ -166,14 +230,17 @@ const NAVIGATION: &str = r#"
     get formData() { return this.__formData; }
     get downloadRequest() { return this.__downloadRequest; }
     get info() { return this.__info; }
-    get sourceElement() { return null; }
+    get sourceElement() { return this.__sourceElement; }
     get hasUAVisualTransition() { return this.__hasUAVisualTransition; }
     intercept(options) {
-      if (this.__intercepted) {
-        throw new DOMException('The navigation is already intercepted', 'InvalidStateError');
-      }
       if (this.__canIntercept !== true) {
         throw new DOMException('The navigation cannot be intercepted', 'SecurityError');
+      }
+      var owner = this.__zipWindow;
+      if (owner !== undefined && owner !== null &&
+          owner.frameElement !== undefined && owner.frameElement !== null &&
+          owner.frameElement.isConnected === false) {
+        throw new DOMException('The frame of the navigation is detached', 'InvalidStateError');
       }
       if (this.defaultPrevented) {
         throw new DOMException('The navigation is already canceled', 'InvalidStateError');
@@ -185,15 +252,17 @@ const NAVIGATION: &str = r#"
       }
       if (init.handler === 'manual') {
         var resolve;
-        this.__handled = new Promise(function (done) { resolve = done; });
+        var manual = new Promise(function (done) { resolve = done; });
+        this.__handled = this.__handled.then(function () { return manual; });
+        this.__zipPendingHandler = true;
         return resolve;
       }
       if (typeof init.handler === 'function') {
-        try {
-          this.__handled = Promise.resolve(init.handler());
-        } catch (error) {
-          this.__handled = Promise.reject(error);
-        }
+        var handler = init.handler;
+        this.__zipPendingHandler = true;
+        this.__handled = this.__handled.then(function () {
+          return handler();
+        });
       }
       return undefined;
     }
@@ -286,9 +355,36 @@ const NAVIGATION: &str = r#"
       if (options === null || typeof options !== 'object' || !('state' in options)) {
         throw new TypeError("Failed to execute 'updateCurrentEntry': state is required");
       }
+      var doc = globalThis.document;
+      var frameElement = globalThis.frameElement;
+      var frameDetached = frameElement !== undefined && frameElement !== null &&
+        typeof frameElement === 'object' && frameElement.isConnected === false;
+      var originText = typeof globalThis.origin === 'string' ? globalThis.origin : '';
+      var locationOrigin = globalThis.location && typeof globalThis.location.origin === 'string'
+        ? globalThis.location.origin : '';
+      if (globalThis.__zipFrameActive === false || frameDetached ||
+          globalThis.__zipOpaqueOrigin === true ||
+          originText === 'null' || locationOrigin === 'null' ||
+          (doc && typeof doc.URL === 'string' && doc.URL === 'about:blank')) {
+        throw new DOMException(
+          'The document cannot update its navigation entry', 'InvalidStateError');
+      }
+      var state = options.state;
+      if ((typeof WritableStream === 'function' && state instanceof WritableStream) ||
+          (typeof SharedArrayBuffer === 'function' && state instanceof SharedArrayBuffer)) {
+        throw new DOMException('The state could not be cloned', 'DataCloneError');
+      }
+      var cloned = state;
+      if (typeof structuredClone === 'function') {
+        try {
+          cloned = structuredClone(state);
+        } catch (error) {
+          throw new DOMException('The state could not be cloned', 'DataCloneError');
+        }
+      }
       var entry = entries[current];
       var before = entry;
-      RECORDS.get(entry).state = copyState(options.state);
+      RECORDS.get(entry).state = cloned;
       this.dispatchEvent(new NavigationCurrentEntryChangeEvent('currententrychange', {
         navigationType: null,
         from: before
@@ -310,6 +406,27 @@ const NAVIGATION: &str = r#"
         return rejectedResult(abortError('Cannot go back'));
       }
       return this.__traverse(current - 1, init);
+    }
+    reload(options) {
+      var init = options && typeof options === 'object' ? options : {};
+      var entry = entries[current];
+      var record = RECORDS.get(entry);
+      var event = this.__navigateEvent('reload', entry, record, {
+        canIntercept: true,
+        cancelable: true,
+        userInitiated: init.userInitiated === true,
+        hashChange: false,
+        info: init.info
+      });
+      var outcome = this.__dispatchNavigate(event);
+      if (outcome.canceled) {
+        return rejectedResult(abortError('The reload was aborted'));
+      }
+      this.dispatchEvent(new NavigationCurrentEntryChangeEvent('currententrychange', {
+        navigationType: 'reload',
+        from: entry
+      }));
+      return this.__finishIntercept(event, entry);
     }
     forward(options) {
       var init = options && typeof options === 'object' ? options : {};
@@ -337,8 +454,6 @@ const NAVIGATION: &str = r#"
         hashChange: false,
         info: init.info
       });
-      var intercepted = false;
-      var self = this;
       var before = entries[current];
       var outcome = this.__dispatchNavigate(event);
       if (outcome.canceled) {
@@ -351,8 +466,28 @@ const NAVIGATION: &str = r#"
         navigationType: 'traverse',
         from: before
       }));
-      var result = settledResult(self, entry);
-      return result;
+      return this.__finishIntercept(event, entry);
+    }
+    __finishIntercept(event, entry) {
+      var self = this;
+      var committed = Promise.resolve(entry);
+      if (event.__zipPendingHandler !== true) {
+        Promise.resolve().then(function () {
+          self.dispatchEvent(new Event('navigatesuccess'));
+        });
+        return { committed: committed, finished: Promise.resolve(entry) };
+      }
+      var finished = new Promise(function (resolve, reject) {
+        event.__handled.then(function () {
+          self.dispatchEvent(new Event('navigatesuccess'));
+          resolve(entry);
+        }, function (error) {
+          self.dispatchEvent(new ErrorEvent('navigateerror', { error: error }));
+          reject(error);
+        });
+      });
+      finished.catch(function () {});
+      return { committed: committed, finished: finished };
     }
     __move(type, url, init) {
       var history = init.history === 'replace' ? 'replace' : 'push';
@@ -369,52 +504,18 @@ const NAVIGATION: &str = r#"
         cancelable: true,
         userInitiated: init.userInitiated === true,
         hashChange: sameDocument && url.indexOf('#') >= 0,
-        info: init.info
+        info: init.info,
+        fresh: true
       });
       var before = entries[current];
+      var beforeRecord = RECORDS.get(before);
       var outcome = this.__dispatchNavigate(event);
       if (outcome.canceled) {
         return rejectedResult(abortError('The navigation was aborted'));
       }
       var entry = createEntry(url, key, id, init.state, sameDocument);
-      if (event.__intercepted) {
-        var self = this;
-        var pending = { reject: null };
-        var finished = new Promise(function (resolve, reject) {
-          pending.resolve = resolve;
-          pending.reject = reject;
-        });
-        finished.catch(function () {});
-        this.__zipPending = this.__zipPending || [];
-        this.__zipPending.push(pending);
-        event.__handled.then(function () {
-          self.__zipPending = (self.__zipPending || []).filter(function (item) {
-            return item !== pending;
-          });
-          if (history === 'replace') {
-            entries[current] = entry;
-          } else {
-            entries.length = current + 1;
-            entries.push(entry);
-            current = entries.length - 1;
-          }
-          reindex();
-          self.dispatchEvent(new NavigationCurrentEntryChangeEvent('currententrychange', {
-            navigationType: navigationType,
-            from: before
-          }));
-          self.dispatchEvent(new Event('navigatesuccess'));
-          pending.resolve(entry);
-        }, function (error) {
-          self.__zipPending = (self.__zipPending || []).filter(function (item) {
-            return item !== pending;
-          });
-          self.dispatchEvent(new ErrorEvent('navigateerror', { error: error }));
-          pending.reject(error);
-        });
-        return { committed: new Promise(function () {}), finished: finished };
-      }
       if (history === 'replace') {
+        beforeRecord.index = -1;
         entries[current] = entry;
       } else {
         entries.length = current + 1;
@@ -422,19 +523,22 @@ const NAVIGATION: &str = r#"
         current = entries.length - 1;
       }
       reindex();
+      if (sameDocument) {
+        commitLocation(url);
+      }
       this.dispatchEvent(new NavigationCurrentEntryChangeEvent('currententrychange', {
         navigationType: navigationType,
         from: before
       }));
-      return settledResult(this, entries[current]);
+      return this.__finishIntercept(event, entries[current]);
     }
     __navigateEvent(navigationType, entry, record, fields) {
       var controller = typeof AbortController === 'function' ? new AbortController() : null;
       var destination = new NavigationDestination({
         url: record.url,
-        key: record.key,
-        id: record.id,
-        index: record.index,
+        key: fields.fresh === true ? '' : record.key,
+        id: fields.fresh === true ? '' : record.id,
+        index: fields.fresh === true ? -1 : record.index,
         sameDocument: record.sameDocument,
         state: record.state
       });
@@ -449,6 +553,7 @@ const NAVIGATION: &str = r#"
         info: fields.info
       });
       Object.defineProperty(event, '__zipController', { value: controller, configurable: true });
+      Object.defineProperty(event, '__zipWindow', { value: globalThis, configurable: true });
       return event;
     }
     __dispatchNavigate(event) {
@@ -495,6 +600,59 @@ const NAVIGATION: &str = r#"
   globalThis.NavigationDestination = NavigationDestination;
 
   var instance = new Navigation();
+  function navigateFromEnvironment(url, state, type, userInitiated) {
+    var kind = type === 'replace' ? 'replace' : 'push';
+    var here = address();
+    var target = here;
+    try {
+      target = new URL(String(url), here).href;
+    } catch (error) {
+      target = here;
+    }
+    var sameDocument = stripHash(target) === stripHash(here);
+    var key = String(nextKey++);
+    var id = String(nextId++);
+    var index = kind === 'replace' ? current : current + 1;
+    var destination = createEntry(target, key, id, state, sameDocument);
+    var destinationRecord = RECORDS.get(destination);
+    destinationRecord.index = index;
+    var event = instance.__navigateEvent(kind, destination, destinationRecord, {
+      canIntercept: true,
+      cancelable: true,
+      userInitiated: userInitiated === true,
+      hashChange: sameDocument && target.indexOf('#') >= 0,
+      info: undefined,
+      fresh: true
+    });
+    var before = entries[current];
+    var beforeRecord = RECORDS.get(before);
+    instance.dispatchEvent(event);
+    if (event.defaultPrevented) {
+      return false;
+    }
+    var entry = createEntry(target, key, id, state, sameDocument);
+    if (kind === 'replace') {
+      beforeRecord.index = -1;
+      entries[current] = entry;
+    } else {
+      entries.length = current + 1;
+      entries.push(entry);
+      current = entries.length - 1;
+    }
+    reindex();
+    instance.dispatchEvent(new NavigationCurrentEntryChangeEvent('currententrychange', {
+      navigationType: kind,
+      from: before
+    }));
+    instance.__finishIntercept(event, entries[current]);
+    return true;
+  }
+  globalThis.__zipNavigationHistoryChange = function (url, state, type) {
+    navigateFromEnvironment(url, state, type, false);
+  };
+  globalThis.__zipNavigationHashChange = function (url, type, userInitiated) {
+    return navigateFromEnvironment(url, undefined, type, userInitiated === true);
+  };
   // A frame that leaves the document aborts the navigations it intercepted.
   globalThis.__zipNavigationAbort = function () {
     var pending = instance.__zipPending || [];

@@ -1,0 +1,78 @@
+# markup-validator
+
+## Responsibility
+
+Checks the conformance of one HTML document and reports diagnostics with the
+message text that the WPT `conformance-checkers/` suite expects. It parses the
+document with the `dom-tree` brick and owns its own diagnostics. It does no
+I/O, no layout, no script and no engine work.
+
+This crate is a brick of the project: one spec area, one suite, no engine
+dependency. Its suite is `conformance-checkers/` of the Web Platform Tests at
+pin `3d7a5a5`.
+
+## Public API
+
+- `check_html(source)`: checks one HTML document and returns a `Report`.
+- `Report`: the diagnostics, the number of elements and URL attributes
+  inspected, and the identifiers of the rules that ran.
+- `Diagnostic`: severity, rule identifier and message text.
+- `Severity`: `Error`, `Warning`, `Info`.
+- The rule identifiers `RULE_CHARACTERS`, `RULE_URL_ATTRIBUTES`, `RULE_MIME`,
+  `RULE_DATETIME`, `RULE_TIME_DATETIME`, `RULE_SRCSET`, `RULE_SIZES`,
+  `RULE_AUTOCOMPLETE`, `RULE_MEDIA_QUERY`, `RULE_REQUIRED_ATTRIBUTES`,
+  `RULE_SCHEMA`, `RULE_SYNTAX` and `RULE_HREF_A`.
+
+Everything else is private to the crate.
+
+## Suite and rules
+
+The suite runner in the Zip workspace is `zip-wpt-validator`. It classifies
+each file by its path (`novalid`, `haswarn`, `hasinfo`, otherwise valid),
+compares the first diagnostic with the expected text in `messages.json`, and
+reports a skip for every rule family that is not implemented here.
+
+Implemented rule families:
+
+- `characters`: forbidden code points, zero and forbidden numeric character
+  references, and the Unicode normalization warning.
+- `url.*`, `mime.*`, `datetime.*`, `srcset.*`, `sizes.*`,
+  `autocomplete.*`, `media-query` and SVG path data: the URL attributes,
+  microsyntaxes and path data with the message texts of `messages.json`.
+- `schema`: the HTML, SVG and RDFa attributes, required attributes and
+  children, content models (`dl`, `menu`, `picture`, `ruby`, `select`, `table`,
+  ...), obsolete elements, ARIA roles and warnings, RDFa `prefix` and `role`
+  values and language tags.
+- `syntax`: the source-level HTML parse errors that the tree builder does not
+  expose (stray end tags, self-closing syntax, implied `p` end tags, open
+  elements at the end of file, input in table).
+
+Not implemented yet: the XHTML files, because the brick has no XML parser. The
+runner skips them as "rule family not implemented"; `html-its/` is ignored as
+upstream does.
+
+## Layout
+
+- `src/lib.rs`: crate docs, re-exports and rule identifiers.
+- `src/diagnostic.rs`: `Severity`, `Diagnostic` and `Report`.
+- `src/characters.rs`: forbidden code points and character references.
+- `src/data_uri.rs`: the media type syntax of a `data:` URI.
+- `src/url.rs`: the strict URL checker and its messages.
+- `src/mime.rs`, `src/datetime.rs`, `src/time_datetime.rs`, `src/autocomplete.rs`,
+  `src/srcset.rs`, `src/sizes.rs`, `src/media_query.rs`: microsyntaxes.
+- `src/schema.rs`: the HTML, SVG and RDFa schema checks.
+- `src/syntax.rs`: the source-level HTML parse errors.
+- `src/check.rs`: parses the document, walks its elements and orders diagnostics.
+
+## Tests
+
+`tests/suite.rs` runs the copied slice of the suite: `html/elements/a/href`
+and `html/elements/a/href-isvalid.html` with the expected messages of
+`messages.json` at the same pin. The slice files and `messages.json` are
+upstream data and stay read-only. The rest of the suite is not copied yet.
+
+```sh
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```

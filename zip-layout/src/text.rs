@@ -224,6 +224,12 @@ pub(crate) fn max_content_width(
     if let Some((intrinsic, _)) = crate::contain_intrinsic_size(styles.get(node)) {
         return intrinsic;
     }
+    if crate::grid::is_grid(styles.get(node))
+        && let Some(width) =
+            crate::grid_style::intrinsic_width(styles.get(node), available.max(0.0))
+    {
+        return width;
+    }
     let mut tokens = Vec::new();
     let mut pending = Pending::default();
     if let Some(current) = document.node(node) {
@@ -286,6 +292,12 @@ pub(crate) fn min_content_width(
     let (style, text) = block_style(document, styles, node);
     if let Some((intrinsic, _)) = crate::contain_intrinsic_size(styles.get(node)) {
         return intrinsic;
+    }
+    if crate::grid::is_grid(styles.get(node))
+        && let Some(width) =
+            crate::grid_style::intrinsic_width(styles.get(node), available.max(0.0))
+    {
+        return width;
     }
     let mut tokens = Vec::new();
     let mut pending = Pending::default();

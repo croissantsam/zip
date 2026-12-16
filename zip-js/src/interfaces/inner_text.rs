@@ -47,6 +47,9 @@ const CLASSES: &str = r#"
         if (name === 'display') {
           return DISPLAY_VALUES[String(value).trim().toLowerCase()] === true;
         }
+        if (typeof globalThis.__zipCssSupports === 'function') {
+          return globalThis.__zipCssSupports(name, value);
+        }
         return false;
       }
     };

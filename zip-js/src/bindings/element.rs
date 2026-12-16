@@ -572,6 +572,7 @@ fn write_attribute_ns(
             super::super::attrs::note_attribute_realm(scope, node, namespace, local);
             if namespace.is_empty() {
                 super::super::connection::script_attribute_changed(scope, node, local);
+                super::super::connection::image_attribute_changed(scope, node, local);
                 super::super::svg::attribute_changed(scope, node, local);
             }
             // Replacing a handler attribute such as `onwheel` keeps its
@@ -614,6 +615,7 @@ pub(crate) fn write_attribute(
         Some(Ok(())) => {
             super::super::attrs::note_attribute_realm(scope, node, "", name);
             super::super::connection::script_attribute_changed(scope, node, name);
+            super::super::connection::image_attribute_changed(scope, node, name);
             super::super::svg::attribute_changed(scope, node, name);
             note_content_handler(scope, node, name, value);
             if observing {

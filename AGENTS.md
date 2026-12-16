@@ -58,6 +58,7 @@ is the HTML parser, and the WPT html5lib tree construction cases test it alone.
 | `third-party/html5lib-parser/` | The HTML tokenizer and tree builder over any `TreeSink`, tested by the WPT html5lib parser cases |
 | `third-party/whatwg-url-parser/` | The URL parser with relative resolution, tested by the WPT `url/` cases |
 | `third-party/dom-tree/` | The arena DOM tree and its `TreeSink`, tested by the same html5lib cases over the tree |
+| `third-party/markup-validator/` | The markup checker over `dom-tree`, tested by the WPT `conformance-checkers/` documents |
 | `zip-engine/` | Contexts, pages, navigation lifecycle, events, embedding API |
 | `zip-ffi/` | C ABI and public header |
 | `zip-cli/` | Headless browser application |
@@ -66,6 +67,7 @@ is the HTML parser, and the WPT html5lib tree construction cases test it alone.
 | `tests/tools/wpt-html-parser/` | Native runner for the WPT html5lib parser cases |
 | `tests/tools/wpt-harness/` | Browser harness for the WPT `testharness.js` cases |
 | `tests/tools/wpt-url/` | Native runner for the WPT `url/` cases |
+| `tests/tools/wpt-validator/` | Native runner for the WPT `conformance-checkers/` documents |
 | `tests/wpt/` | Pinned upstream suite (read-only) |
 | `tests/zip-expectations/` | Versioned known failures |
 | `docs/conformance-status.md` | Test status: suites, runners, counts and gaps |
@@ -105,16 +107,24 @@ for area in svg referrer-policy content-security-policy mixed-content \
     --expectations "tests/zip-expectations/wpt.$area.expectations" \
     --results "target/wpt.$area.results" --complete
 done
-for area in conformance-checkers html css; do
+for area in html css; do
   cargo run -p zip-wpt-harness -- "$area" --out "target/wpt.$area.results"
   cargo run -p zip-conformance -- compare \
     --expectations "tests/zip-expectations/wpt.$area.expectations" \
     --results "target/wpt.$area.results" --complete
 done
+cargo run -p zip-wpt-validator -- --out target/wpt.conformance-checkers.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.conformance-checkers.expectations \
+  --results target/wpt.conformance-checkers.results --complete
 cargo run -p zip-wpt-url -- --out target/wpt.url.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.url.expectations \
   --results target/wpt.url.results --complete
+cargo run -p zip-wpt-harness -- url --out target/wpt.url-harness.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.url-harness.expectations \
+  --results target/wpt.url-harness.results --complete
 cargo run -p zip-wpt-harness -- fetch --out target/wpt.fetch.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.fetch.expectations \

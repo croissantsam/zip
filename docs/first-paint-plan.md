@@ -147,13 +147,37 @@ never from reading the code.
 
 | Run | Cases | Pass | Fail | Skip |
 |---|---|---|---|---|
-| `css/`, engine against engine | 18,990 | 1,390 | 1,718 | 15,882 |
+| `css/`, engine against engine | 18,990 | 1,430 | 1,678 | 15,882 |
 | `css/css-text`, engine against engine | 1,547 | 297 | 63 | 1,187 |
 
-- Full run: 1,390 pass, 1,718 fail and 15,882 skip with reason 8,558 `text`,
+- Full run: 1,430 pass, 1,678 fail and 15,882 skip with reason 8,558 `text`,
   4,065 `script`, 1,643 `resource`, 1,328 `element`, 271 `color` and 17
-  `missing`. The expectation file comes from that run, 17,600 entries, and
-  `compare --complete` says `17600 expected outcomes matched`.
+  `missing`. The expectation file comes from that run, 17,560 entries, and
+  `compare --complete` says `17560 expected outcomes matched`.
+- Grid abspos static positions are aligned in the grid area its placement names,
+  or in the content box when the grid container is not its containing block,
+  and right-to-left grid containers mirror their columns. The alignment reads
+  `start`/`end` from the container direction, `self-start`/`self-end` from the
+  child direction, physical `left`/`right`, `last baseline`, `safe` overflow
+  and the container `align-items`/`justify-items` fallback; a vertical writing
+  mode keeps the plain origin until the grid lays out vertical tracks.
+  `css/css-grid/abspos` goes from 8 pass and 57 fail to 45 pass and 20 fail
+  (`safe-001` now fails, recorded), and `css/css-grid` goes from 165 pass and
+  337 fail to 202 pass and 300 fail. The full run gains 37 pages and loses
+  none: 1,427 pass, 1,681 fail and 15,882 skip.
+- The containing block of an absolutely positioned child of a grid container
+  is its grid area, with an `auto` line on the padding edge (CSS Grid §9.1),
+  including right-to-left grids; a float or positioned grid with fixed column
+  tracks shrinks to fit their sum, and a positioned box with a definite height
+  gives that height to its absolute descendants. `positioned-grid-items-025`,
+  `positioned-grid-items-sizing-001`, `calc-offsets-absolute-top-1` and
+  `calc-offsets-absolute-bottom-1` pass. `css/css-grid/abspos` goes from 45
+  pass and 20 fail to 47 pass and 18 fail, and `css/css-grid` goes from 202
+  pass and 300 fail to 204 pass and 298 fail. The full run gains 4 pages and
+  loses 1: `preserve3d-overflow-percent` now skips because the resolved
+  `top: calc()` paints the page blank without 3D transforms, and
+  `preserve3d-button` moves from skip to fail, both recorded. The full run
+  gives 1,430 pass, 1,678 fail and 15,882 skip.
 - Flex gap decoration insets, breaks and lists are painted: `rule-break:
   intersection` splits rules at perpendicular gaps, the inset shorthands and
   logical `*-inset-start/end` values resolve lengths and percentages against
@@ -532,9 +556,9 @@ never from reading the code.
 - `cargo clippy -p zip-layout -p zip-paint -p zip-style -p zip-wpt-reftest
   --all-targets -- -D warnings`: clean. The workspace run stops earlier, in
   `zip-js`, on five functions the network work still leaves unused.
-- `cargo run -p zip-conformance -- check`: 17,600 entries, 1,718 known failures,
+- `cargo run -p zip-conformance -- check`: 17,560 entries, 1,678 known failures,
   15,882 skipped.
-- `cargo run -p zip-conformance -- compare --complete`: 17,600 matched.
+- `cargo run -p zip-conformance -- compare --complete`: 17,560 matched.
 - `cargo run -p zip-wpt-reftest -- --verify-passes --jobs 4 --references
   target/reftest-references` (before Solo Lot 2): 1,206 passes, 255 confirmed,
   951 disproved, 0 unverified, in 709 s. The disproved set is large because Chromium draws the
@@ -587,10 +611,10 @@ never from reading the code.
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance-status.md` says which scope it uses.
-- The full run of the pin gives 1,390 pass, 1,718 fail and 15,882 skip: 271
+- The full run of the pin gives 1,430 pass, 1,678 fail and 15,882 skip: 271
   pairs paint the same single color (`color`), 8,558 have text in another font,
   1,643 need a resource, 1,328 hold an element the engine cannot paint, 4,065
-  run a script and 17 lack the reference file. 1,390 of 18,990 files is 7.3%,
+  run a script and 17 lack the reference file. 1,430 of 18,990 files is 7.5%,
   and every other file carries a stated reason, as §16 requires.
 
 ## Risks

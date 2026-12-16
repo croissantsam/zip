@@ -25,6 +25,7 @@
 #![forbid(unsafe_code)]
 
 mod abort;
+mod animations;
 mod attrs;
 mod bindings;
 mod blob;

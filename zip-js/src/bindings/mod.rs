@@ -76,6 +76,7 @@ pub(crate) fn install_with_root(
     super::shadow::install(scope)?;
     super::connection::install(scope)?;
     super::style::install(scope)?;
+    super::animations::install(scope)?;
     super::parser::install(scope)?;
     node::install_node_methods(scope)?;
     let page_realm = root.is_none();
@@ -85,9 +86,10 @@ pub(crate) fn install_with_root(
     };
     let global = context.global(scope);
     install_global(scope, global, "document", document.into())?;
-    if page_realm {
-        super::shadow::attach_initial_roots(scope, document);
-    }
+    // Both the page and every frame attach the declarative shadow roots of
+    // the document their parser built.
+    let _ = page_realm;
+    super::shadow::attach_initial_roots(scope, document);
     install_global(scope, global, "window", global.into())?;
     install_global(scope, global, "self", global.into())?;
     // A page is its own parent and its own top. A frame replaces both when its

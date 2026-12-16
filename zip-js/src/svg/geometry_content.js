@@ -16,10 +16,49 @@
     if (parts.length === 0 || parts[0] === '') return null;
     return parseNumberText(parts[0], basis);
   }
+  function computedStyleValue(element, name) {
+    var view = element.ownerDocument && element.ownerDocument.defaultView;
+    var getter = view && typeof view.getComputedStyle === 'function'
+      ? view.getComputedStyle : globalThis.getComputedStyle;
+    if (typeof getter !== 'function') return null;
+    try {
+      var declaration = getter(element);
+      if (!declaration || typeof declaration.getPropertyValue !== 'function') return null;
+      var value = declaration.getPropertyValue(name);
+      if (value === null || value === undefined) return null;
+      var text = String(value).replace(/^\s+|\s+$/g, '');
+      return text === '' ? null : text;
+    } catch (error) {
+      return null;
+    }
+  }
+  function parseFontShorthand(text) {
+    var tokens = String(text).replace(/^\s+|\s+$/g, '').split(/\s+/);
+    var size = null;
+    var family = null;
+    for (var index = 0; index < tokens.length; index++) {
+      var token = tokens[index];
+      if (/^[0-9.]+(px|pt|pc|cm|mm|in|em|rem|%)$/i.test(token)) {
+        size = token;
+        family = tokens.slice(index + 1).join(' ');
+        break;
+      }
+    }
+    return {size: size, family: family === '' ? null : family};
+  }
 
   function fontOf(element, inherited) {
     var font = {size: inherited ? inherited.size : 16, ahem: inherited ? inherited.ahem : false};
-    var sizeText = styleValue(element, 'font-size');
+    var sizeText = computedStyleValue(element, 'font-size') || styleValue(element, 'font-size');
+    var family = computedStyleValue(element, 'font-family') || styleValue(element, 'font-family');
+    if (sizeText === null || family === null) {
+      var shorthand = computedStyleValue(element, 'font') || styleValue(element, 'font');
+      if (shorthand !== null) {
+        var parsedFont = parseFontShorthand(shorthand);
+        if (sizeText === null) sizeText = parsedFont.size;
+        if (family === null) family = parsedFont.family;
+      }
+    }
     if (sizeText !== null && String(sizeText).trim() !== '') {
       var trimmed = String(sizeText).trim();
       var value;
@@ -30,7 +69,6 @@
       }
       if (value !== null && value > 0) font.size = value;
     }
-    var family = styleValue(element, 'font-family');
     if (family !== null && String(family).trim() !== '') {
       font.family = String(family);
     } else if (inherited && inherited.family !== undefined) {
@@ -39,6 +77,7 @@
     if (font.family !== undefined) {
       font.ahem = /(^|[\s,"'])ahem(?=[,\s"']|$)/i.test(font.family);
     }
+    font.advance = font.ahem ? font.size : font.size * 0.6;
     return font;
   }
 
@@ -50,26 +89,177 @@
       if (node.localName === 'text') break;
       node = node.parentNode;
     }
-    var font = {size: 16, ahem: false};
+    var font = {size: 16, ahem: false, advance: 9.6};
     for (var index = chain.length - 1; index >= 0; index--) {
       font = fontOf(chain[index], font);
     }
     return font;
   }
 
+  function attributeValue(element, name) {
+    if (typeof API.attributeText === 'function') return API.attributeText(element, name);
+    return element.getAttribute(name);
+  }
   function applyPosition(element, state) {
-    var x = firstNumberList(element.getAttribute('x'));
-    var y = firstNumberList(element.getAttribute('y'));
-    var dx = firstNumberList(element.getAttribute('dx'));
-    var dy = firstNumberList(element.getAttribute('dy'));
+    var x = firstNumberList(attributeValue(element, 'x'));
+    var y = firstNumberList(attributeValue(element, 'y'));
+    var dx = firstNumberList(attributeValue(element, 'dx'));
+    var dy = firstNumberList(attributeValue(element, 'dy'));
     if (x !== null) state.x = x;
     if (y !== null) state.y = y;
     if (dx !== null) state.x += dx;
     if (dy !== null) state.y += dy;
   }
 
-  function textBox(element) {
-    var target = element;
+  function resolveElementById(element, id) {
+    var document_ = element.ownerDocument || globalThis.document;
+    if (document_ && typeof document_.getElementById === 'function') {
+      var found = document_.getElementById(id);
+      if (found !== null && found !== undefined) return found;
+    }
+    var node = document_ && document_.documentElement;
+    if (!node) return null;
+    var stack = [node];
+    while (stack.length > 0) {
+      var current = stack.pop();
+      if (current.nodeType === 1 && current.getAttribute('id') === id) return current;
+      var children = current.childNodes;
+      if (children) {
+        for (var index = children.length - 1; index >= 0; index--) stack.push(children[index]);
+      }
+    }
+    return null;
+  }
+  function resolveTextPathGeometry(textPath) {
+    var raw = textPath.getAttribute('path');
+    if (raw !== null && raw !== undefined && String(raw).trim() !== '') {
+      var inline = globalThis.__zipSvgPathGeometry(String(raw));
+      if (inline !== null) return inline;
+    }
+    var href = textPath.getAttribute('href');
+    if (href === null || href === undefined) {
+      try { href = textPath.getAttributeNS(XLINK_NS, 'href'); } catch (error) { href = null; }
+      if (href === null || href === undefined) href = textPath.getAttribute('xlink:href');
+    }
+    if (href === null || href === undefined) return null;
+    var link = String(href).replace(/^\s+|\s+$/g, '');
+    if (link.charAt(0) !== '#') return null;
+    var target = resolveElementById(textPath, link.slice(1));
+    if (target === null || typeof API.shapeGeometry !== 'function') return null;
+    return API.shapeGeometry(target);
+  }
+  function geometryStartPoint(geometry) {
+    if (geometry === null || geometry === undefined) return null;
+    if (geometry.point !== undefined && geometry.point !== null &&
+        Number.isFinite(geometry.point.x) && Number.isFinite(geometry.point.y)) {
+      return {x: geometry.point.x, y: geometry.point.y};
+    }
+    var subpaths = geometry.subpaths || [];
+    for (var s = 0; s < subpaths.length; s++) {
+      var points = subpaths[s].points || [];
+      if (points.length > 0) return {x: points[0].x, y: points[0].y};
+      var segments = subpaths[s].segments || [];
+      if (segments.length > 0) return {x: segments[0].x0, y: segments[0].y0};
+    }
+    return null;
+  }
+  function geometryPointAt(geometry, distance) {
+    var total = API.geometryTotal ? API.geometryTotal(geometry) : 0;
+    var start = geometryStartPoint(geometry);
+    if (!(total > 0)) return start;
+    var remaining = Math.min(total, Math.max(0, distance));
+    var last = start;
+    var subpaths = geometry.subpaths || [];
+    for (var s = 0; s < subpaths.length; s++) {
+      var segments = subpaths[s].segments || [];
+      for (var index = 0; index < segments.length; index++) {
+        var segment = segments[index];
+        var length = API.segmentLength(segment);
+        if (!(length > 0)) continue;
+        last = {x: segment.x1, y: segment.y1};
+        if (remaining <= length + 1e-9) {
+          var t = Math.min(1, Math.max(0, remaining / length));
+          if (segment.type !== 'line' && segment.type !== 'arc') {
+            var low = 0, high = 1;
+            for (var step = 0; step < 20; step++) {
+              var middle = (low + high) / 2;
+              if (API.segmentRangeLength(segment, 0, middle) < remaining) low = middle;
+              else high = middle;
+            }
+            t = (low + high) / 2;
+          }
+          return API.segmentAt(segment, t);
+        }
+        remaining -= length;
+      }
+    }
+    return last;
+  }
+  function geometryRotationAt(geometry, distance) {
+    var before = geometryPointAt(geometry, Math.max(0, distance - 0.01));
+    var after = geometryPointAt(geometry, distance + 0.01);
+    if (before === null || after === null) return 0;
+    var dx = after.x - before.x;
+    var dy = after.y - before.y;
+    if (dx === 0 && dy === 0) return 0;
+    return Math.atan2(dy, dx) * 180 / Math.PI;
+  }
+  function glyphBox(start, end, rotation, ascent, descent) {
+    var radians = rotation * Math.PI / 180;
+    var nx = -Math.sin(radians), ny = Math.cos(radians);
+    var points = [
+      [start.x - nx * ascent, start.y - ny * ascent],
+      [start.x + nx * descent, start.y + ny * descent],
+      [end.x - nx * ascent, end.y - ny * ascent],
+      [end.x + nx * descent, end.y + ny * descent]
+    ];
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (var index = 0; index < points.length; index++) {
+      if (points[index][0] < minX) minX = points[index][0];
+      if (points[index][0] > maxX) maxX = points[index][0];
+      if (points[index][1] < minY) minY = points[index][1];
+      if (points[index][1] > maxY) maxY = points[index][1];
+    }
+    return {x: minX, y: minY, width: maxX - minX, height: maxY - minY};
+  }
+  function inheritedAttribute(element, name, fallback) {
+    var node = element;
+    while (node !== null && node !== undefined && node.nodeType === 1) {
+      var value = attributeValue(node, name);
+      if (value !== null && value !== undefined && String(value).trim() !== '') {
+        return String(value).trim();
+      }
+      node = node.parentNode;
+    }
+    return fallback;
+  }
+  function countCharsUnder(element) {
+    var total = 0;
+    var children = element.childNodes;
+    if (!children) return 0;
+    for (var index = 0; index < children.length; index++) {
+      var node = children[index];
+      if (node.nodeType === 3) {
+        var content = node.textContent;
+        if (content !== null && content !== undefined) {
+          var text = String(content).replace(/[\t\n\r ]+/g, ' ').replace(/^ +| +$/g, '');
+          total += text.length;
+        }
+      } else if (node.nodeType === 1 && node.namespaceURI === SVG_NS) {
+        total += countCharsUnder(node);
+      }
+    }
+    return total;
+  }
+  function isInside(node, ancestor) {
+    var current = node;
+    while (current !== null && current !== undefined) {
+      if (current === ancestor) return true;
+      current = current.parentNode;
+    }
+    return false;
+  }
+  function buildTextLayout(element) {
     var root = element;
     if (element.localName !== 'text') {
       var ancestor = element.parentNode;
@@ -81,18 +271,11 @@
         ancestor = ancestor.parentNode;
       }
     }
-    var boxes = new Map();
+    var runs = [];
     var state = {x: 0, y: 0};
     applyPosition(root, state);
     var rootFont = inheritedFont(root);
-    var stack = [];
-
-    function addBox(box) {
-      for (var index = 0; index < stack.length; index++) {
-        boxes.set(stack[index], unionBox(boxes.get(stack[index]), box));
-      }
-    }
-    function walk(parent, font) {
+    function walk(parent, font, pathContext) {
       var children = parent.childNodes;
       if (children === null || children === undefined) return;
       for (var index = 0; index < children.length; index++) {
@@ -102,28 +285,159 @@
           if (content === null || content === undefined) continue;
           var text = String(content).replace(/[\t\n\r ]+/g, ' ').replace(/^ +| +$/g, '');
           if (text === '') continue;
-          var advance = font.ahem ? font.size : font.size * 0.6;
-          var width = text.length * advance;
           var ascent = font.size * 0.8;
           var descent = font.size * 0.2;
-          addBox({x: state.x, y: state.y - ascent, width: width,
-                  height: ascent + descent});
-          state.x += width;
-        } else if (node.nodeType === 1 && node.namespaceURI === SVG_NS &&
-                   (node.localName === 'tspan' || node.localName === 'textPath')) {
-          applyPosition(node, state);
+          var chars = [];
+          var run = {node: node, text: text, element: parent, chars: chars,
+                     font: font, onPath: pathContext !== null};
+          if (pathContext !== null) {
+            for (var c = 0; c < text.length; c++) {
+              var distance = pathContext.distance;
+              var start = geometryPointAt(pathContext.geometry, distance);
+              var end = geometryPointAt(pathContext.geometry, distance + pathContext.advance);
+              if (start === null) start = {x: 0, y: 0};
+              if (end === null) end = start;
+              if (pathContext.total <= 0) end = start;
+              var rotation = pathContext.total > 0
+                ? geometryRotationAt(pathContext.geometry, distance) : 0;
+              var box = glyphBox(start, end, rotation, ascent, descent);
+              chars.push({char: text.charAt(c), x: start.x, y: start.y,
+                          endX: end.x, endY: end.y, rotation: rotation,
+                          advance: pathContext.advance, box: box, run: run});
+              pathContext.distance += pathContext.advance;
+            }
+          } else {
+            var advance = font.advance;
+            var cursor = state.x;
+            for (var k = 0; k < text.length; k++) {
+              var glyph = {x: cursor, y: state.y - ascent, width: advance,
+                           height: ascent + descent};
+              chars.push({char: text.charAt(k), x: cursor, y: state.y,
+                          endX: cursor + advance, endY: state.y, rotation: 0,
+                          advance: advance, box: glyph, run: run});
+              cursor += advance;
+            }
+            state.x = cursor;
+          }
+          runs.push(run);
+        } else if (node.nodeType === 1 && node.namespaceURI === SVG_NS) {
           var childFont = fontOf(node, font);
-          stack.push(node);
-          walk(node, childFont);
-          stack.pop();
+          if (node.localName === 'textPath') {
+            var geometry = resolveTextPathGeometry(node);
+            var total = geometry === null || !API.geometryTotal ? 0 : API.geometryTotal(geometry);
+            var startRaw = attributeValue(node, 'startOffset');
+            var startOffset = 0;
+            if (startRaw !== null && startRaw !== undefined && String(startRaw).trim() !== '') {
+              var parsedOffset = parseNumberText(String(startRaw).trim(), total);
+              if (parsedOffset !== null) startOffset = parsedOffset;
+            }
+            var charCount = countCharsUnder(node);
+            var naturalAdvance = childFont.advance;
+            var naturalWidth = charCount * naturalAdvance;
+            var textLengthRaw = attributeValue(node, 'textLength');
+            var textLength = textLengthRaw === null || textLengthRaw === undefined
+              ? null : parseNumberText(String(textLengthRaw).trim(), naturalWidth);
+            var effectiveWidth = textLength !== null && textLength >= 0
+              ? textLength : naturalWidth;
+            var perChar = charCount > 0 ? effectiveWidth / charCount : naturalAdvance;
+            var anchor = inheritedAttribute(node, 'text-anchor', 'start');
+            if (anchor === 'middle') startOffset -= effectiveWidth / 2;
+            else if (anchor === 'end') startOffset -= effectiveWidth;
+            var context = {geometry: geometry, total: total, distance: startOffset,
+                           advance: perChar};
+            walk(node, childFont, context);
+          } else {
+            if (node.localName === 'tspan' || node.localName === 'a') {
+              applyPosition(node, state);
+            }
+            walk(node, childFont, pathContext);
+          }
         }
       }
     }
-    stack.push(root);
-    walk(root, rootFont);
-    stack.pop();
-    var result = boxes.get(target);
-    return result === undefined ? null : result;
+    walk(root, rootFont, null);
+    return {root: root, runs: runs};
+  }
+  function runsFor(element) {
+    var layout = buildTextLayout(element);
+    var selected = [];
+    for (var index = 0; index < layout.runs.length; index++) {
+      var run = layout.runs[index];
+      if (isInside(run.node, element) || isInside(run.element, element)) {
+        selected.push(run);
+      }
+    }
+    return {layout: layout, runs: selected};
+  }
+  function textBox(element) {
+    var selected = runsFor(element).runs;
+    var result = null;
+    for (var index = 0; index < selected.length; index++) {
+      var chars = selected[index].chars;
+      for (var c = 0; c < chars.length; c++) {
+        result = unionBox(result, chars[c].box);
+      }
+    }
+    return result;
+  }
+  function textChars(element) {
+    var selected = runsFor(element).runs;
+    var chars = [];
+    for (var index = 0; index < selected.length; index++) {
+      for (var c = 0; c < selected[index].chars.length; c++) {
+        chars.push(selected[index].chars[c]);
+      }
+    }
+    return chars;
+  }
+  function rangeClientRect(startNode, startOffset, endNode, endOffset) {
+    if (!startNode || !endNode || startNode.nodeType !== 3 || endNode.nodeType !== 3) return null;
+    var textElement = startNode.parentNode;
+    while (textElement && textElement.nodeType === 1 && textElement.localName !== 'text') {
+      textElement = textElement.parentNode;
+    }
+    if (!textElement || textElement.nodeType !== 1) return null;
+    var layout = buildTextLayout(textElement);
+    var startIndex = -1, endIndex = -1;
+    for (var index = 0; index < layout.runs.length; index++) {
+      if (layout.runs[index].node === startNode) startIndex = index;
+      if (layout.runs[index].node === endNode) endIndex = index;
+    }
+    if (startIndex < 0 || endIndex < 0 || endIndex < startIndex) return null;
+    var result = null;
+    for (var r = startIndex; r <= endIndex; r++) {
+      var run = layout.runs[r];
+      var from = r === startIndex ? Number(startOffset) || 0 : 0;
+      var to = r === endIndex ? Number(endOffset) || 0 : run.text.length;
+      if (from < 0) from = 0;
+      if (to > run.text.length) to = run.text.length;
+      for (var c = from; c < to; c++) {
+        result = unionBox(result, run.chars[c].box);
+      }
+    }
+    if (result === null) return null;
+    if (typeof textElement.getScreenCTM === 'function') {
+      var matrix = textElement.getScreenCTM();
+      if (matrix !== null && matrix !== undefined) {
+        var points = [
+          [result.x, result.y],
+          [result.x + result.width, result.y],
+          [result.x, result.y + result.height],
+          [result.x + result.width, result.y + result.height]
+        ];
+        var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (var p = 0; p < points.length; p++) {
+          var x = matrix.a * points[p][0] + matrix.c * points[p][1] + matrix.e;
+          var y = matrix.b * points[p][0] + matrix.d * points[p][1] + matrix.f;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+        return {x: minX, y: minY, width: maxX - minX, height: maxY - minY};
+      }
+    }
+    return {x: result.x, y: result.y, width: result.width, height: result.height};
   }
 
   var INTRINSIC_CACHE = new Map();
@@ -273,6 +587,97 @@
     return size;
   }
 
+  function invertMatrix(matrix) {
+    var determinant = matrix.a * matrix.d - matrix.b * matrix.c;
+    if (!(Math.abs(determinant) > 1e-12)) return null;
+    return {
+      a: matrix.d / determinant,
+      b: -matrix.b / determinant,
+      c: -matrix.c / determinant,
+      d: matrix.a / determinant,
+      e: (matrix.c * matrix.f - matrix.d * matrix.e) / determinant,
+      f: (matrix.b * matrix.e - matrix.a * matrix.f) / determinant
+    };
+  }
+  function caretPositionFromPoint(clientX, clientY) {
+    var document_ = globalThis.document;
+    if (!document_ || typeof document_.querySelectorAll !== 'function') return null;
+    var texts = document_.querySelectorAll('text');
+    for (var t = 0; t < texts.length; t++) {
+      var textElement = texts[t];
+      var layout = buildTextLayout(textElement);
+      var matrix = typeof textElement.getScreenCTM === 'function'
+        ? textElement.getScreenCTM() : null;
+      var localX = clientX, localY = clientY;
+      if (matrix !== null && matrix !== undefined) {
+        var inverse = invertMatrix(matrix);
+        if (inverse === null) continue;
+        localX = inverse.a * clientX + inverse.c * clientY + inverse.e;
+        localY = inverse.b * clientX + inverse.d * clientY + inverse.f;
+      }
+      for (var r = 0; r < layout.runs.length; r++) {
+        var run = layout.runs[r];
+        for (var c = 0; c < run.chars.length; c++) {
+          var box = run.chars[c].box;
+          if (localX >= box.x && localX <= box.x + box.width &&
+              localY >= box.y && localY <= box.y + box.height) {
+            return {offsetNode: run.node, offset: c};
+          }
+        }
+      }
+    }
+    return null;
+  }
+  globalThis.__zipSvgCaretFromPoint = caretPositionFromPoint;
+  if (globalThis.document && typeof globalThis.document.caretPositionFromPoint !== 'function') {
+    try {
+      globalThis.document.caretPositionFromPoint = function (x, y) {
+        return caretPositionFromPoint(Number(x), Number(y));
+      };
+    } catch (error) {}
+  }
+  if (typeof globalThis.Document === 'function' && globalThis.Document.prototype &&
+      typeof globalThis.Document.prototype.caretPositionFromPoint !== 'function') {
+    try {
+      Object.defineProperty(globalThis.Document.prototype, 'caretPositionFromPoint', {
+        configurable: true, writable: true,
+        value: function (x, y) {
+          if (typeof globalThis.__zipSvgCaretFromPoint !== 'function') return null;
+          return globalThis.__zipSvgCaretFromPoint(Number(x), Number(y));
+        }
+      });
+    } catch (error) {}
+  }
+
+  function transformPoint(matrix, x, y) {
+    return {
+      x: matrix.a * x + matrix.c * y + matrix.e,
+      y: matrix.b * x + matrix.d * y + matrix.f
+    };
+  }
+  function boxToClient(element, box) {
+    var matrix = typeof element.getScreenCTM === 'function'
+      ? element.getScreenCTM() : null;
+    if (matrix === null || matrix === undefined) return box;
+    var points = [
+      [box.x, box.y], [box.x + box.width, box.y],
+      [box.x, box.y + box.height], [box.x + box.width, box.y + box.height]
+    ];
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (var index = 0; index < points.length; index++) {
+      var point = transformPoint(matrix, points[index][0], points[index][1]);
+      if (point.x < minX) minX = point.x;
+      if (point.x > maxX) maxX = point.x;
+      if (point.y < minY) minY = point.y;
+      if (point.y > maxY) maxY = point.y;
+    }
+    return {x: minX, y: minY, width: maxX - minX, height: maxY - minY};
+  }
+  globalThis.__zipSvgBoxToClient = boxToClient;
+
   globalThis.__zipSvgTextBox = textBox;
+  globalThis.__zipSvgTextChars = textChars;
+  globalThis.__zipSvgTextFont = inheritedFont;
+  globalThis.__zipSvgRangeClientRect = rangeClientRect;
   globalThis.__zipSvgImageIntrinsic = imageIntrinsic;
 })();

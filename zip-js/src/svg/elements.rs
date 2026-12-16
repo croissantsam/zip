@@ -47,8 +47,8 @@ const CLASSES: &str = r#"
     SVGSwitchElement: 'SVGGraphicsElement',
     SVGGElement: 'SVGGraphicsElement',
     SVGViewElement: 'SVGElement',
-    SVGSymbolElement: 'SVGElement',
-    SVGDefsElement: 'SVGElement',
+    SVGSymbolElement: 'SVGGraphicsElement',
+    SVGDefsElement: 'SVGGraphicsElement',
     SVGDescElement: 'SVGElement',
     SVGTitleElement: 'SVGElement',
     SVGMetadataElement: 'SVGElement',
@@ -148,6 +148,9 @@ const CLASSES: &str = r#"
     Object.defineProperty(constructor, 'length', {value: 0, configurable: true});
     var parentPrototype = parent ? CONSTRUCTORS[parent].prototype : Element.prototype;
     constructor.prototype = Object.create(parentPrototype);
+    if (parent && parent !== 'Element') {
+      Object.setPrototypeOf(constructor, CONSTRUCTORS[parent]);
+    }
     Object.defineProperty(constructor.prototype, 'constructor', {
       value: constructor, writable: true, configurable: true
     });
@@ -193,6 +196,146 @@ const CLASSES: &str = r#"
     }
   }
   buildConstructors();
+
+  // ----- Enumeration constants -------------------------------------------
+
+  function makeConstantsHolder(name, constants) {
+    var constructor = function () {
+      throw new TypeError('Illegal constructor');
+    };
+    Object.defineProperty(constructor, 'name', {value: name, configurable: true});
+    Object.defineProperty(constructor.prototype, 'constructor', {
+      value: constructor, writable: true, configurable: true
+    });
+    Object.defineProperty(constructor.prototype, Symbol.toStringTag, {
+      value: name, configurable: true
+    });
+    defineConstants(constructor, constants);
+    return constructor;
+  }
+  function defineConstants(constructor, constants) {
+    for (var key in constants) {
+      var descriptor = {value: constants[key], enumerable: true, configurable: false};
+      Object.defineProperty(constructor, key, descriptor);
+      Object.defineProperty(constructor.prototype, key, descriptor);
+    }
+  }
+
+  defineConstants(CONSTRUCTORS.SVGComponentTransferFunctionElement, {
+    SVG_FECOMPONENTTRANSFER_TYPE_UNKNOWN: 0,
+    SVG_FECOMPONENTTRANSFER_TYPE_IDENTITY: 1,
+    SVG_FECOMPONENTTRANSFER_TYPE_TABLE: 2,
+    SVG_FECOMPONENTTRANSFER_TYPE_DISCRETE: 3,
+    SVG_FECOMPONENTTRANSFER_TYPE_LINEAR: 4,
+    SVG_FECOMPONENTTRANSFER_TYPE_GAMMA: 5
+  });
+  defineConstants(CONSTRUCTORS.SVGFEBlendElement, {
+    SVG_FEBLEND_MODE_UNKNOWN: 0,
+    SVG_FEBLEND_MODE_NORMAL: 1,
+    SVG_FEBLEND_MODE_MULTIPLY: 2,
+    SVG_FEBLEND_MODE_SCREEN: 3,
+    SVG_FEBLEND_MODE_DARKEN: 4,
+    SVG_FEBLEND_MODE_LIGHTEN: 5,
+    SVG_FEBLEND_MODE_OVERLAY: 6,
+    SVG_FEBLEND_MODE_COLOR_DODGE: 7,
+    SVG_FEBLEND_MODE_COLOR_BURN: 8,
+    SVG_FEBLEND_MODE_HARD_LIGHT: 9,
+    SVG_FEBLEND_MODE_SOFT_LIGHT: 10,
+    SVG_FEBLEND_MODE_DIFFERENCE: 11,
+    SVG_FEBLEND_MODE_EXCLUSION: 12,
+    SVG_FEBLEND_MODE_HUE: 13,
+    SVG_FEBLEND_MODE_SATURATION: 14,
+    SVG_FEBLEND_MODE_COLOR: 15,
+    SVG_FEBLEND_MODE_LUMINOSITY: 16
+  });
+  defineConstants(CONSTRUCTORS.SVGFEColorMatrixElement, {
+    SVG_FECOLORMATRIX_TYPE_UNKNOWN: 0,
+    SVG_FECOLORMATRIX_TYPE_MATRIX: 1,
+    SVG_FECOLORMATRIX_TYPE_SATURATE: 2,
+    SVG_FECOLORMATRIX_TYPE_HUEROTATE: 3,
+    SVG_FECOLORMATRIX_TYPE_LUMINANCETOALPHA: 4
+  });
+  defineConstants(CONSTRUCTORS.SVGFECompositeElement, {
+    SVG_FECOMPOSITE_OPERATOR_UNKNOWN: 0,
+    SVG_FECOMPOSITE_OPERATOR_OVER: 1,
+    SVG_FECOMPOSITE_OPERATOR_IN: 2,
+    SVG_FECOMPOSITE_OPERATOR_OUT: 3,
+    SVG_FECOMPOSITE_OPERATOR_ATOP: 4,
+    SVG_FECOMPOSITE_OPERATOR_XOR: 5,
+    SVG_FECOMPOSITE_OPERATOR_LIGHTER: 6,
+    SVG_FECOMPOSITE_OPERATOR_ARITHMETIC: 7
+  });
+  defineConstants(CONSTRUCTORS.SVGFEConvolveMatrixElement, {
+    SVG_EDGEMODE_UNKNOWN: 0,
+    SVG_EDGEMODE_DUPLICATE: 1,
+    SVG_EDGEMODE_WRAP: 2,
+    SVG_EDGEMODE_NONE: 3
+  });
+  defineConstants(CONSTRUCTORS.SVGFEGaussianBlurElement, {
+    SVG_EDGEMODE_UNKNOWN: 0,
+    SVG_EDGEMODE_DUPLICATE: 1,
+    SVG_EDGEMODE_WRAP: 2,
+    SVG_EDGEMODE_NONE: 3
+  });
+  defineConstants(CONSTRUCTORS.SVGFEDisplacementMapElement, {
+    SVG_CHANNEL_UNKNOWN: 0,
+    SVG_CHANNEL_R: 1,
+    SVG_CHANNEL_G: 2,
+    SVG_CHANNEL_B: 3,
+    SVG_CHANNEL_A: 4
+  });
+  defineConstants(CONSTRUCTORS.SVGFEMorphologyElement, {
+    SVG_MORPHOLOGY_OPERATOR_UNKNOWN: 0,
+    SVG_MORPHOLOGY_OPERATOR_ERODE: 1,
+    SVG_MORPHOLOGY_OPERATOR_DILATE: 2
+  });
+  defineConstants(CONSTRUCTORS.SVGFETurbulenceElement, {
+    SVG_TURBULENCE_TYPE_UNKNOWN: 0,
+    SVG_TURBULENCE_TYPE_FRACTALNOISE: 1,
+    SVG_TURBULENCE_TYPE_TURBULENCE: 2,
+    SVG_STITCHTYPE_UNKNOWN: 0,
+    SVG_STITCHTYPE_STITCH: 1,
+    SVG_STITCHTYPE_NOSTITCH: 2
+  });
+  defineConstants(CONSTRUCTORS.SVGGradientElement, {
+    SVG_SPREADMETHOD_UNKNOWN: 0,
+    SVG_SPREADMETHOD_PAD: 1,
+    SVG_SPREADMETHOD_REFLECT: 2,
+    SVG_SPREADMETHOD_REPEAT: 3
+  });
+  defineConstants(CONSTRUCTORS.SVGMarkerElement, {
+    SVG_MARKERUNITS_UNKNOWN: 0,
+    SVG_MARKERUNITS_USERSPACEONUSE: 1,
+    SVG_MARKERUNITS_STROKEWIDTH: 2,
+    SVG_MARKER_ORIENT_UNKNOWN: 0,
+    SVG_MARKER_ORIENT_AUTO: 1,
+    SVG_MARKER_ORIENT_ANGLE: 2,
+    SVG_MARKER_ORIENT_AUTO_START_REVERSE: 3
+  });
+  defineConstants(CONSTRUCTORS.SVGTextContentElement, {
+    LENGTHADJUST_UNKNOWN: 0,
+    LENGTHADJUST_SPACING: 1,
+    LENGTHADJUST_SPACINGANDGLYPHS: 2
+  });
+  defineConstants(CONSTRUCTORS.SVGTextPathElement, {
+    TEXTPATH_METHODTYPE_UNKNOWN: 0,
+    TEXTPATH_METHODTYPE_ALIGN: 1,
+    TEXTPATH_METHODTYPE_STRETCH: 2,
+    TEXTPATH_SPACINGTYPE_UNKNOWN: 0,
+    TEXTPATH_SPACINGTYPE_AUTO: 1,
+    TEXTPATH_SPACINGTYPE_EXACT: 2,
+    TEXTPATH_SIDETYPE_UNKNOWN: 0,
+    TEXTPATH_SIDETYPE_LEFT: 1,
+    TEXTPATH_SIDETYPE_RIGHT: 2
+  });
+  Object.defineProperty(globalThis, 'SVGUnitTypes', {
+    value: makeConstantsHolder('SVGUnitTypes', {
+      SVG_UNIT_TYPE_UNKNOWN: 0,
+      SVG_UNIT_TYPE_USERSPACEONUSE: 1,
+      SVG_UNIT_TYPE_OBJECTBOUNDINGBOX: 2
+    }),
+    writable: true, enumerable: true, configurable: true
+  });
 
   function interfaceOf(localName) {
     return ELEMENT_MAP[localName] || 'SVGElement';
@@ -271,6 +414,12 @@ const CLASSES: &str = r#"
       }
     });
   }
+  function addEnums(localNames, entries) {
+    localNames.forEach(function (localName) {
+      var table = props(localName);
+      for (var name in entries) table[name] = entries[name];
+    });
+  }
   function addPairs(localNames, entries) {
     localNames.forEach(function (localName) {
       var table = props(localName);
@@ -298,6 +447,64 @@ const CLASSES: &str = r#"
   addLengths(['linearGradient'], {x1: '0%', y1: '0%', x2: '100%', y2: '0%'});
   addLengths(['radialGradient'], {cx: '50%', cy: '50%', r: '50%',
                                   fx: '50%', fy: '50%', fr: '0%'});
+  var UNIT_VALUES = {1: 'userSpaceOnUse', 2: 'objectBoundingBox'};
+  addEnums(['clipPath'], {clipPathUnits: {kind: 'enum', attr: 'clipPathUnits',
+    initial: 1, values: UNIT_VALUES}});
+  addEnums(['feFuncA', 'feFuncB', 'feFuncG', 'feFuncR'], {type: {kind: 'enum', attr: 'type',
+    initial: 1, values: {1: 'identity', 2: 'table', 3: 'discrete', 4: 'linear', 5: 'gamma'}}});
+  addEnums(['feBlend'], {mode: {kind: 'enum', attr: 'mode', initial: 1,
+    values: {1: 'normal', 2: 'multiply', 3: 'screen', 4: 'darken', 5: 'lighten',
+             6: 'overlay', 7: 'color-dodge', 8: 'color-burn', 9: 'hard-light',
+             10: 'soft-light', 11: 'difference', 12: 'exclusion', 13: 'hue',
+             14: 'saturation', 15: 'color', 16: 'luminosity'}}});
+  addEnums(['feColorMatrix'], {type: {kind: 'enum', attr: 'type', initial: 1,
+    values: {1: 'matrix', 2: 'saturate', 3: 'hueRotate', 4: 'luminanceToAlpha'}}});
+  addEnums(['feComposite'], {operator: {kind: 'enum', attr: 'operator', initial: 1,
+    values: {1: 'over', 2: 'in', 3: 'out', 4: 'atop', 5: 'xor', 6: 'lighter', 7: 'arithmetic'}}});
+  addEnums(['feConvolveMatrix'], {edgeMode: {kind: 'enum', attr: 'edgeMode', initial: 1,
+    values: {1: 'duplicate', 2: 'wrap', 3: 'none'}}});
+  addEnums(['feGaussianBlur'], {edgeMode: {kind: 'enum', attr: 'edgeMode', initial: 3,
+    values: {1: 'duplicate', 2: 'wrap', 3: 'none'}}});
+  addEnums(['feDisplacementMap'], {
+    xChannelSelector: {kind: 'enum', attr: 'xChannelSelector', initial: 4,
+      values: {1: 'R', 2: 'G', 3: 'B', 4: 'A'}},
+    yChannelSelector: {kind: 'enum', attr: 'yChannelSelector', initial: 4,
+      values: {1: 'R', 2: 'G', 3: 'B', 4: 'A'}}});
+  addEnums(['feMorphology'], {operator: {kind: 'enum', attr: 'operator', initial: 1,
+    values: {1: 'erode', 2: 'dilate'}}});
+  addEnums(['feTurbulence'], {
+    type: {kind: 'enum', attr: 'type', initial: 2,
+      values: {1: 'fractalNoise', 2: 'turbulence'}},
+    stitchTiles: {kind: 'enum', attr: 'stitchTiles', initial: 2,
+      values: {1: 'stitch', 2: 'noStitch'}}});
+  addEnums(['filter'], {
+    filterUnits: {kind: 'enum', attr: 'filterUnits', initial: 2, values: UNIT_VALUES},
+    primitiveUnits: {kind: 'enum', attr: 'primitiveUnits', initial: 1, values: UNIT_VALUES}});
+  addEnums(['linearGradient', 'radialGradient'], {
+    gradientUnits: {kind: 'enum', attr: 'gradientUnits', initial: 2, values: UNIT_VALUES},
+    spreadMethod: {kind: 'enum', attr: 'spreadMethod', initial: 1,
+      values: {1: 'pad', 2: 'reflect', 3: 'repeat'}}});
+  addEnums(['marker'], {
+    markerUnits: {kind: 'enum', attr: 'markerUnits', initial: 2,
+      values: {1: 'userSpaceOnUse', 2: 'strokeWidth'}},
+    orientType: {kind: 'enum', attr: 'orient', initial: 2, orient: true, values: {}}});
+  addEnums(['mask'], {
+    maskUnits: {kind: 'enum', attr: 'maskUnits', initial: 2, values: UNIT_VALUES},
+    maskContentUnits: {kind: 'enum', attr: 'maskContentUnits', initial: 1, values: UNIT_VALUES}});
+  addEnums(['pattern'], {
+    patternUnits: {kind: 'enum', attr: 'patternUnits', initial: 2, values: UNIT_VALUES},
+    patternContentUnits: {kind: 'enum', attr: 'patternContentUnits', initial: 1, values: UNIT_VALUES}});
+  addEnums(['text', 'tspan', 'textPath'], {
+    lengthAdjust: {kind: 'enum', attr: 'lengthAdjust', initial: 1,
+      values: {1: 'spacing', 2: 'spacingAndGlyphs'}}});
+  addEnums(['textPath'], {
+    method: {kind: 'enum', attr: 'method', initial: 1,
+      values: {1: 'align', 2: 'stretch'}},
+    spacing: {kind: 'enum', attr: 'spacing', initial: 2,
+      values: {1: 'auto', 2: 'exact'}},
+    side: {kind: 'enum', attr: 'side', initial: 1,
+      values: {1: 'left', 2: 'right'}}});
+
   addLengths(['text', 'tspan', 'textPath'], {textLength: '0'});
   addLengths(['textPath'], {startOffset: '0'});
   var PRIMITIVES = ['feBlend', 'feColorMatrix', 'feComponentTransfer', 'feComposite',
@@ -328,8 +535,8 @@ const CLASSES: &str = r#"
   addNumbers(['feTurbulence'], {seed: 0});
   addNumbers(['feOffset'], {dx: 0, dy: 0});
   addAngles(['marker'], {orientAngle: {attr: 'orient', defaultValue: '0'}});
-  props('svg').viewBox = {kind: 'rect', attr: 'viewBox'};
   ['svg', 'symbol', 'marker', 'pattern', 'view', 'image', 'feImage'].forEach(function (localName) {
+    props(localName).viewBox = {kind: 'rect', attr: 'viewBox'};
     props(localName).preserveAspectRatio = {kind: 'preserveAspectRatio',
                                             attr: 'preserveAspectRatio'};
   });
@@ -347,12 +554,19 @@ const CLASSES: &str = r#"
     [{attr: 'kernelUnitLength', x: 'kernelUnitLengthX', y: 'kernelUnitLengthY',
       defaultX: 0, defaultY: 0}]);
 
-  addStrings(['a'], {target: 'target', href: 'href'});
-  addStrings(['script'], {href: 'href'});
+  props('a').target = {kind: 'plain', attr: 'target'};
+  props('a').hreflang = {kind: 'plain', attr: 'hreflang'};
+  props('a').type = {kind: 'plain', attr: 'type'};
+  props('a').rel = {kind: 'plain', attr: 'rel'};
+  props('a').ping = {kind: 'plain', attr: 'ping'};
+  props('a').download = {kind: 'plain', attr: 'download'};
+  props('a').referrerPolicy = {kind: 'referrerPolicy', attr: 'referrerpolicy'};
+  addStrings(['a', 'script'], {href: 'href'});
   props('script').type = {kind: 'plain', attr: 'type'};
+  props('script').referrerPolicy = {kind: 'referrerPolicy', attr: 'referrerpolicy'};
   addStrings(['image', 'use', 'feImage', 'linearGradient', 'radialGradient',
               'pattern', 'filter', 'textPath', 'animate', 'set',
-              'animateMotion', 'animateTransform'], {href: 'href'});
+              'animateMotion', 'animateTransform', 'mpath'], {href: 'href'});
 
   ['feConvolveMatrix'].forEach(function (localName) {
     props(localName).preserveAlpha = {kind: 'boolean', attr: 'preserveAlpha'};
@@ -476,6 +690,18 @@ const CLASSES: &str = r#"
           if (spec.kind === 'pair' || spec.kind === 'pairInteger') {
             return globalThis.__zipSvgPairNumber(this, spec);
           }
+          if (spec.kind === 'enum') {
+            return globalThis.__zipSvgAnimatedEnumeration(this, spec.attr, spec);
+          }
+          if (spec.kind === 'referrerPolicy') {
+            var policy = this.getAttribute(spec.attr);
+            if (policy === null || policy === undefined) return '';
+            var lowered = String(policy).replace(/[\t\n\f\r ]+/g, ' ').trim().toLowerCase();
+            var known = ['', 'no-referrer', 'no-referrer-when-downgrade',
+              'same-origin', 'origin', 'strict-origin', 'origin-when-cross-origin',
+              'strict-origin-when-cross-origin', 'unsafe-url'];
+            return known.indexOf(lowered) === -1 ? '' : lowered;
+          }
           if (spec.kind === 'plain') {
             var raw = this.getAttribute(spec.attr);
             return raw === null ? '' : String(raw);
@@ -491,7 +717,7 @@ const CLASSES: &str = r#"
       if (isSvg(this)) {
         var spec = findProperty(this, name);
         if (spec !== undefined) {
-          if (spec.kind === 'plain') {
+          if (spec.kind === 'plain' || spec.kind === 'referrerPolicy') {
             this.setAttribute(spec.attr, String(value));
             return;
           }
@@ -507,6 +733,12 @@ const CLASSES: &str = r#"
       }
       if (previous && typeof previous.set === 'function') {
         previous.set.call(this, value);
+        return;
+      }
+      if (!isSvg(this) || findProperty(this, name) === undefined) {
+        Object.defineProperty(this, name, {
+          value: value, writable: true, enumerable: true, configurable: true
+        });
       }
     };
     Object.defineProperty(Element.prototype, name, descriptor);
@@ -589,6 +821,87 @@ const CLASSES: &str = r#"
     }
   });
 
+  // viewportElement
+  var previousViewport = Object.getOwnPropertyDescriptor(Element.prototype, 'viewportElement');
+  Object.defineProperty(Element.prototype, 'viewportElement', {
+    configurable: true, enumerable: true,
+    get: function () {
+      if (!isSvg(this)) {
+        return previousViewport && previousViewport.get ? previousViewport.get.call(this) : undefined;
+      }
+      var node = this.parentNode;
+      while (node && node.nodeType === 1) {
+        if (node.namespaceURI !== SVG_NS) return null;
+        if (node.localName === 'svg') return node;
+        node = node.parentNode;
+      }
+      return null;
+    }
+  });
+
+  function isOutermostSvg(element) {
+    if (!isSvg(element) || element.localName !== 'svg') return false;
+    var node = element.parentNode;
+    while (node && node.nodeType === 1) {
+      if (node.namespaceURI !== SVG_NS) return true;
+      if (node.localName === 'svg') return false;
+      node = node.parentNode;
+    }
+    return true;
+  }
+
+  var SCALE_STATE = new WeakMap();
+  Object.defineProperty(Element.prototype, 'currentScale', {
+    configurable: true, enumerable: true,
+    get: function () {
+      if (!isOutermostSvg(this)) return isSvg(this) && this.localName === 'svg' ? 1 : undefined;
+      var value = SCALE_STATE.get(this);
+      return value === undefined ? 1 : value;
+    },
+    set: function (value) {
+      if (!isOutermostSvg(this)) return;
+      var number = Number(value);
+      if (!Number.isFinite(number) || number === 0) return;
+      SCALE_STATE.set(this, number);
+    }
+  });
+
+  var TRANSLATE_STATE = new WeakMap();
+  function translateFor(element) {
+    var existing = TRANSLATE_STATE.get(element);
+    if (existing !== undefined) return existing;
+    var state = {x: 0, y: 0, outermost: isOutermostSvg(element)};
+    var prototype = typeof globalThis.DOMPoint === 'function'
+      ? globalThis.DOMPoint.prototype : Object.prototype;
+    var point = Object.create(prototype);
+    function defineAxis(name) {
+      Object.defineProperty(point, name, {
+        configurable: true, enumerable: true,
+        get: function () { return state[name]; },
+        set: function (value) {
+          if (!state.outermost) {
+            throw new globalThis.DOMException('The current translate is read only.',
+              'NoModificationAllowedError');
+          }
+          state[name] = Number(value);
+        }
+      });
+    }
+    defineAxis('x');
+    defineAxis('y');
+    Object.defineProperty(point, 'z', {value: 0, writable: true, enumerable: true, configurable: true});
+    Object.defineProperty(point, 'w', {value: 1, writable: true, enumerable: true, configurable: true});
+    TRANSLATE_STATE.set(element, point);
+    return point;
+  }
+  Object.defineProperty(Element.prototype, 'currentTranslate', {
+    configurable: true, enumerable: true,
+    get: function () {
+      if (!isSvg(this) || this.localName !== 'svg') return undefined;
+      return translateFor(this);
+    }
+  });
+
   // ----- SVGSVGElement factories and methods ----------------------------
 
   function installSvgMethod(name, method) {
@@ -630,6 +943,58 @@ const CLASSES: &str = r#"
   installSvgMethod('createSVGTransformFromMatrix', function (matrix) {
     if (arguments.length < 1) throw new TypeError('createSVGTransformFromMatrix needs 1 argument.');
     return globalThis.__zipSvgMakeTransform(matrix);
+  });
+
+  function installElementMethod(localNames, name, method) {
+    var previous = Object.getOwnPropertyDescriptor(Element.prototype, name);
+    Object.defineProperty(Element.prototype, name, {
+      configurable: true, enumerable: true, writable: true,
+      value: function () {
+        if (isSvg(this) && localNames.indexOf(this.localName) !== -1) {
+          return method.apply(this, arguments);
+        }
+        if (previous && typeof previous.value === 'function') {
+          return previous.value.apply(this, arguments);
+        }
+        return undefined;
+      }
+    });
+  }
+  installElementMethod(['marker'], 'setOrientToAngle', function (angle) {
+    if (arguments.length < 1) throw new TypeError('setOrientToAngle needs 1 argument.');
+    var raw = globalThis.__zipSvgAngleRead(angle);
+    this.setAttribute('orient', globalThis.__zipSvgAngleText(raw));
+  });
+  installElementMethod(['marker'], 'setOrientToAuto', function () {
+    this.setAttribute('orient', 'auto');
+  });
+  var ANIMATION_TIME = new WeakMap();
+  installElementMethod(['svg'], 'pauseAnimations', function () {});
+  installElementMethod(['svg'], 'unpauseAnimations', function () {});
+  installElementMethod(['svg'], 'setCurrentTime', function (seconds) {
+    ANIMATION_TIME.set(this, Number(seconds) || 0);
+  });
+  installElementMethod(['svg'], 'getCurrentTime', function () {
+    var time = ANIMATION_TIME.get(this);
+    return time === undefined ? 0 : time;
+  });
+  installElementMethod(['animate', 'set', 'animateMotion', 'animateTransform'],
+    'beginElement', function () {});
+  installElementMethod(['animate', 'set', 'animateMotion', 'animateTransform'],
+    'beginElementAt', function () {});
+  installElementMethod(['animate', 'set', 'animateMotion', 'animateTransform'],
+    'endElement', function () {});
+  installElementMethod(['animate', 'set', 'animateMotion', 'animateTransform'],
+    'endElementAt', function () {});
+  installSvgMethod('deselectAll', function () {
+    var view = this.ownerDocument && this.ownerDocument.defaultView;
+    var selection = view && typeof view.getSelection === 'function' ? view.getSelection() : null;
+    if (!selection && typeof globalThis.getSelection === 'function') {
+      selection = globalThis.getSelection();
+    }
+    if (selection && typeof selection.removeAllRanges === 'function') {
+      selection.removeAllRanges();
+    }
   });
 })();
 "#;

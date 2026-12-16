@@ -550,6 +550,16 @@ const CLASSES: &str = r#"
     });
   };
 
+  // `document.images`: the live collection of the image elements of the
+  // document.
+  globalThis.__zipDocumentImages = function (document) {
+    return collectionFrom(function () {
+      return descendants(document, function (element) {
+        return element.localName === 'img' && element.namespaceURI === XHTML_NS;
+      });
+    });
+  };
+
   globalThis.HTMLCollection = HTMLCollection;
 })();
 "#;

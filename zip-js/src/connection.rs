@@ -557,6 +557,7 @@ const CLASSES: &str = r#"
   // Image resource loading. The engine decodes no image itself; the request
   // runs through fetch and the element reports load or error like a browser.
   var IMAGE_STATE = new WeakMap();
+  var IMAGE_CURRENT_SRC = new WeakMap();
   var IMAGE_PENDING = new WeakSet();
   function fireImageEvent(node, type) {
     var document = node.ownerDocument || globalThis.document;
@@ -603,7 +604,6 @@ const CLASSES: &str = r#"
     }
     function notRendered(el) {
       if (el === null || el === undefined || el.nodeType !== 1) return false;
-      if (el.hasAttribute && el.hasAttribute('hidden')) return true;
       var style = styleOf(el);
       return style !== null && String(style.display).toLowerCase() === 'none';
     }
@@ -632,8 +632,14 @@ const CLASSES: &str = r#"
       while (sibling) {
         var style = styleOf(sibling);
         if (style !== null) {
-          var height = parseFloat(style.height);
-          if (height > 0) offset += height;
+          var display = String(style.display || '').toLowerCase();
+          // Inline-level siblings share lines rather than stacking, so their
+          // heights do not push the image past the viewport.
+          if (display !== 'inline' && display !== 'inline-block' &&
+              display !== 'inline-flex' && display !== 'inline-grid') {
+            var height = parseFloat(style.height);
+            if (height > 0) offset += height;
+          }
         }
         sibling = sibling.previousElementSibling;
       }
@@ -642,7 +648,7 @@ const CLASSES: &str = r#"
     var viewport = view && typeof view.innerHeight === 'number' ? view.innerHeight : 768;
     return offset > viewport;
   }
-  function startImageLoad(node, retried) {
+  function startImageLoad(node, retried, reuse) {
     if (node === null || typeof node !== 'object' || node.nodeType !== 1 ||
         node.localName !== 'img') {
       return;
@@ -651,21 +657,50 @@ const CLASSES: &str = r#"
     if (space !== XHTML && space !== SVG) {
       return;
     }
-    var src = node.getAttribute('src');
-    if (src === null || src === undefined) {
+    var ownerDocument = node.ownerDocument;
+    if (ownerDocument === null || ownerDocument === undefined ||
+        ownerDocument.defaultView === null || ownerDocument.defaultView === undefined) {
       return;
     }
-    var source = String(src).trim();
-    if (source === '') {
+    if (typeof node.getRootNode === 'function') {
+      var root = node.getRootNode();
+      if (root !== null && root !== undefined && root.nodeType === 11) {
+        return;
+      }
+    }
+    var selected = null;
+    if (reuse === true) {
+      var kept = IMAGE_CURRENT_SRC.get(node);
+      if (typeof kept === 'string' && kept !== '') {
+        selected = {url: kept};
+      }
+    }
+    if (selected === null && typeof globalThis.__zipImageSelectSource === 'function') {
+      selected = globalThis.__zipImageSelectSource(node);
+    }
+    if (selected === null || selected === undefined ||
+        typeof selected.url !== 'string' || selected.url === '') {
+      IMAGE_CURRENT_SRC.set(node, '');
+      if (IMAGE_STATE.get(node) !== undefined) IMAGE_STATE.delete(node);
       return;
     }
+    var source = selected.url;
+    IMAGE_CURRENT_SRC.set(node, source);
     // A source set on a detached element waits one microtask, so a script can
     // set `loading=lazy` or attach listeners before the request starts.
     if (node.isConnected !== true && retried !== true) {
       if (!IMAGE_PENDING.has(node)) {
         IMAGE_PENDING.add(node);
+        var pendingDocument = node.ownerDocument;
+        var pendingEpoch = pendingDocument &&
+          typeof pendingDocument.__zipLoadEpoch === 'number'
+          ? pendingDocument.__zipLoadEpoch : 0;
         Promise.resolve().then(function () {
           IMAGE_PENDING.delete(node);
+          var owner = node.ownerDocument || globalThis.document;
+          var epoch = owner && typeof owner.__zipLoadEpoch === 'number'
+            ? owner.__zipLoadEpoch : 0;
+          if (owner !== pendingDocument || epoch !== pendingEpoch) return;
           startImageLoad(node, true);
         });
       }
@@ -728,12 +763,24 @@ const CLASSES: &str = r#"
   globalThis.__zipImageSourceChanged = function (node) {
     startImageLoad(node);
   };
+  globalThis.__zipImageResume = function (node) {
+    startImageLoad(node, true, true);
+  };
+  globalThis.__zipImageStoredCurrentSrc = function (node) {
+    return IMAGE_CURRENT_SRC.has(node) ? IMAGE_CURRENT_SRC.get(node) : null;
+  };
+  globalThis.__zipImageReload = function (node) {
+    startImageLoad(node);
+  };
   globalThis.__zipImageComplete = function (node) {
     if (node === null || typeof node !== 'object' || node.localName !== 'img') {
       return true;
     }
     var src = node.getAttribute('src');
-    if (src === null || String(src).trim() === '') return true;
+    var srcset = node.getAttribute('srcset');
+    var hasSrc = src !== null && String(src).trim() !== '';
+    var hasSrcset = srcset !== null && String(srcset).trim() !== '';
+    if (!hasSrc && !hasSrcset) return true;
     var state = IMAGE_STATE.get(node);
     return state === undefined ? false : state.complete === true;
   };
@@ -855,6 +902,10 @@ const CLASSES: &str = r#"
 })();
 "#;
 
+/// The image source selection: the `srcset` and `sizes` parser and the
+/// candidate selection used by the image loader above.
+const IMAGE_SOURCE: &str = include_str!("image_source.js");
+
 /// Installs the post-connection hook into the realm.
 ///
 /// The `innerText` and `outerText` accessors belong to the `interfaces`
@@ -869,6 +920,13 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     script
         .run(scope)
         .ok_or_else(|| error("cannot install the connection classes"))?;
+    let image_source = string(scope, IMAGE_SOURCE)
+        .ok_or_else(|| error("cannot allocate the image source module"))?;
+    let image_script = v8::Script::compile(scope, image_source, None)
+        .ok_or_else(|| error("cannot compile the image source module"))?;
+    image_script
+        .run(scope)
+        .ok_or_else(|| error("cannot install the image source module"))?;
     let global = scope.get_current_context().global(scope);
     super::bindings::set_function(scope, global, "__zipScriptHasStarted", script_has_started);
     super::bindings::set_function(scope, global, "__zipScriptMarkStarted", script_mark_started);
@@ -1084,6 +1142,53 @@ pub(crate) fn clear() {
     FORCE_ASYNC_SCRIPTS.with(|cell| cell.borrow_mut().clear());
 }
 
+/// Tells the connection module that an attribute of an image or a `source`
+/// element changed, so the element selects its source again and loads it.
+///
+/// Only the attributes that take part in source selection reach the
+/// JavaScript hook; every other attribute write returns after the name check.
+pub(crate) fn image_attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeId, name: &str) {
+    if !(name.eq_ignore_ascii_case("src")
+        || name.eq_ignore_ascii_case("srcset")
+        || name.eq_ignore_ascii_case("sizes")
+        || name.eq_ignore_ascii_case("loading")
+        || name.eq_ignore_ascii_case("media")
+        || name.eq_ignore_ascii_case("type"))
+    {
+        return;
+    }
+    let is_image = super::with_session(|session| {
+        session
+            .document
+            .node(node)
+            .and_then(|node| node.data().as_element())
+            .is_some_and(|element| matches!(element.name(), "img" | "source"))
+    })
+    .unwrap_or(false);
+    if !is_image {
+        return;
+    }
+    let global = scope.get_current_context().global(scope);
+    let hook_name = if name.eq_ignore_ascii_case("loading") {
+        "__zipImageResume"
+    } else {
+        "__zipImageSourceChanged"
+    };
+    let Some(key) = string(scope, hook_name) else {
+        return;
+    };
+    let Some(hook) = global
+        .get(scope, key.into())
+        .and_then(|value| Local::<v8::Function>::try_from(value).ok())
+    else {
+        return;
+    };
+    let object = node_object(scope, node);
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    hook.call(&try_catch, global.into(), &[object.into()]);
+}
+
 /// Tells the connection module that an attribute of a script element changed.
 ///
 /// The standard prepares a script when its `src`, `type` or `language`
@@ -1171,7 +1276,10 @@ fn subtree_needs_connection(
                 return true;
             }
             let name = element.name();
-            if matches!(name, "script" | "iframe" | "frame" | "meta" | "link" | "img") {
+            if matches!(
+                name,
+                "script" | "iframe" | "frame" | "meta" | "link" | "img"
+            ) {
                 return true;
             }
             if name == "template" {

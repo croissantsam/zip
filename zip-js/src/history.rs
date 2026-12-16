@@ -113,6 +113,7 @@ const HISTORY: &str = r#"
     entries.splice(current + 1);
     entries.push(parseState(text));
     current = entries.length - 1;
+    notifyNavigation(url, parseState(text), 'push');
   }
 
   function replaceState(state, unused) {
@@ -128,6 +129,24 @@ const HISTORY: &str = r#"
       : '';
     globalThis.__zipHistoryReplace(text, url);
     entries[current] = parseState(text);
+    notifyNavigation(url, parseState(text), 'replace');
+  }
+
+  function notifyNavigation(url, state, type) {
+    if (typeof globalThis.__zipNavigationHistoryChange !== 'function') return;
+    var base = globalThis.location && typeof globalThis.location.href === 'string'
+      ? globalThis.location.href
+      : (globalThis.document && typeof globalThis.document.URL === 'string'
+        ? globalThis.document.URL : 'about:blank');
+    var target = base;
+    if (url !== '') {
+      try {
+        target = new URL(url, base).href;
+      } catch (error) {
+        target = base;
+      }
+    }
+    globalThis.__zipNavigationHistoryChange(target, state, type);
   }
 
   function go() {

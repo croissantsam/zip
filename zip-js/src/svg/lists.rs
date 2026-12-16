@@ -73,7 +73,13 @@ const CLASSES: &str = r#"
     return values;
   }
 
-  function parseStringList(raw) {
+  function parseStringList(raw, attr) {
+    if (attr === 'systemLanguage') {
+      if (raw === null || raw === undefined) return [];
+      return String(raw).split(',').map(function (part) {
+        return part.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
+      });
+    }
     return tokens(raw);
   }
 
@@ -343,7 +349,7 @@ const CLASSES: &str = r#"
     var raw = state.element.getAttribute(state.attr);
     if (raw === state.lastRaw) return;
     state.lastRaw = raw;
-    var parsed = KINDS[state.kind].parse(raw);
+    var parsed = KINDS[state.kind].parse(raw, state.attr);
     if (state.kind === 'string') {
       state.items = parsed;
       syncIndices(state);

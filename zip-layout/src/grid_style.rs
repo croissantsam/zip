@@ -96,6 +96,24 @@ pub(crate) fn is_grid(style: Option<&ComputedStyle<'_>>) -> bool {
         || text.eq_ignore_ascii_case("inline grid-lanes")
 }
 
+/// Returns the intrinsic content width of a grid container when every column
+/// track is a fixed size, for a float or positioned box that shrinks to fit.
+pub(crate) fn intrinsic_width(style: Option<&ComputedStyle<'_>>, available: f32) -> Option<f32> {
+    let gap = gap(style, true, available, None);
+    let (tracks, fit) = marked_tracks(style, PropertyId::GridTemplateColumns, available, true, gap);
+    if tracks.is_empty() || fit.iter().any(|eligible| *eligible) {
+        return None;
+    }
+    let mut total = 0.0;
+    for track in &tracks {
+        match track {
+            Track::Px(size) => total += size,
+            _ => return None,
+        }
+    }
+    Some(total + gap * (tracks.len().saturating_sub(1)) as f32)
+}
+
 /// Reads one placement line from its declared text.
 pub(crate) fn line_text(text: &str) -> Line {
     let text = text.trim();

@@ -201,11 +201,14 @@ const CLASSES: &str = r#"
   function makeLength(initial) {
     var object = Object.create(SVGLength.prototype);
     var state = {unitType: 1, valueInSpecifiedUnits: 0, element: null, attr: null,
-                 defaultText: '0', lastRaw: undefined, guard: null, onChange: null};
+                 defaultText: '0', lastRaw: undefined, guard: null, onChange: null,
+                 readOnly: false};
     if (initial && initial.element) {
       state.element = initial.element;
       state.attr = initial.attr;
       state.defaultText = initial.defaultText === undefined ? '0' : initial.defaultText;
+      state.readOnly = initial.readOnly === true;
+      state.animated = initial.animated === true;
       syncLength(state);
     } else if (initial) {
       state.unitType = initial.unitType;
@@ -220,12 +223,30 @@ const CLASSES: &str = r#"
     syncLength(state);
     return state;
   }
+  function animatedValue(element, attr) {
+    var hook = globalThis.__zipSvgAnimatedValue;
+    if (typeof hook !== 'function') return null;
+    try {
+      var value = hook(element, attr);
+      if (value === null || value === undefined) return null;
+      return String(value);
+    } catch (error) {
+      return null;
+    }
+  }
   function syncLength(state) {
     if (state.element === null || state.element === undefined) return;
-    var raw = state.element.getAttribute(state.attr);
+    var raw = state.animated === true
+      ? (animatedValue(state.element, state.attr) ?? state.element.getAttribute(state.attr))
+      : state.element.getAttribute(state.attr);
     if (raw === state.lastRaw) return;
     state.lastRaw = raw;
     var parsed = raw === null ? null : parseLength(raw);
+    if (parsed !== null && parsed.valueInSpecifiedUnits < 0 &&
+        (state.attr === 'r' || state.attr === 'rx' || state.attr === 'ry' ||
+         state.attr === 'width' || state.attr === 'height')) {
+      parsed = null;
+    }
     if (parsed === null) parsed = parseLength(state.defaultText);
     if (parsed === null) parsed = {unitType: 1, valueInSpecifiedUnits: 0};
     state.unitType = parsed.unitType;
@@ -238,13 +259,64 @@ const CLASSES: &str = r#"
     state.element.setAttribute(state.attr, text);
   }
   function guardLength(state) {
+    if (state.readOnly) {
+      throw new globalThis.DOMException('The length is read only.',
+        'NoModificationAllowedError');
+    }
     if (typeof state.guard === 'function') state.guard();
   }
   function changedLength(state) {
     writeLength(state);
     if (typeof state.onChange === 'function') state.onChange();
   }
+  function lengthAxis(attr) {
+    if (attr === 'x' || attr === 'cx' || attr === 'rx' || attr === 'x1' ||
+        attr === 'x2' || attr === 'width' || attr === 'dx' || attr === 'textLength') {
+      return 'width';
+    }
+    if (attr === 'y' || attr === 'cy' || attr === 'ry' || attr === 'y1' ||
+        attr === 'y2' || attr === 'height' || attr === 'dy') {
+      return 'height';
+    }
+    return 'diagonal';
+  }
+  function svgAncestor(element) {
+    var node = element;
+    while (node !== null && node !== undefined && node.nodeType === 1) {
+      if (node.namespaceURI === SVG_NS && node.localName === 'svg') return node;
+      node = node.parentNode;
+    }
+    return null;
+  }
+  function viewportNumber(svg, name, fallback) {
+    var raw = svg.getAttribute(name);
+    if (raw === null || raw === undefined) return fallback;
+    var text = String(raw).replace(TRIM, '');
+    if (text === '') return fallback;
+    var parsed = parseNumberWithUnit(text);
+    if (parsed === null || parsed.value <= 0) return fallback;
+    if (parsed.unit === '%') {
+      var extent = name === 'width' ? (globalThis.innerWidth || 1024)
+        : (globalThis.innerHeight || 768);
+      return parsed.value * extent / 100;
+    }
+    return parsed.value;
+  }
+  function percentBasis(state) {
+    if (!state.element || !state.attr) return 100;
+    var svg = svgAncestor(state.element);
+    if (svg === null) return 100;
+    var width = viewportNumber(svg, 'width', 300);
+    var height = viewportNumber(svg, 'height', 150);
+    var axis = lengthAxis(state.attr);
+    if (axis === 'width') return width;
+    if (axis === 'height') return height;
+    return Math.sqrt(width * width + height * height) / Math.sqrt(2);
+  }
   function lengthValue(state) {
+    if (state.unitType === 2) {
+      return clampFloat(state.valueInSpecifiedUnits * percentBasis(state) / 100);
+    }
     var unit = lengthUnitForType(state.unitType);
     if (unit === null) unit = LENGTH_UNITS[''];
     return clampFloat(state.valueInSpecifiedUnits * unit.factor);
@@ -264,7 +336,11 @@ const CLASSES: &str = r#"
       var number = toFloat(value);
       var unit = lengthUnitForType(state.unitType) || LENGTH_UNITS[''];
       guardLength(state);
-      state.valueInSpecifiedUnits = clampFloat(number / unit.factor);
+      if (state.unitType === 2) {
+        state.valueInSpecifiedUnits = clampFloat(number / percentBasis(state) * 100);
+      } else {
+        state.valueInSpecifiedUnits = clampFloat(number / unit.factor);
+      }
       changedLength(state);
     });
   accessor(SVGLength.prototype, 'valueInSpecifiedUnits',
@@ -310,10 +386,13 @@ const CLASSES: &str = r#"
     requireLengthUnit(type);
     var state = lengthState(this);
     guardLength(state);
-    var oldUnit = lengthUnitForType(state.unitType) || LENGTH_UNITS[''];
-    var newUnit = lengthUnitForType(type);
-    state.valueInSpecifiedUnits = clampFloat(
-      (state.valueInSpecifiedUnits * oldUnit.factor) / newUnit.factor);
+    var absolute = lengthValue(state);
+    if (type === 2) {
+      state.valueInSpecifiedUnits = clampFloat(absolute / percentBasis(state) * 100);
+    } else {
+      var newUnit = lengthUnitForType(type);
+      state.valueInSpecifiedUnits = clampFloat(absolute / newUnit.factor);
+    }
     state.unitType = type;
     changedLength(state);
   });
@@ -382,6 +461,7 @@ const CLASSES: &str = r#"
       state.element = initial.element;
       state.attr = initial.attr;
       state.defaultText = initial.defaultText === undefined ? '0' : initial.defaultText;
+      state.animated = initial.animated === true;
       syncAngle(state);
     } else if (initial) {
       state.unitType = initial.unitType;
@@ -398,7 +478,9 @@ const CLASSES: &str = r#"
   }
   function syncAngle(state) {
     if (state.element === null || state.element === undefined) return;
-    var raw = state.element.getAttribute(state.attr);
+    var raw = state.animated === true
+      ? (animatedValue(state.element, state.attr) ?? state.element.getAttribute(state.attr))
+      : state.element.getAttribute(state.attr);
     if (raw === state.lastRaw) return;
     state.lastRaw = raw;
     var parsed = raw === null ? null : parseAngle(raw);
@@ -424,7 +506,10 @@ const CLASSES: &str = r#"
   }
 
   accessor(SVGAngle.prototype, 'unitType',
-    function () { return angleState(this).unitType; });
+    function () {
+      var type = angleState(this).unitType;
+      return type === 5 ? 0 : type;
+    });
   accessor(SVGAngle.prototype, 'value',
     function () { return angleValue(angleState(this)); },
     function (value) {
@@ -852,6 +937,7 @@ const CLASSES: &str = r#"
     var state = {kind: kind, element: element, attr: attr,
                  options: options || {}, baseVal: null, animVal: null};
     state.baseVal = makeBaseValue(state);
+    state.animVal = makeAnimValue(state);
     ANIMATED.set(object, state);
     return object;
   }
@@ -866,20 +952,47 @@ const CLASSES: &str = r#"
     }
     return null;
   }
+  function makeAnimValue(state) {
+    if (state.kind === 'length') {
+      return makeLength({element: state.element, attr: state.attr,
+                         defaultText: state.options.defaultValue || '0',
+                         readOnly: true, animated: true});
+    }
+    if (state.kind === 'angle') {
+      return makeAngle({element: state.element, attr: state.attr,
+                        defaultText: state.options.defaultValue || '0',
+                        readOnly: true, animated: true});
+    }
+    return null;
+  }
   accessor(SVGAnimatedLength.prototype, 'baseVal',
     function () { return animatedState(this).baseVal; });
   accessor(SVGAnimatedLength.prototype, 'animVal',
-    function () { return animatedState(this).baseVal; });
+    function () {
+      var state = animatedState(this);
+      return state.animVal === null ? state.baseVal : state.animVal;
+    });
   accessor(SVGAnimatedAngle.prototype, 'baseVal',
     function () { return animatedState(this).baseVal; });
   accessor(SVGAnimatedAngle.prototype, 'animVal',
-    function () { return animatedState(this).baseVal; });
+    function () {
+      var state = animatedState(this);
+      return state.animVal === null ? state.baseVal : state.animVal;
+    });
 
   function numberValue(state) {
     var raw = state.element.getAttribute(state.attr);
     var parsed = raw === null ? null : parseNumber(raw);
     if (parsed === null) return state.options.defaultValue || 0;
     return parsed;
+  }
+  function animatedNumberValue(state) {
+    var animated = animatedValue(state.element, state.attr);
+    if (animated !== null) {
+      var parsed = parseNumber(animated);
+      if (parsed !== null) return parsed;
+    }
+    return numberValue(state);
   }
   accessor(SVGAnimatedNumber.prototype, 'baseVal',
     function () { return numberValue(animatedState(this)); },
@@ -889,22 +1002,59 @@ const CLASSES: &str = r#"
       state.element.setAttribute(state.attr, formatNumber(number));
     });
   accessor(SVGAnimatedNumber.prototype, 'animVal',
-    function () { return numberValue(animatedState(this)); });
+    function () { return animatedNumberValue(animatedState(this)); });
 
+  var XLINK_NS = 'http://www.w3.org/1999/xlink';
   function stringValue(state) {
+    if (state.attr === 'href' && state.element.namespaceURI === SVG_NS) {
+      var own = typeof state.element.getAttributeNS === 'function'
+        ? state.element.getAttributeNS(null, 'href')
+        : state.element.getAttribute('href');
+      if (own !== null && own !== undefined) return String(own);
+      var linked = typeof state.element.getAttributeNS === 'function'
+        ? state.element.getAttributeNS(XLINK_NS, 'href') : null;
+      return linked === null || linked === undefined ? '' : String(linked);
+    }
     var raw = state.element.getAttribute(state.attr);
     return raw === null ? '' : String(raw);
   }
+  function writeString(state, value) {
+    var text = String(value);
+    if (state.attr === 'href' && state.element.namespaceURI === SVG_NS) {
+      var hasOwn = typeof state.element.hasAttributeNS === 'function'
+        ? state.element.hasAttributeNS(null, 'href')
+        : state.element.hasAttribute('href');
+      var hasXlink = typeof state.element.hasAttributeNS === 'function' &&
+        state.element.hasAttributeNS(XLINK_NS, 'href');
+      if (!hasOwn && hasXlink) {
+        state.element.setAttributeNS(XLINK_NS, 'xlink:href', text);
+      } else {
+        state.element.setAttribute('href', text);
+      }
+      return;
+    }
+    state.element.setAttribute(state.attr, text);
+  }
   accessor(SVGAnimatedString.prototype, 'baseVal',
     function () { return stringValue(animatedState(this)); },
-    function (value) { animatedState(this).element.setAttribute(animatedState(this).attr, String(value)); });
+    function (value) { writeString(animatedState(this), value); });
   accessor(SVGAnimatedString.prototype, 'animVal',
-    function () { return stringValue(animatedState(this)); });
+    function () {
+      var state = animatedState(this);
+      var animated = animatedValue(state.element, state.attr);
+      if (animated !== null) return animated;
+      return stringValue(state);
+    });
 
   function booleanValue(state) {
     var raw = state.element.getAttribute(state.attr);
     if (raw === null) return false;
     return String(raw).toLowerCase() !== 'false';
+  }
+  function animatedBooleanValue(state) {
+    var animated = animatedValue(state.element, state.attr);
+    if (animated !== null) return animated.toLowerCase() !== 'false';
+    return booleanValue(state);
   }
   accessor(SVGAnimatedBoolean.prototype, 'baseVal',
     function () { return booleanValue(animatedState(this)); },
@@ -914,13 +1064,21 @@ const CLASSES: &str = r#"
       else state.element.removeAttribute(state.attr);
     });
   accessor(SVGAnimatedBoolean.prototype, 'animVal',
-    function () { return booleanValue(animatedState(this)); });
+    function () { return animatedBooleanValue(animatedState(this)); });
 
   function integerValue(state) {
     var raw = state.element.getAttribute(state.attr);
     var parsed = raw === null ? null : parseInteger(raw);
     if (parsed === null) return state.options.defaultValue || 0;
     return parsed;
+  }
+  function animatedIntegerValue(state) {
+    var animated = animatedValue(state.element, state.attr);
+    if (animated !== null) {
+      var parsed = parseInteger(animated);
+      if (parsed !== null) return parsed;
+    }
+    return integerValue(state);
   }
   accessor(SVGAnimatedInteger.prototype, 'baseVal',
     function () { return integerValue(animatedState(this)); },
@@ -931,7 +1089,7 @@ const CLASSES: &str = r#"
       state.element.setAttribute(state.attr, String(number | 0));
     });
   accessor(SVGAnimatedInteger.prototype, 'animVal',
-    function () { return integerValue(animatedState(this)); });
+    function () { return animatedIntegerValue(animatedState(this)); });
 
   // The wrappers are created once per element and property, so reading a
   // property twice returns the same object (WebIDL [SameObject]).
@@ -1137,6 +1295,83 @@ const CLASSES: &str = r#"
     });
   };
 
+  // ----- SVGAnimatedEnumeration ------------------------------------------
+
+  var ENUM_STATE = new WeakMap();
+  function enumBaseValue(state) {
+    var raw = state.element.getAttribute(state.attr);
+    if (state.options.orient) {
+      if (raw === null) return 2;
+      var text = String(raw).replace(TRIM, '');
+      if (text === 'auto') return 1;
+      if (text === 'auto-start-reverse') return 3;
+      return 2;
+    }
+    if (raw === null) return state.options.initial;
+    var keyword = String(raw).replace(TRIM, '');
+    for (var key in state.options.values) {
+      if (state.options.values[key] === keyword) return Number(key);
+    }
+    return state.options.initial;
+  }
+  function enumSetter(state, value) {
+    var number = Number(value);
+    if (!Number.isFinite(number)) number = 0;
+    number = Math.trunc(number);
+    number = number % 65536;
+    if (number < 0) number += 65536;
+    if (state.options.orient) {
+      if (number === 1) {
+        state.element.setAttribute(state.attr, 'auto');
+        return;
+      }
+      if (number === 3) {
+        state.element.setAttribute(state.attr, 'auto-start-reverse');
+        return;
+      }
+      if (number === 2) {
+        var raw = state.element.getAttribute(state.attr);
+        if (raw !== null && parseAngle(raw) !== null) return;
+        state.element.setAttribute(state.attr, '0');
+        return;
+      }
+      throw new TypeError('The provided value is not a valid enumeration value.');
+    }
+    var keyword = state.options.values[number];
+    if (keyword === undefined) {
+      throw new TypeError('The provided value is not a valid enumeration value.');
+    }
+    state.element.setAttribute(state.attr, keyword);
+  }
+  accessor(SVGAnimatedEnumeration.prototype, 'baseVal',
+    function () { return enumBaseValue(ENUM_STATE.get(this)); },
+    function (value) { enumSetter(ENUM_STATE.get(this), value); });
+  accessor(SVGAnimatedEnumeration.prototype, 'animVal',
+    function () {
+      var state = ENUM_STATE.get(this);
+      var animated = animatedValue(state.element, state.attr);
+      if (animated !== null) {
+        var trimmed = animated.replace(TRIM, '');
+        if (state.options.orient) {
+          if (trimmed === 'auto') return 1;
+          if (trimmed === 'auto-start-reverse') return 3;
+          return 2;
+        }
+        for (var key in state.options.values) {
+          if (state.options.values[key] === trimmed) return Number(key);
+        }
+      }
+      return enumBaseValue(state);
+    });
+  globalThis.__zipSvgAnimatedEnumeration = function (element, attr, options) {
+    var key = 'enum:' + attr + ':' + options.initial;
+    return cachedValue(element, key, function () {
+      var object = Object.create(SVGAnimatedEnumeration.prototype);
+      ENUM_STATE.set(object, {element: element, attr: attr, options: options});
+      return object;
+    });
+  };
+
   // Expose the factories for the list and element modules.
   globalThis.__zipSvgInterfaceNamed = interfaceNamed;
   globalThis.__zipSvgParseNumber = parseNumber;
@@ -1145,6 +1380,13 @@ const CLASSES: &str = r#"
   globalThis.__zipSvgFormatNumber = formatNumber;
   globalThis.__zipSvgAnimatedNumberPrototype = SVGAnimatedNumber.prototype;
   globalThis.__zipSvgAnimatedIntegerPrototype = SVGAnimatedInteger.prototype;
+  globalThis.__zipSvgAngleRead = function (object) {
+    var state = angleState(object);
+    return {unitType: state.unitType, valueInSpecifiedUnits: state.valueInSpecifiedUnits};
+  };
+  globalThis.__zipSvgAngleText = function (raw) {
+    return angleText(raw);
+  };
   globalThis.__zipSvgMakeLength = makeLength;
   globalThis.__zipSvgMakeNumber = makeNumber;
   globalThis.__zipSvgMakeAngle = makeAngle;

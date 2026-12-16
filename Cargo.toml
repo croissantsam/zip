@@ -16,6 +16,7 @@ members = [
     "tests/tools/wpt-html-parser",
     "tests/tools/wpt-harness",
     "tests/tools/wpt-url",
+    "tests/tools/wpt-validator",
     "tests/tools/wpt-reftest",
 ]
 # The HTML parser lives in its own repository, under third-party.

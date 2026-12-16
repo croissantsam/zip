@@ -874,9 +874,7 @@ pub(crate) fn created(
     html_namespace: bool,
 ) {
     if !active() && options.is_null_or_undefined() {
-        if html_namespace
-            && let Some(key) = string(scope, "__zipDefaultRegistry")
-        {
+        if html_namespace && let Some(key) = string(scope, "__zipDefaultRegistry") {
             let _ = element.set(scope, key.into(), owner.into());
         }
         return;

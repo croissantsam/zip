@@ -627,16 +627,23 @@ fn layout_block_inner(
     });
 
     let collapse_first = metrics.border_width == 0.0 && metrics.padding_top == 0.0;
+    let content_height = height
+        .map(|outer| {
+            (outer - metrics.padding_top - metrics.padding_bottom - 2.0 * metrics.border_width)
+                .max(0.0)
+        })
+        .or_else(|| used_height_in(style, parent.height, Some(flow.viewport)));
     // A positioned box becomes the containing block of its absolute
-    // descendants. Its height is not known yet, so a `bottom` offset against it
-    // counts as `auto`.
+    // descendants. Its height is known when the box has one, otherwise it is
+    // not yet, so a `bottom` offset against it counts as `auto`.
     let inside = match scheme(style) {
         Scheme::Flow => containing,
         Scheme::Relative | Scheme::Absolute => Containing {
             x: x + metrics.border_width,
             y: border_top + metrics.border_width,
             width: (metrics.content_width + metrics.padding_left + metrics.padding_right).max(0.0),
-            height: None,
+            height: content_height
+                .map(|value| value + metrics.padding_top + metrics.padding_bottom),
             owner: ContainingBlock::Box(index),
         },
     };
@@ -644,12 +651,7 @@ fn layout_block_inner(
         x: x + metrics.border_width + metrics.padding_left,
         y: border_top + metrics.border_width + metrics.padding_top,
         width: metrics.content_width,
-        height: height
-            .map(|outer| {
-                (outer - metrics.padding_top - metrics.padding_bottom - 2.0 * metrics.border_width)
-                    .max(0.0)
-            })
-            .or_else(|| used_height_in(style, parent.height, Some(flow.viewport))),
+        height: content_height,
     };
     let (children_height, floats) = layout_children_floating(
         document,

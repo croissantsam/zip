@@ -188,6 +188,7 @@ fn partial_update(
                 } else {
                     mark_scripts_started(&inserted);
                 }
+                attach_declarative_shadow_roots(scope, &inserted);
                 notify_inserted(scope, &inserted);
             }
             Some(Err(error)) => throw_dom_error(scope, error),

@@ -820,6 +820,49 @@ const CLASSES: &str = r#"
   Object.defineProperty(Range.prototype, 'commonAncestorContainer', {
     get: function () { sync(this); return commonAncestor(this); }, configurable: true
   });
+  function rangeZeroRect() {
+    return {
+      x: 0, y: 0, width: 0, height: 0, top: 0, right: 0, bottom: 0, left: 0,
+      toJSON: function () {
+        return {x: 0, y: 0, width: 0, height: 0, top: 0, right: 0, bottom: 0, left: 0};
+      }
+    };
+  }
+  function rangeClientRect(range) {
+    sync(range);
+    var hook = globalThis.__zipSvgRangeClientRect;
+    if (typeof hook === 'function') {
+      try {
+        var box = hook(range.__start.node, range.__start.offset,
+                       range.__end.node, range.__end.offset);
+        if (box !== null && box !== undefined) {
+          return {
+            x: box.x, y: box.y, width: box.width, height: box.height,
+            top: box.y, left: box.x, right: box.x + box.width,
+            bottom: box.y + box.height,
+            toJSON: function () {
+              return {x: this.x, y: this.y, width: this.width, height: this.height,
+                      top: this.top, left: this.left, right: this.right, bottom: this.bottom};
+            }
+          };
+        }
+      } catch (error) {}
+    }
+    return rangeZeroRect();
+  }
+  Object.defineProperty(Range.prototype, 'getBoundingClientRect', {
+    value: function () { return rangeClientRect(this); },
+    writable: true, enumerable: true, configurable: true
+  });
+  Object.defineProperty(Range.prototype, 'getClientRects', {
+    value: function () {
+      var rect = rangeClientRect(this);
+      var list = [rect];
+      list.item = function (index) { return this[index] || null; };
+      return list;
+    },
+    writable: true, enumerable: true, configurable: true
+  });
 
   var CONSTANTS = [
     ['START_TO_START', 0], ['START_TO_END', 1],

@@ -60,6 +60,47 @@ What exists today:
 - `zip-layout` and `zip-paint` have no SVG box or paint; hit testing and SVG
   rendering rely on the geometry scripts only.
 
+## The next slices, in order
+
+The `svg/` run of 2026-12-16 has 663 failing files with 7,165 failed checks,
+and 342 of those files fail on one check only. The order below gives the most
+passing files for the least code. Each slice ends with a full `svg/` run and
+the record update.
+
+1. `SVGAnimatedEnumeration` and its tables: the 14 `svg/types/scripted/`
+   enumeration files, then `SVGAnimatedEnumeration.html`, `-initial-values`,
+   `-invalid-values` (52 checks) and `-keywords` (32 checks). Add the enum
+   constants on the element prototypes and the `baseVal`/`animVal` setter.
+2. `SVGLength` units and context: `-cap`, `-ch`, `-ex`, `-ic`, `-lh`, `-rem`,
+   `-rlh`, `-viewport`, `-px-with-context`, `-px`, the four
+   `convertToSpecifiedUnits-*` files, `-value-setter-font-change` and
+   `-invalid-value-initial-value` (32 checks left). They need a font and
+   viewport context for the relative units and a read-only check on `value`.
+3. SVG CSS properties and computed style: geometry and painting parsing
+   (about 100 files, `svg/geometry/parsing`, `svg/painting/parsing`),
+   `inheritance.svg` files, `required-properties.svg` (72 checks),
+   `svg-element-attributeStyleMap.html` (61 checks) and
+   `presentation-attributes-*`. Start with `cx`/`cy`/`r`/`x`/`y`/`width`/
+   `height`, then `fill`/`stroke` and their sub-properties, then the text
+   properties.
+4. Reflection leftovers after step 3: `svg/struct/scripted/element-*`,
+   `svg/linking` (24 files), `svg/styling/attr-style-*` and
+   `SVGStyleElement` fields, plus `currentTranslate` and `currentScale`.
+5. Hit testing: `pointer-events-fill-stroke-hittest.html` alone has 4,608
+   failed checks of the 7,165. Add `pointer-events` parsing and computed
+   value first, then the hit-test matrix, `rect-hittest-*`,
+   `transformed-group-hittest` and the text hit tests. This needs the
+   layout geometry of step 4b.
+6. SMIL: start with the timeline API (`pauseAnimations`, `setCurrentTime`,
+   `getCurrentTime`) to clear the 71 timeouts, then `set`, `animate` and
+   `animateTransform`, then events and syncbase, then `animateMotion`.
+7. Reftests: decide who owns the 743 `svg/` reftests (step 0), then extend
+   `zip-wpt-reftest` with an SVG scope and a first shape paint slice.
+
+Two baseline notes from the 2026-12-16 tree: `third-party/dom-tree` has
+uncommitted changes, and the bold WPT total in `conformance-status.md`
+(6,334) differs from its table (6,362). Settle both before taking new numbers.
+
 ## Step 0: agree the baseline
 
 Do this before any change.

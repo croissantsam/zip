@@ -85,6 +85,13 @@ jobs:
           cargo run -p zip-conformance -- compare
           --expectations tests/zip-expectations/wpt.url.expectations
           --results target/wpt.url.results --complete
+      - name: Run the url/ documents
+        run: cargo run -p zip-wpt-harness -- url --out target/wpt.url-harness.results
+      - name: Compare the url/ documents with expectations
+        run: >
+          cargo run -p zip-conformance -- compare
+          --expectations tests/zip-expectations/wpt.url-harness.expectations
+          --results target/wpt.url-harness.results --complete
 
   conformance-wpt-dom:
     name: WPT dom harness

@@ -803,7 +803,12 @@ const CLASSES: &str = r#"
       // A fragment link changes the hash of the realm; any other URL would
       // navigate, which the engine does not do yet.
       var index = text.indexOf('#');
-      if (index >= 0) setHash(text.slice(index));
+      if (index >= 0) {
+        setHash(text.slice(index));
+        if (typeof globalThis.__zipNavigationHashChange === 'function') {
+          globalThis.__zipNavigationHashChange(baseURL() + currentHash(), 'push', true);
+        }
+      }
       return;
     }
     var source = text.slice(11);
@@ -1233,7 +1238,12 @@ const CLASSES: &str = r#"
       return read(this);
     });
     setter(Element.prototype, name, function (value) {
-      if (this.localName !== 'form') return;
+      if (this.localName !== 'form') {
+        Object.defineProperty(this, name, {
+          value: value, writable: true, enumerable: true, configurable: true
+        });
+        return;
+      }
       write(this, value);
     });
   }
@@ -1661,6 +1671,13 @@ const CLASSES: &str = r#"
     }
     return typeof globalThis.__zipImageComplete === 'function'
       ? globalThis.__zipImageComplete(this) : true;
+  });
+  getter(Element.prototype, 'currentSrc', function () {
+    if (this === null || typeof this !== 'object' || this.localName !== 'img') {
+      return undefined;
+    }
+    return typeof globalThis.__zipImageCurrentSrc === 'function'
+      ? globalThis.__zipImageCurrentSrc(this) : '';
   });
   getter(Element.prototype, 'rows', function () {
     if (this === null || typeof this !== 'object') return undefined;

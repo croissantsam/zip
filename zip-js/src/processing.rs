@@ -342,12 +342,6 @@ const CLASSES: &str = r#"
     return true;
   });
 
-  Object.defineProperty(nodeProto, 'target', {
-    get: function () { return this.nodeType === 7 ? this.nodeName : undefined; },
-    enumerable: true,
-    configurable: true
-  });
-
   // A processing instruction is character data, so its prototype sits on
   // `CharacterData.prototype` and it inherits `deleteData`, `substringData`
   // and the other data methods, as the standard says. The class also answers
@@ -362,6 +356,11 @@ const CLASSES: &str = r#"
   ProcessingInstruction.prototype = Object.create(CHARACTER_DATA);
   Object.defineProperty(ProcessingInstruction.prototype, 'constructor', {
     value: ProcessingInstruction, writable: true, configurable: true
+  });
+  Object.defineProperty(ProcessingInstruction.prototype, 'target', {
+    get: function () { return instruction(this).nodeName; },
+    enumerable: true,
+    configurable: true
   });
   // The wrapper builder reads this table, so a node of type 7 now takes this
   // prototype and inherits the character-data methods.

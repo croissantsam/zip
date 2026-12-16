@@ -73,7 +73,11 @@ fn relative_path(path: &Path) -> String {
 
 /// Returns how the harness handles a file name, or `None` for a support file.
 fn classify(name: &str) -> Option<Kind> {
-    if name == "META.yml" || name.ends_with("-ref.html") || name.ends_with("-ref.xhtml") {
+    if name == "META.yml"
+        || name.ends_with("-ref.html")
+        || name.ends_with("-ref.htm")
+        || name.ends_with("-ref.xhtml")
+    {
         return None;
     }
     if name.ends_with(".sub.window.js") || name.ends_with(".sub.any.js") {
@@ -88,10 +92,14 @@ fn classify(name: &str) -> Option<Kind> {
     if name.ends_with(".xhtml") || name.ends_with(".svg") || name.ends_with(".xml") {
         return Some(Kind::XmlDocument);
     }
-    if name.ends_with(".https.html") || name.ends_with(".sub.html") {
+    if name.ends_with(".https.html")
+        || name.ends_with(".sub.html")
+        || name.ends_with(".https.htm")
+        || name.ends_with(".sub.htm")
+    {
         return Some(Kind::Skip("needs HTTPS or server templating"));
     }
-    if name.ends_with(".html") {
+    if name.ends_with(".html") || name.ends_with(".htm") {
         return Some(Kind::Document);
     }
     None

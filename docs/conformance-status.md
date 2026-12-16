@@ -13,7 +13,7 @@ number, and keep the other sections free of counts.
 Counts from runs on 2026-12-14, 2026-12-15 and 2026-12-16, at pin `3d7a5a5`.
 Take new counts from a new run, never from this page.
 
-**WPT progress: 6,334 of 57,209 test files pass whole = 11.1 %.**
+**WPT progress: 10,914 of 57,209 test files pass whole = 19.1 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml` or `.svg` file under `tests/wpt`
 except `tools/`, excluding support and reference files (names with `-ref.`,
@@ -26,40 +26,40 @@ scope. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 6,362 | 11.1 % | — |
-| Fail | 16,042 | 28.0 % | 31.5 % |
-| Skip | 21,166 | 37.0 % | 41.6 % |
-| Not run | 13,639 | 23.8 % | 26.8 % |
+| Pass whole | 10,914 | 19.1 % | — |
+| Fail | 16,047 | 28.1 % | 34.7 % |
+| Skip | 21,080 | 36.8 % | 45.5 % |
+| Not run | 9,168 | 16.0 % | 19.8 % |
 | **Total** | **57,209** | **100 %** | **100 %** |
 
 A skipped file ran in a runner that could not test it. A file that is not run
-has no runner yet, or uses `.htm`, which no Zip runner discovers yet.
+has no runner yet.
 
 ### Remaining test files by part
 
 | Part | Test files | Pass | Fail | Skip | Not run | Remaining | Share of remaining |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `css/` reftests | 18,990 | 1,390 | 1,718 | 15,882 | 0 | 17,600 | 34.6 % |
-| Areas with no runner | 8,933 | 0 | 0 | 0 | 8,933 | 8,933 | 17.6 % |
-| `css/` testharness | 8,414 | 896 | 7,171 | 112 | 235 | 7,518 | 14.8 % |
-| `html/` outside parser | 8,949 | 3,116 | 3,388 | 2,369 | 76 | 5,833 | 11.5 % |
-| `conformance-checkers/` | 4,172 | 0 | 0 | 0 | 4,172 | 4,172 | 8.2 % |
-| `svg/` | 1,587 | 175 | 663 | 749 | 0 | 1,412 | 2.8 % |
-| `referrer-policy/` | 1,483 | 0 | 1,479 | 4 | 0 | 1,483 | 2.9 % |
-| `content-security-policy/` | 899 | 21 | 407 | 471 | 0 | 878 | 1.7 % |
-| `mathml/` | 500 | 5 | 212 | 283 | 0 | 495 | 1.0 % |
-| `navigation-api/` | 494 | 0 | 448 | 46 | 0 | 494 | 1.0 % |
+| `css/` reftests | 18,990 | 1,430 | 1,678 | 15,882 | 0 | 17,560 | 37.9 % |
+| Areas with no runner | 8,933 | 0 | 0 | 0 | 8,933 | 8,933 | 19.3 % |
+| `css/` testharness | 8,414 | 896 | 7,171 | 112 | 235 | 7,518 | 16.2 % |
+| `html/` outside parser | 8,949 | 3,213 | 3,658 | 2,078 | 0 | 5,736 | 12.4 % |
+| `conformance-checkers/` | 4,172 | 3,971 | 0 | 201 | 0 | 201 | 0.4 % |
+| `svg/` | 1,587 | 372 | 466 | 749 | 0 | 1,215 | 2.6 % |
+| `referrer-policy/` | 1,483 | 0 | 1,479 | 4 | 0 | 1,483 | 3.2 % |
+| `content-security-policy/` | 899 | 21 | 407 | 471 | 0 | 878 | 1.9 % |
+| `mathml/` | 500 | 5 | 212 | 283 | 0 | 495 | 1.1 % |
+| `navigation-api/` | 494 | 69 | 379 | 46 | 0 | 425 | 0.9 % |
 | `mixed-content/` | 387 | 0 | 0 | 387 | 0 | 387 | 0.8 % |
-| `shadow-dom/` | 396 | 29 | 313 | 54 | 0 | 367 | 0.7 % |
-| `webvtt/` | 328 | 0 | 74 | 254 | 0 | 328 | 0.6 % |
-| `service-workers/` | 278 | 0 | 3 | 275 | 0 | 278 | 0.5 % |
+| `shadow-dom/` | 396 | 70 | 272 | 54 | 0 | 326 | 0.7 % |
+| `webvtt/` | 328 | 0 | 74 | 254 | 0 | 328 | 0.7 % |
+| `service-workers/` | 278 | 0 | 3 | 275 | 0 | 278 | 0.6 % |
 | `fetch/` | 278 | 28 | 37 | 213 | 0 | 250 | 0.5 % |
-| `xhr/` | 245 | 51 | 3 | 3 | 188 | 194 | 0.4 % |
-| `dom/` | 692 | 544 | 109 | 10 | 29 | 148 | 0.3 % |
+| `xhr/` | 245 | 159 | 79 | 7 | 0 | 86 | 0.2 % |
+| `dom/` | 692 | 568 | 114 | 10 | 0 | 124 | 0.3 % |
 | `cookies/` | 82 | 22 | 7 | 53 | 0 | 60 | 0.1 % |
 | `domparsing/` | 96 | 85 | 10 | 1 | 0 | 11 | 0.0 % |
-| `url/` | 6 | 0 | 0 | 0 | 6 | 6 | 0.0 % |
-| **Total** | **57,209** | **6,362** | **16,042** | **21,166** | **13,639** | **50,847** | **100 %** |
+| `url/` | 6 | 5 | 1 | 0 | 0 | 1 | 0.0 % |
+| **Total** | **57,209** | **10,914** | **16,047** | **21,080** | **9,168** | **46,295** | **100 %** |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:
@@ -72,19 +72,25 @@ The `dom/`, `fetch/`, `domparsing/` and `mathml/` harnesses also read `.js`
 variant files outside this scope; they are not counted here. The `css/`
 harness reads the 82 `css/` directories that hold a `testharness.js` case, and
 `zip-wpt-reftest` owns the `css/` reftests. `conformance-checkers/` validates
-markup rather than browser behavior, so it has no runner and stays not run.
+markup rather than browser behavior, so `zip-wpt-validator` runs it against the
+`markup-validator` brick. The 3,971 passing files cover every HTML family
+(URL attributes, microsyntaxes, content models, ARIA, RDFa and RDFa Lite, SVG
+and media queries). The 201 skipped files are the 110 XHTML files (no XML
+parser), the 90 `html-its/` files that upstream also ignores, and `index.html`.
 
 Progress is passing test files divided by all test files. The denominator is
 fixed by the checkout and the scope rule above, so every file that starts to
 pass moves the percentage. Round to one decimal place (§16).
 
 `wpt.dom.expectations`, `wpt.domparsing.expectations`, `wpt.fetch.expectations`,
-`wpt.html.expectations`, `wpt.url.expectations`, `wpt.css.expectations` and
+`wpt.html.expectations`, `wpt.url.expectations`, `wpt.url-harness.expectations`,
+`wpt.conformance-checkers.expectations`, `wpt.css.expectations` and
 `wpt.reftest.expectations` record every failing and every skipped file, so CI
-fails on a new failure and reports a new pass. Zip runs the parser cases, part
-of `url/`, part of `dom/`, `fetch/`, `cookies/`, `xhr/`, `domparsing/`,
-`mathml/`, `html/`, the eight area harnesses, the `css/` testharness cases and
-the `css/` reftests today, and nothing else of WPT.
+fails on a new failure and reports a new pass. Zip runs the parser cases, the
+`url/` JSON cases and documents, part of `dom/`, `fetch/`, `cookies/`,
+`xhr/`, `domparsing/`, `mathml/`, `html/`, the eight area harnesses, the
+`conformance-checkers/` documents, the `css/` testharness cases and the `css/`
+reftests today, and nothing else of WPT.
 
 The `fetch/` part counts the whole `fetch/` directory: the harness reads every
 file of the area, and `wpt.fetch.expectations` records every failing and
@@ -109,7 +115,7 @@ instead.
 
 | Suite | Path | What runs today |
 |---|---|---|
-| WPT | `tests/wpt` | `html/syntax/parsing/resources/*.dat`; `url/`; `dom/`, `domparsing/`, `mathml/`, `html/`, `fetch/`, eight other areas and the `css/` testharness cases through `zip-wpt-harness`; the `css/` reftests through `zip-wpt-reftest` |
+| WPT | `tests/wpt` | `html/syntax/parsing/resources/*.dat`; the `url/` cases; `dom/`, `domparsing/`, `mathml/`, `html/`, the `url/` documents, `fetch/`, eight other areas and the `css/` testharness cases through `zip-wpt-harness`; the `conformance-checkers/` documents through `zip-wpt-validator`; the `css/` reftests through `zip-wpt-reftest` |
 
 A pin changes in three places together: the submodule checkout, the `revision`
 lines of the expectation files, and this page. `zip-conformance compare`
@@ -125,7 +131,8 @@ WPT holds the areas `css/`, `html/`, `svg/`, `mathml/`, `dom/`,
 | `zip-conformance` | Validates expectation files and compares a run with them |
 | `zip-wpt-html-parser` | Runs the html5lib tree construction cases natively |
 | `zip-wpt-url` | Runs the `url/` cases against the URL brick |
-| `zip-wpt-harness` | Runs the `dom/`, `domparsing/`, `mathml/`, `html/`, `css/`, eight other areas and `fetch/` `testharness.js` cases over loopback HTTP and HTTPS |
+| `zip-wpt-validator` | Runs the `conformance-checkers/` documents against the `markup-validator` brick |
+| `zip-wpt-harness` | Runs the `dom/`, `domparsing/`, `mathml/`, `html/`, `url/`, `css/`, eight other areas and `fetch/` `testharness.js` cases over loopback HTTP and HTTPS |
 | `zip-wpt-reftest` | Renders and compares the `css/` reftests, and records the reason of every skip |
 
 Each runner writes one results file per run in the `zip-conformance` results
@@ -161,8 +168,10 @@ This part is complete and stays green.
 
 `zip-wpt-harness` serves `tests/wpt` over loopback HTTP, loads each document
 test, extracts its scripts, and runs `testharness.js` plus the test scripts
-through `zip-engine` on V8. It writes one result per test file. A file passes
-only when it declares a test, every test passes and no script throws.
+through `zip-engine` on V8. It discovers `.html` and `.htm` documents, `.xhtml`,
+`.svg` and `.xml` documents, and the `.any.js` and `.window.js` script tests.
+It writes one result per test file. A file passes only when it declares a test,
+every test passes and no script throws.
 
 A test fails when the page API it calls does not exist. It times out when it
 waits for an event or a promise that never settles. The usual missing APIs:
@@ -191,7 +200,7 @@ waits for an event or a promise that never settles. The usual missing APIs:
   only, and the 1,024-byte pre-scan window is not applied yet.
 - The selector matcher has `:target`, read from the fragment of the document URL, so `Element-matches` and `Element-webkitMatchesSelector` pass whole. It still lacks `:has()`, `:host` and `:scope` in a detached SVG document, and a lone surrogate in a selector does not match the replaced character the document stores. That costs checks in `ParentNode-querySelector-All`.
 - A trusted input event (`touchstart`, `touchmove`, `wheel`, `mousewheel`) becomes non-cancelable when a passive listener sits on its path, and the harness sends trusted input events and a trusted click. All 42 files of `dom/events/non-cancelable-when-passive` pass. `Element.click()` dispatches a trusted event, and `XMLHttpRequest` inherits `EventTarget`.
-- A frame starts its navigation when a script writes its `src` or `srcdoc` content attribute, through the property, through `setAttribute` or through the HTML attribute reflection, so its `load` event fires and its document arrives.
+- A frame starts its navigation when a script writes its `src` or `srcdoc` content attribute, through the property, through `setAttribute` or through the HTML attribute reflection, so its `load` event fires and its document arrives. A fragment write to the location of a frame stays in its document, fires the navigation event of the frame and a `hashchange` event, and keeps the loaded document; `location.hash` also routes through it.
 - `Element.outerHTML` has a getter and a setter that parses in the context of the parent and keeps the position of the node. `Node.isConnected` walks through shadow hosts. One `DOMImplementation` exists per document, and `createDocumentType` accepts every name except one with a NUL, ASCII whitespace or `>`.
 - A shadow tree has slots: `assignedNodes`, `assignedElements`, `assignedSlot`, `slotchange` and `ShadowRoot.getElementById` exist, and the range content and extraction around a shadow root pass. The tentative `Range.expand` and `getSelection().setBaseAndExtent` are still missing.
 - A range clone or extraction keeps one container per level: the content of an
@@ -253,10 +262,8 @@ waits for an event or a promise that never settles. The usual missing APIs:
   insert. The partial-update files pass whole, including the parser-options
   and Trusted Types files: `createParserOptions` vets the options before any
   hierarchy check, and `createHTML` handles the markup when it is absent.
-- A `<template shadowrootmode>` in inserted markup becomes the shadow root of
-  its parent, and the template leaves the tree. A script that lands in the
-  contents of a template never runs, and one that lands in an inserted shadow
-  root's host markup runs as usual.
+- A `<template shadowrootmode>` in inserted markup becomes the shadow root of its parent, and the template leaves the tree. A script that lands in the contents of a template never runs, and one that lands in an inserted shadow root's host markup runs as usual. Declarative shadow roots also attach when the parser reads a page or frame, when a node is cloned or imported, and in `Document.parseHTMLUnsafe`, with the host record, slot assignment and `ElementInternals` available. `Element.prototype.getHTML` and `ShadowRoot.prototype.getHTML` serialize the shadow trees with their options.
+- The navigation API constructors validate their dictionaries, `navigation.reload()` exists, multiple `intercept()` handlers run in order and reject as one promise, `intercept()` rejects a detached frame, and `history.pushState`, `history.replaceState` and fragment links announce their navigations through the navigation events. `updateCurrentEntry()` checks its active-frame, opaque-origin and serialization conditions in order.
 - A processing instruction has an attribute list: `data` carries the attributes
   as character references, a clone re-parses it, and `setAttribute`,
   `removeAttribute`, `hasAttributes` and `getAttributeNames` answer. A live
@@ -419,6 +426,11 @@ The brick carries its own copy of the cases, and the brick's repository runs
 them with `cargo test`. Its numbers live in its
 `AGENTS.md`.
 
+The `.html` and `.xhtml` documents of `url/` test the URL parts of a link
+through the page. `zip-wpt-harness` runs them with the other harness areas,
+and `wpt.url-harness.expectations` records `failure.html`, which still fails
+919 of its 1,387 checks, and the script tests of the directory.
+
 ## What does not run yet
 
 - `css/` testharness files that need HTTPS, server templating, ES modules or
@@ -448,6 +460,7 @@ them with `cargo test`. Its numbers live in its
 |---|---|
 | `wpt.expectations` | WPT `3d7a5a5` |
 | `wpt.url.expectations` | WPT `3d7a5a5` |
+| `wpt.url-harness.expectations` | WPT `3d7a5a5` |
 | `wpt.dom.expectations` | WPT `3d7a5a5` |
 | `wpt.domparsing.expectations` | WPT `3d7a5a5` |
 | `wpt.html.expectations` | WPT `3d7a5a5` |
@@ -529,10 +542,16 @@ for area in svg referrer-policy content-security-policy mixed-content \
     --results "target/wpt.$area.results" --complete
 done
 
-# Part 2f: conformance-checkers, html and css, then compare.
-# conformance-checkers reports 0 tests: it checks markup, not browser behavior.
-# A missing html or css baseline is created once, then the loop compares it.
-for area in conformance-checkers html css; do
+# Part 2f: the conformance-checkers documents, then compare. The runner checks
+# markup directly and skips every rule family the brick does not implement yet.
+cargo run -p zip-wpt-validator -- --out target/wpt.conformance-checkers.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.conformance-checkers.expectations \
+  --results target/wpt.conformance-checkers.results --complete
+
+# Part 2g: html and css, then compare. A missing baseline is created once, then
+# the loop compares it.
+for area in html css; do
   if [ ! -f "tests/zip-expectations/wpt.$area.expectations" ]; then
     tests/tools/baseline-areas.sh "$area"
   fi
@@ -547,6 +566,12 @@ cargo run -p zip-wpt-url -- --out target/wpt.url.results --details
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.url.expectations \
   --results target/wpt.url.results --complete
+
+# Part 3b: the url/ documents, then compare.
+cargo run -p zip-wpt-harness -- url --out target/wpt.url-harness.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.url-harness.expectations \
+  --results target/wpt.url-harness.results --complete
 
 # Part 4: the reftests, then compare. A skip names what paint lacks.
 cargo run -p zip-wpt-reftest -- --out target/wpt.reftest.results --details

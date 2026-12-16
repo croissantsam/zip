@@ -41,6 +41,27 @@ const CLASSES: &str = r#"
   Object.defineProperty(Document.prototype, Symbol.toStringTag, {
     value: 'Document', configurable: true
   });
+  // `document.caretPositionFromPoint` and `caretRangeFromPoint` read the
+  // SVG text layout of the page when a text element is under the point.
+  Object.defineProperty(Document.prototype, 'caretPositionFromPoint', {
+    value: function (x, y) {
+      if (typeof globalThis.__zipSvgCaretFromPoint !== 'function') return null;
+      return globalThis.__zipSvgCaretFromPoint(Number(x), Number(y));
+    },
+    writable: true, configurable: true
+  });
+  Object.defineProperty(Document.prototype, 'caretRangeFromPoint', {
+    value: function (x, y) {
+      if (typeof globalThis.__zipSvgCaretFromPoint !== 'function') return null;
+      var position = globalThis.__zipSvgCaretFromPoint(Number(x), Number(y));
+      if (position === null) return null;
+      var range = this.createRange();
+      range.setStart(position.offsetNode, position.offset);
+      range.setEnd(position.offsetNode, position.offset);
+      return range;
+    },
+    writable: true, configurable: true
+  });
   // `document.forms` is the live collection of the forms of the document.
   Object.defineProperty(Document.prototype, 'forms', {
     get: function () { return globalThis.__zipDocumentForms(this); },
@@ -49,6 +70,14 @@ const CLASSES: &str = r#"
   // `document.scripts` is the live collection of the script elements.
   Object.defineProperty(Document.prototype, 'scripts', {
     get: function () { return globalThis.__zipDocumentScripts(this); },
+    configurable: true
+  });
+  // `document.images` is the live collection of the image elements.
+  Object.defineProperty(Document.prototype, 'images', {
+    get: function () {
+      return typeof globalThis.__zipDocumentImages === 'function'
+        ? globalThis.__zipDocumentImages(this) : null;
+    },
     configurable: true
   });
 
@@ -411,9 +440,11 @@ const CLASSES: &str = r#"
         if (typeof this.__zipFallbackBaseURL === 'string') {
           copy.__zipFallbackBaseURL = this.__zipFallbackBaseURL;
         }
-        // The standard lets a clone of a document accept declarative shadow
-        // roots, so `document.write` of a shadow-root template attaches one.
-        copy.__zipAllowDeclarativeShadowRoots = true;
+        // A clone keeps the declarative shadow root opt-in of its source; the
+        // page document, whose parser allows them, passes it on.
+        copy.__zipAllowDeclarativeShadowRoots =
+          this.__zipAllowDeclarativeShadowRoots === true ||
+          (globalThis.document !== undefined && this === globalThis.document);
       }
       return copy;
     },
@@ -430,6 +461,30 @@ const CLASSES: &str = r#"
     writable: true,
     configurable: true
   });
+
+  // `Document.parseHTMLUnsafe` parses a full document and lets its declarative
+  // shadow roots attach, as the parser of a page does.
+  if (typeof Document === 'function' &&
+      typeof Document.parseHTMLUnsafe !== 'function') {
+    Object.defineProperty(Document, 'parseHTMLUnsafe', {
+      value: function (input) {
+        var parsed = globalThis.__zipParseHTML(String(input));
+        var doc = globalThis.__zipDocumentObject(parsed);
+        var url = globalThis.document && typeof globalThis.document.URL === 'string'
+          ? globalThis.document.URL : '';
+        Object.defineProperty(doc, '__zipDocumentURL', {
+          value: url, configurable: true
+        });
+        doc.__zipAllowDeclarativeShadowRoots = true;
+        if (typeof globalThis.__zipAttachDeclarativeShadowRoots === 'function') {
+          globalThis.__zipAttachDeclarativeShadowRoots([doc]);
+        }
+        return doc;
+      },
+      writable: true,
+      configurable: true
+    });
+  }
 })();
 "#;
 
@@ -1391,11 +1446,12 @@ pub(crate) fn document_write(
     }
 
     let receiver = arguments.this();
-    let allow_shadow = receiver
-        .to_object(scope)
-        .zip(string(scope, "__zipAllowDeclarativeShadowRoots"))
-        .and_then(|(object, key)| object.get(scope, key.into()))
-        .is_some_and(|value| value.boolean_value(scope));
+    let allow_shadow = is_page
+        || receiver
+            .to_object(scope)
+            .zip(string(scope, "__zipAllowDeclarativeShadowRoots"))
+            .and_then(|(object, key)| object.get(scope, key.into()))
+            .is_some_and(|value| value.boolean_value(scope));
     let result = with_session_mut(|session| {
         session.writes += 1;
         session.bytes += bytes;
@@ -2009,6 +2065,7 @@ pub(crate) fn document_import_node(
             } else {
                 node_object(scope, copy)
             };
+            super::super::shadow::clone_shadow(scope, node, copy);
             remember_owner(scope, object, receiver);
             return_value.set(object.into());
         }

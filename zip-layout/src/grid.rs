@@ -86,6 +86,12 @@ pub(crate) fn layout_grid(
     let auto_cols = grid_style::auto_tracks(style, PropertyId::GridAutoColumns, content.width);
     let auto_rows = grid_style::auto_tracks(style, PropertyId::GridAutoRows, row_base);
     let flow_dir = grid_style::flow(style);
+    let rtl = style.is_some_and(|style| {
+        style
+            .get(PropertyId::Direction)
+            .trim()
+            .eq_ignore_ascii_case("rtl")
+    });
 
     let mut requests = Vec::new();
     for child in parent_node.children() {
@@ -225,13 +231,18 @@ pub(crate) fn layout_grid(
     );
     let total_height = span_total(&row_sizes, row_gap);
 
-    let column_positions = track_positions(
+    let mut column_positions = track_positions(
         &column_sizes,
         column_gap,
         content.x,
         content.width,
         justify_content,
     );
+    if rtl {
+        for (position, size) in column_positions.iter_mut().zip(column_sizes.iter()) {
+            *position = 2.0 * content.x + content.width - *position - *size;
+        }
+    }
     let row_height_base = content.height.unwrap_or(total_height);
     let row_positions = track_positions(
         &row_sizes,
@@ -292,6 +303,15 @@ pub(crate) fn layout_grid(
         };
         let _ = margins;
         let justify = grid_style::justify_self(child_style, justify_items);
+        let justify = if rtl {
+            match justify {
+                Align::Start => Align::End,
+                Align::End => Align::Start,
+                other => other,
+            }
+        } else {
+            justify
+        };
         let free_x = if auto_left || auto_right {
             0.0
         } else {
@@ -347,11 +367,167 @@ pub(crate) fn layout_grid(
             crate::clip_runs(&mut flow.runs[item.run_start..item.run_end], block_clip);
         }
     }
+    // The static position of an absolutely positioned child is the position
+    // it would take as the sole item of the grid area its placement names,
+    // or of the content box when the grid container is not its containing
+    // block. Its self alignment places the box in that rectangle. When the
+    // grid container is the containing block, that same grid area is also the
+    // containing block of the child: an `auto` line takes the padding edge,
+    // as the augmented grid of CSS Grid §9.1 says.
+    // A vertical writing mode swaps the axes, so those pages keep the plain
+    // content-box origin and no static alignment until the grid lays out
+    // vertical tracks.
+    let vertical = style.is_some_and(|style| {
+        let mode = style.get(PropertyId::WritingMode).trim();
+        mode.eq_ignore_ascii_case("vertical-rl")
+            || mode.eq_ignore_ascii_case("vertical-lr")
+            || mode.eq_ignore_ascii_case("sideways-rl")
+            || mode.eq_ignore_ascii_case("sideways-lr")
+    });
+    let content_height = content.height.unwrap_or(total_height);
+    let padding_left = content.x - containing.x;
+    let padding_right = containing.x + containing.width - (content.x + content.width);
+    let padding_top = content.y - containing.y;
+    let padding_bottom = horizontal_in(style, content.width, 0.0, viewport).padding_bottom;
+    let grid_is_containing = matches!(scheme(style), Scheme::Relative | Scheme::Absolute);
+    let areas = grid_style::areas(style);
     for child in parent_node.children() {
-        if scheme(styles.get(*child)) == Scheme::Absolute {
-            layout_absolute(
-                document, *child, styles, content.y, content, containing, flow,
+        if scheme(styles.get(*child)) != Scheme::Absolute {
+            continue;
+        }
+        let child_style = styles.get(*child);
+        let fixed = child_style.is_some_and(|style| {
+            style
+                .get(PropertyId::Position)
+                .trim()
+                .eq_ignore_ascii_case("fixed")
+        });
+        let mut rect = ContentRect {
+            x: content.x,
+            y: content.y,
+            width: content.width,
+            height: Some(content_height),
+        };
+        let mut child_containing = containing;
+        if grid_is_containing && !fixed {
+            let col_start = child_style
+                .map_or("auto", |style| style.get(PropertyId::GridColumnStart))
+                .trim();
+            let col_end = child_style
+                .map_or("auto", |style| style.get(PropertyId::GridColumnEnd))
+                .trim();
+            let row_start = child_style
+                .map_or("auto", |style| style.get(PropertyId::GridRowStart))
+                .trim();
+            let row_end = child_style
+                .map_or("auto", |style| style.get(PropertyId::GridRowEnd))
+                .trim();
+            let (pad_start, pad_end) = if rtl {
+                (padding_right, padding_left)
+            } else {
+                (padding_left, padding_right)
+            };
+            let (x0, x1) = area_axis(
+                col_start,
+                col_end,
+                &areas,
+                false,
+                &column_positions,
+                &column_sizes,
+                content.x,
+                content.width,
+                pad_start,
+                pad_end,
+                rtl,
+                explicit_cols,
             );
+            let (y0, y1) = area_axis(
+                row_start,
+                row_end,
+                &areas,
+                true,
+                &row_positions,
+                &row_sizes,
+                content.y,
+                content_height,
+                padding_top,
+                padding_bottom,
+                false,
+                explicit_rows,
+            );
+            rect = ContentRect {
+                x: x0,
+                y: y0,
+                width: (x1 - x0).max(0.0),
+                height: Some((y1 - y0).max(0.0)),
+            };
+            child_containing = Containing {
+                x: rect.x,
+                y: rect.y,
+                width: rect.width,
+                height: rect.height,
+                owner: containing.owner,
+            };
+        }
+        let start = flow.boxes.len();
+        let run_start = flow.runs.len();
+        layout_absolute(
+            document,
+            *child,
+            styles,
+            rect.y,
+            rect,
+            child_containing,
+            flow,
+        );
+        if vertical {
+            continue;
+        }
+        let Some(block) = flow.boxes.get(start).copied() else {
+            continue;
+        };
+        let offsets = offsets(child_style, child_containing.width, child_containing.height);
+        let base = child_containing.width;
+        let margin_left = margin_px(child_style, PropertyId::MarginLeft, base);
+        let margin_right = margin_px(child_style, PropertyId::MarginRight, base);
+        let margin_top = margin_px(child_style, PropertyId::MarginTop, base);
+        let margin_bottom = margin_px(child_style, PropertyId::MarginBottom, base);
+        let mut dx = 0.0;
+        let mut dy = 0.0;
+        let item_rtl = child_style.is_some_and(|style| {
+            style
+                .get(PropertyId::Direction)
+                .trim()
+                .eq_ignore_ascii_case("rtl")
+        });
+        if offsets.left.is_none() && offsets.right.is_none() {
+            let (align, safe) = abspos_align(
+                child_style,
+                PropertyId::JustifySelf,
+                justify_items,
+                true,
+                rtl,
+                item_rtl,
+            );
+            let free = rect.width - margin_left - block.width - margin_right;
+            let start = if rtl { Align::End } else { Align::Start };
+            dx = align_offset(align, safe, free, start);
+        }
+        if offsets.top.is_none() && offsets.bottom.is_none() {
+            let (align, safe) = abspos_align(
+                child_style,
+                PropertyId::AlignSelf,
+                align_items,
+                false,
+                rtl,
+                item_rtl,
+            );
+            let free = rect.height.unwrap_or(0.0) - margin_top - block.height - margin_bottom;
+            dy = margin_top + align_offset(align, safe, free, Align::Start);
+        }
+        if dx != 0.0 || dy != 0.0 {
+            shift(&mut flow.boxes[start..], dx, dy);
+            shift_runs(&mut flow.runs[run_start..], dx, dy);
         }
     }
     total_height
@@ -696,6 +872,98 @@ fn axis_from(
     placement::resolve(start, end, explicit)
 }
 
+/// Returns the physical range of one axis of a grid area used as the
+/// containing block of an absolutely positioned child.
+///
+/// An `auto` line sits on the padding edge of the grid container, and a line
+/// outside the explicit grid clamps to that edge. `rtl` mirrors the inline
+/// axis; `positions` are the physical starts of the tracks.
+#[allow(clippy::too_many_arguments)]
+fn area_axis(
+    start_text: &str,
+    end_text: &str,
+    areas: &std::collections::HashMap<String, grid_style::Area>,
+    row_axis: bool,
+    positions: &[f32],
+    sizes: &[f32],
+    origin: f32,
+    extent: f32,
+    pad_start: f32,
+    pad_end: f32,
+    rtl: bool,
+    explicit: usize,
+) -> (f32, f32) {
+    #[derive(Clone, Copy)]
+    enum Place {
+        Auto,
+        Line(i32),
+        Span(i32),
+    }
+    let place = |text: &str, end: bool| -> Place {
+        match named_line(text, areas, end, row_axis) {
+            grid_style::Line::Auto => Place::Auto,
+            grid_style::Line::Number(number) if number > 0 => Place::Line(number),
+            grid_style::Line::Number(number) => Place::Line(explicit as i32 + 2 + number),
+            grid_style::Line::Span(count) => Place::Span(count.max(1) as i32),
+        }
+    };
+    let start = place(start_text, false);
+    let end = place(end_text, true);
+    let tracks: Vec<(f32, f32)> = positions
+        .iter()
+        .zip(sizes.iter())
+        .map(|(&position, &size)| {
+            let offset = if rtl {
+                extent - (position - origin) - size
+            } else {
+                position - origin
+            };
+            (offset, offset + size)
+        })
+        .collect();
+    let count = tracks.len() as i32;
+    let line_start = |line: i32| -> f32 {
+        if line <= 0 {
+            -pad_start
+        } else if line <= count {
+            tracks[(line - 1) as usize].0
+        } else if line == count + 1 {
+            tracks.last().map_or(0.0, |track| track.1)
+        } else {
+            extent + pad_end
+        }
+    };
+    let line_end = |line: i32| -> f32 {
+        if line <= 0 {
+            -pad_start
+        } else if line == 1 {
+            tracks.first().map_or(0.0, |track| track.0)
+        } else if line <= count + 1 {
+            tracks[(line - 2) as usize].1
+        } else {
+            extent + pad_end
+        }
+    };
+    let (begin, finish) = match (start, end) {
+        (Place::Auto, Place::Auto) => (-pad_start, extent + pad_end),
+        (Place::Auto, Place::Line(line)) => (-pad_start, line_end(line)),
+        (Place::Auto, Place::Span(span)) => (-pad_start, line_end(1 + span)),
+        (Place::Line(line), Place::Auto) => (line_start(line), extent + pad_end),
+        (Place::Span(span), Place::Auto) => (line_start(1), line_end(1 + span)),
+        (Place::Line(a), Place::Line(b)) if a <= b => (line_start(a), line_end(b)),
+        (Place::Line(a), Place::Line(b)) => (line_start(b), line_end(a)),
+        (Place::Line(line), Place::Span(span)) => (line_start(line), line_end(line + span)),
+        (Place::Span(span), Place::Line(line)) => (line_start(line - span), line_end(line)),
+        (Place::Span(a), Place::Span(b)) => (line_start(1), line_end(1 + a.max(b))),
+    };
+    if rtl {
+        let base = origin + extent;
+        (base - finish, base - begin)
+    } else {
+        (origin + begin, origin + finish)
+    }
+}
+
 /// Reads one placement line, resolving an area name to its edge line.
 fn named_line(
     text: &str,
@@ -740,4 +1008,98 @@ fn is_item(document: &Document, node: NodeId) -> bool {
     };
     let name = element.qualified_name();
     !SILENT.iter().any(|tag| tag.eq_ignore_ascii_case(&name))
+}
+
+/// Reads the alignment of an absolutely positioned box on one axis.
+///
+/// `inline_axis` tells the inline axis from the block axis, which decides how
+/// `left`, `right` and the two writing directions act. `start` and `end`
+/// follow the direction of the grid container, `self-start` and `self-end`
+/// follow the direction of the child. The second value reports a `safe`
+/// preference, which falls back to the start edge when the box overflows the
+/// rectangle.
+fn abspos_align(
+    style: Option<&ComputedStyle<'_>>,
+    property: PropertyId,
+    fallback: Align,
+    inline_axis: bool,
+    container_rtl: bool,
+    item_rtl: bool,
+) -> (Align, bool) {
+    let text = style.map_or("", |style| style.get(property));
+    let mut words = text.split_whitespace();
+    let first = words.next().unwrap_or("");
+    let safe = first.eq_ignore_ascii_case("safe");
+    let value: Vec<&str> = if safe {
+        words.collect()
+    } else {
+        std::iter::once(first).chain(words).collect()
+    };
+    let value = value.join(" ");
+    let swap = |align: Align| match align {
+        Align::Start => Align::End,
+        Align::End => Align::Start,
+        other => other,
+    };
+    let container = |align: Align| {
+        if inline_axis && container_rtl {
+            swap(align)
+        } else {
+            align
+        }
+    };
+    let own = |align: Align| {
+        if inline_axis && item_rtl {
+            swap(align)
+        } else {
+            align
+        }
+    };
+    // `left` and `right` name no edge of the block axis, so there they act as
+    // the start of the rectangle, as the cases expect.
+    let physical = |align: Align| if inline_axis { align } else { Align::Start };
+    let align = if value.is_empty() || value.eq_ignore_ascii_case("auto") {
+        let base = if fallback == Align::Stretch {
+            Align::Start
+        } else {
+            fallback
+        };
+        container(base)
+    } else if value.eq_ignore_ascii_case("center") {
+        Align::Center
+    } else if value.eq_ignore_ascii_case("normal")
+        || value.eq_ignore_ascii_case("stretch")
+        || value.eq_ignore_ascii_case("start")
+        || value.eq_ignore_ascii_case("flex-start")
+        || value.eq_ignore_ascii_case("baseline")
+        || value.eq_ignore_ascii_case("first baseline")
+    {
+        container(Align::Start)
+    } else if value.eq_ignore_ascii_case("end")
+        || value.eq_ignore_ascii_case("flex-end")
+        || value.eq_ignore_ascii_case("last baseline")
+    {
+        container(Align::End)
+    } else if value.eq_ignore_ascii_case("self-start") {
+        own(Align::Start)
+    } else if value.eq_ignore_ascii_case("self-end") {
+        own(Align::End)
+    } else if value.eq_ignore_ascii_case("left") {
+        physical(Align::Start)
+    } else if value.eq_ignore_ascii_case("right") {
+        physical(Align::End)
+    } else {
+        container(Align::Start)
+    };
+    (align, safe)
+}
+
+/// Returns the shift that places a box in `free` leftover space by `align`.
+fn align_offset(align: Align, safe: bool, free: f32, start: Align) -> f32 {
+    let align = if safe && free < 0.0 { start } else { align };
+    match align {
+        Align::Center => free / 2.0,
+        Align::End => free,
+        Align::Start | Align::Stretch => 0.0,
+    }
 }

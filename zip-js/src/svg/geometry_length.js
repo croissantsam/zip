@@ -211,8 +211,20 @@
     }
     return result;
   }
-  function serializePathData(data) {
-    if (!Array.isArray(data)) throw new TypeError('The path data is not a sequence.');
+  function sequenceOf(value, message) {
+    if (value === null || value === undefined) throw new TypeError(message);
+    if (Array.isArray(value)) return value;
+    if (typeof value === 'string') throw new TypeError(message);
+    if (typeof value[Symbol.iterator] === 'function') return Array.from(value);
+    if (typeof value.length === 'number') {
+      var copy = [];
+      for (var index = 0; index < value.length; index++) copy.push(value[index]);
+      return copy;
+    }
+    throw new TypeError(message);
+  }
+  function serializePathData(input) {
+    var data = sequenceOf(input, 'The path data is not a sequence.');
     var parts = [];
     for (var index = 0; index < data.length; index++) {
       var segment = data[index];
@@ -223,8 +235,8 @@
       if (typeof type !== 'string' || !Object.prototype.hasOwnProperty.call(ARITY, type)) {
         throw new TypeError('The path segment type is invalid.');
       }
-      var values = segment.values;
-      if (!Array.isArray(values)) throw new TypeError('The segment values are not a sequence.');
+      var values = sequenceOf(segment.values, 'The segment values are not a sequence.');
+      if (values.length === undefined) throw new TypeError('The segment values are not a sequence.');
       if (values.length !== ARITY[type]) {
         throw new TypeError('The segment has the wrong number of values.');
       }
@@ -305,5 +317,206 @@
     return element.localName === 'path';
   }, function (data) {
     setPathData(this, data);
+  });
+
+  function copyCommand(command) {
+    return {type: command.type, values: command.values.slice()};
+  }
+  function segmentCommandAtLength(element, distance) {
+    var amount = Number(distance);
+    if (!Number.isFinite(amount)) {
+      throw new TypeError('The distance must be a finite number.');
+    }
+    var data = element.getAttribute('d');
+    if (data === null) return null;
+    var geometry = globalThis.__zipSvgPathGeometry(data);
+    if (geometry === null) return null;
+    var commands = geometry.commands || [];
+    if (commands.length === 0) return null;
+    var DRAWING = {L: true, l: true, H: true, h: true, V: true, v: true,
+      C: true, c: true, S: true, s: true, Q: true, q: true,
+      T: true, t: true, A: true, a: true};
+    var segments = [];
+    var subpaths = geometry.subpaths || [];
+    for (var s = 0; s < subpaths.length; s++) {
+      var list = subpaths[s].segments || [];
+      for (var j = 0; j < list.length; j++) segments.push(list[j]);
+    }
+    var drawingCount = 0;
+    for (var index = 0; index < commands.length; index++) {
+      if (DRAWING[commands[index].type] === true) drawingCount++;
+    }
+    var extra = segments.length - drawingCount;
+    var owners = [];
+    for (var index2 = 0; index2 < commands.length; index2++) {
+      var letter = commands[index2].type;
+      if (DRAWING[letter] === true) {
+        owners.push(index2);
+      } else if ((letter === 'Z' || letter === 'z') && extra > 0) {
+        owners.push(index2);
+        extra--;
+      }
+    }
+    if (amount <= 0) return copyCommand(commands[0]);
+    var remaining = amount;
+    for (var k = 0; k < segments.length; k++) {
+      var length = segmentLength(segments[k]);
+      if (!(length > 0)) continue;
+      if (remaining <= length || k === segments.length - 1) {
+        var owner = k < owners.length ? owners[k] : commands.length - 1;
+        return copyCommand(commands[owner]);
+      }
+      remaining -= length;
+    }
+    return copyCommand(commands[commands.length - 1]);
+  }
+  API.installMethod('getPathSegmentAtLength', function (element) {
+    return element.localName === 'path';
+  }, function (distance) {
+    return segmentCommandAtLength(this, distance);
+  });
+
+  // ----- SVGTextContentElement ------------------------------------------
+  function textElements(element) {
+    var name = element.localName;
+    return name === 'text' || name === 'tspan' || name === 'textPath' ||
+      name === 'tref' || name === 'altGlyph';
+  }
+  function textContentOf(element) {
+    var text = element.textContent;
+    return text === null || text === undefined ? '' : String(text);
+  }
+  function numberOfChars(element) {
+    return textContentOf(element).length;
+  }
+  function textFontSize(element) {
+    if (typeof globalThis.__zipSvgTextFont === 'function') {
+      var font = globalThis.__zipSvgTextFont(element);
+      if (font !== null && font !== undefined) return font;
+    }
+    return {size: 16, advance: 9.6};
+  }
+  function textCharsOf(element) {
+    if (typeof globalThis.__zipSvgTextChars === 'function') {
+      var chars = globalThis.__zipSvgTextChars(element);
+      if (chars !== null && chars !== undefined) return chars;
+    }
+    return [];
+  }
+  function indexSizeError(message) {
+    return new globalThis.DOMException(message, 'IndexSizeError');
+  }
+  function validateCharIndex(element, charnum) {
+    var number = Number(charnum);
+    var index = Number.isFinite(number) ? Math.trunc(number) : 0;
+    var count = numberOfChars(element);
+    if (index < 0 || index >= count) {
+      throw indexSizeError('The character index is out of range.');
+    }
+    return index;
+  }
+  function validateSubstring(element, charnum, nchars) {
+    var index = validateCharIndex(element, charnum);
+    var count = Number(nchars);
+    var length = Number.isFinite(count) ? Math.trunc(count) : 0;
+    if (length < 0 || index + length > numberOfChars(element)) {
+      throw indexSizeError('The substring is out of range.');
+    }
+    return {index: index, length: length};
+  }
+  API.installMethod('getNumberOfChars', function (element) {
+    return textElements(element);
+  }, function () {
+    return numberOfChars(this);
+  });
+  API.installMethod('getComputedTextLength', function (element) {
+    return textElements(element);
+  }, function () {
+    var chars = textCharsOf(this);
+    var total = 0;
+    for (var index = 0; index < chars.length; index++) total += chars[index].advance;
+    return total;
+  });
+  API.installMethod('getSubStringLength', function (element) {
+    return textElements(element);
+  }, function (charnum, nchars) {
+    var span = validateSubstring(this, charnum, nchars);
+    if (span.length === 0) return 0;
+    var chars = textCharsOf(this);
+    var total = 0;
+    for (var index = span.index; index < span.index + span.length && index < chars.length; index++) {
+      total += chars[index].advance;
+    }
+    return total;
+  });
+  API.installMethod('getStartPositionOfChar', function (element) {
+    return textElements(element);
+  }, function (charnum) {
+    var index = validateCharIndex(this, charnum);
+    var chars = textCharsOf(this);
+    if (index < chars.length) {
+      return globalThis.__zipSvgMakePoint(chars[index].x, chars[index].y);
+    }
+    var font = textFontSize(this);
+    return globalThis.__zipSvgMakePoint(index * font.advance, 0);
+  });
+  API.installMethod('getEndPositionOfChar', function (element) {
+    return textElements(element);
+  }, function (charnum) {
+    var index = validateCharIndex(this, charnum);
+    var chars = textCharsOf(this);
+    if (index < chars.length) {
+      return globalThis.__zipSvgMakePoint(chars[index].endX, chars[index].endY);
+    }
+    var font = textFontSize(this);
+    return globalThis.__zipSvgMakePoint((index + 1) * font.advance, 0);
+  });
+  API.installMethod('getExtentOfChar', function (element) {
+    return textElements(element);
+  }, function (charnum) {
+    var index = validateCharIndex(this, charnum);
+    var chars = textCharsOf(this);
+    if (index < chars.length) {
+      var box = chars[index].box;
+      if (typeof globalThis.DOMRect === 'function') {
+        return new globalThis.DOMRect(box.x, box.y, box.width, box.height);
+      }
+      return {x: box.x, y: box.y, width: box.width, height: box.height};
+    }
+    var font = textFontSize(this);
+    var x = index * font.advance;
+    var y = -font.size * 0.8;
+    if (typeof globalThis.DOMRect === 'function') {
+      return new globalThis.DOMRect(x, y, font.advance, font.size);
+    }
+    return {x: x, y: y, width: font.advance, height: font.size};
+  });
+  API.installMethod('getRotationOfChar', function (element) {
+    return textElements(element);
+  }, function (charnum) {
+    var index = validateCharIndex(this, charnum);
+    var chars = textCharsOf(this);
+    return index < chars.length ? chars[index].rotation : 0;
+  });
+  API.installMethod('selectSubString', function (element) {
+    return textElements(element);
+  }, function (charnum, nchars) {
+    validateSubstring(this, charnum, nchars);
+  });
+  API.installMethod('getCharNumAtPosition', function (element) {
+    return textElements(element);
+  }, function (point) {
+    if (point === null || point === undefined) return -1;
+    var x = Number(point.x), y = Number(point.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return -1;
+    var chars = textCharsOf(this);
+    for (var index = 0; index < chars.length; index++) {
+      var box = chars[index].box;
+      if (x >= box.x && x <= box.x + box.width &&
+          y >= box.y && y <= box.y + box.height) {
+        return index;
+      }
+    }
+    return -1;
   });
 })();

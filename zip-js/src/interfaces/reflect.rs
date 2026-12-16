@@ -701,7 +701,8 @@ const ENGINE: &str = r#"
       get: function () {
         if (isLink(this)) {
           var url = linkURL(this);
-          return url === null ? '' : String(url[part]);
+          if (url === null) return part === 'protocol' ? ':' : '';
+          return String(url[part]);
         }
         if (old !== undefined && typeof old.get === 'function') return old.get.call(this);
         return undefined;

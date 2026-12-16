@@ -159,6 +159,7 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     set_function(scope, global, "__zipCookieRead", cookie_read);
     set_function(scope, global, "__zipCookieWrite", cookie_write);
     set_function(scope, global, "__zipDocumentUrl", document_url);
+    set_function(scope, global, "__zipSetDocumentUrl", set_document_url_value);
     let source = string(scope, ACCESSOR).ok_or_else(|| error("cannot allocate the cookies"))?;
     let script = v8::Script::compile(scope, source, None)
         .ok_or_else(|| error("cannot compile the cookies"))?;
@@ -198,6 +199,20 @@ fn cookie_write(
         if let Some(bridge) = cell.borrow().as_ref() {
             bridge.store_cookie(&url, &field);
         }
+    });
+}
+
+/// Runs `__zipSetDocumentUrl`: commits a new URL for the current page.
+fn set_document_url_value(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let url = arguments.get(0).to_rust_string_lossy(scope);
+    DOCUMENT_URL.with(|cell| {
+        let mut current = cell.borrow_mut();
+        current.clear();
+        current.push_str(&url);
     });
 }
 

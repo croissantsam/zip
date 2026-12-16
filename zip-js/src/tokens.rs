@@ -191,7 +191,16 @@ const CLASSES: &str = r#"
     return true;
   }
 
-  function supports() {
+  function supports(argument) {
+    var state = requireList(this);
+    var element = state.element;
+    if (state.attribute === 'rel' && element &&
+        (element.namespaceURI === 'http://www.w3.org/2000/svg' ||
+         element.namespaceURI === 'http://www.w3.org/1998/Math/MathML') &&
+        element.localName === 'a') {
+      var value = String(argument).toLowerCase();
+      return value === 'noreferrer' || value === 'noopener' || value === 'opener';
+    }
     throw new TypeError('No supported tokens.');
   }
 

@@ -152,7 +152,11 @@ pub(crate) fn node_wrapper<'s>(
 }
 
 /// Stores the wrapper of one node for every realm of the page.
-pub(crate) fn remember_wrapper(scope: &mut PinScope<'_, '_>, node: NodeId, object: Local<'_, Object>) {
+pub(crate) fn remember_wrapper(
+    scope: &mut PinScope<'_, '_>,
+    node: NodeId,
+    object: Local<'_, Object>,
+) {
     let index = node.get() as usize;
     NODE_WRAPPERS.with(|cell| {
         let mut wrappers = cell.borrow_mut();

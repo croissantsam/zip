@@ -259,10 +259,11 @@ const FRAMES: &str = r#"
 
   function installLocation(window_, frame, initial, base) {
     var here = initial;
+    var hashValue = here.hash;
     var object = {
       origin: here.origin, protocol: here.protocol, host: here.host,
       hostname: here.hostname, port: here.port, pathname: here.pathname,
-      search: here.search, hash: here.hash
+      search: here.search
     };
     function sync(url) {
       object.origin = url.origin;
@@ -272,17 +273,57 @@ const FRAMES: &str = r#"
       object.port = url.port;
       object.pathname = url.pathname;
       object.search = url.search;
-      object.hash = url.hash;
+      hashValue = url.hash;
+    }
+    function sameDocument(next) {
+      return next.href.split('#')[0] === here.href.split('#')[0];
+    }
+    function fragmentChange(next) {
+      var allowed = true;
+      if (typeof window_.__zipNavigationHashChange === 'function') {
+        allowed = window_.__zipNavigationHashChange(next.href, 'push', false) !== false;
+      }
+      if (!allowed) return;
+      here = next;
+      sync(next);
+      window_.__zipRealmDocumentUrl = next.href;
+      try {
+        window_.dispatchEvent(new window_.Event('hashchange'));
+      } catch (error) {}
     }
     Object.defineProperty(object, 'href', {
       get: function () { return here.href; },
       set: function (value) {
         var next = parseLocation(value, here.href);
+        if (sameDocument(next)) {
+          fragmentChange(next);
+          return;
+        }
         here = next;
         sync(next);
-        navigateFrame(frame, String(value));
+        navigateFrame(frame, next.href);
       },
       enumerable: true,
+      configurable: true
+    });
+    Object.defineProperty(object, 'hash', {
+      get: function () { return hashValue; },
+      set: function (value) {
+        var text = String(value);
+        if (text !== '' && text.charAt(0) !== '#') text = '#' + text;
+        var base = here.href.split('#')[0];
+        object.href = base + text;
+      },
+      enumerable: true,
+      configurable: true
+    });
+    Object.defineProperty(object, '__zipSetCommittedURL', {
+      value: function (value) {
+        var next = parseLocation(value, here.href);
+        here = next;
+        sync(next);
+        window_.__zipRealmDocumentUrl = next.href;
+      },
       configurable: true
     });
     object.assign = function (value) { object.href = value; };
@@ -465,6 +506,9 @@ const FRAMES: &str = r#"
       }
     }
     var document_ = window_.document;
+    // A document that a browsing context loads accepts declarative shadow roots
+    // in its parser, and in `document.write` of later markup.
+    document_.__zipAllowDeclarativeShadowRoots = true;
     // An empty frame document and a `srcdoc` document inherit the base URL of
     // the page that holds them; their own URL is `about:blank`.
     if (url === '' || url === 'about:blank') {

@@ -11,7 +11,7 @@ browser harness subset. A suite runner writes one results file per run.
 | `wpt.domparsing.expectations` | WPT `3d7a5a5` | Known failures and skips of the `domparsing/` cases |
 | `wpt.html.expectations` | WPT `3d7a5a5` | Known failures and skips of the `html/` cases |
 | `wpt.mathml.expectations` | WPT `3d7a5a5` | Known failures and skips of the `mathml/` cases |
-| `wpt.conformance-checkers.expectations` | WPT `3d7a5a5` | Known failures and skips of the `conformance-checkers/` files; the suite is not `testharness.js` and reports 0 tests |
+| `wpt.conformance-checkers.expectations` | WPT `3d7a5a5` | Known failures and skips of the `conformance-checkers/` files, run by `zip-wpt-validator` against the `markup-validator` brick |
 | `wpt.svg.expectations` | WPT `3d7a5a5` | Known failures and skips of the `svg/` cases |
 | `wpt.referrer-policy.expectations` | WPT `3d7a5a5` | Known failures and skips of the `referrer-policy/` cases |
 | `wpt.content-security-policy.expectations` | WPT `3d7a5a5` | Known failures and skips of the `content-security-policy/` cases |
@@ -23,7 +23,8 @@ browser harness subset. A suite runner writes one results file per run.
 | `wpt.fetch.expectations` | WPT `3d7a5a5` | Known failures and skips of the `fetch/` cases |
 | `wpt.cookies.expectations` | WPT `3d7a5a5` | Known failures and skips of the `cookies/` cases |
 | `wpt.xhr.expectations` | WPT `3d7a5a5` | Known failures and skips of the `xhr/` cases |
-| `wpt.url.expectations` | WPT `3d7a5a5` | Known failures and skips of the `url/` cases |
+| `wpt.url.expectations` | WPT `3d7a5a5` | Known failures and skips of the `url/` JSON cases |
+| `wpt.url-harness.expectations` | WPT `3d7a5a5` | Known failures and skips of the `url/` documents and script tests |
 | `wpt.css.expectations` | WPT `3d7a5a5` | Known failures and skips of the `css/` testharness cases |
 | `wpt.reftest.expectations` | WPT `3d7a5a5` | Known failures and skips of the `css/` reftests, each with a reason |
 
@@ -39,13 +40,16 @@ same harness. The `wpt.svg.expectations`, `wpt.referrer-policy.expectations`,
 `wpt.content-security-policy.expectations`, `wpt.mixed-content.expectations`,
 `wpt.service-workers.expectations`, `wpt.shadow-dom.expectations`,
 `wpt.navigation-api.expectations` and `wpt.webvtt.expectations` entries cover
-their areas, through the same harness. `wpt.conformance-checkers.expectations`
-records that area with 0 tests: it checks markup, not browser behavior. The `wpt.fetch.expectations` entries cover `fetch/`, through the same harness. The `wpt.cookies.expectations` and
+their areas, through the same harness. The `wpt.conformance-checkers.expectations` entries cover
+`conformance-checkers/`, run by `zip-wpt-validator` against the
+`markup-validator` brick. The `wpt.fetch.expectations` entries cover `fetch/`, through the same harness. The `wpt.cookies.expectations` and
 `wpt.xhr.expectations` entries cover `cookies/` and `xhr/` the same way. The
 `wpt.css.expectations` entries cover the `css/` testharness cases, run by
 `zip-wpt-harness`; reftests and support files without a testharness script are
-not recorded there. The `wpt.url.expectations` entries cover `url/`, run by
-`zip-wpt-url` against the `whatwg-url-parser` brick.
+not recorded there. The `wpt.url.expectations` entries cover the JSON cases of
+`url/`, run by `zip-wpt-url` against the `whatwg-url-parser` brick. The
+`wpt.url-harness.expectations` entries cover the `.html` and `.xhtml` documents
+and the script tests of `url/`, run by `zip-wpt-harness`.
 
 ## Why these files exist
 

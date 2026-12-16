@@ -102,6 +102,8 @@ third-party/whatwg-url-parser/
                       URL parser with relative resolution
 third-party/dom-tree/
                       Arena DOM tree and its parser sink
+third-party/markup-validator/
+                      Markup checker over dom-tree
 zip-engine/    Engine embedding API
 zip-ffi/       C ABI used by external embedders
 zip-cli/       Headless browser application
@@ -117,6 +119,7 @@ zip-cli, zip-ffi ─> zip-engine
 zip-engine ─> zip-base, zip-dom, zip-js, zip-layout, zip-net, zip-paint
 zip-dom    ─> dom-tree ─> html5lib-parser
 zip-net    ─> whatwg-url-parser
+zip-wpt-validator ─> markup-validator ─> dom-tree
 zip-js     ─> v8, zip-dom, zip-net, zip-style, html5lib-parser
 zip-layout ─> zip-base, zip-dom, zip-style
 zip-paint  ─> zip-base, zip-layout

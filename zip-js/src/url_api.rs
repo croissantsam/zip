@@ -158,12 +158,14 @@ fn flatten(url: &Url) -> String {
         hostname.to_owned(),
         url.port().map(|port| port.to_string()).unwrap_or_default(),
         url.path().to_owned(),
-        url.query()
-            .map(|query| format!("?{query}"))
-            .unwrap_or_default(),
-        url.fragment()
-            .map(|fragment| format!("#{fragment}"))
-            .unwrap_or_default(),
+        match url.query() {
+            Some(query) if !query.is_empty() => format!("?{query}"),
+            _ => String::new(),
+        },
+        match url.fragment() {
+            Some(fragment) if !fragment.is_empty() => format!("#{fragment}"),
+            _ => String::new(),
+        },
     ];
     fields.join("\0")
 }
