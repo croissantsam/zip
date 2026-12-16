@@ -35,6 +35,9 @@ thread_local! {
     /// Whether any realm of this thread defined a custom element, or used a
     /// custom element registry. A page that does neither skips the hooks.
     static ACTIVE: Cell<bool> = const { Cell::new(false) };
+    /// The customized built-in definitions of the realm: name and extended tag.
+    static DEFINED_BUILTINS: std::cell::RefCell<std::collections::HashSet<(String, String)>> =
+        std::cell::RefCell::new(std::collections::HashSet::new());
 }
 
 /// Reports whether any custom element definition is in use on this thread.
@@ -45,6 +48,23 @@ pub(crate) fn active() -> bool {
 /// Clears the flag with the realms of the page.
 pub(crate) fn clear() {
     ACTIVE.with(|cell| cell.set(false));
+    DEFINED_BUILTINS.with(|set| set.borrow_mut().clear());
+}
+
+/// Upgrades the custom element candidates under `nodes`, even when detached.
+pub(crate) fn upgrade_nodes(scope: &mut PinScope<'_, '_>, nodes: &[NodeId]) {
+    if !active() || nodes.is_empty() {
+        return;
+    }
+    call_nodes_hook(scope, "__zipCustomElementUpgrade", nodes);
+}
+
+/// Reports whether a customized built-in definition extends `local_name`.
+pub(crate) fn builtin_defined(name: &str, local_name: &str) -> bool {
+    DEFINED_BUILTINS.with(|set| {
+        set.borrow()
+            .contains(&(name.to_owned(), local_name.to_owned()))
+    })
 }
 
 /// The registry, the custom element state and the hooks.
@@ -214,6 +234,10 @@ const CLASSES: &str = r#"
     record.definitions.set(key, definition);
     record.constructors.set(constructor, definition);
     CTOR_DEFS.set(constructor, definition);
+    if (extendsName !== null &&
+        typeof globalThis.__zipCustomElementDefineNote === 'function') {
+      globalThis.__zipCustomElementDefineNote(key, extendsName);
+    }
 
     // Upgrade the elements that already exist in the document, or in a shadow
     // root whose registry this one is.
@@ -904,7 +928,26 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let global = scope.get_current_context().global(scope);
     set_function(scope, global, "__zipCustomCreate", host_create);
     set_function(scope, global, "__zipMarkCustomElements", mark_active);
+    set_function(
+        scope,
+        global,
+        "__zipCustomElementDefineNote",
+        define_note,
+    );
     Ok(())
+}
+
+/// Records a customized built-in definition that the registry created.
+fn define_note(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let name = arguments.get(0).to_rust_string_lossy(scope);
+    let local_name = arguments.get(1).to_rust_string_lossy(scope);
+    DEFINED_BUILTINS.with(|set| {
+        set.borrow_mut().insert((name, local_name));
+    });
 }
 
 /// Marks the custom element hooks active for this page.

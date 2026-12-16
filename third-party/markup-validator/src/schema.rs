@@ -95,7 +95,7 @@ fn collect_facts(document: &Document, id: NodeId, facts: &mut Facts) {
         return;
     };
     if let Some(element) = node.as_element() {
-        if element.name() == "datalist" && element.namespace() == Namespace::Html {
+        if element.name() == "datalist" && is_html(element) {
             if let Some(value) = element.attribute("id") {
                 facts.datalist_ids.insert(value.to_owned());
             }
@@ -136,13 +136,13 @@ impl Walker<'_> {
         let tag = element.name();
         let parent_element = parent.map(|(element, _)| element);
         let parent_id = parent.map(|(_, id)| id);
-        if element.namespace() == Namespace::Html {
+        if is_html(element) {
             self.check_element(element, parent_element, id);
         } else {
             self.check_foreign(element, id);
         }
         self.visit_children(element, parent_id, id, mode);
-        if element.namespace() == Namespace::Html {
+        if is_html(element) {
             self.finish_element(element, id);
         } else if tag == "font" && !has_child(self.document, id, "missing-glyph") {
             self.push_error(
@@ -285,7 +285,7 @@ impl Walker<'_> {
         mode: Mode,
     ) {
         let tag = element.name();
-        if element.namespace() == Namespace::Html {
+        if is_html(element) {
             if tag == "dl" {
                 self.visit_dl(element, id);
                 return;
@@ -336,8 +336,7 @@ impl Walker<'_> {
                 continue;
             };
             if let Some(child_el) = child_node.as_element() {
-                if element.namespace() != Namespace::Html && child_el.namespace() != Namespace::Html
-                {
+                if !is_html(element) && !is_html(child_el) {
                     let parent_name = element.name();
                     let child_name = child_el.name();
                     let disallowed = matches!(
@@ -366,8 +365,8 @@ impl Walker<'_> {
                         continue;
                     }
                 }
-                if element.namespace() == Namespace::Html
-                    && child_el.namespace() == Namespace::Html
+                if is_html(element)
+                    && is_html(child_el)
                     && child_el.name() == "style"
                     && child_el.attribute("scoped").is_some()
                     && tag != "head"
@@ -381,8 +380,8 @@ impl Walker<'_> {
                 let transparent_violation = inherited_phrasing
                     && !is_phrasing(child_el.name())
                     && !matches!(child_el.name(), "script" | "template");
-                if element.namespace() == Namespace::Html
-                    && child_el.namespace() == Namespace::Html
+                if is_html(element)
+                    && is_html(child_el)
                     && (transparent_violation || !child_allowed(tag, child_el.name()))
                 {
                     self.report.checked_elements += 1;
@@ -729,9 +728,7 @@ impl Walker<'_> {
     /// Checks the attributes of one HTML element.
     fn check_element_attrs(&mut self, element: &Element, parent: Option<&Element>) {
         let tag = element.name();
-        let parent_tag = parent
-            .filter(|p| p.namespace() == Namespace::Html)
-            .map(Element::name);
+        let parent_tag = parent.filter(|p| is_html(p)).map(Element::name);
         for attribute in element.attributes() {
             let name = full_name(attribute);
             self.report.checked_attributes += 1;
@@ -891,8 +888,11 @@ impl Walker<'_> {
                 element.name()
             ));
         }
+        if self.xhtml && (name == "xmlns" || name.starts_with("xmlns:")) {
+            return None;
+        }
         if name == "xmlns" {
-            if element.namespace() == Namespace::Svg {
+            if is_svg(element) {
                 if value != "http://www.w3.org/2000/svg" {
                     return Some(format!(
                         "Bad value “{value}” for the attribute “xmlns” (only “http://www.w3.org/2000/svg” permitted here)."
@@ -906,7 +906,7 @@ impl Walker<'_> {
             return None;
         }
         if let Some(prefix) = name.strip_prefix("xmlns:") {
-            if element.namespace() == Namespace::Svg {
+            if is_svg(element) {
                 if prefix == "xlink" {
                     if value != "http://www.w3.org/1999/xlink" {
                         return Some(format!(
@@ -1367,6 +1367,16 @@ fn obsolete_message(name: &str) -> Option<String> {
     } else {
         Some(format!("The “{name}” element {text}"))
     }
+}
+
+/// Returns true when `element` is in the HTML namespace.
+fn is_html(element: &Element) -> bool {
+    element.namespace_uri() == Namespace::Html.uri()
+}
+
+/// Returns true when `element` is in the SVG namespace.
+fn is_svg(element: &Element) -> bool {
+    element.namespace_uri() == Namespace::Svg.uri()
 }
 
 /// Returns the qualified name of one attribute.

@@ -168,6 +168,10 @@ const SOURCE: &str = r#"
       var parsed = parseClock(durText);
       if (parsed !== null) repeatDur = parsed;
     }
+    if (repeatDur < Infinity && (countText === null || countText === undefined)) {
+      count = Infinity;
+      indefiniteCount = true;
+    }
     return {count: count, indefiniteCount: indefiniteCount, repeatDur: repeatDur};
   }
 
@@ -476,8 +480,39 @@ const SOURCE: &str = r#"
     return 16;
   }
 
-  function parseLengthValue(text, element) {
-    var match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)\s*([a-z%]*)$/i
+  function parseBasisExtent(raw, fallback) {
+    if (raw === null || raw === undefined) return fallback;
+    var text = String(raw).trim();
+    if (text === '' || text.charAt(text.length - 1) === '%') return fallback;
+    var match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)([a-z]*)$/i.exec(text);
+    if (match === null) return fallback;
+    var value = Number(match[1]);
+    if (!isFinite(value) || value <= 0) return fallback;
+    var unit = match[2].toLowerCase();
+    var factors = {'': 1, px: 1, 'in': 96, cm: 96 / 2.54, mm: 96 / 25.4,
+      q: 96 / 101.6, pt: 96 / 72, pc: 16, em: 16, ex: 8, ch: 8, rem: 16};
+    if (factors[unit] === undefined) return fallback;
+    return value * factors[unit];
+  }
+  function lengthBasisFor(attr, element) {
+    var root = svgRootFor(element) || element;
+    var width = 300, height = 150;
+    if (root && typeof root.getAttribute === 'function') {
+      width = parseBasisExtent(root.getAttribute('width'), 300);
+      height = parseBasisExtent(root.getAttribute('height'), 150);
+    }
+    if (attr === 'x' || attr === 'cx' || attr === 'rx' || attr === 'x1' ||
+        attr === 'x2' || attr === 'width' || attr === 'dx' || attr === 'textLength') {
+      return width;
+    }
+    if (attr === 'y' || attr === 'cy' || attr === 'ry' || attr === 'y1' ||
+        attr === 'y2' || attr === 'height' || attr === 'dy') {
+      return height;
+    }
+    return Math.sqrt((width * width + height * height) / 2);
+  }
+  function parseSimpleLength(text, element, attr) {
+    var match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)([a-z%]*)$/i
       .exec(String(text).trim());
     if (match === null) return null;
     var value = Number(match[1]);
@@ -493,6 +528,38 @@ const SOURCE: &str = r#"
     if (unit === '%') return {value: value, unit: '%', px: value};
     if (factors[unit] === undefined) return null;
     return {value: value, unit: unit, px: value * factors[unit]};
+  }
+  function parseCalcLength(text, element, attr) {
+    var inner = String(text).trim().slice(5, -1).trim();
+    if (inner === '') return null;
+    var tokens = inner.replace(/\s*([+-])\s*/g, ' $1 ').trim().split(/\s+/);
+    var total = 0, sign = 1, expectTerm = true, saw = false;
+    for (var i = 0; i < tokens.length; i++) {
+      var token = tokens[i];
+      if (token === '+' || token === '-') {
+        if (expectTerm && saw) return null;
+        sign = token === '-' ? -1 : 1;
+        expectTerm = true;
+        continue;
+      }
+      var term = parseSimpleLength(token, element, attr);
+      if (term === null) return null;
+      var px = term.unit === '%' ? term.value * lengthBasisFor(attr, element) / 100 : term.px;
+      total += sign * px;
+      sign = 1;
+      expectTerm = false;
+      saw = true;
+    }
+    if (!saw || expectTerm) return null;
+    return {value: total, unit: 'px', px: total};
+  }
+  function parseLengthValue(text, element, attr) {
+    var source = String(text).trim();
+    if (/^calc\(/i.test(source)) {
+      if (source.charAt(source.length - 1) !== ')') return null;
+      return parseCalcLength(source, element, attr);
+    }
+    return parseSimpleLength(source, element, attr);
   }
 
   function parseAngleValue(text) {
@@ -539,7 +606,17 @@ const SOURCE: &str = r#"
   }
 
   function resolveColor(text, element) {
-    var value = String(text || '').trim();
+    var rawValue = String(text || '').trim();
+    var value = '';
+    for (var ui = 0; ui < rawValue.length; ui++) {
+      var uch = rawValue.charAt(ui);
+      if (uch === String.fromCharCode(92)) {
+        ui++;
+        if (ui < rawValue.length) value += rawValue.charAt(ui);
+      } else {
+        value += uch;
+      }
+    }
     var lower = value.toLowerCase();
     if (lower === 'inherit' || lower === 'unset') {
       var node = element.parentNode;
@@ -556,13 +633,22 @@ const SOURCE: &str = r#"
       }
       return 'rgb(0, 0, 0)';
     }
-    if (lower === 'currentcolor' || lower === 'currentColor') {
-      var colorRaw = directAttribute(element, 'color');
-      if (colorRaw === '') {
-        var map2 = H.inlineMap(element);
-        if (map2.color !== undefined) colorRaw = map2.color;
+    if (lower === 'currentcolor') {
+      var node = element, depth = 0;
+      while (node && node.nodeType === 1 && depth < 64) {
+        var colorRaw = directAttribute(node, 'color');
+        if (colorRaw === '') {
+          var map2 = H.inlineMap(node);
+          if (map2.color !== undefined) colorRaw = map2.color;
+        }
+        if (colorRaw !== '') {
+          var lowerColor = String(colorRaw).trim().toLowerCase();
+          if (lowerColor !== 'currentcolor' && lowerColor !== 'inherit' &&
+              lowerColor !== 'unset') return resolveColor(colorRaw, node);
+        }
+        node = node.parentNode;
+        depth++;
       }
-      if (colorRaw !== '') return resolveColor(colorRaw, element);
       return 'rgb(0, 0, 0)';
     }
     return value;
@@ -986,20 +1072,25 @@ const SOURCE: &str = r#"
       if (angleA === null || angleB === null) return null;
       return formatAngle(angleA.degrees + angleB.degrees, angleA.unit);
     }
-    var length = parseLengthValue(fromText, element);
-    var lengthBy = parseLengthValue(byText, element);
-    if (length !== null && lengthBy !== null && length.unit !== '' || lengthBy && lengthBy.unit !== '') {
-      if (length !== null && lengthBy !== null) {
-        if (length.unit === '%' || lengthBy.unit === '%') {
-          return H.formatNumber(length.value + lengthBy.value) + (length.unit || lengthBy.unit);
-        }
-        return H.formatNumber(length.px + lengthBy.px) + 'px';
+    var length = parseLengthValue(fromText, element, attr);
+    var lengthBy = parseLengthValue(byText, element, attr);
+    if (length !== null && lengthBy !== null &&
+        (length.unit !== '' || lengthBy.unit !== '')) {
+      if (length.unit === '%' && lengthBy.unit === '%') {
+        return H.formatNumber(length.value + lengthBy.value) + '%';
       }
+      if (length.unit === '%' || lengthBy.unit === '%') {
+        var basis = lengthBasisFor(attr, element);
+        var pxFrom = length.unit === '%' ? length.value * basis / 100 : length.px;
+        var pxBy = lengthBy.unit === '%' ? lengthBy.value * basis / 100 : lengthBy.px;
+        return H.formatNumber(pxFrom + pxBy) + 'px';
+      }
+      return H.formatNumber(length.px + lengthBy.px) + 'px';
     }
     var colorA = H.parseColorValue(resolveColor(fromText, element));
     var colorB = H.parseColorValue(resolveColor(byText, element));
     if (colorA !== null && colorB !== null) {
-      return H.formatColorValue({
+      return formatColorPrecise({
         r: colorA.r + colorB.r, g: colorA.g + colorB.g,
         b: colorA.b + colorB.b, a: colorA.a
       });
@@ -1014,6 +1105,11 @@ const SOURCE: &str = r#"
   }
 
   var ANGLE_ATTRIBUTES = {orient: true};
+  function formatColorPrecise(color) {
+    var r = H.formatNumber(color.r), g = H.formatNumber(color.g), b = H.formatNumber(color.b);
+    if (color.a === undefined || color.a >= 1) return 'rgb(' + r + ', ' + g + ', ' + b + ')';
+    return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + H.formatNumber(color.a) + ')';
+  }
 
   function addAnimationValues(baseText, valueText, attr, element) {
     if (attr === 'd') return addPathData(baseText, valueText, element);
@@ -1057,29 +1153,35 @@ const SOURCE: &str = r#"
     var colorA = H.parseColorValue(resolveColor(fromText, element));
     var colorB = H.parseColorValue(resolveColor(toText, element));
     if (colorA !== null && colorB !== null) {
-      return H.formatColorValue({
+      return formatColorPrecise({
         r: colorA.r + (colorB.r - colorA.r) * progress,
         g: colorA.g + (colorB.g - colorA.g) * progress,
         b: colorA.b + (colorB.b - colorA.b) * progress,
         a: colorA.a + (colorB.a - colorA.a) * progress
       });
     }
-    var lengthA = parseLengthValue(fromText, element);
-    var lengthB = parseLengthValue(toText, element);
+    var lengthA = parseLengthValue(fromText, element, attr);
+    var lengthB = parseLengthValue(toText, element, attr);
     if (lengthA !== null && lengthB !== null) {
       if (lengthA.unit === '%' || lengthB.unit === '%') {
         if (lengthA.unit === lengthB.unit) {
           return H.formatNumber(lengthA.value +
             (lengthB.value - lengthA.value) * progress) + lengthA.unit;
         }
-        return progress < 0.5 ? fromText : toText;
+        var basis = lengthBasisFor(attr, element);
+        var pxA = lengthA.unit === '%' ? lengthA.value * basis / 100 : lengthA.px;
+        var pxB = lengthB.unit === '%' ? lengthB.value * basis / 100 : lengthB.px;
+        return H.formatNumber(pxA + (pxB - pxA) * progress) + 'px';
       }
       var px = lengthA.px + (lengthB.px - lengthA.px) * progress;
       var chosen = progress <= 0.5 ? lengthA : lengthB;
       if (chosen.unit === '') {
         return H.formatNumber(px);
       }
-      if (chosen.unit === 'px') return H.formatNumber(px) + 'px';
+      if (chosen.unit === 'px' || chosen.unit === 'em' || chosen.unit === 'ex' ||
+          chosen.unit === 'ch' || chosen.unit === 'rem') {
+        return H.formatNumber(px) + 'px';
+      }
       var font = fontSizeOf(element);
       var factors = {
         'in': 96, cm: 96 / 2.54, mm: 96 / 25.4, q: 96 / 101.6,
@@ -1213,6 +1315,42 @@ const SOURCE: &str = r#"
     return {x: numbers[0], y: numbers[1]};
   }
 
+  function motionKeyPointFraction(animation, progress) {
+    var keyPointsText = animation.getAttribute('keyPoints');
+    if (keyPointsText === null || keyPointsText === undefined ||
+        String(keyPointsText).trim() === '') return progress;
+    var rawParts = String(keyPointsText).split(';');
+    if (rawParts.length > 1 && rawParts[rawParts.length - 1].trim() === '') rawParts.pop();
+    var keyPoints = [];
+    for (var i = 0; i < rawParts.length; i++) {
+      var number = Number(rawParts[i].trim());
+      if (!isFinite(number) || number < 0 || number > 1) return progress;
+      keyPoints.push(number);
+    }
+    if (keyPoints.length === 0) return progress;
+    if (keyPoints.length === 1) return keyPoints[0];
+    var keyTimes = parseTimesAttribute(animation);
+    if (keyTimes === null || keyTimes.length !== keyPoints.length) {
+      keyTimes = [];
+      for (var t = 0; t < keyPoints.length; t++) {
+        keyTimes.push(t / (keyPoints.length - 1));
+      }
+    }
+    if (keyTimes[0] !== 0 || keyTimes[keyTimes.length - 1] !== 1) return progress;
+    var index = 0;
+    for (var k = 0; k < keyTimes.length - 1; k++) {
+      if (progress >= keyTimes[k]) index = k;
+    }
+    var span = keyTimes[index + 1] - keyTimes[index];
+    var local = span > 0 ? (progress - keyTimes[index]) / span : 1;
+    if (local < 0) local = 0;
+    if (local > 1) local = 1;
+    var position = keyPoints[index] + (keyPoints[index + 1] - keyPoints[index]) * local;
+    if (position < 0) position = 0;
+    if (position > 1) position = 1;
+    return position;
+  }
+
   function motionPointAt(animation, progress, element) {
     var pathData = animation.getAttribute('path');
     var motionGeometry = null;
@@ -1242,8 +1380,55 @@ const SOURCE: &str = r#"
       return null;
     }
     if (pathData !== null && pathData !== undefined) {
+      var calcMode = (animation.getAttribute('calcMode') || 'linear').toLowerCase();
+      if (calcMode === 'discrete' &&
+          animation.getAttribute('keyPoints') !== null &&
+          typeof globalThis.__zipSvgPathPointAt === 'function') {
+        var keyPointRaw = String(animation.getAttribute('keyPoints')).split(';');
+        if (keyPointRaw.length > 1 && keyPointRaw[keyPointRaw.length - 1].trim() === '') keyPointRaw.pop();
+        var keyPointValues = [];
+        for (var kpv = 0; kpv < keyPointRaw.length; kpv++) {
+          var kpnum = Number(keyPointRaw[kpv].trim());
+          if (!isFinite(kpnum)) { keyPointValues = null; break; }
+          keyPointValues.push(kpnum);
+        }
+        if (keyPointValues !== null && keyPointValues.length > 0) {
+          var keyFrameIndex = 0;
+          var frameTimes = parseTimesAttribute(animation);
+          if (frameTimes !== null && frameTimes.length === keyPointValues.length) {
+            for (var kf = 0; kf < frameTimes.length; kf++) {
+              if (progress >= frameTimes[kf]) keyFrameIndex = kf;
+            }
+          } else {
+            keyFrameIndex = Math.max(0, Math.min(keyPointValues.length - 1,
+              Math.ceil(progress * keyPointValues.length) - 1));
+          }
+          var keyPointFraction = Math.max(0, Math.min(1, keyPointValues[keyFrameIndex]));
+          return globalThis.__zipSvgPathPointAt(String(pathData), keyPointFraction);
+        }
+      }
+      if (calcMode === 'discrete' && typeof globalThis.__zipSvgPathVertices === 'function') {
+        var vertices = globalThis.__zipSvgPathVertices(String(pathData));
+        if (vertices.length > 0) {
+          var keyTimesDiscrete = parseTimesAttribute(animation);
+          var vertexIndex = 0;
+          if (keyTimesDiscrete !== null && keyTimesDiscrete.length === vertices.length) {
+            for (var kd = 0; kd < keyTimesDiscrete.length; kd++) {
+              if (progress >= keyTimesDiscrete[kd]) vertexIndex = kd;
+            }
+          } else {
+            vertexIndex = Math.min(vertices.length - 1, Math.floor(progress * vertices.length));
+          }
+          var chosenVertex = vertices[vertexIndex];
+          var previousVertex = vertices[Math.max(0, vertexIndex - 1)];
+          var direction = Math.atan2(chosenVertex.y - previousVertex.y,
+            chosenVertex.x - previousVertex.x) * 180 / Math.PI;
+          return {x: chosenVertex.x, y: chosenVertex.y, angle: direction};
+        }
+      }
       if (typeof globalThis.__zipSvgPathPointAt === 'function') {
-        return globalThis.__zipSvgPathPointAt(String(pathData), progress);
+        return globalThis.__zipSvgPathPointAt(String(pathData),
+          motionKeyPointFraction(animation, progress));
       }
       return null;
     }
@@ -1275,6 +1460,23 @@ const SOURCE: &str = r#"
       points.push(point);
     }
     if (points.length === 1) return {x: points[0].x, y: points[0].y, angle: 0};
+    var valuesCalcMode = (animation.getAttribute('calcMode') || 'linear').toLowerCase();
+    if (valuesCalcMode === 'discrete') {
+      var valuesKeyTimes = parseTimesAttribute(animation);
+      var pointIndex = 0;
+      if (valuesKeyTimes !== null && valuesKeyTimes.length === points.length) {
+        for (var kt = 0; kt < valuesKeyTimes.length; kt++) {
+          if (progress >= valuesKeyTimes[kt]) pointIndex = kt;
+        }
+      } else {
+        pointIndex = Math.min(points.length - 1, Math.floor(progress * points.length));
+      }
+      var discretePoint = points[pointIndex];
+      var priorPoint = points[Math.max(0, pointIndex - 1)];
+      return {x: discretePoint.x, y: discretePoint.y,
+        angle: Math.atan2(discretePoint.y - priorPoint.y,
+          discretePoint.x - priorPoint.x) * 180 / Math.PI};
+    }
     var scaled = progress * (points.length - 1);
     var index = Math.min(points.length - 2, Math.max(0, Math.floor(scaled)));
     var local = scaled - index;
@@ -1314,6 +1516,64 @@ const SOURCE: &str = r#"
     return result;
   }
 
+  var NUMBER_ATTRIBUTES = {opacity: 1, offset: 1, pathLength: 1, divisor: 1, bias: 1,
+    slope: 1, intercept: 1, amplitude: 1, exponent: 1, seed: 1, scale: 1,
+    azimuth: 1, elevation: 1, z: 1, pointsAtX: 1, pointsAtY: 1, pointsAtZ: 1,
+    diffuseConstant: 1, surfaceScale: 1, specularConstant: 1, specularExponent: 1,
+    limitingConeAngle: 1, k1: 1, k2: 1, k3: 1, k4: 1};
+  var INTEGER_ATTRIBUTES = {targetX: 1, targetY: 1, numOctaves: 1};
+  var NUMBER_LIST_ATTRIBUTES = {rotate: 1, kernelMatrix: 1, stdDeviation: 1,
+    baseFrequency: 1, radius: 1, kernelUnitLength: 1, order: 1};
+  var COLOR_ATTRIBUTES = {fill: 1, stroke: 1, color: 1, 'stop-color': 1,
+    'flood-color': 1, 'lighting-color': 1};
+  var BOOLEAN_ATTRIBUTES = {preserveAlpha: 1};
+  var LENGTH_ATTRIBUTES = {x: 1, y: 1, width: 1, height: 1, cx: 1, cy: 1, r: 1,
+    rx: 1, ry: 1, x1: 1, y1: 1, x2: 1, y2: 1, dx: 1, dy: 1, fr: 1,
+    'stroke-width': 1, 'stroke-dashoffset': 1, textLength: 1, startOffset: 1,
+    markerWidth: 1, markerHeight: 1, refX: 1, refY: 1, 'font-size': 1};
+  function validateAnimationValues(attr, values, element) {
+    for (var i = 0; i < values.length; i++) {
+      var text = String(values[i]).trim();
+      var lower = text.toLowerCase();
+      if (text === '' || lower === 'inherit' || lower === 'unset') continue;
+      if (NUMBER_ATTRIBUTES[attr] || INTEGER_ATTRIBUTES[attr]) {
+        var numbers = parseNumberList(text);
+        if (numbers === null || numbers.length !== 1) return false;
+      } else if (NUMBER_LIST_ATTRIBUTES[attr]) {
+        if (parseNumberList(text) === null) return false;
+      } else if (COLOR_ATTRIBUTES[attr]) {
+        if (lower === 'none' || lower === 'currentcolor' || lower === 'context-fill' ||
+            lower === 'context-stroke' || /^url\(/i.test(text)) continue;
+        if (H.parseColorValue(resolveColor(text, element)) === null) return false;
+      } else if (BOOLEAN_ATTRIBUTES[attr]) {
+        if (lower !== 'true' && lower !== 'false') return false;
+      } else if (LENGTH_ATTRIBUTES[attr]) {
+        var parts = H.splitList(text);
+        if (parts.length === 0) return false;
+        for (var p = 0; p < parts.length; p++) {
+          if (parseLengthValue(parts[p], element, attr) === null) return false;
+        }
+      }
+    }
+    return true;
+  }
+  function valuesInterpolable(fromText, toText, attr, element) {
+    if (fromText === toText || attr === 'd') return true;
+    if (attr === 'orient' || ANGLE_ATTRIBUTES[attr]) {
+      return parseAngleValue(fromText) !== null && parseAngleValue(toText) !== null;
+    }
+    if (attr === 'points' || attr === 'viewBox') {
+      var pa = parseNumberList(fromText), pb = parseNumberList(toText);
+      return pa !== null && pb !== null && pa.length === pb.length;
+    }
+    if (H.parseColorValue(resolveColor(fromText, element)) !== null &&
+        H.parseColorValue(resolveColor(toText, element)) !== null) return true;
+    if (parseLengthValue(fromText, element, attr) !== null &&
+        parseLengthValue(toText, element, attr) !== null) return true;
+    var na = parseNumberList(fromText), nb = parseNumberList(toText);
+    return na !== null && nb !== null && na.length === nb.length;
+  }
+
   function valueAt(animation, element, attr, base, time, root) {
     var phase = animationPhase(animation, root, time);
     if (phase === null) return null;
@@ -1348,6 +1608,11 @@ const SOURCE: &str = r#"
         var rd = info.repeat.repeatDur;
         iteration = Math.floor(rd / dur);
         fraction = rd / dur - iteration;
+        if (fraction < 1e-9 && iteration > 0 &&
+            (phase.frozen || (time >= info.end && isFinite(total)))) {
+          iteration -= 1;
+          fraction = 1;
+        }
       }
       if (fraction < 0) fraction = 0;
       if (fraction > 1 && !isFinite(info.end - info.start)) fraction = 0;
@@ -1355,7 +1620,11 @@ const SOURCE: &str = r#"
       var calcMode = (animation.getAttribute('calcMode') || 'linear').toLowerCase();
       var keyTimes = parseTimesAttribute(animation);
       var keySplines = parseSplinesAttribute(animation);
-      if (calcMode === 'spline' && keySplines === null) return null;
+      if (calcMode === 'spline') {
+        if (keySplines === null) return null;
+        if (keyTimes !== null && keyTimes.length > 1 &&
+            (keyTimes[0] !== 0 || keyTimes[keyTimes.length - 1] !== 1)) return null;
+      }
       progress = fraction;
       if (animation.localName === 'animateTransform' || animation.localName === 'animateMotion') {
         return computeTransformValue(animation, attr, element, base, progress, iteration);
@@ -1381,6 +1650,7 @@ const SOURCE: &str = r#"
         } else if (toAttr !== null) values = [base, toAttr];
         else return null;
       }
+      if (!validateAnimationValues(attr, values, element)) return null;
       if (calcMode === 'spline' && keyTimes === null && values.length > 1) {
         keyTimes = [];
         for (var evenIndex = 0; evenIndex < values.length; evenIndex++) {
@@ -1392,12 +1662,9 @@ const SOURCE: &str = r#"
         attr === 'visibility' || attr === 'display' || attr === 'attributeName' ||
         attr === 'type' || attr === 'marker-end' || attr === 'marker-start' ||
         attr === 'marker-mid';
-      if (attr === 'fill' || attr === 'stroke' || attr === 'color') {
-        if (values.length === 2) {
-          var colorA = H.parseColorValue(resolveColor(values[0], element));
-          var colorB = H.parseColorValue(resolveColor(values[1], element));
-          if (colorA === null || colorB === null) discreteLike = true;
-        }
+      if (!discreteLike && mode !== 'spline' && values.length >= 2 &&
+          !valuesInterpolable(values[0], values[1], attr, element)) {
+        discreteLike = true;
       }
       if (discreteLike) {
         var count = values.length;
@@ -1407,7 +1674,7 @@ const SOURCE: &str = r#"
             if (progress >= keyTimes[k]) selected = k;
           }
         } else {
-          selected = Math.min(count - 1, Math.floor(progress * count));
+          selected = Math.max(0, Math.min(count - 1, Math.ceil(progress * count) - 1));
         }
         var discreteValue = values[selected] === undefined ? values[count - 1] : values[selected];
         if (discreteValue === 'inherit') return base;
@@ -1460,6 +1727,10 @@ const SOURCE: &str = r#"
       }
       return scalar;
     }
+    if (!isFinite(dur) &&
+        (animation.localName === 'animateTransform' || animation.localName === 'animateMotion')) {
+      return computeTransformValue(animation, attr, element, base, 0, 0);
+    }
     // No finite simple duration: hold the target value.
     if (animation.localName === 'set') {
       var toValue = animation.getAttribute('to');
@@ -1497,22 +1768,35 @@ const SOURCE: &str = r#"
           continue;
         }
       }
-      active.push(animation);
+      var intervalInfo = intervalAt(animation, root, time, 0, false);
+      active.push({animation: animation, order: active.length,
+        start: intervalInfo === null ? Infinity : intervalInfo.start});
     }
     if (active.length === 0) return null;
+    active.sort(function (left, right) {
+      if (left.start !== right.start) return left.start - right.start;
+      return left.order - right.order;
+    });
     var base = baseValue(element, attr);
     var result = null;
     var current = base;
     for (var a = 0; a < active.length; a++) {
-      var item = active[a];
-      var value = valueAt(item, element, attr, current === '' ? base : current, time, root);
-      if (value === null) continue;
+      var item = active[a].animation;
       var additive = (item.getAttribute('additive') || 'replace').toLowerCase();
-      if (item.localName === 'animateMotion') additive = 'sum';
-      if (additive === 'sum' && current !== '') {
+      var animationBase = current === '' ? base : current;
+      if (additive === 'sum' && attr !== 'transform' &&
+          item.localName !== 'animateMotion') animationBase = '0';
+      var value = valueAt(item, element, attr, animationBase, time, root);
+      if (value === null) continue;
+      if (attr === 'transform' &&
+          (item.localName === 'animateMotion' || additive === 'sum')) {
+        if (additive === 'sum' && current !== '' && current !== 'none') {
+          current = current + ' ' + value;
+        } else {
+          current = value;
+        }
+      } else if (additive === 'sum' && current !== '') {
         current = addAnimationValues(current, value, attr, element);
-      } else if (additive === 'sum' && attr === 'transform') {
-        current = (current === '' || current === 'none') ? value : current + ' ' + value;
       } else {
         current = value;
       }
@@ -1532,7 +1816,9 @@ const SOURCE: &str = r#"
         catch (error) {}
       }
       animation.dispatchEvent(event);
-      var handler = animation['on' + type];
+      var handlerName = type === 'beginEvent' ? 'onbegin' :
+        type === 'endEvent' ? 'onend' : type === 'repeatEvent' ? 'onrepeat' : 'on' + type;
+      var handler = animation[handlerName];
       if (typeof handler === 'function') {
         try { handler.call(animation, event); } catch (error) {}
       }
@@ -1621,10 +1907,15 @@ const SOURCE: &str = r#"
       var starts = beginTimes(animation, root, newTime, 0);
       var dur = parseDuration(animation);
       var repeat = parseRepeat(animation);
+      var tickRuntime = runtimeOf(animation);
       for (var s = 0; s < starts.length; s++) {
         var start = starts[s];
-        if (start > oldTime && start <= newTime) {
-          dispatchAnimationEvent(animation, 'beginEvent');
+        if (start >= oldTime && start <= newTime) {
+          var tickBeginKey = 'tick-begin:' + String(start);
+          if (tickRuntime.states[tickBeginKey] !== true) {
+            tickRuntime.states[tickBeginKey] = true;
+            dispatchAnimationEvent(animation, 'beginEvent');
+          }
         }
         if (isFinite(dur) && dur > 0) {
           var runtime = runtimeOf(animation);
@@ -1800,6 +2091,13 @@ const SOURCE: &str = r#"
         }
       }
     });
+    Object.defineProperty(proto, 'animationsPaused', {
+      configurable: true, writable: true,
+      value: function () {
+        if (!isElement(this) || this.localName !== 'svg') return false;
+        return stateOf(this).paused;
+      }
+    });
     Object.defineProperty(proto, 'getCurrentTime', {
       configurable: true, writable: true,
       value: function () {
@@ -1925,7 +2223,10 @@ const SOURCE: &str = r#"
   globalThis.__zipSmil = {
     currentTime: function (root) { return currentTime(root); },
     parseClock: parseClock,
-    scheduleTicker: scheduleTicker
+    scheduleTicker: scheduleTicker,
+    smilValue: smilValue,
+    validate: validateAnimationValues,
+    parseLength: parseLengthValue
   };
   globalThis.__zipSmilCacheKey = function (element) {
     var root = svgRootFor(element);

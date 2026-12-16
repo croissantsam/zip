@@ -711,6 +711,7 @@ fn apply_inner_html(scope: &mut PinScope<'_, '_>, node: NodeId, html: &str, xml:
                     super::super::connection::mark_subtree(*child);
                 }
             }
+            super::super::custom_elements::upgrade_nodes(scope, &added);
             super::super::connection::post_connection(scope, node, &added);
             if observing {
                 let after = session_children(node);

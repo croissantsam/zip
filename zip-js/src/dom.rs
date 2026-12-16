@@ -307,10 +307,9 @@ fn serialize(document: &Document, node: NodeId, output: &mut String) {
             output.push('<');
             output.push('?');
             output.push_str(instruction.target());
-            if !instruction.data().is_empty() {
-                output.push(' ');
-                output.push_str(instruction.data());
-            }
+            output.push(' ');
+            output.push_str(instruction.data());
+            output.push('?');
             output.push('>');
         }
         NodeData::Element(element) => {
@@ -620,6 +619,23 @@ pub(crate) fn write_document_html(
     Ok(copied)
 }
 
+/// Appends one `document.write` chunk to an already built document body.
+///
+/// Used after a script changed the document between writes, so the change is
+/// kept. Templates can still target markers that are already in the document.
+pub(crate) fn write_document_html_incremental(
+    document: &mut Document,
+    root: NodeId,
+    html: &str,
+) -> Result<usize, DomError> {
+    let target = find_element_in(document, root, "body").unwrap_or(root);
+    let (holder, copied) =
+        parse_into_fragment_count(document, "body", html, &FragmentSanitizer::none())?;
+    insert_before(document, target, holder, None)?;
+    crate::template_for::apply_to_document(document, root);
+    Ok(copied)
+}
+
 /// Replaces the children of `node` with `html` parsed in its context.
 ///
 /// The context element decides how the markup parses, so `innerHTML` on a
@@ -814,6 +830,9 @@ fn visit(document: &Document, matches: impl Fn(&Document, NodeId) -> bool) -> Op
             return Some(current);
         }
         if let Some(node) = document.node(current) {
+            if matches!(node.data(), NodeData::TemplateContents) {
+                continue;
+            }
             for child in node.children().iter().rev() {
                 stack.push(*child);
             }
@@ -1171,7 +1190,7 @@ pub(crate) fn contextual_fragment(
         .node(reference)
         .is_some_and(|node| matches!(node.data(), NodeData::Document));
     let context = if document_node {
-        "html".to_owned()
+        "body".to_owned()
     } else {
         element_context(document, reference)
             .or_else(|| parent.and_then(|parent| element_context(document, parent)))
@@ -1376,7 +1395,10 @@ pub(crate) struct FragmentSanitizer {
     pub(crate) replaced: Vec<String>,
     pub(crate) allowed_attributes: Option<Vec<String>>,
     pub(crate) removed_attributes: Vec<String>,
+    pub(crate) allowed_processing_instructions: Option<Vec<String>>,
+    pub(crate) removed_processing_instructions: Vec<String>,
     pub(crate) allow_comments: bool,
+    pub(crate) allow_declarative_shadow: bool,
 }
 
 impl FragmentSanitizer {
@@ -1388,7 +1410,10 @@ impl FragmentSanitizer {
             replaced: Vec::new(),
             allowed_attributes: None,
             removed_attributes: Vec::new(),
+            allowed_processing_instructions: None,
+            removed_processing_instructions: Vec::new(),
             allow_comments: true,
+            allow_declarative_shadow: false,
         }
     }
 
@@ -1399,6 +1424,8 @@ impl FragmentSanitizer {
             || !self.replaced.is_empty()
             || self.allowed_attributes.is_some()
             || !self.removed_attributes.is_empty()
+            || self.allowed_processing_instructions.is_some()
+            || !self.removed_processing_instructions.is_empty()
             || !self.allow_comments
     }
 }
@@ -1407,6 +1434,8 @@ impl FragmentSanitizer {
 struct FragmentSink {
     document: Document,
     unclosed: Vec<NodeId>,
+    patch_index: crate::template_for::PatchIndex,
+    template_namespaces: HashMap<NodeId, ParserNamespace>,
 }
 
 fn parser_namespace(namespace: ParserNamespace) -> Namespace {
@@ -1465,6 +1494,13 @@ impl TreeSink for FragmentSink {
     }
 
     fn append_child(&mut self, parent: Self::Node, child: Self::Node) -> bool {
+        if self
+            .document
+            .node(child)
+            .is_some_and(|node| matches!(node.data(), NodeData::ProcessingInstruction(_)))
+        {
+            self.patch_index.clear();
+        }
         self.document.append_child(parent, child).is_ok()
     }
 
@@ -1478,6 +1514,13 @@ impl TreeSink for FragmentSink {
         child: Self::Node,
         reference: Option<Self::Node>,
     ) -> bool {
+        if self
+            .document
+            .node(child)
+            .is_some_and(|node| matches!(node.data(), NodeData::ProcessingInstruction(_)))
+        {
+            self.patch_index.clear();
+        }
         self.document
             .insert_before(parent, child, reference)
             .is_ok()
@@ -1485,6 +1528,24 @@ impl TreeSink for FragmentSink {
 
     fn remove_child(&mut self, parent: Self::Node, child: Self::Node) -> bool {
         self.document.remove_child(parent, child).is_ok()
+    }
+
+    fn template_content_namespace(&mut self, template: Self::Node) -> ParserNamespace {
+        let namespace = crate::template_for::template_content_namespace(
+            &self.document,
+            template,
+            &mut self.patch_index,
+            false,
+        );
+        sink_namespace(namespace)
+    }
+
+    fn set_template_namespace(&mut self, contents: Self::Node, namespace: ParserNamespace) {
+        self.template_namespaces.insert(contents, namespace);
+    }
+
+    fn template_namespace(&self, contents: Self::Node) -> Option<ParserNamespace> {
+        self.template_namespaces.get(&contents).copied()
     }
 
     fn set_attribute(
@@ -1610,6 +1671,8 @@ fn parse_into_fragment_count(
         FragmentSink {
             document: Document::new(),
             unclosed: Vec::new(),
+            patch_index: crate::template_for::PatchIndex::new(),
+            template_namespaces: HashMap::new(),
         },
         html,
         context,
@@ -1638,6 +1701,25 @@ fn parse_into_fragment_count(
         }
     }
     filter_fragment(document, holder, filter);
+    let context_refuses = {
+        let mut parts = context.split_whitespace();
+        let namespace = parts.next();
+        let name = parts.next().unwrap_or_default();
+        namespace == Some("math")
+            && matches!(
+                name,
+                "mi" | "mo" | "mn" | "ms" | "mtext" | "annotation-xml"
+            )
+    };
+    crate::template_for::apply_to_fragment(
+        document,
+        holder,
+        crate::template_for::PatchOptions {
+            redirect_body: false,
+            shadowrootmode_wins: filter.allow_declarative_shadow,
+            fragment_target_refuses: context_refuses,
+        },
+    );
     Ok((holder, copied))
 }
 
@@ -1678,6 +1760,20 @@ fn filter_children(document: &mut Document, parent: NodeId, filter: &FragmentSan
         let is_comment = matches!(node.data(), NodeData::Comment(_));
         if is_comment {
             if !filter.allow_comments {
+                let _ = remove(document, child);
+            }
+            continue;
+        }
+        if let NodeData::ProcessingInstruction(instruction) = node.data() {
+            let target = instruction.target();
+            let drop = filter
+                .removed_processing_instructions
+                .iter()
+                .any(|item| item.eq_ignore_ascii_case(target))
+                || filter.allowed_processing_instructions.as_ref().is_some_and(|list| {
+                    !list.iter().any(|item| item.eq_ignore_ascii_case(target))
+                });
+            if drop {
                 let _ = remove(document, child);
             }
             continue;
@@ -1746,6 +1842,39 @@ fn filter_children(document: &mut Document, parent: NodeId, filter: &FragmentSan
             let _ = remove(document, child);
         }
     }
+    merge_adjacent_text(document, parent);
+}
+
+/// Joins text nodes that became adjacent after filtering.
+fn merge_adjacent_text(document: &mut Document, parent: NodeId) {
+    loop {
+        let children = document
+            .node(parent)
+            .map(|node| node.children().to_vec())
+            .unwrap_or_default();
+        let mut merged = false;
+        for pair in children.windows(2) {
+            let (first, second) = (pair[0], pair[1]);
+            let first_text = document
+                .node(first)
+                .and_then(|node| node.data().as_text().map(str::to_owned));
+            let second_text = document
+                .node(second)
+                .and_then(|node| node.data().as_text().map(str::to_owned));
+            if let (Some(mut first_text), Some(second_text)) = (first_text, second_text) {
+                first_text.push_str(&second_text);
+                if document.set_character_data(first, &first_text).is_ok()
+                    && document.remove_child(parent, second).is_ok()
+                {
+                    merged = true;
+                    break;
+                }
+            }
+        }
+        if !merged {
+            return;
+        }
+    }
 }
 
 /// Rejects a parent that the standard refuses for this position.
@@ -1812,7 +1941,16 @@ fn element_context(document: &Document, node: NodeId) -> Option<String> {
     } else if namespace == Namespace::Svg.uri() {
         Some(format!("svg {}", element.name()))
     } else if namespace == Namespace::MathMl.uri() {
-        Some(format!("math {}", element.name()))
+        if element.name() == "annotation-xml"
+            && document.attribute(node, "encoding").is_some_and(|value| {
+                value.eq_ignore_ascii_case("text/html")
+                    || value.eq_ignore_ascii_case("application/xhtml+xml")
+            })
+        {
+            Some("math annotation-xml text/html".to_owned())
+        } else {
+            Some(format!("math {}", element.name()))
+        }
     } else {
         Some("div".to_owned())
     }

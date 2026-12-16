@@ -1,0 +1,51 @@
+name: Spec or suite gap
+description: A behavior diverges from a WPT case or a spec, or a suite case fails unexpectedly.
+title: "[spec gap] "
+labels: ["spec-gap"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Zip is tested by the Web Platform Tests only — see the testing
+        rule in [CONTRIBUTING.md](../../CONTRIBUTING.md). Please name the
+        suite case, not just the symptom.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - html5lib parser / tree construction
+        - dom-tree / DOM
+        - url parsing
+        - css / selectors / style / cascade
+        - layout / paint / reftests
+        - javascript (zip-js / V8)
+        - navigation / fetch / network
+        - engine / FFI / CLI
+        - macOS shell
+        - CI / tooling
+        - other
+    validations:
+      required: true
+  - type: input
+    id: wpt-case
+    attributes:
+      label: WPT case
+      description: Suite and case path, plus the runner command that shows the failure.
+      placeholder: e.g. domparsing/ — cargo run -p zip-wpt-harness -- domparsing
+    validations:
+      required: true
+  - type: textarea
+    id: expected-actual
+    attributes:
+      label: Expected vs actual behavior
+      description: What the spec/suite case requires, and what Zip does instead.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Runner output, the expectation entry in tests/zip-expectations/ if one exists, and anything you tried.
+    validations:
+      required: false

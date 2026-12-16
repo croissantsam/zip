@@ -344,6 +344,7 @@
     var geometry = globalThis.__zipSvgPathGeometry(data);
     return geometryPointAt(geometry, fraction);
   };
+  globalThis.__zipSvgPathPointAt = API.pathPointAt;
   API.geometryTotal = geometryTotal;
   API.segmentLength = segmentLength;
   API.segmentAt = segmentAt;

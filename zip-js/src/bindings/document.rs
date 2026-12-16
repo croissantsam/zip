@@ -1446,6 +1446,18 @@ pub(crate) fn document_write(
     }
 
     let receiver = arguments.this();
+    let custom_changed = if is_page {
+        false
+    } else {
+        with_session(|session| {
+            let document = &session.document;
+            let root_body = document.find_element_of(root, "body").unwrap_or(root);
+            session.write_snapshots.get(&root).is_some_and(|snapshot| {
+                dom::inner_html(document, root_body) != *snapshot
+            })
+        })
+        .unwrap_or(false)
+    };
     let allow_shadow = is_page
         || receiver
             .to_object(scope)
@@ -1457,14 +1469,41 @@ pub(crate) fn document_write(
         session.bytes += bytes;
         if is_page {
             dom::write_html(&mut session.document, root, &text)
+        } else if custom_changed {
+            let input = session.write_inputs.entry(root).or_default();
+            input.push_str(&text);
+            dom::write_document_html_incremental(&mut session.document, root, &text)
         } else {
-            dom::write_document_html(&mut session.document, root, &text)
+            let input = session.write_inputs.entry(root).or_default();
+            input.push_str(&text);
+            let full = input.clone();
+            dom::write_document_html(&mut session.document, root, &full)
         }
     });
 
     match result {
         Some(Ok(_)) => {
             if !is_page {
+                let snapshot = with_session(|session| {
+                    let document = &session.document;
+                    let root_body = document
+                        .find_element_of(root, "body")
+                        .unwrap_or(root);
+                    dom::inner_html(document, root_body)
+                })
+                .unwrap_or_default();
+                with_session_mut(|session| {
+                    session.write_snapshots.insert(root, snapshot);
+                });
+                let nodes = with_session(|session| {
+                    session
+                        .document
+                        .node(root)
+                        .map(|node| node.children().to_vec())
+                        .unwrap_or_default()
+                })
+                .unwrap_or_default();
+                crate::custom_elements::upgrade_nodes(scope, &nodes);
                 // A document with no browsing context never runs the scripts
                 // its parser made, even after a tree moves one into a page.
                 crate::connection::mark_subtree(root);
@@ -1502,6 +1541,8 @@ pub(crate) fn document_open(
         return;
     }
     let cleared = with_session_mut(|session| {
+        session.write_inputs.remove(&root);
+        session.write_snapshots.remove(&root);
         let document = &mut session.document;
         let children: Vec<NodeId> = document
             .node(root)

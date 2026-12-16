@@ -1717,6 +1717,7 @@ const CLASSES: &str = r#"
     if (def.kind === 'dasharray') return normalizeDasharray(specified, 'computed', ctx);
     if (def.kind === 'paint') {
       var paint = specified === 'currentcolor' ? colorValue : specified;
+      if (COLOR_NAMES[paint] !== undefined) return COLOR_NAMES[paint];
       return absolutizeUrlValue(paint, element);
     }
     if (def.kind === 'color') {

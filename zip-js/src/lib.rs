@@ -70,6 +70,7 @@ mod smil;
 mod storage;
 mod streaming;
 mod style;
+mod template_for;
 mod svg;
 mod tokens;
 mod traversal;
@@ -269,6 +270,10 @@ pub(crate) struct Session {
     pub(crate) page: NodeId,
     pub(crate) writes: usize,
     pub(crate) bytes: usize,
+    /// Input collected by `document.write` on a document without a live parser.
+    pub(crate) write_inputs: std::collections::HashMap<NodeId, String>,
+    /// The serialized document after the last write, to spot script changes.
+    pub(crate) write_snapshots: std::collections::HashMap<NodeId, String>,
 }
 
 /// Installs `document` into the session and returns the starting node count.
@@ -281,6 +286,8 @@ pub(crate) fn begin(document: Document) -> usize {
             page,
             writes: 0,
             bytes: 0,
+            write_inputs: std::collections::HashMap::new(),
+            write_snapshots: std::collections::HashMap::new(),
         });
     });
     nodes_before

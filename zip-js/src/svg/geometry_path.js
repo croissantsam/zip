@@ -337,7 +337,8 @@
           var s2x = s2xRaw, s2y = s2yRaw, sex = sexRaw, sey = seyRaw;
           if (relative) { s2x += cx; s2y += cy; sex += cx; sey += cy; }
           record(command, [s2xRaw, s2yRaw, sexRaw, seyRaw]);
-          var prevCubic = lastCommand === 'C' || lastCommand === 'c';
+          var prevCubic = lastCommand === 'C' || lastCommand === 'c' ||
+            lastCommand === 'S' || lastCommand === 's';
           var s1x = prevCubic ? 2 * cx - lastCubicX : cx;
           var s1y = prevCubic ? 2 * cy - lastCubicY : cy;
           curveBox(cx, cy, s1x, s1y, s2x, s2y, sex, sey);
@@ -363,7 +364,8 @@
           var tex = texRaw, tey = teyRaw;
           if (relative) { tex += cx; tey += cy; }
           record(command, [texRaw, teyRaw]);
-          var prevQuad = lastCommand === 'Q' || lastCommand === 'q';
+          var prevQuad = lastCommand === 'Q' || lastCommand === 'q' ||
+            lastCommand === 'T' || lastCommand === 't';
           var t1x = prevQuad ? 2 * cx - lastQuadX : cx;
           var t1y = prevQuad ? 2 * cy - lastQuadY : cy;
           quadBox(cx, cy, t1x, t1y, tex, tey);
@@ -500,6 +502,36 @@
     }
     return out.join(' ');
   }
+  function pathVertices(data) {
+    var geometry = pathGeometry(data);
+    if (geometry === null) return [];
+    var commands = geometry.commands || [];
+    var points = [];
+    var cx = 0, cy = 0, sx = 0, sy = 0;
+    for (var index = 0; index < commands.length; index++) {
+      var letter = commands[index].type;
+      var upper = letter.toUpperCase();
+      var relative = letter !== upper;
+      var v = commands[index].values || [];
+      if (upper === 'Z') { cx = sx; cy = sy; points.push({x: cx, y: cy}); continue; }
+      if (upper === 'H') { cx = relative ? cx + v[0] : v[0]; }
+      else if (upper === 'V') { cy = relative ? cy + v[0] : v[0]; }
+      else if (upper === 'M' || upper === 'L' || upper === 'T') {
+        cx = relative ? cx + v[0] : v[0];
+        cy = relative ? cy + v[1] : v[1];
+        if (upper === 'M') { sx = cx; sy = cy; }
+      } else if (upper === 'C') {
+        cx = relative ? cx + v[4] : v[4]; cy = relative ? cy + v[5] : v[5];
+      } else if (upper === 'S' || upper === 'Q') {
+        cx = relative ? cx + v[2] : v[2]; cy = relative ? cy + v[3] : v[3];
+      } else if (upper === 'A') {
+        cx = relative ? cx + v[5] : v[5]; cy = relative ? cy + v[6] : v[6];
+      } else continue;
+      points.push({x: cx, y: cy});
+    }
+    return points;
+  }
+  globalThis.__zipSvgPathVertices = pathVertices;
   globalThis.__zipSvgPathAbsoluteString = absolutePathString;
   globalThis.__zipSvgPathGeometry = pathGeometry;
   globalThis.__zipSvgLineGeometry = lineGeometry;

@@ -1,0 +1,105 @@
+# Contributing to Zip
+
+Welcome — and thank you for considering work on Zip. This page is the short
+version; [`AGENTS.md`](AGENTS.md) holds the full operating rules and every
+command, and [`instruction.md`](instruction.md) links the charter parts
+(`§1`–`§24`) behind them. Read the part that owns your subject before you
+change code.
+
+Questions, introductions and design chat belong in the community spaces
+listed in [`docs/community.md`](docs/community.md). Bugs and spec gaps belong
+in issues. Please read the [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) — it
+applies in every community space.
+
+## Setup
+
+- Rust 1.85 or newer (the workspace is edition 2024).
+- Optional but recommended: [sccache](https://github.com/mozilla/sccache)
+  (`cargo install sccache` or `brew install sccache`). `.cargo/config.toml`
+  routes `rustc` through it; without it, prefix Cargo commands with
+  `CARGO_BUILD_RUSTC_WRAPPER=`.
+
+## The one testing rule: WPT decides
+
+Zip runs one level of tests: level 3, the Web Platform Tests (WPT)
+conformance suites. There are no hand-written unit or integration tests, and
+we do not add our own — when a suite case covers a behavior, that case is the
+test to pass.
+
+- Run the relevant suite **before** your change and **again after** it. The
+  runners live in `tests/tools/`; commands for every area are in
+  [`AGENTS.md`](AGENTS.md).
+- Never edit an upstream test. `tests/wpt/` is a pinned, read-only checkout.
+- A known failure is recorded in `tests/zip-expectations/` with a reason and
+  an owner — that entry, not an edited test, is how we carry a gap.
+- Keep the two fast suites green before submitting: `url/` and the html5lib
+  tree construction cases.
+- If your change moves the numbers, update **both** records in the same
+  change: the expectations in `tests/zip-expectations/` and the counts in
+  [`docs/conformance-status.md`](docs/conformance-status.md), which is the
+  only place those numbers live. Take the numbers from a real run, never
+  from memory.
+
+The full testing policy is [`docs/07-testing.md`](docs/07-testing.md) (§16)
+and [`tests/README.md`](tests/README.md).
+
+## Pick something to work on
+
+- Issues labeled `good first issue` are sized for a first contribution.
+- The known gaps in `docs/conformance-status.md` and the entries in
+  `tests/zip-expectations/` double as a mission board: each one is a
+  concrete suite area waiting for an owner.
+- The bricks under `third-party/` (`html5lib-parser`, `whatwg-url-parser`,
+  `dom-tree`, `markup-validator`) are the friendliest on-ramp: small,
+  standalone, each tested-to-completion by its own suite in its own
+  repository. Their `AGENTS.md` files name exactly which cases run and which
+  do not, and why.
+- For anything large or architectural, open a discussion first so we agree
+  on the shape before you invest in it.
+
+## Making the change
+
+- Smallest coherent change; no unrelated refactors in the same pull request.
+- Typed errors. No `unwrap` or `expect` in production paths, except
+  documented identifier-space limits that resource limits make unreachable.
+- Every `unsafe` block carries a `// SAFETY:` comment; every public `unsafe`
+  function carries a `# Safety` section. `missing_docs` is denied — document
+  public items.
+- Keep files near 200–400 lines, split by responsibility. Avoid needless
+  clones and allocations; keep caches bounded.
+- Respect the boundaries in `AGENTS.md`: the engine stays platform
+  independent, never depends on `zip-ffi` or the shell, and never exposes
+  DOM/CSS/layout internals through the embedding API.
+- **Bricks:** when the engine needs a change in a brick, make it in the
+  brick — suite first, committed in the brick's own repository. Never copy
+  brick code into an engine crate or work around the dependency. Bricks are
+  excluded from the root workspace, so run their own checks in their own
+  directory.
+- Zip is developed AI-first (§1). If AI tooling helped produce your change,
+  say so briefly in the pull request — transparency about the process is
+  part of how this project works.
+
+## Checks before submitting
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo run -p zip-conformance -- check
+```
+
+Plus the suite runner(s) for the area you touched, before and after — see
+`AGENTS.md` for the full list. Clippy must stay warning-free.
+
+## Pull requests
+
+- One coherent change per pull request; link the issue or discussion it
+  addresses.
+- In the description: which suite cases failed before and pass after (or the
+  expectation entry you added), and whether `docs/conformance-status.md`
+  moved.
+- Expect review on correctness against the suite first, then on the
+  boundaries above. Small, well-evidenced PRs get merged fastest.
+
+Thanks for helping build an independent engine — every suite case that flips
+from known-failure to passing is the project moving.

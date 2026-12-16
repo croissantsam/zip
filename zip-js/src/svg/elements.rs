@@ -512,6 +512,7 @@ const CLASSES: &str = r#"
     'feFlood', 'feGaussianBlur', 'feImage', 'feMerge', 'feMorphology', 'feOffset',
     'feSpecularLighting', 'feTile', 'feTurbulence'];
   addLengths(PRIMITIVES, {x: '0%', y: '0%', width: '100%', height: '100%'});
+  addStrings(PRIMITIVES.concat(['feConvolveMatrix']), {result: 'result'});
 
   var GEOMETRY = ['circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'rect'];
   addNumbers(GEOMETRY, {pathLength: 0});
@@ -520,6 +521,7 @@ const CLASSES: &str = r#"
     {slope: 1, intercept: 0, amplitude: 1, exponent: 1, offset: 0});
   addNumbers(['feComposite'], {k1: 0, k2: 0, k3: 0, k4: 0});
   addNumbers(['feConvolveMatrix'], {divisor: 1, bias: 0});
+  props('feConvolveMatrix').kernelMatrix = {kind: 'numberList', attr: 'kernelMatrix'};
   addInteger(['feConvolveMatrix'], {targetX: 0, targetY: 0});
   addInteger(['feTurbulence'], {numOctaves: 1});
   addNumbers(['feDiffuseLighting'], {surfaceScale: 1, diffuseConstant: 1});
@@ -614,17 +616,24 @@ const CLASSES: &str = r#"
     return globalThis.__zipSvgParseInteger(text);
   }
   function parsePair(raw, spec) {
-    var parser = spec.integer ? parseInteger : parseNumber;
     var defaults = [spec.defaultX, spec.defaultY];
     if (raw === null) return defaults;
     var text = String(raw).replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
     if (text === '') return defaults;
     var parts = text.split(/[\s,]+/);
     if (parts.length > 2) return defaults;
-    var first = parser(parts[0]);
+    var first = spec.integer ? parseInteger(parts[0]) : parseNumber(parts[0]);
+    if (first === null && spec.integer) {
+      first = parseNumber(parts[0]);
+      if (first !== null) first = Math.round(first);
+    }
     if (first === null) return defaults;
     if (parts.length === 1) return [first, first];
-    var second = parser(parts[1]);
+    var second = spec.integer ? parseInteger(parts[1]) : parseNumber(parts[1]);
+    if (second === null && spec.integer) {
+      second = parseNumber(parts[1]);
+      if (second !== null) second = Math.round(second);
+    }
     if (second === null) return defaults;
     return [first, second];
   }
@@ -755,10 +764,16 @@ const CLASSES: &str = r#"
   // Pair wrapper: reads one slot of a two-number content attribute.
   var PAIR_STATE = new WeakMap();
   var SVGAnimatedNumberPrototype = globalThis.__zipSvgAnimatedNumberPrototype;
-  function pairValue(object) {
+  function pairValue(object, animatedOnly) {
     var state = PAIR_STATE.get(object);
     var spec = state.spec;
     var raw = state.element.getAttribute(spec.attr);
+    if (animatedOnly && typeof globalThis.__zipSvgAnimatedValue === 'function') {
+      try {
+        var animated = globalThis.__zipSvgAnimatedValue(state.element, spec.attr);
+        if (animated !== null && animated !== undefined) raw = String(animated);
+      } catch (error) {}
+    }
     var pair = parsePair(raw, spec);
     return pair[spec.index];
   }
@@ -780,7 +795,7 @@ const CLASSES: &str = r#"
       PAIR_STATE.set(object, {element: element, spec: spec});
       Object.defineProperty(object, 'baseVal', {
         configurable: true, enumerable: true,
-        get: function () { return pairValue(this); },
+        get: function () { return pairValue(this, false); },
         set: function (value) {
           var state = PAIR_STATE.get(this);
           var number = Number(value);
@@ -794,7 +809,7 @@ const CLASSES: &str = r#"
       });
       Object.defineProperty(object, 'animVal', {
         configurable: true, enumerable: true,
-        get: function () { return pairValue(this); }
+        get: function () { return pairValue(this, true); }
       });
       table[key] = object;
     }

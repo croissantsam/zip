@@ -415,7 +415,10 @@ fn fragment_sanitizer(
         replaced: Vec::new(),
         allowed_attributes: None,
         removed_attributes: Vec::new(),
+        allowed_processing_instructions: None,
+        removed_processing_instructions: Vec::new(),
         allow_comments: true,
+        allow_declarative_shadow: !safe,
     };
     let Ok(options) = Local::<Object>::try_from(options) else {
         return filter;
@@ -440,6 +443,12 @@ fn fragment_sanitizer(
     }
     if let Some(names) = sanitizer_name_list(scope, sanitizer, "removeAttributes") {
         filter.removed_attributes = names;
+    }
+    if let Some(names) = sanitizer_name_list(scope, sanitizer, "processingInstructions") {
+        filter.allowed_processing_instructions = Some(names);
+    }
+    if let Some(names) = sanitizer_name_list(scope, sanitizer, "removeProcessingInstructions") {
+        filter.removed_processing_instructions = names;
     }
     if let Some(key) = string(scope, "comments")
         && let Some(value) = sanitizer.get(scope, key.into())

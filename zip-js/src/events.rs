@@ -1665,7 +1665,7 @@ const EVENTS: &str = r#"
   var NO_HANDLER_LISTENER = { onload: true };
 
   var HANDLER_NAMES = [
-    'onabort', 'onafterprint', 'onbeforeinput', 'onbeforeprint', 'onbeforeunload',
+    'onabort', 'onafterprint', 'onbegin', 'onbeforeinput', 'onbeforeprint', 'onbeforeunload',
     'onblur', 'onchange', 'onclick', 'oncontextmenu', 'oncopy', 'oncut',
     'ondblclick', 'ondrag', 'ondragend', 'ondragstart', 'ondrop', 'ondragover',
     'onerror', 'onfocus', 'onhashchange', 'oninput', 'onkeydown', 'onkeypress',
@@ -1673,8 +1673,8 @@ const EVENTS: &str = r#"
     'onmousemove', 'onmouseout', 'onmouseover', 'onmouseup', 'onoffline', 'ononline',
     'onpagehide', 'onpageshow', 'onpaste', 'onpointercancel', 'onpointerdown',
     'onpointermove', 'onpointerout', 'onpointerover', 'onpointerup', 'onpopstate',
-    'onreadystatechange', 'onreset', 'onresize', 'onscroll', 'onselect', 'onstorage',
-    'onsubmit', 'ontoggle', 'ontouchend', 'ontouchmove', 'ontouchstart', 'onunload',
+    'onreadystatechange', 'onreset', 'onresize', 'onscroll',     'onend', 'onselect', 'onstorage',
+    'onrepeat', 'onsubmit', 'ontoggle', 'ontouchend', 'ontouchmove', 'ontouchstart', 'onunload',
     'onvisibilitychange', 'onwheel'
   ];
 

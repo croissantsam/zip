@@ -27,6 +27,11 @@ struct LiveHtmlSink {
     record: bool,
     last_script: Option<NodeId>,
     has_declarative_shadow: bool,
+    patch_index: crate::template_for::PatchIndex,
+    template_namespaces: std::collections::HashMap<NodeId, Namespace>,
+    patched_scripts: std::collections::VecDeque<NodeId>,
+    dsd_winners: std::collections::HashSet<NodeId>,
+    dsd_hosts: std::collections::HashSet<NodeId>,
 }
 
 impl LiveHtmlSink {
@@ -37,12 +42,17 @@ impl LiveHtmlSink {
             record: false,
             last_script: None,
             has_declarative_shadow: false,
+            patch_index: crate::template_for::PatchIndex::new(),
+            template_namespaces: std::collections::HashMap::new(),
+            patched_scripts: std::collections::VecDeque::new(),
+            dsd_winners: std::collections::HashSet::new(),
+            dsd_hosts: std::collections::HashSet::new(),
         }
     }
 
     /// Notes a `<template shadowrootmode>` that must become a shadow root
     /// before the next script runs.
-    fn note_declarative_shadow(&mut self, node: NodeId) {
+    fn note_declarative_shadow(&mut self, parent: NodeId, node: NodeId) {
         let is_declarative = self
             .document
             .node(node)
@@ -57,6 +67,38 @@ impl LiveHtmlSink {
             });
         if is_declarative {
             self.has_declarative_shadow = true;
+            let host = self
+                .document
+                .node(parent)
+                .and_then(|node| node.data().as_element())
+                .is_some_and(|element| {
+                    element.namespace() == Namespace::Html
+                        && (matches!(
+                            element.name(),
+                            "article"
+                                | "aside"
+                                | "blockquote"
+                                | "body"
+                                | "div"
+                                | "footer"
+                                | "h1"
+                                | "h2"
+                                | "h3"
+                                | "h4"
+                                | "h5"
+                                | "h6"
+                                | "header"
+                                | "main"
+                                | "nav"
+                                | "p"
+                                | "section"
+                                | "span"
+                        ) || element.name().contains('-'))
+                });
+            if host && !self.dsd_hosts.contains(&parent) {
+                self.dsd_hosts.insert(parent);
+                self.dsd_winners.insert(node);
+            }
         }
     }
 
@@ -156,13 +198,42 @@ impl TreeSink for LiveHtmlSink {
         self.document.create_template_contents()
     }
 
+    fn template_content_namespace(&mut self, template: Self::Node) -> SinkNamespace {
+        let namespace = crate::template_for::template_content_namespace(
+            &self.document,
+            template,
+            &mut self.patch_index,
+            true,
+        );
+        parser_namespace(namespace)
+    }
+
+    fn set_template_namespace(&mut self, contents: Self::Node, namespace: SinkNamespace) {
+        self.template_namespaces
+            .insert(contents, dom_namespace(namespace));
+    }
+
+    fn template_namespace(&self, contents: Self::Node) -> Option<SinkNamespace> {
+        self.template_namespaces
+            .get(&contents)
+            .copied()
+            .map(parser_namespace)
+    }
+
     fn append_child(&mut self, parent: Self::Node, child: Self::Node) -> bool {
         let previous = self.last_child(parent);
         if self.document.append_child(parent, child).is_err() {
             return false;
         }
         self.note_append(parent, child, previous);
-        self.note_declarative_shadow(child);
+        self.note_declarative_shadow(parent, child);
+        if self
+            .document
+            .node(child)
+            .is_some_and(|node| matches!(node.data(), NodeData::ProcessingInstruction(_)))
+        {
+            self.patch_index.clear();
+        }
         true
     }
 
@@ -199,7 +270,14 @@ impl TreeSink for LiveHtmlSink {
             return false;
         }
         self.note_added(parent, child, previous, reference);
-        self.note_declarative_shadow(child);
+        self.note_declarative_shadow(parent, child);
+        if self
+            .document
+            .node(child)
+            .is_some_and(|node| matches!(node.data(), NodeData::ProcessingInstruction(_)))
+        {
+            self.patch_index.clear();
+        }
         true
     }
 
@@ -300,6 +378,66 @@ impl TreeSink for LiveHtmlSink {
             .node(node)
             .is_some_and(|node| node.data().is_template_contents())
     }
+
+    fn stream_finish_template(&mut self, template: Self::Node) {
+        if self.dsd_winners.contains(&template) {
+            return;
+        }
+        let outcome = crate::template_for::patch_template(
+            &mut self.document,
+            template,
+            &mut self.patch_index,
+            crate::template_for::PatchOptions {
+                redirect_body: true,
+                shadowrootmode_wins: false,
+                fragment_target_refuses: false,
+            },
+        );
+        let Some(outcome) = outcome else {
+            return;
+        };
+        if self.record {
+            for event in outcome.events {
+                self.pending.push(PendingMutation {
+                    parent: event.parent,
+                    added: event.added,
+                    removed: event.removed,
+                    previous: event.previous,
+                    next: event.next,
+                });
+            }
+        }
+        for node in outcome.scripts {
+            let inside = in_template_contents_in(&self.document, node);
+            if !inside {
+                self.patched_scripts.push_back(node);
+            }
+        }
+    }
+}
+
+/// Reports whether a node is inside the contents fragment of a template.
+fn in_template_contents(document: &Document, node: NodeId) -> bool {
+    if let Some(inside) = super::with_session(|session| {
+        in_template_contents_in(&session.document, node)
+    }) {
+        return inside;
+    }
+    in_template_contents_in(document, node)
+}
+
+fn in_template_contents_in(document: &Document, node: NodeId) -> bool {
+    let mut current = node;
+    while let Some(current_node) = document.node(current) {
+        if matches!(current_node.data(), NodeData::TemplateContents) {
+            return true;
+        }
+        let Some(parent) = current_node.parent() else {
+            return false;
+        };
+        current = parent;
+    }
+    false
 }
 
 /// Reads the source of a parser script through the connection rules.
@@ -463,33 +601,56 @@ fn script_started(node: NodeId) -> bool {
     .unwrap_or(false)
 }
 
+/// Runs one parser script node in the open realm.
+fn run_script_node(scope: &mut PinScope<'_, '_>, node: NodeId, source: &str) {
+    let text = parser_script_text(scope, node, source);
+    if text.is_some() && script_started(node) {
+        super::connection::mark_script_started(node);
+    }
+    if let Some(text) = text
+        && !text.is_empty()
+        && let Err(error) = super::eval_in_scope(scope, &text)
+    {
+        report_script_error(scope, &error.message);
+    }
+}
+
 /// Runs the parser script of an HTML sink.
 fn run_html_script(scope: &mut PinScope<'_, '_>, sink: &mut LiveHtmlSink, source: &str) {
     let script = sink.last_script.take();
     let Some(previous) = enter_parser_document(&mut sink.document, Document::new()) else {
         return;
     };
-    flush_pending(scope, &mut sink.pending);
-    if sink.has_declarative_shadow {
-        let document = super::bindings::document_object(scope);
-        super::shadow::attach_initial_roots(scope, document);
-        sink.has_declarative_shadow = false;
-    }
-    scope.perform_microtask_checkpoint();
-    if let Some(node) = script {
-        let text = parser_script_text(scope, node, source);
-        if text.is_some() && script_started(node) {
-            super::connection::mark_script_started(node);
+    // A script inside a template is inert until a patch moves it into the
+    // document. A patch that already moved a script runs it before the next
+    // parser script and in source order.
+    loop {
+        flush_pending(scope, &mut sink.pending);
+        if sink.has_declarative_shadow {
+            let document = super::bindings::document_object(scope);
+            super::shadow::attach_initial_roots(scope, document);
+            sink.has_declarative_shadow = false;
         }
-        if let Some(text) = text
-            && !text.is_empty()
-            && let Err(error) = super::eval_in_scope(scope, &text)
-        {
-            report_script_error(scope, &error.message);
+        scope.perform_microtask_checkpoint();
+        if let Some(node) = sink.patched_scripts.pop_front() {
+            if in_template_contents(&sink.document, node) {
+                continue;
+            }
+            run_script_node(scope, node, "");
+            scope.perform_microtask_checkpoint();
+            sink.record = super::mutation::observing(scope);
+            continue;
         }
+        if let Some(node) = script {
+            if !in_template_contents(&sink.document, node) {
+                run_script_node(scope, node, source);
+            }
+            scope.perform_microtask_checkpoint();
+        }
+        sink.record = super::mutation::observing(scope);
+        sink.patch_index.clear();
+        break;
     }
-    scope.perform_microtask_checkpoint();
-    sink.record = super::mutation::observing(scope);
     leave_parser_document(&mut sink.document, previous);
 }
 

@@ -1077,6 +1077,8 @@ const CLASSES: &str = r#"
     if (animated !== null) {
       var parsed = parseInteger(animated);
       if (parsed !== null) return parsed;
+      var numeric = parseNumber(animated);
+      if (numeric !== null) return Math.round(numeric);
     }
     return integerValue(state);
   }
@@ -1155,6 +1157,10 @@ const CLASSES: &str = r#"
   }
   function syncReflectedRect(state) {
     var raw = state.element.getAttribute(state.attr);
+    if (state.animated === true) {
+      var animated = animatedValue(state.element, state.attr);
+      if (animated !== null) raw = animated;
+    }
     if (raw === state.lastRaw) return state;
     state.lastRaw = raw;
     var values = parseViewBox(raw);
@@ -1168,10 +1174,10 @@ const CLASSES: &str = r#"
     state.lastRaw = text;
     state.element.setAttribute(state.attr, text);
   }
-  function makeReflectedRect(element, attr) {
+  function makeReflectedRect(element, attr, animatedOnly) {
     var object = Object.create(SVGRect.prototype);
     var state = {element: element, attr: attr, x: 0, y: 0, width: 0, height: 0,
-                 lastRaw: undefined};
+                 lastRaw: undefined, animated: animatedOnly === true};
     RECT_REF_STATE.set(object, state);
     syncReflectedRect(state);
     ['x', 'y', 'width', 'height'].forEach(function (name) {
@@ -1195,8 +1201,8 @@ const CLASSES: &str = r#"
     return cachedValue(element, 'rect:' + attr, function () {
       var object = Object.create(SVGAnimatedRect.prototype);
       ANIMATED.set(object, {kind: 'rect', element: element, attr: attr,
-                            baseVal: makeReflectedRect(element, attr),
-                            animVal: makeReflectedRect(element, attr)});
+                            baseVal: makeReflectedRect(element, attr, false),
+                            animVal: makeReflectedRect(element, attr, true)});
       return object;
     });
   };

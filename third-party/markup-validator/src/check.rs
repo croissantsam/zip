@@ -333,7 +333,7 @@ fn walk(document: &Document, id: NodeId, report: &mut Report) {
     };
     if let Some(element) = node.as_element() {
         report.checked_elements += 1;
-        if element.namespace() == Namespace::Html {
+        if is_html(element) {
             check_url_attributes(element, report);
             check_microdata(element, report);
             check_required_attributes(element, report);
@@ -349,6 +349,16 @@ fn walk(document: &Document, id: NodeId, report: &mut Report) {
     for &child in node.children() {
         walk(document, child, report);
     }
+}
+
+/// Returns true when `element` is in the HTML namespace.
+fn is_html(element: &Element) -> bool {
+    element.namespace_uri() == Namespace::Html.uri()
+}
+
+/// Returns true when `element` is in the SVG namespace.
+fn is_svg(element: &Element) -> bool {
+    element.namespace_uri() == Namespace::Svg.uri()
 }
 
 /// Checks the URL-valued attributes of one HTML element.
@@ -677,7 +687,7 @@ fn check_media_query(element: &Element, report: &mut Report) {
 
 /// Checks the `d` attribute of SVG paths for the covered errors.
 fn check_svg_path(element: &Element, report: &mut Report) {
-    if element.name() != "path" || element.namespace() != Namespace::Svg {
+    if element.name() != "path" || !is_svg(element) {
         return;
     }
     let Some(value) = element.attribute("d") else {

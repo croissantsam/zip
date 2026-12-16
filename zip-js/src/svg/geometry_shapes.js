@@ -180,6 +180,12 @@
     return boxOf(minX, minY, maxX - minX, maxY - minY);
   }
   function elementTransform(element) {
+    var animated = animatedValue(element, 'transform');
+    if (animated !== null && animated.trim() !== '' &&
+        animated.trim().toLowerCase() !== 'none') {
+      var parsedAnimated = parseTransform(animated);
+      if (parsedAnimated !== null) return parsedAnimated;
+    }
     return parseTransform(element.getAttribute('transform'));
   }
   function viewportSize(element) {

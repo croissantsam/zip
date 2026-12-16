@@ -25,6 +25,7 @@ the short daily rules for agents (and humans working alongside them) live in
 - [How correctness is decided](#how-correctness-is-decided)
 - [Building and testing](#building-and-testing)
 - [Status](#status)
+- [Community](#community)
 - [Documentation](#documentation)
 - [License](#license)
 
@@ -184,6 +185,19 @@ Please don't describe Zip as a working browser yet — describe it as what it
 is: a browser engine being built in the open, one conformance suite at a
 time. Milestones and definitions of done live in
 [`docs/10-milestones.md`](docs/10-milestones.md).
+
+## Community
+
+Zip is built in the open, and newcomers are genuinely welcome — a first
+suite case fixed is worth more than a star. Questions and design chat live
+in [GitHub Discussions](https://github.com/croissantsam/zip/discussions);
+day-to-day conversation happens on the project Discord (invite pinned in
+[`docs/community.md`](docs/community.md) as soon as the server opens);
+bugs and spec gaps go through the issue templates. Start with
+[`CONTRIBUTING.md`](CONTRIBUTING.md) — including the one testing rule,
+“WPT decides” — and the [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) that
+covers every community space. The full map, rituals and first-step guide
+are in [`docs/community.md`](docs/community.md).
 
 ## Documentation
 

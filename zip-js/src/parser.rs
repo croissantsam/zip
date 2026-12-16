@@ -123,6 +123,7 @@ fn parse_html(
     let root = with_session_mut(|session| {
         let root = session.document.create_document(true);
         copy_children(&parsed, parsed.root(), &mut session.document, root)?;
+        crate::template_for::apply_to_document(&mut session.document, root);
         Some(root)
     })
     .flatten();

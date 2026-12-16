@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions and design chat
+    url: https://github.com/croissantsam/zip/discussions
+    about: Ask "how" or "why" in Discussions. Issues are for bugs and spec gaps.
+  - name: Report a vulnerability privately
+    url: https://github.com/croissantsam/zip/security/advisories/new
+    about: Please do not open a public issue for a security problem. See SECURITY.md.

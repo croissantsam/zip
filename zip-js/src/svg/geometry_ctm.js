@@ -166,12 +166,25 @@
     }
     return null;
   }
-  function attributeChain(target, svgRoot) {
+  function animatedTransform(node, box) {
+    if (typeof globalThis.__zipSvgAnimatedValue !== 'function') return null;
+    var raw = null;
+    try { raw = globalThis.__zipSvgAnimatedValue(node, 'transform'); } catch (error) { return null; }
+    if (raw === null || raw === undefined || String(raw).trim() === '' ||
+        String(raw).trim().toLowerCase() === 'none') return null;
+    return parseCssTransform(String(raw), box || {x: 0, y: 0, width: 0, height: 0});
+  }
+  function attributeChain(target, svgRoot, boxes) {
     var chain = IDENTITY.slice();
     var node = target;
     while (node && node !== svgRoot && node.nodeType === 1) {
       if (node.namespaceURI === SVG_NS) {
-        var transform = API.elementTransform(node);
+        var transform = null;
+        if (boxes) {
+          var box = boxes.get(node);
+          transform = animatedTransform(node, box !== undefined ? box : {x: 0, y: 0, width: 0, height: 0});
+        }
+        if (transform === null) transform = API.elementTransform(node);
         if (transform !== null) chain = multiply(transform, chain);
       }
       node = node.parentNode;
@@ -200,7 +213,7 @@
     var local = multiply(translate(box.contentX, box.contentY),
       viewBoxMatrix(svgRoot, box));
     var svgMatrix = multiply(cssChain(svgRoot, boxes), local);
-    return multiply(svgMatrix, attributeChain(element, svgRoot));
+    return multiply(svgMatrix, attributeChain(element, svgRoot, boxes));
   }
   function ctmFor(element) {
     var svgRoot = nearestSvg(element);
@@ -209,7 +222,7 @@
     var box = boxes.get(svgRoot);
     if (box === undefined) return IDENTITY.slice();
     return multiply(viewBoxMatrix(svgRoot, box),
-      attributeChain(element, svgRoot));
+      attributeChain(element, svgRoot, boxes));
   }
 
   function makeMatrix(values) {
