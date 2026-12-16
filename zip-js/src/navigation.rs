@@ -89,6 +89,7 @@ const NAVIGATION: &str = r#"
         location.hash = target.hash;
       }
     }
+    globalThis.__zipRealmDocumentUrl = target.href;
   }
 
   class NavigationHistoryEntry {

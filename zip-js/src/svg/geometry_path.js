@@ -446,6 +446,61 @@
     };
   }
 
+  function formatPathNumber(value) {
+    if (!Number.isFinite(value)) return '0';
+    var rounded = Math.round(value * 100000) / 100000;
+    if (Object.is(rounded, -0)) rounded = 0;
+    return String(rounded);
+  }
+  function absolutePathString(data) {
+    var geometry = pathGeometry(data);
+    if (geometry === null) return null;
+    var commands = geometry.commands || [];
+    var out = [];
+    var cx = 0, cy = 0, sx = 0, sy = 0;
+    for (var index = 0; index < commands.length; index++) {
+      var letter = commands[index].type;
+      var upper = letter.toUpperCase();
+      var relative = letter !== upper;
+      var v = commands[index].values || [];
+      var parts = [];
+      if (upper === 'Z') {
+        out.push('Z');
+        cx = sx; cy = sy;
+        continue;
+      }
+      if (upper === 'H') {
+        var hx = relative ? cx + v[0] : v[0];
+        parts = [hx]; cx = hx;
+      } else if (upper === 'V') {
+        var vy = relative ? cy + v[0] : v[0];
+        parts = [vy]; cy = vy;
+      } else if (upper === 'M' || upper === 'L' || upper === 'T') {
+        var px = relative ? cx + v[0] : v[0];
+        var py = relative ? cy + v[1] : v[1];
+        parts = [px, py]; cx = px; cy = py;
+        if (upper === 'M') { sx = px; sy = py; }
+      } else if (upper === 'C') {
+        var c1x = relative ? cx + v[0] : v[0], c1y = relative ? cy + v[1] : v[1];
+        var c2x = relative ? cx + v[2] : v[2], c2y = relative ? cy + v[3] : v[3];
+        var ex = relative ? cx + v[4] : v[4], ey = relative ? cy + v[5] : v[5];
+        parts = [c1x, c1y, c2x, c2y, ex, ey]; cx = ex; cy = ey;
+      } else if (upper === 'S' || upper === 'Q') {
+        var p2x = relative ? cx + v[0] : v[0], p2y = relative ? cy + v[1] : v[1];
+        var x2 = relative ? cx + v[2] : v[2], y2 = relative ? cy + v[3] : v[3];
+        parts = [p2x, p2y, x2, y2]; cx = x2; cy = y2;
+      } else if (upper === 'A') {
+        var ax = relative ? cx + v[5] : v[5], ay = relative ? cy + v[6] : v[6];
+        parts = [v[0], v[1], v[2], v[3] ? 1 : 0, v[4] ? 1 : 0, ax, ay];
+        cx = ax; cy = ay;
+      } else {
+        return null;
+      }
+      out.push(upper + ' ' + parts.map(formatPathNumber).join(' '));
+    }
+    return out.join(' ');
+  }
+  globalThis.__zipSvgPathAbsoluteString = absolutePathString;
   globalThis.__zipSvgPathGeometry = pathGeometry;
   globalThis.__zipSvgLineGeometry = lineGeometry;
   globalThis.__zipSvgPolyGeometry = polyGeometry;

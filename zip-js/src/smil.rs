@@ -1139,21 +1139,25 @@ const SOURCE: &str = r#"
     if (groups.length > 1 && groups[groups.length - 1].trim() === '') groups.pop();
     var result = [];
     for (var i = 0; i < groups.length; i++) {
-      var parts = groups[i].split(',');
+      var parts = groups[i].trim().split(/[\s,]+/);
       if (parts.length !== 4) return null;
       var values = [];
       for (var p = 0; p < 4; p++) {
-        var number = Number(parts[p].trim());
+        var number = Number(parts[p]);
         if (!isFinite(number)) return null;
         values.push(number);
       }
+      if (values[0] < 0 || values[0] > 1 || values[1] < 0 || values[1] > 1 ||
+          values[2] < 0 || values[2] > 1 || values[3] < 0 || values[3] > 1) {
+        return null;
+      }
       result.push(values);
     }
-    return result;
+    return result.length === 0 ? null : result;
   }
 
   function computeTransformValue(animation, attr, element, base, progress, iteration) {
-    if (animation.localName === 'animateMotion') return computeMotionValue(animation, element, base, progress);
+    if (animation.localName === 'animateMotion') return computeMotionValue(animation, element, base, progress, iteration);
     var type = (animation.getAttribute('type') || 'translate').trim();
     if (type === '') type = 'translate';
     var values = splitValues(animation);
@@ -1203,8 +1207,15 @@ const SOURCE: &str = r#"
     return type + '(' + params.map(H.formatNumber).join(', ') + ')';
   }
 
-  function computeMotionValue(animation, element, base, progress) {
+  function parseMotionPoint(text) {
+    var numbers = parseNumberList(text);
+    if (numbers === null || numbers.length < 2) return null;
+    return {x: numbers[0], y: numbers[1]};
+  }
+
+  function motionPointAt(animation, progress, element) {
     var pathData = animation.getAttribute('path');
+    var motionGeometry = null;
     if (pathData === null || pathData === undefined) {
       var mpath = typeof animation.querySelector === 'function'
         ? animation.querySelector('mpath') : null;
@@ -1217,14 +1228,90 @@ const SOURCE: &str = r#"
         if (target && typeof target.getAttribute === 'function') {
           pathData = target.getAttribute('d');
           if (pathData === null) pathData = target.getAttribute('path');
+          if (pathData === null && globalThis.__zipSvgGeometryAPI &&
+              typeof globalThis.__zipSvgGeometryAPI.shapeGeometry === 'function') {
+            try { motionGeometry = globalThis.__zipSvgGeometryAPI.shapeGeometry(target); } catch (error) {}
+          }
         }
       }
     }
-    if (pathData === null || pathData === undefined) return null;
-    if (typeof globalThis.__zipSvgPathPointAt !== 'function') return null;
-    var point = globalThis.__zipSvgPathPointAt(String(pathData), progress);
+    if (motionGeometry !== null) {
+      if (typeof globalThis.__zipSvgGeometryAPI.geometryPointAt === 'function') {
+        return globalThis.__zipSvgGeometryAPI.geometryPointAt(motionGeometry, progress);
+      }
+      return null;
+    }
+    if (pathData !== null && pathData !== undefined) {
+      if (typeof globalThis.__zipSvgPathPointAt === 'function') {
+        return globalThis.__zipSvgPathPointAt(String(pathData), progress);
+      }
+      return null;
+    }
+    var values = splitValues(animation);
+    if (values === null) {
+      var from = animation.getAttribute('from');
+      var to = animation.getAttribute('to');
+      var by = animation.getAttribute('by');
+      if (from !== null && to !== null) values = [from, to];
+      else if (from !== null && by !== null) {
+        var startPoint = parseMotionPoint(from), deltaPoint = parseMotionPoint(by);
+        if (startPoint === null || deltaPoint === null) return null;
+        values = [from, (startPoint.x + deltaPoint.x) + ',' + (startPoint.y + deltaPoint.y)];
+      } else if (by !== null) {
+        var basePoint = parseMotionPoint(base);
+        if (basePoint === null) basePoint = {x: 0, y: 0};
+        var stepPoint = parseMotionPoint(by);
+        if (stepPoint === null) return null;
+        values = [basePoint.x + ',' + basePoint.y,
+          (basePoint.x + stepPoint.x) + ',' + (basePoint.y + stepPoint.y)];
+      } else if (to !== null) {
+        values = ['0,0', to];
+      } else return null;
+    }
+    var points = [];
+    for (var i = 0; i < values.length; i++) {
+      var point = parseMotionPoint(values[i]);
+      if (point === null) return null;
+      points.push(point);
+    }
+    if (points.length === 1) return {x: points[0].x, y: points[0].y, angle: 0};
+    var scaled = progress * (points.length - 1);
+    var index = Math.min(points.length - 2, Math.max(0, Math.floor(scaled)));
+    var local = scaled - index;
+    var a = points[index], b = points[index + 1];
+    var dx = b.x - a.x, dy = b.y - a.y;
+    return {x: a.x + dx * local, y: a.y + dy * local,
+      angle: Math.atan2(dy, dx) * 180 / Math.PI};
+  }
+
+  function computeMotionValue(animation, element, base, progress, iteration) {
+    var point = motionPointAt(animation, progress, element);
     if (point === null) return null;
-    return 'translate(' + H.formatNumber(point.x) + ', ' + H.formatNumber(point.y) + ')';
+    var x = point.x, y = point.y;
+    var angle = point.angle || 0;
+    if ((animation.getAttribute('accumulate') || 'none').toLowerCase() === 'sum' && iteration > 0) {
+      var endPoint = motionPointAt(animation, 1, element);
+      if (endPoint !== null && isFinite(endPoint.x) && isFinite(endPoint.y)) {
+        x += endPoint.x * iteration;
+        y += endPoint.y * iteration;
+      }
+    }
+    var rotate = animation.getAttribute('rotate');
+    var rotation = 0;
+    if (rotate === null || rotate === undefined || String(rotate).trim() === '') {
+      rotation = 0;
+    } else {
+      var rotateText = String(rotate).trim().toLowerCase();
+      if (rotateText === 'auto') rotation = angle;
+      else if (rotateText === 'auto-reverse') rotation = angle + 180;
+      else {
+        var numeric = Number(rotateText);
+        rotation = isFinite(numeric) ? numeric : 0;
+      }
+    }
+    var result = 'translate(' + H.formatNumber(x) + ', ' + H.formatNumber(y) + ')';
+    if (rotation !== 0) result += ' rotate(' + H.formatNumber(rotation) + ')';
+    return result;
   }
 
   function valueAt(animation, element, attr, base, time, root) {
@@ -1268,17 +1355,8 @@ const SOURCE: &str = r#"
       var calcMode = (animation.getAttribute('calcMode') || 'linear').toLowerCase();
       var keyTimes = parseTimesAttribute(animation);
       var keySplines = parseSplinesAttribute(animation);
+      if (calcMode === 'spline' && keySplines === null) return null;
       progress = fraction;
-      if (keyTimes !== null && calcMode !== 'paced' && calcMode !== 'discrete') {
-        if (keyTimes.length > 1) {
-          var scaled = keySplines !== null
-            ? splineAt(fraction, keyTimes, keySplines)
-            : fraction;
-          // keyTimes are positions of each value, not easing points; map the
-          // fraction linearly to the value list below.
-          progress = fraction;
-        }
-      }
       if (animation.localName === 'animateTransform' || animation.localName === 'animateMotion') {
         return computeTransformValue(animation, attr, element, base, progress, iteration);
       }
@@ -1302,6 +1380,12 @@ const SOURCE: &str = r#"
           values = [base, computed];
         } else if (toAttr !== null) values = [base, toAttr];
         else return null;
+      }
+      if (calcMode === 'spline' && keyTimes === null && values.length > 1) {
+        keyTimes = [];
+        for (var evenIndex = 0; evenIndex < values.length; evenIndex++) {
+          keyTimes.push(evenIndex / (values.length - 1));
+        }
       }
       var mode = calcMode;
       var discreteLike = mode === 'discrete' || attr === 'class' ||
@@ -1345,14 +1429,9 @@ const SOURCE: &str = r#"
         }
         var interpolated = interpolateScalar(values[left], values[right], local, attr, element);
         if (interpolated !== null && (animation.getAttribute('accumulate') || 'none').toLowerCase() === 'sum') {
-          var delta = byValue(values[left], values[right], attr, element);
-          if (delta !== null) {
-            var original = interpolateScalar(values[left], values[right], 0, attr, element);
-            if (original !== null) {
-              for (var it = 0; it < iteration; it++) {
-                interpolated = addAnimationValues(interpolated, byValue(values[left], values[right], attr, element), attr, element);
-              }
-            }
+          var lastValue = values[values.length - 1];
+          for (var it = 0; it < iteration; it++) {
+            interpolated = addAnimationValues(interpolated, lastValue, attr, element);
           }
         }
         return interpolated;
@@ -1363,15 +1442,20 @@ const SOURCE: &str = r#"
         pairIndex = Math.min(values.length - 2, Math.max(0, Math.floor(scaledIndex)));
         var local2 = scaledIndex - pairIndex;
         if (local2 < 0) local2 = 0;
-        return interpolateScalar(values[pairIndex], values[pairIndex + 1], local2, attr, element);
+        var multi = interpolateScalar(values[pairIndex], values[pairIndex + 1], local2, attr, element);
+        if (multi !== null && (animation.getAttribute('accumulate') || 'none').toLowerCase() === 'sum') {
+          var multiLast = values[values.length - 1];
+          for (var multiIt = 0; multiIt < iteration; multiIt++) {
+            multi = addAnimationValues(multi, multiLast, attr, element);
+          }
+        }
+        return multi;
       }
       var scalar = interpolateScalar(values[0], values[1], progress, attr, element);
       if (scalar !== null && (animation.getAttribute('accumulate') || 'none').toLowerCase() === 'sum') {
-        var step = byValue(values[0], values[1], attr, element);
-        if (step !== null) {
-          for (var repeatIndex = 0; repeatIndex < iteration; repeatIndex++) {
-            scalar = addAnimationValues(scalar, step, attr, element);
-          }
+        var lastScalar = values[values.length - 1];
+        for (var repeatIndex = 0; repeatIndex < iteration; repeatIndex++) {
+          scalar = addAnimationValues(scalar, lastScalar, attr, element);
         }
       }
       return scalar;

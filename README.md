@@ -1,125 +1,102 @@
 # Zip
 
-Zip is an independent web browser engine written in Rust, with a native Swift
-macOS shell written in SwiftUI. The engine must stay platform independent,
-headless capable and embeddable through a stable public API.
+> An independent web browser engine, built from scratch in Rust — platform
+> independent, embeddable, and measured against the web platform
+> specifications themselves.
 
-The full project charter is [`instruction.md`](instruction.md), which links its
-parts under [`docs/`](docs/).
+Zip is a web browser engine written in Rust, with a small native SwiftUI
+application on macOS that hosts it. The engine is the project; the macOS app
+is only one way to show it. The engine knows nothing about Swift, AppKit or
+windows: it parses, styles, lays out and paints pages headlessly, and exposes
+that work through a stable embedding API — a friendly C ABI for embedders,
+and a Swift shell that consumes the engine through that ABI and nothing else.
 
-## Status: M0 complete, M1 and M2 in progress, M3 started, M6 and M7 early
+This README is the front door. The full project charter is
+[`instruction.md`](instruction.md), split into parts under [`docs/`](docs/);
+the short daily rules for agents (and humans working alongside them) live in
+[`AGENTS.md`](AGENTS.md).
 
-M0 foundation:
+## Contents
 
-- `zip-base`: identifiers, generational arenas, string interning and units.
-- `zip-engine`: embedding API with browser contexts, pages, viewport state,
-  ordered lifecycle events and bounded object counts.
-- `zip-ffi`: stable C ABI and public C header.
-- `zip-cli`: headless application that drains engine events and prints them.
-- CI and the `zip-conformance` expectation checker.
+- [Try it](#try-it)
+- [Why Zip exists](#why-zip-exists)
+- [What's inside](#whats-inside)
+- [The bricks](#the-bricks)
+- [How correctness is decided](#how-correctness-is-decided)
+- [Building and testing](#building-and-testing)
+- [Status](#status)
+- [Documentation](#documentation)
+- [License](#license)
 
-M1:
+## Try it
 
-- `zip-net`: absolute URL parsing with relative resolution, data URLs, HTML
-  byte decoding, an HTTP/1.1 client with TLS for `https:`, a cookie jar and an
-  HTTP cache.
-- `dom-tree`: the arena document, its nodes, its `TreeSink` and its parse entry
-  points. It is the third brick, in `third-party/dom-tree`, and it is published
-  on crates.io. The WPT html5lib cases test it over the tree.
-- `zip-dom`: re-exports `dom-tree` for the engine and adds the XML entry points.
-- `html5lib-parser`: HTML tokenizer and tree builder with active formatting
-  elements and the adoption agency. It writes through the `TreeSink` trait and
-  has no dependencies, so another project can supply its own tree. It is
-  published on crates.io as `html5lib-parser`, and it is the first brick of
-  `third-party/`: its own repository, used by path, tested by its own suite.
-- The engine parses `about:blank` and non-base64 `data:text/html` URLs into a
-  private document. `Page` exposes safe summaries such as the title, document
-  presence and the painted canvas; DOM internals stay private.
-- Conformance: the pinned WPT checkout lives under `tests/`, and
-  `zip-wpt-html-parser` runs the html5lib parser cases natively. Every case
-  runs: fragment parsing, the scripting flag and parse-time scripts exist.
-  `zip-conformance` compares a run with the recorded expectations. The counts
-  are in [`docs/conformance-status.md`](docs/conformance-status.md).
+You need Rust 1.85 or newer (the workspace is edition 2024). Everything else
+follows from Cargo.
 
-M2 is in progress:
+Run the headless browser application on a page:
 
-- `zip-css`: the CSS tokenizer, the stylesheet parser and the selector matcher.
-  It parses selectors and matches one against element facts; it never reads the
-  DOM.
-- `zip-style`: the cascade and the computed styles of 100 properties. It walks
-  the document once, so a parent is always computed before its children. It
-  reads the `style` attribute and expands the `margin`, `padding`, `background`,
-  `border` and `border-radius` shorthands.
-- `zip-layout`: block layout with inline text in Ahem metrics, margins, padding,
-  borders, `position` and `overflow`.
-- Value parsing is partial: colors, lengths, the border and background parts
-  and the text properties have readers. Other values stay text.
-
-M3 has started early with JavaScript. `zip-js` runs page scripts through V8,
-the `v8` crate at version 158.1.0, and `zip-engine` re-exports its realm:
-
-- `Page::run_script` runs one script in a fresh realm against the page's
-  private document. `Page::open_script_realm` keeps one realm open across
-  evaluations, so globals and promise jobs persist. Both report the completion
-  text, the `document.write` counts and the number of nodes added.
-- A script sees `document` and the DOM: `Node`, `Element`, the selectors,
-  ranges, `TreeWalker`, `MutationObserver` and the rest of the binding surface.
-- A script sees the DOM event system: `Event`, `CustomEvent` and `EventTarget`,
-  with `addEventListener`, `removeEventListener` and `dispatchEvent`. A
-  dispatch runs the capture, target and bubble phases over the node ancestors
-  and `document`, and `preventDefault`, `stopPropagation` and
-  `stopImmediatePropagation` set the standard flags.
-- The HTML parser runs the `script` elements of a document when its host passes
-  a script runner. The WPT runner passes one, so its scripted cases run.
-- The page also gets `fetch`, `XMLHttpRequest`, `URL`, `URLSearchParams`,
-  `document.cookie`, `btoa` and `atob`, `Blob`, `TextEncoder`, `TextDecoder`
-  and `iframe` documents. `Page::set_network` gives a page its transport:
-  `HttpNetwork` starts one socket worker and `SharedNetwork` lends one network
-  to many pages.
-- Navigation does not run page scripts yet, and `zip-ffi` does not expose
-  scripts.
-
-The HTML support is a subset. The full named character reference table is
-missing. Network navigation and rendering surfaces are not implemented. The
-first paint slice paints block boxes and Ahem text, and `zip-shell/` opens one
-window over the `zip-ffi` pixel call. Do not describe Zip as a working browser.
-
-## Layout
-
-```text
-zip-base/      Common value types
-zip-net/       URL parsing, data URLs, HTML decoding, HTTP client, cookies, cache
-zip-css/       CSS tokenizer and parser
-zip-style/     Selector matching, cascade and computed styles
-zip-layout/    Block layout, inline text in Ahem metrics, position and overflow
-zip-paint/     Canvas and painter: layout boxes to pixels
-zip-js/        JavaScript realm and DOM bindings for page scripts
-zip-dom/       Re-export of the DOM brick, plus the XML entry points
-third-party/   Bricks: crates a suite tests whole, each in its own repository
-third-party/html5lib-parser/
-                      HTML tokenizer and tree builder
-third-party/whatwg-url-parser/
-                      URL parser with relative resolution
-third-party/dom-tree/
-                      Arena DOM tree and its parser sink
-third-party/markup-validator/
-                      Markup checker over dom-tree
-zip-engine/    Engine embedding API
-zip-ffi/       C ABI used by external embedders
-zip-cli/       Headless browser application
-zip-shell/     SwiftUI macOS application; calls zip-ffi only
-docs/          Parts of the project charter
-tests/         Pinned WPT suite, expectations, checker and runners
+```sh
+cargo run -p zip-cli -- about:blank
 ```
 
-The dependency direction is one way:
+It navigates, drains the engine's lifecycle events and prints them, title
+included. Engine navigation is synchronous today and accepts `about:blank`
+and non-base64 `data:text/html` URLs.
+
+Or open the macOS shell — one window, painted by the engine through
+`zip-ffi`:
+
+```sh
+./zip-shell/build.sh --open
+```
+
+A friendly warning, up front: Zip is an engine **under construction**, not
+yet a browser you would browse with every day. Network navigation and
+rendering surfaces are still arriving. What exists already is the foundation
+below, growing milestone by milestone — and every claim about it is backed
+by a conformance suite you can run yourself.
+
+## Why Zip exists
+
+Most engines are the product of decades of accumulated code. Zip starts from
+the other end:
+
+- **Independent.** No borrowed engine core. The parser, the DOM, the CSS
+  cascade, layout, paint and the JavaScript realm are written here, in Rust
+  (V8, the cross-platform JavaScript engine, is the one large C++ dependency,
+  and it is allowed).
+- **Spec-first.** When in doubt, the specifications decide — concretely, the
+  Web Platform Tests (WPT) decide. If a suite case covers a behavior, that
+  case is the test to pass, before and after a change.
+- **Embeddable by design.** A page owns its document privately; embedders see
+  only safe summaries such as the title and the painted pixels, never DOM,
+  CSS or layout internals. The engine must never depend on the shell, on
+  SwiftUI, or on macOS types.
+- **Small pieces, published.** Whatever part a single test suite can verify
+  on its own becomes a standalone crate — a “brick” — in its own repository,
+  usable by any project without Zip.
+
+## What's inside
+
+The engine is a workspace of small crates, each with one job:
+
+| Area | Crates | Job |
+|---|---|---|
+| Foundations | `zip-base` | Identifiers, arenas, interned strings, units |
+| Web platform | `zip-net`, `whatwg-url-parser` | URLs, data URLs, HTML byte decoding, HTTP/1.1 client, cookies, cache |
+| Documents | `dom-tree`, `zip-dom`, `html5lib-parser` | The arena DOM tree, XML entry points, the HTML tokenizer and tree builder |
+| Style | `zip-css`, `zip-style` | CSS tokenizer, parser, selector matcher, cascade and computed styles |
+| Visual | `zip-layout`, `zip-paint` | Block layout with inline text, then boxes to pixels |
+| Scripts | `zip-js` | The V8 realm and the DOM bindings page scripts run against |
+| Embedding | `zip-engine`, `zip-ffi`, `zip-cli`, `zip-shell` | Contexts, pages and navigation lifecycle; the C ABI; the headless app; the SwiftUI macOS app |
+
+Dependencies point one way, from hosts down to foundations — never back:
 
 ```text
 zip-cli, zip-ffi ─> zip-engine
 zip-engine ─> zip-base, zip-dom, zip-js, zip-layout, zip-net, zip-paint
 zip-dom    ─> dom-tree ─> html5lib-parser
 zip-net    ─> whatwg-url-parser
-zip-wpt-validator ─> markup-validator ─> dom-tree
 zip-js     ─> v8, zip-dom, zip-net, zip-style, html5lib-parser
 zip-layout ─> zip-base, zip-dom, zip-style
 zip-paint  ─> zip-base, zip-layout
@@ -127,25 +104,43 @@ zip-style  ─> zip-css, zip-dom
 zip-css    (no dependencies)
 ```
 
-`zip-engine` must never depend on `zip-ffi`, and no engine crate may depend on
-the shell or on macOS types.
+## The bricks
 
-## Libraries we develop
-
-Some parts of the engine are small crates of their own. Each one is published
-and has its own GitHub repository, so any project can use it without Zip.
+`third-party/` holds the parts of the engine that one conformance suite can
+test whole. Each brick is a small crate in its own repository, used by path,
+with its own suite and checks; the case files it copies from WPT stay
+read-only inside the brick. Three bricks are published, so you can use them
+without Zip:
 
 | Crate | What it does | Source |
 |---|---|---|
-| `html5lib-parser` | HTML tokenizer and tree builder, over any `TreeSink` | [github.com/croissantsam/html5lib-parser](https://github.com/croissantsam/html5lib-parser) ([crates.io](https://crates.io/crates/html5lib-parser)) |
-| `whatwg-url-parser` | WHATWG URL parser with relative resolution | [github.com/croissantsam/whatwg-url-parser](https://github.com/croissantsam/whatwg-url-parser) ([crates.io](https://crates.io/crates/whatwg-url-parser)) |
-| `dom-tree` | Arena DOM tree and `TreeSink` for an HTML parser | [github.com/croissantsam/dom-tree](https://github.com/croissantsam/dom-tree) ([crates.io](https://crates.io/crates/dom-tree)) |
+| `html5lib-parser` | HTML tokenizer and tree builder, over any `TreeSink` | [GitHub](https://github.com/croissantsam/html5lib-parser) · [crates.io](https://crates.io/crates/html5lib-parser) |
+| `whatwg-url-parser` | WHATWG URL parser with relative resolution | [GitHub](https://github.com/croissantsam/whatwg-url-parser) · [crates.io](https://crates.io/crates/whatwg-url-parser) |
+| `dom-tree` | Arena DOM tree and `TreeSink` for an HTML parser | [GitHub](https://github.com/croissantsam/dom-tree) · [crates.io](https://crates.io/crates/dom-tree) |
 
-More libraries will come: the selector matcher against WPT `css/selectors/` is
-the next candidate. The wrapper crates `zip-*` are part of the engine and are
-not new libraries.
+A fourth brick, `markup-validator`, checks markup over `dom-tree` under
+`third-party/markup-validator`. The chain of bricks is planned in
+[`docs/brick-chain-plan.md`](docs/brick-chain-plan.md); the next candidate,
+once a suite can test it whole, is the selector matcher against
+WPT `css/selectors/`.
 
-## Build and test
+## How correctness is decided
+
+Zip runs one level of tests: level 3, the conformance suites. There are no
+hand-written unit or integration tests to take anyone's word for anything —
+the pinned WPT checkout under `tests/wpt` is read-only, native runners under
+`tests/tools` execute the cases, and `zip-conformance` compares each run
+against the recorded expectations in `tests/zip-expectations/`. A known
+failure is recorded there with a reason and an owner; an upstream test is
+never edited to make it pass.
+
+The live numbers — suites, runners, counts, completion and gaps — have a
+single home: [`docs/conformance-status.md`](docs/conformance-status.md).
+This README deliberately carries none of them, so it never goes stale.
+
+## Building and testing
+
+The everyday checks:
 
 ```sh
 cargo fmt --all -- --check
@@ -156,72 +151,56 @@ cargo run -p zip-wpt-html-parser -- --out target/wpt.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.expectations \
   --results target/wpt.results --complete
-cargo run -p zip-wpt-harness -- dom --out target/wpt.dom.results
-cargo run -p zip-conformance -- compare \
-  --expectations tests/zip-expectations/wpt.dom.expectations \
-  --results target/wpt.dom.results --complete
-cargo run -p zip-wpt-harness -- fetch --out target/wpt.fetch.results
-cargo run -p zip-conformance -- compare \
-  --expectations tests/zip-expectations/wpt.fetch.expectations \
-  --results target/wpt.fetch.results --complete
-cargo run -p zip-wpt-url -- --out target/wpt.url.results
-cargo run -p zip-conformance -- compare \
-  --expectations tests/zip-expectations/wpt.url.expectations \
-  --results target/wpt.url.results --complete
-cargo run -p zip-wpt-reftest -- --out target/wpt.reftest.results
-cargo run -p zip-conformance -- compare \
-  --expectations tests/zip-expectations/wpt.reftest.expectations \
-  --results target/wpt.reftest.results --complete
-cargo build -p zip-ffi
-cc -std=c11 -Wall -Wextra -Werror -I zip-ffi/include \
-  zip-ffi/tests/header_smoke.c target/debug/libzip_ffi.a \
-  -lc++ -framework CoreFoundation -o /tmp/zip_ffi_smoke
-/tmp/zip_ffi_smoke
 cargo run -p zip-cli -- about:blank
 ```
 
-### Compiler cache
+The full command list — every suite runner, the C ABI smoke test, the shell
+build — is in [`AGENTS.md`](AGENTS.md). Bricks under `third-party/` are
+excluded from the root workspace and run their own checks in their own
+directory.
 
-`.cargo/config.toml` sends every `rustc` call through
-[sccache](https://github.com/mozilla/sccache), so a rebuild after a branch
-switch or a `cargo clean` reuses the earlier objects, including the C++ build
-of V8. Install it once:
+One setup note: `.cargo/config.toml` routes every `rustc` call through
+[sccache](https://github.com/mozilla/sccache), which makes rebuilds after a
+branch switch or a `cargo clean` dramatically cheaper, V8's C++ build
+included. Install it once with `cargo install sccache` (or
+`brew install sccache`). Without it, a Cargo command stops with
+`No such file or directory`; prefix commands with
+`CARGO_BUILD_RUSTC_WRAPPER=` to build without the cache.
+`sccache --show-stats` shows the hit rate.
 
-```sh
-cargo install sccache    # or: brew install sccache
-```
+## Status
 
-The config turns incremental compilation off, because sccache does not cache
-it. Check the hit rate, and reset it, with `sccache --show-stats` and
-`sccache --zero-stats`. Without sccache installed, a cargo command stops with
-`No such file or directory`; prefix it with `CARGO_BUILD_RUSTC_WRAPPER=` to
-build without the cache. CI does the same through
-`mozilla-actions/sccache-action`, with the GitHub Actions cache as storage.
+The foundation milestone is complete: workspace, core types, embedding API,
+C ABI, CLI, CI and the conformance tooling. Since then the engine has grown
+slice by slice — the HTML parser with tables, foreign content and fragment
+parsing; the DOM bricks; URL parsing and byte decoding; the CSS tokenizer,
+parser, matcher, cascade and computed styles; block layout and the first
+paint slice; and a JavaScript realm where page scripts run through V8 with
+the DOM, events, `fetch`, `XMLHttpRequest` and friends (navigation does not
+run page scripts yet). Each piece covers a subset of its specification, not
+the whole of it.
 
-Bricks under `third-party/` find the same config, because Cargo reads the
-configuration of the parent directories.
-
-The CLI prints the event sequence for one navigation, including the document
-title, and exits non-zero for unsupported URLs. The C smoke test links against
-the real static library and checks events, page state, URL copying and error
-mapping. On macOS, link without `-ldl`, and add
-`-lc++ -framework CoreFoundation`, because the static library carries V8. CI
-adds the Linux system libraries.
+Please don't describe Zip as a working browser yet — describe it as what it
+is: a browser engine being built in the open, one conformance suite at a
+time. Milestones and definitions of done live in
+[`docs/10-milestones.md`](docs/10-milestones.md).
 
 ## Documentation
 
-- [`AGENTS.md`](AGENTS.md): short operating rules for AI agents.
-- [github.com/croissantsam/html5lib-parser](https://github.com/croissantsam/html5lib-parser),
-  [github.com/croissantsam/whatwg-url-parser](https://github.com/croissantsam/whatwg-url-parser)
-  and [github.com/croissantsam/dom-tree](https://github.com/croissantsam/dom-tree):
-  the libraries we publish.
-- [`docs/`](docs/): the charter, split by subject.
-- Local `AGENTS.md` files in each crate: responsibilities, invariants and tests.
-- [`docs/conformance-status.md`](docs/conformance-status.md): every test suite,
-  runner, count and known gap.
-- [`tests/README.md`](tests/README.md): conformance test policy.
-- [`tests/zip-expectations/README.md`](tests/zip-expectations/README.md):
-  expectation and result file format.
+- [`instruction.md`](instruction.md) — entry point to the project charter,
+  parts under [`docs/`](docs/) (`§1`–`§24`).
+- [`AGENTS.md`](AGENTS.md) — short operating rules, layout, and every
+  command worth running.
+- [`docs/conformance-status.md`](docs/conformance-status.md) — the single
+  record of test suites, counts and known gaps.
+- [`tests/README.md`](tests/README.md) — conformance test policy;
+  [`tests/zip-expectations/README.md`](tests/zip-expectations/README.md) —
+  the expectation file format.
+- A local `AGENTS.md` in each crate and brick — responsibilities, invariants
+  and the commands that check them.
+
+New here? Start with `instruction.md`, run the html5lib and URL suites, and
+read [`docs/07-testing.md`](docs/07-testing.md) before changing behavior.
 
 ## License
 

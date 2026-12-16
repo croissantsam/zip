@@ -3602,6 +3602,25 @@ if (typeof globalThis.DOMMatrix !== 'function') {
     var m = matrixFromValue(other);
     return new DOMMatrix(matMultiply([this.a, this.b, this.c, this.d, this.e, this.f], m));
   };
+  DOMMatrix.prototype.rotate = function (angle, originX, originY) {
+    var radians = (Number(angle) || 0) * Math.PI / 180;
+    var cos = Math.cos(radians), sin = Math.sin(radians);
+    var rotation = [cos, sin, -sin, cos, 0, 0];
+    if (originX !== undefined || originY !== undefined) {
+      var cx = Number(originX) || 0, cy = Number(originY) || 0;
+      rotation = matMultiply([1, 0, 0, 1, cx, cy],
+        matMultiply(rotation, [1, 0, 0, 1, -cx, -cy]));
+    }
+    return new DOMMatrix(matMultiply([this.a, this.b, this.c, this.d, this.e, this.f], rotation));
+  };
+  DOMMatrix.prototype.skewX = function (angle) {
+    return new DOMMatrix(matMultiply([this.a, this.b, this.c, this.d, this.e, this.f],
+      [1, 0, Math.tan((Number(angle) || 0) * Math.PI / 180), 1, 0, 0]));
+  };
+  DOMMatrix.prototype.skewY = function (angle) {
+    return new DOMMatrix(matMultiply([this.a, this.b, this.c, this.d, this.e, this.f],
+      [1, Math.tan((Number(angle) || 0) * Math.PI / 180), 0, 1, 0, 0]));
+  };
   Object.defineProperty(DOMMatrix, 'prototype', {
     writable: false, enumerable: false, configurable: false
   });

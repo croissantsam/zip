@@ -288,6 +288,62 @@
     return curveLengthRange(segment, start, end);
   }
 
+  function segmentAngle(segment, distance, length) {
+    if (segment.type === 'line') {
+      return Math.atan2(segment.y1 - segment.y0, segment.x1 - segment.x0) * 180 / Math.PI;
+    }
+    var epsilon = Math.max(length * 1e-4, 1e-6);
+    var before = segmentPoint(segment, Math.max(0, distance - epsilon), length);
+    var after = segmentPoint(segment, Math.min(length, distance + epsilon), length);
+    if (Math.hypot(after.x - before.x, after.y - before.y) < 1e-12) {
+      var start = segmentPoint(segment, 0, length);
+      var end = segmentPoint(segment, length, length);
+      if (Math.hypot(end.x - start.x, end.y - start.y) < 1e-12) return 0;
+      return Math.atan2(end.y - start.y, end.x - start.x) * 180 / Math.PI;
+    }
+    return Math.atan2(after.y - before.y, after.x - before.x) * 180 / Math.PI;
+  }
+  function geometryPointAt(geometry, fraction) {
+    if (geometry === null || geometry === undefined) return null;
+    var start = startPointOf(geometry);
+    if (start === null) return null;
+    var total = geometryTotal(geometry);
+    var amount = Number(fraction);
+    if (!Number.isFinite(amount)) amount = 0;
+    if (!(total > 0)) return {x: start.x, y: start.y, angle: 0};
+    var target = Math.min(1, Math.max(0, amount)) * total;
+    var remaining = target;
+    var lastSegment = null;
+    var lastLength = 0;
+    var subpaths = geometry.subpaths || [];
+    for (var s = 0; s < subpaths.length; s++) {
+      var segments = subpaths[s].segments || [];
+      for (var index = 0; index < segments.length; index++) {
+        var segment = segments[index];
+        var length = segmentLength(segment);
+        if (!(length > 0)) continue;
+        lastSegment = segment;
+        lastLength = length;
+        if (remaining <= length + 1e-9) {
+          var dist = Math.min(remaining, length);
+          var point = segmentPoint(segment, dist, length);
+          return {x: point.x, y: point.y, angle: segmentAngle(segment, dist, length)};
+        }
+        remaining -= length;
+      }
+    }
+    if (lastSegment !== null) {
+      var endPoint = segmentPoint(lastSegment, lastLength, lastLength);
+      return {x: endPoint.x, y: endPoint.y,
+        angle: segmentAngle(lastSegment, lastLength, lastLength)};
+    }
+    return {x: start.x, y: start.y, angle: 0};
+  }
+  API.geometryPointAt = geometryPointAt;
+  API.pathPointAt = function (data, fraction) {
+    var geometry = globalThis.__zipSvgPathGeometry(data);
+    return geometryPointAt(geometry, fraction);
+  };
   API.geometryTotal = geometryTotal;
   API.segmentLength = segmentLength;
   API.segmentAt = segmentAt;

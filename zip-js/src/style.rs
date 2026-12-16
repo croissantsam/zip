@@ -1696,7 +1696,17 @@ const CLASSES: &str = r#"
     if (def.kind === 'transform') {
       return parseTransformList(specified, 'computed') || 'none';
     }
-    if (def.kind === 'd') return specified;
+    if (def.kind === 'd') {
+      if (specified === 'none' || specified === '') return 'none';
+      var pathText = specified;
+      var wrapped = /^path\(\s*"([\s\S]*)"\s*\)$/i.exec(specified);
+      if (wrapped !== null) pathText = wrapped[1];
+      var formatted = typeof globalThis.__zipSvgPathAbsoluteString === 'function'
+        ? globalThis.__zipSvgPathAbsoluteString(pathText) : null;
+      var data = formatted === null || formatted === undefined ? pathText : formatted;
+      if (data === '') return 'none';
+      return 'path("' + data.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '")';
+    }
     if (def.kind === 'length') {
       if (specified === 'auto' && sizingResolved(element, name)) {
         return ctx.resolvePercent ? '0px' : 'auto';
@@ -2051,12 +2061,20 @@ const CLASSES: &str = r#"
         var position = toUnsignedLong(key);
         return position >= items.length ? undefined : items[position].name;
       }
-      return Reflect.get(target, key, receiver);
+      var value = Reflect.get(target, key, receiver);
+      if (value === undefined && typeof key === 'string' && SVG_DEFS[key] !== undefined) {
+        var method = target.getPropertyValue;
+        if (typeof method === 'function') {
+          return method.call(receiver, key);
+        }
+      }
+      return value;
     },
     has: function (target, key) {
       if (typeof key === 'string' && /^(0|[1-9][0-9]*)$/.test(key)) {
         return toUnsignedLong(key) < itemsOf(target).length;
       }
+      if (typeof key === 'string' && SVG_DEFS[key] !== undefined) return true;
       return Reflect.has(target, key);
     },
     set: function (target, key, value, receiver) {
