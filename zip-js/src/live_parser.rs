@@ -382,6 +382,7 @@ impl TreeSink for LiveHtmlSink {
     }
 
     fn stream_finish_template(&mut self, template: Self::Node) {
+        self.patched_elements.push(template);
         if self.dsd_winners.contains(&template) {
             return;
         }

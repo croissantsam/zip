@@ -286,6 +286,10 @@ const CLASSES: &str = r#"
         if (root === null) {
           return;
         }
+        if (node.hasAttribute('shadowrootcustomelementregistry') &&
+            typeof globalThis.__zipCustomElementShadowRoot === 'function') {
+          globalThis.__zipCustomElementShadowRoot(root, null);
+        }
         var created = hostRecord(host);
         if (created !== undefined) {
           created.declarative = true;

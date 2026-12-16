@@ -703,6 +703,19 @@ const CLASSES: &str = r#"
     configurable: true
   });
 
+  // ShadowRoot.customElementRegistry.
+  if (globalThis.ShadowRoot !== undefined) {
+    Object.defineProperty(globalThis.ShadowRoot.prototype, 'customElementRegistry', {
+      get: function () {
+        if (this === null || typeof this !== 'object') {
+          return undefined;
+        }
+        return registryFor(this);
+      },
+      configurable: true
+    });
+  }
+
   globalThis.__zipCustomElementUpgradeCandidate = function (element) {
     return upgradeCandidateLocal(element);
   };
@@ -738,10 +751,7 @@ const CLASSES: &str = r#"
     if (root === null || typeof root !== 'object') {
       return;
     }
-    if (registry === undefined || registry === null) {
-      return;
-    }
-    ROOT_REGISTRY.set(root, registry);
+    ROOT_REGISTRY.set(root, registry === undefined ? null : registry);
     var record = REGISTRIES.get(registry);
     if (record !== undefined) {
       record.roots.add(root);

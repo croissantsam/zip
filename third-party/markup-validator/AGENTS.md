@@ -70,8 +70,8 @@ Implemented rule families:
   stops at 1 MiB.
 - CDATA sections, comments and processing instructions have no nested
   constructs.
-- No file of `conformance-checkers/` uses a custom entity, so the suite has no
-  case for custom entities.
+- The WPT `conformance-checkers/` suite has no file that uses a custom entity;
+  `tests/xml_entities.rs` covers the entity rules with local cases.
 
 ## Layout
 
@@ -94,6 +94,11 @@ Implemented rule families:
 and `html/elements/a/href-isvalid.html` with the expected messages of
 `messages.json` at the same pin. The slice files and `messages.json` are
 upstream data and stay read-only. The rest of the suite is not copied yet.
+
+`tests/xml_entities.rs` runs the local conformance-checker cases for XML
+entities: predefined and numeric references, skipped parameter and external
+entities, duplicate declarations, PUBLIC and SYSTEM DOCTYPEs, recursion and
+depth limits, invalid declarations and special characters.
 
 ```sh
 cargo fmt --check

@@ -1749,6 +1749,49 @@ const CLASSES: &str = r#"
     return specified;
   }
 
+  function computedBackgroundColor(raw) {
+    var normalized = normalizeColor(raw);
+    if (normalized === null) return null;
+    if (COLOR_NAMES[normalized] !== undefined) return COLOR_NAMES[normalized];
+    if (normalized === 'transparent') return 'rgba(0, 0, 0, 0)';
+    return normalized;
+  }
+
+  // The color of a `background` shorthand value, or null when it has none.
+  function backgroundShorthandColor(raw) {
+    var text = String(raw).trim();
+    if (text === '') return null;
+    var lower = text.toLowerCase();
+    if (lower === 'inherit' || lower === 'initial' || lower === 'unset' ||
+        lower === 'revert') {
+      return null;
+    }
+    var direct = computedBackgroundColor(text);
+    if (direct !== null) return direct;
+    var tokens = [];
+    var current = '';
+    var depth = 0;
+    for (var index = 0; index < text.length; index++) {
+      var ch = text.charAt(index);
+      if (ch === '(') depth++;
+      else if (ch === ')' && depth > 0) depth--;
+      if (depth === 0 && /\s/.test(ch)) {
+        if (current !== '') {
+          tokens.push(current);
+          current = '';
+        }
+        continue;
+      }
+      current += ch;
+    }
+    if (current !== '') tokens.push(current);
+    for (var at = 0; at < tokens.length; at++) {
+      var color = computedBackgroundColor(tokens[at]);
+      if (color !== null) return color;
+    }
+    return 'rgba(0, 0, 0, 0)';
+  }
+
   function computedItems(element, pseudo) {
     if (pseudo !== '') return [];
     var items = [];
@@ -1788,6 +1831,19 @@ const CLASSES: &str = r#"
       if (colorMatch !== null) {
         items[colorPosition].value = 'rgb(' + colorMatch[1] + ', ' + colorMatch[2] + ', ' + colorMatch[3] + ')';
       }
+    }
+    var bgColorPosition = find(items, 'background-color');
+    var bgPosition = find(items, 'background');
+    if (bgPosition !== -1 && (bgColorPosition === -1 || bgPosition > bgColorPosition)) {
+      var bgColor = backgroundShorthandColor(items[bgPosition].value);
+      if (bgColor !== null) {
+        put(items, 'background-color', bgColor, false);
+        bgColorPosition = find(items, 'background-color');
+      }
+    }
+    if (bgColorPosition !== -1) {
+      var normalizedBg = computedBackgroundColor(items[bgColorPosition].value);
+      if (normalizedBg !== null) items[bgColorPosition].value = normalizedBg;
     }
     if (find(items, 'content-visibility') === -1) {
       put(items, 'content-visibility', hiddenUntilFound(element) ? 'hidden' : 'visible', false);
