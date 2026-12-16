@@ -28,7 +28,7 @@ pub struct HttpResponse {
     pub status_text: String,
     /// Field lines in wire order, with duplicates kept.
     pub headers: Vec<(String, String)>,
-    /// Decoded body, empty for `HEAD`, `204` and `304`.
+    /// Decoded body, empty for `HEAD`, `101`, `204` and `304`.
     pub body: Vec<u8>,
 }
 
@@ -76,26 +76,31 @@ fn is_interim(status: u16) -> bool {
     (100..200).contains(&status) && status != 101
 }
 
+/// Reads the next final response head, skipping interim `1xx` responses.
+fn read_final_head<R: BufRead>(reader: &mut R) -> Result<Head, HttpError> {
+    for _ in 0..MAX_INTERIM {
+        let head = read_head(reader)?;
+        if !is_interim(head.0) {
+            return Ok(head);
+        }
+    }
+    Err(HttpError::InvalidResponse("too many interim responses"))
+}
+
 /// Reads one response, skipping interim `1xx` responses.
 pub(crate) fn read<R: BufRead>(
     reader: &mut R,
     method: &str,
     max_body: usize,
 ) -> Result<HttpResponse, HttpError> {
-    for _ in 0..MAX_INTERIM {
-        let (status, status_text, headers) = read_head(reader)?;
-        if is_interim(status) {
-            continue;
-        }
-        let body = read_body(reader, status, method, &headers, max_body)?;
-        return Ok(HttpResponse {
-            status,
-            status_text,
-            headers,
-            body,
-        });
-    }
-    Err(HttpError::InvalidResponse("too many interim responses"))
+    let (status, status_text, headers) = read_final_head(reader)?;
+    let body = read_body(reader, status, method, &headers, max_body)?;
+    Ok(HttpResponse {
+        status,
+        status_text,
+        headers,
+        body,
+    })
 }
 
 /// Reads the head of one response, skipping interim `1xx` responses.
@@ -103,19 +108,20 @@ pub(crate) fn read<R: BufRead>(
 /// The response carries no body yet, so the caller can decide what to report
 /// before it reads the remainder of the connection.
 pub(super) fn read_head_response<R: BufRead>(reader: &mut R) -> Result<HttpResponse, HttpError> {
-    for _ in 0..MAX_INTERIM {
-        let (status, status_text, headers) = read_head(reader)?;
-        if is_interim(status) {
-            continue;
-        }
-        return Ok(HttpResponse {
-            status,
-            status_text,
-            headers,
-            body: Vec::new(),
-        });
-    }
-    Err(HttpError::InvalidResponse("too many interim responses"))
+    let (status, status_text, headers) = read_final_head(reader)?;
+    Ok(HttpResponse {
+        status,
+        status_text,
+        headers,
+        body: Vec::new(),
+    })
+}
+
+/// Reports whether a response has no body under its status and method.
+fn has_no_body(status: u16, method: &str) -> bool {
+    method.eq_ignore_ascii_case("HEAD")
+        || (100..200).contains(&status)
+        || matches!(status, 204 | 304)
 }
 
 /// Checks the body framing fields of a response before its head goes out.
@@ -124,11 +130,7 @@ pub(super) fn read_head_response<R: BufRead>(reader: &mut R) -> Result<HttpRespo
 /// not `chunked` is a network error, so the head must not reach the page
 /// before that error.
 pub(super) fn check_body_framing(head: &HttpResponse, method: &str) -> Result<(), HttpError> {
-    if method.eq_ignore_ascii_case("HEAD")
-        || (100..200).contains(&head.status)
-        || head.status == 204
-        || head.status == 304
-    {
+    if has_no_body(head.status, method) {
         return Ok(());
     }
     if let Some(chunked) = transfer_coding(&head.headers)? {
@@ -396,11 +398,7 @@ fn read_body_with<R: BufRead>(
     max_body: usize,
     on_chunk: ChunkSink<'_>,
 ) -> Result<Vec<u8>, HttpError> {
-    if method.eq_ignore_ascii_case("HEAD")
-        || (100..200).contains(&status)
-        || status == 204
-        || status == 304
-    {
+    if has_no_body(status, method) {
         return Ok(Vec::new());
     }
     let codings = content::codings(headers)?;

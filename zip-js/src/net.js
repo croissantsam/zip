@@ -1011,7 +1011,12 @@
     });
     Object.defineProperty(prototype, 'bodyUsed', {
       get: function () {
-        return this.__zipBody !== undefined && this.__zipBody.bodyUsed === true;
+        if (this.__zipBody === undefined) return false;
+        if (this.__zipBody.bodyUsed === true) return true;
+        var stream = this.__zipBody.stream;
+        return stream !== null && stream !== undefined &&
+          typeof globalThis.__zipReadableDisturbed === 'function' &&
+          globalThis.__zipReadableDisturbed(stream) === true;
       },
       configurable: true
     });
@@ -1576,11 +1581,11 @@
   }
 
   // Builds the response of a fetch of a blob URL of the realm, with the
-  // single-range rule of the Fetch standard. Returns undefined when the fetch
-  // is not a blob GET or HEAD, and null when it is a network error.
+  // single-range rule of the Fetch standard. Returns null for a network
+  // error: another method, an unknown blob URL or a bad Range.
   function blobFetch(record, url) {
     if (record.method !== 'GET' && record.method !== 'HEAD') {
-      return undefined;
+      return null;
     }
     if (typeof globalThis.__zipObjectUrl !== 'function' ||
         typeof Blob !== 'function' || typeof Blob.__bytes !== 'function') {
@@ -1622,7 +1627,7 @@
           end = fullLength - 1;
         }
       }
-      if (start < 0 || end < start) {
+      if (end < start) {
         return null;
       }
       status = 206;
@@ -1670,10 +1675,8 @@
           reject(new TypeError('Failed to fetch'));
           return;
         }
-        if (local !== undefined) {
-          resolve(responseFor(local));
-          return;
-        }
+        resolve(responseFor(local));
+        return;
       }
       if (typeof globalThis.__zipFetchStart !== 'function') {
         reject(new TypeError('fetch is not supported by this host'));

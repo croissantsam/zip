@@ -41,6 +41,29 @@ const CLASSES: &str = r#"
 
   var XHTML = 'http://www.w3.org/1999/xhtml';
   var SVG = 'http://www.w3.org/2000/svg';
+  // External scripts that a DOM write added while the parser was running run
+  // after it finishes, so the tree of the page exists when they execute.
+  var DEFERRED_EXTERNAL = [];
+  var PARSING = 0;
+  globalThis.__zipBeginParse = function () {
+    PARSING += 1;
+  };
+  globalThis.__zipEndParse = function () {
+    if (PARSING > 0) {
+      PARSING -= 1;
+    }
+    if (PARSING > 0) {
+      return;
+    }
+    while (DEFERRED_EXTERNAL.length > 0) {
+      var task = DEFERRED_EXTERNAL.shift();
+      try {
+        task();
+      } catch (error) {
+        report(error, null);
+      }
+    }
+  };
   // The types of a classic script. A type the list does not name is a data
   // block, and a module waits for the module loader.
   var CLASSIC = {
@@ -246,6 +269,10 @@ const CLASSES: &str = r#"
     if (node.isConnected !== true) {
       return;
     }
+    if (typeof globalThis.__zipStreamPrepareScript === 'function' &&
+        globalThis.__zipStreamPrepareScript(node) === true) {
+      return;
+    }
     if (!classicType(node)) {
       return;
     }
@@ -253,12 +280,11 @@ const CLASSES: &str = r#"
     if (external !== null) {
       // A script with a source loads and runs as a task, not inside the tree
       // write: a synchronous XHR that follows the insertion still reaches its
-      // end before the script runs.
+      // end before the script runs. While the parser runs, the task waits for
+      // the end of the parse so the body and the elements after the script
+      // exist when it executes.
       globalThis.__zipScriptMarkStarted(node);
-      var later = typeof queueMicrotask === 'function'
-        ? queueMicrotask
-        : function (callback) { Promise.resolve().then(callback); };
-      later(function () {
+      var task = function () {
         if (externalSource(node) === null) {
           return;
         }
@@ -289,7 +315,15 @@ const CLASSES: &str = r#"
         }
         run(node, text);
         fireScriptEvent(node, 'load');
-      });
+      };
+      if (PARSING > 0) {
+        DEFERRED_EXTERNAL.push(task);
+      } else {
+        var later = typeof queueMicrotask === 'function'
+          ? queueMicrotask
+          : function (callback) { Promise.resolve().then(callback); };
+        later(task);
+      }
       return;
     }
     var text = scriptText(node);
@@ -361,6 +395,108 @@ const CLASSES: &str = r#"
     }
   }
 
+  // Image resource loading. The engine decodes no image itself; the request
+  // runs through fetch and the element reports load or error like a browser.
+  var IMAGE_STATE = new WeakMap();
+  function fireImageEvent(node, type) {
+    var document = node.ownerDocument || globalThis.document;
+    var view = document === null || document === undefined
+      ? null : document.defaultView;
+    if (typeof node.dispatchEvent === 'function') {
+      node.dispatchEvent(new Event(type));
+    }
+    var handler = type === 'load' ? node.onload : node.onerror;
+    if (typeof handler === 'function') {
+      try {
+        if (typeof globalThis.__zipInvokeEventHandler === 'function') {
+          globalThis.__zipInvokeEventHandler(handler, node,
+            type === 'load' ? new Event('load') : new Event('error'));
+        } else {
+          handler.call(node, new Event(type));
+        }
+      } catch (error) {
+        report(error, view);
+      }
+    }
+  }
+  function startImageLoad(node) {
+    if (node === null || typeof node !== 'object' || node.nodeType !== 1 ||
+        node.localName !== 'img') {
+      return;
+    }
+    var space = node.namespaceURI;
+    if (space !== XHTML && space !== SVG) {
+      return;
+    }
+    var src = node.getAttribute('src');
+    if (src === null || src === undefined) {
+      return;
+    }
+    var source = String(src).trim();
+    if (source === '') {
+      return;
+    }
+    var url = source;
+    try {
+      var document = node.ownerDocument || globalThis.document;
+      var base = document === null || document === undefined
+        ? undefined : document.baseURI;
+      if (typeof base !== 'string' || base === '') {
+        base = globalThis.location && globalThis.location.href;
+      }
+      if (typeof URL === 'function' && typeof base === 'string' && base !== '') {
+        url = new URL(source, base).href;
+      }
+    } catch (error) {}
+    var existing = IMAGE_STATE.get(node);
+    if (existing !== undefined && existing.url === url) {
+      return;
+    }
+    var state = {url: url, complete: false};
+    IMAGE_STATE.set(node, state);
+    if (typeof globalThis.fetch !== 'function') {
+      state.complete = true;
+      fireImageEvent(node, 'error');
+      return;
+    }
+    try {
+      globalThis.fetch(url).then(function (response) {
+        if (IMAGE_STATE.get(node) !== state) return;
+        state.complete = true;
+        fireImageEvent(node, response && response.ok ? 'load' : 'error');
+      }, function () {
+        if (IMAGE_STATE.get(node) !== state) return;
+        state.complete = true;
+        fireImageEvent(node, 'error');
+      });
+    } catch (error) {
+      state.complete = true;
+      fireImageEvent(node, 'error');
+    }
+  }
+  globalThis.__zipImageSourceChanged = function (node) {
+    startImageLoad(node);
+  };
+  globalThis.__zipImageComplete = function (node) {
+    if (node === null || typeof node !== 'object' || node.localName !== 'img') {
+      return true;
+    }
+    var src = node.getAttribute('src');
+    if (src === null || String(src).trim() === '') return true;
+    var state = IMAGE_STATE.get(node);
+    return state === undefined ? false : state.complete === true;
+  };
+  globalThis.__zipImageConnected = function (nodes) {
+    if (nodes === null || nodes === undefined) return;
+    for (var index = 0; index < nodes.length; index++) {
+      walk(nodes[index], function (child) {
+        if (child.nodeType === 1 && child.localName === 'img') {
+          startImageLoad(child);
+        }
+      });
+    }
+  };
+
   // `moveBefore` moves a node without the insertion steps of `insertBefore`,
   // so the host sets this flag around the tree writes of a move.
   globalThis.__zipSuppressConnection = false;
@@ -393,12 +529,22 @@ const CLASSES: &str = r#"
         if (child.nodeType === 1 && child.localName === 'script') {
           prepare(child);
         }
+        if (child.nodeType === 1 && child.localName === 'img') {
+          startImageLoad(child);
+        }
       });
     }
     // Elements that became connected upgrade and run `connectedCallback`.
     if (typeof globalThis.__zipCustomElementConnected === 'function') {
       globalThis.__zipCustomElementConnected(nodes);
     }
+  };
+
+  // An attribute change of a script element can make it runnable: removing a
+  // data-block `type` turns a connected script with a source into a classic
+  // one, and the standard prepares that script now.
+  globalThis.__zipScriptAttributeChanged = function (node) {
+    prepare(node);
   };
 
   // `script.text` reflects the child text content of the script element, as
@@ -602,6 +748,38 @@ pub(crate) fn mark_script_started(node: NodeId) {
 /// Drops the started set with the realms of the page.
 pub(crate) fn clear() {
     STARTED_SCRIPTS.with(|cell| cell.borrow_mut().clear());
+}
+
+/// Tells the connection module that an attribute of a script element changed.
+///
+/// Only a script element reaches the JavaScript hook, so ordinary attribute
+/// writes pay one session lookup.
+pub(crate) fn script_attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeId) {
+    let is_script = super::with_session(|session| {
+        session
+            .document
+            .node(node)
+            .and_then(|node| node.data().as_element())
+            .is_some_and(|element| element.name() == "script")
+    })
+    .unwrap_or(false);
+    if !is_script {
+        return;
+    }
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, "__zipScriptAttributeChanged") else {
+        return;
+    };
+    let Some(hook) = global
+        .get(scope, key.into())
+        .and_then(|value| Local::<v8::Function>::try_from(value).ok())
+    else {
+        return;
+    };
+    let object = node_object(scope, node);
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    hook.call(&try_catch, global.into(), &[object.into()]);
 }
 
 /// Runs the post-connection steps of a tree write.

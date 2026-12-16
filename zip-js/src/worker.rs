@@ -2,9 +2,10 @@
 //!
 //! A worker has its own global and its own classes, but shares the document
 //! arena and the thread-local network of the page. The page creates one with
-//! `new Worker(url)`: this module loads the script through the script loader of
-//! the host, installs the worker surface without the DOM, and evaluates the
-//! script in the worker context. `self.postMessage` queues a message for the
+//! `new Worker(url)`: this module loads the script and its `importScripts`
+//! through the worker script loader of the host, or the script loader when no
+//! worker loader is set, installs the worker surface without the DOM, and
+//! evaluates the script in the worker context. `self.postMessage` queues a message for the
 //! page, and the page `Worker.postMessage` queues one for the worker; both
 //! queues are delivered in a later turn of [`ScriptRealm::pump`](crate::ScriptRealm::pump).
 //!
@@ -542,7 +543,7 @@ fn worker_create(
     let requested = arguments.get(0).to_rust_string_lossy(scope);
     let source_value = arguments.get(1);
     let (source, url) = if source_value.is_null_or_undefined() {
-        let Some(loaded) = crate::load_script_resource(&requested) else {
+        let Some(loaded) = crate::load_worker_script_resource(&requested) else {
             return_value.set(Integer::new(scope, 0).into());
             return;
         };
@@ -651,7 +652,7 @@ fn worker_load_script(
     mut return_value: ReturnValue<'_, Value>,
 ) {
     let url = arguments.get(0).to_rust_string_lossy(scope);
-    if let Some(loaded) = crate::load_script_resource(&url)
+    if let Some(loaded) = crate::load_worker_script_resource(&url)
         && let Some(text) = string(scope, &loaded.text)
     {
         return_value.set(text.into());

@@ -1616,6 +1616,39 @@ const CLASSES: &str = r#"
     }
     return this.querySelectorAll('option');
   });
+  getter(Element.prototype, 'complete', function () {
+    if (this === null || typeof this !== 'object' || this.localName !== 'img') {
+      return undefined;
+    }
+    return typeof globalThis.__zipImageComplete === 'function'
+      ? globalThis.__zipImageComplete(this) : true;
+  });
+  getter(Element.prototype, 'rows', function () {
+    if (this === null || typeof this !== 'object') return undefined;
+    if (this.localName === 'table') return this.querySelectorAll('tr');
+    if (this.localName === 'thead' || this.localName === 'tbody' ||
+        this.localName === 'tfoot' || this.localName === 'tr') {
+      var rows = [];
+      var children = this.children;
+      for (var index = 0; index < children.length; index++) {
+        if (children[index].localName === 'tr') rows.push(children[index]);
+      }
+      return rows;
+    }
+    return undefined;
+  });
+  getter(Element.prototype, 'cells', function () {
+    if (this === null || typeof this !== 'object' || this.localName !== 'tr') {
+      return undefined;
+    }
+    var cells = [];
+    var children = this.children;
+    for (var index = 0; index < children.length; index++) {
+      var name = children[index].localName;
+      if (name === 'td' || name === 'th') cells.push(children[index]);
+    }
+    return cells;
+  });
   getter(Element.prototype, 'selected', function () {
     if (this.localName !== 'option') return undefined;
     return plainHas(this, 'selected');

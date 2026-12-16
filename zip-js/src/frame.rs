@@ -201,6 +201,7 @@ const FRAMES: &str = r#"
     } catch (error) {}
   }
 
+
   function fireUnload(window_, document_) {
     if (window_ === null || window_ === undefined) return;
     dispatchLifecycle(window_, 'pagehide', window_);
@@ -441,8 +442,14 @@ const FRAMES: &str = r#"
         document_.doctype === null ? 'BackCompat' : 'CSS1Compat';
     }
     FRAMES_OF.set(document_, frame);
-    window_.parent = globalThis;
-    window_.top = globalThis;
+    // The global object of a frame starts as its own parent and top, so the
+    // page replaces both with a property write that a global proxy can keep.
+    Object.defineProperty(window_, 'parent', {
+      value: globalThis, writable: true, configurable: true
+    });
+    Object.defineProperty(window_, 'top', {
+      value: globalThis.top || globalThis, writable: true, configurable: true
+    });
     window_.frameElement = frame;
     var frameName = plainGet(frame, 'name');
     frameName = frameName === null ? '' : String(frameName);
@@ -724,6 +731,9 @@ const FRAMES: &str = r#"
   // document. The write has not run yet, so the frame is still connected and
   // its window can run the handlers a page gave it.
   globalThis.__zipFrameDisconnect = function (node) {
+    if (globalThis.__zipSuppressFrameDisconnect === true) {
+      return;
+    }
     if (node === null || node === undefined || typeof node !== 'object') {
       return;
     }
@@ -743,6 +753,18 @@ const FRAMES: &str = r#"
       leaving.push(window_);
     }
     if (leaving.length === 0) {
+      return;
+    }
+    // A navigation the frame intercepted fails as soon as the frame leaves the
+    // document, before the tree write runs.
+    for (var abortAt = 0; abortAt < leaving.length; abortAt++) {
+      if (typeof leaving[abortAt].__zipNavigationAbort === 'function') {
+        leaving[abortAt].__zipNavigationAbort();
+      }
+    }
+    // A move keeps the document of the frame, so it aborts the navigation
+    // without running the unload events.
+    if (globalThis.__zipSuppressFrameUnload === true) {
       return;
     }
     // Destroying a child navigable queues a task: `pagehide` and `unload` do
@@ -874,13 +896,31 @@ const FRAMES: &str = r#"
       owner.defaultView !== null && owner.defaultView !== undefined;
   }
 
+  // A removed frame keeps its window and document while its unload handlers
+  // run, so those handlers can still read `contentWindow` and
+  // `contentDocument`; it has no browsing context after that dispatch.
+  function frameHasContext(frame) {
+    if (INSERTING.has(frame) || !hasBrowsingContext(frame)) {
+      return false;
+    }
+    if (frame.isConnected === true) {
+      return true;
+    }
+    try {
+      return typeof globalThis.__zipUnloading === 'function' &&
+        globalThis.__zipUnloading() === true;
+    } catch (ignored) {
+      return false;
+    }
+  }
+
   Object.defineProperty(ELEMENT, 'contentDocument', {
     get: function () {
       if (!isFrame(this)) {
         return null;
       }
       // A frame outside a document has no browsing context.
-      if (this.isConnected !== true || INSERTING.has(this) || !hasBrowsingContext(this)) {
+      if (!frameHasContext(this)) {
         return null;
       }
       // A cross-origin document is not exposed to the page that holds it.
@@ -900,7 +940,7 @@ const FRAMES: &str = r#"
       }
       // A frame outside a document has no browsing context. A frame that is
       // connected but waits for its insertion steps has none yet either.
-      if (this.isConnected !== true || INSERTING.has(this) || !hasBrowsingContext(this)) {
+      if (!frameHasContext(this)) {
         return null;
       }
       if (immediate(this)) {

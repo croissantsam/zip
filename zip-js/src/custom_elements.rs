@@ -317,6 +317,14 @@ const CLASSES: &str = r#"
     if (own !== undefined) {
       return own;
     }
+    var ancestor = element.parentNode;
+    while (ancestor !== null && ancestor !== undefined) {
+      var inherited = ELEMENT_REGISTRY.get(ancestor);
+      if (inherited !== undefined) {
+        return inherited;
+      }
+      ancestor = ancestor.parentNode;
+    }
     var root = element;
     for (;;) {
       var parent = root.parentNode;
@@ -408,7 +416,7 @@ const CLASSES: &str = r#"
     if (existing !== undefined && existing.state === 'custom') {
       return false;
     }
-    STATES.set(element, {state: 'custom', def: definition, registry: registry});
+    STATES.set(element, {state: 'custom', def: definition, registry: registry, connected: false});
     if (Object.getPrototypeOf(element) !== definition.ctor.prototype) {
       Object.setPrototypeOf(element, definition.ctor.prototype);
     }
@@ -531,7 +539,7 @@ const CLASSES: &str = r#"
       element.setAttribute('is', definition.name);
     }
     STATES.set(element, {
-      state: 'custom', def: definition, registry: definition.registry
+      state: 'custom', def: definition, registry: definition.registry, connected: false
     });
     Object.setPrototypeOf(element, definition.ctor.prototype);
     return element;
@@ -600,7 +608,7 @@ const CLASSES: &str = r#"
     }
     element.setAttribute('is', definition.name);
     STATES.set(element, {
-      state: 'custom', def: definition, registry: definition.registry
+      state: 'custom', def: definition, registry: definition.registry, connected: false
     });
     Object.setPrototypeOf(element, definition.ctor.prototype);
     return element;
@@ -668,7 +676,32 @@ const CLASSES: &str = r#"
 
   // The hook after an insertion: a newly connected element upgrades and runs
   // its `connectedCallback`.
-  globalThis.__zipCustomElementConnected = function (nodes) {
+  globalThis.__zipCustomElementConnected = function (nodes, connectedFlag) {
+    if (nodes === null || nodes === undefined) {
+      return;
+    }
+    var hasFlag = arguments.length > 1;
+    for (var index = 0; index < nodes.length; index++) {
+      walk(nodes[index], function (element) {
+        if (element.nodeType !== 1) {
+          return;
+        }
+        var connected = hasFlag ? connectedFlag === true : element.isConnected === true;
+        if (!connected) {
+          return;
+        }
+        var state = upgradeCandidate(element);
+        if (state !== undefined && state.state === 'custom' &&
+            state.connected !== true) {
+          state.connected = true;
+          callCallback(state.def.callbacks.connected, element);
+        }
+      });
+    }
+  };
+
+  // Upgrades candidate elements even while their target is disconnected.
+  globalThis.__zipCustomElementUpgrade = function (nodes) {
     if (nodes === null || nodes === undefined) {
       return;
     }
@@ -677,12 +710,31 @@ const CLASSES: &str = r#"
         if (element.nodeType !== 1) {
           return;
         }
-        if (element.isConnected !== true) {
+        upgradeCandidate(element);
+      });
+    }
+  };
+
+  // Calls the disconnected callbacks of a subtree that was connected when the
+  // parser unlinked it, even though it is already detached now.
+  globalThis.__zipCustomElementDisconnectForced = function (nodes) {
+    if (nodes === null || nodes === undefined) {
+      return;
+    }
+    for (var index = 0; index < nodes.length; index++) {
+      var node = nodes[index];
+      if (node === null || typeof node !== 'object') {
+        continue;
+      }
+      walk(node, function (element) {
+        if (element.nodeType !== 1) {
           return;
         }
-        var state = upgradeCandidate(element);
-        if (state !== undefined && state.state === 'custom') {
-          callCallback(state.def.callbacks.connected, element);
+        var state = STATES.get(element);
+        if (state !== undefined && state.state === 'custom' &&
+            state.connected === true) {
+          state.connected = false;
+          callCallback(state.def.callbacks.disconnected, element);
         }
       });
     }
@@ -708,6 +760,7 @@ const CLASSES: &str = r#"
         }
         var state = STATES.get(element);
         if (state !== undefined && state.state === 'custom') {
+          state.connected = false;
           callCallback(state.def.callbacks.disconnected, element);
         }
       });
@@ -729,6 +782,7 @@ const CLASSES: &str = r#"
       if (state === undefined || state.state !== 'custom') {
         return;
       }
+      state.connected = true;
       var callbacks = state.def.callbacks;
       try {
         if (callbacks.connectedMove !== null) {

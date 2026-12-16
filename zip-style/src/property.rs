@@ -138,12 +138,26 @@ pub enum PropertyId {
     BackgroundSize,
     /// `background-clip`
     BackgroundClip,
+    /// The second layer of a `background` shorthand: image.
+    BackgroundImage2,
+    /// The second layer of a `background` shorthand: repeat.
+    BackgroundRepeat2,
+    /// The second layer of a `background` shorthand: position.
+    BackgroundPosition2,
+    /// The second layer of a `background` shorthand: size.
+    BackgroundSize2,
+    /// The second layer of a `background` shorthand: clip.
+    BackgroundClip2,
     /// `text-box-trim`
     TextBoxTrim,
     /// `transform`
     Transform,
+    /// `transform-style`
+    TransformStyle,
     /// `transform-origin`
     TransformOrigin,
+    /// `will-change`
+    WillChange,
     /// `translate`
     Translate,
     /// `rotate`
@@ -236,6 +250,10 @@ pub enum PropertyId {
     JustifySelf,
     /// `order`
     Order,
+    /// `text-wrap`
+    TextWrap,
+    /// `unicode-bidi`
+    UnicodeBidi,
 }
 
 impl PropertyId {
@@ -308,7 +326,9 @@ impl PropertyId {
         Self::BackgroundClip,
         Self::TextBoxTrim,
         Self::Transform,
+        Self::TransformStyle,
         Self::TransformOrigin,
+        Self::WillChange,
         Self::Translate,
         Self::Rotate,
         Self::Scale,
@@ -355,6 +375,13 @@ impl PropertyId {
         Self::JustifyItems,
         Self::JustifySelf,
         Self::Order,
+        Self::TextWrap,
+        Self::UnicodeBidi,
+        Self::BackgroundImage2,
+        Self::BackgroundRepeat2,
+        Self::BackgroundPosition2,
+        Self::BackgroundSize2,
+        Self::BackgroundClip2,
     ];
 
     /// Returns the identifier of one property by its CSS name, ignoring ASCII
@@ -362,7 +389,19 @@ impl PropertyId {
     pub fn from_name(name: &str) -> Option<Self> {
         Self::ALL
             .into_iter()
-            .find(|property| property.name().eq_ignore_ascii_case(name))
+            .find(|property| !property.is_internal() && property.name().eq_ignore_ascii_case(name))
+    }
+
+    /// Returns true for a bookkeeping property that is not a CSS property.
+    const fn is_internal(self) -> bool {
+        matches!(
+            self,
+            Self::BackgroundImage2
+                | Self::BackgroundRepeat2
+                | Self::BackgroundPosition2
+                | Self::BackgroundSize2
+                | Self::BackgroundClip2
+        )
     }
 
     /// Returns the CSS name of the property.
@@ -435,7 +474,9 @@ impl PropertyId {
             Self::BackgroundClip => "background-clip",
             Self::TextBoxTrim => "text-box-trim",
             Self::Transform => "transform",
+            Self::TransformStyle => "transform-style",
             Self::TransformOrigin => "transform-origin",
+            Self::WillChange => "will-change",
             Self::Translate => "translate",
             Self::Rotate => "rotate",
             Self::Scale => "scale",
@@ -482,6 +523,13 @@ impl PropertyId {
             Self::JustifyItems => "justify-items",
             Self::JustifySelf => "justify-self",
             Self::Order => "order",
+            Self::TextWrap => "text-wrap",
+            Self::UnicodeBidi => "unicode-bidi",
+            Self::BackgroundImage2 => "-zip-background-image-2",
+            Self::BackgroundRepeat2 => "-zip-background-repeat-2",
+            Self::BackgroundPosition2 => "-zip-background-position-2",
+            Self::BackgroundSize2 => "-zip-background-size-2",
+            Self::BackgroundClip2 => "-zip-background-clip-2",
         }
     }
 
@@ -526,8 +574,15 @@ impl PropertyId {
             | Self::BackgroundPosition
             | Self::BackgroundSize
             | Self::BackgroundClip
+            | Self::BackgroundImage2
+            | Self::BackgroundRepeat2
+            | Self::BackgroundPosition2
+            | Self::BackgroundSize2
+            | Self::BackgroundClip2
             | Self::TextBoxTrim
             | Self::Transform
+            | Self::TransformStyle
+            | Self::WillChange
             | Self::TransformOrigin
             | Self::Translate
             | Self::Rotate
@@ -593,7 +648,9 @@ impl PropertyId {
             | Self::TextUnderlineOffset
             | Self::TextDecorationInset
             | Self::TabSize
-            | Self::TextAlignLast => true,
+            | Self::TextAlignLast
+            | Self::TextWrap
+            | Self::UnicodeBidi => true,
             Self::Visibility
             | Self::Color
             | Self::FontSize
@@ -670,7 +727,9 @@ impl PropertyId {
             Self::BackgroundClip => "border-box",
             Self::TextBoxTrim => "none",
             Self::Transform => "none",
+            Self::TransformStyle => "flat",
             Self::TransformOrigin => "50% 50%",
+            Self::WillChange => "auto",
             Self::Translate => "none",
             Self::Rotate => "none",
             Self::Scale => "none",
@@ -710,6 +769,13 @@ impl PropertyId {
             Self::JustifyItems => "normal",
             Self::JustifySelf => "auto",
             Self::Order => "0",
+            Self::TextWrap => "wrap",
+            Self::UnicodeBidi => "normal",
+            Self::BackgroundImage2 => "none",
+            Self::BackgroundRepeat2 => "repeat",
+            Self::BackgroundPosition2 => "0% 0%",
+            Self::BackgroundSize2 => "auto",
+            Self::BackgroundClip2 => "border-box",
         }
     }
 
@@ -721,5 +787,5 @@ impl PropertyId {
 
 impl PropertyId {
     /// Number of known properties.
-    pub const COUNT: usize = 114;
+    pub const COUNT: usize = 123;
 }

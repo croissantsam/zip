@@ -188,6 +188,13 @@ const NAVIGATION: &str = r#"
         this.__handled = new Promise(function (done) { resolve = done; });
         return resolve;
       }
+      if (typeof init.handler === 'function') {
+        try {
+          this.__handled = Promise.resolve(init.handler());
+        } catch (error) {
+          this.__handled = Promise.reject(error);
+        }
+      }
       return undefined;
     }
     scroll() {
@@ -370,6 +377,43 @@ const NAVIGATION: &str = r#"
         return rejectedResult(abortError('The navigation was aborted'));
       }
       var entry = createEntry(url, key, id, init.state, sameDocument);
+      if (event.__intercepted) {
+        var self = this;
+        var pending = { reject: null };
+        var finished = new Promise(function (resolve, reject) {
+          pending.resolve = resolve;
+          pending.reject = reject;
+        });
+        finished.catch(function () {});
+        this.__zipPending = this.__zipPending || [];
+        this.__zipPending.push(pending);
+        event.__handled.then(function () {
+          self.__zipPending = (self.__zipPending || []).filter(function (item) {
+            return item !== pending;
+          });
+          if (history === 'replace') {
+            entries[current] = entry;
+          } else {
+            entries.length = current + 1;
+            entries.push(entry);
+            current = entries.length - 1;
+          }
+          reindex();
+          self.dispatchEvent(new NavigationCurrentEntryChangeEvent('currententrychange', {
+            navigationType: navigationType,
+            from: before
+          }));
+          self.dispatchEvent(new Event('navigatesuccess'));
+          pending.resolve(entry);
+        }, function (error) {
+          self.__zipPending = (self.__zipPending || []).filter(function (item) {
+            return item !== pending;
+          });
+          self.dispatchEvent(new ErrorEvent('navigateerror', { error: error }));
+          pending.reject(error);
+        });
+        return { committed: new Promise(function () {}), finished: finished };
+      }
       if (history === 'replace') {
         entries[current] = entry;
       } else {
@@ -451,6 +495,16 @@ const NAVIGATION: &str = r#"
   globalThis.NavigationDestination = NavigationDestination;
 
   var instance = new Navigation();
+  // A frame that leaves the document aborts the navigations it intercepted.
+  globalThis.__zipNavigationAbort = function () {
+    var pending = instance.__zipPending || [];
+    instance.__zipPending = [];
+    for (var index = 0; index < pending.length; index++) {
+      var error = abortError('The navigation was aborted');
+      instance.dispatchEvent(new ErrorEvent('navigateerror', { error: error }));
+      pending[index].reject(error);
+    }
+  };
   Object.defineProperty(globalThis, 'navigation', {
     value: instance,
     writable: false,

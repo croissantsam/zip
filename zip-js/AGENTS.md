@@ -20,9 +20,11 @@ CSS layout or the shell.
   message. A host turns it into a failure of its own type.
 - `FrameLoader`, `set_frame_loader`: the host function that gives a frame the
   text of its `src`. Nothing here reads a file or a socket.
-- `ScriptLoader`, `ScriptSource`, `set_script_loader`: the host function that
-  gives an external script its text and response type. Nothing here reads a
-  file or a socket.
+- `ScriptLoader`, `ScriptSource`, `set_script_loader`, `set_worker_script_loader`:
+  the host function that gives an external script its text and response type.
+  `set_worker_script_loader` gives a worker script and its `importScripts`
+  their source; without it, a worker uses the script loader. Nothing here reads
+  a file or a socket.
 - `Network`, `set_network`, `Request`, `Response`, `RequestId`, `NetError`: the
   transport under `fetch`. The host starts a request and reports its response;
   this crate owns the promise. Nothing here opens a socket. A `Request` carries
@@ -416,7 +418,10 @@ a  plain `location` object. The setters go back through the brick, so a value
   of a frame whose `src` is a `data:` URL is decoded by the realm, and another
   parsed script source comes from the same loader. A script inserted into a
   connected tree asks `set_script_loader` (`ScriptLoader`, `ScriptSource`) for
-  its text and response type, so the realm checks the MIME type. A navigation marks the old frame
+  its text and response type, so the realm checks the MIME type. Removing a
+  frame runs `pagehide` and `unload` in a queued task, and the active check of
+  an event listener accepts a window while that unload runs, even though the
+  frame has already left the document. A navigation marks the old frame
   window inactive, and the network drops its late responses without an XHR
   event. A frame has no navigation.
 - `navigator.cookieEnabled` answers `true`, and so does the navigator of a

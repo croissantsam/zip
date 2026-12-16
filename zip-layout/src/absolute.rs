@@ -73,6 +73,7 @@ pub(crate) fn layout_absolute(
 
     let index = flow.boxes.len();
     let run_start = flow.runs.len();
+    let (paint_z, transformed_ancestor) = crate::flow::stacking_info(document, styles, node);
     flow.boxes.push(BlockBox {
         x: parent.x + margin_left,
         y: static_top,
@@ -86,14 +87,17 @@ pub(crate) fn layout_absolute(
         corner_shape: CornerShape::Round,
         clip_path: None,
         gradient: None,
+        gradient2: None,
         layer: None,
+        layer2: None,
         background_clip_text: background_clip_text(style),
         shadow: shadow::box_shadow(style),
         outline: shadow::outline(style),
         clip: None,
         clips: clips(style),
         transform: None,
-        z_index: z_index(style),
+        z_index: paint_z,
+        transformed_ancestor,
     });
 
     let inside = Containing {
@@ -152,10 +156,12 @@ pub(crate) fn layout_absolute(
         block.width = box_width;
         block.height = height;
         block.gradient = gradient(style, box_width, height);
+        block.gradient2 = gradient2(style, box_width, height);
         block.border_radius = radius(style, box_width, height);
         block.corner_shape = corner_shape(style);
         block.clip_path = clip_path(style, box_width, height);
         block.layer = layer(style, x, y, box_width, height);
+        block.layer2 = layer2(style, x, y, box_width, height);
         block.transform = transform(
             style,
             Place {

@@ -211,6 +211,16 @@ pub(crate) fn gradient(
     color::parse_gradient(style?.get(PropertyId::BackgroundImage), width, height)
 }
 
+/// Reads the second background gradient of a box, when the shorthand names two
+/// layers.
+pub(crate) fn gradient2(
+    style: Option<&ComputedStyle<'_>>,
+    width: f32,
+    height: f32,
+) -> Option<Gradient> {
+    color::parse_gradient(style?.get(PropertyId::BackgroundImage2), width, height)
+}
+
 /// Reads the repeated background layer of a box that starts at `x`, `y` and is
 /// `width` by `height` CSS pixels.
 ///
@@ -287,11 +297,58 @@ pub(crate) fn layer(
     height: f32,
 ) -> Option<Background> {
     let style = style?;
-    color::parse_gradient(style.get(PropertyId::BackgroundImage), width, height)?;
-    let repeat = style.get(PropertyId::BackgroundRepeat).trim();
-    let position = style.get(PropertyId::BackgroundPosition).trim();
-    let size = style.get(PropertyId::BackgroundSize).trim();
-    let clip = style.get(PropertyId::BackgroundClip).trim();
+    layer_from(
+        style,
+        style.get(PropertyId::BackgroundImage),
+        style.get(PropertyId::BackgroundRepeat).trim(),
+        style.get(PropertyId::BackgroundPosition).trim(),
+        style.get(PropertyId::BackgroundSize).trim(),
+        style.get(PropertyId::BackgroundClip).trim(),
+        x,
+        y,
+        width,
+        height,
+    )
+}
+
+/// Reads the repeated background layer of the second gradient.
+pub(crate) fn layer2(
+    style: Option<&ComputedStyle<'_>>,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+) -> Option<Background> {
+    let style = style?;
+    layer_from(
+        style,
+        style.get(PropertyId::BackgroundImage2),
+        style.get(PropertyId::BackgroundRepeat2).trim(),
+        style.get(PropertyId::BackgroundPosition2).trim(),
+        style.get(PropertyId::BackgroundSize2).trim(),
+        style.get(PropertyId::BackgroundClip2).trim(),
+        x,
+        y,
+        width,
+        height,
+    )
+}
+
+/// Reads one repeated background layer from its four layer properties.
+#[allow(clippy::too_many_arguments)]
+fn layer_from(
+    style: &ComputedStyle<'_>,
+    image: &str,
+    repeat: &str,
+    position: &str,
+    size: &str,
+    clip: &str,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+) -> Option<Background> {
+    color::parse_gradient(image, width, height)?;
     if repeat.eq_ignore_ascii_case("repeat")
         && (position.is_empty() || position == "0% 0%")
         && size.eq_ignore_ascii_case("auto")

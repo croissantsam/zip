@@ -23,7 +23,6 @@ skip dom/crashtests/appendChild-document.html @dom not run: not a testharness te
 skip dom/crashtests/normalize-crash.html @dom not run: not a testharness test
 # dom/events
 fail dom/events/Event-dispatch-on-disabled-elements.html @dom 4 of 9 tests pass: 0 failed, 5 timed out, harness status 2
-fail dom/events/Event-dispatch-throwing-multiple-globals.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 skip dom/events/Event-timestamp-high-resolution.https.html @dom not run: needs HTTPS or server templating
 skip dom/events/EventListener-addEventListener.sub.window.js @dom not run: sub test included by another file
 skip dom/events/EventListener-incumbent-global-1.sub.html @dom not run: needs HTTPS or server templating
@@ -33,10 +32,7 @@ skip dom/events/EventListener-incumbent-global-subframe-2.sub.html @dom not run:
 skip dom/events/EventListener-incumbent-global-subsubframe.sub.html @dom not run: needs HTTPS or server templating
 fail dom/events/EventListener-invoke-legacy.html @dom 0 of 6 tests pass: 0 failed, 6 timed out, harness status 2
 fail dom/events/click-on-absolute-pseudo.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/events/event-global-is-still-set-when-coercing-beforeunload-result.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/events/event-global.worker.js @dom not run: needs a worker runtime
-fail dom/events/event-listener-not-fully-active-adopted-node.html @dom 1 of 5 tests pass: 4 failed, 0 timed out, harness status 0
-fail dom/events/event-listener-not-fully-active-navigated.html @dom 1 of 3 tests pass: 2 failed, 0 timed out, harness status 0
 skip dom/events/keypress-dispatch-crash.html @dom not run: not a testharness test
 fail dom/events/mouse-event-retarget.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/events/no-focus-events-at-clicking-editable-content-in-link.html @dom 0 of 2 tests pass: 1 failed, 1 timed out, harness status 2
@@ -212,7 +208,6 @@ fail dom/nodes/moveBefore/moveBefore-image-map.html @dom 0 of 3 tests pass: 3 fa
 skip dom/nodes/moveBefore/moveBefore-img-usemap-crash.html @dom not run: not a testharness test
 skip dom/nodes/moveBefore/moveBefore-input-list-target-inserted-crash.html @dom not run: not a testharness test
 skip dom/nodes/moveBefore/moveBefore-input-list-target-removed-crash.html @dom not run: not a testharness test
-fail dom/nodes/moveBefore/moveBefore-into-disconnecting-subtree-iframe.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/moveBefore-into-display-none.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/moveBefore-legend-input-crash.html @dom not run: not a testharness test
 fail dom/nodes/moveBefore/moveBefore-old-parent-removed-recalc.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0

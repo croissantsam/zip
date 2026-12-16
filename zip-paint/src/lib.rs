@@ -128,11 +128,20 @@ pub fn paint(layout: &Layout, viewport: ViewportSize) -> Option<RgbaImage> {
         paint_shadow(&mut image, &root);
     }
     let children = layout.children();
+    // A box in a positive layer paints above the normal flow. Its descendants
+    // share the layer, so its whole stacking context moves together.
+    let mut raised = Vec::new();
     for child in children {
         let masks = ancestor_masks(&ancestors, child);
-        paint_box_masked(&mut image, child, &masks);
+        if child.z_index > 0 {
+            raised.push((*child, masks));
+        } else {
+            paint_box_masked(&mut image, child, &masks);
+        }
         ancestors.push(*child);
     }
+    // Stable sorting keeps document order for boxes with the same layer.
+    raised.sort_by_key(|(block, _)| block.z_index);
     let mut boxes = Vec::new();
     if let Some(body) = layout.body() {
         boxes.push(body);
@@ -144,9 +153,40 @@ pub fn paint(layout: &Layout, viewport: ViewportSize) -> Option<RgbaImage> {
     // so a red reference layer behind a green page stays hidden. The boxes keep
     // document order, which puts a negative child over the background of its
     // parent, as a stacking context asks.
-    let (negative, normal): (Vec<_>, Vec<_>) = runs.into_iter().partition(|run| run.z_index < 0);
+    let (negative, non_negative): (Vec<_>, Vec<_>) =
+        runs.into_iter().partition(|run| run.z_index < 0);
+    let (normal, mut positive): (Vec<_>, Vec<_>) =
+        non_negative.into_iter().partition(|run| run.z_index <= 0);
     paint_text(&mut image, &negative, &boxes, layout.root());
     paint_text(&mut image, &normal, &boxes, layout.root());
+    positive.sort_by_key(|run| run.z_index);
+    let mut box_index = 0;
+    let mut run_index = 0;
+    while box_index < raised.len() || run_index < positive.len() {
+        let next_z = match (raised.get(box_index), positive.get(run_index)) {
+            (Some((block, _)), Some(run)) => block.z_index.min(run.z_index),
+            (Some((block, _)), None) => block.z_index,
+            (None, Some(run)) => run.z_index,
+            (None, None) => break,
+        };
+        while box_index < raised.len() && raised[box_index].0.z_index == next_z {
+            let (block, masks) = &raised[box_index];
+            paint_box_masked(&mut image, block, masks);
+            box_index += 1;
+        }
+        let start = run_index;
+        while run_index < positive.len() && positive[run_index].z_index == next_z {
+            run_index += 1;
+        }
+        if start < run_index {
+            paint_text(
+                &mut image,
+                &positive[start..run_index],
+                &boxes,
+                layout.root(),
+            );
+        }
+    }
     gap::paint(&mut image, layout);
     Some(image)
 }
@@ -176,7 +216,7 @@ fn paint_clip_text(
             .filter(|block| block.background_clip_text),
     );
     for block in clip_boxes {
-        if block.background.is_none() && block.gradient.is_none() {
+        if block.background.is_none() && block.gradient.is_none() && block.gradient2.is_none() {
             continue;
         }
         let holds_run = |run: &zip_layout::TextRun| {
@@ -434,6 +474,12 @@ fn paint_layers(image: &mut RgbaImage, block: &zip_layout::BlockBox, frame: Rect
 fn paint_background(image: &mut RgbaImage, block: &zip_layout::BlockBox, frame: Rect, radius: f32) {
     if let Some(background) = visible(block.background) {
         rect::fill_shaped(image, frame, frame, background, radius, block.corner_shape);
+    }
+    if let Some(gradient) = block.gradient2 {
+        match block.layer2 {
+            Some(layer) => tile::paint(image, &layer, &gradient),
+            None => gradient::paint(image, frame, &gradient, radius, block.corner_shape),
+        }
     }
     if let Some(gradient) = block.gradient {
         // A layer repeats one tile across the area `background-clip` keeps; a

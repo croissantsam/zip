@@ -22,6 +22,147 @@ mod size;
 
 use size::{clamp_height, clamp_width};
 
+/// Returns the effective paint layer of a box and whether an ancestor creates
+/// a stacking context.
+///
+/// `z-index` applies to positioned boxes and to flex and grid items. A positive
+/// layer carries its descendants with it, so a child stays inside the stacking
+/// context of its parent. A stacking-context ancestor traps positive layers
+/// below it unless an outer positive layer contains that ancestor.
+pub(crate) fn stacking_info(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+) -> (i32, bool) {
+    let effective_self = effective_z_index(document, styles, node);
+    let mut trapped = false;
+    let mut layer = 0;
+    let mut current = document.node(node).and_then(|node| node.parent());
+    while let Some(parent) = current {
+        if creates_stacking_context(document, styles, parent) {
+            trapped = true;
+            layer = 0;
+        }
+        let z = effective_z_index(document, styles, parent);
+        if z > 0 {
+            layer = z;
+        }
+        current = document.node(parent).and_then(|node| node.parent());
+    }
+    if layer > 0 {
+        (layer, trapped)
+    } else if effective_self > 0 && trapped {
+        (0, trapped)
+    } else {
+        (effective_self, trapped)
+    }
+}
+
+/// Reports whether `z-index` applies to this element.
+fn z_index_applies(document: &Document, styles: &ComputedStyles<'_>, node: NodeId) -> bool {
+    let Some(style) = styles.get(node) else {
+        return false;
+    };
+    let position = style.get(zip_style::PropertyId::Position).trim();
+    if position.eq_ignore_ascii_case("relative")
+        || position.eq_ignore_ascii_case("absolute")
+        || position.eq_ignore_ascii_case("fixed")
+        || position.eq_ignore_ascii_case("sticky")
+    {
+        return true;
+    }
+    let parent_style = document
+        .node(node)
+        .and_then(|current| current.parent())
+        .and_then(|parent| styles.get(parent));
+    parent_style.is_some_and(|parent| {
+        crate::flex_style::is_flex(Some(parent)) || crate::grid::is_grid(Some(parent))
+    })
+}
+
+/// Reads `z-index` when it applies to this element, and zero otherwise.
+fn effective_z_index(document: &Document, styles: &ComputedStyles<'_>, node: NodeId) -> i32 {
+    let Some(style) = styles.get(node) else {
+        return 0;
+    };
+    if z_index_applies(document, styles, node) {
+        z_index(Some(style))
+    } else {
+        0
+    }
+}
+
+/// Reports whether an element creates a stacking context that traps positive
+/// layers below it.
+fn creates_stacking_context(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+) -> bool {
+    let Some(style) = styles.get(node) else {
+        return false;
+    };
+    if crate::transform::of(Some(style), 0.0, 0.0).is_some() {
+        return true;
+    }
+    if style
+        .get(PropertyId::TransformStyle)
+        .trim()
+        .eq_ignore_ascii_case("preserve-3d")
+    {
+        return true;
+    }
+    let clip = style.get(PropertyId::ClipPath).trim();
+    if !clip.is_empty() && !clip.eq_ignore_ascii_case("none") {
+        return true;
+    }
+    let contain = style.get(PropertyId::Contain);
+    if contain.split_whitespace().any(|word| {
+        word.eq_ignore_ascii_case("paint")
+            || word.eq_ignore_ascii_case("layout")
+            || word.eq_ignore_ascii_case("strict")
+            || word.eq_ignore_ascii_case("content")
+    }) {
+        return true;
+    }
+    let will_change = style.get(PropertyId::WillChange);
+    for word in will_change.split([',', ' ', '\t', '\n']) {
+        let word = word.trim();
+        if word.is_empty() {
+            continue;
+        }
+        if word.eq_ignore_ascii_case("z-index") {
+            if z_index_applies(document, styles, node) {
+                return true;
+            }
+        } else if [
+            "transform",
+            "opacity",
+            "filter",
+            "backdrop-filter",
+            "perspective",
+            "clip-path",
+            "mask",
+            "mask-image",
+            "mix-blend-mode",
+            "isolation",
+            "contain",
+        ]
+        .iter()
+        .any(|name| word.eq_ignore_ascii_case(name))
+        {
+            return true;
+        }
+    }
+    if z_index_applies(document, styles, node) {
+        let declared = style.get(PropertyId::ZIndex).trim();
+        return !declared.is_empty()
+            && !declared.eq_ignore_ascii_case("auto")
+            && declared.parse::<i32>().is_ok();
+    }
+    false
+}
+
 /// The rectangle that an absolutely positioned box places itself against.
 ///
 /// It is the padding box of the nearest positioned ancestor, or the viewport
@@ -404,6 +545,7 @@ fn layout_block_inner(
         + 2.0 * metrics.border_width;
     let index = flow.boxes.len();
     let run_start = flow.runs.len();
+    let (paint_z, transformed_ancestor) = stacking_info(document, styles, node);
     flow.boxes.push(BlockBox {
         x,
         y: border_top,
@@ -417,14 +559,17 @@ fn layout_block_inner(
         corner_shape: CornerShape::Round,
         clip_path: None,
         gradient: None,
+        gradient2: None,
         layer: None,
+        layer2: None,
         background_clip_text: background_clip_text(style),
         shadow: shadow::box_shadow(style),
         outline: shadow::outline(style),
         clip: None,
         clips: clips(style),
         transform: None,
-        z_index: z_index(style),
+        z_index: paint_z,
+        transformed_ancestor,
     });
 
     let collapse_first = metrics.border_width == 0.0 && metrics.padding_top == 0.0;
@@ -491,10 +636,12 @@ fn layout_block_inner(
     if let Some(block) = flow.boxes.get_mut(index) {
         block.height = height;
         block.gradient = gradient(style, width, height);
+        block.gradient2 = gradient2(style, width, height);
         block.border_radius = radius(style, width, height);
         block.corner_shape = corner_shape(style);
         block.clip_path = clip_path(style, width, height);
         block.layer = layer(style, x, border_top, width, height);
+        block.layer2 = layer2(style, x, border_top, width, height);
         // A relative box moves after this pass, but its offset path is measured
         // from where the box ends up, so the shift counts here.
         let (dx, dy) = match scheme(style) {

@@ -13,7 +13,7 @@ mod rtl;
 mod value;
 
 pub(super) use align::{Alignment, alignment, justifies_all, last_alignment};
-pub(super) use rtl::is_rtl;
+pub(super) use rtl::{is_rtl, is_rtl_character};
 
 use crate::types::InlinePaint;
 use crate::{Decoration, color, pixel};
@@ -122,6 +122,8 @@ pub(super) struct TextStyle {
     pub(super) breaks_min_content: bool,
     /// Character case and width transform.
     pub(super) transform: TextTransform,
+    /// True when `unicode-bidi: bidi-override` forces the base direction.
+    pub(super) bidi_override: bool,
     /// Decoration lines of this text, from `text-decoration-*`.
     pub(super) decoration: Option<Decoration>,
     /// Number of character cells between two tab stops, from `tab-size`.
@@ -206,6 +208,7 @@ impl TextStyle {
                 break_words: false,
                 breaks_min_content: false,
                 transform: TextTransform::None,
+                bidi_override: false,
                 decoration: None,
                 tab_size: 8.0,
                 underline_offset: 0.0,
@@ -244,6 +247,10 @@ impl TextStyle {
             break_words,
             breaks_min_content,
             transform: transform(style.get(PropertyId::TextTransform)),
+            bidi_override: style
+                .get(PropertyId::UnicodeBidi)
+                .trim()
+                .eq_ignore_ascii_case("bidi-override"),
             decoration,
             tab_size: tab_size(style.get(PropertyId::TabSize), font_size),
             underline_offset: underline_offset(

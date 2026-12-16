@@ -498,6 +498,15 @@ fn run_scripts(
     page.set_frame_loader(Some(Box::new(move |url: &str| {
         frame_source(&frame_origin, &frame_base, url, &frame_network)
     })));
+    // A worker loads its script and `importScripts` as requests of the page,
+    // including `testharness.js`, which the page parser skips because the
+    // harness already ran it.
+    let worker_origin = server.origin();
+    let worker_network = network.clone();
+    let worker_base = base.clone();
+    page.set_worker_script_loader(Some(Box::new(move |url: &str| {
+        script_source(&worker_origin, &worker_base, url, &worker_network)
+    })));
     // An external script is also a request of the page, and its response type
     // decides whether the MIME type blocks its execution.
     let script_origin = server.origin();
@@ -683,10 +692,10 @@ fn frame_source(
             .map(|(_, value)| value.as_str())
     };
     if !(200..300).contains(&response.status) {
-        // A browser shows an error document for a 4xx reply: the frame
+        // A browser shows an error document for a 4xx or 5xx reply: the frame
         // navigates, fires `load`, and its location keeps the address it asked
-        // for. A 5xx or a reply the client rejects still gives no document.
-        if (400..500).contains(&response.status) {
+        // for. A reply the client rejects still gives no document.
+        if (400..600).contains(&response.status) {
             return Some(FrameSource {
                 text: error_document(),
                 content_type: None,
@@ -1214,7 +1223,7 @@ fn classify(path: &str, report: Report, first_failure: Option<String>) -> FileOu
 
 /// Returns `text` as one short line for a log.
 fn one_line(text: &str) -> String {
-    const LIMIT: usize = 300;
+    const LIMIT: usize = 20000;
     let mut out = String::with_capacity(text.len().min(LIMIT));
     for character in text.chars() {
         if out.len() >= LIMIT {

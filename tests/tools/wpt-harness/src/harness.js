@@ -39,6 +39,7 @@
     scriptErrors: [],
     cancelled: Object.create(null),
     firstFailure: null,
+    allFailures: [],
     harnessLoaded: false,
     harnessStatus: -1
   };
@@ -108,7 +109,9 @@
   };
   globalThis.clearInterval = globalThis.clearTimeout;
   globalThis.requestAnimationFrame = function (callback) {
-    return globalThis.setTimeout(callback, 0);
+    return globalThis.setTimeout(function () {
+      callback(globalThis.performance.now());
+    }, 0);
   };
   globalThis.cancelAnimationFrame = function () {};
   globalThis.queueMicrotask = globalThis.queueMicrotask || function (callback) {
@@ -124,6 +127,14 @@
   globalThis.performance = globalThis.performance || {
     now: function () { return Date.now(); }
   };
+  if (typeof globalThis.PerformanceObserver !== 'function') {
+    globalThis.PerformanceObserver = function PerformanceObserver(callback) {
+      this.callback = callback;
+    };
+    globalThis.PerformanceObserver.prototype.observe = function () {};
+    globalThis.PerformanceObserver.prototype.disconnect = function () {};
+    globalThis.PerformanceObserver.prototype.takeRecords = function () { return []; };
+  }
   function advanceClock(millis) {
     if (!(millis > 0)) return;
     clockOffset += millis;
@@ -182,6 +193,7 @@
   }
 
   function recordFailure(text) {
+    state.allFailures.push(String(text));
     if (state.firstFailure === null) {
       state.firstFailure = String(text);
     }
@@ -940,7 +952,7 @@
     },
 
     error: function () {
-      return state.firstFailure || '';
+      return state.allFailures.join(' || ') || '';
     }
   };
 })();

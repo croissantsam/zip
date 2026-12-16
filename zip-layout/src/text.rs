@@ -22,6 +22,7 @@
 //! the box is built, a measure pass lays them out in a scratch flow so the box
 //! takes the height they give it.
 
+mod bidi;
 mod collect;
 mod control;
 mod emit;
@@ -145,7 +146,17 @@ fn layout<'f>(
     }
     let content_width = width.max(0.0);
     let indent = text_indent(styles.get(node), content_width, style.font_size);
-    let lines = lines::build(&tokens, content_width, indent);
+    let balance = styles.get(node).is_some_and(|computed| {
+        computed
+            .get(PropertyId::TextWrap)
+            .trim()
+            .eq_ignore_ascii_case("balance")
+    });
+    let lines = if balance {
+        lines::build_balanced(&tokens, content_width, indent)
+    } else {
+        lines::build(&tokens, content_width, indent)
+    };
     // A right to left block mirrors its lines, so the alignment keeps naming
     // the start and the end, never the left and the right.
     let rtl = is_rtl(document, styles, node);
@@ -190,7 +201,7 @@ fn layout<'f>(
             width: content_width,
             height: None,
         }),
-        z_index: crate::style::z_index(styles.get(node)),
+        z_index: crate::flow::stacking_info(document, styles, node).0,
         clip,
         obstacles,
     };
@@ -230,7 +241,9 @@ pub(crate) fn max_content_width(
     }
     let mut widest = 0.0f32;
     if !tokens.is_empty() {
-        widest = intrinsic::preferred_width(&tokens);
+        // The first line of the max-content measure carries the text indent.
+        let indent = text_indent(styles.get(node), available.max(0.0), style.font_size);
+        widest = (intrinsic::preferred_width(&tokens) + indent.first).max(0.0);
     }
     let base = available.max(0.0);
     for child in crate::flow::inline_blocks::children(document, styles, node) {

@@ -118,6 +118,11 @@ const CLASSES: &str = r#"
     var root = owner.createDocumentFragment();
     Object.setPrototypeOf(root, ShadowRoot.prototype);
     root.__zipShadowRoot = true;
+    if (init !== undefined && init !== null &&
+        init.customElementRegistry !== undefined && init.customElementRegistry !== null &&
+        typeof globalThis.__zipCustomElementShadowRoot === 'function') {
+      globalThis.__zipCustomElementShadowRoot(root, init.customElementRegistry);
+    }
     var rootRecordValue = { host: host, mode: mode, clonable: clonable };
     ROOTS.set(root, rootRecordValue);
     Object.defineProperty(root, '__zipShadowRecord', {

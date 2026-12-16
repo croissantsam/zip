@@ -92,7 +92,7 @@ fn auto_rtl(document: &Document, children: &[NodeId], depth: usize) -> bool {
 const SILENT_TEXT: [&str; 4] = ["script", "style", "template", "noscript"];
 
 /// Reports whether a character belongs to a script that runs right to left.
-fn is_rtl_character(character: char) -> bool {
+pub(crate) fn is_rtl_character(character: char) -> bool {
     matches!(character as u32,
         0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF | 0x10800..=0x10FFF
     )

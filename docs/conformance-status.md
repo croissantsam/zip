@@ -10,21 +10,21 @@ number, and keep the other sections free of counts.
 
 ## The record
 
-Counts from runs on 2026-12-14 and 2026-12-15 (the reftests and `html/`), at
+Counts from runs on 2026-12-14, 2026-12-15 and 2026-12-16 (the reftests and `html/`), at
 the pins below. Take new counts from a new run, never from this page.
 
 | Suite | Pin | What runs | Passing checks | Completion |
 |---|---|---|---|---|
 | WPT, html5lib parser cases | `3d7a5a5` | 62 case files, 1,973 cases | 1,973 cases | 2.5% of the 78,097 WPT test files |
 | WPT, `url/` cases | `3d7a5a5` | 4 run files, 1,376 cases | 1,376 cases | 100% of the 1,376 cases |
-| WPT, `dom/` harness | `3d7a5a5` | 731 run files of 868, 61,841 tests | 61,581 tests | 99% of the 61,841 tests |
-| WPT, `fetch/` harness | `3d7a5a5` | 595 files, 3,846 tests | 2,534 tests | 66% of the 3,846 tests |
-| WPT, `domparsing/` harness | `3d7a5a5` | 108 files, 2,650 tests | 984 tests | 37% of the 2,650 tests |
+| WPT, `dom/` harness | `3d7a5a5` | 731 run files of 868, 61,841 tests | 61,583 tests | 99% of the 61,841 tests |
+| WPT, `fetch/` harness | `3d7a5a5` | 595 files, 3,894 tests | 2,619 tests | 67% of the 3,894 tests |
+| WPT, `domparsing/` harness | `3d7a5a5` | 108 files, 3,733 tests | 2,873 tests | 77% of the 3,733 tests |
 | WPT, `mathml/` harness | `3d7a5a5` | 651 files, 2,902 tests | 40 tests | 1.4% of the 2,902 tests |
-| WPT, `html/` harness | `3d7a5a5` | 12,636 run files, 107,369 tests | 85,169 tests | 79% of the 107,369 tests |
+| WPT, `html/` harness | `3d7a5a5` | 12,636 run files, 107,407 tests | 85,411 tests | 80% of the 107,407 tests |
 | WPT, `conformance-checkers/` | `3d7a5a5` | 4,400 files, 0 tests | 0 | 0% |
 | WPT, eight area harnesses | `3d7a5a5` | `svg/`, `referrer-policy/`, `content-security-policy/`, `mixed-content/`, `service-workers/`, `shadow-dom/`, `navigation-api/`, `webvtt/`: 7,137 files, 49,570 tests | 1,292 tests | 2.6% of the 49,570 tests |
-| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 1,266 pass, 1,846 fail, 15,878 skip | 1,266 case files | 6.7% of the 18,990 reftest files |
+| WPT, reftests | `3d7a5a5` | 18,990 case files under `css/`: 1,281 pass, 1,831 fail, 15,878 skip | 1,281 case files | 6.7% of the 18,990 reftest files |
 | Test262, V8 | `e4a5a93b` | 53,999 files of 54,293, 85,152 cases | 82,825 cases | 97.3% of the 85,152 cases |
 | Test262, Zip host | `e4a5a93b` | 53,999 files of 54,293, 85,152 cases | 82,788 cases | 97.2% of the 85,152 cases |
 
@@ -39,14 +39,14 @@ reads counts as not run, not as a measured failure.
 |---|---:|---:|---|---:|---:|---:|
 | `html/syntax/parsing` (outside the 78,097) | 62 `.dat` | — | cases | 1,973 | 0 | 0% |
 | `url/` | 6 | 0.0% | cases | 1,376 | 0 | 0% |
-| `dom/` | 796 | 1.0% | subtests | 61,581 | 260 (207 fail, 53 timeout) | 0.4% |
-| `fetch/` | 346 | 0.4% | tests | 2,534 | 1,312 (951 fail, 361 timeout) | 34.1% |
+| `dom/` | 796 | 1.0% | subtests | 61,583 | 258 (206 fail, 52 timeout) | 0.4% |
+| `fetch/` | 346 | 0.4% | tests | 2,619 | 1,275 (954 fail, 321 timeout) | 32.7% |
 | `cookies/` | 61 | 0.1% | tests | 508 | 35 (31 fail, 4 timeout) | 6.4% |
-| `xhr/` | 146 | 0.2% | tests | 632 | 11 (11 fail) | 1.7% |
-| `domparsing/` | 104 | 0.1% | tests | 192 | 4,960 (4,576 fail, 384 timeout) | 96.3% |
-| `css/` reftests | 18,990 | 24.3% | files | 1,266 | 17,724 (1,846 fail, 15,878 skip) | 93.3% |
+| `xhr/` | 146 | 0.2% | tests | 635 | 10 (10 fail) | 1.6% |
+| `domparsing/` | 104 | 0.1% | tests | 2,873 | 860 (812 fail, 48 timeout) | 23.0% |
+| `css/` reftests | 18,990 | 24.3% | files | 1,281 | 17,709 (1,831 fail, 15,878 skip) | 93.3% |
 | `css/` other cases | 21,554 | 27.6% | files | 0 | 21,554 not run | 100% |
-| `html/` outside the parser cases | 12,275 | 15.7% | tests | 85,169 | 22,200 (17,779 fail, 4,410 timeout) | 20.7% |
+| `html/` outside the parser cases | 12,275 | 15.7% | tests | 85,411 | 21,996 (17,760 fail, 4,225 timeout) | 20.5% |
 | `conformance-checkers/` | 4,172 | 5.3% | files | 0 | 4,172 not run | 100% |
 | `svg/` | 2,652 | 3.4% | tests | 646 | 7,638 (7,368 fail, 270 timeout) | 92.2% |
 | `referrer-policy/` | 1,487 | 1.9% | tests | 2 | 15,086 (2,626 fail, 12,460 timeout) | 100.0% |
@@ -294,6 +294,12 @@ waits for an event or a promise that never settles. The usual missing APIs:
   included. Its interface sits under `Text`, so it keeps `splitText`, and the
   split of a section gives a text node, which the document of the tree can
   always make. A section that holds `]]>` is refused.
+- The `innerHTML` of a node in an XML document uses the XML fragment
+  algorithms: the getter writes the `xmlns` declarations and closes an empty
+  element with ` />`, and throws `InvalidStateError` for a name or a character
+  that XML rejects. The setter parses the markup as XML and throws `SyntaxError`
+  when it is not well formed. `innerhtml-01.xhtml`, `innerhtml-03.xhtml` and
+  `innerhtml-05.xhtml` pass whole.
 - The base URL of a document is the URL of its first HTML `<base href>`,
   resolved against the URL of the document. A copy of a document keeps the URL
   and the base URL of its source, and a `<base>` inserted into the copy wins.
@@ -624,7 +630,7 @@ In order of what moves the number most:
    two checks, and many declare no test at all because the first line of their
    script throws. One file lost that way is worth many checks.
 2. The stream API of `domparsing/` — `streamAppendHTML`, `streamReplaceWithHTML`
-   and the sanitizer — which holds 1,528 of its remaining checks. A declarative
+   and the sanitizer — which holds 1,545 of its remaining checks. A declarative
    shadow root does not attach, and an inserted `<script>` runs only through the
    `Unsafe` family.
 3. The geometry of the tentative `OpaqueRange` suite, whose other files

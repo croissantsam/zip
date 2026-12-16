@@ -144,6 +144,29 @@ pub(crate) fn tab_size(value: &str) -> Option<&str> {
     (unitless || is_length(word)).then_some(word)
 }
 
+/// The `text-wrap` keywords the layout can read.
+const TEXT_WRAPS: [&str; 5] = ["wrap", "nowrap", "balance", "pretty", "stable"];
+
+/// Reads `text-wrap`: one of its style keywords.
+pub(crate) fn text_wrap(value: &str) -> Option<&str> {
+    keywords(value, &TEXT_WRAPS)
+}
+
+/// The `unicode-bidi` keywords the text pass knows.
+const UNICODE_BIDIS: [&str; 6] = [
+    "normal",
+    "embed",
+    "isolate",
+    "bidi-override",
+    "isolate-override",
+    "plaintext",
+];
+
+/// Reads `unicode-bidi`: one of its keywords.
+pub(crate) fn unicode_bidi(value: &str) -> Option<&str> {
+    keywords(value, &UNICODE_BIDIS)
+}
+
 /// Reads `text-align-last`: one of the `text-align` keywords, or `auto`.
 pub(crate) fn text_align_last(value: &str) -> Option<&str> {
     let word = single(value)?;
@@ -490,12 +513,42 @@ pub(crate) fn border(value: &str) -> Border<'_> {
     border
 }
 
-/// Reads the parts of a `background` value.
+/// Reads every layer of a `background` shorthand, top to bottom.
 ///
-/// Only the color lands in `background-color` and only the first image in
-/// `background-image`: a position, a repeat mode and a size keep their initial
-/// value, which no part of the engine paints yet.
-pub(crate) fn background(value: &str) -> Background<'_> {
+/// A comma inside a function argument stays inside its layer.
+pub(crate) fn background_layers(value: &str) -> Vec<Background<'_>> {
+    split_layers(value)
+        .into_iter()
+        .map(background_layer)
+        .collect()
+}
+
+/// Splits a comma separated value at its top level commas.
+fn split_layers(value: &str) -> Vec<&str> {
+    let mut layers = Vec::new();
+    let mut depth = 0_i32;
+    let mut start = 0_usize;
+    for (index, character) in value.char_indices() {
+        match character {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            ',' if depth == 0 => {
+                if let Some(layer) = value.get(start..index) {
+                    layers.push(layer.trim());
+                }
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    if let Some(layer) = value.get(start..) {
+        layers.push(layer.trim());
+    }
+    layers
+}
+
+/// Reads the parts of one layer of a `background` value.
+fn background_layer(value: &str) -> Background<'_> {
     let mut background = Background::default();
     // The size comes after a `/`, which joins it to the position. The head
     // therefore holds the image, the color, the repeat and the position, and

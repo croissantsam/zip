@@ -499,6 +499,10 @@ const ENGINE: &str = r#"
     }
     if (kind === 'u') {
       attrSet(element, attr, String(value));
+      if (element.localName === 'img' && attr === 'src' &&
+          typeof globalThis.__zipImageSourceChanged === 'function') {
+        globalThis.__zipImageSourceChanged(element);
+      }
       return;
     }
     if (kind === 'b') {

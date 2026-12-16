@@ -133,6 +133,16 @@ fn build_node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s
                 element_get_class,
                 element_set_class,
             );
+            // The setter of an XML element throws a DOMException of the caller,
+            // so the accessor is an own native property of each wrapper and not
+            // a JavaScript function of the realm of the document.
+            set_getter_setter(
+                scope,
+                object,
+                "innerHTML",
+                element_get_inner_html,
+                element_set_inner_html,
+            );
             set_function(scope, object, "setAttribute", element_set_attribute);
             set_function(scope, object, "getAttribute", element_get_attribute);
         }

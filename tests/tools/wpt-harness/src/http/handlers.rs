@@ -2,9 +2,9 @@
 //! a raw `.asis` reply, or a `*.py` handler.
 //!
 //! The rules follow the WPT server, so a case sees the bytes it expects. The
-//! two query helpers below are the only additions: `?status=` and `?delay=`
-//! change a static reply when a case needs a status or a pause and the suite
-//! holds no handler for it.
+//! query helpers below are the only additions: `?status=`, `?delay=` and
+//! `?pipe=header(...)|status(...)` change a static reply when a case needs a
+//! status, a field or a pause and the suite holds no handler for it.
 
 use super::{HOST, Ports, Request, SECOND_HOST, percent_decode, resolve};
 use std::path::{Path, PathBuf};
@@ -74,11 +74,7 @@ fn static_file(file: &Path, request: &Request, ports: Ports) -> Vec<u8> {
             } else if let Some(argument) = part
                 .strip_prefix("status(")
                 .and_then(|rest| rest.strip_suffix(')'))
-                && let Some(status) = argument
-                    .trim()
-                    .parse::<u16>()
-                    .ok()
-                    .filter(|status| (100..1000).contains(status))
+                && let Some(status) = status_code(argument)
             {
                 pipe_status = Some(status);
             }
@@ -94,14 +90,9 @@ fn static_file(file: &Path, request: &Request, ports: Ports) -> Vec<u8> {
         let text = String::from_utf8_lossy(&body).into_owned();
         body = substitute(&text, request, ports).into_bytes();
     }
-    let (status, reason) = match pipe_status.or_else(|| {
-        query_value(request.query(), "status").and_then(|value| {
-            value
-                .parse::<u16>()
-                .ok()
-                .filter(|status| (100..1000).contains(status))
-        })
-    }) {
+    let (status, reason) = match pipe_status
+        .or_else(|| query_value(request.query(), "status").and_then(|value| status_code(&value)))
+    {
         Some(status) => (status, reason_phrase(status)),
         None => (200, "OK"),
     };
@@ -224,8 +215,10 @@ fn trickle_millis(pipe: &str) -> Option<u64> {
         };
         let first = argument.split(':').next().unwrap_or("").trim();
         if let Some(digits) = first.strip_prefix('d') {
-            if let Ok(seconds) = digits.parse::<u64>() {
-                return Some(seconds.saturating_mul(1000));
+            if let Ok(seconds) = digits.parse::<f64>() {
+                if seconds.is_finite() && seconds >= 0.0 {
+                    return Some((seconds * 1000.0).round() as u64);
+                }
             }
         } else if let Ok(millis) = first.parse::<u64>() {
             return Some(millis);
@@ -294,6 +287,10 @@ fn replacement(key: &str, request: &Request, ports: Ports) -> String {
         "query" => request.query().to_owned(),
         "url" => format!("http://{HOST}:{port}{}", request.target),
         key if key.starts_with("domains[") || key.starts_with("hosts[") => SECOND_HOST.to_owned(),
+        key if key.starts_with("GET[") && key.ends_with(']') => {
+            let name = &key[4..key.len() - 1];
+            query_value(request.query(), name).unwrap_or_default()
+        }
         _ => String::new(),
     }
 }
@@ -309,11 +306,24 @@ fn query_value(query: &str, name: &str) -> Option<String> {
     None
 }
 
+/// Reads a decimal status code from 100 to 999.
+fn status_code(value: &str) -> Option<u16> {
+    value
+        .trim()
+        .parse::<u16>()
+        .ok()
+        .filter(|status| (100..1000).contains(status))
+}
+
 /// Returns the reason phrase of a status code.
 fn reason_phrase(status: u16) -> &'static str {
     match status {
+        100 => "Continue",
+        101 => "Switching Protocols",
+        103 => "Early Hints",
         201 => "Created",
         204 => "No Content",
+        206 => "Partial Content",
         301 => "Moved Permanently",
         302 => "Found",
         303 => "See Other",

@@ -162,19 +162,21 @@ fn partial_update(
     let safe = !name.ends_with("Unsafe");
     let options = arguments.get(3);
     let removed = removed_elements(scope, options);
+    let filter = fragment_sanitizer(scope, options, safe, &removed);
     // Only the unsafe family runs the scripts of the markup, and only when the
     // caller asks for it with `{runScripts: true}`.
     let run_scripts = !safe && option_flag(scope, options, "runScripts");
     return_value.set(v8::undefined(scope).into());
     if name.starts_with("setHTML") {
         let outcome = with_session_mut(|session| {
-            dom::set_html(&mut session.document, receiver, &html, safe, &removed)
+            dom::set_html(&mut session.document, receiver, &html, &filter)
         });
         match outcome {
             Some(Ok(inserted)) => {
                 if run_scripts {
-                    run_inserted_scripts(scope, inserted);
+                    run_inserted_scripts(scope, &inserted);
                 }
+                notify_inserted(scope, &inserted);
             }
             Some(Err(error)) => throw_dom_error(scope, error),
             None => {}
@@ -186,25 +188,51 @@ fn partial_update(
         return;
     };
     let outcome = with_session_mut(|session| {
-        dom::partial_update(
-            &mut session.document,
-            receiver,
-            insertion,
-            &html,
-            safe,
-            &removed,
-        )
+        dom::partial_update(&mut session.document, receiver, insertion, &html, &filter)
     });
     match outcome {
         Some(Ok(Some(update))) => {
             attach_declarative_shadow_roots(scope, &update.inserted);
+            notify_inserted(scope, &update.inserted);
             if run_scripts && update.runs_scripts {
-                run_inserted_scripts(scope, update.inserted);
+                run_inserted_scripts(scope, &update.inserted);
             }
         }
         Some(Ok(None)) | None => {}
         Some(Err(error)) => throw_dom_error(scope, error),
     }
+}
+
+/// Runs the custom element stages for the nodes one call inserted.
+fn notify_inserted(scope: &mut PinScope<'_, '_>, inserted: &[NodeId]) {
+    call_nodes_hook(scope, "__zipCustomElementUpgrade", inserted);
+    call_nodes_hook(scope, "__zipCustomElementConnected", inserted);
+}
+
+/// Calls a global hook with an array of nodes.
+fn call_nodes_hook(scope: &mut PinScope<'_, '_>, name: &str, nodes: &[NodeId]) {
+    if nodes.is_empty() {
+        return;
+    }
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, name) else {
+        return;
+    };
+    let Some(function) = global.get(scope, key.into()) else {
+        return;
+    };
+    if !function.is_function() {
+        return;
+    }
+    let array = Array::new(scope, nodes.len() as i32);
+    for (index, node) in nodes.iter().enumerate() {
+        let object = node_object(scope, *node);
+        array.set_index(scope, index as u32, object.into());
+    }
+    let function = function.cast::<v8::Function>();
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    function.call(&try_catch, global.into(), &[array.into()]);
 }
 
 /// Attaches the declarative shadow roots of the nodes one call inserted.
@@ -242,8 +270,8 @@ pub(crate) fn attach_declarative_shadow_roots(scope: &mut PinScope<'_, '_>, inse
 ///
 /// The scripts are compiled in the page realm, as an inline script of the page
 /// would be. A script that throws keeps its own error: the next ones still run.
-fn run_inserted_scripts(scope: &mut PinScope<'_, '_>, inserted: Vec<NodeId>) {
-    let texts = with_session_mut(|session| dom::script_texts(&session.document, &inserted))
+fn run_inserted_scripts(scope: &mut PinScope<'_, '_>, inserted: &[NodeId]) {
+    let texts = with_session_mut(|session| dom::script_texts(&session.document, inserted))
         .unwrap_or_default();
     for text in texts {
         let Some(source) = string(scope, &text) else {
@@ -323,6 +351,91 @@ fn insert_adjacent_html(
         ),
         Some(Err(error)) => throw_dom_error(scope, error),
     }
+}
+
+/// Builds the fragment filter of one partial-update call.
+fn fragment_sanitizer(
+    scope: &mut PinScope<'_, '_>,
+    options: Local<'_, Value>,
+    safe: bool,
+    removed: &[String],
+) -> dom::FragmentSanitizer {
+    let mut filter = dom::FragmentSanitizer {
+        safe,
+        allowed: None,
+        removed: removed.to_vec(),
+        replaced: Vec::new(),
+        allowed_attributes: None,
+        removed_attributes: Vec::new(),
+        allow_comments: true,
+    };
+    let Ok(options) = Local::<Object>::try_from(options) else {
+        return filter;
+    };
+    let Some(key) = string(scope, "sanitizer") else {
+        return filter;
+    };
+    let Some(sanitizer) = options.get(scope, key.into()) else {
+        return filter;
+    };
+    let Ok(sanitizer) = Local::<Object>::try_from(sanitizer) else {
+        return filter;
+    };
+    if let Some(names) = sanitizer_name_list(scope, sanitizer, "elements") {
+        filter.allowed = Some(names);
+    }
+    if let Some(names) = sanitizer_name_list(scope, sanitizer, "replaceWithChildrenElements") {
+        filter.replaced = names;
+    }
+    if let Some(names) = sanitizer_name_list(scope, sanitizer, "attributes") {
+        filter.allowed_attributes = Some(names);
+    }
+    if let Some(names) = sanitizer_name_list(scope, sanitizer, "removeAttributes") {
+        filter.removed_attributes = names;
+    }
+    if let Some(key) = string(scope, "comments")
+        && let Some(value) = sanitizer.get(scope, key.into())
+        && !value.is_null_or_undefined()
+    {
+        filter.allow_comments = value.boolean_value(scope);
+    }
+    filter
+}
+
+/// Reads one list of element names from a sanitizer object.
+fn sanitizer_name_list(
+    scope: &mut PinScope<'_, '_>,
+    sanitizer: Local<'_, Object>,
+    property: &str,
+) -> Option<Vec<String>> {
+    let key = string(scope, property)?;
+    let value = sanitizer.get(scope, key.into())?;
+    if value.is_null_or_undefined() {
+        return None;
+    }
+    let Ok(list) = Local::<Array>::try_from(value) else {
+        return None;
+    };
+    let mut names = Vec::new();
+    for index in 0..list.length() {
+        let Some(item) = list.get_index(scope, index) else {
+            continue;
+        };
+        let name = if item.is_string() {
+            item.to_rust_string_lossy(scope)
+        } else if let Ok(entry) = Local::<Object>::try_from(item)
+            && let Some(key) = string(scope, "name")
+            && let Some(value) = entry.get(scope, key.into())
+        {
+            value.to_rust_string_lossy(scope)
+        } else {
+            String::new()
+        };
+        if !name.is_empty() {
+            names.push(name.to_ascii_lowercase());
+        }
+    }
+    Some(names)
 }
 
 /// Reads `options.sanitizer.removeElements` as a list of element names.

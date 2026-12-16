@@ -109,6 +109,8 @@ pub(crate) fn open_frame_realm<'s>(
         super::storage::install(scope)?;
         super::canvas::install(scope)?;
         super::positional::install(scope)?;
+        super::navigation::install(scope)?;
+        super::streaming::install(scope)?;
         super::bindings::hide_interfaces(scope)?;
         context.global(scope)
     };
@@ -577,6 +579,8 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| super::storage::install(scope))
                 .and_then(|()| super::canvas::install(scope))
                 .and_then(|()| super::positional::install(scope))
+                .and_then(|()| super::navigation::install(scope))
+                .and_then(|()| super::streaming::install(scope))
                 .and_then(|()| super::bindings::hide_interfaces(scope));
             if installed.is_ok() {
                 // A frame realm builds the wrapper of a page node in this

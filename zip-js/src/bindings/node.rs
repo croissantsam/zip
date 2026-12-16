@@ -260,6 +260,36 @@ fn composed_option(scope: &mut PinScope<'_, '_>, value: Local<'_, Value>) -> boo
         .map(|value| value.is_true())
         .unwrap_or(false)
 }
+/// Returns the children that a DOM parent exposes to scripts.
+///
+/// The template contents fragment is a child of its template element in the
+/// store, but not in the DOM tree: `template.childNodes` lists only direct
+/// children that scripts put on the element.
+pub(crate) fn visible_children(
+    document: &zip_dom::Document,
+    node: zip_dom::NodeId,
+) -> Vec<zip_dom::NodeId> {
+    let Some(data) = document.node(node).map(|entry| entry.data()) else {
+        return Vec::new();
+    };
+    let Some(entry) = document.node(node) else {
+        return Vec::new();
+    };
+    let template = data.as_element().is_some_and(|element| {
+        element.namespace() == zip_dom::Namespace::Html && element.name() == "template"
+    });
+    entry
+        .children()
+        .iter()
+        .copied()
+        .filter(|child| {
+            !(template
+                && document
+                    .node(*child)
+                    .is_some_and(|node| matches!(node.data(), zip_dom::NodeData::TemplateContents)))
+        })
+        .collect()
+}
 /// Reads `parentNode`.
 pub(crate) fn node_get_parent(
     scope: &mut PinScope<'_, '_>,
@@ -270,8 +300,18 @@ pub(crate) fn node_get_parent(
     let Some(node) = node_from_object(scope, arguments.holder()) else {
         return;
     };
-    let parent = with_session(|session| session.document.node(node).and_then(|node| node.parent()))
-        .flatten();
+    let parent = with_session(|session| {
+        let document = &session.document;
+        let hidden = document
+            .node(node)
+            .is_some_and(|node| matches!(node.data(), zip_dom::NodeData::TemplateContents));
+        if hidden {
+            None
+        } else {
+            document.node(node).and_then(|node| node.parent())
+        }
+    })
+    .flatten();
     match parent {
         Some(parent) => return_value.set(node_object(scope, parent).into()),
         None => return_value.set(v8::null(scope).into()),
@@ -287,13 +327,8 @@ pub(crate) fn node_get_first_child(
     let Some(node) = node_from_object(scope, arguments.holder()) else {
         return;
     };
-    let child = with_session(|session| {
-        session
-            .document
-            .node(node)
-            .and_then(|node| node.children().first().copied())
-    })
-    .flatten();
+    let child = with_session(|session| visible_children(&session.document, node).first().copied())
+        .flatten();
     match child {
         Some(child) => return_value.set(node_object(scope, child).into()),
         None => return_value.set(v8::null(scope).into()),
@@ -309,13 +344,8 @@ pub(crate) fn node_get_last_child(
     let Some(node) = node_from_object(scope, arguments.holder()) else {
         return;
     };
-    let child = with_session(|session| {
-        session
-            .document
-            .node(node)
-            .and_then(|node| node.children().last().copied())
-    })
-    .flatten();
+    let child =
+        with_session(|session| visible_children(&session.document, node).last().copied()).flatten();
     match child {
         Some(child) => return_value.set(node_object(scope, child).into()),
         None => return_value.set(v8::null(scope).into()),
@@ -415,8 +445,16 @@ pub(crate) fn node_read(
             }
         }
         "parentElement" => {
-            let parent =
-                with_session(|session| dom::parent_element(&session.document, node)).flatten();
+            let parent = with_session(|session| {
+                let document = &session.document;
+                if document.node(node).is_some_and(|entry| {
+                    matches!(entry.data(), zip_dom::NodeData::TemplateContents)
+                }) {
+                    return None;
+                }
+                dom::parent_element(document, node)
+            })
+            .flatten();
             match parent {
                 Some(parent) => return_value.set(node_object(scope, parent).into()),
                 None => return_value.set(v8::null(scope).into()),
@@ -424,8 +462,18 @@ pub(crate) fn node_read(
         }
         "previousSibling" | "nextSibling" => {
             let next = arguments.get(1).to_rust_string_lossy(scope) == "nextSibling";
-            let sibling =
-                with_session(|session| dom::sibling(&session.document, node, next)).flatten();
+            let sibling = with_session(|session| {
+                let document = &session.document;
+                let parent = document.node(node).and_then(|entry| entry.parent())?;
+                let children = visible_children(document, parent);
+                let position = children.iter().position(|child| *child == node)?;
+                if next {
+                    children.get(position.checked_add(1)?).copied()
+                } else {
+                    children.get(position.checked_sub(1)?).copied()
+                }
+            })
+            .flatten();
             match sibling {
                 Some(sibling) => return_value.set(node_object(scope, sibling).into()),
                 None => return_value.set(v8::null(scope).into()),
@@ -456,10 +504,9 @@ pub(crate) fn child_at(
     } else {
         let index = index as usize;
         with_session(|session| {
-            session
-                .document
-                .node(node)
-                .and_then(|node| node.children().get(index).copied())
+            visible_children(&session.document, node)
+                .get(index)
+                .copied()
         })
         .flatten()
     };
@@ -475,15 +522,7 @@ pub(crate) fn child_count(
     mut return_value: ReturnValue<'_, Value>,
 ) {
     let count = node_argument(scope, arguments.get(0))
-        .and_then(|node| {
-            with_session(|session| {
-                session
-                    .document
-                    .node(node)
-                    .map(|node| node.children().len())
-            })
-            .flatten()
-        })
+        .and_then(|node| with_session(|session| visible_children(&session.document, node).len()))
         .unwrap_or(0);
     return_value.set(v8::Integer::new(scope, i32::try_from(count).unwrap_or(i32::MAX)).into());
 }

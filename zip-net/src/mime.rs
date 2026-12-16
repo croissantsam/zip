@@ -57,10 +57,8 @@ impl MimeType {
             while position < chars.len() && chars[position] != ';' && chars[position] != '=' {
                 position += 1;
             }
-            let name: String = chars[start..position]
-                .iter()
-                .collect::<String>()
-                .to_ascii_lowercase();
+            let name: String = chars[start..position].iter().collect();
+            let name = name.to_ascii_lowercase();
             if position >= chars.len() {
                 break;
             }

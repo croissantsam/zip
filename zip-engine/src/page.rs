@@ -236,6 +236,14 @@ impl Page {
         zip_js::set_script_loader(loader);
     }
 
+    /// Sets the function that loads the script and `importScripts` of a worker.
+    ///
+    /// Without a worker loader, a worker uses the script loader. The loader
+    /// belongs to the thread: set it before `open_script_realm`.
+    pub fn set_worker_script_loader(&mut self, loader: Option<ScriptLoader>) {
+        zip_js::set_worker_script_loader(loader);
+    }
+
     /// Sets the network that page requests use.
     ///
     /// A page script reaches the network through `fetch`. The network belongs

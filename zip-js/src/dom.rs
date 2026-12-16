@@ -241,7 +241,10 @@ pub(crate) fn set_outer_html(
     let fragment = zip_dom::parse_fragment(
         html,
         &context,
-        html5lib_parser::ParseOptions { scripting: true },
+        html5lib_parser::ParseOptions {
+            scripting: true,
+            ..Default::default()
+        },
     );
     let next = document.node(parent).and_then(|parent| {
         let children = parent.children();
@@ -595,7 +598,10 @@ pub(crate) fn write_html(
     let fragment = zip_dom::parse_fragment(
         html,
         "body",
-        html5lib_parser::ParseOptions { scripting: true },
+        html5lib_parser::ParseOptions {
+            scripting: true,
+            ..Default::default()
+        },
     );
     let target = find_element_in(document, root, "body").unwrap_or(root);
     let source_root = fragment.root();
@@ -624,7 +630,10 @@ pub(crate) fn write_document_html(
     let fragment = zip_dom::parse_fragment(
         html,
         "html",
-        html5lib_parser::ParseOptions { scripting: true },
+        html5lib_parser::ParseOptions {
+            scripting: true,
+            ..Default::default()
+        },
     );
     let children: Vec<NodeId> = document
         .node(root)
@@ -663,7 +672,10 @@ pub(crate) fn set_inner_html(
     let fragment = zip_dom::parse_fragment(
         html,
         &context,
-        html5lib_parser::ParseOptions { scripting: true },
+        html5lib_parser::ParseOptions {
+            scripting: true,
+            ..Default::default()
+        },
     );
     // The children of a template live in its contents fragment, so the parse
     // lands there and not under the template element itself. A template that
@@ -700,6 +712,50 @@ pub(crate) fn set_inner_html(
     let source_root = fragment.root();
     import_node(&fragment, source_root, document, target, &mut copied)?;
     Ok(())
+}
+
+/// Serializes the children of `node` as a well-formed XML fragment.
+///
+/// Returns `None` when the tree holds a name or a character that XML rejects,
+/// so the caller throws `InvalidStateError`.
+pub(crate) fn inner_html_xml(document: &Document, node: NodeId) -> Option<String> {
+    let node = template_contents(document, node).unwrap_or(node);
+    crate::serializer::serialize_xml_fragment(document, node)
+}
+
+/// Replaces the children of `node` with markup parsed as XML.
+///
+/// Returns `Ok(false)` when the markup is not well-formed XML, so the caller
+/// throws `SyntaxError` and leaves the tree unchanged.
+pub(crate) fn set_xml_inner_html(
+    document: &mut Document,
+    node: NodeId,
+    markup: &str,
+) -> Result<bool, DomError> {
+    let bindings = in_scope_namespaces(document, node);
+    let Some(parsed) = zip_dom::xml::parse_xml_fragment(markup, &bindings) else {
+        return Ok(false);
+    };
+    let holder = create_fragment(document);
+    let source_root = parsed.root();
+    let children: Vec<NodeId> = parsed
+        .node(source_root)
+        .map(|node| node.children().to_vec())
+        .unwrap_or_default();
+    let mut copied = 0;
+    for child in children {
+        import_xml_node(&parsed, child, document, holder, &mut copied)?;
+    }
+    let target = template_contents(document, node).unwrap_or(node);
+    let existing: Vec<NodeId> = document
+        .node(target)
+        .map(|node| node.children().to_vec())
+        .unwrap_or_default();
+    for child in existing {
+        document.remove_child(target, child)?;
+    }
+    insert_before(document, target, holder, None)?;
+    Ok(true)
 }
 
 /// Returns the parser context for the children of `node`.
@@ -957,9 +1013,9 @@ pub(crate) fn partial_update(
     receiver: NodeId,
     insertion: Insertion,
     html: &str,
-    safe: bool,
-    removed: &[String],
+    filter: &FragmentSanitizer,
 ) -> Result<Option<Update>, DomError> {
+    let safe = filter.safe;
     let parent = match insertion {
         Insertion::Append | Insertion::Prepend => Some(receiver),
         _ => document.node(receiver).and_then(|node| node.parent()),
@@ -1011,7 +1067,7 @@ pub(crate) fn partial_update(
         Insertion::After => next_sibling(document, receiver),
         Insertion::ReplaceWith => Some(receiver),
     };
-    let holder = parse_into_fragment(document, &context, html, safe, removed)?;
+    let holder = parse_into_fragment(document, &context, html, filter)?;
     let inserted: Vec<NodeId> = document
         .node(holder)
         .map(|node| node.children().to_vec())
@@ -1079,8 +1135,7 @@ pub(crate) fn insert_adjacent_html(
         Insertion::ReplaceWith => return Ok(false),
     };
     let context = element_context(document, receiver).unwrap_or_else(|| "div".to_owned());
-    let removed: Vec<String> = Vec::new();
-    let holder = parse_into_fragment(document, &context, html, false, &removed)?;
+    let holder = parse_into_fragment(document, &context, html, &FragmentSanitizer::none())?;
     insert_before(document, parent, holder, reference)?;
     Ok(true)
 }
@@ -1114,8 +1169,7 @@ pub(crate) fn contextual_fragment(
             .or_else(|| parent.and_then(|parent| element_context(document, parent)))
             .unwrap_or_else(|| "div".to_owned())
     };
-    let removed: Vec<String> = Vec::new();
-    parse_into_fragment(document, &context, html, false, &removed)
+    parse_into_fragment(document, &context, html, &FragmentSanitizer::none())
 }
 
 /// The namespace of a namespace declaration attribute.
@@ -1306,19 +1360,56 @@ fn strip_html_wrappers(document: &mut Document, holder: NodeId) -> Result<(), Do
     }
 }
 
+/// The element and attribute rules that filter one parsed fragment.
+pub(crate) struct FragmentSanitizer {
+    pub(crate) safe: bool,
+    pub(crate) allowed: Option<Vec<String>>,
+    pub(crate) removed: Vec<String>,
+    pub(crate) replaced: Vec<String>,
+    pub(crate) allowed_attributes: Option<Vec<String>>,
+    pub(crate) removed_attributes: Vec<String>,
+    pub(crate) allow_comments: bool,
+}
+
+impl FragmentSanitizer {
+    pub(crate) fn none() -> Self {
+        Self {
+            safe: false,
+            allowed: None,
+            removed: Vec::new(),
+            replaced: Vec::new(),
+            allowed_attributes: None,
+            removed_attributes: Vec::new(),
+            allow_comments: true,
+        }
+    }
+
+    fn active(&self) -> bool {
+        self.safe
+            || self.allowed.is_some()
+            || !self.removed.is_empty()
+            || !self.replaced.is_empty()
+            || self.allowed_attributes.is_some()
+            || !self.removed_attributes.is_empty()
+            || !self.allow_comments
+    }
+}
+
 /// Parses `html` with `context` and returns a fragment of `document` that holds
 /// the copied nodes.
 fn parse_into_fragment(
     document: &mut Document,
     context: &str,
     html: &str,
-    safe: bool,
-    removed: &[String],
+    filter: &FragmentSanitizer,
 ) -> Result<NodeId, DomError> {
     let fragment = zip_dom::parse_fragment(
         html,
         context,
-        html5lib_parser::ParseOptions { scripting: true },
+        html5lib_parser::ParseOptions {
+            scripting: true,
+            ..Default::default()
+        },
     );
     let holder = create_fragment(document);
     let source_root = fragment.root();
@@ -1330,44 +1421,103 @@ fn parse_into_fragment(
     for child in children {
         import_node(&fragment, child, document, holder, &mut copied)?;
     }
-    filter_fragment(document, holder, safe, removed);
+    filter_fragment(document, holder, filter);
     Ok(holder)
 }
 
 /// Drops the elements that a safe call and a sanitizer refuse.
-fn filter_fragment(document: &mut Document, holder: NodeId, safe: bool, removed: &[String]) {
-    if !safe && removed.is_empty() {
+fn filter_fragment(document: &mut Document, holder: NodeId, filter: &FragmentSanitizer) {
+    if !filter.active() {
         return;
     }
-    let mut stack = vec![holder];
-    let mut doomed = Vec::new();
-    while let Some(current) = stack.pop() {
-        let children = document
-            .node(current)
-            .map(|node| node.children().to_vec())
-            .unwrap_or_default();
-        for child in children {
-            let element = document.node(child).and_then(|node| {
-                node.data()
-                    .as_element()
-                    .map(|element| (element.namespace(), element.name().to_owned()))
-            });
-            match element {
-                Some((Namespace::Html, name)) => {
-                    let drop = (safe && name == "script")
-                        || removed.iter().any(|item| item.eq_ignore_ascii_case(&name));
-                    if drop {
-                        doomed.push(child);
-                    } else {
-                        stack.push(child);
-                    }
-                }
-                _ => stack.push(child),
+    filter_children(document, holder, filter);
+}
+
+fn filter_children(document: &mut Document, parent: NodeId, filter: &FragmentSanitizer) {
+    let children = document
+        .node(parent)
+        .map(|node| node.children().to_vec())
+        .unwrap_or_default();
+    for child in children {
+        let Some(node) = document.node(child) else {
+            continue;
+        };
+        let element = node.data().as_element().map(|element| {
+            (
+                element.namespace() == Namespace::Html,
+                element.name().to_owned(),
+            )
+        });
+        let is_comment = matches!(node.data(), NodeData::Comment(_));
+        if is_comment {
+            if !filter.allow_comments {
+                let _ = remove(document, child);
+            }
+            continue;
+        }
+        let Some((html, name)) = element else {
+            filter_children(document, child, filter);
+            continue;
+        };
+        if !html {
+            filter_children(document, child, filter);
+            continue;
+        }
+        let lower = name.to_ascii_lowercase();
+        let drop = (filter.safe && lower == "script")
+            || filter
+                .removed
+                .iter()
+                .any(|item| item.eq_ignore_ascii_case(&lower))
+            || filter
+                .allowed
+                .as_ref()
+                .is_some_and(|list| !list.iter().any(|item| item.eq_ignore_ascii_case(&lower)));
+        if drop {
+            let _ = remove(document, child);
+            continue;
+        }
+        // Filter the attributes of a kept element.
+        if filter.allowed_attributes.is_some() || !filter.removed_attributes.is_empty() {
+            let removed_names: Vec<String> = document
+                .node(child)
+                .and_then(|node| node.data().as_element())
+                .map(|element| {
+                    element
+                        .attributes()
+                        .iter()
+                        .map(|attribute| attribute.name().to_owned())
+                        .filter(|attribute| {
+                            filter
+                                .removed_attributes
+                                .iter()
+                                .any(|item| item.eq_ignore_ascii_case(attribute))
+                                || filter.allowed_attributes.as_ref().is_some_and(|list| {
+                                    !list.iter().any(|item| item.eq_ignore_ascii_case(attribute))
+                                })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            for attribute in removed_names {
+                let _ = document.remove_attribute(child, &attribute);
             }
         }
-    }
-    for node in doomed {
-        let _ = remove(document, node);
+        let replace = filter
+            .replaced
+            .iter()
+            .any(|item| item.eq_ignore_ascii_case(&lower));
+        filter_children(document, child, filter);
+        if replace {
+            let inner = document
+                .node(child)
+                .map(|node| node.children().to_vec())
+                .unwrap_or_default();
+            for item in inner {
+                let _ = insert_before(document, parent, item, Some(child));
+            }
+            let _ = remove(document, child);
+        }
     }
 }
 
@@ -1471,13 +1621,37 @@ pub(crate) fn set_html(
     document: &mut Document,
     node: NodeId,
     html: &str,
-    safe: bool,
-    removed: &[String],
+    filter: &FragmentSanitizer,
 ) -> Result<Vec<NodeId>, DomError> {
+    let safe = filter.safe;
     // The same rule as the partial-update methods: a safe call on a script
     // element leaves it alone.
     if safe && is_script_element(document, node) {
         return Ok(Vec::new());
+    }
+    let is_html = document
+        .node(node)
+        .and_then(|item| item.data().as_element())
+        .is_some_and(is_html_root);
+    if !is_html {
+        let target = template_contents(document, node).unwrap_or(node);
+        let context = context_of(document, node)
+            .or_else(|| context_of(document, target))
+            .unwrap_or_else(|| "div".to_owned());
+        let holder = parse_into_fragment(document, &context, html, filter)?;
+        let inserted: Vec<NodeId> = document
+            .node(holder)
+            .map(|item| item.children().to_vec())
+            .unwrap_or_default();
+        let existing: Vec<NodeId> = document
+            .node(target)
+            .map(|item| item.children().to_vec())
+            .unwrap_or_default();
+        for child in existing {
+            document.remove_child(target, child)?;
+        }
+        insert_before(document, target, holder, None)?;
+        return Ok(inserted);
     }
     let parsed = zip_dom::parse_document(html);
     let holder = create_fragment(document);
@@ -1505,7 +1679,7 @@ pub(crate) fn set_html(
             import_node(&parsed, child, document, holder, &mut copied)?;
         }
     }
-    filter_fragment(document, holder, safe, removed);
+    filter_fragment(document, holder, filter);
     let inserted: Vec<NodeId> = document
         .node(holder)
         .map(|node| node.children().to_vec())

@@ -25,39 +25,31 @@ impl DataUrl {
     ///
     /// Returns `Ok(None)` for other schemes.
     pub fn parse(url: &Url) -> Result<Option<Self>, DataUrlError> {
-        if url.scheme() != "data" {
-            return Ok(None);
-        }
         let Some(rest) = url.as_str().strip_prefix("data:") else {
             return Ok(None);
         };
-        let input = match rest.split_once('#') {
-            Some((before, _)) => before,
-            None => rest,
-        };
+        let input = rest.split_once('#').map_or(rest, |(before, _)| before);
         let Some((metadata, payload)) = input.split_once(',') else {
             return Err(DataUrlError::MissingComma);
         };
-        let mut media_type = metadata
-            .trim_matches(|character: char| character.is_ascii_whitespace())
-            .to_owned();
-        let mut bytes = percent_decode(payload);
+        let media_type = metadata.trim_matches(|character: char| character.is_ascii_whitespace());
         // A `base64` flag is a `;` followed by spaces and the word, at the end
         // of the media type. It is read before the parameters are parsed, so
         // `;base64;charset=x` keeps its charset and does not decode base64.
-        if ends_with_base64(&media_type) {
-            media_type.truncate(media_type.len() - 6);
-            while media_type.ends_with(' ') {
-                media_type.pop();
-            }
-            if media_type.ends_with(';') {
-                media_type.pop();
-            }
-            bytes = decode_base64(&bytes)?;
-        }
-        if media_type.starts_with(';') {
-            media_type.insert_str(0, "text/plain");
-        }
+        let (media_type, is_base64) = match strip_base64_flag(media_type) {
+            Some(stripped) => (stripped, true),
+            None => (media_type, false),
+        };
+        let bytes = percent_decode(payload);
+        let bytes = if is_base64 {
+            decode_base64(&bytes)?
+        } else {
+            bytes
+        };
+        let media_type = match media_type.strip_prefix(';') {
+            Some(rest) => format!("text/plain;{rest}"),
+            None => media_type.to_owned(),
+        };
         let parsed = MimeType::parse(&media_type).unwrap_or_else(MimeType::data_default);
         Ok(Some(Self {
             mime_type: parsed.essence().to_owned(),
@@ -67,11 +59,6 @@ impl DataUrl {
             content_type: parsed.serialize(),
             bytes,
         }))
-    }
-
-    /// Returns the lowercase media type without parameters.
-    pub fn mime_type(&self) -> &str {
-        &self.mime_type
     }
 
     /// Returns the media type with its parameters, as the `Content-Type` of
@@ -117,14 +104,15 @@ impl fmt::Display for DataUrlError {
 
 impl std::error::Error for DataUrlError {}
 
-/// Reports whether `media_type` ends with `;`, spaces and `base64`, without
+/// Removes a trailing `;`, spaces and `base64` flag from a media type, without
 /// regard to the case of the word.
-fn ends_with_base64(media_type: &str) -> bool {
-    let lowered = media_type.to_ascii_lowercase();
-    let Some(head) = lowered.strip_suffix("base64") else {
-        return false;
-    };
-    head.trim_end_matches(' ').ends_with(';')
+fn strip_base64_flag(media_type: &str) -> Option<&str> {
+    let bytes = media_type.as_bytes();
+    let start = bytes.len().checked_sub(6)?;
+    if !bytes[start..].eq_ignore_ascii_case(b"base64") {
+        return None;
+    }
+    media_type[..start].trim_end_matches(' ').strip_suffix(';')
 }
 
 /// Decodes a base64 payload with the forgiving-base64 algorithm.

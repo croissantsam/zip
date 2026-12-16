@@ -95,18 +95,47 @@ const MOVE: &str = r#"
     // A move runs no post-connection step: an inserted script does not run
     // and a script element that receives text stays quiet.
     var suppressed = globalThis.__zipSuppressConnection;
+    var suppressUnload = globalThis.__zipSuppressFrameUnload;
     globalThis.__zipSuppressConnection = true;
+    globalThis.__zipSuppressFrameUnload = true;
     try {
       if (parent !== null) {
-        parent.removeChild(node);
+        try {
+          parent.removeChild(node);
+        } catch (error) {
+          // A navigateerror handler may detach or adopt the node while the
+          // move disconnects it. An adopted node moves from its new parent; a
+          // detached node fails the precondition again.
+          if (error && error.name === 'NotFoundError') {
+            var updated = node.parentNode;
+            if (updated === null) {
+              throw new DOMException(
+                'the moved node left its parent during the move',
+                'HierarchyRequestError');
+            }
+            updated.removeChild(node);
+          } else {
+            throw error;
+          }
+        }
       }
-      this.insertBefore(node, child);
+      // The insertion half of a move keeps the frame of the node: only the
+      // removal half disconnects it and reports the navigation failure.
+      var suppressFrame = globalThis.__zipSuppressFrameDisconnect;
+      globalThis.__zipSuppressFrameDisconnect = true;
+      try {
+        this.insertBefore(node, child);
+      } finally {
+        globalThis.__zipSuppressFrameDisconnect = suppressFrame;
+      }
     } finally {
       globalThis.__zipSuppressConnection = suppressed;
+      globalThis.__zipSuppressFrameUnload = suppressUnload;
     }
     if (nonce !== null) {
       node.setAttribute('nonce', nonce);
     }
+
     // A move keeps the custom elements connected and runs their move
     // callbacks, or the disconnected then connected pair.
     if (typeof globalThis.__zipCustomElementMoved === 'function') {

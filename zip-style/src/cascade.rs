@@ -168,13 +168,16 @@ fn push<'a>(
     }
 
     if name.eq_ignore_ascii_case("background") {
-        let parts = value::background(value);
+        let layers = value::background_layers(value);
+        let parts = layers.first().copied().unwrap_or_default();
+        let second = layers.get(1).copied().unwrap_or_default();
         let named = parts.color.is_some()
             || parts.image.is_some()
             || parts.repeat.is_some()
             || parts.position.is_some()
             || parts.size.is_some()
-            || parts.clip.is_some();
+            || parts.clip.is_some()
+            || second.image.is_some();
         if !named && !value.trim().eq_ignore_ascii_case("none") {
             // A value that names no part the reader knows is not a background:
             // it must not reset anything.
@@ -199,6 +202,11 @@ fn push<'a>(
             (PropertyId::BackgroundPosition, parts.position),
             (PropertyId::BackgroundSize, parts.size),
             (PropertyId::BackgroundClip, parts.clip),
+            (PropertyId::BackgroundImage2, second.image),
+            (PropertyId::BackgroundRepeat2, second.repeat),
+            (PropertyId::BackgroundPosition2, second.position),
+            (PropertyId::BackgroundSize2, second.size),
+            (PropertyId::BackgroundClip2, second.clip),
         ];
         for (offset, (property, part)) in longhands.into_iter().enumerate() {
             add(property, part.unwrap_or(property.initial()), offset + 2);
@@ -765,6 +773,10 @@ fn text_property(name: &str) -> Option<PropertyId> {
         Some(PropertyId::TabSize)
     } else if name.eq_ignore_ascii_case("text-align-last") {
         Some(PropertyId::TextAlignLast)
+    } else if name.eq_ignore_ascii_case("text-wrap") {
+        Some(PropertyId::TextWrap)
+    } else if name.eq_ignore_ascii_case("unicode-bidi") {
+        Some(PropertyId::UnicodeBidi)
     } else if name.eq_ignore_ascii_case("background-repeat") {
         Some(PropertyId::BackgroundRepeat)
     } else if name.eq_ignore_ascii_case("background-position") {
@@ -804,6 +816,8 @@ fn text_value(property: PropertyId, value: &str) -> Option<&str> {
         PropertyId::TextDecorationInset => value::text_decoration_inset(value),
         PropertyId::TabSize => value::tab_size(value),
         PropertyId::TextAlignLast => value::text_align_last(value),
+        PropertyId::TextWrap => value::text_wrap(value),
+        PropertyId::UnicodeBidi => value::unicode_bidi(value),
         PropertyId::BackgroundRepeat => value::background_repeat(value),
         PropertyId::BackgroundPosition => value::background_position(value),
         PropertyId::BackgroundSize => value::background_size(value),

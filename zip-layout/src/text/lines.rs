@@ -94,6 +94,39 @@ pub(super) fn build_hanging_last(tokens: &[Token], width: f32, indent: Indent) -
     build_with(tokens, width, indent, false)
 }
 
+/// Builds balanced line boxes for `text-wrap: balance`.
+///
+/// The line count of the normal wrap is kept, and the narrowest width that
+/// still gives that many lines is used, so the lines even out. A single line
+/// has nothing to balance.
+pub(super) fn build_balanced(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
+    let initial = build_with(tokens, width, indent, true);
+    let target = initial.len();
+    if target <= 1 || width <= 0.0 {
+        return initial;
+    }
+    let mut low = 0.0_f32;
+    let mut high = width;
+    for _ in 0..32 {
+        let middle = (low + high) / 2.0;
+        let lines = build_with(tokens, middle, indent, true);
+        if lines.len() <= target {
+            high = middle;
+        } else {
+            low = middle;
+        }
+    }
+    let mut candidate = high;
+    for _ in 0..8 {
+        let lines = build_with(tokens, candidate, indent, true);
+        if lines.len() <= target {
+            return lines;
+        }
+        candidate += 0.01;
+    }
+    initial
+}
+
 fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) -> Vec<Line> {
     let mut lines = Vec::new();
     let mut line = Line {
@@ -292,6 +325,16 @@ fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) 
                         break_at = None;
                         continue;
                     }
+                    // A `break-spaces` space does not hang: it stays on the
+                    // line with its advance and the next token starts a new
+                    // line, which lets the line overflow as CSS says.
+                    if style.white_space == WhiteSpace::BreakSpaces {
+                        place(&mut line, *style, advance, true, *keep, false);
+                        line.width += advance;
+                        hung = true;
+                        break_at = None;
+                        continue;
+                    }
                     // A lone space that overflows stays on its line and hangs.
                     // A preserved space that does not fit hangs at the end of
                     // its line: it keeps its advance for its inline background,
@@ -327,6 +370,8 @@ fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) 
                 });
                 line.width += advance;
                 line.height = line.height.max(style.line_height);
+                // A no-break space forbids a break before the following word.
+                glue = true;
             }
             Token::GlueSpace { style } => {
                 let advance = style.space_width();
@@ -772,11 +817,10 @@ fn finish(lines: &mut Vec<Line>, line: &mut Line) {
     // line therefore stops at its last glyph, which is what `text-align`
     // measures against.
     // `break-spaces` is the exception: its spaces wrap like any other space,
-    // so the line keeps their advance.
-    let breaks = line
-        .placed
-        .last()
-        .is_some_and(|placed| placed.style.white_space == WhiteSpace::BreakSpaces);
+    // so the line keeps their advance. `pre` has no soft wrap, so its trailing
+    // spaces also stay in the line width.
+    let trailing = line.placed.last().map(|placed| placed.style.white_space);
+    let breaks = matches!(trailing, Some(WhiteSpace::BreakSpaces | WhiteSpace::Pre));
     let end = if breaks {
         line.placed.len()
     } else {

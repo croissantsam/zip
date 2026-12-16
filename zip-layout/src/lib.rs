@@ -203,7 +203,15 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
         corner_shape: corner_shape(body_style),
         clip_path: clip_path(body_style, box_width, box_height),
         gradient: gradient(body_style, box_width, box_height),
+        gradient2: gradient2(body_style, box_width, box_height),
         layer: layer(
+            body_style,
+            metrics.margin_left,
+            margin_top,
+            box_width,
+            box_height,
+        ),
+        layer2: layer2(
             body_style,
             metrics.margin_left,
             margin_top,
@@ -227,6 +235,7 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
             },
         ),
         z_index: z_index(body_style),
+        transformed_ancestor: false,
     };
 
     let root =
@@ -281,7 +290,9 @@ fn html_box(style: Option<&ComputedStyle<'_>>, viewport: ViewportSize, body: Blo
         corner_shape: corner_shape(style),
         clip_path: clip_path(style, width, height),
         gradient: gradient(style, width, height),
+        gradient2: gradient2(style, width, height),
         layer: layer(style, 0.0, 0.0, width, height),
+        layer2: layer2(style, 0.0, 0.0, width, height),
         background_clip_text: background_clip_text(style),
         shadow: shadow::box_shadow(style),
         outline: shadow::outline(style),
@@ -299,6 +310,7 @@ fn html_box(style: Option<&ComputedStyle<'_>>, viewport: ViewportSize, body: Blo
             },
         ),
         z_index: z_index(style),
+        transformed_ancestor: false,
     }
 }
 

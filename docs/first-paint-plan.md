@@ -147,25 +147,42 @@ never from reading the code.
 
 | Run | Cases | Pass | Fail | Skip |
 |---|---|---|---|---|
-| `css/`, engine against engine | 18,990 | 1,266 | 1,846 | 15,878 |
-| `css/css-text`, engine against engine | 1,547 | 283 | 77 | 1,187 |
+| `css/`, engine against engine | 18,990 | 1,281 | 1,831 | 15,878 |
+| `css/css-text`, engine against engine | 1,547 | 294 | 66 | 1,187 |
 
-- Full run: 1,266 pass, 1,846 fail and 15,878 skip with reason 8,558 `text`,
+- Full run: 1,281 pass, 1,831 fail and 15,878 skip with reason 8,558 `text`,
   4,065 `script`, 1,643 `resource`, 1,328 `element`, 267 `color` and 17
-  `missing`. The expectation file comes from that run, 17,724 entries, and
-  `compare --complete` says `17724 expected outcomes matched`.
-- The white-space reftest lot reads the remaining `css/css-text/white-space`
-  failures except bidi, right-to-left alignment and `text-wrap: balance`:
+  `missing`. The expectation file comes from that run, 17,709 entries, and
+  `compare --complete` says `17709 expected outcomes matched`.
+- The white-space reftest lot reads the `css/css-text/white-space` cases:
   restored trailing spaces on ordinary last lines, hanging spaces in controls,
   block and inline clipping, float line obstacles, word breaking and the
   `word-wrap` alias, soft hyphens, `tab-size` lengths, intrinsic min/max-content
   sizing, shrink-to-fit absolute boxes, positive `z-index` paint order, logical
   `inline-size` keywords, grid item stretch and clipping, and
   `-webkit-text-fill-color`. `css/css-text/white-space` goes from 99 to 111 pass
-  and from 23 to 11 fail; the 11 remaining are the excluded bidi/right-to-left
-  and `text-wrap: balance` cases. `css/css-text` goes from 262 to 283 pass and
-  from 98 to 77 fail. The run gains 40 pages and loses none: 41 failing pages
-  leave the fail list, 40 pass and one skips as `color`.
+  and from 23 to 11 fail. `css/css-text` goes from 262 to 283 pass and from 98
+  to 77 fail. The run gains 40 pages and loses none: 41 failing pages leave the
+  fail list, 40 pass and one skips as `color`.
+- The last white-space lot fixes the 11 excluded bidi, right-to-left alignment
+  and `text-wrap: balance` cases. It adds the bidi reordering pass and
+  `unicode-bidi: bidi-override`, physical alignment for start/end/left/right
+  with RTL lines and overflowing lines, hanging and `break-spaces` trailing
+  spaces, `text-wrap: balance` wrapping, no-break-space glue, two background
+  layers, positive `z-index` boxes above normal text inside their stacking
+  context, and first-line `text-indent` in max-content sizing.
+  `css/css-text/white-space` goes from 111 to 122 pass and from 11 to 0 fail;
+  `css/css-text` goes from 283 to 294 pass and from 77 to 66 fail. The full run
+  gains 14 pages and loses none (three `transform-stacking` cases also pass):
+  1,280 pass, 1,832 fail and 15,878 skip.
+- The positive `z-index` paint-order change sorts positive boxes and text runs
+  by `z-index` and then document order, paints each layer's boxes and text
+  together, carries descendants inside their stacking context, ignores
+  `z-index` on non-positioned boxes unless they are flex or grid items, and
+  recognizes transforms, `transform-style: preserve-3d`, `will-change`,
+  `clip-path` and `contain` as stacking contexts. The full run gains one page,
+  `css/css-will-change/will-change-stacking-context-opacity-2.html`, and loses
+  none: 1,281 pass, 1,831 fail and 15,878 skip.
 - Solo Lot 2 reads the `break-spaces` cluster: a preserved space or tab that
   does not fit moves the last glyph of a breakable pair to the next line with
   it, a tab takes its room on its line, `<wbr>` offers its break opportunity,
@@ -499,9 +516,9 @@ never from reading the code.
 - `cargo clippy -p zip-layout -p zip-paint -p zip-style -p zip-wpt-reftest
   --all-targets -- -D warnings`: clean. The workspace run stops earlier, in
   `zip-js`, on five functions the network work still leaves unused.
-- `cargo run -p zip-conformance -- check`: 17,724 entries, 1,846 known failures,
+- `cargo run -p zip-conformance -- check`: 17,709 entries, 1,831 known failures,
   15,878 skipped.
-- `cargo run -p zip-conformance -- compare --complete`: 17,724 matched.
+- `cargo run -p zip-conformance -- compare --complete`: 17,709 matched.
 - `cargo run -p zip-wpt-reftest -- --verify-passes --jobs 4 --references
   target/reftest-references` (before Solo Lot 2): 1,206 passes, 255 confirmed,
   951 disproved, 0 unverified, in 709 s. The disproved set is large because Chromium draws the
@@ -554,10 +571,10 @@ never from reading the code.
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance-status.md` says which scope it uses.
-- The full run of the pin gives 1,266 pass, 1,846 fail and 15,878 skip: 267
+- The full run of the pin gives 1,281 pass, 1,831 fail and 15,878 skip: 267
   pairs paint the same single color (`color`), 8,558 have text in another font,
   1,643 need a resource, 1,328 hold an element the engine cannot paint, 4,065
-  run a script and 17 lack the reference file. 1,266 of 18,990 files is 6.7%,
+  run a script and 17 lack the reference file. 1,281 of 18,990 files is 6.7%,
   and every other file carries a stated reason, as §16 requires.
 
 ## Risks

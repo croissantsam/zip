@@ -51,6 +51,7 @@ mod move_before;
 mod mutation;
 mod named;
 mod namespaces;
+mod navigation;
 mod net;
 mod observable;
 mod order;
@@ -64,6 +65,7 @@ mod selection;
 mod serializer;
 mod shadow;
 mod storage;
+mod streaming;
 mod style;
 mod tokens;
 mod traversal;
@@ -152,6 +154,10 @@ thread_local! {
     static SCRIPT_LOADER: RefCell<Option<ScriptLoader>> = const { RefCell::new(None) };
 }
 
+thread_local! {
+    static WORKER_SCRIPT_LOADER: RefCell<Option<ScriptLoader>> = const { RefCell::new(None) };
+}
+
 /// Sets the loader that a frame uses for its `src`.
 ///
 /// The loader belongs to the thread, because a realm borrows the document the
@@ -184,6 +190,24 @@ pub fn set_script_loader(loader: Option<ScriptLoader>) {
 /// or the file system: the host owns both.
 pub(crate) fn load_script_resource(url: &str) -> Option<ScriptSource> {
     SCRIPT_LOADER.with(|cell| cell.borrow_mut().as_mut().and_then(|loader| loader(url)))
+}
+
+/// Sets the loader that a worker uses for its script and its `importScripts`.
+///
+/// The loader belongs to the thread, like the script loader. A host sets it
+/// before it opens the realm; without it, a worker uses the script loader.
+pub fn set_worker_script_loader(loader: Option<ScriptLoader>) {
+    WORKER_SCRIPT_LOADER.with(|cell| *cell.borrow_mut() = loader);
+}
+
+/// Loads one worker script through the host's loader.
+///
+/// A worker uses its own loader when the host set one, and the script loader
+/// otherwise.
+pub(crate) fn load_worker_script_resource(url: &str) -> Option<ScriptSource> {
+    let loaded =
+        WORKER_SCRIPT_LOADER.with(|cell| cell.borrow_mut().as_mut().and_then(|loader| loader(url)));
+    loaded.or_else(|| load_script_resource(url))
 }
 
 /// Reports whether the host gave a loader that a frame uses for its `src`.

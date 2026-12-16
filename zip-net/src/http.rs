@@ -20,10 +20,11 @@
 //!   so a server that closes after its last field line sends a complete
 //!   response, as `fetch/h1-parsing/resources/status-code.py` does.
 //! - Status codes 0 to 999 with up to three digits, as the Fetch standard
-//!   accepts them. An interim `1xx` response is skipped.
+//!   accepts them. An interim `1xx` response is skipped; `101` is a final
+//!   response with no body.
 //! - Body framing: `Content-Length` (duplicate values must agree), chunked
-//!   transfer coding, no body for `HEAD`, `204` and `304`, and end of file
-//!   otherwise. No transfer coding other than `chunked` is supported.
+//!   transfer coding, no body for `HEAD`, `101`, `204` and `304`, and end of
+//!   file otherwise. No transfer coding other than `chunked` is supported.
 //! - Content coding: `gzip`, `deflate`, `br` and `zstd` are decoded. The
 //!   client sends `Accept-Encoding: gzip, deflate, br, zstd` when the page did
 //!   not set the field and the request carries no `Range`, and it sends
@@ -1107,9 +1108,9 @@ fn is_cors_safelisted(name: &str, value: &str) -> bool {
 }
 
 /// Reports whether `value` is a simple range header value that the CORS
-/// protocol safelists: `bytes=START-`, `bytes=START-END` or `bytes=-END` with
-/// only digits, and a start that is not past the end. A suffix range with no
-/// start, such as `bytes=-500`, is not safelisted.
+/// protocol safelists: `bytes=START-` or `bytes=START-END`, with digits only
+/// and a start that is not past the end. A suffix range with no start, such
+/// as `bytes=-500`, is not safelisted.
 fn is_simple_range(value: &str) -> bool {
     let Some(range) = value.strip_prefix("bytes=") else {
         return false;
@@ -1128,11 +1129,7 @@ fn is_simple_range(value: &str) -> bool {
     }
     let start = start.trim_start_matches('0');
     let end = end.trim_start_matches('0');
-    match start.len().cmp(&end.len()) {
-        std::cmp::Ordering::Less => true,
-        std::cmp::Ordering::Greater => false,
-        std::cmp::Ordering::Equal => start <= end,
-    }
+    start.len() < end.len() || (start.len() == end.len() && start <= end)
 }
 
 /// The sorted, lowercase names of the request headers that a preflight must
@@ -1364,13 +1361,11 @@ fn cacheable(request: &HttpRequest) -> bool {
 /// URL with its charset. A `HEAD` request gets the same fields and no body.
 /// A percent-encoded or base64 payload gives the same response.
 fn data_response(request: &HttpRequest, max_body: usize) -> Result<HttpResponse, HttpError> {
-    let Some(data) = DataUrl::parse(request.url())? else {
-        return Err(HttpError::UnsupportedScheme);
-    };
-    if data.bytes().len() > max_body {
+    let data = DataUrl::parse(request.url())?.ok_or(HttpError::UnsupportedScheme)?;
+    let length = data.bytes().len();
+    if length > max_body {
         return Err(HttpError::BodyTooLarge);
     }
-    let content_type = data.content_type().to_owned();
     let body = if request.method().eq_ignore_ascii_case("HEAD") {
         Vec::new()
     } else {
@@ -1380,8 +1375,8 @@ fn data_response(request: &HttpRequest, max_body: usize) -> Result<HttpResponse,
         status: 200,
         status_text: "OK".to_owned(),
         headers: vec![
-            ("content-type".to_owned(), content_type),
-            ("content-length".to_owned(), data.bytes().len().to_string()),
+            ("content-type".to_owned(), data.content_type().to_owned()),
+            ("content-length".to_owned(), length.to_string()),
         ],
         body,
     })

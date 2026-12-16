@@ -11,10 +11,10 @@ Taken from the record and the expectation files on 2026-12-15:
 
 - The parser brick `third-party/html5lib-parser` passes 1,973 of 1,973 html5lib
   cases. Its suite is closed and stays green.
-- The `html/` harness passes 85,169 of 107,369 tests (79%). 3,781 files fail and
-  5,813 skip. The failing files carry 22,189 failed or timed-out checks.
-- The `domparsing/` harness passes 984 of 2,650 tests (37%). The stream API
-  holds 1,528 of the remaining checks.
+- The `html/` harness passes 85,411 of 107,407 tests (80%). 3,702 files fail and
+  5,814 skip. The failing files carry 21,985 failed or timed-out checks.
+- The `domparsing/` harness passes 1,180 of 2,774 tests (43%). The stream API
+  holds 1,545 of the remaining checks.
 
 Some documentation is stale and must not steer the work:
 
@@ -67,8 +67,8 @@ Work in this order:
 3. `html/semantics/scripting-1/the-template-element` (77 files, 1,043 checks):
    template contents owner document, clone and import, XML serialization and the
    template element in an XML document.
-4. `domparsing/` (1,666 remaining checks in files): the stream API
-   `streamAppendHTML`, `streamReplaceWithHTML` and the sanitizer hold 1,528
+4. `domparsing/` (1,594 remaining checks in files): the stream API
+   `streamAppendHTML`, `streamReplaceWithHTML` and the sanitizer hold 1,545
    checks. Then the replacement algorithm of `innerHTML` in an XML document
    that has already started.
 5. `html/semantics/interfaces.html`: done. The interface table, the custom
@@ -108,7 +108,7 @@ These need a subsystem of their own and wait for it:
 - `editing/dnd`, workers, and `rendering/`: layout has its own plan, in
   [`first-paint-plan.md`](first-paint-plan.md).
 
-The 5,813 skipped files need HTTPS, a worker runtime or a variant harness. They
+The 5,814 skipped files need HTTPS, a worker runtime or a variant harness. They
 are records, not work.
 
 ## The rhythm of one step, without agents

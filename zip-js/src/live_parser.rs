@@ -121,7 +121,9 @@ impl TreeSink for LiveHtmlSink {
     fn create_element(&mut self, namespace: SinkNamespace, name: &str) -> Self::Node {
         let namespace = dom_namespace(namespace);
         let node = self.document.create_element_in(namespace, name);
-        if namespace == Namespace::Html && name.eq_ignore_ascii_case("script") {
+        if matches!(namespace, Namespace::Html | Namespace::Svg)
+            && name.eq_ignore_ascii_case("script")
+        {
             self.last_script = Some(node);
         }
         node
@@ -475,10 +477,11 @@ fn run_html_script(scope: &mut PinScope<'_, '_>, sink: &mut LiveHtmlSink, source
     }
     scope.perform_microtask_checkpoint();
     if let Some(node) = script {
-        if script_started(node) {
+        let text = parser_script_text(scope, node, source);
+        if text.is_some() && script_started(node) {
             super::connection::mark_script_started(node);
         }
-        if let Some(text) = parser_script_text(scope, node, source)
+        if let Some(text) = text
             && !text.is_empty()
             && let Err(error) = super::eval_in_scope(scope, &text)
         {
@@ -496,6 +499,10 @@ fn run_html_script(scope: &mut PinScope<'_, '_>, sink: &mut LiveHtmlSink, source
 /// reports its error through the harness hook and the parse continues.
 pub(crate) fn parse_html_live(scope: &mut PinScope<'_, '_>, input: &str) {
     super::realm::reset_document_wrappers(scope);
+    let _ = super::eval_in_scope(
+        scope,
+        "if (globalThis.__zipBeginParse) { globalThis.__zipBeginParse(); }",
+    );
     let mut runner = |sink: &mut LiveHtmlSink, source: &str| -> Option<String> {
         run_html_script(scope, sink, source);
         None
@@ -516,6 +523,17 @@ pub(crate) fn parse_html_live(scope: &mut PinScope<'_, '_>, input: &str) {
         super::shadow::attach_initial_roots(scope, document);
         sink.has_declarative_shadow = false;
     }
+    // The parser creates custom elements without the creator hook. Elements
+    // under a select that already have a definition upgrade when the tree is
+    // ready, because selectedcontent clones the contents of their options.
+    let _ = super::eval_in_scope(
+        scope,
+        "if (globalThis.__zipCustomElementUpgrade) { var selects = document.querySelectorAll('select'); if (selects.length > 0) globalThis.__zipCustomElementUpgrade(Array.from(selects)); }",
+    );
+    let _ = super::eval_in_scope(
+        scope,
+        "if (globalThis.__zipEndParse) { globalThis.__zipEndParse(); }",
+    );
     scope.perform_microtask_checkpoint();
     super::connection::mark_subtree(root);
 }

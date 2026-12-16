@@ -22,15 +22,48 @@ const EVENTS: &str = r#"
   globalThis.__zipEventsInstalled = true;
 
   var documentTarget = globalThis.document;
-  var listeners = new Map();
+  // Every realm of the page shares one listener table: a listener added to a
+  // page node from a frame must run when the frame dispatches the event. The
+  // table lives on the top window, which a frame reaches after its realm opens.
+  var LISTENERS_KEY = Symbol.for('zip.dom.event.listeners');
+  function listenerMap() {
+    var root = globalThis;
+    try {
+      if (globalThis.top && globalThis.top !== globalThis) root = globalThis.top;
+    } catch (ignored) {}
+    var map = root[LISTENERS_KEY];
+    if (map === undefined) {
+      map = new Map();
+      try {
+        Object.defineProperty(root, LISTENERS_KEY, {
+          value: map, configurable: true
+        });
+      } catch (ignored) {}
+    }
+    return map;
+  }
   var states = new WeakMap();
   // The name of a well-known symbol is the same in every realm of one isolate,
   // and an own property with a symbol key is invisible to
   // `getOwnPropertyNames`. A frame's event therefore carries its state where
   // this realm reads it, as the shared state of the DOM standard says.
   var STATE = Symbol.for('zip.dom.event.state');
-  var objectIds = new WeakMap();
-  var nextObjectId = 1;
+  // A key must name one target in every realm, because the listener table is
+  // shared. The id lives on the target under a symbol every realm reads.
+  var OBJECT_KEY = Symbol.for('zip.dom.event.key');
+  var NEXT_KEY = Symbol.for('zip.dom.event.nextKey');
+  function nextObjectKey() {
+    var root = globalThis;
+    try {
+      if (globalThis.top && globalThis.top !== globalThis) root = globalThis.top;
+    } catch (ignored) {}
+    var next = root[NEXT_KEY];
+    if (typeof next !== 'number') next = 1;
+    try {
+      Object.defineProperty(root, NEXT_KEY, { value: next + 1, configurable: true });
+    } catch (ignored) {}
+    return next;
+  }
   // The value of `window.event`: the event that is dispatching now, or the
   // value a script replaced it with.
   var windowEvent = undefined;
@@ -129,10 +162,29 @@ const EVENTS: &str = r#"
   // invoke says.
   function isActiveGlobal(global) {
     if (global === null || global === undefined) return true;
+    // An unload of a frame dispatches `pagehide` and `unload` after the frame
+    // left the document, so its listeners still run during that dispatch.
     try {
-      var frame = global.frameElement;
-      if (frame !== undefined && frame !== null && typeof frame.isConnected === 'boolean') {
-        return frame.isConnected;
+      if (typeof globalThis.__zipUnloading === 'function' &&
+          globalThis.__zipUnloading() === true) {
+        return true;
+      }
+    } catch (ignored) {}
+    // A document is fully active only while its own window and every ancestor
+    // window are active. A navigation marks the old window inactive, and a
+    // removed frame leaves the document, so both stop its listeners.
+    try {
+      var current = global;
+      for (var depth = 0; current !== null && current !== undefined && depth < 32; depth += 1) {
+        if (current.__zipFrameActive === false) return false;
+        var frame = current.frameElement;
+        if (frame !== undefined && frame !== null && typeof frame.isConnected === 'boolean' &&
+            frame.isConnected === false) {
+          return false;
+        }
+        var parent = current.parent;
+        if (parent === null || parent === undefined || parent === current) break;
+        current = parent;
       }
     } catch (ignored) {}
     return true;
@@ -165,11 +217,14 @@ const EVENTS: &str = r#"
     if (target === null || typeof target !== 'object') return null;
     var id = target.__node;
     if (typeof id === 'number') return 'node:' + id;
-    var extra = objectIds.get(target);
-    if (extra === undefined) {
-      extra = nextObjectId;
-      nextObjectId += 1;
-      objectIds.set(target, extra);
+    var extra = target[OBJECT_KEY];
+    if (typeof extra !== 'number') {
+      extra = nextObjectKey();
+      try {
+        Object.defineProperty(target, OBJECT_KEY, {
+          value: extra, configurable: true
+        });
+      } catch (ignored) {}
     }
     return 'object:' + extra;
   }
@@ -201,6 +256,7 @@ const EVENTS: &str = r#"
   }
 
   function listFor(key, type, create) {
+    var listeners = listenerMap();
     var byType = listeners.get(key);
     if (byType === undefined) {
       if (!create) return null;
@@ -448,7 +504,8 @@ const EVENTS: &str = r#"
           inline.call(currentTarget, event);
         } catch (error) {
           state.errors += 1;
-          reportException(error);
+          var inlineRealm = realmGlobalOf(inline);
+          reportException(realmError(error, inlineRealm), inlineRealm);
         }
       } finally {
         if (inlineRestore !== null) inlineRestore();
@@ -480,8 +537,26 @@ const EVENTS: &str = r#"
           state.errors += 1;
           reportException(realmError(error, listener.realm), listener.realm);
         }
+        // A browser runs the microtask checkpoint after a callback and before
+        // it clears the current event, so a promise that an `error` listener
+        // resolves still sees `window.event`.
+
       } finally {
-        if (listenerRestore !== null) listenerRestore();
+        if (listenerRestore !== null) {
+          // A promise that an `error` listener resolves runs its microtasks
+          // before the dispatch clears the current event, as a browser does.
+          if (state.type === 'error' && listener.realm !== globalThis) {
+            // A cross-realm listener may resolve a promise that reads
+            // `window.event` of its own realm. Keep that value until the
+            // microtasks run, then clear it in the next task.
+            var restoreRealm = listener.realm === undefined ? globalThis : listener.realm;
+            if (typeof restoreRealm.setTimeout === 'function') {
+              restoreRealm.setTimeout(listenerRestore, 0);
+            }
+          } else {
+            listenerRestore();
+          }
+        }
       }
       state.passive = false;
       if (state.stopImmediate) return;
@@ -1623,7 +1698,15 @@ const EVENTS: &str = r#"
           fn.call(this, String(event.message), '', 0, 0, event.error);
           return;
         }
-        fn.call(this, event);
+        var result = fn.call(this, event);
+        // A `beforeunload` handler that returns a value has it coerced to a
+        // string while `window.event` still names the event, as the HTML
+        // standard's prompt to unload does.
+        if (name === 'onbeforeunload' && result !== null && result !== undefined) {
+          try {
+            String(result);
+          } catch (ignored) {}
+        }
       }
     };
     known.set(name, entry);
@@ -1762,7 +1845,25 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
         "__zipEnteredRealmGlobal",
         entered_realm_global,
     );
+    crate::bindings::set_function(
+        scope,
+        global,
+        "__zipPerformMicrotaskCheckpoint",
+        perform_microtask_checkpoint,
+    );
     Ok(())
+}
+
+/// Runs the microtask checkpoint of the isolate.
+///
+/// A listener callback runs its microtasks before the dispatch clears the
+/// current event, as a browser's clean-up after a callback does.
+fn perform_microtask_checkpoint(
+    scope: &mut PinScope<'_, '_>,
+    _arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    scope.perform_microtask_checkpoint();
 }
 
 /// Returns the global of the realm that entered the current call.

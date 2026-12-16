@@ -30,6 +30,11 @@ const CLASSES: &str = r#"
   var STYLE_SHEETS = new WeakMap();
   var LINK_SHEETS = new WeakMap();
   var LINK_STATE = new WeakMap();
+  var STYLE_RULES = new WeakMap();
+  var DOC_RULES = new WeakMap();
+  var COMPUTED_ITEMS = new WeakMap();
+  var NODE_KEYS = new WeakMap();
+  var NEXT_NODE_KEY = 1;
 
   var PROPERTIES = (
     'align-content align-items align-self animation background background-color ' +
@@ -201,6 +206,8 @@ const CLASSES: &str = r#"
     }
     var tag = String(element.localName || '').toLowerCase();
     if (NO_DISPLAY_TAGS[tag] === true) return 'none';
+    if (tag === 'ruby') return 'ruby';
+    if (tag === 'rt') return 'ruby-text';
     if (INLINE_TAGS[tag] === true) return 'inline';
     return 'block';
   }
@@ -387,6 +394,9 @@ const CLASSES: &str = r#"
     if (element.isConnected !== true) {
       return null;
     }
+    if (element.__zipStylePending === true) {
+      return null;
+    }
     var text = typeof element.textContent === 'string' ? element.textContent : '';
     var cached = STYLE_SHEETS.get(element);
     if (cached !== undefined && cached.text === text) {
@@ -449,9 +459,25 @@ const CLASSES: &str = r#"
     }
   }
 
+  globalThis.__zipSetStylePending = function (element, pending) {
+    if (element === null || typeof element !== 'object' ||
+        element.localName !== 'style') {
+      return;
+    }
+    if (pending) {
+      element.__zipStylePending = true;
+    } else if (element.__zipStylePending === true) {
+      delete element.__zipStylePending;
+    }
+  };
   globalThis.__zipProcessLink = function (link) {
     if (link === null || typeof link !== 'object' || link.nodeType !== 1 ||
         link.localName !== 'link' || !isStylesheetLink(link)) {
+      return;
+    }
+    var owner = link.ownerDocument;
+    if (owner === null || owner === undefined ||
+        owner.defaultView === null || owner.defaultView === undefined) {
       return;
     }
     if (LINK_STATE.has(link)) {
@@ -483,19 +509,57 @@ const CLASSES: &str = r#"
     });
   };
 
+  function stylesheetKey(document_) {
+    if (document_ === null || document_ === undefined ||
+        typeof document_.querySelectorAll !== 'function') {
+      return '';
+    }
+    var nodes = document_.querySelectorAll('style,link');
+    var parts = ['t=' + String(document_.__zipDefaultStyleTitle === undefined
+      ? '' : document_.__zipDefaultStyleTitle)];
+    for (var index = 0; index < nodes.length; index++) {
+      var node = nodes[index];
+      if (node.localName === 'style') {
+        parts.push('s' + (typeof node.textContent === 'string' ? node.textContent : ''));
+      } else if (node.localName === 'link') {
+        parts.push('l' + (linkActive(node) ? '1' : '0') +
+          '\u0001' + (node.getAttribute('rel') || '') +
+          '\u0001' + (node.getAttribute('title') || '') +
+          '\u0001' + (node.getAttribute('href') || '') +
+          '\u0001' + linkCssText(node));
+      }
+    }
+    return parts.join('\u0000');
+  }
+
+  function styleRulesFor(node) {
+    var text = typeof node.textContent === 'string' ? node.textContent : '';
+    var cached = STYLE_RULES.get(node);
+    if (cached !== undefined && cached.text === text) {
+      return cached.rules;
+    }
+    var rules = parseRules(text);
+    STYLE_RULES.set(node, {text: text, rules: rules});
+    return rules;
+  }
+
   function documentStylesheets(element) {
-    var rules = [];
     var document_ = element.ownerDocument || globalThis.document;
     if (document_ === null || document_ === undefined ||
         typeof document_.querySelectorAll !== 'function') {
-      return rules;
+      return [];
     }
+    var key = stylesheetKey(document_);
+    var cached = DOC_RULES.get(document_);
+    if (cached !== undefined && cached.key === key) {
+      return cached.rules;
+    }
+    var rules = [];
     var nodes = document_.querySelectorAll('style,link');
     for (var index = 0; index < nodes.length; index++) {
       var node = nodes[index];
       if (node.localName === 'style') {
-        var styleText = typeof node.textContent === 'string' ? node.textContent : '';
-        var styleRules = parseRules(styleText);
+        var styleRules = styleRulesFor(node);
         for (var at = 0; at < styleRules.length; at++) {
           rules.push(styleRules[at]);
         }
@@ -506,6 +570,7 @@ const CLASSES: &str = r#"
         }
       }
     }
+    DOC_RULES.set(document_, {key: key, rules: rules});
     return rules;
   }
 
@@ -549,7 +614,16 @@ const CLASSES: &str = r#"
       put(items, 'visibility', inherited(element, 'visibility', 'visible'), false);
     }
     if (find(items, 'color') === -1) {
-      put(items, 'color', inherited(element, 'color', 'rgb(0, 0, 0)'), false);
+      var defaultColor = element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
+        element.localName === 'hr' ? 'gray' : inherited(element, 'color', 'rgb(0, 0, 0)');
+      put(items, 'color', defaultColor, false);
+    }
+    var colorPosition = find(items, 'color');
+    if (colorPosition !== -1) {
+      var colorMatch = /^rgba\(\s*([0-9]+)\s*,\s*([0-9]+)\s*,\s*([0-9]+)\s*(?:,\s*1(?:\.0+)?\s*)?\)$/i.exec(items[colorPosition].value);
+      if (colorMatch !== null) {
+        items[colorPosition].value = 'rgb(' + colorMatch[1] + ', ' + colorMatch[2] + ', ' + colorMatch[3] + ')';
+      }
     }
     if (find(items, 'content-visibility') === -1) {
       put(items, 'content-visibility', hiddenUntilFound(element) ? 'hidden' : 'visible', false);
@@ -566,9 +640,59 @@ const CLASSES: &str = r#"
     return items;
   }
 
+  function nodeKey(node) {
+    if (node === null || node === undefined) return 0;
+    var key = NODE_KEYS.get(node);
+    if (key === undefined) {
+      key = NEXT_NODE_KEY++;
+      NODE_KEYS.set(node, key);
+    }
+    return key;
+  }
+
+  function attributesKey(element) {
+    var attrs = element.attributes;
+    if (attrs === null || attrs === undefined) return '';
+    var parts = [];
+    for (var index = 0; index < attrs.length; index++) {
+      var attr = attrs[index];
+      parts.push(attr.name + '=' + attr.value);
+    }
+    return parts.join('\u0001');
+  }
+
+  function computedCacheKey(element) {
+    var document_ = element.ownerDocument || globalThis.document;
+    var parts = [
+      stylesheetKey(document_),
+      textOf(element),
+      element.localName || '',
+      element.namespaceURI || '',
+      attributesKey(element),
+      String(nodeKey(element.parentNode)),
+      String(nodeKey(element.previousElementSibling))
+    ];
+    var node = element.parentNode;
+    var depth = 0;
+    while (node !== null && node !== undefined && node.nodeType === 1 && depth < 64) {
+      parts.push(String(nodeKey(node)) + ':' + (node.localName || '') + ':' + attributesKey(node));
+      node = node.parentNode;
+      depth++;
+    }
+    return parts.join('\u0002');
+  }
+
   function itemsOf(target) {
     if (COMPUTED.has(target)) {
-      return computedItems(elementOf(target), COMPUTED.get(target));
+      var element = elementOf(target);
+      var key = computedCacheKey(element);
+      var cached = COMPUTED_ITEMS.get(target);
+      if (cached !== undefined && cached.key === key) {
+        return cached.items;
+      }
+      var items = computedItems(element, COMPUTED.get(target));
+      COMPUTED_ITEMS.set(target, {key: key, items: items});
+      return items;
     }
     return parse(textOf(elementOf(target)));
   }
@@ -603,6 +727,7 @@ const CLASSES: &str = r#"
     function () { return serialize(itemsOf(this)); },
     function (text) {
       elementOf(this);
+      if (COMPUTED.has(this)) return;
       commit(this, parse(String(text)));
     }
   );
@@ -636,6 +761,9 @@ const CLASSES: &str = r#"
     if (!isName(property)) {
       return;
     }
+    if (COMPUTED.has(this)) {
+      return;
+    }
     var text = value === null || value === undefined ? '' : String(value).trim();
     var items = itemsOf(this);
     var position = find(items, property);
@@ -661,8 +789,10 @@ const CLASSES: &str = r#"
       return '';
     }
     var value = items[position].value;
-    items.splice(position, 1);
-    commit(this, items);
+    if (!COMPUTED.has(this)) {
+      items.splice(position, 1);
+      commit(this, items);
+    }
     return value;
   });
 
@@ -676,6 +806,7 @@ const CLASSES: &str = r#"
         return position === -1 ? '' : items[position].value;
       },
       function (value) {
+        if (COMPUTED.has(this)) return;
         var text = value === null || value === undefined ? '' : String(value).trim();
         var items = itemsOf(this);
         var position = find(items, name);

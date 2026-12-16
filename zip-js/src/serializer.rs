@@ -157,21 +157,38 @@ fn serialize(document: &Document, node: NodeId) -> Option<String> {
     let mut map = PrefixMap::default();
     map.set(XML_NAMESPACE, "xml");
     let mut state = State { next: 1 };
-    write(document, node, None, &map, &mut state)
+    write(document, node, None, &map, &mut state, false)
+}
+
+/// Serializes the children of `node` as a well-formed XML fragment.
+///
+/// The `innerHTML` getter of a node in an XML document uses this algorithm. A
+/// node that cannot be written as well-formed XML gives `None`, so the caller
+/// throws `InvalidStateError`.
+pub(crate) fn serialize_xml_fragment(document: &Document, node: NodeId) -> Option<String> {
+    let mut map = PrefixMap::default();
+    map.set(XML_NAMESPACE, "xml");
+    let mut state = State { next: 1 };
+    write_children(document, node, None, &map, &mut state, true)
 }
 
 /// Writes one node, and its children under `namespace`.
+///
+/// `strict` turns on the checks of the XML fragment serialization algorithm of
+/// DOM Parsing: a name or character that XML rejects gives `None`, and an
+/// empty element takes ` />`.
 fn write(
     document: &Document,
     node: NodeId,
     namespace: Context<'_>,
     map: &PrefixMap,
     state: &mut State,
+    strict: bool,
 ) -> Option<String> {
     let data = document.node(node)?.data();
     match data {
         NodeData::Document | NodeData::TemplateContents => {
-            write_children(document, node, namespace, map, state)
+            write_children(document, node, namespace, map, state, strict)
         }
         NodeData::Doctype(doctype) => {
             let mut markup = format!("<!DOCTYPE {}", doctype.name());
@@ -188,16 +205,49 @@ fn write(
             markup.push('>');
             Some(markup)
         }
-        NodeData::Element(element) => write_element(document, node, element, namespace, map, state),
-        NodeData::Text(text) => Some(escape_text(text)),
-        NodeData::Comment(text) => Some(format!("<!--{text}-->")),
-        NodeData::Cdata(text) => Some(format!("<![CDATA[{text}]]>")),
-        NodeData::ProcessingInstruction(instruction) => Some(format!(
-            "<?{} {}?>",
-            instruction.target(),
-            instruction.data()
-        )),
+        NodeData::Element(element) => {
+            write_element(document, node, element, namespace, map, state, strict)
+        }
+        NodeData::Text(text) => {
+            if strict && !is_xml_chars(text) {
+                return None;
+            }
+            Some(escape_text(text))
+        }
+        NodeData::Comment(text) => {
+            if strict && (text.contains("--") || text.ends_with('-') || !is_xml_chars(text)) {
+                return None;
+            }
+            Some(format!("<!--{text}-->"))
+        }
+        NodeData::Cdata(text) => {
+            if strict && !is_xml_chars(text) {
+                return None;
+            }
+            Some(format!("<![CDATA[{text}]]>"))
+        }
+        NodeData::ProcessingInstruction(instruction) => {
+            if strict && !is_xml_chars(instruction.data()) {
+                return None;
+            }
+            Some(format!(
+                "<?{} {}?>",
+                instruction.target(),
+                instruction.data()
+            ))
+        }
     }
+}
+
+/// Returns `true` when every character of `text` matches the XML `Char`
+/// production.
+fn is_xml_chars(text: &str) -> bool {
+    text.chars().all(|character| {
+        matches!(
+            character,
+            '\u{9}' | '\u{a}' | '\u{d}' | '\u{20}'..='\u{d7ff}' | '\u{e000}'..='\u{fffd}' | '\u{10000}'..='\u{10ffff}'
+        )
+    })
 }
 
 /// Writes every child of `parent` in tree order.
@@ -207,11 +257,12 @@ fn write_children(
     namespace: Context<'_>,
     map: &PrefixMap,
     state: &mut State,
+    strict: bool,
 ) -> Option<String> {
     let children = document.node(parent)?.children().to_vec();
     let mut markup = String::new();
     for child in children {
-        markup.push_str(&write(document, child, namespace, map, state)?);
+        markup.push_str(&write(document, child, namespace, map, state, strict)?);
     }
     Some(markup)
 }
@@ -224,7 +275,11 @@ fn write_element(
     namespace: Context<'_>,
     map: &PrefixMap,
     state: &mut State,
+    strict: bool,
 ) -> Option<String> {
+    if strict && element.name().contains(':') {
+        return None;
+    }
     let mut local_map = map.clone();
     let mut local_prefixes: Vec<String> = Vec::new();
     let local_default = record_namespace(element, &mut local_map, &mut local_prefixes);
@@ -316,12 +371,13 @@ fn write_element(
         node,
         Open {
             qualified,
-            keeps_end_tag: ns == Some(HTML_NAMESPACE),
+            keeps_end_tag: !strict && ns == Some(HTML_NAMESPACE),
             inherited,
         },
         markup,
         &local_map,
         state,
+        strict,
     )
 }
 
@@ -353,14 +409,22 @@ fn close(
     mut markup: String,
     map: &PrefixMap,
     state: &mut State,
+    strict: bool,
 ) -> Option<String> {
     let children = document.node(node)?.children();
     if children.is_empty() && !open.keeps_end_tag {
-        markup.push_str("/>");
+        markup.push_str(if strict { " />" } else { "/>" });
         return Some(markup);
     }
     markup.push('>');
-    markup.push_str(&write_children(document, node, open.inherited, map, state)?);
+    markup.push_str(&write_children(
+        document,
+        node,
+        open.inherited,
+        map,
+        state,
+        strict,
+    )?);
     markup.push_str(&format!("</{}>", open.qualified));
     Some(markup)
 }

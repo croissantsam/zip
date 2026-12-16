@@ -13371,8 +13371,6 @@ skip css/css-text/white-space/control-chars-09F.html @paint 1 case not rendered:
 skip css/css-text/white-space/display-contents-remove-whitespace-change.html @paint 1 case not rendered: a page runs a script
 skip css/css-text/white-space/eol-spaces-bidi-001.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-text/white-space/eol-spaces-bidi-002.html @paint 1 case not rendered: a page needs a resource: url()
-fail css/css-text/white-space/eol-spaces-bidi-003.html @paint the page differs from its reference
-fail css/css-text/white-space/eol-spaces-bidi-004.html @paint the page differs from its reference
 skip css/css-text/white-space/full-width-leading-spaces-001.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/full-width-leading-spaces-002.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/full-width-leading-spaces-003.html @paint 1 case not rendered: a page has text (no font declaration)
@@ -13397,11 +13395,6 @@ skip css/css-text/white-space/pre-wrap-009.html @paint 1 case not rendered: a pa
 skip css/css-text/white-space/pre-wrap-018.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/pre-wrap-051.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/pre-wrap-052.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-text/white-space/pre-wrap-align-center-002.html @paint the page differs from its reference
-fail css/css-text/white-space/pre-wrap-align-end-002.html @paint the page differs from its reference
-fail css/css-text/white-space/pre-wrap-align-left-002.html @paint the page differs from its reference
-fail css/css-text/white-space/pre-wrap-align-right-002.html @paint the page differs from its reference
-fail css/css-text/white-space/pre-wrap-align-start-002.html @paint the page differs from its reference
 skip css/css-text/white-space/pre-wrap-leading-spaces-001.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/pre-wrap-leading-spaces-002.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/pre-wrap-leading-spaces-003.html @paint 1 case not rendered: a page has text (no font declaration)
@@ -13432,8 +13425,6 @@ skip css/css-text/white-space/tab-stop-threshold-006.html @paint 1 case not rend
 skip css/css-text/white-space/tab-stop-threshold-007.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/tab-stop-threshold-008.html @paint 1 case not rendered: a page runs a script
 skip css/css-text/white-space/tab-stop-with-float-001.html @paint 1 case not rendered: a page runs a script
-fail css/css-text/white-space/text-wrap-balance-002.html @paint the page differs from its reference
-fail css/css-text/white-space/text-wrap-balance-003.html @paint the page differs from its reference
 skip css/css-text/white-space/text-wrap-balance-004.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/text-wrap-balance-005.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/text-wrap-balance-align-001.html @paint 1 case not rendered: a page has text (no font declaration)
@@ -13462,7 +13453,6 @@ skip css/css-text/white-space/text-wrap-balance-line-clamp-011.html @paint 1 cas
 skip css/css-text/white-space/text-wrap-balance-line-clamp-012.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/text-wrap-balance-overflow-001.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/text-wrap-balance-overflow-002.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-text/white-space/text-wrap-balance-text-indent-001.html @paint the page differs from its reference
 skip css/css-text/white-space/text-wrap-balance-word-spacing-001.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 skip css/css-text/white-space/text-wrap-nowrap-001.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/textarea-always-preserves-spaces-001.tentative.html @paint 1 case not rendered: a page has text (no font declaration)
@@ -13507,7 +13497,6 @@ skip css/css-text/white-space/trailing-other-space-separators-001.html @paint 1 
 skip css/css-text/white-space/trailing-other-space-separators-003.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/trailing-other-space-separators-004.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/trailing-space-align-start.tentative.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-text/white-space/trailing-space-and-text-alignment-rtl-004.html @paint the page differs from its reference
 skip css/css-text/white-space/trailing-space-rtl-001.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/white-space-applies-to-text-001.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-text/white-space/white-space-empty-text-sibling.html @paint 1 case not rendered: a page runs a script
@@ -14602,9 +14591,6 @@ skip css/css-transforms/transform-rotate-005.html @paint 1 case not rendered: a 
 skip css/css-transforms/transform-rotate-006.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-transforms/transform-scale-test.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-transforms/transform-singular-001.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-transforms/transform-stacking-002.html @paint the page differs from its reference
-fail css/css-transforms/transform-stacking-003.html @paint the page differs from its reference
-fail css/css-transforms/transform-stacking-004.html @paint the page differs from its reference
 skip css/css-transforms/transform-table-001.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-transforms/transform-table-002.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-transforms/transform-table-003.html @paint 1 case not rendered: a page has text (no font declaration)
@@ -16552,7 +16538,6 @@ fail css/css-will-change/will-change-fixpos-cb-transform-style-1.html @paint the
 fail css/css-will-change/will-change-fixpos-cb-translate-1.html @paint the page differs from its reference
 fail css/css-will-change/will-change-fixpos-cb-webkit-perspective-1.html @paint the page differs from its reference
 fail css/css-will-change/will-change-stacking-context-height-1.html @paint the page differs from its reference
-fail css/css-will-change/will-change-stacking-context-opacity-2.html @paint the page differs from its reference
 skip css/css-will-change/will-change-stacking-context-z-index-2.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-will-change/will-change-stacking-context-z-index-3.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-will-change/will-change-stacking-context-z-index-4.html @paint 1 case not rendered: a page has text (no font declaration)

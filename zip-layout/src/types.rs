@@ -63,10 +63,15 @@ pub struct BlockBox {
     /// Background gradient of the box, when the cascade declares a
     /// `linear-gradient` the reader understands.
     pub gradient: Option<Gradient>,
+    /// The second background gradient of the box, when the shorthand lists
+    /// two layers.
+    pub gradient2: Option<Gradient>,
     /// The repeated background layer of the box, when its repeat, position,
     /// size or clip area is not the initial one. Absent means one tile that
     /// covers the border box, which is what the painter did before.
     pub layer: Option<Background>,
+    /// The repeated layer of the second gradient.
+    pub layer2: Option<Background>,
     /// True when `background-clip: text` clips the background to the text.
     pub background_clip_text: bool,
     /// Outer shadow of the box, when `box-shadow` declares one the reader
@@ -86,6 +91,9 @@ pub struct BlockBox {
     /// `z-index` of the box. A negative value paints before the boxes and the
     /// text of the normal flow.
     pub z_index: i32,
+    /// True when an ancestor element creates a stacking context that keeps a
+    /// positive `z-index` box inside it.
+    pub transformed_ancestor: bool,
 }
 
 /// The most corners a `clip-path` polygon can carry here.

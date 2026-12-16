@@ -341,7 +341,95 @@ pub(crate) fn element_set_class(
     let value = value.to_rust_string_lossy(scope);
     write_attribute(scope, node, "class", &value, "class");
 }
-/// Returns the serialized children of a node.
+/// Returns whether the owner document of an element wrapper is an XML one.
+fn owner_is_xml_document(scope: &mut PinScope<'_, '_>, holder: Local<'_, Object>) -> bool {
+    if let Some(key) = string(scope, "__zipOwner")
+        && let Some(owner) = holder.get(scope, key.into())
+        && owner.is_object()
+        && let Some(owner) = owner.to_object(scope)
+    {
+        return super::document::document_is_xml(scope, owner);
+    }
+    let Some(node) = node_from_object(scope, holder) else {
+        return false;
+    };
+    let Some(root) = with_session(|session| session.document.root_of(node)).flatten() else {
+        return false;
+    };
+    let owner = node_object(scope, root);
+    super::document::document_is_xml(scope, owner)
+}
+
+/// Writes the serialized children of one node.
+fn write_inner_html(
+    scope: &mut PinScope<'_, '_>,
+    node: NodeId,
+    xml: bool,
+    return_value: &mut ReturnValue<'_, Value>,
+) {
+    if xml {
+        match with_session(|session| dom::inner_html_xml(&session.document, node)) {
+            Some(Some(markup)) => {
+                if let Some(markup) = string(scope, &markup) {
+                    return_value.set(markup.into());
+                }
+            }
+            Some(None) => throw_dom_exception(
+                scope,
+                "InvalidStateError",
+                "the node cannot be serialized as XML",
+            ),
+            None => {}
+        }
+        return;
+    }
+    let markup =
+        with_session(|session| dom::inner_html(&session.document, node)).unwrap_or_default();
+    if let Some(markup) = string(scope, &markup) {
+        return_value.set(markup.into());
+    }
+}
+
+/// Reads `Element.prototype.innerHTML`.
+pub(crate) fn element_get_inner_html(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let holder = arguments.holder();
+    let Some(node) = node_from_object(scope, holder) else {
+        return;
+    };
+    let xml = owner_is_xml_document(scope, holder);
+    write_inner_html(scope, node, xml, &mut return_value);
+}
+
+/// Writes `Element.prototype.innerHTML`.
+pub(crate) fn element_set_inner_html(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    value: Local<'_, Value>,
+    arguments: PropertyCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, ()>,
+) {
+    let holder = arguments.holder();
+    let Some(node) = node_from_object(scope, holder) else {
+        return;
+    };
+    let html = if value.is_null() {
+        String::new()
+    } else {
+        value.to_rust_string_lossy(scope)
+    };
+    let xml = owner_is_xml_document(scope, holder);
+    apply_inner_html(scope, node, &html, xml);
+}
+
+/// Returns the serialized children of a node for the page global.
+///
+/// The second argument says whether the owner document is an XML one: the
+/// getter then follows the XML fragment serialization algorithm.
 pub(crate) fn inner_html(
     scope: &mut PinScope<'_, '_>,
     arguments: FunctionCallbackArguments<'_>,
@@ -350,11 +438,8 @@ pub(crate) fn inner_html(
     let Some(node) = node_argument(scope, arguments.get(0)) else {
         return;
     };
-    let markup =
-        with_session(|session| dom::inner_html(&session.document, node)).unwrap_or_default();
-    if let Some(markup) = string(scope, &markup) {
-        return_value.set(markup.into());
-    }
+    let xml = arguments.get(1).is_true();
+    write_inner_html(scope, node, xml, &mut return_value);
 }
 /// Runs `setAttribute`.
 pub(crate) fn element_set_attribute(
@@ -444,6 +529,7 @@ fn write_attribute_ns(
     }) {
         Some(Ok(())) => {
             super::super::attrs::note_attribute_realm(scope, node, namespace, local);
+            super::super::connection::script_attribute_changed(scope, node);
             // Replacing a handler attribute such as `onwheel` keeps its
             // listener, which must read the new text on the next dispatch.
             if namespace.is_empty() {
@@ -483,6 +569,7 @@ pub(crate) fn write_attribute(
     }) {
         Some(Ok(())) => {
             super::super::attrs::note_attribute_realm(scope, node, "", name);
+            super::super::connection::script_attribute_changed(scope, node);
             note_content_handler(scope, node, name, value);
             if observing {
                 super::super::mutation::announce_attribute(
@@ -525,25 +612,37 @@ fn note_content_handler(scope: &mut PinScope<'_, '_>, node: NodeId, name: &str, 
     let object = node_object(scope, node);
     let _ = hook.call(scope, object.into(), &[name.into(), value.into()]);
 }
-/// Replaces the children of an element with a parsed HTML fragment.
-pub(crate) fn set_inner_html(
-    scope: &mut PinScope<'_, '_>,
-    arguments: FunctionCallbackArguments<'_>,
-    _return_value: ReturnValue<'_, Value>,
-) {
-    let Some(node) = node_argument(scope, arguments.get(0)) else {
-        throw_type_error(scope, "not a DOM node");
-        return;
-    };
-    let html = arguments.get(1).to_rust_string_lossy(scope);
+/// Replaces the children of an element with a parsed fragment.
+///
+/// `xml` selects the XML parser: a markup error then throws `SyntaxError` and
+/// leaves the tree unchanged.
+fn apply_inner_html(scope: &mut PinScope<'_, '_>, node: NodeId, html: &str, xml: bool) {
     let observing = super::super::mutation::observing(scope);
     let before = if observing {
         session_children(node)
     } else {
         Vec::new()
     };
-    match with_session_mut(|session| dom::set_inner_html(&mut session.document, node, &html)) {
-        Some(Ok(())) => {
+    let result = if xml {
+        match with_session_mut(|session| dom::set_xml_inner_html(&mut session.document, node, html))
+        {
+            Some(Ok(true)) => Ok(()),
+            Some(Ok(false)) => {
+                throw_dom_exception(scope, "SyntaxError", "the markup is not well-formed XML");
+                return;
+            }
+            Some(Err(error)) => Err(error),
+            None => return,
+        }
+    } else {
+        match with_session_mut(|session| dom::set_inner_html(&mut session.document, node, html)) {
+            Some(Ok(())) => Ok(()),
+            Some(Err(error)) => Err(error),
+            None => return,
+        }
+    };
+    match result {
+        Ok(()) => {
             super::super::shadow::notify(scope, node);
             let added = session_children(node);
             for child in &added {
@@ -561,9 +660,26 @@ pub(crate) fn set_inner_html(
                 }
             }
         }
-        Some(Err(error)) => throw_dom_error(scope, error),
-        None => {}
+        Err(error) => throw_dom_error(scope, error),
     }
+}
+
+/// Replaces the children of an element for the page global.
+///
+/// The third argument says whether the owner document is an XML one: the
+/// markup then parses as XML and a syntax error throws `SyntaxError`.
+pub(crate) fn set_inner_html(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = node_argument(scope, arguments.get(0)) else {
+        throw_type_error(scope, "not a DOM node");
+        return;
+    };
+    let html = arguments.get(1).to_rust_string_lossy(scope);
+    let xml = arguments.get(2).is_true();
+    apply_inner_html(scope, node, &html, xml);
 }
 /// Reads `Element.outerHTML`.
 pub(crate) fn outer_html(

@@ -196,7 +196,10 @@ runs promise jobs between steps and page network work advances.
   `href`, because a case compares a header with `location.toString()`.
 - One `.any.js` file gets the `self.GLOBAL` object of a window run, so
   `self.GLOBAL.isWorker()` answers. A `.window.js` file gets the window
-  document without it, as the WPT server builds it.
+  document without it, as the WPT server builds it. A worker loads its script
+  and `importScripts` through `set_worker_script_loader`, which serves the real
+  `testharness.js`; the page script loader returns an empty `testharness.js`
+  because the parser would run the harness a second time.
 - The runner calls `ScriptRealm::pump` before each timer step, so page network
   work advances between steps. The realm starts a request through the
   `zip_js::Network` the host gave it, and `pump` settles its promise.

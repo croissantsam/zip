@@ -1365,6 +1365,15 @@ pub(crate) fn document_write(
         text.push_str(&value.to_rust_string_lossy(scope));
     }
     let bytes = text.len();
+    let global = scope.get_current_context().global(scope);
+    if let Some(key) = string(scope, "__zipIgnoreDestructiveWrites") {
+        if global
+            .get(scope, key.into())
+            .is_some_and(|value| value.boolean_value(scope))
+        {
+            return;
+        }
+    }
     let page = with_session(|session| session.page);
     let root = root_of_receiver(scope, arguments.this());
     let is_page = root == page;
@@ -1395,17 +1404,6 @@ pub(crate) fn document_write(
                 // A document with no browsing context never runs the scripts
                 // its parser made, even after a tree moves one into a page.
                 crate::connection::mark_subtree(root);
-                let inserted = with_session(|session| {
-                    dom::find_element_in(&session.document, root, "body").and_then(|body| {
-                        session
-                            .document
-                            .node(body)
-                            .map(|node| node.children().to_vec())
-                    })
-                })
-                .flatten()
-                .unwrap_or_default();
-                super::super::positional::attach_declarative_shadow_roots(scope, &inserted);
             }
         }
         Some(Err(error)) => throw_dom_error(scope, error),
@@ -2267,23 +2265,14 @@ fn resource_content_type(
     }
 }
 
-/// Reads `document.contentType`.
-pub(crate) fn document_get_content_type(
-    scope: &mut PinScope<'_, '_>,
-    _name: Local<'_, Name>,
-    arguments: PropertyCallbackArguments<'_>,
-    mut return_value: ReturnValue<'_, Value>,
-) {
-    let holder = arguments.holder();
+/// Reads the content type of one document object.
+fn document_content_type(scope: &mut PinScope<'_, '_>, holder: Local<'_, Object>) -> String {
     let noted = noted_content_type(scope, holder);
     // A noted type wins, except for plain XML: the namespace of the document
     // element may still make it XHTML or SVG, and a creator notes
     // `application/xml` before it adds that element.
     if let Some(content_type) = noted.as_deref().filter(|noted| *noted != "application/xml") {
-        if let Some(value) = string(scope, content_type) {
-            return_value.set(value.into());
-        }
-        return;
+        return content_type.to_owned();
     }
     let root = root_of_receiver(scope, holder);
     // A document loaded from a resource reports the type its URL names. The
@@ -2295,34 +2284,46 @@ pub(crate) fn document_get_content_type(
         && root.is_some()
         && let Some(content_type) = resource_content_type(scope, holder)
     {
-        if let Some(value) = string(scope, content_type) {
-            return_value.set(value.into());
-        }
-        return;
+        return content_type.to_owned();
     }
-    let content_type = with_session(|session| {
+    with_session(|session| {
         let root = root?;
         let document = &session.document;
         let content_type = document.content_type(root)?;
         // An XML document whose element is in the XHTML namespace is an XHTML
         // document. The store only knows HTML and XML.
         if content_type != "application/xml" {
-            return Some(content_type);
+            return Some(content_type.to_owned());
         }
         // A document the creator made from a namespace keeps that namespace in
         // its content type: XHTML reports `application/xhtml+xml` and SVG
         // reports `image/svg+xml`. MathML and an empty namespace stay XML.
         if document_element_has_namespace(document, root, XHTML_NAMESPACE) {
-            return Some("application/xhtml+xml");
+            return Some("application/xhtml+xml".to_owned());
         }
         if document_element_has_namespace(document, root, SVG_NAMESPACE) {
-            return Some("image/svg+xml");
+            return Some("image/svg+xml".to_owned());
         }
-        Some(content_type)
+        Some(content_type.to_owned())
     })
     .flatten()
-    .unwrap_or("text/html");
-    if let Some(content_type) = string(scope, content_type) {
+    .unwrap_or_else(|| "text/html".to_owned())
+}
+
+/// Reports whether one document object is an XML document.
+pub(crate) fn document_is_xml(scope: &mut PinScope<'_, '_>, holder: Local<'_, Object>) -> bool {
+    document_content_type(scope, holder) != "text/html"
+}
+
+/// Reads `document.contentType`.
+pub(crate) fn document_get_content_type(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let content_type = document_content_type(scope, arguments.holder());
+    if let Some(content_type) = string(scope, &content_type) {
         return_value.set(content_type.into());
     }
 }

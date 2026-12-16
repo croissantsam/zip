@@ -588,7 +588,10 @@
     var document = documentOf(node);
     for (var index = 0; index < args.length; index++) {
       var value = args[index];
-      if (value instanceof Node) {
+      // A node of another realm is still a node: `instanceof` compares the
+      // prototypes of one realm, so it would turn a frame node into text.
+      if (value !== null && typeof value === 'object' &&
+          typeof value.nodeType === 'number') {
         nodes.push(value);
       } else {
         nodes.push(document.createTextNode(String(value)));
@@ -669,10 +672,16 @@
     configurable: true
   });
 
+  function xmlOwner(node) {
+    var owner = node.ownerDocument;
+    return owner !== null && owner !== undefined &&
+      typeof owner.contentType === 'string' && owner.contentType !== 'text/html';
+  }
   Object.defineProperty(Element.prototype, 'innerHTML', {
-    get: function () { return globalThis.__zipInnerHTML(this); },
+    get: function () { return globalThis.__zipInnerHTML(this, xmlOwner(this)); },
     set: function (value) {
-      globalThis.__zipSetInnerHTML(this, value === null ? '' : String(value));
+      globalThis.__zipSetInnerHTML(
+        this, value === null ? '' : String(value), xmlOwner(this));
     },
     configurable: true
   });
