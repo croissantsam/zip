@@ -806,6 +806,9 @@
       }
       dispatchLifecycle(document, 'readystatechange');
       dispatchLifecycle(document, 'DOMContentLoaded');
+      if (typeof globalThis.__zipSmilScheduleTicker === 'function') {
+        try { globalThis.__zipSmilScheduleTicker(); } catch (error) {}
+      }
       var windowLoadEvent = new HarnessEvent('load');
       for (var index = 0; index < state.loadHandlers.length; index += 1) {
         try {

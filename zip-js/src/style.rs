@@ -1676,7 +1676,7 @@ const CLASSES: &str = r#"
           : specifiedSvgValue(unsetParent, name, depth + 1);
       }
       var mode = found.source === 'attr' ||
-        (found.source === 'animation' && def.kind === 'd') ? 'attribute' : 'specified';
+        (found.source === 'animation' && (def.kind === 'd' || def.geom)) ? 'attribute' : 'specified';
       var normalized;
       if (name === 'width' || name === 'height') {
         normalized = normalizeLength(def, text, mode, {fontSize: 16});

@@ -25,6 +25,9 @@ const SOURCE: &str = r#"
   var NEXT_TICK = new WeakMap();
   var WATCHED = new WeakSet();
   var TICKER_SCHEDULED = false;
+  var TIMELINE_CACHE = new WeakMap();
+  var TIMELINE_VERSION = 0;
+  function bumpTimeline() { TIMELINE_VERSION++; }
   var PREVIOUS = globalThis.__zipSvgAnimatedValue;
 
   function now() { return Date.now(); }
@@ -238,8 +241,7 @@ const SOURCE: &str = r#"
     var target = findById(animation, reference.id);
     if (!isElement(target)) return null;
     if (!isAnimationElement(target)) return null;
-    var info = intervalAt(target, root, t, depth + 1, false);
-    if (info === null) info = intervalAt(target, root, t, depth + 1, true);
+    var info = intervalAt(target, root, t, depth + 1, true);
     if (info === null) return null;
     if (reference.event === 'repeat') {
       var dur = parseDuration(target);
@@ -343,10 +345,10 @@ const SOURCE: &str = r#"
                   accept = false;
                 }
               }
-              if (accept) runtime.begins.push(stamp);
+              if (accept) { runtime.begins.push(stamp); bumpTimeline(); }
             }
           } else {
-            if (isFinite(stamp)) runtime.ends.push(stamp);
+            if (isFinite(stamp)) { runtime.ends.push(stamp); bumpTimeline(); }
           }
           scheduleTicker();
         }
@@ -354,7 +356,138 @@ const SOURCE: &str = r#"
     }
   }
 
+  function timelineStartsFor(animation, map) {
+    var entry = map.get(animation);
+    return entry === undefined ? [] : entry.slice();
+  }
+  function buildSyncTimeline(root, time) {
+    var animations = allAnimations(root);
+    var map = new WeakMap();
+    var horizon = time + 10;
+    if (horizon < 10) horizon = 10;
+    function ensure(animation) {
+      var entry = map.get(animation);
+      if (entry === undefined) {
+        entry = [];
+        map.set(animation, entry);
+      }
+      return entry;
+    }
+    function addTime(animation, value, limitOnly) {
+      if (!isFinite(value) || value < 0) return false;
+      if (limitOnly && value > horizon) return false;
+      var list = ensure(animation);
+      for (var i = 0; i < list.length; i++) {
+        if (Math.abs(list[i] - value) < 1e-9) return false;
+      }
+      if (list.length >= 10000) return false;
+      list.push(value);
+      list.sort(function (a, b) { return a - b; });
+      return true;
+    }
+    // Static clock begin times and runtime-created begins.
+    for (var ai = 0; ai < animations.length; ai++) {
+      var animation = animations[ai];
+      var parts = parseBeginList(animation.getAttribute('begin'));
+      for (var pi = 0; pi < parts.length; pi++) {
+        var part = parts[pi].trim();
+        if (part === '' || part === 'indefinite') continue;
+        if (splitReference(part) !== null) continue;
+        var clock = parseClock(part);
+        if (clock !== null && isFinite(clock) && clock >= 0) {
+          addTime(animation, clock, false);
+        }
+      }
+      var runtime = runtimeOf(animation);
+      for (var rb = 0; rb < runtime.begins.length; rb++) {
+        addTime(animation, runtime.begins[rb], false);
+      }
+    }
+    // Propagate syncbase references to a fixed point.
+    var changed = true;
+    var passes = 0;
+    while (changed && passes < 4000) {
+      changed = false;
+      passes++;
+      for (var ci = 0; ci < animations.length; ci++) {
+        var current = animations[ci];
+        var currentParts = parseBeginList(current.getAttribute('begin'));
+        for (var cpi = 0; cpi < currentParts.length; cpi++) {
+          var spec = currentParts[cpi].trim();
+          if (spec === '' || spec === 'indefinite') continue;
+          var ref = splitReference(spec);
+          if (ref === null) continue;
+          var target = findById(current, ref.id);
+          if (!isElement(target) || !isAnimationElement(target)) continue;
+          var targetStarts = timelineStartsFor(target, map);
+          if (targetStarts.length === 0) continue;
+          var dur = parseDuration(target);
+          var repeat = parseRepeat(target);
+          var total = relativeEnd(target);
+          var staticEnds = [];
+          var endParts = parseEndList(target);
+          for (var ep = 0; ep < endParts.length; ep++) {
+            var endClock = parseClock(endParts[ep].trim());
+            if (endClock !== null && isFinite(endClock)) staticEnds.push(endClock);
+          }
+          var targetRuntime = runtimeOf(target);
+          for (var re = 0; re < targetRuntime.ends.length; re++) {
+            if (isFinite(targetRuntime.ends[re])) staticEnds.push(targetRuntime.ends[re]);
+          }
+          for (var ti = 0; ti < targetStarts.length; ti++) {
+            var start = targetStarts[ti];
+            var end = dur < 0 ? start : (isFinite(total) ? start + total : Infinity);
+            for (var se = 0; se < staticEnds.length; se++) {
+              if (staticEnds[se] >= start && staticEnds[se] < end) end = staticEnds[se];
+            }
+            var candidate = null;
+            if (ref.event === 'repeat') {
+              if (!isFinite(dur) || dur <= 0 || ref.repeat <= 0) continue;
+              if (isFinite(repeat.count) && ref.repeat >= repeat.count) continue;
+              candidate = start + ref.repeat * dur;
+            } else if (ref.event === 'end' || ref.event === 'endEvent') {
+              if (!isFinite(end)) continue;
+              candidate = end;
+            } else if (ref.event === 'repeatEvent') {
+              if (!isFinite(dur) || dur <= 0) continue;
+              candidate = start + dur;
+            } else if (ref.event === 'begin' || ref.event === 'beginEvent') {
+              candidate = start;
+            } else {
+              continue;
+            }
+            if (candidate === null) continue;
+            candidate += ref.offset || 0;
+            if (addTime(current, candidate, true)) changed = true;
+          }
+        }
+      }
+    }
+    return map;
+  }
+  function syncTimelineFor(root, time) {
+    var cached = TIMELINE_CACHE.get(root);
+    if (cached !== undefined && cached.time === time &&
+        cached.version === TIMELINE_VERSION) {
+      return cached.map;
+    }
+    var map = buildSyncTimeline(root, time);
+    TIMELINE_CACHE.set(root, {time: time, version: TIMELINE_VERSION, map: map});
+    return map;
+  }
+  function hasSyncbaseBegin(animation) {
+    var parts = parseBeginList(animation.getAttribute('begin'));
+    for (var i = 0; i < parts.length; i++) {
+      var ref = splitReference(parts[i].trim());
+      if (ref !== null && ref.event !== 'click' && ref.event !== 'accesskey') return true;
+    }
+    return false;
+  }
   function beginTimes(animation, root, t, depth) {
+    if ((depth || 0) === 0) {
+      var timelineMap = syncTimelineFor(root, t);
+      if (timelineMap.has(animation)) return timelineMap.get(animation).slice();
+    }
     var times = [];
     var parts = parseBeginList(animation.getAttribute('begin'));
     for (var i = 0; i < parts.length; i++) {
@@ -448,11 +581,6 @@ const SOURCE: &str = r#"
           dur: dur, repeat: repeat, fill: fill, future: true};
       }
       return null;
-    }
-    if (allowNext === true && isFinite(chosen.end) && chosen.end <= t &&
-        isFinite(nextStart) && nextStart > t) {
-      return {start: nextStart, end: nextStart + relativeEnd(animation),
-        dur: dur, repeat: repeat, fill: fill, future: true};
     }
     chosen.nextStart = nextStart;
     return chosen;
@@ -2055,6 +2183,8 @@ const SOURCE: &str = r#"
           for (var k = 0; k < keyTimes.length; k++) {
             if (progress >= keyTimes[k]) selected = k;
           }
+        } else if (BOOLEAN_ATTRIBUTES[attr] && mode !== 'discrete') {
+          selected = Math.max(0, Math.min(count - 1, Math.ceil(progress * count) - 1));
         } else {
           selected = Math.max(0, Math.min(count - 1, Math.floor(progress * count)));
         }
@@ -2253,6 +2383,7 @@ const SOURCE: &str = r#"
           if (runtime.begins[rb] <= newTime) keptBegins.push(runtime.begins[rb]);
         }
         runtime.begins = keptBegins;
+        bumpTimeline();
         var keptEnds = [];
         for (var re = 0; re < runtime.ends.length; re++) {
           if (runtime.ends[re] <= newTime) keptEnds.push(runtime.ends[re]);
@@ -2264,6 +2395,31 @@ const SOURCE: &str = r#"
       var oldActive = oldInfo !== null && oldTime >= oldInfo.start && oldTime < oldInfo.end;
       var newActive = newInfo !== null && newTime >= newInfo.start && newTime < newInfo.end;
       if (newTime > oldTime) {
+        var seekDur = parseDuration(animation);
+        if (newActive && isFinite(seekDur) && seekDur > 0) {
+          var seekRepeat = parseRepeat(animation);
+          var crossed = 0;
+          var firstIteration = 0;
+          var lastIteration = 0;
+          for (var boundaryIteration = 1; boundaryIteration <= 10000; boundaryIteration++) {
+            if (isFinite(seekRepeat.count) && boundaryIteration >= seekRepeat.count) break;
+            var boundaryTime = newInfo.start + seekDur * boundaryIteration;
+            if (boundaryTime >= newInfo.end) break;
+            if (boundaryTime > oldTime && boundaryTime <= newTime) {
+              if (crossed === 0) firstIteration = boundaryIteration;
+              lastIteration = boundaryIteration;
+              crossed++;
+            }
+          }
+          if (crossed > 1) {
+            var repeatSeekKey = 'seek-repeat:' + String(newInfo.start) + ':' + String(lastIteration);
+            if (runtime.states[repeatSeekKey] !== true) {
+              runtime.states[repeatSeekKey] = true;
+              void firstIteration;
+              deferEvent(animation, 'repeatEvent', lastIteration);
+            }
+          }
+        }
         if (newActive) {
           if (!oldActive) {
             var key = 'begin:' + intervalKey(newInfo);
@@ -2294,6 +2450,25 @@ const SOURCE: &str = r#"
     }
   }
 
+  function intervalList(animation, root, starts, atTime) {
+    var list = [];
+    var dur = parseDuration(animation);
+    var total = relativeEnd(animation);
+    for (var i = 0; i < starts.length; i++) {
+      var start = starts[i];
+      var end = dur < 0 ? start : (isFinite(total) ? start + total : Infinity);
+      var ends = endTimes(animation, root, atTime, start, 0);
+      for (var e = 0; e < ends.length; e++) {
+        if (ends[e] >= start && ends[e] < end) end = ends[e];
+      }
+      if (i + 1 < starts.length && starts[i + 1] > start && starts[i + 1] < end) {
+        end = starts[i + 1];
+      }
+      list.push({start: start, end: end});
+    }
+    return list;
+  }
+
   function tickEvents(root, oldTime, newTime) {
     if (newTime <= oldTime) return;
     var animations = allAnimations(root);
@@ -2301,36 +2476,22 @@ const SOURCE: &str = r#"
       var animation = animations[i];
       var starts = beginTimes(animation, root, newTime, 0);
       var dur = parseDuration(animation);
-      var repeat = parseRepeat(animation);
       var tickRuntime = runtimeOf(animation);
       for (var s = 0; s < starts.length; s++) {
         var start = starts[s];
-        if (start >= oldTime && start <= newTime) {
-          if (start > oldTime && start > 0) {
-            var beforeInfo = intervalAt(animation, root, start - 1e-7, 0, false);
-            if (beforeInfo !== null && beforeInfo.start < start && beforeInfo.end >= start) {
-              var restartEndKey = 'tick-restart-end:' + String(start);
-              if (tickRuntime.states[restartEndKey] !== true) {
-                tickRuntime.states[restartEndKey] = true;
-                dispatchAnimationEvent(animation, 'endEvent');
-              }
-            }
-          }
-          var tickBeginKey = 'tick-begin:' + String(start);
-          if (tickRuntime.states[tickBeginKey] !== true) {
-            tickRuntime.states[tickBeginKey] = true;
-            dispatchAnimationEvent(animation, 'beginEvent');
-          }
-        }
         if (isFinite(dur) && dur > 0) {
-          var runtime = runtimeOf(animation);
           var total = relativeEnd(animation);
+          var repeat = parseRepeat(animation);
           var iteration = 1;
           var boundary = start + dur;
           var limit = Math.min(start + total, newTime);
           while (boundary <= limit && (isFinite(repeat.count) ? iteration < repeat.count : true)) {
             if (boundary > oldTime && boundary <= newTime) {
-              dispatchAnimationEvent(animation, 'repeatEvent', iteration);
+              var repeatKey = 'tick-repeat:' + String(start) + ':' + String(iteration);
+              if (tickRuntime.states[repeatKey] !== true) {
+                tickRuntime.states[repeatKey] = true;
+                dispatchAnimationEvent(animation, 'repeatEvent', iteration);
+              }
             }
             iteration++;
             boundary = start + dur * iteration;
@@ -2338,9 +2499,26 @@ const SOURCE: &str = r#"
           }
         }
       }
-      var info = intervalAt(animation, root, newTime, 0, false);
-      if (info !== null && isFinite(info.end) && info.end > oldTime && info.end <= newTime) {
-        dispatchAnimationEvent(animation, 'endEvent');
+      var intervals = intervalList(animation, root, starts, newTime);
+      var events = [];
+      for (var v = 0; v < intervals.length; v++) {
+        var iv = intervals[v];
+        if (iv.start >= oldTime && iv.start <= newTime) {
+          events.push({time: iv.start, kind: 'begin', key: 'tick-begin:' + String(iv.start)});
+        }
+        if (isFinite(iv.end) && iv.end > oldTime && iv.end <= newTime) {
+          events.push({time: iv.end, kind: 'end', key: 'tick-end:' + String(iv.start)});
+        }
+      }
+      events.sort(function (a, b) {
+        if (a.time !== b.time) return a.time - b.time;
+        return a.kind === 'end' ? -1 : 1;
+      });
+      for (var ev = 0; ev < events.length; ev++) {
+        var item = events[ev];
+        if (tickRuntime.states[item.key] === true) continue;
+        tickRuntime.states[item.key] = true;
+        dispatchAnimationEvent(animation, item.kind === 'end' ? 'endEvent' : 'beginEvent');
       }
     }
   }
@@ -2364,16 +2542,20 @@ const SOURCE: &str = r#"
     for (var i = 0; i < animations.length; i++) {
       var animation = animations[i];
       var starts = beginTimes(animation, root, time, 0);
-      for (var s = 0; s < starts.length; s++) {
-        if (starts[s] > time && starts[s] < next) next = starts[s];
-      }
-      var info = intervalAt(animation, root, time, 0, false);
-      if (info !== null) {
-        if (info.end > time && info.end < next) next = info.end;
-        var dur = parseDuration(animation);
-        if (isFinite(dur) && dur > 0 && info.start + dur > time &&
-            info.start + dur < next) {
-          next = info.start + dur;
+      var intervals = intervalList(animation, root, starts, time);
+      var dur = parseDuration(animation);
+      var repeat = parseRepeat(animation);
+      for (var v = 0; v < intervals.length; v++) {
+        var iv = intervals[v];
+        if (iv.start > time && iv.start < next) next = iv.start;
+        if (isFinite(iv.end) && iv.end > time && iv.end < next) next = iv.end;
+        if (isFinite(dur) && dur > 0 && (repeat.count === Infinity || repeat.count > 1)) {
+          var maxIter = isFinite(repeat.count) ? Math.min(repeat.count - 1, 10000) : 10000;
+          for (var it = 1; it <= maxIter; it++) {
+            var boundary = iv.start + dur * it;
+            if (boundary >= iv.end) break;
+            if (boundary > time && boundary < next) { next = boundary; break; }
+          }
         }
       }
     }
@@ -2455,6 +2637,7 @@ const SOURCE: &str = r#"
           currentTime(root) < current.end) return;
     }
     runtime.begins.push(time);
+    bumpTimeline();
     scheduleTicker();
   }
 
@@ -2468,6 +2651,7 @@ const SOURCE: &str = r#"
       return;
     }
     runtimeOf(animation).ends.push(time);
+    bumpTimeline();
     scheduleTicker();
   }
 
@@ -2548,9 +2732,19 @@ const SOURCE: &str = r#"
       if (root === null) throw new DOMException('No current interval', 'InvalidStateError');
       var time = currentTime(root);
       var info = intervalAt(this, root, time, 0, true);
-      if (info === null || !isFinite(info.start) ||
-          (isFinite(info.end) && time >= info.end)) {
+      if (info === null || !isFinite(info.start)) {
         throw new DOMException('No current interval', 'InvalidStateError');
+      }
+      if (isFinite(info.end) && time >= info.end) {
+        var starts = beginTimes(this, root, time, 0);
+        var nextStart = Infinity;
+        for (var si = 0; si < starts.length; si++) {
+          if (starts[si] > time && starts[si] < nextStart) nextStart = starts[si];
+        }
+        if (!isFinite(nextStart)) {
+          throw new DOMException('No current interval', 'InvalidStateError');
+        }
+        return nextStart;
       }
       return info.start;
     });
@@ -2621,6 +2815,7 @@ const SOURCE: &str = r#"
       var result = original.apply(this, arguments);
       if (isElement(element)) {
         if (isAnimationElement(element) || element.localName === 'svg') {
+          bumpTimeline();
           var root = svgRootFor(element);
           if (root !== null) {
             var state = ROOT_STATE.get(root);
@@ -2649,22 +2844,9 @@ const SOURCE: &str = r#"
   };
 
   globalThis.__zipSmilTrackListeners = trackListeners;
+  globalThis.__zipSmilScheduleTicker = scheduleTicker;
   globalThis.__zipSmilScheduleFor = function (target) {
     if (isAnimationElement(target)) scheduleTicker();
-  };
-  globalThis.__zipSmil = {
-    currentTime: function (root) { return currentTime(root); },
-    parseClock: parseClock,
-    scheduleTicker: scheduleTicker,
-    smilValue: smilValue,
-    validate: validateAnimationValues,
-    parseLength: parseLengthValue,
-    intervalAt: intervalAt,
-    beginTimes: beginTimes,
-    allAnimations: allAnimations,
-    seekEvents: seekEvents,
-    parseDuration: parseDuration,
-    dispatch: dispatchAnimationEvent
   };
   globalThis.__zipSmilCacheKey = function (element) {
     var root = svgRootFor(element);
