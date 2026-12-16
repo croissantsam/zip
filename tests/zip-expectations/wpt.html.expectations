@@ -8543,7 +8543,6 @@ fail html/semantics/scripting-1/the-template-element/template-for/template-for-m
 fail html/semantics/scripting-1/the-template-element/template-for/template-for-move-marker-while-appending.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail html/semantics/scripting-1/the-template-element/template-for/template-for-move-start-while-appending.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail html/semantics/scripting-1/the-template-element/template-for/template-for-move-while-appending.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
-fail html/semantics/scripting-1/the-template-element/template-for/template-for-multiple-cases.html @wpt.html 414 tests, 396 passed, 18 failed, 0 timed out, 4.1s
 fail html/semantics/scripting-1/the-template-element/template-for/template-for-navigateerror-dynamic-markup-insertion.html @wpt.html 9 tests, 0 passed, 1 failed, 8 timed out, 0.2s
 fail html/semantics/scripting-1/the-template-element/template-for/template-for-only-html-001.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail html/semantics/scripting-1/the-template-element/template-for/template-for-pagehide-dynamic-markup-insertion.html @wpt.html 8 tests, 0 passed, 8 failed, 0 timed out, 1.0s

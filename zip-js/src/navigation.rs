@@ -1155,7 +1155,8 @@ const NAVIGATION: &str = r#"
         flags.forcePush !== true && globalThis.__zipDocumentLoaded !== true) {
       kind = 'replace';
     }
-    if (flags.replace === true || (!userInitiated && target === here)) {
+    if (flags.replace === true ||
+        (!userInitiated && flags.historyAPI !== true && target === here)) {
       kind = 'replace';
     }
     var suppressChange = stripHash(here) === 'about:blank' &&
@@ -1181,13 +1182,53 @@ const NAVIGATION: &str = r#"
       sameDocument: sameDocument,
       detached: false
     };
+    var frameElement = globalThis.frameElement;
+    var inFrame = frameElement !== undefined && frameElement !== null &&
+      typeof frameElement === 'object';
+    var parentHref = null;
+    if (inFrame) {
+      try {
+        if (globalThis.parent && globalThis.parent !== globalThis &&
+            globalThis.parent.location &&
+            typeof globalThis.parent.location.href === 'string') {
+          parentHref = globalThis.parent.location.href;
+        }
+      } catch (error) {}
+    }
+    if (inFrame && parentHref !== null && !sameDocument &&
+        !sameOrigin(target, parentHref)) {
+      if (navigateFrameElement(frameElement, target, {
+        mode: kind,
+        state: entryState
+      })) {
+        return true;
+      }
+    }
+    var sourceElement = flags.sourceElement === undefined ? null : flags.sourceElement;
+    if (sourceElement !== null && sourceElement !== undefined &&
+        sourceElement.ownerDocument) {
+      try {
+        var sourceView = sourceElement.ownerDocument.defaultView;
+        if (sourceView && (sourceView.__zipOpaqueOrigin === true ||
+            sourceView.origin === 'null' ||
+            (sourceView.location && sourceView.location.origin === 'null'))) {
+          sourceElement = null;
+        }
+        if (sourceElement !== null && sourceView && sourceView.frameElement &&
+            typeof sourceView.frameElement.getAttribute === 'function' &&
+            (sourceView.frameElement.getAttribute('sandbox') !== null ||
+             sourceView.frameElement.getAttribute('srcdoc') !== null)) {
+          sourceElement = null;
+        }
+      } catch (error) {}
+    }
     var event = instance.__navigateEvent(kind, destinationRecord, {
       canIntercept: sameDocument || sameOrigin(target, here),
       cancelable: true,
       userInitiated: userInitiated === true,
       hashChange: hashChange,
       info: flags.info,
-      sourceElement: flags.sourceElement,
+      sourceElement: sourceElement,
       downloadRequest: flags.downloadRequest,
       formData: flags.formData,
       fresh: true
@@ -1201,9 +1242,6 @@ const NAVIGATION: &str = r#"
     }
     var intercepted = event.__intercepted === true;
     if (!sameDocument) {
-      var frameElement = globalThis.frameElement;
-      var inFrame = frameElement !== undefined && frameElement !== null &&
-        typeof frameElement === 'object';
       if (!intercepted && inFrame &&
           navigateFrameElement(frameElement, target, {
             mode: kind,
@@ -1415,32 +1453,60 @@ const NAVIGATION: &str = r#"
         typeof transfer.entries.length !== 'number' || transfer.entries.length === 0) {
       return;
     }
-    entries.length = 0;
-    current = 0;
+    var newOrigin = originOf(url);
+    var kept = [];
     for (var index = 0; index < transfer.entries.length; index++) {
       var item = transfer.entries[index];
-      var entry = createEntry(item.url, item.key, item.id, item.state, false);
+      if (originOf(item.url) === newOrigin) {
+        kept.push(item);
+      }
+    }
+    if (kept.length === 0 && (mode === 'reload' || mode === 'traverse')) {
+      kept.push({
+        url: url, key: uuid(), id: uuid(), state: undefined,
+        sameDocument: false, scrollY: undefined
+      });
+    }
+    entries.length = 0;
+    current = 0;
+    for (var keptIndex = 0; keptIndex < kept.length; keptIndex++) {
+      var keptItem = kept[keptIndex];
+      var entry = createEntry(keptItem.url, keptItem.key, keptItem.id, keptItem.state, false);
       var record = RECORDS.get(entry);
-      record.scrollY = item.scrollY;
+      record.scrollY = keptItem.scrollY;
       entries.push(entry);
     }
     var at = Number(transfer.current);
     if (!(at >= 0 && at < entries.length)) at = entries.length - 1;
+    if (entries.length === 0) at = 0;
     current = at;
     if (mode === 'reload') {
-      RECORDS.get(entries[current]).sameDocument = true;
+      if (entries.length > 0) RECORDS.get(entries[current]).sameDocument = true;
     } else if (mode === 'traverse') {
       var target = Number(targetIndex);
-      if (target >= 0 && target < entries.length) current = target;
-      RECORDS.get(entries[current]).sameDocument = true;
+      if (target >= 0 && target < transfer.entries.length) {
+        var wantedKey = transfer.entries[target].key;
+        for (var findIndex = 0; findIndex < entries.length; findIndex++) {
+          if (RECORDS.get(entries[findIndex]).key === wantedKey) {
+            current = findIndex;
+            break;
+          }
+        }
+      }
+      if (entries.length > 0) RECORDS.get(entries[current]).sameDocument = true;
     } else if (mode === 'replace') {
       var replaced = createEntry(url, uuid(), uuid(), undefined, true);
       entries[current] = replaced;
     } else {
       var added = createEntry(url, uuid(), uuid(), undefined, true);
-      entries.length = current + 1;
-      entries.push(added);
-      current = entries.length - 1;
+      if (entries.length === 0) {
+        entries.push(added);
+        current = 0;
+      } else {
+        entries.length = current + 1;
+        entries.push(added);
+        current = entries.length - 1;
+      }
     }
     reindex();
     if (typeof globalThis.__zipHistoryRestore === 'function') {

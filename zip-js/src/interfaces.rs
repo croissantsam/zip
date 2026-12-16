@@ -844,9 +844,11 @@ const CLASSES: &str = r#"
       if (frameElement !== null && frameElement !== undefined &&
           typeof frameElement.getAttribute === 'function') {
         var sandbox = frameElement.getAttribute('sandbox');
+        var documentUrl = globalThis.document && globalThis.document.URL;
         if ((sandbox !== null &&
              String(sandbox).toLowerCase().indexOf('allow-same-origin') < 0) ||
-            frameElement.getAttribute('srcdoc') !== null) {
+            frameElement.getAttribute('srcdoc') !== null ||
+            documentUrl === 'about:blank') {
           sourceElement = null;
         }
       }

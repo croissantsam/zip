@@ -1,5 +1,12 @@
 //! A page's JavaScript realm, kept open across evaluations.
 
+/// The most V8 platform tasks one `pump` runs before it returns to the host.
+///
+/// A task is a background job, such as the compilation of one WebAssembly
+/// module. A test file can chain hundreds of them, so a turn drains every
+/// task that is ready; the bound keeps one turn from running forever.
+const TASKS_PER_TURN: usize = 256;
+
 use crate::ScriptError;
 use crate::ScriptHost;
 use std::cell::RefCell;
@@ -111,6 +118,7 @@ pub(crate) fn open_frame_realm<'s>(
         super::serializer::install(scope)?;
         super::storage::install(scope)?;
         super::canvas::install(scope)?;
+        super::audio::install(scope)?;
         super::positional::install(scope)?;
         super::navigation::install(scope)?;
         super::streaming::install(scope)?;
@@ -584,6 +592,7 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| super::serializer::install(scope))
                 .and_then(|()| super::storage::install(scope))
                 .and_then(|()| super::canvas::install(scope))
+                .and_then(|()| super::audio::install(scope))
                 .and_then(|()| super::positional::install(scope))
                 .and_then(|()| super::navigation::install(scope))
                 .and_then(|()| super::streaming::install(scope))
@@ -626,8 +635,18 @@ impl<'a> ScriptRealm<'a> {
         // platform tasks, not on promise jobs: run what is ready without
         // blocking, then let its promise jobs settle below. This runs
         // before the scope opens, because the scope borrows the isolate.
+        // A file can chain hundreds of compilations, so drain every task
+        // that is ready in this turn, with a bound: one task per turn
+        // would cost a turn per module and could exhaust the stall budget
+        // of the host loop.
         let platform = v8::V8::get_current_platform();
-        let ran_task = v8::Platform::pump_message_loop(&platform, &self.isolate, false);
+        let mut ran_task = false;
+        for _ in 0..TASKS_PER_TURN {
+            if !v8::Platform::pump_message_loop(&platform, &self.isolate, false) {
+                break;
+            }
+            ran_task = true;
+        }
         let mut count = finished.len() + parts.len();
         let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut self.isolate));
         let scope = &mut handle_scope.init();

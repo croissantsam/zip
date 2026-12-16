@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use zip_engine::{Page, RgbaImage, ViewportSize};
 
 fn inline(suite: &Path, html: &str, page: &str) -> String {
-    let base = Path::new(page).parent().map_or_else(|| suite.to_path_buf(), |d| suite.join(d));
+    let base = Path::new(page)
+        .parent()
+        .map_or_else(|| suite.to_path_buf(), |d| suite.join(d));
     let mut out = String::new();
     let mut pos = 0;
     while let Some(offset) = html[pos..].find("<link") {
@@ -113,7 +115,11 @@ fn summary(name: &str, image: &RgbaImage) {
                     for (dx, dy) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)] {
                         let nx = cx as i32 + dx;
                         let ny = cy as i32 + dy;
-                        if nx < 0 || ny < 0 || nx >= image.width() as i32 || ny >= image.height() as i32 {
+                        if nx < 0
+                            || ny < 0
+                            || nx >= image.width() as i32
+                            || ny >= image.height() as i32
+                        {
                             continue;
                         }
                         let ni = (ny as u32 * image.width() + nx as u32) as usize;

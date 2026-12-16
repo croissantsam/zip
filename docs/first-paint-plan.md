@@ -147,13 +147,22 @@ never from reading the code.
 
 | Run | Cases | Pass | Fail | Skip |
 |---|---|---|---|---|
-| `css/`, engine against engine | 18,990 | 1,430 | 1,678 | 15,882 |
+| `css/`, engine against engine | 18,990 | 1,449 | 1,659 | 15,882 |
 | `css/css-text`, engine against engine | 1,547 | 297 | 63 | 1,187 |
 
-- Full run: 1,430 pass, 1,678 fail and 15,882 skip with reason 8,558 `text`,
+- Full run: 1,449 pass, 1,659 fail and 15,882 skip with reason 8,558 `text`,
   4,065 `script`, 1,643 `resource`, 1,328 `element`, 271 `color` and 17
-  `missing`. The expectation file comes from that run, 17,560 entries, and
-  `compare --complete` says `17560 expected outcomes matched`.
+  `missing`. The expectation file comes from that run, 17,541 entries, and
+  `compare --complete` says `17541 expected outcomes matched`.
+- Grid static-position alignment covers vertical writing modes and `safe`
+  overflow. Vertical writing swaps grid tracks onto the physical axes, normal
+  grid items follow the vertical block and inline directions and shrink to fit
+  their cell when alignment is not `stretch`, and safe alignment uses an
+  inset-modified containing block before it falls back to the start edge.
+  `css/css-grid/abspos` goes from 47 pass and 18 fail to 65 pass and 0 fail,
+  and `css/css-grid` goes from 204 pass and 298 fail to 223 pass and 279 fail.
+  The full run gains 19 pages and loses none: 1,449 pass, 1,659 fail and
+  15,882 skip.
 - Grid abspos static positions are aligned in the grid area its placement names,
   or in the content box when the grid container is not its containing block,
   and right-to-left grid containers mirror their columns. The alignment reads
@@ -556,9 +565,9 @@ never from reading the code.
 - `cargo clippy -p zip-layout -p zip-paint -p zip-style -p zip-wpt-reftest
   --all-targets -- -D warnings`: clean. The workspace run stops earlier, in
   `zip-js`, on five functions the network work still leaves unused.
-- `cargo run -p zip-conformance -- check`: 17,560 entries, 1,678 known failures,
+- `cargo run -p zip-conformance -- check`: 17,541 entries, 1,659 known failures,
   15,882 skipped.
-- `cargo run -p zip-conformance -- compare --complete`: 17,560 matched.
+- `cargo run -p zip-conformance -- compare --complete`: 17,541 matched.
 - `cargo run -p zip-wpt-reftest -- --verify-passes --jobs 4 --references
   target/reftest-references` (before Solo Lot 2): 1,206 passes, 255 confirmed,
   951 disproved, 0 unverified, in 709 s. The disproved set is large because Chromium draws the
@@ -611,10 +620,10 @@ never from reading the code.
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance-status.md` says which scope it uses.
-- The full run of the pin gives 1,430 pass, 1,678 fail and 15,882 skip: 271
+- The full run of the pin gives 1,449 pass, 1,659 fail and 15,882 skip: 271
   pairs paint the same single color (`color`), 8,558 have text in another font,
   1,643 need a resource, 1,328 hold an element the engine cannot paint, 4,065
-  run a script and 17 lack the reference file. 1,430 of 18,990 files is 7.5%,
+  run a script and 17 lack the reference file. 1,449 of 18,990 files is 7.6%,
   and every other file carries a stated reason, as §16 requires.
 
 ## Risks

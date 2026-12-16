@@ -1680,7 +1680,11 @@ const EVENTS: &str = r#"
     'onpointermove', 'onpointerout', 'onpointerover', 'onpointerup', 'onpopstate',
     'onreadystatechange', 'onreset', 'onresize', 'onscroll',     'onend', 'onselect', 'onstorage',
     'onrepeat', 'onsubmit', 'ontoggle', 'ontouchend', 'ontouchmove', 'ontouchstart', 'onunload',
-    'onvisibilitychange', 'onwheel'
+    'onvisibilitychange', 'onwheel',
+    // The Web Audio handler attributes: a scheduled source, a context that
+    // changed state, an offline render that finished and a worklet processor
+    // that failed.
+    'onended', 'onstatechange', 'oncomplete', 'onprocessorerror', 'onsinkchange'
   ];
 
   function handlerMap(target) {

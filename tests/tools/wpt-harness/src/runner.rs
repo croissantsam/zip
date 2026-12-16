@@ -400,11 +400,11 @@ fn html_variants(html: &str) -> Vec<String> {
             let key_end = cursor + eq;
             let key = lower_tag[cursor..key_end]
                 .trim()
-                .trim_start_matches(|c: char| c.is_whitespace() || c == '<' || c == 'm' || c == 'e' || c == 't' || c == 'a');
+                .trim_start_matches(|c: char| {
+                    c.is_whitespace() || c == '<' || c == 'm' || c == 'e' || c == 't' || c == 'a'
+                });
             let mut value_start = key_end + 1;
-            while value_start < tag.len()
-                && tag.as_bytes()[value_start].is_ascii_whitespace()
-            {
+            while value_start < tag.len() && tag.as_bytes()[value_start].is_ascii_whitespace() {
                 value_start += 1;
             }
             if value_start >= tag.len() {

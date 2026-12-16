@@ -283,6 +283,15 @@ fn layout_children_floating(
             .trim()
             .eq_ignore_ascii_case("rtl")
     });
+    let parent_style = styles.get(parent);
+    let definite_width = matches!(
+        length(parent_style, PropertyId::Width),
+        Some(value) if !matches!(value, Length::Auto)
+    );
+    let definite_height = matches!(
+        length(parent_style, PropertyId::Height),
+        Some(value) if !matches!(value, Length::Auto)
+    );
     let mut top = content.y;
     let mut pending_bottom: f32 = 0.0;
     let mut first = true;
@@ -361,12 +370,12 @@ fn layout_children_floating(
                 + metrics.padding_left
                 + metrics.padding_right
                 + 2.0 * metrics.border_width;
-            if container_block_right || (!container_vertical && container_rtl) {
+            if (container_block_right || (!container_vertical && container_rtl)) && definite_width {
                 let margin_right = float::margin(style, PropertyId::MarginRight, content.width);
                 let desired_x = content.x + content.width - margin_right - border_width;
                 child_parent.x = desired_x - metrics.margin_left;
             }
-            if container_vertical && container_rtl {
+            if container_vertical && container_rtl && definite_height {
                 if let Some(height) = used_height_in(style, content.height, Some(flow.viewport)) {
                     let margin_bottom =
                         float::margin(style, PropertyId::MarginBottom, content.width);

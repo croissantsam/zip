@@ -56,6 +56,23 @@ Implemented rule families:
 
 `html-its/` is ignored as upstream does.
 
+## Limitations
+
+- The XML parser is not validating. It reports the first well-formedness error
+  and stops.
+- It reads XML 1.0 only.
+- Custom entities are internal general entities with simple ASCII names.
+  External entities (`SYSTEM`, `PUBLIC`) and parameter entities (`%name`) are
+  skipped and never resolved. Markup declarations are not validated.
+- The replacement text of an entity is inserted as text, not parsed as markup.
+  A `<` that comes from an entity inside an attribute value is not rejected.
+- Nested custom entity references stop at 16 levels, and one expanded value
+  stops at 1 MiB.
+- CDATA sections, comments and processing instructions have no nested
+  constructs.
+- No file of `conformance-checkers/` uses a custom entity, so the suite has no
+  case for custom entities.
+
 ## Layout
 
 - `src/lib.rs`: crate docs, re-exports and rule identifiers.
