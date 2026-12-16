@@ -312,7 +312,7 @@ const CLASSES: &str = r#"
     return list;
   }
 
-  function defineTokenList(name, attribute, supported) {
+  function defineTokenList(name, attribute, supported, reflect) {
     Object.defineProperty(globalThis.__zipPrototypes.element, name, {
       get: function () {
         // The getter is on `Element.prototype`, so an element that the
@@ -320,8 +320,14 @@ const CLASSES: &str = r#"
         if (!supported(this)) { return undefined; }
         return listOf(this, attribute);
       },
-      // An assignment is ignored, so a strict-mode write does not throw.
-      set: function () {},
+      // An assignment is ignored, so a strict-mode write does not throw,
+      // unless the attribute forwards its value to the content attribute.
+      set: function (value) {
+        if (reflect === true && supported(this) &&
+            typeof this.setAttribute === 'function') {
+          this.setAttribute(attribute, String(value));
+        }
+      },
       enumerable: true,
       configurable: true
     });
@@ -351,7 +357,7 @@ const CLASSES: &str = r#"
   });
   defineTokenList('sandbox', 'sandbox', function (element) {
     return element.namespaceURI === HTML && isOneOf(element, ['iframe']);
-  });
+  }, true);
   defineTokenList('sizes', 'sizes', function (element) {
     return element.namespaceURI === HTML && isOneOf(element, ['link']);
   });

@@ -529,14 +529,6 @@ pub(crate) fn clear() {
     });
 }
 
-/// Reports whether a page or worker message waits for delivery.
-pub(crate) fn has_pending() -> bool {
-    STATE.with(|cell| {
-        let state = cell.borrow();
-        !state.to_page.is_empty() || !state.to_worker.is_empty()
-    })
-}
-
 /// Delivers queued worker messages in the current turn of the event loop.
 pub(crate) fn pump(scope: &mut PinScope<'_, '_>) -> usize {
     let mut count = 0;
@@ -813,6 +805,7 @@ fn install_worker(
     super::blob::install(scope)?;
     super::encode::install(scope)?;
     super::net::install(scope)?;
+    super::wasm::install(scope)?;
     super::xhr::install(scope)?;
     super::events::install(scope)?;
     super::abort::install(scope)?;

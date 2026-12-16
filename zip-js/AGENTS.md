@@ -122,6 +122,14 @@ CSS layout or the shell.
 - `crypto.subtle.digest` comes from `src/crypto.js`, installed in the page,
   frame and worker realms. It covers SHA-256 and resolves to an `ArrayBuffer`;
   another algorithm rejects with a `NotSupportedError`.
+- `WebAssembly.compileStreaming` and `WebAssembly.instantiateStreaming` come
+  from `src/wasm.js`, installed after `net` in the page, frame and worker
+  realms, because V8 leaves the streaming functions to the host. They await
+  the source, require a 2xx non-opaque `Response` whose `Content-Type` is
+  exactly `application/wasm` and whose body is undisturbed and unlocked, read it
+  expecting `Uint8Array` chunks (another chunk rejects with `TypeError`),
+  then compile or instantiate through V8. The rest of the `WebAssembly`
+  namespace is V8's own.
 - A `fetch` of a `blob:` URL of the realm reads the blob from the object URL
   lookup without a socket. A `Range` field with one byte range answers `206`
   with `Content-Range` and the selected bytes; a range the standard rejects,
@@ -597,7 +605,8 @@ a  plain `location` object. The setters go back through the brick, so a value
 whose `element.style` property takes a string as `PutForwards=cssText`),
 `parser` (`DOMParser`), `selection` (`Selection`, `getSelection`),
 `move_before` (`Node.moveBefore`), `shadow` (`attachShadow`, `ShadowRoot`),
-`net` (`Headers`, `Request`, `Response`, `fetch`), `url_api` (`URL`),
+`net` (`Headers`, `Request`, `Response`, `fetch`),
+`wasm` (`WebAssembly.compileStreaming`, `WebAssembly.instantiateStreaming`), `url_api` (`URL`),
 `search_params` (`URLSearchParams`, `URL.prototype.searchParams`),
 `blob` (`Blob`, `TextDecoder`, `TextEncoder`), `xhr` (`XMLHttpRequest`),
 `cookie` (`document.cookie`, `document.URL`, the page location),

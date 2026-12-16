@@ -561,7 +561,7 @@ class Response:
     def write_status_headers(self):
         # Writes the status line and the headers to the writer, so a handler
         # that streams its body itself owns the framing, as in wptserve.
-        status = self.status or (200, b"OK")
+        status = self.status if self.status is not None else (200, b"OK")
         if isinstance(status, int):
             status = (status, b"OK")
         code, reason = int(status[0]), status[1]
@@ -635,7 +635,7 @@ elif raw_out and not body_out:
 elif not response.add_required_headers:
     out = raw_out + body_out
 else:
-    status = response.status or (200, b"OK")
+    status = response.status if response.status is not None else (200, b"OK")
     # A handler may set a bare code, as `response.status = 302`, or the pair the
     # WPT response object takes.
     if isinstance(status, int):

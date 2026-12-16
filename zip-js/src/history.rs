@@ -187,8 +187,11 @@ const HISTORY: &str = r#"
     }
     delta = delta < 0 ? Math.ceil(delta) : Math.floor(delta);
     if (delta === 0) {
-      // A zero delta reloads the page, and it fires no event.
-      globalThis.__zipHistoryGo(0);
+      if (typeof globalThis.__zipNavigationHistoryReload === 'function') {
+        globalThis.__zipNavigationHistoryReload();
+      } else {
+        globalThis.__zipHistoryGo(0);
+      }
       return;
     }
     var target = current + delta;
@@ -248,6 +251,18 @@ const HISTORY: &str = r#"
       urls.push(base);
     }
     current = count - 1;
+  };
+
+  globalThis.__zipHistoryRestore = function (list, states, index) {
+    if (!Array.isArray(list) || list.length === 0) return;
+    entries.length = 0;
+    urls.length = 0;
+    for (var slot = 0; slot < list.length; slot++) {
+      entries.push(states && states[slot] !== undefined ? states[slot] : null);
+      urls.push(String(list[slot]));
+    }
+    var at = Number(index);
+    current = at >= 0 && at < entries.length ? at : entries.length - 1;
   };
 
   globalThis.__zipHistoryCurrentStateText = function () {

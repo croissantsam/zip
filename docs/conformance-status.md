@@ -13,7 +13,7 @@ number, and keep the other sections free of counts.
 Counts from runs on 2026-12-14, 2026-12-15 and 2026-12-16, at pin `3d7a5a5`.
 Take new counts from a new run, never from this page.
 
-**WPT progress: 11,028 of 57,209 test files pass whole = 19.3 %.**
+**WPT progress: 11,343 of 57,209 test files pass whole = 19.8 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml` or `.svg` file under `tests/wpt`
 except `tools/`, excluding support and reference files (names with `-ref.`,
@@ -26,10 +26,10 @@ scope. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 11,028 | 19.3 % | — |
-| Fail | 16,043 | 28.0 % | 34.7 % |
-| Skip | 20,970 | 36.7 % | 45.4 % |
-| Not run | 9,168 | 16.0 % | 19.9 % |
+| Pass whole | 11,343 | 19.8 % | — |
+| Fail | 15,710 | 27.5 % | 34.3 % |
+| Skip | 21,311 | 37.3 % | 46.5 % |
+| Not run | 8,845 | 15.5 % | 19.3 % |
 | **Total** | **57,209** | **100 %** | **100 %** |
 
 A skipped file ran in a runner that could not test it. A file that is not run
@@ -39,16 +39,16 @@ has no runner yet.
 
 | Part | Test files | Pass | Fail | Skip | Not run | Remaining | Share of remaining |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `css/` reftests | 18,990 | 1,430 | 1,678 | 15,882 | 0 | 17,560 | 38.0 % |
-| Areas with no runner | 8,933 | 0 | 0 | 0 | 8,933 | 8,933 | 19.3 % |
-| `css/` testharness | 8,414 | 896 | 7,171 | 112 | 235 | 7,518 | 16.3 % |
-| `html/` outside parser | 8,949 | 3,213 | 3,658 | 2,078 | 0 | 5,736 | 12.4 % |
+| `css/` reftests | 18,990 | 1,430 | 1,678 | 15,882 | 0 | 17,560 | 38.3 % |
+| Areas with no runner | 8,610 | 0 | 0 | 0 | 8,610 | 8,610 | 18.8 % |
+| `css/` testharness | 8,414 | 896 | 7,171 | 112 | 235 | 7,518 | 16.4 % |
+| `html/` outside parser | 8,949 | 3,220 | 3,342 | 2,387 | 0 | 5,729 | 12.5 % |
 | `conformance-checkers/` | 4,172 | 4,081 | 0 | 91 | 0 | 91 | 0.2 % |
 | `svg/` | 1,587 | 372 | 466 | 749 | 0 | 1,215 | 2.6 % |
 | `referrer-policy/` | 1,483 | 0 | 1,479 | 4 | 0 | 1,483 | 3.2 % |
 | `content-security-policy/` | 899 | 21 | 407 | 471 | 0 | 878 | 1.9 % |
 | `mathml/` | 500 | 5 | 212 | 283 | 0 | 495 | 1.1 % |
-| `navigation-api/` | 494 | 73 | 375 | 46 | 0 | 421 | 0.9 % |
+| `navigation-api/` | 494 | 126 | 322 | 46 | 0 | 368 | 0.8 % |
 | `mixed-content/` | 387 | 0 | 0 | 387 | 0 | 387 | 0.8 % |
 | `shadow-dom/` | 396 | 70 | 272 | 54 | 0 | 326 | 0.7 % |
 | `webvtt/` | 328 | 0 | 74 | 254 | 0 | 328 | 0.7 % |
@@ -56,10 +56,11 @@ has no runner yet.
 | `fetch/` | 278 | 28 | 37 | 213 | 0 | 250 | 0.5 % |
 | `xhr/` | 245 | 159 | 79 | 7 | 0 | 86 | 0.2 % |
 | `dom/` | 692 | 568 | 114 | 10 | 0 | 124 | 0.3 % |
+| `wasm/` | 323 | 255 | 36 | 32 | 0 | 68 | 0.1 % |
 | `cookies/` | 82 | 22 | 7 | 53 | 0 | 60 | 0.1 % |
 | `domparsing/` | 96 | 85 | 10 | 1 | 0 | 11 | 0.0 % |
 | `url/` | 6 | 5 | 1 | 0 | 0 | 1 | 0.0 % |
-| **Total** | **57,209** | **11,028** | **16,043** | **20,970** | **9,168** | **46,181** | **100 %** |
+| **Total** | **57,209** | **11,343** | **15,710** | **21,311** | **8,845** | **45,866** | **100 %** |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:
@@ -67,14 +68,13 @@ the parser reads `.dat` files and the `url/` runner reads JSON files.
 
 The `Areas with no runner` row expands by top-level area, under the same
 scope rule and pin — counted with the whole-suite scope script in
-[Reproduce every number](#reproduce-every-number). It is the long tail: 220
+[Reproduce every number](#reproduce-every-number). It is the long tail: 219
 top-level areas, none dominant. Every file here is `Not run` by
 definition — no runner has ever executed it — so Pass, Fail and Skip
 are 0 and Remaining equals Test files throughout:
 
 | Area | Test files | Pass | Fail | Skip | Not run | Remaining | Share of remaining |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `wasm/` | 323 | 0 | 0 | 0 | 323 | 323 | 0.7 % |
 | `webaudio/` | 301 | 0 | 0 | 0 | 301 | 301 | 0.7 % |
 | `scroll-animations/` | 271 | 0 | 0 | 0 | 271 | 271 | 0.6 % |
 | `wai-aria/` | 270 | 0 | 0 | 0 | 270 | 270 | 0.6 % |
@@ -157,8 +157,8 @@ are 0 and Remaining equals Test files throughout:
 | `notifications/` | 25 | 0 | 0 | 0 | 25 | 25 | 0.1 % |
 | `pointerlock/` | 24 | 0 | 0 | 0 | 24 | 24 | 0.1 % |
 | `webstorage/` | 24 | 0 | 0 | 0 | 24 | 24 | 0.1 % |
-| `cors/` | 23 | 0 | 0 | 0 | 23 | 23 | 0.0 % |
-| `speech-api/` | 23 | 0 | 0 | 0 | 23 | 23 | 0.0 % |
+| `cors/` | 23 | 0 | 0 | 0 | 23 | 23 | 0.1 % |
+| `speech-api/` | 23 | 0 | 0 | 0 | 23 | 23 | 0.1 % |
 | `density-size-correction/` | 22 | 0 | 0 | 0 | 22 | 22 | 0.0 % |
 | `document-picture-in-picture/` | 22 | 0 | 0 | 0 | 22 | 22 | 0.0 % |
 | `battery-status/` | 21 | 0 | 0 | 0 | 21 | 21 | 0.0 % |
@@ -294,7 +294,7 @@ are 0 and Remaining equals Test files throughout:
 | `web-monetization/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
 | `webrtc-ice/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
 | `webtransport/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
-| **Areas with no runner** | **8,933** | **0** | **0** | **0** | **8,933** | **8,933** | **19.3 %** |
+| **Areas with no runner** | **8,610** | **0** | **0** | **0** | **8,610** | **8,610** | 18.8 % |
 
 The html5lib parser cases in `html/syntax/parsing/resources/*.dat` pass whole,
 and all 1,376 `url/` cases pass.
@@ -494,8 +494,9 @@ waits for an event or a promise that never settles. The usual missing APIs:
   insert. The partial-update files pass whole, including the parser-options
   and Trusted Types files: `createParserOptions` vets the options before any
   hierarchy check, and `createHTML` handles the markup when it is absent.
+- `<template for>` patches run for markup inserted by the parser, `setHTMLUnsafe`, `streamAppendHTMLUnsafe` and the streaming parser: `<?start>` and `<?end>` markers, `contentmethod`, `shadowrootmode`, sanitizer rules, custom element upgrades, and patch finalization at the end of a stream. The remaining template-for files need pagehide or navigation, cross-document moves, scoped custom element registries or `activeTemplateAttributeFilter`.
 - A `<template shadowrootmode>` in inserted markup becomes the shadow root of its parent, and the template leaves the tree. A script that lands in the contents of a template never runs, and one that lands in an inserted shadow root's host markup runs as usual. Declarative shadow roots also attach when the parser reads a page or frame, when a node is cloned or imported, and in `Document.parseHTMLUnsafe`, with the host record, slot assignment and `ElementInternals` available. `Element.prototype.getHTML` and `ShadowRoot.prototype.getHTML` serialize the shadow trees with their options.
-- The navigation API constructors validate their dictionaries, `navigation.reload()` exists, multiple `intercept()` handlers run in order and reject as one promise, `intercept()` rejects a detached frame, and `history.pushState`, `history.replaceState` and fragment links announce their navigations through the navigation events. `updateCurrentEntry()` checks its active-frame, opaque-origin and serialization conditions in order. A committed same-document navigation updates `location`, `document.URL` and the error event fields.
+- The navigation API constructors validate their dictionaries, `navigation.reload()` exists, multiple `intercept()` handlers run in order and reject as one promise, `intercept()` rejects a detached frame, and `history.pushState`, `history.replaceState` and fragment links announce their navigations through the navigation events. `updateCurrentEntry()` checks its active-frame, opaque-origin and serialization conditions in order. A committed same-document navigation updates `location`, `document.URL` and the error event fields. Same-document navigations keep the entry list in step: `navigation.navigate()` and location writes push or replace, replace keeps the entry key, fragment navigations carry the navigation API state, `navigation.back()`, `forward()` and `traverseTo()` update the location and fire the traversal events, history traversal restores entries and `history.pushState` and `replaceState` update the entries only when the navigate event is not canceled. Keys and ids are UUIDs.
 - A processing instruction has an attribute list: `data` carries the attributes
   as character references, a clone re-parses it, and `setAttribute`,
   `removeAttribute`, `hasAttributes` and `getAttributeNames` answer. A live
@@ -668,7 +669,9 @@ and `wpt.url-harness.expectations` records `failure.html`, which still fails
 - `css/` testharness files that need HTTPS, server templating, ES modules or
   workers. The `css/` reftests carry their own skips in `wpt.reftest.expectations`.
 - The long tail of WPT areas that has no suite of its own (expanded in
-  "The record").
+  "The record"). The largest of them, `webaudio/`, is planned in
+  [`webaudio-plan.md`](webaudio-plan.md): the harness already runs it, and
+  the audio surface itself does not exist yet.
 - `.worker.js` files, which need a worker runtime, and the variant `.sub.*`
   files, which another file includes.
 - Tests that need HTTPS, server templating or a second origin.
@@ -793,6 +796,12 @@ for area in html css; do
     --expectations "tests/zip-expectations/wpt.$area.expectations" \
     --results "target/wpt.$area.results" --complete
 done
+
+# Part 2h: the wasm cases, then compare.
+cargo run -p zip-wpt-harness -- wasm --out target/wpt.wasm.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.wasm.expectations \
+  --results target/wpt.wasm.results --complete
 
 # Part 3: the url cases, then compare.
 cargo run -p zip-wpt-url -- --out target/wpt.url.results --details

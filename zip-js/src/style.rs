@@ -1291,7 +1291,24 @@ const CLASSES: &str = r#"
         var selector = selectors[at].trim();
         if (selector === '') continue;
         try {
-          if (typeof element.matches === 'function' && element.matches(selector)) {
+          var selectorMatched = typeof element.matches === 'function' && element.matches(selector);
+          if (!selectorMatched) {
+            var classMatch = /^\.([A-Za-z_][A-Za-z0-9_-]*)$/.exec(selector);
+            if (classMatch !== null) {
+              var classText = element.getAttribute('class');
+              if (typeof globalThis.__zipSvgAnimatedValue === 'function') {
+                try {
+                  var animatedClass = globalThis.__zipSvgAnimatedValue(element, 'class');
+                  if (animatedClass !== null && animatedClass !== undefined) classText = String(animatedClass);
+                } catch (error) {}
+              }
+              if (classText !== null && classText !== undefined) {
+                var classTokens = String(classText).trim().split(/\s+/);
+                selectorMatched = classTokens.indexOf(classMatch[1]) !== -1;
+              }
+            }
+          }
+          if (selectorMatched) {
             matched = true;
             break;
           }
@@ -1748,7 +1765,17 @@ const CLASSES: &str = r#"
       put(items, inline[at].name, inline[at].value, inline[at].important);
     }
     if (find(items, 'display') === -1) {
-      put(items, 'display', defaultDisplay(element), false);
+      var displayValue = defaultDisplay(element);
+      if (typeof globalThis.__zipSvgAnimatedValue === 'function') {
+        try {
+          var animatedDisplay = globalThis.__zipSvgAnimatedValue(element, 'display');
+          if (animatedDisplay !== null && animatedDisplay !== undefined &&
+              String(animatedDisplay).trim() !== '') {
+            displayValue = String(animatedDisplay).trim();
+          }
+        } catch (error) {}
+      }
+      put(items, 'display', displayValue, false);
     }
     if (find(items, 'visibility') === -1) {
       put(items, 'visibility', inherited(element, 'visibility', 'visible'), false);

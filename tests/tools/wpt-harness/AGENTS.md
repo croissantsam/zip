@@ -140,6 +140,9 @@ runs promise jobs between steps and page network work advances.
   settle.
 - A file whose tests stop settling after 400 quiet turns ends with those tests
   counted as timeouts, and the first failure line says how many never finished.
+  A quiet turn sleeps 1 ms: a turn is only a few evaluations, so without the
+  wait the budget could burn faster than a V8 background task (a WebAssembly
+  compilation pumped by `ScriptRealm::pump`) needs to finish and post.
 - A file that runs longer than 180 seconds is stopped through
   `ScriptRealm::abort_handle` and recorded as a failure with "the file ran
   longer than 180 seconds". A script that loops forever, such as a custom
@@ -163,6 +166,9 @@ runs promise jobs between steps and page network work advances.
   streams its bytes to the socket while it runs, so a page request can read
   the head and body before the handler exits; a handler that fails before it
   writes anything answers `500`.
+- A `.wasm` file is served as `application/wasm`, as wptserve serves it, so
+  `WebAssembly.instantiateStreaming` sees the MIME type it requires; a
+  `.headers` sidecar can still override it, which the wrong-MIME cases use.
 - A handler may return a body, `(headers, body)` or `(status, headers, body)`,
   as the WPT server takes them, and reads `request.GET`, `request.POST`,
   `request.headers`, `request.method`, `request.body`, `request.client_address`,

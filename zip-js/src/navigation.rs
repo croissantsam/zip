@@ -67,8 +67,25 @@ const NAVIGATION: &str = r#"
     return hash < 0 ? '' : url.slice(hash);
   }
 
+  function fragmentText(url) {
+    var hash = url.indexOf('#');
+    return hash < 0 ? '' : url.slice(hash + 1);
+  }
+
   function sameDocumentURL(left, right) {
     return stripHash(String(left)) === stripHash(String(right));
+  }
+
+  function originOf(url) {
+    try {
+      return new URL(String(url)).origin;
+    } catch (error) {
+      return '';
+    }
+  }
+
+  function sameOrigin(left, right) {
+    return originOf(left) === originOf(right);
   }
 
   // Resolves a URL and keeps a trailing empty fragment marker, as the URL
@@ -117,23 +134,199 @@ const NAVIGATION: &str = r#"
     return hex;
   }
 
+  function trustEvent(event) {
+    if (typeof globalThis.__zipTrustEvent === 'function') {
+      try {
+        globalThis.__zipTrustEvent(event);
+      } catch (error) {}
+    }
+    return event;
+  }
+
   function navigateErrorEvent(error, filename) {
     var message = error !== null && error !== undefined &&
       error.name !== undefined && error.message !== undefined
       ? String(error.name) + ': ' + String(error.message)
       : String(error);
-    return new ErrorEvent('navigateerror', {
+    return trustEvent(new ErrorEvent('navigateerror', {
       message: message,
       filename: typeof filename === 'string' && filename !== '' ? filename : address(),
       lineno: 1,
       colno: 1,
       error: error
-    });
+    }));
   }
 
   function hashTextOf(href) {
     var fragment = fragmentOf(href);
     return fragment === '#' ? '' : fragment;
+  }
+
+  // Scroll state of the document. The bindings have no layout, so the offset
+  // of a fragment target comes from the heights of the siblings before it.
+  var scrollX = 0;
+  var scrollY = 0;
+  var scrollAnchor = null;
+  var scrollGeneration = 0;
+  var targetFragment = null;
+
+  function overflowAnchorNone() {
+    try {
+      var document_ = globalThis.document;
+      if (document_ === null || document_ === undefined ||
+          typeof document_.querySelectorAll !== 'function') {
+        return false;
+      }
+      var styles = document_.querySelectorAll('style');
+      for (var index = 0; index < styles.length; index++) {
+        var text = String(styles[index].textContent || '');
+        if (/overflow-anchor\s*:\s*none/i.test(text)) {
+          return true;
+        }
+      }
+    } catch (error) {}
+    return false;
+  }
+
+  function heightPx(element) {
+    try {
+      var style = typeof element.getAttribute === 'function'
+        ? element.getAttribute('style') : null;
+      if (typeof style !== 'string') return 0;
+      var match = /(?:^|;)\s*height\s*:\s*([0-9.]+)(px|vh|vw|%)?/i.exec(style);
+      if (match === null) return 0;
+      var number = parseFloat(match[1]);
+      var unit = match[2] || 'px';
+      var vh = typeof globalThis.innerHeight === 'number' ? globalThis.innerHeight : 768;
+      var vw = typeof globalThis.innerWidth === 'number' ? globalThis.innerWidth : 1024;
+      if (unit === 'vh') return number * vh / 100;
+      if (unit === 'vw') return number * vw / 100;
+      return number;
+    } catch (error) {
+      return 0;
+    }
+  }
+
+  function offsetTop(element) {
+    var total = 0;
+    var node = element;
+    while (node !== null && node !== undefined && node.nodeType === 1) {
+      var name = String(node.localName || '').toLowerCase();
+      if (name === 'body' || name === 'html') break;
+      for (var sibling = node.previousElementSibling; sibling !== null &&
+           sibling !== undefined; sibling = sibling.previousElementSibling) {
+        total += heightPx(sibling);
+      }
+      node = node.parentElement;
+    }
+    return total;
+  }
+
+  function currentScrollY() {
+    if (scrollAnchor !== null && scrollAnchor.element !== null &&
+        scrollAnchor.element !== undefined && scrollAnchor.element.isConnected !== false &&
+        !overflowAnchorNone()) {
+      return Math.max(0, offsetTop(scrollAnchor.element) + scrollAnchor.delta);
+    }
+    return Math.max(0, scrollY);
+  }
+
+  function setScrollY(value, anchor) {
+    scrollY = Number(value) || 0;
+    scrollAnchor = anchor || null;
+  }
+
+  function scrollToFragment(fragment) {
+    var decoded = fragment;
+    try {
+      decoded = decodeURIComponent(fragment);
+    } catch (error) {}
+    var element = null;
+    if (decoded !== '' && globalThis.document &&
+        typeof globalThis.document.getElementById === 'function') {
+      try {
+        element = globalThis.document.getElementById(decoded);
+      } catch (error) {}
+    }
+    if (element !== null && element !== undefined) {
+      setScrollY(offsetTop(element), { element: element, delta: 0 });
+    } else {
+      setScrollY(0, null);
+    }
+    scrollGeneration += 1;
+  }
+
+  function setTargetFragment(url) {
+    var fragment = fragmentText(String(url));
+    var decoded = fragment;
+    try {
+      decoded = decodeURIComponent(fragment);
+    } catch (error) {}
+    targetFragment = decoded;
+    globalThis.__zipTargetFragment = decoded;
+  }
+
+  function applyScrollForURL(url, restoreY) {
+    if (restoreY !== undefined && restoreY !== null) {
+      setScrollY(restoreY, null);
+      scrollGeneration += 1;
+    } else {
+      scrollToFragment(fragmentText(String(url)));
+    }
+    setTargetFragment(url);
+  }
+
+  function installScrollSurface() {
+    function define(name, value) {
+      try {
+        Object.defineProperty(globalThis, name, {
+          value: value, writable: true, configurable: true
+        });
+      } catch (error) {}
+    }
+    function defineGetter(name, getter) {
+      try {
+        Object.defineProperty(globalThis, name, {
+          get: getter, configurable: true
+        });
+      } catch (error) {}
+    }
+    defineGetter('scrollX', function () { return scrollX; });
+    defineGetter('scrollY', function () { return currentScrollY(); });
+    defineGetter('pageXOffset', function () { return scrollX; });
+    defineGetter('pageYOffset', function () { return currentScrollY(); });
+    define('scrollTo', function scrollTo(x, y) {
+      if (x !== null && typeof x === 'object') {
+        if (typeof x.left === 'number') scrollX = x.left;
+        if (typeof x.top === 'number') scrollY = x.top;
+      } else {
+        scrollX = Number(x) || 0;
+        scrollY = Number(y) || 0;
+      }
+      scrollAnchor = null;
+      scrollGeneration += 1;
+    });
+    define('scrollBy', function scrollBy(x, y) {
+      var dx = 0;
+      var dy = 0;
+      if (x !== null && typeof x === 'object') {
+        dx = Number(x.left) || 0;
+        dy = Number(x.top) || 0;
+      } else {
+        dx = Number(x) || 0;
+        dy = Number(y) || 0;
+      }
+      scrollX += dx;
+      if (scrollAnchor !== null && !overflowAnchorNone()) {
+        scrollAnchor.delta += dy;
+      } else {
+        scrollY += dy;
+      }
+      scrollGeneration += 1;
+    });
+    define('scroll', function scroll(x, y) {
+      globalThis.scrollTo(x, y);
+    });
   }
 
   function commitLocation(url) {
@@ -191,7 +384,9 @@ const NAVIGATION: &str = r#"
       id: String(id),
       index: 0,
       state: copyState(state),
-      sameDocument: sameDocument !== false
+      sameDocument: sameDocument !== false,
+      detached: false,
+      scrollY: undefined
     });
     return entry;
   }
@@ -228,9 +423,9 @@ const NAVIGATION: &str = r#"
       this.__record = record;
     }
     get url() { return this.__record.url; }
-    get key() { return this.__record.key; }
-    get id() { return this.__record.id; }
-    get index() { return this.__record.index; }
+    get key() { return this.__record.detached ? '' : this.__record.key; }
+    get id() { return this.__record.detached ? '' : this.__record.id; }
+    get index() { return this.__record.detached ? -1 : this.__record.index; }
     get sameDocument() { return this.__record.sameDocument !== false; }
     getState() { return copyState(this.__record.state); }
   }
@@ -272,6 +467,13 @@ const NAVIGATION: &str = r#"
       this.__intercepted = false;
       this.__handled = Promise.resolve();
       this.__scroll = null;
+      this.__scrollMode = 'auto';
+      this.__scrollDone = false;
+      this.__scrollRestore = undefined;
+      this.__scrollGeneration = 0;
+      this.__dispatchComplete = false;
+      this.__finished = false;
+      this.__trusted = false;
     }
     get navigationType() { return this.__navigationType; }
     get destination() { return this.__destination; }
@@ -288,6 +490,9 @@ const NAVIGATION: &str = r#"
       if (this.__canIntercept !== true) {
         throw new DOMException('The navigation cannot be intercepted', 'SecurityError');
       }
+      if (this.__dispatchComplete === true) {
+        throw new DOMException('The navigation event is no longer being dispatched', 'InvalidStateError');
+      }
       var owner = this.__zipWindow;
       if (owner !== undefined && owner !== null &&
           owner.frameElement !== undefined && owner.frameElement !== null &&
@@ -299,8 +504,20 @@ const NAVIGATION: &str = r#"
       }
       this.__intercepted = true;
       var init = options && typeof options === 'object' ? options : {};
-      if (typeof init.scroll === 'function') {
+      if ('handler' in init && init.handler === null) {
+        throw new TypeError('The handler must be a function, "manual", or undefined');
+      }
+      if (typeof init.scroll === 'string') {
+        this.__scrollMode = init.scroll;
+      } else if (typeof init.scroll === 'function') {
         this.__scroll = init.scroll;
+      }
+      if (typeof init.precommitHandler === 'function') {
+        try {
+          init.precommitHandler({
+            addHandler: function () {}
+          });
+        } catch (error) {}
       }
       if (init.handler === 'manual') {
         var resolve;
@@ -319,6 +536,18 @@ const NAVIGATION: &str = r#"
       return undefined;
     }
     scroll() {
+      if (this.__trusted !== true) {
+        throw new DOMException('The event is not trusted', 'SecurityError');
+      }
+      if (this.__intercepted !== true || this.defaultPrevented) {
+        throw new DOMException('The navigation is not intercepted', 'InvalidStateError');
+      }
+      if (this.__dispatchComplete !== true || this.__scrollDone === true ||
+          this.__finished === true) {
+        throw new DOMException('The navigation cannot scroll now', 'InvalidStateError');
+      }
+      this.__scrollDone = true;
+      applyScrollForURL(this.__destination.url, this.__scrollRestore);
       if (this.__scroll !== null) {
         this.__scroll();
       }
@@ -354,6 +583,47 @@ const NAVIGATION: &str = r#"
 
   var entries = [];
   var current = 0;
+  var activeIntercept = null;
+  var navigationGeneration = 0;
+
+  function truncateEntries(length) {
+    for (var index = length; index < entries.length; index++) {
+      var record = RECORDS.get(entries[index]);
+      if (record !== undefined) record.index = -1;
+    }
+    entries.length = length;
+  }
+
+  function fireBeforeUnload() {
+    try {
+      var event = new Event('beforeunload', { cancelable: true });
+      event.returnValue = '';
+      globalThis.dispatchEvent(event);
+      var handler = globalThis.onbeforeunload;
+      if (typeof handler === 'function') {
+        handler.call(globalThis, event);
+      }
+    } catch (error) {}
+  }
+
+  function abortActiveIntercept() {
+    if (activeIntercept === null || activeIntercept.done) return;
+    var record = activeIntercept;
+    activeIntercept = null;
+    record.done = true;
+    var event = record.event;
+    event.__finished = true;
+    var error = abortError('The navigation was aborted');
+    if (event.__zipController !== null && event.__zipController !== undefined) {
+      try {
+        event.__zipController.abort(error);
+      } catch (ignored) {}
+    }
+    try {
+      instance.dispatchEvent(navigateErrorEvent(error, event.__zipAddress));
+    } catch (ignored) {}
+    record.reject(error);
+  }
 
   function reindex() {
     for (var index = 0; index < entries.length; index++) {
@@ -378,9 +648,33 @@ const NAVIGATION: &str = r#"
     reindex();
   }
   seed();
+  setTargetFragment(address());
 
   function abortError(message) {
     return new DOMException(message, 'AbortError');
+  }
+
+  function dispatchCurrentEntryChange(navigation, type, from) {
+    var event = trustEvent(new NavigationCurrentEntryChangeEvent('currententrychange', {
+      navigationType: type,
+      from: from
+    }));
+    navigation.dispatchEvent(event);
+  }
+
+  function scrollModeOf(event) {
+    return event.__scrollMode === 'manual' || event.__scrollMode === 'after-transition'
+      ? event.__scrollMode : 'auto';
+  }
+
+  function prepareScroll(event, url, restoreY, intercepted) {
+    event.__scrollRestore = restoreY;
+    event.__scrollGeneration = scrollGeneration;
+    var mode = scrollModeOf(event);
+    if (intercepted && (mode === 'manual' || mode === 'after-transition')) {
+      return;
+    }
+    applyScrollForURL(url, restoreY);
   }
 
   class Navigation extends EventTarget {
@@ -436,10 +730,7 @@ const NAVIGATION: &str = r#"
       var entry = entries[current];
       var before = entry;
       RECORDS.get(entry).state = cloned;
-      this.dispatchEvent(new NavigationCurrentEntryChangeEvent('currententrychange', {
-        navigationType: null,
-        from: before
-      }));
+      dispatchCurrentEntryChange(this, null, before);
     }
     navigate(url, options) {
       var init = options && typeof options === 'object' ? options : {};
@@ -457,24 +748,48 @@ const NAVIGATION: &str = r#"
       return this.__traverse(current - 1, init);
     }
     reload(options) {
+      abortActiveIntercept();
+      var generation = ++navigationGeneration;
       var init = options && typeof options === 'object' ? options : {};
       var entry = entries[current];
       var record = RECORDS.get(entry);
-      var event = this.__navigateEvent('reload', record, {
+      var here = address();
+      var destinationRecord = {
+        url: here,
+        key: '',
+        id: '',
+        index: -1,
+        state: copyState(record.state),
+        sameDocument: false,
+        detached: false
+      };
+      var event = this.__navigateEvent('reload', destinationRecord, {
         canIntercept: true,
         cancelable: true,
         userInitiated: init.userInitiated === true,
         hashChange: false,
-        info: init.info
+        info: init.info,
+        fresh: true
       });
       var outcome = this.__dispatchNavigate(event);
       if (outcome.canceled) {
         return rejectedResult(outcome.error);
       }
-      this.dispatchEvent(new NavigationCurrentEntryChangeEvent('currententrychange', {
-        navigationType: 'reload',
-        from: entry
-      }));
+      if (generation !== navigationGeneration) {
+        return rejectedResult(abortError('The navigation was aborted'));
+      }
+      var intercepted = event.__intercepted === true;
+      if (intercepted) {
+        dispatchCurrentEntryChange(this, 'reload', entry);
+      }
+      var frameElement = globalThis.frameElement;
+      var inFrame = frameElement !== undefined && frameElement !== null &&
+        typeof frameElement === 'object';
+      if (!intercepted && inFrame &&
+          navigateFrameElement(frameElement, here, { mode: 'reload' })) {
+        return { committed: Promise.resolve(entry), finished: Promise.resolve(entry) };
+      }
+      prepareScroll(event, here, undefined, intercepted);
       return this.__finishIntercept(event, entry);
     }
     forward(options) {
@@ -494,6 +809,8 @@ const NAVIGATION: &str = r#"
       return rejectedResult(new DOMException('No entry with that key', 'InvalidStateError'));
     }
     __traverse(index, init) {
+      abortActiveIntercept();
+      var generation = ++navigationGeneration;
       var destination = entries[index];
       var record = RECORDS.get(destination);
       var before = entries[current];
@@ -505,7 +822,20 @@ const NAVIGATION: &str = r#"
         beforeRecord.sameDocument !== false;
       var hashChange = sameDocument &&
         fragmentOf(record.url) !== fragmentOf(beforeRecord.url);
-      var event = this.__navigateEvent('traverse', record, {
+      if (!sameDocument) fireBeforeUnload();
+      var traverseDestination = record;
+      if (record.state !== undefined) {
+        traverseDestination = {
+          url: record.url,
+          key: '',
+          id: '',
+          index: -1,
+          state: copyState(record.state),
+          sameDocument: record.sameDocument,
+          detached: false
+        };
+      }
+      var event = this.__navigateEvent('traverse', traverseDestination, {
         canIntercept: sameDocument,
         cancelable: sameDocument && !inFrame,
         userInitiated: init.userInitiated === true,
@@ -516,43 +846,94 @@ const NAVIGATION: &str = r#"
       if (outcome.canceled) {
         return rejectedResult(outcome.error);
       }
+      if (generation !== navigationGeneration) {
+        return rejectedResult(abortError('The navigation was aborted'));
+      }
+      var intercepted = event.__intercepted === true;
+      if (!sameDocument) {
+        if (!intercepted && inFrame &&
+            navigateFrameElement(frameElement, record.url, {
+              mode: 'traverse',
+              targetIndex: index
+            })) {
+          return { committed: Promise.resolve(destination), finished: Promise.resolve(destination) };
+        }
+        beforeRecord.scrollY = currentScrollY();
+        current = index;
+        reindex();
+        commitLocation(record.url);
+        if (intercepted) {
+          prepareScroll(event, record.url, record.scrollY, intercepted);
+          dispatchCurrentEntryChange(this, 'traverse', before);
+        } else {
+          setTargetFragment(record.url);
+        }
+        return this.__finishIntercept(event, destination);
+      }
+      beforeRecord.scrollY = currentScrollY();
       current = index;
       reindex();
-      if (sameDocument) {
-        commitLocation(record.url);
-      }
+      commitLocation(record.url);
       if (typeof globalThis.__zipHistorySetIndex === 'function') {
         globalThis.__zipHistorySetIndex(index);
       }
-      if (sameDocument && typeof globalThis.__zipDispatchPopState === 'function') {
+      if (typeof globalThis.__zipDispatchPopState === 'function') {
         var stateText = typeof globalThis.__zipHistoryCurrentStateText === 'function'
           ? globalThis.__zipHistoryCurrentStateText() : '';
         globalThis.__zipDispatchPopState(stateText);
       }
-      var entry = entries[current];
+      prepareScroll(event, record.url, record.scrollY, intercepted);
       var self = this;
       Promise.resolve().then(function () {
-        self.dispatchEvent(new NavigationCurrentEntryChangeEvent('currententrychange', {
-          navigationType: 'traverse',
-          from: before
-        }));
+        dispatchCurrentEntryChange(self, 'traverse', before);
       });
-      return this.__finishIntercept(event, entry);
+      return this.__finishIntercept(event, destination);
     }
     __finishIntercept(event, entry) {
       var self = this;
       var committed = Promise.resolve(entry);
+      var finish = function () {
+        if (event.__scrollMode === 'after-transition' && event.__scrollDone !== true &&
+            event.__scrollGeneration === scrollGeneration) {
+          event.__scrollDone = true;
+          applyScrollForURL(event.__destination.url, event.__scrollRestore);
+        }
+        event.__finished = true;
+        self.dispatchEvent(trustEvent(new Event('navigatesuccess')));
+      };
       if (event.__zipPendingHandler !== true) {
-        Promise.resolve().then(function () {
-          self.dispatchEvent(new Event('navigatesuccess'));
-        });
+        if (event.__intercepted === true) {
+          var pendingFinished = new Promise(function (resolve, reject) {
+            var record = { event: event, resolve: resolve, reject: reject, done: false };
+            activeIntercept = record;
+            Promise.resolve().then(function () {
+              if (record.done) return;
+              record.done = true;
+              if (activeIntercept === record) activeIntercept = null;
+              finish();
+              resolve(entry);
+            });
+          });
+          pendingFinished.catch(function () {});
+          return { committed: committed, finished: pendingFinished };
+        }
+        Promise.resolve().then(finish);
         return { committed: committed, finished: Promise.resolve(entry) };
       }
       var finished = new Promise(function (resolve, reject) {
+        var record = { event: event, resolve: resolve, reject: reject, done: false };
+        activeIntercept = record;
         event.__handled.then(function () {
-          self.dispatchEvent(new Event('navigatesuccess'));
+          if (record.done) return;
+          record.done = true;
+          if (activeIntercept === record) activeIntercept = null;
+          finish();
           resolve(entry);
         }, function (error) {
+          if (record.done) return;
+          record.done = true;
+          if (activeIntercept === record) activeIntercept = null;
+          event.__finished = true;
           self.dispatchEvent(navigateErrorEvent(error, event.__zipAddress));
           reject(error);
         });
@@ -561,14 +942,17 @@ const NAVIGATION: &str = r#"
       return { committed: committed, finished: finished };
     }
     __move(type, url, init) {
+      abortActiveIntercept();
+      var generation = ++navigationGeneration;
       var before = entries[current];
       var beforeRecord = RECORDS.get(before);
-      var sameDocument = sameDocumentURL(url, address());
+      var here = address();
+      var sameDocument = sameDocumentURL(url, here);
       var mode = init.history === 'replace' || init.history === 'push'
         ? init.history : 'auto';
       if (mode === 'auto') {
-        mode = sameDocument && (url === beforeRecord.url ||
-          globalThis.__zipDocumentLoaded !== true) ? 'replace' : 'push';
+        mode = url === beforeRecord.url ||
+          (sameDocument && globalThis.__zipDocumentLoaded !== true) ? 'replace' : 'push';
       }
       var history = mode === 'replace' ? 'replace' : 'push';
       var navigationType = history;
@@ -578,49 +962,84 @@ const NAVIGATION: &str = r#"
       var provisional = createEntry(url, key, id, init.state, sameDocument);
       var provisionalRecord = RECORDS.get(provisional);
       provisionalRecord.index = index;
-      var event = this.__navigateEvent(navigationType, provisionalRecord, {
-        canIntercept: true,
+      var destinationRecord = {
+        url: url,
+        key: '',
+        id: '',
+        index: -1,
+        state: copyState(init.state),
+        sameDocument: sameDocument,
+        detached: false
+      };
+      var event = this.__navigateEvent(navigationType, destinationRecord, {
+        canIntercept: sameDocument || sameOrigin(url, here),
         cancelable: true,
         userInitiated: init.userInitiated === true,
-        hashChange: sameDocument &&
-          fragmentOf(url) !== fragmentOf(address()),
+        hashChange: sameDocument && fragmentOf(url) !== fragmentOf(here),
         info: init.info,
+        sourceElement: init.sourceElement,
+        downloadRequest: init.downloadRequest,
+        formData: init.formData,
         fresh: true
       });
       var outcome = this.__dispatchNavigate(event);
       if (outcome.canceled) {
         return rejectedResult(outcome.error);
       }
-      var entry = createEntry(url, key, id, init.state, sameDocument);
+      if (generation !== navigationGeneration) {
+        return rejectedResult(abortError('The navigation was aborted'));
+      }
+      var intercepted = event.__intercepted === true;
+      if (!sameDocument) {
+        var frameElement = globalThis.frameElement;
+        var inFrame = frameElement !== undefined && frameElement !== null &&
+          typeof frameElement === 'object';
+        if (!intercepted && inFrame &&
+            navigateFrameElement(frameElement, url, {
+              mode: history,
+              state: init.state
+            })) {
+          return { committed: Promise.resolve(provisional), finished: Promise.resolve(provisional) };
+        }
+        beforeRecord.scrollY = currentScrollY();
+        var entry = createEntry(url, key, id, init.state, intercepted);
+        if (history === 'replace') {
+          beforeRecord.index = -1;
+          entries[current] = entry;
+        } else {
+          truncateEntries(current + 1);
+          entries.push(entry);
+          current = entries.length - 1;
+        }
+        reindex();
+        commitLocation(url);
+        syncHistoryEntry(url, init.state, history);
+        if (intercepted) {
+          dispatchCurrentEntryChange(this, navigationType, before);
+        }
+        prepareScroll(event, url, undefined, intercepted);
+        return this.__finishIntercept(event, entries[current]);
+      }
+      beforeRecord.scrollY = currentScrollY();
+      var entry = createEntry(url, key, id, init.state, true);
       if (history === 'replace') {
         beforeRecord.index = -1;
         entries[current] = entry;
       } else {
-        entries.length = current + 1;
+        truncateEntries(current + 1);
         entries.push(entry);
         current = entries.length - 1;
       }
       reindex();
-      if (sameDocument) {
-        commitLocation(url);
-        syncHistoryEntry(url, init.state, history);
-      }
-      this.dispatchEvent(new NavigationCurrentEntryChangeEvent('currententrychange', {
-        navigationType: navigationType,
-        from: before
-      }));
+      commitLocation(url);
+      syncHistoryEntry(url, init.state, history);
+      prepareScroll(event, url, undefined, intercepted);
+      dispatchCurrentEntryChange(this, navigationType, before);
       return this.__finishIntercept(event, entries[current]);
     }
     __navigateEvent(navigationType, record, fields) {
       var controller = typeof AbortController === 'function' ? new AbortController() : null;
-      var destination = new NavigationDestination({
-        url: record.url,
-        key: fields.fresh === true ? '' : record.key,
-        id: fields.fresh === true ? '' : record.id,
-        index: fields.fresh === true ? -1 : record.index,
-        sameDocument: record.sameDocument,
-        state: record.state
-      });
+      var destination = new NavigationDestination(record);
       var event = new NavigateEvent('navigate', {
         cancelable: fields.cancelable,
         navigationType: navigationType,
@@ -629,8 +1048,13 @@ const NAVIGATION: &str = r#"
         userInitiated: fields.userInitiated,
         hashChange: fields.hashChange,
         signal: controller === null ? undefined : controller.signal,
-        info: fields.info
+        info: fields.info,
+        sourceElement: fields.sourceElement,
+        downloadRequest: fields.downloadRequest,
+        formData: fields.formData
       });
+      event.__trusted = true;
+      trustEvent(event);
       Object.defineProperty(event, '__zipController', { value: controller, configurable: true });
       Object.defineProperty(event, '__zipWindow', { value: globalThis, configurable: true });
       Object.defineProperty(event, '__zipAddress', { value: address(), configurable: true });
@@ -639,12 +1063,17 @@ const NAVIGATION: &str = r#"
     __dispatchNavigate(event) {
       var controller = event.__zipController;
       this.dispatchEvent(event);
+      event.__dispatchComplete = true;
       if (event.defaultPrevented) {
         if (controller !== null) {
           controller.abort();
         }
         var reason = abortError('The navigation was aborted');
-        this.dispatchEvent(navigateErrorEvent(reason, event.__zipAddress));
+        var self = this;
+        var addressText = event.__zipAddress;
+        Promise.resolve().then(function () {
+          self.dispatchEvent(navigateErrorEvent(reason, addressText));
+        });
         return { canceled: true, error: reason };
       }
       return { canceled: false };
@@ -657,15 +1086,6 @@ const NAVIGATION: &str = r#"
   Object.defineProperty(Navigation.prototype, Symbol.toStringTag, {
     value: 'Navigation', configurable: true
   });
-
-  function settledResult(navigation, entry) {
-    var committed = Promise.resolve(entry);
-    var finished = Promise.resolve(entry);
-    Promise.resolve().then(function () {
-      navigation.dispatchEvent(new Event('navigatesuccess'));
-    });
-    return { committed: committed, finished: finished };
-  }
 
   function rejectedResult(error) {
     var committed = Promise.reject(error);
@@ -697,7 +1117,7 @@ const NAVIGATION: &str = r#"
         ? globalThis.HashChangeEvent
         : (globalThis.__zipEventClass || globalThis.Event);
       if (typeof EventCtor !== 'function') return;
-      var event = new EventCtor('hashchange', { bubbles: false, cancelable: false });
+      var event = trustEvent(new EventCtor('hashchange', { bubbles: false, cancelable: false }));
       try {
         Object.defineProperty(event, 'oldURL', { value: oldURL, configurable: true });
         Object.defineProperty(event, 'newURL', { value: newURL, configurable: true });
@@ -706,18 +1126,40 @@ const NAVIGATION: &str = r#"
     }, 0);
   }
 
+  function navigateFrameElement(frameElement, url, options) {
+    var parentGlobal = globalThis.parent;
+    if (parentGlobal !== null && parentGlobal !== undefined &&
+        parentGlobal !== globalThis &&
+        typeof parentGlobal.__zipNavigateFrameElement === 'function') {
+      parentGlobal.__zipNavigateFrameElement(frameElement, url, options);
+      return true;
+    }
+    if (typeof globalThis.__zipNavigateFrameElement === 'function') {
+      globalThis.__zipNavigateFrameElement(frameElement, url, options);
+      return true;
+    }
+    return false;
+  }
+
   function navigateFromEnvironment(url, state, type, userInitiated, flags) {
+    abortActiveIntercept();
+    var generation = ++navigationGeneration;
     flags = flags || {};
     var kind = type === 'replace' ? 'replace' : 'push';
     var here = address();
     var resolved = resolveTarget(url, here);
     var target = resolved === null ? here : resolved.href;
-    var sameDocument = flags.sameDocument === true ||
-      sameDocumentURL(target, here);
+    var sameDocument = flags.crossDocument === true ? false :
+      (flags.sameDocument === true || sameDocumentURL(target, here));
     if (kind === 'push' && sameDocument && flags.historyAPI !== true &&
         flags.forcePush !== true && globalThis.__zipDocumentLoaded !== true) {
       kind = 'replace';
     }
+    if (flags.replace === true || (!userInitiated && target === here)) {
+      kind = 'replace';
+    }
+    var suppressChange = stripHash(here) === 'about:blank' &&
+      stripHash(target) === 'about:blank';
     var hashChange = flags.hashChange === false
       ? false
       : (sameDocument && fragmentOf(target) !== fragmentOf(here));
@@ -730,46 +1172,99 @@ const NAVIGATION: &str = r#"
     var key = kind === 'replace' ? beforeRecord.key : uuid();
     var id = uuid();
     var index = kind === 'replace' ? current : current + 1;
-    var destination = createEntry(target, key, id, entryState, sameDocument);
-    var destinationRecord = RECORDS.get(destination);
-    destinationRecord.index = index;
+    var destinationRecord = {
+      url: target,
+      key: '',
+      id: '',
+      index: -1,
+      state: copyState(entryState),
+      sameDocument: sameDocument,
+      detached: false
+    };
     var event = instance.__navigateEvent(kind, destinationRecord, {
-      canIntercept: true,
+      canIntercept: sameDocument || sameOrigin(target, here),
       cancelable: true,
       userInitiated: userInitiated === true,
       hashChange: hashChange,
-      info: undefined,
+      info: flags.info,
+      sourceElement: flags.sourceElement,
+      downloadRequest: flags.downloadRequest,
+      formData: flags.formData,
       fresh: true
     });
     var outcome = instance.__dispatchNavigate(event);
     if (outcome.canceled) {
       return false;
     }
-    var entry = createEntry(target, key, id, entryState, sameDocument);
-    if (kind === 'replace') {
-      beforeRecord.index = -1;
-      entries[current] = entry;
-    } else {
-      entries.length = current + 1;
-      entries.push(entry);
-      current = entries.length - 1;
+    if (generation !== navigationGeneration) {
+      return false;
     }
-    reindex();
-    if (sameDocument) {
+    var intercepted = event.__intercepted === true;
+    if (!sameDocument) {
+      var frameElement = globalThis.frameElement;
+      var inFrame = frameElement !== undefined && frameElement !== null &&
+        typeof frameElement === 'object';
+      if (!intercepted && inFrame &&
+          navigateFrameElement(frameElement, target, {
+            mode: kind,
+            state: entryState
+          })) {
+        return true;
+      }
+      if (flags.noScroll !== true) {
+        beforeRecord.scrollY = currentScrollY();
+      }
+      var crossEntry = createEntry(target, key, id, entryState, intercepted);
+      if (kind === 'replace') {
+        beforeRecord.index = -1;
+        entries[current] = crossEntry;
+      } else {
+        truncateEntries(current + 1);
+        entries.push(crossEntry);
+        current = entries.length - 1;
+      }
+      reindex();
       commitLocation(target);
       if (flags.skipHistorySync !== true) {
         syncHistoryEntry(target, entryState, kind);
       }
+      if (intercepted && !suppressChange) {
+        dispatchCurrentEntryChange(instance, kind, before);
+      }
+      prepareScroll(event, target, undefined, intercepted);
+      instance.__finishIntercept(event, entries[current]);
+      return intercepted ? 'intercepted' : true;
     }
-    instance.dispatchEvent(new NavigationCurrentEntryChangeEvent('currententrychange', {
-      navigationType: kind,
-      from: before
-    }));
+    if (flags.noScroll !== true) {
+      beforeRecord.scrollY = currentScrollY();
+    }
+    var entry = createEntry(target, key, id, entryState, true);
+    if (kind === 'replace') {
+      beforeRecord.index = -1;
+      entries[current] = entry;
+    } else {
+      truncateEntries(current + 1);
+      entries.push(entry);
+      current = entries.length - 1;
+    }
+    reindex();
+    commitLocation(target);
+    if (flags.skipHistorySync !== true) {
+      syncHistoryEntry(target, entryState, kind);
+    }
+    if (flags.noScroll !== true) {
+      prepareScroll(event, target, undefined, intercepted);
+    } else {
+      setTargetFragment(target);
+    }
+    if (!suppressChange) {
+      dispatchCurrentEntryChange(instance, kind, before);
+    }
     instance.__finishIntercept(event, entries[current]);
     if (hashChange && flags.noHashChangeEvent !== true) {
       dispatchHashChange(here, target);
     }
-    return true;
+    return intercepted ? 'intercepted' : true;
   }
 
   globalThis.__zipNavigationHistoryChange = function (url, state, type) {
@@ -777,11 +1272,57 @@ const NAVIGATION: &str = r#"
       sameDocument: true,
       hashChange: false,
       skipHistorySync: true,
-      historyAPI: true
+      historyAPI: true,
+      noScroll: true
     });
   };
   globalThis.__zipNavigationHashChange = function (url, type, userInitiated, flags) {
     return navigateFromEnvironment(url, undefined, type, userInitiated === true, flags || {});
+  };
+  globalThis.__zipNavigationNavigate = function (url, options) {
+    options = options && typeof options === 'object' ? options : {};
+    return navigateFromEnvironment(url, options.state, options.type || 'push',
+      options.userInitiated === true, {
+        sourceElement: options.sourceElement === undefined ? null : options.sourceElement,
+        downloadRequest: options.downloadRequest === undefined ? null : options.downloadRequest,
+        formData: options.formData === undefined ? null : options.formData,
+        sameDocument: options.sameDocument,
+        crossDocument: options.crossDocument === true,
+        replace: options.replace === true,
+        forcePush: options.forcePush === true,
+        carryState: options.carryState === true,
+        noHashChangeEvent: options.noHashChangeEvent === true,
+        skipHistorySync: options.skipHistorySync === true,
+        noScroll: options.noScroll === true
+      });
+  };
+  globalThis.__zipNavigationHistoryReload = function () {
+    return instance.reload();
+  };
+  globalThis.__zipNavigationSrcdoc = function (url) {
+    abortActiveIntercept();
+    var destinationRecord = {
+      url: String(url),
+      key: '',
+      id: '',
+      index: -1,
+      state: undefined,
+      sameDocument: false,
+      detached: false
+    };
+    var event = instance.__navigateEvent('push', destinationRecord, {
+      canIntercept: false,
+      cancelable: true,
+      userInitiated: false,
+      hashChange: false,
+      info: undefined,
+      sourceElement: null,
+      downloadRequest: null,
+      formData: null,
+      fresh: true
+    });
+    var outcome = instance.__dispatchNavigate(event);
+    return !outcome.canceled;
   };
   globalThis.__zipNavigationHistoryTraverse = function (index, url, state) {
     if (!(index >= 0 && index < entries.length)) return true;
@@ -800,6 +1341,7 @@ const NAVIGATION: &str = r#"
       beforeRecord.sameDocument !== false;
     var hashChange = sameDocument &&
       fragmentOf(record.url) !== fragmentOf(beforeRecord.url);
+    if (!sameDocument) fireBeforeUnload();
     var event = instance.__navigateEvent('traverse', record, {
       canIntercept: sameDocument,
       cancelable: sameDocument && !inFrame,
@@ -811,21 +1353,107 @@ const NAVIGATION: &str = r#"
     if (outcome.canceled) {
       return false;
     }
+    var intercepted = event.__intercepted === true;
+    if (!sameDocument) {
+      if (!intercepted && inFrame &&
+          navigateFrameElement(frameElement, record.url, {
+            mode: 'traverse',
+            targetIndex: index
+          })) {
+        return true;
+      }
+      beforeRecord.scrollY = currentScrollY();
+      current = index;
+      reindex();
+      commitLocation(record.url);
+      if (intercepted) {
+        prepareScroll(event, record.url, record.scrollY, intercepted);
+        dispatchCurrentEntryChange(instance, 'traverse', before);
+      } else {
+        setTargetFragment(record.url);
+      }
+      instance.__finishIntercept(event, entries[current]);
+      return true;
+    }
+    beforeRecord.scrollY = currentScrollY();
     current = index;
     reindex();
-    if (sameDocument) {
-      commitLocation(record.url);
-    }
-    instance.dispatchEvent(new NavigationCurrentEntryChangeEvent('currententrychange', {
-      navigationType: 'traverse',
-      from: before
-    }));
+    commitLocation(record.url);
+    prepareScroll(event, record.url, record.scrollY, intercepted);
+    dispatchCurrentEntryChange(instance, 'traverse', before);
     instance.__finishIntercept(event, entries[current]);
     return true;
   };
   globalThis.__zipNavigationMarkCrossDocument = function () {
     for (var index = 0; index < entries.length; index++) {
       RECORDS.get(entries[index]).sameDocument = false;
+    }
+  };
+  globalThis.__zipNavigationDetach = function () {
+    for (var index = 0; index < entries.length; index++) {
+      RECORDS.get(entries[index]).detached = true;
+    }
+  };
+  globalThis.__zipNavigationExport = function () {
+    var list = [];
+    for (var index = 0; index < entries.length; index++) {
+      var record = RECORDS.get(entries[index]);
+      list.push({
+        url: record.url,
+        key: record.key,
+        id: record.id,
+        state: copyState(record.state),
+        sameDocument: record.sameDocument !== false,
+        scrollY: record.scrollY
+      });
+    }
+    return { entries: list, current: current, scrollY: currentScrollY() };
+  };
+  globalThis.__zipNavigationImport = function (transfer, url, mode, targetIndex) {
+    if (transfer === null || transfer === undefined ||
+        transfer.entries === null || transfer.entries === undefined ||
+        typeof transfer.entries.length !== 'number' || transfer.entries.length === 0) {
+      return;
+    }
+    entries.length = 0;
+    current = 0;
+    for (var index = 0; index < transfer.entries.length; index++) {
+      var item = transfer.entries[index];
+      var entry = createEntry(item.url, item.key, item.id, item.state, false);
+      var record = RECORDS.get(entry);
+      record.scrollY = item.scrollY;
+      entries.push(entry);
+    }
+    var at = Number(transfer.current);
+    if (!(at >= 0 && at < entries.length)) at = entries.length - 1;
+    current = at;
+    if (mode === 'reload') {
+      RECORDS.get(entries[current]).sameDocument = true;
+    } else if (mode === 'traverse') {
+      var target = Number(targetIndex);
+      if (target >= 0 && target < entries.length) current = target;
+      RECORDS.get(entries[current]).sameDocument = true;
+    } else if (mode === 'replace') {
+      var replaced = createEntry(url, uuid(), uuid(), undefined, true);
+      entries[current] = replaced;
+    } else {
+      var added = createEntry(url, uuid(), uuid(), undefined, true);
+      entries.length = current + 1;
+      entries.push(added);
+      current = entries.length - 1;
+    }
+    reindex();
+    if (typeof globalThis.__zipHistoryRestore === 'function') {
+      var urls = [];
+      var states = [];
+      for (var slot = 0; slot < entries.length; slot++) {
+        var rec = RECORDS.get(entries[slot]);
+        urls.push(rec.url);
+        states.push(rec.state === undefined ? null : rec.state);
+      }
+      try {
+        globalThis.__zipHistoryRestore(urls, states, current);
+      } catch (error) {}
     }
   };
   globalThis.__zipNavigationReset = function (length) {
@@ -846,7 +1474,6 @@ const NAVIGATION: &str = r#"
     if (typeof key === 'string' && key !== '') record.key = key;
     if (typeof id === 'string' && id !== '') record.id = id;
   };
-  // A frame that leaves the document aborts the navigations it intercepted.
   globalThis.__zipNavigationAbort = function () {
     var pending = instance.__zipPending || [];
     instance.__zipPending = [];
@@ -897,6 +1524,10 @@ const NAVIGATION: &str = r#"
       var nextHref = resolved.href;
       if (nextHref === hereHref) return;
       if (!sameDocumentURL(nextHref, hereHref)) {
+        if (typeof globalThis.__zipNavigationNavigate === 'function') {
+          globalThis.__zipNavigationNavigate(nextHref, { type: kind, userInitiated: false });
+          return;
+        }
         sync(nextHref);
         globalThis.__zipRealmDocumentUrl = nextHref;
         return;
@@ -938,7 +1569,11 @@ const NAVIGATION: &str = r#"
     } catch (error) {}
     object.assign = function (value) { go(value, 'push'); };
     object.replace = function (value) { go(value, 'replace'); };
-    object.reload = function () {};
+    object.reload = function () {
+      if (instance && typeof instance.reload === 'function') {
+        instance.reload();
+      }
+    };
     object.toString = function () { return hereHref; };
     sync(hereHref);
     return object;
@@ -985,6 +1620,7 @@ const NAVIGATION: &str = r#"
     configurable: true,
     enumerable: true
   });
+  installScrollSurface();
 })();
 "#;
 

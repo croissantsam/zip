@@ -202,7 +202,7 @@ const CLASSES: &str = r#"
     var object = Object.create(SVGLength.prototype);
     var state = {unitType: 1, valueInSpecifiedUnits: 0, element: null, attr: null,
                  defaultText: '0', lastRaw: undefined, guard: null, onChange: null,
-                 readOnly: false};
+                 readOnly: false, contextElement: null, contextAttr: null};
     if (initial && initial.element) {
       state.element = initial.element;
       state.attr = initial.attr;
@@ -303,12 +303,14 @@ const CLASSES: &str = r#"
     return parsed.value;
   }
   function percentBasis(state) {
-    if (!state.element || !state.attr) return 100;
-    var svg = svgAncestor(state.element);
+    var contextElement = state.contextElement || state.element;
+    var contextAttr = state.contextAttr || state.attr;
+    if (!contextElement || !contextAttr) return 100;
+    var svg = svgAncestor(contextElement);
     if (svg === null) return 100;
     var width = viewportNumber(svg, 'width', 300);
     var height = viewportNumber(svg, 'height', 150);
-    var axis = lengthAxis(state.attr);
+    var axis = lengthAxis(contextAttr);
     if (axis === 'width') return width;
     if (axis === 'height') return height;
     return Math.sqrt(width * width + height * height) / Math.sqrt(2);
@@ -407,6 +409,12 @@ const CLASSES: &str = r#"
   };
   globalThis.__zipSvgLengthClone = function (object) {
     return makeLength(lengthState(object));
+  };
+  globalThis.__zipSvgLengthSetContext = function (object, element, attr) {
+    var state = LENGTH_STATE.get(object);
+    if (state === undefined) return;
+    state.contextElement = element || null;
+    state.contextAttr = attr || null;
   };
   globalThis.__zipSvgLengthBind = function (object, guard, onChange) {
     var state = lengthState(object);

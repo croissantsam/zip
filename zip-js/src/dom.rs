@@ -1706,10 +1706,7 @@ fn parse_into_fragment_count(
         let namespace = parts.next();
         let name = parts.next().unwrap_or_default();
         namespace == Some("math")
-            && matches!(
-                name,
-                "mi" | "mo" | "mn" | "ms" | "mtext" | "annotation-xml"
-            )
+            && matches!(name, "mi" | "mo" | "mn" | "ms" | "mtext" | "annotation-xml")
     };
     crate::template_for::apply_to_fragment(
         document,
@@ -1770,9 +1767,10 @@ fn filter_children(document: &mut Document, parent: NodeId, filter: &FragmentSan
                 .removed_processing_instructions
                 .iter()
                 .any(|item| item.eq_ignore_ascii_case(target))
-                || filter.allowed_processing_instructions.as_ref().is_some_and(|list| {
-                    !list.iter().any(|item| item.eq_ignore_ascii_case(target))
-                });
+                || filter
+                    .allowed_processing_instructions
+                    .as_ref()
+                    .is_some_and(|list| !list.iter().any(|item| item.eq_ignore_ascii_case(target)));
             if drop {
                 let _ = remove(document, child);
             }

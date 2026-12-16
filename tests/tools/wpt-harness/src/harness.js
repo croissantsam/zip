@@ -579,7 +579,12 @@
         return;
       }
       if (upButton === 0) {
-        dispatch(upTarget, mouseEvent('click', pointer.x, pointer.y, upButton, 0));
+        globalThis.__zipUserInitiatedClick = true;
+        try {
+          dispatch(upTarget, mouseEvent('click', pointer.x, pointer.y, upButton, 0));
+        } finally {
+          globalThis.__zipUserInitiatedClick = false;
+        }
       }
       return;
     }
@@ -628,10 +633,13 @@
       var scheme = base.split('//')[0];
       var host = base.split('//')[1];
       var colon = host.indexOf(':');
+      var queryAt = testPath.indexOf('?');
+      var pathPart = queryAt < 0 ? testPath : testPath.slice(0, queryAt);
+      var searchPart = queryAt < 0 ? '' : testPath.slice(queryAt);
       globalThis.location = {
-        href: base + '/' + testPath,
-        pathname: '/' + testPath,
-        search: '',
+        href: base + '/' + pathPart + searchPart,
+        pathname: '/' + pathPart,
+        search: searchPart,
         hash: '',
         protocol: scheme,
         host: host,
@@ -691,7 +699,12 @@
           dispatch(element, mouseEvent('pointerup', center[0], center[1], 0, 0));
           dispatch(element, mouseEvent('mouseup', center[0], center[1], 0, 0));
           if (typeof element.click === 'function') {
-            element.click();
+            globalThis.__zipUserInitiatedClick = true;
+            try {
+              element.click();
+            } finally {
+              globalThis.__zipUserInitiatedClick = false;
+            }
           }
         }
         return Promise.resolve();
@@ -793,9 +806,10 @@
       }
       dispatchLifecycle(document, 'readystatechange');
       dispatchLifecycle(document, 'DOMContentLoaded');
+      var windowLoadEvent = new HarnessEvent('load');
       for (var index = 0; index < state.loadHandlers.length; index += 1) {
         try {
-          state.loadHandlers[index]();
+          state.loadHandlers[index].call(globalThis, windowLoadEvent);
         } catch (error) {
           state.scriptErrors.push(String(error));
           recordFailure('load: ' + error);
@@ -816,6 +830,7 @@
           recordFailure('load: ' + error);
         }
       }
+      dispatchLifecycle(globalThis, 'pageshow');
     },
 
     // Delay of the timer that `step` would run next, or -1 when the queue is

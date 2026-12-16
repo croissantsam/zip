@@ -49,7 +49,8 @@ Implemented rule families:
   expose (stray end tags, self-closing syntax, implied `p` end tags, open
   elements at the end of file, input in table).
 - `xml`: the XML parser and the XHTML entry point: XML parsing into a
-  `dom-tree` document, default and prefixed namespaces, XHTML attributes, and
+  `dom-tree` document, default and prefixed namespaces, custom entities
+  declared in the DOCTYPE internal subset, XHTML attributes, and
   the XHTML schema differences (`menu`, `figure`, `iframe`, meter/progress
   values, table structure, `img` ancestor rules and `data-*` names).
 
@@ -65,6 +66,7 @@ Implemented rule families:
 - `src/mime.rs`, `src/datetime.rs`, `src/time_datetime.rs`, `src/autocomplete.rs`,
   `src/srcset.rs`, `src/sizes.rs`, `src/media_query.rs`: microsyntaxes.
 - `src/xml.rs`: the XML parser for XHTML documents.
+- `src/xml_entities.rs`: DOCTYPE internal subset and custom entity references.
 - `src/schema.rs`: the HTML, SVG and RDFa schema checks.
 - `src/syntax.rs`: the source-level HTML parse errors.
 - `src/check.rs`: parses the document, walks its elements and orders diagnostics.

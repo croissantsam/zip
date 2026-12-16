@@ -507,6 +507,29 @@ const CLASSES: &str = r#"
       absoluteAddress(form, url), method, target, enctypeOf(form), queryOf(data)) === true;
   }
 
+  function formNavigationWindow(target) {
+    if (target === '' || target === '_self' || target === '_top' ||
+        target === '_parent' || target === '_blank') {
+      return globalThis;
+    }
+    var document_ = globalThis.document;
+    if (document_ === null || document_ === undefined ||
+        typeof document_.querySelectorAll !== 'function') {
+      return globalThis;
+    }
+    var frames = document_.querySelectorAll('iframe,frame');
+    for (var index = 0; index < frames.length; index++) {
+      var frame = frames[index];
+      var name = typeof frame.getAttribute === 'function'
+        ? frame.getAttribute('name') : null;
+      if (name !== null && String(name) === target &&
+          frame.contentWindow !== null && frame.contentWindow !== undefined) {
+        return frame.contentWindow;
+      }
+    }
+    return globalThis;
+  }
+
   function submitForm(form, submitter) {
     if (form === null || form === undefined) return;
     var data = new FormData(form, submitter);
@@ -514,7 +537,39 @@ const CLASSES: &str = r#"
     // A dialog submission closes a dialog, which belongs to the host.
     if (method === 'dialog') return;
     var target = submissionTarget(form);
-    var url = withQuery(submissionAddress(form), queryOf(data));
+    var address = submissionAddress(form);
+    var query = queryOf(data);
+    var url;
+    if (method === 'get') {
+      url = withQuery(address, query);
+      if (query === '' && url.indexOf('?') < 0) {
+        var hash = url.indexOf('#');
+        if (hash < 0) url = url + '?';
+        else url = url.slice(0, hash) + '?' + url.slice(hash);
+      }
+    } else {
+      url = address;
+    }
+    var actionAttribute = typeof form.getAttribute === 'function'
+      ? form.getAttribute('action') : null;
+    var replace = method === 'get' &&
+      (actionAttribute === null || String(actionAttribute) === '');
+    var navigationWindow = formNavigationWindow(target);
+    if (navigationWindow !== null && navigationWindow !== undefined &&
+        typeof navigationWindow.__zipNavigationNavigate === 'function') {
+      var sourceElement = submitter !== null && submitter !== undefined
+        ? submitter : form;
+      navigationWindow.__zipNavigationNavigate(
+        absoluteAddress(form, url), {
+          type: replace ? 'replace' : 'push',
+          replace: replace,
+          crossDocument: true,
+          userInitiated: globalThis.__zipUserInitiatedClick === true,
+          sourceElement: sourceElement,
+          formData: method === 'post' ? data : null
+        });
+      return;
+    }
     var hostTarget = target === '' || target === '_self' ||
       target === '_parent' || target === '_top';
     // A `POST` carries a body the frame loader cannot send, and a navigation of

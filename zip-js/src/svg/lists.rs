@@ -299,6 +299,10 @@ const CLASSES: &str = r#"
     var guard = state.readonly ? throwReadOnly : null;
     var changed = state.readonly ? null : function () { itemChanged(state, item); };
     kind.bind(item, guard, changed);
+    if (state.kind === 'length' && state.element &&
+        typeof globalThis.__zipSvgLengthSetContext === 'function') {
+      globalThis.__zipSvgLengthSetContext(item, state.element, state.attr);
+    }
     ATTACHED.set(item, state);
   }
 

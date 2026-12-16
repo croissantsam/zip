@@ -155,6 +155,13 @@ fn target_fragment(scope: &mut PinScope<'_, '_>, node: NodeId) -> Option<String>
     // A frame document notes the address of its own frame on its window, and
     // the URL property of that document may still answer about:blank.
     let global = scope.get_current_context().global(scope);
+    if let Some(key) = string(scope, "__zipTargetFragment")
+        && let Some(value) = global.get(scope, key.into())
+        && value.is_string()
+    {
+        let fragment = value.to_rust_string_lossy(scope);
+        return (!fragment.is_empty()).then_some(fragment);
+    }
     if let Some(key) = string(scope, "__zipRealmDocumentUrl")
         && let Some(value) = global.get(scope, key.into())
         && value.is_string()

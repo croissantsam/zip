@@ -460,6 +460,7 @@ fn content_type(file: &Path) -> &'static str {
         Some("js") | Some("mjs") => "text/javascript; charset=utf-8",
         Some("css") => "text/css; charset=utf-8",
         Some("json") => "application/json",
+        Some("wasm") => "application/wasm",
         Some("txt") => "text/plain",
         Some("gif") => "image/gif",
         Some("png") => "image/png",

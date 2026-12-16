@@ -467,7 +467,12 @@ const EVENTS: &str = r#"
   // copied by a clone, is a listener too. The write hook registers the ones a
   // script makes later, so this reads one only when no listener carries it.
   function contentHandler(target, type) {
-    var name = 'on' + type;
+    var name;
+    if (type === 'beginEvent') name = 'onbegin';
+    else if (type === 'endEvent') name = 'onend';
+    else if (type === 'repeatEvent') name = 'onrepeat';
+    else if (type === 'begin' || type === 'end' || type === 'repeat') return null;
+    else name = 'on' + type;
     if (HANDLER_NAMES.indexOf(name) === -1) return null;
     if (NO_HANDLER_LISTENER[name] === true) return null;
     // Only an element carries a content attribute; the document of the path
@@ -1747,7 +1752,8 @@ const EVENTS: &str = r#"
       HANDLER_LISTENERS.set(target, known);
     }
     if (known.has(name)) return known.get(name);
-    var type = name.slice(2);
+    var type = name === 'onbegin' ? 'beginEvent' : name === 'onend' ? 'endEvent' :
+      name === 'onrepeat' ? 'repeatEvent' : name.slice(2);
     var entry = {
       capture: false,
       once: false,
@@ -1814,6 +1820,9 @@ const EVENTS: &str = r#"
           if (entry !== undefined) {
             entry.realm = realmGlobalOf(fn);
           }
+        }
+        if (typeof globalThis.__zipSmilScheduleFor === 'function') {
+          try { globalThis.__zipSmilScheduleFor(target); } catch (ignored) {}
         }
       }
     });

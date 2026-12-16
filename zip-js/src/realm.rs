@@ -98,6 +98,7 @@ pub(crate) fn open_frame_realm<'s>(
         super::encode::install(scope)?;
         super::cookie::install(scope)?;
         super::net::install(scope)?;
+        super::wasm::install(scope)?;
         super::xhr::install(scope)?;
         super::events::install(scope)?;
         super::worker::install(scope)?;
@@ -570,6 +571,7 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| super::encode::install(scope))
                 .and_then(|()| super::cookie::install(scope))
                 .and_then(|()| super::net::install(scope))
+                .and_then(|()| super::wasm::install(scope))
                 .and_then(|()| super::xhr::install(scope))
                 .and_then(|()| super::events::install(scope))
                 .and_then(|()| super::worker::install(scope))
@@ -610,7 +612,7 @@ impl<'a> ScriptRealm<'a> {
     }
 
     /// Advances the network of the page by one step and returns the number of
-    /// responses and response pieces it took.
+    /// responses, response pieces and V8 platform tasks it ran.
     ///
     /// A host runs this between timer steps, in the same loop, so a `fetch`
     /// resolves on the wire and its promise settles in the realm. A response or
@@ -620,10 +622,12 @@ impl<'a> ScriptRealm<'a> {
     pub fn pump(&mut self) -> usize {
         let finished = super::net::take_finished();
         let parts = super::net::take_parts();
-        let workers = super::worker::has_pending();
-        if finished.is_empty() && parts.is_empty() && !workers {
-            return 0;
-        }
+        // V8 background work (a WebAssembly.compile, for one) finishes on
+        // platform tasks, not on promise jobs: run what is ready without
+        // blocking, then let its promise jobs settle below. This runs
+        // before the scope opens, because the scope borrows the isolate.
+        let platform = v8::V8::get_current_platform();
+        let ran_task = v8::Platform::pump_message_loop(&platform, &self.isolate, false);
         let mut count = finished.len() + parts.len();
         let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut self.isolate));
         let scope = &mut handle_scope.init();
@@ -636,6 +640,10 @@ impl<'a> ScriptRealm<'a> {
             super::net::settle(scope, id, result);
         }
         count += super::worker::pump(scope);
+        if ran_task {
+            count += 1;
+            scope.perform_microtask_checkpoint();
+        }
         count
     }
 

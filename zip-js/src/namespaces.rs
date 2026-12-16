@@ -350,10 +350,28 @@ fn set_attribute_ns(
     } else {
         None
     };
+    let legacy_prefix = with_session(|session| {
+        find_ns(&session.document, node, &namespace, &local)
+            .filter(|attribute| attribute.namespace().is_none())
+            .map(|attribute| attribute.prefix().map(str::to_owned))
+    })
+    .flatten();
     let result = with_session_mut(|session| {
-        session
-            .document
-            .set_attribute_ns(node, &namespace, prefix, &local, &value)
+        if let Some(legacy_prefix) = legacy_prefix {
+            if let Some(prefix) = legacy_prefix {
+                session
+                    .document
+                    .set_attribute_with_prefix(node, &prefix, &local, &value)
+            } else {
+                session
+                    .document
+                    .set_attribute_preserving_case(node, &local, &value)
+            }
+        } else {
+            session
+                .document
+                .set_attribute_ns(node, &namespace, prefix, &local, &value)
+        }
     });
     match result {
         Some(Ok(())) => {

@@ -793,38 +793,120 @@ const CLASSES: &str = r#"
     }, 0);
   }
 
-  // The activation of a link with a `javascript:` URL: the body of the URL runs
-  // as a script in the page, and the click has no other effect.
+  // The activation of a link: a `javascript:` URL runs as a script, and any
+  // other URL sends a navigate event to the window that owns the link or to
+  // the frame its `target` names.
   function followLink(element) {
     var href = linkHref(element);
     if (href === null) return;
     var text = String(href).replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '');
-    if (text.slice(0, 11).toLowerCase() !== 'javascript:') {
-      // A fragment link changes the hash of the realm; any other URL would
-      // navigate, which the engine does not do yet.
-      var index = text.indexOf('#');
-      if (index >= 0) {
-        var fragment = text.slice(index);
-        if (fragment === '#') fragment = '';
-        var target = fragment === '' ? baseURL() : baseURL() + fragment;
-        if (typeof globalThis.__zipNavigationHashChange === 'function') {
-          globalThis.__zipNavigationHashChange(target, 'push', false, {
-            carryState: true,
-            forcePush: true
-          });
-        } else {
-          setHash(text.slice(index));
+    if (text.slice(0, 11).toLowerCase() === 'javascript:') {
+      var source = text.slice(11);
+      try {
+        source = decodeURIComponent(source);
+      } catch (error) {}
+      (0, eval)(source);
+      return;
+    }
+    var resolved = null;
+    try {
+      resolved = new URL(text, baseURL());
+    } catch (error) {
+      return;
+    }
+    var target = resolved.href;
+    if (target.indexOf('#') < 0 && text.length > 0 &&
+        text.charAt(text.length - 1) === '#' && text.indexOf('#') >= 0) {
+      target = target + '#';
+    }
+    var download = null;
+    var targetName = '';
+    if (typeof element.getAttribute === 'function') {
+      var downloadValue = element.getAttribute('download');
+      if (downloadValue !== null) download = String(downloadValue);
+      var targetValue = element.getAttribute('target');
+      if (targetValue !== null) targetName = String(targetValue);
+    }
+    var sourceElement = element;
+    try {
+      var root = typeof element.getRootNode === 'function' ? element.getRootNode() : null;
+      if (root !== null && root !== undefined && root.host !== undefined &&
+          root.host !== null) {
+        sourceElement = root.host;
+      }
+    } catch (error) {}
+    if (globalThis.__zipOpaqueOrigin === true || globalThis.origin === 'null' ||
+        (globalThis.location && globalThis.location.origin === 'null')) {
+      sourceElement = null;
+    }
+    try {
+      var frameElement = globalThis.frameElement;
+      if (frameElement !== null && frameElement !== undefined &&
+          typeof frameElement.getAttribute === 'function') {
+        var sandbox = frameElement.getAttribute('sandbox');
+        if ((sandbox !== null &&
+             String(sandbox).toLowerCase().indexOf('allow-same-origin') < 0) ||
+            frameElement.getAttribute('srcdoc') !== null) {
+          sourceElement = null;
         }
+      }
+    } catch (error) {}
+    var userInitiated = globalThis.__zipUserInitiatedClick === true;
+    if (targetName === '_blank') {
+      if (typeof globalThis.open === 'function') {
+        globalThis.open(target, '_blank');
       }
       return;
     }
-    var source = text.slice(11);
-    try {
-      source = decodeURIComponent(source);
-    } catch (error) {
-      // A body that is not percent-encoded runs as it is.
+    var navigationWindow = globalThis;
+    if (targetName === '_top' && globalThis.top) {
+      navigationWindow = globalThis.top;
+    } else if (targetName === '_parent' && globalThis.parent) {
+      navigationWindow = globalThis.parent;
+    } else if (targetName !== '' && targetName !== '_self') {
+      var document_ = globalThis.document;
+      if (document_ !== null && document_ !== undefined &&
+          typeof document_.querySelectorAll === 'function') {
+        var frames = document_.querySelectorAll('iframe,frame');
+        for (var index = 0; index < frames.length; index++) {
+          var frame = frames[index];
+          var name = typeof frame.getAttribute === 'function'
+            ? frame.getAttribute('name') : null;
+          if (name !== null && String(name) === targetName &&
+              frame.contentWindow !== null && frame.contentWindow !== undefined) {
+            navigationWindow = frame.contentWindow;
+            break;
+          }
+        }
+      }
     }
-    (0, eval)(source);
+    if (navigationWindow !== globalThis &&
+        typeof navigationWindow.__zipNavigationNavigate === 'function') {
+      navigationWindow.__zipNavigationNavigate(target, {
+        type: 'push',
+        forcePush: true,
+        carryState: true,
+        userInitiated: userInitiated,
+        sourceElement: sourceElement,
+        downloadRequest: download
+      });
+      return;
+    }
+    if (typeof globalThis.__zipNavigationNavigate === 'function') {
+      globalThis.__zipNavigationNavigate(target, {
+        type: 'push',
+        forcePush: true,
+        carryState: true,
+        userInitiated: userInitiated,
+        sourceElement: sourceElement,
+        downloadRequest: download
+      });
+      return;
+    }
+    var hashIndex = text.indexOf('#');
+    if (hashIndex >= 0) {
+      setHash(text.slice(hashIndex));
+    }
   }
 
   function hasActivation(element) {

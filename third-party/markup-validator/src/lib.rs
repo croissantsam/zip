@@ -45,6 +45,7 @@ mod syntax;
 mod time_datetime;
 mod url;
 mod xml;
+mod xml_entities;
 
 pub use check::{check_html, check_xhtml};
 pub use diagnostic::{Diagnostic, Report, Severity};

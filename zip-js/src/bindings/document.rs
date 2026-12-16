@@ -1452,9 +1452,10 @@ pub(crate) fn document_write(
         with_session(|session| {
             let document = &session.document;
             let root_body = document.find_element_of(root, "body").unwrap_or(root);
-            session.write_snapshots.get(&root).is_some_and(|snapshot| {
-                dom::inner_html(document, root_body) != *snapshot
-            })
+            session
+                .write_snapshots
+                .get(&root)
+                .is_some_and(|snapshot| dom::inner_html(document, root_body) != *snapshot)
         })
         .unwrap_or(false)
     };
@@ -1486,9 +1487,7 @@ pub(crate) fn document_write(
             if !is_page {
                 let snapshot = with_session(|session| {
                     let document = &session.document;
-                    let root_body = document
-                        .find_element_of(root, "body")
-                        .unwrap_or(root);
+                    let root_body = document.find_element_of(root, "body").unwrap_or(root);
                     dom::inner_html(document, root_body)
                 })
                 .unwrap_or_default();

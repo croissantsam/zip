@@ -1,10 +1,12 @@
 //! A small XML parser for XHTML documents.
 //!
 //! It reads well-formed XML into a `dom-tree` document: elements, attributes,
-//! default and prefixed namespaces, text and CDATA. Comments, processing
-//! instructions and declarations are ignored. It is not a validating parser:
-//! it reports the first well-formedness error and stops.
+//! default and prefixed namespaces, custom entities declared in the DOCTYPE
+//! internal subset, text and CDATA. Comments, processing instructions and the
+//! other declarations are ignored. It is not a validating parser: it reports
+//! the first well-formedness error and stops.
 
+use crate::xml_entities::{self, Entities};
 use dom_tree::{Document, NodeId};
 
 /// The namespace bound to the reserved `xml` prefix.
@@ -48,6 +50,7 @@ struct Parser<'a> {
     document: Document,
     stack: Vec<OpenElement>,
     bindings: Vec<(String, String)>,
+    entities: Entities,
     error: Option<String>,
     saw_root: bool,
 }
@@ -60,6 +63,7 @@ pub(crate) fn parse_xml(source: &str) -> XmlParse {
         document: Document::new_xml(),
         stack: Vec::new(),
         bindings: Vec::new(),
+        entities: Entities::new(),
         error: None,
         saw_root: false,
     };
@@ -83,6 +87,12 @@ impl Parser<'_> {
                 self.parse_cdata();
             } else if self.source[self.position..].starts_with("<?") {
                 self.skip("?>", "Unclosed processing instruction.");
+            } else if self.source[self.position..].starts_with("<!DOCTYPE") {
+                match xml_entities::read_doctype(self.source, self.position + 9, &mut self.entities)
+                {
+                    Ok(position) => self.position = position,
+                    Err(message) => self.error = Some(message),
+                }
             } else if self.source[self.position..].starts_with("<!") {
                 self.skip(">", "Unclosed declaration.");
             } else if self.source[self.position..].starts_with("</") {
@@ -114,9 +124,12 @@ impl Parser<'_> {
         let end = self.source[start..]
             .find('<')
             .map_or(self.source.len(), |offset| start + offset);
-        let Some(text) = decode_entities(&self.source[start..end]) else {
-            self.error = Some("Bad character reference in text.".to_owned());
-            return;
+        let text = match xml_entities::decode(&self.source[start..end], &self.entities) {
+            Ok(text) => text,
+            Err(message) => {
+                self.error = Some(in_context(message, "text"));
+                return;
+            }
         };
         self.position = end;
         self.append_text(&text);
@@ -188,7 +201,7 @@ impl Parser<'_> {
             return Err("Invalid start tag.".to_owned());
         }
         let raw_name = &source[start..end];
-        let parsed = parse_attributes(source, end, raw_name)?;
+        let parsed = parse_attributes(source, end, raw_name, &self.entities)?;
         if self.stack.is_empty() && self.saw_root {
             return Err("The document has multiple root elements.".to_owned());
         }
@@ -338,7 +351,12 @@ impl Parser<'_> {
 }
 
 /// Parses the attributes of a start tag and returns its new position.
-fn parse_attributes(source: &str, mut position: usize, raw_name: &str) -> Result<StartTag, String> {
+fn parse_attributes(
+    source: &str,
+    mut position: usize,
+    raw_name: &str,
+    entities: &Entities,
+) -> Result<StartTag, String> {
     let bytes = source.as_bytes();
     let mut attributes = Vec::new();
     loop {
@@ -397,9 +415,8 @@ fn parse_attributes(source: &str, mut position: usize, raw_name: &str) -> Result
         }
         let raw_value = &source[value_start..position];
         position += 1;
-        let Some(value) = decode_entities(raw_value) else {
-            return Err(format!("Bad character reference in “{raw_name}”."));
-        };
+        let value = xml_entities::decode(raw_value, entities)
+            .map_err(|message| in_context(message, &format!("“{raw_name}”")))?;
         attributes.push((attribute_name.to_owned(), value));
     }
 }
@@ -438,38 +455,10 @@ fn name_end(source: &str, start: usize) -> usize {
     end
 }
 
-/// Decodes the predefined entities and numeric character references.
-fn decode_entities(value: &str) -> Option<String> {
-    if !value.contains('&') {
-        return Some(value.to_owned());
+/// Adds the place of a failed reference message, before its final period.
+fn in_context(message: String, place: &str) -> String {
+    match message.strip_suffix('.') {
+        Some(body) => format!("{body} in {place}."),
+        None => message,
     }
-    let mut out = String::with_capacity(value.len());
-    let mut rest = value;
-    while let Some(index) = rest.find('&') {
-        out.push_str(&rest[..index]);
-        let after = &rest[index + 1..];
-        let semicolon = after.find(';')?;
-        let name = &after[..semicolon];
-        let decoded = match name {
-            "amp" => '&',
-            "lt" => '<',
-            "gt" => '>',
-            "quot" => '"',
-            "apos" => '\'',
-            _ => {
-                let number = if let Some(hex) = name.strip_prefix("#x") {
-                    u32::from_str_radix(hex, 16).ok()
-                } else if let Some(decimal) = name.strip_prefix('#') {
-                    decimal.parse::<u32>().ok()
-                } else {
-                    None
-                };
-                char::from_u32(number?)?
-            }
-        };
-        out.push(decoded);
-        rest = &after[semicolon + 1..];
-    }
-    out.push_str(rest);
-    Some(out)
 }

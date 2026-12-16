@@ -62,20 +62,19 @@ pub(crate) fn layout_grid(
     let Some(parent_node) = document.node(parent) else {
         return 0.0;
     };
-    let debug_start = flow.boxes.len();
-    let debug = std::env::var_os("ZIP_DEBUG_GRID").is_some();
     let style = styles.get(parent);
     let viewport = Some(flow.viewport);
-    let writing = style
-        .map_or(String::new(), |style| {
-            style.get(PropertyId::WritingMode).trim().to_ascii_lowercase()
-        });
+    let writing = style.map_or(String::new(), |style| {
+        style
+            .get(PropertyId::WritingMode)
+            .trim()
+            .to_ascii_lowercase()
+    });
     let vertical_writing = matches!(
         writing.as_str(),
         "vertical-rl" | "vertical-lr" | "sideways-rl" | "sideways-lr"
-    );
-    let block_right = vertical_writing
-        && matches!(writing.as_str(), "vertical-rl" | "sideways-rl");
+    ) && !is_subgrid(style);
+    let block_right = vertical_writing && matches!(writing.as_str(), "vertical-rl" | "sideways-rl");
     let rtl = style.is_some_and(|style| {
         style
             .get(PropertyId::Direction)
@@ -196,13 +195,19 @@ pub(crate) fn layout_grid(
     }
     let justify_content = grid_style::justify_content(style);
     let align_content = grid_style::align_content(style);
-    let column_sizes = size_columns(
-        &columns,
-        inline_size,
-        column_gap,
-        if vertical_writing { &[] } else { &intrinsics },
-        justify_content == ContentAlign::Stretch,
-    );
+    let justify_items = grid_style::justify_items(style);
+    let align_items = grid_style::align_items(style);
+    let column_sizes = if vertical_writing {
+        Vec::new()
+    } else {
+        size_columns(
+            &columns,
+            inline_size,
+            column_gap,
+            &intrinsics,
+            justify_content == ContentAlign::Stretch,
+        )
+    };
     // Vertical writing swaps the tracks on the two physical axes; rows need a
     // provisional size to give the items their physical width.
     let provisional_rows = if vertical_writing {
@@ -235,12 +240,29 @@ pub(crate) fn layout_grid(
                 column_gap,
             )
         };
+        let mut layout_width = cell_width;
+        if vertical_writing {
+            let child_style = styles.get(placed.node);
+            let width_auto = child_style.is_none_or(|child_style| {
+                matches!(
+                    length(Some(child_style), PropertyId::Width),
+                    None | Some(Length::Auto)
+                )
+            });
+            let x_align = grid_style::align_self(child_style, align_items);
+            if width_auto && x_align != Align::Stretch {
+                let available = cell_width.max(0.0);
+                let preferred = text::max_content_width(document, styles, placed.node, available);
+                let minimum = text::min_content_width(document, styles, placed.node, available);
+                layout_width = minimum.max(available).min(preferred);
+            }
+        }
         let start = flow.boxes.len();
         let run_start = flow.runs.len();
         let parent_rect = ContentRect {
             x: content.x,
             y: content.y,
-            width: cell_width,
+            width: layout_width,
             height: None,
         };
         layout_block(
@@ -260,6 +282,39 @@ pub(crate) fn layout_grid(
             run_end: flow.runs.len(),
         });
     }
+
+    let column_sizes = if vertical_writing {
+        let mut column_intrinsics = Vec::new();
+        for item in &boxes {
+            let Some(block) = flow.boxes.get(item.start) else {
+                continue;
+            };
+            let style = styles.get(item.placed.node);
+            let base = span_size(
+                &provisional_rows,
+                mapped(&row_map, item.placed.row),
+                item.placed.row_span,
+                row_gap,
+            );
+            let outer = block.height
+                + vertical_margin(style, PropertyId::MarginTop, base)
+                + vertical_margin(style, PropertyId::MarginBottom, base);
+            column_intrinsics.push((
+                mapped(&col_map, item.placed.col),
+                item.placed.col_span,
+                outer.max(0.0),
+            ));
+        }
+        size_columns(
+            &columns,
+            inline_size,
+            column_gap,
+            &column_intrinsics,
+            justify_content == ContentAlign::Stretch,
+        )
+    } else {
+        column_sizes
+    };
 
     // Measure the content of every row from the item heights.
     let mut row_intrinsics = Vec::new();
@@ -319,7 +374,11 @@ pub(crate) fn layout_grid(
         column_origin,
         column_available,
         justify_content,
-        if vertical_writing { y_reverse } else { x_reverse },
+        if vertical_writing {
+            y_reverse
+        } else {
+            x_reverse
+        },
     );
     let row_available = if vertical_writing {
         content.width
@@ -337,11 +396,13 @@ pub(crate) fn layout_grid(
         row_origin,
         row_available,
         align_content,
-        if vertical_writing { x_reverse } else { y_reverse },
+        if vertical_writing {
+            x_reverse
+        } else {
+            y_reverse
+        },
     );
 
-    let justify_items = grid_style::justify_items(style);
-    let align_items = grid_style::align_items(style);
     for item in &boxes {
         let placed = item.placed;
         let child_style = styles.get(placed.node);
@@ -383,7 +444,7 @@ pub(crate) fn layout_grid(
             continue;
         };
         let box_width = block.width;
-        let box_height = block.height;
+        let mut box_height = block.height;
         let margins = horizontal_in(child_style, cell_width, 0.0, viewport);
         let auto_left = matches!(
             length(child_style, PropertyId::MarginLeft),
@@ -406,9 +467,9 @@ pub(crate) fn layout_grid(
         };
         let _ = margins;
         let swap = |align: Align| match align {
-            Align::Start => Align::End,
+            Align::Start | Align::Stretch => Align::End,
             Align::End => Align::Start,
-            other => other,
+            Align::Center => Align::Center,
         };
         let justify_self = grid_style::justify_self(child_style, justify_items);
         let align_self = grid_style::align_self(child_style, align_items);
@@ -419,10 +480,16 @@ pub(crate) fn layout_grid(
                 align_self
             }
         } else {
-            if rtl { swap(justify_self) } else { justify_self }
+            if rtl {
+                swap(justify_self)
+            } else {
+                justify_self
+            }
         };
         let free_x = if auto_left || auto_right {
             0.0
+        } else if vertical_writing {
+            cell_width - margin_left - box_width - margin_right
         } else {
             (cell_width - margin_left - box_width - margin_right).max(0.0)
         };
@@ -433,20 +500,15 @@ pub(crate) fn layout_grid(
         };
         let margin_top = vertical_margin(child_style, PropertyId::MarginTop, cell_width);
         let margin_bottom = vertical_margin(child_style, PropertyId::MarginBottom, cell_width);
-        let align_y = if vertical_writing {
-            if rtl {
-                swap(justify_self)
-            } else {
-                justify_self
-            }
+        let logical_height_align = if vertical_writing {
+            justify_self
         } else {
             align_self
         };
-        let free_y = (cell_height - margin_top - box_height - margin_bottom).max(0.0);
-        let offset_y = match align_y {
-            Align::Center => free_y / 2.0,
-            Align::End => free_y,
-            Align::Start | Align::Stretch => 0.0,
+        let align_y = if vertical_writing && rtl {
+            swap(justify_self)
+        } else {
+            logical_height_align
         };
         // An auto-height item stretches to fill its cell under `stretch`. An
         // intrinsic keyword such as `max-content` is not `auto`, so it keeps
@@ -455,13 +517,25 @@ pub(crate) fn layout_grid(
             let text = style.get(PropertyId::Height).trim();
             text.is_empty() || text.eq_ignore_ascii_case("auto")
         });
-        if align_y == Align::Stretch
+        if logical_height_align == Align::Stretch
             && height_auto
             && (clips(child_style) || cell_height - margin_top - margin_bottom > box_height)
-            && let Some(block) = flow.boxes.get_mut(item.start)
         {
-            block.height = (cell_height - margin_top - margin_bottom).max(0.0);
+            box_height = (cell_height - margin_top - margin_bottom).max(0.0);
+            if let Some(block) = flow.boxes.get_mut(item.start) {
+                block.height = box_height;
+            }
         }
+        let free_y = if vertical_writing {
+            cell_height - margin_top - box_height - margin_bottom
+        } else {
+            (cell_height - margin_top - box_height - margin_bottom).max(0.0)
+        };
+        let offset_y = match align_y {
+            Align::Center => free_y / 2.0,
+            Align::End => free_y,
+            Align::Start | Align::Stretch => 0.0,
+        };
         let mut dx = cell_x - content.x + offset_x;
         let mut dy = cell_y + margin_top - content.y + offset_y;
         if scheme(child_style) == Scheme::Relative {
@@ -491,7 +565,11 @@ pub(crate) fn layout_grid(
     // grid container is the containing block, that same grid area is also the
     // containing block of the child: an `auto` line takes the padding edge,
     // as the augmented grid of CSS Grid §9.1 says.
-    let content_height = content.height.unwrap_or(total_height);
+    let content_height = content.height.unwrap_or(if vertical_writing {
+        total_columns
+    } else {
+        total_height
+    });
     let padding_left = content.x - containing.x;
     let padding_right = containing.x + containing.width - (content.x + content.width);
     let padding_top = content.y - containing.y;
@@ -649,14 +727,17 @@ pub(crate) fn layout_grid(
                 .eq_ignore_ascii_case("rtl")
         });
         let item_writing = child_style.map_or(String::new(), |style| {
-            style.get(PropertyId::WritingMode).trim().to_ascii_lowercase()
+            style
+                .get(PropertyId::WritingMode)
+                .trim()
+                .to_ascii_lowercase()
         });
         let item_vertical = matches!(
             item_writing.as_str(),
             "vertical-rl" | "vertical-lr" | "sideways-rl" | "sideways-lr"
         );
-        let item_block_right = item_vertical
-            && matches!(item_writing.as_str(), "vertical-rl" | "sideways-rl");
+        let item_block_right =
+            item_vertical && matches!(item_writing.as_str(), "vertical-rl" | "sideways-rl");
         if offsets.left.is_none() && offsets.right.is_none() {
             let (property, fallback) = if vertical_writing {
                 (PropertyId::AlignSelf, align_items)
@@ -725,25 +806,11 @@ pub(crate) fn layout_grid(
             shift_runs(&mut flow.runs[run_start..], dx, dy);
         }
     }
-    if debug {
-        eprintln!(
-            "GRID content=({:.1},{:.1},{:.1},{:.1?}) vertical={} rtl={} boxes={}",
-            content.x,
-            content.y,
-            content.width,
-            content.height,
-            vertical_writing,
-            rtl,
-            flow.boxes.len() - debug_start
-        );
-        for block in &flow.boxes[debug_start..] {
-            eprintln!(
-                "  box=({:.1},{:.1},{:.1},{:.1}) bg={:?}",
-                block.x, block.y, block.width, block.height, block.background
-            );
-        }
+    if vertical_writing {
+        total_columns
+    } else {
+        total_height
     }
-    total_height
 }
 
 /// Returns which tracks collapse: `auto-fit` tracks that no item covers.
@@ -1311,9 +1378,7 @@ fn abspos_axis(
     } else if value.eq_ignore_ascii_case("self-end") {
         side(item_start_low != start_low)
     } else if value.eq_ignore_ascii_case("left") {
-        if !inline_axis {
-            Align::Start
-        } else if container_vertical {
+        if !inline_axis || container_vertical {
             Align::Start
         } else {
             side(start_low)

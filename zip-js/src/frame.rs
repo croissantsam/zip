@@ -76,6 +76,7 @@ const FRAMES: &str = r#"
   var MOVED = new WeakSet();
   // Frames that a `location` write is navigating, whose load is a task.
   var NAVIGATING = new WeakSet();
+  var SRCDOC_BLOCKED = new WeakSet();
 
   // The page helpers a frame document may call. A frame realm is separate, so
   // the timers of the page are copied into it, and they run on its queue.
@@ -236,18 +237,31 @@ const FRAMES: &str = r#"
     };
   }
 
-  function navigateFrame(frame, value) {
+  function navigateFrame(frame, value, options) {
     if (!isFrame(frame)) return;
+    options = options && typeof options === 'object' ? options : {};
     var oldWindow = WINDOWS.get(frame);
     var oldDocument = DOCUMENTS.get(frame);
     if (oldWindow !== undefined && oldWindow !== null &&
         oldWindow.__zipFrameActive !== false) {
+      if (typeof oldWindow.__zipNavigationExport === 'function') {
+        var transfer = oldWindow.__zipNavigationExport();
+        transfer.mode = options.mode || 'push';
+        transfer.targetIndex = options.targetIndex;
+        transfer.targetUrl = String(value);
+        try {
+          frame.__zipNavigationTransfer = transfer;
+        } catch (error) {}
+      }
       globalThis.__zipSetUnloading(true);
       try {
         fireUnload(oldWindow, oldDocument);
       } finally {
         globalThis.__zipSetUnloading(false);
       }
+    }
+    if (options.mode === 'reload') {
+      reset(frame, sourceOf(frame));
     }
     if (plainGet(frame, 'srcdoc') !== null) {
       frame.removeAttribute('srcdoc');
@@ -256,6 +270,10 @@ const FRAMES: &str = r#"
     frame.setAttribute('src', String(value));
     schedule(frame);
   }
+
+  globalThis.__zipNavigateFrameElement = function (frame, url, options) {
+    navigateFrame(frame, url, options);
+  };
 
   function installLocation(window_, frame, initial, base) {
     var here = initial;
@@ -292,21 +310,54 @@ const FRAMES: &str = r#"
         window_.dispatchEvent(new window_.Event('hashchange'));
       } catch (error) {}
     }
+    function go(value, kind) {
+      var next = parseLocation(value, here.href);
+      if (next.protocol === 'javascript:') {
+        var source = next.href.slice('javascript:'.length);
+        try {
+          source = decodeURIComponent(source);
+        } catch (error) {}
+        try {
+          (0, window_.eval)(source);
+        } catch (error) {}
+        var frameRef = frame;
+        var fireLoad = function () {
+          try {
+            var loadEvent = new window_.Event('load');
+            frameRef.dispatchEvent(loadEvent);
+            if (typeof frameRef.onload === 'function') {
+              frameRef.onload.call(frameRef, loadEvent);
+            }
+          } catch (error) {}
+        };
+        if (typeof setTimeout === 'function') {
+          setTimeout(fireLoad, 0);
+        } else {
+          fireLoad();
+        }
+        return;
+      }
+      if (sameDocument(next)) {
+        fragmentChange(next);
+        return;
+      }
+      if (typeof window_.__zipNavigationNavigate === 'function') {
+        window_.__zipNavigationNavigate(next.href, {
+          type: kind,
+          userInitiated: false
+        });
+        return;
+      }
+      if (typeof window_.__zipNavigationMarkCrossDocument === 'function') {
+        window_.__zipNavigationMarkCrossDocument();
+      }
+      here = next;
+      sync(next);
+      navigateFrame(frame, next.href);
+    }
     Object.defineProperty(object, 'href', {
       get: function () { return here.href; },
-      set: function (value) {
-        var next = parseLocation(value, here.href);
-        if (sameDocument(next)) {
-          fragmentChange(next);
-          return;
-        }
-        if (typeof window_.__zipNavigationMarkCrossDocument === 'function') {
-          window_.__zipNavigationMarkCrossDocument();
-        }
-        here = next;
-        sync(next);
-        navigateFrame(frame, next.href);
-      },
+      set: function (value) { go(value, 'push'); },
       enumerable: true,
       configurable: true
     });
@@ -329,10 +380,14 @@ const FRAMES: &str = r#"
       },
       configurable: true
     });
-    object.assign = function (value) { object.href = value; };
-    object.replace = function (value) { object.href = value; };
+    object.assign = function (value) { go(value, 'push'); };
+    object.replace = function (value) { go(value, 'replace'); };
     object.reload = function () {
       var nav = window_.navigation;
+      if (nav && typeof nav.reload === 'function') {
+        nav.reload();
+        return;
+      }
       var entry = nav && nav.currentEntry;
       if (entry) {
         try {
@@ -340,7 +395,7 @@ const FRAMES: &str = r#"
           frame.__zipReloadId = entry.id;
         } catch (error) {}
       }
-      navigateFrame(frame, here.href);
+      navigateFrame(frame, here.href, { mode: 'reload' });
     };
     object.toString = function () { return object.href; };
     window_.location = object;
@@ -525,6 +580,17 @@ const FRAMES: &str = r#"
     if (typeof window_.__zipHistoryReset === 'function') {
       window_.__zipHistoryReset(1);
     }
+    var transfer = frame.__zipNavigationTransfer;
+    if (transfer !== undefined && transfer !== null &&
+        typeof window_.__zipNavigationImport === 'function') {
+      var importUrl = finalUrl !== '' ? finalUrl : url;
+      if (importUrl === '') importUrl = window_.__zipRealmDocumentUrl || 'about:blank';
+      window_.__zipNavigationImport(transfer, importUrl,
+        transfer.mode || 'push', transfer.targetIndex);
+      try {
+        delete frame.__zipNavigationTransfer;
+      } catch (error) {}
+    }
     // A document that a browsing context loads accepts declarative shadow roots
     // in its parser, and in `document.write` of later markup.
     document_.__zipAllowDeclarativeShadowRoots = true;
@@ -594,6 +660,14 @@ const FRAMES: &str = r#"
         typeof window_.__zipNavigationReuse === 'function') {
       window_.__zipNavigationReuse(frame.__zipReloadKey, frame.__zipReloadId);
     }
+    if (typeof window_.__zipNavigationReuse === 'function' &&
+        transfer !== undefined && transfer !== null &&
+        transfer.mode === 'reload') {
+      var currentEntry = window_.navigation && window_.navigation.currentEntry;
+      if (currentEntry) {
+        window_.__zipNavigationReuse(currentEntry.key, currentEntry.id);
+      }
+    }
     try {
       delete frame.__zipReloadKey;
       delete frame.__zipReloadId;
@@ -609,6 +683,9 @@ const FRAMES: &str = r#"
       oldWindow.__zipFrameActive = false;
       if (typeof oldWindow.__zipNavigationMarkCrossDocument === 'function') {
         oldWindow.__zipNavigationMarkCrossDocument();
+      }
+      if (typeof oldWindow.__zipNavigationDetach === 'function') {
+        oldWindow.__zipNavigationDetach();
       }
     }
     SOURCES.set(frame, source);
@@ -770,6 +847,10 @@ const FRAMES: &str = r#"
   var FIRING = 0;
 
   function schedule(frame) {
+    if (SRCDOC_BLOCKED.has(frame)) {
+      SRCDOC_BLOCKED.delete(frame);
+      return;
+    }
     INSERTING.delete(frame);
     var moved = MOVED.delete(frame);
     if (moved) {
@@ -891,6 +972,9 @@ const FRAMES: &str = r#"
     for (var abortAt = 0; abortAt < leaving.length; abortAt++) {
       if (typeof leaving[abortAt].__zipNavigationAbort === 'function') {
         leaving[abortAt].__zipNavigationAbort();
+      }
+      if (typeof leaving[abortAt].__zipNavigationDetach === 'function') {
+        leaving[abortAt].__zipNavigationDetach();
       }
     }
     // A move keeps the document of the frame, so it aborts the navigation
@@ -1147,6 +1231,22 @@ const FRAMES: &str = r#"
     }
     if (!isFrame(element) || (name !== 'src' && name !== 'srcdoc')) {
       return;
+    }
+    if (name === 'srcdoc') {
+      if (plainGet(element, 'srcdoc') === null) {
+        return;
+      }
+      var window_ = WINDOWS.get(element);
+      if (window_ !== undefined && window_ !== null &&
+          typeof window_.__zipNavigationSrcdoc === 'function') {
+        if (window_.__zipNavigationSrcdoc('about:srcdoc') === false) {
+          SRCDOC_BLOCKED.add(element);
+          try {
+            element.removeAttribute('srcdoc');
+          } catch (error) {}
+          return;
+        }
+      }
     }
     schedule(element);
   }

@@ -928,12 +928,7 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let global = scope.get_current_context().global(scope);
     set_function(scope, global, "__zipCustomCreate", host_create);
     set_function(scope, global, "__zipMarkCustomElements", mark_active);
-    set_function(
-        scope,
-        global,
-        "__zipCustomElementDefineNote",
-        define_note,
-    );
+    set_function(scope, global, "__zipCustomElementDefineNote", define_note);
     Ok(())
 }
 

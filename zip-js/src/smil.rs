@@ -88,19 +88,23 @@ const SOURCE: &str = r#"
     if (source === 'indefinite') return Infinity;
     if (source.indexOf(':') !== -1) {
       var parts = source.split(':');
-      var numbers = [];
-      for (var i = 0; i < parts.length; i++) {
-        var part = parts[i].trim();
-        if (!/^[0-9]+(?:\.[0-9]+)?$/.test(part)) return null;
-        numbers.push(Number(part));
+      if (parts.length === 3) {
+        if (!/^[0-9]+$/.test(parts[0])) return null;
+        if (!/^[0-9]{2}$/.test(parts[1])) return null;
+        if (!/^[0-9]{2}(?:\.[0-9]+)?$/.test(parts[2])) return null;
+        var hours = Number(parts[0]);
+        var minutes = Number(parts[1]);
+        var seconds = Number(parts[2]);
+        if (minutes > 59 || seconds >= 60) return null;
+        return hours * 3600 + minutes * 60 + seconds;
       }
-      if (numbers.length === 3) {
-        if (numbers[1] >= 60 || numbers[2] >= 60) return null;
-        return numbers[0] * 3600 + numbers[1] * 60 + numbers[2];
-      }
-      if (numbers.length === 2) {
-        if (numbers[1] >= 60) return null;
-        return numbers[0] * 60 + numbers[1];
+      if (parts.length === 2) {
+        if (!/^[0-9]{2}$/.test(parts[0])) return null;
+        if (!/^[0-9]{2}(?:\.[0-9]+)?$/.test(parts[1])) return null;
+        var mins = Number(parts[0]);
+        var secs = Number(parts[1]);
+        if (mins > 59 || secs >= 60) return null;
+        return mins * 60 + secs;
       }
       return null;
     }
@@ -142,7 +146,7 @@ const SOURCE: &str = r#"
     var text = animation.getAttribute('dur');
     if (text === null || text === undefined) return Infinity;
     var value = parseClock(text);
-    if (value === null) return Infinity;
+    if (value === null) return -1;
     if (value < 0) return 0;
     return value;
   }
@@ -189,6 +193,7 @@ const SOURCE: &str = r#"
   function splitReference(part) {
     // Returns {id, event, offset} for a syncbase or eventbase value.
     var source = String(part).trim();
+    if (/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(h|min|s|ms)?$/.test(source)) return null;
     var offset = 0;
     var offsetMatch = /([+-])\s*([^+\-]+)$/.exec(source);
     if (offsetMatch !== null && source.indexOf('.') < offsetMatch.index) {
@@ -220,6 +225,7 @@ const SOURCE: &str = r#"
 
   function relativeEnd(animation) {
     var dur = parseDuration(animation);
+    if (dur < 0) return 0;
     if (!isFinite(dur)) return Infinity;
     var repeat = parseRepeat(animation);
     var total = dur * repeat.count;
@@ -232,11 +238,15 @@ const SOURCE: &str = r#"
     var target = findById(animation, reference.id);
     if (!isElement(target)) return null;
     if (!isAnimationElement(target)) return null;
-    var info = intervalAt(target, root, t, depth + 1, true);
+    var info = intervalAt(target, root, t, depth + 1, false);
+    if (info === null) info = intervalAt(target, root, t, depth + 1, true);
     if (info === null) return null;
     if (reference.event === 'repeat') {
       var dur = parseDuration(target);
       if (!isFinite(dur) || info.start === Infinity) return null;
+      var targetRepeat = parseRepeat(target);
+      if (reference.repeat <= 0) return null;
+      if (isFinite(targetRepeat.count) && reference.repeat >= targetRepeat.count) return null;
       return info.start + reference.repeat * dur;
     }
     if (reference.event === 'end' || reference.event === 'endEvent') {
@@ -256,6 +266,92 @@ const SOURCE: &str = r#"
     }
     if (reference.event === 'click' || reference.event === 'accesskey') return null;
     return info.start;
+  }
+
+  function parseEventBasePart(part) {
+    var source = String(part).trim();
+    if (source === '' || source === 'indefinite') return null;
+    if (parseClock(source) !== null) return null;
+    if (/^accesskey\s*\(/i.test(source)) return null;
+    var reference = splitReference(source);
+    if (reference !== null) {
+      var revent = reference.event;
+      if (revent === 'begin' || revent === 'end' || revent === 'beginEvent' ||
+          revent === 'endEvent' || revent === 'repeat' || revent === 'repeatEvent') {
+        return null;
+      }
+      return {id: reference.id, event: revent, offset: reference.offset};
+    }
+    var match = /^([A-Za-z_][A-Za-z0-9_-]*)(?:\s*([+-])\s*(.+))?$/.exec(source);
+    if (match === null) return null;
+    var eventName = match[1];
+    if (/^accesskey$/i.test(eventName)) return null;
+    var offset = 0;
+    if (match[2] !== undefined) {
+      var parsedOffset = parseClock(match[3]);
+      if (parsedOffset === null || !isFinite(parsedOffset)) return null;
+      offset = match[2] === '-' ? -parsedOffset : parsedOffset;
+    }
+    return {id: null, event: eventName, offset: offset};
+  }
+  function recordEventTime(target, eventType) {
+    if (!globalThis.document || !eventType) return;
+    var roots = [];
+    if (typeof globalThis.document.querySelectorAll === 'function') {
+      var svgs = globalThis.document.querySelectorAll('svg');
+      for (var i = 0; i < svgs.length; i++) roots.push(svgs[i]);
+    }
+    var documentElement = globalThis.document.documentElement;
+    if (documentElement && documentElement.localName === 'svg' &&
+        roots.indexOf(documentElement) === -1) roots.push(documentElement);
+    for (var r = 0; r < roots.length; r++) {
+      var root = roots[r];
+      var animations = allAnimations(root);
+      var rootTime = null;
+      for (var a = 0; a < animations.length; a++) {
+        var animation = animations[a];
+        var lists = [];
+        var beginList = parseBeginList(animation.getAttribute('begin'));
+        for (var b = 0; b < beginList.length; b++) {
+          lists.push({kind: 'begin', part: beginList[b]});
+        }
+        var endList = parseEndList(animation);
+        for (var e = 0; e < endList.length; e++) {
+          lists.push({kind: 'end', part: endList[e]});
+        }
+        for (var l = 0; l < lists.length; l++) {
+          var entry = parseEventBasePart(lists[l].part);
+          if (entry === null || entry.event !== eventType) continue;
+          var eventTarget = null;
+          if (entry.id !== null) {
+            eventTarget = findById(animation, entry.id);
+          } else {
+            eventTarget = targetOf(animation);
+          }
+          if (eventTarget !== target) continue;
+          if (rootTime === null) rootTime = currentTime(root);
+          var stamp = rootTime + entry.offset;
+          var runtime = runtimeOf(animation);
+          if (lists[l].kind === 'begin') {
+            if (isFinite(stamp) && stamp >= 0) {
+              var restartMode = (animation.getAttribute('restart') || 'always').toLowerCase();
+              var accept = true;
+              if (restartMode === 'never' && runtime.begins.length > 0) accept = false;
+              if (restartMode === 'whennotactive') {
+                var currentInfo = intervalAt(animation, root, rootTime, 0, false);
+                if (currentInfo !== null && rootTime >= currentInfo.start && rootTime < currentInfo.end) {
+                  accept = false;
+                }
+              }
+              if (accept) runtime.begins.push(stamp);
+            }
+          } else {
+            if (isFinite(stamp)) runtime.ends.push(stamp);
+          }
+          scheduleTicker();
+        }
+      }
+    }
   }
 
   function beginTimes(animation, root, t, depth) {
@@ -304,13 +400,13 @@ const SOURCE: &str = r#"
         continue;
       }
       var clock = parseClock(part);
-      if (clock !== null && isFinite(clock) && clock > start) {
+      if (clock !== null && isFinite(clock) && clock >= start) {
         times.push(clock);
       }
     }
     var runtime = runtimeOf(animation);
     for (var e = 0; e < runtime.ends.length; e++) {
-      if (isFinite(runtime.ends[e]) && runtime.ends[e] > start) {
+      if (isFinite(runtime.ends[e]) && runtime.ends[e] >= start) {
         times.push(runtime.ends[e]);
       }
     }
@@ -326,6 +422,7 @@ const SOURCE: &str = r#"
       return null;
     }
     var dur = parseDuration(animation);
+    if (dur < 0) return null;
     var repeat = parseRepeat(animation);
     var fill = (animation.getAttribute('fill') || 'remove').toLowerCase();
     var chosen = null;
@@ -351,6 +448,11 @@ const SOURCE: &str = r#"
           dur: dur, repeat: repeat, fill: fill, future: true};
       }
       return null;
+    }
+    if (allowNext === true && isFinite(chosen.end) && chosen.end <= t &&
+        isFinite(nextStart) && nextStart > t) {
+      return {start: nextStart, end: nextStart + relativeEnd(animation),
+        dur: dur, repeat: repeat, fill: fill, future: true};
     }
     chosen.nextStart = nextStart;
     return chosen;
@@ -386,9 +488,57 @@ const SOURCE: &str = r#"
       name === 'animateMotion' || name === 'animateColor';
   }
 
+  function animationConditionallyEnabled(animation) {
+    var node = animation;
+    var depth = 0;
+    var languages = [];
+    try {
+      if (globalThis.navigator) {
+        if (globalThis.navigator.languages && globalThis.navigator.languages.length) {
+          for (var li = 0; li < globalThis.navigator.languages.length; li++) {
+            languages.push(String(globalThis.navigator.languages[li]).toLowerCase());
+          }
+        } else if (globalThis.navigator.language) {
+          languages.push(String(globalThis.navigator.language).toLowerCase());
+        }
+      }
+    } catch (error) {}
+    if (languages.length === 0) languages.push('en-us');
+    while (node && node.nodeType === 1 && depth < 64) {
+      if (typeof node.getAttribute === 'function') {
+        var systemLanguage = node.getAttribute('systemLanguage');
+        if (systemLanguage !== null && systemLanguage !== undefined &&
+            String(systemLanguage).trim() !== '') {
+          var tokens = String(systemLanguage).split(',');
+          var matched = false;
+          for (var ti = 0; ti < tokens.length; ti++) {
+            var token = tokens[ti].trim().toLowerCase();
+            if (token === '') continue;
+            if (token === '*') { matched = true; break; }
+            for (var lj = 0; lj < languages.length; lj++) {
+              if (languages[lj] === token || languages[lj].indexOf(token + '-') === 0) {
+                matched = true;
+                break;
+              }
+            }
+            if (matched) break;
+          }
+          if (!matched) return false;
+        }
+      }
+      node = node.parentNode;
+      depth++;
+    }
+    return true;
+  }
   function allAnimations(root) {
     if (!root || typeof root.querySelectorAll !== 'function') return [];
-    return root.querySelectorAll('animate,set,animateTransform,animateMotion,animateColor');
+    var found = root.querySelectorAll('animate,set,animateTransform,animateMotion,animateColor');
+    var enabled = [];
+    for (var i = 0; i < found.length; i++) {
+      if (animationConditionallyEnabled(found[i])) enabled.push(found[i]);
+    }
+    return enabled;
   }
 
   function targetOf(animation) {
@@ -1087,7 +1237,7 @@ const SOURCE: &str = r#"
       element && (element.localName === 'text' || element.localName === 'tspan' ||
       element.localName === 'textPath');
   }
-  function parseLengthListPx(text, attr, element) {
+  function parseLengthListInfo(text, attr, element) {
     var source = String(text).trim();
     if (source === '') return null;
     var tokens = source.split(/\s+/);
@@ -1096,9 +1246,42 @@ const SOURCE: &str = r#"
       var parsed = parseLengthValue(tokens[i], element, attr);
       if (parsed === null) return null;
       var px = parsed.unit === '%' ? parsed.value * lengthBasisFor(attr, element) / 100 : parsed.px;
-      out.push(px);
+      out.push({value: parsed.value, unit: parsed.unit, px: px});
     }
     return out;
+  }
+  function parseLengthListPx(text, attr, element) {
+    var info = parseLengthListInfo(text, attr, element);
+    if (info === null) return null;
+    var out = [];
+    for (var i = 0; i < info.length; i++) out.push(info[i].px);
+    return out;
+  }
+  function serializeLengthListInterpolation(fromInfo, toInfo, progress, attr, element) {
+    var basis = lengthBasisFor(attr, element);
+    var factors = {
+      'in': 96, cm: 96 / 2.54, mm: 96 / 25.4, q: 96 / 101.6,
+      pt: 96 / 72, pc: 16
+    };
+    var out = [];
+    for (var i = 0; i < fromInfo.length; i++) {
+      var px = fromInfo[i].px + (toInfo[i].px - fromInfo[i].px) * progress;
+      var chosen = progress <= 0.5 ? fromInfo[i] : toInfo[i];
+      var unit = chosen.unit;
+      if (unit === '') {
+        out.push(H.formatNumber(px));
+      } else if (unit === 'px' || unit === 'em' || unit === 'ex' ||
+          unit === 'ch' || unit === 'rem') {
+        out.push(H.formatNumber(px) + 'px');
+      } else if (unit === '%') {
+        out.push(H.formatNumber(px / basis * 100) + '%');
+      } else if (factors[unit] !== undefined) {
+        out.push(H.formatNumber(px / factors[unit]) + unit);
+      } else {
+        out.push(H.formatNumber(px));
+      }
+    }
+    return out.join(' ');
   }
   function scalePathData(byText, amount) {
     var parsed = parsePathSegments(byText);
@@ -1249,29 +1432,21 @@ const SOURCE: &str = r#"
       String(toText).trim().toLowerCase() === 'inherit';
     if (!inheritInvolved && (progress === 0 || progress === 1)) {
       if (isLengthListContext(attr, element)) {
-        var fromEarly = parseLengthListPx(fromText, attr, element);
-        var toEarly = parseLengthListPx(toText, attr, element);
+        var fromEarly = parseLengthListInfo(fromText, attr, element);
+        var toEarly = parseLengthListInfo(toText, attr, element);
         if (fromEarly !== null && toEarly !== null && fromEarly.length === toEarly.length) {
-          var earlyOut = [];
-          for (var ei = 0; ei < fromEarly.length; ei++) {
-            earlyOut.push(fromEarly[ei] + (toEarly[ei] - fromEarly[ei]) * progress);
-          }
-          return serializeNumbers(earlyOut);
+          return serializeLengthListInterpolation(fromEarly, toEarly, progress, attr, element);
         }
       }
       return progress === 0 ? fromText : toText;
     }
     if (attr === 'd') return interpolatePathData(fromText, toText, progress, element);
     if (isLengthListContext(attr, element)) {
-      var fromList = parseLengthListPx(fromText, attr, element);
-      var toList = parseLengthListPx(toText, attr, element);
+      var fromList = parseLengthListInfo(fromText, attr, element);
+      var toList = parseLengthListInfo(toText, attr, element);
       if (fromList === null || toList === null) return progress < 0.5 ? fromText : toText;
       if (fromList.length !== toList.length) return progress < 0.5 ? fromText : toText;
-      var listRes = [];
-      for (var li = 0; li < fromList.length; li++) {
-        listRes.push(fromList[li] + (toList[li] - fromList[li]) * progress);
-      }
-      return serializeNumbers(listRes);
+      return serializeLengthListInterpolation(fromList, toList, progress, attr, element);
     }
     if (attr === 'orient' || ANGLE_ATTRIBUTES[attr]) {
       var angleA = parseAngleValue(fromText), angleB = parseAngleValue(toText);
@@ -1484,6 +1659,15 @@ const SOURCE: &str = r#"
     for (var k = 0; k < keyTimes.length - 1; k++) {
       if (progress >= keyTimes[k]) index = k;
     }
+    var motionMode = (animation.getAttribute('calcMode') || 'linear').toLowerCase();
+    if (motionMode === 'discrete') {
+      var discreteIndex = 0;
+      for (var dm = 0; dm < keyTimes.length; dm++) {
+        if (progress >= keyTimes[dm]) discreteIndex = dm;
+      }
+      if (discreteIndex >= keyPoints.length) discreteIndex = keyPoints.length - 1;
+      return keyPoints[discreteIndex];
+    }
     var span = keyTimes[index + 1] - keyTimes[index];
     var local = span > 0 ? (progress - keyTimes[index]) / span : 1;
     if (local < 0) local = 0;
@@ -1524,33 +1708,9 @@ const SOURCE: &str = r#"
     }
     if (pathData !== null && pathData !== undefined) {
       var calcMode = (animation.getAttribute('calcMode') || 'linear').toLowerCase();
-      if (calcMode === 'discrete' &&
-          animation.getAttribute('keyPoints') !== null &&
-          typeof globalThis.__zipSvgPathPointAt === 'function') {
-        var keyPointRaw = String(animation.getAttribute('keyPoints')).split(';');
-        if (keyPointRaw.length > 1 && keyPointRaw[keyPointRaw.length - 1].trim() === '') keyPointRaw.pop();
-        var keyPointValues = [];
-        for (var kpv = 0; kpv < keyPointRaw.length; kpv++) {
-          var kpnum = Number(keyPointRaw[kpv].trim());
-          if (!isFinite(kpnum)) { keyPointValues = null; break; }
-          keyPointValues.push(kpnum);
-        }
-        if (keyPointValues !== null && keyPointValues.length > 0) {
-          var keyFrameIndex = 0;
-          var frameTimes = parseTimesAttribute(animation);
-          if (frameTimes !== null && frameTimes.length === keyPointValues.length) {
-            for (var kf = 0; kf < frameTimes.length; kf++) {
-              if (progress >= frameTimes[kf]) keyFrameIndex = kf;
-            }
-          } else {
-            keyFrameIndex = Math.max(0, Math.min(keyPointValues.length - 1,
-              Math.ceil(progress * keyPointValues.length) - 1));
-          }
-          var keyPointFraction = Math.max(0, Math.min(1, keyPointValues[keyFrameIndex]));
-          return globalThis.__zipSvgPathPointAt(String(pathData), keyPointFraction);
-        }
-      }
-      if (calcMode === 'discrete' && typeof globalThis.__zipSvgPathVertices === 'function') {
+      var hasMotionKeyPoints = animation.getAttribute('keyPoints') !== null &&
+        String(animation.getAttribute('keyPoints')).trim() !== '';
+      if (calcMode === 'discrete' && !hasMotionKeyPoints && typeof globalThis.__zipSvgPathVertices === 'function') {
         var vertices = globalThis.__zipSvgPathVertices(String(pathData));
         if (vertices.length > 0) {
           var keyTimesDiscrete = parseTimesAttribute(animation);
@@ -1778,12 +1938,59 @@ const SOURCE: &str = r#"
       var calcMode = (animation.getAttribute('calcMode') || 'linear').toLowerCase();
       var keyTimes = parseTimesAttribute(animation);
       var keySplines = parseSplinesAttribute(animation);
+      if (calcMode === 'paced') {
+        keyTimes = null;
+        keySplines = null;
+      }
       if (calcMode === 'spline') {
         if (keySplines === null) return null;
         if (keyTimes !== null && keyTimes.length > 1 &&
             (keyTimes[0] !== 0 || keyTimes[keyTimes.length - 1] !== 1)) return null;
       }
       progress = fraction;
+      if (calcMode === 'paced') {
+        var pacedValues = splitValues(animation);
+        if (pacedValues === null) {
+          var pacedFrom = animation.getAttribute('from');
+          var pacedTo = animation.getAttribute('to');
+          if (pacedFrom !== null && pacedTo !== null) pacedValues = [pacedFrom, pacedTo];
+        }
+        if (pacedValues !== null && pacedValues.length > 1) {
+          var pacedNumbers = [];
+          var pacedOK = true;
+          for (var pv = 0; pv < pacedValues.length; pv++) {
+            var pnum = Number(String(pacedValues[pv]).trim());
+            if (!isFinite(pnum)) { pacedOK = false; break; }
+            pacedNumbers.push(pnum);
+          }
+          if (pacedOK) {
+            var pacedDistances = [];
+            var pacedTotal = 0;
+            for (var pd = 0; pd < pacedNumbers.length - 1; pd++) {
+              var dist = Math.abs(pacedNumbers[pd + 1] - pacedNumbers[pd]);
+              pacedDistances.push(dist);
+              pacedTotal += dist;
+            }
+            if (pacedTotal > 0) {
+              var pacedAcc = 0;
+              var pacedIndex = 0;
+              var pacedLocal = 0;
+              for (var ps = 0; ps < pacedDistances.length; ps++) {
+                var pSpan = pacedDistances[ps] / pacedTotal;
+                if (progress <= pacedAcc + pSpan || ps === pacedDistances.length - 1) {
+                  pacedIndex = ps;
+                  pacedLocal = pSpan > 0 ? (progress - pacedAcc) / pSpan : 1;
+                  break;
+                }
+                pacedAcc += pSpan;
+              }
+              pacedLocal = Math.max(0, Math.min(1, pacedLocal));
+              progress = (pacedIndex + pacedLocal) / (pacedValues.length - 1);
+              progress = Math.max(0, Math.min(1, progress));
+            }
+          }
+        }
+      }
       if (animation.localName === 'animateTransform' || animation.localName === 'animateMotion') {
         return computeTransformValue(animation, attr, element, base, progress, iteration);
       }
@@ -1849,11 +2056,23 @@ const SOURCE: &str = r#"
             if (progress >= keyTimes[k]) selected = k;
           }
         } else {
-          selected = Math.max(0, Math.min(count - 1, Math.ceil(progress * count) - 1));
+          selected = Math.max(0, Math.min(count - 1, Math.floor(progress * count)));
         }
         var discreteValue = values[selected] === undefined ? values[count - 1] : values[selected];
         if (typeof discreteValue === 'string') discreteValue = discreteValue.trim();
         if (discreteValue === 'inherit') return base;
+        if ((mode === 'discrete' || discreteLike) &&
+            (animation.getAttribute('accumulate') || 'none').toLowerCase() === 'sum' &&
+            iteration > 0) {
+          var discreteAcc = discreteValue;
+          var discreteLast = values[values.length - 1];
+          for (var dacc = 0; dacc < iteration; dacc++) {
+            var summedDiscrete = addAnimationValues(discreteAcc, discreteLast, attr, element);
+            if (summedDiscrete === null) break;
+            discreteAcc = summedDiscrete;
+          }
+          discreteValue = discreteAcc;
+        }
         return discreteValue;
       }
       if (values.length === 1) return values[0];
@@ -1964,9 +2183,16 @@ const SOURCE: &str = r#"
           item.localName !== 'animateMotion') animationBase = '0';
       var value = valueAt(item, element, attr, animationBase, time, root);
       if (value === null) continue;
-      if (attr === 'transform' &&
-          (item.localName === 'animateMotion' || additive === 'sum')) {
+      if (attr === 'transform' && item.localName === 'animateMotion') {
         if (additive === 'sum' && current !== '' && current !== 'none') {
+          current = current + ' ' + value;
+        } else if (base !== '' && base !== 'none') {
+          current = base + ' ' + value;
+        } else {
+          current = value;
+        }
+      } else if (attr === 'transform' && additive === 'sum') {
+        if (current !== '' && current !== 'none') {
           current = current + ' ' + value;
         } else {
           current = value;
@@ -1999,12 +2225,6 @@ const SOURCE: &str = r#"
         catch (error) {}
       }
       animation.dispatchEvent(event);
-      var handlerName = type === 'beginEvent' ? 'onbegin' :
-        type === 'endEvent' ? 'onend' : type === 'repeatEvent' ? 'onrepeat' : 'on' + type;
-      var handler = animation[handlerName];
-      if (typeof handler === 'function') {
-        try { handler.call(animation, event); } catch (error) {}
-      }
     } catch (error) {}
   }
 
@@ -2027,28 +2247,23 @@ const SOURCE: &str = r#"
     for (var i = 0; i < animations.length; i++) {
       var animation = animations[i];
       var runtime = runtimeOf(animation);
+      if (newTime < oldTime) {
+        var keptBegins = [];
+        for (var rb = 0; rb < runtime.begins.length; rb++) {
+          if (runtime.begins[rb] <= newTime) keptBegins.push(runtime.begins[rb]);
+        }
+        runtime.begins = keptBegins;
+        var keptEnds = [];
+        for (var re = 0; re < runtime.ends.length; re++) {
+          if (runtime.ends[re] <= newTime) keptEnds.push(runtime.ends[re]);
+        }
+        runtime.ends = keptEnds;
+      }
       var oldInfo = intervalAt(animation, root, oldTime, 0, false);
       var newInfo = intervalAt(animation, root, newTime, 0, false);
       var oldActive = oldInfo !== null && oldTime >= oldInfo.start && oldTime < oldInfo.end;
       var newActive = newInfo !== null && newTime >= newInfo.start && newTime < newInfo.end;
       if (newTime > oldTime) {
-        var simpleDur = parseDuration(animation);
-        if (newInfo !== null && isFinite(simpleDur) && simpleDur > 0) {
-          var repeatInfo = parseRepeat(animation);
-          var firstRepeat = Math.floor((oldTime - newInfo.start) / simpleDur + 1e-9) + 1;
-          if (firstRepeat < 1) firstRepeat = 1;
-          var lastRepeat = Math.floor((newTime - newInfo.start) / simpleDur + 1e-9);
-          if (isFinite(repeatInfo.count) && lastRepeat >= repeatInfo.count) {
-            lastRepeat = repeatInfo.count - 1;
-          }
-          if (lastRepeat >= firstRepeat && lastRepeat > 0) {
-            var repeatKey = 'repeat:' + String(newInfo.start) + ':' + String(lastRepeat);
-            if (runtime.states[repeatKey] !== true) {
-              runtime.states[repeatKey] = true;
-              deferEvent(animation, 'repeatEvent', lastRepeat);
-            }
-          }
-        }
         if (newActive) {
           if (!oldActive) {
             var key = 'begin:' + intervalKey(newInfo);
@@ -2064,18 +2279,15 @@ const SOURCE: &str = r#"
           deferEvent(animation, 'endEvent');
         }
       } else {
-        // Backward seek: end active intervals that are no longer active,
-        // begin the interval containing the new time.
         if (oldActive && !newActive) {
           deferEvent(animation, 'endEvent');
         }
         if (newActive) {
-          var backKey = 'begin:' + intervalKey(newInfo);
-          if (oldInfo === null || oldInfo.start !== newInfo.start || !oldActive) {
-            if (runtime.states['repeat-seek:' + intervalKey(newInfo)] !== true) {
-              runtime.states['repeat-seek:' + intervalKey(newInfo)] = true;
-              deferEvent(animation, 'beginEvent');
-            }
+          if (oldActive && oldInfo.start !== newInfo.start) {
+            deferEvent(animation, 'endEvent');
+            deferEvent(animation, 'beginEvent');
+          } else if (!oldActive) {
+            deferEvent(animation, 'beginEvent');
           }
         }
       }
@@ -2094,6 +2306,16 @@ const SOURCE: &str = r#"
       for (var s = 0; s < starts.length; s++) {
         var start = starts[s];
         if (start >= oldTime && start <= newTime) {
+          if (start > oldTime && start > 0) {
+            var beforeInfo = intervalAt(animation, root, start - 1e-7, 0, false);
+            if (beforeInfo !== null && beforeInfo.start < start && beforeInfo.end >= start) {
+              var restartEndKey = 'tick-restart-end:' + String(start);
+              if (tickRuntime.states[restartEndKey] !== true) {
+                tickRuntime.states[restartEndKey] = true;
+                dispatchAnimationEvent(animation, 'endEvent');
+              }
+            }
+          }
           var tickBeginKey = 'tick-begin:' + String(start);
           if (tickRuntime.states[tickBeginKey] !== true) {
             tickRuntime.states[tickBeginKey] = true;
@@ -2130,6 +2352,8 @@ const SOURCE: &str = r#"
       if (WATCHED.has(animation)) return true;
       if (animation.getAttribute('onbegin') || animation.getAttribute('onend') ||
           animation.getAttribute('onrepeat')) return true;
+      if (typeof animation.onbegin === 'function' || typeof animation.onend === 'function' ||
+          typeof animation.onrepeat === 'function') return true;
     }
     return false;
   }
@@ -2324,7 +2548,8 @@ const SOURCE: &str = r#"
       if (root === null) throw new DOMException('No current interval', 'InvalidStateError');
       var time = currentTime(root);
       var info = intervalAt(this, root, time, 0, true);
-      if (info === null || !isFinite(info.start)) {
+      if (info === null || !isFinite(info.start) ||
+          (isFinite(info.end) && time >= info.end)) {
         throw new DOMException('No current interval', 'InvalidStateError');
       }
       return info.start;
@@ -2334,7 +2559,14 @@ const SOURCE: &str = r#"
       if (!isFinite(dur)) {
         throw new DOMException('No simple duration', 'NotSupportedError');
       }
-      return dur;
+      return Math.fround(dur);
+    });
+    Object.defineProperty(proto, 'targetElement', {
+      configurable: true, enumerable: true,
+      get: function () {
+        if (!isAnimationElement(this)) return null;
+        return targetOf(this);
+      }
     });
     onAnimation('getTargetElement', function () { return targetOf(this); });
   }
@@ -2365,6 +2597,20 @@ const SOURCE: &str = r#"
       })(original);
       wrapped.__zipSmilListener = true;
       prototype.addEventListener = wrapped;
+      var originalDispatch = prototype.dispatchEvent;
+      if (typeof originalDispatch === 'function' && originalDispatch.__zipSmilEventHook !== true) {
+        var wrappedDispatch = (function (baseDispatch) {
+          return function (event) {
+            var type = event && event.type !== undefined ? String(event.type) : '';
+            if (type !== '') {
+              try { recordEventTime(this, type); } catch (error) {}
+            }
+            return baseDispatch.apply(this, arguments);
+          };
+        })(originalDispatch);
+        wrappedDispatch.__zipSmilEventHook = true;
+        prototype.dispatchEvent = wrappedDispatch;
+      }
     }
   }
 
@@ -2403,13 +2649,22 @@ const SOURCE: &str = r#"
   };
 
   globalThis.__zipSmilTrackListeners = trackListeners;
+  globalThis.__zipSmilScheduleFor = function (target) {
+    if (isAnimationElement(target)) scheduleTicker();
+  };
   globalThis.__zipSmil = {
     currentTime: function (root) { return currentTime(root); },
     parseClock: parseClock,
     scheduleTicker: scheduleTicker,
     smilValue: smilValue,
     validate: validateAnimationValues,
-    parseLength: parseLengthValue
+    parseLength: parseLengthValue,
+    intervalAt: intervalAt,
+    beginTimes: beginTimes,
+    allAnimations: allAnimations,
+    seekEvents: seekEvents,
+    parseDuration: parseDuration,
+    dispatch: dispatchAnimationEvent
   };
   globalThis.__zipSmilCacheKey = function (element) {
     var root = svgRootFor(element);
