@@ -49,9 +49,9 @@ Implemented rule families:
   expose (stray end tags, self-closing syntax, implied `p` end tags, open
   elements at the end of file, input in table).
 - `xml`: the XML parser and the XHTML entry point: XML parsing into a
-  `dom-tree` document, XHTML namespaces and attributes, and the XHTML schema
-  differences (`menu`, `figure`, `iframe`, meter/progress values, table
-  structure, `img` ancestor rules and `data-*` names).
+  `dom-tree` document, default and prefixed namespaces, XHTML attributes, and
+  the XHTML schema differences (`menu`, `figure`, `iframe`, meter/progress
+  values, table structure, `img` ancestor rules and `data-*` names).
 
 `html-its/` is ignored as upstream does.
 

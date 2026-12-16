@@ -1795,6 +1795,11 @@ const SOURCE: &str = r#"
         } else {
           current = value;
         }
+      } else if (attr === 'transform' && item.localName === 'animateTransform' &&
+          item.getAttribute('by') !== null && item.getAttribute('from') === null &&
+          item.getAttribute('to') === null && item.getAttribute('values') === null &&
+          current !== '' && current !== 'none') {
+        current = current + ' ' + value;
       } else if (additive === 'sum' && current !== '') {
         current = addAnimationValues(current, value, attr, element);
       } else {

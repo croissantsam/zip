@@ -1234,9 +1234,9 @@ fn abspos_axis(
     let start_low = if inline_axis {
         !container_rtl
     } else if horizontal_axis {
-        true
-    } else {
         !container_block_right
+    } else {
+        true
     };
     let item_start_low = if horizontal_axis {
         if item_vertical {

@@ -2224,6 +2224,9 @@ impl HtmlStreamSink {
     }
 
     fn try_prepare_template_patch(&mut self, template: NodeId, live_parent: NodeId) -> bool {
+        if !self.sanitizer.attribute_allowed(HTML_NS, "template", "for") {
+            return false;
+        }
         let marker_name = self.meta.get(&template).and_then(|meta| {
             meta.attrs
                 .iter()
@@ -2284,9 +2287,21 @@ impl HtmlStreamSink {
         true
     }
 
+    fn finish_open_templates(&mut self) {
+        let mut templates: Vec<NodeId> = self.template_patches.keys().copied().collect();
+        templates.extend(self.pending_patches.keys().copied());
+        for template in templates {
+            self.finish_template(template);
+        }
+    }
+
     fn finish_template(&mut self, template: NodeId) {
         self.flush_pending_text();
-        let Some(patch) = self.template_patches.remove(&template) else {
+        let patch = self
+            .template_patches
+            .remove(&template)
+            .or_else(|| self.pending_patches.remove(&template));
+        let Some(patch) = patch else {
             return;
         };
         if let Some(contents) = patch.contents {
@@ -4376,6 +4391,11 @@ fn drive_stream(
                 if ABORT_FLAGS.with(|cell| cell.borrow().contains(&state.handle)) {
                     return Ok(DriveStatus::Aborted);
                 }
+                if state.parser.sink().stream_halted() {
+                    return halted_result(state, async_run);
+                }
+                state.parser.sink_mut().finish_open_templates();
+                flush_sink(scope, state);
                 if state.parser.sink().stream_halted() {
                     return halted_result(state, async_run);
                 }
