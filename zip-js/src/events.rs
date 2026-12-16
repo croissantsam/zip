@@ -1892,6 +1892,9 @@ const EVENTS: &str = r#"
       installHandler(xhrProto, name);
     });
   }
+  if (typeof globalThis.__zipSmilTrackListeners === 'function') {
+    globalThis.__zipSmilTrackListeners();
+  }
 })();
 "#;
 

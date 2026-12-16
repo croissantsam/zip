@@ -12,8 +12,9 @@ use crate::syntax;
 use crate::time_datetime;
 use crate::url::{self, Failure};
 use crate::{
-    RULE_AUTOCOMPLETE, RULE_CHARACTERS, RULE_DATETIME, RULE_MIME, RULE_REQUIRED_ATTRIBUTES,
-    RULE_SIZES, RULE_SRCSET, RULE_TIME_DATETIME, RULE_URL_ATTRIBUTES,
+    RULE_AUTOCOMPLETE, RULE_CHARACTERS, RULE_DATETIME, RULE_MEDIA_QUERY, RULE_MIME,
+    RULE_REQUIRED_ATTRIBUTES, RULE_SCHEMA, RULE_SIZES, RULE_SRCSET, RULE_SYNTAX,
+    RULE_TIME_DATETIME, RULE_URL_ATTRIBUTES, RULE_XML,
 };
 use dom_tree::{Document, Element, Namespace, NodeId};
 
@@ -204,32 +205,8 @@ const URL_ATTRIBUTES: &[UrlAttribute] = &[
     },
 ];
 
-/// Checks one HTML document.
-///
-/// The document is parsed with the `dom-tree` brick. The report states which
-/// elements and attributes were inspected, so a caller can tell the work that
-/// was done from a checker that found nothing only because it ran no rule.
-#[must_use]
-pub fn check_html(source: &str) -> Report {
-    let document = dom_tree::parse_document(source);
-    let mut report = Report {
-        diagnostics: Vec::new(),
-        checked_elements: 0,
-        checked_attributes: 0,
-        rules: vec![
-            RULE_CHARACTERS,
-            RULE_URL_ATTRIBUTES,
-            RULE_REQUIRED_ATTRIBUTES,
-            RULE_DATETIME,
-            RULE_MIME,
-            RULE_SRCSET,
-            RULE_SIZES,
-            RULE_AUTOCOMPLETE,
-            RULE_TIME_DATETIME,
-            crate::RULE_SCHEMA,
-            crate::RULE_SYNTAX,
-        ],
-    };
+/// Checks the source characters and character references.
+fn check_characters(source: &str, report: &mut Report) {
     for c in source.chars() {
         if characters::is_forbidden(c) {
             report.diagnostics.push(Diagnostic {
@@ -264,12 +241,41 @@ pub fn check_html(source: &str) -> Report {
             message: "Text run is not in Unicode Normalization Form C.".to_owned(),
         });
     }
+}
+
+/// Checks one HTML document.
+///
+/// The document is parsed with the `dom-tree` brick. The report states which
+/// elements and attributes were inspected, so a caller can tell the work that
+/// was done from a checker that found nothing only because it ran no rule.
+#[must_use]
+pub fn check_html(source: &str) -> Report {
+    let document = dom_tree::parse_document(source);
+    let mut report = Report {
+        diagnostics: Vec::new(),
+        checked_elements: 0,
+        checked_attributes: 0,
+        rules: vec![
+            RULE_CHARACTERS,
+            RULE_URL_ATTRIBUTES,
+            RULE_REQUIRED_ATTRIBUTES,
+            RULE_DATETIME,
+            RULE_MIME,
+            RULE_SRCSET,
+            RULE_SIZES,
+            RULE_AUTOCOMPLETE,
+            RULE_TIME_DATETIME,
+            RULE_SCHEMA,
+            RULE_SYNTAX,
+        ],
+    };
+    check_characters(source, &mut report);
     let root = document.root();
-    schema::check_document(&document, root, &mut report);
+    schema::check_document(&document, root, &mut report, false);
     let char_count = report
         .diagnostics
         .iter()
-        .take_while(|diagnostic| diagnostic.rule != crate::RULE_SCHEMA)
+        .take_while(|diagnostic| diagnostic.rule != RULE_SCHEMA)
         .count();
     let schema_diagnostics = report.diagnostics.split_off(char_count);
     walk(&document, root, &mut report);
@@ -305,7 +311,7 @@ pub fn check_html(source: &str) -> Report {
     let push_syntax = |report: &mut Report, message: String| {
         report.diagnostics.push(Diagnostic {
             severity: Severity::Error,
-            rule: crate::RULE_SYNTAX,
+            rule: RULE_SYNTAX,
             message,
         });
     };
@@ -661,7 +667,7 @@ fn check_media_query(element: &Element, report: &mut Report) {
     if let Some(detail) = crate::media_query::check_media_query(value) {
         report.diagnostics.push(Diagnostic {
             severity: Severity::Error,
-            rule: crate::RULE_MEDIA_QUERY,
+            rule: RULE_MEDIA_QUERY,
             message: format!(
                 "Bad value “{value}” for attribute “media” on element “{tag}”: Bad media query: {detail}"
             ),
@@ -682,7 +688,7 @@ fn check_svg_path(element: &Element, report: &mut Report) {
         let context = context_ending_at(value, index);
         report.diagnostics.push(Diagnostic {
             severity: Severity::Error,
-            rule: crate::RULE_SYNTAX,
+            rule: RULE_SYNTAX,
             message: format!(
                 "Bad value “{value}” for attribute “d” on element “path”: Bad SVG path data: Expected command but found “#” (context: “{context}”)."
             ),
@@ -693,7 +699,7 @@ fn check_svg_path(element: &Element, report: &mut Report) {
         let context = context_ending_at(value, position);
         report.diagnostics.push(Diagnostic {
             severity: Severity::Error,
-            rule: crate::RULE_SYNTAX,
+            rule: RULE_SYNTAX,
             message: format!(
                 "Bad value “{value}” for attribute “d” on element “path”: Bad SVG path data: Expected “0” or “1” for large-arc-flag for “a” command but found “{found}” instead (context: “{context}”)."
             ),
@@ -772,50 +778,29 @@ pub fn check_xhtml(source: &str) -> Report {
         checked_attributes: 0,
         rules: vec![
             RULE_CHARACTERS,
+            RULE_XML,
             RULE_URL_ATTRIBUTES,
             RULE_REQUIRED_ATTRIBUTES,
             RULE_DATETIME,
             RULE_MIME,
-            crate::RULE_MEDIA_QUERY,
+            RULE_MEDIA_QUERY,
             RULE_SRCSET,
             RULE_SIZES,
             RULE_AUTOCOMPLETE,
             RULE_TIME_DATETIME,
-            crate::RULE_SCHEMA,
+            RULE_SCHEMA,
         ],
     };
     if let Some(error) = parsed.error {
         report.diagnostics.push(Diagnostic {
             severity: Severity::Error,
-            rule: RULE_CHARACTERS,
+            rule: RULE_XML,
             message: error,
         });
     }
-    for c in source.chars() {
-        if characters::is_forbidden(c) {
-            report.diagnostics.push(Diagnostic {
-                severity: Severity::Error,
-                rule: RULE_CHARACTERS,
-                message: characters::message(c),
-            });
-        }
-    }
-    for message in characters::character_reference_messages(source) {
-        report.diagnostics.push(Diagnostic {
-            severity: Severity::Error,
-            rule: RULE_CHARACTERS,
-            message,
-        });
-    }
-    for _ in 0..characters::zero_references(source) {
-        report.diagnostics.push(Diagnostic {
-            severity: Severity::Error,
-            rule: RULE_CHARACTERS,
-            message: "Character reference expands to zero.".to_owned(),
-        });
-    }
+    check_characters(source, &mut report);
     let root = document.root();
-    schema::check_document(&document, root, &mut report);
+    schema::check_document(&document, root, &mut report, true);
     walk(&document, root, &mut report);
     report
 }

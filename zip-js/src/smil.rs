@@ -1,0 +1,1869 @@
+//! A small SMIL engine for SVG animation elements.
+//!
+//! It follows the timeline that `SVGSVGElement.setCurrentTime`,
+//! `pauseAnimations` and `unpauseAnimations` drive and answers
+//! `__zipSvgAnimatedValue(element, name)` with the animated value of the
+//! active `<set>`, `<animate>`, `<animateTransform>` and `<animateMotion>`
+//! elements. It also exposes the `SVGAnimationElement` timing methods and
+//! dispatch of the `beginEvent`, `repeatEvent` and `endEvent` events.
+
+use super::bindings::{error, string};
+use crate::ScriptError;
+use v8::PinScope;
+
+const SOURCE: &str = r#"
+(function () {
+  'use strict';
+
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+  var XLINK_NS = 'http://www.w3.org/1999/xlink';
+  var H = globalThis.__zipAnimationHelpers;
+  if (!H) return;
+
+  var ROOT_STATE = new WeakMap();
+  var RUNTIME = new WeakMap();
+  var NEXT_TICK = new WeakMap();
+  var WATCHED = new WeakSet();
+  var TICKER_SCHEDULED = false;
+  var PREVIOUS = globalThis.__zipSvgAnimatedValue;
+
+  function now() { return Date.now(); }
+
+  function isElement(value) {
+    return value !== null && value !== undefined &&
+      typeof value === 'object' && value.nodeType === 1;
+  }
+
+  function svgRootFor(node) {
+    var current = node;
+    var found = null;
+    while (current && current.nodeType === 1) {
+      if (current.namespaceURI === SVG_NS && current.localName === 'svg') {
+        found = current;
+      }
+      current = current.parentNode;
+    }
+    if (found !== null) return found;
+    var document_ = (node && node.ownerDocument) || globalThis.document;
+    if (document_ && typeof document_.querySelector === 'function') {
+      return document_.querySelector('svg');
+    }
+    return null;
+  }
+
+  function stateOf(root) {
+    var state = ROOT_STATE.get(root);
+    if (state === undefined) {
+      state = {paused: false, time: 0, baseTime: 0, baseReal: now(), lastCheck: -0.000001};
+      ROOT_STATE.set(root, state);
+    }
+    return state;
+  }
+
+  function currentTime(root) {
+    var state = stateOf(root);
+    if (state.paused) return state.time;
+    return state.baseTime + (now() - state.baseReal) / 1000;
+  }
+
+  function runtimeOf(animation) {
+    var runtime = RUNTIME.get(animation);
+    if (runtime === undefined) {
+      runtime = {begins: [], ends: [], states: Object.create(null)};
+      RUNTIME.set(animation, runtime);
+    }
+    return runtime;
+  }
+
+  function unescapeId(id) {
+    return String(id).replace(/\\(.)/g, '$1');
+  }
+
+  // ----- Time parsing -----------------------------------------------------
+
+  function parseClock(text) {
+    if (text === null || text === undefined) return null;
+    var source = String(text).trim();
+    if (source === '') return null;
+    if (source === 'indefinite') return Infinity;
+    if (source.indexOf(':') !== -1) {
+      var parts = source.split(':');
+      var numbers = [];
+      for (var i = 0; i < parts.length; i++) {
+        var part = parts[i].trim();
+        if (!/^[0-9]+(?:\.[0-9]+)?$/.test(part)) return null;
+        numbers.push(Number(part));
+      }
+      if (numbers.length === 3) {
+        if (numbers[1] >= 60 || numbers[2] >= 60) return null;
+        return numbers[0] * 3600 + numbers[1] * 60 + numbers[2];
+      }
+      if (numbers.length === 2) {
+        if (numbers[1] >= 60) return null;
+        return numbers[0] * 60 + numbers[1];
+      }
+      return null;
+    }
+    var match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))(h|min|s|ms)?$/.exec(source);
+    if (match === null) return null;
+    var value = Number(match[1]);
+    if (!isFinite(value)) return null;
+    var unit = match[2] || 's';
+    if (unit === 'ms') return value / 1000;
+    if (unit === 'min') return value * 60;
+    if (unit === 'h') return value * 3600;
+    return value;
+  }
+
+  function parseBeginList(text) {
+    if (text === null || text === undefined) return ['0s'];
+    var parts = String(text).split(/[;,]/);
+    var list = [];
+    for (var i = 0; i < parts.length; i++) {
+      var part = parts[i].trim();
+      if (part !== '') list.push(part);
+    }
+    return list.length === 0 ? ['0s'] : list;
+  }
+
+  function parseEndList(animation) {
+    var text = animation.getAttribute('end');
+    if (text === null || text === undefined) return [];
+    var parts = String(text).split(/[;,]/);
+    var list = [];
+    for (var i = 0; i < parts.length; i++) {
+      var part = parts[i].trim();
+      if (part !== '') list.push(part);
+    }
+    return list;
+  }
+
+  function parseDuration(animation) {
+    var text = animation.getAttribute('dur');
+    if (text === null || text === undefined) return Infinity;
+    var value = parseClock(text);
+    if (value === null) return Infinity;
+    if (value < 0) return 0;
+    return value;
+  }
+
+  function parseRepeat(animation) {
+    var count = 1;
+    var countText = animation.getAttribute('repeatCount');
+    var indefiniteCount = false;
+    if (countText !== null && countText !== undefined) {
+      var trimmed = String(countText).trim();
+      if (trimmed === 'indefinite') {
+        indefiniteCount = true;
+        count = Infinity;
+      } else {
+        var number = Number(trimmed);
+        if (isFinite(number) && number > 0) count = number;
+        else if (number === 0) count = 0;
+      }
+    }
+    var repeatDur = Infinity;
+    var durText = animation.getAttribute('repeatDur');
+    if (durText !== null && durText !== undefined) {
+      var parsed = parseClock(durText);
+      if (parsed !== null) repeatDur = parsed;
+    }
+    return {count: count, indefiniteCount: indefiniteCount, repeatDur: repeatDur};
+  }
+
+  // ----- Begin/end resolution --------------------------------------------
+
+  function findById(animation, id) {
+    var document_ = animation.ownerDocument || globalThis.document;
+    if (document_ && typeof document_.getElementById === 'function') {
+      var found = document_.getElementById(id);
+      if (found !== null) return found;
+    }
+    return null;
+  }
+
+  function splitReference(part) {
+    // Returns {id, event, offset} for a syncbase or eventbase value.
+    var source = String(part).trim();
+    var offset = 0;
+    var offsetMatch = /([+-])\s*([^+\-]+)$/.exec(source);
+    if (offsetMatch !== null && source.indexOf('.') < offsetMatch.index) {
+      var offsetValue = parseClock(offsetMatch[2]);
+      if (offsetValue !== null && isFinite(offsetValue)) {
+        offset = offsetMatch[1] === '-' ? -offsetValue : offsetValue;
+        source = source.slice(0, offsetMatch.index).trim();
+      }
+    }
+    var dot = -1;
+    var escaped = false;
+    for (var i = 0; i < source.length; i++) {
+      var ch = source.charAt(i);
+      if (escaped) { escaped = false; continue; }
+      if (ch === '\\') { escaped = true; continue; }
+      if (ch === '.') { dot = i; break; }
+    }
+    if (dot === -1) return null;
+    var id = unescapeId(source.slice(0, dot));
+    var rest = source.slice(dot + 1);
+    var repeat = /^repeat\(([0-9]+)\)$/.exec(rest);
+    return {
+      id: id,
+      event: repeat !== null ? 'repeat' : rest,
+      repeat: repeat !== null ? Number(repeat[1]) : null,
+      offset: offset
+    };
+  }
+
+  function relativeEnd(animation) {
+    var dur = parseDuration(animation);
+    if (!isFinite(dur)) return Infinity;
+    var repeat = parseRepeat(animation);
+    var total = dur * repeat.count;
+    if (repeat.repeatDur < total) total = repeat.repeatDur;
+    return total;
+  }
+
+  function resolveReferenceTime(animation, reference, root, t, depth) {
+    if (depth > 32) return null;
+    var target = findById(animation, reference.id);
+    if (!isElement(target)) return null;
+    if (!isAnimationElement(target)) return null;
+    var info = intervalAt(target, root, t, depth + 1, true);
+    if (info === null) return null;
+    if (reference.event === 'repeat') {
+      var dur = parseDuration(target);
+      if (!isFinite(dur) || info.start === Infinity) return null;
+      return info.start + reference.repeat * dur;
+    }
+    if (reference.event === 'end' || reference.event === 'endEvent') {
+      if (info.end === Infinity) return null;
+      return info.end;
+    }
+    if (reference.event === 'begin' || reference.event === 'beginEvent' ||
+        reference.event === 'repeatEvent') {
+      if (reference.event === 'repeatEvent') {
+        var simple = parseDuration(target);
+        if (isFinite(simple) && info.end > info.start + simple) {
+          return info.start + simple;
+        }
+        return null;
+      }
+      return info.start;
+    }
+    if (reference.event === 'click' || reference.event === 'accesskey') return null;
+    return info.start;
+  }
+
+  function beginTimes(animation, root, t, depth) {
+    var times = [];
+    var parts = parseBeginList(animation.getAttribute('begin'));
+    for (var i = 0; i < parts.length; i++) {
+      var part = parts[i].trim();
+      if (part === '') continue;
+      if (part === 'indefinite') continue;
+      var reference = splitReference(part);
+      if (reference !== null) {
+        var resolved = resolveReferenceTime(animation, reference, root, t, depth);
+        if (resolved !== null && resolved !== Infinity) {
+          var adjusted = resolved + reference.offset;
+          if (adjusted >= 0) times.push(adjusted);
+        }
+        continue;
+      }
+      var clock = parseClock(part);
+      if (clock !== null && isFinite(clock)) {
+        if (clock >= 0) times.push(clock);
+      }
+    }
+    var runtime = runtimeOf(animation);
+    for (var b = 0; b < runtime.begins.length; b++) {
+      if (isFinite(runtime.begins[b])) times.push(runtime.begins[b]);
+    }
+    times.sort(function (a, b) { return a - b; });
+    return times;
+  }
+
+  function endTimes(animation, root, t, start, depth) {
+    var times = [];
+    var parts = parseEndList(animation);
+    for (var i = 0; i < parts.length; i++) {
+      var part = parts[i].trim();
+      if (part === '') continue;
+      if (part === 'indefinite') continue;
+      var reference = splitReference(part);
+      if (reference !== null) {
+        var resolved = resolveReferenceTime(animation, reference, root, t, depth);
+        if (resolved !== null && resolved !== Infinity) {
+          var adjusted = resolved + reference.offset;
+          if (adjusted > start) times.push(adjusted);
+        }
+        continue;
+      }
+      var clock = parseClock(part);
+      if (clock !== null && isFinite(clock) && clock > start) {
+        times.push(clock);
+      }
+    }
+    var runtime = runtimeOf(animation);
+    for (var e = 0; e < runtime.ends.length; e++) {
+      if (isFinite(runtime.ends[e]) && runtime.ends[e] > start) {
+        times.push(runtime.ends[e]);
+      }
+    }
+    return times;
+  }
+
+  function intervalAt(animation, root, t, depth, allowNext) {
+    if (depth === undefined) depth = 0;
+    var runtime = runtimeOf(animation);
+    var starts = beginTimes(animation, root, t, depth);
+    if (starts.length === 0) {
+      if (allowNext === true) return null;
+      return null;
+    }
+    var dur = parseDuration(animation);
+    var repeat = parseRepeat(animation);
+    var fill = (animation.getAttribute('fill') || 'remove').toLowerCase();
+    var chosen = null;
+    var nextStart = Infinity;
+    for (var i = 0; i < starts.length; i++) {
+      var start = starts[i];
+      var total = relativeEnd(animation);
+      var ends = endTimes(animation, root, t, start, depth);
+      var end = start + total;
+      if (!isFinite(total)) end = Infinity;
+      for (var e = 0; e < ends.length; e++) {
+        if (ends[e] < end) end = ends[e];
+      }
+      if (start <= t) {
+        chosen = {start: start, end: end, dur: dur, repeat: repeat, fill: fill};
+      } else if (start < nextStart) {
+        nextStart = start;
+      }
+    }
+    if (chosen === null) {
+      if (allowNext === true && isFinite(nextStart)) {
+        return {start: nextStart, end: nextStart + relativeEnd(animation),
+          dur: dur, repeat: repeat, fill: fill, future: true};
+      }
+      return null;
+    }
+    chosen.nextStart = nextStart;
+    return chosen;
+  }
+
+  function animationPhase(animation, root, time) {
+    var info = intervalAt(animation, root, time, 0, false);
+    if (info === null) return null;
+    if (time < info.start) return null;
+    if (time < info.end) {
+      return {info: info, active: true, frozen: false};
+    }
+    if (time === info.end && info.fill === 'freeze') {
+      return {info: info, active: true, frozen: false};
+    }
+    if (info.fill === 'freeze') {
+      if (isFinite(info.nextStart) && time >= info.nextStart) {
+        // A new interval starts: the previous frozen value is replaced.
+        var newer = intervalAt(animation, root, time, 0, false);
+        if (newer !== null && newer.start > info.start) info = newer;
+      }
+      return {info: info, active: false, frozen: true};
+    }
+    return {info: info, active: false, frozen: false};
+  }
+
+  // ----- Value helpers ----------------------------------------------------
+
+  function isAnimationElement(element) {
+    if (!isElement(element)) return false;
+    var name = element.localName;
+    return name === 'animate' || name === 'set' || name === 'animateTransform' ||
+      name === 'animateMotion' || name === 'animateColor';
+  }
+
+  function allAnimations(root) {
+    if (!root || typeof root.querySelectorAll !== 'function') return [];
+    return root.querySelectorAll('animate,set,animateTransform,animateMotion,animateColor');
+  }
+
+  function targetOf(animation) {
+    if (!animation) return null;
+    var href = animation.getAttribute('href');
+    if (href === null || href === undefined) {
+      href = animation.getAttributeNS && animation.getAttributeNS(XLINK_NS, 'href');
+    }
+    if (href !== null && href !== undefined && href !== '') {
+      var id = String(href).replace(/^#/, '');
+      var found = findById(animation, unescapeId(id));
+      if (isElement(found)) return found;
+    }
+    return isElement(animation.parentNode) ? animation.parentNode : null;
+  }
+
+  function normalizeName(name) {
+    var value = String(name);
+    if (value === 'pathLength') return 'path-length';
+    if (value === 'viewBox') return 'viewBox';
+    return value;
+  }
+
+  function animationAttribute(animation) {
+    var name = animation.getAttribute('attributeName');
+    if (name === null || name === undefined) {
+      if (animation.localName === 'animateMotion') return 'transform';
+      return '';
+    }
+    return normalizeName(String(name).trim());
+  }
+
+  function directAttribute(element, name) {
+    if (!isElement(element) || typeof element.getAttribute !== 'function') return '';
+    if (name === 'class') {
+      var cls = element.getAttribute('class');
+      return cls === null || cls === undefined ? '' : String(cls);
+    }
+    var raw = element.getAttribute(name === 'path-length' ? 'pathLength' : name);
+    return raw === null || raw === undefined ? '' : String(raw);
+  }
+
+  function baseValue(element, name) {
+    var raw = directAttribute(element, name);
+    if (raw !== '') return raw;
+    var map = H.inlineMap(element);
+    if (map[name] !== undefined) return map[name];
+    if (name === 'fill' || name === 'stroke' || name === 'color' ||
+        name === 'stroke-width' || name === 'opacity') {
+      var node = element.parentNode;
+      var depth = 0;
+      while (node && node.nodeType === 1 && depth < 64) {
+        var parentAttribute = directAttribute(node, name);
+        if (parentAttribute !== '') return parentAttribute;
+        var parentMap = H.inlineMap(node);
+        if (parentMap[name] !== undefined) return parentMap[name];
+        node = node.parentNode;
+        depth++;
+      }
+    }
+    return raw;
+  }
+
+  function fontSizeOf(element) {
+    var node = element;
+    var depth = 0;
+    while (node && node.nodeType === 1 && depth < 64) {
+      var raw = null;
+      if (typeof node.getAttribute === 'function') raw = node.getAttribute('font-size');
+      if (raw === null || raw === undefined) {
+        var map = H.inlineMap(node);
+        if (map['font-size'] !== undefined) raw = map['font-size'];
+      }
+      if (raw !== null && raw !== undefined) {
+        var match = /^\s*([0-9]*\.?[0-9]+)\s*(px|em|rem)?\s*$/.exec(String(raw));
+        if (match !== null) {
+          var number = Number(match[1]);
+          if (match[2] === 'em') {
+            var parentSize = fontSizeOf(node.parentNode);
+            return number * parentSize;
+          }
+          if (match[2] === 'rem') return number * 16;
+          return number;
+        }
+      }
+      node = node.parentNode;
+      depth++;
+    }
+    return 16;
+  }
+
+  function parseLengthValue(text, element) {
+    var match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)\s*([a-z%]*)$/i
+      .exec(String(text).trim());
+    if (match === null) return null;
+    var value = Number(match[1]);
+    if (!isFinite(value)) return null;
+    var unit = match[2].toLowerCase();
+    if (unit === '' || unit === 'px') return {value: value, unit: unit, px: value};
+    var fontSize = fontSizeOf(element);
+    var factors = {
+      'in': 96, cm: 96 / 2.54, mm: 96 / 25.4, q: 96 / 101.6,
+      pt: 96 / 72, pc: 16, em: fontSize, ex: fontSize / 2,
+      ch: fontSize / 2, rem: 16
+    };
+    if (unit === '%') return {value: value, unit: '%', px: value};
+    if (factors[unit] === undefined) return null;
+    return {value: value, unit: unit, px: value * factors[unit]};
+  }
+
+  function parseAngleValue(text) {
+    var match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)(deg|rad|grad|turn)?$/i
+      .exec(String(text).trim());
+    if (match === null) return null;
+    var unit = (match[2] || 'deg').toLowerCase();
+    var value = Number(match[1]);
+    if (!isFinite(value)) return null;
+    var factor = 1;
+    if (unit === 'rad') factor = 180 / Math.PI;
+    else if (unit === 'grad') factor = 0.9;
+    else if (unit === 'turn') factor = 360;
+    var suffix = unit === 'deg' ? 'deg' : unit === 'rad' ? 'rad' :
+      unit === 'grad' ? 'grad' : unit === 'turn' ? 'turn' : 'deg';
+    return {degrees: value * factor, unit: suffix,
+      valueInUnit: unit === 'rad' ? value * 180 / Math.PI / (180 / Math.PI) :
+        unit === 'grad' ? value * 180 / Math.PI / 0.9 : value,
+      factor: factor};
+  }
+
+  function formatAngle(degrees, unit) {
+    var factor = 1;
+    if (unit === 'rad') factor = 180 / Math.PI;
+    else if (unit === 'grad') factor = 0.9;
+    else if (unit === 'turn') factor = 360;
+    return H.formatNumber(degrees / factor) + unit;
+  }
+
+  function parseNumberList(text) {
+    var parts = H.splitList(text);
+    if (parts.length === 0) return null;
+    var values = [];
+    for (var i = 0; i < parts.length; i++) {
+      var number = Number(parts[i]);
+      if (!isFinite(number)) return null;
+      values.push(number);
+    }
+    return values;
+  }
+
+  function serializeNumbers(values) {
+    return values.map(H.formatNumber).join(' ');
+  }
+
+  function resolveColor(text, element) {
+    var value = String(text || '').trim();
+    var lower = value.toLowerCase();
+    if (lower === 'inherit' || lower === 'unset') {
+      var node = element.parentNode;
+      var depth = 0;
+      while (node && node.nodeType === 1 && depth < 64) {
+        var raw = directAttribute(node, 'fill');
+        if (raw === '') raw = directAttribute(node, 'color');
+        if (raw !== '') return resolveColor(raw, node);
+        var map = H.inlineMap(node);
+        if (map.fill !== undefined) return resolveColor(map.fill, node);
+        if (map.color !== undefined) return resolveColor(map.color, node);
+        node = node.parentNode;
+        depth++;
+      }
+      return 'rgb(0, 0, 0)';
+    }
+    if (lower === 'currentcolor' || lower === 'currentColor') {
+      var colorRaw = directAttribute(element, 'color');
+      if (colorRaw === '') {
+        var map2 = H.inlineMap(element);
+        if (map2.color !== undefined) colorRaw = map2.color;
+      }
+      if (colorRaw !== '') return resolveColor(colorRaw, element);
+      return 'rgb(0, 0, 0)';
+    }
+    return value;
+  }
+
+  // ----- Path data interpolation -----------------------------------------
+
+  var PATH_TOKEN = /[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?/g;
+
+  function parsePathSegments(text) {
+    if (text === null || text === undefined) return null;
+    var source = String(text).trim();
+    if (source === '') return {segments: [], empty: true};
+    var index = 0;
+    var command = '';
+    var segments = [];
+    var currentX = 0, currentY = 0;
+    var startX = 0, startY = 0;
+    var lastControlX = 0, lastControlY = 0;
+    var lastType = '';
+    function skip() {
+      while (index < source.length && /[\s,]/.test(source.charAt(index))) index++;
+    }
+    function readNumber() {
+      skip();
+      var match = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?/.exec(source.slice(index));
+      if (match === null) return null;
+      index += match[0].length;
+      return Number(match[0]);
+    }
+    function readFlag() {
+      skip();
+      var ch = source.charAt(index);
+      if (ch === '0' || ch === '1') { index++; return Number(ch); }
+      return null;
+    }
+    var count = 0;
+    while (index < source.length) {
+      skip();
+      if (index >= source.length) break;
+      var ch = source.charAt(index);
+      if (/[a-zA-Z]/.test(ch)) {
+        command = ch;
+        index++;
+      } else if (command === '') {
+        return null;
+      } else if (command === 'M') {
+        command = 'L';
+      } else if (command === 'm') {
+        command = 'l';
+      }
+      var relative = command === command.toLowerCase();
+      var upper = command.toUpperCase();
+      var seg = {command: command, upper: upper};
+      if (upper === 'Z') {
+        seg.x = startX; seg.y = startY;
+        seg.rel = relative;
+        currentX = startX; currentY = startY;
+        segments.push(seg);
+        lastType = 'Z';
+        command = '';
+        count++;
+        continue;
+      }
+      if (upper === 'H') {
+        var x = readNumber();
+        if (x === null) return null;
+        var absX = relative ? currentX + x : x;
+        seg.params = [absX];
+        seg.fromX = currentX; seg.fromY = currentY;
+        seg.x = absX; seg.y = currentY;
+        seg.rel = relative;
+        segments.push(seg);
+        currentX = absX;
+        lastType = 'H';
+        count++;
+        continue;
+      }
+      if (upper === 'V') {
+        var y = readNumber();
+        if (y === null) return null;
+        var absY = relative ? currentY + y : y;
+        seg.params = [absY];
+        seg.fromX = currentX; seg.fromY = currentY;
+        seg.x = currentX; seg.y = absY;
+        seg.rel = relative;
+        segments.push(seg);
+        currentY = absY;
+        lastType = 'V';
+        count++;
+        continue;
+      }
+      if (upper === 'M' || upper === 'L' || upper === 'T') {
+        var px = readNumber(), py = readNumber();
+        if (px === null || py === null) return null;
+        var ax = relative ? currentX + px : px;
+        var ay = relative ? currentY + py : py;
+        seg.params = [ax, ay];
+        seg.fromX = currentX; seg.fromY = currentY;
+        seg.x = ax; seg.y = ay;
+        seg.rel = relative;
+        if (upper === 'M') { startX = ax; startY = ay; }
+        if (upper === 'T' && lastType === 'Q') {
+          seg.qx = 2 * currentX - (segments.length > 0 ? segments[segments.length - 1].qx : currentX);
+          seg.qy = 2 * currentY - (segments.length > 0 ? segments[segments.length - 1].qy : currentY);
+        } else if (upper === 'T') {
+          seg.qx = currentX; seg.qy = currentY;
+        }
+        segments.push(seg);
+        currentX = ax; currentY = ay;
+        lastType = upper;
+        count++;
+        continue;
+      }
+      if (upper === 'C' || upper === 'S' || upper === 'Q') {
+        var p1x, p1y, p2x, p2y, endx, endy;
+        if (upper === 'Q') {
+          p1x = readNumber(); p1y = readNumber();
+          endx = readNumber(); endy = readNumber();
+          if (p1x === null || p1y === null || endx === null || endy === null) return null;
+          if (relative) { p1x += currentX; p1y += currentY; endx += currentX; endy += currentY; }
+          seg.params = [p1x, p1y, endx, endy];
+          seg.qx = p1x; seg.qy = p1y;
+          seg.x = endx; seg.y = endy;
+        } else if (upper === 'S') {
+          p2x = readNumber(); p2y = readNumber();
+          endx = readNumber(); endy = readNumber();
+          if (p2x === null || p2y === null || endx === null || endy === null) return null;
+          if (relative) { p2x += currentX; p2y += currentY; endx += currentX; endy += currentY; }
+          if (lastType === 'C' || lastType === 'S') {
+            var previous = segments[segments.length - 1];
+            p1x = 2 * currentX - previous.cx2;
+            p1y = 2 * currentY - previous.cy2;
+          } else {
+            p1x = currentX; p1y = currentY;
+          }
+          seg.params = [p1x, p1y, p2x, p2y, endx, endy];
+          seg.cx1 = p1x; seg.cy1 = p1y; seg.cx2 = p2x; seg.cy2 = p2y;
+          seg.x = endx; seg.y = endy;
+        } else {
+          p1x = readNumber(); p1y = readNumber();
+          p2x = readNumber(); p2y = readNumber();
+          endx = readNumber(); endy = readNumber();
+          if (p1x === null || p1y === null || p2x === null || p2y === null ||
+              endx === null || endy === null) return null;
+          if (relative) {
+            p1x += currentX; p1y += currentY; p2x += currentX; p2y += currentY;
+            endx += currentX; endy += currentY;
+          }
+          seg.params = [p1x, p1y, p2x, p2y, endx, endy];
+          seg.cx1 = p1x; seg.cy1 = p1y; seg.cx2 = p2x; seg.cy2 = p2y;
+          seg.x = endx; seg.y = endy;
+        }
+        seg.fromX = currentX; seg.fromY = currentY;
+        seg.rel = relative;
+        segments.push(seg);
+        currentX = seg.x; currentY = seg.y;
+        lastType = upper;
+        count++;
+        continue;
+      }
+      if (upper === 'A') {
+        var rx = readNumber(), ry = readNumber(), angle = readNumber();
+        var large = readFlag(), sweep = readFlag();
+        var ax2 = readNumber(), ay2 = readNumber();
+        if (rx === null || ry === null || angle === null || large === null ||
+            sweep === null || ax2 === null || ay2 === null) return null;
+        var end2x = relative ? currentX + ax2 : ax2;
+        var end2y = relative ? currentY + ay2 : ay2;
+        seg.params = [rx, ry, angle, large, sweep, end2x, end2y];
+        seg.fromX = currentX; seg.fromY = currentY;
+        seg.x = end2x; seg.y = end2y;
+        seg.rel = relative;
+        segments.push(seg);
+        currentX = end2x; currentY = end2y;
+        lastType = 'A';
+        count++;
+        continue;
+      }
+      return null;
+    }
+    return {segments: segments, empty: false};
+  }
+
+  function compatiblePathSegments(first, second) {
+    if (first === null || second === null) return false;
+    if (first.empty && second.empty) return false;
+    if (first.empty || second.empty) return false;
+    if (first.segments.length === second.segments.length) {
+      for (var i = 0; i < first.segments.length; i++) {
+        if (first.segments[i].upper !== second.segments[i].upper) return false;
+      }
+      return true;
+    }
+    // Pair segments after reducing each to absolute canonical forms.
+    return false;
+  }
+
+  function complementaryPathPair(first, second) {
+    if (first === null || second === null) return false;
+    if (first.empty || second.empty) return false;
+    if (first.segments.length !== second.segments.length) return false;
+    for (var i = 0; i < first.segments.length; i++) {
+      if (first.segments[i].upper !== second.segments[i].upper) return false;
+    }
+    return true;
+  }
+
+  function addPathData(firstText, secondText, element) {
+    var first = parsePathSegments(firstText);
+    var second = parsePathSegments(secondText);
+    if (!complementaryPathPair(first, second)) return null;
+    var out = [];
+    var currentX = 0, currentY = 0;
+    for (var i = 0; i < first.segments.length; i++) {
+      var a = first.segments[i], b = second.segments[i];
+      var command = a.command;
+      var upper = a.upper;
+      if (upper === 'Z') {
+        out.push('Z');
+        continue;
+      }
+      if (upper === 'H') {
+        var h = a.params[0] + b.params[0];
+        out.push(command + ' ' + H.formatNumber(h));
+        currentX = h;
+        continue;
+      }
+      if (upper === 'V') {
+        var v = a.params[0] + b.params[0];
+        out.push(command + ' ' + H.formatNumber(v));
+        currentY = v;
+        continue;
+      }
+      if (upper === 'M' || upper === 'L') {
+        var mx = a.params[0] + b.params[0], my = a.params[1] + b.params[1];
+        out.push(command + ' ' + H.formatNumber(mx) + ' ' + H.formatNumber(my));
+        currentX = mx; currentY = my;
+        continue;
+      }
+      if (upper === 'Q' || upper === 'T') {
+        var values = [];
+        for (var q = 0; q < a.params.length; q++) values.push(a.params[q] + b.params[q]);
+        out.push(command + ' ' + serializeNumbers(values));
+        currentX = values[values.length - 2];
+        currentY = values[values.length - 1];
+        continue;
+      }
+      if (upper === 'C' || upper === 'S') {
+        var list = [];
+        for (var c = 0; c < a.params.length; c++) list.push(a.params[c] + b.params[c]);
+        out.push(command + ' ' + serializeNumbers(list));
+        currentX = list[list.length - 2];
+        currentY = list[list.length - 1];
+        continue;
+      }
+      if (upper === 'A') {
+        var arc = [];
+        arc.push(a.params[0] + b.params[0]);
+        arc.push(a.params[1] + b.params[1]);
+        arc.push(a.params[2] + b.params[2]);
+        arc.push(b.params[3]);
+        arc.push(b.params[4]);
+        arc.push(a.params[5] + b.params[5]);
+        arc.push(a.params[6] + b.params[6]);
+        out.push(command + ' ' + serializeNumbers(arc));
+        currentX = arc[5]; currentY = arc[6];
+        continue;
+      }
+      return null;
+    }
+    return out.join(' ');
+  }
+
+  function interpolatePathData(fromText, toText, progress) {
+    var first = parsePathSegments(fromText);
+    var second = parsePathSegments(toText);
+    if (!complementaryPathPair(first, second)) return null;
+    var out = [];
+    var currentX = 0, currentY = 0;
+    var startX = 0, startY = 0;
+    for (var i = 0; i < first.segments.length; i++) {
+      var a = first.segments[i], b = second.segments[i];
+      var upper = a.upper;
+      if (upper === 'Z') {
+        out.push('Z');
+        currentX = startX; currentY = startY;
+        continue;
+      }
+      var relative = b.rel === true || b.command === b.command.toLowerCase();
+      var interpolated = [];
+      for (var p = 0; p < a.params.length; p++) {
+        interpolated.push(a.params[p] + (b.params[p] - a.params[p]) * progress);
+      }
+      if (upper === 'M') startX = interpolated[0], startY = interpolated[1];
+      if (upper === 'H') {
+        var hx = interpolated[0];
+        if (relative) out.push('h ' + H.formatNumber(hx - currentX));
+        else out.push((b.command === 'H' ? 'H ' : 'h ') + H.formatNumber(hx));
+        currentX = hx;
+        continue;
+      }
+      if (upper === 'V') {
+        var vy = interpolated[0];
+        if (relative) out.push('v ' + H.formatNumber(vy - currentY));
+        else out.push((b.command === 'V' ? 'V ' : 'v ') + H.formatNumber(vy));
+        currentY = vy;
+        continue;
+      }
+      if (upper === 'M' || upper === 'L') {
+        var x = interpolated[0], y = interpolated[1];
+        if (relative) {
+          out.push((upper === 'M' ? 'm ' : 'l ') +
+            H.formatNumber(x - currentX) + ' ' + H.formatNumber(y - currentY));
+        } else {
+          out.push((upper === 'M' ? 'M ' : 'L ') +
+            H.formatNumber(x) + ' ' + H.formatNumber(y));
+        }
+        currentX = x; currentY = y;
+        continue;
+      }
+      if (upper === 'C' || upper === 'S') {
+        if (relative) {
+          var values = [
+            interpolated[0] - currentX, interpolated[1] - currentY,
+            interpolated[2] - currentX, interpolated[3] - currentY,
+            interpolated[4] - currentX, interpolated[5] - currentY
+          ];
+          out.push((upper === 'C' ? 'c ' : 's ') + serializeNumbers(values));
+        } else {
+          out.push((upper === 'C' ? 'C ' : 'S ') + serializeNumbers(interpolated));
+        }
+        currentX = interpolated[4]; currentY = interpolated[5];
+        continue;
+      }
+      if (upper === 'Q' || upper === 'T') {
+        if (upper === 'T') {
+          var tx = interpolated[0], ty = interpolated[1];
+          if (relative) {
+            out.push('t ' + H.formatNumber(tx - currentX) + ' ' + H.formatNumber(ty - currentY));
+          } else {
+            out.push('T ' + H.formatNumber(tx) + ' ' + H.formatNumber(ty));
+          }
+          currentX = tx; currentY = ty;
+        } else {
+          if (relative) {
+            var qvalues = [
+              interpolated[0] - currentX, interpolated[1] - currentY,
+              interpolated[2] - currentX, interpolated[3] - currentY
+            ];
+            out.push('q ' + serializeNumbers(qvalues));
+          } else {
+            out.push('Q ' + serializeNumbers(interpolated));
+          }
+          currentX = interpolated[2]; currentY = interpolated[3];
+        }
+        continue;
+      }
+      if (upper === 'A') {
+        var arc = interpolated.slice();
+        arc[3] = b.params[3];
+        arc[4] = b.params[4];
+        if (relative) {
+          out.push('a ' + H.formatNumber(arc[0]) + ' ' + H.formatNumber(arc[1]) +
+            ' ' + H.formatNumber(arc[2]) + ' ' + arc[3] + ' ' + arc[4] +
+            ' ' + H.formatNumber(arc[5] - currentX) +
+            ' ' + H.formatNumber(arc[6] - currentY));
+        } else {
+          out.push('A ' + H.formatNumber(arc[0]) + ' ' + H.formatNumber(arc[1]) +
+            ' ' + H.formatNumber(arc[2]) + ' ' + arc[3] + ' ' + arc[4] +
+            ' ' + H.formatNumber(arc[5]) + ' ' + H.formatNumber(arc[6]));
+        }
+        currentX = arc[5]; currentY = arc[6];
+        continue;
+      }
+      return null;
+    }
+    return out.join(' ');
+  }
+
+  // ----- Animation values -------------------------------------------------
+
+  function splitValues(animation) {
+    var values = animation.getAttribute('values');
+    if (values === null || values === undefined) return null;
+    var parts = String(values).split(';');
+    if (parts.length > 1 && parts[parts.length - 1].trim() === '') parts.pop();
+    return parts;
+  }
+
+  function interpolationList(animation, attr, element, base) {
+    var values = splitValues(animation);
+    var from = animation.getAttribute('from');
+    var to = animation.getAttribute('to');
+    var by = animation.getAttribute('by');
+    if (values !== null) return values;
+    if (from !== null && to !== null) return [from, to];
+    if (from !== null && by !== null) {
+      var sum = byValue(from, by, attr, element);
+      return sum === null ? null : [from, sum];
+    }
+    if (by !== null) {
+      var computed = byValue(base, by, attr, element);
+      return computed === null ? null : [base, computed];
+    }
+    if (to !== null) return [base, to];
+    return null;
+  }
+
+  function byValue(fromText, byText, attr, element) {
+    if (attr === 'd') return addPathData(fromText, byText, element);
+    if (attr === 'points' || attr === 'viewBox') {
+      var a = parseNumberList(fromText), b = parseNumberList(byText);
+      if (a === null || b === null || a.length !== b.length) return null;
+      var result = [];
+      for (var i = 0; i < a.length; i++) result.push(a[i] + b[i]);
+      return serializeNumbers(result);
+    }
+    if (attr === 'orient') {
+      var angleA = parseAngleValue(fromText), angleB = parseAngleValue(byText);
+      if (angleA === null || angleB === null) return null;
+      return formatAngle(angleA.degrees + angleB.degrees, angleA.unit);
+    }
+    var length = parseLengthValue(fromText, element);
+    var lengthBy = parseLengthValue(byText, element);
+    if (length !== null && lengthBy !== null && length.unit !== '' || lengthBy && lengthBy.unit !== '') {
+      if (length !== null && lengthBy !== null) {
+        if (length.unit === '%' || lengthBy.unit === '%') {
+          return H.formatNumber(length.value + lengthBy.value) + (length.unit || lengthBy.unit);
+        }
+        return H.formatNumber(length.px + lengthBy.px) + 'px';
+      }
+    }
+    var colorA = H.parseColorValue(resolveColor(fromText, element));
+    var colorB = H.parseColorValue(resolveColor(byText, element));
+    if (colorA !== null && colorB !== null) {
+      return H.formatColorValue({
+        r: colorA.r + colorB.r, g: colorA.g + colorB.g,
+        b: colorA.b + colorB.b, a: colorA.a
+      });
+    }
+    var numberA = parseNumberList(fromText), numberB = parseNumberList(byText);
+    if (numberA !== null && numberB !== null && numberA.length === numberB.length) {
+      var out = [];
+      for (var n = 0; n < numberA.length; n++) out.push(numberA[n] + numberB[n]);
+      return serializeNumbers(out);
+    }
+    return null;
+  }
+
+  var ANGLE_ATTRIBUTES = {orient: true};
+
+  function addAnimationValues(baseText, valueText, attr, element) {
+    if (attr === 'd') return addPathData(baseText, valueText, element);
+    var result = byValue(baseText, valueText, attr, element);
+    if (result !== null) return result;
+    if (attr === 'points' || attr === 'viewBox') {
+      var a = parseNumberList(baseText), b = parseNumberList(valueText);
+      if (a !== null && b !== null && a.length === b.length) {
+        var list = [];
+        for (var i = 0; i < a.length; i++) list.push(a[i] + b[i]);
+        return serializeNumbers(list);
+      }
+    }
+    return valueText;
+  }
+
+  function interpolationValue(template, progress) {
+    return template + (progress - template);
+  }
+
+  function interpolateScalar(fromText, toText, progress, attr, element) {
+    if (progress === 0) return fromText;
+    if (progress === 1) return toText;
+    if (attr === 'd') return interpolatePathData(fromText, toText, progress);
+    if (attr === 'orient' || ANGLE_ATTRIBUTES[attr]) {
+      var angleA = parseAngleValue(fromText), angleB = parseAngleValue(toText);
+      if (angleA === null || angleB === null) return progress < 0.5 ? fromText : toText;
+      var degrees = angleA.degrees + (angleB.degrees - angleA.degrees) * progress;
+      var unit = progress <= 0.5 ? angleA.unit : angleB.unit;
+      return formatAngle(degrees, unit);
+    }
+    if (attr === 'points' || attr === 'viewBox') {
+      var a = parseNumberList(fromText), b = parseNumberList(toText);
+      if (a === null || b === null || a.length !== b.length) {
+        return progress < 0.5 ? fromText : toText;
+      }
+      var out = [];
+      for (var i = 0; i < a.length; i++) out.push(a[i] + (b[i] - a[i]) * progress);
+      return serializeNumbers(out);
+    }
+    var colorA = H.parseColorValue(resolveColor(fromText, element));
+    var colorB = H.parseColorValue(resolveColor(toText, element));
+    if (colorA !== null && colorB !== null) {
+      return H.formatColorValue({
+        r: colorA.r + (colorB.r - colorA.r) * progress,
+        g: colorA.g + (colorB.g - colorA.g) * progress,
+        b: colorA.b + (colorB.b - colorA.b) * progress,
+        a: colorA.a + (colorB.a - colorA.a) * progress
+      });
+    }
+    var lengthA = parseLengthValue(fromText, element);
+    var lengthB = parseLengthValue(toText, element);
+    if (lengthA !== null && lengthB !== null) {
+      if (lengthA.unit === '%' || lengthB.unit === '%') {
+        if (lengthA.unit === lengthB.unit) {
+          return H.formatNumber(lengthA.value +
+            (lengthB.value - lengthA.value) * progress) + lengthA.unit;
+        }
+        return progress < 0.5 ? fromText : toText;
+      }
+      var px = lengthA.px + (lengthB.px - lengthA.px) * progress;
+      var chosen = progress <= 0.5 ? lengthA : lengthB;
+      if (chosen.unit === '') {
+        return H.formatNumber(px);
+      }
+      if (chosen.unit === 'px') return H.formatNumber(px) + 'px';
+      var font = fontSizeOf(element);
+      var factors = {
+        'in': 96, cm: 96 / 2.54, mm: 96 / 25.4, q: 96 / 101.6,
+        pt: 96 / 72, pc: 16, em: font, ex: font / 2, ch: font / 2, rem: 16
+      };
+      var factor = factors[chosen.unit] || 1;
+      return H.formatNumber(px / factor) + chosen.unit;
+    }
+    var numberA = parseNumberList(fromText), numberB = parseNumberList(toText);
+    if (numberA !== null && numberB !== null && numberA.length === numberB.length) {
+      if (numberA.length === 1) {
+        return H.formatNumber(numberA[0] + (numberB[0] - numberA[0]) * progress);
+      }
+      var listOut = [];
+      for (var n = 0; n < numberA.length; n++) {
+        listOut.push(numberA[n] + (numberB[n] - numberA[n]) * progress);
+      }
+      return serializeNumbers(listOut);
+    }
+    return progress < 0.5 ? fromText : toText;
+  }
+
+  function splineAt(progress, keyTimes, keySplines) {
+    if (keyTimes === null || keySplines === null || progress <= keyTimes[0]) return 0;
+    if (progress >= keyTimes[keyTimes.length - 1]) return 1;
+    for (var i = 0; i < keyTimes.length - 1; i++) {
+      if (progress >= keyTimes[i] && progress <= keyTimes[i + 1]) {
+        var span = keyTimes[i + 1] - keyTimes[i];
+        var local = span > 0 ? (progress - keyTimes[i]) / span : 0;
+        var spline = keySplines[i];
+        if (spline === undefined || spline === null) return local;
+        var curve = H.parseEasing('cubic-bezier(' + spline.join(',') + ')');
+        return curve(local);
+      }
+    }
+    return progress;
+  }
+
+  function parseTimesAttribute(animation) {
+    var text = animation.getAttribute('keyTimes');
+    if (text === null || text === undefined) return null;
+    var parts = String(text).trim().split(';');
+    if (parts.length > 1 && parts[parts.length - 1].trim() === '') parts.pop();
+    var times = [];
+    for (var i = 0; i < parts.length; i++) {
+      var number = Number(parts[i].trim());
+      if (!isFinite(number)) return null;
+      times.push(number);
+    }
+    return times;
+  }
+
+  function parseSplinesAttribute(animation) {
+    var text = animation.getAttribute('keySplines');
+    if (text === null || text === undefined) return null;
+    var groups = String(text).trim().split(';');
+    if (groups.length > 1 && groups[groups.length - 1].trim() === '') groups.pop();
+    var result = [];
+    for (var i = 0; i < groups.length; i++) {
+      var parts = groups[i].split(',');
+      if (parts.length !== 4) return null;
+      var values = [];
+      for (var p = 0; p < 4; p++) {
+        var number = Number(parts[p].trim());
+        if (!isFinite(number)) return null;
+        values.push(number);
+      }
+      result.push(values);
+    }
+    return result;
+  }
+
+  function computeTransformValue(animation, attr, element, base, progress, iteration) {
+    if (animation.localName === 'animateMotion') return computeMotionValue(animation, element, base, progress);
+    var type = (animation.getAttribute('type') || 'translate').trim();
+    if (type === '') type = 'translate';
+    var values = splitValues(animation);
+    var from = animation.getAttribute('from');
+    var to = animation.getAttribute('to');
+    var by = animation.getAttribute('by');
+    if (values === null) {
+      if (from !== null && to !== null) values = [from, to];
+      else if (from !== null && by !== null) values = [from, from + ',' + by];
+      else if (by !== null) values = ['0', by];
+      else if (to !== null) values = ['0', to];
+      else return null;
+    }
+    var calcMode = (animation.getAttribute('calcMode') || 'linear').toLowerCase();
+    var keyTimes = parseTimesAttribute(animation);
+    var index, local;
+    if (calcMode === 'discrete') {
+      var count = values.length;
+      if (keyTimes === null) {
+        index = Math.min(count - 1, Math.floor(progress * count));
+        local = 0;
+      } else {
+        index = 0;
+        for (var i = 0; i < keyTimes.length; i++) {
+          if (progress >= keyTimes[i]) index = i;
+        }
+        if (index >= count) index = count - 1;
+        local = 0;
+      }
+      var chosen = values[index];
+      var chosenList = parseNumberList(chosen);
+      return chosenList === null ? null : type + '(' + chosenList.map(H.formatNumber).join(', ') + ')';
+    }
+    var fromList = parseNumberList(values[0]);
+    var toList = parseNumberList(values[values.length - 1]);
+    if (fromList === null || toList === null || fromList.length !== toList.length) return null;
+    var params = [];
+    for (var p = 0; p < fromList.length; p++) {
+      var start = fromList[p];
+      var end = toList[p];
+      var value = start + (end - start) * progress;
+      if ((animation.getAttribute('accumulate') || 'none').toLowerCase() === 'sum') {
+        value += (end - start) * iteration;
+      }
+      params.push(value);
+    }
+    return type + '(' + params.map(H.formatNumber).join(', ') + ')';
+  }
+
+  function computeMotionValue(animation, element, base, progress) {
+    var pathData = animation.getAttribute('path');
+    if (pathData === null || pathData === undefined) {
+      var mpath = typeof animation.querySelector === 'function'
+        ? animation.querySelector('mpath') : null;
+      if (mpath !== null) {
+        var href = mpath.getAttribute('href');
+        if (href === null || href === undefined) {
+          href = mpath.getAttributeNS && mpath.getAttributeNS(XLINK_NS, 'href');
+        }
+        var target = findById(animation, String(href || '').replace(/^#/, ''));
+        if (target && typeof target.getAttribute === 'function') {
+          pathData = target.getAttribute('d');
+          if (pathData === null) pathData = target.getAttribute('path');
+        }
+      }
+    }
+    if (pathData === null || pathData === undefined) return null;
+    if (typeof globalThis.__zipSvgPathPointAt !== 'function') return null;
+    var point = globalThis.__zipSvgPathPointAt(String(pathData), progress);
+    if (point === null) return null;
+    return 'translate(' + H.formatNumber(point.x) + ', ' + H.formatNumber(point.y) + ')';
+  }
+
+  function valueAt(animation, element, attr, base, time, root) {
+    var phase = animationPhase(animation, root, time);
+    if (phase === null) return null;
+    var info = phase.info;
+    var active = phase.active;
+    if (!active && !phase.frozen) return null;
+    if (animation.localName === 'animateMotion' && attr !== 'transform') return null;
+    var progress = 0;
+    var iteration = 0;
+    var dur = info.dur;
+    var total = info.end === Infinity ? Infinity : info.end - info.start;
+    var elapsed = Math.max(0, Math.min(time, info.end) - info.start);
+    if (isFinite(dur) && dur > 0) {
+      if (phase.frozen || (time >= info.end && isFinite(total))) {
+        elapsed = isFinite(total) ? total : elapsed;
+      }
+      var maxIterations = info.repeat.count;
+      iteration = Math.floor(elapsed / dur + 1e-12);
+      var fraction = elapsed / dur - iteration;
+      if (phase.frozen || (time >= info.end && isFinite(total))) {
+        if (isFinite(maxIterations) && iteration >= maxIterations) {
+          iteration = Math.max(0, Math.ceil(maxIterations) - 1);
+          fraction = maxIterations - iteration;
+          if (fraction > 1) fraction = 1;
+        } else if (fraction === 0 && iteration > 0) {
+          iteration -= 1;
+          fraction = 1;
+        }
+      }
+      if (!isFinite(maxIterations) && info.repeat.repeatDur < Infinity &&
+          elapsed >= info.repeat.repeatDur) {
+        var rd = info.repeat.repeatDur;
+        iteration = Math.floor(rd / dur);
+        fraction = rd / dur - iteration;
+      }
+      if (fraction < 0) fraction = 0;
+      if (fraction > 1 && !isFinite(info.end - info.start)) fraction = 0;
+      if (phase.frozen && fraction > 1) fraction = 1;
+      var calcMode = (animation.getAttribute('calcMode') || 'linear').toLowerCase();
+      var keyTimes = parseTimesAttribute(animation);
+      var keySplines = parseSplinesAttribute(animation);
+      progress = fraction;
+      if (keyTimes !== null && calcMode !== 'paced' && calcMode !== 'discrete') {
+        if (keyTimes.length > 1) {
+          var scaled = keySplines !== null
+            ? splineAt(fraction, keyTimes, keySplines)
+            : fraction;
+          // keyTimes are positions of each value, not easing points; map the
+          // fraction linearly to the value list below.
+          progress = fraction;
+        }
+      }
+      if (animation.localName === 'animateTransform' || animation.localName === 'animateMotion') {
+        return computeTransformValue(animation, attr, element, base, progress, iteration);
+      }
+      if (animation.localName === 'set') {
+        var to = animation.getAttribute('to');
+        return to === null || to === undefined ? null : String(to);
+      }
+      var values = splitValues(animation);
+      if (values === null) {
+        var from = animation.getAttribute('from');
+        var toAttr = animation.getAttribute('to');
+        var by = animation.getAttribute('by');
+        if (from !== null && toAttr !== null) values = [from, toAttr];
+        else if (from !== null && by !== null) {
+          var sum = byValue(from, by, attr, element);
+          if (sum === null) return null;
+          values = [from, sum];
+        } else if (by !== null) {
+          var computed = byValue(base, by, attr, element);
+          if (computed === null) return null;
+          values = [base, computed];
+        } else if (toAttr !== null) values = [base, toAttr];
+        else return null;
+      }
+      var mode = calcMode;
+      var discreteLike = mode === 'discrete' || attr === 'class' ||
+        attr === 'visibility' || attr === 'display' || attr === 'attributeName' ||
+        attr === 'type' || attr === 'marker-end' || attr === 'marker-start' ||
+        attr === 'marker-mid';
+      if (attr === 'fill' || attr === 'stroke' || attr === 'color') {
+        if (values.length === 2) {
+          var colorA = H.parseColorValue(resolveColor(values[0], element));
+          var colorB = H.parseColorValue(resolveColor(values[1], element));
+          if (colorA === null || colorB === null) discreteLike = true;
+        }
+      }
+      if (discreteLike) {
+        var count = values.length;
+        var selected = 0;
+        if (keyTimes !== null && keyTimes.length === count) {
+          for (var k = 0; k < keyTimes.length; k++) {
+            if (progress >= keyTimes[k]) selected = k;
+          }
+        } else {
+          selected = Math.min(count - 1, Math.floor(progress * count));
+        }
+        var discreteValue = values[selected] === undefined ? values[count - 1] : values[selected];
+        if (discreteValue === 'inherit') return base;
+        return discreteValue;
+      }
+      if (values.length === 1) return values[0];
+      if (keyTimes !== null && keyTimes.length === values.length) {
+        var left = 0;
+        for (var kt = 0; kt < keyTimes.length - 1; kt++) {
+          if (progress >= keyTimes[kt]) left = kt;
+        }
+        if (progress <= keyTimes[0]) left = 0;
+        var right = Math.min(values.length - 1, left + 1);
+        var span = keyTimes[right] - keyTimes[left];
+        var local = span > 0 ? (progress - keyTimes[left]) / span : 1;
+        if (keySplines !== null && keySplines[left] !== undefined) {
+          local = H.parseEasing('cubic-bezier(' + keySplines[left].join(',') + ')')(
+            Math.max(0, Math.min(1, local)));
+        }
+        var interpolated = interpolateScalar(values[left], values[right], local, attr, element);
+        if (interpolated !== null && (animation.getAttribute('accumulate') || 'none').toLowerCase() === 'sum') {
+          var delta = byValue(values[left], values[right], attr, element);
+          if (delta !== null) {
+            var original = interpolateScalar(values[left], values[right], 0, attr, element);
+            if (original !== null) {
+              for (var it = 0; it < iteration; it++) {
+                interpolated = addAnimationValues(interpolated, byValue(values[left], values[right], attr, element), attr, element);
+              }
+            }
+          }
+        }
+        return interpolated;
+      }
+      var pairIndex = 0;
+      if (values.length > 2) {
+        var scaledIndex = progress * (values.length - 1);
+        pairIndex = Math.min(values.length - 2, Math.max(0, Math.floor(scaledIndex)));
+        var local2 = scaledIndex - pairIndex;
+        if (local2 < 0) local2 = 0;
+        return interpolateScalar(values[pairIndex], values[pairIndex + 1], local2, attr, element);
+      }
+      var scalar = interpolateScalar(values[0], values[1], progress, attr, element);
+      if (scalar !== null && (animation.getAttribute('accumulate') || 'none').toLowerCase() === 'sum') {
+        var step = byValue(values[0], values[1], attr, element);
+        if (step !== null) {
+          for (var repeatIndex = 0; repeatIndex < iteration; repeatIndex++) {
+            scalar = addAnimationValues(scalar, step, attr, element);
+          }
+        }
+      }
+      return scalar;
+    }
+    // No finite simple duration: hold the target value.
+    if (animation.localName === 'set') {
+      var toValue = animation.getAttribute('to');
+      return toValue === null || toValue === undefined ? null : String(toValue);
+    }
+    var hold = animation.getAttribute('to');
+    if (hold !== null && hold !== undefined) return hold;
+    var heldValues = splitValues(animation);
+    if (heldValues !== null && heldValues.length > 0) return heldValues[heldValues.length - 1];
+    var fromHold = animation.getAttribute('from');
+    if (fromHold !== null) return fromHold;
+    return null;
+  }
+
+  function smilValue(element, name) {
+    if (!isElement(element) || !isAnimationElement || element.namespaceURI !== SVG_NS) {
+      // Still search for animations of HTML? SMIL targets SVG elements.
+      if (!isElement(element) || element.namespaceURI !== SVG_NS) return null;
+    }
+    var attr = normalizeName(name);
+    var root = svgRootFor(element);
+    if (root === null) return null;
+    var time = currentTime(root);
+    var animations = allAnimations(root);
+    var active = [];
+    for (var i = 0; i < animations.length; i++) {
+      var animation = animations[i];
+      var target = targetOf(animation);
+      if (target !== element) continue;
+      var animatedAttr = animationAttribute(animation);
+      if (animatedAttr !== attr) {
+        if (animation.localName === 'animateMotion' && attr === 'transform') {
+          // handled below
+        } else {
+          continue;
+        }
+      }
+      active.push(animation);
+    }
+    if (active.length === 0) return null;
+    var base = baseValue(element, attr);
+    var result = null;
+    var current = base;
+    for (var a = 0; a < active.length; a++) {
+      var item = active[a];
+      var value = valueAt(item, element, attr, current === '' ? base : current, time, root);
+      if (value === null) continue;
+      var additive = (item.getAttribute('additive') || 'replace').toLowerCase();
+      if (item.localName === 'animateMotion') additive = 'sum';
+      if (additive === 'sum' && current !== '') {
+        current = addAnimationValues(current, value, attr, element);
+      } else if (additive === 'sum' && attr === 'transform') {
+        current = (current === '' || current === 'none') ? value : current + ' ' + value;
+      } else {
+        current = value;
+      }
+      result = current;
+    }
+    return result;
+  }
+
+  // ----- Event dispatch and timeline ticks -------------------------------
+
+  function dispatchAnimationEvent(animation, type, detail) {
+    if (!isElement(animation) || typeof animation.dispatchEvent !== 'function') return;
+    try {
+      var event = new Event(type);
+      if (detail !== undefined) {
+        try { Object.defineProperty(event, 'detail', {value: detail, configurable: true}); }
+        catch (error) {}
+      }
+      animation.dispatchEvent(event);
+      var handler = animation['on' + type];
+      if (typeof handler === 'function') {
+        try { handler.call(animation, event); } catch (error) {}
+      }
+    } catch (error) {}
+  }
+
+  function deferEvent(animation, type, detail) {
+    var fire = function () { dispatchAnimationEvent(animation, type, detail); };
+    if (typeof globalThis.setTimeout === 'function') {
+      globalThis.setTimeout(fire, 0);
+    } else {
+      Promise.resolve().then(fire);
+    }
+  }
+
+  function intervalKey(info) {
+    return info === null ? '' : String(info.start) + ':' + String(info.end);
+  }
+
+  function seekEvents(root, oldTime, newTime) {
+    if (newTime === oldTime) return;
+    var animations = allAnimations(root);
+    for (var i = 0; i < animations.length; i++) {
+      var animation = animations[i];
+      var runtime = runtimeOf(animation);
+      var oldInfo = intervalAt(animation, root, oldTime, 0, false);
+      var newInfo = intervalAt(animation, root, newTime, 0, false);
+      var oldActive = oldInfo !== null && oldTime >= oldInfo.start && oldTime < oldInfo.end;
+      var newActive = newInfo !== null && newTime >= newInfo.start && newTime < newInfo.end;
+      if (newTime > oldTime) {
+        var simpleDur = parseDuration(animation);
+        if (newInfo !== null && isFinite(simpleDur) && simpleDur > 0) {
+          var repeatInfo = parseRepeat(animation);
+          var firstRepeat = Math.floor((oldTime - newInfo.start) / simpleDur + 1e-9) + 1;
+          if (firstRepeat < 1) firstRepeat = 1;
+          var lastRepeat = Math.floor((newTime - newInfo.start) / simpleDur + 1e-9);
+          if (isFinite(repeatInfo.count) && lastRepeat >= repeatInfo.count) {
+            lastRepeat = repeatInfo.count - 1;
+          }
+          if (lastRepeat >= firstRepeat && lastRepeat > 0) {
+            var repeatKey = 'repeat:' + String(newInfo.start) + ':' + String(lastRepeat);
+            if (runtime.states[repeatKey] !== true) {
+              runtime.states[repeatKey] = true;
+              deferEvent(animation, 'repeatEvent', lastRepeat);
+            }
+          }
+        }
+        if (newActive) {
+          if (!oldActive) {
+            var key = 'begin:' + intervalKey(newInfo);
+            if (runtime.states[key] !== true) {
+              runtime.states[key] = true;
+              deferEvent(animation, 'beginEvent');
+            }
+          } else if (oldInfo.start !== newInfo.start) {
+            deferEvent(animation, 'endEvent');
+            deferEvent(animation, 'beginEvent');
+          }
+        } else if (oldActive) {
+          deferEvent(animation, 'endEvent');
+        }
+      } else {
+        // Backward seek: end active intervals that are no longer active,
+        // begin the interval containing the new time.
+        if (oldActive && !newActive) {
+          deferEvent(animation, 'endEvent');
+        }
+        if (newActive) {
+          var backKey = 'begin:' + intervalKey(newInfo);
+          if (oldInfo === null || oldInfo.start !== newInfo.start || !oldActive) {
+            if (runtime.states['repeat-seek:' + intervalKey(newInfo)] !== true) {
+              runtime.states['repeat-seek:' + intervalKey(newInfo)] = true;
+              deferEvent(animation, 'beginEvent');
+            }
+          }
+        }
+      }
+    }
+  }
+
+  function tickEvents(root, oldTime, newTime) {
+    if (newTime <= oldTime) return;
+    var animations = allAnimations(root);
+    for (var i = 0; i < animations.length; i++) {
+      var animation = animations[i];
+      var starts = beginTimes(animation, root, newTime, 0);
+      var dur = parseDuration(animation);
+      var repeat = parseRepeat(animation);
+      for (var s = 0; s < starts.length; s++) {
+        var start = starts[s];
+        if (start > oldTime && start <= newTime) {
+          dispatchAnimationEvent(animation, 'beginEvent');
+        }
+        if (isFinite(dur) && dur > 0) {
+          var runtime = runtimeOf(animation);
+          var total = relativeEnd(animation);
+          var iteration = 1;
+          var boundary = start + dur;
+          var limit = Math.min(start + total, newTime);
+          while (boundary <= limit && (isFinite(repeat.count) ? iteration < repeat.count : true)) {
+            if (boundary > oldTime && boundary <= newTime) {
+              dispatchAnimationEvent(animation, 'repeatEvent', iteration);
+            }
+            iteration++;
+            boundary = start + dur * iteration;
+            if (iteration > 10000) break;
+          }
+        }
+      }
+      var info = intervalAt(animation, root, newTime, 0, false);
+      if (info !== null && isFinite(info.end) && info.end > oldTime && info.end <= newTime) {
+        dispatchAnimationEvent(animation, 'endEvent');
+      }
+    }
+  }
+
+  function hasWatchers(root) {
+    var animations = allAnimations(root);
+    for (var i = 0; i < animations.length; i++) {
+      var animation = animations[i];
+      if (WATCHED.has(animation)) return true;
+      if (animation.getAttribute('onbegin') || animation.getAttribute('onend') ||
+          animation.getAttribute('onrepeat')) return true;
+    }
+    return false;
+  }
+
+  function nextEventTime(root, time) {
+    var animations = allAnimations(root);
+    var next = Infinity;
+    for (var i = 0; i < animations.length; i++) {
+      var animation = animations[i];
+      var starts = beginTimes(animation, root, time, 0);
+      for (var s = 0; s < starts.length; s++) {
+        if (starts[s] > time && starts[s] < next) next = starts[s];
+      }
+      var info = intervalAt(animation, root, time, 0, false);
+      if (info !== null) {
+        if (info.end > time && info.end < next) next = info.end;
+        var dur = parseDuration(animation);
+        if (isFinite(dur) && dur > 0 && info.start + dur > time &&
+            info.start + dur < next) {
+          next = info.start + dur;
+        }
+      }
+    }
+    return next;
+  }
+
+  function tickAll() {
+    TICKER_SCHEDULED = false;
+    var roots = [];
+    if (globalThis.document) {
+      if (typeof globalThis.document.querySelectorAll === 'function') {
+        var svgs = globalThis.document.querySelectorAll('svg');
+        for (var i = 0; i < svgs.length; i++) roots.push(svgs[i]);
+      }
+      var documentElement = globalThis.document.documentElement;
+      if (documentElement && documentElement.localName === 'svg' &&
+          roots.indexOf(documentElement) === -1) {
+        roots.push(documentElement);
+      }
+    }
+    var earliestDelay = Infinity;
+    for (var r = 0; r < roots.length; r++) {
+      var root = roots[r];
+      var state = ROOT_STATE.get(root);
+      if (state === undefined) state = stateOf(root);
+      if (state.paused) continue;
+      if (!hasWatchers(root)) continue;
+      var time = currentTime(root);
+      var old = state.lastCheck;
+      if (time > old) {
+        tickEvents(root, old, time);
+        state.lastCheck = time;
+      }
+      var next = nextEventTime(root, time);
+      if (isFinite(next)) {
+        var delay = Math.max(0, Math.ceil((next - time) * 1000));
+        if (delay < earliestDelay) earliestDelay = delay;
+      }
+    }
+    if (isFinite(earliestDelay)) {
+      TICKER_SCHEDULED = true;
+      var capped = earliestDelay > 100 ? 100 : earliestDelay;
+      if (capped < 1) capped = 1;
+      globalThis.setTimeout(tickAll, capped);
+    }
+  }
+
+  function scheduleTicker() {
+    if (TICKER_SCHEDULED) return;
+    TICKER_SCHEDULED = true;
+    if (typeof globalThis.setTimeout === 'function') {
+      globalThis.setTimeout(tickAll, 0);
+    }
+  }
+
+  // ----- SVG animation methods -------------------------------------------
+
+  function requireAnimation(element) {
+    if (!isElement(element) || !isAnimationElement(element)) {
+      throw new TypeError('Illegal invocation');
+    }
+    return element;
+  }
+
+  function beginElementAt(animation, offset) {
+    requireAnimation(animation);
+    var root = svgRootFor(animation);
+    if (root === null) return;
+    var runtime = runtimeOf(animation);
+    var restart = (animation.getAttribute('restart') || 'always').toLowerCase();
+    var time = currentTime(root) + (Number(offset) || 0);
+    if (restart === 'never') {
+      var existing = intervalAt(animation, root, currentTime(root), 0, false);
+      if (existing !== null && time >= existing.start) return;
+    }
+    if (restart === 'whennotactive') {
+      var current = intervalAt(animation, root, currentTime(root), 0, false);
+      if (current !== null && current.start <= currentTime(root) &&
+          currentTime(root) < current.end) return;
+    }
+    runtime.begins.push(time);
+    scheduleTicker();
+  }
+
+  function endElementAt(animation, offset) {
+    requireAnimation(animation);
+    var root = svgRootFor(animation);
+    if (root === null) return;
+    var time = currentTime(root) + (Number(offset) || 0);
+    var info = intervalAt(animation, root, currentTime(root), 0, false);
+    if (info === null || currentTime(root) < info.start || currentTime(root) >= info.end) {
+      return;
+    }
+    runtimeOf(animation).ends.push(time);
+    scheduleTicker();
+  }
+
+  function installMethods() {
+    var proto = Element.prototype;
+    Object.defineProperty(proto, 'pauseAnimations', {
+      configurable: true, writable: true,
+      value: function () {
+        if (!isElement(this) || this.localName !== 'svg') return;
+        var state = stateOf(this);
+        if (!state.paused) {
+          state.time = currentTime(this);
+          state.paused = true;
+        }
+      }
+    });
+    Object.defineProperty(proto, 'unpauseAnimations', {
+      configurable: true, writable: true,
+      value: function () {
+        if (!isElement(this) || this.localName !== 'svg') return;
+        var state = stateOf(this);
+        if (state.paused) {
+          state.paused = false;
+          state.baseTime = state.time;
+          state.baseReal = now();
+          state.lastCheck = state.time;
+          scheduleTicker();
+        }
+      }
+    });
+    Object.defineProperty(proto, 'getCurrentTime', {
+      configurable: true, writable: true,
+      value: function () {
+        if (!isElement(this) || this.localName !== 'svg') return 0;
+        return currentTime(this);
+      }
+    });
+    Object.defineProperty(proto, 'setCurrentTime', {
+      configurable: true, writable: true,
+      value: function (seconds) {
+        if (!isElement(this) || this.localName !== 'svg') return;
+        var state = stateOf(this);
+        var oldTime = currentTime(this);
+        var target = Number(seconds);
+        if (!isFinite(target)) target = 0;
+        state.time = target;
+        if (!state.paused) {
+          state.baseTime = target;
+          state.baseReal = now();
+        }
+        seekEvents(this, oldTime, target);
+        state.lastCheck = target;
+      }
+    });
+    var animationNames = ['animate', 'set', 'animateMotion', 'animateTransform', 'animateColor'];
+    function onAnimation(name, value) {
+      Object.defineProperty(proto, name, {
+        configurable: true, writable: true,
+        value: function () {
+          if (!isElement(this) || animationNames.indexOf(this.localName) === -1) return;
+          return value.apply(this, arguments);
+        }
+      });
+    }
+    onAnimation('beginElement', function () { beginElementAt(this, 0); });
+    onAnimation('beginElementAt', function (offset) { beginElementAt(this, offset); });
+    onAnimation('endElement', function () { endElementAt(this, 0); });
+    onAnimation('endElementAt', function (offset) { endElementAt(this, offset); });
+    onAnimation('getStartTime', function () {
+      var root = svgRootFor(this);
+      if (root === null) throw new DOMException('No current interval', 'InvalidStateError');
+      var time = currentTime(root);
+      var info = intervalAt(this, root, time, 0, true);
+      if (info === null || !isFinite(info.start)) {
+        throw new DOMException('No current interval', 'InvalidStateError');
+      }
+      return info.start;
+    });
+    onAnimation('getSimpleDuration', function () {
+      var dur = parseDuration(this);
+      if (!isFinite(dur)) {
+        throw new DOMException('No simple duration', 'NotSupportedError');
+      }
+      return dur;
+    });
+    onAnimation('getTargetElement', function () { return targetOf(this); });
+  }
+
+  // Listen for SMIL event listeners so a running timeline only ticks when
+  // something waits for an event.
+  function trackListeners() {
+    if (typeof EventTarget !== 'function') return;
+    var prototypes = [EventTarget.prototype];
+    if (typeof Node === 'function' &&
+        Object.prototype.hasOwnProperty.call(Node.prototype, 'addEventListener')) {
+      prototypes.push(Node.prototype);
+    }
+    for (var p = 0; p < prototypes.length; p++) {
+      var prototype = prototypes[p];
+      var original = prototype.addEventListener;
+      if (typeof original !== 'function' || original.__zipSmilListener === true) continue;
+      var wrapped = (function (base) {
+        return function (type) {
+          if (type === 'beginEvent' || type === 'repeatEvent' || type === 'endEvent') {
+            if (this && WATCHED && !WATCHED.has(this)) {
+              WATCHED.add(this);
+              scheduleTicker();
+            }
+          }
+          return base.apply(this, arguments);
+        };
+      })(original);
+      wrapped.__zipSmilListener = true;
+      prototype.addEventListener = wrapped;
+    }
+  }
+
+  function installAttributeHook() {
+    var original = globalThis.__zipAttributeSet;
+    if (typeof original !== 'function' || original.__zipSmilHook === true) return;
+    var wrapped = function (element, name, value) {
+      var result = original.apply(this, arguments);
+      if (isElement(element)) {
+        if (isAnimationElement(element) || element.localName === 'svg') {
+          var root = svgRootFor(element);
+          if (root !== null) {
+            var state = ROOT_STATE.get(root);
+            if (state !== undefined && state.paused) {
+              state.paused = state.paused;
+            }
+            scheduleTicker();
+          }
+        }
+      }
+      return result;
+    };
+    wrapped.__zipSmilHook = true;
+    globalThis.__zipAttributeSet = wrapped;
+  }
+
+  globalThis.__zipSvgAnimatedValue = function (element, name) {
+    var value = null;
+    try {
+      value = smilValue(element, name);
+    } catch (error) {
+      value = null;
+    }
+    if (value !== null && value !== undefined) return value;
+    return PREVIOUS.apply(this, arguments);
+  };
+
+  globalThis.__zipSmilTrackListeners = trackListeners;
+  globalThis.__zipSmil = {
+    currentTime: function (root) { return currentTime(root); },
+    parseClock: parseClock,
+    scheduleTicker: scheduleTicker
+  };
+  globalThis.__zipSmilCacheKey = function (element) {
+    var root = svgRootFor(element);
+    if (root === null) return '';
+    var animations = allAnimations(root);
+    if (animations.length === 0) return '';
+    return 'smil:' + String(currentTime(root));
+  };
+
+  installMethods();
+  trackListeners();
+  installAttributeHook();
+})();
+"#;
+
+/// Installs the SMIL animation engine.
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    let source = string(scope, SOURCE).ok_or_else(|| error("cannot allocate the SMIL engine"))?;
+    let script = v8::Script::compile(scope, source, None)
+        .ok_or_else(|| error("cannot compile the SMIL engine"))?;
+    script
+        .run(scope)
+        .ok_or_else(|| error("cannot install the SMIL engine"))?;
+    Ok(())
+}

@@ -13,7 +13,7 @@ number, and keep the other sections free of counts.
 Counts from runs on 2026-12-14, 2026-12-15 and 2026-12-16, at pin `3d7a5a5`.
 Take new counts from a new run, never from this page.
 
-**WPT progress: 10,914 of 57,209 test files pass whole = 19.1 %.**
+**WPT progress: 11,028 of 57,209 test files pass whole = 19.3 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml` or `.svg` file under `tests/wpt`
 except `tools/`, excluding support and reference files (names with `-ref.`,
@@ -26,10 +26,10 @@ scope. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 10,914 | 19.1 % | — |
-| Fail | 16,047 | 28.1 % | 34.7 % |
-| Skip | 21,080 | 36.8 % | 45.5 % |
-| Not run | 9,168 | 16.0 % | 19.8 % |
+| Pass whole | 11,028 | 19.3 % | — |
+| Fail | 16,043 | 28.0 % | 34.7 % |
+| Skip | 20,970 | 36.7 % | 45.4 % |
+| Not run | 9,168 | 16.0 % | 19.9 % |
 | **Total** | **57,209** | **100 %** | **100 %** |
 
 A skipped file ran in a runner that could not test it. A file that is not run
@@ -39,16 +39,16 @@ has no runner yet.
 
 | Part | Test files | Pass | Fail | Skip | Not run | Remaining | Share of remaining |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `css/` reftests | 18,990 | 1,430 | 1,678 | 15,882 | 0 | 17,560 | 37.9 % |
+| `css/` reftests | 18,990 | 1,430 | 1,678 | 15,882 | 0 | 17,560 | 38.0 % |
 | Areas with no runner | 8,933 | 0 | 0 | 0 | 8,933 | 8,933 | 19.3 % |
-| `css/` testharness | 8,414 | 896 | 7,171 | 112 | 235 | 7,518 | 16.2 % |
+| `css/` testharness | 8,414 | 896 | 7,171 | 112 | 235 | 7,518 | 16.3 % |
 | `html/` outside parser | 8,949 | 3,213 | 3,658 | 2,078 | 0 | 5,736 | 12.4 % |
-| `conformance-checkers/` | 4,172 | 3,971 | 0 | 201 | 0 | 201 | 0.4 % |
+| `conformance-checkers/` | 4,172 | 4,081 | 0 | 91 | 0 | 91 | 0.2 % |
 | `svg/` | 1,587 | 372 | 466 | 749 | 0 | 1,215 | 2.6 % |
 | `referrer-policy/` | 1,483 | 0 | 1,479 | 4 | 0 | 1,483 | 3.2 % |
 | `content-security-policy/` | 899 | 21 | 407 | 471 | 0 | 878 | 1.9 % |
 | `mathml/` | 500 | 5 | 212 | 283 | 0 | 495 | 1.1 % |
-| `navigation-api/` | 494 | 69 | 379 | 46 | 0 | 425 | 0.9 % |
+| `navigation-api/` | 494 | 73 | 375 | 46 | 0 | 421 | 0.9 % |
 | `mixed-content/` | 387 | 0 | 0 | 387 | 0 | 387 | 0.8 % |
 | `shadow-dom/` | 396 | 70 | 272 | 54 | 0 | 326 | 0.7 % |
 | `webvtt/` | 328 | 0 | 74 | 254 | 0 | 328 | 0.7 % |
@@ -59,7 +59,7 @@ has no runner yet.
 | `cookies/` | 82 | 22 | 7 | 53 | 0 | 60 | 0.1 % |
 | `domparsing/` | 96 | 85 | 10 | 1 | 0 | 11 | 0.0 % |
 | `url/` | 6 | 5 | 1 | 0 | 0 | 1 | 0.0 % |
-| **Total** | **57,209** | **10,914** | **16,047** | **21,080** | **9,168** | **46,295** | **100 %** |
+| **Total** | **57,209** | **11,028** | **16,043** | **20,970** | **9,168** | **46,181** | **100 %** |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:
@@ -73,10 +73,11 @@ variant files outside this scope; they are not counted here. The `css/`
 harness reads the 82 `css/` directories that hold a `testharness.js` case, and
 `zip-wpt-reftest` owns the `css/` reftests. `conformance-checkers/` validates
 markup rather than browser behavior, so `zip-wpt-validator` runs it against the
-`markup-validator` brick. The 3,971 passing files cover every HTML family
+`markup-validator` brick. The 4,081 passing files cover every HTML family
 (URL attributes, microsyntaxes, content models, ARIA, RDFa and RDFa Lite, SVG
-and media queries). The 201 skipped files are the 110 XHTML files (no XML
-parser), the 90 `html-its/` files that upstream also ignores, and `index.html`.
+and media queries) and the 110 XHTML files (XML parser and XHTML schema). The 91
+skipped files are the 90 `html-its/` files that upstream also ignores, and
+`index.html`.
 
 Progress is passing test files divided by all test files. The denominator is
 fixed by the checkout and the scope rule above, so every file that starts to
@@ -263,7 +264,7 @@ waits for an event or a promise that never settles. The usual missing APIs:
   and Trusted Types files: `createParserOptions` vets the options before any
   hierarchy check, and `createHTML` handles the markup when it is absent.
 - A `<template shadowrootmode>` in inserted markup becomes the shadow root of its parent, and the template leaves the tree. A script that lands in the contents of a template never runs, and one that lands in an inserted shadow root's host markup runs as usual. Declarative shadow roots also attach when the parser reads a page or frame, when a node is cloned or imported, and in `Document.parseHTMLUnsafe`, with the host record, slot assignment and `ElementInternals` available. `Element.prototype.getHTML` and `ShadowRoot.prototype.getHTML` serialize the shadow trees with their options.
-- The navigation API constructors validate their dictionaries, `navigation.reload()` exists, multiple `intercept()` handlers run in order and reject as one promise, `intercept()` rejects a detached frame, and `history.pushState`, `history.replaceState` and fragment links announce their navigations through the navigation events. `updateCurrentEntry()` checks its active-frame, opaque-origin and serialization conditions in order.
+- The navigation API constructors validate their dictionaries, `navigation.reload()` exists, multiple `intercept()` handlers run in order and reject as one promise, `intercept()` rejects a detached frame, and `history.pushState`, `history.replaceState` and fragment links announce their navigations through the navigation events. `updateCurrentEntry()` checks its active-frame, opaque-origin and serialization conditions in order. A committed same-document navigation updates `location`, `document.URL` and the error event fields.
 - A processing instruction has an attribute list: `data` carries the attributes
   as character references, a clone re-parses it, and `setAttribute`,
   `removeAttribute`, `hasAttributes` and `getAttributeNames` answer. A live

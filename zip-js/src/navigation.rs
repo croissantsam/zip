@@ -64,38 +64,30 @@ const NAVIGATION: &str = r#"
     return hash < 0 ? url : url.slice(0, hash);
   }
 
+  function navigateErrorEvent(error) {
+    var message = error !== null && error !== undefined &&
+      error.name !== undefined && error.message !== undefined
+      ? String(error.name) + ': ' + String(error.message)
+      : String(error);
+    return new ErrorEvent('navigateerror', {
+      message: message,
+      filename: stripHash(address()),
+      lineno: 1,
+      colno: 1,
+      error: error
+    });
+  }
+
   function commitLocation(url) {
-    var target;
-    try {
-      target = new URL(url);
-    } catch (error) {
-      return;
-    }
+    var target = new URL(url);
     var location = globalThis.location;
     if (location !== null && typeof location === 'object') {
       if (typeof location.__zipSetCommittedURL === 'function') {
-        try {
-          location.__zipSetCommittedURL(target.href);
-        } catch (error) {}
+        location.__zipSetCommittedURL(target.href);
       } else {
-        try {
-          location.href = target.href;
-          location.origin = target.origin;
-          location.protocol = target.protocol;
-          location.host = target.host;
-          location.hostname = target.hostname;
-          location.port = target.port;
-          location.pathname = target.pathname;
-          location.search = target.search;
-          location.hash = target.hash;
-        } catch (error) {}
+        location.href = target.href;
+        location.hash = target.hash;
       }
-    }
-    if (typeof globalThis.__zipRealmDocumentUrl !== 'string' &&
-        typeof globalThis.__zipSetDocumentUrl === 'function') {
-      try {
-        globalThis.__zipSetDocumentUrl(target.href);
-      } catch (error) {}
     }
   }
 
@@ -411,7 +403,7 @@ const NAVIGATION: &str = r#"
       var init = options && typeof options === 'object' ? options : {};
       var entry = entries[current];
       var record = RECORDS.get(entry);
-      var event = this.__navigateEvent('reload', entry, record, {
+      var event = this.__navigateEvent('reload', record, {
         canIntercept: true,
         cancelable: true,
         userInitiated: init.userInitiated === true,
@@ -447,7 +439,7 @@ const NAVIGATION: &str = r#"
     __traverse(index, init) {
       var destination = entries[index];
       var record = RECORDS.get(destination);
-      var event = this.__navigateEvent('traverse', destination, record, {
+      var event = this.__navigateEvent('traverse', record, {
         canIntercept: false,
         cancelable: true,
         userInitiated: init.userInitiated === true,
@@ -482,7 +474,7 @@ const NAVIGATION: &str = r#"
           self.dispatchEvent(new Event('navigatesuccess'));
           resolve(entry);
         }, function (error) {
-          self.dispatchEvent(new ErrorEvent('navigateerror', { error: error }));
+          self.dispatchEvent(navigateErrorEvent(error));
           reject(error);
         });
       });
@@ -499,7 +491,7 @@ const NAVIGATION: &str = r#"
       var provisional = createEntry(url, key, id, init.state, sameDocument);
       var provisionalRecord = RECORDS.get(provisional);
       provisionalRecord.index = index;
-      var event = this.__navigateEvent(navigationType, provisional, provisionalRecord, {
+      var event = this.__navigateEvent(navigationType, provisionalRecord, {
         canIntercept: true,
         cancelable: true,
         userInitiated: init.userInitiated === true,
@@ -532,7 +524,7 @@ const NAVIGATION: &str = r#"
       }));
       return this.__finishIntercept(event, entries[current]);
     }
-    __navigateEvent(navigationType, entry, record, fields) {
+    __navigateEvent(navigationType, record, fields) {
       var controller = typeof AbortController === 'function' ? new AbortController() : null;
       var destination = new NavigationDestination({
         url: record.url,
@@ -616,7 +608,7 @@ const NAVIGATION: &str = r#"
     var destination = createEntry(target, key, id, state, sameDocument);
     var destinationRecord = RECORDS.get(destination);
     destinationRecord.index = index;
-    var event = instance.__navigateEvent(kind, destination, destinationRecord, {
+    var event = instance.__navigateEvent(kind, destinationRecord, {
       canIntercept: true,
       cancelable: true,
       userInitiated: userInitiated === true,
@@ -659,7 +651,7 @@ const NAVIGATION: &str = r#"
     instance.__zipPending = [];
     for (var index = 0; index < pending.length; index++) {
       var error = abortError('The navigation was aborted');
-      instance.dispatchEvent(new ErrorEvent('navigateerror', { error: error }));
+      instance.dispatchEvent(navigateErrorEvent(error));
       pending[index].reject(error);
     }
   };

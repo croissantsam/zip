@@ -346,7 +346,14 @@ const CLASSES: &str = r#"
 
   function synchronize(state) {
     if (!state.element) return;
-    var raw = state.element.getAttribute(state.attr);
+    var raw = null;
+    if (state.readonly && typeof globalThis.__zipSvgAnimatedValue === 'function') {
+      try {
+        var animated = globalThis.__zipSvgAnimatedValue(state.element, state.attr);
+        if (animated !== null && animated !== undefined) raw = String(animated);
+      } catch (error) {}
+    }
+    if (raw === null) raw = state.element.getAttribute(state.attr);
     if (raw === state.lastRaw) return;
     state.lastRaw = raw;
     var parsed = KINDS[state.kind].parse(raw, state.attr);

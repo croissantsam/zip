@@ -63,6 +63,7 @@ const CLASSES: &str = r#"
       allowAuto: true, axis: 'height', initial: '0px'},
     fill: {kind: 'paint', initial: 'rgb(0, 0, 0)', inherited: true},
     stroke: {kind: 'paint', initial: 'none', inherited: true},
+    opacity: {kind: 'alpha', initial: '1'},
     'fill-opacity': {kind: 'alpha', initial: '1', inherited: true},
     'stroke-opacity': {kind: 'alpha', initial: '1', inherited: true},
     'stop-opacity': {kind: 'alpha', initial: '1'},
@@ -1840,6 +1841,12 @@ const CLASSES: &str = r#"
       String(nodeKey(element.parentNode)),
       String(nodeKey(element.previousElementSibling))
     ];
+    if (typeof globalThis.__zipSmilCacheKey === 'function') {
+      try {
+        var smilKey = globalThis.__zipSmilCacheKey(element);
+        if (smilKey !== '') parts.push(smilKey);
+      } catch (error) {}
+    }
     var node = element.parentNode;
     var depth = 0;
     while (node !== null && node !== undefined && node.nodeType === 1 && depth < 64) {

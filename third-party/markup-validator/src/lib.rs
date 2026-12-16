@@ -24,7 +24,8 @@
 //!   children, content models, obsolete elements, ARIA roles and warnings.
 //! - The source-level HTML parse errors that the tree builder does not expose.
 //!
-//! XHTML files are not covered because the brick has no XML parser.
+//! [`check_xhtml`] parses an XHTML document with the brick's XML parser and runs
+//! the same rule families with the XHTML schema differences.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
@@ -58,6 +59,8 @@ pub const RULE_DATETIME: &str = "datetime.ins_del";
 pub const RULE_REQUIRED_ATTRIBUTES: &str = "attributes.required";
 /// Rule identifier of the HTML syntax checks.
 pub const RULE_SYNTAX: &str = "syntax";
+/// Rule identifier of the XML parser checks.
+pub const RULE_XML: &str = "xml";
 /// Rule identifier of the HTML and SVG schema checks.
 pub const RULE_SCHEMA: &str = "schema";
 /// Rule identifier of the media query check.

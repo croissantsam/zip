@@ -67,7 +67,7 @@ struct Facts {
 }
 
 /// Checks the whole tree and pushes the schema diagnostics to `report`.
-pub(crate) fn check_document(document: &Document, root: NodeId, report: &mut Report) {
+pub(crate) fn check_document(document: &Document, root: NodeId, report: &mut Report, xhtml: bool) {
     let mut facts = Facts {
         datalist_ids: HashSet::new(),
     };
@@ -82,6 +82,9 @@ pub(crate) fn check_document(document: &Document, root: NodeId, report: &mut Rep
         in_footer: false,
         in_header: false,
         in_presentation_table: false,
+        xhtml,
+        in_a: false,
+        in_a_href: false,
     };
     walker.visit(root, None, Mode::Normal);
 }
@@ -113,6 +116,9 @@ struct Walker<'a> {
     in_footer: bool,
     in_header: bool,
     in_presentation_table: bool,
+    xhtml: bool,
+    in_a: bool,
+    in_a_href: bool,
 }
 
 impl Walker<'_> {
@@ -159,6 +165,30 @@ impl Walker<'_> {
                     "The element “{descendant}” must not appear as a descendant of the “dt” element."
                 ));
             }
+        }
+        let invalid_usemap = element
+            .attribute("usemap")
+            .is_some_and(|value| !value.trim().starts_with('#'));
+        if tag == "img"
+            && !invalid_usemap
+            && element.attribute("ismap").is_some()
+            && !self.in_a_href
+        {
+            self.push_error(
+                "The “img” element with the “ismap” attribute set must have an “a” ancestor with the “href” attribute."
+                    .to_owned(),
+            );
+        }
+        if tag == "img"
+            && element
+                .attribute("usemap")
+                .is_some_and(|value| value.trim().starts_with('#'))
+            && self.in_a
+        {
+            self.push_error(
+                "The element “img” with the attribute “usemap” must not appear as a descendant of the “a” element."
+                    .to_owned(),
+            );
         }
         if self.in_address && tag == "address" {
             self.push_error(
@@ -277,6 +307,16 @@ impl Walker<'_> {
             return;
         };
         let children: Vec<NodeId> = node.children().to_vec();
+        if self.xhtml && tag == "figure" {
+            if let Some(message) = figure_trailing_content(self.document, &children) {
+                self.push_error(message);
+                return;
+            }
+        }
+        if self.xhtml && tag == "iframe" && has_non_whitespace_text(self.document, &children) {
+            self.push_error("Text not allowed in element “iframe” in this context.".to_owned());
+            return;
+        }
         let transparent = matches!(tag, "a" | "del" | "ins" | "audio" | "video" | "canvas");
         let inherited_phrasing = transparent
             && parent_id.is_some_and(|pid| {
@@ -368,6 +408,14 @@ impl Walker<'_> {
                 if tag == "header" {
                     self.in_header = true;
                 }
+                let previous_in_a = self.in_a;
+                if tag == "a" {
+                    self.in_a = true;
+                }
+                let previous_a_href = self.in_a_href;
+                if tag == "a" && element.attribute("href").is_some() {
+                    self.in_a_href = true;
+                }
                 let previous_presentation = self.in_presentation_table;
                 if tag == "table"
                     && element
@@ -378,6 +426,8 @@ impl Walker<'_> {
                 }
                 self.visit(child, Some((element, id)), Mode::Normal);
                 self.in_presentation_table = previous_presentation;
+                self.in_a = previous_in_a;
+                self.in_a_href = previous_a_href;
                 self.in_dt = previous_in_dt;
                 self.in_address = previous_address;
                 self.in_footer = previous_footer;
@@ -713,8 +763,22 @@ impl Walker<'_> {
                 );
                 continue;
             }
+            // `contextmenu` is not global; on `embed` it is allowed as an
+            // unknown attribute.
+            if name == "contextmenu" && tag != "embed" {
+                self.push_error(format!(
+                    "Attribute “contextmenu” not allowed on element “{tag}” at this point."
+                ));
+                continue;
+            }
+            if self.xhtml && tag == "menu" && name == "type" {
+                self.push_error(
+                    "Attribute “type” not allowed on element “menu” at this point.".to_owned(),
+                );
+                continue;
+            }
             if name == "xml:lang" {
-                if element.attribute("lang") != Some(attribute.value()) {
+                if !self.xhtml && element.attribute("lang") != Some(attribute.value()) {
                     self.push_error(
                         "When the attribute “xml:lang” in no namespace is specified, the element must also have the attribute “lang” present with the same value."
                             .to_owned(),
@@ -866,7 +930,19 @@ impl Walker<'_> {
                 "Attribute “data-” not allowed on element “{tag}” at this point."
             ));
         }
-        if rest.chars().any(|c| c.is_ascii_uppercase()) || rest.contains(':') {
+        if rest.chars().any(|c| c.is_ascii_uppercase()) {
+            if self.xhtml {
+                return Some(
+                    "“data-*” attributes must not have characters from the range “A”…“Z” in the name."
+                        .to_owned(),
+                );
+            }
+            return Some(
+                "“data-*” attribute names must be XML 1.0 4th ed. plus Namespaces NCNames."
+                    .to_owned(),
+            );
+        }
+        if rest.contains(':') {
             return Some(
                 "“data-*” attribute names must be XML 1.0 4th ed. plus Namespaces NCNames."
                     .to_owned(),
@@ -1010,6 +1086,45 @@ impl Walker<'_> {
         if tag == "meter" && element.attribute("value").is_none() {
             self.push_error("Element “meter” is missing required attribute “value”.".to_owned());
         }
+        if tag == "meter" {
+            if let (Some(min), Some(value)) = (
+                attribute_number(element, "min"),
+                attribute_number(element, "value"),
+            ) {
+                if min > value {
+                    self.push_error(
+                        "The value of the “min” attribute must be less than or equal to the value of the “value” attribute."
+                            .to_owned(),
+                    );
+                }
+            }
+            if let (Some(value), Some(max)) = (
+                attribute_number(element, "value"),
+                attribute_number(element, "max"),
+            ) {
+                if value > max {
+                    self.push_error(
+                        "The value of the “value” attribute must be less than or equal to the value of the “max” attribute."
+                            .to_owned(),
+                    );
+                }
+            }
+        }
+        if tag == "progress" {
+            if let Some(value) = attribute_number(element, "value") {
+                match attribute_number(element, "max") {
+                    None if value > 1.0 => self.push_error(
+                        "The value of the  “value” attribute must be less than or equal to one when the “max” attribute is absent."
+                            .to_owned(),
+                    ),
+                    Some(max) if value > max => self.push_error(
+                        "The value of the  “value” attribute must be less than or equal to the value of the “max” attribute."
+                            .to_owned(),
+                    ),
+                    _ => {}
+                }
+            }
+        }
         if tag == "style" {
             if let Some(value) = element.attribute("type") {
                 if value != "text/css" {
@@ -1102,6 +1217,11 @@ impl Walker<'_> {
         }
         if tag == "table" && table_cells_overlap(self.document, id) {
             self.push_error("Table cell is overlapped by later table cell.".to_owned());
+        }
+        if self.xhtml && tag == "table" {
+            for message in xhtml_table_messages(self.document, id) {
+                self.push_error(message);
+            }
         }
         if tag == "head" && !has_child(self.document, id, "title") {
             self.push_error("Element “head” is missing required child element “title”.".to_owned());
@@ -1341,7 +1461,16 @@ fn element_allowed_attributes(tag: &str, parent: Option<&str>) -> Option<&'stati
             "usemap",
             "typemustmatch",
         ],
-        "embed" => &["src", "type", "width", "height", "name", "srcset", "sizes"],
+        "embed" => &[
+            "src",
+            "type",
+            "width",
+            "height",
+            "name",
+            "srcset",
+            "sizes",
+            "contextmenu",
+        ],
         "input" => &[
             "accept",
             "alt",
@@ -1806,6 +1935,21 @@ fn check_non_negative_integer(value: &str) -> Option<String> {
     None
 }
 
+/// Reads a numeric attribute value, when it parses as a number.
+fn attribute_number(element: &Element, name: &str) -> Option<f64> {
+    element
+        .attribute(name)
+        .and_then(|value| value.trim().parse::<f64>().ok())
+}
+
+/// Reads a positive table cell span attribute, defaulting to one.
+fn cell_span(cell: &Element, name: &str) -> usize {
+    cell.attribute(name)
+        .and_then(|value| value.trim().parse::<usize>().ok())
+        .filter(|&value| value > 0)
+        .unwrap_or(1)
+}
+
 /// Returns true when two table cells of one table cover the same grid slot.
 fn table_cells_overlap(document: &Document, id: NodeId) -> bool {
     let mut rows: Vec<Vec<&Element>> = Vec::new();
@@ -1846,16 +1990,8 @@ fn table_cells_overlap(document: &Document, id: NodeId) -> bool {
             while occupied.contains(&(row_index, col)) {
                 col += 1;
             }
-            let rowspan = cell
-                .attribute("rowspan")
-                .and_then(|value| value.trim().parse::<usize>().ok())
-                .filter(|&value| value > 0)
-                .unwrap_or(1);
-            let colspan = cell
-                .attribute("colspan")
-                .and_then(|value| value.trim().parse::<usize>().ok())
-                .filter(|&value| value > 0)
-                .unwrap_or(1);
+            let rowspan = cell_span(cell, "rowspan");
+            let colspan = cell_span(cell, "colspan");
             for r in row_index..row_index + rowspan {
                 for c in col..col + colspan {
                     if occupied.contains(&(r, c)) {
@@ -1868,4 +2004,149 @@ fn table_cells_overlap(document: &Document, id: NodeId) -> bool {
         }
     }
     false
+}
+
+/// Returns the error for content that follows a `figcaption` in `figure`.
+fn figure_trailing_content(document: &Document, children: &[NodeId]) -> Option<String> {
+    let mut after_caption = false;
+    for &child in children {
+        let Some(node) = document.node(child) else {
+            continue;
+        };
+        if let Some(element) = node.as_element() {
+            if element.name() == "figcaption" {
+                after_caption = true;
+            } else if after_caption {
+                return Some(format!(
+                    "Element “{}” not allowed as child of element “figure” in this context. (Suppressing further errors from this subtree.)",
+                    element.name()
+                ));
+            }
+        } else if let Some(text) = node.data().as_text() {
+            if after_caption && !text.trim().is_empty() {
+                return Some("Text not allowed in element “figure” in this context.".to_owned());
+            }
+        }
+    }
+    None
+}
+
+/// Returns true when one of the children has non-whitespace text.
+fn has_non_whitespace_text(document: &Document, children: &[NodeId]) -> bool {
+    children.iter().any(|&child| {
+        document.node(child).is_some_and(|node| {
+            node.data()
+                .as_text()
+                .is_some_and(|text| !text.trim().is_empty())
+        })
+    })
+}
+
+/// Returns the XHTML table structure messages for one table.
+fn xhtml_table_messages(document: &Document, id: NodeId) -> Vec<String> {
+    let mut messages = Vec::new();
+    let Some(node) = document.node(id) else {
+        return messages;
+    };
+    // Collect row groups: (name, rows, implicit).
+    let mut groups: Vec<(String, Vec<NodeId>, bool)> = Vec::new();
+    let direct: Vec<NodeId> = node
+        .children()
+        .iter()
+        .copied()
+        .filter(|&child| {
+            document
+                .node(child)
+                .and_then(|node| node.as_element())
+                .is_some_and(|element| element.name() == "tr")
+        })
+        .collect();
+    if !direct.is_empty() {
+        groups.push(("tbody".to_owned(), direct, true));
+    }
+    for &child in node.children() {
+        if let Some(element) = document.node(child).and_then(|node| node.as_element()) {
+            if matches!(element.name(), "thead" | "tbody" | "tfoot") {
+                let rows = document
+                    .node(child)
+                    .map(|group| {
+                        group
+                            .children()
+                            .iter()
+                            .copied()
+                            .filter(|&row| {
+                                document
+                                    .node(row)
+                                    .and_then(|node| node.as_element())
+                                    .is_some_and(|e| e.name() == "tr")
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                groups.push((element.name().to_owned(), rows, false));
+            }
+        }
+    }
+    let mut all_columns: Vec<bool> = Vec::new();
+    for (group_name, rows, implicit) in &groups {
+        let mut occupied: Vec<(usize, usize)> = Vec::new();
+        let mut clipped = false;
+        for (row_index, &row_id) in rows.iter().enumerate() {
+            let cells = row_cells(document, row_id);
+            if cells.is_empty() && *implicit && rows.len() > 1 {
+                messages.push(format!(
+                    "Row {} of an implicit row group has no cells beginning on it.",
+                    row_index + 1
+                ));
+            }
+            let mut col = 0usize;
+            for cell in cells {
+                while occupied.contains(&(row_index, col)) {
+                    col += 1;
+                }
+                if all_columns.len() <= col {
+                    all_columns.resize(col + 1, false);
+                }
+                all_columns[col] = true;
+                let rowspan = cell_span(cell, "rowspan");
+                let colspan = cell_span(cell, "colspan");
+                if row_index + rowspan > rows.len() {
+                    clipped = true;
+                }
+                for r in row_index..(row_index + rowspan).min(rows.len()) {
+                    for c in col..col + colspan {
+                        occupied.push((r, c));
+                    }
+                }
+                col += colspan;
+            }
+        }
+        if clipped {
+            messages.push(format!(
+                "Table cell spans past the end of its row group established by a “{group_name}” element; clipped to the end of the row group."
+            ));
+        }
+    }
+    if all_columns.iter().any(|&began| !began) {
+        let column = all_columns.iter().position(|&began| !began).unwrap_or(0) + 1;
+        messages.push(format!(
+            "Table column {column} established by element “td” has no cells beginning in it."
+        ));
+    }
+    messages
+}
+
+/// Returns the direct `td` and `th` children of one row.
+fn row_cells(document: &Document, row: NodeId) -> Vec<&Element> {
+    let mut cells = Vec::new();
+    if let Some(node) = document.node(row) {
+        for &child in node.children() {
+            if let Some(element) = document.node(child).and_then(|node| node.as_element()) {
+                if matches!(element.name(), "td" | "th") {
+                    cells.push(element);
+                }
+            }
+        }
+    }
+    cells
 }

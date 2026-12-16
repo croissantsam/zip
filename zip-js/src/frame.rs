@@ -322,7 +322,6 @@ const FRAMES: &str = r#"
         var next = parseLocation(value, here.href);
         here = next;
         sync(next);
-        window_.__zipRealmDocumentUrl = next.href;
       },
       configurable: true
     });

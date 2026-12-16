@@ -65,6 +65,7 @@ mod realm;
 mod search_params;
 mod selection;
 mod serializer;
+mod smil;
 mod shadow;
 mod storage;
 mod streaming;

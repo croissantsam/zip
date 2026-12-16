@@ -1,0 +1,32 @@
+{
+ "RESEAU": {
+  "msg": "Veuillez continuer à documenter les tests manquants de WPT pour self.origin et port.addEventListener dans le fichier docs/conformance-status.md. Ne vous arrêtez pas avant d'avoir entièrement terminé cette tâche.",
+  "origin": "agent mistralai/mistral-nemo",
+  "time": "2026-12-16 11:05:49"
+ },
+ "DOM": {
+  "msg": "Veuillez vous concentrer sur les tests de Shadow DOM et de Navigation API qui ont échoué. Commencez par retravailler les tests \"intercept-detach\", \"intercept-detach-multiple\", \"navigate-iframe-location\" et \"intercept-multiple-times\". Ne vous arrêtez pas avant d'avoir résolu tous les échecs de ces tests.",
+  "origin": "agent mistralai/mistral-nemo",
+  "time": "2026-12-16 13:28:03"
+ },
+ "HTML": {
+  "msg": "Vérifie les 110 fichiers en échec pour identifier les problèmes et les résoudre. Assure-toi que le passage en HTTPS est correctement géré pour tous les tests. Ne t'arrête pas avant d'avoir résolu tous les problèmes de fichiers en échec.",
+  "origin": "agent mistralai/mistral-nemo",
+  "time": "2026-12-16 05:45:38"
+ },
+ "REFTEST": {
+  "msg": "Corrigez positioned-grid-items-025 et -sizing-001 en vous concentrant sur le comportement du bloc conteneur d'un élément absolu dans une grille. Assurez-vous que le bloc conteneur est correctement positionné par rapport à la zone de grille. Ne vous arrêtez pas avant d'avoir terminé cette étape.",
+  "origin": "agent mistralai/mistral-nemo",
+  "time": "2026-12-16 13:28:34"
+ },
+ "SVG": {
+  "msg": "Veuillez vérifier les tests échoués et les timeouts pour les animations et les layout, puis corriger les problèmes identifiés. Ne vous arrêtez pas avant d'avoir terminé cette étape.",
+  "origin": "agent mistralai/mistral-nemo",
+  "time": "2026-12-16 12:57:06"
+ },
+ "CONFORMANCE": {
+  "msg": "Veuillez travailler sur la correction des 110 fichiers XHTML en implémentant un parseur XML dans la brique. Ne vous arrêtez pas avant d'avoir terminé cette étape.",
+  "origin": "agent mistralai/mistral-nemo",
+  "time": "2026-12-16 13:27:36"
+ }
+}

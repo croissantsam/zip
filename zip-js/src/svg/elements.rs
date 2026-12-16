@@ -554,7 +554,7 @@ const CLASSES: &str = r#"
     [{attr: 'kernelUnitLength', x: 'kernelUnitLengthX', y: 'kernelUnitLengthY',
       defaultX: 0, defaultY: 0}]);
 
-  props('a').target = {kind: 'plain', attr: 'target'};
+  props('a').target = {kind: 'string', attr: 'target'};
   props('a').hreflang = {kind: 'plain', attr: 'hreflang'};
   props('a').type = {kind: 'plain', attr: 'type'};
   props('a').rel = {kind: 'plain', attr: 'rel'};

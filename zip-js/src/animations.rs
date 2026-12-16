@@ -821,6 +821,21 @@ const SOURCE: &str = r#"
   }
 
   globalThis.__zipSvgAnimatedValue = animatedValue;
+  globalThis.__zipAnimationHelpers = {
+    parseColorValue: parseColorValue,
+    formatColorValue: formatColorValue,
+    parseNumericValue: parseNumericValue,
+    parseNumericList: parseNumericList,
+    interpolateValues: interpolateValues,
+    addValues: addValues,
+    parseTime: parseTime,
+    parseEasing: parseEasing,
+    formatNumber: formatNumber,
+    splitList: splitList,
+    toPxToken: toPxToken,
+    inlineMap: inlineMap,
+    attributeOrInline: attributeOrInline
+  };
 
   defineAnimationAccessors();
   installAnimate();

@@ -14,6 +14,8 @@ pin `3d7a5a5`.
 ## Public API
 
 - `check_html(source)`: checks one HTML document and returns a `Report`.
+- `check_xhtml(source)`: checks one XHTML document parsed as XML and returns a
+  `Report`.
 - `Report`: the diagnostics, the number of elements and URL attributes
   inspected, and the identifiers of the rules that ran.
 - `Diagnostic`: severity, rule identifier and message text.
@@ -21,7 +23,7 @@ pin `3d7a5a5`.
 - The rule identifiers `RULE_CHARACTERS`, `RULE_URL_ATTRIBUTES`, `RULE_MIME`,
   `RULE_DATETIME`, `RULE_TIME_DATETIME`, `RULE_SRCSET`, `RULE_SIZES`,
   `RULE_AUTOCOMPLETE`, `RULE_MEDIA_QUERY`, `RULE_REQUIRED_ATTRIBUTES`,
-  `RULE_SCHEMA`, `RULE_SYNTAX` and `RULE_HREF_A`.
+  `RULE_SCHEMA`, `RULE_SYNTAX`, `RULE_XML` and `RULE_HREF_A`.
 
 Everything else is private to the crate.
 
@@ -46,10 +48,12 @@ Implemented rule families:
 - `syntax`: the source-level HTML parse errors that the tree builder does not
   expose (stray end tags, self-closing syntax, implied `p` end tags, open
   elements at the end of file, input in table).
+- `xml`: the XML parser and the XHTML entry point: XML parsing into a
+  `dom-tree` document, XHTML namespaces and attributes, and the XHTML schema
+  differences (`menu`, `figure`, `iframe`, meter/progress values, table
+  structure, `img` ancestor rules and `data-*` names).
 
-Not implemented yet: the XHTML files, because the brick has no XML parser. The
-runner skips them as "rule family not implemented"; `html-its/` is ignored as
-upstream does.
+`html-its/` is ignored as upstream does.
 
 ## Layout
 
@@ -60,6 +64,7 @@ upstream does.
 - `src/url.rs`: the strict URL checker and its messages.
 - `src/mime.rs`, `src/datetime.rs`, `src/time_datetime.rs`, `src/autocomplete.rs`,
   `src/srcset.rs`, `src/sizes.rs`, `src/media_query.rs`: microsyntaxes.
+- `src/xml.rs`: the XML parser for XHTML documents.
 - `src/schema.rs`: the HTML, SVG and RDFa schema checks.
 - `src/syntax.rs`: the source-level HTML parse errors.
 - `src/check.rs`: parses the document, walks its elements and orders diagnostics.

@@ -5,12 +5,12 @@ a time. Each step adds one rule family, runs the files that cover it, and
 updates the record. The rules of [`07-testing.md`](07-testing.md) (§16) apply:
 the suite is the test, no case is edited, and the numbers come from a run.
 
-Status: all slices are done except the XHTML part of slice 5. `zip-wpt-validator`
-runs all 4,172 files through the `markup-validator` brick: 3,971 pass, 0 fail
-and 201 are skipped (110 XHTML files, the 90 `html-its/` files that upstream
-ignores, and `index.html`). The HTML URL attributes, microsyntaxes, content
-models, characters and parse errors, ARIA, RDFa, RDFa Lite, SVG and media
-queries are covered. XHTML waits for an XML parser in a brick.
+Status: all slices are done. `zip-wpt-validator` runs all 4,172 files through
+the `markup-validator` brick: 4,081 pass, 0 fail and 91 are skipped (the 90
+`html-its/` files that upstream ignores, and `index.html`). The HTML URL
+attributes, microsyntaxes, content models, characters and parse errors, ARIA,
+RDFa, RDFa Lite, SVG, media queries and XHTML (with the brick's XML parser and
+XHTML schema) are covered.
 
 ## Where conformance-checkers stands
 
