@@ -150,10 +150,7 @@ impl Parser<'_> {
         match self.stack.pop() {
             Some(open) if open.name == name => {}
             Some(open) => {
-                self.error = Some(format!(
-                    "End tag “{name}” does not match “{}”.",
-                    open.name
-                ));
+                self.error = Some(format!("End tag “{name}” does not match “{}”.", open.name));
             }
             None => self.error = Some(format!("Unexpected end tag “{name}”.")),
         }

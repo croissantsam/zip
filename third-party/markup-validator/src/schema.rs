@@ -1962,21 +1962,7 @@ fn table_cells_overlap(document: &Document, id: NodeId) -> bool {
                 continue;
             };
             match element.name() {
-                "tr" => {
-                    let mut row = Vec::new();
-                    if let Some(row_node) = document.node(child) {
-                        for &cell in row_node.children() {
-                            if let Some(cell_el) =
-                                document.node(cell).and_then(|node| node.as_element())
-                            {
-                                if matches!(cell_el.name(), "td" | "th") {
-                                    row.push(cell_el);
-                                }
-                            }
-                        }
-                    }
-                    rows.push(row);
-                }
+                "tr" => rows.push(row_cells(document, child)),
                 "thead" | "tbody" | "tfoot" => collect_rows(document, child, rows),
                 _ => {}
             }
@@ -2050,40 +2036,18 @@ fn xhtml_table_messages(document: &Document, id: NodeId) -> Vec<String> {
     };
     // Collect row groups: (name, rows, implicit).
     let mut groups: Vec<(String, Vec<NodeId>, bool)> = Vec::new();
-    let direct: Vec<NodeId> = node
-        .children()
-        .iter()
-        .copied()
-        .filter(|&child| {
-            document
-                .node(child)
-                .and_then(|node| node.as_element())
-                .is_some_and(|element| element.name() == "tr")
-        })
-        .collect();
+    let direct = child_rows(document, id);
     if !direct.is_empty() {
         groups.push(("tbody".to_owned(), direct, true));
     }
     for &child in node.children() {
         if let Some(element) = document.node(child).and_then(|node| node.as_element()) {
             if matches!(element.name(), "thead" | "tbody" | "tfoot") {
-                let rows = document
-                    .node(child)
-                    .map(|group| {
-                        group
-                            .children()
-                            .iter()
-                            .copied()
-                            .filter(|&row| {
-                                document
-                                    .node(row)
-                                    .and_then(|node| node.as_element())
-                                    .is_some_and(|e| e.name() == "tr")
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                groups.push((element.name().to_owned(), rows, false));
+                groups.push((
+                    element.name().to_owned(),
+                    child_rows(document, child),
+                    false,
+                ));
             }
         }
     }
@@ -2134,6 +2098,23 @@ fn xhtml_table_messages(document: &Document, id: NodeId) -> Vec<String> {
         ));
     }
     messages
+}
+
+/// Returns the direct `tr` children of one table or row group.
+fn child_rows(document: &Document, id: NodeId) -> Vec<NodeId> {
+    let Some(node) = document.node(id) else {
+        return Vec::new();
+    };
+    node.children()
+        .iter()
+        .copied()
+        .filter(|&child| {
+            document
+                .node(child)
+                .and_then(|node| node.as_element())
+                .is_some_and(|element| element.name() == "tr")
+        })
+        .collect()
 }
 
 /// Returns the direct `td` and `th` children of one row.
