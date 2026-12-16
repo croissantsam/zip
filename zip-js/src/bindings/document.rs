@@ -411,6 +411,9 @@ const CLASSES: &str = r#"
         if (typeof this.__zipFallbackBaseURL === 'string') {
           copy.__zipFallbackBaseURL = this.__zipFallbackBaseURL;
         }
+        // The standard lets a clone of a document accept declarative shadow
+        // roots, so `document.write` of a shadow-root template attaches one.
+        copy.__zipAllowDeclarativeShadowRoots = true;
       }
       return copy;
     },
@@ -1388,6 +1391,12 @@ pub(crate) fn document_write(
         }
     }
 
+    let receiver = arguments.this();
+    let allow_shadow = receiver
+        .to_object(scope)
+        .zip(string(scope, "__zipAllowDeclarativeShadowRoots"))
+        .and_then(|(object, key)| object.get(scope, key.into()))
+        .is_some_and(|value| value.boolean_value(scope));
     let result = with_session_mut(|session| {
         session.writes += 1;
         session.bytes += bytes;
@@ -1404,6 +1413,9 @@ pub(crate) fn document_write(
                 // A document with no browsing context never runs the scripts
                 // its parser made, even after a tree moves one into a page.
                 crate::connection::mark_subtree(root);
+            }
+            if allow_shadow && let Some(object) = receiver.to_object(scope) {
+                crate::shadow::attach_initial_roots(scope, object);
             }
         }
         Some(Err(error)) => throw_dom_error(scope, error),

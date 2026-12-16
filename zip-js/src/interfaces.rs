@@ -467,6 +467,7 @@ const CLASSES: &str = r#"
   // a WeakMap, keyed by the wrapper, so no tree field carries it. The events
   // module calls the two hooks from `dispatchEvent`.
   var CHECKED = new WeakMap();
+  var ROWS = new WeakMap();
 
   function getter(object, name, read) {
     Object.defineProperty(object, name, { get: read, configurable: true });
@@ -1006,16 +1007,25 @@ const CLASSES: &str = r#"
     if (value) this.setAttribute('disabled', '');
     else this.removeAttribute('disabled');
   });
-  getter(Element.prototype, 'name', function () {
-    if (this.localName !== 'input' && this.localName !== 'button' &&
-        this.localName !== 'form' && this.localName !== 'slot') {
+  // `draggable` reads its keyword, then falls back to the element default:
+  // an `img` and a link with `href` are draggable, other elements are not.
+  getter(Element.prototype, 'draggable', function () {
+    if (this === null || typeof this !== 'object' || this.nodeType !== 1) {
       return undefined;
     }
-    var value = plainGet(this, 'name');
-    return value === null ? '' : String(value);
+    var value = plainGet(this, 'draggable');
+    if (value !== null) {
+      var lowered = asciiLower(value);
+      if (lowered === 'true') return true;
+      if (lowered === 'false') return false;
+    }
+    if (this.localName === 'img') return true;
+    if (this.localName === 'a' && plainHas(this, 'href')) return true;
+    return false;
   });
-  setter(Element.prototype, 'name', function (value) {
-    this.setAttribute('name', String(value));
+  setter(Element.prototype, 'draggable', function (value) {
+    if (this === null || typeof this !== 'object' || this.nodeType !== 1) return;
+    this.setAttribute('draggable', value ? 'true' : 'false');
   });
   getter(Element.prototype, 'open', function () {
     if (this.localName !== 'details') return undefined;
@@ -1625,17 +1635,25 @@ const CLASSES: &str = r#"
   });
   getter(Element.prototype, 'rows', function () {
     if (this === null || typeof this !== 'object') return undefined;
-    if (this.localName === 'table') return this.querySelectorAll('tr');
-    if (this.localName === 'thead' || this.localName === 'tbody' ||
-        this.localName === 'tfoot' || this.localName === 'tr') {
-      var rows = [];
+    var tag = this.localName;
+    if (tag !== 'table' && tag !== 'thead' && tag !== 'tbody' &&
+        tag !== 'tfoot' && tag !== 'tr') {
+      return undefined;
+    }
+    var existing = ROWS.get(this);
+    if (existing !== undefined) return existing;
+    var rows;
+    if (tag === 'table') {
+      rows = this.querySelectorAll('tr');
+    } else {
+      rows = [];
       var children = this.children;
       for (var index = 0; index < children.length; index++) {
         if (children[index].localName === 'tr') rows.push(children[index]);
       }
-      return rows;
     }
-    return undefined;
+    ROWS.set(this, rows);
+    return rows;
   });
   getter(Element.prototype, 'cells', function () {
     if (this === null || typeof this !== 'object' || this.localName !== 'tr') {
@@ -1788,6 +1806,7 @@ const CLASSES: &str = r#"
     var selection = selectionOf(this);
     var start = clamp(value, controlValue(this).length);
     storeSelection(this, start, Math.max(selection.end, start), selection.direction);
+    queueSelectEvent(this, selection);
   });
   getter(Element.prototype, 'selectionEnd', function () {
     if (this === null || typeof this !== 'object') return undefined;
@@ -1801,6 +1820,7 @@ const CLASSES: &str = r#"
     var selection = selectionOf(this);
     var end = clamp(value, controlValue(this).length);
     storeSelection(this, Math.min(selection.start, end), end, selection.direction);
+    queueSelectEvent(this, selection);
   });
   getter(Element.prototype, 'selectionDirection', function () {
     if (this === null || typeof this !== 'object') return undefined;
@@ -1813,6 +1833,7 @@ const CLASSES: &str = r#"
     if (!selectionApplies(this)) throw selectionError();
     var selection = selectionOf(this);
     storeSelection(this, selection.start, selection.end, value);
+    queueSelectEvent(this, selection);
   });
   define(Element.prototype, 'setSelectionRange', function setSelectionRange(start, end, direction) {
     if (this === null || typeof this !== 'object' || !isTextControl(this)) {
@@ -1827,7 +1848,9 @@ const CLASSES: &str = r#"
     var startIndex = clamp(start, length);
     var endIndex = clamp(end, length);
     if (endIndex <= startIndex) startIndex = endIndex;
+    var previous = selectionOf(this);
     storeSelection(this, startIndex, endIndex, direction);
+    queueSelectEvent(this, previous);
   });
   define(Element.prototype, 'select', function select() {
     if (!isTextControl(this)) return;
@@ -1836,7 +1859,7 @@ const CLASSES: &str = r#"
     var previous = selectionOf(this);
     storeSelection(this, 0, length, 'none');
     if (previous.start !== 0 || previous.end !== length) {
-      this.dispatchEvent(new Event('select', { bubbles: true }));
+      queueSelectEvent(this, previous);
     }
   });
 
@@ -1914,6 +1937,7 @@ const CLASSES: &str = r#"
       }
       storeSelection(this, newStart, newEnd, selection.direction);
     }
+    queueSelectEvent(this, selection);
   });
 
   // The reflected attributes of a form control. Each accessor lives on

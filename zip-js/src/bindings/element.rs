@@ -529,7 +529,9 @@ fn write_attribute_ns(
     }) {
         Some(Ok(())) => {
             super::super::attrs::note_attribute_realm(scope, node, namespace, local);
-            super::super::connection::script_attribute_changed(scope, node);
+            if namespace.is_empty() {
+                super::super::connection::script_attribute_changed(scope, node, local);
+            }
             // Replacing a handler attribute such as `onwheel` keeps its
             // listener, which must read the new text on the next dispatch.
             if namespace.is_empty() {
@@ -569,7 +571,7 @@ pub(crate) fn write_attribute(
     }) {
         Some(Ok(())) => {
             super::super::attrs::note_attribute_realm(scope, node, "", name);
-            super::super::connection::script_attribute_changed(scope, node);
+            super::super::connection::script_attribute_changed(scope, node, name);
             note_content_handler(scope, node, name, value);
             if observing {
                 super::super::mutation::announce_attribute(
@@ -690,6 +692,22 @@ pub(crate) fn outer_html(
     let Some(node) = node_argument(scope, arguments.get(0)) else {
         return;
     };
+    if arguments.get(1).is_true() {
+        match with_session(|session| dom::outer_html_xml(&session.document, node)) {
+            Some(Some(markup)) => {
+                if let Some(markup) = string(scope, &markup) {
+                    return_value.set(markup.into());
+                }
+            }
+            Some(None) => throw_dom_exception(
+                scope,
+                "InvalidStateError",
+                "the node cannot be serialized as XML",
+            ),
+            None => {}
+        }
+        return;
+    }
     let markup =
         with_session(|session| dom::outer_html(&session.document, node)).unwrap_or_default();
     if let Some(markup) = string(scope, &markup) {

@@ -100,12 +100,47 @@ const CLASSES: &str = r#"
     return text;
   }
 
+  // The legacy `language` values that a script with no `type` runs. The
+  // value is compared as written, without whitespace trimming.
+  var LANGUAGE_JS = {
+    '': true,
+    'javascript': true,
+    'ecmascript': true,
+    'javascript1.0': true,
+    'javascript1.1': true,
+    'javascript1.2': true,
+    'javascript1.3': true,
+    'javascript1.4': true,
+    'javascript1.5': true,
+    'jscript': true,
+    'livescript': true,
+    'x-ecmascript': true,
+    'x-javascript': true
+  };
+
   function classicType(node) {
     var type = node.getAttribute('type');
     if (type === null) {
+      var language = node.getAttribute('language');
+      if (language === null) {
+        return true;
+      }
+      // An SVG script ignores `language`, as the browser suites expect.
+      if (node.namespaceURI === 'http://www.w3.org/2000/svg') {
+        return true;
+      }
+      return LANGUAGE_JS[String(language).toLowerCase()] === true;
+    }
+    var raw = String(type);
+    if (raw === '') {
       return true;
     }
-    var name = String(type).trim().toLowerCase();
+    // Strip ASCII whitespace around a MIME type. A value that is only
+    // whitespace has no type and is not the empty string, so it blocks.
+    var name = raw.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '').toLowerCase();
+    if (name === '') {
+      return false;
+    }
     return CLASSIC[name] === true;
   }
 
@@ -750,11 +785,16 @@ pub(crate) fn clear() {
     STARTED_SCRIPTS.with(|cell| cell.borrow_mut().clear());
 }
 
-/// Tells the connection module that an attribute of a script element changed.
+/// Tells the connection module that the `src` attribute of a script element
+/// changed.
 ///
-/// Only a script element reaches the JavaScript hook, so ordinary attribute
-/// writes pay one session lookup.
-pub(crate) fn script_attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeId) {
+/// The standard prepares a script only when its `src` attribute is set, not
+/// for any other attribute. Only a script element reaches the JavaScript hook,
+/// so ordinary attribute writes pay one session lookup.
+pub(crate) fn script_attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeId, name: &str) {
+    if !name.eq_ignore_ascii_case("src") {
+        return;
+    }
     let is_script = super::with_session(|session| {
         session
             .document

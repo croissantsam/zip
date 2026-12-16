@@ -180,6 +180,12 @@ const FRAMES: &str = r#"
           /^\s*javascript:/i.test(src)) {
         return false;
       }
+      // A blob URL of this realm has the origin of the realm that made it.
+      if (/^\s*blob:/i.test(src) &&
+          typeof globalThis.__zipObjectUrl === 'function' &&
+          globalThis.__zipObjectUrl(String(src).trim()) !== undefined) {
+        return false;
+      }
       var here = globalThis.location && globalThis.location.href;
       if (typeof here !== 'string' || here === '') return false;
       var resolved = new globalThis.URL(src, here);
@@ -827,7 +833,9 @@ const FRAMES: &str = r#"
         collectTree(arguments[index], brought);
       }
       for (index = 0; index < brought.length; index++) {
-        if (brought[index].isConnected === true) {
+        // A move keeps the document of a frame: only a plain
+        // `insertBefore` of a connected frame reloads it.
+        if (name !== 'moveBefore' && brought[index].isConnected === true) {
           MOVED.add(brought[index]);
         }
         INSERTING.add(brought[index]);
