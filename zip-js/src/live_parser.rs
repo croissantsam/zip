@@ -30,6 +30,7 @@ struct LiveHtmlSink {
     patch_index: crate::template_for::PatchIndex,
     template_namespaces: std::collections::HashMap<NodeId, Namespace>,
     patched_scripts: std::collections::VecDeque<NodeId>,
+    patched_elements: Vec<NodeId>,
     dsd_winners: std::collections::HashSet<NodeId>,
     dsd_hosts: std::collections::HashSet<NodeId>,
 }
@@ -45,6 +46,7 @@ impl LiveHtmlSink {
             patch_index: crate::template_for::PatchIndex::new(),
             template_namespaces: std::collections::HashMap::new(),
             patched_scripts: std::collections::VecDeque::new(),
+            patched_elements: Vec::new(),
             dsd_winners: std::collections::HashSet::new(),
             dsd_hosts: std::collections::HashSet::new(),
         }
@@ -396,8 +398,13 @@ impl TreeSink for LiveHtmlSink {
         let Some(outcome) = outcome else {
             return;
         };
-        if self.record {
-            for event in outcome.events {
+        for event in outcome.events {
+            if let Some(added) = event.added
+                && !in_template_contents_in(&self.document, added)
+            {
+                self.patched_elements.push(added);
+            }
+            if self.record {
                 self.pending.push(PendingMutation {
                     parent: event.parent,
                     added: event.added,
@@ -418,9 +425,9 @@ impl TreeSink for LiveHtmlSink {
 
 /// Reports whether a node is inside the contents fragment of a template.
 fn in_template_contents(document: &Document, node: NodeId) -> bool {
-    if let Some(inside) = super::with_session(|session| {
-        in_template_contents_in(&session.document, node)
-    }) {
+    if let Some(inside) =
+        super::with_session(|session| in_template_contents_in(&session.document, node))
+    {
         return inside;
     }
     in_template_contents_in(document, node)
@@ -626,6 +633,8 @@ fn run_html_script(scope: &mut PinScope<'_, '_>, sink: &mut LiveHtmlSink, source
     // parser script and in source order.
     loop {
         flush_pending(scope, &mut sink.pending);
+        let patched = std::mem::take(&mut sink.patched_elements);
+        crate::custom_elements::upgrade_nodes(scope, &patched);
         if sink.has_declarative_shadow {
             let document = super::bindings::document_object(scope);
             super::shadow::attach_initial_roots(scope, document);
@@ -679,6 +688,8 @@ pub(crate) fn parse_html_live(scope: &mut PinScope<'_, '_>, input: &str) {
         session.document = std::mem::replace(&mut sink.document, Document::new());
     });
     flush_pending(scope, &mut sink.pending);
+    let patched = std::mem::take(&mut sink.patched_elements);
+    crate::custom_elements::upgrade_nodes(scope, &patched);
     if sink.has_declarative_shadow {
         let document = super::bindings::document_object(scope);
         super::shadow::attach_initial_roots(scope, document);

@@ -281,7 +281,8 @@ const FRAMES: &str = r#"
     function fragmentChange(next) {
       var allowed = true;
       if (typeof window_.__zipNavigationHashChange === 'function') {
-        allowed = window_.__zipNavigationHashChange(next.href, 'push', false) !== false;
+        allowed = window_.__zipNavigationHashChange(
+          next.href, 'push', false, { noHashChangeEvent: true, carryState: true }) !== false;
       }
       if (!allowed) return;
       here = next;
@@ -298,6 +299,9 @@ const FRAMES: &str = r#"
         if (sameDocument(next)) {
           fragmentChange(next);
           return;
+        }
+        if (typeof window_.__zipNavigationMarkCrossDocument === 'function') {
+          window_.__zipNavigationMarkCrossDocument();
         }
         here = next;
         sync(next);
@@ -327,7 +331,17 @@ const FRAMES: &str = r#"
     });
     object.assign = function (value) { object.href = value; };
     object.replace = function (value) { object.href = value; };
-    object.reload = function () { navigateFrame(frame, here.href); };
+    object.reload = function () {
+      var nav = window_.navigation;
+      var entry = nav && nav.currentEntry;
+      if (entry) {
+        try {
+          frame.__zipReloadKey = entry.key;
+          frame.__zipReloadId = entry.id;
+        } catch (error) {}
+      }
+      navigateFrame(frame, here.href);
+    };
     object.toString = function () { return object.href; };
     window_.location = object;
     return object;
@@ -505,6 +519,12 @@ const FRAMES: &str = r#"
       }
     }
     var document_ = window_.document;
+    if (typeof window_.__zipNavigationReset === 'function') {
+      window_.__zipNavigationReset(1);
+    }
+    if (typeof window_.__zipHistoryReset === 'function') {
+      window_.__zipHistoryReset(1);
+    }
     // A document that a browsing context loads accepts declarative shadow roots
     // in its parser, and in `document.write` of later markup.
     document_.__zipAllowDeclarativeShadowRoots = true;
@@ -570,7 +590,16 @@ const FRAMES: &str = r#"
     WINDOWS.set(frame, window_);
     DOCUMENTS.set(frame, document_);
     ROOTS.set(frame, parsed.__node);
+    if (typeof frame.__zipReloadKey === 'string' &&
+        typeof window_.__zipNavigationReuse === 'function') {
+      window_.__zipNavigationReuse(frame.__zipReloadKey, frame.__zipReloadId);
+    }
+    try {
+      delete frame.__zipReloadKey;
+      delete frame.__zipReloadId;
+    } catch (error) {}
     runScripts(frame);
+    window_.__zipDocumentLoaded = true;
     return true;
   }
 
@@ -578,6 +607,9 @@ const FRAMES: &str = r#"
     var oldWindow = WINDOWS.get(frame);
     if (oldWindow !== null && oldWindow !== undefined) {
       oldWindow.__zipFrameActive = false;
+      if (typeof oldWindow.__zipNavigationMarkCrossDocument === 'function') {
+        oldWindow.__zipNavigationMarkCrossDocument();
+      }
     }
     SOURCES.set(frame, source);
     DOCUMENTS.delete(frame);
@@ -693,6 +725,9 @@ const FRAMES: &str = r#"
     // frame that nobody reads, such as a clone of a page in a test, must not
     // pay for that: only an existing window hears its `load`.
     var window_ = WINDOWS.get(frame);
+    if (window_ !== undefined && window_ !== null) {
+      window_.__zipDocumentLoaded = true;
+    }
     var event = new Event('load');
     // A handler that runs here can set the source of another frame. `load` is a
     // task in a browser, so that second frame waits for this one to finish.

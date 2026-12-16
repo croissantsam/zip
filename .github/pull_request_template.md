@@ -21,4 +21,5 @@ Thanks for contributing to Zip. One coherent change per PR, please.
 - [ ] `cargo fmt --all -- --check`
 - [ ] `cargo clippy --workspace --all-targets -- -D warnings`
 - [ ] `cargo test --workspace` (and brick checks in the brick's own directory, if a brick changed)
+- [ ] Performance/memory impact measured before/after if the change is significant, or n/a (§12–§14: no optimization claimed without measurements)
 - [ ] AI tooling used? Say how, briefly — this project is developed AI-first. <!-- or "none" -->

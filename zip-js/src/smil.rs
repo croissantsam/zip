@@ -449,6 +449,7 @@ const SOURCE: &str = r#"
         depth++;
       }
     }
+    if (name === 'orient' && raw === '') return '0';
     return raw;
   }
 
@@ -923,10 +924,19 @@ const SOURCE: &str = r#"
     return out.join(' ');
   }
 
-  function interpolatePathData(fromText, toText, progress) {
-    var first = parsePathSegments(fromText);
-    var second = parsePathSegments(toText);
-    if (!complementaryPathPair(first, second)) return null;
+  function interpolatePathData(fromText, toText, progress, element) {
+    var resolvedFrom = resolvePathText(fromText, element);
+    var resolvedTo = resolvePathText(toText, element);
+    var first = parsePathSegments(resolvedFrom);
+    var second = parsePathSegments(resolvedTo);
+    if (first === null || second === null) return progress < 0.5 ? fromText : toText;
+    if (first.empty || second.empty) {
+      if (first.empty && second.empty) return '';
+      return progress < 0.5 ? (first.empty ? '' : resolvedFrom) : (second.empty ? '' : resolvedTo);
+    }
+    if (!complementaryPathPair(first, second)) {
+      return progress < 0.5 ? resolvedFrom : resolvedTo;
+    }
     var out = [];
     var currentX = 0, currentY = 0;
     var startX = 0, startY = 0;
@@ -970,16 +980,30 @@ const SOURCE: &str = r#"
         currentX = x; currentY = y;
         continue;
       }
-      if (upper === 'C' || upper === 'S') {
+      if (upper === 'S') {
+        var sx2 = a.params[2] + (b.params[2] - a.params[2]) * progress;
+        var sy2 = a.params[3] + (b.params[3] - a.params[3]) * progress;
+        var sex = a.params[4] + (b.params[4] - a.params[4]) * progress;
+        var sey = a.params[5] + (b.params[5] - a.params[5]) * progress;
+        if (relative) {
+          out.push('s ' + serializeNumbers([sx2 - currentX, sy2 - currentY,
+            sex - currentX, sey - currentY]));
+        } else {
+          out.push('S ' + serializeNumbers([sx2, sy2, sex, sey]));
+        }
+        currentX = sex; currentY = sey;
+        continue;
+      }
+      if (upper === 'C') {
         if (relative) {
           var values = [
             interpolated[0] - currentX, interpolated[1] - currentY,
             interpolated[2] - currentX, interpolated[3] - currentY,
             interpolated[4] - currentX, interpolated[5] - currentY
           ];
-          out.push((upper === 'C' ? 'c ' : 's ') + serializeNumbers(values));
+          out.push('c ' + serializeNumbers(values));
         } else {
-          out.push((upper === 'C' ? 'C ' : 'S ') + serializeNumbers(interpolated));
+          out.push('C ' + serializeNumbers(interpolated));
         }
         currentX = interpolated[4]; currentY = interpolated[5];
         continue;
@@ -1058,8 +1082,98 @@ const SOURCE: &str = r#"
     return null;
   }
 
+  function isLengthListContext(attr, element) {
+    return (attr === 'x' || attr === 'y' || attr === 'dx' || attr === 'dy') &&
+      element && (element.localName === 'text' || element.localName === 'tspan' ||
+      element.localName === 'textPath');
+  }
+  function parseLengthListPx(text, attr, element) {
+    var source = String(text).trim();
+    if (source === '') return null;
+    var tokens = source.split(/\s+/);
+    var out = [];
+    for (var i = 0; i < tokens.length; i++) {
+      var parsed = parseLengthValue(tokens[i], element, attr);
+      if (parsed === null) return null;
+      var px = parsed.unit === '%' ? parsed.value * lengthBasisFor(attr, element) / 100 : parsed.px;
+      out.push(px);
+    }
+    return out;
+  }
+  function scalePathData(byText, amount) {
+    var parsed = parsePathSegments(byText);
+    if (parsed === null || parsed.empty) return null;
+    var out = [];
+    for (var i = 0; i < parsed.segments.length; i++) {
+      var seg = parsed.segments[i];
+      var upper = seg.upper;
+      if (upper === 'Z') { out.push('Z'); continue; }
+      var params = seg.params || [];
+      if (upper === 'H') {
+        out.push('H ' + H.formatNumber(params[0] * amount));
+      } else if (upper === 'V') {
+        out.push('V ' + H.formatNumber(params[0] * amount));
+      } else if (upper === 'M' || upper === 'L' || upper === 'T') {
+        out.push(upper + ' ' + serializeNumbers([params[0] * amount, params[1] * amount]));
+      } else if (upper === 'Q') {
+        out.push('Q ' + serializeNumbers([params[0] * amount, params[1] * amount,
+          params[2] * amount, params[3] * amount]));
+      } else if (upper === 'C') {
+        var scaledC = [];
+        for (var c = 0; c < params.length; c++) scaledC.push(params[c] * amount);
+        out.push('C ' + serializeNumbers(scaledC));
+      } else if (upper === 'S') {
+        out.push('S ' + serializeNumbers([params[2] * amount, params[3] * amount,
+          params[4] * amount, params[5] * amount]));
+      } else if (upper === 'A') {
+        out.push('A ' + H.formatNumber(params[0] * amount) + ' ' +
+          H.formatNumber(params[1] * amount) + ' ' + H.formatNumber(params[2]) + ' ' +
+          params[3] + ' ' + params[4] + ' ' + H.formatNumber(params[5] * amount) + ' ' +
+          H.formatNumber(params[6] * amount));
+      } else {
+        return null;
+      }
+    }
+    return out.join(' ');
+  }
+  function unwrapPathProperty(text) {
+    var source = String(text).trim();
+    var wrapped = /^path\(\s*['"]([\s\S]*)['"]\s*\)$/i.exec(source);
+    return wrapped === null ? source : wrapped[1];
+  }
+  function resolvePathText(text, element) {
+    var source = String(text).trim();
+    var lower = source.toLowerCase();
+    if (lower === 'inherit' || lower === 'unset') {
+      var node = element ? element.parentNode : null;
+      var depth = 0;
+      while (node && node.nodeType === 1 && depth < 64) {
+        var raw = null;
+        if (typeof node.getAttribute === 'function') raw = node.getAttribute('d');
+        var map = H.inlineMap(node);
+        if (map.d !== undefined && String(map.d).trim() !== '') raw = map.d;
+        if (raw !== null && raw !== undefined) {
+          var candidate = String(raw).trim();
+          var cLower = candidate.toLowerCase();
+          if (candidate !== '' && cLower !== 'inherit' && cLower !== 'unset' && cLower !== 'none') {
+            return unwrapPathProperty(candidate);
+          }
+        }
+        node = node.parentNode;
+        depth++;
+      }
+      return '';
+    }
+    if (lower === 'none') return '';
+    if (/^path\(/i.test(source)) return unwrapPathProperty(source);
+    return source;
+  }
+
   function byValue(fromText, byText, attr, element) {
-    if (attr === 'd') return addPathData(fromText, byText, element);
+    if (attr === 'd') {
+      if (String(fromText).trim() === '0') return scalePathData(byText, 1);
+      return addPathData(fromText, byText, element);
+    }
     if (attr === 'points' || attr === 'viewBox') {
       var a = parseNumberList(fromText), b = parseNumberList(byText);
       if (a === null || b === null || a.length !== b.length) return null;
@@ -1131,9 +1245,34 @@ const SOURCE: &str = r#"
   }
 
   function interpolateScalar(fromText, toText, progress, attr, element) {
-    if (progress === 0) return fromText;
-    if (progress === 1) return toText;
-    if (attr === 'd') return interpolatePathData(fromText, toText, progress);
+    var inheritInvolved = String(fromText).trim().toLowerCase() === 'inherit' ||
+      String(toText).trim().toLowerCase() === 'inherit';
+    if (!inheritInvolved && (progress === 0 || progress === 1)) {
+      if (isLengthListContext(attr, element)) {
+        var fromEarly = parseLengthListPx(fromText, attr, element);
+        var toEarly = parseLengthListPx(toText, attr, element);
+        if (fromEarly !== null && toEarly !== null && fromEarly.length === toEarly.length) {
+          var earlyOut = [];
+          for (var ei = 0; ei < fromEarly.length; ei++) {
+            earlyOut.push(fromEarly[ei] + (toEarly[ei] - fromEarly[ei]) * progress);
+          }
+          return serializeNumbers(earlyOut);
+        }
+      }
+      return progress === 0 ? fromText : toText;
+    }
+    if (attr === 'd') return interpolatePathData(fromText, toText, progress, element);
+    if (isLengthListContext(attr, element)) {
+      var fromList = parseLengthListPx(fromText, attr, element);
+      var toList = parseLengthListPx(toText, attr, element);
+      if (fromList === null || toList === null) return progress < 0.5 ? fromText : toText;
+      if (fromList.length !== toList.length) return progress < 0.5 ? fromText : toText;
+      var listRes = [];
+      for (var li = 0; li < fromList.length; li++) {
+        listRes.push(fromList[li] + (toList[li] - fromList[li]) * progress);
+      }
+      return serializeNumbers(listRes);
+    }
     if (attr === 'orient' || ANGLE_ATTRIBUTES[attr]) {
       var angleA = parseAngleValue(fromText), angleB = parseAngleValue(toText);
       if (angleA === null || angleB === null) return progress < 0.5 ? fromText : toText;
@@ -1191,15 +1330,19 @@ const SOURCE: &str = r#"
       return H.formatNumber(px / factor) + chosen.unit;
     }
     var numberA = parseNumberList(fromText), numberB = parseNumberList(toText);
-    if (numberA !== null && numberB !== null && numberA.length === numberB.length) {
-      if (numberA.length === 1) {
-        return H.formatNumber(numberA[0] + (numberB[0] - numberA[0]) * progress);
+    if (numberA !== null && numberB !== null) {
+      if (numberA.length === 1 && numberB.length === 2) numberA = [numberA[0], numberA[0]];
+      else if (numberA.length === 2 && numberB.length === 1) numberB = [numberB[0], numberB[0]];
+      if (numberA.length === numberB.length) {
+        if (numberA.length === 1) {
+          return H.formatNumber(numberA[0] + (numberB[0] - numberA[0]) * progress);
+        }
+        var listOut = [];
+        for (var n = 0; n < numberA.length; n++) {
+          listOut.push(numberA[n] + (numberB[n] - numberA[n]) * progress);
+        }
+        return serializeNumbers(listOut);
       }
-      var listOut = [];
-      for (var n = 0; n < numberA.length; n++) {
-        listOut.push(numberA[n] + (numberB[n] - numberA[n]) * progress);
-      }
-      return serializeNumbers(listOut);
     }
     return progress < 0.5 ? fromText : toText;
   }
@@ -1547,6 +1690,13 @@ const SOURCE: &str = r#"
         if (H.parseColorValue(resolveColor(text, element)) === null) return false;
       } else if (BOOLEAN_ATTRIBUTES[attr]) {
         if (lower !== 'true' && lower !== 'false') return false;
+      } else if (attr === 'points') {
+        var ptParts = H.splitList(text);
+        if (ptParts.length === 0 || ptParts.length % 2 !== 0) return false;
+        for (var pp = 0; pp < ptParts.length; pp++) {
+          var pn = Number(ptParts[pp]);
+          if (!isFinite(pn)) return false;
+        }
       } else if (LENGTH_ATTRIBUTES[attr]) {
         var parts = H.splitList(text);
         if (parts.length === 0) return false;
@@ -1568,10 +1718,18 @@ const SOURCE: &str = r#"
     }
     if (H.parseColorValue(resolveColor(fromText, element)) !== null &&
         H.parseColorValue(resolveColor(toText, element)) !== null) return true;
+    if (isLengthListContext(attr, element)) {
+      return parseLengthListPx(fromText, attr, element) !== null &&
+        parseLengthListPx(toText, attr, element) !== null;
+    }
     if (parseLengthValue(fromText, element, attr) !== null &&
         parseLengthValue(toText, element, attr) !== null) return true;
     var na = parseNumberList(fromText), nb = parseNumberList(toText);
-    return na !== null && nb !== null && na.length === nb.length;
+    if (na !== null && nb !== null) {
+      if ((na.length === 1 && nb.length === 2) || (na.length === 2 && nb.length === 1)) return true;
+      return na.length === nb.length;
+    }
+    return false;
   }
 
   function valueAt(animation, element, attr, base, time, root) {
@@ -1650,6 +1808,23 @@ const SOURCE: &str = r#"
         } else if (toAttr !== null) values = [base, toAttr];
         else return null;
       }
+      if (attr === 'd' && by !== null && from === null && toAttr === null && values.length === 2 &&
+          (by !== null && animation.getAttribute('values') === null)) {
+        var hasByOnly = animation.getAttribute('from') === null &&
+          animation.getAttribute('to') === null && animation.getAttribute('values') === null;
+        if (hasByOnly) {
+          var additiveAttr = (animation.getAttribute('additive') || 'replace').toLowerCase();
+          var accumulateAttr = (animation.getAttribute('accumulate') || 'none').toLowerCase();
+          if (additiveAttr === 'sum' || accumulateAttr === 'sum') {
+            var byAmount = progress + (accumulateAttr === 'sum' ? iteration : 0);
+            var scaledBy = scalePathData(by, byAmount);
+            if (scaledBy === null) return null;
+            if (additiveAttr === 'sum') return scaledBy;
+            var composed = addAnimationValues(base, scaledBy, attr, element);
+            return composed === null ? null : composed;
+          }
+        }
+      }
       if (!validateAnimationValues(attr, values, element)) return null;
       if (calcMode === 'spline' && keyTimes === null && values.length > 1) {
         keyTimes = [];
@@ -1677,6 +1852,7 @@ const SOURCE: &str = r#"
           selected = Math.max(0, Math.min(count - 1, Math.ceil(progress * count) - 1));
         }
         var discreteValue = values[selected] === undefined ? values[count - 1] : values[selected];
+        if (typeof discreteValue === 'string') discreteValue = discreteValue.trim();
         if (discreteValue === 'inherit') return base;
         return discreteValue;
       }
@@ -1801,7 +1977,9 @@ const SOURCE: &str = r#"
           current !== '' && current !== 'none') {
         current = current + ' ' + value;
       } else if (additive === 'sum' && current !== '') {
-        current = addAnimationValues(current, value, attr, element);
+        var combined = addAnimationValues(current, value, attr, element);
+        if (combined === null) continue;
+        current = combined;
       } else {
         current = value;
       }

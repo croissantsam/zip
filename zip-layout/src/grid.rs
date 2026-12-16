@@ -62,6 +62,8 @@ pub(crate) fn layout_grid(
     let Some(parent_node) = document.node(parent) else {
         return 0.0;
     };
+    let debug_start = flow.boxes.len();
+    let debug = std::env::var_os("ZIP_DEBUG_GRID").is_some();
     let style = styles.get(parent);
     let viewport = Some(flow.viewport);
     let writing = style
@@ -721,6 +723,24 @@ pub(crate) fn layout_grid(
         if dx != 0.0 || dy != 0.0 {
             shift(&mut flow.boxes[start..], dx, dy);
             shift_runs(&mut flow.runs[run_start..], dx, dy);
+        }
+    }
+    if debug {
+        eprintln!(
+            "GRID content=({:.1},{:.1},{:.1},{:.1?}) vertical={} rtl={} boxes={}",
+            content.x,
+            content.y,
+            content.width,
+            content.height,
+            vertical_writing,
+            rtl,
+            flow.boxes.len() - debug_start
+        );
+        for block in &flow.boxes[debug_start..] {
+            eprintln!(
+                "  box=({:.1},{:.1},{:.1},{:.1}) bg={:?}",
+                block.x, block.y, block.width, block.height, block.background
+            );
         }
     }
     total_height

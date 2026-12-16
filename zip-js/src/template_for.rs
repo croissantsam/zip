@@ -289,7 +289,8 @@ fn parse_pseudo_attributes(data: &str) -> Option<Vec<(String, String)>> {
     }
     fn is_name_start(character: char) -> bool {
         let code = character as u32;
-        character == ':' || character == '_'
+        character == ':'
+            || character == '_'
             || character.is_ascii_alphabetic()
             || (0xC0..=0xD6).contains(&code)
             || (0xD8..=0xF6).contains(&code)
@@ -358,7 +359,7 @@ fn parse_pseudo_attributes(data: &str) -> Option<Vec<(String, String)>> {
             }
             index += next.len_utf8();
         }
-        if data[index..].chars().next() != Some('=') {
+        if !data[index..].starts_with('=') {
             return None;
         }
         index += 1;
@@ -399,10 +400,8 @@ fn parse_pseudo_attributes(data: &str) -> Option<Vec<(String, String)>> {
                     _ => {
                         let (digits, radix) = if let Some(digits) = body.strip_prefix("#x") {
                             (digits, 16)
-                        } else if let Some(digits) = body.strip_prefix('#') {
-                            (digits, 10)
                         } else {
-                            return None;
+                            (body.strip_prefix('#')?, 10)
                         };
                         if digits.is_empty() {
                             return None;
@@ -441,11 +440,7 @@ fn marker_name(data: &str) -> Option<String> {
 }
 
 /// Adds every named marker in the subtree of `scope` to `table`.
-fn collect_markers(
-    document: &Document,
-    scope: NodeId,
-    table: &mut HashMap<String, Vec<NodeId>>,
-) {
+fn collect_markers(document: &Document, scope: NodeId, table: &mut HashMap<String, Vec<NodeId>>) {
     let mut stack = children_of(document, scope);
     stack.reverse();
     while let Some(node) = stack.pop() {
@@ -489,11 +484,7 @@ fn inside_scope(document: &Document, node: NodeId, scope: NodeId) -> bool {
 }
 
 /// Returns the search scope of a template.
-fn template_scope(
-    document: &Document,
-    template: NodeId,
-    redirect_body: bool,
-) -> Option<NodeId> {
+fn template_scope(document: &Document, template: NodeId, redirect_body: bool) -> Option<NodeId> {
     let parent = parent_of(document, template)?;
     if redirect_body
         && let Some(element) = document
@@ -505,7 +496,9 @@ fn template_scope(
         && document
             .node(grandparent)
             .and_then(|node| node.data().as_element())
-            .is_some_and(|element| element.namespace() == Namespace::Html && element.name() == "html")
+            .is_some_and(|element| {
+                element.namespace() == Namespace::Html && element.name() == "html"
+            })
     {
         return Some(grandparent);
     }
@@ -519,11 +512,11 @@ fn find_marker(
     scope: NodeId,
     name: &str,
 ) -> Option<(MarkerKind, NodeId, NodeId)> {
-    if !index.scopes.contains_key(&scope) {
+    index.scopes.entry(scope).or_insert_with(|| {
         let mut table = HashMap::new();
         collect_markers(document, scope, &mut table);
-        index.scopes.insert(scope, table);
-    }
+        table
+    });
     let candidates = index.scopes.get(&scope)?.get(name)?.clone();
     for node in candidates {
         if !inside_scope(document, node, scope) {

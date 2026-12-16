@@ -65,8 +65,15 @@ and [`tests/README.md`](tests/README.md).
 - Every `unsafe` block carries a `// SAFETY:` comment; every public `unsafe`
   function carries a `# Safety` section. `missing_docs` is denied — document
   public items.
-- Keep files near 200–400 lines, split by responsibility. Avoid needless
-  clones and allocations; keep caches bounded.
+- Keep files near 200–400 lines, split by responsibility.
+- **Speed and memory are acceptance criteria, not polish.** Zip aims to be
+  as fast as possible while using as little RAM as possible (§12–§14 in
+  [`docs/06-runtime-memory-performance.md`](docs/06-runtime-memory-performance.md)):
+  compact structures, reused allocations, no needless clones, bounded caches
+  with eviction, a small bounded number of threads. Measure before and after
+  significant changes — parsing, DOM construction, style, layout, paint,
+  JavaScript, plus RSS, allocation counts and peak memory — investigate
+  regressions over 2%, and never claim an optimization without measurements.
 - Respect the boundaries in `AGENTS.md`: the engine stays platform
   independent, never depends on `zip-ffi` or the shell, and never exposes
   DOM/CSS/layout internals through the embedding API.

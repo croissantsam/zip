@@ -57,16 +57,48 @@ const HISTORY: &str = r#"
   // One slot per entry. The count and the current state come from the host, so
   // a page that the engine already navigated starts with its real history.
   var entries = [];
+  var urls = [];
   var current = 0;
   var length = Number(globalThis.__zipHistoryLength());
   if (!(length >= 1)) {
     length = 1;
   }
+  var initialURL = typeof globalThis.location === 'object' && globalThis.location !== null &&
+    typeof globalThis.location.href === 'string' && globalThis.location.href !== ''
+    ? globalThis.location.href
+    : (typeof globalThis.document === 'object' && globalThis.document !== null &&
+       typeof globalThis.document.URL === 'string' && globalThis.document.URL !== ''
+       ? globalThis.document.URL : 'about:blank');
   for (var slot = 0; slot < length; slot++) {
     entries.push(null);
+    urls.push(initialURL);
   }
   current = length - 1;
   entries[current] = parseState(globalThis.__zipHistoryState());
+
+  function currentURL() {
+    var location = globalThis.location;
+    if (location && typeof location.href === 'string' && location.href !== '') {
+      return location.href;
+    }
+    var doc = globalThis.document;
+    if (doc && typeof doc.URL === 'string' && doc.URL !== '') {
+      return doc.URL;
+    }
+    return 'about:blank';
+  }
+
+  function resolveURL(value) {
+    var base = currentURL();
+    if (value === undefined || value === null || value === '') {
+      return base;
+    }
+    try {
+      return new URL(String(value), base).href;
+    } catch (error) {
+      return base;
+    }
+  }
 
   var history = {};
   var scrollRestoration = 'auto';
@@ -109,11 +141,17 @@ const HISTORY: &str = r#"
     var url = arguments.length > 2 && arguments[2] !== undefined && arguments[2] !== null
       ? String(arguments[2])
       : '';
+    var stored = parseState(text);
+    if (notifyNavigation(url, stored, 'push') === false) {
+      return;
+    }
     globalThis.__zipHistoryPush(text, url);
+    var target = resolveURL(url);
     entries.splice(current + 1);
-    entries.push(parseState(text));
+    entries.push(stored);
+    urls.splice(current + 1);
+    urls.push(target);
     current = entries.length - 1;
-    notifyNavigation(url, parseState(text), 'push');
   }
 
   function replaceState(state, unused) {
@@ -127,26 +165,19 @@ const HISTORY: &str = r#"
     var url = arguments.length > 2 && arguments[2] !== undefined && arguments[2] !== null
       ? String(arguments[2])
       : '';
+    var stored = parseState(text);
+    if (notifyNavigation(url, stored, 'replace') === false) {
+      return;
+    }
     globalThis.__zipHistoryReplace(text, url);
-    entries[current] = parseState(text);
-    notifyNavigation(url, parseState(text), 'replace');
+    entries[current] = stored;
+    urls[current] = resolveURL(url);
   }
 
   function notifyNavigation(url, state, type) {
-    if (typeof globalThis.__zipNavigationHistoryChange !== 'function') return;
-    var base = globalThis.location && typeof globalThis.location.href === 'string'
-      ? globalThis.location.href
-      : (globalThis.document && typeof globalThis.document.URL === 'string'
-        ? globalThis.document.URL : 'about:blank');
-    var target = base;
-    if (url !== '') {
-      try {
-        target = new URL(url, base).href;
-      } catch (error) {
-        target = base;
-      }
-    }
-    globalThis.__zipNavigationHistoryChange(target, state, type);
+    if (typeof globalThis.__zipNavigationHistoryChange !== 'function') return true;
+    var target = resolveURL(url);
+    return globalThis.__zipNavigationHistoryChange(target, state, type) !== false;
   }
 
   function go() {
@@ -166,9 +197,70 @@ const HISTORY: &str = r#"
     }
     current = target;
     globalThis.__zipHistoryGo(delta);
+    if (typeof globalThis.__zipNavigationHistoryTraverse === 'function') {
+      var targetIndex = current;
+      var targetUrl = urls[current] === undefined ? currentURL() : urls[current];
+      var targetState = entries[current];
+      var notify = function () {
+        globalThis.__zipNavigationHistoryTraverse(targetIndex, targetUrl, targetState);
+      };
+      if (typeof setTimeout === 'function') {
+        setTimeout(notify, 0);
+      } else {
+        notify();
+      }
+    }
     globalThis.__zipDispatchPopState(
       entries[current] === null ? '' : JSON.stringify(entries[current]));
   }
+
+  globalThis.__zipHistorySync = function (url, state, type) {
+    var text = serializeState(state);
+    var target = resolveURL(url);
+    if (type === 'replace') {
+      globalThis.__zipHistoryReplace(text, url);
+      entries[current] = state === undefined ? null : state;
+      urls[current] = target;
+      return;
+    }
+    globalThis.__zipHistoryPush(text, url);
+    entries.splice(current + 1);
+    entries.push(state === undefined ? null : state);
+    urls.splice(current + 1);
+    urls.push(target);
+    current = entries.length - 1;
+  };
+
+  globalThis.__zipHistorySetIndex = function (index) {
+    if (index >= 0 && index < entries.length) {
+      current = index;
+    }
+  };
+
+  globalThis.__zipHistoryReset = function (length) {
+    var count = Number(length);
+    if (!(count >= 1)) count = 1;
+    entries.length = 0;
+    urls.length = 0;
+    var base = currentURL();
+    for (var slot = 0; slot < count; slot++) {
+      entries.push(null);
+      urls.push(base);
+    }
+    current = count - 1;
+  };
+
+  globalThis.__zipHistoryCurrentStateText = function () {
+    if (current < 0 || current >= entries.length || entries[current] === null ||
+        entries[current] === undefined) {
+      return '';
+    }
+    try {
+      return JSON.stringify(entries[current]);
+    } catch (error) {
+      return '';
+    }
+  };
 
   Object.defineProperty(pushState, 'length', { value: 2, configurable: true });
   Object.defineProperty(replaceState, 'length', { value: 2, configurable: true });

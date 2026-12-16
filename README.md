@@ -73,6 +73,12 @@ the other end:
   only safe summaries such as the title and the painted pixels, never DOM,
   CSS or layout internals. The engine must never depend on the shell, on
   SwiftUI, or on macOS types.
+- **Fast and light, measurably.** Speed and low memory use are goals on the
+  same footing as correctness: as fast as possible while using as little RAM
+  as possible. Compact structures, reused allocations, bounded caches, a
+  small bounded set of threads — and measurements (RSS, allocations, peak
+  memory, benchmark suites) behind every claim. The rules are owned by
+  §12–§14 in [`docs/06-runtime-memory-performance.md`](docs/06-runtime-memory-performance.md).
 - **Small pieces, published.** Whatever part a single test suite can verify
   on its own becomes a standalone crate — a “brick” — in its own repository,
   usable by any project without Zip.

@@ -265,6 +265,21 @@ fn layout_children_floating(
         let height = flex::layout_flex(document, parent, styles, content, containing, flow);
         return (height, float::Floats::new());
     }
+    let container_writing = styles.get(parent).map_or(String::new(), |style| {
+        style.get(PropertyId::WritingMode).trim().to_ascii_lowercase()
+    });
+    let container_vertical = matches!(
+        container_writing.as_str(),
+        "vertical-rl" | "vertical-lr" | "sideways-rl" | "sideways-lr"
+    );
+    let container_block_right = container_vertical
+        && matches!(container_writing.as_str(), "vertical-rl" | "sideways-rl");
+    let container_rtl = styles.get(parent).is_some_and(|style| {
+        style
+            .get(PropertyId::Direction)
+            .trim()
+            .eq_ignore_ascii_case("rtl")
+    });
     let mut top = content.y;
     let mut pending_bottom: f32 = 0.0;
     let mut first = true;
@@ -335,8 +350,34 @@ fn layout_children_floating(
         }
         let start = flow.boxes.len();
         let run_start = flow.runs.len();
+        let mut child_parent = content;
+        let mut child_top = child_top;
+        if container_vertical || container_rtl {
+            let metrics = horizontal_in(style, content.width, 0.0, Some(flow.viewport));
+            let border_width = metrics.content_width
+                + metrics.padding_left
+                + metrics.padding_right
+                + 2.0 * metrics.border_width;
+            if container_block_right || (!container_vertical && container_rtl) {
+                let margin_right = float::margin(style, PropertyId::MarginRight, content.width);
+                let desired_x = content.x + content.width - margin_right - border_width;
+                child_parent.x = desired_x - metrics.margin_left;
+            }
+            if container_vertical && container_rtl {
+                if let Some(height) = used_height_in(style, content.height, Some(flow.viewport)) {
+                    let margin_bottom = float::margin(style, PropertyId::MarginBottom, content.width);
+                    let border_height = height
+                        + metrics.padding_top
+                        + metrics.padding_bottom
+                        + 2.0 * metrics.border_width;
+                    child_top = content.y + content.height.unwrap_or(0.0)
+                        - margin_bottom
+                        - border_height;
+                }
+            }
+        }
         let height = layout_block_beside(
-            document, child, styles, child_top, content, containing, &floats, flow,
+            document, child, styles, child_top, child_parent, containing, &floats, flow,
         );
         let mut bottom = child_top + height;
         if height == 0.0 && clearance.is_none() {

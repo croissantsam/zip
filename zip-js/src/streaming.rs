@@ -2236,21 +2236,7 @@ impl HtmlStreamSink {
         let Some(marker_name) = marker_name.filter(|name| !name.is_empty()) else {
             return false;
         };
-        let mut scope = live_parent;
-        if with_session_mut(|session| {
-            session
-                .document
-                .node(scope)
-                .and_then(|node| node.data().as_element())
-                .is_some_and(|element| {
-                    element.namespace() == Namespace::Html && element.name() == "body"
-                })
-        })
-        .unwrap_or(false)
-            && let Some(parent) = self.parent(scope)
-        {
-            scope = parent;
-        }
+        let scope = live_parent;
         let Some((start, target, end)) = with_session_mut(|session| {
             find_template_markers(&session.document, scope, &marker_name)
         })

@@ -804,9 +804,16 @@ const CLASSES: &str = r#"
       // navigate, which the engine does not do yet.
       var index = text.indexOf('#');
       if (index >= 0) {
-        setHash(text.slice(index));
+        var fragment = text.slice(index);
+        if (fragment === '#') fragment = '';
+        var target = fragment === '' ? baseURL() : baseURL() + fragment;
         if (typeof globalThis.__zipNavigationHashChange === 'function') {
-          globalThis.__zipNavigationHashChange(baseURL() + currentHash(), 'push', true);
+          globalThis.__zipNavigationHashChange(target, 'push', false, {
+            carryState: true,
+            forcePush: true
+          });
+        } else {
+          setHash(text.slice(index));
         }
       }
       return;

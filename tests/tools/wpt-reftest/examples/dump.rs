@@ -133,6 +133,17 @@ fn summary(name: &str, image: &RgbaImage) {
     }
 }
 
+fn write_ppm(path: &str, image: &RgbaImage) {
+    let mut out = format!("P6\n{} {}\n255\n", image.width(), image.height()).into_bytes();
+    for y in 0..image.height() {
+        for x in 0..image.width() {
+            let p = image.pixel(x, y).unwrap();
+            out.extend_from_slice(&p[..3]);
+        }
+    }
+    fs::write(path, out).unwrap();
+}
+
 fn main() {
     let suite = PathBuf::from("tests/wpt");
     let path = env::args().nth(1).expect("case path under tests/wpt");
@@ -140,7 +151,36 @@ fn main() {
     let rewritten = inline(&suite, &text, &path);
     let viewport = ViewportSize::new(800, 600);
     let test = Page::from_html(&rewritten, viewport).render().unwrap();
+    write_ppm("/tmp/dump-test.ppm", &test);
     summary("test", &test);
+    let bounds: Vec<u32> = env::args().skip(2).filter_map(|a| a.parse().ok()).collect();
+    let show = |name: &str, image: &RgbaImage| {
+        if bounds.len() == 4 {
+            println!("-- ascii {name} --");
+            for y in bounds[1]..bounds[3].min(image.height()) {
+                let mut line = String::new();
+                for x in bounds[0]..bounds[2].min(image.width()) {
+                    let p = image.pixel(x, y).unwrap();
+                    let ch = match p {
+                        [255, 255, 255, 255] => ' ',
+                        [0, 0, 0, 255] => '#',
+                        [0, 128, 128, 255] => 'T',
+                        [0, 128, 0, 255] | [0, 255, 0, 255] => 'G',
+                        [0, 0, 255, 255] => 'B',
+                        [128, 0, 128, 255] => 'P',
+                        [255, 165, 0, 255] => 'O',
+                        [255, 0, 0, 255] => 'R',
+                        [128, 128, 128, 255] => '.',
+                        [255, 255, 0, 255] => 'Y',
+                        _ => '?',
+                    };
+                    line.push(ch);
+                }
+                println!("{y:3} {line}");
+            }
+        }
+    };
+    show("test", &test);
     let mut href = None;
     let mut pos = 0;
     while let Some(offset) = text[pos..].find("<link") {
@@ -169,7 +209,9 @@ fn main() {
             if let Ok(ref_text) = fs::read_to_string(suite.join(&ref_path)) {
                 let rewritten = inline(&suite, &ref_text, &ref_path);
                 let image = Page::from_html(&rewritten, viewport).render().unwrap();
+                write_ppm("/tmp/dump-ref.ppm", &image);
                 summary("ref", &image);
+                show("ref", &image);
                 let mut first = None;
                 let mut count = 0;
                 for y in 0..test.height() {

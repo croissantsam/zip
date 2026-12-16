@@ -65,6 +65,237 @@ Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:
 the parser reads `.dat` files and the `url/` runner reads JSON files.
 
+The `Areas with no runner` row expands by top-level area, under the same
+scope rule and pin — counted with the whole-suite scope script in
+[Reproduce every number](#reproduce-every-number). It is the long tail: 220
+top-level areas, none dominant. Every file here is `Not run` by
+definition — no runner has ever executed it — so Pass, Fail and Skip
+are 0 and Remaining equals Test files throughout:
+
+| Area | Test files | Pass | Fail | Skip | Not run | Remaining | Share of remaining |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `wasm/` | 323 | 0 | 0 | 0 | 323 | 323 | 0.7 % |
+| `webaudio/` | 301 | 0 | 0 | 0 | 301 | 301 | 0.7 % |
+| `scroll-animations/` | 271 | 0 | 0 | 0 | 271 | 271 | 0.6 % |
+| `wai-aria/` | 270 | 0 | 0 | 0 | 270 | 270 | 0.6 % |
+| `trusted-types/` | 235 | 0 | 0 | 0 | 235 | 235 | 0.5 % |
+| `workers/` | 232 | 0 | 0 | 0 | 232 | 232 | 0.5 % |
+| `webrtc/` | 225 | 0 | 0 | 0 | 225 | 225 | 0.5 % |
+| `custom-elements/` | 212 | 0 | 0 | 0 | 212 | 212 | 0.5 % |
+| `speculation-rules/` | 211 | 0 | 0 | 0 | 211 | 211 | 0.5 % |
+| `editing/` | 199 | 0 | 0 | 0 | 199 | 199 | 0.4 % |
+| `upgrade-insecure-requests/` | 195 | 0 | 0 | 0 | 195 | 195 | 0.4 % |
+| `pointerevents/` | 194 | 0 | 0 | 0 | 194 | 194 | 0.4 % |
+| `accname/` | 181 | 0 | 0 | 0 | 181 | 181 | 0.4 % |
+| `webxr/` | 174 | 0 | 0 | 0 | 174 | 174 | 0.4 % |
+| `core-aam/` | 169 | 0 | 0 | 0 | 169 | 169 | 0.4 % |
+| `intersection-observer/` | 164 | 0 | 0 | 0 | 164 | 164 | 0.4 % |
+| `web-animations/` | 162 | 0 | 0 | 0 | 162 | 162 | 0.4 % |
+| `selection/` | 157 | 0 | 0 | 0 | 157 | 157 | 0.3 % |
+| `infrastructure/` | 150 | 0 | 0 | 0 | 150 | 150 | 0.3 % |
+| `resource-timing/` | 142 | 0 | 0 | 0 | 142 | 142 | 0.3 % |
+| `websockets/` | 127 | 0 | 0 | 0 | 127 | 127 | 0.3 % |
+| `encoding/` | 116 | 0 | 0 | 0 | 116 | 116 | 0.3 % |
+| `permissions-policy/` | 112 | 0 | 0 | 0 | 112 | 112 | 0.2 % |
+| `client-hints/` | 107 | 0 | 0 | 0 | 107 | 107 | 0.2 % |
+| `webmessaging/` | 106 | 0 | 0 | 0 | 106 | 106 | 0.2 % |
+| `encrypted-media/` | 99 | 0 | 0 | 0 | 99 | 99 | 0.2 % |
+| `media-source/` | 96 | 0 | 0 | 0 | 96 | 96 | 0.2 % |
+| `fullscreen/` | 92 | 0 | 0 | 0 | 92 | 92 | 0.2 % |
+| `soft-navigation-heuristics/` | 92 | 0 | 0 | 0 | 92 | 92 | 0.2 % |
+| `resources/` | 90 | 0 | 0 | 0 | 90 | 90 | 0.2 % |
+| `webmcp/` | 85 | 0 | 0 | 0 | 85 | 85 | 0.2 % |
+| `html-ruby-extensions/` | 84 | 0 | 0 | 0 | 84 | 84 | 0.2 % |
+| `layout-instability/` | 83 | 0 | 0 | 0 | 83 | 83 | 0.2 % |
+| `fedcm/` | 82 | 0 | 0 | 0 | 82 | 82 | 0.2 % |
+| `encoding-detection/` | 75 | 0 | 0 | 0 | 75 | 75 | 0.2 % |
+| `largest-contentful-paint/` | 75 | 0 | 0 | 0 | 75 | 75 | 0.2 % |
+| `preload/` | 73 | 0 | 0 | 0 | 73 | 73 | 0.2 % |
+| `uievents/` | 73 | 0 | 0 | 0 | 73 | 73 | 0.2 % |
+| `event-timing/` | 72 | 0 | 0 | 0 | 72 | 72 | 0.2 % |
+| `forced-colors-mode/` | 68 | 0 | 0 | 0 | 68 | 68 | 0.1 % |
+| `payment-request/` | 66 | 0 | 0 | 0 | 66 | 66 | 0.1 % |
+| `png/` | 65 | 0 | 0 | 0 | 65 | 65 | 0.1 % |
+| `jpegxl/` | 63 | 0 | 0 | 0 | 63 | 63 | 0.1 % |
+| `clipboard-apis/` | 61 | 0 | 0 | 0 | 61 | 61 | 0.1 % |
+| `mediacapture-streams/` | 60 | 0 | 0 | 0 | 60 | 60 | 0.1 % |
+| `signed-exchange/` | 60 | 0 | 0 | 0 | 60 | 60 | 0.1 % |
+| `navigation-timing/` | 59 | 0 | 0 | 0 | 59 | 59 | 0.1 % |
+| `long-animation-frame/` | 57 | 0 | 0 | 0 | 57 | 57 | 0.1 % |
+| `quirks/` | 56 | 0 | 0 | 0 | 56 | 56 | 0.1 % |
+| `paint-timing/` | 55 | 0 | 0 | 0 | 55 | 55 | 0.1 % |
+| `close-watcher/` | 53 | 0 | 0 | 0 | 53 | 53 | 0.1 % |
+| `element-timing/` | 52 | 0 | 0 | 0 | 52 | 52 | 0.1 % |
+| `webauthn/` | 52 | 0 | 0 | 0 | 52 | 52 | 0.1 % |
+| `container-timing/` | 51 | 0 | 0 | 0 | 51 | 51 | 0.1 % |
+| `import-maps/` | 49 | 0 | 0 | 0 | 49 | 49 | 0.1 % |
+| `sanitizer-api/` | 49 | 0 | 0 | 0 | 49 | 49 | 0.1 % |
+| `compat/` | 47 | 0 | 0 | 0 | 47 | 47 | 0.1 % |
+| `focus/` | 41 | 0 | 0 | 0 | 41 | 41 | 0.1 % |
+| `webrtc-encoded-transform/` | 41 | 0 | 0 | 0 | 41 | 41 | 0.1 % |
+| `FileAPI/` | 40 | 0 | 0 | 0 | 40 | 40 | 0.1 % |
+| `dpub-aam/` | 40 | 0 | 0 | 0 | 40 | 40 | 0.1 % |
+| `resize-observer/` | 39 | 0 | 0 | 0 | 39 | 39 | 0.1 % |
+| `animation-worklet/` | 37 | 0 | 0 | 0 | 37 | 37 | 0.1 % |
+| `html-aam/` | 36 | 0 | 0 | 0 | 36 | 36 | 0.1 % |
+| `domxpath/` | 35 | 0 | 0 | 0 | 35 | 35 | 0.1 % |
+| `device-bound-session-credentials/` | 34 | 0 | 0 | 0 | 34 | 34 | 0.1 % |
+| `orientation-event/` | 34 | 0 | 0 | 0 | 34 | 34 | 0.1 % |
+| `digital-credentials/` | 33 | 0 | 0 | 0 | 33 | 33 | 0.1 % |
+| `presentation-api/` | 33 | 0 | 0 | 0 | 33 | 33 | 0.1 % |
+| `visual-viewport/` | 31 | 0 | 0 | 0 | 31 | 31 | 0.1 % |
+| `file-system-access/` | 29 | 0 | 0 | 0 | 29 | 29 | 0.1 % |
+| `inert/` | 29 | 0 | 0 | 0 | 29 | 29 | 0.1 % |
+| `web-bundle/` | 29 | 0 | 0 | 0 | 29 | 29 | 0.1 % |
+| `web-share/` | 29 | 0 | 0 | 0 | 29 | 29 | 0.1 % |
+| `webidl/` | 28 | 0 | 0 | 0 | 28 | 28 | 0.1 % |
+| `reporting/` | 27 | 0 | 0 | 0 | 27 | 27 | 0.1 % |
+| `webgl/` | 27 | 0 | 0 | 0 | 27 | 27 | 0.1 % |
+| `input-events/` | 26 | 0 | 0 | 0 | 26 | 26 | 0.1 % |
+| `js-self-profiling/` | 26 | 0 | 0 | 0 | 26 | 26 | 0.1 % |
+| `scroll-to-text-fragment/` | 26 | 0 | 0 | 0 | 26 | 26 | 0.1 % |
+| `notifications/` | 25 | 0 | 0 | 0 | 25 | 25 | 0.1 % |
+| `pointerlock/` | 24 | 0 | 0 | 0 | 24 | 24 | 0.1 % |
+| `webstorage/` | 24 | 0 | 0 | 0 | 24 | 24 | 0.1 % |
+| `cors/` | 23 | 0 | 0 | 0 | 23 | 23 | 0.0 % |
+| `speech-api/` | 23 | 0 | 0 | 0 | 23 | 23 | 0.0 % |
+| `density-size-correction/` | 22 | 0 | 0 | 0 | 22 | 22 | 0.0 % |
+| `document-picture-in-picture/` | 22 | 0 | 0 | 0 | 22 | 22 | 0.0 % |
+| `battery-status/` | 21 | 0 | 0 | 0 | 21 | 21 | 0.0 % |
+| `geolocation/` | 21 | 0 | 0 | 0 | 21 | 21 | 0.0 % |
+| `mediacapture-image/` | 21 | 0 | 0 | 0 | 21 | 21 | 0.0 % |
+| `mediacapture-record/` | 20 | 0 | 0 | 0 | 20 | 20 | 0.0 % |
+| `requestidlecallback/` | 20 | 0 | 0 | 0 | 20 | 20 | 0.0 % |
+| `secure-payment-confirmation/` | 20 | 0 | 0 | 0 | 20 | 20 | 0.0 % |
+| `worklets/` | 20 | 0 | 0 | 0 | 20 | 20 | 0.0 % |
+| `entries-api/` | 19 | 0 | 0 | 0 | 19 | 19 | 0.0 % |
+| `performance-timeline/` | 19 | 0 | 0 | 0 | 19 | 19 | 0.0 % |
+| `shape-detection/` | 19 | 0 | 0 | 0 | 19 | 19 | 0.0 % |
+| `longtask-timing/` | 17 | 0 | 0 | 0 | 17 | 17 | 0.0 % |
+| `picture-in-picture/` | 17 | 0 | 0 | 0 | 17 | 17 | 0.0 % |
+| `remote-playback/` | 17 | 0 | 0 | 0 | 17 | 17 | 0.0 % |
+| `IndexedDB/` | 16 | 0 | 0 | 0 | 16 | 16 | 0.0 % |
+| `eventsource/` | 16 | 0 | 0 | 0 | 16 | 16 | 0.0 % |
+| `webusb/` | 16 | 0 | 0 | 0 | 16 | 16 | 0.0 % |
+| `clear-site-data/` | 15 | 0 | 0 | 0 | 15 | 15 | 0.0 % |
+| `credential-management/` | 15 | 0 | 0 | 0 | 15 | 15 | 0.0 % |
+| `hr-time/` | 15 | 0 | 0 | 0 | 15 | 15 | 0.0 % |
+| `old-tests/` | 15 | 0 | 0 | 0 | 15 | 15 | 0.0 % |
+| `orientation-sensor/` | 15 | 0 | 0 | 0 | 15 | 15 | 0.0 % |
+| `screen-orientation/` | 15 | 0 | 0 | 0 | 15 | 15 | 0.0 % |
+| `touch-events/` | 15 | 0 | 0 | 0 | 15 | 15 | 0.0 % |
+| `user-timing/` | 15 | 0 | 0 | 0 | 15 | 15 | 0.0 % |
+| `xml/` | 15 | 0 | 0 | 0 | 15 | 15 | 0.0 % |
+| `connection-allowlist/` | 14 | 0 | 0 | 0 | 14 | 14 | 0.0 % |
+| `imagebitmap-renderingcontext/` | 14 | 0 | 0 | 0 | 14 | 14 | 0.0 % |
+| `js/` | 14 | 0 | 0 | 0 | 14 | 14 | 0.0 % |
+| `mediacapture-insertable-streams/` | 14 | 0 | 0 | 0 | 14 | 14 | 0.0 % |
+| `webrtc-extensions/` | 14 | 0 | 0 | 0 | 14 | 14 | 0.0 % |
+| `mediacapture-extensions/` | 13 | 0 | 0 | 0 | 13 | 13 | 0.0 % |
+| `page-visibility/` | 13 | 0 | 0 | 0 | 13 | 13 | 0.0 % |
+| `secure-contexts/` | 13 | 0 | 0 | 0 | 13 | 13 | 0.0 % |
+| `web-based-payment-handler/` | 13 | 0 | 0 | 0 | 13 | 13 | 0.0 % |
+| `webcodecs/` | 13 | 0 | 0 | 0 | 13 | 13 | 0.0 % |
+| `accelerometer/` | 12 | 0 | 0 | 0 | 12 | 12 | 0.0 % |
+| `network-error-logging/` | 12 | 0 | 0 | 0 | 12 | 12 | 0.0 % |
+| `screen-wake-lock/` | 12 | 0 | 0 | 0 | 12 | 12 | 0.0 % |
+| `web-locks/` | 12 | 0 | 0 | 0 | 12 | 12 | 0.0 % |
+| `beacon/` | 11 | 0 | 0 | 0 | 11 | 11 | 0.0 % |
+| `cookiestore/` | 11 | 0 | 0 | 0 | 11 | 11 | 0.0 % |
+| `gamepad/` | 11 | 0 | 0 | 0 | 11 | 11 | 0.0 % |
+| `html-media-capture/` | 11 | 0 | 0 | 0 | 11 | 11 | 0.0 % |
+| `is-input-pending/` | 11 | 0 | 0 | 0 | 11 | 11 | 0.0 % |
+| `mediacapture-fromelement/` | 11 | 0 | 0 | 0 | 11 | 11 | 0.0 % |
+| `permissions/` | 11 | 0 | 0 | 0 | 11 | 11 | 0.0 % |
+| `screen-capture/` | 11 | 0 | 0 | 0 | 11 | 11 | 0.0 % |
+| `serial/` | 11 | 0 | 0 | 0 | 11 | 11 | 0.0 % |
+| `streams/` | 11 | 0 | 0 | 0 | 11 | 11 | 0.0 % |
+| `subresource-integrity/` | 11 | 0 | 0 | 0 | 11 | 11 | 0.0 % |
+| `audio-output/` | 10 | 0 | 0 | 0 | 10 | 10 | 0.0 % |
+| `document-policy/` | 10 | 0 | 0 | 0 | 10 | 10 | 0.0 % |
+| `webrtc-stats/` | 10 | 0 | 0 | 0 | 10 | 10 | 0.0 % |
+| `ambient-light/` | 9 | 0 | 0 | 0 | 9 | 9 | 0.0 % |
+| `fenced-frame/` | 9 | 0 | 0 | 0 | 9 | 9 | 0.0 % |
+| `gyroscope/` | 9 | 0 | 0 | 0 | 9 | 9 | 0.0 % |
+| `loading/` | 9 | 0 | 0 | 0 | 9 | 9 | 0.0 % |
+| `magnetometer/` | 9 | 0 | 0 | 0 | 9 | 9 | 0.0 % |
+| `idle-detection/` | 8 | 0 | 0 | 0 | 8 | 8 | 0.0 % |
+| `mediasession/` | 8 | 0 | 0 | 0 | 8 | 8 | 0.0 % |
+| `server-timing/` | 8 | 0 | 0 | 0 | 8 | 8 | 0.0 % |
+| `web-nfc/` | 8 | 0 | 0 | 0 | 8 | 8 | 0.0 % |
+| `annotation-model/` | 7 | 0 | 0 | 0 | 7 | 7 | 0.0 % |
+| `compute-pressure/` | 7 | 0 | 0 | 0 | 7 | 7 | 0.0 % |
+| `keyboard-map/` | 7 | 0 | 0 | 0 | 7 | 7 | 0.0 % |
+| `scheduler/` | 7 | 0 | 0 | 0 | 7 | 7 | 0.0 % |
+| `subapps/` | 7 | 0 | 0 | 0 | 7 | 7 | 0.0 % |
+| `svg-aam/` | 7 | 0 | 0 | 0 | 7 | 7 | 0.0 % |
+| `video-rvfc/` | 7 | 0 | 0 | 0 | 7 | 7 | 0.0 % |
+| `webnn/` | 7 | 0 | 0 | 0 | 7 | 7 | 0.0 % |
+| `x-frame-options/` | 7 | 0 | 0 | 0 | 7 | 7 | 0.0 % |
+| `ai/` | 6 | 0 | 0 | 0 | 6 | 6 | 0.0 % |
+| `annotation-vocab/` | 6 | 0 | 0 | 0 | 6 | 6 | 0.0 % |
+| `content-dpr/` | 6 | 0 | 0 | 0 | 6 | 6 | 0.0 % |
+| `font-access/` | 6 | 0 | 0 | 0 | 6 | 6 | 0.0 % |
+| `graphics-aam/` | 6 | 0 | 0 | 0 | 6 | 6 | 0.0 % |
+| `https-upgrades/` | 6 | 0 | 0 | 0 | 6 | 6 | 0.0 % |
+| `keyboard-lock/` | 6 | 0 | 0 | 0 | 6 | 6 | 0.0 % |
+| `page-lifecycle/` | 6 | 0 | 0 | 0 | 6 | 6 | 0.0 % |
+| `payment-method-basic-card/` | 6 | 0 | 0 | 0 | 6 | 6 | 0.0 % |
+| `console/` | 5 | 0 | 0 | 0 | 5 | 5 | 0.0 % |
+| `contenteditable/` | 5 | 0 | 0 | 0 | 5 | 5 | 0.0 % |
+| `direct-sockets/` | 5 | 0 | 0 | 0 | 5 | 5 | 0.0 % |
+| `storage/` | 5 | 0 | 0 | 0 | 5 | 5 | 0.0 % |
+| `web-install/` | 5 | 0 | 0 | 0 | 5 | 5 | 0.0 % |
+| `webrtc-svc/` | 5 | 0 | 0 | 0 | 5 | 5 | 0.0 % |
+| `window-management/` | 5 | 0 | 0 | 0 | 5 | 5 | 0.0 % |
+| `captured-mouse-events/` | 4 | 0 | 0 | 0 | 4 | 4 | 0.0 % |
+| `device-posture/` | 4 | 0 | 0 | 0 | 4 | 4 | 0.0 % |
+| `merchant-validation/` | 4 | 0 | 0 | 0 | 4 | 4 | 0.0 % |
+| `virtual-keyboard/` | 4 | 0 | 0 | 0 | 4 | 4 | 0.0 % |
+| `acid/` | 3 | 0 | 0 | 0 | 3 | 3 | 0.0 % |
+| `appmanifest/` | 3 | 0 | 0 | 0 | 3 | 3 | 0.0 % |
+| `delegated-ink/` | 3 | 0 | 0 | 0 | 3 | 3 | 0.0 % |
+| `gpc/` | 3 | 0 | 0 | 0 | 3 | 3 | 0.0 % |
+| `mst-content-hint/` | 3 | 0 | 0 | 0 | 3 | 3 | 0.0 % |
+| `proximity/` | 3 | 0 | 0 | 0 | 3 | 3 | 0.0 % |
+| `trust-tokens/` | 3 | 0 | 0 | 0 | 3 | 3 | 0.0 % |
+| `vibration/` | 3 | 0 | 0 | 0 | 3 | 3 | 0.0 % |
+| `viewport-segments/` | 3 | 0 | 0 | 0 | 3 | 3 | 0.0 % |
+| `webhid/` | 3 | 0 | 0 | 0 | 3 | 3 | 0.0 % |
+| `webrtc-identity/` | 3 | 0 | 0 | 0 | 3 | 3 | 0.0 % |
+| `apng/` | 2 | 0 | 0 | 0 | 2 | 2 | 0.0 % |
+| `audio-session/` | 2 | 0 | 0 | 0 | 2 | 2 | 0.0 % |
+| `autoplay-policy-detection/` | 2 | 0 | 0 | 0 | 2 | 2 | 0.0 % |
+| `avif/` | 2 | 0 | 0 | 0 | 2 | 2 | 0.0 % |
+| `badging/` | 2 | 0 | 0 | 0 | 2 | 2 | 0.0 % |
+| `bluetooth/` | 2 | 0 | 0 | 0 | 2 | 2 | 0.0 % |
+| `ecmascript/` | 2 | 0 | 0 | 0 | 2 | 2 | 0.0 % |
+| `generic-sensor/` | 2 | 0 | 0 | 0 | 2 | 2 | 0.0 % |
+| `input-device-capabilities/` | 2 | 0 | 0 | 0 | 2 | 2 | 0.0 % |
+| `media-capabilities/` | 2 | 0 | 0 | 0 | 2 | 2 | 0.0 % |
+| `nav-tracking-mitigations/` | 2 | 0 | 0 | 0 | 2 | 2 | 0.0 % |
+| `push-api/` | 2 | 0 | 0 | 0 | 2 | 2 | 0.0 % |
+| `urlpattern/` | 2 | 0 | 0 | 0 | 2 | 2 | 0.0 % |
+| `webrtc-priority/` | 2 | 0 | 0 | 0 | 2 | 2 | 0.0 % |
+| `WebCryptoAPI/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
+| `accessibility/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
+| `annotation-protocol/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
+| `dpub-aria/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
+| `eyedropper/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
+| `geolocation-sensor/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
+| `gif/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
+| `graphics-aria/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
+| `hsts/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
+| `mediacapture-region/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
+| `netinfo/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
+| `payment-method-id/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
+| `storage-access-api/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
+| `viewport/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
+| `web-monetization/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
+| `webrtc-ice/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
+| `webtransport/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
+| **Areas with no runner** | **8,933** | **0** | **0** | **0** | **8,933** | **8,933** | **19.3 %** |
+
 The html5lib parser cases in `html/syntax/parsing/resources/*.dat` pass whole,
 and all 1,376 `url/` cases pass.
 
@@ -436,7 +667,8 @@ and `wpt.url-harness.expectations` records `failure.html`, which still fails
 
 - `css/` testharness files that need HTTPS, server templating, ES modules or
   workers. The `css/` reftests carry their own skips in `wpt.reftest.expectations`.
-- The long tail of WPT areas that has no suite of its own: 11,457 files.
+- The long tail of WPT areas that has no suite of its own (expanded in
+  "The record").
 - `.worker.js` files, which need a worker runtime, and the variant `.sub.*`
   files, which another file includes.
 - Tests that need HTTPS, server templating or a second origin.
@@ -609,6 +841,8 @@ for dp, dirs, names in os.walk("tests/wpt"):
                 or re.search(rb"rel\s*=\s*[\"']?(match|mismatch)", data, re.I)):
             files.append(f)
 print(len(files))
+from collections import Counter
+print(Counter(f.split("/")[0] for f in files).most_common())
 PY
 ```
 

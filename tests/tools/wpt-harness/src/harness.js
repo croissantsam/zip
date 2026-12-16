@@ -784,6 +784,7 @@
       // The runner calls this once the document's scripts have run, which is
       // where a navigation reports that parsing is complete and then that the
       // window is complete.
+      globalThis.__zipDocumentLoaded = true;
       var document = globalThis.document;
       // A parsed iframe starts its load with the page; its load runs before
       // the window load event.

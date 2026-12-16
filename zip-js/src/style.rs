@@ -111,6 +111,8 @@ const CLASSES: &str = r#"
     transform: {kind: 'transform', initial: 'none'},
     'path-length': {kind: 'length', unitless: 'number', nonneg: true,
       allowAuto: true, initial: 'auto'},
+    visibility: {kind: 'enum', values: ['visible', 'hidden', 'collapse'],
+      initial: 'visible', inherited: true},
     d: {kind: 'd', initial: 'none'}
   };
   var CSS_COLOR_KEYWORDS = (
