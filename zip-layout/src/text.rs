@@ -31,7 +31,7 @@ mod intrinsic;
 mod lines;
 mod style;
 
-use crate::{Containing, ContentRect, Flow, TextRun};
+use crate::{Containing, ContainingBlock, ContentRect, Flow, TextRun};
 use collect::{Pending, Token};
 use emit::{Frame, Sink, emit};
 use inline_box::InlineBox;
@@ -200,6 +200,7 @@ fn layout<'f>(
             y,
             width: content_width,
             height: None,
+            owner: ContainingBlock::Flow,
         }),
         z_index: crate::flow::stacking_info(document, styles, node).0,
         clip,
@@ -243,11 +244,19 @@ pub(crate) fn max_content_width(
     if !tokens.is_empty() {
         // The first line of the max-content measure carries the text indent.
         let indent = text_indent(styles.get(node), available.max(0.0), style.font_size);
-        widest = (intrinsic::preferred_width(&tokens) + indent.first).max(0.0);
+        let preferred = if indent.hang_first || indent.hang_last {
+            intrinsic::hanging_width(&tokens, indent.hang_first, indent.hang_last)
+        } else {
+            intrinsic::preferred_width(&tokens)
+        };
+        widest = (preferred + indent.first).max(0.0);
     }
     let base = available.max(0.0);
     for child in crate::flow::inline_blocks::children(document, styles, node) {
         let computed = styles.get(child);
+        if crate::scheme(computed) == crate::Scheme::Absolute {
+            continue;
+        }
         let margins = crate::margin_px(computed, PropertyId::MarginLeft, base)
             + crate::margin_px(computed, PropertyId::MarginRight, base);
         let metrics = crate::horizontal(computed, base, 0.0);
@@ -301,6 +310,9 @@ pub(crate) fn min_content_width(
     let base = available.max(0.0);
     for child in crate::flow::inline_blocks::children(document, styles, node) {
         let computed = styles.get(child);
+        if crate::scheme(computed) == crate::Scheme::Absolute {
+            continue;
+        }
         let margins = crate::margin_px(computed, PropertyId::MarginLeft, base)
             + crate::margin_px(computed, PropertyId::MarginRight, base);
         let metrics = crate::horizontal(computed, base, 0.0);
@@ -365,6 +377,7 @@ fn measure_blocks(
         y: 0.0,
         width: width + padding[1] + padding[3] + 2.0 * border,
         height: None,
+        owner: ContainingBlock::Flow,
     };
     let mut boxes = Vec::new();
     let mut runs = Vec::new();
@@ -373,6 +386,8 @@ fn measure_blocks(
         boxes: &mut boxes,
         runs: &mut runs,
         rules: &mut rules,
+        side_borders: false,
+        defer_absolute: true,
         viewport,
     };
     crate::layout_children(

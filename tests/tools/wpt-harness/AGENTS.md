@@ -3,10 +3,10 @@
 ## Responsibility
 
 Runs the WPT `testharness.js` document cases against the Zip engine. It serves
-one WPT checkout over a loopback HTTP server, loads each document test over that
-server, extracts its scripts, and runs `testharness.js` plus the test scripts
-through `zip_engine::Page::open_script_realm`. It writes one record per test file
-in the `zip-conformance` results format.
+one WPT checkout over loopback HTTP and HTTPS servers, loads each document test
+over the server of its scheme, extracts its scripts, and runs `testharness.js`
+plus the test scripts through `zip_engine::Page::open_script_realm`. It writes
+one record per test file in the `zip-conformance` results format.
 
 It runs `.html`, `.xhtml`, `.svg`, `.xml`, `.any.js` and `.window.js` files. A
 script-only test gets the document the WPT server builds for it, so
@@ -32,7 +32,8 @@ runs promise jobs between steps and page network work advances.
 
 - The server binds `127.0.0.1` only and refuses paths with `..` or empty
   segments, so a test cannot read outside the checkout.
-- Test files and their scripts are loaded over HTTP. A frame is a second
+- Test files and their scripts are loaded over HTTP, or over HTTPS when the
+  file name carries `.https.`. A frame is a second
   document, so the runner gives the page a frame loader that requests the `src`
   from the server with the `zip-net` client, as a browser does. A frame URL is
   either absolute on the server or relative to the test file; a path that walks
@@ -149,7 +150,8 @@ runs promise jobs between steps and page network work advances.
   for a page API the engine lacks still times out.
 - XML documents (`.xhtml`, `.svg`, `.xml`) run as test documents through the
   XML parser, and a support document with no harness is a skip, not a failure.
-  A test that needs HTTPS is skipped. A `.sub.` resource runs: the server fills
+  A `.https.html` test is skipped; a `.https.any.js` or `.https.window.js`
+  test runs from the HTTPS listener. A `.sub.` resource runs: the server fills
   its `{{...}}` placeholders itself.
 - The server answers like the WPT server where a case can see it: a `.headers`
   sidecar rewrites the headers of its resource, a `.asis` file goes on the wire
@@ -184,13 +186,16 @@ runs promise jobs between steps and page network work advances.
   `lock` is a context manager that accepts `with stash.lock:` without a wait.
 - A handler can import `wptserve.handlers.json_handler`, the decorator that
   serializes its return value as JSON with `Content-Type` and `Content-Length`.
-- The server listens on two loopback ports, and the second port is a second
-  origin. `{{ports[http][0]}}` and `{{ports[http][1]}}` name them.
-- `{{host}}` is `localhost`, because this machine has no `web-platform.test`
-  DNS. `get_host_info()` derives `127.0.0.1` from it for the remote host, and
-  `127.0.0.1` resolves here, so a cross-origin case gets two real origins;
-  `www1.127.0.0.1`, which that script would otherwise build, resolves nowhere.
-  Every other host substitution is `127.0.0.1` (the `SECOND_HOST` constant).
+- The server listens on two loopback HTTP ports and two loopback HTTPS ports.
+  `{{ports[http][0]}}` and `{{ports[http][1]}}` name the HTTP ports, and
+  `{{ports[https][0]}}` and `{{ports[https][1]}}` name the HTTPS ports. The
+  HTTPS listener uses the certificate and key of `tools/certs/`, and the
+  runner trusts `tools/certs/cacert.pem` for the page network.
+- `{{host}}` is `web-platform.test`, the primary host of the suite. The runner
+  maps that host, its subdomains and `not-web-platform.test` to the loopback
+  listener, so `get_host_info()` builds the same origins and same-site
+  relationships as wptserve. `{{domains[NAME]}}` is `NAME.web-platform.test`,
+  and `{{hosts[alt][NAME]}}` is `NAME.not-web-platform.test`.
 - The origin reaches the page, so the `location` the harness installs carries
   the real port and a relative URL resolves against it. Its `toString` answers
   `href`, because a case compares a header with `location.toString()`.
@@ -210,7 +215,7 @@ runs promise jobs between steps and page network work advances.
 |---|---|
 | `src/lib.rs` | Crate docs and modules |
 | `src/discover.rs` | Recursive file discovery and skip classification |
-| `src/http/mod.rs` | Loopback server on two ports, request model, HTTP client |
+| `src/http/mod.rs` | Loopback HTTP and HTTPS servers, request model, HTTP client |
 | `src/http/handlers.rs` | Static file, `.headers` sidecar, `.asis`, `{{...}}` substitution |
 | `src/http/python.rs` | `*.py` handler run through `python3` |
 | `src/scripts.rs` | Script extraction and URL resolution |

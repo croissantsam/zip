@@ -51,6 +51,9 @@ pub enum CacheLookup {
     Fresh(Box<HttpResponse>),
     /// The cache holds the response, but it must be validated first.
     Stale,
+    /// The cache holds a stale response that is still inside its
+    /// `stale-while-revalidate` window: serve it now and validate the entry.
+    StaleWhileRevalidate(Box<HttpResponse>),
 }
 
 /// One stored response.
@@ -78,6 +81,11 @@ struct Entry {
     stored_at: u64,
     /// True when the response must be validated before every use.
     no_cache: bool,
+    /// True when the response forbids serving it stale.
+    must_revalidate: bool,
+    /// Seconds the entry may serve stale while it revalidates, from
+    /// `stale-while-revalidate`.
+    stale_while_revalidate: Option<u64>,
     /// The bytes this entry holds, when it is a `206` response.
     range: Option<ByteRange>,
     /// The `Range` field of the request that produced a `206` response.
@@ -339,12 +347,43 @@ impl HttpCache {
             });
         match self.entries[index].served(request) {
             Some(response) if fresh => CacheLookup::Fresh(Box::new(response)),
-            // The entry holds the bytes, but its clock ran out: the request
-            // must validate it.
-            Some(_) => CacheLookup::Stale,
+            Some(response) => {
+                let entry = &self.entries[index];
+                let in_window = !entry.no_cache
+                    && !entry.must_revalidate
+                    && entry
+                        .stale_while_revalidate
+                        .is_some_and(|window| age.saturating_sub(lifetime) <= window);
+                if in_window {
+                    CacheLookup::StaleWhileRevalidate(Box::new(response))
+                } else {
+                    // The entry holds the bytes, but its clock ran out: the
+                    // request must validate it.
+                    CacheLookup::Stale
+                }
+            }
             // The requested range is outside what the entry holds.
             None => CacheLookup::Miss,
         }
+    }
+
+    /// Returns the stored response that matches `request`, without looking
+    /// at its freshness. `force-cache` and `only-if-cached` use a stale entry
+    /// as it is; `None` means no entry matches the request.
+    #[must_use]
+    pub fn stored(&mut self, request: &HttpRequest) -> Option<HttpResponse> {
+        if !request.method().eq_ignore_ascii_case("GET") {
+            return None;
+        }
+        let url = without_fragment(request.url().as_str());
+        let index = self
+            .entries
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| entry.serves_url(&url) && entry.matches(request))
+            .max_by_key(|(_, entry)| entry.serial)
+            .map(|(index, _)| index)?;
+        self.entries[index].served(request)
     }
 
     /// Returns the `Range` field that completes a partial entry.
@@ -471,6 +510,10 @@ impl HttpCache {
             age: header_seconds(response, "age").unwrap_or(0),
             stored_at: now,
             no_cache: directives.iter().any(|directive| directive == "no-cache"),
+            must_revalidate: directives
+                .iter()
+                .any(|directive| directive == "must-revalidate"),
+            stale_while_revalidate: directive_seconds(&directives, "stale-while-revalidate"),
             vary,
             vary_values,
             no_vary: response
@@ -538,6 +581,12 @@ impl HttpCache {
             .map(str::to_owned)
             .or_else(|| entry.last_modified.clone());
         entry.lifetime = freshness_lifetime(&entry.headers, entry.status, now);
+        let directives = directives_of(&entry.headers);
+        entry.no_cache = directives.iter().any(|directive| directive == "no-cache");
+        entry.must_revalidate = directives
+            .iter()
+            .any(|directive| directive == "must-revalidate");
+        entry.stale_while_revalidate = directive_seconds(&directives, "stale-while-revalidate");
         Some(entry.response())
     }
 

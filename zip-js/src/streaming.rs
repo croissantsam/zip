@@ -33,7 +33,6 @@ const CLASSES: &str = r#"
   var trustedPolicies = new Map();
   var TRUSTED_OPTIONS = new WeakMap();
   var STREAM_CONTROLS = new Map();
-  var STREAM_SCRIPT_STATE = new WeakMap();
 
   function streamScriptInfo(node) {
     if (node === null || typeof node !== 'object' || node.nodeType !== 1 ||
@@ -367,14 +366,14 @@ const CLASSES: &str = r#"
         if (this.localName !== 'script') return undefined;
         if (this.getAttribute('async') !== null) return true;
         if (this.isConnected !== true) return true;
-        var state = STREAM_SCRIPT_STATE.get(this);
-        return state !== undefined && state.forceAsync === true;
+        return typeof globalThis.__zipScriptForceAsync === 'function' &&
+          globalThis.__zipScriptForceAsync(this) === true;
       },
       set: function (value) {
         if (this.localName !== 'script') return;
-        var state = STREAM_SCRIPT_STATE.get(this);
-        if (state === undefined) { state = {}; STREAM_SCRIPT_STATE.set(this, state); }
-        state.forceAsync = false;
+        if (typeof globalThis.__zipScriptSetForceAsync === 'function') {
+          globalThis.__zipScriptSetForceAsync(this, false);
+        }
         if (value) this.setAttribute('async', '');
         else this.removeAttribute('async');
       },
@@ -531,6 +530,120 @@ const CLASSES: &str = r#"
     var wrapped = policy.createParserOptions(options, 'TrustedHTMLParserOptions', streamSinkName(receiver, name));
     return { options: TRUSTED_OPTIONS.get(wrapped), changed: false };
   }
+  function partialSinkName(receiver, name) {
+    var inside = name.indexOf('appendHTML') === 0 || name.indexOf('prependHTML') === 0 ||
+      name.indexOf('setHTML') === 0;
+    if (!inside) return 'Node ' + name;
+    var shadow = false;
+    try { shadow = receiver.__zipShadowRoot === true; } catch (ignored) {}
+    return (shadow ? 'ShadowRoot ' : 'Element ') + name;
+  }
+  function needsVetting(options) {
+    if (options === null || options === undefined) return false;
+    if (typeof options !== 'object' && typeof options !== 'function') return false;
+    try {
+      if (Boolean(options.runScripts)) return true;
+    } catch (ignored) {}
+    var hasSanitizer = false;
+    var sanitizer = undefined;
+    try {
+      hasSanitizer = 'sanitizer' in options;
+      sanitizer = options.sanitizer;
+    } catch (ignored) {}
+    if (!hasSanitizer || sanitizer === undefined || sanitizer === null) return false;
+    if (sanitizer.__zipSanitizerConfig !== undefined) return true;
+    if (typeof sanitizer === 'string') return true;
+    if (typeof sanitizer === 'object' || typeof sanitizer === 'function') {
+      for (var key in sanitizer) {
+        if (Object.prototype.hasOwnProperty.call(sanitizer, key)) return true;
+      }
+      return false;
+    }
+    return true;
+  }
+  function parserOptionsArgument(options) {
+    var argument = { runScripts: false };
+    if (options !== null && options !== undefined &&
+        (typeof options === 'object' || typeof options === 'function')) {
+      try {
+        if ('runScripts' in options) argument.runScripts = Boolean(options.runScripts);
+        if ('sanitizer' in options &&
+            options.sanitizer !== undefined && options.sanitizer !== null) {
+          argument.sanitizer = options.sanitizer;
+        }
+      } catch (ignored) {}
+    }
+    return argument;
+  }
+  function resolveCompliantParserOptions(receiver, name, options) {
+    if (!trustedTypesRequired(receiver)) {
+      return { trusted: false, options: options };
+    }
+    if (options instanceof TrustedHTMLParserOptions) {
+      return { trusted: true, options: TRUSTED_OPTIONS.get(options) };
+    }
+    var policy = trustedPolicies.get('default');
+    var callback = policy && policy.__zipPolicyCallbacks.createParserOptions;
+    if (callback === undefined) {
+      if (needsVetting(options)) {
+        throw new TypeError('Trusted Types policy is required');
+      }
+      return { trusted: false, options: options };
+    }
+    var value = callback.call(
+      undefined,
+      parserOptionsArgument(options),
+      'TrustedHTMLParserOptions',
+      partialSinkName(receiver, name));
+    if (value === null || value === undefined ||
+        (typeof value !== 'object' && typeof value !== 'function')) {
+      throw new TypeError('createParserOptions must return an object');
+    }
+    return { trusted: true, options: value };
+  }
+  function compliantHTMLInput(input, sink) {
+    if (input !== null && input !== undefined && typeof input === 'object' &&
+        input.__zipTrustedKind === 'TrustedHTML') {
+      return input.__zipTrustedValue;
+    }
+    var policy = trustedPolicies.get('default');
+    var callback = policy && policy.__zipPolicyCallbacks.createHTML;
+    if (callback === undefined) {
+      throw new TypeError('Trusted Types policy is required');
+    }
+    var value = callback.call(undefined, String(input), 'TrustedHTML', sink);
+    if (value === null || value === undefined) {
+      throw new TypeError('createHTML must return a string');
+    }
+    return String(value);
+  }
+  globalThis.__zipResolvePartialInput = function (receiver, name, html, options) {
+    if (typeof name !== 'string' || name.slice(-6) !== 'Unsafe') {
+      return { html: html, options: options };
+    }
+    if (!trustedTypesRequired(receiver)) {
+      return { html: html, options: options };
+    }
+    var resolved = resolveCompliantParserOptions(receiver, name, options);
+    if (resolved.trusted) {
+      return { html: String(html), options: resolved.options };
+    }
+    return {
+      html: compliantHTMLInput(html, partialSinkName(receiver, name)),
+      options: resolved.options
+    };
+  };
+  globalThis.__zipResolveParserOptions = function (receiver, name, options) {
+    if (!trustedTypesRequired(receiver)) return options;
+    if (options instanceof TrustedHTMLParserOptions) return TRUSTED_OPTIONS.get(options);
+    var policy = trustedPolicies.get('default');
+    if (policy === undefined || policy.__zipPolicyCallbacks.createParserOptions === undefined) {
+      return options;
+    }
+    var wrapped = policy.createParserOptions(
+      options, 'TrustedHTMLParserOptions', partialSinkName(receiver, name));
+    return TRUSTED_OPTIONS.get(wrapped);
+  };
 
   function Sanitizer(config) {
     if (new.target === undefined) {
@@ -1362,7 +1475,6 @@ fn parse_sanitizer_option(
     let mut sanitizer = parse_sanitizer_option_inner(scope, options, safe)?;
     if safe {
         sanitizer.enabled = true;
-        sanitizer.default_safe = true;
         for ns in [HTML_NS, SVG_NS, MATHML_NS] {
             sanitizer
                 .remove_elements
@@ -1460,6 +1572,13 @@ enum SinkEvent {
     },
 }
 
+struct TemplatePatch {
+    target: NodeId,
+    start: NodeId,
+    end: Option<NodeId>,
+    contents: Option<NodeId>,
+}
+
 struct HtmlStreamSink {
     handle: u32,
     target: NodeId,
@@ -1481,6 +1600,11 @@ struct HtmlStreamSink {
     styles: Vec<NodeId>,
     events: Vec<SinkEvent>,
     dsd_templates: Vec<NodeId>,
+    redirects: HashMap<NodeId, (NodeId, Option<NodeId>)>,
+    template_patches: HashMap<NodeId, TemplatePatch>,
+    pending_patches: HashMap<NodeId, TemplatePatch>,
+    shadow_hosts: HashMap<NodeId, NodeId>,
+    deferred_upgrades: Vec<NodeId>,
     halted: bool,
 }
 
@@ -1513,12 +1637,32 @@ impl HtmlStreamSink {
             styles: Vec::new(),
             events: Vec::new(),
             dsd_templates: Vec::new(),
+            redirects: HashMap::new(),
+            template_patches: HashMap::new(),
+            pending_patches: HashMap::new(),
+            shadow_hosts: HashMap::new(),
+            deferred_upgrades: Vec::new(),
             halted: false,
         }
     }
 
     fn take_declarative_templates(&mut self) -> Vec<NodeId> {
         std::mem::take(&mut self.dsd_templates)
+    }
+
+    fn add_declarative_redirects(&mut self, entries: Vec<(NodeId, NodeId, NodeId)>) {
+        for (contents, root, host) in entries {
+            self.redirects.insert(contents, (root, None));
+            self.shadow_hosts.insert(root, host);
+        }
+    }
+
+    fn take_deferred_upgrades(&mut self) -> Vec<NodeId> {
+        std::mem::take(&mut self.deferred_upgrades)
+    }
+
+    fn deferred_upgrades(&self) -> Vec<NodeId> {
+        self.deferred_upgrades.clone()
     }
 
     fn meta_namespace(&self, node: NodeId) -> Option<ParserNamespace> {
@@ -1566,6 +1710,29 @@ impl HtmlStreamSink {
             .node(reference)
             .and_then(|node| node.parent())
             .is_some_and(|parent| parent == self.target)
+    }
+
+    fn location_checks_stream_reference(
+        &self,
+        parent_hoisted: bool,
+        live_parent: NodeId,
+        live_ref: Option<NodeId>,
+    ) -> bool {
+        live_parent == self.target
+            && self.reference.is_some()
+            && (!parent_hoisted || live_ref == self.reference)
+    }
+
+    fn insertion_failure_halts(
+        &self,
+        parent_hoisted: bool,
+        live_parent: NodeId,
+        live_ref: Option<NodeId>,
+    ) -> bool {
+        if live_parent != self.target {
+            return false;
+        }
+        !parent_hoisted || (self.reference.is_some() && live_ref == self.reference)
     }
 
     fn ensure_scratch(&mut self) -> NodeId {
@@ -1621,6 +1788,15 @@ impl HtmlStreamSink {
         } else {
             parent
         };
+        if let Some(&(target, reference)) = self.redirects.get(&parent) {
+            let reference = reference.filter(|reference| {
+                document
+                    .node(*reference)
+                    .and_then(|node| node.parent())
+                    .is_some_and(|parent| parent == target)
+            });
+            return Some((target, reference));
+        }
         if self.blocked.contains(&parent) {
             return None;
         }
@@ -1658,6 +1834,10 @@ impl HtmlStreamSink {
             while let Some(node) = current {
                 if node == self.target {
                     return true;
+                }
+                if let Some(&host) = self.shadow_hosts.get(&node) {
+                    current = Some(host);
+                    continue;
                 }
                 current = session.document.node(node).and_then(|node| node.parent());
             }
@@ -1768,6 +1948,7 @@ impl HtmlStreamSink {
             (ns, name)
         };
         let ns_uri = element_ns_uri(namespace).to_owned();
+        let parent_hoisted = self.hoisted.contains_key(&parent);
         let parent_live = self.live_location_with_session(parent, explicit);
         let location = match parent_live {
             Some(location) => location,
@@ -1791,7 +1972,7 @@ impl HtmlStreamSink {
         let action = self.sanitizer.element_action(&ns_uri, &name);
         // Validate the stream insertion point before the sanitizer drops a
         // node: a displaced reference still errors the stream.
-        if location.0 == self.target && self.reference.is_some() {
+        if self.location_checks_stream_reference(parent_hoisted, location.0, location.1) {
             let valid =
                 with_session_mut(|session| self.reference_valid(&session.document)).unwrap_or(true);
             if !valid {
@@ -1864,16 +2045,33 @@ impl HtmlStreamSink {
                 true
             }
             ElementAction::Allow => {
-                let parent_hoisted = self.hoisted.contains_key(&parent);
                 let mut is_dsd_candidate = false;
                 let (live_parent, live_ref) = location;
+                if namespace == ParserNamespace::Html
+                    && name == "template"
+                    && !parent_hoisted
+                    && self.try_prepare_template_patch(child, live_parent)
+                {
+                    let scratch = self.ensure_scratch();
+                    with_session_mut(|session| {
+                        let _ = session.document.append_child(scratch, child);
+                    });
+                    self.blocked.insert(child);
+                    return true;
+                }
                 // A template element keeps its contents node attached even when
                 // the template itself is hoisted or dropped.
                 let inserted = self.insert_live_node(child, live_parent, live_ref);
                 if !inserted {
-                    if self.reference.is_some() && live_parent == self.target {
+                    if self.insertion_failure_halts(parent_hoisted, live_parent, live_ref) {
                         self.halted = true;
+                        return true;
                     }
+                    let scratch = self.ensure_scratch();
+                    with_session_mut(|session| {
+                        let _ = session.document.append_child(scratch, child);
+                    });
+                    self.blocked.insert(child);
                     return true;
                 }
                 if namespace == ParserNamespace::Html
@@ -1886,6 +2084,7 @@ impl HtmlStreamSink {
                 }
                 if is_dsd_candidate {
                     self.dsd_templates.push(child);
+                    self.deferred_upgrades.push(child);
                 }
                 true
             }
@@ -1917,6 +2116,7 @@ impl HtmlStreamSink {
         if self.halted {
             return;
         }
+        let parent_hoisted = self.hoisted.contains_key(&parent);
         let location = self.live_location_with_session(parent, None);
         let Some((live_parent, live_ref)) = location else {
             if self.blocked.contains(&parent) {
@@ -1924,7 +2124,7 @@ impl HtmlStreamSink {
             }
             return;
         };
-        if live_parent == self.target && self.reference.is_some() {
+        if self.location_checks_stream_reference(parent_hoisted, live_parent, live_ref) {
             let valid =
                 with_session_mut(|session| self.reference_valid(&session.document)).unwrap_or(true);
             if !valid {
@@ -1993,7 +2193,9 @@ impl HtmlStreamSink {
             }
         });
         if failed {
-            self.halted = true;
+            if self.insertion_failure_halts(parent_hoisted, live_parent, live_ref) {
+                self.halted = true;
+            }
             return;
         }
         if let Some((node, old)) = merged {
@@ -2015,6 +2217,145 @@ impl HtmlStreamSink {
 
     fn take_events(&mut self) -> Vec<SinkEvent> {
         std::mem::take(&mut self.events)
+    }
+
+    fn abort_requested(&self) -> bool {
+        self.stream_halted() || ABORT_FLAGS.with(|cell| cell.borrow().contains(&self.handle))
+    }
+
+    fn try_prepare_template_patch(&mut self, template: NodeId, live_parent: NodeId) -> bool {
+        let marker_name = self.meta.get(&template).and_then(|meta| {
+            meta.attrs
+                .iter()
+                .find(|(_, name, _)| name.eq_ignore_ascii_case("for"))
+                .map(|(_, _, value)| value.clone())
+        });
+        let Some(marker_name) = marker_name.filter(|name| !name.is_empty()) else {
+            return false;
+        };
+        let mut scope = live_parent;
+        if with_session_mut(|session| {
+            session
+                .document
+                .node(scope)
+                .and_then(|node| node.data().as_element())
+                .is_some_and(|element| {
+                    element.namespace() == Namespace::Html && element.name() == "body"
+                })
+        })
+        .unwrap_or(false)
+            && let Some(parent) = self.parent(scope)
+        {
+            scope = parent;
+        }
+        let Some((start, target, end)) = with_session_mut(|session| {
+            find_template_markers(&session.document, scope, &marker_name)
+        })
+        .flatten() else {
+            return false;
+        };
+        if end != Some(start) {
+            let children = self.children(target);
+            let mut after_start = false;
+            for child in children {
+                if child == start {
+                    after_start = true;
+                    continue;
+                }
+                if !after_start {
+                    continue;
+                }
+                if Some(child) == end {
+                    break;
+                }
+                self.remove_live_node(target, child);
+            }
+        }
+        self.pending_patches.insert(
+            template,
+            TemplatePatch {
+                target,
+                start,
+                end,
+                contents: None,
+            },
+        );
+        self.deferred_upgrades.push(template);
+        true
+    }
+
+    fn finish_template(&mut self, template: NodeId) {
+        self.flush_pending_text();
+        let Some(patch) = self.template_patches.remove(&template) else {
+            return;
+        };
+        if let Some(contents) = patch.contents {
+            self.redirects.remove(&contents);
+        }
+        if self.abort_requested() {
+            return;
+        }
+        let parent_of = |node: NodeId| -> Option<NodeId> {
+            with_session_mut(|session| session.document.node(node).and_then(|node| node.parent()))
+                .flatten()
+        };
+        if let Some(parent) = parent_of(patch.start) {
+            self.remove_live_node(parent, patch.start);
+        }
+        if let Some(end) = patch.end
+            && end != patch.start
+            && let Some(parent) = parent_of(end)
+        {
+            self.remove_live_node(parent, end);
+        }
+    }
+
+    fn remove_live_node(&mut self, parent: NodeId, child: NodeId) -> bool {
+        let was_live = self.live.contains(&child);
+        let was_connected = was_live && self.connected_location(parent);
+        let mut removed = false;
+        let mut previous = None;
+        let mut next = None;
+        with_session_mut(|session| {
+            let document = &mut session.document;
+            if document.node(child).and_then(|node| node.parent()) != Some(parent) {
+                return;
+            }
+            let children = document
+                .node(parent)
+                .map(|node| node.children().to_vec())
+                .unwrap_or_default();
+            if let Some(index) = children.iter().position(|&item| item == child) {
+                previous = index
+                    .checked_sub(1)
+                    .and_then(|value| children.get(value).copied());
+                next = children.get(index + 1).copied();
+            }
+            if document.remove_child(parent, child).is_ok() {
+                removed = true;
+            }
+        });
+        if !removed {
+            return false;
+        }
+        if was_live {
+            self.last_parent.insert(child, parent);
+        }
+        self.live.remove(&child);
+        self.events.push(SinkEvent::ChildList {
+            parent,
+            added: Vec::new(),
+            removed: vec![child],
+            previous,
+            next,
+        });
+        if was_live && !self.is_inert_parent(parent) {
+            self.events.push(SinkEvent::Removed {
+                node: child,
+                was_connected,
+            });
+        }
+        true
     }
 
     fn append_live_text(&mut self, parent: NodeId, text: &str) {
@@ -2128,6 +2469,16 @@ impl TreeSink for HtmlStreamSink {
         // Template contents belong to their template element in the store,
         // whatever happens to the element.
         if self.meta.get(&child).is_some_and(|meta| meta.is_contents) {
+            if let Some(patch) = self.pending_patches.remove(&parent) {
+                self.redirects.insert(child, (patch.target, patch.end));
+                self.template_patches.insert(
+                    parent,
+                    TemplatePatch {
+                        contents: Some(child),
+                        ..patch
+                    },
+                );
+            }
             return self.append_physically(parent, child);
         }
         self.flush_pending_text();
@@ -2147,11 +2498,12 @@ impl TreeSink for HtmlStreamSink {
             if self.halted {
                 return true;
             }
+            let parent_hoisted = self.hoisted.contains_key(&parent);
             let Some((live_parent, live_ref)) = self.live_location_with_session(parent, None)
             else {
                 return true;
             };
-            if live_parent == self.target && self.reference.is_some() {
+            if self.location_checks_stream_reference(parent_hoisted, live_parent, live_ref) {
                 let valid = with_session_mut(|session| self.reference_valid(&session.document))
                     .unwrap_or(true);
                 if !valid {
@@ -2162,7 +2514,9 @@ impl TreeSink for HtmlStreamSink {
             if self.insert_live_node(child, live_parent, live_ref) {
                 return true;
             }
-            self.halted = true;
+            if self.insertion_failure_halts(parent_hoisted, live_parent, live_ref) {
+                self.halted = true;
+            }
             return true;
         }
         if self.halted {
@@ -2186,8 +2540,9 @@ impl TreeSink for HtmlStreamSink {
             if !allow {
                 return true;
             }
+            let parent_hoisted = self.hoisted.contains_key(&parent);
             if let Some((live_parent, live_ref)) = self.live_location_with_session(parent, None) {
-                if live_parent == self.target && self.reference.is_some() {
+                if self.location_checks_stream_reference(parent_hoisted, live_parent, live_ref) {
                     let valid = with_session_mut(|session| self.reference_valid(&session.document))
                         .unwrap_or(true);
                     if !valid {
@@ -2198,7 +2553,9 @@ impl TreeSink for HtmlStreamSink {
                 if self.insert_live_node(child, live_parent, live_ref) {
                     return true;
                 }
-                self.halted = true;
+                if self.insertion_failure_halts(parent_hoisted, live_parent, live_ref) {
+                    self.halted = true;
+                }
                 return true;
             }
             return true;
@@ -2238,10 +2595,11 @@ impl TreeSink for HtmlStreamSink {
         .unwrap_or(false);
         if is_text {
             // A text node created by `create_text` for a fostered run.
+            let parent_hoisted = self.hoisted.contains_key(&parent);
             if let Some((live_parent, live_ref)) =
                 self.live_location_with_session(parent, reference)
             {
-                if live_parent == self.target && self.reference.is_some() {
+                if self.location_checks_stream_reference(parent_hoisted, live_parent, live_ref) {
                     let valid = with_session_mut(|session| self.reference_valid(&session.document))
                         .unwrap_or(true);
                     if !valid {
@@ -2255,7 +2613,9 @@ impl TreeSink for HtmlStreamSink {
                 if inserted {
                     return true;
                 }
-                self.halted = true;
+                if self.insertion_failure_halts(parent_hoisted, live_parent, live_ref) {
+                    self.halted = true;
+                }
                 return true;
             }
             return true;
@@ -2452,6 +2812,14 @@ impl TreeSink for HtmlStreamSink {
             })
         })
     }
+
+    fn stream_checkpoint(&self) -> bool {
+        ASYNC_RUN_HANDLE.with(|cell| *cell.borrow() == Some(self.handle))
+    }
+
+    fn stream_finish_template(&mut self, template: Self::Node) {
+        self.finish_template(template);
+    }
 }
 
 // ------------------------------------------------------------------- state --
@@ -2607,6 +2975,125 @@ fn template_content(document: &Document, node: NodeId) -> Option<NodeId> {
                 .node(*child)
                 .is_some_and(|node| matches!(node.data(), NodeData::TemplateContents))
         })
+}
+
+/// Reads one pseudo-attribute from the data of a processing instruction.
+fn processing_instruction_attribute(data: &str, wanted: &str) -> Option<String> {
+    let mut rest = data.trim_start();
+    while !rest.is_empty() {
+        let name_end = rest
+            .find(|character: char| character.is_whitespace() || character == '=')
+            .unwrap_or(rest.len());
+        if name_end == 0 {
+            rest = rest[1..].trim_start();
+            continue;
+        }
+        let name = &rest[..name_end];
+        rest = rest[name_end..].trim_start();
+        let Some(after_equals) = rest.strip_prefix('=') else {
+            continue;
+        };
+        rest = after_equals.trim_start();
+        let (value, remainder) = match rest.chars().next() {
+            Some(quote @ ('"' | '\'')) => {
+                let after_quote = &rest[quote.len_utf8()..];
+                match after_quote.find(quote) {
+                    Some(end) => (
+                        after_quote[..end].to_string(),
+                        &after_quote[end + quote.len_utf8()..],
+                    ),
+                    None => (after_quote.to_string(), ""),
+                }
+            }
+            Some(_) => {
+                let end = rest
+                    .find(|character: char| character.is_whitespace())
+                    .unwrap_or(rest.len());
+                (rest[..end].to_string(), &rest[end..])
+            }
+            None => {
+                if name.eq_ignore_ascii_case(wanted) {
+                    return Some(String::new());
+                }
+                break;
+            }
+        };
+        if name.eq_ignore_ascii_case(wanted) {
+            return Some(value);
+        }
+        rest = remainder.trim_start();
+    }
+    None
+}
+
+/// Finds the first content patching markers below `scope` for `marker_name`.
+///
+/// Returns the start marker, its parent, and the matching end marker.
+fn find_template_markers(
+    document: &Document,
+    scope: NodeId,
+    marker_name: &str,
+) -> Option<(NodeId, NodeId, Option<NodeId>)> {
+    let mut stack = document
+        .node(scope)
+        .map(|node| node.children().to_vec())
+        .unwrap_or_default();
+    stack.reverse();
+    while let Some(node) = stack.pop() {
+        let Some(data) = document.node(node).map(|current| current.data()) else {
+            continue;
+        };
+        if let NodeData::ProcessingInstruction(instruction) = data {
+            let name = processing_instruction_attribute(instruction.data(), "name");
+            if instruction.target() == "marker" && name.as_deref() == Some(marker_name) {
+                let target = document.node(node).and_then(|current| current.parent())?;
+                return Some((node, target, Some(node)));
+            }
+            if instruction.target() == "start" && name.as_deref() == Some(marker_name) {
+                let target = document.node(node).and_then(|current| current.parent())?;
+                let siblings = document
+                    .node(target)
+                    .map(|current| current.children().to_vec())
+                    .unwrap_or_default();
+                let mut level = 0usize;
+                let mut after = false;
+                let mut end = None;
+                for sibling in siblings {
+                    if sibling == node {
+                        after = true;
+                        continue;
+                    }
+                    if !after {
+                        continue;
+                    }
+                    let Some(NodeData::ProcessingInstruction(instruction)) =
+                        document.node(sibling).map(|current| current.data())
+                    else {
+                        continue;
+                    };
+                    if instruction.target() == "start" {
+                        level += 1;
+                    } else if instruction.target() == "end" {
+                        if level == 0 {
+                            end = Some(sibling);
+                            break;
+                        }
+                        level -= 1;
+                    }
+                }
+                return Some((node, target, end));
+            }
+        }
+        if let Some(children) = document
+            .node(node)
+            .map(|current| current.children().to_vec())
+        {
+            for child in children.into_iter().rev() {
+                stack.push(child);
+            }
+        }
+    }
+    None
 }
 
 fn scripting_enabled_for_context(scope: &mut PinScope<'_, '_>, node: NodeId) -> bool {
@@ -3244,7 +3731,7 @@ fn update_style_pending(scope: &mut PinScope<'_, '_>, state: &StreamState, clear
     }
 }
 
-fn drain_events(scope: &mut PinScope<'_, '_>, events: Vec<SinkEvent>) {
+fn drain_events(scope: &mut PinScope<'_, '_>, events: Vec<SinkEvent>, deferred: &[NodeId]) {
     if events.is_empty() {
         return;
     }
@@ -3275,6 +3762,12 @@ fn drain_events(scope: &mut PinScope<'_, '_>, events: Vec<SinkEvent>) {
             }
             SinkEvent::Inserted { node, connected } => {
                 call_nodes_hook(scope, "__zipStreamNoteInserted", &[node]);
+                if deferred.contains(&node) {
+                    if connected {
+                        call_nodes_hook(scope, "__zipImageConnected", &[node]);
+                    }
+                    continue;
+                }
                 call_nodes_hook(scope, "__zipCustomElementUpgrade", &[node]);
                 call_nodes_hook_flag(scope, "__zipCustomElementConnected", &[node], connected);
                 if connected {
@@ -3296,10 +3789,58 @@ fn drain_events(scope: &mut PinScope<'_, '_>, events: Vec<SinkEvent>) {
     }
 }
 
+fn attach_declarative_roots(
+    scope: &mut PinScope<'_, '_>,
+    state: &mut StreamState,
+    templates: &[NodeId],
+) {
+    if templates.is_empty() {
+        return;
+    }
+    call_nodes_hook(scope, "__zipAttachDeclarativeShadowRoots", templates);
+    let Some(root_key) = string(scope, "__zipDeclarativeRoot") else {
+        return;
+    };
+    let Some(host_key) = string(scope, "__zipDeclarativeHost") else {
+        return;
+    };
+    let mut entries = Vec::new();
+    for &template in templates {
+        let object = node_object(scope, template);
+        let root = object
+            .get(scope, root_key.into())
+            .and_then(|value| value.to_object(scope))
+            .and_then(|root| node_from_object(scope, root));
+        let host = object
+            .get(scope, host_key.into())
+            .and_then(|value| value.to_object(scope))
+            .and_then(|host| node_from_object(scope, host));
+        let (Some(root), Some(host)) = (root, host) else {
+            continue;
+        };
+        let contents =
+            with_session_mut(|session| template_content(&session.document, template)).flatten();
+        if let Some(contents) = contents {
+            entries.push((contents, root, host));
+        }
+    }
+    state.parser.sink_mut().add_declarative_redirects(entries);
+}
+
+fn run_deferred_upgrades(scope: &mut PinScope<'_, '_>, state: &mut StreamState) {
+    let nodes = state.parser.sink_mut().take_deferred_upgrades();
+    if !nodes.is_empty() {
+        call_nodes_hook(scope, "__zipCustomElementUpgrade", &nodes);
+    }
+}
+
 fn flush_sink(scope: &mut PinScope<'_, '_>, state: &mut StreamState) {
     state.parser.sink_mut().flush_pending_text();
+    let dsd = state.parser.sink_mut().take_declarative_templates();
+    attach_declarative_roots(scope, state, &dsd);
+    let deferred = state.parser.sink().deferred_upgrades();
     let events = state.parser.sink_mut().take_events();
-    drain_events(scope, events);
+    drain_events(scope, events, &deferred);
 }
 
 #[derive(Clone)]
@@ -3617,10 +4158,6 @@ fn finalize_stream_tail(
     settle_js: Option<Result<(), StreamError>>,
 ) {
     flush_sink(scope, state);
-    let dsd = state.parser.sink_mut().take_declarative_templates();
-    if !dsd.is_empty() {
-        call_nodes_hook(scope, "__zipAttachDeclarativeShadowRoots", &dsd);
-    }
     update_style_pending(scope, state, true);
     let deferred = std::mem::take(&mut state.deferred);
     let failed = settle_js.as_ref().is_some_and(|result| result.is_err());
@@ -3653,6 +4190,17 @@ impl Drop for AsyncRunGuard {
     }
 }
 
+fn halted_result(state: &StreamState, async_run: bool) -> Result<DriveStatus, StreamError> {
+    if async_run && ABORT_FLAGS.with(|cell| cell.borrow().contains(&state.handle)) {
+        Ok(DriveStatus::Aborted)
+    } else {
+        Err(StreamError::dom(
+            "HierarchyRequestError",
+            "the stream insertion point is no longer valid",
+        ))
+    }
+}
+
 fn drive_stream(
     scope: &mut PinScope<'_, '_>,
     state: &mut StreamState,
@@ -3677,10 +4225,7 @@ fn drive_stream(
             } => {
                 flush_sink(scope, state);
                 if state.parser.sink().stream_halted() {
-                    return Err(StreamError::dom(
-                        "HierarchyRequestError",
-                        "the stream insertion point is no longer valid",
-                    ));
+                    return halted_result(state, async_run);
                 }
                 let live = state.parser.sink().live.contains(&node);
                 let same_document = state
@@ -3787,13 +4332,31 @@ fn drive_stream(
                 start_script_fetch(scope, state.handle, token, &url);
                 return Ok(DriveStatus::Paused);
             }
+            StreamEvent::Checkpoint => {
+                flush_sink(scope, state);
+                if state.parser.sink().stream_halted() {
+                    return halted_result(state, async_run);
+                }
+                scope.perform_microtask_checkpoint();
+                if state.parser.sink().stream_halted() {
+                    return halted_result(state, async_run);
+                }
+                event = state.parser.resume(None);
+            }
             StreamEvent::NeedMore => {
                 flush_sink(scope, state);
                 if state.parser.sink().stream_halted() {
-                    return Err(StreamError::dom(
-                        "HierarchyRequestError",
-                        "the stream insertion point is no longer valid",
-                    ));
+                    return halted_result(state, async_run);
+                }
+                if ABORT_FLAGS.with(|cell| cell.borrow().contains(&state.handle)) {
+                    return Ok(DriveStatus::Aborted);
+                }
+                run_deferred_upgrades(scope, state);
+                if ABORT_FLAGS.with(|cell| cell.borrow().contains(&state.handle)) {
+                    return Ok(DriveStatus::Aborted);
+                }
+                if state.parser.sink().stream_halted() {
+                    return halted_result(state, async_run);
                 }
                 if let Some(chunk) = state.queued_input.pop_front() {
                     event = state.parser.feed(&chunk);
@@ -3804,10 +4367,17 @@ fn drive_stream(
             StreamEvent::Finished => {
                 flush_sink(scope, state);
                 if state.parser.sink().stream_halted() {
-                    return Err(StreamError::dom(
-                        "HierarchyRequestError",
-                        "the stream insertion point is no longer valid",
-                    ));
+                    return halted_result(state, async_run);
+                }
+                if ABORT_FLAGS.with(|cell| cell.borrow().contains(&state.handle)) {
+                    return Ok(DriveStatus::Aborted);
+                }
+                run_deferred_upgrades(scope, state);
+                if ABORT_FLAGS.with(|cell| cell.borrow().contains(&state.handle)) {
+                    return Ok(DriveStatus::Aborted);
+                }
+                if state.parser.sink().stream_halted() {
+                    return halted_result(state, async_run);
                 }
                 state.finished = true;
                 return Ok(DriveStatus::Finished);

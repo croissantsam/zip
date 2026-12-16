@@ -228,6 +228,50 @@ impl Floats {
             .reduce(f32::max)
     }
 
+    /// Returns the first free point for a zero-width formatting context at or
+    /// below `top`, with the height the box occupies.
+    ///
+    /// The scan tries `top` and then each float bottom above it. In a band,
+    /// the floats that touch the inline start or end edges leave the interval
+    /// between them free; a zero-width box fits at its left edge when the
+    /// interval is not negative.
+    pub(crate) fn place_zero_width(
+        &self,
+        top: f32,
+        height: f32,
+        content: ContentRect,
+    ) -> Option<[f32; 2]> {
+        const EPSILON: f32 = 0.5;
+        let mut candidates = vec![top];
+        for placed in &self.placed {
+            if placed.bottom > top + 0.001 {
+                candidates.push(placed.bottom);
+            }
+        }
+        candidates.sort_by(|a, b| a.total_cmp(b));
+        candidates.dedup_by(|a, b| (*a - *b).abs() <= 0.001);
+        for y in candidates {
+            let band = height.max(1.0);
+            let mut left = content.x;
+            let mut right = content.x + content.width;
+            for placed in &self.placed {
+                if !placed.shares(y, band) {
+                    continue;
+                }
+                if placed.left - content.x < EPSILON && placed.right > left {
+                    left = placed.right;
+                }
+                if content.x + content.width - placed.right < EPSILON && placed.left < right {
+                    right = placed.left;
+                }
+            }
+            if right - left >= -0.01 {
+                return Some([left, y]);
+            }
+        }
+        None
+    }
+
     /// Returns the lowest bottom among the floats that a box would overlap.
     ///
     /// A box that establishes its own block formatting context, such as one
@@ -238,9 +282,12 @@ impl Floats {
         self.placed
             .iter()
             .filter(|placed| {
-                placed.shares(top, height)
-                    && placed.right - left > EPSILON
-                    && right - placed.left > EPSILON
+                let overlaps = if right > left {
+                    placed.right - left > EPSILON && right - placed.left > EPSILON
+                } else {
+                    placed.left - EPSILON <= left && left <= placed.right + EPSILON
+                };
+                placed.shares(top, height) && overlaps
             })
             .map(|placed| placed.bottom)
             .reduce(f32::max)

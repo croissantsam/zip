@@ -222,7 +222,16 @@ fn sides(
 
 /// Returns a color with each channel scaled and clamped.
 fn tint(color: [u8; 4], factor: f32) -> [u8; 4] {
-    let scale = |channel: u8| (f32::from(channel) * factor).clamp(0.0, 255.0).round() as u8;
+    let scale = |channel: u8| {
+        let scaled = (f32::from(channel) * factor).clamp(0.0, 255.0).round() as u8;
+        // A light tone must stay lighter than a dark channel: scaling black
+        // leaves it black, so blend a share of white into that tone instead.
+        if factor > 1.0 && scaled == channel && channel < 255 {
+            (f32::from(channel) + 0.2 * (255.0 - f32::from(channel))).round() as u8
+        } else {
+            scaled
+        }
+    };
     [scale(color[0]), scale(color[1]), scale(color[2]), color[3]]
 }
 

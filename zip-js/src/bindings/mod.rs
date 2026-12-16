@@ -20,7 +20,7 @@ mod wrapper;
 pub(crate) use document::document_object;
 pub(crate) use support::{dom_string, error, set_function, set_getter, string};
 pub(crate) use support::{throw_dom_error, throw_dom_exception, throw_type_error};
-pub(crate) use wrapper::{node_from_object, node_object};
+pub(crate) use wrapper::{cached_node, node_from_object, node_object};
 
 /// The JavaScript classes behind the node wrappers.
 const CLASSES: &str = include_str!("classes.js");
@@ -69,6 +69,8 @@ pub(crate) fn install_with_root(
     super::implementation::install(scope)?;
     super::processing::install(scope)?;
     super::interfaces::install(scope)?;
+    super::svg::install(scope)?;
+    super::origin::install(scope)?;
     super::dataset::install(scope)?;
     super::order::install(scope)?;
     super::shadow::install(scope)?;
@@ -107,6 +109,7 @@ pub(crate) fn hide_interfaces(scope: &mut PinScope<'_, '_>) -> Result<(), Script
     const NAMES: &[&str] = &[
         "Event",
         "CustomEvent",
+        "Origin",
         "EventTarget",
         "AbortController",
         "AbortSignal",

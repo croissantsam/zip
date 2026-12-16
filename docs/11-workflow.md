@@ -7,7 +7,7 @@
 3. Identify whether the task belongs to the engine, shell or integration layer.
 4. Inspect the target module and its direct dependencies.
 5. Identify public interfaces and relevant tests.
-6. Find the WPT or Test262 case that covers the behavior, if one exists.
+6. Find the WPT case that covers the behavior, if one exists.
 7. Understand performance and memory implications.
 
 Do not explore the entire repository unless the task requires it.
@@ -20,7 +20,7 @@ Do not explore the entire repository unless the task requires it.
 - Do not rewrite unrelated code.
 - Do not create unnecessary crates or abstractions.
 - Keep interfaces explicit.
-- Make the covering WPT or Test262 case pass. When no suite covers the
+- Make the covering WPT case pass. When no suite covers the
   behavior, record the gap in `docs/conformance-status.md`.
 - Avoid unnecessary dependencies.
 - Consider CPU, RAM, allocations and copying.
@@ -39,12 +39,11 @@ Do not run the entire workspace test suite after every change.
 1. Run tests for the modified module.
 2. Run tests for the modified crate.
 3. Run tests for directly affected dependent crates.
-4. Run relevant Test262 tests when JavaScript runtime behavior is affected.
-5. Run relevant WPT tests.
-6. Run Clippy for affected crates.
-7. Test the FFI boundary when its public interface changes.
-8. Test ZipShell integration when shell integration changes.
-9. Run broader tests only when shared interfaces or global behavior are affected.
+4. Run relevant WPT tests.
+5. Run Clippy for affected crates.
+6. Test the FFI boundary when its public interface changes.
+7. Test ZipShell integration when shell integration changes.
+8. Run broader tests only when shared interfaces or global behavior are affected.
 
 Do not rerun unrelated tests without a technical reason.
 

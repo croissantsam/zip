@@ -50,6 +50,14 @@ pub enum PropertyId {
     BorderLeftWidth,
     /// `border-left-style`
     BorderLeftStyle,
+    /// `border-left-color`
+    BorderLeftColor,
+    /// `border-bottom-width`
+    BorderBottomWidth,
+    /// `border-bottom-style`
+    BorderBottomStyle,
+    /// `border-bottom-color`
+    BorderBottomColor,
     /// `border-right-width`
     BorderRightWidth,
     /// `border-right-style`
@@ -78,6 +86,10 @@ pub enum PropertyId {
     Float,
     /// `overflow`
     Overflow,
+    /// `overflow-y`
+    OverflowY,
+    /// `overflow-clip-margin`
+    OverflowClipMargin,
     /// `line-height`
     LineHeight,
     /// `letter-spacing`
@@ -202,6 +214,50 @@ pub enum PropertyId {
     RuleStyle,
     /// `rule-color`
     RuleColor,
+    /// `row-rule-width`
+    RowRuleWidth,
+    /// `row-rule-style`
+    RowRuleStyle,
+    /// `row-rule-color`
+    RowRuleColor,
+    /// `column-rule-width`
+    ColumnRuleWidth,
+    /// `column-rule-style`
+    ColumnRuleStyle,
+    /// `column-rule-color`
+    ColumnRuleColor,
+    /// `rule-break`
+    RuleBreak,
+    /// `row-rule-break`
+    RowRuleBreak,
+    /// `column-rule-break`
+    ColumnRuleBreak,
+    /// `row-rule-inset-start`
+    RowRuleInsetStart,
+    /// `row-rule-inset-end`
+    RowRuleInsetEnd,
+    /// `column-rule-inset-start`
+    ColumnRuleInsetStart,
+    /// `column-rule-inset-end`
+    ColumnRuleInsetEnd,
+    /// `row-rule-inset-cap-start`
+    RowRuleInsetCapStart,
+    /// `row-rule-inset-cap-end`
+    RowRuleInsetCapEnd,
+    /// `row-rule-inset-junction-start`
+    RowRuleInsetJunctionStart,
+    /// `row-rule-inset-junction-end`
+    RowRuleInsetJunctionEnd,
+    /// `rule-overlap`
+    RuleOverlap,
+    /// `column-rule-inset-cap-start`
+    ColumnRuleInsetCapStart,
+    /// `column-rule-inset-cap-end`
+    ColumnRuleInsetCapEnd,
+    /// `column-rule-inset-junction-start`
+    ColumnRuleInsetJunctionStart,
+    /// `column-rule-inset-junction-end`
+    ColumnRuleInsetJunctionEnd,
     /// `min-width`
     MinWidth,
     /// `max-width`
@@ -250,6 +306,12 @@ pub enum PropertyId {
     JustifySelf,
     /// `order`
     Order,
+    /// `column-count`
+    ColumnCount,
+    /// `column-width`
+    ColumnWidth,
+    /// `column-fill`
+    ColumnFill,
     /// `text-wrap`
     TextWrap,
     /// `unicode-bidi`
@@ -280,6 +342,10 @@ impl PropertyId {
         Self::BorderWidth,
         Self::BorderLeftWidth,
         Self::BorderLeftStyle,
+        Self::BorderLeftColor,
+        Self::BorderBottomWidth,
+        Self::BorderBottomStyle,
+        Self::BorderBottomColor,
         Self::BorderRightWidth,
         Self::BorderRightStyle,
         Self::BorderStyle,
@@ -294,6 +360,8 @@ impl PropertyId {
         Self::Left,
         Self::Float,
         Self::Overflow,
+        Self::OverflowY,
+        Self::OverflowClipMargin,
         Self::LineHeight,
         Self::LetterSpacing,
         Self::WordSpacing,
@@ -354,6 +422,28 @@ impl PropertyId {
         Self::RuleWidth,
         Self::RuleStyle,
         Self::RuleColor,
+        Self::RowRuleWidth,
+        Self::RowRuleStyle,
+        Self::RowRuleColor,
+        Self::ColumnRuleWidth,
+        Self::ColumnRuleStyle,
+        Self::ColumnRuleColor,
+        Self::RuleBreak,
+        Self::RowRuleBreak,
+        Self::ColumnRuleBreak,
+        Self::RowRuleInsetStart,
+        Self::RowRuleInsetEnd,
+        Self::ColumnRuleInsetStart,
+        Self::ColumnRuleInsetEnd,
+        Self::RowRuleInsetCapStart,
+        Self::RowRuleInsetCapEnd,
+        Self::RowRuleInsetJunctionStart,
+        Self::RowRuleInsetJunctionEnd,
+        Self::RuleOverlap,
+        Self::ColumnRuleInsetCapStart,
+        Self::ColumnRuleInsetCapEnd,
+        Self::ColumnRuleInsetJunctionStart,
+        Self::ColumnRuleInsetJunctionEnd,
         Self::MinWidth,
         Self::MaxWidth,
         Self::MinHeight,
@@ -375,6 +465,9 @@ impl PropertyId {
         Self::JustifyItems,
         Self::JustifySelf,
         Self::Order,
+        Self::ColumnCount,
+        Self::ColumnWidth,
+        Self::ColumnFill,
         Self::TextWrap,
         Self::UnicodeBidi,
         Self::BackgroundImage2,
@@ -428,6 +521,10 @@ impl PropertyId {
             Self::BorderWidth => "border-width",
             Self::BorderLeftWidth => "border-left-width",
             Self::BorderLeftStyle => "border-left-style",
+            Self::BorderLeftColor => "border-left-color",
+            Self::BorderBottomWidth => "border-bottom-width",
+            Self::BorderBottomStyle => "border-bottom-style",
+            Self::BorderBottomColor => "border-bottom-color",
             Self::BorderRightWidth => "border-right-width",
             Self::BorderRightStyle => "border-right-style",
             Self::BorderStyle => "border-style",
@@ -442,6 +539,8 @@ impl PropertyId {
             Self::Left => "left",
             Self::Float => "float",
             Self::Overflow => "overflow",
+            Self::OverflowY => "overflow-y",
+            Self::OverflowClipMargin => "overflow-clip-margin",
             Self::LineHeight => "line-height",
             Self::LetterSpacing => "letter-spacing",
             Self::WordSpacing => "word-spacing",
@@ -502,6 +601,28 @@ impl PropertyId {
             Self::RuleWidth => "rule-width",
             Self::RuleStyle => "rule-style",
             Self::RuleColor => "rule-color",
+            Self::RowRuleWidth => "row-rule-width",
+            Self::RowRuleStyle => "row-rule-style",
+            Self::RowRuleColor => "row-rule-color",
+            Self::ColumnRuleWidth => "column-rule-width",
+            Self::ColumnRuleStyle => "column-rule-style",
+            Self::ColumnRuleColor => "column-rule-color",
+            Self::RuleBreak => "rule-break",
+            Self::RowRuleBreak => "row-rule-break",
+            Self::ColumnRuleBreak => "column-rule-break",
+            Self::RowRuleInsetStart => "row-rule-inset-start",
+            Self::RowRuleInsetEnd => "row-rule-inset-end",
+            Self::ColumnRuleInsetStart => "column-rule-inset-start",
+            Self::ColumnRuleInsetEnd => "column-rule-inset-end",
+            Self::RowRuleInsetCapStart => "row-rule-inset-cap-start",
+            Self::RowRuleInsetCapEnd => "row-rule-inset-cap-end",
+            Self::RowRuleInsetJunctionStart => "row-rule-inset-junction-start",
+            Self::RowRuleInsetJunctionEnd => "row-rule-inset-junction-end",
+            Self::RuleOverlap => "rule-overlap",
+            Self::ColumnRuleInsetCapStart => "column-rule-inset-cap-start",
+            Self::ColumnRuleInsetCapEnd => "column-rule-inset-cap-end",
+            Self::ColumnRuleInsetJunctionStart => "column-rule-inset-junction-start",
+            Self::ColumnRuleInsetJunctionEnd => "column-rule-inset-junction-end",
             Self::MinWidth => "min-width",
             Self::MaxWidth => "max-width",
             Self::MinHeight => "min-height",
@@ -523,6 +644,9 @@ impl PropertyId {
             Self::JustifyItems => "justify-items",
             Self::JustifySelf => "justify-self",
             Self::Order => "order",
+            Self::ColumnCount => "column-count",
+            Self::ColumnWidth => "column-width",
+            Self::ColumnFill => "column-fill",
             Self::TextWrap => "text-wrap",
             Self::UnicodeBidi => "unicode-bidi",
             Self::BackgroundImage2 => "-zip-background-image-2",
@@ -551,6 +675,10 @@ impl PropertyId {
             | Self::BorderWidth
             | Self::BorderLeftWidth
             | Self::BorderLeftStyle
+            | Self::BorderLeftColor
+            | Self::BorderBottomWidth
+            | Self::BorderBottomStyle
+            | Self::BorderBottomColor
             | Self::BorderRightWidth
             | Self::BorderRightStyle
             | Self::BorderStyle
@@ -565,6 +693,8 @@ impl PropertyId {
             | Self::Left
             | Self::Float
             | Self::Overflow
+            | Self::OverflowY
+            | Self::OverflowClipMargin
             | Self::OutlineWidth
             | Self::OutlineStyle
             | Self::OutlineColor
@@ -609,6 +739,28 @@ impl PropertyId {
             | Self::RuleWidth
             | Self::RuleStyle
             | Self::RuleColor
+            | Self::RowRuleWidth
+            | Self::RowRuleStyle
+            | Self::RowRuleColor
+            | Self::ColumnRuleWidth
+            | Self::ColumnRuleStyle
+            | Self::ColumnRuleColor
+            | Self::RuleBreak
+            | Self::RowRuleBreak
+            | Self::ColumnRuleBreak
+            | Self::RowRuleInsetStart
+            | Self::RowRuleInsetEnd
+            | Self::ColumnRuleInsetStart
+            | Self::ColumnRuleInsetEnd
+            | Self::RowRuleInsetCapStart
+            | Self::RowRuleInsetCapEnd
+            | Self::RowRuleInsetJunctionStart
+            | Self::RowRuleInsetJunctionEnd
+            | Self::RuleOverlap
+            | Self::ColumnRuleInsetCapStart
+            | Self::ColumnRuleInsetCapEnd
+            | Self::ColumnRuleInsetJunctionStart
+            | Self::ColumnRuleInsetJunctionEnd
             | Self::MinWidth
             | Self::MaxWidth
             | Self::MinHeight
@@ -627,7 +779,10 @@ impl PropertyId {
             | Self::GridRowEnd
             | Self::JustifyItems
             | Self::JustifySelf
-            | Self::Order => false,
+            | Self::Order
+            | Self::ColumnCount
+            | Self::ColumnWidth
+            | Self::ColumnFill => false,
             Self::LineHeight
             | Self::LetterSpacing
             | Self::WordSpacing
@@ -685,17 +840,21 @@ impl PropertyId {
             | Self::PaddingRight
             | Self::PaddingBottom
             | Self::PaddingLeft => "0px",
-            Self::BorderWidth | Self::BorderLeftWidth | Self::BorderRightWidth => "0px",
-            Self::BorderLeftStyle | Self::BorderRightStyle => "none",
+            Self::BorderWidth
+            | Self::BorderLeftWidth
+            | Self::BorderBottomWidth
+            | Self::BorderRightWidth => "0px",
+            Self::BorderLeftStyle | Self::BorderBottomStyle | Self::BorderRightStyle => "none",
             Self::BorderStyle => "none",
-            Self::BorderColor => "currentcolor",
+            Self::BorderColor | Self::BorderLeftColor | Self::BorderBottomColor => "currentcolor",
             Self::BorderRadius => "0px",
             Self::BackgroundImage => "none",
             Self::Position => "static",
             Self::ZIndex => "auto",
             Self::Top | Self::Right | Self::Bottom | Self::Left => "auto",
             Self::Float => "none",
-            Self::Overflow => "visible",
+            Self::Overflow | Self::OverflowY => "visible",
+            Self::OverflowClipMargin => "padding-box",
             Self::LineHeight => "normal",
             Self::LetterSpacing => "normal",
             Self::WordSpacing => "normal",
@@ -751,9 +910,23 @@ impl PropertyId {
             Self::FlexGrow => "0",
             Self::ClipPath => "none",
             Self::VerticalAlign => "baseline",
-            Self::RuleWidth => "medium",
-            Self::RuleStyle => "none",
-            Self::RuleColor => "black",
+            Self::RuleWidth | Self::RowRuleWidth | Self::ColumnRuleWidth => "medium",
+            Self::RuleStyle | Self::RowRuleStyle | Self::ColumnRuleStyle => "none",
+            Self::RuleColor | Self::RowRuleColor | Self::ColumnRuleColor => "black",
+            Self::RuleBreak | Self::RowRuleBreak | Self::ColumnRuleBreak => "normal",
+            Self::RowRuleInsetStart
+            | Self::RowRuleInsetEnd
+            | Self::ColumnRuleInsetStart
+            | Self::ColumnRuleInsetEnd
+            | Self::RowRuleInsetCapStart
+            | Self::RowRuleInsetCapEnd
+            | Self::RowRuleInsetJunctionStart
+            | Self::RowRuleInsetJunctionEnd
+            | Self::ColumnRuleInsetCapStart
+            | Self::ColumnRuleInsetCapEnd
+            | Self::ColumnRuleInsetJunctionStart
+            | Self::ColumnRuleInsetJunctionEnd => "0px",
+            Self::RuleOverlap => "row-over-column",
             Self::MinWidth | Self::MaxWidth | Self::MinHeight | Self::MaxHeight => "auto",
             Self::FlexShrink => "1",
             Self::AlignSelf => "auto",
@@ -769,6 +942,8 @@ impl PropertyId {
             Self::JustifyItems => "normal",
             Self::JustifySelf => "auto",
             Self::Order => "0",
+            Self::ColumnCount | Self::ColumnWidth => "auto",
+            Self::ColumnFill => "balance",
             Self::TextWrap => "wrap",
             Self::UnicodeBidi => "normal",
             Self::BackgroundImage2 => "none",
@@ -787,5 +962,5 @@ impl PropertyId {
 
 impl PropertyId {
     /// Number of known properties.
-    pub const COUNT: usize = 123;
+    pub const COUNT: usize = 154;
 }

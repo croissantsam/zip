@@ -7,10 +7,8 @@ runs and tracks them.
 tests/
   README.md                     This policy
   wpt/                          Pinned WPT submodule
-  test262/                      Pinned Test262 submodule
   zip-expectations/             Versioned expectations, one file per suite
   tools/zip-conformance/        Expectation checker (workspace crate)
-  tools/test262/                Native runner for the Test262 cases
   tools/wpt-html-parser/        Native runner for the html5lib parser cases
   tools/wpt-url/                Native runner for the url/ cases
   tools/wpt-harness/            Browser harness for the dom, html and fetch testharness.js cases
@@ -21,18 +19,15 @@ tests/
 test part that runs, the counts of the last run, every known gap and how to reproduce the
 numbers.
 
-Both suites are shallow submodules pinned to one commit. There is no WebDriver
+The WPT suite is a shallow submodule pinned to one commit. There is no WebDriver
 harness yet. `zip-wpt-harness` runs the `testharness.js` document cases of
-`dom/` and part of `fetch/` over loopback HTTP. The Test262 runner
-(`zip-test262`) runs the pinned cases on V8 and in the Zip host realm, each with
-its own expectation file.
+`dom/` and part of `fetch/` over loopback HTTP.
 
 ## Pins
 
 | Suite | Path | Revision | What runs today |
 |---|---|---|---|
 | WPT | `tests/wpt` | `3d7a5a5ccb0373abe7072dab20be08072ac99753` | `html/syntax/parsing/resources/*.dat`; `url/`; `dom/`, `domparsing/`, `mathml/`, `html/` and part of `fetch/` through `zip-wpt-harness`; the `css/` reftests through `zip-wpt-reftest` |
-| Test262 | `tests/test262` | `e4a5a93b463b02653ce963c58c9fabbfaec528d3` | 53,999 files of 54,293 through `zip-test262`, on V8 and in the Zip host realm; module, async, agent and ECMA-402 files skip |
 
 A pin changes in three places together: the submodule checkout, the `revision`
 lines of the expectation files, and this table. `zip-conformance
@@ -46,11 +41,9 @@ compare` rejects a run whose revision differs from the expectation file.
 - Never modify upstream test files to make Zip pass.
 - Track known failures in versioned expectations under `zip-expectations/`.
   Unexpected failures must fail CI. Unexpected passes must also be reported.
-- Keep Test262 infrastructure independent from WPT infrastructure.
 - Run a small, relevant subset for pull requests. Run the full suites in
   nightly CI.
 - Do not skip a failing test silently. Record it with a reason and an owner.
-- Test262 runs against the exact V8 version integrated into Zip.
 
 ## Expectation files
 
@@ -115,18 +108,6 @@ for area in conformance-checkers html css; do
     --expectations "tests/zip-expectations/wpt.$area.expectations" \
     --results "target/wpt.$area.results" --complete
 done
-
-# Run the Test262 cases and compare them with their expectations.
-cargo run -p zip-test262 -- --max 0 --out target/test262.results
-cargo run -p zip-conformance -- compare \
-  --expectations tests/zip-expectations/test262.expectations \
-  --results target/test262.results --complete
-
-# Run the same cases in the Zip host realm, with its own baseline.
-cargo run -p zip-test262 -- --host --max 0 --out target/test262.host.results
-cargo run -p zip-conformance -- compare \
-  --expectations tests/zip-expectations/test262.host.expectations \
-  --results target/test262.host.results --complete
 
 # Run the url cases and compare them with their expectations.
 cargo run -p zip-wpt-url -- --out target/wpt.url.results

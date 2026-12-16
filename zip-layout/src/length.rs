@@ -199,7 +199,7 @@ pub(crate) fn offset_px(
 pub(crate) fn margin_px(style: Option<&ComputedStyle<'_>>, property: PropertyId, base: f32) -> f32 {
     match length(style, property) {
         Some(Length::Auto) | None => 0.0,
-        Some(declared) => declared.resolve(base).map_or(0.0, |value| value.max(0.0)),
+        Some(declared) => declared.resolve(base).unwrap_or(0.0),
     }
 }
 
@@ -295,7 +295,7 @@ pub(crate) fn vertical_margin(
 ) -> f32 {
     match length(style, property) {
         Some(Length::Auto) | None => 0.0,
-        Some(declared) => declared.resolve(base).map_or(0.0, |value| value.max(0.0)),
+        Some(declared) => declared.resolve(base).unwrap_or(0.0),
     }
 }
 

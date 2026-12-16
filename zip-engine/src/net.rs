@@ -22,7 +22,7 @@ use zip_js::{
     ResponsePart,
 };
 use zip_net::{
-    Client, CredentialsRequestMode, Fetched, HttpRequest, RedirectPolicy, RequestMode,
+    CacheMode, Client, CredentialsRequestMode, Fetched, HttpRequest, RedirectPolicy, RequestMode,
     ResponseProgress, Url,
 };
 
@@ -102,7 +102,7 @@ impl HttpNetwork {
     /// knows the URL of the page.
     #[must_use]
     pub fn new() -> Self {
-        Self::build(None)
+        Self::build(None, Client::new())
     }
 
     /// Creates a network whose relative page URLs resolve against `base`.
@@ -117,18 +117,34 @@ impl HttpNetwork {
         let url = Url::parse(base).map_err(|_| EngineError::InvalidUrl {
             url: base.to_owned(),
         })?;
-        Ok(Self::build(Some(url)))
+        Ok(Self::build(Some(url), Client::new()))
+    }
+
+    /// Creates a network whose relative page URLs resolve against `base` and
+    /// whose requests use `client`.
+    ///
+    /// A host with its own TLS roots or host mappings builds the client first
+    /// and hands it over here.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EngineError::InvalidUrl`] when `base` does not parse.
+    pub fn with_base_and_client(base: &str, client: Client) -> Result<Self, EngineError> {
+        let url = Url::parse(base).map_err(|_| EngineError::InvalidUrl {
+            url: base.to_owned(),
+        })?;
+        Ok(Self::build(Some(url), client))
     }
 
     /// Builds a network with an optional base URL.
-    fn build(base: Option<Url>) -> Self {
+    fn build(base: Option<Url>, client: Client) -> Self {
         Self {
             jobs: OnceLock::new(),
             shared: Arc::new(Shared::default()),
             next: AtomicU64::new(0),
             settled: AtomicU64::new(0),
             base,
-            client: Arc::new(Client::new()),
+            client: Arc::new(client),
         }
     }
 
@@ -389,9 +405,22 @@ fn cancelled_error() -> Result<Response, NetError> {
 /// Sends one page request through the HTTP client.
 fn send(client: &Client, base: Option<&Url>, request: &Request) -> Result<Response, NetError> {
     let (http, policy, referrer) = prepare(base, request)?;
+    let page_origin = page_origin_of(base, request);
     let fetched = client
-        .send_referring(http, policy, referrer, &request.referrer_policy)
+        .send_referring_from(
+            http,
+            policy,
+            page_origin.as_deref(),
+            referrer,
+            &request.referrer_policy,
+        )
         .map_err(|error| NetError::Failed(error.to_string()))?;
+    // A 504 from an `only-if-cached` request is a network error for the page.
+    if request.cache == RequestCache::OnlyIfCached && fetched.response.status == 504 {
+        return Err(NetError::Failed(
+            "only-if-cached has no response".to_owned(),
+        ));
+    }
     Ok(response_of(fetched))
 }
 
@@ -404,6 +433,7 @@ fn send_progress(
     id: RequestId,
 ) -> Result<Response, NetError> {
     let (http, policy, referrer) = prepare(base, request)?;
+    let page_origin = page_origin_of(base, request);
     let mut sink = |progress: ResponseProgress| {
         if shared.is_cancelled(id) {
             return;
@@ -429,9 +459,46 @@ fn send_progress(
         shared.push_part(id, part);
     };
     let fetched = client
-        .send_referring_progress(http, policy, referrer, &request.referrer_policy, &mut sink)
+        .send_referring_progress_from(
+            http,
+            policy,
+            page_origin.as_deref(),
+            referrer,
+            &request.referrer_policy,
+            &mut sink,
+        )
         .map_err(|error| NetError::Failed(error.to_string()))?;
+    if request.cache == RequestCache::OnlyIfCached && fetched.response.status == 504 {
+        return Err(NetError::Failed(
+            "only-if-cached has no response".to_owned(),
+        ));
+    }
     Ok(response_of(fetched))
+}
+
+/// Returns the origin of the page that made a request.
+///
+/// The script passes its own origin, so a `data:` frame, a frame of another
+/// host or a worker does not look like the page that holds it. A request from
+/// a host without that value falls back to the origin of the base URL.
+fn page_origin_of(base: Option<&Url>, request: &Request) -> Option<String> {
+    if !request.page_url.is_empty() {
+        if request.page_url == "null" {
+            return Some("null".to_owned());
+        }
+        if request.page_url.len() >= 5 && request.page_url[..5].eq_ignore_ascii_case("data:") {
+            return Some("null".to_owned());
+        }
+        if let Ok(url) = Url::parse(&request.page_url) {
+            if let Some(origin) = url.origin() {
+                return Some(origin);
+            }
+            if url.scheme() == "blob" {
+                return Some("null".to_owned());
+            }
+        }
+    }
+    base.and_then(Url::origin)
 }
 
 /// Builds the HTTP request of one page request.
@@ -461,9 +528,6 @@ fn prepare<'a>(
     if !has("user-agent") {
         http = http.with_header("User-Agent", "Zip");
     }
-    if !has("accept-language") {
-        http = http.with_header("Accept-Language", "en-US,en;q=0.9");
-    }
     // A method with a body sends a length of zero when the page gave no body,
     // so the server reads an empty request as one with an empty body.
     if !has("content-length")
@@ -480,7 +544,7 @@ fn prepare<'a>(
                 http = http.with_header("Cache-Control", "max-age=0");
             }
         }
-        RequestCache::NoStore => {
+        RequestCache::NoStore | RequestCache::Reload => {
             if !has("cache-control") {
                 http = http.with_header("Cache-Control", "no-cache");
             }
@@ -490,6 +554,14 @@ fn prepare<'a>(
         }
         _ => {}
     }
+    http = http.with_cache(match request.cache {
+        RequestCache::NoStore => CacheMode::NoStore,
+        RequestCache::Reload => CacheMode::Reload,
+        RequestCache::NoCache => CacheMode::NoCache,
+        RequestCache::ForceCache => CacheMode::ForceCache,
+        RequestCache::OnlyIfCached => CacheMode::OnlyIfCached,
+        RequestCache::Default => CacheMode::Default,
+    });
     if !request.body.is_empty() {
         http = http.with_body(request.body.clone());
     }

@@ -2,7 +2,7 @@
 
 ## Responsibility
 
-Tracks conformance expectations for the WPT and Test262 suites. It parses the
+Tracks conformance expectations for the WPT suite. It parses the
 versioned expectation files under `tests/zip-expectations/`, parses the results
 file that a suite runner writes, and compares the two. It fails a run on an
 unexpected failure, reports an unexpected pass and checks that both files pin

@@ -28,6 +28,29 @@ pub(crate) fn layout_absolute(
     let style = styles.get(node);
     let base = containing.width;
     let (border_width, border_color) = border(style);
+    let side = |width, kind, color| {
+        flow.side_borders
+            .then(|| side_border(style, width, kind, color))
+            .flatten()
+    };
+    let border_left = side(
+        PropertyId::BorderLeftWidth,
+        PropertyId::BorderLeftStyle,
+        PropertyId::BorderLeftColor,
+    );
+    let border_right = side(
+        PropertyId::BorderRightWidth,
+        PropertyId::BorderRightStyle,
+        PropertyId::BorderColor,
+    );
+    let border_bottom = side(
+        PropertyId::BorderBottomWidth,
+        PropertyId::BorderBottomStyle,
+        PropertyId::BorderBottomColor,
+    );
+    let left_width = border_left.map_or(0.0, |(width, _)| width);
+    let right_width = border_right.map_or(0.0, |(width, _)| width);
+    let bottom_width = border_bottom.map_or(0.0, |(width, _)| width);
     let viewport = Some(flow.viewport);
     let padding_left = length_px_in(style, PropertyId::PaddingLeft, base, viewport).unwrap_or(0.0);
     let padding_right =
@@ -39,8 +62,8 @@ pub(crate) fn layout_absolute(
     let margin_right = margin_px(style, PropertyId::MarginRight, base);
     let margin_top = margin_px(style, PropertyId::MarginTop, base);
     let margin_bottom = margin_px(style, PropertyId::MarginBottom, base);
-    let edges_x = padding_left + padding_right + 2.0 * border_width;
-    let edges_y = padding_top + padding_bottom + 2.0 * border_width;
+    let edges_x = padding_left + padding_right + 2.0 * border_width + left_width + right_width;
+    let edges_y = padding_top + padding_bottom + 2.0 * border_width + bottom_width;
     let offsets = offsets(style, base, containing.height);
 
     // `width: auto` fills the containing block between a `left` and a `right`;
@@ -95,16 +118,24 @@ pub(crate) fn layout_absolute(
         outline: shadow::outline(style),
         clip: None,
         clips: clips(style),
+        clips_y: clips_y(style),
         transform: None,
         z_index: paint_z,
         transformed_ancestor,
+        containing_block: containing.owner,
+        overflow_clip: None,
+        border_left,
+        border_right,
+        border_top: None,
+        border_bottom,
     });
 
     let inside = Containing {
-        x: parent.x + margin_left + border_width,
+        x: parent.x + margin_left + border_width + left_width,
         y: static_top + border_width,
         width: content_width + padding_left + padding_right,
         height: None,
+        owner: ContainingBlock::Box(index),
     };
     let content = ContentRect {
         x: inside.x + padding_left,
@@ -157,6 +188,9 @@ pub(crate) fn layout_absolute(
         block.height = height;
         block.gradient = gradient(style, box_width, height);
         block.gradient2 = gradient2(style, box_width, height);
+        block.border_left = border_left;
+        block.border_right = border_right;
+        block.border_bottom = border_bottom;
         block.border_radius = radius(style, box_width, height);
         block.corner_shape = corner_shape(style);
         block.clip_path = clip_path(style, box_width, height);

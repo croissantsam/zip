@@ -39,9 +39,11 @@
 
   function parentOf(node) {
     if (node.nodeType === 2) {
-      return node.ownerElement === undefined ? null : node.ownerElement;
+      var owner = node.ownerElement;
+      return owner === undefined ? null : owner;
     }
-    return node.parentNode === undefined ? null : node.parentNode;
+    var parent = node.parentNode;
+    return parent === undefined ? null : parent;
   }
 
   function childrenOf(node) {
@@ -146,8 +148,9 @@
     var current = node;
     if (node.nodeType === 2) {
       rank = 1;
-      if (node.ownerElement !== null && node.ownerElement !== undefined) {
-        current = node.ownerElement;
+      var owner = node.ownerElement;
+      if (owner !== null && owner !== undefined) {
+        current = owner;
       }
     }
     while (current !== null) {
@@ -968,7 +971,7 @@
         for (var index = 0; index < ast.steps.length; index += 1) {
           current = applyStep(current, ast.steps[index], context);
         }
-        return nodeSet(current);
+        return {k: 'nodes', items: current};
       }
       case 'filter': {
         var nodes = nodesOf(evaluate(ast.expr, context));

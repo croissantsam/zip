@@ -184,16 +184,22 @@ pub(crate) fn float(value: &str) -> Option<&'static str> {
 /// computed style holds one slot, so the horizontal value is the one kept, and
 /// the vertical one must still be readable for the value to be accepted.
 pub(crate) fn overflow(value: &str) -> Option<&'static str> {
+    overflow_axes(value).map(|(across, _)| across)
+}
+
+/// Reads both axes of an `overflow` value: horizontal then vertical.
+pub(crate) fn overflow_axes(value: &str) -> Option<(&'static str, &'static str)> {
     let mut parts = words(value);
     let first = overflow_keyword(parts.next()?)?;
     let second = parts.next();
     if parts.next().is_some() {
         return None;
     }
-    if let Some(second) = second {
-        overflow_keyword(second)?;
-    }
-    Some(first)
+    let second = match second {
+        Some(second) => overflow_keyword(second)?,
+        None => first,
+    };
+    Some((first, second))
 }
 
 /// Reads a `line-height` value.

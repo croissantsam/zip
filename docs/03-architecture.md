@@ -36,7 +36,6 @@ WebDriver.
 ```text
 tests/
   wpt/
-  test262/
   zip-expectations/
   tools/
     zip-conformance/
@@ -44,7 +43,6 @@ tests/
     wpt-url/
     wpt-harness/
     wpt-reftest/
-    test262/
 ```
 
 Do not create a new crate simply to make the architecture look more modular.
@@ -60,7 +58,7 @@ tree the parser builds, and the same html5lib cases test it over the tree.
 
 - The repositories belong to the project. Their code, tests and docs are
   editable and pushable. They are not vendor code: do not treat them like
-  `tests/wpt` and `tests/test262`, which stay read-only.
+  `tests/wpt`, which stays read-only.
 - A brick depends on nothing from the engine. It owns its types, or writes
   through a trait the caller implements, so any host can use it.
 - A brick names its suite in its own `AGENTS.md` and `README.md`: the cases that

@@ -3,7 +3,8 @@
 //! This crate provides the URL parser of the `whatwg-url-parser` brick, the
 //! HTTP/1.1 client that carries a page request, data URL decoding (percent or
 //! base64) and byte-to-text decoding for HTML. A client holds a cookie jar and
-//! a response cache. TLS and connection pools arrive with milestone M4.
+//! a response cache, and reaches `https:` through `rustls`. Connection pools
+//! arrive with milestone M4.
 //!
 //! # Supported encoding subset
 //!
@@ -14,10 +15,10 @@
 //!
 //! # Supported HTTP subset
 //!
-//! `http:` over one TCP connection per request, a response with a status line,
-//! field lines, `Content-Length`, chunked or close-delimited bodies, and
-//! redirects, a cookie jar and a response cache. `https:` and connection
-//! reuse are not implemented. See [`http`] for the exact rules.
+//! `http:` over one TCP connection per request and `https:` over TLS, a
+//! response with a status line, field lines, `Content-Length`, chunked or
+//! close-delimited bodies, and redirects, a cookie jar and a response cache.
+//! Connection reuse is not implemented. See [`http`] for the exact rules.
 
 #![forbid(unsafe_code)]
 
@@ -30,8 +31,9 @@ mod mime;
 
 pub use data::{DataUrl, DataUrlError};
 pub use encoding::{DecodeError, DecodedHtml, TextEncoding, decode_html, decode_html_with_charset};
+pub use mime::extract_mime_type;
 pub use http::{
-    Client, CredentialsRequestMode, Fetched, HttpError, HttpRequest, HttpResponse, RedirectPolicy,
-    RequestMode, ResponseProgress,
+    CacheMode, Client, CredentialsRequestMode, Fetched, HttpError, HttpRequest, HttpResponse,
+    RedirectPolicy, RequestMode, ResponseProgress,
 };
 pub use whatwg_url_parser::{Url, UrlError};

@@ -1,5 +1,7 @@
 //! DOM reads and writes used by the scripting bindings.
 
+use html5lib_parser::{Namespace as ParserNamespace, TreeSink};
+use std::collections::HashMap;
 use zip_dom::{Document, DomError, Namespace, NodeData, NodeId};
 
 /// The kind of one DOM node, as the script bindings see it.
@@ -164,13 +166,10 @@ pub(crate) fn parent_element(document: &Document, node: NodeId) -> Option<NodeId
 
 /// Returns the previous or next sibling of `node`.
 pub(crate) fn sibling(document: &Document, node: NodeId, next: bool) -> Option<NodeId> {
-    let parent = document.node(node)?.parent()?;
-    let children = document.node(parent)?.children();
-    let position = children.iter().position(|child| *child == node)?;
     if next {
-        children.get(position.checked_add(1)?).copied()
+        document.next_sibling(node)
     } else {
-        children.get(position.checked_sub(1)?).copied()
+        document.previous_sibling(node)
     }
 }
 
@@ -221,6 +220,11 @@ pub(crate) fn outer_html(document: &Document, node: NodeId) -> String {
     output
 }
 
+/// Serializes `node` and its descendants as XML markup.
+pub(crate) fn outer_html_xml(document: &Document, node: NodeId) -> Option<String> {
+    crate::serializer::serialize_xml_outer(document, node)
+}
+
 /// Replaces `node` with `html` parsed in the context of its parent.
 ///
 /// Returns the nodes that took its place. Nothing changes when the node has no
@@ -238,14 +242,6 @@ pub(crate) fn set_outer_html(
         return Ok(Vec::new());
     }
     let context = fragment_context(document, parent);
-    let fragment = zip_dom::parse_fragment(
-        html,
-        &context,
-        html5lib_parser::ParseOptions {
-            scripting: true,
-            ..Default::default()
-        },
-    );
     let next = document.node(parent).and_then(|parent| {
         let children = parent.children();
         let position = children.iter().position(|child| *child == node)?;
@@ -256,9 +252,9 @@ pub(crate) fn set_outer_html(
         .node(parent)
         .map(|parent| parent.children().to_vec())
         .unwrap_or_default();
-    let source_root = fragment.root();
-    let mut copied = 0;
-    import_node(&fragment, source_root, document, parent, &mut copied)?;
+    let (holder, _copied) =
+        parse_into_fragment_count(document, &context, html, &FragmentSanitizer::none())?;
+    insert_before(document, parent, holder, next)?;
     let after = document
         .node(parent)
         .map(|parent| parent.children().to_vec())
@@ -268,12 +264,6 @@ pub(crate) fn set_outer_html(
         .copied()
         .filter(|child| !before.contains(child))
         .collect();
-    if let Some(next) = next {
-        for child in &added {
-            document.remove_child(parent, *child)?;
-            document.insert_before(parent, *child, Some(next))?;
-        }
-    }
     Ok(added)
 }
 
@@ -371,6 +361,7 @@ fn is_void(name: &str, namespace: Namespace) -> bool {
                 | "input"
                 | "link"
                 | "meta"
+                | "param"
                 | "source"
                 | "track"
                 | "wbr"
@@ -595,25 +586,10 @@ pub(crate) fn write_html(
     root: NodeId,
     html: &str,
 ) -> Result<usize, DomError> {
-    let fragment = zip_dom::parse_fragment(
-        html,
-        "body",
-        html5lib_parser::ParseOptions {
-            scripting: true,
-            ..Default::default()
-        },
-    );
     let target = find_element_in(document, root, "body").unwrap_or(root);
-    let source_root = fragment.root();
-    let children: Vec<NodeId> = fragment
-        .node(source_root)
-        .map(|node| node.children().to_vec())
-        .unwrap_or_default();
-
-    let mut copied = 0;
-    for child in children {
-        import_node(&fragment, child, document, target, &mut copied)?;
-    }
+    let (holder, copied) =
+        parse_into_fragment_count(document, "body", html, &FragmentSanitizer::none())?;
+    insert_before(document, target, holder, None)?;
     Ok(copied)
 }
 
@@ -627,14 +603,6 @@ pub(crate) fn write_document_html(
     root: NodeId,
     html: &str,
 ) -> Result<usize, DomError> {
-    let fragment = zip_dom::parse_fragment(
-        html,
-        "html",
-        html5lib_parser::ParseOptions {
-            scripting: true,
-            ..Default::default()
-        },
-    );
     let children: Vec<NodeId> = document
         .node(root)
         .map(|node| node.children().to_vec())
@@ -644,17 +612,11 @@ pub(crate) fn write_document_html(
     }
     // The fragment parser gives the head and the body of the document without
     // the `html` root, so a fresh `html` element holds them.
-    let html = document.create_element("html");
-    document.append_child(root, html)?;
-    let source_root = fragment.root();
-    let source_children: Vec<NodeId> = fragment
-        .node(source_root)
-        .map(|node| node.children().to_vec())
-        .unwrap_or_default();
-    let mut copied = 0;
-    for child in source_children {
-        import_node(&fragment, child, document, html, &mut copied)?;
-    }
+    let element = document.create_element("html");
+    document.append_child(root, element)?;
+    let (holder, copied) =
+        parse_into_fragment_count(document, "html", html, &FragmentSanitizer::none())?;
+    insert_before(document, element, holder, None)?;
     Ok(copied)
 }
 
@@ -669,14 +631,6 @@ pub(crate) fn set_inner_html(
     html: &str,
 ) -> Result<(), DomError> {
     let context = fragment_context(document, node);
-    let fragment = zip_dom::parse_fragment(
-        html,
-        &context,
-        html5lib_parser::ParseOptions {
-            scripting: true,
-            ..Default::default()
-        },
-    );
     // The children of a template live in its contents fragment, so the parse
     // lands there and not under the template element itself. A template that
     // no parser built gets its fragment here.
@@ -708,9 +662,9 @@ pub(crate) fn set_inner_html(
     for child in children {
         document.remove_child(target, child)?;
     }
-    let mut copied = 0;
-    let source_root = fragment.root();
-    import_node(&fragment, source_root, document, target, &mut copied)?;
+    let (holder, _copied) =
+        parse_into_fragment_count(document, &context, html, &FragmentSanitizer::none())?;
+    insert_before(document, target, holder, None)?;
     Ok(())
 }
 
@@ -760,17 +714,7 @@ pub(crate) fn set_xml_inner_html(
 
 /// Returns the parser context for the children of `node`.
 fn fragment_context(document: &Document, node: NodeId) -> String {
-    match document
-        .node(node)
-        .and_then(|node| node.data().as_element())
-    {
-        Some(element) => match element.namespace() {
-            Namespace::Html => element.name().to_owned(),
-            Namespace::Svg => format!("svg {}", element.name()),
-            Namespace::MathMl => format!("math {}", element.name()),
-        },
-        None => "div".to_owned(),
-    }
+    element_context(document, node).unwrap_or_else(|| "div".to_owned())
 }
 
 /// Replaces the document title, creating the `title` element when missing.
@@ -850,6 +794,9 @@ fn clone_into(
     if super::connection::script_started(source) {
         super::connection::mark_script_started(cloned);
     }
+    if super::connection::script_has_force_async(source) {
+        super::connection::mark_script_force_async(cloned);
+    }
     if let Some(parent) = parent {
         document.append_child(parent, cloned)?;
     }
@@ -883,35 +830,53 @@ fn import_node(
     parent: NodeId,
     copied: &mut usize,
 ) -> Result<(), DomError> {
+    let mut map = HashMap::new();
+    import_node_mapped(source, source_id, target, parent, copied, &mut map).map(|_| ())
+}
+
+/// Copies one node and its descendants, recording each copied pair of ids.
+fn import_node_mapped(
+    source: &Document,
+    source_id: NodeId,
+    target: &mut Document,
+    parent: NodeId,
+    copied: &mut usize,
+    map: &mut HashMap<NodeId, NodeId>,
+) -> Result<NodeId, DomError> {
     let Some(node) = source.node(source_id) else {
-        return Ok(());
+        return Err(DomError::UnknownNode(source_id));
     };
 
-    match node.data() {
+    let copied_id = match node.data() {
         NodeData::Text(text) => {
-            target.append_text(parent, text)?;
+            let child = target.append_text(parent, text)?;
             *copied += 1;
+            child
         }
         NodeData::Cdata(text) => {
             let child = target.create_cdata(text);
             target.append_child(parent, child)?;
             *copied += 1;
+            child
         }
         NodeData::Comment(text) => {
             let child = target.create_comment(text);
             target.append_child(parent, child)?;
             *copied += 1;
+            child
         }
         NodeData::Doctype(doctype) => {
             let child = target.create_doctype(doctype.clone());
             target.append_child(parent, child)?;
             *copied += 1;
+            child
         }
         NodeData::ProcessingInstruction(instruction) => {
             let child =
                 target.create_processing_instruction(instruction.target(), instruction.data());
             target.append_child(parent, child)?;
             *copied += 1;
+            child
         }
         NodeData::Element(element) => {
             let child = target.create_element_in(element.namespace(), element.name());
@@ -933,24 +898,28 @@ fn import_node(
             target.append_child(parent, child)?;
             *copied += 1;
             for grandchild in node.children() {
-                import_node(source, *grandchild, target, child, copied)?;
+                import_node_mapped(source, *grandchild, target, child, copied, map)?;
             }
+            child
         }
         NodeData::TemplateContents => {
             let child = target.create_template_contents();
             target.append_child(parent, child)?;
             *copied += 1;
             for grandchild in node.children() {
-                import_node(source, *grandchild, target, child, copied)?;
+                import_node_mapped(source, *grandchild, target, child, copied, map)?;
             }
+            child
         }
         NodeData::Document => {
             for grandchild in node.children() {
-                import_node(source, *grandchild, target, parent, copied)?;
+                import_node_mapped(source, *grandchild, target, parent, copied, map)?;
             }
+            parent
         }
-    }
-    Ok(())
+    };
+    map.insert(source_id, copied_id);
+    Ok(copied_id)
 }
 
 /// Where a partial-update method puts the nodes it parses.
@@ -1094,13 +1063,27 @@ pub(crate) struct Update {
     pub(crate) runs_scripts: bool,
 }
 
+/// The result of one `insertAdjacentHTML` call.
+pub(crate) enum AdjacentHtml {
+    /// The nodes that the call inserted, in document order.
+    Done(Vec<NodeId>),
+    /// The receiver has no parent, or its parent is a document.
+    NoPlace,
+    /// The markup is not well-formed XML.
+    NotWellFormed,
+}
+
 /// Parses `html` in the context of `receiver` and inserts it at `insertion`.
 ///
 /// `insertAdjacentHTML` parses with the receiver as context in all four
 /// positions, unlike the partial-update family, which parses a sibling position
 /// with the parent as context. A sibling position on a node with no parent, or
 /// on a node whose parent is a document, has nowhere to insert: the call
-/// returns `Ok(false)` and the binding throws `NoModificationAllowedError`.
+/// returns [`AdjacentHtml::NoPlace`] and the binding throws
+/// `NoModificationAllowedError`.
+///
+/// An XML document parses the markup as XML, and a markup error returns
+/// [`AdjacentHtml::NotWellFormed`].
 ///
 /// The fragment goes in as one holder, so each parsed text node stays a node of
 /// its own and never merges with the text it lands next to.
@@ -1109,13 +1092,13 @@ pub(crate) fn insert_adjacent_html(
     receiver: NodeId,
     insertion: Insertion,
     html: &str,
-) -> Result<bool, DomError> {
+) -> Result<AdjacentHtml, DomError> {
     let parent = match insertion {
         Insertion::Append | Insertion::Prepend => Some(receiver),
         _ => document.node(receiver).and_then(|node| node.parent()),
     };
     let Some(parent) = parent else {
-        return Ok(false);
+        return Ok(AdjacentHtml::NoPlace);
     };
     let sibling = matches!(insertion, Insertion::Before | Insertion::After);
     if sibling
@@ -1123,7 +1106,7 @@ pub(crate) fn insert_adjacent_html(
             .node(parent)
             .is_some_and(|node| matches!(node.data(), NodeData::Document))
     {
-        return Ok(false);
+        return Ok(AdjacentHtml::NoPlace);
     }
     let reference = match insertion {
         Insertion::Append => None,
@@ -1132,12 +1115,37 @@ pub(crate) fn insert_adjacent_html(
             .and_then(|node| node.children().first().copied()),
         Insertion::Before => Some(receiver),
         Insertion::After => next_sibling(document, receiver),
-        Insertion::ReplaceWith => return Ok(false),
+        Insertion::ReplaceWith => return Ok(AdjacentHtml::NoPlace),
     };
-    let context = element_context(document, receiver).unwrap_or_else(|| "div".to_owned());
-    let holder = parse_into_fragment(document, &context, html, &FragmentSanitizer::none())?;
+    let xml = document
+        .document_of(receiver)
+        .is_some_and(|root| !document.is_html_document(root));
+    let holder = if xml {
+        let bindings = in_scope_namespaces(document, receiver);
+        let Some(parsed) = zip_dom::xml::parse_xml_fragment(html, &bindings) else {
+            return Ok(AdjacentHtml::NotWellFormed);
+        };
+        let holder = create_fragment(document);
+        let source_root = parsed.root();
+        let children: Vec<NodeId> = parsed
+            .node(source_root)
+            .map(|node| node.children().to_vec())
+            .unwrap_or_default();
+        let mut copied = 0;
+        for child in children {
+            import_xml_node(&parsed, child, document, holder, &mut copied)?;
+        }
+        holder
+    } else {
+        let context = element_context(document, receiver).unwrap_or_else(|| "div".to_owned());
+        parse_into_fragment(document, &context, html, &FragmentSanitizer::none())?
+    };
+    let inserted = document
+        .node(holder)
+        .map(|node| node.children().to_vec())
+        .unwrap_or_default();
     insert_before(document, parent, holder, reference)?;
-    Ok(true)
+    Ok(AdjacentHtml::Done(inserted))
 }
 
 /// Parses `html` in the context of `reference` and returns a new fragment of the
@@ -1395,6 +1403,244 @@ impl FragmentSanitizer {
     }
 }
 
+/// A fragment document that records the scripts the input left open.
+struct FragmentSink {
+    document: Document,
+    unclosed: Vec<NodeId>,
+}
+
+fn parser_namespace(namespace: ParserNamespace) -> Namespace {
+    match namespace {
+        ParserNamespace::Html => Namespace::Html,
+        ParserNamespace::Svg => Namespace::Svg,
+        ParserNamespace::MathMl => Namespace::MathMl,
+    }
+}
+
+fn sink_namespace(namespace: Namespace) -> ParserNamespace {
+    match namespace {
+        Namespace::Html => ParserNamespace::Html,
+        Namespace::Svg => ParserNamespace::Svg,
+        Namespace::MathMl => ParserNamespace::MathMl,
+    }
+}
+
+impl TreeSink for FragmentSink {
+    type Node = NodeId;
+
+    fn root(&self) -> Self::Node {
+        self.document.root()
+    }
+
+    fn create_element(&mut self, namespace: ParserNamespace, name: &str) -> Self::Node {
+        self.document
+            .create_element_in(parser_namespace(namespace), name)
+    }
+
+    fn create_text(&mut self, text: &str) -> Self::Node {
+        self.document.create_text(text)
+    }
+
+    fn create_comment(&mut self, text: &str) -> Self::Node {
+        self.document.create_comment(text)
+    }
+
+    fn create_doctype(
+        &mut self,
+        name: &str,
+        public_id: Option<&str>,
+        system_id: Option<&str>,
+    ) -> Self::Node {
+        let doctype =
+            zip_dom::Doctype::with_ids(name, public_id.map(Into::into), system_id.map(Into::into));
+        self.document.create_doctype(doctype)
+    }
+
+    fn create_processing_instruction(&mut self, target: &str, data: &str) -> Self::Node {
+        self.document.create_processing_instruction(target, data)
+    }
+
+    fn create_contents(&mut self) -> Self::Node {
+        self.document.create_template_contents()
+    }
+
+    fn append_child(&mut self, parent: Self::Node, child: Self::Node) -> bool {
+        self.document.append_child(parent, child).is_ok()
+    }
+
+    fn append_text(&mut self, parent: Self::Node, text: &str) -> Option<Self::Node> {
+        self.document.append_text(parent, text).ok()
+    }
+
+    fn insert_before(
+        &mut self,
+        parent: Self::Node,
+        child: Self::Node,
+        reference: Option<Self::Node>,
+    ) -> bool {
+        self.document
+            .insert_before(parent, child, reference)
+            .is_ok()
+    }
+
+    fn remove_child(&mut self, parent: Self::Node, child: Self::Node) -> bool {
+        self.document.remove_child(parent, child).is_ok()
+    }
+
+    fn set_attribute(
+        &mut self,
+        node: Self::Node,
+        prefix: Option<&str>,
+        name: &str,
+        value: &str,
+    ) -> bool {
+        let result = match prefix {
+            Some(prefix) => self
+                .document
+                .set_attribute_with_prefix(node, prefix, name, value),
+            None => self
+                .document
+                .set_attribute_preserving_case(node, name, value),
+        };
+        result.is_ok()
+    }
+
+    fn parent(&self, node: Self::Node) -> Option<Self::Node> {
+        self.document.node(node).and_then(|node| node.parent())
+    }
+
+    fn children(&self, node: Self::Node) -> Vec<Self::Node> {
+        self.document
+            .node(node)
+            .map(|node| node.children().to_vec())
+            .unwrap_or_default()
+    }
+
+    fn element_name(&self, node: Self::Node) -> Option<&str> {
+        self.document.element_name(node)
+    }
+
+    fn element_namespace(&self, node: Self::Node) -> Option<ParserNamespace> {
+        self.document.element_namespace(node).map(sink_namespace)
+    }
+
+    fn attribute(&self, node: Self::Node, name: &str) -> Option<&str> {
+        self.document.attribute(node, name)
+    }
+
+    fn attributes(&self, node: Self::Node) -> Vec<(Option<&str>, &str, &str)> {
+        let Some(element) = self.document.node(node).and_then(|node| node.as_element()) else {
+            return Vec::new();
+        };
+        element
+            .attributes()
+            .iter()
+            .map(|attribute| (attribute.prefix(), attribute.name(), attribute.value()))
+            .collect()
+    }
+
+    fn text(&self, node: Self::Node) -> Option<&str> {
+        match self.document.node(node)?.data() {
+            NodeData::Text(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    fn is_doctype(&self, node: Self::Node) -> bool {
+        self.document
+            .node(node)
+            .is_some_and(|node| node.data().as_doctype().is_some())
+    }
+
+    fn is_contents(&self, node: Self::Node) -> bool {
+        self.document
+            .node(node)
+            .is_some_and(|node| node.data().is_template_contents())
+    }
+
+    fn script_unclosed(&mut self, script: Self::Node) {
+        self.unclosed.push(script);
+    }
+}
+
+/// Marks the scripts of a parsed fragment with the force async flag.
+fn mark_parsed_scripts(document: &Document, root: NodeId) {
+    let mut stack = vec![root];
+    while let Some(current) = stack.pop() {
+        let Some(node) = document.node(current) else {
+            continue;
+        };
+        if is_script_element(document, current) {
+            super::connection::mark_script_force_async(current);
+        }
+        for child in node.children().iter().rev() {
+            stack.push(*child);
+        }
+    }
+}
+
+/// Marks every script element under `nodes` as already started.
+pub(crate) fn mark_scripts_started(document: &Document, nodes: &[NodeId]) {
+    let mut stack: Vec<NodeId> = nodes.iter().rev().copied().collect();
+    while let Some(current) = stack.pop() {
+        let Some(node) = document.node(current) else {
+            continue;
+        };
+        if is_script_element(document, current) {
+            super::connection::mark_script_started(current);
+        }
+        for child in node.children().iter().rev() {
+            stack.push(*child);
+        }
+    }
+}
+
+/// Parses `html` with `context` and copies the result into a new holder.
+///
+/// The result also reports how many source nodes were copied. Every script
+/// carries the force async flag of the fragment parser, and an unclosed script
+/// is marked as already started.
+fn parse_into_fragment_count(
+    document: &mut Document,
+    context: &str,
+    html: &str,
+    filter: &FragmentSanitizer,
+) -> Result<(NodeId, usize), DomError> {
+    let sink = html5lib_parser::parse_fragment_into(
+        FragmentSink {
+            document: Document::new(),
+            unclosed: Vec::new(),
+        },
+        html,
+        context,
+        html5lib_parser::ParseOptions {
+            scripting: true,
+            ..Default::default()
+        },
+    );
+    let fragment = sink.document;
+    let unclosed = sink.unclosed;
+    let holder = create_fragment(document);
+    let source_root = fragment.root();
+    let children: Vec<NodeId> = fragment
+        .node(source_root)
+        .map(|node| node.children().to_vec())
+        .unwrap_or_default();
+    let mut copied = 0;
+    let mut map = HashMap::new();
+    for child in children {
+        import_node_mapped(&fragment, child, document, holder, &mut copied, &mut map)?;
+    }
+    mark_parsed_scripts(document, holder);
+    for source_id in unclosed {
+        if let Some(target_id) = map.get(&source_id) {
+            super::connection::mark_script_started(*target_id);
+        }
+    }
+    filter_fragment(document, holder, filter);
+    Ok((holder, copied))
+}
+
 /// Parses `html` with `context` and returns a fragment of `document` that holds
 /// the copied nodes.
 fn parse_into_fragment(
@@ -1403,26 +1649,7 @@ fn parse_into_fragment(
     html: &str,
     filter: &FragmentSanitizer,
 ) -> Result<NodeId, DomError> {
-    let fragment = zip_dom::parse_fragment(
-        html,
-        context,
-        html5lib_parser::ParseOptions {
-            scripting: true,
-            ..Default::default()
-        },
-    );
-    let holder = create_fragment(document);
-    let source_root = fragment.root();
-    let children: Vec<NodeId> = fragment
-        .node(source_root)
-        .map(|node| node.children().to_vec())
-        .unwrap_or_default();
-    let mut copied = 0;
-    for child in children {
-        import_node(&fragment, child, document, holder, &mut copied)?;
-    }
-    filter_fragment(document, holder, filter);
-    Ok(holder)
+    parse_into_fragment_count(document, context, html, filter).map(|(holder, _)| holder)
 }
 
 /// Drops the elements that a safe call and a sanitizer refuse.
@@ -1533,7 +1760,9 @@ fn reject_partial_parent(
     let _ = insertion;
     match node.data() {
         NodeData::Document => Err(DomError::Cycle),
-        NodeData::Element(element) if is_html_root(element) => Err(DomError::Cycle),
+        NodeData::Element(element) if is_html_root(element) || is_template_element(element) => {
+            Err(DomError::Cycle)
+        }
         _ => Ok(()),
     }
 }
@@ -1543,6 +1772,11 @@ fn is_html_root(element: &zip_dom::Element) -> bool {
     element.namespace() == Namespace::Html && element.name() == "html"
 }
 
+/// Returns `true` for a `template` element of the HTML namespace.
+fn is_template_element(element: &zip_dom::Element) -> bool {
+    element.name() == "template" && element.namespace_uri() == Namespace::Html.uri()
+}
+
 /// Returns `true` for a script element of the HTML or the SVG namespace, with or
 /// without a prefix.
 fn is_script_element(document: &Document, node: NodeId) -> bool {
@@ -1550,7 +1784,9 @@ fn is_script_element(document: &Document, node: NodeId) -> bool {
         Some(NodeData::Element(element)) => element,
         _ => return false,
     };
-    element.name() == "script" && matches!(element.namespace(), Namespace::Html | Namespace::Svg)
+    let namespace = element.namespace_uri();
+    element.name() == "script"
+        && (namespace == Namespace::Html.uri() || namespace == Namespace::Svg.uri())
 }
 
 /// Returns the parser context that one node gives, or the context of the
@@ -1570,11 +1806,16 @@ fn context_of(document: &Document, node: NodeId) -> Option<String> {
 /// Returns the parser context that one node gives.
 fn element_context(document: &Document, node: NodeId) -> Option<String> {
     let element = document.node(node)?.data().as_element()?;
-    Some(match element.namespace() {
-        Namespace::Html => element.name().to_owned(),
-        Namespace::Svg => format!("svg {}", element.name()),
-        Namespace::MathMl => format!("math {}", element.name()),
-    })
+    let namespace = element.namespace_uri();
+    if namespace == Namespace::Html.uri() {
+        Some(element.name().to_owned())
+    } else if namespace == Namespace::Svg.uri() {
+        Some(format!("svg {}", element.name()))
+    } else if namespace == Namespace::MathMl.uri() {
+        Some(format!("math {}", element.name()))
+    } else {
+        Some("div".to_owned())
+    }
 }
 
 /// Returns the template contents fragment of a template element.
@@ -1693,35 +1934,6 @@ pub(crate) fn set_html(
     }
     insert_before(document, node, holder, None)?;
     Ok(inserted)
-}
-
-/// Returns the text of every script element of the HTML and the SVG namespace
-/// under `nodes`, in tree order.
-///
-/// The child list of a template element holds a contents fragment, and a script
-/// inside it never runs, so the walk does not enter it.
-pub(crate) fn script_texts(document: &Document, nodes: &[NodeId]) -> Vec<String> {
-    let mut texts = Vec::new();
-    let mut stack: Vec<NodeId> = nodes.iter().rev().copied().collect();
-    while let Some(current) = stack.pop() {
-        let Some(node) = document.node(current) else {
-            continue;
-        };
-        if matches!(node.data(), NodeData::TemplateContents) {
-            continue;
-        }
-        if is_script_element(document, current) {
-            let text = text_content(document, current);
-            if !text.is_empty() {
-                texts.push(text);
-            }
-            continue;
-        }
-        for child in node.children().iter().rev() {
-            stack.push(*child);
-        }
-    }
-    texts
 }
 
 /// Returns the sibling after `node`.

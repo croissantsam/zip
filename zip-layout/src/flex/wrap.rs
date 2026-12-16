@@ -3,7 +3,7 @@
 use super::items::{Item, outer_height, row_outer};
 use super::line::{item_end, move_item};
 use super::rules;
-use crate::flex_style::{Align, Axis, Justify, Lines, Wrap, align_self, line_share, share};
+use crate::flex_style::{Align, Axis, Justify, Lines, Wrap, align_self, line_share, rtl, share};
 use crate::*;
 use zip_dom::Document;
 use zip_style::{ComputedStyle, ComputedStyles};
@@ -132,7 +132,7 @@ pub(super) fn layout(
             } else {
                 0.0
             };
-            items[index].main += share;
+            items[index].main = (items[index].main + share).max(items[index].minimum);
         }
         let used = group
             .iter()
@@ -155,7 +155,12 @@ pub(super) fn layout(
             start += leftover;
         }
         let mut cursor = start;
-        for (position, &index) in group.iter().enumerate() {
+        for position in 0..group.len() {
+            let index = if axis.reversed() {
+                group[group.len() - 1 - position]
+            } else {
+                group[position]
+            };
             if position > 0 {
                 cursor += main_gap + between;
             }
@@ -257,9 +262,78 @@ pub(super) fn layout(
             move_item(flow, item, end, 0.0, info.top + dy);
         }
     }
-    let mut extents = Vec::with_capacity(infos.len());
+    let total_main: usize = groups
+        .iter()
+        .map(|group| {
+            group
+                .iter()
+                .filter(|&&index| !items[index].collapsed)
+                .count()
+                .saturating_sub(1)
+        })
+        .sum();
+    let reverse_main = axis.reversed() ^ rtl(box_style);
+    let mut next_main = 0;
+    let min_top = infos
+        .iter()
+        .map(|info| info.top)
+        .fold(f32::INFINITY, f32::min);
+    let max_top = infos
+        .iter()
+        .map(|info| info.top)
+        .fold(f32::NEG_INFINITY, f32::max);
+    let row_rule = crate::flex_style::rule(box_style, true);
+    let cross_total = groups.len().saturating_sub(1);
+    let junction_thickness = |top: f32, height: f32, above: bool| -> f32 {
+        let Some(rule) = &row_rule else {
+            return 0.0;
+        };
+        for index in 0..cross_total {
+            let a = (content.y + infos[index].top, infos[index].cross);
+            let b = (content.y + infos[index + 1].top, infos[index + 1].cross);
+            let (start, stop) = if a.0 <= b.0 {
+                (a.0 + a.1, b.0)
+            } else {
+                (b.0 + b.1, a.0)
+            };
+            let y = start.min(stop);
+            let end = start.max(stop);
+            let edge = if above { top } else { top + height };
+            let target = if above { end } else { y };
+            if (target - edge).abs() <= 0.01 {
+                return rule.width_for(index, cross_total);
+            }
+        }
+        0.0
+    };
+    let extents: Vec<(f32, f32)> = groups
+        .iter()
+        .zip(infos.iter())
+        .map(|(_, info)| (content.y + info.top, info.cross))
+        .collect();
+    let column_over_row = box_style.is_some_and(|style| {
+        style
+            .get(zip_style::PropertyId::RuleOverlap)
+            .trim()
+            .eq_ignore_ascii_case("column-over-row")
+    });
+    if column_over_row {
+        rules::between_rows(
+            flow,
+            box_style,
+            styles,
+            items,
+            &groups,
+            &extents,
+            content.x,
+            content.width,
+            content.width,
+        );
+    }
     for (group, info) in groups.iter().zip(infos.iter()) {
         let top = content.y + info.top;
+        let top_thickness = junction_thickness(top, info.cross, true);
+        let bottom_thickness = junction_thickness(top, info.cross, false);
         rules::row_line(
             flow,
             box_style,
@@ -269,9 +343,28 @@ pub(super) fn layout(
             content.width,
             top,
             info.cross,
+            (info.top - min_top).abs() <= 0.01,
+            (info.top - max_top).abs() <= 0.01,
+            cross_gap,
+            top_thickness,
+            bottom_thickness,
+            reverse_main,
+            total_main,
+            &mut next_main,
         );
-        extents.push((top, info.cross));
     }
-    rules::between_rows(flow, box_style, &extents, content.x, content.width);
+    if !column_over_row {
+        rules::between_rows(
+            flow,
+            box_style,
+            styles,
+            items,
+            &groups,
+            &extents,
+            content.x,
+            content.width,
+            content.width,
+        );
+    }
     container
 }

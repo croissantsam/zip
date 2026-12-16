@@ -21,8 +21,8 @@ M0 foundation:
 M1:
 
 - `zip-net`: absolute URL parsing with relative resolution, data URLs, HTML
-  byte decoding, an HTTP/1.1 client, a cookie jar and an HTTP cache. It has no
-  TLS yet, so `https:` does not load.
+  byte decoding, an HTTP/1.1 client with TLS for `https:`, a cookie jar and an
+  HTTP cache.
 - `dom-tree`: the arena document, its nodes, its `TreeSink` and its parse entry
   points. It is the third brick, in `third-party/dom-tree`, and it is published
   on crates.io. The WPT html5lib cases test it over the tree.
@@ -35,7 +35,7 @@ M1:
 - The engine parses `about:blank` and non-base64 `data:text/html` URLs into a
   private document. `Page` exposes safe summaries such as the title, document
   presence and the painted canvas; DOM internals stay private.
-- Conformance: the pinned WPT and Test262 checkouts live under `tests/`, and
+- Conformance: the pinned WPT checkout lives under `tests/`, and
   `zip-wpt-html-parser` runs the html5lib parser cases natively. Every case
   runs: fragment parsing, the scripting flag and parse-time scripts exist.
   `zip-conformance` compares a run with the recorded expectations. The counts
@@ -107,7 +107,7 @@ zip-ffi/       C ABI used by external embedders
 zip-cli/       Headless browser application
 zip-shell/     SwiftUI macOS application; calls zip-ffi only
 docs/          Parts of the project charter
-tests/         Pinned WPT and Test262 suites, expectations, checker and runners
+tests/         Pinned WPT suite, expectations, checker and runners
 ```
 
 The dependency direction is one way:

@@ -5,21 +5,14 @@
 Zip runs one level of tests: level 3, the conformance suites. Level 1 is a unit
 test and level 2 is an integration test; Zip has neither.
 
-- The suites are WPT and Test262, run by the runners in `tests/tools`. They
-  decide what correct behavior is.
+- The suite is WPT, run by the runners in `tests/tools`. It decides what
+  correct behavior is.
 - When a suite case covers the behavior, that case is the test to pass. Run it
   before the change and again after it.
 - Do not write a test of your own. A behavior with no case is a gap, and
   `docs/conformance-status.md` records it.
 - Never edit an upstream case. Record a known failure in
   `tests/zip-expectations/` instead.
-
-### Test262
-
-Validates ECMAScript language and built-in conformance. `zip-test262` runs the
-pinned cases on V8 and writes a results file for `zip-conformance compare`. Use
-`--max 0` for the whole suite. The default mode sees V8; `--host` sees the
-`zip-js` realm. Only the host mode tests the realm a page uses.
 
 ### WPT
 
@@ -52,24 +45,22 @@ The format is documented in `tests/zip-expectations/README.md`.
 
 ### Conformance status
 
-`docs/conformance-status.md` reports how many WPT and Test262 tests pass, the
-completion percentage of each suite, and what does not run yet. It is the only
+`docs/conformance-status.md` reports how many WPT test files pass whole, the
+completion percentage, and what does not run yet. It is the only
 record of those numbers; `README.md` keeps none.
 
-- Report the scope of the whole suite at the pin, and use the passing checks of
-  the parts that run as the progress number. WPT completion is the parser cases
-  that pass divided by all WPT test files, so daily progress shows without
-  inflating the suite number.
+- Report the scope of the whole suite at the pin. WPT completion is the number
+  of WPT test files that pass whole divided by all WPT test files. A test file
+  carries a `testharness` script or a reftest link; support and reference files
+  do not count. A file passes only when every test it declares passes.
 - Take the counts from a real suite run, never from memory.
-- Keep the count tables in `docs/conformance-status.md`, at the top of the
-  page: one for the suites and one for the WPT areas. Do not repeat a count in
-  another section of it.
+- Keep the two count tables in `docs/conformance-status.md`, at the top of the
+  page: one for the state of all test files and one for the remaining parts.
+  Do not repeat a count in another section of it.
 - Update `docs/conformance-status.md` in the same change that moves the
   numbers. An advance is not done until the table matches a real run.
-- Completion is the passing checks divided by all tests of the full pinned
-  suite, rounded to the nearest whole percent, but with one decimal place
-  while the value is below 10 percent. The test counts stay next to the
-  percentage.
+- Completion is the passing test files divided by all test files, rounded to
+  one decimal place. The test-file counts stay next to the percentage.
 - A suite with no harness, or with no passing check yet, reports 0% and says
   why.
 

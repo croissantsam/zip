@@ -33,6 +33,16 @@
     return state;
   }
 
+  // A read result carries an own `then` set to undefined so that a page
+  // setting Object.prototype.then cannot turn a result into a thenable.
+  function iterResult(value, done) {
+    var result = { value: value, done: done };
+    Object.defineProperty(result, 'then', {
+      value: undefined, writable: true, configurable: true
+    });
+    return result;
+  }
+
   function domException(message, name) {
     if (typeof globalThis.DOMException === 'function') {
       return new globalThis.DOMException(message, name);
@@ -53,7 +63,7 @@
     if (count < bytes.length) {
       state.queue.unshift(bytes.subarray(count));
     }
-    return { value: new Uint8Array(view.buffer, view.byteOffset, count), done: false };
+    return iterResult(new Uint8Array(view.buffer, view.byteOffset, count), false);
   }
 
   // Resolves the reader that waits for the next chunk, or rejects it when the
@@ -72,7 +82,7 @@
       while (state.waiters.length > 0 && state.queue.length > 0) {
         var waiter = state.waiters.shift();
         if (waiter.view === undefined) {
-          waiter.resolve({ value: state.queue.shift(), done: false });
+          waiter.resolve(iterResult(state.queue.shift(), false));
         } else {
           waiter.resolve(byobDeliver(state, waiter.view));
         }
@@ -83,12 +93,10 @@
       while (state.waiters.length > 0) {
         var done = state.waiters.shift();
         if (done.view === undefined) {
-          done.resolve({ value: undefined, done: true });
+          done.resolve(iterResult(undefined, true));
         } else {
-          done.resolve({
-            value: new Uint8Array(done.view.buffer, done.view.byteOffset, 0),
-            done: true
-          });
+          done.resolve(iterResult(
+            new Uint8Array(done.view.buffer, done.view.byteOffset, 0), true));
         }
       }
     }
@@ -130,10 +138,10 @@
       return Promise.reject(state.error);
     }
     if (state.queue.length > 0) {
-      return Promise.resolve({ value: state.queue.shift(), done: false });
+      return Promise.resolve(iterResult(state.queue.shift(), false));
     }
     if (state.closed) {
-      return Promise.resolve({ value: undefined, done: true });
+      return Promise.resolve(iterResult(undefined, true));
     }
     var promise = new Promise(function (resolve, reject) {
       state.waiters.push({ resolve: resolve, reject: reject });
@@ -157,10 +165,8 @@
       return Promise.resolve(byobDeliver(state, view));
     }
     if (state.closed) {
-      return Promise.resolve({
-        value: new Uint8Array(view.buffer, view.byteOffset, 0),
-        done: true
-      });
+      return Promise.resolve(iterResult(
+        new Uint8Array(view.buffer, view.byteOffset, 0), true));
     }
     var promise = new Promise(function (resolve, reject) {
       state.waiters.push({ resolve: resolve, reject: reject, view: view });
@@ -368,6 +374,75 @@
   globalThis.__zipReadableDisturbed = function (stream) {
     var state = STREAMS.get(stream);
     return state !== undefined && state.disturbed === true;
+  };
+
+  // Copies a chunk the way structured clone does for the second branch of a
+  // tee: buffers and views get fresh storage with the same type and offset.
+  function cloneChunk(chunk) {
+    if (chunk instanceof ArrayBuffer) {
+      return chunk.slice(0);
+    }
+    if (ArrayBuffer.isView(chunk)) {
+      var copy = chunk.buffer.slice(0);
+      if (chunk instanceof DataView) {
+        return new DataView(copy, chunk.byteOffset, chunk.byteLength);
+      }
+      return new chunk.constructor(copy, chunk.byteOffset, chunk.length);
+    }
+    return chunk;
+  }
+
+  // Splits the stream into two branches that receive the same chunks.
+  ReadableStream.prototype.tee = function tee() {
+    var state = stateOf(this);
+    if (state.reader !== null) {
+      throw new TypeError('The stream is locked');
+    }
+    var controllers = [null, null];
+    var cancelled = [false, false];
+    var reader = this.getReader();
+    function branch(index) {
+      return new ReadableStream({
+        start: function (controller) { controllers[index] = controller; },
+        cancel: function (reason) {
+          cancelled[index] = true;
+          if (cancelled[0] && cancelled[1]) {
+            return reader.cancel(reason);
+          }
+          return undefined;
+        }
+      });
+    }
+    var first = branch(0);
+    var second = branch(1);
+    function pump() {
+      reader.read().then(function (result) {
+        if (result.done) {
+          controllers[0].close();
+          controllers[1].close();
+          return;
+        }
+        if (!cancelled[0]) {
+          try {
+            controllers[0].enqueue(result.value);
+          } catch (error) {}
+        }
+        if (!cancelled[1]) {
+          try {
+            controllers[1].enqueue(cloneChunk(result.value));
+          } catch (error) {}
+        }
+        if (cancelled[0] && cancelled[1]) {
+          return;
+        }
+        pump();
+      }, function (error) {
+        controllers[0].error(error);
+        controllers[1].error(error);
+      });
+    }
+    pump();
+    return [first, second];
   };
 
   ReadableStream.prototype.pipeTo = function pipeTo(destination, options) {

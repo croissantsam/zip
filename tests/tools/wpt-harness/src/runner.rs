@@ -9,13 +9,14 @@ use crate::http::Server;
 use crate::scripts::{Extraction, PageScript, extract, extract_xml, wrap_script_test};
 use std::error::Error;
 use std::fmt;
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use zip_conformance::ObservedStatus;
 use zip_engine::{
     FrameSource, HttpNetwork, Page, ScriptRealm, ScriptSource, SharedNetwork, ViewportSize,
 };
-use zip_net::{DataUrl, Url};
+use zip_net::{Client, DataUrl, Url};
 
 /// The outcome of one test file.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -333,11 +334,16 @@ fn parse_report(text: &str) -> Option<Report> {
 /// A frame inside the file asks for its `src` through the host loader, which
 /// requests it from the server, as a browser does.
 fn run_document(server: &Server, path: &str) -> FileOutcome {
-    let html = match server.get(path) {
-        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+    let (bytes, headers) = match server.get_with_headers(path) {
+        Ok(response) => response,
         Err(error) => return failure(path, format!("cannot load the test file: {error}")),
     };
-    run_html(server, path, &html)
+    let html = String::from_utf8_lossy(&bytes).into_owned();
+    let referrer_policy = headers
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("referrer-policy"))
+        .map(|(_, value)| value.as_str());
+    run_html(server, path, &html, referrer_policy)
 }
 
 /// Runs one `.any.js` or `.window.js` test as the document the WPT server
@@ -355,7 +361,7 @@ fn run_script_test(server: &Server, path: &str) -> FileOutcome {
     if let Some(reason) = wrapper.skip {
         return skipped(path, reason);
     }
-    run_html(server, path, &wrapper.html)
+    run_html(server, path, &wrapper.html, None)
 }
 
 /// The markup that a live parse reads into the document of the page.
@@ -386,7 +392,7 @@ fn run_xml_document(server: &Server, path: &str) -> FileOutcome {
     };
     let extraction = extract_xml(&document, path);
     let page = Page::from_document(zip_dom::Document::new_xml(), ViewportSize::new(1024, 768));
-    run_scripts(server, path, page, extraction, LiveInput::Xml(text))
+    run_scripts(server, path, page, extraction, LiveInput::Xml(text), None)
 }
 
 /// Runs the scripts of one HTML test document and records the result.
@@ -395,8 +401,8 @@ fn run_xml_document(server: &Server, path: &str) -> FileOutcome {
 /// relative `fetch` and `document.URL` resolve against it, as they do in a
 /// browser. A page without that address reads an empty document URL, and a
 /// relative action becomes an invalid URL.
-fn run_html(server: &Server, path: &str, html: &str) -> FileOutcome {
-    let url = format!("{}/{path}", server.origin());
+fn run_html(server: &Server, path: &str, html: &str, referrer_policy: Option<&str>) -> FileOutcome {
+    let url = format!("{}/{path}", page_origin(server, path));
     let viewport = ViewportSize::new(1024, 768);
     let page = Page::from_html_at_url("", viewport, &url)
         .unwrap_or_else(|_| Page::from_html("", viewport));
@@ -406,7 +412,21 @@ fn run_html(server: &Server, path: &str, html: &str) -> FileOutcome {
         page,
         extract(html, path),
         LiveInput::Html(html.to_owned()),
+        referrer_policy,
     )
+}
+
+/// Returns the origin the harness serves one test file from.
+///
+/// A file whose name carries `.https.` runs from the HTTPS listener, with the
+/// secure scheme that its tests read from `self.location.protocol` and from
+/// `get_host_info()`.
+fn page_origin(server: &Server, path: &str) -> String {
+    if path.contains(".https.") {
+        server.https_origin()
+    } else {
+        server.origin()
+    }
 }
 
 /// Decodes a `data:` script source, or returns `None` for another URL.
@@ -427,6 +447,7 @@ fn run_scripts(
     mut page: Page,
     extraction: Extraction,
     input: LiveInput,
+    referrer_policy: Option<&str>,
 ) -> FileOutcome {
     if extraction.module {
         return skipped(path, "ES module test needs module loading");
@@ -474,22 +495,30 @@ fn run_scripts(
     let base = Path::new(path)
         .parent()
         .map_or_else(PathBuf::new, Path::to_path_buf);
+    let origin = page_origin(server, path);
     // A page reaches the suite server through the HTTP client of the engine.
     // The base URL is the directory of the test file, so a relative `fetch`
     // resolves as it does against the URL of the document in a browser.
     let directory = base.to_string_lossy();
     let directory = directory.trim_matches('/');
     let base_url = if directory.is_empty() {
-        format!("{}/", server.origin())
+        format!("{origin}/")
     } else {
-        format!("{}/{directory}/", server.origin())
+        format!("{origin}/{directory}/")
     };
-    let network = match HttpNetwork::with_base(&base_url) {
+    let loopback = IpAddr::V4(Ipv4Addr::LOCALHOST);
+    let client = match Client::new().with_root_certificate(server.root_certificate()) {
+        Ok(client) => client
+            .with_host_suffix("web-platform.test", loopback)
+            .with_host_suffix("not-web-platform.test", loopback),
+        Err(error) => return failure(path, format!("cannot trust the test root: {error}")),
+    };
+    let network = match HttpNetwork::with_base_and_client(&base_url, client) {
         Ok(network) => SharedNetwork::new(network),
         Err(error) => return failure(path, format!("cannot set the page network: {error}")),
     };
     page.set_network(Some(Box::new(network.clone())));
-    let frame_origin = server.origin();
+    let frame_origin = origin.clone();
     // A frame navigation is a request of the page, so it goes through the
     // client of the page: the jar reads the cookies it sends and keeps the
     // ones the reply sets.
@@ -501,7 +530,7 @@ fn run_scripts(
     // A worker loads its script and `importScripts` as requests of the page,
     // including `testharness.js`, which the page parser skips because the
     // harness already ran it.
-    let worker_origin = server.origin();
+    let worker_origin = origin.clone();
     let worker_network = network.clone();
     let worker_base = base.clone();
     page.set_worker_script_loader(Some(Box::new(move |url: &str| {
@@ -509,7 +538,7 @@ fn run_scripts(
     })));
     // An external script is also a request of the page, and its response type
     // decides whether the MIME type blocks its execution.
-    let script_origin = server.origin();
+    let script_origin = origin.clone();
     let script_network = network.clone();
     page.set_script_loader(Some(Box::new(move |url: &str| {
         // The harness and driver scripts already ran before the parse, so the
@@ -524,6 +553,7 @@ fn run_scripts(
                 text: String::new(),
                 content_type: Some("text/javascript".to_owned()),
                 nosniff: false,
+                referrer_policy: None,
                 url: url.to_owned(),
             });
         }
@@ -533,7 +563,15 @@ fn run_scripts(
         Ok(realm) => realm,
         Err(error) => return failure(path, format!("cannot open a script realm: {error}")),
     };
-    let origin = server.origin();
+    if let Some(policy) = referrer_policy {
+        let source = format!("document.__zipReferrerPolicy = {policy:?};");
+        if let Err(error) = realm.eval(&source) {
+            return failure(
+                path,
+                format!("cannot set the document referrer policy: {error}"),
+            );
+        }
+    }
     // A script can loop forever, such as a custom element constructor that
     // rebuilds the tree it walks. A watchdog thread stops the script when the
     // file runs past the limit, so one file cannot hold the whole run.
@@ -608,15 +646,17 @@ struct ResourceTarget {
 /// A path that leaves the suite, an empty path and a path with a backslash
 /// give `None`. Only loopback origins are accepted.
 fn resolve_resource(origin: &str, base: &Path, url: &str) -> Option<ResourceTarget> {
-    let (request_origin, rest) = match url.strip_prefix("http://") {
-        Some(rest) => {
-            let (authority, path) = rest.split_once('/')?;
-            if !is_loopback_authority(authority) {
-                return None;
-            }
-            (format!("http://{authority}"), format!("/{path}"))
+    let (request_origin, rest) = if let Some((scheme, rest)) = url.split_once("://") {
+        if scheme != "http" && scheme != "https" {
+            return None;
         }
-        None => (origin.to_owned(), url.to_owned()),
+        let (authority, path) = rest.split_once('/')?;
+        if !is_loopback_authority(authority) {
+            return None;
+        }
+        (format!("{scheme}://{authority}"), format!("/{path}"))
+    } else {
+        (origin.to_owned(), url.to_owned())
     };
     let (path, query) = match rest.split_once('?') {
         Some((path, query)) => (path, Some(query.split('#').next().unwrap_or(""))),
@@ -684,13 +724,7 @@ fn frame_source(
     if std::env::var_os("ZIP_HARNESS_DEBUG").is_some() {
         eprintln!("frame {}: status {}", target.url, response.status);
     }
-    let header = |name: &str| {
-        response
-            .headers
-            .iter()
-            .find(|(field, _)| field.eq_ignore_ascii_case(name))
-            .map(|(_, value)| value.as_str())
-    };
+    let header = |name: &str| combined_header(&response.headers, name);
     if !(200..300).contains(&response.status) {
         // A browser shows an error document for a 4xx or 5xx reply: the frame
         // navigates, fires `load`, and its location keeps the address it asked
@@ -716,7 +750,7 @@ fn frame_source(
     // sheet or any other resource is served byte for byte: a marker added to a
     // `.js` file makes it start with `<script>`, so the frame runs nothing at
     // all, and its own copy of `testdriver.js` never installs the driver.
-    let content_type = header("content-type").map(str::to_owned);
+    let content_type = header("content-type").and_then(|value| zip_net::extract_mime_type(&value));
     let document = match content_type.as_deref() {
         Some(field) => field
             .split(';')
@@ -775,21 +809,12 @@ fn script_source(
     if !(200..300).contains(&response.status) {
         return None;
     }
-    let header = |name: &str| {
-        response
-            .headers
-            .iter()
-            .find(|(field, _)| field.eq_ignore_ascii_case(name))
-            .map(|(_, value)| value.as_str())
-    };
+    let header = |name: &str| combined_header(&response.headers, name);
     Some(ScriptSource {
         text: String::from_utf8_lossy(&response.body).into_owned(),
-        content_type: header("content-type").map(str::to_owned),
-        nosniff: header("x-content-type-options").is_some_and(|field| {
-            field
-                .split(',')
-                .any(|part| part.trim().eq_ignore_ascii_case("nosniff"))
-        }),
+        content_type: header("content-type").and_then(|value| zip_net::extract_mime_type(&value)),
+        referrer_policy: header("referrer-policy"),
+        nosniff: determine_nosniff(&response.headers),
         url: response.url,
     })
 }
@@ -945,12 +970,38 @@ const FRAME_DRIVER: &str = r#"(function () {
   }
 })();"#;
 
+/// Returns every value of one header, joined as the Fetch standard joins a
+/// header list: with a comma and a space, in wire order.
+fn combined_header(headers: &[(String, String)], name: &str) -> Option<String> {
+    let values: Vec<&str> = headers
+        .iter()
+        .filter(|(field, _)| field.eq_ignore_ascii_case(name))
+        .map(|(_, value)| value.as_str())
+        .collect();
+    (!values.is_empty()).then(|| values.join(", "))
+}
+
+/// Reports whether a response asks for `nosniff`, as "determine nosniff"
+/// does: only the first item of the comma-separated value counts.
+fn determine_nosniff(headers: &[(String, String)]) -> bool {
+    combined_header(headers, "x-content-type-options").is_some_and(|value| {
+        value
+            .split(',')
+            .next()
+            .unwrap_or("")
+            .trim_matches(['\t', '\n', '\r', ' '])
+            .eq_ignore_ascii_case("nosniff")
+    })
+}
+
 /// Reports whether `authority` names this machine, with or without a port.
 fn is_loopback_authority(authority: &str) -> bool {
+    let host = authority.split(':').next().unwrap_or("");
     matches!(
-        authority.split(':').next().unwrap_or(""),
-        "127.0.0.1" | "localhost" | "web-platform.test"
-    )
+        host,
+        "127.0.0.1" | "localhost" | "web-platform.test" | "not-web-platform.test"
+    ) || host.ends_with(".web-platform.test")
+        || host.ends_with(".not-web-platform.test")
 }
 
 /// The longest time one test file may run before the harness stops it.
@@ -1223,7 +1274,7 @@ fn classify(path: &str, report: Report, first_failure: Option<String>) -> FileOu
 
 /// Returns `text` as one short line for a log.
 fn one_line(text: &str) -> String {
-    const LIMIT: usize = 20000;
+    const LIMIT: usize = 300;
     let mut out = String::with_capacity(text.len().min(LIMIT));
     for character in text.chars() {
         if out.len() >= LIMIT {

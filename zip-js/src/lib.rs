@@ -55,6 +55,7 @@ mod navigation;
 mod net;
 mod observable;
 mod order;
+mod origin;
 mod parser;
 mod positional;
 mod processing;
@@ -67,6 +68,7 @@ mod shadow;
 mod storage;
 mod streaming;
 mod style;
+mod svg;
 mod tokens;
 mod traversal;
 mod url_api;
@@ -116,6 +118,8 @@ pub struct ScriptSource {
     pub content_type: Option<String>,
     /// Whether the response carries `X-Content-Type-Options: nosniff`.
     pub nosniff: bool,
+    /// The `Referrer-Policy` field of the response, if it has one.
+    pub referrer_policy: Option<String>,
     /// URL of the response after redirects, or empty when the host does not know it.
     pub url: String,
 }

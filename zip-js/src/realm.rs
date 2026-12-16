@@ -4,7 +4,7 @@ use crate::ScriptError;
 use crate::ScriptHost;
 use std::cell::RefCell;
 use std::collections::HashMap;
-use v8::{Context, Global, Local, Object, OwnedIsolate, PinScope};
+use v8::{Context, Global, Local, Object, OwnedIsolate, PinScope, Weak};
 use zip_dom::NodeId;
 
 thread_local! {
@@ -18,14 +18,16 @@ thread_local! {
     /// A frame realm needs it to build the wrapper of a page node, and the page
     /// needs it to build the wrapper of a frame node.
     static PAGE_REALM: RefCell<Option<Global<Context>>> = const { RefCell::new(None) };
-    /// One wrapper per node, shared by every realm of the page.
+    /// One weak wrapper per node, shared by every realm of the page.
     ///
     /// A node has one wrapper in a browser, whichever realm reads it, and the
     /// object carries the prototypes of the realm that owns the node. The table
     /// is indexed by node id, so it holds one slot per node of the session
-    /// arena and is freed with the realm: it cannot outgrow the document, and
-    /// it never keeps a node of a finished realm alive.
-    static NODE_WRAPPERS: RefCell<Vec<Option<Global<Object>>>> = const { RefCell::new(Vec::new()) };
+    /// arena and is freed with the realm. A weak handle keeps a wrapper that
+    /// the page still holds, and lets the collector free the wrappers of nodes
+    /// the page dropped: a test file that builds many trees must not retain
+    /// every wrapper until the realm closes.
+    static NODE_WRAPPERS: RefCell<Vec<Option<Weak<Object>>>> = const { RefCell::new(Vec::new()) };
     /// The realm root of a document root that is neither the page nor a frame:
     /// a document a script made, whose realm is the realm that made it.
     static DOCUMENT_REALMS: RefCell<HashMap<u32, u32>> = RefCell::new(HashMap::new());
@@ -145,19 +147,19 @@ pub(crate) fn node_wrapper<'s>(
     NODE_WRAPPERS.with(|cell| {
         let wrappers = cell.borrow();
         let wrapper = wrappers.get(node.get() as usize)?.as_ref()?;
-        Some(Local::new(scope, wrapper))
+        wrapper.to_local(scope)
     })
 }
 
 /// Stores the wrapper of one node for every realm of the page.
-pub(crate) fn remember_wrapper(scope: &PinScope<'_, '_>, node: NodeId, object: Local<'_, Object>) {
+pub(crate) fn remember_wrapper(scope: &mut PinScope<'_, '_>, node: NodeId, object: Local<'_, Object>) {
     let index = node.get() as usize;
     NODE_WRAPPERS.with(|cell| {
         let mut wrappers = cell.borrow_mut();
         if wrappers.len() <= index {
             wrappers.resize_with(index + 1, || None);
         }
-        wrappers[index] = Some(Global::new(scope, object));
+        wrappers[index] = Some(Weak::new(scope, object));
     });
 }
 
@@ -404,14 +406,10 @@ pub(crate) fn remember_adopted(scope: &PinScope<'_, '_>, child: NodeId, old: Nod
 /// a cached wrapper of an old node would otherwise answer for a new node of
 /// another kind. The wrapper of the document root stays, because the page
 /// keeps its one `document` object.
-pub(crate) fn reset_document_wrappers(scope: &mut PinScope<'_, '_>) {
+pub(crate) fn reset_document_wrappers(_scope: &mut PinScope<'_, '_>) {
     let Some(root) = super::with_session(|session| Some(session.document.root())).flatten() else {
         return;
     };
-    let global = scope.get_current_context().global(scope);
-    if let Some(key) = super::bindings::string(scope, "__zipNodeCache") {
-        let _ = global.set(scope, key.into(), Object::new(scope).into());
-    }
     NODE_WRAPPERS.with(|cell| {
         let mut wrappers = cell.borrow_mut();
         let slot = wrappers
@@ -463,6 +461,8 @@ pub(crate) fn close_frame_realms() {
     OWNER_DOCUMENTS.with(|cell| cell.borrow_mut().clear());
     TEMPLATE_OWNERS.with(|cell| cell.borrow_mut().clear());
     super::connection::clear();
+    super::custom_elements::clear();
+    super::shadow::clear();
     super::worker::clear();
 }
 

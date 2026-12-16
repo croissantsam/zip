@@ -178,7 +178,11 @@ fn push<'a>(
             || parts.size.is_some()
             || parts.clip.is_some()
             || second.image.is_some();
-        if !named && !value.trim().eq_ignore_ascii_case("none") {
+        let all_none = value.split(',').all(|layer| {
+            let layer = layer.trim();
+            layer.is_empty() || layer.eq_ignore_ascii_case("none")
+        });
+        if !named && !all_none {
             // A value that names no part the reader knows is not a background:
             // it must not reset anything.
             return 0;
@@ -331,6 +335,15 @@ fn push<'a>(
                 value,
                 PropertyId::BorderLeftWidth,
                 PropertyId::BorderLeftStyle,
+                PropertyId::BorderLeftColor,
+            );
+        } else if name.eq_ignore_ascii_case("border-bottom") {
+            push_side(
+                &mut add,
+                value,
+                PropertyId::BorderBottomWidth,
+                PropertyId::BorderBottomStyle,
+                PropertyId::BorderBottomColor,
             );
         } else if name.eq_ignore_ascii_case("border-right") {
             push_side(
@@ -338,6 +351,7 @@ fn push<'a>(
                 value,
                 PropertyId::BorderRightWidth,
                 PropertyId::BorderRightStyle,
+                PropertyId::BorderColor,
             );
         }
         return 0;
@@ -369,13 +383,95 @@ fn push<'a>(
         return 0;
     }
 
+    if name.eq_ignore_ascii_case("overflow") {
+        let Some((across, down)) = shorthand::overflow_axes(value) else {
+            return 1;
+        };
+        add(PropertyId::Overflow, across, 0);
+        add(PropertyId::OverflowY, down, 1);
+        return 0;
+    }
+
     if name.eq_ignore_ascii_case("overflow-x") || name.eq_ignore_ascii_case("overflow-y") {
-        // The computed style keeps one overflow value, so the horizontal and the
-        // vertical declaration share a slot and the last one written wins.
         let Some(value) = shorthand::overflow(value) else {
             return 1;
         };
-        add(PropertyId::Overflow, value, 0);
+        let property = if name.eq_ignore_ascii_case("overflow-x") {
+            PropertyId::Overflow
+        } else {
+            PropertyId::OverflowY
+        };
+        add(property, value, 0);
+        return 0;
+    }
+
+    if name.eq_ignore_ascii_case("rule-break")
+        || name.eq_ignore_ascii_case("row-rule-break")
+        || name.eq_ignore_ascii_case("column-rule-break")
+    {
+        let value = value.trim();
+        let valid = value.eq_ignore_ascii_case("normal")
+            || value.eq_ignore_ascii_case("intersection")
+            || value.eq_ignore_ascii_case("none");
+        if !valid {
+            return 1;
+        }
+        if name.eq_ignore_ascii_case("rule-break") {
+            add(PropertyId::RuleBreak, value, 0);
+        } else if name.eq_ignore_ascii_case("row-rule-break") {
+            add(PropertyId::RowRuleBreak, value, 0);
+        } else {
+            add(PropertyId::ColumnRuleBreak, value, 0);
+        }
+        return 0;
+    }
+
+    if name.eq_ignore_ascii_case("rule-inset")
+        || name.eq_ignore_ascii_case("row-rule-inset")
+        || name.eq_ignore_ascii_case("column-rule-inset")
+    {
+        let parts: Vec<&str> = value.split_whitespace().collect();
+        if parts.is_empty() || parts.len() > 4 {
+            return 1;
+        }
+        let (cap_start, cap_end, junction_start, junction_end) = match parts.as_slice() {
+            [all] => (*all, *all, *all, *all),
+            [block, inline] => (*block, *block, *inline, *inline),
+            [first, second, third] => (*first, *second, *third, *second),
+            [a, b, c, d] => (*a, *b, *c, *d),
+            _ => return 1,
+        };
+        let mut offset = 0;
+        if name.eq_ignore_ascii_case("rule-inset") || name.eq_ignore_ascii_case("row-rule-inset") {
+            add(PropertyId::RowRuleInsetCapStart, cap_start, offset);
+            add(PropertyId::RowRuleInsetCapEnd, cap_end, offset + 1);
+            add(
+                PropertyId::RowRuleInsetJunctionStart,
+                junction_start,
+                offset + 2,
+            );
+            add(
+                PropertyId::RowRuleInsetJunctionEnd,
+                junction_end,
+                offset + 3,
+            );
+            offset += 4;
+        }
+        if name.eq_ignore_ascii_case("rule-inset") || name.eq_ignore_ascii_case("column-rule-inset")
+        {
+            add(PropertyId::ColumnRuleInsetCapStart, cap_start, offset);
+            add(PropertyId::ColumnRuleInsetCapEnd, cap_end, offset + 1);
+            add(
+                PropertyId::ColumnRuleInsetJunctionStart,
+                junction_start,
+                offset + 2,
+            );
+            add(
+                PropertyId::ColumnRuleInsetJunctionEnd,
+                junction_end,
+                offset + 3,
+            );
+        }
         return 0;
     }
 
@@ -383,10 +479,26 @@ fn push<'a>(
         || name.eq_ignore_ascii_case("column-rule")
         || name.eq_ignore_ascii_case("rule")
     {
-        // A gap rule names a width, a style and a color. The computed style
-        // holds one rule, so the row and the column share it and the last one
-        // written wins.
-        push_rule(&mut add, value);
+        // A gap rule names a width, a style and a color. Row and column rules
+        // keep separate slots; `rule` writes both axes.
+        if name.eq_ignore_ascii_case("row-rule") || name.eq_ignore_ascii_case("rule") {
+            push_rule(
+                &mut add,
+                value,
+                PropertyId::RowRuleWidth,
+                PropertyId::RowRuleStyle,
+                PropertyId::RowRuleColor,
+            );
+        }
+        if name.eq_ignore_ascii_case("column-rule") || name.eq_ignore_ascii_case("rule") {
+            push_rule(
+                &mut add,
+                value,
+                PropertyId::ColumnRuleWidth,
+                PropertyId::ColumnRuleStyle,
+                PropertyId::ColumnRuleColor,
+            );
+        }
         return 0;
     }
 
@@ -461,6 +573,34 @@ fn push<'a>(
             wrap.unwrap_or(PropertyId::FlexWrap.initial()),
             1,
         );
+        return 0;
+    }
+
+    if name.eq_ignore_ascii_case("columns") {
+        // `columns` names a column count and a column width, in either order.
+        // `auto` leaves the matching longhand at its initial value.
+        let mut count = "auto";
+        let mut width = "auto";
+        let mut valid = true;
+        let mut seen = 0;
+        for word in value.split_whitespace() {
+            seen += 1;
+            if word.eq_ignore_ascii_case("auto") {
+                continue;
+            }
+            if word.chars().all(|ch| ch.is_ascii_digit()) {
+                count = word;
+            } else if is_length(word) {
+                width = word;
+            } else {
+                valid = false;
+            }
+        }
+        if !valid || seen == 0 || seen > 2 {
+            return 1;
+        }
+        add(PropertyId::ColumnCount, count, 0);
+        add(PropertyId::ColumnWidth, width, 1);
         return 0;
     }
 
@@ -849,7 +989,7 @@ fn flow_value(property: PropertyId, value: &str) -> Option<&str> {
             shorthand::offset(value)
         }
         PropertyId::Float => shorthand::float(value),
-        PropertyId::Overflow => shorthand::overflow(value),
+        PropertyId::Overflow | PropertyId::OverflowY => shorthand::overflow(value),
         PropertyId::FlexWrap => value::flex_wrap_longhand(value),
         PropertyId::AlignContent => value::align_content(value),
         PropertyId::Clear => value::clear(value),
@@ -942,30 +1082,26 @@ fn push_side<'a>(
     value: &'a str,
     width: PropertyId,
     style: PropertyId,
+    color: PropertyId,
 ) {
     let parts = value::border(value);
     add(width, parts.width.unwrap_or(width.initial()), 0);
     add(style, parts.style.unwrap_or(style.initial()), 1);
+    add(color, parts.color.unwrap_or(color.initial()), 2);
 }
 
 /// Adds the three parts of a gap rule: width, style and color.
-fn push_rule<'a>(add: &mut impl FnMut(PropertyId, &'a str, usize), value: &'a str) {
+fn push_rule<'a>(
+    add: &mut impl FnMut(PropertyId, &'a str, usize),
+    value: &'a str,
+    width: PropertyId,
+    style: PropertyId,
+    color: PropertyId,
+) {
     let parts = value::border(value);
-    add(
-        PropertyId::RuleWidth,
-        parts.width.unwrap_or(PropertyId::RuleWidth.initial()),
-        0,
-    );
-    add(
-        PropertyId::RuleStyle,
-        parts.style.unwrap_or(PropertyId::RuleStyle.initial()),
-        1,
-    );
-    add(
-        PropertyId::RuleColor,
-        parts.color.unwrap_or(PropertyId::RuleColor.initial()),
-        2,
-    );
+    add(width, parts.width.unwrap_or(width.initial()), 0);
+    add(style, parts.style.unwrap_or(style.initial()), 1);
+    add(color, parts.color.unwrap_or(color.initial()), 2);
 }
 
 /// Writes the winning value of every property into `style`.

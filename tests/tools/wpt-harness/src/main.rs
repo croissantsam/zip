@@ -25,9 +25,10 @@ Options:
   -h, --help         Print this help
   -V, --version      Print the version
 
-The harness serves the checkout over loopback HTTP, loads each document test
-over that server, runs testharness.js and the test scripts through the engine,
-and records one result per test file. Compare the run with the expectations:
+The harness serves the checkout over loopback HTTP and HTTPS, loads each
+document test over the server of its scheme, runs testharness.js and the test
+scripts through the engine, and records one result per test file. Compare the
+run with the expectations:
 
   cargo run -p zip-wpt-harness -- dom --out target/wpt.dom.results
   cargo run -p zip-conformance -- compare \\\
@@ -204,11 +205,12 @@ fn run(options: &Options) -> Result<(), String> {
 
 /// Serves the checkout until the process is stopped.
 ///
-/// The two origins go to stdout, so a person or a client can point at them.
+/// The origins go to stdout, so a person or a client can point at them.
 fn serve(suite: &Path) -> Result<(), String> {
     let server = zip_wpt_harness::HarnessServer::start(suite)?;
     println!("origin {}", server.origin());
     println!("second origin {}", server.second_origin());
+    println!("https origin {}", server.https_origin());
     loop {
         std::thread::sleep(std::time::Duration::from_secs(3600));
     }

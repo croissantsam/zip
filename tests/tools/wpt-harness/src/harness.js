@@ -39,7 +39,6 @@
     scriptErrors: [],
     cancelled: Object.create(null),
     firstFailure: null,
-    allFailures: [],
     harnessLoaded: false,
     harnessStatus: -1
   };
@@ -193,7 +192,6 @@
   }
 
   function recordFailure(text) {
-    state.allFailures.push(String(text));
     if (state.firstFailure === null) {
       state.firstFailure = String(text);
     }
@@ -952,7 +950,7 @@
     },
 
     error: function () {
-      return state.allFailures.join(' || ') || '';
+      return state.firstFailure === null ? '' : state.firstFailure;
     }
   };
 })();

@@ -1,6 +1,6 @@
 # Conformance expectations
 
-Versioned expectation files for the pinned WPT and Test262 suites. The main file
+Versioned expectation files for the pinned WPT suite. The main file
 is named `<suite>.expectations`; WPT also has `wpt.dom.expectations` for the
 browser harness subset. A suite runner writes one results file per run.
 
@@ -24,9 +24,8 @@ browser harness subset. A suite runner writes one results file per run.
 | `wpt.cookies.expectations` | WPT `3d7a5a5` | Known failures and skips of the `cookies/` cases |
 | `wpt.xhr.expectations` | WPT `3d7a5a5` | Known failures and skips of the `xhr/` cases |
 | `wpt.url.expectations` | WPT `3d7a5a5` | Known failures and skips of the `url/` cases |
+| `wpt.css.expectations` | WPT `3d7a5a5` | Known failures and skips of the `css/` testharness cases |
 | `wpt.reftest.expectations` | WPT `3d7a5a5` | Known failures and skips of the `css/` reftests, each with a reason |
-| `test262.expectations` | Test262 `e4a5a93b` | Known failures and skips of the Test262 files on bare V8 |
-| `test262.host.expectations` | Test262 `e4a5a93b` | Known failures and skips of the Test262 files in the Zip host realm |
 
 The counts of the last run are in
 [`../docs/conformance-status.md`](../docs/conformance-status.md).
@@ -42,11 +41,11 @@ same harness. The `wpt.svg.expectations`, `wpt.referrer-policy.expectations`,
 `wpt.navigation-api.expectations` and `wpt.webvtt.expectations` entries cover
 their areas, through the same harness. `wpt.conformance-checkers.expectations`
 records that area with 0 tests: it checks markup, not browser behavior. The `wpt.fetch.expectations` entries cover `fetch/`, through the same harness. The `wpt.cookies.expectations` and
-`wpt.xhr.expectations` entries cover `cookies/` and `xhr/` the same way. The `test262.expectations` entries cover the Test262
-files on bare V8, and `test262.host.expectations` covers them in the Zip host
-realm; both run by `zip-test262`. The
-`wpt.url.expectations` entries cover `url/`, run by `zip-wpt-url` against the
-`whatwg-url-parser` brick.
+`wpt.xhr.expectations` entries cover `cookies/` and `xhr/` the same way. The
+`wpt.css.expectations` entries cover the `css/` testharness cases, run by
+`zip-wpt-harness`; reftests and support files without a testharness script are
+not recorded there. The `wpt.url.expectations` entries cover `url/`, run by
+`zip-wpt-url` against the `whatwg-url-parser` brick.
 
 ## Why these files exist
 
@@ -75,7 +74,7 @@ skip css/selectors/has.html @css selectors are not parsed yet
 Rules:
 
 - `#` starts a comment. Blank lines are ignored.
-- `suite NAME` is required, once. Use `wpt` or `test262`.
+- `suite NAME` is required, once. Use `wpt`.
 - `revision PIN` is required, once. It is the lowercase forty character commit
   hash that the suite submodule is checked out at.
 - `fail PATH OWNER REASON` records a test that runs and fails.
@@ -161,15 +160,12 @@ for real.
 
 ## Pinning a suite
 
-The suites are already added as shallow submodules pinned to one commit. The
+The suite is already added as a shallow submodule pinned to one commit. The
 steps below show how, and how to change a pin:
 
 ```sh
 git submodule add --depth 1 https://github.com/web-platform-tests/wpt tests/wpt
 git -C tests/wpt rev-parse HEAD    # the value for the revision line
-
-git submodule add --depth 1 https://github.com/tc39/test262 tests/test262
-git -C tests/test262 rev-parse HEAD
 ```
 
 To move a pin, check out the new commit in the submodule, update the `revision`

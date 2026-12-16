@@ -27,8 +27,25 @@ use super::bindings::{error, node_from_object, node_object, set_function, string
 use super::realm;
 use super::with_session_mut;
 use crate::ScriptError;
+use std::cell::Cell;
 use v8::{Array, FunctionCallbackArguments, Local, PinScope, ReturnValue, Value};
 use zip_dom::NodeId;
+
+thread_local! {
+    /// Whether any realm of this thread defined a custom element, or used a
+    /// custom element registry. A page that does neither skips the hooks.
+    static ACTIVE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Reports whether any custom element definition is in use on this thread.
+pub(crate) fn active() -> bool {
+    ACTIVE.with(|cell| cell.get())
+}
+
+/// Clears the flag with the realms of the page.
+pub(crate) fn clear() {
+    ACTIVE.with(|cell| cell.set(false));
+}
 
 /// The registry, the custom element state and the hooks.
 const CLASSES: &str = r#"
@@ -113,6 +130,13 @@ const CLASSES: &str = r#"
     return record;
   }
 
+  function activateLocal() {
+    globalThis.__zipCustomElementsActive = true;
+    if (typeof globalThis.__zipMarkCustomElements === 'function') {
+      globalThis.__zipMarkCustomElements();
+    }
+  }
+
   function CustomElementRegistry() {
     if (new.target === undefined) {
       throw new TypeError(
@@ -186,6 +210,7 @@ const CLASSES: &str = r#"
         attributeChanged: callback('attributeChangedCallback')
       }
     };
+    activateLocal();
     record.definitions.set(key, definition);
     record.constructors.set(constructor, definition);
     CTOR_DEFS.set(constructor, definition);
@@ -257,31 +282,34 @@ const CLASSES: &str = r#"
 
   // Walks `node` and its shadow-including descendants in tree order. The
   // contents of a template never connect, so the walk does not enter them.
+  var shadowRootOf = null;
   function walk(node, visit) {
     if (node === null || typeof node !== 'object') {
       return;
     }
     visit(node);
-    if (node.nodeType === 1) {
+    var type = node.nodeType;
+    if (type !== 1 && type !== 9 && type !== 11) {
+      return;
+    }
+    if (type === 1) {
       if (node.localName === 'template' && node.content !== null &&
           node.content !== undefined) {
         return;
       }
-      var shadow = typeof globalThis.__zipShadowRootOf === 'function'
-        ? globalThis.__zipShadowRootOf(node) : null;
+      if (shadowRootOf === null && typeof globalThis.__zipShadowRootOf === 'function') {
+        shadowRootOf = globalThis.__zipShadowRootOf;
+      }
+      var shadow = shadowRootOf === null ? null : shadowRootOf(node);
       if (shadow !== null && shadow !== undefined) {
-        var shadowChildren = shadow.childNodes;
-        for (var shadowIndex = 0; shadowIndex < shadowChildren.length; shadowIndex++) {
-          walk(shadowChildren[shadowIndex], visit);
+        for (var shadowChild = shadow.firstChild; shadowChild !== null;
+             shadowChild = shadowChild.nextSibling) {
+          walk(shadowChild, visit);
         }
       }
     }
-    var children = node.childNodes;
-    if (children === undefined || children === null) {
-      return;
-    }
-    for (var index = 0; index < children.length; index++) {
-      walk(children[index], visit);
+    for (var child = node.firstChild; child !== null; child = child.nextSibling) {
+      walk(child, visit);
     }
   }
 
@@ -300,14 +328,26 @@ const CLASSES: &str = r#"
     }
   }
 
-  // The global registry of the node document of an element.
-  function documentRegistry(element) {
-    var view = documentRealmOf(element);
-    if (view === null) {
+  function viewRegistry(view) {
+    if (view === null || view === undefined) {
       return GLOBAL;
     }
     var registry = view.customElements;
     return registry === undefined || registry === null ? GLOBAL : registry;
+  }
+
+  // The global registry of the node document of an element.
+  function documentRegistry(element) {
+    return viewRegistry(documentRealmOf(element));
+  }
+
+  // The global registry of the document that created an element.
+  function creationRegistry(document) {
+    try {
+      return viewRegistry(document.defaultView);
+    } catch (error) {
+      return GLOBAL;
+    }
   }
 
   // Returns the registry of an element: its own, the one of the shadow root
@@ -316,6 +356,13 @@ const CLASSES: &str = r#"
     var own = ELEMENT_REGISTRY.get(element);
     if (own !== undefined) {
       return own;
+    }
+    // An HTML element a creator made before any definition kept the global
+    // registry of its document at creation. The note records that document,
+    // so a move under a scoped registry or adoption does not change it.
+    var origin = element.__zipDefaultRegistry;
+    if (origin !== undefined && origin !== null) {
+      return creationRegistry(origin);
     }
     var ancestor = element.parentNode;
     while (ancestor !== null && ancestor !== undefined) {
@@ -649,6 +696,9 @@ const CLASSES: &str = r#"
     if (options !== undefined && options !== null &&
         (typeof options === 'object' || typeof options === 'function')) {
       registryOption = options.customElementRegistry;
+      if (registryOption !== undefined && registryOption !== null) {
+        activateLocal();
+      }
       var isOption = options.is;
       if (isOption !== undefined && isOption !== null) {
         element.setAttribute('is', String(isOption));
@@ -677,6 +727,9 @@ const CLASSES: &str = r#"
   // The hook after an insertion: a newly connected element upgrades and runs
   // its `connectedCallback`.
   globalThis.__zipCustomElementConnected = function (nodes, connectedFlag) {
+    if (globalThis.__zipCustomElementsActive !== true) {
+      return;
+    }
     if (nodes === null || nodes === undefined) {
       return;
     }
@@ -743,7 +796,8 @@ const CLASSES: &str = r#"
   // The hook before a removal: the disconnected callbacks of a connected
   // subtree run while the subtree is still connected, as the standard says.
   globalThis.__zipCustomElementDisconnect = function (nodes) {
-    if (globalThis.__zipSuppressConnection === true) {
+    if (globalThis.__zipSuppressConnection === true ||
+        globalThis.__zipCustomElementsActive !== true) {
       return;
     }
     if (nodes === null || nodes === undefined) {
@@ -816,7 +870,17 @@ pub(crate) fn created(
     scope: &mut PinScope<'_, '_>,
     element: Local<'_, v8::Object>,
     options: Local<'_, Value>,
+    owner: Local<'_, v8::Object>,
+    html_namespace: bool,
 ) {
+    if !active() && options.is_null_or_undefined() {
+        if html_namespace
+            && let Some(key) = string(scope, "__zipDefaultRegistry")
+        {
+            let _ = element.set(scope, key.into(), owner.into());
+        }
+        return;
+    }
     let global = scope.get_current_context().global(scope);
     let Some(key) = string(scope, "__zipCustomElementCreated") else {
         return;
@@ -841,7 +905,17 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
         .ok_or_else(|| error("cannot install the custom element registry"))?;
     let global = scope.get_current_context().global(scope);
     set_function(scope, global, "__zipCustomCreate", host_create);
+    set_function(scope, global, "__zipMarkCustomElements", mark_active);
     Ok(())
+}
+
+/// Marks the custom element hooks active for this page.
+fn mark_active(
+    _scope: &mut PinScope<'_, '_>,
+    _arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    ACTIVE.with(|cell| cell.set(true));
 }
 
 /// Creates an element node in the document of the current realm.
@@ -886,6 +960,9 @@ fn host_create(
 /// detached tree reports `isConnected` false and does nothing. A move of
 /// `moveBefore` sets the suppress flag, so its own hook runs the callbacks.
 pub(crate) fn disconnect_before(scope: &mut PinScope<'_, '_>, nodes: &[NodeId]) {
+    if !active() {
+        return;
+    }
     call_nodes_hook(scope, "__zipCustomElementDisconnect", nodes);
 }
 

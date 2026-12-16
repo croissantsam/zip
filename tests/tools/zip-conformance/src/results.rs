@@ -39,7 +39,7 @@ pub struct Observation {
 /// A parsed results file with its suite pin.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResultFile {
-    /// Suite name, such as `wpt` or `test262`.
+    /// Suite name, such as `wpt`.
     pub suite: String,
     /// Pinned upstream commit of the suite that was run.
     pub revision: String,

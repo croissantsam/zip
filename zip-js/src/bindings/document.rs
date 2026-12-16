@@ -1261,19 +1261,18 @@ fn remember_owner(
     object: Local<'_, Object>,
     receiver: Local<'_, Object>,
 ) {
-    let is_document = node_from_object(scope, receiver).is_some_and(|node| {
-        with_session(|session| session.document.is_document_root(node)).unwrap_or(false)
-    });
+    let Some(document) = node_from_object(scope, receiver) else {
+        return;
+    };
+    let is_document =
+        with_session(|session| session.document.is_document_root(document)).unwrap_or(false);
     if !is_document {
         return;
     }
     if let Some(key) = string(scope, "__zipOwner") {
         object.set(scope, key.into(), receiver.into());
     }
-    if let (Some(created), Some(document)) = (
-        node_from_object(scope, object),
-        node_from_object(scope, receiver),
-    ) {
+    if let Some(created) = node_from_object(scope, object) {
         super::super::realm::remember_owner_document(created, document);
     }
 }
@@ -1466,7 +1465,18 @@ pub(crate) fn document_open(
     if cleared.is_none() {
         return;
     }
-    return_value.set(arguments.this().into());
+    let receiver = arguments.this();
+    let global = scope.get_current_context().global(scope);
+    if let Some(key) = string(scope, "__zipDocumentOpened")
+        && let Some(hook) = global
+            .get(scope, key.into())
+            .and_then(|value| Local::<v8::Function>::try_from(value).ok())
+    {
+        let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+        let try_catch = try_catch.init();
+        hook.call(&try_catch, global.into(), &[receiver.into()]);
+    }
+    return_value.set(receiver.into());
 }
 
 /// Runs `document.close`.
@@ -1653,6 +1663,7 @@ pub(crate) fn document_create_element(
             }),
     }
     .unwrap_or(Kind::Html);
+    let html_namespace = matches!(kind, Kind::Html | Kind::Xhtml);
     in_realm_of(scope, receiver, |scope| {
         let node = with_session_mut(|session| match kind {
             Kind::Html => session.document.create_element(&name),
@@ -1664,7 +1675,13 @@ pub(crate) fn document_create_element(
         if let Some(node) = node {
             let object = node_object(scope, node);
             remember_owner(scope, object, receiver);
-            super::super::custom_elements::created(scope, object, arguments.get(1));
+            super::super::custom_elements::created(
+                scope,
+                object,
+                arguments.get(1),
+                receiver,
+                html_namespace,
+            );
             return_value.set(object.into());
         }
     });
@@ -1701,7 +1718,13 @@ pub(crate) fn document_create_element_ns(
         if let Some(node) = node {
             let object = node_object(scope, node);
             remember_owner(scope, object, receiver);
-            super::super::custom_elements::created(scope, object, arguments.get(2));
+            super::super::custom_elements::created(
+                scope,
+                object,
+                arguments.get(2),
+                receiver,
+                namespace == XHTML_NAMESPACE,
+            );
             return_value.set(object.into());
         }
     });
@@ -2120,7 +2143,9 @@ fn document_get_character_set(
     arguments: PropertyCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
-    let name = declared_charset(scope, arguments.holder())
+    let label = noted_string(scope, arguments.holder(), "__zipCharset")
+        .or_else(|| declared_charset(scope, arguments.holder()));
+    let name = label
         .as_deref()
         .and_then(zip_net::TextEncoding::canonical_name_of_label)
         .unwrap_or("UTF-8");

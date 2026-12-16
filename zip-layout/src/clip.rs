@@ -12,7 +12,7 @@
 //! child that overflows its parent on purpose. The clips meet: a run inside two
 //! clipping boxes takes the intersection of the two.
 
-use crate::types::{BlockBox, Clip, MAX_CLIP_POINTS, TextRun};
+use crate::types::{BlockBox, Clip, ContainingBlock, MAX_CLIP_POINTS, TextRun};
 use crate::{font_size_px, length_px, style};
 use zip_style::{ComputedStyle, PropertyId};
 
@@ -44,11 +44,25 @@ pub(crate) fn clip_path(
         None => [0.0, 0.0, 0.0, 0.0],
     };
     if shape_text.is_empty() {
+        let outer = style::radius(Some(style), width, height);
+        let radius = if insets[1] < 0.0 {
+            let margin = -insets[1];
+            if outer > 0.0 && outer < margin {
+                outer + margin * (1.0 + (outer / margin - 1.0).powi(3))
+            } else {
+                outer + margin
+            }
+        } else if outer > 0.0 {
+            (outer - insets[1]).max(0.0)
+        } else {
+            0.0
+        };
         return Some(Clip::Inset {
             left: insets[0],
             top: insets[1],
             right: insets[2],
             bottom: insets[3],
+            radius,
         });
     }
     let across = (width - insets[0] - insets[2]).max(0.0);
@@ -154,11 +168,13 @@ fn shift(clip: Clip, insets: Insets) -> Clip {
             top,
             right,
             bottom,
+            radius,
         } => Clip::Inset {
             left: left + insets[0],
             top: top + insets[1],
             right: right + insets[2],
             bottom: bottom + insets[3],
+            radius,
         },
     }
 }
@@ -327,9 +343,21 @@ fn ellipse_clip(inside: &str, width: f32, height: f32, font: f32) -> Option<Clip
 }
 
 /// Reads `inset(top right bottom left)`, with the margin rule for one to four
-/// values. A `round` part is dropped: only a square inner box is read.
+/// values and the optional `round` corner radius.
 fn inset_clip(inside: &str, width: f32, height: f32, font: f32) -> Option<Clip> {
-    let head = inside.split(" round ").next().unwrap_or(inside);
+    let (head, round) = match inside.split_once(" round ") {
+        Some((head, radius)) => (head, Some(radius.trim())),
+        None => (inside, None),
+    };
+    let radius = match round {
+        Some(text) => coordinate(
+            text.split_whitespace().next().unwrap_or("0"),
+            width.min(height),
+            font,
+        )?
+        .max(0.0),
+        None => 0.0,
+    };
     let words: Vec<&str> = head.split_whitespace().collect();
     let sides: [&str; 4] = match words.as_slice() {
         [one] => [one, one, one, one],
@@ -347,6 +375,7 @@ fn inset_clip(inside: &str, width: f32, height: f32, font: f32) -> Option<Clip> 
         top,
         right,
         bottom,
+        radius,
     })
 }
 
@@ -370,6 +399,8 @@ fn rect_clip(inside: &str, width: f32, height: f32, font: f32) -> Option<Clip> {
         top,
         right: width - right,
         bottom: height - bottom,
+
+        radius: 0.0,
     })
 }
 
@@ -393,6 +424,8 @@ fn xywh_clip(inside: &str, width: f32, height: f32, font: f32) -> Option<Clip> {
         top: y,
         right: width - x - w,
         bottom: height - y - h,
+
+        radius: 0.0,
     })
 }
 
@@ -442,12 +475,15 @@ pub(crate) fn apply(boxes: &mut [BlockBox], runs: &mut [TextRun]) {
     for index in 0..boxes.len() {
         let (clips, area) = {
             let block = &boxes[index];
-            (block.clips, padding_box(block))
+            (block.clips || block.clips_y, clip_area(block))
         };
         if !clips {
             continue;
         }
         for block in boxes[index + 1..].iter_mut() {
+            if escapes(index, block) {
+                continue;
+            }
             if inside(area, block.x, block.y, block.width, block.height) {
                 block.clip = Some(meet(block.clip, area));
             }
@@ -464,8 +500,16 @@ pub(crate) fn apply(boxes: &mut [BlockBox], runs: &mut [TextRun]) {
 ///
 /// The body clips its content like any other block, but it is not part of the
 /// children slice, so its area comes through here.
-pub(crate) fn restrict(area: [f32; 4], boxes: &mut [BlockBox], runs: &mut [TextRun]) {
+pub(crate) fn restrict(
+    area: [f32; 4],
+    clipper: Option<usize>,
+    boxes: &mut [BlockBox],
+    runs: &mut [TextRun],
+) {
     for block in boxes.iter_mut() {
+        if clipper.is_some_and(|index| escapes(index, block)) {
+            continue;
+        }
         block.clip = Some(meet(block.clip, area));
     }
     for run in runs.iter_mut() {
@@ -473,14 +517,38 @@ pub(crate) fn restrict(area: [f32; 4], boxes: &mut [BlockBox], runs: &mut [TextR
     }
 }
 
+/// Reports whether an absolutely positioned box lies between its containing
+/// block and the clipping box, so the overflow clip cannot reach it.
+fn escapes(clipper: usize, block: &BlockBox) -> bool {
+    match block.containing_block {
+        ContainingBlock::Flow => false,
+        ContainingBlock::Viewport => true,
+        ContainingBlock::Box(owner) => owner < clipper,
+    }
+}
+
 /// Returns the padding box of a box: `left`, `top`, `right`, `bottom`.
 fn padding_box(block: &BlockBox) -> [f32; 4] {
+    if let Some(rect) = block.overflow_clip {
+        return rect;
+    }
     let border = block.border_width.max(0.0);
     [
         block.x + border,
         block.y + border,
         block.x + block.width - border,
         block.y + block.height - border,
+    ]
+}
+
+/// Returns the clip area of a box, with an unclipped axis left open.
+fn clip_area(block: &BlockBox) -> [f32; 4] {
+    let [left, top, right, bottom] = padding_box(block);
+    [
+        if block.clips { left } else { -1.0e7 },
+        if block.clips_y { top } else { -1.0e7 },
+        if block.clips { right } else { 1.0e7 },
+        if block.clips_y { bottom } else { 1.0e7 },
     ]
 }
 

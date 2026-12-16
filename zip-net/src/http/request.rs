@@ -35,6 +35,26 @@ pub enum RequestMode {
     NoCors,
 }
 
+/// What the HTTP cache of the page may do for one request.
+///
+/// The six values of `RequestInit.cache`, as the Fetch standard maps them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CacheMode {
+    /// The usual lookup, `default`.
+    #[default]
+    Default,
+    /// Never reads or writes the cache, `no-store`.
+    NoStore,
+    /// Skips the lookup and replaces the stored response, `reload`.
+    Reload,
+    /// Always validates a stored response, `no-cache`.
+    NoCache,
+    /// Uses a stored response without validation, `force-cache`.
+    ForceCache,
+    /// Answers only from the cache, `only-if-cached`.
+    OnlyIfCached,
+}
+
 /// One HTTP request, resolved against its base URL.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HttpRequest {
@@ -44,6 +64,7 @@ pub struct HttpRequest {
     body: Vec<u8>,
     credentials: CredentialsRequestMode,
     mode: RequestMode,
+    cache: CacheMode,
     force_preflight: bool,
 }
 
@@ -66,6 +87,7 @@ impl HttpRequest {
             body: Vec::new(),
             credentials: CredentialsRequestMode::default(),
             mode: RequestMode::default(),
+            cache: CacheMode::default(),
             force_preflight: false,
         })
     }
@@ -152,6 +174,17 @@ impl HttpRequest {
         self
     }
 
+    /// Returns what the request asks of the HTTP cache.
+    pub fn cache(&self) -> CacheMode {
+        self.cache
+    }
+
+    /// Sets what the request asks of the HTTP cache.
+    pub fn with_cache(mut self, cache: CacheMode) -> Self {
+        self.cache = cache;
+        self
+    }
+
     /// Reports whether the request always needs a CORS preflight, as an
     /// asynchronous upload with listeners does.
     pub fn force_preflight(&self) -> bool {
@@ -208,7 +241,12 @@ impl HttpRequest {
         let has_coding = self.header("transfer-encoding").is_some();
         let has_connection = self.header("connection").is_some();
         let has_encoding = self.header("accept-encoding").is_some();
+        let has_accept = self.header("accept").is_some();
+        let has_accept_language = self.header("accept-language").is_some();
 
+        // Repeated names go on the wire as one field with their values joined
+        // by `, `, keeping the case of the first name the page wrote.
+        let mut fields: Vec<(&str, Vec<u8>)> = Vec::new();
         for (name, value) in &self.headers {
             if name.is_empty() || !name.bytes().all(is_token) {
                 return Err(HttpError::InvalidRequest("header name is not a token"));
@@ -222,6 +260,17 @@ impl HttpRequest {
                     "header value has a forbidden byte",
                 ));
             }
+            if let Some((_, joined)) = fields
+                .iter_mut()
+                .find(|(existing, _)| existing.eq_ignore_ascii_case(name))
+            {
+                joined.extend_from_slice(b", ");
+                joined.extend_from_slice(&bytes);
+            } else {
+                fields.push((name.as_str(), bytes));
+            }
+        }
+        for (name, bytes) in fields {
             head.extend_from_slice(name.as_bytes());
             head.extend_from_slice(b": ");
             head.extend_from_slice(&bytes);
@@ -234,6 +283,12 @@ impl HttpRequest {
         }
         if !has_connection {
             head.extend_from_slice(b"Connection: keep-alive\r\n");
+        }
+        if !has_accept {
+            head.extend_from_slice(b"Accept: */*\r\n");
+        }
+        if !has_accept_language {
+            head.extend_from_slice(b"Accept-Language: en-US,en;q=0.9\r\n");
         }
         if !has_encoding {
             // A range request asks for the bytes as they are, so it tells the

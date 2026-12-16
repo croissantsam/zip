@@ -572,7 +572,7 @@ const ENGINE: &str = r#"
     var tag = element.localName;
     if (typeof tag !== 'string') return undefined;
     var row = TABLE[tag];
-    if (row === undefined) return undefined;
+    if (row === undefined) return COMMON[name];
     return row[name];
   }
 

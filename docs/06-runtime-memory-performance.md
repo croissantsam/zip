@@ -41,8 +41,8 @@ Never claim an optimization without measurements.
 
 # 15. Networking
 
-The HTTP/1.1 client uses `std::net` today. Use `rustls` for TLS when `https:`
-arrives, and `hyper` where it fits.
+The HTTP/1.1 client uses `std::net` and `rustls` for TLS. Use `hyper` where it
+fits.
 
 Implement HTTP/1.1, HTTP/2, cookies, cache, connection pooling, streaming, cancellation and resource prioritization.
 

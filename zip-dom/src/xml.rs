@@ -35,6 +35,9 @@ const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
 /// contents fragment even in an XML document.
 const HTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
 
+/// The SVG namespace, where a `script` element runs like an XHTML one.
+const SVG_NAMESPACE: &str = "http://www.w3.org/2000/svg";
+
 /// The namespace of a namespace declaration attribute.
 ///
 /// `xmlns` and `xmlns:x` are attributes in this namespace, so a lookup of a
@@ -188,14 +191,16 @@ impl Parser<'_, '_, '_> {
         Some(())
     }
 
-    /// Runs the XHTML script element `node` when it has just connected.
+    /// Runs the XHTML or SVG script element `node` when it has just connected.
     fn maybe_script(&mut self, node: NodeId) {
         let is_script = self
             .document
             .node(node)
             .and_then(|node| node.data().as_element())
             .is_some_and(|element| {
-                element.namespace_uri() == HTML_NAMESPACE && element.name() == "script"
+                (element.namespace_uri() == HTML_NAMESPACE
+                    || element.namespace_uri() == SVG_NAMESPACE)
+                    && element.name() == "script"
             });
         if !is_script {
             return;

@@ -26,6 +26,103 @@ use crate::*;
 use zip_dom::{Document, NodeId};
 use zip_style::ComputedStyles;
 
+/// The writing mode of a flex container, as the axes of its boxes and rules.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Writing {
+    Horizontal,
+    VerticalLr,
+    VerticalRl,
+    SidewaysRl,
+    SidewaysLr,
+}
+
+impl Writing {
+    fn read(style: Option<&ComputedStyle<'_>>) -> Self {
+        let text = style.map_or("", |style| style.get(PropertyId::WritingMode));
+        if text.eq_ignore_ascii_case("vertical-lr") {
+            Self::VerticalLr
+        } else if text.eq_ignore_ascii_case("vertical-rl") {
+            Self::VerticalRl
+        } else if text.eq_ignore_ascii_case("sideways-rl") {
+            Self::SidewaysRl
+        } else if text.eq_ignore_ascii_case("sideways-lr") {
+            Self::SidewaysLr
+        } else {
+            Self::Horizontal
+        }
+    }
+
+    fn vertical(self) -> bool {
+        self != Self::Horizontal
+    }
+
+    /// Maps one local rectangle into the physical frame of the container.
+    fn map_rect(
+        self,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        content: ContentRect,
+        local: ContentRect,
+    ) -> (f32, f32, f32, f32) {
+        let u = x - local.x;
+        let v = y - local.y;
+        match self {
+            Self::Horizontal => (x, y, width, height),
+            Self::VerticalLr => (content.x + v, content.y + u, height, width),
+            Self::VerticalRl | Self::SidewaysRl => (
+                content.x + content.width - (v + height),
+                content.y + u,
+                height,
+                width,
+            ),
+            Self::SidewaysLr => (
+                content.x + v,
+                content.y + content.height.unwrap_or(0.0) - (u + width),
+                height,
+                width,
+            ),
+        }
+    }
+
+    fn map_flow(
+        self,
+        flow: &mut Flow<'_>,
+        box_start: usize,
+        run_start: usize,
+        rule_start: usize,
+        content: ContentRect,
+        local: ContentRect,
+    ) {
+        for block in &mut flow.boxes[box_start..] {
+            let (x, y, width, height) =
+                self.map_rect(block.x, block.y, block.width, block.height, content, local);
+            block.x = x;
+            block.y = y;
+            block.width = width;
+            block.height = height;
+        }
+        for run in &mut flow.runs[run_start..] {
+            let (x, y, width, height) =
+                self.map_rect(run.x, run.y, run.width, run.height, content, local);
+            run.x = x;
+            run.y = y;
+            run.width = width;
+            run.height = height;
+        }
+        for rule in &mut flow.rules[rule_start..] {
+            let (x, y, width, height) =
+                self.map_rect(rule.x, rule.y, rule.width, rule.height, content, local);
+            rule.x = x;
+            rule.y = y;
+            rule.width = width;
+            rule.height = height;
+            rule.horizontal = !rule.horizontal;
+        }
+    }
+}
+
 /// Lays out the flex children of one node and returns the used content height.
 ///
 /// Absolutely positioned children take no place in the flex line, but they are
@@ -38,18 +135,49 @@ pub(crate) fn layout_flex(
     containing: Containing,
     flow: &mut Flow<'_>,
 ) -> f32 {
-    let height = layout_items(document, parent, styles, content, containing, flow);
-    let Some(node) = document.node(parent) else {
-        return height;
+    let style = styles.get(parent);
+    let mode = if Wrap::read(style).wraps() {
+        Writing::read(style)
+    } else {
+        Writing::Horizontal
     };
-    for child in node.children() {
-        if scheme(styles.get(*child)) == Scheme::Absolute {
-            layout_absolute(
-                document, *child, styles, content.y, content, containing, flow,
-            );
+    if !mode.vertical() {
+        let height = layout_items(document, parent, styles, content, containing, flow);
+        let Some(node) = document.node(parent) else {
+            return height;
+        };
+        for child in node.children() {
+            if scheme(styles.get(*child)) == Scheme::Absolute {
+                layout_absolute(
+                    document, *child, styles, content.y, content, containing, flow,
+                );
+            }
+        }
+        return height;
+    }
+    let local = ContentRect {
+        x: content.x,
+        y: content.y,
+        width: content.height.unwrap_or(content.width).max(0.0),
+        height: Some(content.width.max(0.0)),
+    };
+    let box_start = flow.boxes.len();
+    let run_start = flow.runs.len();
+    let rule_start = flow.rules.len();
+    let _ = layout_items(document, parent, styles, local, containing, flow);
+    if let Some(node) = document.node(parent) {
+        for child in node.children() {
+            if scheme(styles.get(*child)) == Scheme::Absolute {
+                layout_absolute(document, *child, styles, local.y, local, containing, flow);
+            }
         }
     }
-    height
+    mode.map_flow(flow, box_start, run_start, rule_start, content, local);
+    let bottom = flow.boxes[box_start..]
+        .iter()
+        .map(|block| block.y + block.height - content.y)
+        .fold(0.0f32, f32::max);
+    content.height.unwrap_or(bottom)
 }
 
 /// Lays out the flex items of one node and returns the used content height.
@@ -75,12 +203,12 @@ fn layout_items(
     if items.is_empty() {
         return 0.0;
     }
-    // A reverse direction packs the items from the end of the main axis.
-    if axis.reversed() {
-        items.reverse();
-    }
     let wrap = Wrap::read(style);
-    if !axis.is_row() && wrap.wraps() {
+    let clipped = items.iter().any(|item| {
+        let style = styles.get(item.node);
+        crate::style::clips(style) || crate::style::clips_y(style)
+    });
+    if !axis.is_row() && (wrap.wraps() || (content.height.is_some() && clipped)) {
         return column::layout(
             document,
             style,

@@ -42,7 +42,7 @@ pub struct Expectation {
 /// A parsed expectation file with its suite pin.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExpectationFile {
-    /// Suite name, such as `wpt` or `test262`.
+    /// Suite name, such as `wpt`.
     pub suite: String,
     /// Pinned upstream commit of the suite.
     pub revision: String,

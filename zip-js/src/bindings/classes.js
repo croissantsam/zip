@@ -177,7 +177,8 @@
   Object.defineProperty(Element.prototype, Symbol.toStringTag, {
     get: function () {
       if (this === null || typeof this !== 'object') return 'Element';
-      if (this.namespaceURI !== 'http://www.w3.org/1999/xhtml') return 'Element';
+      if (this.namespaceURI !== 'http://www.w3.org/1999/xhtml' &&
+          this.namespaceURI !== 'http://www.w3.org/2000/svg') return 'Element';
       var lookup = globalThis.__zipElementInterfaceConstructor;
       if (typeof lookup !== 'function') return 'Element';
       var found = lookup(this);
@@ -687,7 +688,7 @@
   });
 
   Object.defineProperty(Element.prototype, 'outerHTML', {
-    get: function () { return globalThis.__zipOuterHTML(this); },
+    get: function () { return globalThis.__zipOuterHTML(this, xmlOwner(this)); },
     set: function (value) {
       globalThis.__zipSetOuterHTML(this, value === null ? '' : String(value));
     },
@@ -741,7 +742,6 @@
   });
   globalThis.NodeList = NodeList;
   globalThis.DOMException = DOMException;
-  globalThis.__zipNodeCache = Object.create(null);
   globalThis.__zipPrototypes = {
     node: Node.prototype,
     element: Element.prototype,

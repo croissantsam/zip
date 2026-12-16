@@ -6,7 +6,7 @@
 
 use super::lines::{self, Line};
 use super::style::{Alignment, Indent};
-use crate::{Containing, ContentRect, Flow, TextRun};
+use crate::{Containing, ContainingBlock, ContentRect, Flow, TextRun};
 use zip_dom::Document;
 use zip_style::ComputedStyles;
 
@@ -332,6 +332,7 @@ pub(super) fn emit<'f>(
                         y: box_top + border,
                         width: (outer_width - 2.0 * border).max(0.0),
                         height: None,
+                        owner: ContainingBlock::Flow,
                     }
                 } else {
                     frame.containing

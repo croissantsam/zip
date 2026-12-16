@@ -2,9 +2,8 @@
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
 fail fetch/api/abort/cache.https.any.js @fetch 2 tests, 0 passed, 2 failed, 0 timed out, 0.2s
-fail fetch/api/abort/general.any.js @fetch 61 tests, 36 passed, 25 failed, 0 timed out, 2.4s
+fail fetch/api/abort/general.any.js @fetch 61 tests, 45 passed, 16 failed, 0 timed out, 1.6s
 fail fetch/api/abort/keepalive.html @fetch 2 tests, 1 passed, 1 failed, 0 timed out, 0.5s
-fail fetch/api/abort/request.any.js @fetch 18 tests, 13 passed, 5 failed, 0 timed out, 0.1s
 skip fetch/api/abort/serviceworker-intercepted.https.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail fetch/api/basic/fetch-in-popup-from-iframe.html @fetch 1 of 1 checks needs a popup window (window.open and postMessage)
 skip fetch/api/basic/integrity.sub.any.js @fetch variant file included by another file
@@ -16,52 +15,25 @@ skip fetch/api/basic/scheme-blob.sub.any.js @fetch variant file included by anot
 skip fetch/api/basic/scheme-others.sub.any.js @fetch variant file included by another file
 fail fetch/api/basic/status.h2.any.js @fetch 7 of 7 checks fail against an HTTP/1.1 server (the file names .h2)
 skip fetch/api/basic/url-parsing.sub.html @fetch variant file included by another file
-fail fetch/api/body/formdata.any.js @fetch 3 tests, 2 passed, 1 failed, 0 timed out, 0.1s
-fail fetch/api/body/textstream.any.js @fetch 14 tests, 4 passed, 10 failed, 0 timed out, 0.1s
-fail fetch/api/cors/cors-basic.any.js @fetch 15 tests, 11 passed, 4 failed, 0 timed out, 0.1s
-fail fetch/api/cors/cors-cookies-redirect.any.js @fetch 4 tests, 2 passed, 2 failed, 0 timed out, 0.4s
-fail fetch/api/cors/cors-cookies.any.js @fetch 6 tests, 1 passed, 5 failed, 0 timed out, 0.5s
 skip fetch/api/cors/cors-expose-star.sub.any.js @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip fetch/api/cors/cors-filtering.sub.any.js @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail fetch/api/cors/cors-keepalive.any.js @fetch 95 tests, 79 passed, 16 failed, 0 timed out, 3.6s
 skip fetch/api/cors/cors-multiple-origins.sub.any.js @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail fetch/api/cors/cors-no-preflight.any.js @fetch 15 tests, 13 passed, 2 failed, 0 timed out, 1.3s
-fail fetch/api/cors/cors-origin.any.js @fetch 17 tests, 14 passed, 3 failed, 0 timed out, 1.4s
-fail fetch/api/cors/cors-preflight-cache-tainted.any.js @fetch 2 tests, 0 passed, 2 failed, 0 timed out, 0.4s
-fail fetch/api/cors/cors-preflight-cache.any.js @fetch 3 tests, 0 passed, 3 failed, 0 timed out, 0.4s
-fail fetch/api/cors/cors-preflight-not-cors-safelisted.any.js @fetch 12 tests, 1 passed, 11 failed, 0 timed out, 1.1s
-fail fetch/api/cors/cors-preflight-redirect.any.js @fetch 10 tests, 5 passed, 5 failed, 0 timed out, 1.4s
-fail fetch/api/cors/cors-preflight-referrer.any.js @fetch 12 tests, 0 passed, 12 failed, 0 timed out, 1.1s
-fail fetch/api/cors/cors-preflight-response-validation.any.js @fetch 2 tests, 0 passed, 2 failed, 0 timed out, 0.5s
-fail fetch/api/cors/cors-preflight-safelist-value-size.any.js @fetch 5 tests, 1 passed, 4 failed, 0 timed out, 0.6s
-fail fetch/api/cors/cors-preflight-star.any.js @fetch 34 tests, 23 passed, 11 failed, 0 timed out, 2.0s
-fail fetch/api/cors/cors-preflight-status.any.js @fetch 27 tests, 20 passed, 7 failed, 0 timed out, 3.7s
-fail fetch/api/cors/cors-preflight.any.js @fetch 22 tests, 10 passed, 12 failed, 0 timed out, 2.8s
-fail fetch/api/cors/cors-redirect-credentials.any.js @fetch 65 tests, 50 passed, 15 failed, 0 timed out, 3.8s
-fail fetch/api/cors/cors-redirect-preflight.any.js @fetch 30 tests, 15 passed, 15 failed, 0 timed out, 4.5s
-fail fetch/api/cors/cors-redirect.any.js @fetch 20 tests, 0 passed, 20 failed, 0 timed out, 3.2s
-fail fetch/api/cors/data-url-iframe.html @fetch 3 tests, 0 passed, 1 failed, 2 timed out, 0.1s
-fail fetch/api/cors/data-url-shared-worker.html @fetch 3 tests, 0 passed, 3 failed, 0 timed out, 0.1s
-fail fetch/api/cors/data-url-worker.html @fetch 3 tests, 0 passed, 3 failed, 0 timed out, 0.1s
 fail fetch/api/cors/sandboxed-iframe.html @fetch 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 skip fetch/api/crashtests/aborted-fetch-response.https.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip fetch/api/crashtests/body-window-destroy.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail fetch/api/crashtests/huge-fetch.any.js @fetch 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 skip fetch/api/crashtests/request.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail fetch/api/credentials/authentication-basic.any.js @fetch 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s
 fail fetch/api/credentials/authentication-redirection-stored-credentials.window.js @fetch 2 tests, 0 passed, 0 failed, 0 timed out, 0.1s
-fail fetch/api/credentials/authentication-redirection.any.js @fetch 3 tests, 1 passed, 2 failed, 0 timed out, 0.2s
-fail fetch/api/credentials/cookies.any.js @fetch 7 tests, 0 passed, 7 failed, 0 timed out, 0.3s
 fail fetch/api/idlharness.https.any.js @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail fetch/api/policies/csp-blocked-worker.html @fetch 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail fetch/api/policies/csp-blocked.html @fetch 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 skip fetch/api/policies/referrer-no-referrer-service-worker.https.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip fetch/api/policies/referrer-origin-service-worker.https.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip fetch/api/policies/referrer-origin-when-cross-origin-service-worker.https.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail fetch/api/policies/referrer-origin-worker.html @fetch 2 tests, 0 passed, 2 failed, 0 timed out, 0.3s
-fail fetch/api/policies/referrer-origin.html @fetch 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
 skip fetch/api/policies/referrer-unsafe-url-service-worker.https.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail fetch/api/redirect/redirect-keepalive.any.js @fetch 6 checks need a popup window (window.open and postMessage)
+fail fetch/api/redirect/redirect-keepalive.https.any.js @fetch 2 tests, 1 passed, 1 failed, 0 timed out, 0.2s
 fail fetch/api/redirect/redirect-upload.h2.any.js @fetch 5 of 5 checks fail against an HTTP/1.1 server (the file names .h2)
 skip fetch/api/request/destination/fetch-destination-frame.https.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip fetch/api/request/destination/fetch-destination-iframe.https.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -71,32 +43,16 @@ skip fetch/api/request/destination/fetch-destination-worker.https.html @fetch 0 
 skip fetch/api/request/destination/fetch-destination.https.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip fetch/api/request/destination/resources/dummy.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip fetch/api/request/destination/resources/empty.https.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail fetch/api/request/forbidden-method.any.js @fetch 6 tests, 0 passed, 6 failed, 0 timed out, 0.1s
 skip fetch/api/request/multi-globals/current/current.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip fetch/api/request/multi-globals/incumbent/incumbent.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail fetch/api/request/multi-globals/url-parsing.html @fetch 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail fetch/api/request/request-bad-port.any.js @fetch 84 tests, 83 passed, 1 failed, 0 timed out, 0.3s
-fail fetch/api/request/request-cache-force-cache.any.js @fetch 16 tests, 14 passed, 2 failed, 0 timed out, 2.7s
-fail fetch/api/request/request-cache-no-store.any.js @fetch 8 tests, 0 passed, 8 failed, 0 timed out, 1.2s
-fail fetch/api/request/request-cache-only-if-cached.any.js @fetch 14 tests, 2 passed, 12 failed, 0 timed out, 3.4s
-fail fetch/api/request/request-cache-reload.any.js @fetch 12 tests, 4 passed, 8 failed, 0 timed out, 1.9s
-fail fetch/api/request/request-clone-readable-stream-body.any.js @fetch 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
+fail fetch/api/request/request-consume-empty.any.js @fetch 1 check fails: WPT expects an empty FormData body while the standard serializes the closing boundary
 skip fetch/api/request/request-clone.sub.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail fetch/api/request/request-constructor-init-body-override.any.js @fetch 2 tests, 1 passed, 1 failed, 0 timed out, 0.1s
-fail fetch/api/request/request-consume-empty.any.js @fetch 14 tests, 6 passed, 8 failed, 0 timed out, 0.1s
-fail fetch/api/request/request-disturbed.any.js @fetch 9 tests, 5 passed, 4 failed, 0 timed out, 0.1s
-fail fetch/api/request/request-error.any.js @fetch 22 tests, 12 passed, 10 failed, 0 timed out, 0.1s
-fail fetch/api/request/request-headers.any.js @fetch 61 tests, 59 passed, 2 failed, 0 timed out, 0.1s
 skip fetch/api/request/request-init-001.sub.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail fetch/api/request/request-init-002.any.js @fetch 8 tests, 7 passed, 1 failed, 0 timed out, 0.1s
 skip fetch/api/request/request-init-003.sub.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail fetch/api/request/request-init-priority.any.js @fetch 8 tests, 6 passed, 2 failed, 0 timed out, 0.1s
-fail fetch/api/request/request-init-stream.any.js @fetch 23 tests, 13 passed, 10 failed, 0 timed out, 0.1s
-fail fetch/api/request/request-keepalive-quota.html @fetch 6 tests, 3 passed, 3 failed, 0 timed out, 2.3s
-fail fetch/api/request/request-keepalive.any.js @fetch 2 tests, 1 passed, 1 failed, 0 timed out, 0.1s
+fail fetch/api/request/request-keepalive-quota.html @fetch 6 tests, 5 passed, 1 failed, 0 timed out, 2.0s
 skip fetch/api/request/request-reset-attributes.https.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail fetch/api/request/request-structure.any.js @fetch 24 tests, 17 passed, 7 failed, 0 timed out, 0.1s
-fail fetch/api/request/url-encoding.html @fetch 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
 skip fetch/api/resources/basic.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip fetch/api/resources/keepalive-iframe.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip fetch/api/resources/keepalive-redirect-iframe.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -107,26 +63,7 @@ skip fetch/api/response/multi-globals/current/current.html @fetch 0 tests, 0 pas
 skip fetch/api/response/multi-globals/incumbent/incumbent.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip fetch/api/response/multi-globals/relevant/relevant.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail fetch/api/response/multi-globals/url-parsing.html @fetch 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
-fail fetch/api/response/response-body-read-task-handling.html @fetch 2 tests, 1 passed, 1 failed, 0 timed out, 0.1s
-fail fetch/api/response/response-clone.any.js @fetch 21 tests, 4 passed, 17 failed, 0 timed out, 0.5s
-fail fetch/api/response/response-consume-empty.any.js @fetch 14 tests, 6 passed, 8 failed, 0 timed out, 0.2s
-fail fetch/api/response/response-consume-stream.any.js @fetch 15 tests, 12 passed, 3 failed, 0 timed out, 0.1s
-fail fetch/api/response/response-consume.html @fetch 40 tests, 28 passed, 12 failed, 0 timed out, 0.1s
-fail fetch/api/response/response-error.any.js @fetch 10 tests, 5 passed, 5 failed, 0 timed out, 0.1s
-fail fetch/api/response/response-form-data.html @fetch 14 tests, 7 passed, 7 failed, 0 timed out, 0.1s
-fail fetch/api/response/response-from-stream.any.js @fetch 3 tests, 0 passed, 3 failed, 0 timed out, 0.1s
-fail fetch/api/response/response-init-001.any.js @fetch 9 tests, 7 passed, 2 failed, 0 timed out, 0.1s
-fail fetch/api/response/response-static-error.any.js @fetch 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
-fail fetch/api/response/response-static-json.any.js @fetch 16 tests, 5 passed, 11 failed, 0 timed out, 0.1s
-fail fetch/api/response/response-static-redirect.any.js @fetch 11 tests, 1 passed, 10 failed, 0 timed out, 0.1s
-fail fetch/api/response/response-stream-bad-chunk.any.js @fetch 6 tests, 1 passed, 5 failed, 0 timed out, 0.1s
-fail fetch/api/response/response-stream-disturbed-2.any.js @fetch 12 tests, 0 passed, 12 failed, 0 timed out, 0.1s
-fail fetch/api/response/response-stream-disturbed-3.any.js @fetch 12 tests, 0 passed, 12 failed, 0 timed out, 0.1s
-fail fetch/api/response/response-stream-disturbed-4.any.js @fetch 12 tests, 0 passed, 12 failed, 0 timed out, 0.1s
-fail fetch/api/response/response-stream-disturbed-5.any.js @fetch 12 tests, 8 passed, 4 failed, 0 timed out, 0.1s
-fail fetch/api/response/response-stream-disturbed-6.any.js @fetch 5 tests, 0 passed, 5 failed, 0 timed out, 0.1s
-fail fetch/api/response/response-stream-disturbed-by-pipe.any.js @fetch 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
-fail fetch/api/response/response-stream-with-broken-then.any.js @fetch 6 tests, 0 passed, 6 failed, 0 timed out, 0.1s
+fail fetch/api/response/response-consume-empty.any.js @fetch 1 check fails: WPT expects an empty FormData body while the standard serializes the closing boundary
 skip fetch/compression-dictionary/compressed-large-resources-001.tentative.https.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip fetch/compression-dictionary/compressed-large-resources-002.tentative.https.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip fetch/compression-dictionary/compressed-large-resources-dictionary-hashes.tentative.https.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -168,8 +105,6 @@ skip fetch/connection-pool/resources/network-partition-about-blank-checker.html 
 fail fetch/connection-pool/resources/network-partition-checker.html @fetch 0 tests: connection reuse is not implemented
 fail fetch/connection-pool/resources/network-partition-iframe-checker.html @fetch 0 tests: connection reuse is not implemented
 fail fetch/connection-pool/resources/network-partition-worker-checker.html @fetch 0 tests: connection reuse is not implemented
-fail fetch/content-type/formdata.any.js @fetch 7 tests, 5 passed, 2 failed, 0 timed out, 0.2s
-fail fetch/content-type/multipart-malformed.any.js @fetch 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail fetch/content-type/response.window.js @fetch 121 tests, 11 passed, 110 failed, 0 timed out, 11.8s
 fail fetch/content-type/script.window.js @fetch 31 tests, 11 passed, 20 failed, 0 timed out, 4.1s
 skip fetch/corb/img-html-correctly-labeled.sub.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -202,14 +137,7 @@ skip fetch/corb/style-css-mislabeled-as-html-nosniff.sub.html @fetch 0 tests, 0 
 skip fetch/corb/style-css-mislabeled-as-html.sub.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip fetch/corb/style-css-with-json-parser-breaker.sub.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip fetch/corb/style-html-correctly-labeled.sub.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail fetch/cross-origin-resource-policy/fetch-in-iframe.html @fetch 5 tests, 1 passed, 4 failed, 0 timed out, 0.9s
-fail fetch/cross-origin-resource-policy/fetch.any.js @fetch 12 tests, 7 passed, 5 failed, 0 timed out, 2.3s
-fail fetch/cross-origin-resource-policy/fetch.https.any.js @fetch 9 tests, 5 passed, 4 failed, 0 timed out, 0.6s
-fail fetch/cross-origin-resource-policy/iframe-loads.html @fetch 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
-fail fetch/cross-origin-resource-policy/image-loads.html @fetch 6 tests, 0 passed, 0 failed, 6 timed out, 0.3s
 skip fetch/cross-origin-resource-policy/resources/iframeFetch.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail fetch/cross-origin-resource-policy/scheme-restriction.https.window.js @fetch 1 tests, 0 passed, 0 failed, 1 timed out, 0.2s
-fail fetch/cross-origin-resource-policy/script-loads.html @fetch 6 tests, 4 passed, 2 failed, 0 timed out, 1.0s
 fail fetch/fetch-later/activate-after.https.window.js @fetch 2 tests: FetchLater is not implemented
 fail fetch/fetch-later/basic.https.window.js @fetch 23 tests: FetchLater is not implemented
 skip fetch/fetch-later/basic.https.worker.js @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -259,7 +187,6 @@ fail fetch/fetch-later/send-on-discard/not-send-after-abort.https.window.js @fet
 fail fetch/fetch-later/send-on-discard/send-multiple-with-activate-after.https.window.js @fetch 1 tests: FetchLater is not implemented
 fail fetch/fetch-later/send-on-discard/send-multiple.https.window.js @fetch 1 tests: FetchLater is not implemented
 fail fetch/h1-parsing/h1-parsing.tentative.html @fetch 11 checks: WPT expects HTTP/1.1 to reject a colon in a field value (RFC 9110 allows it), and SP after-num has the same bytes as SP before-reason
-fail fetch/h1-parsing/resources-with-0x00-in-header.window.js @fetch 1 check times out: dynamic img onerror is not implemented (3 of 4 checks pass)
 skip fetch/http-cache/basic-auth-cache-test.html @fetch not a testharness test
 fail fetch/http-cache/post-patch.any.js @fetch 2 of 2 checks want a cache hit and a fresh body at once
 fail fetch/http-cache/resources/split-cache-popup-with-iframe.html @fetch support file that needs window.open and postMessage
@@ -448,7 +375,6 @@ fail fetch/range/sw.https.window.js @fetch 0 tests, 0 passed, 0 failed, 0 timed 
 fail fetch/redirect-navigate/302-found-post.html @fetch 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail fetch/redirect-navigate/preserve-fragment.html @fetch 120 tests, 0 passed, 0 failed, 120 timed out, 0.2s
 skip fetch/redirect-navigate/resources/destination.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail fetch/redirects/data.window.js @fetch 3 tests, 2 passed, 0 failed, 1 timed out, 0.3s
 fail fetch/redirects/subresource-fragments.html @fetch 4 tests, 0 passed, 4 failed, 0 timed out, 0.7s
 skip fetch/security/canvas-tainted-serviceworker-passthrough-redirect.https.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip fetch/security/dangling-markup/dangling-markup-mitigation-allowed-apis.https.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -464,8 +390,6 @@ skip fetch/security/redirect-to-url-with-credentials.https.html @fetch 0 tests, 
 skip fetch/security/stylesheet-cssrules-serviceworker-passthrough-redirect.https.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip fetch/security/support/embedded-credential-window.sub.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip fetch/stale-while-revalidate/fetch-sw.https.html @fetch 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail fetch/stale-while-revalidate/fetch.any.js @fetch 1 tests: stale-while-revalidate is not implemented
-fail fetch/stale-while-revalidate/revalidate-not-blocked-by-csp.html @fetch 1 tests: stale-while-revalidate is not implemented
-fail fetch/stale-while-revalidate/stale-css.html @fetch 1 tests: stale-while-revalidate is not implemented
-fail fetch/stale-while-revalidate/stale-image.html @fetch 1 tests: stale-while-revalidate is not implemented
-fail fetch/stale-while-revalidate/stale-script.html @fetch 1 tests: stale-while-revalidate is not implemented
+fail fetch/stale-while-revalidate/revalidate-not-blocked-by-csp.html @fetch 1 test: ReportingObserver is not implemented
+fail fetch/stale-while-revalidate/stale-css.html @fetch 1 test: external stylesheet is not applied
+fail fetch/stale-while-revalidate/stale-image.html @fetch 1 test: image width is not loaded without an image decoder

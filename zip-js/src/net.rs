@@ -194,6 +194,8 @@ pub struct Request {
     pub redirect: RedirectMode,
     /// URL of the document that made the request, or empty when there is none.
     pub referrer: String,
+    /// URL of the document that made the request, or empty when unknown.
+    pub page_url: String,
     /// The `referrerPolicy` of the request, such as
     /// `strict-origin-when-cross-origin`. An empty string means the default.
     pub referrer_policy: String,
@@ -594,6 +596,7 @@ fn read_request(
         body,
         redirect: RedirectMode::parse(&arguments.get(4).to_rust_string_lossy(scope)),
         referrer: arguments.get(5).to_rust_string_lossy(scope),
+        page_url: arguments.get(12).to_rust_string_lossy(scope),
         referrer_policy: arguments.get(6).to_rust_string_lossy(scope),
         cache: RequestCache::parse(&arguments.get(7).to_rust_string_lossy(scope)),
         credentials: CredentialsMode::parse(&arguments.get(8).to_rust_string_lossy(scope)),

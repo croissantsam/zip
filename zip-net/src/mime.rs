@@ -175,6 +175,68 @@ impl MimeType {
     }
 }
 
+/// Extracts the MIME type of a `Content-Type` header value, as the Fetch
+/// standard does.
+///
+/// The value may hold several comma-separated MIME types. The last valid one
+/// wins, `*/*` is skipped, and a value without a `charset` inherits the
+/// charset of the value before it with the same essence. Returns the
+/// serialized MIME type, or `None` when no value is a MIME type.
+pub fn extract_mime_type(value: &str) -> Option<String> {
+    let mut charset: Option<String> = None;
+    let mut essence: Option<String> = None;
+    let mut mime: Option<MimeType> = None;
+    for part in split_header_values(value) {
+        let Some(mut candidate) = MimeType::parse(part) else {
+            continue;
+        };
+        if candidate.essence() == "*/*" {
+            continue;
+        }
+        let candidate_essence = candidate.essence().to_owned();
+        if essence.as_deref() != Some(candidate_essence.as_str()) {
+            charset = candidate.parameter("charset").map(str::to_owned);
+            essence = Some(candidate_essence);
+        } else if candidate.parameter("charset").is_none()
+            && let Some(inherited) = &charset
+        {
+            candidate
+                .parameters
+                .push(("charset".to_owned(), inherited.clone()));
+        }
+        mime = Some(candidate);
+    }
+    mime.map(|mime| mime.serialize())
+}
+
+/// Splits a header value at commas outside a quoted string.
+fn split_header_values(value: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut start = 0;
+    let mut quoted = false;
+    let mut escaped = false;
+    for (index, character) in value.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if quoted && character == '\\' {
+            escaped = true;
+            continue;
+        }
+        if character == '"' {
+            quoted = !quoted;
+            continue;
+        }
+        if character == ',' && !quoted {
+            parts.push(&value[start..index]);
+            start = index + 1;
+        }
+    }
+    parts.push(&value[start..]);
+    parts
+}
+
 /// Reports whether `character` is HTTP whitespace: tab, LF, CR or space.
 fn is_http_whitespace(character: char) -> bool {
     matches!(character, '\t' | '\n' | '\r' | ' ')

@@ -73,7 +73,6 @@ fn build_node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s
         return object;
     }
     let object = Object::new(scope);
-    remember_node(scope, node, object);
     if let Some(key) = string(scope, "__node") {
         let id = v8::Number::new(scope, f64::from(node.get())).into();
         object.set(scope, key.into(), id);
@@ -191,29 +190,9 @@ pub(crate) fn prototypes_object<'s>(scope: &PinScope<'s, '_>) -> Option<Local<'s
     let key = string(scope, "__zipPrototypes")?;
     global.get(scope, key.into())?.to_object(scope)
 }
-/// Reads the table that maps a node identifier to its wrapper.
-pub(crate) fn node_cache<'s>(scope: &PinScope<'s, '_>) -> Option<Local<'s, Object>> {
-    let global = scope.get_current_context().global(scope);
-    let key = string(scope, "__zipNodeCache")?;
-    global.get(scope, key.into())?.to_object(scope)
-}
 /// Reads the wrapper of one node from the cache.
 pub(crate) fn cached_node<'s>(scope: &PinScope<'s, '_>, node: NodeId) -> Option<Local<'s, Object>> {
-    let cache = node_cache(scope)?;
-    let key: Local<'_, v8::Value> = v8::Number::new(scope, f64::from(node.get())).into();
-    let value = cache.get(scope, key)?;
-    if value.is_null_or_undefined() {
-        return None;
-    }
-    value.to_object(scope)
-}
-/// Stores the wrapper of one node in the cache.
-pub(crate) fn remember_node(scope: &PinScope<'_, '_>, node: NodeId, object: Local<'_, Object>) {
-    let Some(cache) = node_cache(scope) else {
-        return;
-    };
-    let key: Local<'_, v8::Value> = v8::Number::new(scope, f64::from(node.get())).into();
-    cache.set(scope, key, object.into());
+    realm::node_wrapper(scope, node)
 }
 /// Reads a node argument. A null or undefined value gives `None`.
 pub(crate) fn node_argument(scope: &PinScope<'_, '_>, value: Local<'_, Value>) -> Option<NodeId> {

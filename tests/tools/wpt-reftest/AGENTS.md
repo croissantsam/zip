@@ -15,9 +15,9 @@ background of block boxes at any depth, with borders, gradients, corner radii,
 text in Ahem metrics, outlines, box shadows and text decoration, so a case
 reaches the comparison when neither page runs a script, needs a resource or an
 element the engine cannot paint, or holds text in another font. The full run of
-`css/` gives 1,281 pass, 1,831 fail and 15,878 skip. On `css/css-images` the 503
+`css/` gives 1,390 pass, 1,718 fail and 15,882 skip. On `css/css-images` the 503
 cases give 46 pass, 35 fail and 422 skip; on `css/css-text` the 1,547 cases give
-294 pass, 66 fail and 1,187 skip. `--verify-passes --jobs 4` replays the passes
+297 pass, 63 fail and 1,187 skip. `--verify-passes --jobs 4` replays the passes
 with Chromium: a pass is a candidate until the browser agrees, because two
 engine renders can agree on the same wrong page. The verified run of the pin
 (before the text lot) confirms 255 of 1,206 passes and disproves 951, mostly

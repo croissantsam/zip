@@ -174,6 +174,11 @@ const FRAMES: &str = r#"
   // Reports whether the source of a frame has another origin than the page.
   function frameIsCrossOrigin(frame) {
     try {
+      var sandbox = plainGet(frame, 'sandbox');
+      if (sandbox !== null) {
+        var tokens = String(sandbox).toLowerCase().split(/[\t\n\f\r ]+/);
+        if (tokens.indexOf('allow-same-origin') === -1) return true;
+      }
       if (plainGet(frame, 'srcdoc') !== null) return false;
       var src = plainGet(frame, 'src');
       if (src === null || src === '' || src === 'about:blank' ||
@@ -319,12 +324,23 @@ const FRAMES: &str = r#"
   function buildFrame(frame, source) {
     var url = source.slice(0, 4) === 'src:' ? source.slice(4) : '';
     var path = url.split('?')[0].split('#')[0];
+    var loadUrl = url;
+    if (url !== '' && url !== 'about:blank' &&
+        !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(url)) {
+      var embedding = globalThis.document && globalThis.document.baseURI;
+      if (typeof embedding === 'string' && embedding !== '') {
+        try {
+          loadUrl = new globalThis.URL(url, embedding).href;
+        } catch (error) {}
+      }
+    }
     var content = typeof globalThis.__zipLoadFrameResource === 'function' &&
       source.slice(0, 4) === 'src:' && url !== '' && url !== 'about:blank'
-      ? globalThis.__zipLoadFrameResource(url) : null;
+      ? globalThis.__zipLoadFrameResource(loadUrl) : null;
     var text;
     var finalUrl = '';
     var responseType = null;
+    var responseCharset = null;
     if (source.slice(0, 4) === 'src:' && /^blob:/i.test(url) &&
         typeof globalThis.__zipObjectUrl === 'function' &&
         typeof Blob !== 'undefined' && typeof Blob.__bytes === 'function') {
@@ -343,8 +359,11 @@ const FRAMES: &str = r#"
       }
       text = String(content.text);
       finalUrl = typeof content.url === 'string' ? content.url : '';
-      responseType = typeof content.contentType === 'string'
-        ? content.contentType.split(';')[0].trim().toLowerCase() : null;
+      if (typeof content.contentType === 'string') {
+        responseCharset = typeof globalThis.__zipMimeCharset === 'function'
+          ? globalThis.__zipMimeCharset(content.contentType) : null;
+        responseType = content.contentType.split(';')[0].trim().toLowerCase();
+      }
     } else if (source.slice(0, 4) === 'src:' && /^javascript:/i.test(url)) {
       // A `javascript:` URL replaces the frame document with the text of its
       // result, parsed as HTML in the realm of the page.
@@ -365,13 +384,21 @@ const FRAMES: &str = r#"
       }
     }
     var parsed = null;
+    // A text/plain resource is a text document: its markup is text, not
+    // elements. The text is escaped so the HTML parser builds one text node.
+    if (responseType === 'text/plain') {
+      var escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+      parsed = globalThis.__zipParseHTML(
+        '<!doctype html><meta charset=utf-8><body>' + escaped + '</body>');
+    }
     // An XML, SVG or XHTML resource is parsed as XML, like a browser does; a
     // source that the XML parser rejects falls back to HTML, which gives the
     // document a `body` that a test can still walk.
     var xmlType = responseType !== null &&
       /(^|\/)([a-z0-9.+-]*\+)?xml$/.test(responseType);
     var wantsXml = xmlType || /\.(xml|svg|xhtml)$/i.test(path);
-    if (wantsXml) {
+    if (parsed === null && wantsXml) {
       parsed = globalThis.__zipParseXML(text);
       if ((parsed === null || parsed === undefined) &&
           typeof globalThis.__zipParseXMLError === 'function') {
@@ -394,6 +421,16 @@ const FRAMES: &str = r#"
     }
     if (responseType !== null && responseType !== 'application/xml') {
       window_.document.__zipContentType = responseType;
+    }
+    if (responseCharset !== null) {
+      window_.document.__zipCharset = responseCharset;
+    }
+    var sandbox = plainGet(frame, 'sandbox');
+    if (sandbox !== null) {
+      var sandboxTokens = String(sandbox).toLowerCase().split(/[\t\n\f\r ]+/);
+      if (sandboxTokens.indexOf('allow-same-origin') === -1) {
+        window_.__zipOpaqueOrigin = true;
+      }
     }
     // A frame document has a URL of its own, and the cookie jar reads that
     // path, not the path of the page that holds the frame.
@@ -574,9 +611,19 @@ const FRAMES: &str = r#"
         continue;
       }
       var source = plainGet(script, 'src');
-      var text = source === null
-        ? script.textContent
-        : globalThis.__zipLoadFrameScriptSource(source);
+      var text;
+      if (source === null) {
+        text = script.textContent;
+      } else {
+        var resolvedSource = source;
+        try {
+          var base = document_.baseURI;
+          if (typeof base === 'string' && base !== '') {
+            resolvedSource = new globalThis.URL(source, base).href;
+          }
+        } catch (error) {}
+        text = globalThis.__zipLoadFrameScriptSource(resolvedSource);
+      }
       if (typeof text !== 'string' || text.replace(/\s/g, '') === '') {
         continue;
       }

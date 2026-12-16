@@ -27,6 +27,10 @@ thread_local! {
     /// parsed document started when its host ran it, so a later tree write
     /// must not run it again.
     static STARTED_SCRIPTS: RefCell<HashSet<u32>> = RefCell::new(HashSet::new());
+    /// The script elements whose force async flag is set, by node id. A
+    /// script that a fragment parser made keeps it, so an external script
+    /// without the async attribute still runs asynchronously.
+    static FORCE_ASYNC_SCRIPTS: RefCell<HashSet<u32>> = RefCell::new(HashSet::new());
 }
 
 /// The JavaScript side: the hook the host calls and the `innerText` accessor.
@@ -151,12 +155,15 @@ const CLASSES: &str = r#"
   // Reports whether the MIME type of a response blocks a classic script. An
   // image, audio or video type and text/csv always block it. A type that is
   // not JavaScript blocks a response with nosniff, while text/html and
-  // text/plain load without that field, as the HTML standard says.
+  // text/plain load without that field, as the HTML standard says. A response
+  // with nosniff and no usable MIME type blocks too.
   function blockedByMime(contentType, nosniff) {
-    if (contentType === null || contentType === undefined) {
-      return false;
+    var extracted = typeof globalThis.__zipExtractMimeType === 'function'
+      ? globalThis.__zipExtractMimeType(contentType) : String(contentType || '');
+    var essence = extracted.split(';')[0].trim().toLowerCase();
+    if (nosniff === true && (essence === '' || !javascriptMime(essence))) {
+      return true;
     }
-    var essence = String(contentType).split(';')[0].trim().toLowerCase();
     if (essence === '') {
       return false;
     }
@@ -168,6 +175,53 @@ const CLASSES: &str = r#"
       return true;
     }
     return nosniff === true;
+  }
+
+  // The first item of a comma-separated `X-Content-Type-Options` value is the
+  // only one that counts, as "determine nosniff" says.
+  function determineNosniff(value) {
+    if (value === null || value === undefined) return false;
+    var first = String(value).split(',')[0].replace(/^[\t\n\r ]+|[\t\n\r ]+$/g, '');
+    return first.toLowerCase() === 'nosniff';
+  }
+
+  function scriptCharset(contentType) {
+    if (typeof globalThis.__zipMimeCharset === 'function') {
+      return globalThis.__zipMimeCharset(contentType);
+    }
+    var match = /;\s*charset\s*=\s*(?:"([^"]*)"|([^;\s]*))/i.exec(String(contentType || ''));
+    return match === null ? null : (match[1] !== undefined ? match[1] : match[2]);
+  }
+
+  function decodeWindows1252(bytes) {
+    var high = {
+      0x80: '\u20ac', 0x82: '\u201a', 0x83: '\u0192', 0x84: '\u201e',
+      0x85: '\u2026', 0x86: '\u2020', 0x87: '\u2021', 0x88: '\u02c6',
+      0x89: '\u2030', 0x8a: '\u0160', 0x8b: '\u2039', 0x8c: '\u0152',
+      0x8e: '\u017d', 0x91: '\u2018', 0x92: '\u2019', 0x93: '\u201c',
+      0x94: '\u201d', 0x95: '\u2022', 0x96: '\u2013', 0x97: '\u2014',
+      0x98: '\u02dc', 0x99: '\u2122', 0x9a: '\u0161', 0x9b: '\u203a',
+      0x9c: '\u0153', 0x9e: '\u017e', 0x9f: '\u0178'
+    };
+    var text = '';
+    for (var index = 0; index < bytes.length; index++) {
+      var byte = bytes[index];
+      text += high[byte] !== undefined ? high[byte] : String.fromCharCode(byte);
+    }
+    return text;
+  }
+
+  function decodeScriptBytes(bytes, contentType) {
+    var label = scriptCharset(contentType);
+    if (label !== null && label !== '') {
+      if (/^(windows-1252|cp1252|iso-8859-1|latin1|us-ascii|ascii)$/i.test(label)) {
+        return decodeWindows1252(bytes);
+      }
+      try {
+        return new globalThis.TextDecoder(label).decode(bytes);
+      } catch (error) {}
+    }
+    return new globalThis.TextDecoder('utf-8').decode(bytes);
   }
 
   // Fires the `load` or `error` event of a script element. The event module
@@ -285,6 +339,74 @@ const CLASSES: &str = r#"
     return inline === '' ? null : inline;
   };
 
+  // The fetch options of a subresource whose element reflects `crossorigin`.
+  // An element without the attribute makes a no-cors request; the attribute
+  // names a cors request, with credentials only for `use-credentials`.
+  function corsRequestInit(node) {
+    var crossorigin = typeof node.getAttribute === 'function'
+      ? node.getAttribute('crossorigin') : null;
+    if (crossorigin === null || crossorigin === undefined) {
+      return {mode: 'no-cors', credentials: 'same-origin'};
+    }
+    return {
+      mode: 'cors',
+      credentials: String(crossorigin).trim().toLowerCase() === 'use-credentials'
+        ? 'include' : 'same-origin'
+    };
+  }
+
+  // Loads the text of an external script without blocking. The host loader
+  // serves a data: URL; a network URL goes through fetch, so a slow reply
+  // never holds back a script that already arrived.
+  function loadExternalScript(url, callback, options) {
+    var settled = false;
+    var done = function (text, contentType, nosniff) {
+      if (settled) return;
+      settled = true;
+      callback(text, contentType, nosniff);
+    };
+    if (url.indexOf('data:') === 0 || typeof globalThis.fetch !== 'function') {
+      var loaded = typeof globalThis.__zipLoadScriptSource === 'function'
+        ? globalThis.__zipLoadScriptSource(url) : undefined;
+      if (loaded === null || loaded === undefined) {
+        Promise.resolve().then(function () { done(null, null, false); });
+        return;
+      }
+      var text = typeof loaded[0] === 'string' ? loaded[0] : null;
+      var type = loaded[1] !== undefined ? loaded[1] : null;
+      var nosniff = loaded[2] === true;
+      Promise.resolve().then(function () { done(text, type, nosniff); });
+      return;
+    }
+    try {
+      var fetcher = typeof globalThis.__zipFetchReadable === 'function'
+        ? globalThis.__zipFetchReadable : globalThis.fetch;
+      fetcher(url, options).then(function (response) {
+        if (!response || response.ok === false) {
+          done(null, null, false);
+          return;
+        }
+        var contentType = null;
+        var nosniff = false;
+        try {
+          if (response.headers && response.headers.get) {
+            contentType = response.headers.get('content-type');
+            nosniff = determineNosniff(response.headers.get('x-content-type-options'));
+          }
+        } catch (ignored) {}
+        response.arrayBuffer().then(function (buffer) {
+          done(decodeScriptBytes(new Uint8Array(buffer), contentType), contentType, nosniff);
+        }, function () {
+          done(null, null, false);
+        });
+      }, function () {
+        done(null, null, false);
+      });
+    } catch (error) {
+      Promise.resolve().then(function () { done(null, null, false); });
+    }
+  }
+
   // Runs a connected script element that has not started yet: a source from
   // the host when it has a `src`, and its own text otherwise.
   function prepare(node) {
@@ -313,11 +435,11 @@ const CLASSES: &str = r#"
     }
     var external = externalSource(node);
     if (external !== null) {
-      // A script with a source loads and runs as a task, not inside the tree
-      // write: a synchronous XHR that follows the insertion still reaches its
-      // end before the script runs. While the parser runs, the task waits for
-      // the end of the parse so the body and the elements after the script
-      // exist when it executes.
+      // A script with a source loads and runs asynchronously, not inside the
+      // tree write: a synchronous XHR that follows the insertion still reaches
+      // its end before the script runs. While the parser runs, the load waits
+      // for the end of the parse so the body and the elements after the
+      // script exist when it executes.
       globalThis.__zipScriptMarkStarted(node);
       var task = function () {
         if (externalSource(node) === null) {
@@ -337,27 +459,26 @@ const CLASSES: &str = r#"
             scriptView.__zipFrameActive === false) {
           return;
         }
-        var loaded = typeof globalThis.__zipLoadScriptSource === 'function'
-          ? globalThis.__zipLoadScriptSource(external) : undefined;
-        if (loaded === null || loaded === undefined) {
-          fireScriptEvent(node, 'error');
-          return;
-        }
-        var text = loaded[0];
-        if (typeof text !== 'string' || blockedByMime(loaded[1], loaded[2] === true)) {
-          fireScriptEvent(node, 'error');
-          return;
-        }
-        run(node, text);
-        fireScriptEvent(node, 'load');
+        loadExternalScript(external, function (text, contentType, nosniff) {
+          if (externalSource(node) === null) {
+            return;
+          }
+          if (text === null || text === undefined) {
+            fireScriptEvent(node, 'error');
+            return;
+          }
+          if (typeof text !== 'string' || blockedByMime(contentType, nosniff === true)) {
+            fireScriptEvent(node, 'error');
+            return;
+          }
+          run(node, text);
+          fireScriptEvent(node, 'load');
+        }, corsRequestInit(node));
       };
       if (PARSING > 0) {
         DEFERRED_EXTERNAL.push(task);
       } else {
-        var later = typeof queueMicrotask === 'function'
-          ? queueMicrotask
-          : function (callback) { Promise.resolve().then(callback); };
-        later(task);
+        task();
       }
       return;
     }
@@ -402,37 +523,41 @@ const CLASSES: &str = r#"
 
   // Walks `node` and its shadow-including descendants in tree order. The
   // contents of a template never connect, so the walk does not enter them.
+  var shadowRootOf = null;
   function walk(node, visit) {
     if (node === null || typeof node !== 'object') {
       return;
     }
     visit(node);
-    if (node.nodeType === 1) {
+    var type = node.nodeType;
+    if (type !== 1 && type !== 9 && type !== 11) {
+      return;
+    }
+    if (type === 1) {
       if (node.localName === 'template' && node.content !== null &&
           node.content !== undefined) {
         return;
       }
-      var shadow = typeof globalThis.__zipShadowRootOf === 'function'
-        ? globalThis.__zipShadowRootOf(node) : null;
+      if (shadowRootOf === null && typeof globalThis.__zipShadowRootOf === 'function') {
+        shadowRootOf = globalThis.__zipShadowRootOf;
+      }
+      var shadow = shadowRootOf === null ? null : shadowRootOf(node);
       if (shadow !== null && shadow !== undefined) {
-        var shadowChildren = shadow.childNodes;
-        for (var shadowIndex = 0; shadowIndex < shadowChildren.length; shadowIndex++) {
-          walk(shadowChildren[shadowIndex], visit);
+        for (var shadowChild = shadow.firstChild; shadowChild !== null;
+             shadowChild = shadowChild.nextSibling) {
+          walk(shadowChild, visit);
         }
       }
     }
-    var children = node.childNodes;
-    if (children === undefined || children === null) {
-      return;
-    }
-    for (var index = 0; index < children.length; index++) {
-      walk(children[index], visit);
+    for (var child = node.firstChild; child !== null; child = child.nextSibling) {
+      walk(child, visit);
     }
   }
 
   // Image resource loading. The engine decodes no image itself; the request
   // runs through fetch and the element reports load or error like a browser.
   var IMAGE_STATE = new WeakMap();
+  var IMAGE_PENDING = new WeakSet();
   function fireImageEvent(node, type) {
     var document = node.ownerDocument || globalThis.document;
     var view = document === null || document === undefined
@@ -454,7 +579,70 @@ const CLASSES: &str = r#"
       }
     }
   }
-  function startImageLoad(node) {
+  // Reports whether a `loading=lazy` image is not rendered or lies below the
+  // viewport, so its request waits for a later scroll or render change.
+  function lazyImageDeferred(node) {
+    var loading = node.getAttribute('loading');
+    if (loading === null || String(loading).trim().toLowerCase() !== 'lazy') {
+      return false;
+    }
+    // A disconnected lazy image waits until a later connection or scroll.
+    if (node.isConnected !== true) {
+      return true;
+    }
+    var document = node.ownerDocument || globalThis.document;
+    var view = document && document.defaultView ? document.defaultView : globalThis;
+    function styleOf(el) {
+      try {
+        var getter = view && typeof view.getComputedStyle === 'function'
+          ? view.getComputedStyle : globalThis.getComputedStyle;
+        return typeof getter === 'function' ? getter.call(view, el) : null;
+      } catch (error) {
+        return null;
+      }
+    }
+    function notRendered(el) {
+      if (el === null || el === undefined || el.nodeType !== 1) return false;
+      if (el.hasAttribute && el.hasAttribute('hidden')) return true;
+      var style = styleOf(el);
+      return style !== null && String(style.display).toLowerCase() === 'none';
+    }
+    var current = node;
+    while (current && current.nodeType === 1) {
+      if (notRendered(current)) return true;
+      current = current.parentElement;
+    }
+    var frame = view && view.frameElement;
+    while (frame && frame.nodeType === 1) {
+      var frameView = frame.ownerDocument && frame.ownerDocument.defaultView;
+      if (frameView && frameView !== view && typeof frameView.getComputedStyle === 'function') {
+        var frameStyle = null;
+        try { frameStyle = frameView.getComputedStyle(frame); } catch (error) {}
+        if (frameStyle !== null && String(frameStyle.display).toLowerCase() === 'none') {
+          return true;
+        }
+      }
+      if (notRendered(frame)) return true;
+      frame = frameView && frameView.frameElement;
+    }
+    var offset = 0;
+    var element = node;
+    while (element && element.nodeType === 1) {
+      var sibling = element.previousElementSibling;
+      while (sibling) {
+        var style = styleOf(sibling);
+        if (style !== null) {
+          var height = parseFloat(style.height);
+          if (height > 0) offset += height;
+        }
+        sibling = sibling.previousElementSibling;
+      }
+      element = element.parentElement;
+    }
+    var viewport = view && typeof view.innerHeight === 'number' ? view.innerHeight : 768;
+    return offset > viewport;
+  }
+  function startImageLoad(node, retried) {
     if (node === null || typeof node !== 'object' || node.nodeType !== 1 ||
         node.localName !== 'img') {
       return;
@@ -469,6 +657,18 @@ const CLASSES: &str = r#"
     }
     var source = String(src).trim();
     if (source === '') {
+      return;
+    }
+    // A source set on a detached element waits one microtask, so a script can
+    // set `loading=lazy` or attach listeners before the request starts.
+    if (node.isConnected !== true && retried !== true) {
+      if (!IMAGE_PENDING.has(node)) {
+        IMAGE_PENDING.add(node);
+        Promise.resolve().then(function () {
+          IMAGE_PENDING.delete(node);
+          startImageLoad(node, true);
+        });
+      }
       return;
     }
     var url = source;
@@ -487,26 +687,42 @@ const CLASSES: &str = r#"
     if (existing !== undefined && existing.url === url) {
       return;
     }
-    var state = {url: url, complete: false};
+    if (lazyImageDeferred(node)) {
+      return;
+    }
+    var document = node.ownerDocument || globalThis.document;
+    var epoch = document && typeof document.__zipLoadEpoch === 'number'
+      ? document.__zipLoadEpoch : 0;
+    var state = {url: url, complete: false, document: document, epoch: epoch};
     IMAGE_STATE.set(node, state);
+    function current() {
+      if (IMAGE_STATE.get(node) !== state) return false;
+      var owner = node.ownerDocument || globalThis.document;
+      if (state.document !== null && state.document !== undefined &&
+          owner !== state.document) return false;
+      var now = owner && typeof owner.__zipLoadEpoch === 'number'
+        ? owner.__zipLoadEpoch : 0;
+      return now === state.epoch;
+    }
     if (typeof globalThis.fetch !== 'function') {
       state.complete = true;
-      fireImageEvent(node, 'error');
+      if (current()) fireImageEvent(node, 'error');
       return;
     }
     try {
-      globalThis.fetch(url).then(function (response) {
-        if (IMAGE_STATE.get(node) !== state) return;
+      globalThis.fetch(url, corsRequestInit(node)).then(function (response) {
+        if (!current()) return;
         state.complete = true;
-        fireImageEvent(node, response && response.ok ? 'load' : 'error');
+        var loaded = response && (response.ok || response.type === 'opaque');
+        fireImageEvent(node, loaded ? 'load' : 'error');
       }, function () {
-        if (IMAGE_STATE.get(node) !== state) return;
+        if (!current()) return;
         state.complete = true;
         fireImageEvent(node, 'error');
       });
     } catch (error) {
       state.complete = true;
-      fireImageEvent(node, 'error');
+      if (current()) fireImageEvent(node, 'error');
     }
   }
   globalThis.__zipImageSourceChanged = function (node) {
@@ -531,10 +747,31 @@ const CLASSES: &str = r#"
       });
     }
   };
+  // `document.open` replaces the document contents and cancels its pending
+  // image requests, so a request started before the call fires no event.
+  globalThis.__zipDocumentOpened = function (document) {
+    if (document !== null && typeof document === 'object') {
+      var epoch = document.__zipLoadEpoch;
+      document.__zipLoadEpoch = (typeof epoch === 'number' ? epoch : 0) + 1;
+    }
+  };
 
   // `moveBefore` moves a node without the insertion steps of `insertBefore`,
   // so the host sets this flag around the tree writes of a move.
   globalThis.__zipSuppressConnection = false;
+
+  // Prepares the scripts under `nodes` after an insertion other than a plain
+  // tree write. A disconnected script waits for its connection.
+  globalThis.__zipPrepareScripts = function (nodes) {
+    if (nodes === null || nodes === undefined) return;
+    for (var index = 0; index < nodes.length; index++) {
+      walk(nodes[index], function (child) {
+        if (child.nodeType === 1 && child.localName === 'script') {
+          prepare(child);
+        }
+      });
+    }
+  };
 
   globalThis.__zipPostConnection = function (parent, nodes) {
     if (globalThis.__zipSuppressConnection === true) {
@@ -570,7 +807,8 @@ const CLASSES: &str = r#"
       });
     }
     // Elements that became connected upgrade and run `connectedCallback`.
-    if (typeof globalThis.__zipCustomElementConnected === 'function') {
+    if (globalThis.__zipCustomElementsActive === true &&
+        typeof globalThis.__zipCustomElementConnected === 'function') {
       globalThis.__zipCustomElementConnected(nodes);
     }
   };
@@ -634,6 +872,13 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let global = scope.get_current_context().global(scope);
     super::bindings::set_function(scope, global, "__zipScriptHasStarted", script_has_started);
     super::bindings::set_function(scope, global, "__zipScriptMarkStarted", script_mark_started);
+    super::bindings::set_function(scope, global, "__zipScriptForceAsync", script_force_async);
+    super::bindings::set_function(
+        scope,
+        global,
+        "__zipScriptSetForceAsync",
+        script_set_force_async,
+    );
     super::bindings::set_function(scope, global, "__zipLoadScriptSource", load_script_source);
     Ok(())
 }
@@ -719,6 +964,59 @@ fn script_mark_started(
     });
 }
 
+/// Returns whether a script element has the force async flag set.
+fn script_force_async(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = arguments
+        .get(0)
+        .to_object(scope)
+        .and_then(|object| node_from_object(scope, object))
+    else {
+        return;
+    };
+    let forced = FORCE_ASYNC_SCRIPTS.with(|cell| cell.borrow().contains(&node.get()));
+    return_value.set(v8::Boolean::new(scope, forced).into());
+}
+
+/// Sets or clears the force async flag of a script element.
+fn script_set_force_async(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let Some(node) = arguments
+        .get(0)
+        .to_object(scope)
+        .and_then(|object| node_from_object(scope, object))
+    else {
+        return;
+    };
+    let value = arguments.get(1).boolean_value(scope);
+    FORCE_ASYNC_SCRIPTS.with(|cell| {
+        let mut forced = cell.borrow_mut();
+        if value {
+            forced.insert(node.get());
+        } else {
+            forced.remove(&node.get());
+        }
+    });
+}
+
+/// Marks a script element as having the force async flag set.
+pub(crate) fn mark_script_force_async(node: NodeId) {
+    FORCE_ASYNC_SCRIPTS.with(|cell| {
+        cell.borrow_mut().insert(node.get());
+    });
+}
+
+/// Returns whether a script element has the force async flag set.
+pub(crate) fn script_has_force_async(node: NodeId) -> bool {
+    FORCE_ASYNC_SCRIPTS.with(|cell| cell.borrow().contains(&node.get()))
+}
+
 /// Marks every script element under `root` as already started.
 ///
 /// A host runs the scripts of a parsed document itself, so a later tree write
@@ -780,19 +1078,22 @@ pub(crate) fn mark_script_started(node: NodeId) {
     });
 }
 
-/// Drops the started set with the realms of the page.
+/// Drops the started and force async sets with the realms of the page.
 pub(crate) fn clear() {
     STARTED_SCRIPTS.with(|cell| cell.borrow_mut().clear());
+    FORCE_ASYNC_SCRIPTS.with(|cell| cell.borrow_mut().clear());
 }
 
-/// Tells the connection module that the `src` attribute of a script element
-/// changed.
+/// Tells the connection module that an attribute of a script element changed.
 ///
-/// The standard prepares a script only when its `src` attribute is set, not
-/// for any other attribute. Only a script element reaches the JavaScript hook,
-/// so ordinary attribute writes pay one session lookup.
+/// The standard prepares a script when its `src`, `type` or `language`
+/// attribute changes, including removal. Only a script element reaches the
+/// JavaScript hook, so ordinary attribute writes pay one session lookup.
 pub(crate) fn script_attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeId, name: &str) {
-    if !name.eq_ignore_ascii_case("src") {
+    if !name.eq_ignore_ascii_case("src")
+        && !name.eq_ignore_ascii_case("type")
+        && !name.eq_ignore_ascii_case("language")
+    {
         return;
     }
     let is_script = super::with_session(|session| {
@@ -822,11 +1123,91 @@ pub(crate) fn script_attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeI
     hook.call(&try_catch, global.into(), &[object.into()]);
 }
 
+/// Prepares the scripts of the nodes one insertion put in the tree.
+pub(crate) fn prepare_scripts(scope: &mut PinScope<'_, '_>, nodes: &[NodeId]) {
+    if nodes.is_empty() {
+        return;
+    }
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, "__zipPrepareScripts") else {
+        return;
+    };
+    let Some(hook) = global
+        .get(scope, key.into())
+        .and_then(|value| Local::<v8::Function>::try_from(value).ok())
+    else {
+        return;
+    };
+    let array = Array::new(scope, nodes.len() as i32);
+    for (index, node) in nodes.iter().enumerate() {
+        let object = node_object(scope, *node);
+        array.set_index(scope, index as u32, object.into());
+    }
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    hook.call(&try_catch, global.into(), &[array.into()]);
+}
+
 /// Runs the post-connection steps of a tree write.
 ///
 /// `parent` is the node the write landed in, and `nodes` are the nodes that
 /// landed, in tree order. A frame with no script hook does nothing.
+/// Reports whether one subtree can hold a node with post-connection work.
+fn subtree_needs_connection(
+    document: &zip_dom::Document,
+    root: NodeId,
+    custom_or_shadow: bool,
+) -> bool {
+    let mut stack = vec![root];
+    while let Some(current) = stack.pop() {
+        let Some(node) = document.node(current) else {
+            return true;
+        };
+        if matches!(node.data(), zip_dom::NodeData::TemplateContents) {
+            continue;
+        }
+        if let Some(element) = node.data().as_element() {
+            if custom_or_shadow {
+                return true;
+            }
+            let name = element.name();
+            if matches!(name, "script" | "iframe" | "frame" | "meta" | "link" | "img") {
+                return true;
+            }
+            if name == "template" {
+                continue;
+            }
+        }
+        for child in node.children() {
+            stack.push(*child);
+        }
+    }
+    false
+}
+
+/// Reports whether a tree write can need the JavaScript post-connection hook.
+fn needs_post_connection(parent: NodeId, nodes: &[NodeId]) -> bool {
+    let custom_or_shadow = super::custom_elements::active() || super::shadow::active();
+    super::with_session(|session| {
+        let document = &session.document;
+        let parent_is_script = document
+            .node(parent)
+            .and_then(|node| node.data().as_element())
+            .is_some_and(|element| element.name() == "script");
+        if parent_is_script {
+            return true;
+        }
+        nodes
+            .iter()
+            .any(|node| subtree_needs_connection(document, *node, custom_or_shadow))
+    })
+    .unwrap_or(true)
+}
+
 pub(crate) fn post_connection(scope: &mut PinScope<'_, '_>, parent: NodeId, nodes: &[NodeId]) {
+    if !needs_post_connection(parent, nodes) {
+        return;
+    }
     let global = scope.get_current_context().global(scope);
     let Some(key) = string(scope, "__zipPostConnection") else {
         return;

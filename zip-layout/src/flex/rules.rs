@@ -12,6 +12,7 @@
 //! between row lines push row rules. A column container does the reverse.
 
 use super::items::Item;
+use crate::flex_style::{GapRule, RuleInset};
 use crate::*;
 use zip_style::{ComputedStyle, ComputedStyles};
 
@@ -74,59 +75,201 @@ fn vertical_spans(
     spans
 }
 
+/// Resolves a cap inset: a percentage has no perpendicular gap at a cap.
+fn cap_inset(inset: RuleInset) -> f32 {
+    match inset {
+        RuleInset::OverlapJoin => 0.0,
+        other => other.resolve(None),
+    }
+}
+
+/// Resolves a junction inset against the perpendicular gap and rule width.
+fn junction_inset(inset: RuleInset, cross_gap: f32, cross_thickness: f32) -> f32 {
+    match inset {
+        RuleInset::OverlapJoin => -(cross_gap / 2.0 + cross_thickness / 2.0),
+        other => other.resolve(Some(cross_gap)),
+    }
+}
+
 /// Pushes the vertical rules between adjacent spans of one row line.
+#[allow(clippy::too_many_arguments)]
 fn column_rules(
     rules: &mut Vec<Rule>,
-    rule: Option<crate::flex_style::GapRule>,
+    rule: &GapRule,
     spans: &[Span],
     line_top: f32,
     line_height: f32,
+    first_line: bool,
+    last_line: bool,
+    cross_gap: f32,
+    cross_top: f32,
+    cross_bottom: f32,
+    reverse: bool,
+    total: usize,
+    next: &mut usize,
 ) {
-    let Some(rule) = rule else {
-        return;
+    let top_inset = if first_line {
+        cap_inset(rule.cap_start)
+    } else {
+        junction_inset(rule.junction_start, cross_gap, cross_top)
     };
-    for pair in spans.windows(2) {
+    let bottom_inset = if last_line {
+        cap_inset(rule.cap_end)
+    } else {
+        junction_inset(rule.junction_end, cross_gap, cross_bottom)
+    };
+    let top = line_top + top_inset;
+    let bottom = line_top + line_height - bottom_inset;
+    let height = (bottom - top).max(0.0);
+    let line_gaps = spans.len().saturating_sub(1);
+    let base = *next;
+    *next += line_gaps;
+    for (index, pair) in spans.windows(2).enumerate() {
         let [first, second] = pair else {
             continue;
         };
         let (x, width) = gap(first.1, second.0);
+        let placement = if reverse {
+            line_gaps.saturating_sub(1) - index
+        } else {
+            index
+        };
+        let ordinal = base + placement;
         rules.push(Rule {
             x,
-            y: line_top,
+            y: top,
             width,
-            height: line_height,
+            height,
             horizontal: false,
-            line_width: rule.width,
-            color: rule.color,
+            line_width: rule.width_for(ordinal, total),
+            color: rule.color_for(ordinal, total),
             style: rule.style,
         });
     }
 }
 
+/// Merges perpendicular gap spans clipped to the rule span.
+fn cuts(crosses: &[Span], x: f32, right: f32) -> Vec<Span> {
+    let mut cuts: Vec<Span> = crosses
+        .iter()
+        .filter_map(|&(start, stop)| {
+            let start = start.max(x);
+            let stop = stop.min(right);
+            (stop > start + 0.01).then_some((start, stop))
+        })
+        .collect();
+    cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut merged: Vec<Span> = Vec::new();
+    for (start, stop) in cuts {
+        if let Some(last) = merged.last_mut() {
+            if start <= last.1 + 0.01 {
+                last.1 = last.1.max(stop);
+                continue;
+            }
+        }
+        merged.push((start, stop));
+    }
+    merged
+}
+
+/// Builds the rule segments between the perpendicular gaps.
+///
+/// Each segment carries the width of the gap before it and after it, which
+/// is the percentage basis of its junction insets.
+fn segments(x: f32, right: f32, cuts: &[Span]) -> Vec<(f32, f32, Option<f32>, Option<f32>)> {
+    if cuts.is_empty() {
+        return vec![(x, right, None, None)];
+    }
+    let mut out = Vec::new();
+    let first = cuts[0];
+    if first.0 > x + 0.01 {
+        out.push((x, first.0, None, Some(first.1 - first.0)));
+    }
+    for pair in cuts.windows(2) {
+        let [left, right_cut] = pair else {
+            continue;
+        };
+        if right_cut.0 > left.1 + 0.01 {
+            out.push((
+                left.1,
+                right_cut.0,
+                Some(left.1 - left.0),
+                Some(right_cut.1 - right_cut.0),
+            ));
+        }
+    }
+    let last = cuts[cuts.len() - 1];
+    if right > last.1 + 0.01 {
+        out.push((last.1, right, Some(last.1 - last.0), None));
+    }
+    out
+}
+
 /// Pushes the horizontal rules of the spaces between lines.
+///
+/// Returns the next global gap ordinal after the gaps of this call.
+#[allow(clippy::too_many_arguments)]
 fn row_rules(
     rules: &mut Vec<Rule>,
-    rule: Option<crate::flex_style::GapRule>,
+    rule: &GapRule,
     gaps: &[Span],
     x: f32,
     width: f32,
-) {
-    let Some(rule) = rule else {
-        return;
-    };
-    for &(start, end) in gaps {
-        let (y, height) = gap(start, end);
-        rules.push(Rule {
-            x,
-            y,
-            width,
-            height,
-            horizontal: true,
-            line_width: rule.width,
-            color: rule.color,
-            style: rule.style,
-        });
+    cross_sets: &[Vec<Span>],
+    base: usize,
+    total: usize,
+    reverse: bool,
+) -> usize {
+    let right = x + width;
+    let count = gaps.len();
+    for (gap_index, &(start, stop)) in gaps.iter().enumerate() {
+        let empty = Vec::new();
+        let crosses = cross_sets.get(gap_index).unwrap_or(&empty);
+        let cuts = if rule.break_intersection && !rule.overlap_join() {
+            cuts(crosses, x, right)
+        } else {
+            Vec::new()
+        };
+        let pieces = segments(x, right, &cuts);
+        let last = pieces.len().saturating_sub(1);
+        let (y, height) = gap(start, stop);
+        let placement = if reverse {
+            count.saturating_sub(1) - gap_index
+        } else {
+            gap_index
+        };
+        let ordinal = base + placement;
+        let color = rule.color_for(ordinal, total);
+        let line_width = rule.width_for(ordinal, total);
+        for (index, &(start_pos, stop_pos, left_gap, right_gap)) in pieces.iter().enumerate() {
+            let start_inset = if index == 0 {
+                cap_inset(rule.cap_start)
+            } else {
+                rule.junction_start.resolve(left_gap)
+            };
+            let end_inset = if index == last {
+                cap_inset(rule.cap_end)
+            } else {
+                rule.junction_end.resolve(right_gap)
+            };
+            let left = start_pos + start_inset;
+            let end = stop_pos - end_inset;
+            if end <= left + 0.01 {
+                continue;
+            }
+            rules.push(Rule {
+                x: left,
+                y,
+                width: end - left,
+                height,
+                horizontal: true,
+                line_width,
+                color,
+                style: rule.style,
+            });
+        }
     }
+    base + count
 }
 
 /// Returns one gap from the edge of the first box to the edge of the second.
@@ -152,41 +295,103 @@ pub(super) fn row_line(
     base: f32,
     line_top: f32,
     line_height: f32,
+    first_line: bool,
+    last_line: bool,
+    cross_gap: f32,
+    cross_top: f32,
+    cross_bottom: f32,
+    reverse: bool,
+    total: usize,
+    next: &mut usize,
 ) {
     let rule = crate::flex_style::rule(container, false);
-    if rule.is_none() {
+    let Some(rule) = rule else {
         return;
-    }
+    };
     let spans = horizontal_spans(flow, styles, items, indices, base);
-    column_rules(flow.rules, rule, &spans, line_top, line_height);
+    column_rules(
+        flow.rules,
+        &rule,
+        &spans,
+        line_top,
+        line_height,
+        first_line,
+        last_line,
+        cross_gap,
+        cross_top,
+        cross_bottom,
+        reverse,
+        total,
+        next,
+    );
 }
 
 /// Pushes the row rules between adjacent row lines into the flow.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn between_rows(
     flow: &mut Flow<'_>,
     container: Option<&ComputedStyle<'_>>,
+    styles: &ComputedStyles<'_>,
+    items: &[Item],
+    groups: &[Vec<usize>],
     lines: &[(f32, f32)],
     x: f32,
     width: f32,
+    base: f32,
 ) {
     let rule = crate::flex_style::rule(container, true);
-    if rule.is_none() {
+    let Some(rule) = rule else {
         return;
-    }
-    let mut extents: Vec<Span> = lines
+    };
+    let entries: Vec<(f32, f32, Vec<Span>)> = lines
         .iter()
-        .map(|&(top, height)| (top, top + height))
-        .collect();
-    extents.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let gaps: Vec<Span> = extents
-        .windows(2)
-        .filter_map(|pair| {
-            let first = pair.first()?;
-            let second = pair.get(1)?;
-            Some((first.1, second.0))
+        .zip(groups.iter())
+        .map(|(&(top, height), group)| {
+            let spans = horizontal_spans(flow, styles, items, group, base);
+            let mut gaps = Vec::new();
+            for pair in spans.windows(2) {
+                let [first, second] = pair else {
+                    continue;
+                };
+                if second.0 > first.1 + 0.01 {
+                    gaps.push((first.1, second.0));
+                }
+            }
+            gaps.sort_by(|a, b| a.0.total_cmp(&b.0));
+            (top, top + height, gaps)
         })
         .collect();
-    row_rules(flow.rules, rule, &gaps, x, width);
+    let gaps: Vec<Span> = entries
+        .windows(2)
+        .map(|pair| {
+            if pair[0].0 <= pair[1].0 {
+                (pair[0].1, pair[1].0)
+            } else {
+                (pair[1].1, pair[0].0)
+            }
+        })
+        .collect();
+    let cross_sets: Vec<Vec<Span>> = entries
+        .windows(2)
+        .map(|pair| {
+            let mut crosses = pair[0].2.clone();
+            crosses.extend_from_slice(&pair[1].2);
+            crosses.sort_by(|a, b| a.0.total_cmp(&b.0));
+            crosses
+        })
+        .collect();
+    let total = gaps.len();
+    row_rules(
+        flow.rules,
+        &rule,
+        &gaps,
+        x,
+        width,
+        &cross_sets,
+        0,
+        total,
+        false,
+    );
 }
 
 /// Pushes the row rules of one column line into the flow.
@@ -200,17 +405,31 @@ pub(super) fn column_line(
     base: f32,
     line_left: f32,
     line_width: f32,
+    reverse: bool,
+    total: usize,
+    next: &mut usize,
 ) {
     let rule = crate::flex_style::rule(container, true);
-    if rule.is_none() {
+    let Some(rule) = rule else {
         return;
-    }
+    };
     let spans = vertical_spans(flow, styles, items, indices, base);
     let gaps: Vec<Span> = spans
         .windows(2)
         .map(|pair| (pair[0].1, pair[1].0))
         .collect();
-    row_rules(flow.rules, rule, &gaps, line_left, line_width);
+    let base_index = *next;
+    *next = row_rules(
+        flow.rules,
+        &rule,
+        &gaps,
+        line_left,
+        line_width,
+        &[],
+        base_index,
+        total,
+        reverse,
+    );
 }
 
 /// Pushes the column rules between adjacent column lines into the flow.
@@ -225,13 +444,18 @@ pub(super) fn between_columns(
     let Some(rule) = rule else {
         return;
     };
-    let mut spans = lines.to_vec();
-    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let gaps: Vec<Span> = spans
+    let gaps: Vec<Span> = lines
         .windows(2)
-        .map(|pair| (pair[0].0 + pair[0].1, pair[1].0))
+        .map(|pair| {
+            if pair[0].0 <= pair[1].0 {
+                (pair[0].0 + pair[0].1, pair[1].0)
+            } else {
+                (pair[1].0 + pair[1].1, pair[0].0)
+            }
+        })
         .collect();
-    for (start, end) in gaps {
+    let total = gaps.len();
+    for (index, (start, end)) in gaps.into_iter().enumerate() {
         let (x, width) = gap(start, end);
         flow.rules.push(Rule {
             x,
@@ -239,8 +463,8 @@ pub(super) fn between_columns(
             width,
             height,
             horizontal: false,
-            line_width: rule.width,
-            color: rule.color,
+            line_width: rule.width_for(index, total),
+            color: rule.color_for(index, total),
             style: rule.style,
         });
     }

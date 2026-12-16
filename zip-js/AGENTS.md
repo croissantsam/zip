@@ -23,8 +23,9 @@ CSS layout or the shell.
 - `ScriptLoader`, `ScriptSource`, `set_script_loader`, `set_worker_script_loader`:
   the host function that gives an external script its text and response type.
   `set_worker_script_loader` gives a worker script and its `importScripts`
-  their source; without it, a worker uses the script loader. Nothing here reads
-  a file or a socket.
+  their source. A `data:` worker script is decoded by this crate, and without a
+  loader a worker uses the script loader. Nothing here reads a file or a
+  socket.
 - `Network`, `set_network`, `Request`, `Response`, `RequestId`, `NetError`: the
   transport under `fetch`. The host starts a request and reports its response;
   this crate owns the promise. Nothing here opens a socket. A `Request` carries
@@ -68,8 +69,16 @@ CSS layout or the shell.
   `TypeError: Failed to fetch`, and a script never blocks on a socket. A
   request keeps `redirect`, `cache`, `credentials`, `mode` and `keepalive` as
   page options: `keepalive` is accepted and read back, and the host still
-  follows a redirect on its own. `only-if-cached` needs the `same-origin`
-  mode, as the standard says.
+  follows a redirect on its own. The host maps `cache` to `zip_net::CacheMode`
+  and applies the mode in the HTTP cache. `only-if-cached` needs the
+  `same-origin` mode, as the standard says. An external script or an image
+  loads with the `crossorigin` attribute of its element: no attribute gives
+  `no-cors` with `same-origin` credentials, `use-credentials` gives `cors` with
+  `include` credentials, and another value gives `cors` with `same-origin`
+  credentials. An image accepts an `opaque` response as loaded; a classic
+  script reads the body of an allowed `no-cors` response through the internal
+  `__zipFetchReadable` fetch, and `zip-net` still rejects a response that the
+  Cross-Origin-Resource-Policy blocks.
 - A `Request` body of a string, a `Blob`, a `URLSearchParams` or a `FormData`
   gives the request its `content-type` when the page set none: text, the type of
   the blob, the form encoding, or a multipart type. A buffer and a view of one

@@ -26,6 +26,7 @@ use v8::{
     Context, Function, FunctionCallbackArguments, Global, Integer, Local, PinScope, ReturnValue,
     Value,
 };
+use zip_net::{DataUrl, Url};
 
 /// The minimal worker global, installed before the shared feature modules.
 const PREAMBLE: &str = r#"
@@ -107,6 +108,18 @@ const SURFACE: &str = r#"
   Object.setPrototypeOf(globalThis, DedicatedWorkerGlobalScope.prototype);
 
   var href = String(globalThis.__zipWorkerUrl || '');
+  var workerOrigin = '';
+  if (typeof globalThis.URL === 'function') {
+    try {
+      workerOrigin = String(new globalThis.URL(href).origin);
+    } catch (error) {
+      workerOrigin = '';
+    }
+  }
+  Object.defineProperty(WorkerGlobalScope.prototype, 'origin', {
+    get: function () { return workerOrigin; },
+    enumerable: true, configurable: true
+  });
   var locationObject;
   if (typeof globalThis.URL === 'function') {
     try {
@@ -117,7 +130,7 @@ const SURFACE: &str = r#"
   }
   if (locationObject === undefined || locationObject === null) {
     locationObject = {
-      href: href, origin: '', protocol: 'http:', host: '', hostname: '',
+      href: href, origin: workerOrigin, protocol: 'http:', host: '', hostname: '',
       port: '', pathname: '/', search: '', hash: '',
       toString: function () { return this.href; }
     };
@@ -142,8 +155,47 @@ const SURFACE: &str = r#"
   };
   globalThis.__zipWorkerOnMessage = function (data) {
     var event = new globalThis.MessageEvent('message', { data: data });
+    if (globalThis.__zipWorkerShared === true &&
+        globalThis.__zipWorkerSharedPort !== null) {
+      var port = globalThis.__zipWorkerSharedPort;
+      if (typeof port.dispatchEvent === 'function') {
+        try {
+          port.dispatchEvent(event);
+        } catch (error) {}
+      }
+      if (typeof port.onmessage === 'function') {
+        try {
+          port.onmessage.call(port, event);
+        } catch (error) {}
+      }
+      return;
+    }
     globalThis.dispatchEvent(event);
   };
+  if (globalThis.__zipWorkerShared === true) {
+    globalThis.onconnect = null;
+    var sharedPort = Object.create(
+      typeof globalThis.EventTarget === 'function'
+        ? globalThis.EventTarget.prototype : Object.prototype);
+    sharedPort.onmessage = null;
+    sharedPort.onmessageerror = null;
+    sharedPort.postMessage = function postMessage(message) {
+      globalThis.__zipWorkerPostMessage(message);
+    };
+    sharedPort.start = function start() {};
+    sharedPort.close = function close() {
+      globalThis.__zipWorkerClose();
+    };
+    globalThis.__zipWorkerSharedPort = sharedPort;
+    globalThis.__zipSharedWorkerConnect = function () {
+      var event = { type: 'connect', ports: [sharedPort] };
+      if (typeof globalThis.onconnect === 'function') {
+        try {
+          globalThis.onconnect.call(globalThis, event);
+        } catch (error) {}
+      }
+    };
+  }
   globalThis.setTimeout = function (callback, delay) {
     return globalThis.__zipWorkerSetTimer(callback, Number(delay) || 0, false);
   };
@@ -204,33 +256,42 @@ const PAGE: &str = r#"
     return text;
   }
 
-  function Worker(url) {
-    if (!new.target) {
-      throw new TypeError("Failed to construct 'Worker': use 'new'");
-    }
-    if (arguments.length < 1) {
-      throw new TypeError("Failed to construct 'Worker': 1 argument required");
-    }
-    var href = resolveUrl(url);
-    var source = null;
-    if (href.indexOf('blob:') === 0) {
-      var blob = typeof globalThis.__zipObjectUrl === 'function'
-        ? globalThis.__zipObjectUrl(href) : undefined;
-      if (blob !== undefined && blob !== null &&
-          typeof globalThis.Blob === 'function' &&
-          typeof globalThis.Blob.__bytes === 'function') {
-        try {
-          var bytes = new Uint8Array(globalThis.Blob.__bytes(blob));
-          source = new globalThis.TextDecoder('utf-8').decode(bytes);
-        } catch (error) {
-          source = null;
-        }
+  function blobSource(href) {
+    if (href.indexOf('blob:') !== 0) return null;
+    var blob = typeof globalThis.__zipObjectUrl === 'function'
+      ? globalThis.__zipObjectUrl(href) : undefined;
+    if (blob !== undefined && blob !== null &&
+        typeof globalThis.Blob === 'function' &&
+        typeof globalThis.Blob.__bytes === 'function') {
+      try {
+        var bytes = new Uint8Array(globalThis.Blob.__bytes(blob));
+        return new globalThis.TextDecoder('utf-8').decode(bytes);
+      } catch (error) {
+        return null;
       }
     }
-    var id = globalThis.__zipWorkerCreate(href, source);
+    return null;
+  }
+
+  function createWorker(name, isNew, count, url, shared) {
+    if (!isNew) {
+      throw new TypeError("Failed to construct '" + name + "': use 'new'");
+    }
+    if (count < 1) {
+      throw new TypeError(
+        "Failed to construct '" + name + "': 1 argument required");
+    }
+    var href = resolveUrl(url);
+    var source = blobSource(href);
+    var id = globalThis.__zipWorkerCreate(href, source, shared);
     if (!(id > 0)) {
       throw new TypeError("Failed to load worker script");
     }
+    return id;
+  }
+
+  function Worker(url) {
+    var id = createWorker('Worker', new.target, arguments.length, url, false);
     this.__zipWorkerId = id;
     this.__zipOnMessage = null;
     this.__zipOnError = null;
@@ -268,31 +329,87 @@ const PAGE: &str = r#"
   });
   globalThis.Worker = Worker;
 
+  function SharedWorkerPort(id) {
+    this.__zipWorkerId = id;
+    this.__zipOnMessage = null;
+  }
+  if (typeof globalThis.EventTarget === 'function') {
+    Object.setPrototypeOf(SharedWorkerPort.prototype, globalThis.EventTarget.prototype);
+  }
+  Object.defineProperty(SharedWorkerPort.prototype, 'constructor', {
+    value: SharedWorkerPort, writable: true, configurable: true
+  });
+  SharedWorkerPort.prototype.postMessage = function postMessage(message) {
+    globalThis.__zipWorkerPostToWorker(this.__zipWorkerId, message);
+  };
+  SharedWorkerPort.prototype.start = function start() {};
+  SharedWorkerPort.prototype.close = function close() {};
+  Object.defineProperty(SharedWorkerPort.prototype, 'onmessage', {
+    get: function () { return this.__zipOnMessage; },
+    set: function (value) {
+      this.__zipOnMessage = typeof value === 'function' ? value : null;
+    },
+    configurable: true
+  });
+  Object.defineProperty(SharedWorkerPort.prototype, Symbol.toStringTag, {
+    value: 'MessagePort', configurable: true
+  });
+
+  function SharedWorker(url) {
+    var id = createWorker(
+      'SharedWorker', new.target, arguments.length, url, true);
+    this.__zipWorkerId = id;
+    this.__zipPort = new SharedWorkerPort(id);
+    this.port = this.__zipPort;
+    workers.set(id, this);
+  }
+  if (typeof globalThis.EventTarget === 'function') {
+    Object.setPrototypeOf(SharedWorker.prototype, globalThis.EventTarget.prototype);
+  }
+  Object.defineProperty(SharedWorker.prototype, 'constructor', {
+    value: SharedWorker, writable: true, configurable: true
+  });
+  Object.defineProperty(SharedWorker.prototype, Symbol.toStringTag, {
+    value: 'SharedWorker', configurable: true
+  });
+  Object.defineProperty(globalThis, 'SharedWorker', {
+    value: SharedWorker, writable: true, configurable: true
+  });
+
+  function workerTarget(worker) {
+    return worker.__zipPort !== undefined ? worker.__zipPort : worker;
+  }
   globalThis.__zipWorkerDeliver = function (id, data) {
     var worker = workers.get(id);
     if (worker === undefined) return;
+    var target = workerTarget(worker);
     var event = new globalThis.MessageEvent('message', { data: data });
-    try {
-      worker.dispatchEvent(event);
-    } catch (error) {}
-    if (typeof worker.__zipOnMessage === 'function') {
+    if (typeof target.dispatchEvent === 'function') {
       try {
-        worker.__zipOnMessage.call(worker, event);
+        target.dispatchEvent(event);
+      } catch (error) {}
+    }
+    if (typeof target.__zipOnMessage === 'function') {
+      try {
+        target.__zipOnMessage.call(target, event);
       } catch (error) {}
     }
   };
   globalThis.__zipWorkerDeliverError = function (id, message) {
     var worker = workers.get(id);
     if (worker === undefined) return;
+    var target = workerTarget(worker);
     var event = new globalThis.ErrorEvent('error', {
       message: String(message), cancelable: true
     });
-    try {
-      worker.dispatchEvent(event);
-    } catch (error) {}
-    if (typeof worker.__zipOnError === 'function') {
+    if (typeof target.dispatchEvent === 'function') {
       try {
-        worker.__zipOnError.call(worker, event.message, '', 0, 0, null);
+        target.dispatchEvent(event);
+      } catch (error) {}
+    }
+    if (typeof target.__zipOnError === 'function') {
+      try {
+        target.__zipOnError.call(target, event.message, '', 0, 0, null);
       } catch (error) {}
     }
   };
@@ -541,28 +658,95 @@ fn worker_create(
     mut return_value: ReturnValue<'_, Value>,
 ) {
     let requested = arguments.get(0).to_rust_string_lossy(scope);
-    let source_value = arguments.get(1);
-    let (source, url) = if source_value.is_null_or_undefined() {
-        let Some(loaded) = crate::load_worker_script_resource(&requested) else {
-            return_value.set(Integer::new(scope, 0).into());
-            return;
-        };
-        let url = if loaded.url.is_empty() {
-            requested
-        } else {
-            loaded.url
-        };
-        (loaded.text, url)
+    let given = arguments.get(1);
+    let shared = arguments.get(2).boolean_value(scope);
+    let loaded = if given.is_null_or_undefined() {
+        load_worker_script(&requested)
     } else {
-        (source_value.to_rust_string_lossy(scope), requested)
+        Some((given.to_rust_string_lossy(scope), requested, None))
     };
-    match spawn(scope, &url, &source) {
+    let Some((source, url, referrer_policy)) = loaded else {
+        return_value.set(Integer::new(scope, 0).into());
+        return;
+    };
+    match spawn(scope, &url, &source, shared, referrer_policy.as_deref()) {
         Ok(id) => return_value.set(Integer::new(scope, id as i32).into()),
         Err(_) => return_value.set(Integer::new(scope, 0).into()),
     }
 }
 
-fn spawn(scope: &mut PinScope<'_, '_>, url: &str, source: &str) -> Result<u64, ScriptError> {
+/// Loads a worker script: the decoded `data:` URL, or the host loader.
+fn load_worker_script(url: &str) -> Option<(String, String, Option<String>)> {
+    if let Some(text) = data_script_source(url) {
+        return Some((text, url.to_owned(), None));
+    }
+    let loaded = crate::load_worker_script_resource(url)?;
+    if !is_javascript_mime(loaded.content_type.as_deref()) {
+        return None;
+    }
+    let final_url = if loaded.url.is_empty() {
+        url.to_owned()
+    } else {
+        loaded.url
+    };
+    Some((loaded.text, final_url, loaded.referrer_policy))
+}
+
+/// Reports whether a worker script response has a JavaScript MIME type.
+///
+/// A classic worker script and `importScripts` require one, whatever the
+/// response says about `nosniff`.
+fn is_javascript_mime(content_type: Option<&str>) -> bool {
+    let Some(value) = content_type else {
+        return false;
+    };
+    let Some(serialized) = zip_net::extract_mime_type(value) else {
+        return false;
+    };
+    let essence = serialized
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    matches!(
+        essence.as_str(),
+        "application/ecmascript"
+            | "application/javascript"
+            | "application/x-ecmascript"
+            | "application/x-javascript"
+            | "text/ecmascript"
+            | "text/javascript"
+            | "text/javascript1.0"
+            | "text/javascript1.1"
+            | "text/javascript1.2"
+            | "text/javascript1.3"
+            | "text/javascript1.4"
+            | "text/javascript1.5"
+            | "text/jscript"
+            | "text/livescript"
+            | "text/x-ecmascript"
+            | "text/x-javascript"
+    )
+}
+
+/// Decodes a `data:` script source, or returns `None` for another URL.
+fn data_script_source(url: &str) -> Option<String> {
+    if !url.starts_with("data:") {
+        return None;
+    }
+    let parsed = Url::parse(url).ok()?;
+    let data = DataUrl::parse(&parsed).ok()??;
+    String::from_utf8(data.bytes().to_vec()).ok()
+}
+
+fn spawn(
+    scope: &mut PinScope<'_, '_>,
+    url: &str,
+    source: &str,
+    shared: bool,
+    referrer_policy: Option<&str>,
+) -> Result<u64, ScriptError> {
     let page_context = scope.get_current_context();
     let page_context_handle = Global::new(scope, page_context);
     let id = STATE.with(|cell| {
@@ -576,7 +760,7 @@ fn spawn(scope: &mut PinScope<'_, '_>, url: &str, source: &str) -> Result<u64, S
         if let Some(token) = super::realm::origin_token(scope) {
             context.set_security_token(token);
         }
-        install_worker(scope, url)?;
+        install_worker(scope, url, shared, referrer_policy)?;
     }
     let context_handle = Global::new(scope, context);
     STATE.with(|cell| {
@@ -603,11 +787,19 @@ fn spawn(scope: &mut PinScope<'_, '_>, url: &str, source: &str) -> Result<u64, S
                 message,
             });
         });
+    } else if shared {
+        let scope = &mut v8::ContextScope::new(scope, context);
+        let _ = crate::eval_in_scope(scope, "__zipSharedWorkerConnect();");
     }
     Ok(id)
 }
 
-fn install_worker(scope: &mut PinScope<'_, '_>, url: &str) -> Result<(), ScriptError> {
+fn install_worker(
+    scope: &mut PinScope<'_, '_>,
+    url: &str,
+    shared: bool,
+    referrer_policy: Option<&str>,
+) -> Result<(), ScriptError> {
     let preamble =
         string(scope, PREAMBLE).ok_or_else(|| error("cannot allocate the worker preamble"))?;
     let script = v8::Script::compile(scope, preamble, None)
@@ -627,6 +819,15 @@ fn install_worker(scope: &mut PinScope<'_, '_>, url: &str) -> Result<(), ScriptE
     let global = scope.get_current_context().global(scope);
     if let Some(value) = string(scope, url)
         && let Some(key) = string(scope, "__zipWorkerUrl")
+    {
+        global.set(scope, key.into(), value.into());
+    }
+    if shared && let Some(key) = string(scope, "__zipWorkerShared") {
+        global.set(scope, key.into(), v8::Boolean::new(scope, true).into());
+    }
+    if let Some(policy) = referrer_policy
+        && let Some(value) = string(scope, policy)
+        && let Some(key) = string(scope, "__zipReferrerPolicy")
     {
         global.set(scope, key.into(), value.into());
     }
@@ -652,10 +853,10 @@ fn worker_load_script(
     mut return_value: ReturnValue<'_, Value>,
 ) {
     let url = arguments.get(0).to_rust_string_lossy(scope);
-    if let Some(loaded) = crate::load_worker_script_resource(&url)
-        && let Some(text) = string(scope, &loaded.text)
+    if let Some((text, _, _)) = load_worker_script(&url)
+        && let Some(value) = string(scope, &text)
     {
-        return_value.set(text.into());
+        return_value.set(value.into());
     }
 }
 

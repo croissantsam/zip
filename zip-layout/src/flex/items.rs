@@ -18,6 +18,10 @@ pub(super) struct Item {
     pub(super) declared_height: Option<Length>,
     /// The extra content width that `flex-grow` shares.
     pub(super) grow: f32,
+    /// The factor `flex-shrink` uses to take space back.
+    pub(super) shrink: f32,
+    /// The automatic minimum size of the item on the main axis.
+    pub(super) minimum: f32,
     /// True when `visibility: collapse` removes the item from the main axis.
     pub(super) collapsed: bool,
     /// True when the item declares no width, so it takes a share of the space.
@@ -61,19 +65,27 @@ pub(super) fn collect(
             declared => declared.resolve(content.width),
         });
         // A declared width wins over `flex-basis` here, because the block pass
-        // reads `width`; an item without one fills the share it is given.
+        // reads `width`; an item with a flex basis keeps that size, and an item
+        // with neither fills the share it is given.
         let main = match (declared_width, basis) {
             (Some(Length::Auto) | None, Some(basis)) => basis,
             (Some(_), _) => metrics.content_width,
             (None, None) => 0.0,
         };
-        let automatic = matches!(declared_width, Some(Length::Auto) | None);
+        let automatic = matches!(declared_width, Some(Length::Auto) | None) && basis.is_none();
+        let minimum = if automatic && automatic_minimum(style) {
+            text::min_content_width(document, styles, *child, content.width)
+        } else {
+            0.0
+        };
         items.push(Item {
             node: *child,
             metrics,
             main: if automatic { 0.0 } else { main },
             declared_height: length(style, PropertyId::Height),
             grow: number(style, PropertyId::FlexGrow),
+            shrink: number(style, PropertyId::FlexShrink),
+            minimum,
             collapsed: collapsed(style),
             automatic,
             auto_left: is_auto(style, PropertyId::MarginLeft),
@@ -85,7 +97,30 @@ pub(super) fn collect(
             height: 0.0,
         });
     }
+    items.sort_by_key(|item| order(styles.get(item.node)));
     items
+}
+
+/// Reports whether an item uses its content-based automatic minimum size.
+///
+/// The minimum applies when both overflow axes are `visible` or `clip`; any
+/// other value makes the automatic minimum size zero.
+fn automatic_minimum(style: Option<&ComputedStyle<'_>>) -> bool {
+    let Some(style) = style else {
+        return true;
+    };
+    let free = |text: &str| {
+        let text = text.trim();
+        text.is_empty() || text.eq_ignore_ascii_case("visible") || text.eq_ignore_ascii_case("clip")
+    };
+    free(style.get(PropertyId::Overflow)) && free(style.get(PropertyId::OverflowY))
+}
+
+/// Reads `order` of one flex item; a value the reader does not know is zero.
+fn order(style: Option<&ComputedStyle<'_>>) -> i32 {
+    style
+        .and_then(|style| style.get(PropertyId::Order).trim().parse::<i32>().ok())
+        .unwrap_or(0)
 }
 
 /// Reports whether one margin is `auto`, which takes the free space.

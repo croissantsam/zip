@@ -347,6 +347,13 @@ pub(crate) fn layout_grid(
             crate::clip_runs(&mut flow.runs[item.run_start..item.run_end], block_clip);
         }
     }
+    for child in parent_node.children() {
+        if scheme(styles.get(*child)) == Scheme::Absolute {
+            layout_absolute(
+                document, *child, styles, content.y, content, containing, flow,
+            );
+        }
+    }
     total_height
 }
 

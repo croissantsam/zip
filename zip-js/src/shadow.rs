@@ -8,10 +8,27 @@
 //! out of the node tree on purpose: the light children of the host are the only
 //! children its `childNodes` reports, which is what the WPT range cases read.
 
-use super::bindings::{error, string};
+use super::bindings::{error, set_function, string};
 use crate::ScriptError;
-use v8::PinScope;
+use std::cell::Cell;
+use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
 use zip_dom::NodeId;
+
+thread_local! {
+    /// Whether any realm of this thread attached a shadow root. A page with
+    /// no shadow root skips the slot notification on every tree write.
+    static ACTIVE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Reports whether any shadow root is in use on this thread.
+pub(crate) fn active() -> bool {
+    ACTIVE.with(|cell| cell.get())
+}
+
+/// Clears the flag with the realms of the page.
+pub(crate) fn clear() {
+    ACTIVE.with(|cell| cell.set(false));
+}
 
 /// The shadow classes and the `Element` methods of one realm.
 const CLASSES: &str = r#"
@@ -136,6 +153,9 @@ const CLASSES: &str = r#"
       value: hostRecordValue, configurable: true
     });
     ROOT_LIST.add(root);
+    if (typeof globalThis.__zipMarkShadowRoot === 'function') {
+      globalThis.__zipMarkShadowRoot();
+    }
     scheduleSlotChange();
     return root;
   }
@@ -201,6 +221,8 @@ const CLASSES: &str = r#"
         if (node.content !== null && node.content !== undefined) {
           root.appendChild(node.content);
         }
+        node.__zipDeclarativeRoot = root;
+        node.__zipDeclarativeHost = host;
         host.removeChild(node);
         attachDeclarativeChildren(root);
         return;
@@ -519,7 +541,18 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     script
         .run(scope)
         .ok_or_else(|| error("cannot install the shadow classes"))?;
+    let global = scope.get_current_context().global(scope);
+    set_function(scope, global, "__zipMarkShadowRoot", mark_active);
     Ok(())
+}
+
+/// Marks the shadow hooks active for this page.
+fn mark_active(
+    _scope: &mut PinScope<'_, '_>,
+    _arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    ACTIVE.with(|cell| cell.set(true));
 }
 
 /// Copies the clonable shadow root of `original` onto its clone `copy`.
@@ -571,6 +604,9 @@ pub(crate) fn attach_initial_roots(
 /// Called after a successful tree write, so a slot assignment can run and a
 /// `slotchange` can fire. A realm with no shadow root does nothing.
 pub(crate) fn notify(scope: &mut PinScope<'_, '_>, _node: NodeId) {
+    if !active() {
+        return;
+    }
     let global = scope.get_current_context().global(scope);
     let Some(key) = string(scope, "__zipSlotMutation") else {
         return;

@@ -29,7 +29,7 @@ is the HTML parser, and the WPT html5lib tree construction cases test it alone.
 
 - These repositories belong to the project. Change their code, tests and docs
   freely, then commit and push them. They are Zip's own bricks, not vendor
-  code. `tests/wpt` and `tests/test262` stay read-only upstream, and the case
+  code. `tests/wpt` stays read-only upstream, and the case
   files a brick copies from them stay read-only inside the brick.
 - A brick depends on nothing from the engine. It takes and returns its own
   types, or writes through a trait the caller implements, so any host can use
@@ -63,11 +63,10 @@ is the HTML parser, and the WPT html5lib tree construction cases test it alone.
 | `zip-cli/` | Headless browser application |
 | `zip-shell/` | SwiftUI macOS application; calls `zip-ffi` only |
 | `tests/tools/zip-conformance/` | Expectation checker for the suites |
-| `tests/tools/test262/` | Native runner for the Test262 cases |
 | `tests/tools/wpt-html-parser/` | Native runner for the WPT html5lib parser cases |
 | `tests/tools/wpt-harness/` | Browser harness for the WPT `testharness.js` cases |
 | `tests/tools/wpt-url/` | Native runner for the WPT `url/` cases |
-| `tests/wpt/`, `tests/test262/` | Pinned upstream suites (read-only) |
+| `tests/wpt/` | Pinned upstream suite (read-only) |
 | `tests/zip-expectations/` | Versioned known failures |
 | `docs/conformance-status.md` | Test status: suites, runners, counts and gaps |
 | `docs/` | Parts of the project charter, cited as `§N` |
@@ -112,14 +111,6 @@ for area in conformance-checkers html css; do
     --expectations "tests/zip-expectations/wpt.$area.expectations" \
     --results "target/wpt.$area.results" --complete
 done
-cargo run -p zip-test262 -- --max 0 --out target/test262.results
-cargo run -p zip-conformance -- compare \
-  --expectations tests/zip-expectations/test262.expectations \
-  --results target/test262.results --complete
-cargo run -p zip-test262 -- --host --max 0 --out target/test262.host.results
-cargo run -p zip-conformance -- compare \
-  --expectations tests/zip-expectations/test262.host.expectations \
-  --results target/test262.host.results --complete
 cargo run -p zip-wpt-url -- --out target/wpt.url.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.url.expectations \
@@ -171,8 +162,8 @@ cargo test
 Zip runs one level of tests: level 3, the conformance suites. Level 1 is a unit
 test and level 2 is an integration test; Zip has neither.
 
-- The suites are WPT and Test262, run by the runners in `tests/tools`. They
-  decide what correct behavior is.
+- The suite is WPT, run by the runners in `tests/tools`. It decides what
+  correct behavior is.
 - When a suite case covers the behavior, that case is the test to pass. Run it
   before the change and again after it.
 - Do not write a test of your own. When no case covers a behavior, it is a gap,
@@ -187,17 +178,17 @@ See `docs/07-testing.md` (§16) for the full rules.
 
 ## Conformance status
 
-`docs/conformance-status.md` holds every part of the WPT and Test262 suites that
+`docs/conformance-status.md` holds every part of the WPT suite that
 runs, with the counts and completion percentage of the last
 run, and what does not run yet. It is the only place those numbers live:
 `README.md` carries none. Keep it true and keep it simple.
 
-- Show the whole suite as the scope, and the passing checks as the progress
-  number. WPT completion is the parser cases that pass divided by all WPT test
-  files, so a small advance still shows.
-- Keep the count tables in "The record" at the top of the page: one for the
-  suites and one for the WPT areas. Do not repeat a count in another section of
-  the page.
+- Show the whole suite as the scope. WPT completion is the test files that pass
+  whole divided by all WPT test files. Support and reference files do not
+  count. A file passes only when every test in it passes.
+- Keep the two count tables in "The record" at the top of the page: one for
+  the state of all test files and one for the remaining parts. Do not repeat a
+  count in another section of the page.
 - Update it in the same change that moves the numbers. A parser or JavaScript
   advance is not done until the page matches a real run.
 - Update every record together, or the change is not done:
@@ -272,9 +263,8 @@ usual cause of a failure or a time out. The baselines live in
 `tests/zip-expectations/wpt.dom.expectations`,
 `wpt.domparsing.expectations`, `wpt.mathml.expectations`,
 `wpt.<area>.expectations` for the eight areas, and `wpt.fetch.expectations`. `zip-wpt-reftest` renders the `css/` reftests and
-compares the pixels, with `wpt.reftest.expectations`. `zip-test262` runs the Test262 cases on V8 and in
-the Zip host realm; `test262.expectations` and `test262.host.expectations` hold
-the two baselines. The counts live in `docs/conformance-status.md`.
+compares the pixels, with `wpt.reftest.expectations`. The counts live in
+`docs/conformance-status.md`.
 
 Engine navigation is synchronous and accepts `about:blank` and non-base64
 `data:text/html` URLs. Network navigation arrives with M4. The first paint

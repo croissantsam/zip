@@ -6,7 +6,7 @@
 //! `?pipe=header(...)|status(...)` change a static reply when a case needs a
 //! status, a field or a pause and the suite holds no handler for it.
 
-use super::{HOST, Ports, Request, SECOND_HOST, percent_decode, resolve};
+use super::{ALT_HOST, HOST, Ports, Request, percent_decode, resolve};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -62,30 +62,37 @@ fn static_file(file: &Path, request: &Request, ports: Ports) -> Vec<u8> {
     // `pipe=status(code)` sets the status of the reply.
     let mut pipe_status: Option<u16> = None;
     if let Some(pipe) = query_value(request.query(), "pipe") {
-        for part in pipe.split('|') {
-            let part = part.trim();
-            if let Some(argument) = part
-                .strip_prefix("header(")
-                .and_then(|rest| rest.strip_suffix(')'))
-            {
-                if let Some((name, value)) = argument.split_once(',') {
-                    headers.push((name.trim().to_owned(), value.trim().to_owned()));
+        for (function, arguments) in parse_pipe(&pipe) {
+            match function.as_str() {
+                "header" if arguments.len() >= 2 => {
+                    let name = arguments[0].trim().to_owned();
+                    let value = arguments[1].trim().to_owned();
+                    let append = arguments
+                        .get(2)
+                        .is_some_and(|flag| flag.eq_ignore_ascii_case("true") || flag == "1");
+                    if !append {
+                        headers.retain(|(field, _)| !field.eq_ignore_ascii_case(&name));
+                    }
+                    headers.push((name, value));
                 }
-            } else if let Some(argument) = part
-                .strip_prefix("status(")
-                .and_then(|rest| rest.strip_suffix(')'))
-                && let Some(status) = status_code(argument)
-            {
-                pipe_status = Some(status);
+                "status" => {
+                    if let Some(status) = arguments.first().and_then(|code| status_code(code)) {
+                        pipe_status = Some(status);
+                    }
+                }
+                _ => {}
             }
         }
     }
     // A `.sub.` resource holds `{{...}}` placeholders the WPT server fills in
     // with the host, the ports and the location of the run.
-    if file
-        .file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| name.contains(".sub."))
+    let pipe_sub = query_value(request.query(), "pipe")
+        .is_some_and(|value| value.split(',').any(|part| part.trim() == "sub"));
+    if pipe_sub
+        || file
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.contains(".sub."))
     {
         let text = String::from_utf8_lossy(&body).into_owned();
         body = substitute(&text, request, ports).into_bytes();
@@ -202,6 +209,74 @@ fn text_reply(status: &str, content_type: &str, body: &str) -> Vec<u8> {
     reply
 }
 
+/// Splits a `?pipe=` value into its function calls and arguments, as the WPT
+/// `PipeTokenizer` does: `|` separates calls, `,` separates arguments inside
+/// the parentheses, and a backslash escapes the next character.
+fn parse_pipe(text: &str) -> Vec<(String, Vec<String>)> {
+    let characters: Vec<char> = text.chars().collect();
+    let mut functions = Vec::new();
+    let mut index = 0;
+    while index < characters.len() {
+        while index < characters.len() && characters[index] == '|' {
+            index += 1;
+        }
+        if index >= characters.len() {
+            break;
+        }
+        let start = index;
+        while index < characters.len() && characters[index] != '(' && characters[index] != '|' {
+            index += 1;
+        }
+        let name: String = characters[start..index].iter().collect();
+        let name = name.trim().to_owned();
+        if index < characters.len() && characters[index] == '(' {
+            index += 1;
+            let mut arguments = Vec::new();
+            let mut current = String::new();
+            while index < characters.len() {
+                match characters[index] {
+                    '\\' => {
+                        index += 1;
+                        if let Some(escaped) = characters.get(index) {
+                            current.push(match escaped {
+                                'n' => '\n',
+                                'r' => '\r',
+                                't' => '\t',
+                                other => *other,
+                            });
+                            index += 1;
+                        }
+                    }
+                    ',' => {
+                        arguments.push(std::mem::take(&mut current));
+                        index += 1;
+                    }
+                    ')' => {
+                        arguments.push(std::mem::take(&mut current));
+                        index += 1;
+                        break;
+                    }
+                    character => {
+                        current.push(character);
+                        index += 1;
+                    }
+                }
+            }
+            if !name.is_empty() {
+                functions.push((name, arguments));
+            }
+        } else {
+            if !name.is_empty() {
+                functions.push((name, Vec::new()));
+            }
+            if index < characters.len() && characters[index] == '|' {
+                index += 1;
+            }
+        }
+    }
+    functions
+}
+
 /// Returns the delay in milliseconds of a `trickle(...)` pipe, when it has
 /// one. `trickle(d1)` names one second and `trickle(100:d2)` names 100 ms.
 fn trickle_millis(pipe: &str) -> Option<u64> {
@@ -264,7 +339,11 @@ fn substitute(text: &str, request: &Request, ports: Ports) -> String {
 
 /// Returns the value of one substitution key.
 fn replacement(key: &str, request: &Request, ports: Ports) -> String {
-    let port = ports.first.to_string();
+    let port = if request.scheme == "https" {
+        ports.https_first
+    } else {
+        ports.first
+    };
     if let Some(index) = key.strip_prefix("ports[") {
         let Some((scheme, rest)) = index.split_once("][") else {
             return String::new();
@@ -276,22 +355,50 @@ fn replacement(key: &str, request: &Request, ports: Ports) -> String {
             .unwrap_or_default();
     }
     match key {
-        // The suite resolves `web-platform.test` and its subdomains through
-        // DNS, and this machine has none. `localhost` resolves here, and
-        // `get_host_info()` derives `127.0.0.1` from it for the remote host, so
-        // a case that needs two names gets two origins.
+        // The suite uses `web-platform.test` and its subdomains as hosts. The
+        // harness maps them to its loopback listener, so a case gets the same
+        // origins and same-site relationships it gets under wptserve.
         "host" => HOST.to_owned(),
-        "location" => format!("http://{HOST}:{port}{}", request.path()),
-        "scheme" => "http".to_owned(),
+        "location" => format!("{}://{HOST}:{port}{}", request.scheme, request.path()),
+        "scheme" => request.scheme.to_owned(),
         "path" => request.path().to_owned(),
         "query" => request.query().to_owned(),
-        "url" => format!("http://{HOST}:{port}{}", request.target),
-        key if key.starts_with("domains[") || key.starts_with("hosts[") => SECOND_HOST.to_owned(),
+        "url" => format!("{}://{HOST}:{port}{}", request.scheme, request.target),
+        key if key.starts_with("domains[") => {
+            let name = key
+                .strip_prefix("domains[")
+                .and_then(|rest| rest.strip_suffix(']'))
+                .unwrap_or("");
+            if name.is_empty() {
+                HOST.to_owned()
+            } else {
+                format!("{name}.{HOST}")
+            }
+        }
+        key if key.starts_with("hosts[") => alternate_host(key),
         key if key.starts_with("GET[") && key.ends_with(']') => {
             let name = &key[4..key.len() - 1];
             query_value(request.query(), name).unwrap_or_default()
         }
         _ => String::new(),
+    }
+}
+
+/// Returns the host of a `{{hosts[ALT][SUB]}}` substitution.
+fn alternate_host(key: &str) -> String {
+    let Some(inner) = key
+        .strip_prefix("hosts[")
+        .and_then(|rest| rest.strip_suffix(']'))
+    else {
+        return ALT_HOST.to_owned();
+    };
+    let Some((_, subdomain)) = inner.split_once("][") else {
+        return ALT_HOST.to_owned();
+    };
+    if subdomain.is_empty() {
+        ALT_HOST.to_owned()
+    } else {
+        format!("{subdomain}.{ALT_HOST}")
     }
 }
 
@@ -353,7 +460,7 @@ fn content_type(file: &Path) -> &'static str {
         Some("js") | Some("mjs") => "text/javascript; charset=utf-8",
         Some("css") => "text/css; charset=utf-8",
         Some("json") => "application/json",
-        Some("txt") => "text/plain; charset=utf-8",
+        Some("txt") => "text/plain",
         Some("gif") => "image/gif",
         Some("png") => "image/png",
         Some("jpg") | Some("jpeg") => "image/jpeg",

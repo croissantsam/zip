@@ -2,7 +2,7 @@
 
 use super::items::{Item, main_size, outer_height, row_outer, vertical_outer};
 use super::rules;
-use crate::flex_style::{Align, Axis, Justify, align_self, right_margin, share};
+use crate::flex_style::{Align, Axis, Justify, align_self, right_margin, rtl, share};
 use crate::*;
 use zip_dom::Document;
 use zip_style::{ComputedStyle, ComputedStyles};
@@ -24,6 +24,9 @@ pub(super) fn layout(
     cross_gap: f32,
 ) -> f32 {
     let reversed = axis.reversed();
+    if reversed {
+        items.reverse();
+    }
     let visible = items.iter().filter(|item| !item.collapsed).count();
     let fixed: f32 = items
         .iter()
@@ -65,7 +68,7 @@ pub(super) fn layout(
         } else {
             0.0
         };
-        item.main += share;
+        item.main = (item.main + share).max(item.minimum);
     }
     let used: f32 = items
         .iter()
@@ -210,7 +213,14 @@ fn place(
         document, styles, content, flow, items, axis, line, align, cross_gap,
     );
     let indices: Vec<usize> = (0..items.len()).collect();
+    let total = items
+        .iter()
+        .filter(|item| !item.collapsed)
+        .count()
+        .saturating_sub(1);
+    let mut next = 0;
     if axis.is_row() {
+        let reverse = axis.reversed() ^ rtl(box_style);
         rules::row_line(
             flow,
             box_style,
@@ -220,6 +230,14 @@ fn place(
             content.width,
             content.y,
             line,
+            true,
+            true,
+            cross_gap,
+            0.0,
+            0.0,
+            reverse,
+            total,
+            &mut next,
         );
     } else {
         rules::column_line(
@@ -231,6 +249,9 @@ fn place(
             content.width,
             content.x,
             content.width,
+            axis.reversed(),
+            total,
+            &mut next,
         );
     }
     line
@@ -300,14 +321,20 @@ fn align_items(
 /// descendants; the item after it starts at `boxes_end`. Shifting to the end of
 /// the vector would move every later item too.
 pub(super) fn item_end(flow: &Flow<'_>, items: &[Item], index: usize) -> (usize, usize) {
-    let boxes_end = items
-        .get(index + 1)
-        .map_or(flow.boxes.len(), |next| next.start);
-    let runs_end = items
-        .get(index + 1)
-        .map_or(flow.runs.len(), |next| next.run);
     let start = items.get(index).map_or(0, |item| item.start);
     let run = items.get(index).map_or(0, |item| item.run);
+    let boxes_end = items
+        .iter()
+        .map(|item| item.start)
+        .filter(|&next| next > start)
+        .min()
+        .unwrap_or(flow.boxes.len());
+    let runs_end = items
+        .iter()
+        .map(|item| item.run)
+        .filter(|&next| next > run)
+        .min()
+        .unwrap_or(flow.runs.len());
     (boxes_end.max(start), runs_end.max(run))
 }
 

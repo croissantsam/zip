@@ -21,7 +21,7 @@ section.
 | 2 | §2–§3 | [`docs/02-project-philosophy.md`](docs/02-project-philosophy.md) | need the browser-application / web-engine split |
 | 3 | §4–§8 | [`docs/03-architecture.md`](docs/03-architecture.md) | touch crate layout, dependencies, API or rendering |
 | 4 | §9–§10 | [`docs/04-ai-first-code.md`](docs/04-ai-first-code.md) | write or change engine code |
-| 5 | §11 | [`docs/05-javascript.md`](docs/05-javascript.md) | work on JavaScript or Test262 |
+| 5 | §11 | [`docs/05-javascript.md`](docs/05-javascript.md) | work on JavaScript |
 | 6 | §12–§15 | [`docs/06-runtime-memory-performance.md`](docs/06-runtime-memory-performance.md) | work on memory, threads, speed or networking |
 | 7 | §16 | [`docs/07-testing.md`](docs/07-testing.md) | add or run tests |
 | 8 | §17–§18 | [`docs/08-shell-and-ffi.md`](docs/08-shell-and-ffi.md) | touch the shell or the C ABI |
@@ -48,7 +48,7 @@ each brick carries its own `AGENTS.md`.
 ## Conformance status
 
 [`docs/conformance-status.md`](docs/conformance-status.md) shows the scope of
-the whole WPT and Test262 suites, the checks that pass, a completion percentage for each,
+the whole WPT suite, the checks that pass, a completion percentage,
 and the gaps that remain. The completion number uses the whole suite as the
 scope and the passing checks as the progress, so it moves with each advance. It
 is the only record of the numbers. Update it in the same change as the code.

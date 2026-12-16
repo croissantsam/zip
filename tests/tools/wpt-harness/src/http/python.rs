@@ -13,9 +13,8 @@
 //! sends exactly those bytes. A handler that returns a body gets a status line,
 //! its headers and a `Content-Length` built around it.
 
-use super::Request;
+use super::{Connection, Request};
 use std::io::Write;
-use std::net::TcpStream;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -371,12 +370,15 @@ class _StashLock:
         return False
 
 class Stash:
-    def __init__(self, directory):
+    def __init__(self, directory, default_path=None):
         self.directory = directory
+        self.default_path = default_path
         self.lock = _StashLock()
     def _path(self, key, path=None):
         if isinstance(key, str):
             key = key.encode()
+        if path is None:
+            path = self.default_path
         if path is not None:
             if isinstance(path, str):
                 path = path.encode()
@@ -440,6 +442,29 @@ class Cookies:
     def get(self, name, default=None):
         return self.first(name, default)
 
+class Auth:
+    def __init__(self, username, password):
+        self.username = username
+        self.password = password
+
+def _basic_auth(header):
+    # Parses `Authorization: Basic ...` into the username and password bytes
+    # a WPT handler reads as `request.auth`.
+    if not header:
+        return None
+    kind, _, value = header.partition(b" ")
+    if kind.lower() != b"basic":
+        return None
+    try:
+        import base64
+        decoded = base64.b64decode(value.strip())
+    except Exception:
+        return None
+    username, separator, password = decoded.partition(b":")
+    if not separator:
+        return None
+    return Auth(username, password)
+
 class Request:
     def __init__(self, method, target, headers, body, client_port, server_port):
         self.method = method
@@ -475,7 +500,9 @@ class Request:
             hostname=_hostname, port=int(_port))
         content_type = self.headers.get(b"content-type", b"")
         self.POST = MultiDict(_post_pairs(body, content_type))
-        self.server = types.SimpleNamespace(stash=Stash(sys.argv[2]))
+        self.auth = _basic_auth(self.headers.get(b"authorization"))
+        self.server = types.SimpleNamespace(
+            stash=Stash(sys.argv[2], self.url_parts.path))
 
 class Response:
     def __init__(self):
@@ -527,6 +554,10 @@ class Response:
                 samesite = samesite.decode("latin-1")
             parts.append(b"SameSite=" + str(samesite).encode())
         self.headers.append(b"Set-Cookie", b"; ".join(parts))
+    def set_error(self, code, message=b""):
+        if isinstance(message, str):
+            message = message.encode()
+        self.status = (code, message)
     def write_status_headers(self):
         # Writes the status line and the headers to the writer, so a handler
         # that streams its body itself owns the framing, as in wptserve.
@@ -643,19 +674,13 @@ pub(crate) fn serve(
     root: &Path,
     request: &Request,
     stash: &Path,
-    stream: &mut TcpStream,
+    mut stream: Connection,
 ) -> std::io::Result<()> {
-    let client_port = stream
-        .peer_addr()
-        .map(|address| address.port())
-        .unwrap_or(0);
-    let server_port = stream
-        .local_addr()
-        .map(|address| address.port())
-        .unwrap_or(0);
+    let client_port = stream.peer_port();
+    let server_port = stream.local_port();
     let mut child = match spawn(file, root, stash, client_port, server_port) {
         Ok(child) => child,
-        Err(message) => return write_failure(stream, &message),
+        Err(message) => return write_failure(&mut stream, &message),
     };
     let input = request_input(request);
     if let Some(stdin) = child.stdin.as_mut() {
@@ -663,7 +688,7 @@ pub(crate) fn serve(
             let _ = child.kill();
             let _ = child.wait();
             return write_failure(
-                stream,
+                &mut stream,
                 &format!("cannot give the handler its request: {error}"),
             );
         }
@@ -672,25 +697,30 @@ pub(crate) fn serve(
     let Some(mut out) = child.stdout.take() else {
         let _ = child.kill();
         let _ = child.wait();
-        return write_failure(stream, "the handler has no output pipe");
+        return write_failure(&mut stream, "the handler has no output pipe");
     };
-    let mut sink = stream.try_clone()?;
     let written = Arc::new(AtomicUsize::new(0));
     let counter = Arc::clone(&written);
-    let reader = std::thread::spawn(move || -> std::io::Result<()> {
+    let reader = std::thread::spawn(move || -> (Connection, std::io::Result<()>) {
+        let mut sink = stream;
         let mut buffer = [0u8; 8192];
-        loop {
+        let outcome = loop {
             match std::io::Read::read(&mut out, &mut buffer) {
-                Ok(0) => return Ok(()),
+                Ok(0) => break Ok(()),
                 Ok(read) => {
-                    sink.write_all(&buffer[..read])?;
-                    sink.flush()?;
+                    if let Err(error) = sink.write_all(&buffer[..read]) {
+                        break Err(error);
+                    }
+                    if let Err(error) = sink.flush() {
+                        break Err(error);
+                    }
                     counter.fetch_add(read, Ordering::Relaxed);
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-                Err(error) => return Err(error),
+                Err(error) => break Err(error),
             }
-        }
+        };
+        (sink, outcome)
     });
     let started = Instant::now();
     let exit;
@@ -718,7 +748,10 @@ pub(crate) fn serve(
             }
         }
     }
-    let _ = reader.join();
+    let mut stream = match reader.join() {
+        Ok((stream, _)) => stream,
+        Err(_) => return Err(std::io::Error::other("the handler output writer stopped")),
+    };
     let mut stderr = String::new();
     if let Some(mut pipe) = child.stderr.take() {
         let _ = std::io::Read::read_to_string(&mut pipe, &mut stderr);
@@ -737,7 +770,7 @@ pub(crate) fn serve(
     }
     if exit.is_some_and(|status| !status.success()) && written.load(Ordering::Relaxed) == 0 {
         return write_failure(
-            stream,
+            &mut stream,
             &format!("the handler failed: {}", one_line(&stderr)),
         );
     }
@@ -786,7 +819,7 @@ fn request_input(request: &Request) -> Vec<u8> {
 }
 
 /// Writes the `500` reply of a handler that could not run.
-fn write_failure(stream: &mut TcpStream, message: &str) -> std::io::Result<()> {
+fn write_failure(stream: &mut Connection, message: &str) -> std::io::Result<()> {
     let body = format!("the harness could not run the handler: {message}\n");
     let reply = format!(
         "HTTP/1.1 500 Internal Server Error\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",

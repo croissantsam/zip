@@ -284,8 +284,14 @@ const CLASSES: &str = r#"
     return true;
   }
   globalThis.__zipElementInterfaceConstructor = function (element) {
-    if (element === null || typeof element !== 'object' ||
-        element.namespaceURI !== HTML_NAMESPACE) {
+    if (element === null || typeof element !== 'object') {
+      return null;
+    }
+    if (element.namespaceURI === 'http://www.w3.org/2000/svg' &&
+        typeof globalThis.__zipSvgInterfaceConstructor === 'function') {
+      return globalThis.__zipSvgInterfaceConstructor(element);
+    }
+    if (element.namespaceURI !== HTML_NAMESPACE) {
       return null;
     }
     var localName = element.localName;
@@ -687,8 +693,31 @@ const CLASSES: &str = r#"
   // `href` of a link is its attribute resolved against the base URL of the
   // document (HTML standard). A parsed element keeps `Element.prototype`, so the
   // accessors live there and check the tag, as `form` and `checked` do.
+  var SVG_HREF = new WeakMap();
+  function svgHrefObject(element) {
+    var existing = SVG_HREF.get(element);
+    if (existing !== undefined) return existing;
+    var object = {
+      get baseVal() {
+        var value = plainGet(element, 'href');
+        return value === null ? '' : String(value);
+      },
+      set baseVal(value) {
+        element.setAttribute('href', String(value));
+      },
+      get animVal() {
+        var value = plainGet(element, 'href');
+        return value === null ? '' : String(value);
+      }
+    };
+    SVG_HREF.set(element, object);
+    return object;
+  }
   getter(Element.prototype, 'href', function () {
     if (this.localName !== 'a' && this.localName !== 'area') return undefined;
+    if (this.namespaceURI === 'http://www.w3.org/2000/svg') {
+      return svgHrefObject(this);
+    }
     var value = plainGet(this, 'href');
     if (value === null) return '';
     var text = String(value);
@@ -1640,19 +1669,25 @@ const CLASSES: &str = r#"
         tag !== 'tfoot' && tag !== 'tr') {
       return undefined;
     }
-    var existing = ROWS.get(this);
-    if (existing !== undefined) return existing;
-    var rows;
-    if (tag === 'table') {
-      rows = this.querySelectorAll('tr');
-    } else {
+    var rows = ROWS.get(this);
+    if (rows === undefined) {
       rows = [];
+      ROWS.set(this, rows);
+    }
+    // The collection is live: each read refills the same array so its identity
+    // stays stable while its items follow the tree.
+    rows.length = 0;
+    if (tag === 'table') {
+      var found = this.querySelectorAll('tr');
+      for (var foundIndex = 0; foundIndex < found.length; foundIndex++) {
+        rows.push(found[foundIndex]);
+      }
+    } else {
       var children = this.children;
       for (var index = 0; index < children.length; index++) {
         if (children[index].localName === 'tr') rows.push(children[index]);
       }
     }
-    ROWS.set(this, rows);
     return rows;
   });
   getter(Element.prototype, 'cells', function () {

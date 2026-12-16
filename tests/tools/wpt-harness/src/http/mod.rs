@@ -1,4 +1,5 @@
-//! Loopback HTTP server for one WPT checkout, and the matching tiny client.
+//! Loopback HTTP and HTTPS server for one WPT checkout, and the matching tiny
+//! client.
 //!
 //! The server serves files below the checkout root and refuses any path that
 //! could escape it. It answers like the WPT server for the parts the cases use:
@@ -6,15 +7,19 @@
 //! byte for byte, a `*.py` handler, and the `{{...}}` substitutions of a
 //! `.sub.` resource.
 //!
-//! It listens on two loopback ports, so a test that asks for a second origin
-//! gets a real second origin: two ports of one host are two origins.
+//! It listens on two loopback HTTP ports and two loopback HTTPS ports, so a
+//! test that asks for a second origin or a secure origin gets one: two ports
+//! of one host are two origins, and a scheme is part of an origin.
 //!
-//! The client fetches one path over the first port, so the harness loads test
-//! files and their scripts through HTTP, never through the file system.
+//! The client fetches one path over the first HTTP port, so the harness loads
+//! test files and their scripts through HTTP, never through the file system.
 
 mod handlers;
 mod python;
 
+use rustls::pki_types::pem::PemObject;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer};
+use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -25,33 +30,37 @@ use std::time::Duration;
 
 /// The host name of every document of a run.
 ///
-/// `localhost` resolves on a machine with no WPT DNS, and `get_host_info()`
-/// turns it into `127.0.0.1` for the remote host, so a cross-origin case gets a
-/// real second origin. `www1.127.0.0.1`, which the same script would otherwise
-/// build, resolves nowhere on this machine.
-pub(crate) const HOST: &str = "localhost";
+/// It is the primary host of the WPT suite. The harness maps it and its
+/// subdomains, and the alternate host of the suite, to the loopback listener.
+pub(crate) const HOST: &str = "web-platform.test";
 
-/// The host name of the second host, used where a case needs two names.
-pub(crate) const SECOND_HOST: &str = "127.0.0.1";
+/// The alternate host of the suite, a different site from `HOST`.
+pub(crate) const ALT_HOST: &str = "not-web-platform.test";
 
-/// The two loopback ports of one server.
+/// The two HTTP and two HTTPS loopback ports of one server.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Ports {
-    /// The first port, which `get` and the test documents use.
+    /// The first HTTP port, which `get` and the test documents use.
     pub(crate) first: u16,
-    /// The second port, so a test can reach a second origin.
+    /// The second HTTP port, so a test can reach a second origin.
     pub(crate) second: u16,
+    /// The first HTTPS port.
+    pub(crate) https_first: u16,
+    /// The second HTTPS port, so a secure case can reach a second origin.
+    pub(crate) https_second: u16,
 }
 
 impl Ports {
     /// Returns the value of one `{{ports[SCHEME][INDEX]}}` substitution.
     pub(crate) fn lookup(&self, scheme: &str, index: &str) -> Option<u16> {
-        if scheme != "http" && scheme != "https" {
-            return None;
-        }
+        let ports = match scheme {
+            "http" | "http-local" | "http-public" => (self.first, self.second),
+            "https" | "https-local" | "https-public" => (self.https_first, self.https_second),
+            _ => return None,
+        };
         match index {
-            "0" => Some(self.first),
-            "1" => Some(self.second),
+            "0" => Some(ports.0),
+            "1" => Some(ports.1),
             _ => None,
         }
     }
@@ -59,23 +68,33 @@ impl Ports {
 
 /// A loopback server that serves one directory tree.
 pub(crate) struct Server {
-    address: SocketAddr,
     ports: Ports,
     /// The directory that holds the stash values of the handlers.
     stash: PathBuf,
+    /// The CA certificate a client must trust to reach the HTTPS ports.
+    ca_der: Vec<u8>,
     stop: Arc<AtomicBool>,
     threads: Vec<JoinHandle<()>>,
 }
 
 impl Server {
-    /// Starts the server on two free loopback ports.
+    /// Starts the server on two HTTP and two HTTPS loopback ports.
     pub(crate) fn start(root: PathBuf) -> Result<Self, String> {
         let (first_listener, first_address) = listen()?;
         let (second_listener, second_address) = listen()?;
+        let (https_first_listener, https_first_address) = listen()?;
+        let (https_second_listener, https_second_address) = listen()?;
         let ports = Ports {
             first: first_address.port(),
             second: second_address.port(),
+            https_first: https_first_address.port(),
+            https_second: https_second_address.port(),
         };
+        let tls_config = Arc::new(load_tls_config(&root)?);
+        let ca_path = root.join("tools/certs/cacert.pem");
+        let ca = CertificateDer::from_pem_file(&ca_path)
+            .map_err(|error| format!("cannot load {}: {error}", ca_path.display()))?;
+        let ca_der = ca.as_ref().to_vec();
         // A handler keeps a value between two requests in the stash, and each
         // handler runs in a new process: the value lives in this directory,
         // named after the first port so two servers cannot share one.
@@ -83,19 +102,23 @@ impl Server {
         std::fs::create_dir_all(&stash)
             .map_err(|error| format!("cannot create the handler stash: {error}"))?;
         let stop = Arc::new(AtomicBool::new(false));
-        let mut threads = Vec::with_capacity(2);
-        for listener in [first_listener, second_listener] {
+        let mut threads = Vec::with_capacity(4);
+        let plain: [(TcpListener, bool); 2] = [(first_listener, false), (second_listener, false)];
+        let secure: [(TcpListener, bool); 2] =
+            [(https_first_listener, true), (https_second_listener, true)];
+        for (listener, https) in plain.into_iter().chain(secure) {
             let flag = Arc::clone(&stop);
             let root = root.clone();
             let stash = stash.clone();
+            let tls = https.then(|| Arc::clone(&tls_config));
             threads.push(thread::spawn(move || {
-                serve(&listener, &root, ports, &stash, &flag)
+                serve(&listener, &root, ports, &stash, &flag, tls)
             }));
         }
         Ok(Self {
-            address: first_address,
             ports,
             stash,
+            ca_der,
             stop,
             threads,
         })
@@ -103,14 +126,57 @@ impl Server {
 
     /// Fetches `path`, a suite-relative file path, over loopback HTTP.
     pub(crate) fn get(&self, path: &str) -> Result<Vec<u8>, String> {
-        let url = format!("http://{}/{path}", self.address);
-        fetch(&url)
+        self.get_with_headers(path).map(|(body, _)| body)
     }
 
-    /// Returns the origin of the first port, such as `http://localhost:8000`.
+    /// Fetches `path` and returns its body and response headers.
+    pub(crate) fn get_with_headers(&self, path: &str) -> Result<BodyWithHeaders, String> {
+        let url = format!("http://{}/{path}", self.address());
+        fetch_with_headers(&url)
+    }
+
+    /// Returns the socket address of the first HTTP port.
+    fn address(&self) -> SocketAddr {
+        SocketAddr::from(([127, 0, 0, 1], self.ports.first))
+    }
+
+    /// Returns the origin of the first HTTP port, such as
+    /// `http://web-platform.test:8000`.
     pub(crate) fn origin(&self) -> String {
         format!("http://{HOST}:{}", self.ports.first)
     }
+
+    /// Returns the origin of the first HTTPS port, such as
+    /// `https://web-platform.test:8443`.
+    pub(crate) fn https_origin(&self) -> String {
+        format!("https://{HOST}:{}", self.ports.https_first)
+    }
+
+    /// Returns the DER bytes of the CA certificate of the HTTPS ports.
+    pub(crate) fn root_certificate(&self) -> &[u8] {
+        &self.ca_der
+    }
+}
+
+/// Loads the certificate and key of the WPT test hosts into a TLS server.
+///
+/// The `ring` provider keeps the harness free of a C toolchain dependency.
+#[allow(deprecated)]
+fn load_tls_config(root: &Path) -> Result<ServerConfig, String> {
+    let cert_path = root.join("tools/certs/web-platform.test.pem");
+    let key_path = root.join("tools/certs/web-platform.test.key");
+    let certificate = CertificateDer::from_pem_file(&cert_path)
+        .map_err(|error| format!("cannot load {}: {error}", cert_path.display()))?;
+    let key = PrivateKeyDer::from_pem_file(&key_path)
+        .map_err(|error| format!("cannot load {}: {error}", key_path.display()))?;
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let builder = ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|error| format!("cannot configure TLS: {error}"))?
+        .with_no_client_auth();
+    builder
+        .with_single_cert(vec![certificate], key)
+        .map_err(|error| format!("cannot use the TLS certificate: {error}"))
 }
 
 /// A running WPT server that a host can look at.
@@ -132,16 +198,24 @@ impl HarnessServer {
         Server::start(suite.to_path_buf()).map(|server| Self { server })
     }
 
-    /// Returns the origin of the first port, such as `http://localhost:8000`.
+    /// Returns the origin of the first HTTP port, such as
+    /// `http://web-platform.test:8000`.
     #[must_use]
     pub fn origin(&self) -> String {
-        format!("http://{HOST}:{}", self.server.ports.first)
+        self.server.origin()
     }
 
-    /// Returns the origin of the second port, which is a second origin.
+    /// Returns the origin of the second HTTP port, which is a second origin.
     #[must_use]
     pub fn second_origin(&self) -> String {
         format!("http://{HOST}:{}", self.server.ports.second)
+    }
+
+    /// Returns the origin of the first HTTPS port, such as
+    /// `https://web-platform.test:8443`.
+    #[must_use]
+    pub fn https_origin(&self) -> String {
+        self.server.https_origin()
     }
 }
 
@@ -149,9 +223,15 @@ impl Drop for Server {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
         // One connection wakes each listener that is between polls.
-        let _ = TcpStream::connect_timeout(&self.address, Duration::from_millis(100));
-        let second = SocketAddr::from(([127, 0, 0, 1], self.ports.second));
-        let _ = TcpStream::connect_timeout(&second, Duration::from_millis(100));
+        for port in [
+            self.ports.first,
+            self.ports.second,
+            self.ports.https_first,
+            self.ports.https_second,
+        ] {
+            let address = SocketAddr::from(([127, 0, 0, 1], port));
+            let _ = TcpStream::connect_timeout(&address, Duration::from_millis(100));
+        }
         for thread in self.threads.drain(..) {
             let _ = thread.join();
         }
@@ -173,16 +253,97 @@ fn listen() -> Result<(TcpListener, SocketAddr), String> {
 }
 
 /// Accepts connections until `stop` is set.
-fn serve(listener: &TcpListener, root: &Path, ports: Ports, stash: &Path, stop: &AtomicBool) {
+fn serve(
+    listener: &TcpListener,
+    root: &Path,
+    ports: Ports,
+    stash: &Path,
+    stop: &AtomicBool,
+    tls: Option<Arc<ServerConfig>>,
+) {
     while !stop.load(Ordering::Relaxed) {
         match listener.accept() {
             Ok((stream, _)) => {
-                let _ = handle(stream, root, ports, stash);
+                let _ = handle(stream, root, ports, stash, tls.clone());
             }
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                 thread::sleep(Duration::from_millis(1));
             }
             Err(_) => break,
+        }
+    }
+}
+
+/// One HTTP connection: plain TCP or TLS over TCP.
+pub(crate) enum Connection {
+    Plain(TcpStream),
+    Tls(Box<StreamOwned<ServerConnection, TcpStream>>),
+}
+
+impl Connection {
+    /// Returns the scheme of this connection.
+    fn scheme(&self) -> &'static str {
+        match self {
+            Self::Plain(_) => "http",
+            Self::Tls(_) => "https",
+        }
+    }
+
+    /// Returns the TCP socket under this connection.
+    fn tcp(&self) -> &TcpStream {
+        match self {
+            Self::Plain(stream) => stream,
+            Self::Tls(stream) => &stream.sock,
+        }
+    }
+
+    /// Returns the port of the peer.
+    pub(crate) fn peer_port(&self) -> u16 {
+        self.tcp()
+            .peer_addr()
+            .map(|address| address.port())
+            .unwrap_or(0)
+    }
+
+    /// Returns the port of this listener.
+    pub(crate) fn local_port(&self) -> u16 {
+        self.tcp()
+            .local_addr()
+            .map(|address| address.port())
+            .unwrap_or(0)
+    }
+}
+
+impl Read for Connection {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            Self::Plain(stream) => stream.read(buf),
+            Self::Tls(stream) => stream.read(buf),
+        }
+    }
+}
+
+impl Write for Connection {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        match self {
+            Self::Plain(stream) => stream.write(buf),
+            Self::Tls(stream) => stream.write(buf),
+        }
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            Self::Plain(stream) => stream.flush(),
+            Self::Tls(stream) => stream.flush(),
+        }
+    }
+}
+
+impl Drop for Connection {
+    fn drop(&mut self) {
+        if let Self::Tls(stream) = self {
+            stream.conn.send_close_notify();
+            let _ = stream.flush();
         }
     }
 }
@@ -194,6 +355,8 @@ pub(crate) struct Request {
     pub(crate) method: String,
     /// Request target as sent, path and query together.
     pub(crate) target: String,
+    /// Scheme of the connection, `http` or `https`.
+    pub(crate) scheme: &'static str,
     /// Header name and value, in wire order and original case.
     pub(crate) headers: Vec<(String, String)>,
     /// Request body.
@@ -212,32 +375,60 @@ impl Request {
     }
 }
 
-/// Reads one request and answers it.
-fn handle(mut stream: TcpStream, root: &Path, ports: Ports, stash: &Path) -> std::io::Result<()> {
+/// Reads one request from a TCP socket and answers it.
+fn handle(
+    stream: TcpStream,
+    root: &Path,
+    ports: Ports,
+    stash: &Path,
+    tls: Option<Arc<ServerConfig>>,
+) -> std::io::Result<()> {
     // A listener in non-blocking mode can hand back sockets that are also
     // non-blocking; force the per-connection mode the request loop expects.
     stream.set_nonblocking(false)?;
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
-    let Some(request) = read_request(&mut stream)? else {
+    let stream = match tls {
+        Some(config) => {
+            let connection = ServerConnection::new(config)
+                .map_err(|error| std::io::Error::other(error.to_string()))?;
+            Connection::Tls(Box::new(StreamOwned::new(connection, stream)))
+        }
+        None => Connection::Plain(stream),
+    };
+    handle_connection(stream, root, ports, stash)
+}
+
+/// Reads one request from a connection and answers it.
+fn handle_connection(
+    mut stream: Connection,
+    root: &Path,
+    ports: Ports,
+    stash: &Path,
+) -> std::io::Result<()> {
+    let scheme = stream.scheme();
+    let Some(request) = read_request(&mut stream, scheme)? else {
         return Ok(());
     };
     if std::env::var_os("ZIP_HARNESS_DEBUG").is_some() {
         // A case that times out often asks for a path the server answers with
         // a `404`: the request line names the path the page built, which the
         // document alone does not show.
-        eprintln!("request {} {}", request.method, request.target);
+        eprintln!(
+            "request {} {}://{}{}",
+            request.method, request.scheme, HOST, request.target
+        );
     }
     match handlers::respond(root, &request, ports) {
         handlers::Reply::Bytes(reply) => {
             stream.write_all(&reply)?;
             stream.flush()
         }
-        handlers::Reply::Handler(file) => python::serve(&file, root, &request, stash, &mut stream),
+        handlers::Reply::Handler(file) => python::serve(&file, root, &request, stash, stream),
     }
 }
 
 /// Reads one request head and its body, or returns `None` when it is cut short.
-fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<Request>> {
+fn read_request(stream: &mut impl Read, scheme: &'static str) -> std::io::Result<Option<Request>> {
     let mut head = Vec::new();
     let mut chunk = [0u8; 1024];
     loop {
@@ -298,6 +489,7 @@ fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<Request>> {
     Ok(Some(Request {
         method,
         target,
+        scheme,
         headers,
         body,
     }))
@@ -340,8 +532,11 @@ fn percent_decode(path: &str) -> String {
     String::from_utf8_lossy(&decoded).into_owned()
 }
 
-/// Fetches one HTTP URL from the loopback server.
-fn fetch(url: &str) -> Result<Vec<u8>, String> {
+/// A response body and its headers, as returned by a loopback fetch.
+type BodyWithHeaders = (Vec<u8>, Vec<(String, String)>);
+
+/// Fetches one HTTP URL and returns its body and response headers.
+fn fetch_with_headers(url: &str) -> Result<BodyWithHeaders, String> {
     let without_scheme = url
         .strip_prefix("http://")
         .ok_or_else(|| format!("unsupported URL {url}"))?;
@@ -377,5 +572,11 @@ fn fetch(url: &str) -> Result<Vec<u8>, String> {
             head.lines().next().unwrap_or("")
         ));
     }
-    Ok(response[header_end + 4..].to_vec())
+    let mut headers = Vec::new();
+    for line in head.lines().skip(1) {
+        if let Some((name, value)) = line.split_once(':') {
+            headers.push((name.trim().to_owned(), value.trim_start().to_owned()));
+        }
+    }
+    Ok((response[header_end + 4..].to_vec(), headers))
 }

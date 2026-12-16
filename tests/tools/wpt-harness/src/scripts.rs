@@ -203,7 +203,7 @@ pub(crate) fn resolve(test_path: &str, source: &str) -> Option<String> {
         match segment {
             "" | "." => {}
             ".." => {
-                segments.pop()?;
+                segments.pop();
             }
             other => segments.push(other),
         }

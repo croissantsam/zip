@@ -69,6 +69,7 @@ mod grid;
 mod grid_style;
 mod length;
 mod margin;
+mod multicol;
 mod offset;
 mod shadow;
 mod shift;
@@ -79,8 +80,8 @@ mod types;
 
 pub use color::Gradient;
 pub use types::{
-    BODY_MARGIN, Background, BlockBox, BorderStyle, BoxShadow, Clip, CornerShape, Decoration,
-    Layout, MAX_CLIP_POINTS, Outline, Rule, TextRun, Transform,
+    BODY_MARGIN, Background, BlockBox, BorderStyle, BoxShadow, Clip, ContainingBlock, CornerShape,
+    Decoration, Layout, MAX_CLIP_POINTS, Outline, Rule, TextRun, Transform,
 };
 
 pub(crate) use absolute::layout_absolute;
@@ -119,6 +120,17 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
     let styles = ComputedStyles::compute(document, &borrowed);
 
     let body_style = styles.get(body);
+    let display = |style: Option<&ComputedStyle<'_>>| {
+        style
+            .map(|style| style.get(PropertyId::Display).trim().to_ascii_lowercase())
+            .unwrap_or_default()
+    };
+    let html = find_element(document, "html");
+    let html_style = html.and_then(|node| styles.get(node));
+    if display(body_style) == "none" || display(html_style) == "none" {
+        return Layout::default();
+    }
+    let body_contents = display(body_style) == "contents";
     let viewport_width = viewport.width() as f32;
     let viewport_height = viewport.height() as f32;
     let metrics = horizontal_in(body_style, viewport_width, BODY_MARGIN, Some(viewport));
@@ -135,12 +147,14 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
             y: 0.0,
             width: viewport_width,
             height: Some(viewport_height),
+            owner: ContainingBlock::Viewport,
         },
         Scheme::Relative | Scheme::Absolute => Containing {
             x: metrics.margin_left + metrics.border_width,
             y: margin_top + metrics.border_width,
             width: (metrics.content_width + metrics.padding_left + metrics.padding_right).max(0.0),
             height: None,
+            owner: ContainingBlock::Viewport,
         },
     };
     let mut children = Vec::new();
@@ -152,6 +166,24 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
     };
     let mut runs = Vec::new();
     let mut rules = Vec::new();
+    let has_grid = {
+        let mut stack = vec![document.root()];
+        let mut found = false;
+        while let Some(node) = stack.pop() {
+            if grid::is_grid(styles.get(node)) {
+                found = true;
+                break;
+            }
+            if let Some(current) = document.node(node) {
+                stack.extend(current.children().iter().copied());
+            }
+        }
+        found
+    };
+    let has_multicol = texts.iter().any(|text| {
+        let text = text.to_ascii_lowercase();
+        text.contains("column-count") || text.contains("column-width") || text.contains("columns:")
+    });
     // The inline content of the body follows its block children. A page that
     // mixes the two keeps the text after the blocks, which is exact only when
     // a block starts every content group.
@@ -160,6 +192,8 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
             boxes: &mut children,
             runs: &mut runs,
             rules: &mut rules,
+            side_borders: !has_grid && !has_multicol,
+            defer_absolute: true,
             viewport,
         };
         let children_height = layout_children(
@@ -195,34 +229,55 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
         y: margin_top,
         width: box_width,
         height: box_height,
-        background: background(body_style),
+        background: if body_contents {
+            None
+        } else {
+            background(body_style)
+        },
         border_width: metrics.border_width,
         border_color: metrics.border_color,
         border_style: border_kind(body_style),
         border_radius: radius(body_style, box_width, box_height),
         corner_shape: corner_shape(body_style),
         clip_path: clip_path(body_style, box_width, box_height),
-        gradient: gradient(body_style, box_width, box_height),
-        gradient2: gradient2(body_style, box_width, box_height),
-        layer: layer(
-            body_style,
-            metrics.margin_left,
-            margin_top,
-            box_width,
-            box_height,
-        ),
-        layer2: layer2(
-            body_style,
-            metrics.margin_left,
-            margin_top,
-            box_width,
-            box_height,
-        ),
+        gradient: if body_contents {
+            None
+        } else {
+            gradient(body_style, box_width, box_height)
+        },
+        gradient2: if body_contents {
+            None
+        } else {
+            gradient2(body_style, box_width, box_height)
+        },
+        layer: if body_contents {
+            None
+        } else {
+            layer(
+                body_style,
+                metrics.margin_left,
+                margin_top,
+                box_width,
+                box_height,
+            )
+        },
+        layer2: if body_contents {
+            None
+        } else {
+            layer2(
+                body_style,
+                metrics.margin_left,
+                margin_top,
+                box_width,
+                box_height,
+            )
+        },
         background_clip_text: background_clip_text(body_style),
         shadow: shadow::box_shadow(body_style),
         outline: shadow::outline(body_style),
         clip: None,
         clips: clips(body_style),
+        clips_y: clips_y(body_style),
         transform: transform(
             body_style,
             Place {
@@ -236,22 +291,43 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
         ),
         z_index: z_index(body_style),
         transformed_ancestor: false,
+        containing_block: ContainingBlock::Flow,
+        overflow_clip: None,
+        border_left: None,
+        border_right: None,
+        border_top: None,
+        border_bottom: None,
     };
 
-    let root =
-        find_element(document, "html").map(|root| html_box(styles.get(root), viewport, body_box));
+    let root = html.map(|root| html_box(styles.get(root), viewport, body_box));
 
     // A box whose `overflow` is not `visible` clips its content to its padding
     // box, so the descendants and the runs that lie inside it carry the clip.
-    if body_box.clips {
+    if body_box.clips || body_box.clips_y {
         let border = body_box.border_width.max(0.0);
         let area = [
-            body_box.x + border,
-            body_box.y + border,
-            body_box.x + body_box.width - border,
-            body_box.y + body_box.height - border,
+            if body_box.clips {
+                body_box.x + border
+            } else {
+                -1.0e7
+            },
+            if body_box.clips_y {
+                body_box.y + border
+            } else {
+                -1.0e7
+            },
+            if body_box.clips {
+                body_box.x + body_box.width - border
+            } else {
+                1.0e7
+            },
+            if body_box.clips_y {
+                body_box.y + body_box.height - border
+            } else {
+                1.0e7
+            },
         ];
-        clip::restrict(area, &mut children, &mut runs);
+        clip::restrict(area, None, &mut children, &mut runs);
     }
     clip::apply(&mut children, &mut runs);
 
@@ -298,6 +374,7 @@ fn html_box(style: Option<&ComputedStyle<'_>>, viewport: ViewportSize, body: Blo
         outline: shadow::outline(style),
         clip: None,
         clips: clips(style),
+        clips_y: clips_y(style),
         transform: transform(
             style,
             Place {
@@ -311,6 +388,12 @@ fn html_box(style: Option<&ComputedStyle<'_>>, viewport: ViewportSize, body: Blo
         ),
         z_index: z_index(style),
         transformed_ancestor: false,
+        containing_block: ContainingBlock::Flow,
+        overflow_clip: None,
+        border_left: None,
+        border_right: None,
+        border_top: None,
+        border_bottom: None,
     }
 }
 

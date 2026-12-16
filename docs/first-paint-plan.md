@@ -142,18 +142,33 @@ cargo run -p zip-conformance -- compare \
 
 ## State of the comparator
 
-Measured on 2026-12-15 at the pin `3d7a5a5`. Numbers are from the runs below,
+Measured on 2026-12-16 at the pin `3d7a5a5`. Numbers are from the runs below,
 never from reading the code.
 
 | Run | Cases | Pass | Fail | Skip |
 |---|---|---|---|---|
-| `css/`, engine against engine | 18,990 | 1,281 | 1,831 | 15,878 |
-| `css/css-text`, engine against engine | 1,547 | 294 | 66 | 1,187 |
+| `css/`, engine against engine | 18,990 | 1,390 | 1,718 | 15,882 |
+| `css/css-text`, engine against engine | 1,547 | 297 | 63 | 1,187 |
 
-- Full run: 1,281 pass, 1,831 fail and 15,878 skip with reason 8,558 `text`,
-  4,065 `script`, 1,643 `resource`, 1,328 `element`, 267 `color` and 17
-  `missing`. The expectation file comes from that run, 17,709 entries, and
-  `compare --complete` says `17709 expected outcomes matched`.
+- Full run: 1,390 pass, 1,718 fail and 15,882 skip with reason 8,558 `text`,
+  4,065 `script`, 1,643 `resource`, 1,328 `element`, 271 `color` and 17
+  `missing`. The expectation file comes from that run, 17,600 entries, and
+  `compare --complete` says `17600 expected outcomes matched`.
+- Flex gap decoration insets, breaks and lists are painted: `rule-break:
+  intersection` splits rules at perpendicular gaps, the inset shorthands and
+  logical `*-inset-start/end` values resolve lengths and percentages against
+  the perpendicular gap at each junction, `overlap-join` joins rules across
+  rows, and `repeat(auto, ...)` color lists assign colors per gap. Positioned
+  boxes paint after the flow except negative `z-index` boxes, and side borders
+  of positioned boxes paint when the page has no grid or multicol gap rules.
+  `rule-overlap: column-over-row`, `flex-direction: *-reverse`,
+  `flex-wrap: wrap-reverse`, vertical `writing-mode` and row and column
+  multicol fragmentation (`column-count`, `column-width`, `column-fill`,
+  `columns`) are covered. `css/css-gaps/flex` gives 79 pass, 0 fail and 39
+  skip; `css/css-gaps/flex/fragmentation` gives 22 pass, 0 fail and 13 skip.
+  All numbered `flex-gap-decorations-040` to `-070` pages pass. The full run
+  gains 52 pages and loses 24, all recorded: 1,390 pass, 1,718 fail and 15,882
+  skip. The 24 lost pages are 14 multicol cases and 10 grid and abspos cases.
 - The white-space reftest lot reads the `css/css-text/white-space` cases:
   restored trailing spaces on ordinary last lines, hanging spaces in controls,
   block and inline clipping, float line obstacles, word breaking and the
@@ -272,7 +287,8 @@ never from reading the code.
   color. `css/css-flexbox` goes from 23 to 26 pass (`flex-wrap: balance`,
   collapsed items, paint order, `row-reverse`). Five complex
   `css-gaps/flex` pages (rule break, inset, overlap-join) that passed while no
-  gap rule painted now fail.
+  gap rule painted now fail; the flex gap decoration lot above paints them,
+  with `css/css-gaps/flex` at 46 pass.
 - `box-sizing: border-box` reaches layout: a declared `width`, `height`,
   `min-width`, `max-width`, `min-height` and `max-height` include the padding
   and the border. The text pass transforms segment breaks, handles no-break and
@@ -516,9 +532,9 @@ never from reading the code.
 - `cargo clippy -p zip-layout -p zip-paint -p zip-style -p zip-wpt-reftest
   --all-targets -- -D warnings`: clean. The workspace run stops earlier, in
   `zip-js`, on five functions the network work still leaves unused.
-- `cargo run -p zip-conformance -- check`: 17,709 entries, 1,831 known failures,
-  15,878 skipped.
-- `cargo run -p zip-conformance -- compare --complete`: 17,709 matched.
+- `cargo run -p zip-conformance -- check`: 17,600 entries, 1,718 known failures,
+  15,882 skipped.
+- `cargo run -p zip-conformance -- compare --complete`: 17,600 matched.
 - `cargo run -p zip-wpt-reftest -- --verify-passes --jobs 4 --references
   target/reftest-references` (before Solo Lot 2): 1,206 passes, 255 confirmed,
   951 disproved, 0 unverified, in 709 s. The disproved set is large because Chromium draws the
@@ -571,10 +587,10 @@ never from reading the code.
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance-status.md` says which scope it uses.
-- The full run of the pin gives 1,281 pass, 1,831 fail and 15,878 skip: 267
+- The full run of the pin gives 1,390 pass, 1,718 fail and 15,882 skip: 271
   pairs paint the same single color (`color`), 8,558 have text in another font,
   1,643 need a resource, 1,328 hold an element the engine cannot paint, 4,065
-  run a script and 17 lack the reference file. 1,281 of 18,990 files is 6.7%,
+  run a script and 17 lack the reference file. 1,390 of 18,990 files is 7.3%,
   and every other file carries a stated reason, as §16 requires.
 
 ## Risks

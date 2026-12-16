@@ -11,6 +11,7 @@ zip-dom = { path = "../../../zip-dom" }
 zip-engine = { path = "../../../zip-engine" }
 zip-net = { path = "../../../zip-net" }
 html5lib-parser = { path = "../../../third-party/html5lib-parser" }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 [lints]
 workspace = true

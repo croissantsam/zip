@@ -39,6 +39,7 @@ const CLASSES: &str = r#"
   var PROPERTIES = (
     'align-content align-items align-self animation background background-color ' +
     'background-image border border-bottom border-collapse border-color border-left ' +
+    'border-bottom-width border-left-width border-right-width border-top-width ' +
     'border-radius border-right border-spacing border-style border-top border-width ' +
     'bottom box-shadow box-sizing caption-side clear clip color column-count ' +
     'content-visibility ' +
@@ -600,9 +601,199 @@ const CLASSES: &str = r#"
     return items;
   }
 
+  // Reads a null-namespace HTML attribute of an element.
+  function htmlAttribute(element, name) {
+    if (element === null || element === undefined || element.nodeType !== 1) return null;
+    if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml') return null;
+    var value = typeof element.getAttribute === 'function' ? element.getAttribute(name) : null;
+    return value === null || value === undefined ? null : String(value);
+  }
+
+  function asciiTrim(text) {
+    return String(text).replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
+  }
+
+  function asciiLower(text) {
+    return String(text).replace(/[A-Z]/g, function (character) {
+      return String.fromCharCode(character.charCodeAt(0) + 32);
+    });
+  }
+
+  // Canonical text of a non-negative dimension number: no leading zeros and
+  // no trailing dot or fractional zeros.
+  function canonicalNumber(text) {
+    var parts = String(text).split('.');
+    var whole = parts[0].replace(/^0+(?=[0-9])/, '');
+    if (parts.length === 1) return whole;
+    var fraction = parts[1].replace(/0+$/, '');
+    return fraction === '' ? whole : whole + '.' + fraction;
+  }
+
+  // The rules for parsing a dimension value: a non-negative number, optional
+  // fraction and an optional trailing `%`. A digit must start the value.
+  function dimensionValue(text, zeroAllowed) {
+    var input = asciiTrim(text);
+    if (!/^[0-9]/.test(input)) return null;
+    var match = /^[0-9]+(?:\.[0-9]*)?/.exec(input);
+    if (match === null) return null;
+    var number = match[0];
+    var value = Number(number);
+    if (!zeroAllowed && value === 0) return null;
+    var rest = input.slice(number.length);
+    var textValue = canonicalNumber(number);
+    if (rest.charAt(0) === '%') return textValue + '%';
+    return textValue + 'px';
+  }
+
+  // The rules for parsing a pixel length: a signed non-negative integer, with
+  // a fraction that truncates. A nonzero negative value is invalid.
+  function pixelLengthValue(text) {
+    var input = asciiTrim(text);
+    var match = /^([+-]?)([0-9]+)(?:\.[0-9]*)?/.exec(input);
+    if (match === null) return null;
+    var value = Number(match[2]);
+    if (value === 0) return '0px';
+    if (match[1] === '-') return null;
+    return value + 'px';
+  }
+
+  // Maps the presentational HTML attributes of one element to declarations.
+  // They come from the rendering section of the HTML standard: dimension
+  // attributes, pixel lengths and the spacing attributes.
+  function presentationalHints(element) {
+    if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml') return [];
+    var tag = String(element.localName || '');
+    var hints = [];
+    function add(name, value) {
+      if (value !== null && value !== undefined) hints.push([name, value]);
+    }
+    var DIMENSIONS = {
+      hr: {width: true},
+      iframe: {width: true, height: true},
+      marquee: {width: true, height: true},
+      video: {width: true, height: true},
+      object: {width: true, height: true},
+      embed: {width: true, height: true},
+      img: {width: true, height: true},
+      td: {width: false, height: false},
+      table: {width: false, height: true},
+      tr: {height: true},
+      col: {width: true}
+    };
+    var dimensions = DIMENSIONS[tag];
+    if (dimensions !== undefined) {
+      for (var property in dimensions) {
+        var raw = htmlAttribute(element, property);
+        if (raw !== null) add(property, dimensionValue(raw, dimensions[property]));
+      }
+    }
+    var inputImage = tag === 'input' &&
+      asciiLower(htmlAttribute(element, 'type') || '') === 'image';
+    if (inputImage) {
+      var inputWidth = htmlAttribute(element, 'width');
+      if (inputWidth !== null) add('width', dimensionValue(inputWidth, true));
+      var inputHeight = htmlAttribute(element, 'height');
+      if (inputHeight !== null) add('height', dimensionValue(inputHeight, true));
+    }
+    // A `<source width|height>` inside `<picture>` maps to the image beside
+    // it when the image has no own value for the property.
+    if (tag === 'img' && element.parentNode !== null &&
+        element.parentNode !== undefined && element.parentNode.localName === 'picture') {
+      var sibling = element.previousElementSibling;
+      while (sibling !== null && sibling !== undefined && sibling.localName === 'source') {
+        if (htmlAttribute(element, 'width') === null) {
+          var sourceWidth = htmlAttribute(sibling, 'width');
+          if (sourceWidth !== null) add('width', dimensionValue(sourceWidth, true));
+        }
+        if (htmlAttribute(element, 'height') === null) {
+          var sourceHeight = htmlAttribute(sibling, 'height');
+          if (sourceHeight !== null) add('height', dimensionValue(sourceHeight, true));
+        }
+        break;
+      }
+    }
+    // `hspace` and `vspace` map to margins on embedded content and marquees.
+    if (tag === 'embed' || tag === 'img' || tag === 'object' || tag === 'marquee' ||
+        (tag === 'input' && asciiLower(htmlAttribute(element, 'type') || '') === 'image')) {
+      var hspace = htmlAttribute(element, 'hspace');
+      if (hspace !== null) {
+        var horizontal = dimensionValue(hspace, true);
+        add('margin-left', horizontal);
+        add('margin-right', horizontal);
+      }
+      var vspace = htmlAttribute(element, 'vspace');
+      if (vspace !== null) {
+        var vertical = dimensionValue(vspace, true);
+        add('margin-top', vertical);
+        add('margin-bottom', vertical);
+      }
+    }
+    // The spacing and border attributes that map to pixel lengths.
+    if (tag === 'img' || tag === 'object' ||
+        (tag === 'input' && asciiLower(htmlAttribute(element, 'type') || '') === 'image')) {
+      var border = htmlAttribute(element, 'border');
+      if (border !== null) {
+        var width = pixelLengthValue(border);
+        if (width !== null) {
+          add('border-top-width', width);
+          add('border-right-width', width);
+          add('border-bottom-width', width);
+          add('border-left-width', width);
+        }
+      }
+    }
+    if (tag === 'body') {
+      var marginWidth = htmlAttribute(element, 'marginwidth');
+      if (marginWidth !== null) {
+        var mw = pixelLengthValue(marginWidth);
+        add('margin-left', mw);
+        add('margin-right', mw);
+      }
+      var leftMargin = htmlAttribute(element, 'leftmargin');
+      if (leftMargin !== null) add('margin-left', pixelLengthValue(leftMargin));
+      var marginHeight = htmlAttribute(element, 'marginheight');
+      if (marginHeight !== null) {
+        var mh = pixelLengthValue(marginHeight);
+        add('margin-top', mh);
+        add('margin-bottom', mh);
+      }
+      var topMargin = htmlAttribute(element, 'topmargin');
+      if (topMargin !== null) add('margin-top', pixelLengthValue(topMargin));
+      // The margin attributes of a frame or an iframe map to its document body.
+      var ownerDocument = element.ownerDocument;
+      var view = ownerDocument === null || ownerDocument === undefined
+        ? null : ownerDocument.defaultView;
+      var frame = view === null || view === undefined ? null : view.frameElement;
+      if (frame !== null && frame !== undefined &&
+          (frame.localName === 'iframe' || frame.localName === 'frame')) {
+        var frameWidth = htmlAttribute(frame, 'marginwidth');
+        if (frameWidth !== null) {
+          var fw = pixelLengthValue(frameWidth);
+          add('margin-left', fw);
+          add('margin-right', fw);
+        }
+        var frameHeight = htmlAttribute(frame, 'marginheight');
+        if (frameHeight !== null) {
+          var fh = pixelLengthValue(frameHeight);
+          add('margin-top', fh);
+          add('margin-bottom', fh);
+        }
+      }
+    }
+    return hints;
+  }
+
   function computedItems(element, pseudo) {
     if (pseudo !== '') return [];
-    var items = stylesheetItems(element);
+    var items = [];
+    var hints = presentationalHints(element);
+    for (var hint = 0; hint < hints.length; hint++) {
+      put(items, hints[hint][0], hints[hint][1], false);
+    }
+    var sheetItems = stylesheetItems(element);
+    for (var sheet = 0; sheet < sheetItems.length; sheet++) {
+      put(items, sheetItems[sheet].name, sheetItems[sheet].value, sheetItems[sheet].important);
+    }
     var inline = parse(textOf(element));
     for (var at = 0; at < inline.length; at++) {
       put(items, inline[at].name, inline[at].value, inline[at].important);

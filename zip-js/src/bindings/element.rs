@@ -315,6 +315,27 @@ pub(crate) fn element_get_class(
     let Some(node) = node_from_object(scope, arguments.holder()) else {
         return;
     };
+    let is_svg = with_session(|session| {
+        session.document.element_namespace_uri(node) == Some("http://www.w3.org/2000/svg")
+    })
+    .unwrap_or(false);
+    if is_svg && let Some(key) = string(scope, "__zipSvgClassGet") {
+        let global = scope.get_current_context().global(scope);
+        if let Some(function) = global.get(scope, key.into())
+            && function.is_function()
+        {
+            let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+            let try_catch = try_catch.init();
+            if let Some(result) = function.cast::<v8::Function>().call(
+                &try_catch,
+                global.into(),
+                &[arguments.holder().into()],
+            ) {
+                return_value.set(result);
+            }
+            return;
+        }
+    }
     let value = with_session(|session| {
         session
             .document
@@ -338,6 +359,26 @@ pub(crate) fn element_set_class(
     let Some(node) = node_from_object(scope, arguments.holder()) else {
         return;
     };
+    let is_svg = with_session(|session| {
+        session.document.element_namespace_uri(node) == Some("http://www.w3.org/2000/svg")
+    })
+    .unwrap_or(false);
+    if is_svg && let Some(key) = string(scope, "__zipSvgClassSet") {
+        let global = scope.get_current_context().global(scope);
+        if let Some(function) = global.get(scope, key.into())
+            && function.is_function()
+        {
+            let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+            let try_catch = try_catch.init();
+            let holder = arguments.holder();
+            function.cast::<v8::Function>().call(
+                &try_catch,
+                global.into(),
+                &[holder.into(), value],
+            );
+            return;
+        }
+    }
     let value = value.to_rust_string_lossy(scope);
     write_attribute(scope, node, "class", &value, "class");
 }
@@ -531,6 +572,7 @@ fn write_attribute_ns(
             super::super::attrs::note_attribute_realm(scope, node, namespace, local);
             if namespace.is_empty() {
                 super::super::connection::script_attribute_changed(scope, node, local);
+                super::super::svg::attribute_changed(scope, node, local);
             }
             // Replacing a handler attribute such as `onwheel` keeps its
             // listener, which must read the new text on the next dispatch.
@@ -572,6 +614,7 @@ pub(crate) fn write_attribute(
         Some(Ok(())) => {
             super::super::attrs::note_attribute_realm(scope, node, "", name);
             super::super::connection::script_attribute_changed(scope, node, name);
+            super::super::svg::attribute_changed(scope, node, name);
             note_content_handler(scope, node, name, value);
             if observing {
                 super::super::mutation::announce_attribute(
@@ -619,6 +662,20 @@ fn note_content_handler(scope: &mut PinScope<'_, '_>, node: NodeId, name: &str, 
 /// `xml` selects the XML parser: a markup error then throws `SyntaxError` and
 /// leaves the tree unchanged.
 fn apply_inner_html(scope: &mut PinScope<'_, '_>, node: NodeId, html: &str, xml: bool) {
+    let run_scripts = if xml {
+        false
+    } else {
+        let object = node_object(scope, node);
+        let raw_options: Local<'_, Value> = v8::undefined(scope).into();
+        let options = super::super::positional::resolve_parser_options(
+            scope,
+            object,
+            "innerHTML",
+            raw_options,
+        )
+        .unwrap_or(raw_options);
+        super::super::positional::option_flag(scope, options, "runScripts")
+    };
     let observing = super::super::mutation::observing(scope);
     let before = if observing {
         session_children(node)
@@ -647,8 +704,10 @@ fn apply_inner_html(scope: &mut PinScope<'_, '_>, node: NodeId, html: &str, xml:
         Ok(()) => {
             super::super::shadow::notify(scope, node);
             let added = session_children(node);
-            for child in &added {
-                super::super::connection::mark_subtree(*child);
+            if !run_scripts {
+                for child in &added {
+                    super::super::connection::mark_subtree(*child);
+                }
             }
             super::super::connection::post_connection(scope, node, &added);
             if observing {
@@ -726,6 +785,18 @@ pub(crate) fn set_outer_html(
         return;
     };
     let html = arguments.get(1).to_rust_string_lossy(scope);
+    let run_scripts = {
+        let object = node_object(scope, node);
+        let raw_options: Local<'_, Value> = v8::undefined(scope).into();
+        let options = super::super::positional::resolve_parser_options(
+            scope,
+            object,
+            "outerHTML",
+            raw_options,
+        )
+        .unwrap_or(raw_options);
+        super::super::positional::option_flag(scope, options, "runScripts")
+    };
     let parent_kind = with_session(|session| {
         let document = &session.document;
         let parent = document.node(node).and_then(|node| node.parent())?;
@@ -762,8 +833,10 @@ pub(crate) fn set_outer_html(
         };
     if let Some(parent) = parent {
         super::super::shadow::notify(scope, parent);
-        for child in &added {
-            super::super::connection::mark_subtree(*child);
+        if !run_scripts {
+            for child in &added {
+                super::super::connection::mark_subtree(*child);
+            }
         }
         super::super::connection::post_connection(scope, parent, &added);
     }

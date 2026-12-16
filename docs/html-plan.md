@@ -7,12 +7,12 @@ the suite is the test, no case is edited, and the numbers come from a run.
 
 ## Where HTML stands
 
-Taken from the record and the expectation files on 2026-12-15:
+Taken from the record and the expectation files on 2026-12-16:
 
 - The parser brick `third-party/html5lib-parser` passes 1,973 of 1,973 html5lib
   cases. Its suite is closed and stays green.
-- The `html/` harness passes 85,411 of 107,407 tests (80%). 3,702 files fail and
-  5,814 skip. The failing files carry 21,985 failed or timed-out checks.
+- The `html/` harness passes 88,572 of 107,467 tests (82%). 3,645 files fail and
+  5,814 skip. The failing files carry 18,884 failed or timed-out checks.
 - The `domparsing/` harness passes 1,180 of 2,774 tests (43%). The stream API
   holds 1,545 of the remaining checks.
 

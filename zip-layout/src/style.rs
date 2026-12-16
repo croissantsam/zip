@@ -82,8 +82,162 @@ pub(crate) fn clips(style: Option<&ComputedStyle<'_>>) -> bool {
     let Some(style) = style else {
         return false;
     };
-    let text = style.get(PropertyId::Overflow);
+    let across = style.get(PropertyId::Overflow);
+    let down = style.get(PropertyId::OverflowY);
+    clipping(across) || clipping_strict(down)
+}
+
+/// Reports whether a box clips its content vertically.
+pub(crate) fn clips_y(style: Option<&ComputedStyle<'_>>) -> bool {
+    let Some(style) = style else {
+        return false;
+    };
+    let across = style.get(PropertyId::Overflow);
+    let down = style.get(PropertyId::OverflowY);
+    clipping(down) || clipping_strict(across)
+}
+
+/// Reports whether an overflow value turns the other axis into `auto`.
+///
+/// A non-visible value other than `clip` computes a visible value on the other
+/// axis to `auto`, so that axis clips too; `clip` leaves the other axis alone.
+fn clipping(text: &str) -> bool {
     !(text.is_empty() || text.eq_ignore_ascii_case("visible"))
+}
+
+/// Reports whether the value is `clip`, which does not force the other axis.
+fn clipping_as_clip(text: &str) -> bool {
+    text.trim().eq_ignore_ascii_case("clip")
+}
+
+/// Reports whether the value forces the other axis to `auto`.
+fn clipping_strict(text: &str) -> bool {
+    clipping(text) && !clipping_as_clip(text)
+}
+
+/// How `overflow-clip-margin` moves the clip edge of a box.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum ClipMargin {
+    /// Clip at the padding box.
+    PaddingBox,
+    /// Clip at the border box.
+    BorderBox,
+    /// Clip at the content box.
+    ContentBox,
+    /// Clip at the padding box, expanded outward by a length.
+    Length(f32),
+}
+
+/// Reads the visual box and length of `overflow-clip-margin`.
+pub(crate) fn clip_margin(style: Option<&ComputedStyle<'_>>) -> ClipMargin {
+    let Some(style) = style else {
+        return ClipMargin::PaddingBox;
+    };
+    // A scroll container clips at its padding box; the margin does not apply.
+    let scroll =
+        |text: &str| text.eq_ignore_ascii_case("scroll") || text.eq_ignore_ascii_case("auto");
+    if scroll(style.get(PropertyId::Overflow)) || scroll(style.get(PropertyId::OverflowY)) {
+        return ClipMargin::PaddingBox;
+    }
+    let text = style.get(PropertyId::OverflowClipMargin);
+    let mut margin = ClipMargin::PaddingBox;
+    for word in text.split_whitespace() {
+        if word.eq_ignore_ascii_case("border-box") {
+            margin = ClipMargin::BorderBox;
+        } else if word.eq_ignore_ascii_case("content-box") {
+            margin = ClipMargin::ContentBox;
+        } else if word.eq_ignore_ascii_case("padding-box") {
+            margin = ClipMargin::PaddingBox;
+        } else if let Some(pixels) = pixel(word) {
+            margin = ClipMargin::Length(pixels);
+        }
+    }
+    margin
+}
+
+/// Returns the clip rectangle of a box, in viewport pixels.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn clip_box(
+    style: Option<&ComputedStyle<'_>>,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    border: f32,
+    padding_top: f32,
+    padding_right: f32,
+    padding_bottom: f32,
+    padding_left: f32,
+) -> [f32; 4] {
+    match clip_margin(style) {
+        ClipMargin::BorderBox => [x, y, x + width, y + height],
+        ClipMargin::ContentBox => [
+            x + border + padding_left,
+            y + border + padding_top,
+            x + width - border - padding_right,
+            y + height - border - padding_bottom,
+        ],
+        ClipMargin::PaddingBox => [
+            x + border,
+            y + border,
+            x + width - border,
+            y + height - border,
+        ],
+        ClipMargin::Length(length) => [
+            x + border - length,
+            y + border - length,
+            x + width - border + length,
+            y + height - border + length,
+        ],
+    }
+}
+
+/// Reads a single-side border: width and color, when painted.
+pub(crate) fn side_border(
+    style: Option<&ComputedStyle<'_>>,
+    width: PropertyId,
+    kind: PropertyId,
+    color: PropertyId,
+) -> Option<(f32, [u8; 4])> {
+    let style = style?;
+    if border_kind_named(style.get(kind)) == BorderStyle::None {
+        return None;
+    }
+    let width = border_width(style.get(width));
+    if width <= 0.0 {
+        return None;
+    }
+    let text = style.get(color);
+    let color = if text.trim().eq_ignore_ascii_case("currentcolor") {
+        element_color(style)
+    } else {
+        color::parse_with(text, element_color(style))
+    }?;
+    Some((width, color))
+}
+
+/// Reads a border style keyword; an unknown value paints nothing.
+fn border_kind_named(text: &str) -> BorderStyle {
+    let text = text.trim();
+    if text.is_empty() || text.eq_ignore_ascii_case("none") || text.eq_ignore_ascii_case("hidden") {
+        BorderStyle::None
+    } else if text.eq_ignore_ascii_case("dashed") {
+        BorderStyle::Dashed
+    } else if text.eq_ignore_ascii_case("dotted") {
+        BorderStyle::Dotted
+    } else if text.eq_ignore_ascii_case("double") {
+        BorderStyle::Double
+    } else if text.eq_ignore_ascii_case("groove") {
+        BorderStyle::Groove
+    } else if text.eq_ignore_ascii_case("ridge") {
+        BorderStyle::Ridge
+    } else if text.eq_ignore_ascii_case("inset") {
+        BorderStyle::Inset
+    } else if text.eq_ignore_ascii_case("outset") {
+        BorderStyle::Outset
+    } else {
+        BorderStyle::Solid
+    }
 }
 
 pub(crate) fn border_kind(style: Option<&ComputedStyle<'_>>) -> BorderStyle {

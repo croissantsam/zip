@@ -58,12 +58,18 @@ pub(crate) fn collapsed_top_margin(
     let Some(first) = first_block_child(document, node, styles) else {
         return margin;
     };
-    margin.max(outer_top_margin(
-        document,
-        first,
-        styles,
-        metrics.content_width,
-    ))
+    collapse(
+        margin,
+        outer_top_margin(document, first, styles, metrics.content_width),
+    )
+}
+
+/// Returns the collapsed value of two adjacent margins.
+///
+/// The largest positive value and the most negative value both survive, so a
+/// negative margin can pull a box over its previous sibling.
+pub(crate) fn collapse(first: f32, second: f32) -> f32 {
+    first.max(second).max(0.0) + first.min(second).min(0.0)
 }
 
 /// The content rectangle of one parent box, in viewport coordinates.
@@ -96,15 +102,21 @@ pub(crate) fn first_block_child(
             .iter()
             .copied()
             .find(|child| {
-                is_block_child(document, *child, styles)
+                (is_block_child(document, *child, styles)
+                    || flex::is_flex(styles.get(*child))
+                    || grid::is_grid(styles.get(*child)))
                     && scheme(styles.get(*child)) != Scheme::Absolute
+                    && float::side(styles.get(*child)).is_none()
             });
     }
     crate::flow::inline_blocks::children(document, styles, node)
         .into_iter()
         .find(|child| {
-            is_block_child(document, *child, styles)
+            (is_block_child(document, *child, styles)
+                || flex::is_flex(styles.get(*child))
+                || grid::is_grid(styles.get(*child)))
                 && scheme(styles.get(*child)) != Scheme::Absolute
+                && float::side(styles.get(*child)).is_none()
         })
 }
 
@@ -128,9 +140,31 @@ pub(crate) fn is_block_child(
     let display = styles
         .get(node)
         .map_or("inline", |style| style.get(PropertyId::Display));
+    let tag = element.qualified_name();
+    if tag.eq_ignore_ascii_case("fieldset") && is_internal_table(display) {
+        // A fieldset with an internal table display value generates a regular
+        // block-level box.
+        return true;
+    }
     display.eq_ignore_ascii_case("block")
         || grid::is_grid(styles.get(node))
-        || (display.eq_ignore_ascii_case("inline") && block_tag(&element.qualified_name()))
+        || (display.eq_ignore_ascii_case("inline") && block_tag(&tag))
+}
+
+/// Reports whether a display value is internal to a table.
+fn is_internal_table(display: &str) -> bool {
+    [
+        "table-cell",
+        "table-caption",
+        "table-row",
+        "table-row-group",
+        "table-header-group",
+        "table-footer-group",
+        "table-column",
+        "table-column-group",
+    ]
+    .iter()
+    .any(|value| display.eq_ignore_ascii_case(value))
 }
 
 /// Reports whether an element is block-level by the user agent stylesheet.

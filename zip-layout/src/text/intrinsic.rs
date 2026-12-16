@@ -24,6 +24,23 @@ pub(super) fn preferred_width(tokens: &[Token]) -> f32 {
         .fold(0.0, f32::max)
 }
 
+/// The preferred width of inline content with hanging punctuation removed at
+/// the hanging ends of its lines.
+pub(super) fn hanging_width(tokens: &[Token], hang_first: bool, hang_last: bool) -> f32 {
+    let indent = Indent {
+        first: 0.0,
+        rest: 0.0,
+        after_break: 0.0,
+        hang_first,
+        hang_last,
+    };
+    lines::build(tokens, f32::MAX, indent)
+        .iter()
+        .map(|line| line.width)
+        .fold(0.0, f32::max)
+        .max(0.0)
+}
+
 /// The preferred minimum width of the inline content, in CSS pixels.
 pub(super) fn min_content_width(tokens: &[Token]) -> f32 {
     let mut widest = 0.0f32;

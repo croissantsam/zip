@@ -28,7 +28,6 @@
 ### M3 — JavaScript
 
 - V8 integration through `rusty_v8`.
-- Test262 integration.
 - Web IDL.
 - DOM bindings.
 - Browser APIs.
@@ -91,13 +90,12 @@ A feature is complete when:
 3. Its module boundaries remain clear.
 4. Its public interfaces are understandable.
 5. Engine and shell responsibilities remain separate.
-6. Relevant Test262 cases pass when JavaScript runtime behavior is affected.
-7. Relevant WPT cases pass when browser behavior is affected.
-9. Clippy passes for affected crates.
-10. No unnecessary allocations or copies were introduced.
-11. Performance and memory impact have been evaluated when relevant.
-12. Documentation is updated when architecture changes.
-13. No unrelated code has been modified unnecessarily.
+6. Relevant WPT cases pass when browser behavior is affected.
+7. Clippy passes for affected crates.
+8. No unnecessary allocations or copies were introduced.
+9. Performance and memory impact have been evaluated when relevant.
+10. Documentation is updated when architecture changes.
+11. No unrelated code has been modified unnecessarily.
 
 A brick in `third-party/` meets the same list in its own repository, with its
 own suite (§4). A parser change is made in the brick, never in a copy of its

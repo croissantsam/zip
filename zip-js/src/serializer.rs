@@ -160,6 +160,15 @@ fn serialize(document: &Document, node: NodeId) -> Option<String> {
     write(document, node, None, &map, &mut state, false)
 }
 
+/// Serializes one node and its subtree for `Element.outerHTML` in an XML
+/// document, with the strict checks of the XML serialization algorithm.
+pub(crate) fn serialize_xml_outer(document: &Document, node: NodeId) -> Option<String> {
+    let mut map = PrefixMap::default();
+    map.set(XML_NAMESPACE, "xml");
+    let mut state = State { next: 1 };
+    write(document, node, None, &map, &mut state, true)
+}
+
 /// Serializes the children of `node` as a well-formed XML fragment.
 ///
 /// The `innerHTML` getter of a node in an XML document uses this algorithm. A
@@ -371,7 +380,7 @@ fn write_element(
         node,
         Open {
             qualified,
-            keeps_end_tag: !strict && ns == Some(HTML_NAMESPACE),
+            keeps_end_tag: ns == Some(HTML_NAMESPACE) && !is_html_void(element.name()),
             inherited,
         },
         markup,
@@ -534,6 +543,27 @@ fn write_attributes(
         result.push('"');
     }
     Some(result)
+}
+
+/// Returns `true` for an HTML element that has no end tag.
+fn is_html_void(name: &str) -> bool {
+    matches!(
+        name,
+        "area"
+            | "base"
+            | "br"
+            | "col"
+            | "embed"
+            | "hr"
+            | "img"
+            | "input"
+            | "link"
+            | "meta"
+            | "param"
+            | "source"
+            | "track"
+            | "wbr"
+    )
 }
 
 /// Returns `true` for the name of a namespace declaration attribute.

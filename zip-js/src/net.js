@@ -52,7 +52,11 @@
     if (typeof FormData === 'function' && body instanceof FormData) {
       return 'multipart/form-data; boundary=' + FORM_BOUNDARY;
     }
-    return null;
+    if (typeof globalThis.ReadableStream === 'function' &&
+        body instanceof globalThis.ReadableStream) {
+      return null;
+    }
+    return 'text/plain;charset=UTF-8';
   }
 
   // The boundary of a FormData body that this page serializes, and the bytes
@@ -161,10 +165,11 @@
   // UTF-8 without TextDecoder. A malformed sequence becomes U+FFFD. One
   // leading byte order mark is not part of the text, as the UTF-8 decode
   // algorithm of the Encoding standard says.
-  function decodeUtf8(bytes) {
+  function decodeUtf8(bytes, keepBom) {
     var text = '';
     var index = 0;
-    if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
+    if (!keepBom && bytes.length >= 3 && bytes[0] === 0xef &&
+        bytes[1] === 0xbb && bytes[2] === 0xbf) {
       index = 3;
     }
     while (index < bytes.length) {
@@ -311,6 +316,17 @@
   // The values of `RequestInit.redirect`.
   var REDIRECT_MODES = { follow: true, error: true, manual: true };
 
+  var REQUEST_MODES = {
+    cors: true, 'no-cors': true, 'same-origin': true, navigate: true
+  };
+
+  var REQUEST_PRIORITIES = { high: true, low: true, auto: true };
+
+  // The methods the standard normalizes to uppercase.
+  var NORMALIZED_METHODS = {
+    DELETE: true, GET: true, HEAD: true, OPTIONS: true, POST: true, PUT: true
+  };
+
   // The values of `RequestInit.cache` and `RequestInit.credentials`.
   var CACHE_MODES = {
     'default': true, 'no-store': true, reload: true, 'no-cache': true,
@@ -330,6 +346,52 @@
     'unsafe-url': true
   };
 
+  // The base URL of the document of this realm, as a page URL or a <base>
+  // element gives it.
+  function documentBaseUrl() {
+    if (typeof document !== 'undefined') {
+      if (typeof document.baseURI === 'string' && document.baseURI !== '') {
+        return document.baseURI;
+      }
+      if (typeof document.URL === 'string' && document.URL !== '') {
+        return document.URL;
+      }
+    }
+    if (typeof location !== 'undefined' && typeof location.href === 'string' &&
+        location.href !== '') {
+      return location.href;
+    }
+    return '';
+  }
+
+  // The URL of the document, whatever its referrer policy says. Origin checks
+  // and relative URLs use it; `Referer` uses `defaultReferrer`.
+  function pageUrl() {
+    if (typeof location !== 'undefined' && typeof location.href === 'string' &&
+        location.href !== '' && location.href !== 'about:blank' &&
+        location.href !== 'about:srcdoc') {
+      return location.href;
+    }
+    var realm = globalThis.__zipRealmDocumentUrl;
+    if (typeof realm === 'string' && realm !== '' && realm !== 'about:blank' &&
+        realm !== 'about:srcdoc') {
+      return realm;
+    }
+    if (typeof document !== 'undefined') {
+      if (typeof document.baseURI === 'string' && document.baseURI !== '') {
+        return document.baseURI;
+      }
+      if (typeof document.URL === 'string' && document.URL !== '') {
+        return document.URL;
+      }
+    }
+    if (typeof location !== 'undefined' && typeof location.href === 'string' &&
+        location.href !== '') {
+      return location.href;
+    }
+    return '';
+  }
+
   // The URL of the document that makes a request, which `Referer` carries.
   function defaultReferrer() {
     if (typeof document !== 'undefined' &&
@@ -344,6 +406,18 @@
       return location.href;
     }
     return '';
+  }
+
+  // Reads one parameter of a Content-Disposition value, quoted or not.
+  function dispositionParam(disposition, key) {
+    var pattern = new RegExp('(?:^|;)\\s*' + key +
+      '\\s*=\\s*(?:"((?:[^"\\\\]|\\\\.)*)"|([^;\\s]*))', 'i');
+    var match = pattern.exec(disposition);
+    if (match === null) return null;
+    if (match[1] !== undefined) {
+      return match[1].replace(/\\(.)/g, '$1');
+    }
+    return match[2];
   }
 
   function isForbidden(name) {
@@ -364,10 +438,186 @@
     return false;
   }
 
-  // The MIME type of a value, lowercased, without its parameters.
+  // The MIME type of a value, lowercased, without its parameters. Spaces
+  // around the type and subtype are not part of a MIME type, so a value such
+  // as `multipart/ form-data` is not `multipart/form-data`.
   function mimeTypeOf(value) {
-    return value.split(';')[0].replace(/[\t\n\r ]+/g, '').toLowerCase();
+    return value.split(';')[0].trim().toLowerCase();
   }
+
+  function isHttpWhitespace(character) {
+    return character === '\t' || character === '\n' ||
+      character === '\r' || character === ' ';
+  }
+
+  function isHttpToken(character) {
+    return /[!#$%&'*+\-.^_`|~0-9A-Za-z]/.test(character);
+  }
+
+  function isQuotedStringToken(character) {
+    var code = character.charCodeAt(0);
+    return character === '\t' || (code >= 0x20 && code <= 0x7e) ||
+      (code >= 0x80 && code <= 0xff);
+  }
+
+  function trimHttpWhitespace(text) {
+    return text.replace(/^[\t\n\r ]+|[\t\n\r ]+$/g, '');
+  }
+
+  // Splits a header value at commas outside a quoted string, as "getting,
+  // decoding, and splitting" does for `Content-Type`.
+  function splitHeaderValues(value) {
+    var parts = [];
+    var start = 0;
+    var quoted = false;
+    var escaped = false;
+    for (var index = 0; index < value.length; index++) {
+      var character = value[index];
+      if (escaped) {
+        escaped = false;
+        continue;
+      }
+      if (quoted && character === '\\') {
+        escaped = true;
+        continue;
+      }
+      if (character === '"') {
+        quoted = !quoted;
+        continue;
+      }
+      if (character === ',' && !quoted) {
+        parts.push(value.slice(start, index));
+        start = index + 1;
+      }
+    }
+    parts.push(value.slice(start));
+    return parts;
+  }
+
+  // Parses one MIME type, as "parse a MIME type" does. Returns null for a
+  // value that is not a MIME type.
+  function parseMimeType(input) {
+    var text = trimHttpWhitespace(String(input));
+    var position = 0;
+    var start = position;
+    while (position < text.length && text[position] !== '/') position++;
+    if (position === start || position >= text.length) return null;
+    var kind = text.slice(start, position);
+    if (!kind.split('').every(isHttpToken)) return null;
+    position += 1;
+    start = position;
+    while (position < text.length && text[position] !== ';') position++;
+    var subtype = text.slice(start, position).replace(/[\t\n\r ]+$/g, '');
+    if (subtype === '' || !subtype.split('').every(isHttpToken)) return null;
+    var parameters = [];
+    while (position < text.length) {
+      position += 1;
+      while (position < text.length && isHttpWhitespace(text[position])) position++;
+      start = position;
+      while (position < text.length && text[position] !== ';' &&
+             text[position] !== '=') position++;
+      var name = text.slice(start, position).toLowerCase();
+      if (position >= text.length) break;
+      if (text[position] === ';') continue;
+      position += 1;
+      var value = '';
+      if (position < text.length && text[position] === '"') {
+        position += 1;
+        while (position < text.length) {
+          var character = text[position];
+          position += 1;
+          if (character === '"') break;
+          if (character === '\\') {
+            if (position < text.length) {
+              value += text[position];
+              position += 1;
+            } else {
+              value += '\\';
+              break;
+            }
+            continue;
+          }
+          value += character;
+        }
+        while (position < text.length && text[position] !== ';') position++;
+      } else {
+        start = position;
+        while (position < text.length && text[position] !== ';') position++;
+        value = text.slice(start, position).replace(/[\t\n\r ]+$/g, '');
+        if (value === '') continue;
+      }
+      if (name !== '' && name.split('').every(isHttpToken) &&
+          value.split('').every(isQuotedStringToken) &&
+          !parameters.some(function (entry) { return entry[0] === name; })) {
+        parameters.push([name, value]);
+      }
+    }
+    return {
+      essence: kind.toLowerCase() + '/' + subtype.toLowerCase(),
+      parameters: parameters
+    };
+  }
+
+  function mimeParameter(mime, name) {
+    for (var index = 0; index < mime.parameters.length; index++) {
+      if (mime.parameters[index][0] === name) return mime.parameters[index][1];
+    }
+    return null;
+  }
+
+  function serializeMimeType(mime) {
+    var text = mime.essence;
+    for (var index = 0; index < mime.parameters.length; index++) {
+      var name = mime.parameters[index][0];
+      var value = mime.parameters[index][1];
+      text += ';' + name + '=';
+      if (value === '' || !value.split('').every(isHttpToken)) {
+        text += '"' + value.replace(/["\\]/g, '\\$&') + '"';
+      } else {
+        text += value;
+      }
+    }
+    return text;
+  }
+
+  // Extracts the MIME type of a `Content-Type` value, as the Fetch standard
+  // does: the last valid value wins, `*/*` is skipped, and a value without a
+  // charset inherits the charset of the value before it with the same essence.
+  function extractMimeType(value) {
+    if (value === null || value === undefined) return '';
+    var values = splitHeaderValues(String(value));
+    var charset = null;
+    var essence = null;
+    var mime = null;
+    for (var index = 0; index < values.length; index++) {
+      var candidate = parseMimeType(values[index]);
+      if (candidate === null || candidate.essence === '*/*') continue;
+      mime = candidate;
+      if (mime.essence !== essence) {
+        charset = mimeParameter(mime, 'charset');
+        essence = mime.essence;
+      } else if (mimeParameter(mime, 'charset') === null && charset !== null) {
+        mime.parameters.push(['charset', charset]);
+      }
+    }
+    return mime === null ? '' : serializeMimeType(mime);
+  }
+
+  function mimeTypeFromState(state) {
+    var values = [];
+    for (var index = 0; index < state.list.length; index++) {
+      if (state.list[index][0] === 'content-type') {
+        values.push(state.list[index][1]);
+      }
+    }
+    return values.length === 0 ? '' : extractMimeType(values.join(', '));
+  }
+
+  globalThis.__zipExtractMimeType = extractMimeType;
+  globalThis.__zipMimeCharset = function (value) {
+    var mime = parseMimeType(extractMimeType(value));
+    return mime === null ? null : mimeParameter(mime, 'charset');
+  };
 
   var SAFELISTED_CONTENT_TYPES = {
     'application/x-www-form-urlencoded': true,
@@ -424,15 +674,6 @@
     return state;
   }
 
-  function hasName(list, name) {
-    for (var index = 0; index < list.length; index++) {
-      if (list[index][0] === name) {
-        return true;
-      }
-    }
-    return false;
-  }
-
   function combinedValue(list, name) {
     var parts = [];
     for (var index = 0; index < list.length; index++) {
@@ -487,8 +728,8 @@
     }
   }
 
-  // Adds one header when its guard allows it. A repeated name joins the first
-  // value with `, `, as the standard says; `set-cookie` keeps its own pairs.
+  // Adds one header when its guard allows it. A header list keeps every pair
+  // in order; the getters and the iterator combine repeated names with `, `.
   function appendHeader(state, name, value) {
     var raw = toByteString(name);
     name = normalizeName(raw);
@@ -497,14 +738,6 @@
       return;
     }
     rememberName(state, raw, name);
-    if (name !== 'set-cookie') {
-      for (var index = 0; index < state.list.length; index++) {
-        if (state.list[index][0] === name) {
-          state.list[index][1] = state.list[index][1] + ', ' + value;
-          return;
-        }
-      }
-    }
     state.list.push([name, value]);
   }
 
@@ -548,10 +781,14 @@
       return true;
     }
     if (guard === 'request-no-cors') {
-      if (appending && hasName(state.list, name)) {
-        return false;
+      var candidate = value;
+      if (appending) {
+        var existing = combinedValue(state.list, name);
+        if (existing !== null) {
+          candidate = existing + ', ' + value;
+        }
       }
-      return corsSafelisted(name, value);
+      return corsSafelisted(name, candidate);
     }
     return FORBIDDEN_RESPONSE[name] !== true;
   }
@@ -812,11 +1049,27 @@
     return record.stream;
   }
 
+  // Marks a byte array so that Promise resolution does not look up a `then`
+  // the page may have placed on Object.prototype.
+  function shieldBytes(bytes) {
+    try {
+      Object.defineProperty(bytes, 'then', {
+        value: undefined, writable: true, configurable: true
+      });
+    } catch (error) {}
+    return bytes;
+  }
+
   function readStream(stream) {
     if (typeof stream.getReader !== 'function') {
       return Promise.reject(new TypeError('The body is not a readable stream'));
     }
-    var reader = stream.getReader();
+    var reader;
+    try {
+      reader = stream.getReader();
+    } catch (error) {
+      return Promise.reject(error);
+    }
     var chunks = [];
     var total = 0;
     function step() {
@@ -831,11 +1084,16 @@
           if (typeof reader.releaseLock === 'function') {
             reader.releaseLock();
           }
-          return out;
+          return shieldBytes(out);
         }
-        var chunk = chunkBytes(result.value);
-        chunks.push(chunk);
-        total += chunk.length;
+        if (!(result.value instanceof Uint8Array)) {
+          if (typeof reader.releaseLock === 'function') {
+            reader.releaseLock();
+          }
+          throw new TypeError('The body stream chunk is not a Uint8Array');
+        }
+        chunks.push(result.value);
+        total += result.value.length;
         return step();
       });
     }
@@ -852,99 +1110,224 @@
     }
   }
 
+  // Reports whether a body stream is locked or disturbed.
+  function streamUnusable(stream) {
+    if (stream === null || stream === undefined) return false;
+    if (stream.locked === true) return true;
+    return typeof globalThis.__zipReadableDisturbed === 'function' &&
+      globalThis.__zipReadableDisturbed(stream) === true;
+  }
+
   // The bytes of one body, read once. A body that is a stream is drained.
+  // A response or request with no body at all keeps `bodyUsed` false.
   function bodyBytes(record) {
-    checkUnused(record);
-    record.bodyUsed = true;
+    if (record.signal !== null && record.signal !== undefined &&
+        record.signal.aborted === true) {
+      return Promise.reject(abortReason(record.signal));
+    }
+    if (record.bodyUsed === true) {
+      return Promise.reject(new TypeError('Body has already been used'));
+    }
+    var hasBody = record.nullBody !== true &&
+      ((record.stream !== null && record.stream !== undefined) ||
+       (record.buffer !== null && record.buffer !== undefined));
+    if (record.stream !== null && record.stream !== undefined &&
+        streamUnusable(record.stream)) {
+      return Promise.reject(new TypeError('The body stream is disturbed or locked'));
+    }
+    if (hasBody) {
+      record.bodyUsed = true;
+    }
     if (record.stream !== null && record.stream !== undefined) {
-      return readStream(record.stream);
+      try {
+        return readStream(record.stream);
+      } catch (error) {
+        return Promise.reject(error);
+      }
     }
     if (record.buffer === null || record.buffer === undefined ||
         record.nullBody === true) {
-      return Promise.resolve(new Uint8Array(0));
+      return Promise.resolve(shieldBytes(new Uint8Array(0)));
     }
-    return Promise.resolve(record.buffer);
+    // `slice` keeps the realm that made the bytes, so a method called from
+    // another realm still returns an array of the receiver's realm.
+    return Promise.resolve(shieldBytes(record.buffer.slice(0)));
+  }
+
+  // The boundary parameter of a multipart Content-Type. A quoted value takes
+  // backslash escapes, and an empty value does not count, so a later
+  // `boundary` parameter can supply the name.
+  function boundaryOf(type) {
+    var index = type.indexOf(';');
+    while (index !== -1) {
+      index += 1;
+      while (index < type.length && /[\t\n\r ]/.test(type[index])) index += 1;
+      var nameStart = index;
+      while (index < type.length && type[index] !== '=' && type[index] !== ';') index += 1;
+      var name = type.slice(nameStart, index).trim().toLowerCase();
+      if (type[index] !== '=') {
+        index = type.indexOf(';', index);
+        continue;
+      }
+      index += 1;
+      while (index < type.length && /[\t\n\r ]/.test(type[index])) index += 1;
+      var value = '';
+      if (type[index] === '"') {
+        index += 1;
+        while (index < type.length) {
+          var character = type[index];
+          index += 1;
+          if (character === '\\' && index < type.length) {
+            value += type[index];
+            index += 1;
+          } else if (character === '"') {
+            break;
+          } else {
+            value += character;
+          }
+        }
+      } else {
+        var valueStart = index;
+        while (index < type.length && type[index] !== ';') index += 1;
+        value = type.slice(valueStart, index).trim();
+      }
+      if (name === 'boundary' && value !== '') {
+        return value;
+      }
+      index = type.indexOf(';', index);
+    }
+    return null;
   }
 
   // Reads one multipart form back into a `FormData`. The boundary comes from
-  // the Content-Type header, and a body of another type is a TypeError.
+  // the Content-Type header, and a body of another type is a TypeError. Lines
+  // of a boundary take required CRLF, optional transport padding, and only a
+  // close delimiter may be followed by an epilogue.
   function parseMultipart(bytes, contentType) {
     var type = String(contentType || '');
     if (mimeTypeOf(type) !== 'multipart/form-data') {
       throw new TypeError('The body is not multipart/form-data');
     }
-    var match = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(type);
-    if (match === null) {
+    var boundary = boundaryOf(type);
+    if (boundary === null) {
       throw new TypeError('The multipart body has no boundary');
     }
-    var boundary = (match[1] || match[2]).replace(/[\t\n\r ]+$/g, '');
     var delimiter = encodeUtf8('--' + boundary);
-    function find(from, needle) {
-      for (var at = from; at + needle.length <= bytes.length; at++) {
-        var same = true;
-        for (var index = 0; index < needle.length; index++) {
-          if (bytes[at + index] !== needle[index]) {
-            same = false;
-            break;
-          }
-        }
-        if (same) {
-          return at;
-        }
+    function startsAt(at, needle) {
+      if (at + needle.length > bytes.length) return false;
+      for (var index = 0; index < needle.length; index++) {
+        if (bytes[at + index] !== needle[index]) return false;
       }
-      return -1;
+      return true;
+    }
+    function nextBoundary(from) {
+      for (var at = from; at + delimiter.length <= bytes.length; at++) {
+        if (!startsAt(at, delimiter)) continue;
+        if (at !== 0 && !(at >= 2 && bytes[at - 2] === 0x0d &&
+            bytes[at - 1] === 0x0a)) {
+          continue;
+        }
+        var suffix = at + delimiter.length;
+        while (bytes[suffix] === 0x20 || bytes[suffix] === 0x09) suffix++;
+        if (bytes[suffix] === 0x2d && bytes[suffix + 1] === 0x2d) {
+          return { index: at, close: true, after: suffix + 2 };
+        }
+        if (bytes[suffix] === 0x0d && bytes[suffix + 1] === 0x0a) {
+          return { index: at, close: false, after: suffix + 2 };
+        }
+        throw new TypeError('Malformed multipart boundary');
+      }
+      return null;
+    }
+    function closeValid(after) {
+      while (bytes[after] === 0x20 || bytes[after] === 0x09) after++;
+      if (after === bytes.length) return true;
+      return bytes[after] === 0x0d && bytes[after + 1] === 0x0a;
     }
     var form = new FormData();
-    var start = find(0, delimiter);
-    while (start !== -1) {
-      var at = start + delimiter.length;
-      if (bytes[at] === 0x2d && bytes[at + 1] === 0x2d) {
-        break;
-      }
-      if (bytes[at] === 0x0d && bytes[at + 1] === 0x0a) {
-        at += 2;
-      } else if (bytes[at] === 0x0a) {
-        at += 1;
-      }
-      var next = find(at, delimiter);
-      if (next === -1) {
-        break;
-      }
-      var end = next;
-      if (end >= 2 && bytes[end - 2] === 0x0d && bytes[end - 1] === 0x0a) {
-        end -= 2;
-      } else if (end >= 1 && bytes[end - 1] === 0x0a) {
-        end -= 1;
-      }
-      var part = bytes.subarray(at, end);
-      var split = findHeaderEnd(part);
-      if (split.index !== -1) {
-        var headText = decodeUtf8(part.subarray(0, split.index));
-        var content = part.subarray(split.index + split.length);
-        var disposition = '';
-        var lines = headText.split(/\r?\n/);
-        for (var l = 0; l < lines.length; l++) {
-          var colon = lines[l].indexOf(':');
-          if (colon !== -1 &&
-              lines[l].slice(0, colon).trim().toLowerCase() === 'content-disposition') {
-            disposition = lines[l].slice(colon + 1).trim();
-          }
-        }
-        var nameMatch = /name="([^"]*)"/.exec(disposition);
-        var fileMatch = /filename="([^"]*)"/.exec(disposition);
-        if (nameMatch !== null) {
-          var name = unescapeMultipartName(nameMatch[1]);
-          if (fileMatch !== null) {
-            var filename = unescapeMultipartName(fileMatch[1]);
-            form.append(name, new File([content.slice(0)], filename), filename);
-          } else {
-            form.append(name, decodeUtf8(content));
-          }
-        }
-      }
-      start = next;
+    if (bytes.length === 0) {
+      return form;
     }
-    return form;
+    var first = nextBoundary(0);
+    if (first === null) {
+      throw new TypeError('The multipart body has no boundary');
+    }
+    if (first.close) {
+      if (!closeValid(first.after)) {
+        throw new TypeError('Malformed closing multipart boundary');
+      }
+      return form;
+    }
+    var pos = first.after;
+    while (true) {
+      var split = findHeaderEnd(bytes.subarray(pos));
+      if (split.index <= 0) {
+        throw new TypeError('Malformed multipart part');
+      }
+      var headerBytes = bytes.subarray(pos, pos + split.index);
+      var contentStart = pos + split.index + split.length;
+      var next = nextBoundary(contentStart);
+      if (next === null) {
+        throw new TypeError('Missing multipart closing boundary');
+      }
+      var contentEnd = next.index;
+      if (contentEnd >= contentStart + 2 &&
+          bytes[contentEnd - 2] === 0x0d &&
+          bytes[contentEnd - 1] === 0x0a) {
+        contentEnd -= 2;
+      } else if (contentEnd >= contentStart + 1 &&
+          bytes[contentEnd - 1] === 0x0a) {
+        contentEnd -= 1;
+      }
+      var content = bytes.subarray(contentStart, Math.max(contentStart, contentEnd));
+      var headText = decodeUtf8(headerBytes, true);
+      var disposition = '';
+      var partType = '';
+      var lines = headText.split(/\r?\n/);
+      for (var l = 0; l < lines.length; l++) {
+        var colon = lines[l].indexOf(':');
+        if (colon === -1) continue;
+        var headerName = lines[l].slice(0, colon).trim().toLowerCase();
+        if (headerName === 'content-disposition') {
+          disposition = lines[l].slice(colon + 1).trim();
+        } else if (headerName === 'content-type') {
+          partType = lines[l].slice(colon + 1).trim();
+        }
+      }
+      var nameValue = dispositionParam(disposition, 'name');
+      var fileValue = dispositionParam(disposition, 'filename');
+      if (nameValue !== null) {
+        var name = unescapeMultipartName(nameValue);
+        if (fileValue !== null) {
+          var filename = unescapeMultipartName(fileValue);
+          var fileOptions = { type: partType === '' ? 'text/plain' : partType };
+          form.append(name, new File([content.slice(0)], filename, fileOptions), filename);
+        } else {
+          form.append(name, decodeUtf8(content, true));
+        }
+      }
+      if (next.close) {
+        if (!closeValid(next.after)) {
+          throw new TypeError('Malformed closing multipart boundary');
+        }
+        return form;
+      }
+      pos = next.after;
+    }
+  }
+
+  // Parses the bytes of a form body into a FormData.
+  function parseFormData(bytes, contentType) {
+    var type = mimeTypeOf(String(contentType || ''));
+    if (type === 'application/x-www-form-urlencoded') {
+      var form = new FormData();
+      var params = new URLSearchParams(decodeUtf8(bytes, true));
+      params.forEach(function (value, name) {
+        form.append(name, value);
+      });
+      return form;
+    }
+    return parseMultipart(bytes, contentType);
   }
 
   // The end of the field lines of one multipart part: CRLF CRLF or LF LF.
@@ -963,8 +1346,36 @@
 
   function installBody(prototype) {
     defineMethod(prototype, 'text', function text() {
-      var bytes = bodyBytes(bodyRecord(this));
-      return bytes.then(decodeUtf8);
+      return bodyBytes(bodyRecord(this)).then(decodeUtf8);
+    });
+    defineMethod(prototype, 'textStream', function textStream() {
+      var record = bodyRecord(this);
+      if (record.bodyUsed === true) {
+        throw new TypeError('Body has already been used');
+      }
+      var hasBody = record.nullBody !== true &&
+        ((record.stream !== null && record.stream !== undefined) ||
+         (record.buffer !== null && record.buffer !== undefined));
+      if (record.stream !== null && record.stream !== undefined &&
+          streamUnusable(record.stream)) {
+        throw new TypeError('The body stream is disturbed or locked');
+      }
+      if (!hasBody) {
+        return new globalThis.ReadableStream({
+          start: function (controller) { controller.close(); }
+        });
+      }
+      record.bodyUsed = true;
+      var source = record.stream;
+      if (source === null || source === undefined) {
+        source = new globalThis.ReadableStream({
+          start: function (controller) {
+            controller.enqueue(record.buffer.slice(0));
+            controller.close();
+          }
+        });
+      }
+      return source.pipeThrough(new globalThis.TextDecoderStream());
     });
     defineMethod(prototype, 'bytes', function bytes() {
       return bodyBytes(bodyRecord(this));
@@ -975,26 +1386,27 @@
       });
     });
     defineMethod(prototype, 'arrayBuffer', function arrayBuffer() {
-      var bytes = bodyBytes(bodyRecord(this));
-      return bytes.then(function (value) {
+      return bodyBytes(bodyRecord(this)).then(function (value) {
         return value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength);
       });
     });
     defineMethod(prototype, 'blob', function blob() {
-      var type = this.headers && typeof this.headers.get === 'function'
-        ? (this.headers.get('content-type') || '') : '';
-      var bytes = bodyBytes(bodyRecord(this));
-      return bytes.then(function (value) {
+      var record = bodyRecord(this);
+      var type = record.state === undefined ? '' : mimeTypeFromState(record.state);
+      return bodyBytes(record).then(function (value) {
         return new Blob([value], { type: type });
       });
     });
     defineMethod(prototype, 'formData', function formData() {
       var record = bodyRecord(this);
-      checkUnused(record);
       var type = this.headers && typeof this.headers.get === 'function'
         ? (this.headers.get('content-type') || '') : '';
       return bodyBytes(record).then(function (value) {
-        return parseMultipart(value, type);
+        if (value.length === 0 && record.nullBody === true &&
+            mimeTypeOf(type) === 'multipart/form-data') {
+          throw new TypeError('The multipart body is missing');
+        }
+        return parseFormData(value, type);
       });
     });
     defineMethod(prototype, 'clone', function clone() {
@@ -1002,6 +1414,7 @@
       var copy = cloneBodyRecord(record);
       var owner = Object.create(Object.getPrototypeOf(this));
       if (this instanceof Request) {
+        copy.signal = cloneSignal(record.signal);
         REQUESTS.set(owner, copy);
       } else {
         RESPONSES.set(owner, copy);
@@ -1030,14 +1443,10 @@
   }
 
   // A copy of one body record: the bytes are copied, and a body that is a
-  // stream is refused because both copies cannot read one stream.
+  // stream is teed so the two copies read their own branch.
   function cloneBodyRecord(record) {
     if (record.bodyUsed === true) {
       throw new TypeError('Body has already been used');
-    }
-    if ((record.buffer === null || record.buffer === undefined) &&
-        record.stream !== null && record.stream !== undefined) {
-      throw new TypeError('Cannot clone a stream body');
     }
     var copy = {};
     var keys = Object.keys(record);
@@ -1049,6 +1458,20 @@
     copy.stream = null;
     copy.bodyUsed = false;
     copy.headers = undefined;
+    var stream = record.stream;
+    if ((record.buffer === null || record.buffer === undefined) &&
+        stream !== null && stream !== undefined) {
+      if (streamUnusable(stream)) {
+        throw new TypeError('The body stream is disturbed or locked');
+      }
+      if (typeof stream.tee !== 'function') {
+        throw new TypeError('Cannot clone a stream body');
+      }
+      var branches = stream.tee();
+      record.stream = branches[0];
+      copy.stream = branches[1];
+      copy.buffer = null;
+    }
     if (record.state !== undefined) {
       var list = [];
       for (var position = 0; position < record.state.list.length; position++) {
@@ -1064,6 +1487,23 @@
 
   // --------------------------------------------------------------- Request --
 
+  // Parses the URL of a Request against the base URL of the page.
+  function parseRequestUrl(input) {
+    var base = documentBaseUrl();
+    var url;
+    try {
+      url = base === ''
+        ? new globalThis.URL(String(input))
+        : new globalThis.URL(String(input), base);
+    } catch (error) {
+      throw new TypeError("Invalid URL: '" + String(input) + "'");
+    }
+    if (url.username !== '' || url.password !== '') {
+      throw new TypeError('Request URL must not include credentials');
+    }
+    return url.href;
+  }
+
   function Request(input, init) {
     if (!new.target) {
       throw new TypeError("Failed to construct 'Request': use 'new'");
@@ -1071,25 +1511,22 @@
     init = init === undefined || init === null ? {} : init;
     var url;
     var method = 'GET';
-    var state = { list: [], guard: 'request' };
-    var mode = init.mode === undefined ? 'cors' : String(init.mode);
-    var keepalive = init.keepalive === true;
+    var mode = 'cors';
+    var keepalive = false;
     var redirect = 'follow';
-    var referrer = defaultReferrer();
-    var referrerPolicy = 'strict-origin-when-cross-origin';
+    var referrer = '';
+    var referrerPolicy = '';
     var cache = 'default';
     var credentials = 'same-origin';
+    var duplex = 'half';
+    var integrity = '';
     var signal = undefined;
+    var inputRecord = null;
     if (input instanceof Request) {
       var from = REQUESTS.get(input);
+      inputRecord = from;
       url = from.url;
       method = from.method;
-      for (var index = 0; index < from.state.list.length; index++) {
-        state.list.push([from.state.list[index][0], from.state.list[index][1]]);
-      }
-      if (from.state.names !== undefined) {
-        state.names = Object.create(from.state.names);
-      }
       mode = from.mode;
       keepalive = from.keepalive === true;
       redirect = from.redirect;
@@ -1097,44 +1534,91 @@
       referrerPolicy = from.referrerPolicy;
       cache = from.cache;
       credentials = from.credentials;
-      signal = from.signal;
+      duplex = from.duplex === undefined ? 'half' : from.duplex;
+      integrity = from.integrity === undefined ? '' : from.integrity;
+      signal = cloneSignal(from.signal);
     } else {
-      url = String(input);
+      url = parseRequestUrl(input);
     }
-    // A Request built from another Request takes its body, and the source is
-    // then used, as the standard says.
-    var body = bodySource(init.body);
-    if (input instanceof Request && init.body === undefined) {
-      var previous = REQUESTS.get(input);
-      if (previous !== undefined) {
-        if (previous.bodyUsed === true) {
-          throw new TypeError('Body has already been used');
-        }
-        if (previous.stream !== null && previous.stream !== undefined) {
-          body = { buffer: null, stream: previous.stream };
-          previous.bodyUsed = true;
-        } else if (previous.buffer !== null && previous.buffer !== undefined) {
-          body = { buffer: previous.buffer, stream: null };
-          previous.bodyUsed = true;
-        }
-      }
+    if (init.window !== undefined && init.window !== null) {
+      throw new TypeError('RequestInit: window is not supported');
     }
-    state.guard = mode === 'no-cors' ? 'request-no-cors' : 'request';
-    if (init.headers !== undefined) {
-      fillList(state, init.headers);
+    if (init.keepalive !== undefined) {
+      keepalive = Boolean(init.keepalive);
     }
     if (init.method !== undefined) {
-      method = String(init.method).toUpperCase();
+      var rawMethod = String(init.method);
+      var upperMethod = rawMethod.toUpperCase();
+      method = NORMALIZED_METHODS[upperMethod] === true ? upperMethod : rawMethod;
     }
+    if (method === '' || !TOKEN.test(method)) {
+      throw new TypeError("Invalid method: '" + method + "'");
+    }
+    if (FORBIDDEN_METHODS[method.toUpperCase()] === true) {
+      throw new TypeError("Forbidden method: '" + method + "'");
+    }
+    if (init.mode !== undefined) {
+      mode = String(init.mode);
+    }
+    if (REQUEST_MODES[mode] !== true || mode === 'navigate') {
+      throw new TypeError("Invalid mode: '" + mode + "'");
+    }
+    if (mode === 'no-cors' && method !== 'GET' && method !== 'HEAD' &&
+        method !== 'POST') {
+      throw new TypeError("'" + method + "' is not allowed in no-cors mode");
+    }
+    var state = { list: [], guard: mode === 'no-cors' ? 'request-no-cors' : 'request' };
+    if (init.headers !== undefined) {
+      fillList(state, init.headers);
+    } else if (inputRecord !== null) {
+      for (var headerIndex = 0; headerIndex < inputRecord.state.list.length; headerIndex++) {
+        appendHeader(state, inputRecord.state.list[headerIndex][0],
+                     inputRecord.state.list[headerIndex][1]);
+      }
+    }
+    // A Request built from another Request takes its body, and the source is
+    // then used, as the standard says. A failed construction leaves the input
+    // request untouched.
+    var body = { buffer: null, stream: null };
+    var transferFrom = null;
+    if (init.body !== undefined) {
+      body = bodySource(init.body);
+    } else if (inputRecord !== null) {
+      if (inputRecord.bodyUsed === true ||
+          streamUnusable(inputRecord.stream)) {
+        throw new TypeError('Body has already been used');
+      }
+      if (inputRecord.buffer !== null && inputRecord.buffer !== undefined) {
+        body = { buffer: inputRecord.buffer, stream: null };
+      } else if (inputRecord.stream !== null && inputRecord.stream !== undefined) {
+        body = { buffer: null, stream: inputRecord.stream };
+      }
+      if (body.stream !== null || body.buffer !== null) {
+        transferFrom = inputRecord;
+      }
+    }
+    if (init.duplex !== undefined) {
+      duplex = String(init.duplex);
+    }
+    if (duplex !== 'half') {
+      throw new TypeError("Invalid duplex: '" + duplex + "'");
+    }
+    var hasBody = (body.stream !== null && body.stream !== undefined) ||
+      (body.buffer !== null && body.buffer !== undefined);
     // A method that carries no body refuses one, and a stream body needs
     // `duplex: 'half'` so the page states what it expects.
-    if (init.body !== undefined && init.body !== null) {
-      if (method === 'GET' || method === 'HEAD') {
-        throw new TypeError('Request with GET/HEAD method cannot have body');
+    if (hasBody && (method === 'GET' || method === 'HEAD')) {
+      throw new TypeError('Request with GET/HEAD method cannot have body');
+    }
+    if (body.stream !== null && body.stream !== undefined) {
+      if (streamUnusable(body.stream)) {
+        throw new TypeError('The body stream is disturbed or locked');
       }
-      if (body.stream !== null && body.stream !== undefined &&
-          init.duplex !== 'half') {
+      if (init.body !== undefined && init.duplex !== 'half') {
         throw new TypeError('RequestInit: duplex option is required when sending a body');
+      }
+      if (keepalive) {
+        throw new TypeError('A keepalive request cannot have a stream body');
       }
     }
     // A body with a string or a Blob of the standard carries its own content
@@ -1146,6 +1630,15 @@
         appendHeader(state, 'content-type', implied);
       }
     }
+    if (transferFrom !== null) {
+      if (body.stream !== null && body.stream !== undefined &&
+          body.buffer === null && typeof body.stream.tee === 'function' &&
+          transferFrom.buffer === null) {
+        var teeBranches = body.stream.tee();
+        body.stream = teeBranches[1];
+      }
+      transferFrom.bodyUsed = true;
+    }
     if (init.redirect !== undefined) {
       redirect = String(init.redirect);
     }
@@ -1153,19 +1646,21 @@
       throw new TypeError("Invalid redirect mode: '" + redirect + "'");
     }
     if (init.referrer !== undefined) {
-      referrer = String(init.referrer);
-      if (referrer === 'about:client') {
-        referrer = defaultReferrer();
+      var rawReferrer = String(init.referrer);
+      if (rawReferrer === '' || rawReferrer === 'about:client') {
+        referrer = '';
+      } else {
+        try {
+          referrer = new globalThis.URL(rawReferrer, pageUrl() || undefined).href;
+        } catch (error) {
+          throw new TypeError("Invalid referrer: '" + rawReferrer + "'");
+        }
       }
     }
     if (init.referrerPolicy !== undefined) {
       referrerPolicy = String(init.referrerPolicy);
-      // An empty value is valid and means the default policy.
-      if (referrerPolicy === '') {
-        referrerPolicy = 'strict-origin-when-cross-origin';
-      }
     }
-    if (REFERRER_POLICIES[referrerPolicy] !== true) {
+    if (referrerPolicy !== '' && REFERRER_POLICIES[referrerPolicy] !== true) {
       throw new TypeError("Invalid referrer policy: '" + referrerPolicy + "'");
     }
     if (init.cache !== undefined) {
@@ -1180,12 +1675,21 @@
     if (CREDENTIALS_MODES[credentials] !== true) {
       throw new TypeError("Invalid credentials mode: '" + credentials + "'");
     }
+    if (init.integrity !== undefined) {
+      integrity = String(init.integrity);
+    }
+    if (init.priority !== undefined &&
+        REQUEST_PRIORITIES[String(init.priority)] !== true) {
+      throw new TypeError("Invalid priority: '" + init.priority + "'");
+    }
     // A request that may read only the cache cannot leave its mode alone.
     if (cache === 'only-if-cached' && mode !== 'same-origin') {
       throw new TypeError('only-if-cached requires the same-origin mode');
     }
-    if (init.signal !== undefined && init.signal !== null) {
-      signal = init.signal;
+    if (init.signal === null) {
+      signal = undefined;
+    } else if (init.signal !== undefined) {
+      signal = cloneSignal(init.signal);
     }
     if (signal === undefined) {
       // A request always carries a signal, so a page can read one before it
@@ -1204,9 +1708,15 @@
       referrerPolicy: referrerPolicy,
       cache: cache,
       credentials: credentials,
+      duplex: duplex,
+      integrity: integrity,
+      destination: '',
+      isReloadNavigation: false,
+      isHistoryNavigation: false,
       signal: signal,
       state: state,
       bodyUsed: false,
+      nullBody: !hasBody,
       buffer: body.buffer,
       stream: body.stream
     };
@@ -1251,6 +1761,26 @@
   });
   Object.defineProperty(Request.prototype, 'credentials', {
     get: function () { return REQUESTS.get(this).credentials; },
+    configurable: true
+  });
+  Object.defineProperty(Request.prototype, 'integrity', {
+    get: function () { return REQUESTS.get(this).integrity; },
+    configurable: true
+  });
+  Object.defineProperty(Request.prototype, 'destination', {
+    get: function () { return REQUESTS.get(this).destination; },
+    configurable: true
+  });
+  Object.defineProperty(Request.prototype, 'duplex', {
+    get: function () { return REQUESTS.get(this).duplex; },
+    configurable: true
+  });
+  Object.defineProperty(Request.prototype, 'isReloadNavigation', {
+    get: function () { return REQUESTS.get(this).isReloadNavigation === true; },
+    configurable: true
+  });
+  Object.defineProperty(Request.prototype, 'isHistoryNavigation', {
+    get: function () { return REQUESTS.get(this).isHistoryNavigation === true; },
     configurable: true
   });
   Object.defineProperty(Request.prototype, 'signal', {
@@ -1301,7 +1831,14 @@
     if (init.headers !== undefined) {
       fillList(state, init.headers);
     }
-    var text = init.statusText === undefined ? '' : String(init.statusText);
+    var text = init.statusText === undefined ? '' : toByteString(init.statusText);
+    if (/[\r\n]/.test(text)) {
+      throw new TypeError('Status text must not contain CR or LF');
+    }
+    var nullBody = status === 204 || status === 205 || status === 304;
+    if (nullBody && body !== undefined && body !== null) {
+      throw new TypeError('Response with a null body status cannot have a body');
+    }
     // A body with a content type of its own gives the response that type,
     // unless the caller set one.
     if (body !== undefined && body !== null) {
@@ -1310,13 +1847,21 @@
         appendHeader(state, 'content-type', implied);
       }
     }
-    var source = bodySource(body);
+    var noBody = nullBody || body === undefined || body === null;
+    var source = noBody
+      ? { buffer: null, stream: null }
+      : bodySource(body);
+    if (source.stream !== null && source.stream !== undefined &&
+        streamUnusable(source.stream)) {
+      throw new TypeError('The body stream is disturbed or locked');
+    }
     RESPONSES.set(this, {
       status: status,
-      statusText: text === '' ? (STATUS_TEXT[status] || '') : text,
+      statusText: text,
       type: 'default',
       url: '',
       redirected: false,
+      nullBody: noBody,
       state: state,
       bodyUsed: false,
       buffer: source.buffer,
@@ -1335,6 +1880,88 @@
     record.headers = headersFor(record.state);
     return response;
   }
+
+  // One Response of the static methods, with its immutable empty list.
+  function staticResponse(record) {
+    var response = Object.create(Response.prototype);
+    RESPONSES.set(response, record);
+    attachBody(response, record);
+    return response;
+  }
+
+  Object.defineProperty(Response, 'error', {
+    value: function error() {
+      return staticResponse({
+        status: 0,
+        statusText: '',
+        type: 'error',
+        url: '',
+        redirected: false,
+        nullBody: true,
+        state: { list: [], guard: 'immutable' },
+        bodyUsed: false,
+        buffer: null,
+        stream: null
+      });
+    },
+    writable: true,
+    configurable: true
+  });
+  Object.defineProperty(Response, 'redirect', {
+    value: function redirect(url, status) {
+      var code = status === undefined ? 302 : Number(status);
+      if (code !== 301 && code !== 302 && code !== 303 &&
+          code !== 307 && code !== 308) {
+        throw new RangeError("Invalid redirect status: '" + status + "'");
+      }
+      var parsed;
+      try {
+        parsed = new globalThis.URL(String(url), documentBaseUrl() || undefined);
+      } catch (error) {
+        throw new TypeError("Invalid URL: '" + String(url) + "'");
+      }
+      if (parsed.username !== '' || parsed.password !== '') {
+        throw new TypeError('Redirect URL must not include credentials');
+      }
+      return staticResponse({
+        status: code,
+        statusText: '',
+        type: 'default',
+        url: '',
+        redirected: false,
+        nullBody: true,
+        state: { list: [['location', parsed.href]], guard: 'response' },
+        bodyUsed: false,
+        buffer: null,
+        stream: null
+      });
+    },
+    writable: true,
+    configurable: true
+  });
+  Object.defineProperty(Response, 'json', {
+    value: function json(data, init) {
+      var serialized = JSON.stringify(data);
+      if (serialized === undefined) {
+        throw new TypeError('The value cannot be serialized as JSON');
+      }
+      var options = init === undefined || init === null ? {} : init;
+      var headers = new Headers(options.headers);
+      if (!headers.has('content-type')) {
+        headers.set('content-type', 'application/json');
+      }
+      var copy = {};
+      for (var key in options) {
+        if (Object.prototype.hasOwnProperty.call(options, key)) {
+          copy[key] = options[key];
+        }
+      }
+      copy.headers = headers;
+      return new Response(serialized, copy);
+    },
+    writable: true,
+    configurable: true
+  });
 
   function responseRecord(response) {
     var record = RESPONSES.get(response);
@@ -1403,7 +2030,14 @@
       if (record.nullBody === true) {
         return null;
       }
-      return bodyStream(record);
+      var stream = bodyStream(record);
+      if (record.bodyUsed === true && stream !== null &&
+          stream.locked !== true && typeof stream.getReader === 'function') {
+        try {
+          stream.getReader();
+        } catch (error) {}
+      }
+      return stream;
     },
     configurable: true
   });
@@ -1422,6 +2056,7 @@
   // ------------------------------------------------------------------ fetch --
 
   var PENDING = new Map();
+  var KEEPALIVE_QUOTA = 65536;
 
   // The host form of a header list: `name`, NUL, `value`, newline, repeated.
   // A name is a token and a value holds no NUL and no line break, so the form
@@ -1508,10 +2143,54 @@
   // URL resolves against the page, as the host will resolve it.
   function absoluteUrl(href) {
     try {
-      return new globalThis.URL(href, defaultReferrer()).href;
+      return new globalThis.URL(href, pageUrl()).href;
     } catch (error) {
       return href;
     }
+  }
+
+  // The serialized origin a request to the host carries, or `null` for a
+  // document in a sandboxed frame with an opaque origin.
+  function pageOriginString() {
+    if (globalThis.__zipOpaqueOrigin === true) {
+      return 'null';
+    }
+    return pageUrl();
+  }
+
+  // The page URL a response is compared against, with the opaque origin of a
+  // sandboxed frame kept as `null`.
+  function pageOriginHref() {
+    if (globalThis.__zipOpaqueOrigin === true) {
+      return 'null';
+    }
+    return absoluteUrl(pageUrl());
+  }
+
+  // A new signal that follows `signal`, as a cloned request gets its own
+  // signal that still aborts with the original controller.
+  function cloneSignal(signal) {
+    if (signal === null || signal === undefined) {
+      return signal;
+    }
+    if (typeof globalThis.AbortSignal === 'function' &&
+        typeof globalThis.AbortSignal.any === 'function') {
+      try {
+        return globalThis.AbortSignal.any([signal]);
+      } catch (error) {
+        // A signal of another realm is not in this realm's table; the
+        // listener below follows it across the boundary.
+      }
+    }
+    var controller = new globalThis.AbortController();
+    if (signal.aborted === true) {
+      controller.abort(signal.reason);
+    } else if (typeof signal.addEventListener === 'function') {
+      signal.addEventListener('abort', function () {
+        controller.abort(signal.reason);
+      }, { once: true });
+    }
+    return controller.signal;
   }
 
   // The rejection of a stopped request: the reason of its signal when it has
@@ -1646,6 +2325,7 @@
       url: url,
       redirected: false,
       nullBody: record.method === 'HEAD',
+      signal: record.signal,
       state: { list: headers, guard: 'immutable' },
       bodyUsed: false,
       buffer: record.method === 'HEAD' ? null : body,
@@ -1654,6 +2334,13 @@
   }
 
   function fetch(input, init) {
+    return fetchInternal(input, init, false);
+  }
+
+  // Runs fetch. An internal caller with `readable` true reads the body of a
+  // `no-cors` response to another origin, as a classic script or an image
+  // load does before the page sees anything.
+  function fetchInternal(input, init, readable) {
     return new Promise(function (resolve, reject) {
       var request;
       try {
@@ -1663,10 +2350,36 @@
         return;
       }
       var record = REQUESTS.get(request);
-      var signal = init === null || init === undefined ? undefined : init.signal;
+      var signal = record.signal;
       if (signal !== null && signal !== undefined && signal.aborted === true) {
-        reject(abortReason(signal));
+        var reason = abortReason(signal);
+        if (record.stream !== null && record.stream !== undefined &&
+            typeof record.stream.cancel === 'function') {
+          try {
+            record.stream.cancel(reason);
+          } catch (error) {}
+        }
+        reject(reason);
         return;
+      }
+      var keepaliveBytes = 0;
+      if (record.keepalive === true) {
+        if (record.stream !== null && record.stream !== undefined) {
+          reject(new TypeError('A keepalive request cannot have a stream body'));
+          return;
+        }
+        keepaliveBytes = record.buffer === null || record.buffer === undefined
+          ? 0 : record.buffer.length;
+        var usedQuota = 0;
+        PENDING.forEach(function (entry) {
+          if (entry.keepaliveBytes > 0) {
+            usedQuota += entry.keepaliveBytes;
+          }
+        });
+        if (usedQuota + keepaliveBytes > KEEPALIVE_QUOTA) {
+          reject(new TypeError('Keepalive quota exceeded'));
+          return;
+        }
       }
       var target = absoluteUrl(record.url);
       if (target.slice(0, 5) === 'blob:') {
@@ -1683,27 +2396,41 @@
         return;
       }
       var body = record.buffer === null ? null : toByteStringBody(record.buffer);
-      // The browser adds `accept` and, for a method other than GET or HEAD,
-      // `origin` to the request it sends, although neither shows in the
-      // request headers.
+      // The browser adds `origin` for a method other than GET or HEAD to the
+      // request it sends, although it does not show in the request headers.
+      // The `accept` and `accept-language` defaults are added on the wire by
+      // the transport for the same reason.
       var wire = record.state.list.slice();
-      if (combinedValue(wire, 'accept') === null) {
-        wire.push(['accept', '*/*']);
-      }
       if (record.method !== 'GET' && record.method !== 'HEAD' &&
           combinedValue(wire, 'origin') === null) {
-        var origin = originOf(defaultReferrer());
+        var origin = originOf(pageUrl());
         if (origin !== null && origin !== 'null') {
           wire.push(['origin', origin]);
         }
       }
+      var wireReferrer = record.referrer === '' ? defaultReferrer() : record.referrer;
+      // A referrer from another origin is overridden by the origin of the
+      // client, as the standard says.
+      if (record.referrer !== '' &&
+          originOf(record.referrer) !== originOf(pageUrl())) {
+        wireReferrer = defaultReferrer();
+      }
+      var documentPolicy = '';
+      if (typeof document !== 'undefined' &&
+          typeof document.__zipReferrerPolicy === 'string') {
+        documentPolicy = document.__zipReferrerPolicy;
+      } else if (typeof globalThis.__zipReferrerPolicy === 'string') {
+        documentPolicy = globalThis.__zipReferrerPolicy;
+      }
+      var wirePolicy = record.referrerPolicy === ''
+        ? documentPolicy : record.referrerPolicy;
       var id = globalThis.__zipFetchStart(record.method, record.url,
                                          flattenRequestHeaders(wire, record.state),
                                          body,
-                                         record.redirect, record.referrer,
-                                         record.referrerPolicy, record.cache,
+                                         record.redirect, wireReferrer,
+                                         wirePolicy, record.cache,
                                          record.credentials, record.mode,
-                                         false, true);
+                                         false, true, pageOriginString());
       if (typeof id !== 'number' || id < 0) {
         reject(new TypeError('Failed to fetch'));
         return;
@@ -1714,12 +2441,14 @@
         url: record.url,
         method: record.method,
         mode: record.mode,
+        readable: readable,
         redirect: record.redirect,
         signal: signal,
         onAbort: null,
         head: false,
         record: null,
-        controller: null
+        controller: null,
+        keepaliveBytes: keepaliveBytes
       };
       PENDING.set(id, pending);
       if (signal !== null && signal !== undefined &&
@@ -1754,7 +2483,7 @@
       return;
     }
     var finalUrl = typeof url === 'string' && url !== '' ? url : pending.url;
-    var pageHref = absoluteUrl(defaultReferrer());
+    var pageHref = pageOriginHref();
     var finalOrigin = originOf(finalUrl);
     var opaqueOrigin = finalOrigin === null || finalOrigin === 'null';
     var same = opaqueOrigin || sameOrigin(pageHref, finalUrl);
@@ -1762,7 +2491,7 @@
     if (pending.mode === 'same-origin' && !same) {
       return;
     }
-    if (pending.mode === 'no-cors' && (!same || crossed)) {
+    if (pending.readable !== true && pending.mode === 'no-cors' && (!same || crossed)) {
       return;
     }
     var responseType = pending.mode === 'cors' && (!same || crossed)
@@ -1776,6 +2505,7 @@
       url: finalUrl,
       redirected: redirected === true,
       nullBody: nullBody,
+      signal: pending.signal,
       state: { list: parseHeaders(flatHeaders), guard: 'immutable' },
       bodyUsed: false,
       buffer: null,
@@ -1827,7 +2557,7 @@
         var streamed = pending.record;
         if (streamed !== null && streamed !== undefined) {
           var finalUrl = typeof url === 'string' && url !== '' ? url : pending.url;
-          var pageHref = absoluteUrl(defaultReferrer());
+          var pageHref = pageOriginHref();
           var finalOrigin = originOf(finalUrl);
           var opaqueOrigin = finalOrigin === null || finalOrigin === 'null';
           var same = opaqueOrigin || sameOrigin(pageHref, finalUrl);
@@ -1850,7 +2580,7 @@
       return;
     }
     var finalUrl = typeof url === 'string' && url !== '' ? url : pending.url;
-    var pageHref = absoluteUrl(defaultReferrer());
+    var pageHref = pageOriginHref();
     var finalOrigin = originOf(finalUrl);
     var opaqueOrigin = finalOrigin === null || finalOrigin === 'null';
     var same = opaqueOrigin || sameOrigin(pageHref, finalUrl);
@@ -1876,6 +2606,7 @@
           type: 'opaqueredirect',
           url: finalUrl,
           redirected: false,
+          signal: pending.signal,
           state: { list: [], guard: 'immutable' },
           bodyUsed: false,
           buffer: new Uint8Array(0),
@@ -1893,14 +2624,15 @@
     }
     // A `no-cors` request sees a basic response only when every hop of the
     // response chain is same-origin; anything else is opaque: no status, no
-    // header, no body.
-    if (pending.mode === 'no-cors' && (!same || crossed)) {
+    // header, no body. An internal readable caller gets the basic response.
+    if (pending.readable !== true && pending.mode === 'no-cors' && (!same || crossed)) {
       pending.resolve(responseFor({
         status: 0,
         statusText: '',
         type: 'opaque',
         url: '',
         redirected: false,
+        signal: pending.signal,
         state: { list: [], guard: 'immutable' },
         bodyUsed: false,
         buffer: new Uint8Array(0),
@@ -1923,6 +2655,7 @@
       url: finalUrl,
       redirected: redirected === true,
       nullBody: nullBody,
+      signal: pending.signal,
       state: { list: parseHeaders(flatHeaders), guard: 'immutable' },
       bodyUsed: false,
       buffer: nullBody ? null : fromByteStringBody(typeof bodyText === 'string' ? bodyText : ''),
@@ -1976,6 +2709,9 @@
   globalThis.Request = Request;
   globalThis.Response = Response;
   globalThis.fetch = fetch;
+  globalThis.__zipFetchReadable = function (input, init) {
+    return fetchInternal(input, init, true);
+  };
   globalThis.__zipFromByteStringBody = fromByteStringBody;
   globalThis.__zipToByteStringBody = toByteStringBody;
   // The XHR body path serializes a FormData through the same function as a

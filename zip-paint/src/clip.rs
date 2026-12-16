@@ -21,12 +21,13 @@ enum Shape {
     Circle { center: [f32; 2], radius: f32 },
     /// An ellipse, centre and radii in device pixels.
     Ellipse { center: [f32; 2], radii: [f32; 2] },
-    /// An inner rectangle, with absolute device edges.
+    /// An inner rectangle, with absolute device edges and a corner radius.
     Inset {
         left: f32,
         top: f32,
         right: f32,
         bottom: f32,
+        radius: f32,
     },
     /// A box with a corner radius and a corner shape, for an overflow clip.
     Box {
@@ -77,11 +78,13 @@ impl Polygon {
                 top,
                 right,
                 bottom,
+                radius,
             } => Shape::Inset {
                 left: block.x + left,
                 top: block.y + top,
                 right: block.x + block.width - right,
                 bottom: block.y + block.height - bottom,
+                radius,
             },
         };
         Some(Self { shape })
@@ -158,7 +161,36 @@ impl Polygon {
                 top,
                 right,
                 bottom,
-            } => x >= *left && x <= *right && y >= *top && y <= *bottom,
+                radius,
+            } => {
+                if x < *left || x > *right || y < *top || y > *bottom {
+                    return false;
+                }
+                let radius = radius
+                    .max(0.0)
+                    .min((right - left) * 0.5)
+                    .min((bottom - top) * 0.5);
+                if radius <= 0.0 {
+                    return true;
+                }
+                let corner_x = if x < left + radius {
+                    left + radius
+                } else if x > right - radius {
+                    right - radius
+                } else {
+                    return true;
+                };
+                let corner_y = if y < top + radius {
+                    top + radius
+                } else if y > bottom - radius {
+                    bottom - radius
+                } else {
+                    return true;
+                };
+                let dx = x - corner_x;
+                let dy = y - corner_y;
+                dx * dx + dy * dy <= radius * radius
+            }
             Shape::Box {
                 frame,
                 radius,
@@ -228,6 +260,7 @@ pub(crate) fn region(block: &BlockBox, frame: Rect) -> Rect {
                 top: t,
                 right: r,
                 bottom: b,
+                ..
             } => {
                 if l < 0.0 {
                     left = left.min(origin_x + l.round() as i64);

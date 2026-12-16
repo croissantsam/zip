@@ -7,8 +7,9 @@
 //!
 //! # Supported subset
 //!
-//! - `http:` over a TCP connection. `https:` returns
-//!   [`HttpError::UnsupportedScheme`] until TLS arrives.
+//! - `http:` over a TCP connection, and `https:` over TLS with `rustls` and
+//!   the Mozilla root store. A host may trust one more root certificate and
+//!   map a host suffix to a fixed loopback address.
 //! - One response per connection: every request asks for `Connection:
 //!   keep-alive`, closes its own socket after the response and reads the body
 //!   to end of file when no length is given. There is no connection pool yet.
@@ -43,14 +44,16 @@ mod response;
 use crate::cache::{CacheLookup, HttpCache};
 use crate::cookie::CookieJar;
 use crate::data::{DataUrl, DataUrlError};
+use rustls::pki_types::{CertificateDer, ServerName};
+use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use std::fmt;
-use std::io::{BufReader, Write};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::io::{BufReader, Read, Write};
+use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use whatwg_url_parser::{Url, UrlError};
 
-pub use request::{CredentialsRequestMode, HttpRequest, RequestMode};
+pub use request::{CacheMode, CredentialsRequestMode, HttpRequest, RequestMode};
 pub use response::HttpResponse;
 
 /// How much of the page URL a request tells the servers it reaches.
@@ -207,8 +210,10 @@ fn apply_referrer(request: &mut HttpRequest, current: &mut Option<String>, polic
 pub enum HttpError {
     /// The URL does not parse.
     Url(UrlError),
-    /// The URL scheme is not `http`. `https` needs TLS, which is not here yet.
+    /// The URL scheme is not `http` or `https`.
     UnsupportedScheme,
+    /// The TLS connection failed or its certificate was rejected.
+    Tls(String),
     /// A request cannot be written as HTTP.
     InvalidRequest(&'static str),
     /// The bytes on the connection are not one HTTP/1.1 response.
@@ -225,13 +230,16 @@ pub enum HttpError {
     ContentCoding,
     /// The CORS protocol refused the request or its response.
     Cors,
+    /// The `Cross-Origin-Resource-Policy` field refused the response.
+    Corp,
 }
 
 impl fmt::Display for HttpError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Url(error) => write!(formatter, "invalid URL: {error:?}"),
-            Self::UnsupportedScheme => formatter.write_str("only http: is supported"),
+            Self::UnsupportedScheme => formatter.write_str("only http: and https: are supported"),
+            Self::Tls(reason) => write!(formatter, "TLS failed: {reason}"),
             Self::InvalidRequest(reason) => write!(formatter, "invalid request: {reason}"),
             Self::InvalidResponse(reason) => write!(formatter, "invalid response: {reason}"),
             Self::Io(reason) => write!(formatter, "connection failed: {reason}"),
@@ -242,6 +250,9 @@ impl fmt::Display for HttpError {
                 formatter.write_str("the body does not decode with its Content-Encoding")
             }
             Self::Cors => formatter.write_str("the CORS protocol refused the request"),
+            Self::Corp => {
+                formatter.write_str("the Cross-Origin-Resource-Policy refused the response")
+            }
         }
     }
 }
@@ -360,6 +371,15 @@ pub struct Client {
     cookies: Arc<Mutex<CookieJar>>,
     cache: Arc<Mutex<HttpCache>>,
     preflight: Arc<Mutex<PreflightCache>>,
+    tls: Option<Arc<ClientConfig>>,
+    hosts: Vec<HostMapping>,
+}
+
+/// One host and its subdomains that resolve to a fixed IP address.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct HostMapping {
+    suffix: String,
+    address: IpAddr,
 }
 
 impl Default for Client {
@@ -379,6 +399,8 @@ impl Client {
             cookies: Arc::new(Mutex::new(CookieJar::new())),
             cache: Arc::new(Mutex::new(HttpCache::new())),
             preflight: Arc::new(Mutex::new(PreflightCache::new())),
+            tls: tls_client_config(default_roots()).ok().map(Arc::new),
+            hosts: Vec::new(),
         }
     }
 
@@ -397,6 +419,38 @@ impl Client {
     /// Sets the largest response body the client accepts.
     pub fn with_body_limit(mut self, limit: usize) -> Self {
         self.max_body_bytes = limit;
+        self
+    }
+
+    /// Trusts one extra root certificate, given as DER, beside the Mozilla
+    /// root store.
+    ///
+    /// A host that embeds Zip with its own test authority uses this to make
+    /// its certificates verify.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`HttpError::Tls`] when the certificate does not parse.
+    pub fn with_root_certificate(mut self, der: &[u8]) -> Result<Self, HttpError> {
+        let mut roots = default_roots();
+        roots
+            .add(CertificateDer::from(der.to_vec()))
+            .map_err(|error| {
+                HttpError::Tls(format!("cannot trust the root certificate: {error}"))
+            })?;
+        self.tls = Some(Arc::new(tls_client_config(roots)?));
+        Ok(self)
+    }
+
+    /// Resolves `host` and its subdomains to `address`, before DNS.
+    ///
+    /// A test server whose names have no resolver entry uses this to reach
+    /// its loopback listener with the names the suite expects.
+    pub fn with_host_suffix(mut self, host: &str, address: IpAddr) -> Self {
+        self.hosts.push(HostMapping {
+            suffix: host.trim_matches('.').to_ascii_lowercase(),
+            address,
+        });
         self
     }
 
@@ -505,7 +559,28 @@ impl Client {
         referrer: Option<&str>,
         referrer_policy: &str,
     ) -> Result<Fetched, HttpError> {
-        self.send_referring_inner(request, policy, referrer, referrer_policy, None)
+        self.send_referring_from(request, policy, referrer, referrer, referrer_policy)
+    }
+
+    /// Sends `request` with a page origin and a referrer that may differ.
+    ///
+    /// `page` is the URL of the document that made the request. It decides
+    /// the origin checks and the `Origin` field, even when `referrer` is
+    /// empty or names another origin. `referrer` is the URL that `Referer`
+    /// carries, or `None` for no field.
+    ///
+    /// # Errors
+    ///
+    /// Every failure is an [`HttpError`], as for [`Client::send`].
+    pub fn send_referring_from(
+        &self,
+        request: HttpRequest,
+        policy: RedirectPolicy,
+        page: Option<&str>,
+        referrer: Option<&str>,
+        referrer_policy: &str,
+    ) -> Result<Fetched, HttpError> {
+        self.send_referring_inner(request, policy, page, referrer, referrer_policy, None)
     }
 
     /// Sends `request` and reports its head and body pieces as they arrive.
@@ -527,7 +602,31 @@ impl Client {
         referrer_policy: &str,
         sink: &mut dyn FnMut(ResponseProgress),
     ) -> Result<Fetched, HttpError> {
-        self.send_referring_inner(request, policy, referrer, referrer_policy, Some(sink))
+        self.send_referring_progress_from(
+            request,
+            policy,
+            referrer,
+            referrer,
+            referrer_policy,
+            sink,
+        )
+    }
+
+    /// Sends `request` with a page origin and a referrer that may differ.
+    ///
+    /// # Errors
+    ///
+    /// Every failure is an [`HttpError`], as for [`Client::send`].
+    pub fn send_referring_progress_from(
+        &self,
+        request: HttpRequest,
+        policy: RedirectPolicy,
+        page: Option<&str>,
+        referrer: Option<&str>,
+        referrer_policy: &str,
+        sink: &mut dyn FnMut(ResponseProgress),
+    ) -> Result<Fetched, HttpError> {
+        self.send_referring_inner(request, policy, page, referrer, referrer_policy, Some(sink))
     }
 
     /// Sends one request and reports its pieces to an optional sink.
@@ -535,15 +634,21 @@ impl Client {
         &self,
         mut request: HttpRequest,
         policy: RedirectPolicy,
+        page: Option<&str>,
         referrer: Option<&str>,
         referrer_policy: &str,
         mut progress: Option<&mut dyn FnMut(ResponseProgress)>,
     ) -> Result<Fetched, HttpError> {
         let mut current = referrer.map(str::to_owned);
-        let page_origin = current
-            .as_deref()
-            .and_then(|page| Url::parse(page).ok())
-            .and_then(|page| page.origin());
+        let page_origin = page.map(|page| {
+            Url::parse(page)
+                .ok()
+                .and_then(|url| {
+                    url.origin()
+                        .or_else(|| (url.scheme() == "data").then(|| "null".to_owned()))
+                })
+                .unwrap_or_else(|| page.to_owned())
+        });
         let mut referrer_policy = ReferrerPolicy::parse(referrer_policy);
         apply_referrer(&mut request, &mut current, referrer_policy);
         apply_origin(&mut request, page_origin.as_deref(), false, false);
@@ -556,10 +661,11 @@ impl Client {
         }
         let cors_mode = request.mode() == RequestMode::Cors;
         if cors_mode {
+            check_url_credentials(&request)?;
             if let Some(page) = page_origin.as_deref() {
-                if is_cross_origin(&request, page) {
-                    check_url_credentials(&request)?;
-                    self.preflight(&request, page)?;
+                if cors_applies(&request, page) {
+                    let origin = request_origin(&request, page);
+                    self.preflight(&request, &origin)?;
                 }
             }
         }
@@ -567,11 +673,19 @@ impl Client {
         // means, and a stored entry is the end of a chain, so neither the
         // cache nor a second hop takes part.
         if policy == RedirectPolicy::Stop {
-            let response = self.send_once(&request)?;
+            let with_cookies = credentials_allowed(&request, page_origin.as_deref());
+            let response = self.send_once(&request, with_cookies)?;
+            check_corp(&request, &response, page_origin.as_deref())?;
             if cors_mode {
                 if let Some(page) = page_origin.as_deref() {
-                    if is_cross_origin(&request, page) {
-                        cors_check(&response, page, include_credentials(&request))?;
+                    if cors_applies(&request, page) {
+                        let origin = request_origin(&request, page);
+                        if let Err(error) =
+                            cors_check(&response, &origin, include_credentials(&request))
+                        {
+                            self.clear_preflight(&request, &origin);
+                            return Err(error);
+                        }
                     }
                 }
             }
@@ -584,29 +698,118 @@ impl Client {
         }
         let mut stale = false;
         let mut completing = None;
-        // `only-if-cached` answers from the cache alone: a fresh entry serves
+        let cache_mode = request.cache();
+        // `only-if-cached` answers from the cache alone: a stored entry serves
         // the request, and anything else is a `504` with no socket opened.
-        let only_if_cached = request.header("cache-control").is_some_and(|value| {
-            value
-                .split(',')
-                .any(|directive| directive.trim().eq_ignore_ascii_case("only-if-cached"))
-        });
+        let only_if_cached = cache_mode == CacheMode::OnlyIfCached
+            || request.header("cache-control").is_some_and(|value| {
+                value
+                    .split(',')
+                    .any(|directive| directive.trim().eq_ignore_ascii_case("only-if-cached"))
+            });
         let cache_ok = cacheable(&request);
-        if cache_ok {
+        let read_cache =
+            cache_ok && cache_mode != CacheMode::NoStore && cache_mode != CacheMode::Reload;
+        let write_cache = cache_ok && cache_mode != CacheMode::NoStore && !only_if_cached;
+        // `only-if-cached` follows stored redirects without a socket, and
+        // refuses a redirect that leaves the origin of the request.
+        if only_if_cached {
+            let start = request.clone();
+            let mut chain = request.clone();
+            let mut urls = vec![chain.url().as_str().to_owned()];
+            let mut hops = 0;
+            loop {
+                let looked = self.cache().lookup(&chain);
+                let response = match looked {
+                    CacheLookup::Fresh(response) | CacheLookup::StaleWhileRevalidate(response) => {
+                        *response
+                    }
+                    CacheLookup::Stale => match self.cache().stored(&chain) {
+                        Some(response) => response,
+                        None => {
+                            return Ok(finish(
+                                Fetched::new(gateway_timeout(), start.url().clone()),
+                                &start,
+                                page_origin.as_deref(),
+                            ));
+                        }
+                    },
+                    CacheLookup::Miss => {
+                        return Ok(finish(
+                            Fetched::new(gateway_timeout(), start.url().clone()),
+                            &start,
+                            page_origin.as_deref(),
+                        ));
+                    }
+                };
+                check_corp(&chain, &response, page_origin.as_deref())?;
+                let Some(next) = redirect(&chain, &response)? else {
+                    return Ok(finish(
+                        Fetched {
+                            response,
+                            url: chain.url().clone(),
+                            redirected: hops > 0,
+                            url_list: urls,
+                        },
+                        &chain,
+                        page_origin.as_deref(),
+                    ));
+                };
+                hops += 1;
+                if hops > self.max_redirects {
+                    return Err(HttpError::TooManyRedirects);
+                }
+                if next.url().origin() != chain.url().origin()
+                    || next.url().origin() != start.url().origin()
+                {
+                    return Err(HttpError::InvalidRequest(
+                        "only-if-cached redirect crosses origins",
+                    ));
+                }
+                urls.push(next.url().as_str().to_owned());
+                chain = next;
+            }
+        }
+        if read_cache {
             // The guard of the lookup must drop before the cache is asked
             // again: a second lock of the same mutex on one thread waits
             // forever.
             let looked_up = self.cache().lookup(&request);
             match looked_up {
                 CacheLookup::Fresh(response) => {
+                    let stored = *response;
+                    check_corp(&request, &stored, page_origin.as_deref())?;
                     return Ok(finish(
-                        Fetched::new(*response, request.url().clone()),
+                        Fetched::new(stored, request.url().clone()),
+                        &request,
+                        page_origin.as_deref(),
+                    ));
+                }
+                CacheLookup::StaleWhileRevalidate(response) => {
+                    let stored = *response;
+                    check_corp(&request, &stored, page_origin.as_deref())?;
+                    self.revalidate_stale(&request, page_origin.as_deref());
+                    return Ok(finish(
+                        Fetched::new(stored, request.url().clone()),
                         &request,
                         page_origin.as_deref(),
                     ));
                 }
                 CacheLookup::Stale => {
-                    stale = true;
+                    if cache_mode == CacheMode::ForceCache || cache_mode == CacheMode::OnlyIfCached
+                    {
+                        let served = self.cache().stored(&request);
+                        if let Some(response) = served {
+                            check_corp(&request, &response, page_origin.as_deref())?;
+                            return Ok(finish(
+                                Fetched::new(response, request.url().clone()),
+                                &request,
+                                page_origin.as_deref(),
+                            ));
+                        }
+                    } else {
+                        stale = true;
+                    }
                 }
                 CacheLookup::Miss => {
                     completing = self.cache().completion_range(&request);
@@ -636,15 +839,22 @@ impl Client {
         let mut tainted = false;
         let response = loop {
             urls.push(request.url().as_str().to_owned());
-            if hops > 0 && cors_mode {
-                if let Some(page) = page_origin.as_deref() {
-                    if is_cross_origin(&request, page) {
-                        check_url_credentials(&request)?;
-                        self.preflight(&request, page)?;
+            if cors_mode {
+                check_url_credentials(&request)?;
+                if hops > 0 {
+                    if let Some(page) = page_origin.as_deref() {
+                        if cors_applies(&request, page) {
+                            let origin = request_origin(&request, page);
+                            if let Err(error) = self.preflight(&request, &origin) {
+                                self.clear_preflight(&request, &origin);
+                                return Err(error);
+                            }
+                        }
                     }
                 }
             }
-            let response = match progress.as_mut() {
+            let with_cookies = credentials_allowed(&request, page_origin.as_deref());
+            let sent = match progress.as_mut() {
                 Some(sink) => self.send_once_with_progress(
                     &request,
                     page_origin.as_deref(),
@@ -655,13 +865,34 @@ impl Client {
                         urls: &urls,
                     },
                     &mut **sink,
-                )?,
-                None => self.send_once(&request)?,
+                ),
+                None => self.send_once(&request, with_cookies),
             };
+            let response = match sent {
+                Ok(response) => response,
+                Err(error) => {
+                    if cors_mode {
+                        if let Some(page) = page_origin.as_deref() {
+                            if cors_applies(&request, page) {
+                                let origin = request_origin(&request, page);
+                                self.clear_preflight(&request, &origin);
+                            }
+                        }
+                    }
+                    return Err(error);
+                }
+            };
+            check_corp(&request, &response, page_origin.as_deref())?;
             if cors_mode {
                 if let Some(page) = page_origin.as_deref() {
-                    if is_cross_origin(&request, page) {
-                        cors_check(&response, page, include_credentials(&request))?;
+                    if cors_applies(&request, page) {
+                        let origin = request_origin(&request, page);
+                        if let Err(error) =
+                            cors_check(&response, &origin, include_credentials(&request))
+                        {
+                            self.clear_preflight(&request, &origin);
+                            return Err(error);
+                        }
                     }
                 }
             }
@@ -678,6 +909,9 @@ impl Client {
                 referrer_policy = ReferrerPolicy::parse(field);
             }
             let crossed = next.url().origin() != request.url().origin();
+            if write_cache {
+                self.cache().store(&request, &response);
+            }
             if crossed && request.url().origin().as_deref() != page_origin.as_deref() {
                 tainted = true;
             }
@@ -686,10 +920,12 @@ impl Client {
             apply_origin(&mut request, page_origin.as_deref(), tainted, true);
         };
         let url = request.url().clone();
-        if !cache_ok {
-            // An unsafe method changes what the cache holds, even though the
-            // request itself neither reads nor writes an entry.
-            self.cache().invalidated_by(&request, &response);
+        if !write_cache {
+            if !cache_ok {
+                // An unsafe method changes what the cache holds, even though
+                // the request itself neither reads nor writes an entry.
+                self.cache().invalidated_by(&request, &response);
+            }
             return Ok(finish(
                 Fetched {
                     response,
@@ -704,6 +940,7 @@ impl Client {
         // A page never sees a `304`: it is the validation of a stored response.
         if stale && response.status == 304 {
             if let Some(stored) = self.cache().validated(&request, &response) {
+                check_corp(&request, &stored, page_origin.as_deref())?;
                 return Ok(finish(
                     Fetched {
                         response: stored,
@@ -720,11 +957,14 @@ impl Client {
             let mut plain = request.clone();
             plain.remove_header("if-none-match");
             plain.remove_header("if-modified-since");
-            let response = self.send_once(&plain)?;
+            let with_cookies = credentials_allowed(&plain, page_origin.as_deref());
+            let response = self.send_once(&plain, with_cookies)?;
+            check_corp(&plain, &response, page_origin.as_deref())?;
             if cors_mode {
                 if let Some(page) = page_origin.as_deref() {
-                    if is_cross_origin(&plain, page) {
-                        cors_check(&response, page, include_credentials(&plain))?;
+                    if cors_applies(&plain, page) {
+                        let origin = request_origin(&plain, page);
+                        cors_check(&response, &origin, include_credentials(&plain))?;
                     }
                 }
             }
@@ -757,8 +997,31 @@ impl Client {
     ///
     /// The request gains the `Cookie` field of its own URL, and every
     /// `Set-Cookie` field of the response goes into the jar of the page.
-    fn send_once(&self, request: &HttpRequest) -> Result<HttpResponse, HttpError> {
-        self.send_raw(request, true)
+    fn send_once(
+        &self,
+        request: &HttpRequest,
+        with_cookies: bool,
+    ) -> Result<HttpResponse, HttpError> {
+        self.send_raw(request, with_cookies)
+    }
+
+    /// Validates a stale cache entry after the page got its stored response.
+    ///
+    /// The client is synchronous, so the validation finishes before the caller
+    /// receives the stale response. Its answer replaces the stored one for the
+    /// next request, and its error is ignored, as `stale-while-revalidate`
+    /// asks.
+    fn revalidate_stale(&self, request: &HttpRequest, page_origin: Option<&str>) {
+        let conditional = self.cache().conditional(request);
+        let with_cookies = credentials_allowed(&conditional, page_origin);
+        let Ok(response) = self.send_once(&conditional, with_cookies) else {
+            return;
+        };
+        if response.status == 304 {
+            self.cache().validated(&conditional, &response);
+        } else {
+            self.cache().store(request, &response);
+        }
     }
 
     /// Sends the `OPTIONS` probe of a CORS preflight with no cookie of the
@@ -842,14 +1105,16 @@ impl Client {
         &self,
         request: &HttpRequest,
         with_cookies: bool,
-    ) -> Result<(BufReader<TcpStream>, Url), HttpError> {
+    ) -> Result<(BufReader<Connection>, Url), HttpError> {
         let mut request = request.clone();
         let url = request.url();
-        if url.scheme() != "http" {
-            return Err(HttpError::UnsupportedScheme);
-        }
+        let https = match url.scheme() {
+            "http" => false,
+            "https" => true,
+            _ => return Err(HttpError::UnsupportedScheme),
+        };
         let host = url.host().ok_or(HttpError::UnsupportedScheme)?.to_owned();
-        let port = url.port().unwrap_or(80);
+        let port = url.port().unwrap_or(if https { 443 } else { 80 });
         // A page cannot set `Cookie` itself, so a value that is already there
         // came from the jar of a redirect hop: keep the one the jar sends.
         if with_cookies && request.header("cookie").is_none() {
@@ -859,16 +1124,28 @@ impl Client {
             }
         }
         let url = request.url().clone();
-        let stream = connect(&host, port, self.timeout)?;
+        let stream = connect(&host, port, self.timeout, &self.hosts)?;
         stream
             .set_read_timeout(Some(self.timeout))
             .map_err(io_error)?;
         stream
             .set_write_timeout(Some(self.timeout))
             .map_err(io_error)?;
+        let mut stream = if https {
+            let config = self.tls.as_ref().ok_or_else(|| {
+                HttpError::Tls("the TLS configuration is not available".to_owned())
+            })?;
+            let server_name = ServerName::try_from(host.clone())
+                .map_err(|_| HttpError::Tls(format!("invalid TLS server name: {host}")))?;
+            let connection = ClientConnection::new(Arc::clone(config), server_name)
+                .map_err(|error| HttpError::Tls(error.to_string()))?;
+            Connection::Tls(Box::new(StreamOwned::new(connection, stream)))
+        } else {
+            Connection::Plain(stream)
+        };
         let bytes = request.serialize()?;
-        let mut writer = &stream;
-        writer.write_all(&bytes).map_err(io_error)?;
+        stream.write_all(&bytes).map_err(io_error)?;
+        stream.flush().map_err(io_error)?;
         Ok((BufReader::new(stream), url))
     }
 
@@ -899,29 +1176,31 @@ impl Client {
         chain: ResponseChain<'_>,
         sink: &mut dyn FnMut(ResponseProgress),
     ) -> Result<HttpResponse, HttpError> {
+        let with_cookies = credentials_allowed(request, page_origin);
         let mut decide = |head: &HttpResponse| -> Result<ObserveHead, HttpError> {
             if redirect(request, head)?.is_some() {
                 return Ok(ObserveHead::Skip);
             }
             if cors_mode {
                 if let Some(page) = page_origin {
-                    if is_cross_origin(request, page) {
-                        cors_check(head, page, include_credentials(request))?;
+                    if cors_applies(request, page) {
+                        let origin = request_origin(request, page);
+                        cors_check(head, &origin, include_credentials(request))?;
                     }
                 }
             }
             if stale && head.status == 304 {
                 return Ok(ObserveHead::Skip);
             }
-            let headers = visible_headers(&head.headers, request, page_origin, request.url());
+            let headers = visible_headers(&head.headers, request, page_origin);
             Ok(ObserveHead::Emit { headers })
         };
-        self.send_raw_observed(request, true, chain, &mut decide, sink)
+        self.send_raw_observed(request, with_cookies, chain, &mut decide, sink)
     }
 
     /// Sends the `OPTIONS` probe of a CORS request when it needs one, unless
     /// the preflight cache already holds its answer.
-    fn preflight(&self, request: &HttpRequest, page_origin: &str) -> Result<(), HttpError> {
+    fn preflight(&self, request: &HttpRequest, origin: &str) -> Result<(), HttpError> {
         let headers = cors_unsafe_headers(request);
         let safe_method = matches!(
             request.method().to_ascii_uppercase().as_str(),
@@ -936,27 +1215,47 @@ impl Client {
         let cached = self
             .preflight
             .lock()
-            .map(|mut cache| cache.contains(page_origin, &url, &method, &headers, include))
+            .map(|mut cache| cache.contains(origin, &url, &method, &headers, include))
             .unwrap_or(false);
         if cached {
             return Ok(());
         }
         let mut probe = HttpRequest::new("OPTIONS", &url)?;
         probe = probe
-            .with_header("Origin", page_origin)
+            .with_header("Origin", origin)
+            .with_header("Accept", "*/*")
             .with_header("Access-Control-Request-Method", &method)
             .with_credentials(CredentialsRequestMode::Omit);
+        if let Some(user_agent) = request.header("user-agent") {
+            probe = probe.with_header("User-Agent", user_agent);
+        } else {
+            probe = probe.with_header("User-Agent", "Zip");
+        }
+        if let Some(referer) = request.header("referer") {
+            probe = probe.with_header("Referer", referer);
+        }
+        if let Some(language) = request.header("accept-language") {
+            probe = probe.with_header("Accept-Language", language);
+        }
         if !headers.is_empty() {
-            probe = probe.with_header("Access-Control-Request-Headers", &headers.join(", "));
+            probe = probe.with_header("Access-Control-Request-Headers", &headers.join(","));
         }
         let response = self.send_preflight(&probe)?;
-        let max_age = check_preflight(&response, page_origin, include, &method, &headers)?;
+        let max_age = check_preflight(&response, origin, include, &method, &headers)?;
         if max_age > 0 {
             if let Ok(mut cache) = self.preflight.lock() {
-                cache.store(page_origin, &url, &method, &headers, include, max_age);
+                cache.store(origin, &url, &method, &headers, include, max_age);
             }
         }
         Ok(())
+    }
+
+    /// Drops the cached preflight answers of one origin and URL after a
+    /// network error, as the standard asks.
+    fn clear_preflight(&self, request: &HttpRequest, origin: &str) {
+        if let Ok(mut cache) = self.preflight.lock() {
+            cache.clear(origin, request.url().as_str());
+        }
     }
 }
 
@@ -1054,6 +1353,65 @@ impl PreflightCache {
             remaining_ms: u64::from(max_age_seconds).saturating_mul(1000),
         });
     }
+
+    /// Drops every answer for one origin and URL after a network error.
+    fn clear(&mut self, origin: &str, url: &str) {
+        self.entries
+            .retain(|entry| !(entry.origin == origin && entry.url == url));
+    }
+}
+
+/// Returns the Mozilla root store that every client trusts.
+fn default_roots() -> RootCertStore {
+    let mut roots = RootCertStore::empty();
+    roots
+        .roots
+        .extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    roots
+}
+
+/// Builds a client TLS configuration over `roots` with the `ring` provider.
+///
+/// The `ring` provider is chosen because it needs no C toolchain. It has no
+/// post-quantum key exchange yet, which this client does not require.
+#[allow(deprecated)]
+fn tls_client_config(roots: RootCertStore) -> Result<ClientConfig, HttpError> {
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let builder = ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|error| HttpError::Tls(error.to_string()))?;
+    Ok(builder.with_root_certificates(roots).with_no_client_auth())
+}
+
+/// One HTTP connection: plain TCP or TLS over TCP.
+enum Connection {
+    Plain(TcpStream),
+    Tls(Box<StreamOwned<ClientConnection, TcpStream>>),
+}
+
+impl Read for Connection {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            Self::Plain(stream) => stream.read(buf),
+            Self::Tls(stream) => stream.read(buf),
+        }
+    }
+}
+
+impl Write for Connection {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        match self {
+            Self::Plain(stream) => stream.write(buf),
+            Self::Tls(stream) => stream.write(buf),
+        }
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            Self::Plain(stream) => stream.flush(),
+            Self::Tls(stream) => stream.flush(),
+        }
+    }
 }
 
 /// The response header names a cross-origin script may always read.
@@ -1083,13 +1441,70 @@ const REQUEST_HEADERS_NOT_LISTED: &[&str] = &[
     "user-agent",
 ];
 
+/// The number of bytes of one header value, as the Fetch standard counts
+/// them: one code point below `0x100` is one byte.
+fn byte_string_len(value: &str) -> usize {
+    value
+        .chars()
+        .map(|character| {
+            if (character as u32) <= 0xff {
+                1
+            } else {
+                character.len_utf8()
+            }
+        })
+        .sum()
+}
+
+/// Reports whether `value` is a byte string without a CORS-unsafe request
+/// header byte and of at most 128 bytes.
+fn cors_safelisted_value(value: &str) -> bool {
+    if byte_string_len(value) > 128 {
+        return false;
+    }
+    !value.chars().any(|character| {
+        let code = character as u32;
+        code <= 0x08
+            || (0x0a..=0x1f).contains(&code)
+            || matches!(
+                code,
+                0x22 | 0x28
+                    | 0x29
+                    | 0x3a
+                    | 0x3c
+                    | 0x3e
+                    | 0x3f
+                    | 0x40
+                    | 0x5b
+                    | 0x5c
+                    | 0x5d
+                    | 0x7b
+                    | 0x7d
+                    | 0x7f
+            )
+    })
+}
+
+/// Reports whether `name` is one of the five CORS-safelisted request header
+/// names.
+fn is_cors_safelisted_name(name: &str) -> bool {
+    matches!(
+        name,
+        "accept" | "accept-language" | "content-language" | "content-type" | "range"
+    )
+}
+
 /// Reports whether `name` with `value` is a CORS-safelisted request header.
 fn is_cors_safelisted(name: &str, value: &str) -> bool {
-    if value.len() > 128 {
+    if !cors_safelisted_value(value) {
         return false;
     }
     match name {
-        "accept" | "accept-language" | "content-language" => true,
+        "accept" => true,
+        "accept-language" | "content-language" => value.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric()
+                || matches!(byte, b' ' | b'*' | b',' | b'-' | b'.' | b';' | b'=')
+        }),
         "range" => is_simple_range(value),
         "content-type" => {
             let essence = value
@@ -1136,16 +1551,31 @@ fn is_simple_range(value: &str) -> bool {
 /// list in `Access-Control-Request-Headers`.
 fn cors_unsafe_headers(request: &HttpRequest) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
+    let mut potentially: Vec<String> = Vec::new();
+    let mut safelist_size = 0usize;
     for (name, value) in request.headers() {
         let lower = name.to_ascii_lowercase();
         if REQUEST_HEADERS_NOT_LISTED.contains(&lower.as_str()) {
             continue;
         }
-        if is_cors_safelisted(&lower, value) {
+        if !is_cors_safelisted_name(&lower) || !is_cors_safelisted(&lower, value) {
+            if !names.contains(&lower) {
+                names.push(lower);
+            }
             continue;
         }
-        if !names.contains(&lower) {
-            names.push(lower);
+        safelist_size += byte_string_len(value);
+        if !potentially.contains(&lower) {
+            potentially.push(lower);
+        }
+    }
+    // The values of the CORS-safelisted headers together may hold at most
+    // 1024 bytes; above that, every such header needs a preflight.
+    if safelist_size > 1024 {
+        for name in potentially {
+            if !names.contains(&name) {
+                names.push(name);
+            }
         }
     }
     names.sort();
@@ -1178,14 +1608,145 @@ fn single_header<'a>(response: &'a HttpResponse, name: &str) -> Option<&'a str> 
     Some(first)
 }
 
+/// Parses every value of `name` as comma-separated HTTP tokens, as the
+/// standard's `extract header list values` does for header names and methods.
+/// A value that holds anything else fails the CORS protocol.
+fn token_list(headers: &[(String, String)], name: &str) -> Result<Vec<String>, HttpError> {
+    let mut items = Vec::new();
+    for (field, value) in headers {
+        if !field.eq_ignore_ascii_case(name) {
+            continue;
+        }
+        for part in value.split(',') {
+            let item = part.trim();
+            if item.is_empty() {
+                continue;
+            }
+            if !item.bytes().all(is_token) {
+                return Err(HttpError::Cors);
+            }
+            items.push(item.to_owned());
+        }
+    }
+    Ok(items)
+}
+
 /// Reports whether the request carries credentials across an origin.
 fn include_credentials(request: &HttpRequest) -> bool {
     request.credentials() == CredentialsRequestMode::Include
 }
 
-/// Reports whether `request` leaves the origin of its page.
-fn is_cross_origin(request: &HttpRequest, page_origin: &str) -> bool {
+/// Reports whether one hop reads and stores cookies, from the credentials
+/// mode of the request and the origin of the page.
+fn credentials_allowed(request: &HttpRequest, page_origin: Option<&str>) -> bool {
+    match request.credentials() {
+        CredentialsRequestMode::Omit => false,
+        CredentialsRequestMode::Include => true,
+        CredentialsRequestMode::SameOrigin => match page_origin {
+            Some(origin) => request.url().origin().as_deref() == Some(origin),
+            None => true,
+        },
+    }
+}
+
+/// The origin string the CORS protocol compares against for one hop.
+///
+/// A request whose chain crossed another origin carries `Origin: null`; its
+/// preflight and its response check use that tainted origin too.
+fn request_origin(request: &HttpRequest, page_origin: &str) -> String {
+    request
+        .header("origin")
+        .map_or_else(|| page_origin.to_owned(), str::to_owned)
+}
+
+/// Refuses a no-cors response whose `Cross-Origin-Resource-Policy` does not
+/// allow the page that asked for it.
+///
+/// The standard checks the policy of every response, including a redirect
+/// response, against the origin of the document. A same-origin response is
+/// always allowed, and a field with an unknown value allows the response.
+fn check_corp(
+    request: &HttpRequest,
+    response: &HttpResponse,
+    page_origin: Option<&str>,
+) -> Result<(), HttpError> {
+    if request.mode() != RequestMode::NoCors {
+        return Ok(());
+    }
+    let Some(page_origin) = page_origin else {
+        return Ok(());
+    };
+    if request.url().origin().as_deref() == Some(page_origin) {
+        return Ok(());
+    }
+    let Some(value) = response.header("cross-origin-resource-policy") else {
+        return Ok(());
+    };
+    match value.trim() {
+        "same-origin" => Err(HttpError::Corp),
+        "same-site" if !same_site(request.url(), page_origin) => Err(HttpError::Corp),
+        _ => Ok(()),
+    }
+}
+
+/// Reports whether `url` and the serialized origin `page_origin` are
+/// same-site under the `Cross-Origin-Resource-Policy` rules.
+///
+/// The check is schemelessly same site, then an HTTPS response is only same
+/// site with an HTTPS initiator. There is no public suffix list here, so a
+/// host is same-site with its own subdomains and with itself. An IP host
+/// matches only itself, and an opaque origin `null` is never same-site with
+/// another origin.
+fn same_site(url: &Url, page_origin: &str) -> bool {
+    let Ok(page) = Url::parse(page_origin) else {
+        return false;
+    };
+    if page.scheme() != "https" && url.scheme() == "https" {
+        return false;
+    }
+    match (page.host(), url.host()) {
+        (Some(left), Some(right)) => same_site_hosts(left, right),
+        _ => false,
+    }
+}
+
+/// Reports whether two host names are same-site.
+fn same_site_hosts(left: &str, right: &str) -> bool {
+    if left.eq_ignore_ascii_case(right) {
+        return true;
+    }
+    let is_ip = |host: &str| {
+        host.starts_with('[')
+            || host
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || byte == b'.' || byte == b':')
+    };
+    if is_ip(left) || is_ip(right) {
+        return false;
+    }
+    let left = left.trim_end_matches('.').to_ascii_lowercase();
+    let right = right.trim_end_matches('.').to_ascii_lowercase();
+    if left == right {
+        return true;
+    }
+    let suffix = |child: &str, parent: &str| {
+        child.len() > parent.len()
+            && child.ends_with(parent)
+            && child.as_bytes()[child.len() - parent.len() - 1] == b'.'
+    };
+    suffix(&left, &right) || suffix(&right, &left)
+}
+
+/// Reports whether the CORS protocol governs one hop.
+///
+/// A hop to another origin is a CORS request; so is a hop back to the origin
+/// of the page after the chain crossed another origin, which carries the
+/// tainted origin `null`.
+fn cors_applies(request: &HttpRequest, page_origin: &str) -> bool {
     request.url().origin().as_deref() != Some(page_origin)
+        || request
+            .header("origin")
+            .is_some_and(|origin| origin != page_origin)
 }
 
 /// Refuses a CORS request whose URL carries user information, as the standard
@@ -1242,26 +1803,30 @@ fn check_preflight(
         method.to_ascii_uppercase().as_str(),
         "GET" | "HEAD" | "POST"
     );
+    let methods = token_list(&response.headers, "access-control-allow-methods")?;
     if !safe_method {
-        let methods = header_list(&response.headers, "access-control-allow-methods");
         let wildcard = !include_credentials && methods.iter().any(|value| value == "*");
-        let wanted = method.to_ascii_lowercase();
-        if !wildcard && !methods.contains(&wanted) {
+        if !wildcard && !methods.iter().any(|value| value == method) {
             return Err(HttpError::Cors);
         }
     }
-    if !headers.is_empty() {
-        let allowed = header_list(&response.headers, "access-control-allow-headers");
-        let wildcard = !include_credentials && allowed.iter().any(|value| value == "*");
-        for header in headers {
-            if !wildcard && !allowed.iter().any(|value| value == header) {
+    let allowed: Vec<String> = token_list(&response.headers, "access-control-allow-headers")?
+        .into_iter()
+        .map(|value| value.to_ascii_lowercase())
+        .collect();
+    let wildcard = !include_credentials && allowed.iter().any(|value| value == "*");
+    for header in headers {
+        if header == "authorization" {
+            if !allowed.iter().any(|value| value == header) {
                 return Err(HttpError::Cors);
             }
+        } else if !wildcard && !allowed.iter().any(|value| value == header) {
+            return Err(HttpError::Cors);
         }
     }
     let max_age = single_header(response, "access-control-max-age")
         .and_then(|value| value.parse::<i64>().ok())
-        .unwrap_or(0);
+        .unwrap_or(5);
     Ok(u32::try_from(max_age.max(0)).unwrap_or(u32::MAX))
 }
 
@@ -1274,7 +1839,6 @@ fn visible_headers(
     headers: &[(String, String)],
     request: &HttpRequest,
     page_origin: Option<&str>,
-    url: &Url,
 ) -> Vec<(String, String)> {
     if request.mode() != RequestMode::Cors {
         return headers.to_vec();
@@ -1282,7 +1846,7 @@ fn visible_headers(
     let Some(page) = page_origin else {
         return headers.to_vec();
     };
-    if url.origin().as_deref() == Some(page) {
+    if !cors_applies(request, page) {
         return headers.to_vec();
     }
     let include = include_credentials(request);
@@ -1310,12 +1874,7 @@ fn visible_headers(
 
 /// Filters the headers of a cross-origin CORS response for its page.
 fn finish(mut fetched: Fetched, request: &HttpRequest, page_origin: Option<&str>) -> Fetched {
-    fetched.response.headers = visible_headers(
-        &fetched.response.headers,
-        request,
-        page_origin,
-        &fetched.url,
-    );
+    fetched.response.headers = visible_headers(&fetched.response.headers, request, page_origin);
     fetched
 }
 
@@ -1383,7 +1942,23 @@ fn data_response(request: &HttpRequest, max_body: usize) -> Result<HttpResponse,
 }
 
 /// Connects to one origin, trying every resolved address.
-fn connect(host: &str, port: u16, timeout: Duration) -> Result<TcpStream, HttpError> {
+fn connect(
+    host: &str,
+    port: u16,
+    timeout: Duration,
+    hosts: &[HostMapping],
+) -> Result<TcpStream, HttpError> {
+    let lowered = host.trim_matches(['[', ']']).to_ascii_lowercase();
+    if let Some(mapping) = hosts.iter().find(|mapping| {
+        lowered == mapping.suffix
+            || (lowered.len() > mapping.suffix.len()
+                && lowered.ends_with(&mapping.suffix)
+                && lowered.as_bytes()[lowered.len() - mapping.suffix.len() - 1] == b'.')
+    }) {
+        let address = SocketAddr::new(mapping.address, port);
+        return TcpStream::connect_timeout(&address, timeout)
+            .map_err(|error| HttpError::Io(format!("cannot connect to {address}: {error}")));
+    }
     let target = if host.starts_with('[') || !host.contains(':') {
         format!("{host}:{port}")
     } else {
@@ -1465,7 +2040,7 @@ fn redirect(
         return Ok(None);
     };
     let target = request.url().join(&location_reference(location))?;
-    if target.scheme() != "http" {
+    if target.scheme() != "http" && target.scheme() != "https" {
         return Err(HttpError::UnsupportedScheme);
     }
     let origin_changed = request.url().origin() != target.origin();

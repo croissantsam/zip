@@ -4,7 +4,7 @@
 
 URL parsing, relative reference resolution, HTML byte decoding and the HTTP/1.1
 client of a page request, with the cookie jar and the cache that client owns.
-TLS and connection pools belong here when implemented.
+TLS belongs here too; connection pools belong here when implemented.
 
 ## Public API
 
@@ -22,6 +22,9 @@ TLS and connection pools belong here when implemented.
   and the cache of one page, behind a lock because the engine reads the cookies
   of a page from the thread that runs its scripts, while the worker thread
   sends them. It owns no promise: the engine decides what a page sees.
+  `Client::with_root_certificate` trusts one more DER root beside the Mozilla
+  store, and `Client::with_host_suffix` maps a host and its subdomains to a
+  fixed address before DNS.
 - `RedirectPolicy`: `Follow` walks the chain, `Stop` returns the first hop so
   the page can make it an opaque redirect or a failure.
 - `Fetched`: a response with the URL that produced it, the URL list of its
@@ -132,9 +135,8 @@ TLS and connection pools belong here when implemented.
   and a page reads it back as the value alone. `Expires` follows the standard date
   algorithm, so a real date removes a cookie, and a field with no name and no
   value adds nothing. `Max-Age` takes digits with an optional `-` only, and a
-  `__Secure-` or `__Host-` name checks its own rules. A secure cookie needs
-  `https`, which the client cannot reach yet, so it stays in the jar and is
-  never sent; a loopback host does not count as secure, because the
+  `__Secure-` or `__Host-` name checks its own rules. A secure cookie is sent
+  only over `https`; a loopback host does not count as secure, because the
   `cookies/prefix/` cases expect an `http` origin to refuse one. A field that a
   page script writes cannot overwrite an `HttpOnly` cookie, so
   `Client::store_cookie` changes nothing there. A public
@@ -146,8 +148,14 @@ TLS and connection pools belong here when implemented.
   age of a `Last-Modified`. `no-store`, `no-cache`, `ETag` and a `304` work,
   and so do the request directives `no-cache`, `max-age`, `min-fresh`,
   `max-stale` and `only-if-cached`, a `206` range, and the invalidation that an
-  unsafe method asks for. `only-if-cached` answers a fresh entry, and a `504
-  Gateway Timeout` with no socket when the cache holds none. A page never sees
+  unsafe method asks for. `CacheMode` carries the page cache modes:
+  `no-store` neither reads nor writes, `reload` skips the read and replaces the
+  entry,   `no-cache` validates a stored entry, `force-cache` serves a fresh or
+  stale entry, and `only-if-cached` answers a stored entry and follows stored
+  redirects that stay in the origin. `stale-while-revalidate` serves a stale
+  entry inside its window and the client validates it before it returns;
+  `must-revalidate` forbids serving the entry stale. `only-if-cached` returns
+  a `504 Gateway Timeout` with no socket when the cache holds none. A page never sees
   a `304` from the cache: it gets the stored response, while a request that
   carries its own conditional field skips the cache and gets the `304`. A `No-Vary-Search` field makes two
   URLs one resource: the cache ignores the parameters the field names, or all
@@ -156,6 +164,14 @@ TLS and connection pools belong here when implemented.
   `Client::advance_time` moves the clock of the cache `millis` milliseconds
   ahead of the real time, so a harness that fires delayed timers at once sees
   a stored entry age by the delay of the timer.
+- Cross-Origin-Resource-Policy: a `no-cors` response is checked against the
+  origin of the page. A `Cross-Origin-Resource-Policy` value that is exactly
+  `same-origin` or `same-site` refuses another origin; a same-site check needs
+  the same host or a parent domain, and an HTTPS response only matches an
+  HTTPS initiator. An IP host matches only itself. An opaque origin `null`
+  matches none, an unknown or differently cased value allows the response, and
+  every hop including a redirect response is checked. A blocked response
+  returns `HttpError::Corp`.
 - A `data:` URL is answered by the client, not by a socket: status `200`, the
   serialized media type of the URL as `content-type`, the length as
   `content-length`, and the decoded payload as the body. The input is the
@@ -191,11 +207,10 @@ none.
 
 Not implemented: IDNA conversion, so hosts must be ASCII; `file:` host rules;
 full opaque path rules beyond merging a relative reference into the base path;
-`https:` and TLS; connection reuse; a content coding other than `gzip`,
+connection reuse; a content coding other than `gzip`,
 `deflate`, `br` and `zstd`; a zstd frame whose window is above 8 MB;
 `Upgrade` and WebSocket; HTTP/2; a public suffix list; port-bound cookies;
-the page cache modes `reload`, `force-cache` and `no-store` beyond the request
-headers the engine writes; a header value that is not UTF-8, so a `Location`
+a header value that is not UTF-8, so a `Location`
 with a raw `0xff` byte loses it; the byte checks of safelisted `Content-Type`
 and `Range` values, private network access, and credentials-mode gating of the
 cookie jar.
@@ -258,14 +273,14 @@ The HTTP client, the jar and the cache are checked by the WPT `fetch/`,
 client through `fetch()` and `XMLHttpRequest` in `zip-js`; the runs and their
 expectations live in `tests/zip-expectations/`.
 
-The whole `fetch/` directory now runs and compares. The 2026-12-15 run passes
-2,534 of 3,846 checks and 122 of 595 files. The jar and the cache work under
+The whole `fetch/` directory now runs and compares. The 2026-12-16 run passes
+2,954 of 3,854 checks and 199 of 595 files. The jar and the cache work under
 WPT: `cookies/` passes 508 of its 543 checks and 30 of its 126 files, and the
 `fetch/` directories this crate owns pass 40 of 40 (`content-length/`), 293 of
 293 (`api/headers/`), 222 of 234 (`h1-parsing/`), 137 of 139 (`http-cache/`)
 and 13 of 13 files (36 of 36 checks) of `content-encoding/` checks. Connection
 reuse is still missing; what else is left in those directories needs a page
-API, a popup, an `https` origin or a real clock, not the transport. Measure a
+API, a popup, mixed content handling or a real clock, not the transport. Measure a
 change to the jar or the cache with a throw-away example that serves
 `Set-Cookie` and `Cache-Control` over a loopback listener, and delete it after
 the run.

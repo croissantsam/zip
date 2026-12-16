@@ -260,36 +260,6 @@ fn composed_option(scope: &mut PinScope<'_, '_>, value: Local<'_, Value>) -> boo
         .map(|value| value.is_true())
         .unwrap_or(false)
 }
-/// Returns the children that a DOM parent exposes to scripts.
-///
-/// The template contents fragment is a child of its template element in the
-/// store, but not in the DOM tree: `template.childNodes` lists only direct
-/// children that scripts put on the element.
-pub(crate) fn visible_children(
-    document: &zip_dom::Document,
-    node: zip_dom::NodeId,
-) -> Vec<zip_dom::NodeId> {
-    let Some(data) = document.node(node).map(|entry| entry.data()) else {
-        return Vec::new();
-    };
-    let Some(entry) = document.node(node) else {
-        return Vec::new();
-    };
-    let template = data.as_element().is_some_and(|element| {
-        element.namespace() == zip_dom::Namespace::Html && element.name() == "template"
-    });
-    entry
-        .children()
-        .iter()
-        .copied()
-        .filter(|child| {
-            !(template
-                && document
-                    .node(*child)
-                    .is_some_and(|node| matches!(node.data(), zip_dom::NodeData::TemplateContents)))
-        })
-        .collect()
-}
 /// Reads `parentNode`.
 pub(crate) fn node_get_parent(
     scope: &mut PinScope<'_, '_>,
@@ -317,6 +287,48 @@ pub(crate) fn node_get_parent(
         None => return_value.set(v8::null(scope).into()),
     }
 }
+/// Reports whether `node` is an HTML template element.
+fn is_html_template(document: &zip_dom::Document, node: zip_dom::NodeId) -> bool {
+    document
+        .node(node)
+        .and_then(|entry| entry.data().as_element())
+        .is_some_and(|element| {
+            element.namespace() == zip_dom::Namespace::Html && element.name() == "template"
+        })
+}
+/// Reports whether `child` is the hidden contents of its template parent.
+fn is_hidden_template_contents(
+    document: &zip_dom::Document,
+    parent: zip_dom::NodeId,
+    child: zip_dom::NodeId,
+) -> bool {
+    is_html_template(document, parent)
+        && document
+            .node(child)
+            .is_some_and(|entry| matches!(entry.data(), zip_dom::NodeData::TemplateContents))
+}
+/// Returns the previous or next visible sibling of `node`.
+fn visible_sibling(
+    document: &zip_dom::Document,
+    node: zip_dom::NodeId,
+    next: bool,
+) -> Option<zip_dom::NodeId> {
+    let parent = document.node(node)?.parent()?;
+    if is_hidden_template_contents(document, parent, node) {
+        return None;
+    }
+    let mut current = node;
+    loop {
+        current = if next {
+            document.next_sibling(current)?
+        } else {
+            document.previous_sibling(current)?
+        };
+        if !is_hidden_template_contents(document, parent, current) {
+            return Some(current);
+        }
+    }
+}
 /// Reads `firstChild`.
 pub(crate) fn node_get_first_child(
     scope: &mut PinScope<'_, '_>,
@@ -327,8 +339,16 @@ pub(crate) fn node_get_first_child(
     let Some(node) = node_from_object(scope, arguments.holder()) else {
         return;
     };
-    let child = with_session(|session| visible_children(&session.document, node).first().copied())
-        .flatten();
+    let child = with_session(|session| {
+        let document = &session.document;
+        let entry = document.node(node)?;
+        entry
+            .children()
+            .iter()
+            .copied()
+            .find(|child| !is_hidden_template_contents(document, node, *child))
+    })
+    .flatten();
     match child {
         Some(child) => return_value.set(node_object(scope, child).into()),
         None => return_value.set(v8::null(scope).into()),
@@ -344,8 +364,17 @@ pub(crate) fn node_get_last_child(
     let Some(node) = node_from_object(scope, arguments.holder()) else {
         return;
     };
-    let child =
-        with_session(|session| visible_children(&session.document, node).last().copied()).flatten();
+    let child = with_session(|session| {
+        let document = &session.document;
+        let entry = document.node(node)?;
+        entry
+            .children()
+            .iter()
+            .rev()
+            .copied()
+            .find(|child| !is_hidden_template_contents(document, node, *child))
+    })
+    .flatten();
     match child {
         Some(child) => return_value.set(node_object(scope, child).into()),
         None => return_value.set(v8::null(scope).into()),
@@ -462,18 +491,8 @@ pub(crate) fn node_read(
         }
         "previousSibling" | "nextSibling" => {
             let next = arguments.get(1).to_rust_string_lossy(scope) == "nextSibling";
-            let sibling = with_session(|session| {
-                let document = &session.document;
-                let parent = document.node(node).and_then(|entry| entry.parent())?;
-                let children = visible_children(document, parent);
-                let position = children.iter().position(|child| *child == node)?;
-                if next {
-                    children.get(position.checked_add(1)?).copied()
-                } else {
-                    children.get(position.checked_sub(1)?).copied()
-                }
-            })
-            .flatten();
+            let sibling =
+                with_session(|session| visible_sibling(&session.document, node, next)).flatten();
             match sibling {
                 Some(sibling) => return_value.set(node_object(scope, sibling).into()),
                 None => return_value.set(v8::null(scope).into()),
@@ -504,9 +523,17 @@ pub(crate) fn child_at(
     } else {
         let index = index as usize;
         with_session(|session| {
-            visible_children(&session.document, node)
-                .get(index)
+            let document = &session.document;
+            let entry = document.node(node)?;
+            if !is_html_template(document, node) {
+                return entry.children().get(index).copied();
+            }
+            entry
+                .children()
+                .iter()
                 .copied()
+                .filter(|child| !is_hidden_template_contents(document, node, *child))
+                .nth(index)
         })
         .flatten()
     };
@@ -522,7 +549,23 @@ pub(crate) fn child_count(
     mut return_value: ReturnValue<'_, Value>,
 ) {
     let count = node_argument(scope, arguments.get(0))
-        .and_then(|node| with_session(|session| visible_children(&session.document, node).len()))
+        .and_then(|node| {
+            with_session(|session| {
+                let document = &session.document;
+                let entry = document.node(node)?;
+                if !is_html_template(document, node) {
+                    return Some(entry.children().len());
+                }
+                Some(
+                    entry
+                        .children()
+                        .iter()
+                        .filter(|child| !is_hidden_template_contents(document, node, **child))
+                        .count(),
+                )
+            })
+            .flatten()
+        })
         .unwrap_or(0);
     return_value.set(v8::Integer::new(scope, i32::try_from(count).unwrap_or(i32::MAX)).into());
 }

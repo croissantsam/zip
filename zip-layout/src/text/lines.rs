@@ -542,10 +542,27 @@ fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) 
                 let closing = indent.hang_last
                     && !trailing_edge
                     && word.iter().all(|(character, _)| closes(*character));
+                let start_hang = if indent.hang_first {
+                    line.placed
+                        .first()
+                        .filter(|placed| {
+                            placed.character.is_some_and(opens) && placed.style.left_border <= 0.0
+                        })
+                        .map_or(0.0, |placed| placed.width)
+                } else {
+                    0.0
+                };
+                let end_hang = if indent.hang_last && !trailing_edge && lines.is_empty() {
+                    word.last()
+                        .filter(|(character, _)| closes(*character))
+                        .map_or(0.0, |(_, style)| style.glyph_width())
+                } else {
+                    0.0
+                };
                 if (wraps || opportunity)
                     && !after_glue
                     && !line.placed.is_empty()
-                    && (hung || line.width + total > width)
+                    && (hung || line.width + total - start_hang - end_hang > width)
                     && !closing
                 {
                     finish(&mut lines, &mut line);

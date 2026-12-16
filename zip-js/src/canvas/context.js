@@ -3526,8 +3526,18 @@ if (typeof globalThis.DOMPoint !== 'function') {
   DOMPoint.prototype.toJSON = function () {
     return { x: this.x, y: this.y, z: this.z, w: this.w };
   };
-  DOMPoint.prototype.matrixTransform = function () {
-    return new DOMPoint(this.x, this.y, this.z, this.w);
+  DOMPoint.prototype.matrixTransform = function (matrix) {
+    if (arguments.length < 1) {
+      throw new TypeError('matrixTransform needs 1 argument.');
+    }
+    if (matrix === null || typeof matrix !== 'object') {
+      throw new TypeError('matrixTransform needs a matrix.');
+    }
+    var x = Number(this.x), y = Number(this.y);
+    return new DOMPoint(
+      x * Number(matrix.a) + y * Number(matrix.c) + Number(matrix.e),
+      x * Number(matrix.b) + y * Number(matrix.d) + Number(matrix.f),
+      this.z, this.w);
   };
   Object.defineProperty(DOMPoint, 'prototype', {
     writable: false, enumerable: false, configurable: false

@@ -17,7 +17,7 @@ use zip_layout::Outline;
 /// one paints over the box, as CSS allows.
 pub(crate) fn paint(image: &mut RgbaImage, frame: Rect, outline: &Outline) {
     let width = outline.width.round().max(0.0) as u32;
-    if width == 0 || frame.is_empty() || outline.color[3] == 0 {
+    if width == 0 || outline.color[3] == 0 {
         return;
     }
     let Some(outer) = outer(frame, outline.offset, width) else {

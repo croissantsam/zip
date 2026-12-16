@@ -286,6 +286,7 @@ enum CaseOutcome {
 fn run_case(case: &Case) -> CaseOutcome {
     let options = ParseOptions {
         scripting: case.scripting == Scripting::On,
+        quirks: false,
     };
     let document = match &case.fragment {
         Some(context) => parse_fragment(&case.data, context, options),

@@ -329,7 +329,7 @@ fn ancestor_masks(
         {
             masks.push(mask);
         }
-        if ancestor.clips
+        if (ancestor.clips || ancestor.clips_y)
             && let Some(mask) = clip::Polygon::rounded(ancestor)
         {
             masks.push(mask);
@@ -407,12 +407,13 @@ fn visible(color: Option<[u8; 4]>) -> Option<[u8; 4]> {
 fn paint_box(image: &mut RgbaImage, block: &zip_layout::BlockBox) {
     // A box inside a clipping ancestor paints only the part of itself that the
     // clip keeps; a box that clips its own content is not clipped by itself.
-    let frame = Rect::of_box(block).clip(block.clip);
-    if frame.is_empty() {
+    let bounds = Rect::of_box(block);
+    let frame = bounds.clip(block.clip);
+    if frame.is_empty() && block.outline.is_none() && block.shadow.is_none() {
         return;
     }
     if let Some(matrix) = block.transform {
-        match transform::mapped(frame, &matrix) {
+        match transform::mapped(bounds, &matrix).map(|mapped| mapped.clip(block.clip)) {
             Some(mapped) if !mapped.is_empty() => {
                 let mut scaled = *block;
                 let factor = matrix.a.abs().min(matrix.d.abs());
@@ -462,12 +463,64 @@ fn paint_layers(image: &mut RgbaImage, block: &zip_layout::BlockBox, frame: Rect
             block.corner_shape,
         );
     }
+    paint_side_border(image, frame, block.border_left, true);
+    paint_side_border(image, frame, block.border_right, false);
+    if let Some((width, color)) = block.border_bottom {
+        if color[3] > 0 {
+            let band = width.max(0.0).round().min(frame.height as f32) as u32;
+            if band > 0 {
+                crate::rect::paint(
+                    image,
+                    Rect {
+                        y: frame.y + (frame.height - band) as i32,
+                        width: frame.width,
+                        height: band,
+                        ..frame
+                    },
+                    color,
+                );
+            }
+        }
+    }
     if let Some(outline) = block.outline {
         outline::paint(image, frame, &outline);
     }
     if let (Some(polygon), Some(saved)) = (&mask, saved) {
         clip::restore(image, mask_area, polygon, &saved);
     }
+}
+
+/// Paints a vertical side border band at the left or right edge of a box.
+fn paint_side_border(
+    image: &mut RgbaImage,
+    frame: Rect,
+    border: Option<(f32, [u8; 4])>,
+    left: bool,
+) {
+    let Some((width, color)) = border else {
+        return;
+    };
+    if color[3] == 0 {
+        return;
+    }
+    let band = width.max(0.0).round().min(frame.width as f32) as u32;
+    if band == 0 {
+        return;
+    }
+    let x = if left {
+        frame.x
+    } else {
+        frame.x + (frame.width - band) as i32
+    };
+    crate::rect::paint(
+        image,
+        Rect {
+            x,
+            width: band,
+            ..frame
+        },
+        color,
+    );
 }
 
 /// Paints the background color and the gradient of a box into `frame`.

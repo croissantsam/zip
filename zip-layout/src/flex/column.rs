@@ -121,6 +121,8 @@ pub(super) fn layout(
     cross_gap: f32,
 ) -> f32 {
     // Measure every item first: its height decides where a line ends.
+    let base_boxes = flow.boxes.len();
+    let base_runs = flow.runs.len();
     for item in items.iter_mut() {
         let parent = ContentRect {
             x: content.x,
@@ -142,12 +144,111 @@ pub(super) fn layout(
         }
     }
 
-    let groups = match content.height {
-        Some(available) if wrap.balanced() => {
-            balance_lines(items, styles, content.width, available, main_gap)
+    let groups = if !wrap.wraps() {
+        vec![(0..items.len()).collect()]
+    } else {
+        match content.height {
+            Some(available) if wrap.balanced() => {
+                balance_lines(items, styles, content.width, available, main_gap)
+            }
+            _ => break_lines(items, styles, content.width, content.height, main_gap),
         }
-        _ => break_lines(items, styles, content.width, content.height, main_gap),
     };
+    // A column line shares its main-axis free space by growing or shrinking
+    // its items; a size that changes needs the item laid out again.
+    let mut targets: Vec<Option<f32>> = vec![None; items.len()];
+    let mut changed = false;
+    if let Some(available) = content.height {
+        for group in &groups {
+            let gaps = main_gap * group.len().saturating_sub(1) as f32;
+            let fixed: f32 = group
+                .iter()
+                .map(|&index| {
+                    vertical_outer(styles.get(items[index].node), &items[index], content.width)
+                })
+                .sum::<f32>()
+                + gaps;
+            let free = available - fixed;
+            if free.abs() <= 0.01 {
+                continue;
+            }
+            if free < 0.0 {
+                let total: f32 = group
+                    .iter()
+                    .map(|&index| {
+                        let outer = vertical_outer(
+                            styles.get(items[index].node),
+                            &items[index],
+                            content.width,
+                        );
+                        items[index].shrink * outer
+                    })
+                    .sum();
+                if total <= 0.0 {
+                    continue;
+                }
+                for &index in group {
+                    let outer =
+                        vertical_outer(styles.get(items[index].node), &items[index], content.width);
+                    let target =
+                        (items[index].height + free * items[index].shrink * outer / total).max(0.0);
+                    if (target - items[index].height).abs() > 0.01 {
+                        targets[index] = Some(target);
+                        changed = true;
+                    }
+                }
+            } else {
+                let total: f32 = group.iter().map(|&index| items[index].grow).sum();
+                if total <= 0.0 {
+                    continue;
+                }
+                for &index in group {
+                    let target = items[index].height + free * items[index].grow / total;
+                    if (target - items[index].height).abs() > 0.01 {
+                        targets[index] = Some(target);
+                        changed = true;
+                    }
+                }
+            }
+        }
+    }
+    if changed {
+        flow.boxes.truncate(base_boxes);
+        flow.runs.truncate(base_runs);
+        for (index, item) in items.iter_mut().enumerate() {
+            let parent = ContentRect {
+                x: content.x,
+                y: content.y,
+                width: content.width,
+                height: content.height,
+            };
+            item.start = flow.boxes.len();
+            item.run = flow.runs.len();
+            item.height = match targets[index] {
+                Some(target) => layout_block_bounded(
+                    document,
+                    item.node,
+                    styles,
+                    content.y,
+                    parent,
+                    containing,
+                    None,
+                    Some(target),
+                    flow,
+                ),
+                None => layout_block(
+                    document, item.node, styles, content.y, parent, containing, flow,
+                ),
+            };
+            let style = styles.get(item.node);
+            if scheme(style) == Scheme::Relative {
+                let offsets = offsets(style, content.width, content.height);
+                let (dx, dy) = relative_delta(&offsets);
+                shift(&mut flow.boxes[item.start..], dx, dy);
+                shift_runs(&mut flow.runs[item.run..], dx, dy);
+            }
+        }
+    }
     let mut infos: Vec<LineInfo> = Vec::with_capacity(groups.len());
     for group in &groups {
         let cross = group
@@ -205,7 +306,12 @@ pub(super) fn layout(
             start += free_main;
         }
         let mut cursor = start;
-        for (position, &index) in group.iter().enumerate() {
+        for position in 0..group.len() {
+            let index = if axis.reversed() {
+                group[group.len() - 1 - position]
+            } else {
+                group[position]
+            };
             if position > 0 {
                 cursor += main_gap + between;
             }
@@ -244,6 +350,18 @@ pub(super) fn layout(
         tallest = tallest.max(cursor - start);
     }
     let height = content.height.unwrap_or(tallest);
+    let total_main: usize = groups
+        .iter()
+        .map(|group| {
+            group
+                .iter()
+                .filter(|&&index| !items[index].collapsed)
+                .count()
+                .saturating_sub(1)
+        })
+        .sum();
+    let reverse_main = axis.reversed();
+    let mut next_main = 0;
     let mut extents = Vec::with_capacity(infos.len());
     for (group, info) in groups.iter().zip(infos.iter()) {
         let left = content.x + info.left;
@@ -256,6 +374,9 @@ pub(super) fn layout(
             content.width,
             left,
             info.cross,
+            reverse_main,
+            total_main,
+            &mut next_main,
         );
         extents.push((left, info.cross));
     }

@@ -27,6 +27,22 @@ pub enum CornerShape {
     Squircle,
 }
 
+/// The containing block of an absolutely positioned box.
+///
+/// A box in normal flow has no entry here. An absolutely positioned box names
+/// the box whose padding box places it, or the viewport when no positioned
+/// ancestor exists.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ContainingBlock {
+    /// A box in normal flow, which no overflow clip can be escaped by.
+    #[default]
+    Flow,
+    /// The viewport, which lies outside every box of the page.
+    Viewport,
+    /// A positioned box, named by its index in the paint-order box list.
+    Box(usize),
+}
+
 /// A block box in viewport coordinates, in CSS pixels.
 ///
 /// The box is the border box: content plus padding plus border. The border is
@@ -82,9 +98,13 @@ pub struct BlockBox {
     /// Clip rectangle of the box, in viewport pixels: `left`, `top`, `right`,
     /// `bottom`. Absent when nothing clips this box.
     pub clip: Option<[f32; 4]>,
-    /// True when the content of the box is clipped to its padding box, which
-    /// `overflow` other than `visible` means here: there is no scroll.
+    /// True when the content of the box is clipped horizontally to its padding
+    /// box, which `overflow-x` other than `visible` means here: there is no
+    /// scroll.
     pub clips: bool,
+    /// True when the content of the box is clipped vertically to its padding
+    /// box, from `overflow-y`.
+    pub clips_y: bool,
     /// The 2D transform of the box, when `transform` names one the reader
     /// understands. Absent means the box paints where layout put it.
     pub transform: Option<Transform>,
@@ -94,6 +114,19 @@ pub struct BlockBox {
     /// True when an ancestor element creates a stacking context that keeps a
     /// positive `z-index` box inside it.
     pub transformed_ancestor: bool,
+    /// The containing block of an absolutely positioned box; `Flow` otherwise.
+    pub containing_block: ContainingBlock,
+    /// The clip rectangle of an overflow clip, after `overflow-clip-margin`;
+    /// absent means the padding box.
+    pub overflow_clip: Option<[f32; 4]>,
+    /// A painted left side border of a positioned box: width and color.
+    pub border_left: Option<(f32, [u8; 4])>,
+    /// A painted right side border of a positioned box: width and color.
+    pub border_right: Option<(f32, [u8; 4])>,
+    /// A painted top side border of a positioned box: width and color.
+    pub border_top: Option<(f32, [u8; 4])>,
+    /// A painted bottom side border of a positioned box: width and color.
+    pub border_bottom: Option<(f32, [u8; 4])>,
 }
 
 /// The most corners a `clip-path` polygon can carry here.
@@ -137,6 +170,8 @@ pub enum Clip {
         right: f32,
         /// Distance from the bottom border edge to the inner box.
         bottom: f32,
+        /// Corner radius of the inner box, in CSS pixels; zero for a square.
+        radius: f32,
     },
 }
 

@@ -34,6 +34,12 @@ const CLASSES: &str = r#"
   function make(name) {
     return function (html) {
       var options = arguments.length > 1 ? arguments[1] : undefined;
+      if (name.slice(-6) === 'Unsafe' &&
+          typeof globalThis.__zipResolvePartialInput === 'function') {
+        var resolved = globalThis.__zipResolvePartialInput(this, name, html, options);
+        html = resolved.html;
+        options = resolved.options;
+      }
       if (name.indexOf('before') === 0 || name.indexOf('after') === 0 ||
           name.indexOf('replaceWith') === 0) {
         rejectPlainFragment(this);
@@ -50,7 +56,7 @@ const CLASSES: &str = r#"
     if (parent === null || parent === undefined || parent.nodeType !== 11) {
       return;
     }
-    if (parent.parentNode !== null && parent.parentNode !== undefined) {
+    if (parent.__zipIsTemplateContents === true) {
       return;
     }
     if (globalThis.ShadowRoot !== undefined && parent instanceof globalThis.ShadowRoot) {
@@ -81,7 +87,8 @@ const CLASSES: &str = r#"
   ]);
   if (globalThis.ShadowRoot !== undefined) {
     install(ShadowRoot.prototype, [
-      'appendHTML', 'appendHTMLUnsafe', 'prependHTML', 'prependHTMLUnsafe'
+      'appendHTML', 'appendHTMLUnsafe', 'prependHTML', 'prependHTMLUnsafe',
+      'setHTML', 'setHTMLUnsafe'
     ]);
   }
   install(CharacterData.prototype, [
@@ -102,7 +109,10 @@ const CLASSES: &str = r#"
         arguments.length + ' present.'
       );
     }
-    globalThis.__zipInsertAdjacentHTML(this, String(position), String(text));
+    var options = typeof globalThis.__zipResolveParserOptions === 'function'
+      ? globalThis.__zipResolveParserOptions(this, 'insertAdjacentHTML', undefined)
+      : undefined;
+    globalThis.__zipInsertAdjacentHTML(this, String(position), String(text), options);
   };
   Object.defineProperty(insertAdjacentHTML, 'length', {value: 2, configurable: true});
   Object.defineProperty(Element.prototype, 'insertAdjacentHTML', {
@@ -164,7 +174,7 @@ fn partial_update(
     let removed = removed_elements(scope, options);
     let filter = fragment_sanitizer(scope, options, safe, &removed);
     // Only the unsafe family runs the scripts of the markup, and only when the
-    // caller asks for it with `{runScripts: true}`.
+    // caller or the Trusted Types policy asks for it with `{runScripts: true}`.
     let run_scripts = !safe && option_flag(scope, options, "runScripts");
     return_value.set(v8::undefined(scope).into());
     if name.starts_with("setHTML") {
@@ -174,7 +184,9 @@ fn partial_update(
         match outcome {
             Some(Ok(inserted)) => {
                 if run_scripts {
-                    run_inserted_scripts(scope, &inserted);
+                    super::connection::prepare_scripts(scope, &inserted);
+                } else {
+                    mark_scripts_started(&inserted);
                 }
                 notify_inserted(scope, &inserted);
             }
@@ -195,7 +207,9 @@ fn partial_update(
             attach_declarative_shadow_roots(scope, &update.inserted);
             notify_inserted(scope, &update.inserted);
             if run_scripts && update.runs_scripts {
-                run_inserted_scripts(scope, &update.inserted);
+                super::connection::prepare_scripts(scope, &update.inserted);
+            } else {
+                mark_scripts_started(&update.inserted);
             }
         }
         Some(Ok(None)) | None => {}
@@ -266,25 +280,46 @@ pub(crate) fn attach_declarative_shadow_roots(scope: &mut PinScope<'_, '_>, inse
     function.call(&try_catch, global.into(), &[array.into()]);
 }
 
-/// Runs the scripts of the nodes one call inserted, in document order.
+/// Marks the scripts of the nodes one call inserted as already started.
+fn mark_scripts_started(inserted: &[NodeId]) {
+    let _ = with_session_mut(|session| {
+        dom::mark_scripts_started(&session.document, inserted);
+    });
+}
+
+/// Resolves the parser options through the Trusted Types default policy.
 ///
-/// The scripts are compiled in the page realm, as an inline script of the page
-/// would be. A script that throws keeps its own error: the next ones still run.
-fn run_inserted_scripts(scope: &mut PinScope<'_, '_>, inserted: &[NodeId]) {
-    let texts = with_session_mut(|session| dom::script_texts(&session.document, inserted))
-        .unwrap_or_default();
-    for text in texts {
-        let Some(source) = string(scope, &text) else {
-            continue;
-        };
-        if let Some(script) = v8::Script::compile(scope, source, None) {
-            let _ = script.run(scope);
-        }
+/// Without Trusted Types enforcement, or without a default policy callback,
+/// the options stay as the caller passed them.
+pub(crate) fn resolve_parser_options<'s>(
+    scope: &mut PinScope<'s, '_>,
+    receiver: Local<'_, Object>,
+    name: &str,
+    options: Local<'_, Value>,
+) -> Option<Local<'s, Value>> {
+    let global = scope.get_current_context().global(scope);
+    let key = string(scope, "__zipResolveParserOptions")?;
+    let hook = global.get(scope, key.into())?;
+    if !hook.is_function() {
+        return None;
     }
+    let name_value = string(scope, name)?;
+    let function = hook.cast::<v8::Function>();
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    function.call(
+        &try_catch,
+        global.into(),
+        &[receiver.into(), name_value.into(), options],
+    )
 }
 
 /// Reads one boolean member of the options object.
-fn option_flag(scope: &mut PinScope<'_, '_>, options: Local<'_, Value>, name: &str) -> bool {
+pub(crate) fn option_flag(
+    scope: &mut PinScope<'_, '_>,
+    options: Local<'_, Value>,
+    name: &str,
+) -> bool {
     let Ok(options) = Local::<Object>::try_from(options) else {
         return false;
     };
@@ -325,6 +360,8 @@ fn insert_adjacent_html(
         .to_rust_string_lossy(scope)
         .to_ascii_lowercase();
     let html = arguments.get(2).to_rust_string_lossy(scope);
+    let options = arguments.get(3);
+    let run_scripts = option_flag(scope, options, "runScripts");
     let insertion = match position.as_str() {
         "beforebegin" => Insertion::Before,
         "afterbegin" => Insertion::Prepend,
@@ -343,12 +380,22 @@ fn insert_adjacent_html(
         dom::insert_adjacent_html(&mut session.document, receiver, insertion, &html)
     });
     match outcome {
-        Some(Ok(true)) | None => {}
-        Some(Ok(false)) => throw_dom_exception(
+        Some(Ok(dom::AdjacentHtml::Done(inserted))) => {
+            if run_scripts {
+                super::connection::prepare_scripts(scope, &inserted);
+            } else {
+                mark_scripts_started(&inserted);
+            }
+        }
+        Some(Ok(dom::AdjacentHtml::NoPlace)) => throw_dom_exception(
             scope,
             "NoModificationAllowedError",
             "the element has no parent to insert next to",
         ),
+        Some(Ok(dom::AdjacentHtml::NotWellFormed)) => {
+            throw_dom_exception(scope, "SyntaxError", "the markup is not well-formed XML")
+        }
+        None => {}
         Some(Err(error)) => throw_dom_error(scope, error),
     }
 }
