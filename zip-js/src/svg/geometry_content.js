@@ -252,6 +252,42 @@
     }
     return fallback;
   }
+  function spacingAfter(element, character, font) {
+    var letter = computedStyleValue(element, 'letter-spacing') ||
+      styleValue(element, 'letter-spacing');
+    var word = computedStyleValue(element, 'word-spacing') ||
+      styleValue(element, 'word-spacing');
+    var total = 0;
+    if (letter !== null && String(letter).trim() !== '' &&
+        String(letter).trim().toLowerCase() !== 'normal') {
+      var letterValue = parseNumberText(String(letter).trim(), font.size);
+      if (letterValue !== null) total += letterValue;
+    }
+    if (character === ' ' && word !== null && String(word).trim() !== '' &&
+        String(word).trim().toLowerCase() !== 'normal') {
+      var wordValue = parseNumberText(String(word).trim(), font.size);
+      if (wordValue !== null) total += wordValue;
+    }
+    return total;
+  }
+  function notRendered(element) {
+    var display = computedStyleValue(element, 'display') ||
+      styleValue(element, 'display');
+    return display !== null && String(display).trim().toLowerCase() === 'none';
+  }
+  globalThis.__zipSvgNotRendered = notRendered;
+  function baselineOffset(element, font) {
+    var value = computedStyleValue(element, 'dominant-baseline') ||
+      styleValue(element, 'dominant-baseline') ||
+      inheritedAttribute(element, 'dominant-baseline', 'auto');
+    value = String(value).trim().toLowerCase();
+    if (value === 'middle' || value === 'central') return font.size * 0.3;
+    if (value === 'hanging' || value === 'text-before-edge' ||
+        value === 'text-top') return font.size * 0.8;
+    if (value === 'ideographic' || value === 'text-after-edge' ||
+        value === 'text-bottom') return -font.size * 0.2;
+    return 0;
+  }
   function countCharsUnder(element) {
     var total = 0;
     var children = element.childNodes;
@@ -320,21 +356,27 @@
               var rotation = pathContext.total > 0
                 ? geometryRotationAt(pathContext.geometry, distance) : 0;
               var box = glyphBox(start, end, rotation, ascent, descent);
+              var pathSpacing = spacingAfter(parent, text.charAt(c), font);
               chars.push({char: text.charAt(c), x: start.x, y: start.y,
                           endX: end.x, endY: end.y, rotation: rotation,
-                          advance: pathContext.advance, box: box, run: run});
-              pathContext.distance += pathContext.advance;
+                          advance: pathContext.advance,
+                          length: pathContext.advance + pathSpacing,
+                          box: box, run: run});
+              pathContext.distance += pathContext.advance + pathSpacing;
             }
           } else {
             var advance = font.advance;
             var cursor = state.x;
+            var shift = baselineOffset(parent, font);
             for (var k = 0; k < text.length; k++) {
-              var glyph = {x: cursor, y: state.y - ascent, width: advance,
+              var glyph = {x: cursor, y: state.y + shift - ascent, width: advance,
                            height: ascent + descent};
+              var letterStep = advance + spacingAfter(parent, text.charAt(k), font);
               chars.push({char: text.charAt(k), x: cursor, y: state.y,
                           endX: cursor + advance, endY: state.y, rotation: 0,
-                          advance: advance, box: glyph, run: run});
-              cursor += advance;
+                          advance: advance, length: letterStep,
+                          box: glyph, run: run});
+              cursor += letterStep;
             }
             state.x = cursor;
           }
@@ -514,22 +556,26 @@
     if (width !== null && height !== null && width > 0 && height > 0) {
       return {width: width, height: height};
     }
+    var ratio = null;
     var viewBox = attribute('viewBox') || attribute('viewbox');
     if (viewBox !== null) {
       var parts = viewBox.replace(/^\s+|\s+$/g, '').split(/[\s,]+/);
       if (parts.length === 4) {
         var vw = Number(parts[2]), vh = Number(parts[3]);
-        if (vw > 0 && vh > 0) {
-          if (width === null && height === null) return {width: vw, height: vh};
-          if (width === null && height > 0) return {width: height * vw / vh, height: height};
-          if (height === null && width > 0) return {width: width, height: width * vh / vw};
-        }
+        if (vw > 0 && vh > 0) ratio = vw / vh;
       }
     }
-    if (width > 0 && height === null) return {width: width, height: width};
-    if (height > 0 && width === null) return {width: height, height: height};
-    if (width === null && height === null) return {width: 300, height: 150};
-    return null;
+    var hasWidth = width !== null && width > 0;
+    var hasHeight = height !== null && height > 0;
+    if (hasWidth && hasHeight) return {width: width, height: height};
+    if (hasWidth) {
+      return {width: width, height: ratio === null ? 150 : width / ratio};
+    }
+    if (hasHeight) {
+      return {width: ratio === null ? 300 : height * ratio, height: height};
+    }
+    if (ratio === null) return {width: 300, height: 150, noRatio: true};
+    return {width: 300, height: 300 / ratio};
   }
   function parseImageBytes(text) {
     return parsePng(text) || parseGif(text) || parseSvg(text);

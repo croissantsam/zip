@@ -553,8 +553,34 @@
     var text = element.textContent;
     return text === null || text === undefined ? '' : String(text);
   }
+  var SKIP_TEXT_CHARS = {desc: true, title: true, metadata: true};
+  function notRendered(element) {
+    return typeof globalThis.__zipSvgNotRendered === 'function' &&
+      globalThis.__zipSvgNotRendered(element) === true;
+  }
+  function charLength(character) {
+    return typeof character.length === 'number'
+      ? character.length : character.advance;
+  }
   function numberOfChars(element) {
-    return textContentOf(element).length;
+    if (notRendered(element)) return 0;
+    var total = 0;
+    function walk(node) {
+      if (node === null || node === undefined) return;
+      if (node.nodeType === 3) {
+        var data = node.textContent;
+        if (data !== null && data !== undefined) total += String(data).length;
+        return;
+      }
+      if (node.nodeType !== 1 && node.nodeType !== 11) return;
+      if (node.nodeType === 1 && SKIP_TEXT_CHARS[node.localName] === true) return;
+      var children = node.childNodes;
+      if (children !== null && children !== undefined) {
+        for (var i = 0; i < children.length; i++) walk(children[i]);
+      }
+    }
+    walk(element);
+    return total;
   }
   function textFontSize(element) {
     if (typeof globalThis.__zipSvgTextFont === 'function') {
@@ -573,22 +599,24 @@
   function indexSizeError(message) {
     return new globalThis.DOMException(message, 'IndexSizeError');
   }
+  function unsignedLong(value) {
+    var number = Number(value);
+    if (!Number.isFinite(number)) return 0;
+    return number >>> 0;
+  }
   function validateCharIndex(element, charnum) {
-    var number = Number(charnum);
-    var index = Number.isFinite(number) ? Math.trunc(number) : 0;
+    var index = unsignedLong(charnum);
     var count = numberOfChars(element);
-    if (index < 0 || index >= count) {
+    if (index >= count) {
       throw indexSizeError('The character index is out of range.');
     }
     return index;
   }
   function validateSubstring(element, charnum, nchars) {
     var index = validateCharIndex(element, charnum);
-    var count = Number(nchars);
-    var length = Number.isFinite(count) ? Math.trunc(count) : 0;
-    if (length < 0 || index + length > numberOfChars(element)) {
-      throw indexSizeError('The substring is out of range.');
-    }
+    var count = unsignedLong(nchars);
+    var total = numberOfChars(element);
+    var length = Math.min(count, total - index);
     return {index: index, length: length};
   }
   API.installMethod('getNumberOfChars', function (element) {
@@ -599,9 +627,10 @@
   API.installMethod('getComputedTextLength', function (element) {
     return textElements(element);
   }, function () {
+    if (notRendered(this)) return 0;
     var chars = textCharsOf(this);
     var total = 0;
-    for (var index = 0; index < chars.length; index++) total += chars[index].advance;
+    for (var index = 0; index < chars.length; index++) total += charLength(chars[index]);
     return total;
   });
   API.installMethod('getSubStringLength', function (element) {
@@ -612,7 +641,7 @@
     var chars = textCharsOf(this);
     var total = 0;
     for (var index = span.index; index < span.index + span.length && index < chars.length; index++) {
-      total += chars[index].advance;
+      total += charLength(chars[index]);
     }
     return total;
   });
@@ -668,7 +697,48 @@
   API.installMethod('selectSubString', function (element) {
     return textElements(element);
   }, function (charnum, nchars) {
-    validateSubstring(this, charnum, nchars);
+    var span = validateSubstring(this, charnum, nchars);
+    var nodes = [];
+    function collect(node) {
+      if (node === null || node === undefined) return;
+      if (node.nodeType === 3) { nodes.push(node); return; }
+      if (node.nodeType !== 1 && node.nodeType !== 11) return;
+      if (node.nodeType === 1 &&
+          (node.localName === 'desc' || node.localName === 'title' ||
+           node.localName === 'metadata')) return;
+      var children = node.childNodes;
+      if (children !== null && children !== undefined) {
+        for (var i = 0; i < children.length; i++) collect(children[i]);
+      }
+    }
+    collect(this);
+    function locate(index) {
+      var seen = 0;
+      for (var i = 0; i < nodes.length; i++) {
+        var length = String(nodes[i].textContent || '').length;
+        if (index <= seen + length) {
+          return {node: nodes[i], offset: Math.max(0, index - seen)};
+        }
+        seen += length;
+      }
+      if (nodes.length > 0) {
+        var last = nodes[nodes.length - 1];
+        return {node: last, offset: String(last.textContent || '').length};
+      }
+      return null;
+    }
+    var start = locate(span.index);
+    var end = locate(span.index + span.length);
+    if (start === null || end === null) return;
+    var view = this.ownerDocument && this.ownerDocument.defaultView;
+    var selection = view && typeof view.getSelection === 'function'
+      ? view.getSelection() : null;
+    if (!selection && typeof globalThis.getSelection === 'function') {
+      selection = globalThis.getSelection();
+    }
+    if (selection && typeof selection.setBaseAndExtent === 'function') {
+      selection.setBaseAndExtent(start.node, start.offset, end.node, end.offset);
+    }
   });
   API.installMethod('getCharNumAtPosition', function (element) {
     return textElements(element);

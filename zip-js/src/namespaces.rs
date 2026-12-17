@@ -375,6 +375,10 @@ fn set_attribute_ns(
     });
     match result {
         Some(Ok(())) => {
+            if local.eq_ignore_ascii_case("href") {
+                super::connection::script_attribute_changed(scope, node, &local);
+                super::connection::image_attribute_changed(scope, node, &local);
+            }
             if observing {
                 mutation::announce_attribute_ns(scope, node, &local, &namespace, old.as_deref());
             }

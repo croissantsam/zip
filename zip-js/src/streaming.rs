@@ -364,6 +364,9 @@ const CLASSES: &str = r#"
     Object.defineProperty(proto, 'async', {
       get: function () {
         if (this.localName !== 'script') return undefined;
+        if (this.namespaceURI === 'http://www.w3.org/2000/svg') {
+          return this.getAttribute('async') !== null;
+        }
         if (this.getAttribute('async') !== null) return true;
         if (this.isConnected !== true) return true;
         return typeof globalThis.__zipScriptForceAsync === 'function' &&

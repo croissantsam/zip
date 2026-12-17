@@ -1250,6 +1250,13 @@ globalThis.__zipImageCurrentSrc = function (node) {
 };
 globalThis.__zipImageSourceChanged = function (node) {
   if (node === null || typeof node !== 'object' || node.nodeType !== 1) return;
+  if (node.localName === 'image' &&
+      node.namespaceURI === 'http://www.w3.org/2000/svg') {
+    if (typeof globalThis.__zipImageReload === 'function') {
+      globalThis.__zipImageReload(node);
+    }
+    return;
+  }
   var target = node;
   if (node.localName === 'source') {
     target = node.nextElementSibling;

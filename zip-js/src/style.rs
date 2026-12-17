@@ -124,10 +124,10 @@ const CLASSES: &str = r#"
       values: ['solid', 'double', 'dotted', 'dashed', 'wavy'],
       initial: 'solid', inherited: true},
     'border-spacing': {kind: 'spacing', initial: '0px', inherited: true},
-    'shape-margin': {kind: 'length', unitless: 'number', nonneg: true,
+    'shape-margin': {kind: 'length', nonneg: true, allowUnitlessZero: true,
       initial: '0px'},
-    'inline-size': {kind: 'length', geom: false, allowAuto: true,
-      unitless: 'number', initial: 'auto'},
+    'inline-size': {kind: 'length', geom: false, nonneg: true, allowAuto: true,
+      allowUnitlessZero: true, initial: 'auto'},
     'baseline-source': {kind: 'enum', values: ['auto', 'first', 'last'],
       initial: 'auto'},
     visibility: {kind: 'enum', values: ['visible', 'hidden', 'collapse'],
@@ -835,6 +835,23 @@ const CLASSES: &str = r#"
     if (def.kind === 'length') return normalizeLength(def, raw, mode, ctx);
     if (def.kind === 'alpha') return normalizeAlpha(raw, mode);
     if (def.kind === 'number') return normalizeNumber(def, raw, mode);
+    if (name === 'text-decoration-line') {
+      var tdParts = String(raw).trim().toLowerCase().split(/\s+/);
+      if (tdParts.length === 1) {
+        var tdSingle = tdParts[0];
+        if (tdSingle === 'none' || tdSingle === 'spelling-error' ||
+            tdSingle === 'grammar-error') return tdSingle;
+      }
+      var tdAllowed = {underline: true, overline: true, 'line-through': true,
+        blink: true};
+      var tdSeen = Object.create(null);
+      for (var tdi = 0; tdi < tdParts.length; tdi++) {
+        var tdWord = tdParts[tdi];
+        if (tdAllowed[tdWord] !== true || tdSeen[tdWord] === true) return null;
+        tdSeen[tdWord] = true;
+      }
+      return tdParts.join(' ');
+    }
     if (def.kind === 'enum') return normalizeEnum(def, raw);
     if (def.kind === 'paint') return normalizePaint(raw, null);
     if (def.kind === 'spacing') {
@@ -1055,12 +1072,20 @@ const CLASSES: &str = r#"
     return value !== null && String(value).toLowerCase() === 'until-found';
   }
 
+  var SVG_INLINE_DISPLAY = {
+    defs: true, title: true, desc: true, metadata: true, symbol: true,
+    marker: true, clippath: true, mask: true, lineargradient: true,
+    radialgradient: true, pattern: true, script: true, style: true
+  };
   function defaultDisplay(element) {
     if (typeof element.hasAttribute === 'function' && element.hasAttribute('hidden') &&
         !hiddenUntilFound(element)) {
       return 'none';
     }
     var tag = String(element.localName || '').toLowerCase();
+    if (element.namespaceURI === SVG_NS && SVG_INLINE_DISPLAY[tag] === true) {
+      return 'inline';
+    }
     if (NO_DISPLAY_TAGS[tag] === true) return 'none';
     if (tag === 'ruby') return 'ruby';
     if (tag === 'rt') return 'ruby-text';
@@ -2110,6 +2135,20 @@ const CLASSES: &str = r#"
     var local = String(element.localName || '');
     return local === 'rect' || local === 'image' || local === 'foreignObject';
   }
+  var SVG_NON_RENDERED = {
+    defs: true, title: true, desc: true, metadata: true, symbol: true,
+    marker: true, clipPath: true, mask: true, linearGradient: true,
+    radialGradient: true, pattern: true, script: true, style: true, filter: true
+  };
+  function inNonRenderedSvg(element) {
+    var node = element;
+    while (node !== null && node !== undefined && node.nodeType === 1) {
+      if (node.namespaceURI === SVG_NS &&
+          SVG_NON_RENDERED[String(node.localName || '')] === true) return true;
+      node = node.parentNode;
+    }
+    return false;
+  }
   function sizingDefFor(element, name) {
     if (name === 'width' || name === 'height') {
       if (sizingResolved(element, name)) return SVG_DEFS[name];
@@ -2223,6 +2262,7 @@ const CLASSES: &str = r#"
       return 'path("' + formatted.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '")';
     }
     if (def.kind === 'length') {
+      if (sizingResolved(element, name) && inNonRenderedSvg(element)) return 'auto';
       if (specified === 'auto' && sizingResolved(element, name)) {
         return ctx.resolvePercent ? '0px' : 'auto';
       }
@@ -2365,6 +2405,11 @@ const CLASSES: &str = r#"
     var inline = parse(textOf(element));
     for (var at = 0; at < inline.length; at++) {
       put(items, inline[at].name, inline[at].value, inline[at].important);
+    }
+    if (element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
+        inNonRenderedSvg(element)) {
+      if (find(items, 'width') === -1) put(items, 'width', 'auto', false);
+      if (find(items, 'height') === -1) put(items, 'height', 'auto', false);
     }
     if (find(items, 'display') === -1 && element.namespaceURI === SVG_NS &&
         typeof element.getAttribute === 'function') {
@@ -2937,6 +2982,11 @@ const CLASSES: &str = r#"
       return preview;
     }
     function computeValue(name) {
+      if ((name === 'width' || name === 'height') &&
+          element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
+          inNonRenderedSvg(element)) {
+        return 'auto';
+      }
       if (name === 'font-size') {
         return withSheets(function () {
           return fmtNum(computedFontSizeFor(element)) + 'px';

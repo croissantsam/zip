@@ -565,7 +565,7 @@ const CLASSES: &str = r#"
   props('a').referrerPolicy = {kind: 'referrerPolicy', attr: 'referrerpolicy'};
   addStrings(['a', 'script'], {href: 'href'});
   props('script').type = {kind: 'plain', attr: 'type'};
-  props('script').async = {kind: 'boolean', attr: 'async'};
+  props('script').async = {kind: 'reflectedBoolean', attr: 'async'};
   props('script').referrerPolicy = {kind: 'referrerPolicy', attr: 'referrerpolicy'};
   props('script').crossOrigin = {kind: 'crossOrigin', attr: 'crossorigin'};
   props('style').media = {kind: 'plain', attr: 'media'};
@@ -671,6 +671,9 @@ const CLASSES: &str = r#"
           if (spec.kind === 'boolean') {
             return globalThis.__zipSvgAnimatedBoolean(this, spec.attr);
           }
+          if (spec.kind === 'reflectedBoolean') {
+            return this.hasAttribute(spec.attr);
+          }
           if (spec.kind === 'lengthList') {
             return globalThis.__zipSvgAnimatedLengthList(this, spec.attr);
           }
@@ -742,6 +745,11 @@ const CLASSES: &str = r#"
           if (spec.kind === 'plain' || spec.kind === 'referrerPolicy' ||
               spec.kind === 'fetchPriority') {
             this.setAttribute(spec.attr, String(value));
+            return;
+          }
+          if (spec.kind === 'reflectedBoolean') {
+            if (value) this.setAttribute(spec.attr, '');
+            else this.removeAttribute(spec.attr);
             return;
           }
           if (spec.kind === 'crossOrigin') {

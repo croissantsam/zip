@@ -137,12 +137,32 @@
             height: globalThis.innerHeight || 768};
   }
   function svgSize(element, basisWidth, basisHeight, viewport, fullDefault) {
+    var ratio = null;
+    var viewBox = element.getAttribute('viewBox');
+    if (viewBox !== null && viewBox !== undefined) {
+      var parts = String(viewBox).trim().split(/[\s,]+/);
+      if (parts.length === 4) {
+        var vw = parseLength(parts[2], 0), vh = parseLength(parts[3], 0);
+        if (vw !== null && vh !== null && vw > 0 && vh > 0) ratio = vw / vh;
+      }
+    }
     var width = parseLength(styleValue(element, 'width'), basisWidth);
     var height = parseLength(styleValue(element, 'height'), basisHeight);
     if (width === null) width = parseLength(element.getAttribute('width'), basisWidth);
     if (height === null) height = parseLength(element.getAttribute('height'), basisHeight);
-    if (width === null) width = fullDefault ? viewport.width : 300;
-    if (height === null) height = fullDefault ? viewport.height : 150;
+    if (width === null && height === null) {
+      if (ratio !== null) {
+        width = fullDefault ? viewport.width : Math.max(0, basisWidth);
+        height = width / ratio;
+      } else {
+        width = fullDefault ? viewport.width : 300;
+        height = fullDefault ? viewport.height : 150;
+      }
+    } else if (width === null) {
+      width = ratio !== null ? height * ratio : (fullDefault ? viewport.width : 300);
+    } else if (height === null) {
+      height = ratio !== null ? width / ratio : (fullDefault ? viewport.height : 150);
+    }
     return {width: Math.max(0, width), height: Math.max(0, height)};
   }
   function makeSvgBox(element, marginX, marginY, basisWidth, basisHeight,
@@ -475,16 +495,38 @@
     return {x: x, y: y, width: width, height: height};
   }
   function elementClientRect(element) {
+    if (element.isConnected !== true) return null;
     if (inSkippedSubtree(element)) return null;
     var boxes = layoutDocumentBoxes(element);
     var box = boxes.get(element);
     if (box !== undefined) {
       var resultBox = boxOf(box.x, box.y, box.width, box.height);
+      var appliedCss = false;
       var transformText = styleValue(element, 'transform');
       if (transformText !== '' && transformText.toLowerCase() !== 'none' &&
           typeof API.parseCssTransform === 'function') {
         var matrix = API.parseCssTransform(transformText, resultBox);
-        if (matrix !== null) resultBox = transformedRect(resultBox, matrix);
+        if (Array.isArray(matrix)) {
+          matrix = {a: matrix[0], b: matrix[1], c: matrix[2],
+                    d: matrix[3], e: matrix[4], f: matrix[5]};
+        }
+        if (matrix !== null) {
+          resultBox = transformedRect(resultBox, matrix);
+          appliedCss = true;
+        }
+      }
+      if (!appliedCss && element.namespaceURI === SVG_NS &&
+          typeof API.parseTransform === 'function') {
+        var transformAttribute = element.getAttribute('transform');
+        if (transformAttribute !== null && transformAttribute !== undefined &&
+            String(transformAttribute).trim() !== '') {
+          var svgMatrix = API.parseTransform(transformAttribute);
+          if (svgMatrix !== null) {
+            resultBox = transformedRect(resultBox,
+              {a: svgMatrix[0], b: svgMatrix[1], c: svgMatrix[2],
+               d: svgMatrix[3], e: svgMatrix[4], f: svgMatrix[5]});
+          }
+        }
       }
       return resultBox;
     }
@@ -567,6 +609,31 @@
         var box = offsetBox(this);
         return Math.round(box[prop]);
       }
+    });
+  });
+
+  function clientSize(element, axis) {
+    if (element === null || typeof element !== 'object' || element.nodeType !== 1) return 0;
+    if (element.localName === 'img' &&
+        typeof globalThis.__zipImageNaturalSize === 'function') {
+      var natural = null;
+      try { natural = globalThis.__zipImageNaturalSize(element); } catch (error) { natural = null; }
+      if (natural !== null && natural !== undefined && natural[axis] > 0) {
+        var attribute = element.getAttribute(axis === 'width' ? 'width' : 'height');
+        if (attribute === null || String(attribute).trim() === '') {
+          return Math.round(natural[axis]);
+        }
+      }
+    }
+    var box = elementClientRect(element);
+    if (box === null) return 0;
+    return Math.round(box[axis] || 0);
+  }
+  ['clientWidth', 'clientHeight'].forEach(function (name) {
+    var axis = name === 'clientWidth' ? 'width' : 'height';
+    Object.defineProperty(Element.prototype, name, {
+      configurable: true, enumerable: true,
+      get: function () { return clientSize(this, axis); }
     });
   });
 

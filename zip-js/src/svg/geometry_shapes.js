@@ -427,10 +427,16 @@
   function imageBox(element) {
     var x = attrLength(element, 'x', 0);
     var y = attrLength(element, 'y', 0);
-    var rawWidth = parseNumberText(attributeText(element, 'width'));
-    var rawHeight = parseNumberText(attributeText(element, 'height'));
-    var widthAuto = rawWidth === null || rawWidth < 0;
-    var heightAuto = rawHeight === null || rawHeight < 0;
+    var widthText = presentation(element, 'width');
+    var heightText = presentation(element, 'height');
+    var widthSimple = widthText === null || widthText === undefined ||
+      String(widthText).trim().toLowerCase() === 'auto';
+    var heightSimple = heightText === null || heightText === undefined ||
+      String(heightText).trim().toLowerCase() === 'auto';
+    var rawWidth = widthSimple ? null : parseNumberText(widthText);
+    var rawHeight = heightSimple ? null : parseNumberText(heightText);
+    var widthAuto = widthSimple || rawWidth === null || rawWidth < 0;
+    var heightAuto = heightSimple || rawHeight === null || rawHeight < 0;
     var width = widthAuto ? 0 : rawWidth;
     var height = heightAuto ? 0 : rawHeight;
     if (widthAuto || heightAuto) {
@@ -443,9 +449,11 @@
         width = intrinsic.width;
         height = intrinsic.height;
       } else if (widthAuto) {
-        width = height * intrinsic.width / intrinsic.height;
+        width = intrinsic.noRatio ? intrinsic.width
+          : height * intrinsic.width / intrinsic.height;
       } else {
-        height = width * intrinsic.height / intrinsic.width;
+        height = intrinsic.noRatio ? intrinsic.height
+          : width * intrinsic.height / intrinsic.width;
       }
     }
     if (width <= 0 || height <= 0) return null;
