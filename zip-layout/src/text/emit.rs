@@ -309,14 +309,15 @@ pub(super) fn emit<'f>(
                 // An inline-block box paints its own border and background,
                 // then its content is laid out inside its content box, at its
                 // own width, alignment and direction.
-                let outer_width = inside.outer_width(fonts);
-                let outer_height = inside.outer_height(fonts);
-                let box_top = top + placed.dy;
+                let outer_width = inside.box_width(fonts);
+                let outer_height = inside.box_height(fonts);
+                let box_left = left + inside.margin_left();
+                let box_top = top + placed.dy + inside.margin_top();
                 if let Some(paint) = inside.paint {
                     let mut paint_frame = paint;
                     paint_frame.padding = [0.0; 4];
                     sink.runs().push(TextRun {
-                        x: left,
+                        x: box_left,
                         y: box_top,
                         width: outer_width,
                         height: outer_height,
@@ -337,7 +338,7 @@ pub(super) fn emit<'f>(
                 // containing block of the block it stands in.
                 let inner_containing = if inside.positioned() {
                     Containing {
-                        x: left + border,
+                        x: box_left + border,
                         y: box_top + border,
                         width: (outer_width - 2.0 * border).max(0.0),
                         height: None,
@@ -353,7 +354,7 @@ pub(super) fn emit<'f>(
                     && let Sink::Flow(flow) = sink
                 {
                     let content = ContentRect {
-                        x: left + across,
+                        x: box_left + across,
                         y: box_top + down,
                         width: inner_width,
                         height: declared_height,
@@ -373,9 +374,9 @@ pub(super) fn emit<'f>(
                     Some(meet_clip(
                         frame.clip,
                         [
-                            left + border,
+                            box_left + border,
                             box_top + border,
-                            left + outer_width - border,
+                            box_left + outer_width - border,
                             box_top + outer_height - border,
                         ],
                     ))
@@ -383,7 +384,7 @@ pub(super) fn emit<'f>(
                     frame.clip
                 };
                 let inner_frame = Frame {
-                    x: left + across,
+                    x: box_left + across,
                     y: box_top + down + blocks_height,
                     width: inner_width,
                     align: inside.align,

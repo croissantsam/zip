@@ -299,7 +299,7 @@ fn document_named_getter(
     }
     if arguments
         .holder()
-        .has_own_property(scope, name.into())
+        .has_own_property(scope, name)
         .unwrap_or(false)
     {
         return Intercepted::kNo;
@@ -333,7 +333,7 @@ fn document_named_query(
     }
     if arguments
         .holder()
-        .has_own_property(scope, name.into())
+        .has_own_property(scope, name)
         .unwrap_or(false)
     {
         return Intercepted::kNo;
@@ -767,7 +767,17 @@ fn build_node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s
                     && local_name.as_deref() == Some("body");
                 let is_html_select = namespace.as_deref() == Some("http://www.w3.org/1999/xhtml")
                     && local_name.as_deref() == Some("select");
-                if (is_svg || is_mathml || is_html_option || is_html_body || is_html_select)
+                let is_html_resource = namespace.as_deref() == Some("http://www.w3.org/1999/xhtml")
+                    && matches!(
+                        local_name.as_deref(),
+                        Some("link" | "meta" | "source" | "style")
+                    );
+                if (is_svg
+                    || is_mathml
+                    || is_html_option
+                    || is_html_body
+                    || is_html_select
+                    || is_html_resource)
                     && interface.is_object()
                     && let Some(proto_key) = string(scope, "prototype")
                     && let Some(proto_value) = interface

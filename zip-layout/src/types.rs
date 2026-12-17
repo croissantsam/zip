@@ -456,6 +456,8 @@ pub enum LineJoin {
 pub struct SvgShape {
     /// Closed or open outlines of the shape, in viewport pixels.
     pub subpaths: Vec<Vec<[f32; 2]>>,
+    /// One flag per subpath: true when the subpath closed with a close command.
+    pub closed: Vec<bool>,
     /// Fill color as 8-bit sRGB with straight alpha; `None` paints no fill.
     pub fill: Option<[u8; 4]>,
     /// Stroke color as 8-bit sRGB with straight alpha; `None` paints no stroke.

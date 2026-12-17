@@ -10,7 +10,8 @@ browser harness subset. A suite runner writes one results file per run.
 | `wpt.dom.expectations` | WPT `3d7a5a5` | Known failures and skips of the `dom/` cases |
 | `wpt.domparsing.expectations` | WPT `3d7a5a5` | Known failures and skips of the `domparsing/` cases |
 | `wpt.html.expectations` | WPT `3d7a5a5` | Known failures and skips of the `html/` cases |
-| `wpt.mathml.expectations` | WPT `3d7a5a5` | Known failures and skips of the `mathml/` cases |
+| `wpt.mathml.expectations` | WPT `3d7a5a5` | Known failures and skips of the 217 MathML `testharness.js` cases |
+| `wpt.mathml-reftest.expectations` | WPT `3d7a5a5` | Known failures and skips of the 283 MathML reftests, each with a reason |
 | `wpt.conformance-checkers.expectations` | WPT `3d7a5a5` | Known failures and skips of the `conformance-checkers/` files, run by `zip-wpt-validator` against the `markup-validator` brick |
 | `wpt.svg.expectations` | WPT `3d7a5a5` | Known failures and skips of the `svg/` cases |
 | `wpt.referrer-policy.expectations` | WPT `3d7a5a5` | Known failures and skips of the `referrer-policy/` cases |
@@ -34,8 +35,13 @@ The counts of the last run are in
 The `wpt.expectations` entries cover `html/syntax/parsing/resources/*.dat`, run
 by `zip-wpt-html-parser`. The `wpt.dom.expectations` entries cover `dom/`, run by
 `zip-wpt-harness` through `testharness.js`. The `wpt.domparsing.expectations`
-and `wpt.mathml.expectations` entries cover `domparsing/` and `mathml/`, through
-the same harness. The `wpt.html.expectations` entries cover `html/`, through the
+entries cover `domparsing/`, through the same harness. The `mathml/` area is
+split by owning runner: `wpt.mathml.expectations` covers the 217
+`testharness.js` files run by `zip-wpt-harness`, and
+`wpt.mathml-reftest.expectations` covers the 283 reftests run by
+`zip-wpt-reftest --filter mathml`. The harness records a skip for each MathML
+reftest, but that skip is not the file's final state; the record merges by path
+and uses the reftest runner's outcome for those 283 files. The `wpt.html.expectations` entries cover `html/`, through the
 same harness. The `wpt.svg.expectations`, `wpt.referrer-policy.expectations`,
 `wpt.content-security-policy.expectations`, `wpt.mixed-content.expectations`,
 `wpt.service-workers.expectations`, `wpt.shadow-dom.expectations`,

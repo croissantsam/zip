@@ -55,6 +55,7 @@ mod history;
 mod ids;
 mod net;
 mod page;
+mod svg_resources;
 mod url;
 mod window_host;
 

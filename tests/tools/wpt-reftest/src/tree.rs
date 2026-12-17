@@ -314,7 +314,8 @@ impl Probe {
     fn declared_families(&self) -> Vec<String> {
         let mut families = Vec::new();
         for source in self.style_sources() {
-            let mut rest = source;
+            let cleaned = strip_css_comments(source);
+            let mut rest = cleaned.as_str();
             while let Some(at) = find_ci(rest, "@font-face") {
                 let after = &rest[at + "@font-face".len()..];
                 let Some(open) = after.find('{') else {
@@ -371,6 +372,22 @@ impl Probe {
         self.nodes.push(node);
         self.nodes.len() - 1
     }
+}
+
+/// Returns `source` with every CSS comment replaced by a single space.
+fn strip_css_comments(source: &str) -> String {
+    let mut out = String::with_capacity(source.len());
+    let mut rest = source;
+    while let Some(at) = rest.find("/*") {
+        out.push_str(&rest[..at]);
+        out.push(' ');
+        match rest[at + 2..].find("*/") {
+            Some(end) => rest = &rest[at + 2 + end + 2..],
+            None => return out,
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Returns the index of `needle` in `haystack`, ignoring ASCII case.

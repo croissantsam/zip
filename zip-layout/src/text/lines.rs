@@ -342,6 +342,28 @@ fn build_with(
                         break_at = None;
                         continue;
                     }
+                    // A `break-spaces` space that does not fit breaks at the
+                    // last break opportunity after an earlier preserved space,
+                    // so the content after that space moves to the next line.
+                    if style.white_space == WhiteSpace::BreakSpaces
+                        && let Some(at) = line.placed.iter().rposition(preserved_space)
+                        && at + 1 < line.placed.len()
+                    {
+                        let carried = line.placed.split_off(at + 1);
+                        finish(&mut lines, &mut line, fonts);
+                        line.width = indent.rest;
+                        hung = false;
+                        for mut placed in carried {
+                            placed.x = line.width;
+                            line.width += placed.width;
+                            line.height = line.height.max(placed.style.line_height);
+                            line.placed.push(placed);
+                        }
+                        place(&mut line, *style, advance, true, *keep, false);
+                        line.width += advance;
+                        break_at = None;
+                        continue;
+                    }
                     // A `break-spaces` space does not hang: it stays on the
                     // line with its advance and the next token starts a new
                     // line, which lets the line overflow as CSS says.

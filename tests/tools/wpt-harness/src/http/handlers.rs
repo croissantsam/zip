@@ -451,7 +451,7 @@ fn replacement(
                 "path" => format!("{}?{}", request.path(), request.query()),
                 "pathname" => request.path().to_owned(),
                 "query" => request.query().to_owned(),
-                "server" => format!("{HOST}:{port}"),
+                "server" => format!("{}://{HOST}:{port}", request.scheme),
                 _ => String::new(),
             }
         }
@@ -509,13 +509,18 @@ fn alternate_host(key: &str) -> String {
     else {
         return ALT_HOST.to_owned();
     };
-    let Some((_, subdomain)) = inner.split_once("][") else {
+    let Some((alternate, subdomain)) = inner.split_once("][") else {
         return ALT_HOST.to_owned();
     };
-    if subdomain.is_empty() {
-        ALT_HOST.to_owned()
+    let base = if alternate.is_empty() {
+        HOST
     } else {
-        format!("{subdomain}.{ALT_HOST}")
+        ALT_HOST
+    };
+    if subdomain.is_empty() {
+        base.to_owned()
+    } else {
+        format!("{subdomain}.{base}")
     }
 }
 

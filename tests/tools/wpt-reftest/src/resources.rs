@@ -657,7 +657,7 @@ fn supported_extension(path: &Path) -> bool {
     };
     matches!(
         extension.to_ascii_lowercase().as_str(),
-        "png" | "jpg" | "jpeg" | "ico" | "ttf" | "otf" | "woff"
+        "png" | "jpg" | "jpeg" | "ico" | "ttf" | "otf" | "woff" | "svg" | "html" | "htm" | "xml"
     )
 }
 

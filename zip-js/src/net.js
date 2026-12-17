@@ -2829,7 +2829,36 @@
     return fetchInternal(input, init, true, false, 'none');
   };
   globalThis.__zipFetchImage = function (input, init, node, stack) {
-    return fetchInternal(input, init, true, false, 'none');
+    var initial = typeof input === 'string' ? absoluteUrl(input)
+      : (input && typeof input.url === 'string' ? input.url : absoluteUrl(String(input)));
+    var options = {};
+    if (init) {
+      for (var key in init) options[key] = init[key];
+    }
+    options.redirect = 'manual';
+    var doc = node && node.ownerDocument ? node.ownerDocument
+      : (typeof document !== 'undefined' ? document : null);
+    function step(current, hops) {
+      return fetchInternal(current, options, true, false, 'none', undefined, true)
+        .then(function (response) {
+          if (response.status >= 300 && response.status <= 399) {
+            if (hops >= 20) throw new TypeError('Failed to fetch');
+            var location = response.headers.get('location');
+            if (!location) throw new TypeError('Failed to fetch');
+            var next = new URL(location, response.url || current).href;
+            if (doc && typeof globalThis.__zipCSPAllowFetch === 'function') {
+              var extra = {element: node, stack: stack, blockedURI: initial,
+                effective: 'img-src'};
+              if (globalThis.__zipCSPAllowFetch(doc, 'img-src', next, extra) === false) {
+                throw new TypeError('Failed to fetch');
+              }
+            }
+            return step(next, hops + 1);
+          }
+          return response;
+        });
+    }
+    return step(initial, 0);
   };
   globalThis.__zipFetchScript = function (input, init, check) {
     var base = typeof input === 'string' ? input

@@ -111,21 +111,39 @@
   }
   function borderSides(element, basis) {
     var result = {top: 0, right: 0, bottom: 0, left: 0};
-    var anyStyle = false;
     var styles = ['top', 'right', 'bottom', 'left'];
     var globalStyle = styleValue(element, 'border-style');
-    if (globalStyle !== '' && !/^(none|hidden)$/i.test(globalStyle)) anyStyle = true;
+    var widths = parseSides(element, 'border-width', basis, 0);
     for (var index = 0; index < 4; index++) {
       var side = styles[index];
+      var visible = globalStyle !== '' && !/^(none|hidden)$/i.test(globalStyle);
       var sideStyle = styleValue(element, 'border-' + side + '-style');
-      if (sideStyle !== '' && !/^(none|hidden)$/i.test(sideStyle)) anyStyle = true;
+      if (sideStyle !== '' && !/^(none|hidden)$/i.test(sideStyle)) visible = true;
+      var sideWidth = styleValue(element, 'border-' + side + '-width');
+      var width = widths[side];
+      if (sideWidth !== '') {
+        var parsedSideWidth = parseLength(sideWidth, basis);
+        if (parsedSideWidth !== null) width = parsedSideWidth;
+      }
+      var shorthand = styleValue(element, 'border-' + side);
+      if (shorthand === '') shorthand = styleValue(element, 'border');
+      if (shorthand !== '') {
+        var tokens = shorthand.split(/\s+/);
+        for (var token = 0; token < tokens.length; token++) {
+          var part = tokens[token].toLowerCase();
+          if (/^(none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset)$/.test(part)) {
+            visible = !/^(none|hidden)$/.test(part);
+          } else if (part === 'thin') width = 1;
+          else if (part === 'medium') width = 3;
+          else if (part === 'thick') width = 5;
+          else {
+            var parsedWidth = parseLength(tokens[token], basis);
+            if (parsedWidth !== null) width = parsedWidth;
+          }
+        }
+      }
+      if (visible && width > 0) result[side] = width;
     }
-    if (!anyStyle) return result;
-    var widths = parseSides(element, 'border-width', basis, 0);
-    result.top = widths.top;
-    result.right = widths.right;
-    result.bottom = widths.bottom;
-    result.left = widths.left;
     return result;
   }
   function hasMarginDeclaration(element) {
@@ -138,6 +156,8 @@
   }
   function isRendered(element) {
     if (!element || element.nodeType !== 1) return false;
+    var rawInline = element.getAttribute && element.getAttribute('style');
+    if (rawInline && /(?:^|;)\s*display\s*:\s*none\b/i.test(String(rawInline))) return false;
     var name = element.localName || '';
     if (element.namespaceURI === SVG_NS) {
       if (SKIP_SVG[name]) return false;
@@ -453,6 +473,28 @@
     }
     return width;
   }
+  function mathDirection(element) {
+    var own = styleValue(element, 'direction').toLowerCase();
+    if (own === 'rtl') return 'rtl';
+    var rawStyle = element.getAttribute ? String(element.getAttribute('style') || '') : '';
+    if (/(?:^|;)\s*direction\s*:\s*ltr\b/i.test(rawStyle)) return 'ltr';
+    var ownDir = element.getAttribute ? element.getAttribute('dir') : null;
+    if (ownDir !== null && ownDir !== undefined && String(ownDir).trim().toLowerCase() === 'ltr') {
+      return 'ltr';
+    }
+    var node = element;
+    var guard = 0;
+    while (node !== null && node !== undefined && node.nodeType === 1 && guard < 64) {
+      var attr = typeof node.getAttribute === 'function' ? node.getAttribute('dir') : null;
+      if (attr !== null && attr !== undefined && String(attr).trim().toLowerCase() === 'rtl') {
+        return 'rtl';
+      }
+      if (styleValue(node, 'direction').toLowerCase() === 'rtl') return 'rtl';
+      node = node.parentNode;
+      guard++;
+    }
+    return own === 'ltr' ? 'ltr' : 'ltr';
+  }
   function mathVisibleChildren(element) {
     var children = flatElementChildren(element);
     var out = [];
@@ -537,16 +579,64 @@
   function buildMathRow(element, node) {
     buildMathRowChildren(element, node, mathVisibleChildren(element));
   }
+  function mathIsMrowLikeTag(tag) {
+    return tag === 'mrow' || tag === 'mstyle' || tag === 'mphantom' ||
+      tag === 'mpadded' || tag === 'merror' || tag === 'maction' ||
+      tag === 'semantics' || tag === 'a' || tag === 'unknown' ||
+      tag === 'mfenced' || tag === 'none' || tag === 'mprescripts';
+  }
+  function mathIsSpaceLikeElement(element) {
+    if (!element || !isMathmlElement(element)) return false;
+    var tag = String(element.localName || '').toLowerCase();
+    if (tag === 'mspace' || tag === 'mtext' || tag === 'none' ||
+        tag === 'mprescripts' || tag === 'annotation' || tag === 'annotation-xml') {
+      return true;
+    }
+    if (!mathIsMrowLikeTag(tag)) return false;
+    var kids = mathVisibleChildren(element);
+    for (var si = 0; si < kids.length; si++) {
+      if (!mathIsSpaceLikeElement(kids[si])) return false;
+    }
+    return true;
+  }
+  function mathIsEmbellishedContainerTag(tag) {
+    return mathIsMrowLikeTag(tag) || tag === 'mfrac' ||
+      tag === 'msub' || tag === 'msup' ||
+      tag === 'msubsup' || tag === 'munder' || tag === 'mover' ||
+      tag === 'munderover' || tag === 'mmultiscripts' || tag === 'menclose';
+  }
+  function mathCoreMo(element) {
+    if (!element || !isMathmlElement(element)) return null;
+    var tag = String(element.localName || '').toLowerCase();
+    if (tag === 'mo') return element;
+    if (!mathIsEmbellishedContainerTag(tag)) return null;
+    var kids = mathVisibleChildren(element);
+    if (kids.length === 0) return null;
+    if (mathIsMrowLikeTag(tag)) {
+      var core = null;
+      for (var ci = 0; ci < kids.length; ci++) {
+        if (mathIsSpaceLikeElement(kids[ci])) continue;
+        if (core !== null) return null;
+        core = mathCoreMo(kids[ci]);
+        if (core === null) return null;
+      }
+      return core;
+    }
+    return mathCoreMo(kids[0]);
+  }
   function buildMathRowChildren(element, node, children) {
     var cursor = 0;
     var ascent = 0;
     var descent = 0;
+    var tag = String(element.localName || '').toLowerCase();
+    var suppressSpacing = mathIsMrowLikeTag(tag) &&
+      mathCoreMo(element) !== null;
     for (var index = 0; index < children.length; index++) {
       var childNode = buildMathNode(children[index]);
       if (childNode.hidden) continue;
       var childMargin = childNode.margin || {top: 0, right: 0, bottom: 0, left: 0};
-      var lspace = (childNode.lspace || 0) + childMargin.left;
-      var rspace = (childNode.rspace || 0) + childMargin.right;
+      var lspace = suppressSpacing ? 0 : (childNode.lspace || 0) + childMargin.left;
+      var rspace = suppressSpacing ? 0 : (childNode.rspace || 0) + childMargin.right;
       cursor += lspace;
       node.children.push({node: childNode, dx: cursor, dy: 0});
       cursor += childNode.width + rspace;
@@ -738,9 +828,14 @@
     var post = [];
     var pre = [];
     var current = post;
+    var prescriptNode = null;
     for (var j = 1; j < all.length; j++) {
       var name = String(all[j].localName || '').toLowerCase();
-      if (name === 'mprescripts') { current = pre; continue; }
+      if (name === 'mprescripts') {
+        if (prescriptNode === null) prescriptNode = buildMathNode(all[j]);
+        current = pre;
+        continue;
+      }
       current.push(buildMathNode(all[j]));
     }
     function pairs(list) {
@@ -797,8 +892,33 @@
     }
     placePairs(prePairs, 0);
     placePairs(postPairs, baseX + base.width);
+    if (prescriptNode !== null) {
+      var baseCenter = (base.descent - base.ascent) / 2;
+      var prescriptCenter = (prescriptNode.descent - prescriptNode.ascent) / 2;
+      var prescriptX = mathDirection(element) === 'rtl'
+        ? baseX + base.width - prescriptNode.width : baseX;
+      node.children.push({node: prescriptNode, dx: prescriptX,
+        dy: baseCenter - prescriptCenter});
+    }
   }
   function buildMathNode(element) {
+    var node = buildMathNodeInner(element);
+    if (node && !node.hidden && element && isMathmlElement(element)) {
+      var embellishedTag = String(element.localName || '').toLowerCase();
+      if (embellishedTag !== 'mo' && mathIsEmbellishedContainerTag(embellishedTag)) {
+        var coreMo = mathCoreMo(element);
+        if (coreMo !== null) {
+          var coreFont = mathFontSize(coreMo);
+          var coreL = mathLength(coreMo, coreMo.getAttribute('lspace'), coreFont);
+          var coreR = mathLength(coreMo, coreMo.getAttribute('rspace'), coreFont);
+          node.lspace = coreL !== null && coreL > 0 ? coreL : 0;
+          node.rspace = coreR !== null && coreR > 0 ? coreR : 0;
+        }
+      }
+    }
+    return node;
+  }
+  function buildMathNodeInner(element) {
     var node = {element: element, width: 0, ascent: 0, descent: 0, children: []};
     if (!element || !isMathmlElement(element)) return node;
     if (styleValue(element, 'display').toLowerCase() === 'none') {
@@ -808,12 +928,35 @@
     var tag = String(element.localName || '').toLowerCase();
     var parentTag = element.parentNode && element.parentNode.nodeType === 1
       ? String(element.parentNode.localName || '').toLowerCase() : '';
-    if (((tag === 'none' || tag === 'mprescripts') && parentTag === 'mmultiscripts') ||
+    if ((tag === 'none' && parentTag === 'mmultiscripts') ||
         tag === 'annotation' || tag === 'annotation-xml') {
       node.hidden = true;
       return node;
     }
     var fontSize = mathFontSize(element);
+    var fixedChildren = tag === 'mfrac' || tag === 'mroot' || tag === 'msub' ||
+      tag === 'msup' || tag === 'munder' || tag === 'mover' ? 2
+      : (tag === 'msubsup' || tag === 'munderover' ? 3 : -1);
+    if (fixedChildren !== -1 && mathVisibleChildren(element).length !== fixedChildren) {
+      buildMathRow(element, node);
+      return applyMathBox(element, node);
+    }
+    if (tag === 'mmultiscripts') {
+      var scriptKids = mathVisibleChildren(element);
+      var prescripts = 0;
+      var prescriptsFirst = false;
+      for (var sk = 0; sk < scriptKids.length; sk++) {
+        if (String(scriptKids[sk].localName || '').toLowerCase() === 'mprescripts') {
+          prescripts++;
+          if (sk === 0) prescriptsFirst = true;
+        }
+      }
+      var scriptsWithoutPrescripts = scriptKids.length - prescripts;
+      if (prescriptsFirst || prescripts > 1 || scriptsWithoutPrescripts % 2 === 0) {
+        buildMathRow(element, node);
+        return applyMathBox(element, node);
+      }
+    }
     if (tag === 'mspace') {
       var widthAttr = mathLength(element, element.getAttribute('width'), fontSize);
       var heightAttr = mathLength(element, element.getAttribute('height'), fontSize);
@@ -946,7 +1089,7 @@
       var shiftX = 0;
       var shiftY = 0;
       if (mpaddedLspace !== null && mpaddedLspace > 0) {
-        shiftX = styleValue(element, 'direction').toLowerCase() === 'rtl'
+        shiftX = mathDirection(element) === 'rtl'
           ? -mpaddedLspace : mpaddedLspace;
       }
       if (mpaddedVoffset !== null) shiftY = -mpaddedVoffset;

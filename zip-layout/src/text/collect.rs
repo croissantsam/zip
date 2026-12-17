@@ -118,6 +118,15 @@ pub(super) fn collect(
     let Some(element) = current.as_element() else {
         return;
     };
+    if current
+        .parent()
+        .and_then(|parent| styles.get(parent))
+        .is_some_and(|parent| {
+            crate::flex_style::is_flex(Some(parent)) || crate::grid::is_grid(Some(parent))
+        })
+    {
+        return;
+    }
     let name = element.qualified_name();
     if name.eq_ignore_ascii_case("br") {
         // A `<br>` is a forced line break, and it carries no text itself.
@@ -134,6 +143,18 @@ pub(super) fn collect(
     }
     let computed = styles.get(node);
     if computed.is_some_and(|style| style.get(PropertyId::Display).eq_ignore_ascii_case("none")) {
+        return;
+    }
+    if crate::scheme(computed) == crate::Scheme::Absolute
+        && current.parent().is_some_and(|parent| {
+            is_block_child(document, parent, styles)
+                || styles.get(parent).is_some_and(|parent| {
+                    crate::flex_style::is_flex(Some(parent))
+                        || crate::grid::is_grid(Some(parent))
+                        || crate::float::block_level(Some(parent))
+                })
+        })
+    {
         return;
     }
     if name.eq_ignore_ascii_case("wbr") {

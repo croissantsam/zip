@@ -107,15 +107,9 @@ const CLASSES: &str = r#"
   globalThis.__zipStreamEvalScript = function (node, text, ignoreWrites) {
     var doc = node && node.ownerDocument ? node.ownerDocument : globalThis.document;
     var view = doc && doc.defaultView ? doc.defaultView : globalThis;
-    var previous;
-    var hadPrevious = false;
-    if (doc) {
-      try {
-        hadPrevious = 'currentScript' in doc;
-        previous = doc.currentScript;
-        var root = typeof node.getRootNode === 'function' ? node.getRootNode() : doc;
-        doc.currentScript = root === doc ? node : null;
-      } catch (ignored) {}
+    var scriptDoc = null;
+    if (doc && typeof globalThis.__zipEnterCurrentScript === 'function') {
+      scriptDoc = globalThis.__zipEnterCurrentScript(node);
     }
     var previousIgnore = globalThis.__zipIgnoreDestructiveWrites;
     if (ignoreWrites) globalThis.__zipIgnoreDestructiveWrites = true;
@@ -129,11 +123,9 @@ const CLASSES: &str = r#"
       return String(error && error.message !== undefined ? error.message : error);
     } finally {
       if (ignoreWrites) globalThis.__zipIgnoreDestructiveWrites = previousIgnore;
-      if (doc) {
-        try {
-          if (hadPrevious) doc.currentScript = previous;
-          else delete doc.currentScript;
-        } catch (ignored) {}
+      if (scriptDoc !== null &&
+          typeof globalThis.__zipLeaveCurrentScript === 'function') {
+        globalThis.__zipLeaveCurrentScript(scriptDoc);
       }
     }
   };

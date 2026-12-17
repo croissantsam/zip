@@ -152,8 +152,17 @@ const CLASSES: &str = r#"
       if (typeof key === 'symbol') {
         return delete target[key];
       }
+      for (var index = 0; index < key.length; index++) {
+        if (key[index] === '-' && index + 1 < key.length && isLower(key[index + 1])) {
+          return true;
+        }
+      }
+      var attribute = attributeName(key);
+      if (!globalThis.__zipIsValidAttributeName(attribute)) {
+        return true;
+      }
       var element = elementOf(target);
-      globalThis.__zipAttributeRemove(element, attributeName(key), false);
+      globalThis.__zipAttributeRemove(element, attribute, false);
       return true;
     },
     has: function (target, key) {
@@ -194,6 +203,13 @@ const CLASSES: &str = r#"
 
   Object.defineProperty(Element.prototype, 'dataset', {
     get: function () {
+      if (this === null || typeof this !== 'object') return undefined;
+      var space = this.namespaceURI;
+      if (space !== 'http://www.w3.org/1999/xhtml' &&
+          space !== 'http://www.w3.org/2000/svg' &&
+          space !== 'http://www.w3.org/1998/Math/MathML') {
+        return undefined;
+      }
       var map = MAPS.get(this);
       if (map !== undefined) {
         return map;

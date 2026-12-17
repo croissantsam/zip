@@ -17,7 +17,7 @@ use zip_engine::{
     FrameRequest, FrameSource, HttpNetwork, Page, ScriptRealm, ScriptRequest, ScriptSource,
     SharedNetwork, ViewportSize,
 };
-use zip_net::{Client, DataUrl, Url};
+use zip_net::Client;
 
 /// The outcome of one test file.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -417,6 +417,13 @@ fn run_document(server: &Server, path: &str) -> FileOutcome {
         .filter(|(name, _)| name.eq_ignore_ascii_case("set-cookie"))
         .map(|(_, value)| value.clone())
         .collect();
+    let content_language = headers
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-language"))
+        .map(|(_, value)| value.trim())
+        .filter(|value| !value.is_empty());
+    let reporting_endpoints = combined_header(&headers, "reporting-endpoints");
+    let report_to = combined_header(&headers, "report-to");
     let variants = html_variants(&html);
     if variants.is_empty() {
         return run_html(
@@ -427,6 +434,9 @@ fn run_document(server: &Server, path: &str) -> FileOutcome {
             upgrade_insecure,
             csp_header,
             &set_cookie_values,
+            content_language,
+            reporting_endpoints.as_deref(),
+            report_to.as_deref(),
         );
     }
     let mut combined = FileOutcome {
@@ -451,6 +461,9 @@ fn run_document(server: &Server, path: &str) -> FileOutcome {
             upgrade_insecure,
             csp_header,
             &set_cookie_values,
+            content_language,
+            reporting_endpoints.as_deref(),
+            report_to.as_deref(),
         );
         combined.tests += outcome.tests;
         combined.passed += outcome.passed;
@@ -595,6 +608,13 @@ fn run_script_test(server: &Server, path: &str) -> FileOutcome {
         .filter(|(name, _)| name.eq_ignore_ascii_case("set-cookie"))
         .map(|(_, value)| value.clone())
         .collect();
+    let content_language = headers
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-language"))
+        .map(|(_, value)| value.trim())
+        .filter(|value| !value.is_empty());
+    let reporting_endpoints = combined_header(&headers, "reporting-endpoints");
+    let report_to = combined_header(&headers, "report-to");
     run_html(
         server,
         path,
@@ -603,6 +623,9 @@ fn run_script_test(server: &Server, path: &str) -> FileOutcome {
         upgrade_insecure,
         csp_header,
         &set_cookie_values,
+        content_language,
+        reporting_endpoints.as_deref(),
+        report_to.as_deref(),
     )
 }
 
@@ -644,6 +667,9 @@ fn run_xml_document(server: &Server, path: &str) -> FileOutcome {
         false,
         None,
         &[],
+        None,
+        None,
+        None,
     )
 }
 
@@ -653,6 +679,7 @@ fn run_xml_document(server: &Server, path: &str) -> FileOutcome {
 /// relative `fetch` and `document.URL` resolve against it, as they do in a
 /// browser. A page without that address reads an empty document URL, and a
 /// relative action becomes an invalid URL.
+#[allow(clippy::too_many_arguments)]
 fn run_html(
     server: &Server,
     path: &str,
@@ -661,6 +688,9 @@ fn run_html(
     upgrade_insecure: bool,
     csp_header: Option<&str>,
     set_cookies: &[String],
+    content_language: Option<&str>,
+    reporting_endpoints: Option<&str>,
+    report_to: Option<&str>,
 ) -> FileOutcome {
     let url = format!("{}/{path}", page_origin(server, path));
     let viewport = ViewportSize::new(1024, 768);
@@ -676,6 +706,9 @@ fn run_html(
         upgrade_insecure,
         csp_header,
         set_cookies,
+        content_language,
+        reporting_endpoints,
+        report_to,
     )
 }
 
@@ -692,17 +725,6 @@ fn page_origin(server: &Server, path: &str) -> String {
     }
 }
 
-/// Decodes a `data:` script source, or returns `None` for another URL.
-///
-/// A test writes `data:text/javascript,…` for a script that the loopback
-/// server cannot answer. The payload is percent-decoded, or base64 when the
-/// media type says so, and a body that is not UTF-8 is not a script.
-fn data_script(source: &str) -> Option<String> {
-    let url = Url::parse(source).ok()?;
-    let data = DataUrl::parse(&url).ok()??;
-    String::from_utf8(data.bytes().to_vec()).ok()
-}
-
 /// Runs the scripts of one parsed test document in a realm over `page`.
 #[allow(clippy::too_many_arguments)]
 fn run_scripts(
@@ -715,6 +737,9 @@ fn run_scripts(
     upgrade_insecure: bool,
     csp_header: Option<&str>,
     set_cookies: &[String],
+    content_language: Option<&str>,
+    reporting_endpoints: Option<&str>,
+    report_to: Option<&str>,
 ) -> FileOutcome {
     if extraction.module {
         return skipped(path, "ES module test needs module loading");
@@ -748,11 +773,10 @@ fn run_scripts(
                     }
                 }
             }
-            PageScript::Unresolved(source) => {
-                if data_script(&source).is_none() {
-                    return failure(path, format!("cannot serve the script {source}"));
-                }
-            }
+            // A script the harness does not preload is left to the page: the
+            // engine tries its own load and reports a load error, as a browser
+            // does. A `data:` URL is such a script too.
+            PageScript::Unresolved(_) => {}
         }
     }
     let Some(harness) = harness else {
@@ -834,6 +858,12 @@ fn run_scripts(
         Ok(realm) => realm,
         Err(error) => return failure(path, format!("cannot open a script realm: {error}")),
     };
+    if let Some(language) = content_language {
+        let source = format!("document.__zipContentLanguage = {language:?};");
+        if let Err(error) = realm.eval(&source) {
+            return failure(path, format!("cannot set the document language: {error}"));
+        }
+    }
     for cookie in set_cookies {
         let source = format!("document.cookie = {cookie:?};");
         if let Err(error) = realm.eval(&source) {
@@ -847,6 +877,21 @@ fn run_scripts(
                 path,
                 format!("cannot set the document referrer policy: {error}"),
             );
+        }
+    }
+    if let Some(endpoints) = reporting_endpoints {
+        let source = format!("document.__zipReportingEndpoints = {endpoints:?};");
+        if let Err(error) = realm.eval(&source) {
+            return failure(
+                path,
+                format!("cannot set the document reporting endpoints: {error}"),
+            );
+        }
+    }
+    if let Some(report_to) = report_to {
+        let source = format!("document.__zipReportTo = {report_to:?};");
+        if let Err(error) = realm.eval(&source) {
+            return failure(path, format!("cannot set the document report-to header: {error}"));
         }
     }
     if upgrade_insecure
@@ -1079,19 +1124,26 @@ fn frame_source(
                 content_security_policy: Vec::new(),
                 content_security_policy_report_only: Vec::new(),
                 allow_csp_from: None,
+                reporting_endpoints: None,
+                report_to: None,
                 url: target.url.clone(),
                 url_list: vec![target.url],
             });
         }
         return None;
     }
-    if let Some(field) = header("x-frame-options") {
-        if field
+    let has_frame_ancestors_csp = response.headers.iter().any(|(name, value)| {
+        (name.eq_ignore_ascii_case("content-security-policy")
+            || name.eq_ignore_ascii_case("content-security-policy-report-only"))
+            && value.to_ascii_lowercase().contains("frame-ancestors")
+    });
+    if !has_frame_ancestors_csp
+        && let Some(field) = header("x-frame-options")
+        && field
             .split(',')
             .any(|part| part.trim().eq_ignore_ascii_case("deny"))
-        {
-            return None;
-        }
+    {
+        return None;
     }
     // The driver is a script in the document of a frame. A script, a style
     // sheet or any other resource is served byte for byte: a marker added to a
@@ -1147,6 +1199,8 @@ fn frame_source(
         content_security_policy,
         content_security_policy_report_only,
         allow_csp_from: header("allow-csp-from"),
+        reporting_endpoints: header("reporting-endpoints"),
+        report_to: header("report-to"),
         url: response.url,
         url_list: response.url_list,
     })

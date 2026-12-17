@@ -59,6 +59,18 @@ const CLASSES: &str = r#"
       if (name === '' || Object.prototype.hasOwnProperty.call(directives, name)) {
         continue;
       }
+      var invalidValue = false;
+      for (var tokenIndex = 0; tokenIndex < tokens.length && !invalidValue; tokenIndex++) {
+        var tokenText = String(tokens[tokenIndex]);
+        for (var charIndex = 0; charIndex < tokenText.length; charIndex++) {
+          var code = tokenText.charCodeAt(charIndex);
+          if (code > 0x7f || code === 0x0b) {
+            invalidValue = true;
+            break;
+          }
+        }
+      }
+      if (invalidValue) continue;
       directives[name] = tokens;
     }
     return {
@@ -68,15 +80,42 @@ const CLASSES: &str = r#"
     };
   }
 
+  function reportCleanBlockedUrl(value) {
+    var text = String(value === undefined || value === null ? '' : value);
+    if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(text)) return text.split('#')[0];
+    try {
+      var parsed = new URL(text);
+      parsed.username = '';
+      parsed.password = '';
+      parsed.hash = '';
+      return parsed.href;
+    } catch (error) {
+      return text.split('#')[0];
+    }
+  }
+
+  var POLICY_LISTS = new WeakMap();
+
   function policiesOf(document_) {
     if (document_ === null || document_ === undefined ||
         typeof document_ !== 'object') {
       return [];
     }
-    if (!Array.isArray(document_.__zipCSPPolicies)) {
-      document_.__zipCSPPolicies = [];
+    var list = null;
+    try {
+      list = document_.__zipCSPPolicies;
+    } catch (error) {
+      list = null;
     }
-    return document_.__zipCSPPolicies;
+    if (!Array.isArray(list)) {
+      list = POLICY_LISTS.get(document_);
+      if (!Array.isArray(list)) list = [];
+      try {
+        document_.__zipCSPPolicies = list;
+      } catch (error) {}
+    }
+    if (Array.isArray(list)) POLICY_LISTS.set(document_, list);
+    return list;
   }
 
   globalThis.__zipCSPParse = function (text, disposition) {
@@ -99,7 +138,9 @@ const CLASSES: &str = r#"
     }
     if (source === 'header') document_.__zipCSPHasHeaderPolicy = true;
     var list = policiesOf(document_);
+    if (!Array.isArray(list)) list = [];
     var parsed = globalThis.__zipCSPParse(text, disposition);
+    if (!Array.isArray(parsed)) parsed = [];
     for (var index = 0; index < parsed.length; index++) {
       var policy = parsed[index];
       var duplicate = false;
@@ -159,7 +200,9 @@ const CLASSES: &str = r#"
     try {
       if (typeof URL === 'function') {
         var parsed = new URL(value);
-        if (parsed.origin && parsed.origin !== 'null') return parsed.origin;
+        if (parsed.origin && parsed.origin !== 'null') {
+          return String(parsed.origin).replace(/\/$/, '');
+        }
         if (parsed.protocol === 'data:' || parsed.protocol === 'blob:') {
           return 'null';
         }
@@ -752,8 +795,10 @@ const CLASSES: &str = r#"
   }
 
   function hasStrictDynamic(list) {
-    return hasToken(list, "'strict-dynamic'") &&
-      (hasNonceSource(list) || hasHashSource(list));
+    return (hasToken(list, "'strict-dynamic'") ||
+            hasToken(list, "'strict-dynamic-url'")) &&
+      (hasNonceSource(list) || hasHashSource(list) ||
+       hasParseableUrlHash(list));
   }
 
   function nonceMatches(list, node) {
@@ -1048,6 +1093,62 @@ const CLASSES: &str = r#"
     return {};
   }
 
+  function urlHashSourceParts(token) {
+    var text = String(token).trim();
+    if (text.length < 4 || text.charAt(0) !== "'" ||
+        text.charAt(text.length - 1) !== "'") return null;
+    var inner = text.slice(1, -1);
+    var match = /^(url-(sha256|sha384|sha512))-(.+)$/i.exec(inner);
+    if (match === null) return null;
+    var algorithm = match[2].toLowerCase();
+    var encoded = match[3];
+    if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(encoded)) return null;
+    var hex = base64ToHex(encoded);
+    if (hex === null) return null;
+    var wanted = algorithm === 'sha256' ? 64
+      : algorithm === 'sha384' ? 96 : 128;
+    if (hex.length !== wanted) return null;
+    return {algorithm: algorithm, hex: hex};
+  }
+
+  function hasParseableUrlHash(list) {
+    if (!list) return false;
+    for (var index = 0; index < list.length; index++) {
+      if (urlHashSourceParts(list[index]) !== null) return true;
+    }
+    return false;
+  }
+
+  function urlHashMatches(list, urlString) {
+    if (typeof urlString !== 'string' || urlString === '' ||
+        typeof globalThis.__zipCSPDigest !== 'function') return false;
+    var computed = {};
+    for (var index = 0; index < list.length; index++) {
+      var parts = urlHashSourceParts(list[index]);
+      if (parts === null) continue;
+      if (computed[parts.algorithm] === undefined) {
+        computed[parts.algorithm] = String(
+          globalThis.__zipCSPDigest(parts.algorithm, urlString)).toLowerCase();
+      }
+      if (computed[parts.algorithm] === parts.hex) return true;
+    }
+    return false;
+  }
+
+  function hexToBase64(hex) {
+    var binary = '';
+    for (var index = 0; index + 1 < hex.length; index += 2) {
+      binary += String.fromCharCode(parseInt(hex.slice(index, index + 2), 16));
+    }
+    try { return btoa(binary); } catch (error) { return ''; }
+  }
+
+  function urlHashForReport(urlString) {
+    if (typeof globalThis.__zipCSPDigest !== 'function') return '';
+    var hex = String(globalThis.__zipCSPDigest('sha256', urlString)).toLowerCase();
+    return 'url-sha256-' + hexToBase64(hex);
+  }
+
   function directiveHasReportSample(policy, directiveName) {
     if (!policy || !policy.directives || !directiveName) return false;
     var list = policy.directives[String(directiveName).toLowerCase()];
@@ -1065,45 +1166,158 @@ const CLASSES: &str = r#"
     return text;
   }
 
-  function sendViolationReports(document_, policy, fields) {
+  function parseReportingEndpointsHeader(text) {
+    var map = {};
+    if (typeof text !== 'string' || text === '') return map;
+    var pattern = /([A-Za-z0-9_.-]+)\s*=\s*"([^"]*)"/g;
+    var match;
+    while ((match = pattern.exec(text)) !== null) {
+      map[match[1]] = match[2];
+    }
+    return map;
+  }
+
+  function parseReportToHeader(text) {
+    var entries = [];
+    if (typeof text !== 'string' || text.trim() === '') return entries;
+    try {
+      var value = JSON.parse(text);
+      if (Array.isArray(value)) {
+        for (var index = 0; index < value.length; index++) {
+          if (value[index] && typeof value[index] === 'object') {
+            entries.push(value[index]);
+          }
+        }
+      } else if (value && typeof value === 'object') {
+        entries.push(value);
+      }
+    } catch (error) {}
+    return entries;
+  }
+
+  function reportingEndpointUrls(document_, groupName) {
+    var urls = [];
+    if (typeof groupName !== 'string' || groupName === '') return urls;
+    var endpoints = parseReportingEndpointsHeader(
+      document_ && typeof document_.__zipReportingEndpoints === 'string'
+        ? document_.__zipReportingEndpoints : '');
+    if (Object.prototype.hasOwnProperty.call(endpoints, groupName) &&
+        endpoints[groupName] !== '') {
+      var direct = absoluteUrl(endpoints[groupName], document_);
+      if (/^https?:/i.test(direct)) urls.push(direct);
+    }
+    if (urls.length > 0) return urls;
+    var groups = parseReportToHeader(
+      document_ && typeof document_.__zipReportTo === 'string'
+        ? document_.__zipReportTo : '');
+    for (var index = 0; index < groups.length; index++) {
+      var group = groups[index];
+      if (String(group.group || '') !== groupName) continue;
+      var list = Array.isArray(group.endpoints) ? group.endpoints : [];
+      for (var endpointIndex = 0; endpointIndex < list.length; endpointIndex++) {
+        var endpoint = list[endpointIndex];
+        if (!endpoint || typeof endpoint.url !== 'string' || endpoint.url === '') continue;
+        var target = absoluteUrl(endpoint.url, document_);
+        if (/^https?:/i.test(target)) urls.push(target);
+      }
+    }
+    return urls;
+  }
+
+  function reportingApiBody(policy, fields, position, statusCode) {
+    var info = position || {};
+    return {
+      blockedURL: fields.blockedURI,
+      columnNumber: info.columnNumber !== undefined ? info.columnNumber : null,
+      disposition: fields.disposition,
+      documentURL: fields.documentURI,
+      effectiveDirective: fields.effectiveDirective,
+      lineNumber: info.lineNumber !== undefined ? info.lineNumber : null,
+      originalPolicy: policy.raw,
+      referrer: fields.referrer,
+      sample: fields.sample || '',
+      sourceFile: info.sourceFile !== undefined ? info.sourceFile : null,
+      statusCode: statusCode
+    };
+  }
+
+  function sendViolationReports(document_, policy, fields, position) {
     if (policy === null || policy === undefined || !policy.directives ||
         typeof globalThis.__zipFetchSync !== 'function') {
       return;
     }
-    var list = policy.directives['report-uri'];
-    if (!list || list.length === 0) return;
-    var report = {
-      'document-uri': fields.documentURI,
-      'referrer': fields.referrer,
-      'violated-directive': fields.effectiveDirective,
-      'effective-directive': fields.effectiveDirective,
-      'original-policy': policy.raw,
-      'blocked-uri': fields.blockedURI,
-      'source-file': fields.sourceFile,
-      'line-number': fields.lineNumber,
-      'column-number': fields.columnNumber,
-      'status-code': 200,
-      'disposition': fields.disposition
-    };
-    if (fields.sample !== '') report['script-sample'] = fields.sample;
-    var payload;
+    var sentStore = document_.__zipCSPSentReports;
+    if (sentStore === undefined || sentStore === null) {
+      sentStore = {};
+      try {
+        Object.defineProperty(document_, '__zipCSPSentReports', {
+          value: sentStore, configurable: true
+        });
+      } catch (error) { return; }
+    }
+    var dedupeKey;
     try {
-      payload = JSON.stringify({ 'csp-report': report });
-    } catch (error) {
-      return;
+      dedupeKey = JSON.stringify([
+        policy.raw, fields.effectiveDirective, fields.blockedURI,
+        fields.sourceFile, fields.lineNumber, fields.columnNumber,
+        fields.disposition, fields.dedupeSample || '', fields.referrer
+      ]);
+    } catch (error) { return; }
+    if (sentStore[dedupeKey] === true) return;
+    sentStore[dedupeKey] = true;
+    var reportToList = policy.directives['report-to'];
+    var useReportTo = !!reportToList && reportToList.length > 0;
+    var targets = [];
+    if (useReportTo) {
+      var group = stripReportToken(reportToList[0]);
+      targets = reportingEndpointUrls(document_, group);
+      if (targets.length === 0) return;
+    } else {
+      var list = policy.directives['report-uri'];
+      if (!list || list.length === 0) return;
+      for (var listIndex = 0; listIndex < list.length; listIndex++) {
+        var token = stripReportToken(list[listIndex]);
+        if (token === '') continue;
+        var resolved = absoluteUrl(token, document_);
+        if (/^https?:/i.test(resolved)) targets.push(resolved);
+      }
+    }
+    if (targets.length === 0) return;
+    var payload;
+    var contentType = 'application/csp-report';
+    if (useReportTo) {
+      contentType = 'application/reports+json';
+      var entry = {
+        type: 'csp-violation',
+        url: fields.documentURI,
+        body: reportingApiBody(policy, fields, position, 200)
+      };
+      try { payload = JSON.stringify([entry]); } catch (error) { return; }
+    } else {
+      var report = {
+        'document-uri': fields.documentURI,
+        'referrer': fields.referrer,
+        'violated-directive': fields.effectiveDirective,
+        'effective-directive': fields.effectiveDirective,
+        'original-policy': policy.raw,
+        'blocked-uri': fields.blockedURI,
+        'source-file': fields.sourceFile,
+        'line-number': fields.lineNumber,
+        'column-number': fields.columnNumber,
+        'status-code': 200,
+        'disposition': fields.disposition
+      };
+      if (fields.sample !== '') report['script-sample'] = fields.sample;
+      try { payload = JSON.stringify({ 'csp-report': report }); } catch (error) { return; }
     }
     var documentOrigin = originOf(fields.documentURI);
-    var headers = 'content-type\0application/csp-report\n';
+    var headers = 'content-type\0' + contentType + '\n';
     if (documentOrigin !== '' && documentOrigin !== 'null') {
       headers += 'origin\0' + documentOrigin + '\n';
     }
-    for (var index = 0; index < list.length; index++) {
-      var token = stripReportToken(list[index]);
-      if (token === '') continue;
-      var target = absoluteUrl(token, document_);
-      if (!/^https?:/i.test(target)) continue;
+    for (var index = 0; index < targets.length; index++) {
       try {
-        globalThis.__zipFetchSync('POST', target, headers, payload, 'follow',
+        globalThis.__zipFetchSync('POST', targets[index], headers, payload, 'follow',
           fields.referrer, document_.__zipReferrerPolicy || '', 'no-store',
           'same-origin', 'no-cors', false, false, fields.documentURI || '');
       } catch (error) {}
@@ -1120,16 +1334,18 @@ const CLASSES: &str = r#"
       if (typeof document_.referrer === 'string') referrer = document_.referrer;
     } catch (error) {}
     var sourceFile = extra && extra.sourceFile !== undefined
-      ? String(extra.sourceFile) : (documentUrl(document_) || '');
+      ? String(extra.sourceFile) : '';
     var lineNumber = 0;
     var columnNumber = 0;
+    var hasPosition = false;
     var explicit = extra &&
       (Object.prototype.hasOwnProperty.call(extra, 'lineNumber') ||
        Object.prototype.hasOwnProperty.call(extra, 'columnNumber'));
     if (explicit) {
       if (extra.lineNumber !== undefined) lineNumber = Number(extra.lineNumber) || 0;
       if (extra.columnNumber !== undefined) columnNumber = Number(extra.columnNumber) || 0;
-    } else {
+      hasPosition = lineNumber > 0 || columnNumber > 0;
+    } else if (!(extra && extra.noPosition === true)) {
       var position = stackPosition(document_, extra);
       if (position.sourceFile !== undefined) {
         if (!(extra && extra.sourceFile !== undefined)) {
@@ -1137,6 +1353,7 @@ const CLASSES: &str = r#"
         }
         lineNumber = position.lineNumber;
         columnNumber = position.columnNumber;
+        hasPosition = true;
       }
     }
     var sample = '';
@@ -1145,10 +1362,11 @@ const CLASSES: &str = r#"
       sample = String(extra.sample).slice(0, 40);
     }
     var disposition = policy.disposition === 'report-only' ? 'report' : 'enforce';
+    var cleanDocumentURI = (documentUrl(document_) || (document_.URL || '')).split('#')[0];
     var init = {
-      documentURI: documentUrl(document_) || (document_.URL || ''),
+      documentURI: cleanDocumentURI,
       referrer: referrer,
-      blockedURI: String(blockedURI === undefined ? '' : blockedURI),
+      blockedURI: reportCleanBlockedUrl(blockedURI),
       effectiveDirective: String(effective),
       violatedDirective: String(effective),
       originalPolicy: policy.raw,
@@ -1175,13 +1393,33 @@ const CLASSES: &str = r#"
       catch (fallback) { event = new Event('securitypolicyviolation'); }
     }
     eventProperty(event, 'referrerPolicy', document_.__zipReferrerPolicy || '');
-    sendViolationReports(document_, policy, {
+    eventProperty(event, 'urlHash',
+      extra && typeof extra.urlHash === 'string' ? extra.urlHash : '');
+    eventProperty(event, 'evalHash',
+      extra && typeof extra.evalHash === 'string' ? extra.evalHash : '');
+    var violationFields = {
       documentURI: init.documentURI, referrer: init.referrer,
       effectiveDirective: init.effectiveDirective,
       blockedURI: init.blockedURI, sourceFile: init.sourceFile,
       lineNumber: init.lineNumber, columnNumber: init.columnNumber,
-      sample: init.sample, disposition: init.disposition
-    });
+      sample: init.sample, disposition: init.disposition,
+      dedupeSample: extra && extra.sample !== undefined
+        ? String(extra.sample) : ''
+    };
+    var reportPosition = {
+      sourceFile: hasPosition ? sourceFile : null,
+      lineNumber: hasPosition && lineNumber > 0 ? lineNumber : null,
+      columnNumber: hasPosition && columnNumber > 0 ? columnNumber : null
+    };
+    sendViolationReports(document_, policy, violationFields, reportPosition);
+    if (typeof document_.__zipCSPNotifyObservers === 'function' &&
+        document_ !== globalThis.document) {
+      try {
+        document_.__zipCSPNotifyObservers(policy, violationFields, reportPosition);
+      } catch (error) {}
+    } else {
+      notifyReportingObservers(policy, violationFields, reportPosition);
+    }
     var element = extra && extra.element && extra.element.nodeType === 1
       ? extra.element : null;
     var realm = null;
@@ -1242,18 +1480,32 @@ const CLASSES: &str = r#"
         } catch (error) { integrity = null; }
         if (typeof integrity === 'string' && integrity.trim() !== '') {
           var metadata = integrity.trim().split(/\s+/);
-          for (var tokenIndex = 0; tokenIndex < list.length && !allowed; tokenIndex++) {
-            var token = String(list[tokenIndex]).trim();
-            if (token.charAt(0) === "'" && token.slice(-1) === "'" &&
-                /^'(sha256|sha384|sha512)-/i.test(token)) {
-              var candidate = token.slice(1, -1).toLowerCase();
-              for (var item = 0; item < metadata.length; item++) {
-                if (metadata[item].toLowerCase() === candidate) {
-                  allowed = true;
+          var hashes = [];
+          for (var item = 0; item < metadata.length; item++) {
+            if (/^sha(256|384|512)-/i.test(metadata[item])) {
+              hashes.push(metadata[item].toLowerCase());
+            }
+          }
+          if (hashes.length > 0) {
+            var allMatch = true;
+            for (var hashIndex = 0; hashIndex < hashes.length; hashIndex++) {
+              var candidate = hashes[hashIndex];
+              var found = false;
+              for (var tokenIndex = 0; tokenIndex < list.length; tokenIndex++) {
+                var token = String(list[tokenIndex]).trim();
+                if (token.charAt(0) === "'" && token.slice(-1) === "'" &&
+                    /^'(sha256|sha384|sha512)-/i.test(token) &&
+                    token.slice(1, -1).toLowerCase() === candidate) {
+                  found = true;
                   break;
                 }
               }
+              if (!found) {
+                allMatch = false;
+                break;
+              }
             }
+            if (allMatch) allowed = true;
           }
         }
       }
@@ -1268,13 +1520,22 @@ const CLASSES: &str = r#"
           }
         }
       }
+      var hasUrlHashes = hasParseableUrlHash(list);
+      var rawForHash = extra && typeof extra.rawURL === 'string'
+        ? extra.rawURL : String(rawUrl);
+      if (!allowed && kind === 'script' && hasUrlHashes) {
+        if (urlHashMatches(list, rawForHash) ||
+            (rawForHash !== url && urlHashMatches(list, url))) {
+          allowed = true;
+        }
+      }
       var strict = kind === 'script' && hasStrictDynamic(list);
       if (webTransportBlocked) {
         allowed = false;
       } else if (!allowed && strict) {
         var parserInserted = element !== null && element.__zipParserInserted === true;
         if (!parserInserted) allowed = true;
-      } else if (!allowed) {
+      } else if (!allowed && !hasUrlHashes) {
         for (var ti = 0; ti < list.length; ti++) {
           if (urlMatchesSource(url, list[ti], document_)) {
             allowed = true;
@@ -1285,19 +1546,28 @@ const CLASSES: &str = r#"
       if (!allowed) {
         var violationExtra = extra || {};
         violationExtra.directiveName = directive.name;
-        var blockedUrl = url.split('#')[0];
-        if (extra && typeof extra.blockedURI === 'string' && extra.blockedURI !== '') {
-          blockedUrl = absoluteUrl(extra.blockedURI, document_).split('#')[0];
+        if (kind === 'script' || kind === 'script-src' ||
+            kind === 'script-src-elem' || kind === 'worker-src') {
+          violationExtra.urlHash = urlHashForReport(rawForHash);
         }
-        if (kind === 'frame' || kind === 'frame-src' ||
-            kind === 'frame-ancestors') {
+        var blockedUrl = reportCleanBlockedUrl(url);
+        if (extra && typeof extra.blockedURI === 'string' && extra.blockedURI !== '') {
+          blockedUrl = reportCleanBlockedUrl(absoluteUrl(extra.blockedURI, document_));
+        }
+        if (kind === 'frame-ancestors') {
           var frameOrigin = originOf(url);
           if (frameOrigin !== '' && frameOrigin !== 'null') blockedUrl = frameOrigin;
+        }
+        if (kind === 'frame-src' || kind === 'child-src') {
+          var resourceOrigin = originOf(url);
+          if (resourceOrigin !== '' && resourceOrigin !== 'null' &&
+              !sameOrigin(url, documentUrl(document_))) {
+            blockedUrl = resourceOrigin;
+          }
         }
         fireViolation(document_, policy, effective, blockedUrl, violationExtra);
         if (policy.disposition !== 'report-only') {
           blocked = true;
-          break;
         }
       }
     }
@@ -1376,9 +1646,28 @@ const CLASSES: &str = r#"
       try { node.__zipCSPInlinePosition = inlineExtra; } catch (error) {}
       return inlineAllowedForDocument(document_, 'script', node, text || '', inlineExtra);
     }
+    var rawURL = String(url);
+    try {
+      if (typeof node.getAttribute === 'function') {
+        var sourceAttr = node.getAttribute('src');
+        if ((sourceAttr === null || sourceAttr === undefined ||
+             String(sourceAttr).trim() === '') && node.namespaceURI ===
+             'http://www.w3.org/2000/svg') {
+          sourceAttr = node.getAttribute('href');
+          if (sourceAttr === null || sourceAttr === undefined) {
+            sourceAttr = node.getAttribute('xlink:href');
+          }
+        }
+        if (sourceAttr !== null && sourceAttr !== undefined &&
+            String(sourceAttr).trim() !== '') {
+          rawURL = String(sourceAttr).trim();
+        }
+      }
+    } catch (error) {}
     return checkUrl(document_, 'script', url, {
       effective: 'script-src-elem',
-      element: node
+      element: node,
+      rawURL: rawURL
     });
   };
 
@@ -1735,41 +2024,198 @@ const CLASSES: &str = r#"
     return checkUrl(doc, 'script', url, {effective: 'script-src-elem'});
   };
 
-  globalThis.__zipCSPReportFrameAncestors = function (policyText, disposition, childUrl, ancestorUrl) {
+  var REPORTING_OBSERVERS = [];
+  var REPORTING_DELIVERY_PENDING = false;
+
+  function notificationObserversFor(type) {
+    var observers = [];
+    for (var index = 0; index < REPORTING_OBSERVERS.length; index++) {
+      var observer = REPORTING_OBSERVERS[index];
+      if (!observer.__zipObserved) continue;
+      if (observer.__zipTypes !== null &&
+          observer.__zipTypes.indexOf(type) < 0) continue;
+      observers.push(observer);
+    }
+    return observers;
+  }
+
+  function scheduleReportingDelivery() {
+    if (REPORTING_DELIVERY_PENDING) return;
+    REPORTING_DELIVERY_PENDING = true;
+    var flush = function () {
+      REPORTING_DELIVERY_PENDING = false;
+      var observers = REPORTING_OBSERVERS.slice();
+      for (var index = 0; index < observers.length; index++) {
+        var observer = observers[index];
+        if (!observer.__zipObserved || observer.__zipQueue.length === 0) continue;
+        var reports = observer.__zipQueue.splice(0, observer.__zipQueue.length);
+        try {
+          observer.__zipCallback.call(observer, reports, observer);
+        } catch (error) {}
+      }
+      for (var again = 0; again < REPORTING_OBSERVERS.length; again++) {
+        if (REPORTING_OBSERVERS[again].__zipObserved &&
+            REPORTING_OBSERVERS[again].__zipQueue.length > 0) {
+          scheduleReportingDelivery();
+          break;
+        }
+      }
+    };
+    if (typeof setTimeout === 'function') setTimeout(flush, 0);
+    else flush();
+  }
+
+  function notifyReportingObservers(policy, fields, position) {
+    var observers = notificationObserversFor('csp-violation');
+    if (observers.length === 0) return;
+    var body = {
+      blockedURL: fields.blockedURI,
+      columnNumber: position.columnNumber,
+      disposition: fields.disposition,
+      documentURL: fields.documentURI,
+      effectiveDirective: fields.effectiveDirective,
+      lineNumber: position.lineNumber,
+      originalPolicy: policy.raw,
+      referrer: fields.referrer,
+      sample: fields.sample,
+      sourceFile: position.sourceFile,
+      statusCode: 200
+    };
+    var report = {
+      type: 'csp-violation',
+      url: fields.documentURI,
+      body: body
+    };
+    for (var index = 0; index < observers.length; index++) {
+      observers[index].__zipQueue.push(report);
+    }
+    scheduleReportingDelivery();
+  }
+
+  function ZipReportingObserver(callback, options) {
+    if (!(this instanceof ZipReportingObserver)) {
+      throw new TypeError("Failed to construct 'ReportingObserver': use 'new'");
+    }
+    if (typeof callback !== 'function') {
+      throw new TypeError("Failed to construct 'ReportingObserver': callback is not a function");
+    }
+    try {
+      var observerDocument = globalThis.document;
+      if (observerDocument &&
+          typeof observerDocument.__zipCSPNotifyObservers !== 'function') {
+        Object.defineProperty(observerDocument, '__zipCSPNotifyObservers', {
+          value: function (policy, fields, position) {
+            notifyReportingObservers(policy, fields, position);
+          },
+          configurable: true
+        });
+      }
+    } catch (error) {}
+    this.__zipCallback = callback;
+    this.__zipObserved = false;
+    this.__zipQueue = [];
+    this.__zipTypes = null;
+    if (options && typeof options === 'object' &&
+        Array.isArray(options.types)) {
+      this.__zipTypes = [];
+      for (var index = 0; index < options.types.length; index++) {
+        this.__zipTypes.push(String(options.types[index]));
+      }
+    }
+  }
+
+  ZipReportingObserver.prototype.observe = function (options) {
+    if (!this.__zipObserved) {
+      this.__zipObserved = true;
+      REPORTING_OBSERVERS.push(this);
+    }
+  };
+
+  ZipReportingObserver.prototype.disconnect = function () {
+    this.__zipObserved = false;
+    var at = REPORTING_OBSERVERS.indexOf(this);
+    if (at >= 0) REPORTING_OBSERVERS.splice(at, 1);
+  };
+
+  ZipReportingObserver.prototype.takeRecords = function () {
+    return this.__zipQueue.splice(0, this.__zipQueue.length);
+  };
+
+  if (typeof globalThis.ReportingObserver !== 'function') {
+    globalThis.ReportingObserver = ZipReportingObserver;
+  }
+
+  globalThis.__zipCSPReportFrameAncestors = function (policyText, disposition, childUrl, ancestorUrl, reportingEndpoints, reportTo) {
     if (typeof policyText !== 'string' || policyText.trim() === '' ||
         typeof globalThis.__zipFetchSync !== 'function') return;
     var policies = globalThis.__zipCSPParse(policyText, disposition || 'enforce');
-    var fakeDoc = {URL: childUrl || '', baseURI: childUrl || ''};
+    var fakeDoc = {
+      URL: childUrl || '', baseURI: childUrl || '',
+      __zipReportingEndpoints: typeof reportingEndpoints === 'string' ? reportingEndpoints : '',
+      __zipReportTo: typeof reportTo === 'string' ? reportTo : ''
+    };
     for (var index = 0; index < policies.length; index++) {
       var policy = policies[index];
       var directive = directiveFor(policy, 'frame-ancestors');
       if (directive === null) continue;
-      var list = policy.directives['report-uri'];
-      if (!list || list.length === 0) continue;
-      var report = {
-        'document-uri': childUrl || '',
-        'referrer': '',
-        'violated-directive': 'frame-ancestors',
-        'effective-directive': 'frame-ancestors',
-        'original-policy': policy.raw,
-        'blocked-uri': ancestorUrl || '',
-        'status-code': 0,
-        'disposition': policy.disposition === 'report-only' ? 'report' : 'enforce'
+      var fields = {
+        documentURI: childUrl || '', referrer: '', effectiveDirective: 'frame-ancestors',
+        blockedURI: ancestorUrl || '',
+        disposition: policy.disposition === 'report-only' ? 'report' : 'enforce'
       };
+      var reportToList = policy.directives['report-to'];
+      var useReportTo = !!reportToList && reportToList.length > 0;
+      var targets = [];
+      if (useReportTo) {
+        var group = stripReportToken(reportToList[0]);
+        targets = reportingEndpointUrls(fakeDoc, group);
+        if (targets.length === 0) continue;
+      } else {
+        var list = policy.directives['report-uri'];
+        if (!list || list.length === 0) continue;
+        for (var listIndex = 0; listIndex < list.length; listIndex++) {
+          var token = stripReportToken(list[listIndex]);
+          if (token === '') continue;
+          var resolved = absoluteUrl(token, fakeDoc);
+          if (/^https?:/i.test(resolved)) targets.push(resolved);
+        }
+      }
+      if (targets.length === 0) continue;
       var payload;
-      try { payload = JSON.stringify({'csp-report': report}); } catch (error) { continue; }
+      var contentType = 'application/csp-report';
+      if (useReportTo) {
+        contentType = 'application/reports+json';
+        var body = reportingApiBody(policy, {
+          documentURI: fields.documentURI, referrer: fields.referrer,
+          effectiveDirective: 'frame-ancestors', blockedURI: fields.blockedURI,
+          sample: '', disposition: fields.disposition
+        }, {}, 0);
+        try {
+          payload = JSON.stringify([{
+            type: 'csp-violation', url: fields.documentURI, body: body
+          }]);
+        } catch (error) { continue; }
+      } else {
+        var report = {
+          'document-uri': childUrl || '',
+          'referrer': '',
+          'violated-directive': 'frame-ancestors',
+          'effective-directive': 'frame-ancestors',
+          'original-policy': policy.raw,
+          'blocked-uri': ancestorUrl || '',
+          'status-code': 0,
+          'disposition': fields.disposition
+        };
+        try { payload = JSON.stringify({'csp-report': report}); } catch (error) { continue; }
+      }
       var documentOrigin = originOf(childUrl || '');
-      var headers = 'content-type\0application/csp-report\n';
+      var headers = 'content-type\0' + contentType + '\n';
       if (documentOrigin !== '' && documentOrigin !== 'null') {
         headers += 'origin\0' + documentOrigin + '\n';
       }
-      for (var tokenIndex = 0; tokenIndex < list.length; tokenIndex++) {
-        var token = stripReportToken(list[tokenIndex]);
-        if (token === '') continue;
-        var target = absoluteUrl(token, fakeDoc);
-        if (!/^https?:/i.test(target)) continue;
+      for (var tokenIndex = 0; tokenIndex < targets.length; tokenIndex++) {
         try {
-          globalThis.__zipFetchSync('POST', target, headers, payload, 'follow',
+          globalThis.__zipFetchSync('POST', targets[tokenIndex], headers, payload, 'follow',
             '', '', 'no-store', 'omit', 'no-cors', false, false, childUrl || '');
         } catch (error) {}
       }

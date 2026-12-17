@@ -21,6 +21,7 @@ pub(crate) fn paint(image: &mut RgbaImage, shapes: &[SvgShape]) {
             stroke_path(
                 image,
                 &shape.subpaths,
+                &shape.closed,
                 stroke,
                 shape.stroke_width,
                 shape.clip,
@@ -35,12 +36,7 @@ pub(crate) fn paint(image: &mut RgbaImage, shapes: &[SvgShape]) {
 }
 
 /// Fills all subpaths of one shape with the nonzero winding rule.
-fn fill(
-    image: &mut RgbaImage,
-    subpaths: &[Vec<[f32; 2]>],
-    color: [u8; 4],
-    clip: Option<[f32; 4]>,
-) {
+fn fill(image: &mut RgbaImage, subpaths: &[Vec<[f32; 2]>], color: [u8; 4], clip: Option<[f32; 4]>) {
     let mut bounds: Option<(f32, f32, f32, f32)> = None;
     for point in subpaths.iter().flatten() {
         bounds = Some(match bounds {
@@ -119,6 +115,7 @@ fn inside(subpaths: &[Vec<[f32; 2]>], x: f32, y: f32) -> bool {
 fn stroke_path(
     image: &mut RgbaImage,
     subpaths: &[Vec<[f32; 2]>],
+    closed_flags: &[bool],
     color: [u8; 4],
     width: f32,
     clip: Option<[f32; 4]>,
@@ -128,13 +125,13 @@ fn stroke_path(
     dashes: &[f32],
     dash_offset: f32,
 ) {
-    for subpath in subpaths {
+    for (index, subpath) in subpaths.iter().enumerate() {
         if subpath.len() < 2 {
             continue;
         }
         if dashes.is_empty() {
-            let closed = is_closed(subpath);
-            let points = if closed {
+            let closed = closed_flags.get(index).copied().unwrap_or(false);
+            let points = if closed && subpath.len() > 2 {
                 &subpath[..subpath.len() - 1]
             } else {
                 subpath.as_slice()
@@ -168,18 +165,6 @@ fn stroke_path(
     }
 }
 
-/// Reports whether a subpath closes by returning to its first point.
-fn is_closed(subpath: &[[f32; 2]]) -> bool {
-    if subpath.len() < 3 {
-        return false;
-    }
-    let first = subpath[0];
-    let last = subpath[subpath.len() - 1];
-    let dx = last[0] - first[0];
-    let dy = last[1] - first[1];
-    dx * dx + dy * dy <= 1.0e-6
-}
-
 /// Paints a fill polygon for one stroke piece.
 fn polygon(image: &mut RgbaImage, points: Vec<[f32; 2]>, color: [u8; 4], clip: Option<[f32; 4]>) {
     if points.len() >= 3 {
@@ -195,7 +180,7 @@ fn disk(
     color: [u8; 4],
     clip: Option<[f32; 4]>,
 ) {
-    const STEPS: usize = 32;
+    const STEPS: usize = 128;
     let mut points = Vec::with_capacity(STEPS);
     for step in 0..STEPS {
         let angle = std::f32::consts::TAU * step as f32 / STEPS as f32;
@@ -231,9 +216,9 @@ fn stroke_polyline(
     }
     if closed
         && points.len() > 1
-        && (points[0][0] - points[points.len() - 1][0]).hypot(
-            points[0][1] - points[points.len() - 1][1],
-        ) <= 1.0e-4
+        && (points[0][0] - points[points.len() - 1][0])
+            .hypot(points[0][1] - points[points.len() - 1][1])
+            <= 1.0e-4
     {
         points.pop();
     }
@@ -332,7 +317,11 @@ fn stroke_polyline(
             LineCap::Butt => {}
             LineCap::Round => disk(image, center, half, color, clip),
             LineCap::Square => {
-                let neighbor = if direction > 0 { points[1] } else { points[count - 2] };
+                let neighbor = if direction > 0 {
+                    points[1]
+                } else {
+                    points[count - 2]
+                };
                 let dx = neighbor[0] - center[0];
                 let dy = neighbor[1] - center[1];
                 let length = dx.hypot(dy);
@@ -413,10 +402,7 @@ fn dash_pieces(subpath: &[[f32; 2]], pattern: &[f32], offset: f32) -> Vec<Vec<[f
                     break;
                 }
                 if on && current.is_empty() {
-                    current.push([
-                        from[0] + dx * along / length,
-                        from[1] + dy * along / length,
-                    ]);
+                    current.push([from[0] + dx * along / length, from[1] + dy * along / length]);
                 }
             }
             let take = remaining.min(length - along);

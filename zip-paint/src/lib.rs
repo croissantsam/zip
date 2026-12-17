@@ -624,10 +624,11 @@ fn paint_background(
     if let Some(background) = visible(block.background) {
         rect::fill_shaped(image, frame, frame, background, radius, block.corner_shape);
     }
+    let bounds = Rect::of_box(block);
     if let Some(gradient) = block.gradient2 {
         match block.layer2 {
             Some(layer) => tile::paint(image, &layer, &gradient),
-            None => gradient::paint(image, frame, &gradient, radius, block.corner_shape),
+            None => gradient::paint_in(image, frame, bounds, &gradient, radius, block.corner_shape),
         }
     }
     if let Some(gradient) = block.gradient {
@@ -635,7 +636,7 @@ fn paint_background(
         // box with no layer paints its gradient once over the border box.
         match block.layer {
             Some(layer) => tile::paint(image, &layer, &gradient),
-            None => gradient::paint(image, frame, &gradient, radius, block.corner_shape),
+            None => gradient::paint_in(image, frame, bounds, &gradient, radius, block.corner_shape),
         }
     }
     if let Some(layer) = block.background_image2 {

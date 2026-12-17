@@ -13,19 +13,9 @@ use v8::{ArrayBufferView, FunctionCallbackArguments, Object, PinScope, ReturnVal
 
 /// Installs `__zipParseMathFont` into a realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    eprintln!("ZIP_FONT_DEBUG install");
     let global = scope.get_current_context().global(scope);
     set_function(scope, global, "__zipParseMathFont", parse_math_font);
-    set_function(scope, global, "__zipFontDebugPrint", debug_print);
     Ok(())
-}
-
-fn debug_print(
-    scope: &mut PinScope<'_, '_>,
-    arguments: FunctionCallbackArguments<'_>,
-    _return_value: ReturnValue<'_, Value>,
-) {
-    eprintln!("ZIP_FONT_JS {}", arguments.get(0).to_rust_string_lossy(scope));
 }
 
 /// Runs `__zipParseMathFont`: translates a WOFF or sfnt byte buffer into an
@@ -35,9 +25,7 @@ fn parse_math_font(
     arguments: FunctionCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
-    eprintln!("ZIP_FONT_DEBUG entered args={}", arguments.length());
     let Ok(view) = arguments.get(0).try_cast::<ArrayBufferView>() else {
-        eprintln!("ZIP_FONT_DEBUG arg not view");
         return;
     };
     let length = view.byte_length();
@@ -45,15 +33,12 @@ fn parse_math_font(
     let copied = view.copy_contents(&mut bytes);
     bytes.truncate(copied);
     let Some(decoded) = decode_woff(&bytes) else {
-        eprintln!("ZIP_FONT_DEBUG decode failed len={} magic={:?}", bytes.len(), &bytes[..bytes.len().min(4)]);
         return;
     };
     let source = decoded.as_deref().unwrap_or(&bytes);
     let Some(face) = Face::parse(source, 0).ok() else {
-        eprintln!("ZIP_FONT_DEBUG parse failed len={} source_len={}", bytes.len(), source.len());
         return;
     };
-    eprintln!("ZIP_FONT_DEBUG parsed len={} units={} has_math={}", bytes.len(), face.units_per_em(), face.tables().math.is_some());
     let Some(object) = Object::new(scope).into() else {
         return;
     };

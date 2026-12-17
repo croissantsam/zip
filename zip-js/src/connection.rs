@@ -43,30 +43,47 @@ const CLASSES: &str = r#"
   }
   globalThis.__zipConnectionClasses = true;
 
+  var CURRENT_SCRIPT_VALUES = new WeakMap();
+  var CURRENT_SCRIPT_FRAMES = new WeakMap();
   var CURRENT_SCRIPT_STACK = [];
-  globalThis.__zipPushCurrentScript = function (node) {
+  function enterCurrentScript(node) {
     var doc = node && node.ownerDocument ? node.ownerDocument : globalThis.document;
-    var state = { doc: doc, had: false, previous: undefined };
-    if (doc !== null && doc !== undefined) {
-      try {
-        state.had = 'currentScript' in doc;
-        state.previous = doc.currentScript;
-        var root = typeof node.getRootNode === 'function'
-          ? node.getRootNode() : doc;
-        doc.currentScript = root === doc ? node : null;
-      } catch (error) {}
+    if (doc === null || doc === undefined) return null;
+    var frames = CURRENT_SCRIPT_FRAMES.get(doc);
+    if (frames === undefined) {
+      frames = [];
+      CURRENT_SCRIPT_FRAMES.set(doc, frames);
     }
-    CURRENT_SCRIPT_STACK.push(state);
+    frames.push({ had: CURRENT_SCRIPT_VALUES.has(doc), value: CURRENT_SCRIPT_VALUES.get(doc) });
+    var value = null;
+    try {
+      var root = typeof node.getRootNode === 'function' ? node.getRootNode() : doc;
+      value = root === doc ? node : null;
+    } catch (error) {}
+    CURRENT_SCRIPT_VALUES.set(doc, value);
+    return doc;
+  }
+  function leaveCurrentScript(doc) {
+    if (doc === null || doc === undefined) return;
+    var frames = CURRENT_SCRIPT_FRAMES.get(doc);
+    if (frames === undefined || frames.length === 0) return;
+    var frame = frames.pop();
+    if (frame.had) CURRENT_SCRIPT_VALUES.set(doc, frame.value);
+    else CURRENT_SCRIPT_VALUES.delete(doc);
+    if (frames.length === 0) CURRENT_SCRIPT_FRAMES.delete(doc);
+  }
+  globalThis.__zipEnterCurrentScript = enterCurrentScript;
+  globalThis.__zipLeaveCurrentScript = leaveCurrentScript;
+  globalThis.__zipCurrentScriptOf = function (doc) {
+    if (doc === null || doc === undefined) return null;
+    var value = CURRENT_SCRIPT_VALUES.get(doc);
+    return value === undefined ? null : value;
+  };
+  globalThis.__zipPushCurrentScript = function (node) {
+    CURRENT_SCRIPT_STACK.push(enterCurrentScript(node));
   };
   globalThis.__zipPopCurrentScript = function () {
-    var state = CURRENT_SCRIPT_STACK.pop();
-    if (state === undefined || state.doc === null || state.doc === undefined) {
-      return;
-    }
-    try {
-      if (state.had) state.doc.currentScript = state.previous;
-      else delete state.doc.currentScript;
-    } catch (error) {}
+    leaveCurrentScript(CURRENT_SCRIPT_STACK.pop());
   };
 
   var XHTML = 'http://www.w3.org/1999/xhtml';
@@ -455,8 +472,7 @@ const CLASSES: &str = r#"
         }
       }
     }
-    if (equivValue === 'content-security-policy' ||
-        equivValue === 'content-security-policy-report-only') {
+    if (equivValue === 'content-security-policy') {
       var cspDocument = node.ownerDocument || globalThis.document;
       var cspContent = node.getAttribute('content');
       if (cspContent !== null && cspDocument !== null &&
@@ -472,9 +488,7 @@ const CLASSES: &str = r#"
           ancestor = ancestor.parentNode;
         }
         if (inHead) {
-          var cspDisposition = equivValue === 'content-security-policy-report-only'
-            ? 'report-only' : 'enforce';
-          globalThis.__zipCSPAddPolicy(cspDocument, String(cspContent), cspDisposition);
+          globalThis.__zipCSPAddPolicy(cspDocument, String(cspContent), 'enforce');
         }
       }
       return;
@@ -870,15 +884,10 @@ const CLASSES: &str = r#"
       ownImportPolicy = referrerPolicyFor(node);
     } catch (error) {}
     globalThis.__zipScriptImportPolicy = ownImportPolicy;
-    var hadCurrentScript = false;
-    var previousCurrentScript;
-    if (document !== null && document !== undefined) {
-      try {
-        hadCurrentScript = 'currentScript' in document;
-        previousCurrentScript = document.currentScript;
-        var root = typeof node.getRootNode === 'function' ? node.getRootNode() : document;
-        document.currentScript = root === document ? node : null;
-      } catch (error) {}
+    var scriptDocument = null;
+    if (document !== null && document !== undefined &&
+        typeof globalThis.__zipEnterCurrentScript === 'function') {
+      scriptDocument = globalThis.__zipEnterCurrentScript(node);
     }
     try {
       var runner = globalThis.__zipEvalTrusted;
@@ -892,11 +901,9 @@ const CLASSES: &str = r#"
     } catch (error) {
       report(error, view);
     } finally {
-      if (document !== null && document !== undefined) {
-        try {
-          if (hadCurrentScript) document.currentScript = previousCurrentScript;
-          else delete document.currentScript;
-        } catch (error) {}
+      if (scriptDocument !== null &&
+          typeof globalThis.__zipLeaveCurrentScript === 'function') {
+        globalThis.__zipLeaveCurrentScript(scriptDocument);
       }
       if (savedImportPolicy === undefined) {
         delete globalThis.__zipScriptImportPolicy;

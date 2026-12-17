@@ -10,87 +10,45 @@ bindings; the shell and `zip-ffi` see nothing new.
 
 ## Where MathML stands
 
-Taken from the record of 2026-12-17 at pin `3d7a5a5ccb0373abe7072dab20be08072ac99753`:
+At pin `3d7a5a5ccb0373abe7072dab20be08072ac99753`, `mathml/` holds 500
+in-scope test files: 217 `testharness.js` files and 283 reftests with a `match`
+or `mismatch` link. The `crashtests/` documents and the `-ref`, support and
+tools files carry no suite link and are outside the score. Counts live in the
+record: [`conformance-status.md`](conformance-status.md).
 
-- `mathml/` holds **500 in-scope test files**: **5 pass, 212 fail, 283 skip**.
-  It is 1.2 % of the remaining WPT files.
-- The 500 split into **217 `testharness.js` files** and **283 reftests** with a
-  `match` or `mismatch` link. The `crashtests/` documents and the `-ref`,
-  support and tools files carry no suite link and are outside the score.
-- The 283 skip lines are exactly the reftests. `zip-wpt-harness` does not run
-  reftest comparisons and records every reftest file as a skip.
-  `zip-wpt-reftest` runs them only when given `--filter mathml/...`, and no
-  `mathml` expectation file exists for it yet.
-- The current record has no mathml plan and no count from a fresh run; treat
-  the numbers above as a starting point and re-run in phase 0.
+Both runners now own their half of the scope. `zip-wpt-harness` records the 217
+testharness files in `wpt.mathml.expectations`; its skip lines for reftests are
+not their final state. `zip-wpt-reftest --filter mathml` records the 283
+reftests in `wpt.mathml-reftest.expectations`; it also discovers `.xhtml` and
+`.xht` cases. The record's `mathml/` row merges the two results by path.
 
-Probes taken today:
+Work is in progress in every phase:
 
-- `zip-wpt-reftest --filter mathml/relations/css-styling/color-001.html` and
-  `--filter mathml/relations/html5-tree/class-1.html` **pass** already: the
-  generic inline/block painter, Ahem text and CSS backgrounds carry simple
-  reftests without any MathML layout.
-- `--filter mathml/presentation-markup/fractions/frac-bar-001.html` **skips**
-  with `a page needs a resource: url()`: the page names
-  `src: url("/fonts/math/fraction-rulethickness10000.woff")`, an absolute
-  suite path that the reftest resource resolver does not read.
-- `zip-wpt-harness --filter mathml/relations/css-styling/displaystyle-1.html`
-  **fails at load** with `TypeError: document.fonts is not iterable`, because
-  `mathml/support/fonts.js` does `Promise.allSettled([...document.fonts]...)`.
-- `zip-wpt-harness --filter mathml/relations/html5-tree/a-keydown-enter.html`
-  fails: Enter on a focused MathML `<a>` dispatches no click.
-- 622 lines of `presentation-markup/` cases call `getBoundingClientRect`,
-  `loadAllFonts()` or `MathMLFeatureDetection`. Feature detection itself
-  measures `mspace` width, `mfrac` height and `munderover` width, so no
-  `presentation-markup` test can pass before MathML layout exists.
+- Phase 0 is done: both runners have a baseline, the expectation files are split
+  by owning runner, and the commands are in the root `AGENTS.md` and in
+  `conformance-status.md`.
+- Phase 1 has landed: WOFF decoding, OpenType `MATH` constant extraction for
+  script layout, an iterable `FontFaceSet` with `load`/`add`/`delete`/`ready`
+  and `document.fonts`, and `MathMLElement`/`MathMLAnchorElement` interfaces.
+- Phase 2 and phase 3 are partly landed: `zip-js/src/style.rs` carries MathML
+  user-agent display rules, and `geometry_layout.js` lays out MathML tokens,
+  `mrow`, `mstyle`, `mspace`, `mpadded`, `mphantom`, `merror`, `maction`,
+  `semantics`, fractions, scripts, radicals, tables, `mmultiscripts` and
+  `mprescripts`, with font metrics from the engine binding.
+- Phase 4 is partly landed: explicit `lspace`/`rspace` spacing, operator
+  spacing suppression in non-`mrow` layout, embellished operator propagation
+  through space-like wrappers, and several stretch/RTL/fallback cases pass.
+  The operator dictionary defaults and the large/stretchy/movablelimits axes
+  remain the main missing subsystem.
+- Phase 5 is partly landed: the realm box model feeds the same boxes into
+  `zip-layout`/`zip-paint` for the MathML reftests that the painter can draw.
+  The remaining reftest failures are mostly MathML paint coverage (box
+  constructs, fraction/radical rules, stretchy glyphs), scripted pages, font
+  coverage and the remaining CSS relations.
 
-What exists today:
-
-- The parser and DOM brick already build MathML elements in the MathML
-  namespace, with the HTML integration points and `annotation-xml` rules; the
-  `template_for` and streaming paths know MathML; MathML `a` gets the link
-  attributes and namespace-aware attribute adjustment.
-- `zip-wpt-harness` serves the whole suite over loopback HTTP/HTTPS, runs
-  `testharness.js` on V8, loads local scripts and fonts with `FontFace`, and
-  records one outcome per file.
-- `zip-wpt-reftest` renders page and reference in `zip-engine`, runs page
-  scripts (including `reftest-wait`), reads local stylesheets, loads local
-  `@font-face` files, paints block boxes, CSS backgrounds/borders/text and
-  decodes images, and can verify passes against Chromium with `--chromium`.
-- `zip-js/src/svg/geometry_layout.js` already computes HTML and SVG boxes for
-  `getBoundingClientRect` in the realm, with `style.rs` CSS parsing and
-  `document.fonts` stubbed.
-
-What is missing:
-
-- **Fonts and font metrics.** `document.fonts` is not iterable and has no
-  `FontFace.load()`, `add`/`delete`, `ready` or `load()`. The engine font loader
-  reads TTF/OTF but not WOFF, and exposes no OpenType `MATH` constants (axis
-  height, fraction rule thickness and gaps, script scaling, limit gaps,
-  radical constants), no glyph advances/bounds for math layout in the realm,
-  and no size-variant or stretchy-assembly data.
-- **MathML DOM and CSS.** There is no `MathMLElement` interface, no anchor
-  activation by keyboard, no MathML user-agent defaults, no presentation
-  attribute mapping (`displaystyle`, `scriptlevel`, `mathsize`, `mathcolor`,
-  `mathbackground`, `dir`, `mathvariant`, …) and none of the MathML Core CSS
-  properties (`math-style`, `math-depth`, `math-shift`, `display` on the math
-  root, `math` font defaults, `math` token scaling). `zip-style` has no MathML
-  property table.
-- **Layout.** Neither `geometry_layout.js` nor `zip-layout` has a MathML box:
-  no token metrics, `mrow`/`mstyle`, `mspace`, `mpadded`, `mfrac`, script
-  attachments, radicals, `mtable`, `menclose`, phantom, or operator spacing
-  and stretching. `getBoundingClientRect` answers generic HTML boxes, so the
-  feature-detection probes fail.
-- **Operators.** No operator dictionary defaults (lspace/rspace, largeop,
-  movablelimits, symmetric, stretchy, accent, fence, separator, form), no
-  character mirroring, no stretchy glyph assembly, no accent placement.
-- **Painting.** `zip-paint` paints text with the page font but has no MathML
-  box painter (baseline-aligned math glyphs, fraction bars, radical rules,
-  enclose notation, stretchy stacks, math box backgrounds/borders).
-- **Reftest scope and bookkeeping.** No `mathml` reftest expectation file, no
-  `--scope`/baseline path for it, no absolute `/fonts/...` `url()` in
-  `@font-face`, and the record's `mathml/` row currently hides all reftests in
-  the skip column.
+The phase gates below remain the working rule: each change is driven by a
+filtered run, checked with its directory gate, and recorded in the expectation
+files and the record's `mathml/` row.
 
 ## Decisions, before any code
 
@@ -133,6 +91,9 @@ What is missing:
    `--chromium auto` on a sample before the expectation line is removed.
 
 ## Phase 0: baseline and runner bookkeeping
+
+**State:** done. The two runners have their own expectation files, the record
+merges them by path, and the commands and merge rule are documented.
 
 No math behavior. Make the two runners see every in-scope file and record the
 truth before any fix.
@@ -279,8 +240,8 @@ then the layout-comparison files of `relations/css-styling/` and
 
 ## Phase 4: operators, spacing and stretching
 
-The largest failing group (`presentation-markup/operators/`, 55 testharness
-failures) and the reason many script and fraction boxes are slightly off.
+The largest failing group (`presentation-markup/operators/`) and the reason many
+script and fraction boxes are slightly off.
 
 - **Operator dictionary:** embed the Core dictionary and resolve `mo` properties
   in this order: explicit attribute > dictionary entry for the form > default

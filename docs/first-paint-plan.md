@@ -150,13 +150,24 @@ never from reading the code.
 
 | Run | Cases | Pass | Fail | Skip |
 |---|---|---|---|---|
-| `css/`, engine against engine | 18,990 | 5,045 | 8,873 | 5,072 |
-| `css/css-text`, engine against engine | 1,547 | 504 | 438 | 605 |
+| `css/`, engine against engine | 18,990 | 5,668 | 9,858 | 3,464 |
+| `css/css-text`, engine against engine | 1,547 | 642 | 744 | 161 |
 
-- Full run: 5,045 pass, 8,873 fail and 5,072 skip with reason 327 `script`,
-  1,165 `resource`, 1,555 `element`, 1,053 `text`, 955 `color` and 17 `missing`.
-  The expectation file comes from that run, 13,945 entries, and
-  `compare --complete` says `13945 expected outcomes matched`.
+- Full run: 5,668 pass, 9,858 fail and 3,464 skip with reason 615 `script`,
+  958 `resource`, 731 `element`, 166 `text`, 977 `color` and 17 `missing`.
+  The expectation file comes from that run, 13,322 entries, and
+  `compare --complete` says `13322 expected outcomes matched`.
+- The reftest runner now keeps a case when one page names Ahem and the other
+  page names no font: the engine draws Ahem for both pages, so 619 cases leave
+  the `text` skip. Self-collapsing block-in-inline margins collapse through
+  their parent, so `css/CSS2/box-display` passes 30 of 30 cases. Containment
+  sizing reads the logical `contain-intrinsic-inline-size` and
+  `contain-intrinsic-block-size` properties, flex items, replaced elements,
+  inline boxes, inline-grid and vertical writing modes, and grid tracks use
+  the contained height when the grid has an automatic height; duplicate
+  inline-flex painting is skipped. `css/css-sizing/contain-intrinsic-size`
+  goes from 12 fail to 3 fail, with 25 pass and 0 skip. The full run gains 623
+  pages net: 5,668 pass, 9,858 fail and 3,464 skip.
 - Images and resources (lot 1.3): `zip-paint::decode_image` decodes PNG, JPEG
   and ICO bytes; `zip-layout` sizes replaced `img` elements from their HTML
   `width`/`height` attributes, CSS size, intrinsic ratio, `object-fit` and
@@ -626,9 +637,9 @@ never from reading the code.
 
 - `cargo fmt --all -- --check`: clean.
 - `cargo clippy --workspace --all-targets -- -D warnings`: clean.
-- `cargo run -p zip-conformance -- check`: 13,945 entries, 8,873 known failures,
-  5,072 skipped.
-- `cargo run -p zip-conformance -- compare --complete`: 13,945 matched.
+- `cargo run -p zip-conformance -- check`: 13,322 entries, 9,858 known failures,
+  3,464 skipped.
+- `cargo run -p zip-conformance -- compare --complete`: 13,322 matched.
 - `cargo run -p zip-wpt-reftest -- --verify-passes --jobs 4 --references
   target/reftest-references` (before Solo Lot 2): 1,206 passes, 255 confirmed,
   951 disproved, 0 unverified, in 709 s. The disproved set is large because Chromium draws the
@@ -681,11 +692,11 @@ never from reading the code.
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance-status.md` says which scope it uses.
-- The full run of the pin gives 5,045 pass, 8,873 fail and 5,072 skip: 955
-  pairs paint the same single color (`color`), 1,053 have text in another font
-  or font form, 1,165 need a resource, 1,555 hold an element the engine cannot
-  paint, 327 keep the `script` skip and 17 lack the reference file. 5,045 of
-  18,990 files is 26.6%, and every other file carries a stated reason, as §16
+- The full run of the pin gives 5,668 pass, 9,858 fail and 3,464 skip: 977
+  pairs paint the same single color (`color`), 166 have text in another font
+  or font form, 958 need a resource, 731 hold an element the engine cannot
+  paint, 615 keep the `script` skip and 17 lack the reference file. 5,668 of
+  18,990 files is 29.8%, and every other file carries a stated reason, as §16
   requires.
 
 ## Risks

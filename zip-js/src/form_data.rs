@@ -888,6 +888,15 @@ const CLASSES: &str = r#"
     }
     var target = submissionTarget(form, submitter);
     var address = submissionAddress(form, submitter);
+    var policyDocument = form.ownerDocument || globalThis.document;
+    if (policyDocument !== null && policyDocument !== undefined &&
+        typeof globalThis.__zipCSPAllowFetch === 'function') {
+      var actionUrl = absoluteAddress(form, address);
+      if (globalThis.__zipCSPAllowFetch(policyDocument, 'form-action',
+            actionUrl, {effective: 'form-action', element: form}) === false) {
+        return;
+      }
+    }
     var query = queryOf(data, encoding);
     var payload = method === 'post' ? submissionPayload(form, data, encoding) : null;
     var url;
@@ -908,7 +917,7 @@ const CLASSES: &str = r#"
     }
     var replace = method === 'get' &&
       (actionAttribute === null || String(actionAttribute) === '');
-    var navigationWindow = formNavigationWindow(target);
+    var navigationWindow = target === '_blank' ? null : formNavigationWindow(target);
     if (navigationWindow !== null && navigationWindow !== undefined &&
         typeof navigationWindow.__zipNavigationNavigate === 'function') {
       var sourceElement = submitter !== null && submitter !== undefined
@@ -925,6 +934,12 @@ const CLASSES: &str = r#"
         });
       return;
     }
+    if (target === '_blank') {
+      if (typeof globalThis.open === 'function') {
+        globalThis.open(url, '_blank');
+      }
+      return;
+    }
     var hostTarget = target === '' || target === '_self' ||
       target === '_parent' || target === '_top';
     // A `POST` carries a body the frame loader cannot send, and a navigation of
@@ -932,12 +947,6 @@ const CLASSES: &str = r#"
     if (method === 'post' || hostTarget) {
       if (submitToHost(form, data, method, target, url, encoding)) return;
       if (method === 'post') return;
-    }
-    if (target === '_blank') {
-      if (typeof globalThis.open === 'function') {
-        globalThis.open(url, '_blank');
-      }
-      return;
     }
     if (!hostTarget && typeof globalThis.__zipNavigateFrame === 'function' &&
         globalThis.__zipNavigateFrame(target, url) === true) {

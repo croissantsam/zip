@@ -13,7 +13,7 @@ number, and keep the other sections free of counts.
 Counts from runs on 2026-12-14, 2026-12-15, 2026-12-16 and 2026-12-17, at pin `3d7a5a5`.
 Take new counts from a new run, never from this page.
 
-**WPT progress: 18,387 of 57,209 test files pass whole = 32.1 %.**
+**WPT progress: 19,053 of 57,209 test files pass whole = 33.3 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml` or `.svg` file under `tests/wpt`
 except `tools/`, excluding support and reference files (names with `-ref.`,
@@ -26,10 +26,10 @@ scope. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 18,387 | 32.1 % | — |
-| Fail | 20,754 | 36.3 % | 53.5 % |
-| Skip | 9,524 | 16.6 % | 24.5 % |
-| Not run | 8,544 | 14.9 % | 22.0 % |
+| Pass whole | 19,053 | 33.3 % | — |
+| Fail | 21,696 | 37.9 % | 56.9 % |
+| Skip | 7,916 | 13.8 % | 20.7 % |
+| Not run | 8,544 | 14.9 % | 22.4 % |
 | **Total** | **57,209** | **100 %** | **100 %** |
 
 A skipped file ran in a runner that could not test it. A file that is not run
@@ -39,21 +39,21 @@ has no runner yet.
 
 | Part | Test files | Pass | Fail | Skip | Not run | Remaining | Share of remaining |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `css/` reftests | 18,990 | 5,045 | 8,873 | 5,072 | 0 | 13,945 | 35.4 % |
-| Areas with no runner | 8,309 | 0 | 0 | 0 | 8,309 | 8,309 | 21.0 % |
-| `css/` testharness | 8,414 | 896 | 7,171 | 112 | 235 | 7,518 | 19.1 % |
-| `html/` outside parser | 8,949 | 3,653 | 3,424 | 1,872 | 0 | 5,296 | 13.4 % |
+| `css/` reftests | 18,990 | 5,668 | 9,858 | 3,464 | 0 | 13,322 | 34.9 % |
+| Areas with no runner | 8,309 | 0 | 0 | 0 | 8,309 | 8,309 | 21.8 % |
+| `css/` testharness | 8,414 | 896 | 7,171 | 112 | 235 | 7,518 | 19.7 % |
+| `html/` outside parser | 8,949 | 3,696 | 3,381 | 1,872 | 0 | 5,253 | 13.8 % |
 | `conformance-checkers/` | 4,172 | 4,081 | 0 | 91 | 0 | 91 | 0.2 % |
-| `svg/` | 1,587 | 837 | 2 | 748 | 0 | 750 | 1.9 % |
+| `svg/` | 1,587 | 837 | 2 | 748 | 0 | 750 | 2.0 % |
 | `referrer-policy/` | 1,483 | 1,482 | 0 | 1 | 0 | 1 | 0.0 % |
 | `content-security-policy/` | 899 | 626 | 261 | 12 | 0 | 273 | 0.7 % |
 | `mathml/` | 500 | 5 | 212 | 283 | 0 | 495 | 1.3 % |
 | `navigation-api/` | 494 | 277 | 171 | 46 | 0 | 217 | 0.6 % |
 | `mixed-content/` | 387 | 0 | 0 | 387 | 0 | 387 | 1.0 % |
-| `shadow-dom/` | 396 | 71 | 271 | 54 | 0 | 325 | 0.8 % |
-| `webvtt/` | 328 | 0 | 74 | 254 | 0 | 328 | 0.8 % |
+| `shadow-dom/` | 396 | 71 | 271 | 54 | 0 | 325 | 0.9 % |
+| `webvtt/` | 328 | 0 | 74 | 254 | 0 | 328 | 0.9 % |
 | `service-workers/` | 278 | 0 | 3 | 275 | 0 | 278 | 0.7 % |
-| `fetch/` | 278 | 28 | 37 | 213 | 0 | 250 | 0.6 % |
+| `fetch/` | 278 | 28 | 37 | 213 | 0 | 250 | 0.7 % |
 | `xhr/` | 245 | 159 | 79 | 7 | 0 | 86 | 0.2 % |
 | `dom/` | 692 | 568 | 114 | 10 | 0 | 124 | 0.3 % |
 | `wasm/` | 323 | 255 | 36 | 32 | 0 | 68 | 0.2 % |
@@ -61,7 +61,7 @@ has no runner yet.
 | `domparsing/` | 96 | 85 | 10 | 1 | 0 | 11 | 0.0 % |
 | `webaudio/` | 301 | 300 | 0 | 1 | 0 | 1 | 0.0 % |
 | `url/` | 6 | 5 | 1 | 0 | 0 | 1 | 0.0 % |
-| **Total** | **57,209** | **18,387** | **20,754** | **9,524** | **8,544** | **38,822** | **100 %** |
+| **Total** | **57,209** | **19,053** | **21,696** | **7,916** | **8,544** | **38,156** | **100 %** |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:
@@ -81,13 +81,13 @@ are 0 and Remaining equals Test files throughout:
 | `trusted-types/` | 235 | 0 | 0 | 0 | 235 | 235 | 0.6 % |
 | `workers/` | 232 | 0 | 0 | 0 | 232 | 232 | 0.6 % |
 | `webrtc/` | 225 | 0 | 0 | 0 | 225 | 225 | 0.6 % |
-| `custom-elements/` | 212 | 0 | 0 | 0 | 212 | 212 | 0.5 % |
-| `speculation-rules/` | 211 | 0 | 0 | 0 | 211 | 211 | 0.5 % |
+| `custom-elements/` | 212 | 0 | 0 | 0 | 212 | 212 | 0.6 % |
+| `speculation-rules/` | 211 | 0 | 0 | 0 | 211 | 211 | 0.6 % |
 | `editing/` | 199 | 0 | 0 | 0 | 199 | 199 | 0.5 % |
 | `upgrade-insecure-requests/` | 195 | 0 | 0 | 0 | 195 | 195 | 0.5 % |
 | `pointerevents/` | 194 | 0 | 0 | 0 | 194 | 194 | 0.5 % |
 | `accname/` | 181 | 0 | 0 | 0 | 181 | 181 | 0.5 % |
-| `webxr/` | 174 | 0 | 0 | 0 | 174 | 174 | 0.4 % |
+| `webxr/` | 174 | 0 | 0 | 0 | 174 | 174 | 0.5 % |
 | `core-aam/` | 169 | 0 | 0 | 0 | 169 | 169 | 0.4 % |
 | `intersection-observer/` | 164 | 0 | 0 | 0 | 164 | 164 | 0.4 % |
 | `web-animations/` | 162 | 0 | 0 | 0 | 162 | 162 | 0.4 % |
@@ -99,8 +99,8 @@ are 0 and Remaining equals Test files throughout:
 | `permissions-policy/` | 112 | 0 | 0 | 0 | 112 | 112 | 0.3 % |
 | `client-hints/` | 107 | 0 | 0 | 0 | 107 | 107 | 0.3 % |
 | `webmessaging/` | 106 | 0 | 0 | 0 | 106 | 106 | 0.3 % |
-| `encrypted-media/` | 99 | 0 | 0 | 0 | 99 | 99 | 0.2 % |
-| `media-source/` | 96 | 0 | 0 | 0 | 96 | 96 | 0.2 % |
+| `encrypted-media/` | 99 | 0 | 0 | 0 | 99 | 99 | 0.3 % |
+| `media-source/` | 96 | 0 | 0 | 0 | 96 | 96 | 0.3 % |
 | `fullscreen/` | 92 | 0 | 0 | 0 | 92 | 92 | 0.2 % |
 | `soft-navigation-heuristics/` | 92 | 0 | 0 | 0 | 92 | 92 | 0.2 % |
 | `resources/` | 90 | 0 | 0 | 0 | 90 | 90 | 0.2 % |
@@ -120,7 +120,7 @@ are 0 and Remaining equals Test files throughout:
 | `clipboard-apis/` | 61 | 0 | 0 | 0 | 61 | 61 | 0.2 % |
 | `mediacapture-streams/` | 60 | 0 | 0 | 0 | 60 | 60 | 0.2 % |
 | `signed-exchange/` | 60 | 0 | 0 | 0 | 60 | 60 | 0.2 % |
-| `navigation-timing/` | 59 | 0 | 0 | 0 | 59 | 59 | 0.1 % |
+| `navigation-timing/` | 59 | 0 | 0 | 0 | 59 | 59 | 0.2 % |
 | `long-animation-frame/` | 57 | 0 | 0 | 0 | 57 | 57 | 0.1 % |
 | `quirks/` | 56 | 0 | 0 | 0 | 56 | 56 | 0.1 % |
 | `paint-timing/` | 55 | 0 | 0 | 0 | 55 | 55 | 0.1 % |
@@ -294,7 +294,7 @@ are 0 and Remaining equals Test files throughout:
 | `web-monetization/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
 | `webrtc-ice/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
 | `webtransport/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
-| **Areas with no runner** | **8,309** | **0** | **0** | **0** | **8,309** | **8,309** | 21.0 % |
+| **Areas with no runner** | **8,309** | **0** | **0** | **0** | **8,309** | **8,309** | 21.8 % |
 
 The html5lib parser cases in `html/syntax/parsing/resources/*.dat` pass whole,
 and all 1,376 `url/` cases pass.
@@ -365,7 +365,7 @@ WPT holds the areas `css/`, `html/`, `svg/`, `mathml/`, `dom/`,
 | `zip-wpt-url` | Runs the `url/` cases against the URL brick |
 | `zip-wpt-validator` | Runs the `conformance-checkers/` documents against the `markup-validator` brick |
 | `zip-wpt-harness` | Runs the `dom/`, `domparsing/`, `mathml/`, `html/`, `url/`, `css/`, eight other areas and `fetch/` `testharness.js` cases over loopback HTTP and HTTPS |
-| `zip-wpt-reftest` | Renders and compares the `css/` reftests and a filtered `svg/` scope, and records the reason of every skip |
+| `zip-wpt-reftest` | Renders and compares the `css/` reftests, the `mathml/` reftests and a filtered `svg/` scope, and records the reason of every skip |
 
 Each runner writes one results file per run in the `zip-conformance` results
 format. A comparison with the expectation file decides pass or fail. A runner
@@ -719,6 +719,7 @@ and `wpt.url-harness.expectations` records `failure.html`, which still fails
 | `wpt.domparsing.expectations` | WPT `3d7a5a5` |
 | `wpt.html.expectations` | WPT `3d7a5a5` |
 | `wpt.mathml.expectations` | WPT `3d7a5a5` |
+| `wpt.mathml-reftest.expectations` | WPT `3d7a5a5` |
 | `wpt.conformance-checkers.expectations` | WPT `3d7a5a5` |
 | `wpt.svg.expectations` | WPT `3d7a5a5` |
 | `wpt.referrer-policy.expectations` | WPT `3d7a5a5` |
@@ -751,6 +752,13 @@ run, or an unreadable file, `2` a command line usage error.
 The format is documented in
 [`../tests/zip-expectations/README.md`](../tests/zip-expectations/README.md).
 
+For `mathml/`, the record row merges the two runners by path. The 217
+`testharness.js` files take their state from `zip-wpt-harness` and
+`wpt.mathml.expectations`; the 283 reftests take their state from
+`zip-wpt-reftest --filter mathml` and `wpt.mathml-reftest.expectations`.
+`zip-wpt-harness` writes a `skip` result for every reftest because it does not
+compare pixels; that line does not decide the reftest file's final state.
+
 ## Reproduce every number
 
 ```sh
@@ -781,11 +789,18 @@ cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.domparsing.expectations \
   --results target/wpt.domparsing.results --complete
 
-# Part 2d: the mathml cases, then compare.
+# Part 2d: the MathML testharness cases and reftests, then compare.
+# `zip-wpt-harness` owns the 217 testharness files; its skip lines for the 283
+# reftests are not their final state. `zip-wpt-reftest` owns those 283 files.
 cargo run -p zip-wpt-harness -- mathml --out target/wpt.mathml.results --details
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.mathml.expectations \
   --results target/wpt.mathml.results --complete
+cargo run -p zip-wpt-reftest -- --filter mathml \
+  --out target/wpt.mathml-reftest.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.mathml-reftest.expectations \
+  --results target/wpt.mathml-reftest.results --complete
 
 # Part 2e: the eight area harnesses, then compare.
 for area in svg referrer-policy content-security-policy mixed-content \

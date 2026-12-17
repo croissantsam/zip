@@ -319,6 +319,7 @@ fn layout_children_floating(
         if !is_block_child(document, child, styles)
             && !flex::is_flex(style)
             && !float::block_level(style)
+            && scheme(style) != Scheme::Absolute
         {
             continue;
         }

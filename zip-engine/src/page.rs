@@ -492,8 +492,19 @@ impl Page {
         let mut fonts = self.fonts.borrow().clone();
         let mut images = HashMap::new();
         let mut sizes = HashMap::new();
+        let mut resolved = None;
         let layout = match self.document.as_ref() {
-            Some(document) => {
+            Some(original) => {
+                let document = if let Some(loader) = self.resource_loader.as_ref()
+                    && super::svg_resources::has_external_svg_reference(original)
+                {
+                    let mut copy = original.clone();
+                    let load = |url: &str| (loader.0)(url);
+                    super::svg_resources::inline_external_svg_resources(&mut copy, &load);
+                    &*resolved.insert(copy)
+                } else {
+                    original
+                };
                 if let Some(loader) = self.resource_loader.as_ref() {
                     let mut urls = Vec::new();
                     let mut styles = Vec::new();

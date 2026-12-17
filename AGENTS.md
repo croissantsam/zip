@@ -96,10 +96,14 @@ cargo run -p zip-wpt-harness -- domparsing --out target/wpt.domparsing.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.domparsing.expectations \
   --results target/wpt.domparsing.results --complete
-cargo run -p zip-wpt-harness -- mathml --out target/wpt.mathml.results
+cargo run -p zip-wpt-harness -- mathml --out target/wpt.mathml.results --details
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.mathml.expectations \
   --results target/wpt.mathml.results --complete
+cargo run -p zip-wpt-reftest -- --filter mathml --out target/wpt.mathml-reftest.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.mathml-reftest.expectations \
+  --results target/wpt.mathml-reftest.results --complete
 for area in svg referrer-policy content-security-policy mixed-content \
   service-workers shadow-dom navigation-api webvtt; do
   cargo run -p zip-wpt-harness -- "$area" --out "target/wpt.$area.results"
@@ -297,9 +301,13 @@ and part of `fetch/` over loopback HTTP; the page APIs that Zip lacks are the
 usual cause of a failure or a time out. The baselines live in
 `tests/zip-expectations/wpt.dom.expectations`,
 `wpt.domparsing.expectations`, `wpt.mathml.expectations`,
-`wpt.<area>.expectations` for the eight areas, and `wpt.fetch.expectations`. `zip-wpt-reftest` renders the `css/` reftests and
-compares the pixels, with `wpt.reftest.expectations`. The counts live in
-`docs/conformance-status.md`.
+`wpt.<area>.expectations` for the eight areas, and `wpt.fetch.expectations`.
+`zip-wpt-harness` owns the 217 MathML `testharness.js` files;
+`zip-wpt-reftest` owns the 283 MathML reftests in
+`wpt.mathml-reftest.expectations` (its harness skip lines for those reftests do
+not count as their final state). `zip-wpt-reftest` also renders the `css/`
+reftests and compares the pixels, with `wpt.reftest.expectations`. The counts
+live in `docs/conformance-status.md`.
 
 Engine navigation is synchronous and accepts `about:blank` and non-base64
 `data:text/html` URLs. Network navigation arrives with M4. The first paint

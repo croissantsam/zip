@@ -1285,6 +1285,14 @@ const FRAMES: &str = r#"
       origin: here.origin, protocol: here.protocol, host: here.host,
       hostname: here.hostname, port: here.port, pathname: here.pathname
     };
+    try {
+      Object.defineProperty(window_, 'origin', {
+        get: function () {
+          return window_.__zipOpaqueOrigin === true ? 'null' : object.origin;
+        },
+        configurable: true
+      });
+    } catch (error) {}
     function sync(url) {
       object.origin = url.origin;
       object.protocol = url.protocol;
@@ -1690,6 +1698,8 @@ const FRAMES: &str = r#"
     var responseCsp = null;
     var responseCspReportOnly = null;
     var responseAllowCspFrom = null;
+    var responseReportingEndpoints = null;
+    var responseReportTo = null;
     var frameAncestorsBlocked = false;
     if (source.slice(0, 4) === 'src:' && /^blob:/i.test(url) &&
         typeof globalThis.__zipObjectUrl === 'function' &&
@@ -1732,16 +1742,26 @@ const FRAMES: &str = r#"
           content.allowCspFrom !== '') {
         responseAllowCspFrom = content.allowCspFrom;
       }
+      if (typeof content.reportingEndpoints === 'string' &&
+          content.reportingEndpoints !== '') {
+        responseReportingEndpoints = content.reportingEndpoints;
+      }
+      if (typeof content.reportTo === 'string' &&
+          content.reportTo !== '') {
+        responseReportTo = content.reportTo;
+      }
       if (typeof content.contentType === 'string') {
         responseCharset = typeof globalThis.__zipMimeCharset === 'function'
           ? globalThis.__zipMimeCharset(content.contentType) : null;
         responseType = content.contentType.split(';')[0].trim().toLowerCase();
       }
+      var redirectDirective = submission !== undefined && submission !== null
+        ? 'form-action' : frameDirective;
       if (finalUrl !== '' && finalUrl !== loadUrl &&
           parentCspDocument !== null && parentCspDocument !== undefined &&
           typeof globalThis.__zipCSPAllowFetch === 'function' &&
-          globalThis.__zipCSPAllowFetch(parentCspDocument, frameDirective,
-            finalUrl, {effective: frameDirective, element: frame,
+          globalThis.__zipCSPAllowFetch(parentCspDocument, redirectDirective,
+            finalUrl, {effective: redirectDirective, element: frame,
               blockedURI: loadUrl}) === false) {
         frameCspBlocked = true;
         try { frame.__zipCspBlocked = true; } catch (error) {}
@@ -1851,7 +1871,8 @@ const FRAMES: &str = r#"
           try { frame.__zipCspBlocked = true; } catch (error) {}
           if (typeof globalThis.__zipCSPReportFrameAncestors === 'function') {
             globalThis.__zipCSPReportFrameAncestors(
-              responseCsp, 'enforce', finalUrl || loadUrl, reportAncestor);
+              responseCsp, 'enforce', finalUrl || loadUrl, reportAncestor,
+              responseReportingEndpoints, responseReportTo);
           }
         }
         if (responseCspReportOnly !== null &&
@@ -1859,7 +1880,8 @@ const FRAMES: &str = r#"
               responseCspReportOnly, ancestors, finalUrl || loadUrl) &&
             typeof globalThis.__zipCSPReportFrameAncestors === 'function') {
           globalThis.__zipCSPReportFrameAncestors(
-            responseCspReportOnly, 'report-only', finalUrl || loadUrl, reportAncestor);
+            responseCspReportOnly, 'report-only', finalUrl || loadUrl, reportAncestor,
+            responseReportingEndpoints, responseReportTo);
         }
       }
     }
@@ -1924,11 +1946,15 @@ const FRAMES: &str = r#"
       window_.__zipOpaqueOrigin = true;
       window_.__zipCspOpaqueBlocked = true;
     }
+    var popupFrame = frame.__zipPopup === true ||
+      (frame.__zipPopupOpener !== undefined && frame.__zipPopupOpener !== null);
     Object.defineProperty(window_, 'parent', {
-      value: globalThis, writable: true, configurable: true
+      value: popupFrame ? window_ : globalThis,
+      writable: true, configurable: true
     });
     Object.defineProperty(window_, 'top', {
-      value: globalThis.top || globalThis, writable: true, configurable: true
+      value: popupFrame ? window_ : (globalThis.top || globalThis),
+      writable: true, configurable: true
     });
     window_.frameElement = frame;
     for (var index = 0; index < TIMERS.length; index++) {
@@ -2120,6 +2146,12 @@ const FRAMES: &str = r#"
       referrer = currentReferrer;
     }
     document_.__zipReferrer = typeof referrer === 'string' ? referrer : '';
+    if (responseReportingEndpoints !== null) {
+      document_.__zipReportingEndpoints = responseReportingEndpoints;
+    }
+    if (responseReportTo !== null) {
+      document_.__zipReportTo = responseReportTo;
+    }
     if (typeof window_.__zipCSPAddPolicy === 'function') {
       var policyParent = frame.ownerDocument || globalThis.document;
       var inherit = isSrcdoc || url === '' || url === 'about:blank' ||
@@ -3436,6 +3468,8 @@ fn load_frame_resource(
                     content_security_policy: Vec::new(),
                     content_security_policy_report_only: Vec::new(),
                     allow_csp_from: None,
+                    reporting_endpoints: None,
+                    report_to: None,
                     url: url.clone(),
                     url_list: vec![url.clone()],
                 }
@@ -3492,6 +3526,17 @@ fn load_frame_resource(
     }
     if let Some(allow) = source.allow_csp_from.as_deref()
         && let (Some(key), Some(value)) = (string(scope, "allowCspFrom"), string(scope, allow))
+    {
+        let _ = object.set(scope, key.into(), value.into());
+    }
+    if let Some(endpoints) = source.reporting_endpoints.as_deref()
+        && let (Some(key), Some(value)) =
+            (string(scope, "reportingEndpoints"), string(scope, endpoints))
+    {
+        let _ = object.set(scope, key.into(), value.into());
+    }
+    if let Some(report_to) = source.report_to.as_deref()
+        && let (Some(key), Some(value)) = (string(scope, "reportTo"), string(scope, report_to))
     {
         let _ = object.set(scope, key.into(), value.into());
     }

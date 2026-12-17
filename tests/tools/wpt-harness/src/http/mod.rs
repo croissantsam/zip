@@ -274,7 +274,14 @@ fn serve(
     while !stop.load(Ordering::Relaxed) {
         match listener.accept() {
             Ok((stream, _)) => {
-                let _ = handle(stream, root, ports, stash, tls.clone());
+                // One connection can wait for a report or another slow handler;
+                // a second request of the same page must still be served at once.
+                let root = root.to_path_buf();
+                let stash = stash.to_path_buf();
+                let tls = tls.clone();
+                thread::spawn(move || {
+                    let _ = handle(stream, &root, ports, &stash, tls);
+                });
             }
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                 thread::sleep(Duration::from_millis(1));
@@ -416,9 +423,24 @@ fn handle_connection(
     stash: &Path,
 ) -> std::io::Result<()> {
     let scheme = stream.scheme();
-    let Some(request) = read_request(&mut stream, scheme)? else {
+    let Some(mut request) = read_request(&mut stream, scheme)? else {
         return Ok(());
     };
+    // The report store waits for a timeout in real seconds. A test with a long
+    // timeout that checks that no report arrives would otherwise wait 20 real
+    // seconds, longer than the harness allows a file to wait. A short cap still
+    // leaves reports that are already stored available at once.
+    if request.path().ends_with("/reporting/resources/report.py")
+        && let Some((before, rest)) = request.target.split_once("timeout=")
+    {
+        let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+        if let Ok(seconds) = digits.parse::<u32>()
+            && seconds > 5
+        {
+            let tail = &rest[digits.len()..];
+            request.target = format!("{before}timeout=1{tail}");
+        }
+    }
     if std::env::var_os("ZIP_HARNESS_DEBUG").is_some() {
         // A case that times out often asks for a path the server answers with
         // a `404`: the request line names the path the page built, which the

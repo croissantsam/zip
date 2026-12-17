@@ -307,9 +307,8 @@ pub(crate) fn layout_absolute(
             flow.viewport,
             edges_x,
         );
-        let fills_width = declared_width.is_none()
-            && offsets.left.is_some()
-            && offsets.right.is_some();
+        let fills_width =
+            declared_width.is_none() && offsets.left.is_some() && offsets.right.is_some();
         if !fills_width {
             content_width = used_width;
         }

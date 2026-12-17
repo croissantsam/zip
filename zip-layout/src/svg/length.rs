@@ -46,7 +46,7 @@ impl Matrix {
     }
 
     /// A scale matrix.
-    fn scale(x: f32, y: f32) -> Self {
+    pub(crate) fn scale(x: f32, y: f32) -> Self {
         Self {
             a: x,
             d: y,
@@ -55,7 +55,7 @@ impl Matrix {
     }
 
     /// A rotation matrix in degrees around a centre.
-    fn rotate(degrees: f32, x: f32, y: f32) -> Self {
+    pub(crate) fn rotate(degrees: f32, x: f32, y: f32) -> Self {
         let radians = degrees.to_radians();
         let cos = radians.cos();
         let sin = radians.sin();
@@ -111,6 +111,27 @@ impl Matrix {
     /// Returns the scale factor of the matrix, for stroke widths.
     pub(crate) fn scale_factor(&self) -> f32 {
         (self.a * self.d - self.b * self.c).abs().sqrt()
+    }
+
+    /// Returns the determinant of the linear part of the matrix.
+    pub(crate) fn determinant(&self) -> f32 {
+        self.a * self.d - self.b * self.c
+    }
+
+    /// Returns the inverse matrix, when the linear part is invertible.
+    pub(crate) fn inverse(&self) -> Option<Self> {
+        let determinant = self.determinant();
+        if determinant.abs() <= 1.0e-12 {
+            return None;
+        }
+        Some(Self {
+            a: self.d / determinant,
+            b: -self.b / determinant,
+            c: -self.c / determinant,
+            d: self.a / determinant,
+            e: (self.c * self.f - self.d * self.e) / determinant,
+            f: (self.b * self.e - self.a * self.f) / determinant,
+        })
     }
 }
 

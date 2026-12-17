@@ -868,7 +868,7 @@ fn page_need(probe: &Probe, suite: &Path, page: &str) -> Option<Need> {
     }
     for css in probe.style_sources() {
         for url in css_urls(css) {
-            if !supported_local(suite, page, &url) {
+            if !url.starts_with('#') && !supported_local(suite, page, &url) {
                 return Some(Need::Resource("url()".to_owned()));
             }
         }
@@ -1054,5 +1054,8 @@ fn is_html(name: &str) -> bool {
     let Some(extension) = name.rsplit_once('.') else {
         return false;
     };
-    extension.1.eq_ignore_ascii_case("html") || extension.1.eq_ignore_ascii_case("htm")
+    extension.1.eq_ignore_ascii_case("html")
+        || extension.1.eq_ignore_ascii_case("htm")
+        || extension.1.eq_ignore_ascii_case("xhtml")
+        || extension.1.eq_ignore_ascii_case("xht")
 }

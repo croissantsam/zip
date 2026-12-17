@@ -121,7 +121,11 @@ pub(super) fn min_content_width(tokens: &[Token], fonts: &FontSet) -> f32 {
                 current += preferred_width(group, fonts);
             }
             Token::Control(control) => current += control.outer_width(),
-            Token::Inline(inside) => current += inside.outer_width(fonts),
+            Token::Inline(inside) => {
+                let advance = inside.outer_width(fonts);
+                widest = widest.max(current).max(current + advance);
+                current += advance;
+            }
         }
     }
     widest.max(current).max(0.0)

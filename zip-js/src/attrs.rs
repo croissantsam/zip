@@ -1347,11 +1347,22 @@ fn attribute_set(
     } else {
         None
     };
+    let is_html = with_session(|session| {
+        session.document.element_namespace_uri(node) == Some("http://www.w3.org/1999/xhtml")
+    })
+    .unwrap_or(false);
+    let local_name = if is_html {
+        name.to_ascii_lowercase()
+    } else {
+        name.clone()
+    };
     let written = with_session_mut(|session| match name.split_once(':') {
         Some((prefix, local)) if !prefix.is_empty() && !local.is_empty() => session
             .document
             .set_attribute_with_prefix(node, prefix, local, &value),
-        _ => session.document.set_attribute(node, &name, &value),
+        _ => session
+            .document
+            .set_attribute_ns(node, "", None, &local_name, &value),
     });
     match written {
         Some(Ok(())) => {

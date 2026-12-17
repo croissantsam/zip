@@ -232,6 +232,7 @@ pub(super) fn layout(
             let end = item_end(flow, items, index);
             let style = styles.get(items[index].node);
             let outer = outer_height(&items[index], style, content.width);
+            let margin_top = vertical_margin(style, PropertyId::MarginTop, content.width);
             let item = &mut items[index];
             let dy = match align_self(style, align) {
                 Align::Start => {
@@ -259,7 +260,7 @@ pub(super) fn layout(
                     0.0
                 }
             };
-            move_item(flow, item, end, 0.0, info.top + dy);
+            move_item(flow, item, end, 0.0, info.top + dy + margin_top);
         }
     }
     let total_main: usize = groups

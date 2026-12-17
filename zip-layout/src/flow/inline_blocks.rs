@@ -57,6 +57,7 @@ fn block_level(document: &Document, node: NodeId, styles: &ComputedStyles<'_>) -
         || flex::is_flex(style)
         || grid::is_grid(style)
         || float::block_level(style)
+        || scheme(style) == Scheme::Absolute
 }
 
 /// Collects the blocks that an inline element holds, and reports whether the

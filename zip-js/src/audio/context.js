@@ -431,9 +431,9 @@ function renderQuantum(context, maxCount) {
   }
 }
 
-function audioRealmIsFullyActive() {
+function audioRealmIsFullyActive(realmGlobal) {
   try {
-    var current = globalThis;
+    var current = realmGlobal !== undefined ? realmGlobal : globalThis;
     for (var depth = 0; current !== null && current !== undefined && depth < 32; depth += 1) {
       if (current.__zipFrameActive === false) {
         return false;
@@ -951,7 +951,8 @@ function decodeWav(view, length, sampleRate) {
 // OfflineAudioContext
 
 function OfflineAudioContext(options, length, sampleRate) {
-  if (!audioRealmIsFullyActive()) {
+  var realmGlobal = (new.target && new.target.__zipRealmGlobal) || globalThis;
+  if (!audioRealmIsFullyActive(realmGlobal)) {
     throw audioDomError('InvalidStateError', 'The document is not fully active');
   }
   var channels;
@@ -1255,7 +1256,8 @@ Object.defineProperty(OfflineAudioContext.prototype, Symbol.toStringTag, {
 // AudioContext
 
 function AudioContext(options) {
-  if (!audioRealmIsFullyActive()) {
+  var realmGlobal = (new.target && new.target.__zipRealmGlobal) || globalThis;
+  if (!audioRealmIsFullyActive(realmGlobal)) {
     throw audioDomError('InvalidStateError', 'The document is not fully active');
   }
   if (options !== undefined && options !== null && !isObject(options)) {
@@ -2458,7 +2460,9 @@ globalThis.AudioPlaybackStats = AudioPlaybackStats;
 globalThis.AudioSinkInfo = AudioSinkInfo;
 globalThis.BaseAudioContext = BaseAudioContext;
 globalThis.OfflineAudioContext = OfflineAudioContext;
+OfflineAudioContext.__zipRealmGlobal = globalThis;
 globalThis.AudioContext = AudioContext;
+AudioContext.__zipRealmGlobal = globalThis;
 installEventHandlerAttribute(BaseAudioContext.prototype, 'onstatechange', 'statechange');
 installEventHandlerAttribute(OfflineAudioContext.prototype, 'oncomplete', 'complete');
 installEventHandlerAttribute(AudioContext.prototype, 'onsinkchange', 'sinkchange');

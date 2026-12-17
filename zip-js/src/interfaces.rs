@@ -1066,16 +1066,27 @@ const CLASSES: &str = r#"
     while (current !== null && current !== undefined && current.nodeType === 1) {
       var value = null;
       if (typeof current.getAttribute === 'function') {
-        value = current.getAttribute('lang');
+        var isHtml = current.namespaceURI === 'http://www.w3.org/1999/xhtml';
+        if (isHtml) {
+          value = current.getAttribute('lang');
+        }
         if (value === null || value === undefined) {
           value = current.getAttributeNS && current.getAttributeNS(
             'http://www.w3.org/XML/1998/namespace', 'lang');
         }
       }
-      if (value !== null && value !== undefined && String(value) !== '') {
+      if (value !== null && value !== undefined) {
         return String(value);
       }
-      current = current.parentElement;
+      var parent = current.parentElement;
+      if (parent === null || parent === undefined) {
+        var parentNode = current.parentNode;
+        if (parentNode !== null && parentNode !== undefined &&
+            parentNode.nodeType === 11 && parentNode.host) {
+          parent = parentNode.host;
+        }
+      }
+      current = parent;
     }
     var document_ = element.ownerDocument || globalThis.document;
     if (document_ !== null && document_ !== undefined &&

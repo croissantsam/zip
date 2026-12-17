@@ -98,6 +98,8 @@ pub(super) struct InlineBox {
     pub(super) rtl: bool,
     /// Width of the line the box stands in, which bounds an automatic width.
     available: f32,
+    /// The margins of the box: top, right, bottom, left.
+    margins: [f32; 4],
     /// Where the box stands in its line: its `vertical-align`.
     vertical: Vertical,
     /// The element the box stands for, whose block children it lays out.
@@ -183,6 +185,12 @@ impl InlineBox {
             align: super::style::alignment(computed, rtl),
             rtl,
             available: available.max(0.0),
+            margins: [
+                crate::vertical_margin(computed, PropertyId::MarginTop, available),
+                crate::margin_px(computed, PropertyId::MarginRight, available),
+                crate::vertical_margin(computed, PropertyId::MarginBottom, available),
+                crate::margin_px(computed, PropertyId::MarginLeft, available),
+            ],
             vertical,
             node,
             blocks,
@@ -292,15 +300,35 @@ impl InlineBox {
     }
 
     /// Width of the border box, padding and border included.
-    pub(super) fn outer_width(&self, fonts: &FontSet) -> f32 {
+    pub(super) fn box_width(&self, fonts: &FontSet) -> f32 {
         let padding = self.padding();
         self.width(fonts) + padding[1] + padding[3] + 2.0 * self.border()
     }
 
     /// Height of the border box, padding and border included.
-    pub(super) fn outer_height(&self, fonts: &FontSet) -> f32 {
+    pub(super) fn box_height(&self, fonts: &FontSet) -> f32 {
         let padding = self.padding();
         self.height(fonts) + padding[0] + padding[2] + 2.0 * self.border()
+    }
+
+    /// Width of the margin box the line advances by.
+    pub(super) fn outer_width(&self, fonts: &FontSet) -> f32 {
+        self.box_width(fonts) + self.margins[1] + self.margins[3]
+    }
+
+    /// Height of the margin box the line grows by.
+    pub(super) fn outer_height(&self, fonts: &FontSet) -> f32 {
+        self.box_height(fonts) + self.margins[0] + self.margins[2]
+    }
+
+    /// Left margin of the box.
+    pub(super) fn margin_left(&self) -> f32 {
+        self.margins[3]
+    }
+
+    /// Top margin of the box.
+    pub(super) fn margin_top(&self) -> f32 {
+        self.margins[0]
     }
 
     /// Offset of the content box from the top left corner of the border box.

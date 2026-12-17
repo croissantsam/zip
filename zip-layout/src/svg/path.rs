@@ -4,8 +4,16 @@
 //! `m` starts one subpath, and `Z` or `z` repeats the first point at the end so
 //! the stroke closes the outline.
 
+/// One subpath of straight segments, with whether it ended in a close command.
+pub(crate) struct Subpath {
+    /// Points of the subpath. A closed subpath ends on its first point.
+    pub points: Vec<[f32; 2]>,
+    /// True when the subpath ended in `Z` or `z`.
+    pub closed: bool,
+}
+
 /// Parses one `d` attribute into subpaths of straight segments.
-pub(crate) fn parse_path(data: &str) -> Vec<Vec<[f32; 2]>> {
+pub(crate) fn parse_path(data: &str) -> Vec<Subpath> {
     let mut reader = Reader {
         bytes: data.as_bytes(),
         pos: 0,
@@ -27,7 +35,7 @@ struct Reader<'a> {
     start: [f32; 2],
     last_cubic: Option<[f32; 2]>,
     last_quad: Option<[f32; 2]>,
-    subpaths: Vec<Vec<[f32; 2]>>,
+    subpaths: Vec<Subpath>,
     active: Option<Vec<[f32; 2]>>,
 }
 
@@ -77,7 +85,10 @@ impl Reader<'_> {
                         if points.last() != Some(&self.start) {
                             points.push(self.start);
                         }
-                        self.subpaths.push(points);
+                        self.subpaths.push(Subpath {
+                            points,
+                            closed: true,
+                        });
                     }
                     self.current = self.start;
                     command = None;
@@ -194,7 +205,10 @@ impl Reader<'_> {
     fn finish_subpath(&mut self) -> bool {
         if let Some(points) = self.active.take() {
             if points.len() > 1 {
-                self.subpaths.push(points);
+                self.subpaths.push(Subpath {
+                    points,
+                    closed: false,
+                });
                 self.active = Some(Vec::new());
             } else {
                 self.active = Some(points);

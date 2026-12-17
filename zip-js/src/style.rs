@@ -1139,9 +1139,9 @@ const CLASSES: &str = r#"
       var mathParent = element.parentNode;
       if (isMathmlElement(mathParent)) {
         var parentTag = String(mathParent.localName || '').toLowerCase();
-        if ((parentTag === 'semantics' || parentTag === 'maction') &&
-            childElementIndex(mathParent, element) > 0) {
-          return 'none';
+        if (parentTag === 'semantics' || parentTag === 'maction') {
+          if (childElementIndex(mathParent, element) > 0) return 'none';
+          return 'block math';
         }
       }
       if (tag === 'math') {
@@ -1371,9 +1371,14 @@ const CLASSES: &str = r#"
     enumerable: true, configurable: true
   });
   globalThis.CSSImportRule = CSSImportRule;
+  function StyleSheet() {
+    throw new TypeError('Illegal constructor');
+  }
+  globalThis.StyleSheet = StyleSheet;
   function CSSStyleSheet() {
     throw new TypeError('Illegal constructor');
   }
+  Object.setPrototypeOf(CSSStyleSheet.prototype, StyleSheet.prototype);
   Object.defineProperty(CSSStyleSheet.prototype, Symbol.toStringTag, {
     value: 'CSSStyleSheet', configurable: true
   });
@@ -1633,7 +1638,7 @@ const CLASSES: &str = r#"
     var raw = typeof element.getAttribute === 'function'
       ? element.getAttribute('rel') : null;
     if (raw === null || raw === undefined) return [];
-    return String(raw).toLowerCase().split(/\s+/).filter(function (token) {
+    return String(raw).toLowerCase().split(/[\t\n\f\r ]+/).filter(function (token) {
       return token !== '';
     });
   }
@@ -1936,13 +1941,30 @@ const CLASSES: &str = r#"
         link.localName !== 'link') {
       return;
     }
+    if (isStylesheetLink(link) && isAlternateLink(link)) {
+      var alternateTitle = link.getAttribute('title');
+      if (alternateTitle === null || alternateTitle === undefined ||
+          String(alternateTitle).trim() === '') {
+        return;
+      }
+    }
     if (!isStylesheetLink(link)) {
       var rel = relTokens(link);
       if (rel.indexOf('preload') !== -1) {
         var asValue = typeof link.getAttribute === 'function'
           ? link.getAttribute('as') : null;
-        if (asValue !== null && asValue !== undefined &&
-            String(asValue).trim().toLowerCase() === 'font') {
+        if (asValue !== null && asValue !== undefined) {
+          var asName = String(asValue).trim().toLowerCase();
+          var preloadDirective = asName === 'font' ? 'font-src'
+            : asName === 'image' ? 'img-src'
+            : asName === 'script' ? 'script-src'
+            : asName === 'style' ? 'style-src'
+            : asName === 'audio' || asName === 'video' || asName === 'track'
+              ? 'media-src'
+            : asName === 'document' || asName === 'iframe' ? 'frame-src'
+            : asName === 'fetch' ? 'connect-src'
+            : asName === 'manifest' ? 'manifest-src'
+            : 'default-src';
           var preloadOwner = link.ownerDocument;
           var preloadInfo = cssPageInfo(link);
           var preloadHref = typeof link.getAttribute === 'function'
@@ -1954,12 +1976,12 @@ const CLASSES: &str = r#"
               preloadOwner !== null && preloadOwner !== undefined &&
               typeof globalThis.__zipCSPAllowFetch === 'function') {
             preloadAllowed = globalThis.__zipCSPAllowFetch(
-              preloadOwner, 'font-src', preloadUrl,
-              {element: link}) !== false;
+              preloadOwner, preloadDirective, preloadUrl,
+              {element: link, effective: preloadDirective}) !== false;
           }
-          setTimeout(function () {
+          Promise.resolve().then(function () {
             dispatchLinkEvent(link, preloadAllowed ? 'load' : 'error');
-          }, 0);
+          });
         }
       }
       return;
@@ -2166,6 +2188,42 @@ const CLASSES: &str = r#"
     walk(document_);
   };
 
+  var BACKGROUND_CHECKS = typeof WeakMap === 'function' ? new WeakMap() : null;
+
+  function checkBackgroundImageCSP(element) {
+    if (element === null || element === undefined || element.nodeType !== 1 ||
+        element.isConnected !== true ||
+        typeof globalThis.__zipCSPAllowFetch !== 'function') {
+      return;
+    }
+    var document_ = element.ownerDocument;
+    if (document_ === null || document_ === undefined) return;
+    var items = computedItems(element, '');
+    var position = find(items, 'background-image');
+    if (position === -1) return;
+    var value = absolutizeCssUrls(items[position].value, element);
+    var pattern = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)/gi;
+    var urls = [];
+    var match;
+    while ((match = pattern.exec(value)) !== null) {
+      var raw = match[1] !== undefined ? match[1]
+        : (match[2] !== undefined ? match[2] : match[3]);
+      var url = String(raw === undefined ? '' : raw).trim();
+      if (url !== '' && url !== 'none') urls.push(url);
+    }
+    if (urls.length === 0) return;
+    var key = urls.join('\n');
+    if (BACKGROUND_CHECKS !== null) {
+      var seen = BACKGROUND_CHECKS.get(element);
+      if (seen === key) return;
+      BACKGROUND_CHECKS.set(element, key);
+    }
+    for (var index = 0; index < urls.length; index++) {
+      globalThis.__zipCSPAllowFetch(document_, 'img-src', urls[index],
+        {effective: 'img-src', element: element, noPosition: true});
+    }
+  }
+
   function triggerStyleAttribute(element, name, value) {
     if (element === null || typeof element !== 'object' ||
         element.nodeType !== 1) {
@@ -2173,6 +2231,25 @@ const CLASSES: &str = r#"
     }
     var key = String(name).toLowerCase();
     var text = value === null || value === undefined ? '' : String(value);
+    if (element.localName === 'link' &&
+        (key === 'rel' || key === 'type' || key === 'media' ||
+         key === 'title' || key === 'href')) {
+      if (key === 'media' || key === 'title' || key === 'type') {
+        return;
+      }
+      if (LINK_STATE.has(element)) {
+        LINK_STATE.delete(element);
+        LINK_SHEETS.delete(element);
+      }
+      if (isStylesheetLink(element)) {
+        globalThis.__zipProcessLink(element);
+      }
+      return;
+    }
+    if (key === 'class' || key === 'id') {
+      try { checkBackgroundImageCSP(element); } catch (error) {}
+      return;
+    }
     if (key === 'style') {
       if (globalThis.__zipCSPBypassStyleAttribute !== true &&
           typeof globalThis.__zipCSPAllowStyle === 'function' &&
@@ -2182,6 +2259,7 @@ const CLASSES: &str = r#"
       }
       element.__zipCSPBlockedStyleAttr = null;
       globalThis.__zipTriggerInlineStyle(element, text);
+      try { checkBackgroundImageCSP(element); } catch (error) {}
       try {
         if (typeof globalThis.__zipNotifyFrameVisibilityChange === 'function') {
           globalThis.__zipNotifyFrameVisibilityChange();
@@ -2264,6 +2342,8 @@ const CLASSES: &str = r#"
           '\u0001' + rulesKey(sheetRulesForNode(node)));
       } else if (node.localName === 'link') {
         parts.push('l' + (linkActive(node) ? '1' : '0') +
+          '\u0001' + (node.getAttribute('media') || '') +
+          '\u0001' + (styleMediaMatches(node) ? '1' : '0') +
           '\u0001' + (node.getAttribute('rel') || '') +
           '\u0001' + (node.getAttribute('title') || '') +
           '\u0001' + (node.getAttribute('href') || '') +
@@ -2308,7 +2388,8 @@ const CLASSES: &str = r#"
         for (var at = 0; at < styleRules.length; at++) {
           rules.push(styleRules[at]);
         }
-      } else if (node.localName === 'link' && linkActive(node)) {
+      } else if (node.localName === 'link' && linkActive(node) &&
+          styleMediaMatches(node)) {
         var linkRules = sheetRulesForNode(node);
         for (var pos = 0; pos < linkRules.length; pos++) {
           rules.push(linkRules[pos]);

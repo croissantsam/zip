@@ -22,13 +22,14 @@ use crate::RgbaImage;
 use crate::rect::{self, Rect};
 use zip_layout::{CornerShape, Gradient};
 
-/// Paints the gradient of a box over its background, inside its border box.
+/// Paints a gradient over `area` with the geometry of the unclipped box `line`.
 ///
 /// No stop paints nothing, so a box with no gradient keeps its background, and
 /// one stop paints that color, as a gradient with two equal stops does.
-pub(crate) fn paint(
+pub(crate) fn paint_in(
     image: &mut RgbaImage,
-    frame: Rect,
+    area: Rect,
+    line: Rect,
     gradient: &Gradient,
     radius: f32,
     shape: CornerShape,
@@ -36,8 +37,8 @@ pub(crate) fn paint(
     let stops = gradient.stops();
     match stops {
         [] => {}
-        [only] => rect::fill_shaped(image, frame, frame, only.color, radius, shape),
-        _ => raster(image, frame, frame, gradient, radius, shape),
+        [only] => rect::fill_shaped(image, area, area, only.color, radius, shape),
+        _ => raster(image, area, line, gradient, radius, shape),
     }
 }
 

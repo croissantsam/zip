@@ -300,10 +300,11 @@ fn align_items(
         let outer = outer_height(item, style, content.width);
         let end = (end.0.max(item.start), end.1.max(item.run));
         if axis.is_row() {
+            let margin_top = vertical_margin(style, PropertyId::MarginTop, content.width);
             match align_self(style, align) {
-                Align::Start => {}
-                Align::Center => move_item(flow, item, end, 0.0, (line - outer) / 2.0),
-                Align::End => move_item(flow, item, end, 0.0, line - outer),
+                Align::Start => move_item(flow, item, end, 0.0, margin_top),
+                Align::Center => move_item(flow, item, end, 0.0, (line - outer) / 2.0 + margin_top),
+                Align::End => move_item(flow, item, end, 0.0, line - outer + margin_top),
                 Align::Stretch => {
                     if !item.collapsed
                         && matches!(item.declared_height, Some(Length::Auto) | None)
@@ -318,6 +319,7 @@ fn align_items(
                             block.height += line - outer;
                         }
                     }
+                    move_item(flow, item, end, 0.0, margin_top);
                 }
             }
         } else {

@@ -136,6 +136,10 @@ pub struct FrameSource {
     pub content_security_policy_report_only: Vec<String>,
     /// The `Allow-CSP-From` field of the response, if it has one.
     pub allow_csp_from: Option<String>,
+    /// The `Reporting-Endpoints` field of the response, if it has one.
+    pub reporting_endpoints: Option<String>,
+    /// The `Report-To` field of the response, if it has one.
+    pub report_to: Option<String>,
     /// URL of the response after redirects, or empty when the host does not know it.
     pub url: String,
     /// Every URL of the redirect chain in request order, ending with `url`.
