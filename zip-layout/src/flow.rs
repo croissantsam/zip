@@ -210,6 +210,8 @@ pub(crate) struct Flow<'a> {
     pub(crate) image_sizes: &'a std::collections::HashMap<String, crate::ImageSize>,
     /// URLs of the images the layout placed, in index order.
     pub(crate) image_urls: &'a mut Vec<String>,
+    /// Painted SVG shapes of the page, in paint order.
+    pub(crate) svg: &'a mut Vec<SvgShape>,
 }
 
 /// Lays out the block children of one node, one below the other.
@@ -690,6 +692,7 @@ fn layout_block_inner(
 ) -> f32 {
     let style = styles.get(node);
     let is_image = is_image_element(document, node);
+    let is_svg = is_svg_element(document, node);
     let mut metrics = horizontal_in(style, parent.width, 0.0, Some(flow.viewport));
     let aspect = crate::aspect::read(style);
     let width_auto =
@@ -784,7 +787,7 @@ fn layout_block_inner(
     let specified_height = height
         .map(|outer| (outer - edges_y).max(0.0))
         .or_else(|| used_height_in(style, parent.height, Some(flow.viewport)));
-    let derive_from_height = (width_auto || width_keyword_used) && !is_image;
+    let derive_from_height = (width_auto || width_keyword_used) && !is_image && !is_svg;
     if let (Some(aspect), Some(declared_height), true) =
         (aspect, specified_height, derive_from_height)
     {
@@ -806,6 +809,7 @@ fn layout_block_inner(
     let mut ratio_height = None;
     if let Some(aspect) = aspect
         && !is_image
+        && !is_svg
         && specified_height.is_none()
     {
         let derived =
@@ -872,6 +876,41 @@ fn layout_block_inner(
             let height =
                 aspect.height_for_width(metrics.content_width, edges, edges_y, border_box(style));
             used_height = clamp_height(style, parent.height, parent.width, height);
+        }
+        replaced_height = Some(used_height);
+    }
+    if is_svg {
+        let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
+        let (used_width, used_height) = crate::svg::inline_svg_size(
+            document,
+            node,
+            style,
+            parent.width,
+            parent.height,
+            flow.viewport,
+            edges,
+        );
+        metrics.content_width = width.map_or(used_width, |imposed| imposed.max(0.0));
+        let left_auto = matches!(length(style, PropertyId::MarginLeft), Some(Length::Auto));
+        let right_auto = matches!(length(style, PropertyId::MarginRight), Some(Length::Auto));
+        if left_auto || right_auto {
+            let left = if left_auto { 0.0 } else { metrics.margin_left };
+            let right = if right_auto {
+                0.0
+            } else {
+                length_px(style, PropertyId::MarginRight, parent.width).unwrap_or(0.0)
+            };
+            let free = (parent.width - metrics.content_width - edges - left - right).max(0.0);
+            metrics.margin_left = match (left_auto, right_auto) {
+                (true, true) => free / 2.0,
+                (true, false) => free,
+                _ => metrics.margin_left,
+            };
+        }
+        clamp_width(style, parent.width, &mut metrics);
+        let mut used_height = used_height;
+        if used_width > 0.0 && metrics.content_width != used_width {
+            used_height *= metrics.content_width / used_width;
         }
         replaced_height = Some(used_height);
     }
@@ -948,15 +987,19 @@ fn layout_block_inner(
         width: metrics.content_width,
         height: content_height,
     };
-    let (children_height, floats) = layout_children_floating(
-        document,
-        node,
-        styles,
-        content,
-        collapse_first,
-        inside,
-        flow,
-    );
+    let (children_height, floats) = if is_svg {
+        (0.0, float::Floats::new())
+    } else {
+        layout_children_floating(
+            document,
+            node,
+            styles,
+            content,
+            collapse_first,
+            inside,
+            flow,
+        )
+    };
     // The text of the block starts below its block children and keeps clear of
     // the floats of the first band.
     let text_top = content.y + children_height;
@@ -986,9 +1029,14 @@ fn layout_block_inner(
             if clip_y { clip_rect[3] } else { 1.0e7 },
         ]
     });
-    let text_height = text::layout_inline_in(
-        document, styles, node, text_x, text_top, text_width, inside, &floats, outside, clip, flow,
-    );
+    let text_height = if is_svg {
+        0.0
+    } else {
+        text::layout_inline_in(
+            document, styles, node, text_x, text_top, text_width, inside, &floats, outside, clip,
+            flow,
+        )
+    };
     let self_collapsing = content.height.is_none()
         && crate::margin::through_margin(document, node, styles, parent.width).is_some();
     let natural_height = if self_collapsing {
@@ -1090,6 +1138,16 @@ fn layout_block_inner(
     } else {
         None
     };
+    if is_svg {
+        let shapes = crate::svg::layout_inline_svg(
+            document,
+            node,
+            [content.x, content.y],
+            content.width,
+            content_height,
+        );
+        flow.svg.extend(shapes);
+    }
     if let Some(block) = flow.boxes.get_mut(index) {
         block.height = height;
         block.overflow_clip = Some(clip_rect);

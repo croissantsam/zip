@@ -33,12 +33,15 @@ fn parse_math_font(
     let copied = view.copy_contents(&mut bytes);
     bytes.truncate(copied);
     let Some(decoded) = decode_woff(&bytes) else {
+        eprintln!("ZIP_FONT_DEBUG decode failed len={} magic={:?}", bytes.len(), &bytes[..bytes.len().min(4)]);
         return;
     };
     let source = decoded.as_deref().unwrap_or(&bytes);
     let Some(face) = Face::parse(source, 0).ok() else {
+        eprintln!("ZIP_FONT_DEBUG parse failed len={} source_len={}", bytes.len(), source.len());
         return;
     };
+    eprintln!("ZIP_FONT_DEBUG parsed len={} units={} has_math={}", bytes.len(), face.units_per_em(), face.tables().math.is_some());
     let Some(object) = Object::new(scope).into() else {
         return;
     };
@@ -88,11 +91,7 @@ fn parse_math_font(
         ),
         (
             "fractionNumeratorDisplayStyleShiftUp",
-            f64::from(
-                constants
-                    .fraction_numerator_display_style_shift_up()
-                    .value,
-            ),
+            f64::from(constants.fraction_numerator_display_style_shift_up().value),
         ),
         (
             "fractionDenominatorShiftDown",
@@ -122,10 +121,7 @@ fn parse_math_font(
             "stackBottomDisplayStyleShiftDown",
             f64::from(constants.stack_bottom_display_style_shift_down().value),
         ),
-        (
-            "stackGapMin",
-            f64::from(constants.stack_gap_min().value),
-        ),
+        ("stackGapMin", f64::from(constants.stack_gap_min().value)),
         (
             "stackDisplayStyleGapMin",
             f64::from(constants.stack_display_style_gap_min().value),
@@ -265,9 +261,7 @@ fn decode_woff(data: &[u8]) -> Option<Option<Vec<u8>>> {
     for (_, _, bytes) in &tables {
         out.extend_from_slice(bytes);
         let padding = (4 - (bytes.len() % 4)) % 4;
-        for _ in 0..padding {
-            out.push(0);
-        }
+        out.resize(out.len() + padding, 0);
     }
     Some(Some(out))
 }

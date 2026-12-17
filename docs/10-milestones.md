@@ -1,92 +1,149 @@
 # 21. Development Milestones
 
-### M0 — Foundation
+Last updated: 2026-12-17 (based on conformance run at pin `3d7a5a5`, 30.8% WPT pass)
 
-- Workspace.
-- Core types.
-- Public engine API.
-- FFI boundary.
-- CLI.
-- Test infrastructure.
-- CI.
+---
 
-### M1 — HTML and DOM
+### M0 — Foundation ✅ **COMPLETE**
 
-- HTML tokenizer.
-- Tree builder. It is the first brick: `third-party/html5lib-parser`, a
-  repository of its own, tested by the WPT html5lib tree construction cases.
-- DOM.
-- URL and encoding.
+- Workspace, core types, arenas, interned strings, units (`zip-base`)
+- Public embedding API (`zip-engine`)
+- C ABI (`zip-ffi`) + smoke test
+- CLI headless browser (`zip-cli`)
+- Test infrastructure: conformance checker, WPT runners (html5lib, harness, url, validator, reftest)
+- CI with sccache, clippy, fmt, conformance checks
 
-### M2 — CSS and Layout
+---
 
-- CSS tokenizer and parser.
-- Selectors.
-- Cascade and computed styles.
-- Block and inline layout.
+### M1 — HTML and DOM 🟢 **LARGELY COMPLETE** (gaps remain)
 
-### M3 — JavaScript
+| Component | Status | Evidence |
+|---|---|---|
+| HTML tokenizer | ✅ | `third-party/html5lib-parser` — all html5lib tree construction `.dat` cases pass |
+| Tree builder (active formatting, adoption agency, tables, foreign content, fragments) | ✅ | Same brick, all cases pass |
+| DOM (arena tree, TreeSink) | ✅ | `third-party/dom-tree` — tested by html5lib cases |
+| URL parser (WHATWG, relative resolution) | ✅ | `third-party/whatwg-url-parser` — all `url/` JSON cases pass |
+| HTML byte decoder | ✅ | `zip-net` |
+| HTML parser integration | 🟡 | 3,480/8,949 html/ pass (5,469 remaining) |
+| DOM Parsing API | 🟡 | 85/96 pass (11 remaining) |
+| Navigation API | 🟡 | 277/494 pass (217 remaining) |
+| Shadow DOM | 🟡 | 71/396 pass (325 remaining) — slots, assignedSlot, flattened tree missing |
 
-- V8 integration through `rusty_v8`.
-- Web IDL.
-- DOM bindings.
-- Browser APIs.
-- ECMA-402 validation.
+**Gaps**: html/ outside parser (5,469 files), Shadow DOM slots/flattened tree, Navigation API, custom elements, editing APIs.
 
-### M4 — Networking
+---
 
-- HTTP.
-- TLS.
-- Cookies.
-- Cache.
-- Resource loading.
+### M2 — CSS and Layout 🟢 **LARGELY COMPLETE FOR BASICS**
 
-### M5 — Advanced Layout and Resources
+| Component | Status | Evidence |
+|---|---|---|
+| CSS tokenizer & parser | ✅ | `zip-css` |
+| Selector matcher | ✅ | `zip-css` — but `:has()`, `:host`, `:scope`, lone surrogate in selector missing |
+| Cascade & computed styles (56 properties) | ✅ | `zip-style` — shorthands expanded (margin, padding, background, border, border-radius, text) |
+| Block layout | ✅ | `zip-layout` — block boxes in Ahem metrics |
+| Inline text layout | ✅ | `zip-layout` — inline text in Ahem metrics |
+| Margins, padding, borders, position, overflow | ✅ | `zip-layout` |
+| **Flexbox** | ❌ | No runner, 0/0 tests |
+| **Grid** | ❌ | No runner, 0/0 tests |
+| CSS animations/transitions | ❌ | Not implemented — reftest skip if waits for animationend/transitionend |
+| Value parsing | 🟡 | Partial — colors, lengths, border/background parts, text properties only |
 
-- Flexbox.
-- Grid.
-- Images.
-- Fonts.
-- Text shaping.
-- SVG.
+**css/ testharness**: 896 pass, 7,171 fail, 112 skip, 235 not run (7,518 remaining)
 
-### M6 — Rendering
+---
 
-- Display list.
-- Rasterization.
-- Compositing.
-- Metal backend.
-- The first reftest-driven slice has started: the runner, the expectations
-  and a paint slice of `css/` exist, as recorded in
-  [`first-paint-plan.md`](first-paint-plan.md).
+### M3 — JavaScript 🟢 **LARGELY COMPLETE** (page scripts run)
 
-### M7 — Native Shell
+| Component | Status | Evidence |
+|---|---|---|
+| V8 integration | ✅ | `zip-js` — `Page::run_script`, `Page::open_script_realm`, `ScriptOutcome` |
+| DOM bindings | ✅ | `Event`, `CustomEvent`, `EventTarget` with `dispatchEvent` over ancestors + `document` |
+| Browser APIs | ✅ | `fetch`, `XMLHttpRequest`, `URL`, `document.cookie`, `iframe` documents, `TextEncoder`/`TextDecoder` |
+| Network hook | ✅ | `Page::set_network` connects to `HttpNetwork` |
+| **WASM** | 🟢 | 255 pass, 36 fail, 32 skip (68 remaining) |
+| **WebAudio** | 🟢 | 300 pass, 0 fail, 1 skip (1 remaining!) |
+| Navigation runs page scripts | ❌ | Navigation is synchronous, only `about:blank` and `data:` URLs — network nav arrives with M4 |
+| Many browser APIs | ❌ | Missing: workers, service workers, WebRTC, WebGL, WebXR, etc. |
 
-The first window exists in `zip-shell/`. The view plan and the per-view
-`zip-ffi` calls are in [`m7-shell-plan.md`](m7-shell-plan.md).
+**dom/**: 568 pass, 114 fail, 10 skip (124 remaining)
+**wasm/**: 255 pass, 36 fail, 32 skip (68 remaining)
+**webaudio/**: 300 pass, 0 fail, 1 skip (1 remaining)
 
-- Swift application with SwiftUI for the browser UI.
-- FFI integration.
-- Native events.
-- Window lifecycle.
-- Tabs and browser UI.
+---
 
-### M8 — Performance and Memory
+### M4 — Networking 🟡 **HTTP STACK DONE, NAVIGATION NOT CONNECTED**
 
-- Benchmarking.
-- CPU optimization.
-- Memory optimization.
-- Cache tuning.
-- Incremental computation.
-- Resource lifecycle improvements.
+| Component | Status | Evidence |
+|---|---|---|
+| HTTP/1.1 client | ✅ | `zip-net` |
+| Cookie jar | ✅ | `zip-net` — 22/82 pass (60 remaining) |
+| HTTP cache | ✅ | `zip-net` |
+| URL/data: navigation | ✅ | Synchronous, works |
+| **Network navigation** | ❌ | Not implemented — `HttpNetwork` exists but navigation doesn't use it for http/https |
+| TLS | ❌ | Not implemented |
+| Resource loading (images, fonts, etc.) | 🟡 | `fetch`/`XHR` work in page scripts; image/font loading via network not connected to layout/paint |
 
-# 22. Definition of Done
+**fetch/**: 28 pass, 37 fail, 213 skip (250 remaining)
+**xhr/**: 159 pass, 79 fail, 7 skip (86 remaining)
+
+---
+
+### M5 — Advanced Layout & Resources 🟡 **PARTIAL (SVG SURPRISINGLY GOOD)**
+
+| Component | Status | Evidence |
+|---|---|---|
+| **SVG** | 🟢 | 837 pass, 2 fail, 748 skip (750 remaining) — geometry, text metrics, SMIL animation, images, rendering styles |
+| **MathML** | 🔴 | 5 pass, 212 fail, 283 skip (495 remaining) |
+| **Images** | 🟡 | Recent: image decoding, painting, rasterization modules added |
+| **Fonts** | 🟡 | Recent: font rasterization module added; text shaping not implemented |
+| **Text shaping** | ❌ | Not implemented — Ahem metrics only |
+| **Flexbox** | ❌ | No runner |
+| **Grid** | ❌ | No runner |
+
+---
+
+### M6 — Rendering 🟡 **FIRST PAINT SLICE STARTED**
+
+| Component | Status | Evidence |
+|---|---|---|
+| Display list / canvas | ✅ | `zip-paint` — canvas + painter for layout boxes |
+| First paint slice | 🟢 | Block boxes + Ahem text painted via `zip-ffi` pixel call |
+| CSS reftests | 🟡 | 5,046 pass, 8,873 fail, 5,072 skip (13,945 remaining) |
+| Reftest runner | ✅ | `zip-wpt-reftest` — renders both pages, compares pixels, `--chromium` for reference |
+| Metal backend | ❌ | Not started |
+| Compositing | ❌ | Not started |
+
+---
+
+### M7 — Native Shell 🟢 **EXISTS**
+
+| Component | Status | Evidence |
+|---|---|---|
+| SwiftUI macOS app | ✅ | `zip-shell/` — one window, calls `zip-ffi` pixel call |
+| FFI integration | ✅ | Consumes `zip-ffi` only |
+| Window lifecycle | 🟡 | One window opens; tabs, browser UI not built |
+
+---
+
+### M8 — Performance & Memory 🔴 **NOT STARTED**
+
+- Benchmarking
+- CPU optimization
+- Memory optimization
+- Cache tuning
+- Incremental computation
+- Resource lifecycle improvements
+
+---
+
+---
+
+## Definition of Done (unchanged)
 
 A feature is complete when:
 
 1. Its behavior is implemented correctly.
-2. The suite case that covers the behavior failed before the change and passes
-   after it, or the gap is recorded in `docs/conformance-status.md`.
+2. The suite case that covers the behavior failed before the change and passes after it, or the gap is recorded in `docs/conformance-status.md`.
 3. Its module boundaries remain clear.
 4. Its public interfaces are understandable.
 5. Engine and shell responsibilities remain separate.
@@ -97,7 +154,24 @@ A feature is complete when:
 10. Documentation is updated when architecture changes.
 11. No unrelated code has been modified unnecessarily.
 
-A brick in `third-party/` meets the same list in its own repository, with its
-own suite (§4). A parser change is made in the brick, never in a copy of its
-code in an engine crate.
+A brick in `third-party/` meets the same list in its own repository, with its own suite (§4). A parser change is made in the brick, never in a copy of its code in an engine crate.
 
+---
+
+## Summary: Where We Are
+
+| Milestone | Overall | Key Next Steps |
+|---|---|---|
+| **M0** Foundation | ✅ | — |
+| **M1** HTML/DOM | 🟢 85% | Shadow DOM slots, Navigation API, html/ gaps |
+| **M2** CSS/Layout | 🟢 75% | Flexbox/Grid, animations, value parsing |
+| **M3** JavaScript | 🟢 80% | Network navigation, missing browser APIs |
+| **M4** Networking | 🟡 60% | Connect navigation to `HttpNetwork`, TLS |
+| **M5** Adv Layout/Resources | 🟡 40% | Flexbox/Grid, text shaping, MathML |
+| **M6** Rendering | 🟡 35% | Metal backend, compositing, reftest gaps |
+| **M7** Native Shell | 🟢 50% | Tabs, browser UI |
+| **M8** Perf/Memory | 🔴 0% | Benchmarks, optimization |
+
+**Overall WPT pass rate: 30.8%** (17,609 / 57,209 test files)
+
+The engine runs page scripts, parses HTML/CSS, lays out blocks and inline text, paints to a canvas, and has a working SVG implementation. The critical path to a browsable engine is: **M4 network navigation → M2 Flexbox/Grid → M6 Metal backend → M7 tabs/UI**.

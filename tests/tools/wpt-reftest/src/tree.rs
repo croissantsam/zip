@@ -22,8 +22,8 @@ struct Node {
 const SILENT: [&str; 6] = ["style", "script", "title", "noscript", "template", "desc"];
 
 /// Elements that need a resource the engine cannot load.
-const RESOURCES: [&str; 9] = [
-    "img", "image", "canvas", "svg", "iframe", "video", "audio", "object", "embed",
+const RESOURCES: [&str; 8] = [
+    "img", "image", "canvas", "iframe", "video", "audio", "object", "embed",
 ];
 
 /// Words of a `font` or `font-family` value that name no family.

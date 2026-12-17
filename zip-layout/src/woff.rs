@@ -65,9 +65,7 @@ pub(crate) fn decode(data: &[u8]) -> Option<Vec<u8>> {
     for (_, _, bytes) in &tables {
         out.extend_from_slice(bytes);
         let padding = (4 - (bytes.len() % 4)) % 4;
-        for _ in 0..padding {
-            out.push(0);
-        }
+        out.resize(out.len() + padding, 0);
     }
     Some(out)
 }

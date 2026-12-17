@@ -13,7 +13,7 @@ number, and keep the other sections free of counts.
 Counts from runs on 2026-12-14, 2026-12-15, 2026-12-16 and 2026-12-17, at pin `3d7a5a5`.
 Take new counts from a new run, never from this page.
 
-**WPT progress: 17,609 of 57,209 test files pass whole = 30.8 %.**
+**WPT progress: 17,782 of 57,209 test files pass whole = 31.1 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml` or `.svg` file under `tests/wpt`
 except `tools/`, excluding support and reference files (names with `-ref.`,
@@ -26,10 +26,10 @@ scope. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 17,609 | 30.8 % | — |
-| Fail | 20,585 | 36.0 % | 52.0 % |
-| Skip | 10,471 | 18.3 % | 26.4 % |
-| Not run | 8,544 | 14.9 % | 21.6 % |
+| Pass whole | 17,782 | 31.1 % | — |
+| Fail | 20,900 | 36.5 % | 53.0 % |
+| Skip | 9,983 | 17.5 % | 25.3 % |
+| Not run | 8,544 | 14.9 % | 21.7 % |
 | **Total** | **57,209** | **100 %** | **100 %** |
 
 A skipped file ran in a runner that could not test it. A file that is not run
@@ -39,16 +39,16 @@ has no runner yet.
 
 | Part | Test files | Pass | Fail | Skip | Not run | Remaining | Share of remaining |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `css/` reftests | 18,990 | 5,045 | 8,873 | 5,072 | 0 | 13,945 | 35.2 % |
+| `css/` reftests | 18,990 | 5,045 | 8,873 | 5,072 | 0 | 13,945 | 35.4 % |
 | Areas with no runner | 8,309 | 0 | 0 | 0 | 8,309 | 8,309 | 21.0 % |
-| `css/` testharness | 8,414 | 896 | 7,171 | 112 | 235 | 7,518 | 19.0 % |
-| `html/` outside parser | 8,949 | 3,480 | 3,109 | 2,360 | 0 | 5,469 | 13.8 % |
+| `css/` testharness | 8,414 | 896 | 7,171 | 112 | 235 | 7,518 | 19.1 % |
+| `html/` outside parser | 8,949 | 3,653 | 3,424 | 1,872 | 0 | 5,296 | 13.4 % |
 | `conformance-checkers/` | 4,172 | 4,081 | 0 | 91 | 0 | 91 | 0.2 % |
 | `svg/` | 1,587 | 837 | 2 | 748 | 0 | 750 | 1.9 % |
 | `referrer-policy/` | 1,483 | 1,482 | 0 | 1 | 0 | 1 | 0.0 % |
 | `content-security-policy/` | 899 | 21 | 407 | 471 | 0 | 878 | 2.2 % |
-| `mathml/` | 500 | 5 | 212 | 283 | 0 | 495 | 1.2 % |
-| `navigation-api/` | 494 | 277 | 171 | 46 | 0 | 217 | 0.5 % |
+| `mathml/` | 500 | 5 | 212 | 283 | 0 | 495 | 1.3 % |
+| `navigation-api/` | 494 | 277 | 171 | 46 | 0 | 217 | 0.6 % |
 | `mixed-content/` | 387 | 0 | 0 | 387 | 0 | 387 | 1.0 % |
 | `shadow-dom/` | 396 | 71 | 271 | 54 | 0 | 325 | 0.8 % |
 | `webvtt/` | 328 | 0 | 74 | 254 | 0 | 328 | 0.8 % |
@@ -61,7 +61,7 @@ has no runner yet.
 | `domparsing/` | 96 | 85 | 10 | 1 | 0 | 11 | 0.0 % |
 | `webaudio/` | 301 | 300 | 0 | 1 | 0 | 1 | 0.0 % |
 | `url/` | 6 | 5 | 1 | 0 | 0 | 1 | 0.0 % |
-| **Total** | **57,209** | **17,609** | **20,585** | **10,471** | **8,544** | **39,600** | **100 %** |
+| **Total** | **57,209** | **17,782** | **20,900** | **9,983** | **8,544** | **39,427** | **100 %** |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:

@@ -297,12 +297,8 @@ fn document_named_getter(
     if key.starts_with("__zip$") {
         return Intercepted::kNo;
     }
-    let Some(result) = document_named_helper(
-        scope,
-        arguments,
-        "__zipDocumentNamedGet",
-        Some(&key),
-    ) else {
+    let Some(result) = document_named_helper(scope, arguments, "__zipDocumentNamedGet", Some(&key))
+    else {
         return Intercepted::kNo;
     };
     if result.is_undefined() {
@@ -328,12 +324,8 @@ fn document_named_query(
     if key.starts_with("__zip$") {
         return Intercepted::kNo;
     }
-    let Some(result) = document_named_helper(
-        scope,
-        arguments,
-        "__zipDocumentNamedHas",
-        Some(&key),
-    ) else {
+    let Some(result) = document_named_helper(scope, arguments, "__zipDocumentNamedHas", Some(&key))
+    else {
         return Intercepted::kNo;
     };
     if !result.boolean_value(scope) {
@@ -353,12 +345,9 @@ fn document_named_enumerator(
     if DOCUMENT_RESOLVING.with(Cell::get) == 0 {
         let _guard = DocumentResolving;
         DOCUMENT_RESOLVING.with(|flag| flag.set(flag.get() + 1));
-        if let Some(result) = document_named_helper(
-            scope,
-            arguments,
-            "__zipDocumentNamedKeys",
-            None,
-        ) && let Some(object) = result.to_object(scope)
+        if let Some(result) =
+            document_named_helper(scope, arguments, "__zipDocumentNamedKeys", None)
+            && let Some(object) = result.to_object(scope)
         {
             return_value.set(object.cast::<v8::Array>());
             return;
@@ -380,12 +369,8 @@ fn document_indexed_getter(
     let _guard = DocumentResolving;
     DOCUMENT_RESOLVING.with(|flag| flag.set(flag.get() + 1));
     let key = index.to_string();
-    let Some(result) = document_named_helper(
-        scope,
-        arguments,
-        "__zipDocumentNamedGet",
-        Some(&key),
-    ) else {
+    let Some(result) = document_named_helper(scope, arguments, "__zipDocumentNamedGet", Some(&key))
+    else {
         return Intercepted::kNo;
     };
     if result.is_undefined() {
@@ -408,12 +393,8 @@ fn document_indexed_query(
     let _guard = DocumentResolving;
     DOCUMENT_RESOLVING.with(|flag| flag.set(flag.get() + 1));
     let key = index.to_string();
-    let Some(result) = document_named_helper(
-        scope,
-        arguments,
-        "__zipDocumentNamedHas",
-        Some(&key),
-    ) else {
+    let Some(result) = document_named_helper(scope, arguments, "__zipDocumentNamedHas", Some(&key))
+    else {
         return Intercepted::kNo;
     };
     if !result.boolean_value(scope) {
@@ -765,8 +746,7 @@ fn build_node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s
                     with_session(|session| session.document.element_name(node).map(str::to_owned))
                         .flatten();
                 let is_svg = namespace.as_deref() == Some("http://www.w3.org/2000/svg");
-                let is_mathml =
-                    namespace.as_deref() == Some("http://www.w3.org/1998/Math/MathML");
+                let is_mathml = namespace.as_deref() == Some("http://www.w3.org/1998/Math/MathML");
                 let is_html_option = namespace.as_deref() == Some("http://www.w3.org/1999/xhtml")
                     && local_name.as_deref() == Some("option");
                 let is_html_body = namespace.as_deref() == Some("http://www.w3.org/1999/xhtml")

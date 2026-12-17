@@ -372,9 +372,8 @@ fn new_uuid() -> String {
     let time = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |duration| duration.as_nanos() as u64);
-    let mut state = time
-        ^ count.wrapping_mul(0x9E37_79B9_7F4A_7C15)
-        ^ u64::from(std::process::id());
+    let mut state =
+        time ^ count.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ u64::from(std::process::id());
     let mut next = || {
         state = state
             .wrapping_add(0x9E37_79B9_7F4A_7C15)

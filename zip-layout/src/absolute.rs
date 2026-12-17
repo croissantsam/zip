@@ -88,6 +88,7 @@ pub(crate) fn layout_absolute(
 ) {
     let style = styles.get(node);
     let is_image = is_image_element(document, node);
+    let is_svg = is_svg_element(document, node);
     let aspect = crate::aspect::read(style);
     let base = containing.width;
     let (border_width, border_color) = border(style);
@@ -170,6 +171,7 @@ pub(crate) fn layout_absolute(
     let mut aspect_height_derived = false;
     if let Some(aspect) = aspect
         && !is_image
+        && !is_svg
     {
         let border = border_box(style);
         let height_auto = !user_height_declared;
@@ -295,6 +297,29 @@ pub(crate) fn layout_absolute(
             }
         }
     }
+    if is_svg {
+        let (used_width, used_height) = crate::svg::inline_svg_size(
+            document,
+            node,
+            style,
+            containing.width,
+            containing.height,
+            flow.viewport,
+            edges_x,
+        );
+        let fills_width = declared_width.is_none()
+            && offsets.left.is_some()
+            && offsets.right.is_some();
+        if !fills_width {
+            content_width = used_width;
+        }
+        let fills_height = matches!(length(style, PropertyId::Height), Some(Length::Auto) | None)
+            && offsets.top.is_some()
+            && offsets.bottom.is_some();
+        if !fills_height {
+            declared_height = Some(used_height);
+        }
+    }
     let box_width = content_width + edges_x;
 
     let index = flow.boxes.len();
@@ -349,17 +374,22 @@ pub(crate) fn layout_absolute(
         width: content_width,
         height: declared_height,
     };
-    let children_height = layout_children(document, node, styles, content, false, inside, flow);
-    let text_height = text::layout_inline(
-        document,
-        styles,
-        node,
-        content.x,
-        content.y + children_height,
-        content.width,
-        flow.fonts,
-        flow.runs,
-    );
+    let (children_height, text_height) = if is_svg {
+        (0.0, 0.0)
+    } else {
+        let children_height = layout_children(document, node, styles, content, false, inside, flow);
+        let text_height = text::layout_inline(
+            document,
+            styles,
+            node,
+            content.x,
+            content.y + children_height,
+            content.width,
+            flow.fonts,
+            flow.runs,
+        );
+        (children_height, text_height)
+    };
     let natural_content_height = children_height + text_height;
     let automatic_height = style.is_none_or(|computed| {
         let text = computed.get(PropertyId::MinHeight).trim();
@@ -445,6 +475,19 @@ pub(crate) fn layout_absolute(
         flow.image_urls,
     );
     let content_height = (height - edges_y).max(0.0);
+    if is_svg {
+        let shapes = crate::svg::layout_inline_svg(
+            document,
+            node,
+            [
+                x + border_width + left_width + padding_left,
+                y + border_width + padding_top,
+            ],
+            content_width,
+            content_height,
+        );
+        flow.svg.extend(shapes);
+    }
     let content_image = if is_image {
         image_source(document, node).and_then(|url| {
             let intrinsic = flow.image_sizes.get(&url)?;

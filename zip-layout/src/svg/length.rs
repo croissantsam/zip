@@ -37,7 +37,7 @@ impl Matrix {
     }
 
     /// A translation matrix.
-    fn translate(x: f32, y: f32) -> Self {
+    pub(crate) fn translate(x: f32, y: f32) -> Self {
         Self {
             e: x,
             f: y,

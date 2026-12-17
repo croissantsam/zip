@@ -439,6 +439,7 @@ fn measure_blocks(
     let mut rules = Vec::new();
     let image_sizes = std::collections::HashMap::new();
     let mut image_urls = Vec::new();
+    let mut svg_shapes = Vec::new();
     let mut scratch = Flow {
         boxes: &mut boxes,
         runs: &mut runs,
@@ -449,6 +450,7 @@ fn measure_blocks(
         fonts,
         image_sizes: &image_sizes,
         image_urls: &mut image_urls,
+        svg: &mut svg_shapes,
     };
     crate::layout_children(
         document,

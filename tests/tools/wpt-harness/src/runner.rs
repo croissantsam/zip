@@ -867,7 +867,8 @@ fn run_scripts(
         if let Some(report_only) = report_only
             && !report_only.is_empty()
         {
-            let source = format!("__zipCSPAddPolicy(document, {report_only:?}, 'report-only', 'header');");
+            let source =
+                format!("__zipCSPAddPolicy(document, {report_only:?}, 'report-only', 'header');");
             if let Err(error) = realm.eval(&source) {
                 return failure(path, format!("cannot add the report-only CSP: {error}"));
             }
@@ -973,14 +974,12 @@ fn resolve_resource(origin: &str, base: &Path, url: &str) -> Option<ResourceTarg
         if !is_loopback_authority(authority) {
             return None;
         }
-        let authority = if !authority.contains(':')
-            && !origin_port.is_empty()
-            && scheme == origin_scheme
-        {
-            format!("{authority}:{origin_port}")
-        } else {
-            authority.to_owned()
-        };
+        let authority =
+            if !authority.contains(':') && !origin_port.is_empty() && scheme == origin_scheme {
+                format!("{authority}:{origin_port}")
+            } else {
+                authority.to_owned()
+            };
         (format!("{scheme}://{authority}"), format!("/{path}"))
     } else {
         (origin.to_owned(), url.to_owned())

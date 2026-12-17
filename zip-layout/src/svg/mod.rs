@@ -61,27 +61,140 @@ pub(crate) fn layout_svg_document(
         .and_then(|value| parse_length(value, viewport_height, 16.0))
         .filter(|value| *value >= 0.0)
         .unwrap_or(viewport_height);
+    Some(layout_root(
+        document,
+        &rules,
+        svg_root,
+        &root_style,
+        width,
+        height,
+        [0.0, 0.0],
+    ))
+}
+
+/// Lays out an inline `<svg>` element into viewport shapes.
+///
+/// `origin` is the top-left corner of the SVG content box and `width` and
+/// `height` are its content size, both in CSS pixels.
+pub(crate) fn layout_inline_svg(
+    document: &Document,
+    root: NodeId,
+    origin: [f32; 2],
+    width: f32,
+    height: f32,
+) -> Vec<SvgShape> {
+    let rules = collect_rules(document);
+    let style = style_of(document, root, &rules, None);
+    layout_root(
+        document,
+        &rules,
+        root,
+        &style,
+        width.max(0.0),
+        height.max(0.0),
+        origin,
+    )
+}
+
+/// Returns the content size of an inline `<svg>` element.
+///
+/// CSS `width` and `height` win over the SVG attributes, a viewBox gives the
+/// intrinsic ratio when one side is auto, and an element with neither takes
+/// the default replaced size of 300 by 150 (or 300 wide with the viewBox
+/// ratio).
+pub(crate) fn inline_svg_size(
+    document: &Document,
+    node: NodeId,
+    style: Option<&zip_style::ComputedStyle<'_>>,
+    base_width: f32,
+    base_height: Option<f32>,
+    viewport: ViewportSize,
+    edges: f32,
+) -> (f32, f32) {
+    let font = style.map_or(16.0, crate::font_size_px);
+    let viewbox = document
+        .node(node)
+        .and_then(|node| node.data().as_element())
+        .and_then(|element| {
+            element
+                .attributes()
+                .iter()
+                .find(|attribute| attribute.name().eq_ignore_ascii_case("viewbox"))
+                .and_then(|attribute| parse_viewbox(attribute.value()))
+        });
+    let ratio = viewbox.map(|box_| box_[2] / box_[3].max(f32::EPSILON));
+    let attribute_length = |name: &str, basis: f32| -> Option<f32> {
+        let element = document.node(node)?.data().as_element()?;
+        let value = element
+            .attributes()
+            .iter()
+            .find(|attribute| attribute.name().eq_ignore_ascii_case(name))?
+            .value();
+        parse_length(value, basis, font).filter(|value| *value >= 0.0)
+    };
+    let css_width = crate::specified_width(style, base_width, viewport, edges);
+    let css_height = crate::specified_height(style, base_height, viewport);
+    let attr_width = attribute_length("width", base_width);
+    let attr_height = attribute_length("height", base_height.unwrap_or(viewport.height() as f32));
+    let width = css_width.or(attr_width);
+    let height = css_height.or(attr_height);
+    match (width, height) {
+        (Some(width), Some(height)) => (width.max(0.0), height.max(0.0)),
+        (Some(width), None) => {
+            let height = ratio.map_or(150.0, |ratio| width / ratio);
+            (width.max(0.0), height.max(0.0))
+        }
+        (None, Some(height)) => {
+            let width = ratio.map_or(300.0, |ratio| height * ratio);
+            (width.max(0.0), height.max(0.0))
+        }
+        (None, None) => match ratio {
+            Some(ratio) => (300.0, 300.0 / ratio),
+            None => (300.0, 150.0),
+        },
+    }
+}
+
+/// Walks one root or inline `<svg>` element from a viewport size.
+fn layout_root(
+    document: &Document,
+    rules: &[Rule],
+    root: NodeId,
+    root_style: &HashMap<String, String>,
+    width: f32,
+    height: f32,
+    origin: [f32; 2],
+) -> Vec<SvgShape> {
     let viewbox = root_style
         .get("viewbox")
         .and_then(|value| parse_viewbox(value));
     let (view_width, view_height) = viewbox.map_or((width, height), |box_| (box_[2], box_[3]));
-    let root_matrix = viewbox_matrix(
+    let mapped = viewbox_matrix(
         viewbox,
         width,
         height,
         root_style.get("preserveaspectratio").map(String::as_str),
     );
+    let placed = Matrix {
+        a: 1.0,
+        b: 0.0,
+        c: 0.0,
+        d: 1.0,
+        e: origin[0],
+        f: origin[1],
+    };
+    let root_matrix = placed.multiply(&mapped);
     let diagonal = ((view_width * view_width + view_height * view_height) / 2.0).sqrt();
     let mut walker = Walker {
         document,
-        rules: &rules,
+        rules,
         view_width,
         view_height,
         diagonal,
         shapes: Vec::new(),
     };
-    walker.walk(svg_root, None, 16.0, root_matrix);
-    Some(walker.shapes)
+    walker.walk(root, None, 16.0, root_matrix, true);
+    walker.shapes
 }
 
 /// Walks the SVG subtree and collects the shapes.
@@ -101,6 +214,7 @@ impl Walker<'_> {
         parent_style: Option<&HashMap<String, String>>,
         parent_font: f32,
         parent_matrix: Matrix,
+        outer: bool,
     ) {
         let Some(element) = self
             .document
@@ -120,15 +234,35 @@ impl Walker<'_> {
         {
             return;
         }
+        if style
+            .get("requiredextensions")
+            .is_some_and(|value| value.trim().is_empty())
+        {
+            return;
+        }
         let font = style
             .get("font-size")
             .and_then(|value| parse_length(value, parent_font, parent_font))
             .filter(|value| *value > 0.0)
             .unwrap_or(parent_font);
-        let local = style
+        let raw_transform = style
             .get("transform")
             .map_or_else(Matrix::identity, |text| parse_transform(text));
+        let local = if outer && !tag.eq_ignore_ascii_case("svg") {
+            raw_transform
+        } else if outer {
+            let origin = transform_origin(&style, self.view_width, self.view_height);
+            Matrix::translate(origin[0], origin[1])
+                .multiply(&raw_transform)
+                .multiply(&Matrix::translate(-origin[0], -origin[1]))
+        } else {
+            raw_transform
+        };
         let matrix = parent_matrix.multiply(&local);
+        if tag == "svg" && !outer {
+            self.nested_svg(node, &style, font, matrix);
+            return;
+        }
         match tag.as_str() {
             "svg" | "g" | "a" => {
                 let children = self
@@ -137,7 +271,7 @@ impl Walker<'_> {
                     .map(|node| node.children().to_vec())
                     .unwrap_or_default();
                 for child in children {
-                    self.walk(child, Some(&style), font, matrix);
+                    self.walk(child, Some(&style), font, matrix, false);
                 }
             }
             "rect" => self.rect(&style, font, matrix),
@@ -149,6 +283,49 @@ impl Walker<'_> {
             "path" => self.path(&style, font, matrix),
             _ => {}
         }
+    }
+
+    /// Lays out a nested `<svg>` element as a new viewport.
+    fn nested_svg(
+        &mut self,
+        node: NodeId,
+        style: &HashMap<String, String>,
+        font: f32,
+        parent_matrix: Matrix,
+    ) {
+        let x = property(style, "x", self.view_width, font).unwrap_or(0.0);
+        let y = property(style, "y", self.view_height, font).unwrap_or(0.0);
+        let width = property(style, "width", self.view_width, font).unwrap_or(self.view_width);
+        let height = property(style, "height", self.view_height, font).unwrap_or(self.view_height);
+        if width <= 0.0 || height <= 0.0 {
+            return;
+        }
+        let viewbox = style.get("viewbox").and_then(|value| parse_viewbox(value));
+        let (view_width, view_height) = viewbox.map_or((width, height), |box_| (box_[2], box_[3]));
+        let mapped = viewbox_matrix(
+            viewbox,
+            width,
+            height,
+            style.get("preserveaspectratio").map(String::as_str),
+        );
+        let local = Matrix::translate(x, y).multiply(&mapped);
+        let matrix = parent_matrix.multiply(&local);
+        let diagonal = ((view_width * view_width + view_height * view_height) / 2.0).sqrt();
+        let saved = (self.view_width, self.view_height, self.diagonal);
+        self.view_width = view_width;
+        self.view_height = view_height;
+        self.diagonal = diagonal;
+        let children = self
+            .document
+            .node(node)
+            .map(|node| node.children().to_vec())
+            .unwrap_or_default();
+        for child in children {
+            self.walk(child, Some(style), font, matrix, false);
+        }
+        self.view_width = saved.0;
+        self.view_height = saved.1;
+        self.diagonal = saved.2;
     }
 
     fn rect(&mut self, style: &HashMap<String, String>, font: f32, matrix: Matrix) {
@@ -330,10 +507,11 @@ impl Walker<'_> {
             .get("stroke-opacity")
             .and_then(|value| parse_opacity(value))
             .unwrap_or(1.0);
-        let fixture = style
-            .get("visibility")
-            .is_some_and(|value| value.trim().eq_ignore_ascii_case("hidden"));
-        if fixture {
+        let hidden = style.get("visibility").is_some_and(|value| {
+            let value = value.trim();
+            value.eq_ignore_ascii_case("hidden") || value.eq_ignore_ascii_case("collapse")
+        });
+        if hidden {
             return;
         }
         let fill = fill
@@ -360,6 +538,46 @@ impl Walker<'_> {
             stroke_width,
         });
     }
+}
+
+/// Reads `transform-origin` against a viewport, defaulting to its centre.
+fn transform_origin(style: &HashMap<String, String>, width: f32, height: f32) -> [f32; 2] {
+    let Some(text) = style.get("transform-origin") else {
+        return [width / 2.0, height / 2.0];
+    };
+    let words: Vec<&str> = text.split_whitespace().collect();
+    if words.is_empty() {
+        return [width / 2.0, height / 2.0];
+    }
+    let coordinate = |word: &str, basis: f32, keyword_start: f32, keyword_end: f32| -> Option<f32> {
+        let lower = word.to_ascii_lowercase();
+        match lower.as_str() {
+            "left" | "top" => Some(keyword_start),
+            "center" => Some(basis / 2.0),
+            "right" | "bottom" => Some(keyword_end),
+            _ => {
+                if let Some(percent) = lower.strip_suffix('%') {
+                    percent.trim().parse::<f32>().ok().map(|v| v / 100.0 * basis)
+                } else if let Some(px) = lower.strip_suffix("px") {
+                    px.trim().parse::<f32>().ok()
+                } else {
+                    lower.parse::<f32>().ok()
+                }
+            }
+        }
+    };
+    if words.len() == 1 {
+        let lower = words[0].to_ascii_lowercase();
+        if lower == "top" || lower == "bottom" {
+            let y = coordinate(words[0], height, 0.0, height).unwrap_or(height / 2.0);
+            return [width / 2.0, y];
+        }
+        let x = coordinate(words[0], width, 0.0, width).unwrap_or(width / 2.0);
+        return [x, height / 2.0];
+    }
+    let x = coordinate(words[0], width, 0.0, width).unwrap_or(width / 2.0);
+    let y = coordinate(words[1], height, 0.0, height).unwrap_or(height / 2.0);
+    [x, y]
 }
 
 /// Reads one geometry property from the resolved style map.

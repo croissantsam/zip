@@ -121,10 +121,7 @@ impl<'a> ComputedStyles<'a> {
                 }
                 let custom = custom_maps.get(custom_index).unwrap_or(&custom_maps[0]);
                 candidates.clear();
-                let inherited_writing = style
-                    .get(PropertyId::WritingMode)
-                    .trim()
-                    .to_owned();
+                let inherited_writing = style.get(PropertyId::WritingMode).trim().to_owned();
                 ignored += cascade::expand(
                     &declarations,
                     custom,

@@ -12,8 +12,8 @@ on 2026-12-17, at pin `3d7a5a5`. Re-run before you trust a number.
 
 - The parser brick `third-party/html5lib-parser` passes all 1,973 html5lib
   cases through `zip-wpt-html-parser`. Keep that suite green.
-- `html/` outside the parser has 8,949 test files in scope: 3,382 pass whole,
-  3,180 fail and 2,387 skip. That leaves 5,567 files, 12.3 % of the remaining
+- `html/` outside the parser has 8,949 test files in scope: 3,653 pass whole,
+  3,424 fail and 1,872 skip. That leaves 5,296 files, 13.4 % of the remaining
   WPT files. A skipped file needs HTTPS, a worker, a variant harness or has no
   testharness script; it is a record, not work.
 - The partial-update work is in: `appendHTML`, `prependHTML`, `beforeHTML`,
@@ -28,7 +28,7 @@ on 2026-12-17, at pin `3d7a5a5`. Re-run before you trust a number.
   either: `the-link-element/link-load-event.html` fails because the window
   `load` fires before the stylesheet finishes.
 - The failing files below are counted with the in-scope filter of the record, so
-  they add up to the 3,180 failing files. The expectation file holds the per-file
+  they add up to the 3,424 failing files. The expectation file holds the per-file
   test counts.
 
 The three workstreams this plan takes are forms, HTML elements and resource
@@ -280,7 +280,7 @@ and `zip-wpt-html-parser` still passes all 1,973 cases.
 
 ## Recorded, not this plan
 
-- **Skipped files (2,387).** HTTPS, workers, variant harnesses and support
+- **Skipped files (1,872).** HTTPS, workers, variant harnesses and support
   documents. They need a runner capability, not an HTML fix.
 - **Layout and paint (`first-paint-plan.md`):** `rendering/` 112,
   `canvas/` 329, dialog/popover geometry, `image-maps`, customizable-select
@@ -336,7 +336,7 @@ and `zip-wpt-html-parser` still passes all 1,973 cases.
 
 ## Done when
 
-- `html/` outside the parser drops from 5,567 remaining to the files that need
+- `html/` outside the parser drops from 5,296 remaining to the files that need
   a subsystem named above; each of those carries a fail line whose reason names
   the missing subsystem.
 - Steps 1–8 each show their gate passing in `wpt.html.expectations` and the

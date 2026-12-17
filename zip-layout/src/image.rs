@@ -420,6 +420,17 @@ pub(crate) fn is_image_element(document: &Document, node: NodeId) -> bool {
         .is_some_and(|element| element.qualified_name().eq_ignore_ascii_case("img"))
 }
 
+/// Reports whether a node is an inline SVG `svg` element.
+pub(crate) fn is_svg_element(document: &Document, node: NodeId) -> bool {
+    document
+        .node(node)
+        .and_then(|current| current.data().as_element())
+        .is_some_and(|element| {
+            element.namespace() == zip_dom::Namespace::Svg
+                && element.name().eq_ignore_ascii_case("svg")
+        })
+}
+
 /// Reads one HTML presentational dimension of an `img` element.
 pub(crate) fn html_dimension(document: &Document, node: NodeId, name: &str) -> Option<f32> {
     let element = document.node(node)?.as_element()?;

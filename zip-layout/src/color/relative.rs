@@ -16,8 +16,11 @@ type Matrix = [[f64; 3]; 3];
 
 /// Reads one relative color function: `<fn>(from <color> <channels> [/ <alpha>])`.
 pub(super) fn parse(function: &str, args: &str, current: Option<[u8; 4]>) -> Option<[u8; 4]> {
-    if function.eq_ignore_ascii_case("color") && !starts_from(args) {
-        return parse_color(args);
+    if !starts_from(args) {
+        if function.eq_ignore_ascii_case("color") {
+            return parse_color(args);
+        }
+        return parse_absolute(function, args);
     }
     let rest = strip_from(args.trim())?;
     let (source_text, channels) = split_source(rest)?;
@@ -87,6 +90,60 @@ fn starts_from(args: &str) -> bool {
         && args
             .get(..5)
             .is_some_and(|head| head.eq_ignore_ascii_case("from "))
+}
+
+/// Reads one absolute color function such as `hwb()`, `lab()` or `oklch()`.
+fn parse_absolute(function: &str, args: &str) -> Option<[u8; 4]> {
+    let space = Space::read(function)?;
+    let (main, alpha_text) = match args.split_once('/') {
+        Some((main, alpha)) => (main.trim(), Some(alpha.trim())),
+        None => (args.trim(), None),
+    };
+    let values: Vec<&str> = main.split_whitespace().collect();
+    if values.len() != 3 {
+        return None;
+    }
+    let scales = space.scales();
+    let mut channels = [0.0_f64; 3];
+    for (index, token) in values.iter().enumerate() {
+        channels[index] = absolute_value(token, scales[index])?;
+    }
+    let alpha = match alpha_text {
+        Some(text) => read_alpha(text)?,
+        None => 255,
+    };
+    let rgb = space.to_srgb(channels);
+    Some([
+        channel_byte(rgb[0]),
+        channel_byte(rgb[1]),
+        channel_byte(rgb[2]),
+        alpha,
+    ])
+}
+
+/// Reads one channel of an absolute color function.
+///
+/// The percentage base and the number factor come from the space. A `none`
+/// component resolves to zero, and an angle unit converts to degrees.
+fn absolute_value(token: &str, (percent_base, number_base): (f64, f64)) -> Option<f64> {
+    let token = token.trim();
+    if token.eq_ignore_ascii_case("none") {
+        return Some(0.0);
+    }
+    let value = if let Some(number) = token.strip_suffix('%') {
+        number.trim().parse::<f64>().ok()? / 100.0 * percent_base
+    } else if let Some(number) = token.strip_suffix("deg") {
+        number.trim().parse::<f64>().ok()?
+    } else if let Some(number) = token.strip_suffix("rad") {
+        number.trim().parse::<f64>().ok()?.to_degrees()
+    } else if let Some(number) = token.strip_suffix("grad") {
+        number.trim().parse::<f64>().ok()? * 0.9
+    } else if let Some(number) = token.strip_suffix("turn") {
+        number.trim().parse::<f64>().ok()? * 360.0
+    } else {
+        token.parse::<f64>().ok()? * number_base
+    };
+    value.is_finite().then_some(value)
 }
 
 /// Reads the absolute form `color(<space> <c> <c> <c> [/ <alpha>])`.
@@ -246,6 +303,7 @@ impl Space {
             ("rec2020", Self::Rec2020),
             ("xyz-d50", Self::XyzD50),
             ("xyz-d65", Self::XyzD65),
+            ("xyz", Self::XyzD65),
         ];
         spaces
             .iter()

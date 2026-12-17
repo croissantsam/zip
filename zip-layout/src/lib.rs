@@ -207,6 +207,7 @@ pub fn layout_page_with_images(
     let mut runs = Vec::new();
     let mut rules = Vec::new();
     let mut image_urls = Vec::new();
+    let mut svg_shapes = Vec::new();
     let has_grid = {
         let mut stack = vec![document.root()];
         let mut found = false;
@@ -239,6 +240,7 @@ pub fn layout_page_with_images(
             fonts,
             image_sizes,
             image_urls: &mut image_urls,
+            svg: &mut svg_shapes,
         };
         let children_height = layout_children(
             document,
@@ -443,7 +445,7 @@ pub fn layout_page_with_images(
         children,
         text: runs,
         rules,
-        svg: Vec::new(),
+        svg: svg_shapes,
         image_urls,
     }
 }

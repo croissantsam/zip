@@ -168,9 +168,7 @@ enum LogicalWriting {
 impl LogicalWriting {
     fn read(text: &str) -> Self {
         let text = text.trim();
-        if text.eq_ignore_ascii_case("vertical-rl")
-            || text.eq_ignore_ascii_case("sideways-rl")
-        {
+        if text.eq_ignore_ascii_case("vertical-rl") || text.eq_ignore_ascii_case("sideways-rl") {
             Self::VerticalRl
         } else if text.eq_ignore_ascii_case("vertical-lr")
             || text.eq_ignore_ascii_case("sideways-lr")
