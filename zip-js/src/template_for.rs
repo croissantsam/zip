@@ -183,6 +183,68 @@ pub(crate) fn template_content_namespace(
     }
 }
 
+/// A patch that the parser applies as the template content is parsed.
+pub(crate) struct StreamPatch {
+    pub target: NodeId,
+    pub start: NodeId,
+    pub end: Option<NodeId>,
+    pub reference: Option<NodeId>,
+    pub interior: Vec<NodeId>,
+}
+
+/// Finds the markers of a `<template for>` that the parser can patch as it reads.
+pub(crate) fn prepare_stream_patch(
+    document: &Document,
+    template: NodeId,
+    index: &mut PatchIndex,
+    redirect_body: bool,
+) -> Option<StreamPatch> {
+    if !is_template(document, template)
+        || customized_builtin_defined(document, template)
+        || shadowroot_mode(document, template).is_some()
+    {
+        return None;
+    }
+    let for_value = template_for_value(document, template)?;
+    let scope = template_scope(document, template, redirect_body)?;
+    let (kind, marker, marker_parent) = find_marker(document, index, scope, &for_value)?;
+    if target_refuses_patch(document, marker_parent) {
+        return None;
+    }
+    match kind {
+        MarkerKind::Point => Some(StreamPatch {
+            target: marker_parent,
+            start: marker,
+            end: Some(marker),
+            reference: Some(marker),
+            interior: Vec::new(),
+        }),
+        MarkerKind::Start => {
+            let end = matching_end(document, marker, marker_parent);
+            let siblings = children_of(document, marker_parent);
+            let start_position = siblings
+                .iter()
+                .position(|item| *item == marker)
+                .unwrap_or(siblings.len());
+            let end_position = end
+                .and_then(|end| siblings.iter().position(|item| *item == end))
+                .unwrap_or(siblings.len());
+            let interior: Vec<NodeId> = siblings
+                .into_iter()
+                .skip(start_position + 1)
+                .take(end_position.saturating_sub(start_position + 1))
+                .collect();
+            Some(StreamPatch {
+                target: marker_parent,
+                start: marker,
+                end,
+                reference: end,
+                interior,
+            })
+        }
+    }
+}
+
 /// Reports whether an element can host a declarative shadow root.
 fn valid_shadow_host(document: &Document, node: NodeId) -> bool {
     document

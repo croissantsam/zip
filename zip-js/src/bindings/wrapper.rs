@@ -118,6 +118,21 @@ fn build_node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s
                 && !interface.is_null_or_undefined()
             {
                 object.set(scope, constructor.into(), interface);
+                let is_svg = with_session(|session| {
+                    session.document.element_namespace_uri(node)
+                        == Some("http://www.w3.org/2000/svg")
+                })
+                .unwrap_or(false);
+                if is_svg
+                    && interface.is_object()
+                    && let Some(proto_key) = string(scope, "prototype")
+                    && let Some(proto_value) = interface
+                        .to_object(scope)
+                        .and_then(|obj| obj.get(scope, proto_key.into()))
+                    && let Some(proto_object) = proto_value.to_object(scope)
+                {
+                    object.set_prototype(scope, proto_object.into());
+                }
             }
             // The content of a template is its fragment child, and only a
             // template element has one.

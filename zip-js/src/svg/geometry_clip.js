@@ -27,7 +27,8 @@
          (inner.charAt(0) === '"' && inner.charAt(inner.length - 1) === '"'))) {
       inner = inner.slice(1, -1).replace(/^\s+|\s+$/g, '');
     }
-    if (inner.charAt(0) === '#') inner = inner.slice(1);
+    var hash = inner.lastIndexOf('#');
+    if (hash >= 0) inner = inner.slice(hash + 1);
     return inner === '' ? null : inner;
   }
   function findByPrefix(value) {

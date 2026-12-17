@@ -41,4 +41,8 @@ for area in "$@"; do
       --owner "@wpt.${slug}" \
       --log "$log"
   fi
+  # Support files under resources/, support/ and reference/ are outside the
+  # record scope, so a baseline does not list them.
+  awk '!/^skip [^ ]*\/(resources|support|reference)\//' "$expectations" > "$expectations.tmp"
+  mv "$expectations.tmp" "$expectations"
 done

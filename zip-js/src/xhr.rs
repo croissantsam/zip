@@ -227,13 +227,33 @@ const CLASSES: &str = r#"
   // request so the transport knows the origin of the page.
   function pageUrl() {
     if (typeof document !== 'undefined' && typeof document.URL === 'string' &&
-        document.URL !== '') {
+        document.URL !== '' && document.URL !== 'about:blank' &&
+        document.URL !== 'about:srcdoc') {
       return document.URL;
     }
-    if (typeof location !== 'undefined' && typeof location.href === 'string') {
+    var realm = globalThis.__zipRealmDocumentUrl;
+    if (typeof realm === 'string' && realm !== '' && realm !== 'about:blank' &&
+        realm !== 'about:srcdoc') {
+      return realm;
+    }
+    if (typeof location !== 'undefined' && typeof location.href === 'string' &&
+        location.href !== '') {
       return location.href;
     }
     return '';
+  }
+
+  function referrerPolicy() {
+    if (typeof document !== 'undefined' &&
+        typeof document.__zipReferrerPolicy === 'string' &&
+        document.__zipReferrerPolicy !== '') {
+      return document.__zipReferrerPolicy;
+    }
+    if (typeof globalThis.__zipReferrerPolicy === 'string' &&
+        globalThis.__zipReferrerPolicy !== '') {
+      return globalThis.__zipReferrerPolicy;
+    }
+    return 'strict-origin-when-cross-origin';
   }
 
   // The charset parameter of an author-set `Content-Type` becomes UTF-8 when
@@ -1094,13 +1114,14 @@ const CLASSES: &str = r#"
       state.method !== 'GET' && state.method !== 'HEAD';
     var credentials = CREDENTIALS.get(this) === true ? 'include' : 'same-origin';
     var referrer = pageUrl();
+    var policy = referrerPolicy();
     // A blocking request is answered before `send` returns: the state goes from
     // opened straight to done, then `load` and `loadend` follow. A request that
     // fails goes to done with no status and throws `NetworkError`.
     if (state.sync === true) {
       var answer = typeof globalThis.__zipFetchSync === 'function'
           ? globalThis.__zipFetchSync(state.method, state.url, flat, payload,
-                                     'follow', referrer, '', '', credentials, 'cors', false)
+                                     'follow', referrer, policy, '', credentials, 'cors', false)
           : null;
       if (answer === null || answer === undefined) {
         var failed = stateOf(this);
@@ -1309,7 +1330,7 @@ const CLASSES: &str = r#"
       return;
     }
     var id = globalThis.__zipFetchStart(state.method, state.url, flat, payload,
-                                       'follow', referrer, '', '', credentials, 'cors',
+                                       'follow', referrer, policy, '', credentials, 'cors',
                                        forcePreflight, true);
     if (typeof id !== 'number' || id < 0) {
       fire(this, 'error');

@@ -53,7 +53,12 @@ fn worklet_load(
     else {
         return;
     };
-    if let Some(source) = crate::load_worker_script_resource(&url) {
+    let request = crate::ScriptRequest {
+        url,
+        referrer: None,
+        referrer_policy: "strict-origin-when-cross-origin".to_owned(),
+    };
+    if let Some(source) = crate::load_worker_script_resource(&request) {
         if let Some(text) = string(scope, &source.text) {
             return_value.set(text.into());
         }

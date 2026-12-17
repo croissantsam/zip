@@ -109,11 +109,70 @@ const CLASSES: &str = r#"
     'vector-effect': {kind: 'enum', values: ['none', 'non-scaling-stroke'],
       initial: 'none'},
     transform: {kind: 'transform', initial: 'none'},
-    'path-length': {kind: 'length', unitless: 'number', nonneg: true,
-      allowAuto: true, initial: 'auto'},
+    scale: {kind: 'raw', initial: 'none'},
+    'path-length': {kind: 'length', nonneg: true, allowNone: true,
+      allowPercent: false, allowUnitlessZero: true, initial: 'none'},
+    'dominant-baseline': {kind: 'enum',
+      values: ['auto', 'text-before-edge', 'text-after-edge', 'middle', 'central',
+        'mathematical', 'hanging', 'ideographic', 'alphabetic'],
+      initial: 'auto', inherited: true},
+    'text-decoration-color': {kind: 'color', initial: 'currentcolor', inherited: true},
+    'text-decoration-line': {kind: 'enum',
+      values: ['none', 'underline', 'overline', 'line-through', 'blink'],
+      initial: 'none', inherited: true},
+    'text-decoration-style': {kind: 'enum',
+      values: ['solid', 'double', 'dotted', 'dashed', 'wavy'],
+      initial: 'solid', inherited: true},
+    'border-spacing': {kind: 'spacing', initial: '0px', inherited: true},
+    'shape-margin': {kind: 'length', unitless: 'number', nonneg: true,
+      initial: '0px'},
+    'inline-size': {kind: 'length', geom: false, allowAuto: true,
+      unitless: 'number', initial: 'auto'},
+    'baseline-source': {kind: 'enum', values: ['auto', 'first', 'last'],
+      initial: 'auto'},
     visibility: {kind: 'enum', values: ['visible', 'hidden', 'collapse'],
       initial: 'visible', inherited: true},
-    d: {kind: 'd', initial: 'none'}
+    d: {kind: 'd', initial: 'none'},
+    'alignment-baseline': {kind: 'enum',
+      values: ['auto', 'baseline', 'before-edge', 'after-edge', 'middle', 'central',
+        'text-before-edge', 'text-after-edge', 'ideographic', 'alphabetic',
+        'mathematical', 'hanging'], initial: 'auto', inherited: true},
+    'baseline-shift': {kind: 'length', unitless: 'number', initial: '0px',
+      inherited: true},
+    'clip-path': {kind: 'marker', initial: 'none'},
+    clip: {kind: 'raw', initial: 'auto'},
+    'color-interpolation-filters': {kind: 'enum',
+      values: ['auto', 'srgb', 'linearrgb'], initial: 'linearrgb', inherited: true},
+    cursor: {kind: 'raw', initial: 'auto', inherited: true},
+    direction: {kind: 'enum', values: ['ltr', 'rtl'], initial: 'ltr', inherited: true},
+    'font-family': {kind: 'raw', initial: '', inherited: true},
+    'font-size-adjust': {kind: 'raw', initial: 'none', inherited: true},
+    'font-stretch': {kind: 'raw', initial: 'normal', inherited: true},
+    'font-style': {kind: 'raw', initial: 'normal', inherited: true},
+    'font-variant': {kind: 'raw', initial: 'normal', inherited: true},
+    'font-weight': {kind: 'raw', initial: 'normal', inherited: true},
+    'glyph-orientation-vertical': {kind: 'raw', initial: 'auto', inherited: true},
+    'letter-spacing': {kind: 'raw', initial: 'normal', inherited: true},
+    'lighting-color': {kind: 'color', initial: 'rgb(255, 255, 255)'},
+    'flood-color': {kind: 'color', initial: 'rgb(0, 0, 0)'},
+    'mask-type': {kind: 'enum', values: ['alpha', 'luminance'], initial: 'luminance'},
+    mask: {kind: 'marker', initial: 'none'},
+    filter: {kind: 'marker', initial: 'none'},
+    overflow: {kind: 'enum', values: ['visible', 'hidden', 'scroll', 'auto'],
+      initial: 'visible'},
+    'text-decoration': {kind: 'raw', initial: 'none', inherited: true},
+    'text-overflow': {kind: 'enum', values: ['clip', 'ellipsis'], initial: 'clip'},
+    'transform-origin': {kind: 'raw', initial: '50% 50%'},
+    'unicode-bidi': {kind: 'enum',
+      values: ['normal', 'embed', 'isolate', 'bidi-override', 'isolate-override', 'plaintext'],
+      initial: 'normal'},
+    'white-space': {kind: 'enum',
+      values: ['normal', 'pre', 'nowrap', 'pre-wrap', 'pre-line', 'break-spaces'],
+      initial: 'normal', inherited: true},
+    'word-spacing': {kind: 'raw', initial: 'normal', inherited: true},
+    'writing-mode': {kind: 'enum',
+      values: ['horizontal-tb', 'vertical-rl', 'vertical-lr'],
+      initial: 'horizontal-tb', inherited: true}
   };
   var CSS_COLOR_KEYWORDS = (
     'aliceblue antiquewhite aqua aquamarine azure beige bisque black ' +
@@ -162,8 +221,16 @@ const CLASSES: &str = r#"
     if (LENGTH_FACTORS[lower] !== undefined) return LENGTH_FACTORS[lower];
     var font = ctx && ctx.fontSize ? ctx.fontSize : 16;
     if (lower === 'em') return font;
-    if (lower === 'ex' || lower === 'ch') return font * 0.5;
+    if (lower === 'ex') return font * 0.52;
+    if (lower === 'ch') return font * 0.5;
+    if (lower === 'cap') return font * 0.7;
+    if (lower === 'ic') return font;
+    if (lower === 'lh') return font * 1.2;
     if (lower === 'rem') return ctx && ctx.rootFontSize ? ctx.rootFontSize : 16;
+    if (lower === 'rlh') {
+      var rootForLine = ctx && ctx.rootFontSize ? ctx.rootFontSize : 16;
+      return rootForLine * 1.2;
+    }
     if (lower === 'vw' || lower === 'vh' || lower === 'vmin' || lower === 'vmax') {
       var width = ctx && ctx.viewport ? ctx.viewport.width : (globalThis.innerWidth || 1024);
       var height = ctx && ctx.viewport ? ctx.viewport.height : (globalThis.innerHeight || 768);
@@ -292,9 +359,63 @@ const CLASSES: &str = r#"
     if (text === '') return null;
     var lower = text.toLowerCase();
     if (def.allowAuto && lower === 'auto') return 'auto';
+    if (def.allowNone && lower === 'none') return 'none';
     if (CMS_KEYWORDS[lower] === true) return lower;
     if (lower.slice(0, 5) === 'calc(') {
       if (text.charAt(text.length - 1) !== ')') return null;
+      if (mode !== 'computed' && def.allowPercent === false) {
+        var calcText = text.slice(5, -1).trim();
+        var sums = Object.create(null);
+        var order = [];
+        var pos = 0;
+        var firstTerm = true;
+        while (pos < calcText.length) {
+          var beforeSpace = /\s*/.exec(calcText.slice(pos));
+          pos += beforeSpace[0].length;
+          if (pos >= calcText.length) break;
+          var sign = 1;
+          var ch = calcText.charAt(pos);
+          if (ch === '+' || ch === '-') {
+            if (firstTerm) {
+              sign = ch === '-' ? -1 : 1;
+              pos++;
+            } else {
+              if (pos === 0 || !/\s/.test(calcText.charAt(pos - 1))) return null;
+              sign = ch === '-' ? -1 : 1;
+              pos++;
+            }
+          } else if (!firstTerm) {
+            return null;
+          }
+          var termRegex = /^\s*((?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)([a-z%]*)/i;
+          var termMatch = termRegex.exec(calcText.slice(pos));
+          if (termMatch === null) return null;
+          pos += termMatch[0].length;
+          var termUnit = termMatch[2].toLowerCase();
+          if (termUnit === '' || termUnit === '%' ||
+              lengthFactor(termUnit, {fontSize: 16}) === null) return null;
+          var termValue = Number(termMatch[1]) * sign;
+          if (sums[termUnit] === undefined) { sums[termUnit] = 0; order.push(termUnit); }
+          sums[termUnit] += termValue;
+          firstTerm = false;
+        }
+        if (order.length === 0) return null;
+        var priority = {em: 0, rem: 1, ex: 2, ch: 3, cap: 4, ic: 5, lh: 6, rlh: 7,
+          vw: 8, vh: 9, vmin: 10, vmax: 11, cm: 12, mm: 13, q: 14, 'in': 15,
+          pt: 16, pc: 17, px: 18};
+        order.sort(function (a, b) {
+          var pa = priority[a] === undefined ? 50 : priority[a];
+          var pb = priority[b] === undefined ? 50 : priority[b];
+          return pa - pb;
+        });
+        var calcParts = [];
+        for (var oi = 0; oi < order.length; oi++) {
+          var unitName = order[oi];
+          var amount = sums[unitName];
+          calcParts.push(fmtNum(amount) + unitName);
+        }
+        return 'calc(' + calcParts.join(' + ') + ')';
+      }
       var numeric = mode === 'computed';
       var value = calcExpression(text.slice(5, -1), numeric, ctx || {fontSize: 16});
       if (value === null) return null;
@@ -315,6 +436,8 @@ const CLASSES: &str = r#"
       }
       if (def.geom) {
         if (number !== 0) return null;
+        unit = 'px';
+      } else if (number === 0 && def.allowUnitlessZero === true) {
         unit = 'px';
       } else if (def.unitless === 'number' || def.unitless === 'zero') {
         if (def.nonneg && number < 0) return null;
@@ -708,11 +831,24 @@ const CLASSES: &str = r#"
     var def = SVG_DEFS[name];
     if (def === undefined) return String(raw).trim();
     var ctx = {fontSize: 16};
+    if (def.kind === 'raw') return String(raw).trim();
     if (def.kind === 'length') return normalizeLength(def, raw, mode, ctx);
     if (def.kind === 'alpha') return normalizeAlpha(raw, mode);
     if (def.kind === 'number') return normalizeNumber(def, raw, mode);
     if (def.kind === 'enum') return normalizeEnum(def, raw);
     if (def.kind === 'paint') return normalizePaint(raw, null);
+    if (def.kind === 'spacing') {
+      var spacingParts = String(raw).trim().split(/\s+/);
+      if (spacingParts.length < 1 || spacingParts.length > 2) return null;
+      var spacingDef = {kind: 'length', unitless: 'number', nonneg: true};
+      var spacingOut = [];
+      for (var si = 0; si < spacingParts.length; si++) {
+        var spacingItem = normalizeLength(spacingDef, spacingParts[si], mode, ctx);
+        if (spacingItem === null) return null;
+        spacingOut.push(spacingItem);
+      }
+      return spacingOut.join(' ');
+    }
     if (def.kind === 'marker') return normalizePaint(raw, {single: true});
     if (def.kind === 'dasharray') return normalizeDasharray(raw, mode, ctx);
     if (def.kind === 'paintOrder') return normalizePaintOrder(raw);
@@ -721,46 +857,58 @@ const CLASSES: &str = r#"
     if (def.kind === 'd') {
       var text = String(raw).trim();
       if (text.toLowerCase() === 'none') return 'none';
-      if (/^path\(\s*"(?:[^"\\]|\\.)*"\s*\)$/i.test(text)) return text;
-      if (mode === 'attribute' && text !== '' &&
-          /^[\sMmLlHhVvCcSsQqTtAaZz0-9.,eE+\-]+$/.test(text)) return text;
-      return null;
+      if (mode === 'attribute') return text;
+      var pathMatch = /^path\(\s*(['"])([\s\S]*)\1\s*\)$/i.exec(text);
+      if (pathMatch === null) return null;
+      var pathBody = pathMatch[2];
+      if (typeof globalThis.__zipSvgPathSpecifiedString === 'function') {
+        var canonical = globalThis.__zipSvgPathSpecifiedString(pathBody);
+        if (canonical === null || canonical === undefined) return null;
+        pathBody = canonical;
+      }
+      return 'path("' + pathBody.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '")';
     }
     return null;
   }
 
   var PROPERTIES = (
-    'align-content align-items align-self animation animation-composition ' +
+    'align-content align-items align-self alignment-baseline animation animation-composition ' +
     'animation-delay animation-direction animation-duration animation-fill-mode ' +
     'animation-iteration-count animation-name animation-play-state ' +
     'animation-timing-function background background-color ' +
     'background-image border border-bottom border-collapse border-color border-left ' +
     'border-bottom-width border-left-width border-right-width border-top-width ' +
     'border-radius border-right border-spacing border-style border-top border-width ' +
-    'bottom box-shadow box-sizing caption-side clear clip clip-rule color ' +
+    'bottom box-shadow box-sizing caption-side clear clip clip-path clip-rule color ' +
     'color-interpolation column-count ' +
     'content-visibility ' +
-    'column-gap content cursor cx cy display dominant-baseline empty-cells ' +
+    'baseline-source baseline-shift column-gap content cursor cx cy d direction display ' +
+    'dominant-baseline empty-cells ' +
     'fill fill-opacity fill-rule filter flex flex-basis ' +
     'flex-direction flex-grow flex-shrink flex-wrap float flood-color flood-opacity ' +
-    'font font-family font-size ' +
-    'font-style font-variant font-weight gap grid grid-area grid-column grid-row ' +
-    'height image-rendering justify-content left letter-spacing line-height list-style ' +
+    'font font-family font-feature-settings font-kerning font-size font-size-adjust ' +
+    'font-stretch font-style font-variant font-variant-caps font-variant-east-asian ' +
+    'font-variant-ligatures font-variant-numeric font-variant-position font-weight ' +
+    'gap glyph-orientation-vertical grid grid-area grid-column grid-row ' +
+    'height image-rendering inline-size isolation justify-content left letter-spacing ' +
+    'lighting-color line-height list-style ' +
     'list-style-type margin margin-bottom margin-left margin-right margin-top ' +
     'marker marker-end marker-mid marker-start max-height max-width min-height min-width ' +
-    'object-fit opacity order outline ' +
+    'mask object-fit opacity order outline ' +
     'overflow overflow-x overflow-y padding padding-bottom padding-left ' +
-    'padding-right padding-top paint-order perspective pointer-events position quotes ' +
-    'r resize ' +
-    'right row-gap rx ry shape-rendering ' +
+    'padding-right padding-top paint-order path-length perspective pointer-events position ' +
+    'quotes r resize scale ' +
+    'right row-gap rx ry shape-margin shape-rendering ' +
     'stop-color stop-opacity stroke stroke-dasharray stroke-dashoffset ' +
     'stroke-linecap stroke-linejoin stroke-miterlimit stroke-opacity stroke-width ' +
-    'table-layout text-align text-anchor text-decoration text-indent ' +
-    'text-overflow text-rendering text-shadow text-transform top transform ' +
-    'transform-origin transition transition-behavior transition-delay ' +
+    'table-layout text-align text-align-all text-align-last text-anchor text-decoration ' +
+    'text-decoration-color text-decoration-line text-decoration-style text-indent ' +
+    'text-orientation text-overflow text-rendering text-shadow text-transform top transform ' +
+    'transform-box transform-origin transition transition-behavior transition-delay ' +
     'transition-duration transition-property transition-timing-function ' +
     'user-select vector-effect vertical-align visibility ' +
-    'white-space width word-break word-spacing word-wrap x y z-index zoom'
+    'unicode-bidi white-space white-space-collapse width word-break word-spacing word-wrap ' +
+    'writing-mode x y z-index zoom'
   ).split(' ');
 
   var NAME = /^(--[a-z0-9_-]+|-?-?[a-z][a-z0-9-]*)$/;
@@ -806,7 +954,8 @@ const CLASSES: &str = r#"
 
   function parse(text) {
     var items = [];
-    var parts = String(text).split(';');
+    var source = String(text).replace(/\/\*[\s\S]*?\*\//g, '');
+    var parts = source.split(';');
     var index;
     for (index = 0; index < parts.length; index++) {
       var part = parts[index].trim();
@@ -1004,6 +1153,10 @@ const CLASSES: &str = r#"
       }
       if (index >= length) break;
       if (source.charAt(index) === ';') {
+        var semiPrelude = source.slice(start, index).trim();
+        if (/^@import\b/i.test(semiPrelude)) {
+          rules.push({importPrelude: semiPrelude});
+        }
         index++;
         continue;
       }
@@ -1063,6 +1216,43 @@ const CLASSES: &str = r#"
     return list;
   }
 
+  function CSSImportRule() {
+    throw new TypeError('Illegal constructor');
+  }
+  Object.defineProperty(CSSImportRule.prototype, Symbol.toStringTag, {
+    value: 'CSSImportRule', configurable: true
+  });
+  Object.defineProperty(CSSImportRule.prototype, 'styleSheet', {
+    get: function () {
+      if (this.__zipImportSheet === undefined) throw new TypeError('Illegal invocation');
+      return this.__zipImportSheet;
+    },
+    enumerable: true, configurable: true
+  });
+  Object.defineProperty(CSSImportRule.prototype, 'href', {
+    get: function () {
+      if (this.__zipImportHref === undefined) throw new TypeError('Illegal invocation');
+      return this.__zipImportHref;
+    },
+    enumerable: true, configurable: true
+  });
+  Object.defineProperty(CSSImportRule.prototype, 'media', {
+    get: function () {
+      if (this.__zipImportSheet === undefined) throw new TypeError('Illegal invocation');
+      var parts = ['all'];
+      var list = {
+        length: 1,
+        item: function (index) {
+          var position = toUnsignedLong(index);
+          return position < parts.length ? parts[position] : '';
+        }
+      };
+      list.mediaText = 'all';
+      return list;
+    },
+    enumerable: true, configurable: true
+  });
+  globalThis.CSSImportRule = CSSImportRule;
   function CSSStyleSheet() {
     throw new TypeError('Illegal constructor');
   }
@@ -1083,20 +1273,216 @@ const CLASSES: &str = r#"
     enumerable: true,
     configurable: true
   });
+  Object.defineProperty(CSSStyleSheet.prototype, 'ownerRule', {
+    get: function () {
+      var state = SHEETS.get(this);
+      if (state === undefined) throw new TypeError('Illegal invocation');
+      return state.ownerRule === undefined ? null : state.ownerRule;
+    },
+    enumerable: true, configurable: true
+  });
+  Object.defineProperty(CSSStyleSheet.prototype, 'insertRule', {
+    value: function (ruleText, index) {
+      var state = SHEETS.get(this);
+      if (state === undefined) throw new TypeError('Illegal invocation');
+      var parsed = parseRules(String(ruleText));
+      var position = index === undefined ? 0 : toUnsignedLong(index);
+      if (position > state.rules.length) {
+        throw new DOMException('The index is larger than the rule count.', 'IndexSizeError');
+      }
+      var inserted = [];
+      for (var ri = 0; ri < parsed.length; ri++) {
+        Object.defineProperty(parsed[ri], 'type', {
+          value: 1, enumerable: true, configurable: true
+        });
+        inserted.push(parsed[ri]);
+      }
+      if (inserted.length === 0) return position;
+      var args = [position, 0].concat(inserted);
+      Array.prototype.splice.apply(state.rules, args);
+      state.list = undefined;
+      return position;
+    },
+    writable: true, enumerable: true, configurable: true
+  });
+  Object.defineProperty(CSSStyleSheet.prototype, 'deleteRule', {
+    value: function (index) {
+      var state = SHEETS.get(this);
+      if (state === undefined) throw new TypeError('Illegal invocation');
+      var position = toUnsignedLong(index);
+      if (position >= state.rules.length) {
+        throw new DOMException('The index is larger than the rule count.', 'IndexSizeError');
+      }
+      state.rules.splice(position, 1);
+      state.list = undefined;
+    },
+    writable: true, enumerable: true, configurable: true
+  });
+  Object.defineProperty(CSSStyleSheet.prototype, 'type', {
+    get: function () {
+      if (SHEETS.get(this) === undefined) throw new TypeError('Illegal invocation');
+      return 'text/css';
+    },
+    enumerable: true, configurable: true
+  });
+  Object.defineProperty(CSSStyleSheet.prototype, 'disabled', {
+    get: function () {
+      var state = SHEETS.get(this);
+      if (state === undefined) throw new TypeError('Illegal invocation');
+      return state.disabled === true;
+    },
+    set: function (value) {
+      var state = SHEETS.get(this);
+      if (state === undefined) throw new TypeError('Illegal invocation');
+      state.disabled = Boolean(value);
+    },
+    enumerable: true, configurable: true
+  });
+  Object.defineProperty(CSSStyleSheet.prototype, 'ownerNode', {
+    get: function () {
+      var state = SHEETS.get(this);
+      if (state === undefined) throw new TypeError('Illegal invocation');
+      return state.ownerNode === undefined ? null : state.ownerNode;
+    },
+    enumerable: true, configurable: true
+  });
+  Object.defineProperty(CSSStyleSheet.prototype, 'parentStyleSheet', {
+    get: function () {
+      var state = SHEETS.get(this);
+      if (state === undefined) throw new TypeError('Illegal invocation');
+      return state.parentStyleSheet === undefined ? null : state.parentStyleSheet;
+    },
+    enumerable: true, configurable: true
+  });
+  Object.defineProperty(CSSStyleSheet.prototype, 'href', {
+    get: function () {
+      var state = SHEETS.get(this);
+      if (state === undefined) throw new TypeError('Illegal invocation');
+      return state.href === undefined ? null : state.href;
+    },
+    enumerable: true, configurable: true
+  });
+  Object.defineProperty(CSSStyleSheet.prototype, 'title', {
+    get: function () {
+      var state = SHEETS.get(this);
+      if (state === undefined) throw new TypeError('Illegal invocation');
+      return state.title === undefined ? null : state.title;
+    },
+    enumerable: true, configurable: true
+  });
+  Object.defineProperty(CSSStyleSheet.prototype, 'media', {
+    get: function () {
+      var state = SHEETS.get(this);
+      if (state === undefined) throw new TypeError('Illegal invocation');
+      var value = state.mediaValue === undefined ? 'all' : state.mediaValue;
+      var parts = String(value).split(',').map(function (part) { return part.trim(); });
+      var list = {
+        length: parts.length,
+        item: function (index) {
+          var position = toUnsignedLong(index);
+          return position < parts.length ? parts[position] : '';
+        }
+      };
+      for (var mi = 0; mi < parts.length; mi++) {
+        Object.defineProperty(list, mi, {value: parts[mi], enumerable: true, configurable: true});
+      }
+      list.mediaText = value;
+      return list;
+    },
+    enumerable: true, configurable: true
+  });
   globalThis.CSSStyleSheet = CSSStyleSheet;
+  globalThis.__zipDocumentStyleSheets = function (document) {
+    var nodes = document && typeof document.querySelectorAll === 'function'
+      ? document.querySelectorAll('style,link') : [];
+    var sheets = [];
+    for (var si = 0; si < nodes.length; si++) {
+      var node = nodes[si];
+      var sheet = null;
+      if (node.localName === 'style') {
+        sheet = styleSheetFor(node);
+      } else if (node.localName === 'link' && linkActive(node)) {
+        sheet = LINK_SHEETS.get(node);
+        if (sheet === undefined) sheet = null;
+      }
+      if (sheet !== null) sheets.push(sheet);
+    }
+    sheets.item = function (index) {
+      var position = toUnsignedLong(index);
+      return position < sheets.length ? sheets[position] : null;
+    };
+    return sheets;
+  };
 
   function makeSheet(text) {
     var sheet = Object.create(CSSStyleSheet.prototype);
-    var rules = parseRules(text);
-    for (var index = 0; index < rules.length; index++) {
-      Object.defineProperty(rules[index], 'type', {
+    var rawRules = parseRules(text);
+    var rules = [];
+    for (var index = 0; index < rawRules.length; index++) {
+      var rawRule = rawRules[index];
+      if (rawRule.importPrelude !== undefined) {
+        var importMatch = /^@import\s+(?:url\(\s*)?(['"]?)([^'\"\)\s]+)\1/i.exec(rawRule.importPrelude);
+        if (importMatch === null) continue;
+        var importHref = importMatch[2];
+        var importRule = Object.create(CSSImportRule.prototype);
+        var importSheet = Object.create(CSSStyleSheet.prototype);
+        Object.defineProperty(importRule, 'type', {value: 3, enumerable: true, configurable: true});
+        Object.defineProperty(importRule, 'cssText', {
+          value: rawRule.importPrelude + ';', enumerable: true, configurable: true
+        });
+        Object.defineProperty(importRule, '__zipImportSheet', {
+          value: importSheet, configurable: true
+        });
+        Object.defineProperty(importRule, '__zipImportHref', {
+          value: importHref, configurable: true
+        });
+        SHEETS.set(importSheet, {
+          rules: [], disabled: false, ownerNode: null, href: importHref,
+          title: null, mediaValue: 'all', parentStyleSheet: sheet,
+          ownerRule: importRule
+        });
+        rules.push(importRule);
+        continue;
+      }
+      Object.defineProperty(rawRule, 'type', {
         value: 1, enumerable: true, configurable: true
       });
+      rules.push(rawRule);
     }
-    SHEETS.set(sheet, {rules: rules});
+    SHEETS.set(sheet, {rules: rules, disabled: false, ownerNode: null,
+      href: null, title: null, mediaValue: 'all', parentStyleSheet: null,
+      ownerRule: null});
     return sheet;
   }
 
+  function styleElementTypeIsCss(element) {
+    var raw = typeof element.getAttribute === 'function'
+      ? element.getAttribute('type') : null;
+    if (raw === null || raw === undefined || String(raw).trim() === '') return true;
+    return String(raw).trim().toLowerCase() === 'text/css';
+  }
+  function mediaQueryMatches(query) {
+    var text = String(query).trim().toLowerCase();
+    if (text === '' || text === 'all' || text === 'screen' || text === 'only screen') {
+      return true;
+    }
+    if (text.slice(0, 4) === 'not ') return !mediaQueryMatches(text.slice(4));
+    if (text.slice(0, 5) === 'only ') text = text.slice(5).trim();
+    if (text === 'all' || text === 'screen') return true;
+    if (text.slice(0, 7) === 'screen ') return true;
+    if (text.slice(0, 4) === 'all ') return true;
+    return false;
+  }
+  function styleMediaMatches(element) {
+    var raw = typeof element.getAttribute === 'function'
+      ? element.getAttribute('media') : null;
+    if (raw === null || raw === undefined || String(raw).trim() === '') return true;
+    var queries = String(raw).split(',');
+    for (var index = 0; index < queries.length; index++) {
+      if (mediaQueryMatches(queries[index])) return true;
+    }
+    return false;
+  }
   function styleSheetFor(element) {
     if (element.isConnected !== true) {
       return null;
@@ -1104,13 +1490,19 @@ const CLASSES: &str = r#"
     if (element.__zipStylePending === true) {
       return null;
     }
+    if (!styleElementTypeIsCss(element)) return null;
     var text = typeof element.textContent === 'string' ? element.textContent : '';
+    var media = typeof element.getAttribute === 'function'
+      ? (element.getAttribute('media') || '') : '';
     var cached = STYLE_SHEETS.get(element);
-    if (cached !== undefined && cached.text === text) {
+    if (cached !== undefined && cached.text === text && cached.media === media) {
       return cached.sheet;
     }
     var sheet = makeSheet(text);
-    STYLE_SHEETS.set(element, {text: text, sheet: sheet});
+    SHEETS.get(sheet).ownerNode = element;
+    SHEETS.get(sheet).title = element.getAttribute('title') || '';
+    SHEETS.get(sheet).mediaValue = media === '' ? 'all' : media;
+    STYLE_SHEETS.set(element, {text: text, media: media, sheet: sheet});
     return sheet;
   }
 
@@ -1227,7 +1619,10 @@ const CLASSES: &str = r#"
     for (var index = 0; index < nodes.length; index++) {
       var node = nodes[index];
       if (node.localName === 'style') {
-        parts.push('s' + (typeof node.textContent === 'string' ? node.textContent : ''));
+        parts.push('s' + (styleElementTypeIsCss(node) ? '1' : '0') +
+          '\u0001' + (node.getAttribute('media') || '') +
+          '\u0001' + (styleMediaMatches(node) ? '1' : '0') +
+          '\u0001' + (typeof node.textContent === 'string' ? node.textContent : ''));
       } else if (node.localName === 'link') {
         parts.push('l' + (linkActive(node) ? '1' : '0') +
           '\u0001' + (node.getAttribute('rel') || '') +
@@ -1266,6 +1661,7 @@ const CLASSES: &str = r#"
     for (var index = 0; index < nodes.length; index++) {
       var node = nodes[index];
       if (node.localName === 'style') {
+        if (!styleElementTypeIsCss(node) || !styleMediaMatches(node)) continue;
         var styleRules = styleRulesFor(node);
         for (var at = 0; at < styleRules.length; at++) {
           rules.push(styleRules[at]);
@@ -1281,7 +1677,12 @@ const CLASSES: &str = r#"
     return rules;
   }
 
+  var SNAPSHOT_SHEETS = null;
   function stylesheetItems(element) {
+    if (SNAPSHOT_SHEETS !== null) {
+      var snapshotCached = SNAPSHOT_SHEETS.get(element);
+      if (snapshotCached !== undefined) return snapshotCached;
+    }
     var items = [];
     var rules = documentStylesheets(element);
     for (var index = 0; index < rules.length; index++) {
@@ -1291,7 +1692,32 @@ const CLASSES: &str = r#"
         var selector = selectors[at].trim();
         if (selector === '') continue;
         try {
-          var selectorMatched = typeof element.matches === 'function' && element.matches(selector);
+          var selectorMatched = false;
+          if (selector === ':root') {
+            var ownerDoc = element.ownerDocument || globalThis.document;
+            selectorMatched = !!(ownerDoc && ownerDoc.documentElement === element);
+          } else if (/^\[[A-Za-z_:][A-Za-z0-9_:.-]*\]$/.test(selector)) {
+            var attrSelectorName = selector.slice(1, -1);
+            if (element.namespaceURI === SVG_NS) {
+              selectorMatched = element.hasAttribute(attrSelectorName);
+            } else {
+              selectorMatched = element.hasAttribute(attrSelectorName) ||
+                element.hasAttribute(attrSelectorName.toLowerCase());
+            }
+          } else if (/^[A-Za-z][A-Za-z0-9-]*$/.test(selector)) {
+            if (element.namespaceURI === SVG_NS) {
+              selectorMatched = String(element.localName || '') === selector;
+            } else {
+              selectorMatched = String(element.localName || '').toLowerCase() ===
+                selector.toLowerCase();
+            }
+          } else {
+            try {
+              selectorMatched = typeof element.matches === 'function' && element.matches(selector);
+            } catch (matchError) {
+              selectorMatched = false;
+            }
+          }
           if (!selectorMatched) {
             var classMatch = /^\.([A-Za-z_][A-Za-z0-9_-]*)$/.exec(selector);
             if (classMatch !== null) {
@@ -1511,9 +1937,25 @@ const CLASSES: &str = r#"
     return parent !== null && parent !== undefined && parent.nodeType === 1
       ? parent : null;
   }
+  function resolveAttrFunction(element, raw) {
+    var match = /^attr\(\s*([^,\s)]+)(?:\s+([^,)]+))?(?:\s*,\s*([^)]+))?\s*\)$/i.exec(String(raw).trim());
+    if (match === null) return raw;
+    var attrName = match[1];
+    var unit = match[2] === undefined ? '' : String(match[2]).trim();
+    var fallback = match[3] === undefined ? null : String(match[3]).trim();
+    var value = typeof element.getAttribute === 'function'
+      ? element.getAttribute(attrName) : null;
+    if (value === null || value === undefined || String(value).trim() === '') {
+      return fallback;
+    }
+    value = String(value).trim();
+    if (unit !== '' && !/[a-z%]$/i.test(value)) return value + unit;
+    return value;
+  }
+  var SKIP_ANIMATED_LOOKUP = false;
   function elementRaw(element, name, includeAttribute) {
     if (element === null || element === undefined || element.nodeType !== 1) return null;
-    if (typeof globalThis.__zipSvgAnimatedValue === 'function') {
+    if (!SKIP_ANIMATED_LOOKUP && typeof globalThis.__zipSvgAnimatedValue === 'function') {
       try {
         var animated = globalThis.__zipSvgAnimatedValue(element, name === 'path-length' ? 'pathLength' : name);
         if (animated !== null && animated !== undefined) {
@@ -1525,6 +1967,13 @@ const CLASSES: &str = r#"
     if (includeAttribute && element.namespaceURI === SVG_NS &&
         typeof element.getAttribute === 'function') {
       var attributeName = name === 'path-length' ? 'pathLength' : name;
+      if (name === 'transform') {
+        var localName = String(element.localName || '');
+        if (localName === 'pattern') attributeName = 'patternTransform';
+        else if (localName === 'linearGradient' || localName === 'radialGradient') {
+          attributeName = 'gradientTransform';
+        }
+      }
       var rawAttribute = element.getAttribute(attributeName);
       if (rawAttribute !== null && rawAttribute !== undefined) {
         attribute = {raw: String(rawAttribute), source: 'attr'};
@@ -1533,12 +1982,22 @@ const CLASSES: &str = r#"
     var inlineItems = parse(textOf(element));
     var inlinePosition = find(inlineItems, name);
     if (inlinePosition !== -1) {
-      return {raw: inlineItems[inlinePosition].value, source: 'inline'};
+      var inlineValue = inlineItems[inlinePosition].value;
+      if (/^attr\(/i.test(inlineValue.trim())) {
+        inlineValue = resolveAttrFunction(element, inlineValue);
+        if (inlineValue === null) return null;
+      }
+      return {raw: inlineValue, source: 'inline'};
     }
     var sheetItems = stylesheetItems(element);
     var sheetPosition = find(sheetItems, name);
     if (sheetPosition !== -1) {
-      return {raw: sheetItems[sheetPosition].value, source: 'sheet'};
+      var sheetValue = sheetItems[sheetPosition].value;
+      if (/^attr\(/i.test(sheetValue.trim())) {
+        sheetValue = resolveAttrFunction(element, sheetValue);
+        if (sheetValue === null) return null;
+      }
+      return {raw: sheetValue, source: 'sheet'};
     }
     return attribute;
   }
@@ -1598,8 +2057,17 @@ const CLASSES: &str = r#"
     for (var index = chain.length - 1; index >= 0; index--) {
       var current = chain[index];
       var found = elementRaw(current, 'font-size', current.namespaceURI === SVG_NS);
-      if (found === null) continue;
-      var value = fontSizeValue(found.raw, size);
+      var rawSize = found === null ? null : found.raw;
+      if (rawSize === null) {
+        var shorthandFound = elementRaw(current, 'font', current.namespaceURI === SVG_NS);
+        if (shorthandFound !== null) {
+          var shorthandText = String(shorthandFound.raw).trim();
+          var sizeMatch = /(?:^|\s)([0-9.]+(?:px|pt|pc|cm|mm|in|em|rem|%))(?:\s|\/|$)/i.exec(shorthandText);
+          if (sizeMatch !== null) rawSize = sizeMatch[1];
+        }
+      }
+      if (rawSize === null) continue;
+      var value = fontSizeValue(rawSize, size);
       if (value !== null && value > 0) size = value;
     }
     return size;
@@ -1656,10 +2124,38 @@ const CLASSES: &str = r#"
       return def.initial;
     }
     var includeAttribute = true;
+    var localName = String(element.localName || '');
     if ((name === 'width' || name === 'height') && !sizingResolved(element, name)) {
       includeAttribute = false;
     }
+    if (name === 'cx' || name === 'cy') {
+      includeAttribute = localName === 'circle' || localName === 'ellipse';
+    } else if (name === 'r') {
+      includeAttribute = localName === 'circle';
+    } else if (name === 'rx' || name === 'ry') {
+      includeAttribute = localName === 'ellipse' || localName === 'rect';
+    } else if (name === 'd') {
+      includeAttribute = localName === 'path';
+    } else if (name === 'x' || name === 'y' || name === 'width' || name === 'height') {
+      includeAttribute = localName === 'rect' || localName === 'image' ||
+        localName === 'foreignObject' || localName === 'use';
+    } else if (name === 'fill') {
+      includeAttribute = localName !== 'animate' && localName !== 'animateMotion' &&
+        localName !== 'animateTransform' && localName !== 'set';
+    }
     var found = elementRaw(element, name, includeAttribute);
+    if (found === null && name === 'font-family') {
+      var fontNode = element;
+      while (fontNode !== null && fontNode !== undefined && fontNode.nodeType === 1) {
+        var fontFound = elementRaw(fontNode, 'font', fontNode.namespaceURI === SVG_NS);
+        if (fontFound !== null) {
+          var fontText = String(fontFound.raw).trim();
+          var familyMatch = /(?:^|\s)(?:[0-9.]+(?:px|pt|pc|cm|mm|in|em|rem|%))(?:\s*\/\s*[^\s]+)?\s+([\s\S]+)$/i.exec(fontText);
+          if (familyMatch !== null) return familyMatch[1].trim();
+        }
+        fontNode = parentElementOf(fontNode);
+      }
+    }
     if (found !== null) {
       var text = String(found.raw).trim();
       var lower = text.toLowerCase();
@@ -1711,6 +2207,7 @@ const CLASSES: &str = r#"
     return value;
   }
   function computedSvgValue(name, specified, element, ctx, colorValue) {
+    if (name === 'baseline-source') return 'auto';
     var def = sizingDefFor(element, name);
     if (def.kind === 'transform') {
       return parseTransformList(specified, 'computed') || 'none';
@@ -1722,9 +2219,8 @@ const CLASSES: &str = r#"
       if (wrapped !== null) pathText = wrapped[1];
       var formatted = typeof globalThis.__zipSvgPathAbsoluteString === 'function'
         ? globalThis.__zipSvgPathAbsoluteString(pathText) : null;
-      var data = formatted === null || formatted === undefined ? pathText : formatted;
-      if (data === '') return 'none';
-      return 'path("' + data.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '")';
+      if (formatted === null || formatted === undefined || formatted === '') return 'none';
+      return 'path("' + formatted.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '")';
     }
     if (def.kind === 'length') {
       if (specified === 'auto' && sizingResolved(element, name)) {
@@ -1733,6 +2229,9 @@ const CLASSES: &str = r#"
       return normalizeLength(def, specified, 'computed', ctx);
     }
     if (def.kind === 'alpha') return normalizeAlpha(specified, 'computed');
+    if (def.kind === 'spacing') {
+      return normalizeSvgSpecified(name, specified, 'computed');
+    }
     if (def.kind === 'dasharray') return normalizeDasharray(specified, 'computed', ctx);
     if (def.kind === 'paint') {
       var paint = specified === 'currentcolor' ? colorValue : specified;
@@ -1792,6 +2291,66 @@ const CLASSES: &str = r#"
     return 'rgba(0, 0, 0, 0)';
   }
 
+  function systemLanguageMatches(element) {
+    var raw = typeof element.getAttribute === 'function'
+      ? element.getAttribute('systemLanguage') : null;
+    if (raw === null || raw === undefined) return true;
+    var value = String(raw).trim();
+    if (value === '') return false;
+    var ranges = [];
+    if (globalThis.navigator) {
+      if (globalThis.navigator.languages && globalThis.navigator.languages.length) {
+        for (var i = 0; i < globalThis.navigator.languages.length; i++) {
+          if (typeof globalThis.navigator.languages[i] === 'string') {
+            ranges.push(globalThis.navigator.languages[i]);
+          }
+        }
+      }
+      if (ranges.length === 0 && typeof globalThis.navigator.language === 'string') {
+        ranges.push(globalThis.navigator.language);
+      }
+    }
+    if (ranges.length === 0) ranges.push('en-US');
+    var tags = value.split(',');
+    for (var t = 0; t < tags.length; t++) {
+      var tag = tags[t].trim().toLowerCase();
+      if (tag === '') continue;
+      for (var r = 0; r < ranges.length; r++) {
+        var range = String(ranges[r]).trim().toLowerCase();
+        if (range === '') continue;
+        if (tag === range || tag.indexOf(range + '-') === 0 ||
+            range.indexOf(tag + '-') === 0) return true;
+      }
+    }
+    return false;
+  }
+  function switchActiveChild(switchElement) {
+    var children = switchElement.children;
+    if (children === null || children === undefined) return null;
+    for (var i = 0; i < children.length; i++) {
+      var child = children[i];
+      if (child.namespaceURI !== SVG_NS) continue;
+      if (systemLanguageMatches(child)) return child;
+    }
+    return null;
+  }
+  function conditionalAllowed(element) {
+    var node = element;
+    var depth = 0;
+    while (node !== null && node !== undefined && node.nodeType === 1 && depth < 64) {
+      if (node.namespaceURI === SVG_NS) {
+        if (!systemLanguageMatches(node)) return false;
+        var parent = node.parentNode;
+        if (parent !== null && parent !== undefined && parent.nodeType === 1 &&
+            parent.namespaceURI === SVG_NS && parent.localName === 'switch') {
+          if (switchActiveChild(parent) !== node) return false;
+        }
+      }
+      node = node.parentNode;
+      depth++;
+    }
+    return true;
+  }
   function computedItems(element, pseudo) {
     if (pseudo !== '') return [];
     var items = [];
@@ -1807,6 +2366,14 @@ const CLASSES: &str = r#"
     for (var at = 0; at < inline.length; at++) {
       put(items, inline[at].name, inline[at].value, inline[at].important);
     }
+    if (find(items, 'display') === -1 && element.namespaceURI === SVG_NS &&
+        typeof element.getAttribute === 'function') {
+      var displayAttribute = element.getAttribute('display');
+      if (displayAttribute !== null && displayAttribute !== undefined &&
+          String(displayAttribute).trim() !== '') {
+        put(items, 'display', String(displayAttribute).trim(), false);
+      }
+    }
     if (find(items, 'display') === -1) {
       var displayValue = defaultDisplay(element);
       if (typeof globalThis.__zipSvgAnimatedValue === 'function') {
@@ -1820,6 +2387,9 @@ const CLASSES: &str = r#"
       }
       put(items, 'display', displayValue, false);
     }
+    if (element.namespaceURI === SVG_NS && !conditionalAllowed(element)) {
+      put(items, 'display', 'none', false);
+    }
     if (find(items, 'visibility') === -1) {
       put(items, 'visibility', inherited(element, 'visibility', 'visible'), false);
     }
@@ -1831,6 +2401,9 @@ const CLASSES: &str = r#"
       if (colorMatch !== null) {
         items[colorPosition].value = 'rgb(' + colorMatch[1] + ', ' + colorMatch[2] + ', ' + colorMatch[3] + ')';
       }
+    }
+    if (find(items, 'background-color') === -1 && find(items, 'background') === -1) {
+      put(items, 'background-color', 'rgba(0, 0, 0, 0)', false);
     }
     var bgColorPosition = find(items, 'background-color');
     var bgPosition = find(items, 'background');
@@ -1857,12 +2430,33 @@ const CLASSES: &str = r#"
         put(items, 'height', canvasDimension(element, 'height', 150) + 'px', false);
       }
     }
+    var preFontSize = computedFontSizeFor(element);
+    var rootElement = element.ownerDocument && element.ownerDocument.documentElement;
+    var preRootFontSize = rootElement ? computedFontSizeFor(rootElement) : 16;
+    put(items, 'font-size', fmtNum(preFontSize) + 'px', false);
+    if (element.namespaceURI === 'http://www.w3.org/1999/xhtml') {
+      var htmlCtx = {
+        fontSize: preFontSize, rootFontSize: preRootFontSize,
+        viewport: {width: globalThis.innerWidth || 1024,
+                   height: globalThis.innerHeight || 768}
+      };
+      var htmlLengthDef = {kind: 'length', unitless: 'number'};
+      var htmlLengths = ['width', 'height'];
+      for (var hlIndex = 0; hlIndex < htmlLengths.length; hlIndex++) {
+        var hlName = htmlLengths[hlIndex];
+        var hlPos = find(items, hlName);
+        if (hlPos === -1) continue;
+        var hlNormalized = normalizeLength(htmlLengthDef, items[hlPos].value,
+          'computed', htmlCtx);
+        if (hlNormalized !== null) items[hlPos].value = hlNormalized;
+      }
+    }
     if (element.namespaceURI === SVG_NS || typeof globalThis.__zipSvgAnimatedValue === 'function') {
-      var fontSize = computedFontSizeFor(element);
+      var fontSize = preFontSize;
       var viewport = svgViewportSize(element);
       var displayPosition = find(items, 'display');
       var displayValue = displayPosition === -1 ? '' : items[displayPosition].value;
-      var ctx = {fontSize: fontSize, rootFontSize: 16, viewport: viewport,
+      var ctx = {fontSize: fontSize, rootFontSize: preRootFontSize, viewport: viewport,
         resolvePercent: displayValue !== 'none' && displayValue !== 'contents'};
       var svgNames = Object.keys(SVG_DEFS);
       var isSvgElement = element.namespaceURI === SVG_NS;
@@ -1902,6 +2496,7 @@ const CLASSES: &str = r#"
       }
       put(items, 'marker', markerValue, false);
     }
+    if (SNAPSHOT_SHEETS !== null) SNAPSHOT_SHEETS.set(element, items);
     return items;
   }
 
@@ -1935,7 +2530,10 @@ const CLASSES: &str = r#"
       element.namespaceURI || '',
       attributesKey(element),
       String(nodeKey(element.parentNode)),
-      String(nodeKey(element.previousElementSibling))
+      String(nodeKey(element.previousElementSibling)),
+      String(nodeKey(element.nextElementSibling)),
+      String(element.parentNode && element.parentNode.childNodes
+        ? element.parentNode.childNodes.length : 0)
     ];
     if (typeof globalThis.__zipSmilCacheKey === 'function') {
       try {
@@ -2185,6 +2783,8 @@ const CLASSES: &str = r#"
   function prepareDeclaration(name, raw, element) {
     var text = String(raw).trim();
     if (text === '') return text;
+    if (name === 'glyph-orientation-horizontal') return null;
+    if (name === 'baseline-source') return 'auto';
     var def = SVG_DEFS[name];
     if (def === undefined) return text;
     var isSvg = element !== null && element !== undefined &&
@@ -2263,6 +2863,149 @@ const CLASSES: &str = r#"
     }
     return computedFor(element, pseudo);
   }
+  globalThis.__zipComputedSnapshot = function (element) {
+    if (!element || typeof element !== 'object' || element.nodeType !== 1) return null;
+    var sheetMap = new Map();
+    var preview = null;
+    var cache = Object.create(null);
+    var colorCache = null;
+    var fontSizeCache = null;
+    var rootFontSizeCache = null;
+    var animationsActiveCache = null;
+    function animationsActive() {
+      if (animationsActiveCache !== null) return animationsActiveCache;
+      animationsActiveCache = false;
+      var node = element;
+      var depth = 0;
+      while (node !== null && node !== undefined && node.nodeType === 1 && depth < 64) {
+        var styleText = node.getAttribute ? node.getAttribute('style') : null;
+        if (styleText !== null && styleText !== undefined &&
+            /animation|transition/i.test(String(styleText))) {
+          animationsActiveCache = true;
+          break;
+        }
+        if (typeof globalThis.__zipElementHasAnimations === 'function' &&
+            globalThis.__zipElementHasAnimations(node)) {
+          animationsActiveCache = true;
+          break;
+        }
+        node = node.parentNode;
+        depth++;
+      }
+      if (!animationsActiveCache) {
+        var document_ = element.ownerDocument || globalThis.document;
+        if (document_ && typeof document_.querySelectorAll === 'function') {
+          var styleNodes = document_.querySelectorAll('style');
+          for (var index = 0; index < styleNodes.length; index++) {
+            var content = styleNodes[index].textContent;
+            if (content && /@keyframes|animation\s*:|transition\s*:/i.test(String(content))) {
+              animationsActiveCache = true;
+              break;
+            }
+          }
+        }
+      }
+      return animationsActiveCache;
+    }
+    function withSheets(fn) {
+      var previous = SNAPSHOT_SHEETS;
+      var previousSkip = SKIP_ANIMATED_LOOKUP;
+      SNAPSHOT_SHEETS = sheetMap;
+      if (!animationsActive()) SKIP_ANIMATED_LOOKUP = true;
+      try { return fn(); } finally {
+        SNAPSHOT_SHEETS = previous;
+        SKIP_ANIMATED_LOOKUP = previousSkip;
+      }
+    }
+    function ensurePreview() {
+      if (preview !== null) return preview;
+      preview = [];
+      var hints = presentationalHints(element);
+      for (var hint = 0; hint < hints.length; hint++) {
+        put(preview, hints[hint][0], hints[hint][1], false);
+      }
+      withSheets(function () {
+        var sheetItems = stylesheetItems(element);
+        for (var sheet = 0; sheet < sheetItems.length; sheet++) {
+          put(preview, sheetItems[sheet].name, sheetItems[sheet].value, sheetItems[sheet].important);
+        }
+      });
+      var inline = parse(textOf(element));
+      for (var at = 0; at < inline.length; at++) {
+        put(preview, inline[at].name, inline[at].value, inline[at].important);
+      }
+      return preview;
+    }
+    function computeValue(name) {
+      if (name === 'font-size') {
+        return withSheets(function () {
+          return fmtNum(computedFontSizeFor(element)) + 'px';
+        });
+      }
+      if (name === 'display') {
+        var items = ensurePreview();
+        if (find(items, 'display') === -1 && element.namespaceURI === SVG_NS &&
+            typeof element.getAttribute === 'function') {
+          var displayAttribute = element.getAttribute('display');
+          if (displayAttribute !== null && displayAttribute !== undefined &&
+              String(displayAttribute).trim() !== '') {
+            put(items, 'display', String(displayAttribute).trim(), false);
+          }
+        }
+        if (find(items, 'display') === -1) {
+          var displayValue = defaultDisplay(element);
+          if (typeof globalThis.__zipSvgAnimatedValue === 'function') {
+            try {
+              var animatedDisplay = globalThis.__zipSvgAnimatedValue(element, 'display');
+              if (animatedDisplay !== null && animatedDisplay !== undefined &&
+                  String(animatedDisplay).trim() !== '') {
+                displayValue = String(animatedDisplay).trim();
+              }
+            } catch (error) {}
+          }
+          put(items, 'display', displayValue, false);
+        }
+        if (element.namespaceURI === SVG_NS && !conditionalAllowed(element)) {
+          put(items, 'display', 'none', false);
+        }
+        var displayPosition = find(items, 'display');
+        return displayPosition === -1 ? '' : items[displayPosition].value;
+      }
+      if (SVG_DEFS[name] !== undefined) {
+        return withSheets(function () {
+          var specified = specifiedSvgValue(element, name, 0);
+          if (colorCache === null) colorCache = computedColorOf(element, 0);
+          if (fontSizeCache === null) {
+            fontSizeCache = computedFontSizeFor(element);
+            var rootElement = element.ownerDocument && element.ownerDocument.documentElement;
+            rootFontSizeCache = rootElement ? computedFontSizeFor(rootElement) : 16;
+          }
+          var ctx = {fontSize: fontSizeCache, rootFontSize: rootFontSizeCache,
+            viewport: svgViewportSize(element), resolvePercent: true};
+          return computedSvgValue(name, specified, element, ctx, colorCache);
+        });
+      }
+      var cssItems = ensurePreview();
+      var cssPosition = find(cssItems, name);
+      return cssPosition === -1 ? '' : cssItems[cssPosition].value;
+    }
+    return new Proxy(cache, {
+      get: function (target, name) {
+        if (typeof name !== 'string') return undefined;
+        if (name in target) return target[name];
+        var value = computeValue(name);
+        target[name] = value;
+        return value;
+      },
+      has: function (target, name) {
+        return true;
+      },
+      set: function (target, name, value) {
+        target[name] = value;
+        return true;
+      }
+    });
+  };
   Object.defineProperty(getComputedStyle, 'length', { value: 1, configurable: true });
   globalThis.getComputedStyle = getComputedStyle;
 
@@ -2277,14 +3020,123 @@ const CLASSES: &str = r#"
     configurable: true
   });
 
+  globalThis.__zipComputedFontSize = computedFontSizeFor;
+  globalThis.__zipLengthFactor = function (unit, element) {
+    var font = 16;
+    var root = 16;
+    if (element && element.nodeType === 1) {
+      font = computedFontSizeFor(element);
+      var doc = element.ownerDocument || globalThis.document;
+      var rootEl = doc && doc.documentElement;
+      if (rootEl) root = computedFontSizeFor(rootEl);
+    }
+    return lengthFactor(unit, {
+      fontSize: font, rootFontSize: root,
+      viewport: {width: globalThis.innerWidth || 1024,
+                 height: globalThis.innerHeight || 768}
+    });
+  };
   globalThis.__zipCssSupports = function (property, value) {
     var name = String(property).toLowerCase();
     var text = value === null || value === undefined ? '' : String(value).trim();
-    if (text === '' || SVG_DEFS[name] === undefined) return false;
+    if (text === '') return false;
+    if (name === 'glyph-orientation-horizontal') return false;
+    if (SVG_DEFS[name] === undefined) return PROPERTIES.indexOf(name) !== -1;
     if (name === 'marker') return normalizePaint(text, {single: true}) !== null;
     return normalizeSvgSpecified(name, text, 'specified') !== null;
   };
   globalThis.CSSStyleDeclaration = CSSStyleDeclaration;
+
+  function CSSKeywordValue(value) {
+    if (!(this instanceof CSSKeywordValue)) {
+      throw new TypeError("Failed to construct 'CSSKeywordValue': Please use the 'new' operator.");
+    }
+    this.value = String(value);
+  }
+  CSSKeywordValue.prototype.toString = function () { return this.value; };
+  Object.defineProperty(CSSKeywordValue.prototype, Symbol.toStringTag, {
+    value: 'CSSKeywordValue', configurable: true
+  });
+  globalThis.CSSKeywordValue = CSSKeywordValue;
+
+  function StylePropertyMap() {
+    throw new TypeError('Illegal constructor');
+  }
+  Object.defineProperty(StylePropertyMap.prototype, Symbol.toStringTag, {
+    value: 'StylePropertyMap', configurable: true
+  });
+  var STYLE_MAPS = new WeakMap();
+  function styleMapFor(element) {
+    var existing = STYLE_MAPS.get(element);
+    if (existing !== undefined) return existing;
+    var map = Object.create(StylePropertyMap.prototype);
+    Object.defineProperty(map, '_element', {value: element, configurable: true});
+    STYLE_MAPS.set(element, map);
+    return map;
+  }
+  function styleMapElement(map) {
+    if (!map || typeof map !== 'object' || map._element === undefined) {
+      throw new TypeError('Illegal invocation');
+    }
+    return map._element;
+  }
+  Object.defineProperties(StylePropertyMap.prototype, {
+    size: {
+      get: function () { return styleMapElement(this).style.length; },
+      configurable: true
+    },
+    set: {
+      value: function (property, value) {
+        var element = styleMapElement(this);
+        var text = value !== null && typeof value === 'object' && value.value !== undefined
+          ? String(value.value) : String(value);
+        element.style.setProperty(String(property), text);
+      },
+      writable: true, configurable: true
+    },
+    get: {
+      value: function (property) {
+        var element = styleMapElement(this);
+        var value = element.style.getPropertyValue(String(property));
+        if (value === '') return undefined;
+        return new CSSKeywordValue(value);
+      },
+      writable: true, configurable: true
+    },
+    has: {
+      value: function (property) {
+        return styleMapElement(this).style.getPropertyValue(String(property)) !== '';
+      },
+      writable: true, configurable: true
+    },
+    delete: {
+      value: function (property) {
+        var element = styleMapElement(this);
+        var had = element.style.getPropertyValue(String(property)) !== '';
+        element.style.removeProperty(String(property));
+        return had;
+      },
+      writable: true, configurable: true
+    },
+    clear: {
+      value: function () {
+        var element = styleMapElement(this);
+        var names = [];
+        for (var index = 0; index < element.style.length; index++) {
+          names.push(element.style[index]);
+        }
+        for (var at = 0; at < names.length; at++) {
+          element.style.removeProperty(names[at]);
+        }
+      },
+      writable: true, configurable: true
+    }
+  });
+  globalThis.StylePropertyMap = StylePropertyMap;
+  Object.defineProperty(Element.prototype, 'attributeStyleMap', {
+    get: function () { return styleMapFor(requireElement(this)); },
+    enumerable: true, configurable: true
+  });
 
   // A parsed element keeps `Element.prototype`, so the accessor sits there
   // and checks the name of the element.

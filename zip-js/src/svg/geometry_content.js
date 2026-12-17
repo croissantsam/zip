@@ -10,13 +10,32 @@
   var unionBox = API.unionTwo;
   var BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
-  function firstNumberList(text, basis) {
+  function firstNumberList(text, basis, fontSize) {
     if (text === null || text === undefined) return null;
     var parts = String(text).replace(/^\s+|\s+$/g, '').split(/[\s,]+/);
     if (parts.length === 0 || parts[0] === '') return null;
+    var emMatch = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))em$/i.exec(parts[0]);
+    if (emMatch !== null && Number.isFinite(fontSize)) {
+      return Number(emMatch[1]) * fontSize;
+    }
     return parseNumberText(parts[0], basis);
   }
   function computedStyleValue(element, name) {
+    var hitStyles = globalThis.__zipSvgHitStyles;
+    if (hitStyles instanceof Map) {
+      var snapshot = hitStyles.get(element);
+      if (snapshot === undefined) {
+        snapshot = typeof globalThis.__zipComputedSnapshot === 'function'
+          ? globalThis.__zipComputedSnapshot(element) : null;
+        if (snapshot !== null) hitStyles.set(element, snapshot);
+      }
+      if (snapshot !== null) {
+        var snapValue = snapshot[name];
+        if (snapValue === undefined || snapValue === null) return null;
+        var snapText = String(snapValue).replace(/^\s+|\s+$/g, '');
+        return snapText === '' ? null : snapText;
+      }
+    }
     var view = element.ownerDocument && element.ownerDocument.defaultView;
     var getter = view && typeof view.getComputedStyle === 'function'
       ? view.getComputedStyle : globalThis.getComputedStyle;
@@ -100,11 +119,11 @@
     if (typeof API.attributeText === 'function') return API.attributeText(element, name);
     return element.getAttribute(name);
   }
-  function applyPosition(element, state) {
-    var x = firstNumberList(attributeValue(element, 'x'));
-    var y = firstNumberList(attributeValue(element, 'y'));
-    var dx = firstNumberList(attributeValue(element, 'dx'));
-    var dy = firstNumberList(attributeValue(element, 'dy'));
+  function applyPosition(element, state, fontSize) {
+    var x = firstNumberList(attributeValue(element, 'x'), undefined, fontSize);
+    var y = firstNumberList(attributeValue(element, 'y'), undefined, fontSize);
+    var dx = firstNumberList(attributeValue(element, 'dx'), undefined, fontSize);
+    var dy = firstNumberList(attributeValue(element, 'dy'), undefined, fontSize);
     if (x !== null) state.x = x;
     if (y !== null) state.y = y;
     if (dx !== null) state.x += dx;
@@ -273,8 +292,8 @@
     }
     var runs = [];
     var state = {x: 0, y: 0};
-    applyPosition(root, state);
     var rootFont = inheritedFont(root);
+    applyPosition(root, state, rootFont.size);
     function walk(parent, font, pathContext) {
       var children = parent.childNodes;
       if (children === null || children === undefined) return;
@@ -348,7 +367,7 @@
             walk(node, childFont, context);
           } else {
             if (node.localName === 'tspan' || node.localName === 'a') {
-              applyPosition(node, state);
+              applyPosition(node, state, childFont.size);
             }
             walk(node, childFont, pathContext);
           }

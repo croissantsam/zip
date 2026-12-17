@@ -492,7 +492,8 @@ skip css/css-align/self-alignment/self-align-normal-flex.html @paint 1 case not 
 fail css/css-align/self-alignment/self-align-safe-unsafe-flex-001.html @paint the page differs from its reference
 fail css/css-align/self-alignment/self-align-safe-unsafe-flex-002.html @paint the page differs from its reference
 fail css/css-align/self-alignment/self-align-safe-unsafe-flex-003.html @paint the page differs from its reference
-fail css/css-align/self-alignment/self-align-safe-unsafe-grid-002.html @paint the page differs from its reference
+fail css/css-align/self-alignment/self-align-safe-unsafe-grid-001.html @paint the page differs from its reference
+fail css/css-align/self-alignment/self-align-safe-unsafe-grid-003.html @paint the page differs from its reference
 skip css/css-align/self-alignment/self-align-start-end-flex-001.html @paint 1 case not rendered: a page has text (no font declaration)
 fail css/css-anchor-position/anchor-abspos-to-fixedpos-001.html @paint the page differs from its reference
 skip css/css-anchor-position/anchor-abspos-to-fixedpos-002.html @paint 1 case not rendered: a page runs a script
@@ -6248,8 +6249,6 @@ fail css/css-grid/grid-definition/grid-template-rows-fit-content-001.html @paint
 skip css/css-grid/grid-flexible-track-free-space-distribution.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-grid/grid-fragmentation-between-rows-001-print.tentative.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-grid/grid-in-table-cell-with-img.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/css-grid/grid-item-non-auto-height-stretch-002.html @paint the page differs from its reference
-fail css/css-grid/grid-item-non-auto-height-stretch-004.html @paint the page differs from its reference
 skip css/css-grid/grid-item-percentage-quirk-001.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
 skip css/css-grid/grid-item-percentage-quirk-002.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-grid/grid-items/anonymous-grid-item-001.html @paint 1 case not rendered: a page has text (no font declaration)
@@ -6325,9 +6324,6 @@ skip css/css-grid/grid-items/grid-item-percentage-margins-intrinsic-tracks-001.h
 skip css/css-grid/grid-items/grid-item-percentage-margins-intrinsic-tracks-002.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-grid/grid-items/grid-item-percentage-padding-auto-row-001.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-grid/grid-items/grid-item-percentage-size-in-positioned-grid-001.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-grid/grid-items/grid-item-percentage-sizes-001.html @paint the page differs from its reference
-fail css/css-grid/grid-items/grid-item-percentage-sizes-002.html @paint the page differs from its reference
-fail css/css-grid/grid-items/grid-item-percentage-sizes-003.html @paint the page differs from its reference
 skip css/css-grid/grid-items/grid-item-rel-pos-001.html @paint 1 case not rendered: a page runs a script
 skip css/css-grid/grid-items/grid-item-rel-pos-002.html @paint 1 case not rendered: a page runs a script
 skip css/css-grid/grid-items/grid-item-replaced-content-url-001.html @paint 1 case not rendered: a page needs a resource: url()
@@ -6922,6 +6918,7 @@ skip css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/track-s
 skip css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/track-sizing/grid-lanes-subgrid.html @paint 1 case not rendered: a page has text (no font declaration)
 fail css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/track-sizing/row-auto-placed-subgrid-standalone-columns-005.html @paint the page differs from its reference
 fail css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/track-sizing/row-auto-placed-subgrid-standalone-columns-006.html @paint the page differs from its reference
+fail css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/track-sizing/row-subgrid-with-different-borders-padding-and-gaps-001.html @paint the page differs from its reference
 fail css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/track-sizing/row-subgrid-with-margin-001.html @paint the page differs from its reference
 fail css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/alignment/alignment-left-right-writing-modes.html @paint the page differs from its reference
 skip css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/grid-lanes-subgrid-001a.html @paint 1 case not rendered: a page has text (no font declaration)
@@ -12013,8 +12010,6 @@ skip css/css-sizing/ortho-writing-mode-001.html @paint 1 case not rendered: a pa
 skip css/css-sizing/orthogonal-writing-mode-float-in-inline.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-sizing/percentage-width-subpixels.tentative.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-sizing/range-percent-intrinsic-size-1.html @paint 1 case not rendered: a page has text (no font declaration)
-fail css/css-sizing/range-percent-intrinsic-size-2.html @paint the page differs from its reference
-fail css/css-sizing/range-percent-intrinsic-size-2a.html @paint the page differs from its reference
 skip css/css-sizing/replaced-aspect-ratio-intrinsic-size-001.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 skip css/css-sizing/replaced-aspect-ratio-intrinsic-size-002.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 skip css/css-sizing/replaced-aspect-ratio-stretch-fit-001.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <svg>

@@ -565,7 +565,14 @@ const CLASSES: &str = r#"
   props('a').referrerPolicy = {kind: 'referrerPolicy', attr: 'referrerpolicy'};
   addStrings(['a', 'script'], {href: 'href'});
   props('script').type = {kind: 'plain', attr: 'type'};
+  props('script').async = {kind: 'boolean', attr: 'async'};
   props('script').referrerPolicy = {kind: 'referrerPolicy', attr: 'referrerpolicy'};
+  props('script').crossOrigin = {kind: 'crossOrigin', attr: 'crossorigin'};
+  props('style').media = {kind: 'plain', attr: 'media'};
+  props('style').title = {kind: 'plain', attr: 'title'};
+  props('style').type = {kind: 'plain', attr: 'type'};
+  props('image').referrerPolicy = {kind: 'referrerPolicy', attr: 'referrerpolicy'};
+  props('image').fetchPriority = {kind: 'fetchPriority', attr: 'fetchpriority'};
   addStrings(['image', 'use', 'feImage', 'linearGradient', 'radialGradient',
               'pattern', 'filter', 'textPath', 'animate', 'set',
               'animateMotion', 'animateTransform', 'mpath'], {href: 'href'});
@@ -623,17 +630,9 @@ const CLASSES: &str = r#"
     var parts = text.split(/[\s,]+/);
     if (parts.length > 2) return defaults;
     var first = spec.integer ? parseInteger(parts[0]) : parseNumber(parts[0]);
-    if (first === null && spec.integer) {
-      first = parseNumber(parts[0]);
-      if (first !== null) first = Math.round(first);
-    }
     if (first === null) return defaults;
     if (parts.length === 1) return [first, first];
     var second = spec.integer ? parseInteger(parts[1]) : parseNumber(parts[1]);
-    if (second === null && spec.integer) {
-      second = parseNumber(parts[1]);
-      if (second !== null) second = Math.round(second);
-    }
     if (second === null) return defaults;
     return [first, second];
   }
@@ -702,6 +701,20 @@ const CLASSES: &str = r#"
           if (spec.kind === 'enum') {
             return globalThis.__zipSvgAnimatedEnumeration(this, spec.attr, spec);
           }
+          if (spec.kind === 'crossOrigin') {
+            var cross = this.getAttribute(spec.attr);
+            if (cross === null || cross === undefined) return null;
+            var loweredCross = String(cross).trim().toLowerCase();
+            return loweredCross === 'use-credentials' ? 'use-credentials' : 'anonymous';
+          }
+          if (spec.kind === 'fetchPriority') {
+            var priority = this.getAttribute(spec.attr);
+            if (priority === null || priority === undefined) return 'auto';
+            var loweredPriority = String(priority).trim().toLowerCase();
+            if (loweredPriority === 'high' || loweredPriority === 'low' ||
+                loweredPriority === 'auto') return loweredPriority;
+            return 'auto';
+          }
           if (spec.kind === 'referrerPolicy') {
             var policy = this.getAttribute(spec.attr);
             if (policy === null || policy === undefined) return '';
@@ -726,8 +739,14 @@ const CLASSES: &str = r#"
       if (isSvg(this)) {
         var spec = findProperty(this, name);
         if (spec !== undefined) {
-          if (spec.kind === 'plain' || spec.kind === 'referrerPolicy') {
+          if (spec.kind === 'plain' || spec.kind === 'referrerPolicy' ||
+              spec.kind === 'fetchPriority') {
             this.setAttribute(spec.attr, String(value));
+            return;
+          }
+          if (spec.kind === 'crossOrigin') {
+            if (value === null || value === undefined) this.removeAttribute(spec.attr);
+            else this.setAttribute(spec.attr, String(value));
             return;
           }
           if (spec.kind === 'string') {
@@ -814,6 +833,164 @@ const CLASSES: &str = r#"
       table[key] = object;
     }
     return table[key];
+  }
+
+  // HyperlinkElementUtils and tabIndex on SVG anchors.
+  var XLINK_NS = 'http://www.w3.org/1999/xlink';
+  function anchorHrefText(element) {
+    var own = typeof element.getAttribute === 'function'
+      ? element.getAttribute('href') : null;
+    if (own !== null && own !== undefined) return String(own);
+    var linked = typeof element.getAttributeNS === 'function'
+      ? element.getAttributeNS(XLINK_NS, 'href') : null;
+    if (linked !== null && linked !== undefined) return String(linked);
+    return null;
+  }
+  function anchorWriteHref(element, value) {
+    var hasOwn = typeof element.hasAttributeNS === 'function'
+      ? element.hasAttributeNS(null, 'href') : element.getAttribute('href') !== null;
+    var hasXlink = typeof element.hasAttributeNS === 'function' &&
+      element.hasAttributeNS(XLINK_NS, 'href');
+    if (!hasOwn && hasXlink) element.setAttributeNS(XLINK_NS, 'xlink:href', String(value));
+    else element.setAttribute('href', String(value));
+  }
+  function anchorUrl(element) {
+    var href = anchorHrefText(element);
+    if (href === null || href === undefined) return null;
+    var document_ = element.ownerDocument || globalThis.document;
+    var base = document_ && document_.baseURI ? document_.baseURI :
+      (globalThis.location ? globalThis.location.href : 'about:blank');
+    try { return new globalThis.URL(href, base); } catch (error) { return null; }
+  }
+  function installAnchorUrlPart(name, readWrite) {
+    var previous = Object.getOwnPropertyDescriptor(Element.prototype, name);
+    var descriptor = {
+      configurable: true, enumerable: true,
+      get: function () {
+        if (isSvg(this) && this.localName === 'a') {
+          var url = anchorUrl(this);
+          if (url === null) return readWrite ? '' : '';
+          return url[name];
+        }
+        return previous && previous.get ? previous.get.call(this) : undefined;
+      }
+    };
+    if (readWrite) {
+      descriptor.set = function (value) {
+        if (isSvg(this) && this.localName === 'a') {
+          var url = anchorUrl(this);
+          if (url === null) return;
+          try { url[name] = String(value); anchorWriteHref(this, url.href); }
+          catch (error) {}
+          return;
+        }
+        if (previous && previous.set) previous.set.call(this, value);
+      };
+    }
+    Object.defineProperty(Element.prototype, name, descriptor);
+  }
+  ['origin'].forEach(function (name) { installAnchorUrlPart(name, false); });
+  ['protocol', 'username', 'password', 'host', 'hostname', 'port',
+   'pathname', 'search', 'hash'].forEach(function (name) { installAnchorUrlPart(name, true); });
+  var previousTabIndex = Object.getOwnPropertyDescriptor(Element.prototype, 'tabIndex');
+  function svgDefaultTabIndex(element) {
+    if (element.localName === 'a' && anchorHrefText(element) !== null) return 0;
+    return -1;
+  }
+  function parseTabIndexRaw(raw) {
+    if (raw === null || raw === undefined) return null;
+    var text = String(raw).replace(/^[\t\n\f\r ]+/, '');
+    var sign = 1;
+    if (text.charAt(0) === '-' || text.charAt(0) === '+') {
+      if (text.charAt(0) === '-') sign = -1;
+      text = text.slice(1);
+    }
+    var digits = '';
+    while (digits.length < text.length && text.charCodeAt(digits.length) >= 48 &&
+           text.charCodeAt(digits.length) <= 57) digits += text.charAt(digits.length);
+    if (digits === '') return null;
+    var value = sign * Number(digits);
+    if (!Number.isFinite(value) || value > 2147483647 || value < -2147483648) return null;
+    return value;
+  }
+  Object.defineProperty(Element.prototype, 'tabIndex', {
+    configurable: true, enumerable: true,
+    get: function () {
+      if (isSvg(this)) {
+        var parsed = parseTabIndexRaw(this.getAttribute('tabindex'));
+        return parsed === null ? svgDefaultTabIndex(this) : parsed;
+      }
+      return previousTabIndex && previousTabIndex.get ? previousTabIndex.get.call(this) : undefined;
+    },
+    set: function (value) {
+      if (isSvg(this)) {
+        this.setAttribute('tabindex', String(value));
+        return;
+      }
+      if (previousTabIndex && previousTabIndex.set) previousTabIndex.set.call(this, value);
+    }
+  });
+
+  var NEVER_RENDERED = {
+    defs: true, symbol: true, clipPath: true, mask: true, marker: true,
+    pattern: true, linearGradient: true, radialGradient: true, filter: true,
+    desc: true, metadata: true, script: true, style: true, title: true
+  };
+  function isNeverRenderedSvg(element) {
+    if (!isSvg(element)) return false;
+    var name = element.localName;
+    if (NEVER_RENDERED[name] === true) return true;
+    if (typeof name === 'string' && name.slice(0, 2).toLowerCase() === 'fe') {
+      return true;
+    }
+    var parent = element.parentElement;
+    while (parent !== null && parent !== undefined) {
+      var parentName = parent.localName;
+      if (NEVER_RENDERED[parentName] === true) return true;
+      if (typeof parentName === 'string' &&
+          parentName.slice(0, 2).toLowerCase() === 'fe') return true;
+      parent = parent.parentElement;
+    }
+    return false;
+  }
+  function svgHasDisplayNone(element) {
+    var current = element;
+    while (current !== null && current !== undefined && current.nodeType === 1) {
+      var style = null;
+      try {
+        if (typeof globalThis.getComputedStyle === 'function') {
+          style = globalThis.getComputedStyle(current);
+        }
+      } catch (error) {}
+      if (style !== null && typeof style.getPropertyValue === 'function' &&
+          String(style.getPropertyValue('display')).trim() === 'none') return true;
+      var inline = current.getAttribute ? current.getAttribute('style') : null;
+      if (inline && /(?:^|;)\s*display\s*:\s*none\b/i.test(String(inline))) {
+        return true;
+      }
+      current = current.parentElement;
+    }
+    return false;
+  }
+  function svgFocusable(element) {
+    if (!isSvg(element) || element.isConnected !== true) return false;
+    if (isNeverRenderedSvg(element)) return false;
+    if (svgHasDisplayNone(element)) return false;
+    var document_ = element.ownerDocument || globalThis.document;
+    if (document_ && document_.documentElement === element) return true;
+    if (parseTabIndexRaw(element.getAttribute('tabindex')) !== null) return true;
+    if (element.localName === 'a' && anchorHrefText(element) !== null) return true;
+    return false;
+  }
+  var previousFocus = Element.prototype.focus;
+  if (typeof previousFocus === 'function') {
+    Object.defineProperty(Element.prototype, 'focus', {
+      configurable: true, writable: true,
+      value: function () {
+        if (isSvg(this) && !svgFocusable(this)) return;
+        return previousFocus.apply(this, arguments);
+      }
+    });
   }
 
   // ownerSVGElement

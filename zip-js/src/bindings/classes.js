@@ -24,6 +24,7 @@
   // own-property walk sees the indices only.
   var staticNodes = new WeakMap();
   var liveHosts = new WeakMap();
+  var genericLiveNodes = new WeakMap();
 
   function listItem(list, index) {
     var nodes = staticNodes.get(list);
@@ -38,6 +39,15 @@
     if (host !== undefined) {
       return globalThis.__zipChildAt(host, Number(index));
     }
+    var items = genericLiveNodes.get(list);
+    if (items !== undefined) {
+      var nodes = items();
+      var position = Number(index);
+      if (!(position >= 0) || position % 1 !== 0 || position >= nodes.length) {
+        return null;
+      }
+      return nodes[position];
+    }
     throw new TypeError('Illegal invocation');
   }
 
@@ -50,6 +60,10 @@
       var host = liveHosts.get(this);
       if (host !== undefined) {
         return globalThis.__zipChildCount(host);
+      }
+      var items = genericLiveNodes.get(this);
+      if (items !== undefined) {
+        return items().length;
       }
       throw new TypeError('Illegal invocation');
     },
@@ -740,6 +754,67 @@
     value: Array.prototype[Symbol.iterator],
     writable: true, enumerable: false, configurable: true
   });
+  // A live NodeList backed by an `items` function, such as the result of
+  // `document.getElementsByName`. Every read walks `items()` again.
+  globalThis.__zipLiveNodeList = function (items) {
+    function isIndex(key) {
+      return typeof key === 'string' && /^(0|[1-9][0-9]*)$/.test(key);
+    }
+    var target = Object.create(NodeList.prototype);
+    var list = new Proxy(target, {
+      get: function (object, key, receiver) {
+        if (key === 'length') {
+          return items().length;
+        }
+        if (key === 'item') {
+          return NodeList.prototype.item;
+        }
+        if (isIndex(key)) {
+          var nodes = items();
+          var index = Number(key);
+          return index < nodes.length ? nodes[index] : undefined;
+        }
+        if (key === Symbol.iterator) {
+          return Array.prototype[Symbol.iterator];
+        }
+        if (listMethods[key] !== undefined) {
+          return listMethods[key];
+        }
+        return Reflect.get(object, key, receiver);
+      },
+      has: function (object, key) {
+        if (key === 'length' || key === 'item') {
+          return true;
+        }
+        if (isIndex(key)) {
+          return Number(key) < items().length;
+        }
+        return Reflect.has(object, key);
+      },
+      getOwnPropertyDescriptor: function (object, key) {
+        if (isIndex(key)) {
+          var nodes = items();
+          var index = Number(key);
+          if (index >= nodes.length) {
+            return undefined;
+          }
+          return { value: nodes[index], writable: false, enumerable: true,
+                   configurable: true };
+        }
+        return Reflect.getOwnPropertyDescriptor(object, key);
+      },
+      ownKeys: function (object) {
+        var nodes = items();
+        var keys = [];
+        for (var index = 0; index < nodes.length; index++) {
+          keys.push(String(index));
+        }
+        return keys;
+      }
+    });
+    genericLiveNodes.set(list, items);
+    return list;
+  };
   globalThis.NodeList = NodeList;
   globalThis.DOMException = DOMException;
   globalThis.__zipPrototypes = {

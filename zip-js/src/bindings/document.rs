@@ -18,7 +18,7 @@ use v8::{
     FunctionCallbackArguments, Local, Name, Object, PinScope, PropertyCallbackArguments,
     ReturnValue, Value,
 };
-use zip_dom::NodeId;
+use zip_dom::{Namespace, NodeId};
 
 /// The JavaScript side of the document: the `Document` interface, the
 /// `ownerDocument` getter and the tree roots.
@@ -62,6 +62,20 @@ const CLASSES: &str = r#"
     },
     writable: true, configurable: true
   });
+  Object.defineProperty(Document.prototype, 'elementFromPoint', {
+    value: function (x, y) {
+      if (typeof globalThis.__zipSvgElementFromPoint !== 'function') return null;
+      return globalThis.__zipSvgElementFromPoint(this, Number(x), Number(y));
+    },
+    writable: true, configurable: true
+  });
+  Object.defineProperty(Document.prototype, 'elementsFromPoint', {
+    value: function (x, y) {
+      if (typeof globalThis.__zipSvgElementsFromPoint !== 'function') return [];
+      return globalThis.__zipSvgElementsFromPoint(this, Number(x), Number(y));
+    },
+    writable: true, configurable: true
+  });
   // `document.forms` is the live collection of the forms of the document.
   Object.defineProperty(Document.prototype, 'forms', {
     get: function () { return globalThis.__zipDocumentForms(this); },
@@ -72,11 +86,44 @@ const CLASSES: &str = r#"
     get: function () { return globalThis.__zipDocumentScripts(this); },
     configurable: true
   });
+  // `document.styleSheets` lists the active style sheets of the document.
+  Object.defineProperty(Document.prototype, 'styleSheets', {
+    get: function () {
+      return typeof globalThis.__zipDocumentStyleSheets === 'function'
+        ? globalThis.__zipDocumentStyleSheets(this) : [];
+    },
+    enumerable: true, configurable: true
+  });
   // `document.images` is the live collection of the image elements.
   Object.defineProperty(Document.prototype, 'images', {
     get: function () {
       return typeof globalThis.__zipDocumentImages === 'function'
         ? globalThis.__zipDocumentImages(this) : null;
+    },
+    configurable: true
+  });
+  // `document.links` is the live collection of `a` and `area` elements that
+  // hold an `href` attribute.
+  Object.defineProperty(Document.prototype, 'links', {
+    get: function () {
+      return typeof globalThis.__zipDocumentLinks === 'function'
+        ? globalThis.__zipDocumentLinks(this) : null;
+    },
+    configurable: true
+  });
+  // `document.embeds` and `document.plugins` are the same live collection of
+  // the embed elements of the document.
+  Object.defineProperty(Document.prototype, 'embeds', {
+    get: function () {
+      return typeof globalThis.__zipDocumentEmbeds === 'function'
+        ? globalThis.__zipDocumentEmbeds(this) : null;
+    },
+    configurable: true
+  });
+  Object.defineProperty(Document.prototype, 'plugins', {
+    get: function () {
+      return typeof globalThis.__zipDocumentEmbeds === 'function'
+        ? globalThis.__zipDocumentEmbeds(this) : null;
     },
     configurable: true
   });
@@ -543,7 +590,13 @@ pub(crate) fn document_object_for<'s>(
     set_getter(scope, document, "inputEncoding", document_get_character_set);
     set_getter(scope, document, "URL", document_get_url);
     set_getter(scope, document, "documentURI", document_get_url);
-    set_getter(scope, document, "body", document_get_body);
+    set_getter_setter(
+        scope,
+        document,
+        "body",
+        document_get_body,
+        document_set_body,
+    );
     set_getter(scope, document, "head", document_get_head);
     set_getter(scope, document, "doctype", document_get_doctype);
     set_getter(
@@ -716,6 +769,7 @@ fn install_document_methods(scope: &mut PinScope<'_, '_>) {
         return;
     };
     set_function(scope, prototype, "write", document_write);
+    set_function(scope, prototype, "writeln", document_writeln);
     set_function(scope, prototype, "open", document_open);
     set_function(scope, prototype, "close", document_close);
     set_function(scope, prototype, "execCommand", document_exec_command);
@@ -1414,12 +1468,34 @@ pub(crate) fn install_parent_node(scope: &mut PinScope<'_, '_>, object: Local<'_
 pub(crate) fn document_write(
     scope: &mut PinScope<'_, '_>,
     arguments: FunctionCallbackArguments<'_>,
+    return_value: ReturnValue<'_, Value>,
+) {
+    document_write_text(scope, arguments, return_value, false);
+}
+
+/// Runs `document.writeln`: `document.write` with a newline at the end.
+fn document_writeln(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    return_value: ReturnValue<'_, Value>,
+) {
+    document_write_text(scope, arguments, return_value, true);
+}
+
+/// Runs `document.write` or `document.writeln`.
+fn document_write_text(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
     _return_value: ReturnValue<'_, Value>,
+    newline: bool,
 ) {
     let mut text = String::new();
     for index in 0..arguments.length() {
         let value = arguments.get(index);
         text.push_str(&value.to_rust_string_lossy(scope));
+    }
+    if newline {
+        text.push('\n');
     }
     let bytes = text.len();
     let global = scope.get_current_context().global(scope);
@@ -1437,12 +1513,23 @@ pub(crate) fn document_write(
     let Some(root) = root else {
         return;
     };
-    if !is_page {
-        let is_html =
-            with_session(|session| session.document.is_html_document(root)).unwrap_or(false);
-        if !is_html {
-            return;
-        }
+    let is_html = with_session(|session| session.document.is_html_document(root)).unwrap_or(false);
+    if !is_html {
+        throw_dom_exception(
+            scope,
+            "InvalidStateError",
+            "the document is not an HTML document",
+        );
+        return;
+    }
+    // A parser script writes into the input stream at its end tag. The parser
+    // tokenizes the text after the script, so the tree gets it in its place.
+    if is_page && crate::live_parser::capture_parser_write(&text) {
+        with_session_mut(|session| {
+            session.writes += 1;
+            session.bytes += bytes;
+        });
+        return;
     }
 
     let receiver = arguments.this();
@@ -1506,6 +1593,15 @@ pub(crate) fn document_write(
                 // A document with no browsing context never runs the scripts
                 // its parser made, even after a tree moves one into a page.
                 crate::connection::mark_subtree(root);
+                if let Some(key) = string(scope, "__zipRunDocumentScripts")
+                    && let Some(hook) = global
+                        .get(scope, key.into())
+                        .and_then(|value| Local::<v8::Function>::try_from(value).ok())
+                {
+                    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+                    let try_catch = try_catch.init();
+                    hook.call(&try_catch, global.into(), &[receiver.into()]);
+                }
             }
             if allow_shadow && let Some(object) = receiver.to_object(scope) {
                 crate::shadow::attach_initial_roots(scope, object);
@@ -2219,10 +2315,12 @@ fn document_get_compat_mode(
 fn document_get_ready_state(
     scope: &mut PinScope<'_, '_>,
     _name: Local<'_, Name>,
-    _arguments: PropertyCallbackArguments<'_>,
+    arguments: PropertyCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
-    if let Some(value) = string(scope, "complete") {
+    let state = noted_string(scope, arguments.holder(), "__zipReadyState")
+        .unwrap_or_else(|| String::from("complete"));
+    if let Some(value) = string(scope, &state) {
         return_value.set(value.into());
     }
 }
@@ -2501,6 +2599,45 @@ pub(crate) fn document_set_title(
     }
 }
 
+/// The document root element that `root` stands for, as `documentElement`.
+fn document_element_for(document: &zip_dom::Document, root: Option<NodeId>) -> Option<NodeId> {
+    match root {
+        Some(root) if root != document.root() => document.document_element_of(root),
+        _ => dom::document_element(document),
+    }
+}
+
+/// Returns `true` when `node` is an HTML element with one of `names`.
+fn is_html_element(document: &zip_dom::Document, node: NodeId, names: &[&str]) -> bool {
+    document.element_namespace_uri(node) == Some(Namespace::Html.uri())
+        && document
+            .element_name(node)
+            .is_some_and(|local| names.iter().any(|name| local.eq_ignore_ascii_case(name)))
+}
+
+/// Returns the first direct child of `parent` that is an HTML element in `names`.
+fn first_html_child(
+    document: &zip_dom::Document,
+    parent: NodeId,
+    names: &[&str],
+) -> Option<NodeId> {
+    document
+        .node(parent)?
+        .children()
+        .iter()
+        .copied()
+        .find(|child| is_html_element(document, *child, names))
+}
+
+/// Returns the body or frameset element of a document, by the `body` getter.
+fn body_element_for(document: &zip_dom::Document, root: Option<NodeId>) -> Option<NodeId> {
+    let document_element = document_element_for(document, root)?;
+    if !is_html_element(document, document_element, &["html"]) {
+        return None;
+    }
+    first_html_child(document, document_element, &["body", "frameset"])
+}
+
 /// Reads `document.body`.
 pub(crate) fn document_get_body(
     scope: &mut PinScope<'_, '_>,
@@ -2508,7 +2645,73 @@ pub(crate) fn document_get_body(
     arguments: PropertyCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
-    read_child_element(scope, arguments, "body", &mut return_value);
+    let root = root_of_receiver(scope, arguments.holder());
+    let node = with_session(|session| body_element_for(&session.document, root)).flatten();
+    match node {
+        Some(node) => return_value.set(node_object(scope, node).into()),
+        None => return_value.set(v8::null(scope).into()),
+    }
+}
+
+/// Writes `document.body`.
+pub(crate) fn document_set_body(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    value: Local<'_, Value>,
+    arguments: PropertyCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, ()>,
+) {
+    enum BodyError {
+        Type,
+        Hierarchy,
+    }
+    let Some(root) = root_of_receiver(scope, arguments.holder()) else {
+        return;
+    };
+    let node = value
+        .to_object(scope)
+        .and_then(|object| node_from_object(scope, object));
+    let result = with_session_mut(|session| {
+        let Some(node) = node else {
+            return Err(BodyError::Type);
+        };
+        let document = &mut session.document;
+        if document.element_namespace_uri(node) != Some(Namespace::Html.uri()) {
+            return Err(BodyError::Type);
+        }
+        if !is_html_element(document, node, &["body", "frameset"]) {
+            return Err(BodyError::Hierarchy);
+        }
+        let Some(document_element) = document_element_for(document, Some(root)) else {
+            return Err(BodyError::Hierarchy);
+        };
+        let old = if is_html_element(document, document_element, &["html"]) {
+            first_html_child(document, document_element, &["body", "frameset"])
+        } else {
+            None
+        };
+        if old == Some(node) {
+            return Ok(());
+        }
+        match old {
+            Some(old) => dom::replace_child(document, document_element, node, old),
+            None => dom::insert_before(document, document_element, node, None),
+        }
+        .map_err(|_| BodyError::Hierarchy)
+    });
+    match result {
+        Some(Err(BodyError::Type)) => {
+            throw_type_error(scope, "document.body needs a body or frameset element");
+        }
+        Some(Err(BodyError::Hierarchy)) => {
+            throw_dom_exception(
+                scope,
+                "HierarchyRequestError",
+                "the body cannot be inserted there",
+            );
+        }
+        _ => {}
+    }
 }
 
 /// Reads `document.head`.
@@ -2518,20 +2721,16 @@ pub(crate) fn document_get_head(
     arguments: PropertyCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
-    read_child_element(scope, arguments, "head", &mut return_value);
-}
-
-/// Reads one named element of the document body surface.
-fn read_child_element(
-    scope: &mut PinScope<'_, '_>,
-    arguments: PropertyCallbackArguments<'_>,
-    name: &str,
-    return_value: &mut ReturnValue<'_, Value>,
-) {
     let root = root_of_receiver(scope, arguments.holder());
-    let node =
-        with_session(|session| root.and_then(|root| session.document.find_element_of(root, name)))
-            .flatten();
+    let node = with_session(|session| {
+        let document = &session.document;
+        let document_element = document_element_for(document, root)?;
+        if !is_html_element(document, document_element, &["html"]) {
+            return None;
+        }
+        first_html_child(document, document_element, &["head"])
+    })
+    .flatten();
     match node {
         Some(node) => return_value.set(node_object(scope, node).into()),
         None => return_value.set(v8::null(scope).into()),

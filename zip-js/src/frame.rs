@@ -67,7 +67,7 @@ const FRAMES: &str = r#"
   var SOURCES = new WeakMap();
   var FIRED = new WeakMap();
   var PENDING = new WeakMap();
-  var SCRIPTED = new WeakSet();
+  var SCRIPTED_SCRIPTS = new WeakSet();
   // Frames whose DOM insertion is done but whose insertion steps have not
   // run yet. A batch insertion of several iframes marks all of them first.
   var INSERTING = new WeakSet();
@@ -214,14 +214,40 @@ const FRAMES: &str = r#"
   }
 
 
+  function fireBeforeUnload(window_, document_) {
+    if (window_ === null || window_ === undefined) return;
+    dispatchLifecycle(window_, 'beforeunload', window_);
+  }
+
   function fireUnload(window_, document_) {
     if (window_ === null || window_ === undefined) return;
     dispatchLifecycle(window_, 'pagehide', window_);
     if (document_ !== null && document_ !== undefined) {
       dispatchLifecycle(document_, 'visibilitychange', window_);
     }
-    dispatchLifecycle(window_, 'beforeunload', window_);
     dispatchLifecycle(window_, 'unload', window_);
+  }
+
+  // `pagehide` and `unload` run in the task of the navigation, so a handler
+  // that the page sets right after the navigation call still sees them.
+  function firePendingUnload(frame) {
+    var pending = null;
+    try {
+      pending = frame.__zipPendingUnload;
+      delete frame.__zipPendingUnload;
+    } catch (error) {}
+    if (pending === null || pending === undefined) return;
+    var oldWindow = pending.window;
+    if (oldWindow === null || oldWindow === undefined ||
+        oldWindow.__zipFrameActive === false) {
+      return;
+    }
+    globalThis.__zipSetUnloading(true);
+    try {
+      fireUnload(oldWindow, pending.document);
+    } finally {
+      globalThis.__zipSetUnloading(false);
+    }
   }
 
   function parseLocation(target, fallback) {
@@ -240,6 +266,12 @@ const FRAMES: &str = r#"
   function navigateFrame(frame, value, options) {
     if (!isFrame(frame)) return;
     options = options && typeof options === 'object' ? options : {};
+    if (typeof options.referrerPolicy === 'string' &&
+        options.referrerPolicy !== '') {
+      try {
+        frame.__zipNavigationReferrerPolicy = options.referrerPolicy;
+      } catch (error) {}
+    }
     var oldWindow = WINDOWS.get(frame);
     var oldDocument = DOCUMENTS.get(frame);
     if (oldWindow !== undefined && oldWindow !== null &&
@@ -253,21 +285,29 @@ const FRAMES: &str = r#"
           frame.__zipNavigationTransfer = transfer;
         } catch (error) {}
       }
+      try {
+        frame.__zipPendingUnload = { window: oldWindow, document: oldDocument };
+      } catch (error) {}
       globalThis.__zipSetUnloading(true);
       try {
-        fireUnload(oldWindow, oldDocument);
+        var alreadyPrompted = oldWindow.__zipBeforeUnloadFired === true;
+        if (alreadyPrompted) {
+          try { delete oldWindow.__zipBeforeUnloadFired; } catch (error) {}
+        } else {
+          fireBeforeUnload(oldWindow, oldDocument);
+        }
       } finally {
         globalThis.__zipSetUnloading(false);
       }
-    }
-    if (options.mode === 'reload') {
-      reset(frame, sourceOf(frame));
     }
     if (plainGet(frame, 'srcdoc') !== null) {
       frame.removeAttribute('srcdoc');
     }
     NAVIGATING.add(frame);
     frame.setAttribute('src', String(value));
+    try { frame.__zipForceReload = true; } catch (error) {}
+    FIRED.delete(frame);
+    PENDING.delete(frame);
     schedule(frame);
   }
 
@@ -278,10 +318,10 @@ const FRAMES: &str = r#"
   function installLocation(window_, frame, initial, base) {
     var here = initial;
     var hashValue = here.hash;
+    var searchValue = here.search;
     var object = {
       origin: here.origin, protocol: here.protocol, host: here.host,
-      hostname: here.hostname, port: here.port, pathname: here.pathname,
-      search: here.search
+      hostname: here.hostname, port: here.port, pathname: here.pathname
     };
     function sync(url) {
       object.origin = url.origin;
@@ -290,7 +330,7 @@ const FRAMES: &str = r#"
       object.hostname = url.hostname;
       object.port = url.port;
       object.pathname = url.pathname;
-      object.search = url.search;
+      searchValue = url.search;
       hashValue = url.hash;
     }
     function sameDocument(next) {
@@ -311,8 +351,28 @@ const FRAMES: &str = r#"
       } catch (error) {}
     }
     function go(value, kind) {
-      var next = parseLocation(value, here.href);
+      var base = here.href;
+      try {
+        var text = String(value).trim();
+        if (text !== '' && !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(text) &&
+            text.slice(0, 2) !== '//' &&
+            window_.parent && window_.parent !== window_ &&
+            window_.parent.location &&
+            typeof window_.parent.location.href === 'string' &&
+            window_.parent.location.href !== '') {
+          var hereOrigin = new globalThis.URL(here.href).origin;
+          var parentOrigin = new globalThis.URL(window_.parent.location.href).origin;
+          if (hereOrigin !== parentOrigin) base = window_.parent.location.href;
+        }
+      } catch (error) {}
+      var next = parseLocation(value, base);
       if (next.protocol === 'javascript:') {
+        if (typeof window_.__zipNavigationStop === 'function') {
+          window_.__zipNavigationStop();
+        }
+        try {
+          window_.dispatchEvent(new window_.Event('pagehide'));
+        } catch (error) {}
         var source = next.href.slice('javascript:'.length);
         try {
           source = decodeURIComponent(source);
@@ -372,6 +432,21 @@ const FRAMES: &str = r#"
       enumerable: true,
       configurable: true
     });
+    Object.defineProperty(object, 'search', {
+      get: function () { return searchValue; },
+      set: function (value) {
+        var text = String(value);
+        if (text !== '' && text.charAt(0) !== '?') text = '?' + text;
+        var url = null;
+        try {
+          url = new globalThis.URL(here.href);
+          url.search = text;
+        } catch (error) { return; }
+        go(url.href, 'push');
+      },
+      enumerable: true,
+      configurable: true
+    });
     Object.defineProperty(object, '__zipSetCommittedURL', {
       value: function (value) {
         var next = parseLocation(value, here.href);
@@ -426,12 +501,54 @@ const FRAMES: &str = r#"
     };
   }
 
+  // The URL of the document that asks for a frame or a subresource, even when
+  // that document is a `srcdoc` or empty frame: such a document uses the
+  // address of the page that embeds it.
+  function referrerPageUrl() {
+    if (globalThis.__zipOpaqueOrigin === true) return '';
+    var here = globalThis.location && globalThis.location.href;
+    if (typeof here === 'string' && here !== '' && here !== 'about:blank' &&
+        here !== 'about:srcdoc') {
+      return here;
+    }
+    var realm = globalThis.__zipRealmDocumentUrl;
+    if (typeof realm === 'string' && realm !== '' && realm !== 'about:blank' &&
+        realm !== 'about:srcdoc') {
+      return realm;
+    }
+    if (typeof document !== 'undefined' && typeof document.URL === 'string' &&
+        document.URL !== '' && document.URL !== 'about:blank' &&
+        document.URL !== 'about:srcdoc') {
+      return document.URL;
+    }
+    if (typeof here === 'string' && here !== '') return here;
+    return '';
+  }
+
+  // The referrer policy of a frame navigation: the policy of the element that
+  // started a navigation to it, else the `referrerpolicy` attribute of the
+  // frame, else the policy of the document that holds the frame.
+  function frameRequestPolicy(frame) {
+    var pending = null;
+    try {
+      pending = frame.__zipNavigationReferrerPolicy;
+      delete frame.__zipNavigationReferrerPolicy;
+    } catch (error) {}
+    if (typeof pending === 'string' && pending !== '') return pending;
+    if (typeof globalThis.__zipReferrerPolicyOf === 'function') {
+      return globalThis.__zipReferrerPolicyOf(frame);
+    }
+    return 'strict-origin-when-cross-origin';
+  }
+
   // Parses the source into a document of the session store and opens the realm
   // of the frame over it. A frame owns one realm per document, as a browser
   // gives one realm per window, so its scripts, its globals and its node
   // wrappers belong to the frame and not to the page.
   function buildFrame(frame, source) {
     var url = source.slice(0, 4) === 'src:' ? source.slice(4) : '';
+    var isSrcdoc = source.slice(0, 7) === 'srcdoc:';
+    var isJavascript = source.slice(0, 4) === 'src:' && /^javascript:/i.test(url);
     var path = url.split('?')[0].split('#')[0];
     var loadUrl = url;
     if (url !== '' && url !== 'about:blank' &&
@@ -443,13 +560,27 @@ const FRAMES: &str = r#"
         } catch (error) {}
       }
     }
+    var pageUrl = referrerPageUrl();
+    var frameSandbox = plainGet(frame, 'sandbox');
+    if (frameSandbox !== null) {
+      var sandboxTokens = String(frameSandbox).toLowerCase().split(/[\t\n\f\r ]+/);
+      if (sandboxTokens.indexOf('allow-same-origin') === -1) pageUrl = '';
+    }
+    var requestPolicy = frameRequestPolicy(frame);
+    var referrer = '';
+    if (loadUrl !== '' && loadUrl !== 'about:blank' && pageUrl !== '' &&
+        typeof globalThis.__zipReferrerFor === 'function') {
+      referrer = String(globalThis.__zipReferrerFor(
+        pageUrl, requestPolicy, loadUrl));
+    }
     var content = typeof globalThis.__zipLoadFrameResource === 'function' &&
       source.slice(0, 4) === 'src:' && url !== '' && url !== 'about:blank'
-      ? globalThis.__zipLoadFrameResource(loadUrl) : null;
+      ? globalThis.__zipLoadFrameResource(loadUrl, pageUrl, requestPolicy) : null;
     var text;
     var finalUrl = '';
     var responseType = null;
     var responseCharset = null;
+    var responsePolicy = null;
     if (source.slice(0, 4) === 'src:' && /^blob:/i.test(url) &&
         typeof globalThis.__zipObjectUrl === 'function' &&
         typeof Blob !== 'undefined' && typeof Blob.__bytes === 'function') {
@@ -468,6 +599,10 @@ const FRAMES: &str = r#"
       }
       text = String(content.text);
       finalUrl = typeof content.url === 'string' ? content.url : '';
+      if (typeof content.referrerPolicy === 'string' &&
+          content.referrerPolicy !== '') {
+        responsePolicy = content.referrerPolicy;
+      }
       if (typeof content.contentType === 'string') {
         responseCharset = typeof globalThis.__zipMimeCharset === 'function'
           ? globalThis.__zipMimeCharset(content.contentType) : null;
@@ -475,8 +610,16 @@ const FRAMES: &str = r#"
       }
     } else if (source.slice(0, 4) === 'src:' && /^javascript:/i.test(url)) {
       // A `javascript:` URL replaces the frame document with the text of its
-      // result, parsed as HTML in the realm of the page.
+      // result, parsed as HTML in the realm of the page. The URL parser first
+      // removes line breaks and encodes the characters that a URL carries.
       var code = url.slice(11);
+      try {
+        var hereHref = globalThis.location && globalThis.location.href;
+        var parsedJavascript = new globalThis.URL(url, hereHref || undefined);
+        if (parsedJavascript.protocol === 'javascript:') {
+          code = parsedJavascript.href.slice('javascript:'.length);
+        }
+      } catch (error) {}
       try {
         code = decodeURIComponent(code);
       } catch (error) {}
@@ -541,9 +684,16 @@ const FRAMES: &str = r#"
         window_.__zipOpaqueOrigin = true;
       }
     }
+    Object.defineProperty(window_, 'parent', {
+      value: globalThis, writable: true, configurable: true
+    });
+    Object.defineProperty(window_, 'top', {
+      value: globalThis.top || globalThis, writable: true, configurable: true
+    });
+    window_.frameElement = frame;
     // A frame document has a URL of its own, and the cookie jar reads that
     // path, not the path of the page that holds the frame.
-    if (url !== '') {
+    if (url !== '' && !isJavascript) {
       try {
         var here = globalThis.location && globalThis.location.href;
         var target = finalUrl !== '' ? finalUrl : url;
@@ -559,7 +709,11 @@ const FRAMES: &str = r#"
         // submission that navigates the frame shows its query there.
         installLocation(window_, frame, resolved, resolved.href);
       } catch (error) {}
+    } else if (isSrcdoc) {
+      window_.__zipRealmDocumentUrl = 'about:srcdoc';
+      installLocation(window_, frame, parseLocation('about:srcdoc', 'about:srcdoc'), 'about:srcdoc');
     } else {
+      if (isJavascript) window_.__zipInitialJavascriptUrl = true;
       // A frame with no source has the initial empty document, whose address
       // is `about:blank`, not the address of the page that holds it. The
       // window of the empty frame keeps the location of its page, because a
@@ -596,33 +750,57 @@ const FRAMES: &str = r#"
     document_.__zipAllowDeclarativeShadowRoots = true;
     // An empty frame document and a `srcdoc` document inherit the base URL of
     // the page that holds them; their own URL is `about:blank`.
-    if (url === '' || url === 'about:blank') {
+    if (url === '' || url === 'about:blank' || isSrcdoc) {
       var embeddingBase = globalThis.document && globalThis.document.baseURI;
       if (typeof embeddingBase === 'string') {
         document_.__zipBaseURL = embeddingBase;
         document_.__zipFallbackBaseURL = embeddingBase;
       }
     }
-    // The page that holds the frame is the referrer of its document, and a
-    // document with no doctype is in quirks mode, as a browsing context starts.
-    var pageUrl = globalThis.location && globalThis.location.href;
-    if (typeof pageUrl === 'string' && pageUrl !== '') {
-      document_.__zipReferrer = pageUrl;
+    // `document.referrer` is the referrer computed for the request that loaded
+    // this document, with the policy of the loading document and the override
+    // of the element that started the load. A frame that answers with its own
+    // `Referrer-Policy` field uses it; an empty or `srcdoc` frame inherits the
+    // policy of the document that holds it.
+    if (url === '' || url === 'about:blank') {
+      // An initial empty document and a `srcdoc` document take the address of
+      // the document that embeds them as their referrer, unredacted, as the
+      // standard says for a local scheme.
+      referrer = referrerPageUrl();
+    } else if (content !== null && content !== undefined && pageUrl !== '' &&
+        typeof globalThis.__zipReferrerFor === 'function') {
+      // Each hop of a redirect chain strips the referrer of the hop before,
+      // as the network layer does, so `document.referrer` and the sent
+      // `Referer` field agree.
+      var hopList = typeof content.urlList === 'string' && content.urlList !== ''
+        ? content.urlList.split('\n') : [finalUrl !== '' ? finalUrl : loadUrl];
+      var currentReferrer = pageUrl;
+      for (var hopIndex = 0; hopIndex < hopList.length; hopIndex++) {
+        if (hopList[hopIndex] === '') continue;
+        currentReferrer = String(globalThis.__zipReferrerFor(
+          currentReferrer, requestPolicy, hopList[hopIndex]) || '');
+        if (currentReferrer === '') break;
+      }
+      referrer = currentReferrer;
+    }
+    document_.__zipReferrer = typeof referrer === 'string' ? referrer : '';
+    if (url !== '' && url !== 'about:blank' && source.slice(0, 4) === 'src:') {
+      document_.__zipReferrerPolicy = responsePolicy === null ? '' : responsePolicy;
+    } else {
+      var parentDocument = globalThis.document;
+      var inheritedPolicy = parentDocument &&
+        typeof parentDocument.__zipReferrerPolicy === 'string'
+        ? parentDocument.__zipReferrerPolicy : '';
+      document_.__zipReferrerPolicy = inheritedPolicy;
+    }
+    if (typeof globalThis.__zipProcessDocumentMetas === 'function') {
+      globalThis.__zipProcessDocumentMetas(document_);
     }
     if (document_.__zipCompatMode === undefined) {
       document_.__zipCompatMode =
         document_.doctype === null ? 'BackCompat' : 'CSS1Compat';
     }
     FRAMES_OF.set(document_, frame);
-    // The global object of a frame starts as its own parent and top, so the
-    // page replaces both with a property write that a global proxy can keep.
-    Object.defineProperty(window_, 'parent', {
-      value: globalThis, writable: true, configurable: true
-    });
-    Object.defineProperty(window_, 'top', {
-      value: globalThis.top || globalThis, writable: true, configurable: true
-    });
-    window_.frameElement = frame;
     var frameName = plainGet(frame, 'name');
     frameName = frameName === null ? '' : String(frameName);
     Object.defineProperty(window_, 'name', {
@@ -678,14 +856,25 @@ const FRAMES: &str = r#"
   }
 
   function reset(frame, source) {
+    firePendingUnload(frame);
     var oldWindow = WINDOWS.get(frame);
     if (oldWindow !== null && oldWindow !== undefined) {
+      if (typeof oldWindow.__zipNavigationExport === 'function' &&
+          (frame.__zipNavigationTransfer === undefined ||
+           frame.__zipNavigationTransfer === null)) {
+        try {
+          var transfer = oldWindow.__zipNavigationExport();
+          transfer.mode = source.slice(0, 4) === 'src:' &&
+            /^javascript:/i.test(source.slice(4)) ? 'javascript' : 'push';
+          frame.__zipNavigationTransfer = transfer;
+        } catch (error) {}
+      }
       oldWindow.__zipFrameActive = false;
       if (typeof oldWindow.__zipNavigationMarkCrossDocument === 'function') {
         oldWindow.__zipNavigationMarkCrossDocument();
       }
       if (typeof oldWindow.__zipNavigationDetach === 'function') {
-        oldWindow.__zipNavigationDetach();
+        oldWindow.__zipNavigationDetach(true);
       }
     }
     SOURCES.set(frame, source);
@@ -748,16 +937,16 @@ const FRAMES: &str = r#"
   function runScripts(frame) {
     var document_ = DOCUMENTS.get(frame);
     var root = ROOTS.get(frame);
-    if (document_ === undefined || root === undefined || SCRIPTED.has(document_)) {
+    if (document_ === undefined || root === undefined) {
       return;
     }
-    SCRIPTED.add(document_);
     if (typeof document_.querySelectorAll !== 'function') {
       return;
     }
     var scripts = document_.querySelectorAll('script');
     for (var index = 0; index < scripts.length; index++) {
       var script = scripts[index];
+      if (SCRIPTED_SCRIPTS.has(script)) continue;
       var type = plainGet(script, 'type');
       if (type !== null && type !== '' && !/java|ecma/i.test(type)) {
         continue;
@@ -774,14 +963,32 @@ const FRAMES: &str = r#"
             resolvedSource = new globalThis.URL(source, base).href;
           }
         } catch (error) {}
-        text = globalThis.__zipLoadFrameScriptSource(resolvedSource);
+        var framePage = referrerPageUrl();
+        var framePolicy = typeof globalThis.__zipReferrerPolicyOf === 'function'
+          ? globalThis.__zipReferrerPolicyOf(document_) : 'strict-origin-when-cross-origin';
+        text = globalThis.__zipLoadFrameScriptSource(
+          resolvedSource, framePage, framePolicy);
       }
       if (typeof text !== 'string' || text.replace(/\s/g, '') === '') {
         continue;
       }
+      SCRIPTED_SCRIPTS.add(script);
       globalThis.__zipEvalInFrame(root, text);
     }
   }
+
+  // Runs the scripts that a `document.write` added to a frame document. The
+  // frame module of the page owns the frame table, so a frame realm forwards
+  // the request to its parent.
+  globalThis.__zipRunDocumentScripts = function (document_) {
+    var frame = FRAMES_OF.get(document_);
+    if (frame === undefined && globalThis.parent &&
+        globalThis.parent !== globalThis &&
+        typeof globalThis.parent.__zipRunDocumentScripts === 'function') {
+      return globalThis.parent.__zipRunDocumentScripts(document_);
+    }
+    if (frame !== undefined) runScripts(frame);
+  };
 
   // The window of a frame is the global object of its own realm, so its
   // `document`, its prototypes and its event target belong to the frame.
@@ -810,6 +1017,15 @@ const FRAMES: &str = r#"
     // task in a browser, so that second frame waits for this one to finish.
     FIRING += 1;
     try {
+      var frameDocument = DOCUMENTS.get(frame);
+      if (frameDocument !== undefined && frameDocument !== null &&
+          window_ !== undefined && window_ !== null) {
+        frameDocument.__zipReadyState = 'interactive';
+        frameDocument.dispatchEvent(new window_.Event('readystatechange'));
+        frameDocument.dispatchEvent(new window_.Event('DOMContentLoaded'));
+        frameDocument.__zipReadyState = 'complete';
+        frameDocument.dispatchEvent(new window_.Event('readystatechange'));
+      }
       frame.dispatchEvent(event);
       if (window_ !== undefined) {
         // The event belongs to the realm of the frame, so its event target
@@ -833,6 +1049,9 @@ const FRAMES: &str = r#"
         } else {
           window_.onload.call(window_, frameLoad);
         }
+      }
+      if (window_ !== undefined && window_ !== null) {
+        window_.dispatchEvent(new window_.Event('pageshow'));
       }
     } finally {
       FIRING -= 1;
@@ -869,6 +1088,10 @@ const FRAMES: &str = r#"
     }
     var navigating = NAVIGATING.has(frame);
     var source = sourceOf(frame);
+    if (frame.__zipForceReload === true) {
+      try { delete frame.__zipForceReload; } catch (error) {}
+      SOURCES.delete(frame);
+    }
     if (lazyDeferred(frame)) {
       return;
     }
@@ -1160,6 +1383,9 @@ const FRAMES: &str = r#"
       if (!frameHasContext(this)) {
         return null;
       }
+      if (NAVIGATING.has(this) && WINDOWS.has(this)) {
+        return WINDOWS.get(this);
+      }
       if (immediate(this)) {
         documentOf(this);
       }
@@ -1167,6 +1393,24 @@ const FRAMES: &str = r#"
     },
     configurable: true
   });
+
+  globalThis.__zipFrameWindowByName = function (name) {
+    var document_ = globalThis.document;
+    if (document_ === null || document_ === undefined ||
+        typeof document_.querySelectorAll !== 'function') {
+      return null;
+    }
+    var wanted = String(name);
+    var frames = document_.querySelectorAll('iframe,frame');
+    for (var index = 0; index < frames.length; index++) {
+      var frame = frames[index];
+      var frameName = plainGet(frame, 'name');
+      if (frameName === null || String(frameName) !== wanted) continue;
+      var view = frame.contentWindow;
+      if (view !== null && view !== undefined) return view;
+    }
+    return null;
+  };
 
   // Navigates the frame whose `name` is `name` to `url`, as a form submission
   // with a frame target does. The frame resets its document and fires `load`,
@@ -1282,6 +1526,7 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
         .run(scope)
         .ok_or_else(|| error("cannot install the frame classes"))?;
     let global = scope.get_current_context().global(scope);
+    set_function(scope, global, "__zipReferrerFor", referrer_for_binding);
     set_function(scope, global, "__zipLoadFrameSource", load_frame_source);
     set_function(scope, global, "__zipLoadFrameResource", load_frame_resource);
     set_function(
@@ -1372,6 +1617,38 @@ fn eval_in_frame(
     super::realm::eval_in_frame_realm(scope, root, &source);
 }
 
+/// Runs `__zipReferrerFor`: the referrer a request from `page_url` to
+/// `target_url` carries under `policy`, or the empty string.
+fn referrer_for_binding(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let page = arguments.get(0).to_rust_string_lossy(scope);
+    let policy = arguments.get(1).to_rust_string_lossy(scope);
+    let target = arguments.get(2).to_rust_string_lossy(scope);
+    let value = zip_net::referrer_for(&page, &policy, &target).unwrap_or_default();
+    if let Some(value) = string(scope, &value) {
+        return_value.set(value.into());
+    }
+}
+
+/// Builds the request a frame resource asks for from the JS arguments.
+fn frame_request(scope: &mut PinScope<'_, '_>, arguments: &FunctionCallbackArguments<'_>) -> crate::FrameRequest {
+    let url = arguments.get(0).to_rust_string_lossy(scope);
+    let page = arguments.get(1).to_rust_string_lossy(scope);
+    let policy = arguments.get(2).to_rust_string_lossy(scope);
+    crate::FrameRequest {
+        url,
+        referrer: (!page.is_empty()).then_some(page),
+        referrer_policy: if policy.is_empty() {
+            "strict-origin-when-cross-origin".to_owned()
+        } else {
+            policy
+        },
+    }
+}
+
 /// Runs `__zipLoadFrameSource`: the text of a frame source, or undefined.
 ///
 /// The engine reads nothing itself, so a host that sets no loader, or that does
@@ -1381,8 +1658,8 @@ fn load_frame_source(
     arguments: FunctionCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
-    let url = arguments.get(0).to_rust_string_lossy(scope);
-    if let Some(source) = super::load_frame_source(&url)
+    let request = frame_request(scope, &arguments);
+    if let Some(source) = super::load_frame_source(&request)
         && let Some(value) = string(scope, &source.text)
     {
         return_value.set(value.into());
@@ -1396,7 +1673,8 @@ fn load_frame_resource(
     arguments: FunctionCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
-    let url = arguments.get(0).to_rust_string_lossy(scope);
+    let request = frame_request(scope, &arguments);
+    let url = request.url.clone();
     let source = if url.starts_with("data:") {
         Url::parse(&url).ok().and_then(|parsed| {
             DataUrl::parse(&parsed).ok().flatten().map(|data| {
@@ -1404,12 +1682,14 @@ fn load_frame_resource(
                 crate::FrameSource {
                     text,
                     content_type: Some(data.content_type().to_owned()),
+                    referrer_policy: None,
                     url: url.clone(),
+                    url_list: vec![url.clone()],
                 }
             })
         })
     } else {
-        super::load_frame_source(&url)
+        super::load_frame_source(&request)
     };
     let Some(source) = source else {
         return;
@@ -1428,7 +1708,19 @@ fn load_frame_resource(
     {
         let _ = object.set(scope, key.into(), value.into());
     }
+    if let Some(policy) = source.referrer_policy.as_deref()
+        && let (Some(key), Some(value)) =
+            (string(scope, "referrerPolicy"), string(scope, policy))
+    {
+        let _ = object.set(scope, key.into(), value.into());
+    }
     if let (Some(key), Some(value)) = (string(scope, "url"), string(scope, &source.url)) {
+        let _ = object.set(scope, key.into(), value.into());
+    }
+    if let (Some(key), Some(value)) = (
+        string(scope, "urlList"),
+        string(scope, &source.url_list.join("\n")),
+    ) {
         let _ = object.set(scope, key.into(), value.into());
     }
     return_value.set(object.into());
@@ -1449,7 +1741,22 @@ fn load_frame_script_source(
             .and_then(|parsed| DataUrl::parse(&parsed).ok().flatten())
             .and_then(|data| String::from_utf8(data.bytes().to_vec()).ok())
     } else {
-        super::load_frame_source(&url).map(|source| source.text)
+        let request = crate::ScriptRequest {
+            url,
+            referrer: {
+                let page = arguments.get(1).to_rust_string_lossy(scope);
+                (!page.is_empty()).then_some(page)
+            },
+            referrer_policy: {
+                let policy = arguments.get(2).to_rust_string_lossy(scope);
+                if policy.is_empty() {
+                    "strict-origin-when-cross-origin".to_owned()
+                } else {
+                    policy
+                }
+            },
+        };
+        super::load_script_resource(&request).map(|source| source.text)
     };
     if let Some(text) = text
         && let Some(value) = string(scope, &text)

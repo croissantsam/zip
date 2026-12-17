@@ -1358,6 +1358,7 @@ fn attribute_set(
             note_attribute_realm(scope, node, "", &name);
             super::connection::script_attribute_changed(scope, node, &name);
             super::connection::image_attribute_changed(scope, node, &name);
+            super::connection::meta_attribute_changed(scope, node, &name);
             super::svg::attribute_changed(scope, node, &name);
             if observing {
                 mutation::announce_attribute(scope, node, &record_name, old.as_deref());
@@ -1417,6 +1418,7 @@ fn attribute_set_ns(
             if namespace.is_empty() {
                 super::connection::script_attribute_changed(scope, node, &local);
                 super::connection::image_attribute_changed(scope, node, &local);
+                super::connection::meta_attribute_changed(scope, node, &local);
                 super::svg::attribute_changed(scope, node, &local);
             }
             if observing {
@@ -1478,6 +1480,7 @@ fn attribute_set_node(
             if namespace.is_empty() {
                 super::connection::script_attribute_changed(scope, node, &local);
                 super::connection::image_attribute_changed(scope, node, &local);
+                super::connection::meta_attribute_changed(scope, node, &local);
                 super::svg::attribute_changed(scope, node, &local);
             }
             if observing {
@@ -1617,6 +1620,7 @@ fn attribute_remove(
             if plain {
                 super::connection::script_attribute_changed(scope, node, &local);
                 super::connection::image_attribute_changed(scope, node, &local);
+                super::connection::meta_attribute_changed(scope, node, &local);
                 super::svg::attribute_changed(scope, node, &local);
             }
             if observing {

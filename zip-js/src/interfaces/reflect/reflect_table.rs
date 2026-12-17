@@ -91,7 +91,7 @@ pub(super) const TABLE_JS: &str = r#"globalThis.__zipReflectTable = {
   meta: {"name":"s","httpEquiv":{"t":"s","a":"http-equiv"},"content":"s","media":"s","scheme":"s"},
   style: {"media":"s","nonce":"s","type":"s"},
   html: {"version":"s"},
-  script: {"src":"u","type":"s","noModule":"b","charset":"s","defer":"b","crossOrigin":{"t":"e","d":null,"k":["anonymous","use-credentials"],"i":"anonymous","nc":{"":"anonymous"},"q":1},"integrity":"s","event":"s","htmlFor":{"t":"s","a":"for"}},
+  script: {"src":"u","type":"s","noModule":"b","charset":"s","defer":"b","crossOrigin":{"t":"e","d":null,"k":["anonymous","use-credentials"],"i":"anonymous","nc":{"":"anonymous"},"q":1},"integrity":"s","referrerPolicy":{"t":"e","k":["","no-referrer","no-referrer-when-downgrade","same-origin","origin","strict-origin","origin-when-cross-origin","strict-origin-when-cross-origin","unsafe-url"]},"event":"s","htmlFor":{"t":"s","a":"for"}},
   noscript: {},
   template: {},
   slot: {"name":"s"},

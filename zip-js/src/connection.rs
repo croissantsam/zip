@@ -252,8 +252,108 @@ const CLASSES: &str = r#"
     }
   }
 
+  // The referrer policies a document, a meta element or an element attribute
+  // may name. The legacy meta value `origin-when-crossorigin` is the
+  // `origin-when-cross-origin` policy, as the referrer policy standard says.
+  var REFERRER_POLICIES = ['no-referrer', 'no-referrer-when-downgrade',
+    'origin', 'origin-when-cross-origin', 'same-origin', 'strict-origin',
+    'strict-origin-when-cross-origin', 'unsafe-url'];
+
+  function parseReferrerPolicyText(text) {
+    if (text === null || text === undefined) return null;
+    var value = String(text).trim().toLowerCase();
+    if (value === 'origin-when-crossorigin') value = 'origin-when-cross-origin';
+    return REFERRER_POLICIES.indexOf(value) === -1 ? null : value;
+  }
+
+  // One `Referrer-Policy` field is a comma separated list of tokens: the last
+  // recognized token wins, unknown tokens are skipped, and a token that is not
+  // a valid HTTP token rejects the whole field.
+  function parseReferrerPolicyList(text) {
+    if (text === null || text === undefined) return null;
+    var parts = String(text).split(',');
+    var chosen = null;
+    for (var index = 0; index < parts.length; index++) {
+      var token = parts[index].trim();
+      if (token === '') continue;
+      if (!/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(token)) return null;
+      var parsed = parseReferrerPolicyText(token);
+      if (parsed !== null) chosen = parsed;
+    }
+    return chosen;
+  }
+
+  function documentReferrerPolicy(document_) {
+    if (document_ && typeof document_.__zipReferrerPolicy === 'string' &&
+        document_.__zipReferrerPolicy !== '') {
+      var parsed = parseReferrerPolicyList(document_.__zipReferrerPolicy);
+      if (parsed !== null) return parsed;
+    }
+    return 'strict-origin-when-cross-origin';
+  }
+
+  function policyPageUrl(document_) {
+    if (document_ && typeof document_.URL === 'string' && document_.URL !== '' &&
+        document_.URL !== 'about:blank' && document_.URL !== 'about:srcdoc') {
+      return document_.URL;
+    }
+    var here = globalThis.location && globalThis.location.href;
+    if (typeof here === 'string' && here !== '' && here !== 'about:blank' &&
+        here !== 'about:srcdoc') {
+      return here;
+    }
+    var realm = globalThis.__zipRealmDocumentUrl;
+    if (typeof realm === 'string' && realm !== '' && realm !== 'about:blank' &&
+        realm !== 'about:srcdoc') {
+      return realm;
+    }
+    return typeof here === 'string' ? here : '';
+  }
+
+  // The referrer policy of one request: `rel=noreferrer` sends no referrer, a
+  // valid `referrerpolicy` attribute of the element overrides the document
+  // policy, and the document policy is the header and meta state of the
+  // document, else the default `strict-origin-when-cross-origin`.
+  function referrerPolicyFor(node) {
+    var document_ = node && node.nodeType === 9 ? node
+      : (node && node.ownerDocument || globalThis.document);
+    if (node && node.nodeType === 1) {
+      var tag = node.localName;
+      if (tag === 'a' || tag === 'area' || tag === 'link') {
+        var rel = node.getAttribute('rel');
+        if (rel !== null && rel !== undefined) {
+          var tokens = String(rel).trim().toLowerCase().split(/[\t\n\f\r ]+/);
+          if (tokens.indexOf('noreferrer') !== -1) return 'no-referrer';
+        }
+      }
+      var attr = node.getAttribute('referrerpolicy');
+      if (attr !== null) {
+        var own = parseReferrerPolicyText(attr);
+        if (own !== null) return own;
+      }
+    }
+    return documentReferrerPolicy(document_);
+  }
+
+  globalThis.__zipParseReferrerPolicy = parseReferrerPolicyText;
+  globalThis.__zipReferrerPolicyOf = referrerPolicyFor;
+  globalThis.__zipPolicyPageUrl = policyPageUrl;
+
+  // Parses a document that the engine built from source text (a frame, a
+  // `srcdoc` frame, a parsed document): every `<meta name=referrer>` in tree
+  // order updates the policy of its own document.
+  globalThis.__zipProcessDocumentMetas = function (document_) {
+    if (!document_ || typeof document_.querySelectorAll !== 'function') return;
+    var metas = document_.querySelectorAll('meta');
+    for (var index = 0; index < metas.length; index++) {
+      processMeta(metas[index]);
+    }
+  };
+
   // A connected `<meta name=referrer>` sets the referrer policy that later
-  // requests of its document use.
+  // requests of its document use. The last meta inserted or changed wins; an
+  // invalid value and a meta of another document are ignored. Removing the
+  // meta leaves the policy alone, as the standard says.
   function processMeta(node) {
     if (node === null || typeof node !== 'object' || node.nodeType !== 1 ||
         node.localName !== 'meta' || node.isConnected !== true) {
@@ -277,7 +377,13 @@ const CLASSES: &str = r#"
     if (content === null) {
       return;
     }
-    var policy = String(content).trim().toLowerCase();
+    var legacy = String(content).trim().toLowerCase();
+    var policy = legacy === 'always' ? 'unsafe-url'
+      : legacy === 'never' ? 'no-referrer'
+      : parseReferrerPolicyText(content);
+    if (policy === null) {
+      return;
+    }
     var document = node.ownerDocument || globalThis.document;
     if (document !== null && document !== undefined) {
       document.__zipReferrerPolicy = policy;
@@ -324,8 +430,11 @@ const CLASSES: &str = r#"
     }
     var external = externalSource(node);
     if (external !== null) {
+      var scriptDocument = node.ownerDocument || globalThis.document;
       var loaded = typeof globalThis.__zipLoadScriptSource === 'function'
-        ? globalThis.__zipLoadScriptSource(external) : undefined;
+        ? globalThis.__zipLoadScriptSource(external,
+            policyPageUrl(scriptDocument), referrerPolicyFor(node))
+        : undefined;
       if (loaded === null || loaded === undefined) {
         return null;
       }
@@ -345,20 +454,23 @@ const CLASSES: &str = r#"
   function corsRequestInit(node) {
     var crossorigin = typeof node.getAttribute === 'function'
       ? node.getAttribute('crossorigin') : null;
+    var referrerPolicy = referrerPolicyFor(node);
     if (crossorigin === null || crossorigin === undefined) {
-      return {mode: 'no-cors', credentials: 'same-origin'};
+      return {mode: 'no-cors', credentials: 'same-origin',
+              referrerPolicy: referrerPolicy};
     }
     return {
       mode: 'cors',
       credentials: String(crossorigin).trim().toLowerCase() === 'use-credentials'
-        ? 'include' : 'same-origin'
+        ? 'include' : 'same-origin',
+      referrerPolicy: referrerPolicy
     };
   }
 
   // Loads the text of an external script without blocking. The host loader
   // serves a data: URL; a network URL goes through fetch, so a slow reply
   // never holds back a script that already arrived.
-  function loadExternalScript(url, callback, options) {
+  function loadExternalScript(url, callback, options, node) {
     var settled = false;
     var done = function (text, contentType, nosniff) {
       if (settled) return;
@@ -366,8 +478,12 @@ const CLASSES: &str = r#"
       callback(text, contentType, nosniff);
     };
     if (url.indexOf('data:') === 0 || typeof globalThis.fetch !== 'function') {
+      var scriptDocument = node && (node.ownerDocument || globalThis.document);
       var loaded = typeof globalThis.__zipLoadScriptSource === 'function'
-        ? globalThis.__zipLoadScriptSource(url) : undefined;
+        ? globalThis.__zipLoadScriptSource(url, policyPageUrl(scriptDocument),
+            options && options.referrerPolicy ? options.referrerPolicy :
+            referrerPolicyFor(node))
+        : undefined;
       if (loaded === null || loaded === undefined) {
         Promise.resolve().then(function () { done(null, null, false); });
         return;
@@ -379,8 +495,15 @@ const CLASSES: &str = r#"
       return;
     }
     try {
-      var fetcher = typeof globalThis.__zipFetchReadable === 'function'
-        ? globalThis.__zipFetchReadable : globalThis.fetch;
+      // A node of a frame may submit a load while the code that connected it
+      // runs in the page realm. The request belongs to the document of the
+      // node, so its fetch and its referrer come from that document's realm.
+      var scriptView = node && node.ownerDocument
+        ? node.ownerDocument.defaultView : null;
+      var realm = scriptView && scriptView !== globalThis
+        ? scriptView : globalThis;
+      var fetcher = typeof realm.__zipFetchReadable === 'function'
+        ? realm.__zipFetchReadable : realm.fetch;
       fetcher(url, options).then(function (response) {
         if (!response || response.ok === false) {
           done(null, null, false);
@@ -473,7 +596,7 @@ const CLASSES: &str = r#"
           }
           run(node, text);
           fireScriptEvent(node, 'load');
-        }, corsRequestInit(node));
+        }, corsRequestInit(node), node);
       };
       if (PARSING > 0) {
         DEFERRED_EXTERNAL.push(task);
@@ -867,6 +990,15 @@ const CLASSES: &str = r#"
     prepare(node);
   };
 
+  // Changing `name` or `content` of a connected referrer meta updates the
+  // policy of its own document, as a new insertion does.
+  globalThis.__zipMetaAttributeChanged = function (node) {
+    if (node !== null && typeof node === 'object' && node.nodeType === 1 &&
+        node.localName === 'meta' && node.isConnected === true) {
+      processMeta(node);
+    }
+  };
+
   // `script.text` reflects the child text content of the script element, as
   // the HTML standard says. A parsed script keeps `Element.prototype`, so the
   // accessor goes there and checks the tag. Another element's `text` (the
@@ -952,6 +1084,8 @@ fn load_script_source(
     mut return_value: ReturnValue<'_, Value>,
 ) {
     let url = arguments.get(0).to_rust_string_lossy(scope);
+    let page = arguments.get(1).to_rust_string_lossy(scope);
+    let policy = arguments.get(2).to_rust_string_lossy(scope);
     let (text, content_type, nosniff) = if url.starts_with("data:") {
         let data = Url::parse(&url)
             .ok()
@@ -965,7 +1099,16 @@ fn load_script_source(
             None => (None, None, false),
         }
     } else {
-        match crate::load_script_resource(&url) {
+        let request = crate::ScriptRequest {
+            url,
+            referrer: (!page.is_empty()).then_some(page),
+            referrer_policy: if policy.is_empty() {
+                "strict-origin-when-cross-origin".to_owned()
+            } else {
+                policy
+            },
+        };
+        match crate::load_script_resource(&request) {
             Some(source) => (Some(source.text), source.content_type, source.nosniff),
             None => (None, None, false),
         }
@@ -1175,6 +1318,64 @@ pub(crate) fn image_attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeId
         "__zipImageSourceChanged"
     };
     let Some(key) = string(scope, hook_name) else {
+        return;
+    };
+    let Some(hook) = global
+        .get(scope, key.into())
+        .and_then(|value| Local::<v8::Function>::try_from(value).ok())
+    else {
+        return;
+    };
+    let object = node_object(scope, node);
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    hook.call(&try_catch, global.into(), &[object.into()]);
+}
+
+/// Tells the connection module that `name` or `content` of a meta element
+/// changed, so a connected `<meta name=referrer>` updates its document policy.
+///
+/// Only a meta element reaches the JavaScript hook, so ordinary attribute
+/// writes pay one session lookup.
+pub(crate) fn meta_attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeId, name: &str) {
+    if !name.eq_ignore_ascii_case("name") && !name.eq_ignore_ascii_case("content") {
+        return;
+    }
+    let is_meta = super::with_session(|session| {
+        session
+            .document
+            .node(node)
+            .and_then(|node| node.data().as_element())
+            .is_some_and(|element| element.name() == "meta")
+    })
+    .unwrap_or(false);
+    if !is_meta {
+        return;
+    }
+    invoke_meta_hook(scope, node);
+}
+
+/// Tells the connection module that the parser connected a meta element, so a
+/// `<meta name=referrer>` of the parsed document sets its policy before the
+/// first script of the document runs.
+pub(crate) fn process_meta_connected(scope: &mut PinScope<'_, '_>, node: NodeId) {
+    let is_meta = super::with_session(|session| {
+        session
+            .document
+            .node(node)
+            .and_then(|node| node.data().as_element())
+            .is_some_and(|element| element.name() == "meta")
+    })
+    .unwrap_or(false);
+    if is_meta {
+        invoke_meta_hook(scope, node);
+    }
+}
+
+/// Calls the JavaScript meta hook with the wrapper of one node.
+fn invoke_meta_hook(scope: &mut PinScope<'_, '_>, node: NodeId) {
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, "__zipMetaAttributeChanged") else {
         return;
     };
     let Some(hook) = global

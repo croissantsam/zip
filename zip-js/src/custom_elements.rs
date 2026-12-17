@@ -797,6 +797,9 @@ const CLASSES: &str = r#"
         if (element.nodeType !== 1) {
           return;
         }
+        if (typeof globalThis.__zipAdoptElement === 'function') {
+          globalThis.__zipAdoptElement(element);
+        }
         upgradeCandidate(element);
       });
     }

@@ -239,7 +239,8 @@ const CLASSES: &str = r#"
   }
 
   Object.defineProperty(HTMLCollection.prototype, 'length', {
-    get: function () { return itemsOf(this).length; }, configurable: true
+    get: function () { return itemsOf(this).length; },
+    enumerable: true, configurable: true
   });
   Object.defineProperty(HTMLCollection.prototype, 'item', {
     value: function (index) {
@@ -247,11 +248,11 @@ const CLASSES: &str = r#"
       var number = toUnsignedLong(index);
       return number < list.length ? list[number] : null;
     },
-    writable: true, configurable: true
+    writable: true, enumerable: true, configurable: true
   });
   Object.defineProperty(HTMLCollection.prototype, 'namedItem', {
     value: function (name) { return findNamed(itemsOf(this), String(name)); },
-    writable: true, configurable: true
+    writable: true, enumerable: true, configurable: true
   });
   // The iterator reads the live list on every step, so an element inserted
   // after the iterator was made is still visited.
@@ -487,7 +488,7 @@ const CLASSES: &str = r#"
     requireArgument('getElementsByName', arguments.length);
     var root = this;
     var wanted = String(name);
-    return collectionFrom(function () {
+    return globalThis.__zipLiveNodeList(function () {
       return descendants(root, function (element) {
         return element.namespaceURI === XHTML_NS &&
           element.getAttribute('name') === wanted;
@@ -558,6 +559,42 @@ const CLASSES: &str = r#"
         return element.localName === 'img' && element.namespaceURI === XHTML_NS;
       });
     });
+  };
+
+  // `document.links`: the live collection of `a` and `area` elements that hold
+  // an `href` attribute, in tree order.
+  var DOCUMENT_LINKS = new WeakMap();
+  globalThis.__zipDocumentLinks = function (document) {
+    var existing = DOCUMENT_LINKS.get(document);
+    if (existing !== undefined) {
+      return existing;
+    }
+    var collection = collectionFrom(function () {
+      return descendants(document, function (element) {
+        return element.namespaceURI === XHTML_NS &&
+          (element.localName === 'a' || element.localName === 'area') &&
+          element.hasAttribute('href');
+      });
+    });
+    DOCUMENT_LINKS.set(document, collection);
+    return collection;
+  };
+
+  // `document.embeds` and `document.plugins`: the same live collection of the
+  // embed elements of the document.
+  var DOCUMENT_EMBEDS = new WeakMap();
+  globalThis.__zipDocumentEmbeds = function (document) {
+    var existing = DOCUMENT_EMBEDS.get(document);
+    if (existing !== undefined) {
+      return existing;
+    }
+    var collection = collectionFrom(function () {
+      return descendants(document, function (element) {
+        return element.localName === 'embed' && element.namespaceURI === XHTML_NS;
+      });
+    });
+    DOCUMENT_EMBEDS.set(document, collection);
+    return collection;
   };
 
   globalThis.HTMLCollection = HTMLCollection;

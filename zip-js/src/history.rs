@@ -103,8 +103,54 @@ const HISTORY: &str = r#"
   var history = {};
   var scrollRestoration = 'auto';
 
+  function jointLength() {
+    var topWindow = globalThis;
+    try {
+      if (globalThis.top && globalThis.top !== globalThis) {
+        topWindow = globalThis.top;
+      }
+    } catch (error) {}
+    var total = entries.length;
+    try {
+      var topNavigation = topWindow.navigation;
+      if (topNavigation && typeof topNavigation.entries === 'function') {
+        total = topNavigation.entries().length;
+      }
+    } catch (error) {}
+    function addFrames(view, depth) {
+      if (depth > 8) return;
+      var doc = null;
+      try { doc = view.document; } catch (error) { return; }
+      if (!doc || typeof doc.querySelectorAll !== 'function') return;
+      var frames = null;
+      try { frames = doc.querySelectorAll('iframe,frame'); } catch (error) { return; }
+      for (var index = 0; index < frames.length; index++) {
+        var child = null;
+        try { child = frames[index].contentWindow; } catch (error) { child = null; }
+        if (!child) continue;
+        try {
+          var nav = child.navigation;
+          if (nav && typeof nav.entries === 'function') {
+            var count = nav.entries().length;
+            if (count > 1) {
+              total += count - 1;
+            } else if (count === 1) {
+              try {
+                var activation = nav.activation;
+                if (activation && activation.navigationType === 'push') total += 1;
+              } catch (error) {}
+            }
+          }
+        } catch (error) {}
+        addFrames(child, depth + 1);
+      }
+    }
+    addFrames(topWindow, 0);
+    return total;
+  }
+
   Object.defineProperty(history, 'length', {
-    get: function () { return entries.length; },
+    get: function () { return jointLength(); },
     configurable: true,
     enumerable: true
   });
@@ -152,6 +198,12 @@ const HISTORY: &str = r#"
     urls.splice(current + 1);
     urls.push(target);
     current = entries.length - 1;
+    try {
+      if (globalThis.top && globalThis.top !== globalThis &&
+          typeof globalThis.top.__zipNavigationPruneForward === 'function') {
+        globalThis.top.__zipNavigationPruneForward();
+      }
+    } catch (error) {}
   }
 
   function replaceState(state, unused) {

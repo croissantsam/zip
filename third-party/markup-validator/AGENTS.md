@@ -97,8 +97,8 @@ upstream data and stay read-only. The rest of the suite is not copied yet.
 
 `tests/xml_entities.rs` runs the local conformance-checker cases for XML
 entities: predefined and numeric references, skipped parameter and external
-entities, duplicate declarations, PUBLIC and SYSTEM DOCTYPEs, recursion and
-depth limits, invalid declarations and special characters.
+entities, duplicate declarations, PUBLIC and SYSTEM DOCTYPEs, recursion,
+depth and expansion limits, invalid declarations and special characters.
 
 ```sh
 cargo fmt --check

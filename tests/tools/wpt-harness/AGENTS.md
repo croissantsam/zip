@@ -57,6 +57,10 @@ runs promise jobs between steps and page network work advances.
 - A test page carries the address of its test file, so `document.URL`, a
   relative `fetch` and a form action resolve against the suite server. A page
   with no address makes a relative action an invalid URL.
+- A page starts with `document.readyState` set to `loading`; the harness moves
+  it to `interactive`, then `complete` while it dispatches the load lifecycle,
+  so a script that waits for `complete` waits for the load event as in a
+  browser.
 - A realm makes its form submissions when it closes. A `GET` to a named frame
   already navigated that frame inside the realm. A submission that would
   replace the test page cannot run, because the harness has one page and the
@@ -173,8 +177,10 @@ runs promise jobs between steps and page network work advances.
   as the WPT server takes them, and reads `request.GET`, `request.POST`,
   `request.headers`, `request.method`, `request.body`, `request.client_address`,
   `request.doc_root` (the checkout path, for a handler that reads a media file)
-  and `request.url_parts` (`scheme`, `netloc`, `path`, `query`, `hostname`,
-  `port`). A `response.status` code given as bytes, as a handler passes a query
+  and   `request.url_parts` (`scheme`, `netloc`, `path`, `query`, `hostname`,
+  `port`). Header names in `request.headers` are lowercase, as the WPT server
+  returns them, while `request.raw_headers` keeps the wire case. A
+  `response.status` code given as bytes, as a handler passes a query
   parameter, is read as a number. A request header value
   keeps one byte per code point from the wire to the handler and back, so a
   handler reflects the bytes it received. A `multipart/form-data` body is split

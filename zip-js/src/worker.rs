@@ -140,7 +140,10 @@ const SURFACE: &str = r#"
   globalThis.importScripts = function importScripts() {
     for (var index = 0; index < arguments.length; index += 1) {
       var resolved = new globalThis.URL(String(arguments[index]), href).href;
-      var text = globalThis.__zipWorkerLoadScript(resolved);
+      var policy = typeof globalThis.__zipReferrerPolicy === 'string' &&
+        globalThis.__zipReferrerPolicy !== ''
+        ? globalThis.__zipReferrerPolicy : 'strict-origin-when-cross-origin';
+      var text = globalThis.__zipWorkerLoadScript(resolved, href, policy);
       if (typeof text !== 'string') {
         throw new globalThis.DOMException('The script could not be loaded', 'NetworkError');
       }
@@ -283,7 +286,15 @@ const PAGE: &str = r#"
     }
     var href = resolveUrl(url);
     var source = blobSource(href);
-    var id = globalThis.__zipWorkerCreate(href, source, shared);
+    var page = typeof globalThis.__zipPolicyPageUrl === 'function'
+      ? globalThis.__zipPolicyPageUrl(
+          typeof document === 'undefined' ? null : document)
+      : '';
+    var policy = typeof globalThis.__zipReferrerPolicyOf === 'function'
+      ? globalThis.__zipReferrerPolicyOf(
+          typeof document === 'undefined' ? null : document)
+      : 'strict-origin-when-cross-origin';
+    var id = globalThis.__zipWorkerCreate(href, source, shared, page, policy);
     if (!(id > 0)) {
       throw new TypeError("Failed to load worker script");
     }
@@ -652,10 +663,21 @@ fn worker_create(
     let requested = arguments.get(0).to_rust_string_lossy(scope);
     let given = arguments.get(1);
     let shared = arguments.get(2).boolean_value(scope);
-    let loaded = if given.is_null_or_undefined() {
-        load_worker_script(&requested)
+    let page = arguments.get(3).to_rust_string_lossy(scope);
+    let policy = arguments.get(4).to_rust_string_lossy(scope);
+    let policy = if policy.is_empty() {
+        "strict-origin-when-cross-origin".to_owned()
     } else {
-        Some((given.to_rust_string_lossy(scope), requested, None))
+        policy
+    };
+    let loaded = if given.is_null_or_undefined() {
+        load_worker_script(&requested, (!page.is_empty()).then_some(page.as_str()), &policy)
+    } else {
+        Some((
+            given.to_rust_string_lossy(scope),
+            requested,
+            Some(policy.clone()),
+        ))
     };
     let Some((source, url, referrer_policy)) = loaded else {
         return_value.set(Integer::new(scope, 0).into());
@@ -668,11 +690,20 @@ fn worker_create(
 }
 
 /// Loads a worker script: the decoded `data:` URL, or the host loader.
-fn load_worker_script(url: &str) -> Option<(String, String, Option<String>)> {
+fn load_worker_script(
+    url: &str,
+    referrer: Option<&str>,
+    referrer_policy: &str,
+) -> Option<(String, String, Option<String>)> {
     if let Some(text) = data_script_source(url) {
-        return Some((text, url.to_owned(), None));
+        return Some((text, url.to_owned(), Some(referrer_policy.to_owned())));
     }
-    let loaded = crate::load_worker_script_resource(url)?;
+    let request = crate::ScriptRequest {
+        url: url.to_owned(),
+        referrer: referrer.map(str::to_owned),
+        referrer_policy: referrer_policy.to_owned(),
+    };
+    let loaded = crate::load_worker_script_resource(&request)?;
     if !is_javascript_mime(loaded.content_type.as_deref()) {
         return None;
     }
@@ -681,7 +712,10 @@ fn load_worker_script(url: &str) -> Option<(String, String, Option<String>)> {
     } else {
         loaded.url
     };
-    Some((loaded.text, final_url, loaded.referrer_policy))
+    let policy = loaded
+        .referrer_policy
+        .or_else(|| Some(referrer_policy.to_owned()));
+    Some((loaded.text, final_url, policy))
 }
 
 /// Reports whether a worker script response has a JavaScript MIME type.
@@ -846,7 +880,15 @@ fn worker_load_script(
     mut return_value: ReturnValue<'_, Value>,
 ) {
     let url = arguments.get(0).to_rust_string_lossy(scope);
-    if let Some((text, _, _)) = load_worker_script(&url)
+    let page = arguments.get(1).to_rust_string_lossy(scope);
+    let policy = arguments.get(2).to_rust_string_lossy(scope);
+    let policy = if policy.is_empty() {
+        "strict-origin-when-cross-origin"
+    } else {
+        policy.as_str()
+    };
+    if let Some((text, _, _)) =
+        load_worker_script(&url, (!page.is_empty()).then_some(page.as_str()), policy)
         && let Some(value) = string(scope, &text)
     {
         return_value.set(value.into());

@@ -263,10 +263,31 @@ pub(crate) fn gap(
         .map_or(0.0, |value| value.max(0.0))
 }
 
+/// One alignment keyword and its `safe` overflow behavior.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Alignment {
+    /// Where the box or the tracks sit along the axis.
+    pub(crate) align: Align,
+    /// True for `safe`: an overflowing box falls back to the start edge.
+    pub(crate) safe: bool,
+}
+
 /// Reads one alignment value of an item or of the container's items.
-fn align_keyword(text: &str) -> Align {
-    let word = text.split_whitespace().last().unwrap_or("");
-    if word.eq_ignore_ascii_case("start")
+fn align_keyword(text: &str) -> Alignment {
+    let mut words = text.split_whitespace();
+    let first = words.next().unwrap_or("");
+    let (safe, word) = if first.eq_ignore_ascii_case("safe") {
+        (true, words.last().unwrap_or(""))
+    } else if first.eq_ignore_ascii_case("unsafe") {
+        (false, words.last().unwrap_or(""))
+    } else {
+        let mut word = first;
+        for next in words {
+            word = next;
+        }
+        (false, word)
+    };
+    let align = if word.eq_ignore_ascii_case("start")
         || word.eq_ignore_ascii_case("self-start")
         || word.eq_ignore_ascii_case("flex-start")
         || word.eq_ignore_ascii_case("left")
@@ -285,18 +306,23 @@ fn align_keyword(text: &str) -> Align {
         Align::Center
     } else {
         Align::Stretch
-    }
+    };
+    Alignment { align, safe }
 }
 
 /// Reads `align-items`; `normal` stretches the items.
-pub(crate) fn align_items(style: Option<&ComputedStyle<'_>>) -> Align {
-    style.map_or(Align::Stretch, |style| {
-        align_keyword(style.get(PropertyId::AlignItems))
-    })
+pub(crate) fn align_items(style: Option<&ComputedStyle<'_>>) -> Alignment {
+    style.map_or(
+        Alignment {
+            align: Align::Stretch,
+            safe: false,
+        },
+        |style| align_keyword(style.get(PropertyId::AlignItems)),
+    )
 }
 
 /// Reads `align-self` of one item; `auto` keeps the container value.
-pub(crate) fn align_self(style: Option<&ComputedStyle<'_>>, container: Align) -> Align {
+pub(crate) fn align_self(style: Option<&ComputedStyle<'_>>, container: Alignment) -> Alignment {
     let Some(style) = style else {
         return container;
     };
@@ -308,14 +334,18 @@ pub(crate) fn align_self(style: Option<&ComputedStyle<'_>>, container: Align) ->
 }
 
 /// Reads `justify-items`; `normal` stretches the items.
-pub(crate) fn justify_items(style: Option<&ComputedStyle<'_>>) -> Align {
-    style.map_or(Align::Stretch, |style| {
-        align_keyword(style.get(PropertyId::JustifyItems))
-    })
+pub(crate) fn justify_items(style: Option<&ComputedStyle<'_>>) -> Alignment {
+    style.map_or(
+        Alignment {
+            align: Align::Stretch,
+            safe: false,
+        },
+        |style| align_keyword(style.get(PropertyId::JustifyItems)),
+    )
 }
 
 /// Reads `justify-self` of one item; `auto` keeps the container value.
-pub(crate) fn justify_self(style: Option<&ComputedStyle<'_>>, container: Align) -> Align {
+pub(crate) fn justify_self(style: Option<&ComputedStyle<'_>>, container: Alignment) -> Alignment {
     let Some(style) = style else {
         return container;
     };

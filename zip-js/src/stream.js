@@ -571,7 +571,10 @@
     if (!new.target) {
       throw new TypeError("Failed to construct 'WritableStream': use 'new'");
     }
-    if (sink === null || typeof sink !== 'object') {
+    if (sink === undefined || sink === null) {
+      sink = {};
+    }
+    if (typeof sink !== 'object') {
       throw new TypeError('The underlying sink is not an object');
     }
     var state = {

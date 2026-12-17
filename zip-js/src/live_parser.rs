@@ -11,6 +11,36 @@ use v8::PinScope;
 use zip_dom::xml::XmlParseHooks;
 use zip_dom::{Document, Namespace, NodeData, NodeId};
 
+thread_local! {
+    /// Text that a parser script writes with `document.write`.
+    static PARSER_WRITES: std::cell::RefCell<Vec<String>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Starts collecting the text one parser script writes.
+fn begin_parser_writes() {
+    PARSER_WRITES.with(|cell| cell.borrow_mut().push(String::new()));
+}
+
+/// Adds text to the write buffer of the parser script that is running.
+///
+/// Returns `false` when no parser script is running.
+pub(crate) fn capture_parser_write(text: &str) -> bool {
+    PARSER_WRITES.with(|cell| {
+        let mut cell = cell.borrow_mut();
+        let Some(buffer) = cell.last_mut() else {
+            return false;
+        };
+        buffer.push_str(text);
+        true
+    })
+}
+
+/// Ends collection and returns the text the parser script wrote.
+fn take_parser_writes() -> Option<String> {
+    PARSER_WRITES.with(|cell| cell.borrow_mut().pop())
+}
+
 /// One child list write of the parser, with the siblings at write time.
 struct PendingMutation {
     parent: NodeId,
@@ -18,6 +48,15 @@ struct PendingMutation {
     removed: Option<NodeId>,
     previous: Option<NodeId>,
     next: Option<NodeId>,
+}
+
+/// The markers and target of a `<template for>` that the parser patches as it reads.
+struct TemplatePatch {
+    target: NodeId,
+    start: NodeId,
+    end: Option<NodeId>,
+    reference: Option<NodeId>,
+    contents: Option<NodeId>,
 }
 
 /// The HTML tree sink that records parser writes and notes script elements.
@@ -33,6 +72,12 @@ struct LiveHtmlSink {
     patched_elements: Vec<NodeId>,
     dsd_winners: std::collections::HashSet<NodeId>,
     dsd_hosts: std::collections::HashSet<NodeId>,
+    redirects: std::collections::HashMap<NodeId, (NodeId, Option<NodeId>)>,
+    pending_patches: std::collections::HashMap<NodeId, TemplatePatch>,
+    template_patches: std::collections::HashMap<NodeId, TemplatePatch>,
+    pending_template: Option<NodeId>,
+    pending_removals: Vec<NodeId>,
+    pending_metas: Vec<NodeId>,
 }
 
 impl LiveHtmlSink {
@@ -49,6 +94,68 @@ impl LiveHtmlSink {
             patched_elements: Vec::new(),
             dsd_winners: std::collections::HashSet::new(),
             dsd_hosts: std::collections::HashSet::new(),
+            redirects: std::collections::HashMap::new(),
+            pending_patches: std::collections::HashMap::new(),
+            template_patches: std::collections::HashMap::new(),
+            pending_template: None,
+            pending_removals: Vec::new(),
+            pending_metas: Vec::new(),
+        }
+    }
+
+    /// Maps an insertion into a redirected template contents node to its target.
+    fn redirect_location(
+        &self,
+        parent: NodeId,
+        reference: Option<NodeId>,
+    ) -> (NodeId, Option<NodeId>, bool) {
+        let Some(&(target, redirect_reference)) = self.redirects.get(&parent) else {
+            return (parent, reference, false);
+        };
+        let valid = |node: NodeId| {
+            self.document
+                .node(node)
+                .and_then(|node| node.parent())
+                .is_some_and(|parent| parent == target)
+        };
+        let reference = reference
+            .filter(|reference| valid(*reference))
+            .or_else(|| redirect_reference.filter(|reference| valid(*reference)));
+        (target, reference, true)
+    }
+
+    /// Notes an element inserted by a template patch for custom element upgrade.
+    fn note_patched(&mut self, node: NodeId) {
+        if self
+            .document
+            .node(node)
+            .is_some_and(|node| node.data().as_element().is_some())
+            && !in_template_contents_in(&self.document, node)
+        {
+            self.patched_elements.push(node);
+        }
+    }
+
+    /// Removes `child` from `parent` and records the write for observers.
+    fn remove_recorded(&mut self, parent: NodeId, child: NodeId) {
+        let children = self
+            .document
+            .node(parent)
+            .map(|node| node.children().to_vec())
+            .unwrap_or_default();
+        let index = children.iter().position(|item| *item == child);
+        let previous = index
+            .and_then(|index| index.checked_sub(1))
+            .and_then(|index| children.get(index).copied());
+        let next = index.and_then(|index| children.get(index + 1).copied());
+        if self.document.remove_child(parent, child).is_ok() && self.record {
+            self.pending.push(PendingMutation {
+                parent,
+                added: None,
+                removed: Some(child),
+                previous,
+                next,
+            });
         }
     }
 
@@ -124,9 +231,17 @@ impl LiveHtmlSink {
         });
     }
 
-    /// Records an append of `child` to `parent` after `previous`.
-    fn note_append(&mut self, parent: NodeId, child: NodeId, previous: Option<NodeId>) {
-        self.note_added(parent, child, previous, None);
+    /// Queues a `meta` element the parser connected, so the referrer policy
+    /// of the document is set before the next script runs.
+    fn note_meta(&mut self, child: NodeId) {
+        if self
+            .document
+            .node(child)
+            .and_then(|node| node.data().as_element())
+            .is_some_and(|element| element.name() == "meta")
+        {
+            self.pending_metas.push(child);
+        }
     }
 
     /// Returns the last child of `parent`.
@@ -135,6 +250,24 @@ impl LiveHtmlSink {
             .node(parent)
             .and_then(|node| node.children().last().copied())
     }
+}
+
+/// Reports whether a node is or contains an HTML `iframe`.
+fn contains_frame(document: &Document, node: NodeId) -> bool {
+    let Some(current) = document.node(node) else {
+        return false;
+    };
+    if current
+        .data()
+        .as_element()
+        .is_some_and(|element| element.namespace() == Namespace::Html && element.name() == "iframe")
+    {
+        return true;
+    }
+    current
+        .children()
+        .iter()
+        .any(|&child| contains_frame(document, child))
 }
 
 /// Converts a parser namespace to the namespace of the DOM.
@@ -197,7 +330,21 @@ impl TreeSink for LiveHtmlSink {
     }
 
     fn create_contents(&mut self) -> Self::Node {
-        self.document.create_template_contents()
+        let contents = self.document.create_template_contents();
+        if let Some(template) = self.pending_template.take()
+            && let Some(patch) = self.pending_patches.remove(&template)
+        {
+            self.redirects
+                .insert(contents, (patch.target, patch.reference));
+            self.template_patches.insert(
+                template,
+                TemplatePatch {
+                    contents: Some(contents),
+                    ..patch
+                },
+            );
+        }
+        contents
     }
 
     fn template_content_namespace(&mut self, template: Self::Node) -> SinkNamespace {
@@ -207,6 +354,54 @@ impl TreeSink for LiveHtmlSink {
             &mut self.patch_index,
             true,
         );
+        if let Some(patch) = crate::template_for::prepare_stream_patch(
+            &self.document,
+            template,
+            &mut self.patch_index,
+            true,
+        ) {
+            let deferred = patch
+                .interior
+                .iter()
+                .any(|&node| contains_frame(&self.document, node));
+            if deferred {
+                self.pending_removals.extend(patch.interior);
+            } else {
+                for child in patch.interior {
+                    let parent = patch.target;
+                    let children = self
+                        .document
+                        .node(parent)
+                        .map(|node| node.children().to_vec())
+                        .unwrap_or_default();
+                    let index = children.iter().position(|item| *item == child);
+                    let previous = index
+                        .and_then(|index| index.checked_sub(1))
+                        .and_then(|index| children.get(index).copied());
+                    let next = index.and_then(|index| children.get(index + 1).copied());
+                    if self.document.remove_child(parent, child).is_ok() && self.record {
+                        self.pending.push(PendingMutation {
+                            parent,
+                            added: None,
+                            removed: Some(child),
+                            previous,
+                            next,
+                        });
+                    }
+                }
+            }
+            self.pending_patches.insert(
+                template,
+                TemplatePatch {
+                    target: patch.target,
+                    start: patch.start,
+                    end: patch.end,
+                    reference: patch.reference,
+                    contents: None,
+                },
+            );
+            self.pending_template = Some(template);
+        }
         parser_namespace(namespace)
     }
 
@@ -223,12 +418,27 @@ impl TreeSink for LiveHtmlSink {
     }
 
     fn append_child(&mut self, parent: Self::Node, child: Self::Node) -> bool {
-        let previous = self.last_child(parent);
-        if self.document.append_child(parent, child).is_err() {
+        let (parent, reference, redirected) = self.redirect_location(parent, None);
+        let previous = match reference {
+            Some(reference) => self.document.node(parent).and_then(|node| {
+                node.children()
+                    .iter()
+                    .position(|item| *item == reference)
+                    .and_then(|index| index.checked_sub(1))
+                    .and_then(|index| node.children().get(index).copied())
+            }),
+            None => self.last_child(parent),
+        };
+        let result = match reference {
+            Some(reference) => self.document.insert_before(parent, child, Some(reference)),
+            None => self.document.append_child(parent, child),
+        };
+        if result.is_err() {
             return false;
         }
-        self.note_append(parent, child, previous);
+        self.note_added(parent, child, previous, reference);
         self.note_declarative_shadow(parent, child);
+        self.note_meta(child);
         if self
             .document
             .node(child)
@@ -236,14 +446,40 @@ impl TreeSink for LiveHtmlSink {
         {
             self.patch_index.clear();
         }
+        if redirected {
+            self.note_patched(child);
+        }
         true
     }
 
     fn append_text(&mut self, parent: Self::Node, text: &str) -> Option<Self::Node> {
-        let previous = self.last_child(parent);
-        let child = self.document.append_text(parent, text).ok()?;
+        let (parent, reference, _redirected) = self.redirect_location(parent, None);
+        let previous = match reference {
+            Some(reference) => self.document.node(parent).and_then(|node| {
+                node.children()
+                    .iter()
+                    .position(|item| *item == reference)
+                    .and_then(|index| index.checked_sub(1))
+                    .and_then(|index| node.children().get(index).copied())
+            }),
+            None => self.last_child(parent),
+        };
+        let child = match reference {
+            Some(reference) => {
+                let child = self.document.create_text(text);
+                if self
+                    .document
+                    .insert_before(parent, child, Some(reference))
+                    .is_err()
+                {
+                    return None;
+                }
+                child
+            }
+            None => self.document.append_text(parent, text).ok()?,
+        };
         if previous != Some(child) {
-            self.note_append(parent, child, previous);
+            self.note_added(parent, child, previous, reference);
         }
         Some(child)
     }
@@ -254,6 +490,7 @@ impl TreeSink for LiveHtmlSink {
         child: Self::Node,
         reference: Option<Self::Node>,
     ) -> bool {
+        let (parent, reference, redirected) = self.redirect_location(parent, reference);
         let previous = match reference {
             Some(reference) => self.document.node(parent).and_then(|node| {
                 node.children()
@@ -273,12 +510,16 @@ impl TreeSink for LiveHtmlSink {
         }
         self.note_added(parent, child, previous, reference);
         self.note_declarative_shadow(parent, child);
+        self.note_meta(child);
         if self
             .document
             .node(child)
             .is_some_and(|node| matches!(node.data(), NodeData::ProcessingInstruction(_)))
         {
             self.patch_index.clear();
+        }
+        if redirected {
+            self.note_patched(child);
         }
         true
     }
@@ -382,6 +623,32 @@ impl TreeSink for LiveHtmlSink {
     }
 
     fn stream_finish_template(&mut self, template: Self::Node) {
+        if let Some(patch) = self
+            .template_patches
+            .remove(&template)
+            .or_else(|| self.pending_patches.remove(&template))
+        {
+            if let Some(contents) = patch.contents {
+                self.redirects.remove(&contents);
+            }
+            if let Some(parent) = self
+                .document
+                .node(patch.start)
+                .and_then(|node| node.parent())
+            {
+                self.remove_recorded(parent, patch.start);
+            }
+            if let Some(end) = patch.end
+                && end != patch.start
+                && let Some(parent) = self.document.node(end).and_then(|node| node.parent())
+            {
+                self.remove_recorded(parent, end);
+            }
+            if let Some(parent) = self.document.node(template).and_then(|node| node.parent()) {
+                self.remove_recorded(parent, template);
+            }
+            return;
+        }
         self.patched_elements.push(template);
         if self.dsd_winners.contains(&template) {
             return;
@@ -544,6 +811,14 @@ fn flush_pending(scope: &mut PinScope<'_, '_>, pending: &mut Vec<PendingMutation
     call_global(scope, "__zipEndMutationBatch");
 }
 
+/// Runs the referrer-meta hook of each meta element the parser connected, in
+/// document order.
+fn flush_metas(scope: &mut PinScope<'_, '_>, metas: &mut Vec<NodeId>) {
+    for node in std::mem::take(metas) {
+        super::connection::process_meta_connected(scope, node);
+    }
+}
+
 /// Calls one argument-less global function when it exists.
 fn call_global(scope: &mut PinScope<'_, '_>, name: &str) {
     let global = scope.get_current_context().global(scope);
@@ -623,17 +898,68 @@ fn run_script_node(scope: &mut PinScope<'_, '_>, node: NodeId, source: &str) {
     }
 }
 
+/// Removes the nodes that a template patch replaced, after the frames they
+/// hold have run their `pagehide` listeners.
+fn process_pending_removals(scope: &mut PinScope<'_, '_>, sink: &mut LiveHtmlSink) {
+    let removals = std::mem::take(&mut sink.pending_removals);
+    if removals.is_empty() {
+        return;
+    }
+    crate::custom_elements::disconnect_before(scope, &removals);
+    crate::frame::disconnect_before(scope, &removals);
+    let mut events = Vec::new();
+    super::with_session_mut(|session| {
+        for node in removals {
+            let Some(parent) = session.document.node(node).and_then(|node| node.parent()) else {
+                continue;
+            };
+            let children = session
+                .document
+                .node(parent)
+                .map(|node| node.children().to_vec())
+                .unwrap_or_default();
+            let index = children.iter().position(|item| *item == node);
+            let previous = index
+                .and_then(|index| index.checked_sub(1))
+                .and_then(|index| children.get(index).copied());
+            let next = index.and_then(|index| children.get(index + 1).copied());
+            if session.document.remove_child(parent, node).is_ok() {
+                events.push(PendingMutation {
+                    parent,
+                    added: None,
+                    removed: Some(node),
+                    previous,
+                    next,
+                });
+            }
+        }
+    });
+    if sink.record {
+        sink.pending.extend(events);
+    }
+}
+
 /// Runs the parser script of an HTML sink.
-fn run_html_script(scope: &mut PinScope<'_, '_>, sink: &mut LiveHtmlSink, source: &str) {
+///
+/// Returns the text the script wrote with `document.write`, which the parser
+/// tokenizes at the point where the script ended.
+fn run_html_script(
+    scope: &mut PinScope<'_, '_>,
+    sink: &mut LiveHtmlSink,
+    source: &str,
+) -> Option<String> {
     let script = sink.last_script.take();
     let Some(previous) = enter_parser_document(&mut sink.document, Document::new()) else {
-        return;
+        return None;
     };
+    begin_parser_writes();
     // A script inside a template is inert until a patch moves it into the
     // document. A patch that already moved a script runs it before the next
     // parser script and in source order.
     loop {
+        process_pending_removals(scope, sink);
         flush_pending(scope, &mut sink.pending);
+        flush_metas(scope, &mut sink.pending_metas);
         let patched = std::mem::take(&mut sink.patched_elements);
         crate::custom_elements::upgrade_nodes(scope, &patched);
         if sink.has_declarative_shadow {
@@ -661,7 +987,9 @@ fn run_html_script(scope: &mut PinScope<'_, '_>, sink: &mut LiveHtmlSink, source
         sink.patch_index.clear();
         break;
     }
+    let written = take_parser_writes();
     leave_parser_document(&mut sink.document, previous);
+    written
 }
 
 /// Parses `input` as HTML and runs its scripts in the open realm.
@@ -675,8 +1003,7 @@ pub(crate) fn parse_html_live(scope: &mut PinScope<'_, '_>, input: &str) {
         "if (globalThis.__zipBeginParse) { globalThis.__zipBeginParse(); }",
     );
     let mut runner = |sink: &mut LiveHtmlSink, source: &str| -> Option<String> {
-        run_html_script(scope, sink, source);
-        None
+        run_html_script(scope, sink, source)
     };
     let mut sink = html5lib_parser::parse_into_with_scripts(
         LiveHtmlSink::new(),
@@ -684,11 +1011,16 @@ pub(crate) fn parse_html_live(scope: &mut PinScope<'_, '_>, input: &str) {
         ParseOptions::default(),
         &mut runner,
     );
+    if let Some(previous) = enter_parser_document(&mut sink.document, Document::new()) {
+        process_pending_removals(scope, &mut sink);
+        leave_parser_document(&mut sink.document, previous);
+    }
     let root = sink.document.root();
     super::with_session_mut(|session| {
         session.document = std::mem::replace(&mut sink.document, Document::new());
     });
     flush_pending(scope, &mut sink.pending);
+    flush_metas(scope, &mut sink.pending_metas);
     let patched = std::mem::take(&mut sink.patched_elements);
     crate::custom_elements::upgrade_nodes(scope, &patched);
     if sink.has_declarative_shadow {

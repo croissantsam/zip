@@ -171,11 +171,26 @@ impl HttpNetwork {
     /// the URL does not parse or the request failed.
     #[must_use]
     pub fn fetch_frame(&self, url: &str) -> Option<Response> {
+        self.fetch_frame_referring(url, None, "")
+    }
+
+    /// Fetches one frame document with a referrer and its policy.
+    ///
+    /// `referrer` is the URL of the document that started the navigation and
+    /// `referrer_policy` its policy; the client writes the `Referer` field of
+    /// every hop from them, as for a page request.
+    #[must_use]
+    pub fn fetch_frame_referring(
+        &self,
+        url: &str,
+        referrer: Option<&str>,
+        referrer_policy: &str,
+    ) -> Option<Response> {
         let url = Url::parse(url).ok()?;
         let request = HttpRequest::get(url.as_str()).ok()?;
         let fetched = self
             .client
-            .send_with(request, RedirectPolicy::Follow)
+            .send_referring_from(request, RedirectPolicy::Follow, None, referrer, referrer_policy)
             .ok()?;
         Some(Response {
             status: fetched.response.status,
@@ -314,6 +329,17 @@ impl SharedNetwork {
     #[must_use]
     pub fn fetch_frame(&self, url: &str) -> Option<Response> {
         self.0.fetch_frame(url)
+    }
+
+    /// Fetches one frame document with a referrer and its policy.
+    #[must_use]
+    pub fn fetch_frame_referring(
+        &self,
+        url: &str,
+        referrer: Option<&str>,
+        referrer_policy: &str,
+    ) -> Option<Response> {
+        self.0.fetch_frame_referring(url, referrer, referrer_policy)
     }
 }
 

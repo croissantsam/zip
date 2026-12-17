@@ -198,6 +198,11 @@
     return false;
   }
   function transformScale(element) {
+    if (typeof API.screenMatrixFor === 'function') {
+      var screen = API.screenMatrixFor(element);
+      var screenDet = Math.abs(screen[0] * screen[3] - screen[1] * screen[2]);
+      if (screenDet > 1e-12) return Math.sqrt(screenDet);
+    }
     var matrix = [1, 0, 0, 1, 0, 0];
     var node = element;
     while (node && node.nodeType === 1 && node.namespaceURI === SVG_NS) {
@@ -209,9 +214,9 @@
     var determinant = Math.abs(matrix[0] * matrix[3] - matrix[1] * matrix[2]);
     return determinant > 1e-12 ? Math.sqrt(determinant) : 1;
   }
-  function strokeConfig(element, geometry) {
+  function strokeConfig(element, geometry, ignorePaint) {
     var stroke = property(element, 'stroke', '');
-    if (stroke === '' || /^(none|transparent)$/i.test(stroke)) return null;
+    if (!ignorePaint && (stroke === '' || /^none$/i.test(stroke))) return null;
     var basis = normalizedDiagonal(element);
     var width = parseNumberText(property(element, 'stroke-width', '1'), basis);
     if (width === null) width = 1;
@@ -370,4 +375,18 @@
     if (config === null) return false;
     return pointInStrokeGeometry(geometry, config, point);
   });
+  API.pointInStrokeElement = function (element, point) {
+    var geometry = API.shapeGeometry(element);
+    if (geometry === null) return false;
+    var config = strokeConfig(element, geometry, false);
+    if (config === null) return false;
+    return pointInStrokeGeometry(geometry, config, point);
+  };
+  API.pointInStrokeArea = function (element, point) {
+    var geometry = API.shapeGeometry(element);
+    if (geometry === null) return false;
+    var config = strokeConfig(element, geometry, true);
+    if (config === null) return false;
+    return pointInStrokeGeometry(geometry, config, point);
+  };
 })();

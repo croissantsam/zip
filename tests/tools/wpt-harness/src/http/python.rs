@@ -466,11 +466,25 @@ def _basic_auth(header):
     return Auth(username, password)
 
 class Request:
-    def __init__(self, method, target, headers, body, client_port, server_port):
+    def __init__(self, method, target, headers, body, client_port, server_port, scheme='http'):
         self.method = method
-        self.url = target
-        self.headers = MultiDict(headers)
+        # The WPT server stores header names in lowercase, and a handler that
+        # returns the headers it saw (`subresource.py`) expects lowercase keys.
+        self.headers = MultiDict([(_fold(name), value) for name, value in headers])
         self.raw_headers = RawHeaders(headers)
+        # `request.url` is an absolute URL, as wptserve gives a handler; the
+        # common/security-features redirect handler reads its scheme and host
+        # from it to build the next origin.
+        if '://' in target:
+            self.url = target
+        else:
+            _host_header = self.headers.get(b"host", b"") or b""
+            if not isinstance(_host_header, bytes):
+                _host_header = str(_host_header).encode('latin-1')
+            _host = _host_header.decode('latin-1')
+            if not _host:
+                _host = '127.0.0.1:%d' % server_port
+            self.url = '%s://%s%s' % (scheme, _host, target)
         self.cookies = Cookies(b"; ".join(self.headers.get_list(b"cookie")))
         self.body = body
         path, _, query = target.partition('?')
@@ -590,7 +604,7 @@ for line in lines[2:]:
     name, _, value = line.partition(b": ")
     headers.append((name, value))
 
-request = Request(method, target, headers, body, int(sys.argv[3]), int(sys.argv[4]))
+request = Request(method, target, headers, body, int(sys.argv[3]), int(sys.argv[4]), sys.argv[6])
 request.doc_root = sys.argv[5]
 response = Response()
 
@@ -678,7 +692,7 @@ pub(crate) fn serve(
 ) -> std::io::Result<()> {
     let client_port = stream.peer_port();
     let server_port = stream.local_port();
-    let mut child = match spawn(file, root, stash, client_port, server_port) {
+    let mut child = match spawn(file, root, stash, client_port, server_port, request.scheme) {
         Ok(child) => child,
         Err(message) => return write_failure(&mut stream, &message),
     };
@@ -784,6 +798,7 @@ fn spawn(
     stash: &Path,
     client_port: u16,
     server_port: u16,
+    scheme: &str,
 ) -> Result<std::process::Child, String> {
     Command::new("python3")
         .arg("-c")
@@ -793,6 +808,7 @@ fn spawn(
         .arg(client_port.to_string())
         .arg(server_port.to_string())
         .arg(root)
+        .arg(scheme)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

@@ -107,7 +107,13 @@ fn read_entity_declaration(
     let quote = match bytes.get(position) {
         Some(b'"' | b'\'') => bytes[position],
         // An external entity is not fetched; skip the declaration.
-        _ => return skip_markup_declaration(source, position),
+        _ => {
+            let rest = &source[position..];
+            if starts_declaration(rest, "SYSTEM") || starts_declaration(rest, "PUBLIC") {
+                return skip_markup_declaration(source, position);
+            }
+            return Err(format!("Invalid entity declaration “{name}”."));
+        }
     };
     position += 1;
     let value_start = position;
@@ -173,11 +179,11 @@ pub(crate) fn decode(value: &str, entities: &Entities) -> Result<String, String>
 
 /// Decodes `value` at `depth` nested custom entity references.
 fn decode_with(value: &str, entities: &Entities, depth: usize) -> Result<String, String> {
-    if !value.contains('&') {
-        return Ok(value.to_owned());
-    }
     if depth > MAX_DEPTH {
         return Err("Entity references are nested too deeply.".to_owned());
+    }
+    if !value.contains('&') {
+        return Ok(value.to_owned());
     }
     let mut out = String::with_capacity(value.len());
     let mut rest = value;

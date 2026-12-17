@@ -14,7 +14,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use zip_conformance::ObservedStatus;
 use zip_engine::{
-    FrameSource, HttpNetwork, Page, ScriptRealm, ScriptSource, SharedNetwork, ViewportSize,
+    FrameRequest, FrameSource, HttpNetwork, Page, ScriptRealm, ScriptRequest, ScriptSource,
+    SharedNetwork, ViewportSize,
 };
 use zip_net::{Client, DataUrl, Url};
 
@@ -339,10 +340,15 @@ fn run_document(server: &Server, path: &str) -> FileOutcome {
         Err(error) => return failure(path, format!("cannot load the test file: {error}")),
     };
     let html = String::from_utf8_lossy(&bytes).into_owned();
-    let referrer_policy = headers
+    // Every `Referrer-Policy` field joins the list, as the WPT server sends
+    // each duplicate field line and the standard reads the combined value.
+    let policies: Vec<&str> = headers
         .iter()
-        .find(|(name, _)| name.eq_ignore_ascii_case("referrer-policy"))
-        .map(|(_, value)| value.as_str());
+        .filter(|(name, _)| name.eq_ignore_ascii_case("referrer-policy"))
+        .map(|(_, value)| value.as_str())
+        .collect();
+    let combined_policy = policies.join(", ");
+    let referrer_policy = (!combined_policy.is_empty()).then_some(combined_policy.as_str());
     let variants = html_variants(&html);
     if variants.is_empty() {
         return run_html(server, path, &html, referrer_policy);
@@ -357,6 +363,8 @@ fn run_document(server: &Server, path: &str) -> FileOutcome {
         detail: None,
         first_failure: None,
     };
+    let mut all_skipped = true;
+    let mut skip_detail = None;
     for variant in variants {
         let variant_path = format!("{path}{variant}");
         let outcome = run_html(server, &variant_path, &html, referrer_policy);
@@ -364,7 +372,12 @@ fn run_document(server: &Server, path: &str) -> FileOutcome {
         combined.passed += outcome.passed;
         combined.failed += outcome.failed;
         combined.timeouts += outcome.timeouts;
-        if outcome.status != ObservedStatus::Pass {
+        if outcome.status != ObservedStatus::Skip {
+            all_skipped = false;
+        } else if skip_detail.is_none() {
+            skip_detail = outcome.detail.clone();
+        }
+        if outcome.status == ObservedStatus::Fail {
             combined.status = ObservedStatus::Fail;
             if combined.detail.is_none() {
                 combined.detail = outcome.detail;
@@ -372,7 +385,14 @@ fn run_document(server: &Server, path: &str) -> FileOutcome {
             if combined.first_failure.is_none() {
                 combined.first_failure = outcome.first_failure;
             }
+        } else if outcome.status == ObservedStatus::Skip && combined.status != ObservedStatus::Fail
+        {
+            combined.detail = skip_detail.clone();
         }
+    }
+    if all_skipped {
+        combined.status = ObservedStatus::Skip;
+        combined.detail = skip_detail;
     }
     combined
 }
@@ -620,8 +640,8 @@ fn run_scripts(
     // ones the reply sets.
     let frame_network = network.clone();
     let frame_base = base.clone();
-    page.set_frame_loader(Some(Box::new(move |url: &str| {
-        frame_source(&frame_origin, &frame_base, url, &frame_network)
+    page.set_frame_loader(Some(Box::new(move |request: &FrameRequest| {
+        frame_source(&frame_origin, &frame_base, request, &frame_network)
     })));
     // A worker loads its script and `importScripts` as requests of the page,
     // including `testharness.js`, which the page parser skips because the
@@ -629,17 +649,18 @@ fn run_scripts(
     let worker_origin = origin.clone();
     let worker_network = network.clone();
     let worker_base = base.clone();
-    page.set_worker_script_loader(Some(Box::new(move |url: &str| {
-        script_source(&worker_origin, &worker_base, url, &worker_network)
+    page.set_worker_script_loader(Some(Box::new(move |request: &ScriptRequest| {
+        script_source(&worker_origin, &worker_base, request, &worker_network)
     })));
     // An external script is also a request of the page, and its response type
     // decides whether the MIME type blocks its execution.
     let script_origin = origin.clone();
     let script_network = network.clone();
-    page.set_script_loader(Some(Box::new(move |url: &str| {
+    page.set_script_loader(Some(Box::new(move |request: &ScriptRequest| {
         // The harness and driver scripts already ran before the parse, so the
         // live parser sees an empty source for them and does not run them
         // twice. Every other script loads at its position in the document.
+        let url = request.url.as_str();
         let path = url.split(['?', '#']).next().unwrap_or(url);
         if path.ends_with("resources/testharness.js")
             || path.ends_with("resources/testharnessreport.js")
@@ -653,7 +674,7 @@ fn run_scripts(
                 url: url.to_owned(),
             });
         }
-        script_source(&script_origin, &base, url, &script_network)
+        script_source(&script_origin, &base, request, &script_network)
     })));
     let mut realm = match page.open_script_realm() {
         Ok(realm) => realm,
@@ -803,10 +824,10 @@ fn resolve_resource(origin: &str, base: &Path, url: &str) -> Option<ResourceTarg
 fn frame_source(
     origin: &str,
     base: &Path,
-    url: &str,
+    request: &FrameRequest,
     network: &SharedNetwork,
 ) -> Option<FrameSource> {
-    let url = url.trim();
+    let url = request.url.trim();
     // A `srcdoc` frame or an empty source is not a request: zip-js builds that
     // document from its own text.
     if url.is_empty() || url.starts_with("about:") || url.starts_with("data:") {
@@ -816,7 +837,11 @@ fn frame_source(
         return None;
     }
     let target = resolve_resource(origin, base, url)?;
-    let response = network.fetch_frame(&target.url)?;
+    let response = network.fetch_frame_referring(
+        &target.url,
+        request.referrer.as_deref(),
+        &request.referrer_policy,
+    )?;
     if std::env::var_os("ZIP_HARNESS_DEBUG").is_some() {
         eprintln!("frame {}: status {}", target.url, response.status);
     }
@@ -829,7 +854,9 @@ fn frame_source(
             return Some(FrameSource {
                 text: error_document(),
                 content_type: None,
-                url: target.url,
+                referrer_policy: None,
+                url: target.url.clone(),
+                url_list: vec![target.url],
             });
         }
         return None;
@@ -879,7 +906,9 @@ fn frame_source(
     Some(FrameSource {
         text,
         content_type,
+        referrer_policy: header("referrer-policy"),
         url: response.url,
+        url_list: response.url_list,
     })
 }
 
@@ -890,15 +919,19 @@ fn frame_source(
 fn script_source(
     origin: &str,
     base: &Path,
-    url: &str,
+    request: &ScriptRequest,
     network: &SharedNetwork,
 ) -> Option<ScriptSource> {
-    let url = url.trim();
+    let url = request.url.trim();
     if url.is_empty() || url.starts_with("about:") || url.starts_with("data:") {
         return None;
     }
     let target = resolve_resource(origin, base, url)?;
-    let response = network.fetch_frame(&target.url)?;
+    let response = network.fetch_frame_referring(
+        &target.url,
+        request.referrer.as_deref(),
+        &request.referrer_policy,
+    )?;
     if std::env::var_os("ZIP_HARNESS_DEBUG").is_some() {
         eprintln!("script {}: status {}", target.url, response.status);
     }

@@ -86,10 +86,16 @@ pub(crate) fn layout_grid(
     } else {
         content.width
     };
+    let width_intrinsic = style.is_some_and(|style| {
+        let width = style.get(PropertyId::Width).trim();
+        width.eq_ignore_ascii_case("min-content")
+            || width.eq_ignore_ascii_case("max-content")
+            || width.eq_ignore_ascii_case("fit-content")
+    });
     let inline_definite = if vertical_writing {
         content.height.is_some()
     } else {
-        true
+        !width_intrinsic
     };
     let block_size = if vertical_writing {
         content.width
@@ -190,8 +196,8 @@ pub(crate) fn layout_grid(
     // Intrinsic widths of the items feed the `auto` columns.
     let mut intrinsics = Vec::new();
     for placed in &grid.items {
-        let width = intrinsic_width(document, styles, placed.node, content.width);
-        intrinsics.push((mapped(&col_map, placed.col), placed.col_span, width));
+        let (min, max) = intrinsic_widths(document, styles, placed.node, content.width);
+        intrinsics.push((mapped(&col_map, placed.col), placed.col_span, min, max));
     }
     let justify_content = grid_style::justify_content(style);
     let align_content = grid_style::align_content(style);
@@ -205,6 +211,7 @@ pub(crate) fn layout_grid(
             inline_size,
             column_gap,
             &intrinsics,
+            inline_definite,
             justify_content == ContentAlign::Stretch,
         )
     };
@@ -241,7 +248,7 @@ pub(crate) fn layout_grid(
             )
         };
         let mut layout_width = cell_width;
-        if vertical_writing {
+        {
             let child_style = styles.get(placed.node);
             let width_auto = child_style.is_none_or(|child_style| {
                 matches!(
@@ -249,8 +256,35 @@ pub(crate) fn layout_grid(
                     None | Some(Length::Auto)
                 )
             });
-            let x_align = grid_style::align_self(child_style, align_items);
-            if width_auto && x_align != Align::Stretch {
+            let auto_margin = child_style.is_some_and(|style| {
+                matches!(
+                    length(Some(style), PropertyId::MarginLeft),
+                    Some(Length::Auto)
+                ) || matches!(
+                    length(Some(style), PropertyId::MarginRight),
+                    Some(Length::Auto)
+                )
+            });
+            let x_align = if vertical_writing {
+                grid_style::align_self(child_style, align_items)
+            } else {
+                grid_style::justify_self(child_style, justify_items)
+            };
+            if vertical_writing && let Some(keyword) = crate::style::width_keyword(child_style) {
+                let available = cell_width.max(0.0);
+                let maximum = text::max_content_width(document, styles, placed.node, available);
+                let minimum = text::min_content_width(document, styles, placed.node, available);
+                layout_width = if keyword.eq_ignore_ascii_case("min-content") {
+                    minimum
+                } else if keyword.eq_ignore_ascii_case("fit-content") {
+                    minimum.max(maximum.min(available))
+                } else {
+                    maximum
+                };
+            } else if width_auto
+                && (vertical_writing || !is_grid(child_style))
+                && (x_align.align != Align::Stretch || auto_margin)
+            {
                 let available = cell_width.max(0.0);
                 let preferred = text::max_content_width(document, styles, placed.node, available);
                 let minimum = text::min_content_width(document, styles, placed.node, available);
@@ -303,6 +337,7 @@ pub(crate) fn layout_grid(
                 mapped(&col_map, item.placed.col),
                 item.placed.col_span,
                 outer.max(0.0),
+                outer.max(0.0),
             ));
         }
         size_columns(
@@ -310,6 +345,7 @@ pub(crate) fn layout_grid(
             inline_size,
             column_gap,
             &column_intrinsics,
+            inline_definite,
             justify_content == ContentAlign::Stretch,
         )
     } else {
@@ -330,13 +366,12 @@ pub(crate) fn layout_grid(
                 item.placed.col_span,
                 column_gap,
             );
-            let outer = block.height
-                + vertical_margin(style, PropertyId::MarginTop, base)
-                + vertical_margin(style, PropertyId::MarginBottom, base);
+            let (min, max) = height_contributions(style, block.height, base);
             row_intrinsics.push((
                 mapped(&row_map, item.placed.row),
                 item.placed.row_span,
-                outer.max(0.0),
+                min,
+                max,
             ));
         }
     }
@@ -427,17 +462,73 @@ pub(crate) fn layout_grid(
                 height,
             )
         };
-        // A percentage height of an item resolves against its grid area, which
-        // is only known now.
-        if !matches!(
-            length(child_style, PropertyId::Height),
-            None | Some(Length::Auto | Length::Px(_) | Length::Viewport { .. })
-        ) && let Some(content_height) = used_height_in(child_style, Some(cell_height), viewport)
+        // Percentage sizes and `min`/`max` percentages of an item resolve
+        // against its grid area, which is only known now.
         {
             let metrics = horizontal_in(child_style, cell_width, 0.0, viewport);
-            let edges = metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
+            let edges_x = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
+            let edges_y = metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
             if let Some(block) = flow.boxes.get_mut(item.start) {
-                block.height = (content_height + edges).max(0.0);
+                let width_decl = length(child_style, PropertyId::Width);
+                let width_auto = matches!(width_decl, None | Some(Length::Auto));
+                let auto_margin_x = matches!(
+                    length(child_style, PropertyId::MarginLeft),
+                    Some(Length::Auto)
+                ) || matches!(
+                    length(child_style, PropertyId::MarginRight),
+                    Some(Length::Auto)
+                );
+                let shrink = width_auto
+                    && (vertical_writing || !is_grid(child_style))
+                    && (auto_margin_x
+                        || if vertical_writing {
+                            grid_style::align_self(child_style, align_items).align != Align::Stretch
+                        } else {
+                            grid_style::justify_self(child_style, justify_items).align
+                                != Align::Stretch
+                        });
+                let mut width_metrics = metrics;
+                width_metrics.content_width = if shrink {
+                    let available = cell_width.max(0.0);
+                    let preferred =
+                        text::max_content_width(document, styles, item.placed.node, available);
+                    let minimum =
+                        text::min_content_width(document, styles, item.placed.node, available);
+                    let fit_width = minimum.max(available).min(preferred);
+                    (fit_width - edges_x).max(0.0)
+                } else {
+                    (block.width - edges_x).max(0.0)
+                };
+                if matches!(width_decl, Some(Length::Percent(_))) {
+                    let fraction = match width_decl {
+                        Some(Length::Percent(fraction)) => fraction,
+                        _ => 1.0,
+                    };
+                    let raw = (cell_width * fraction).max(0.0);
+                    width_metrics.content_width = if border_box(child_style) {
+                        (raw - edges_x).max(0.0)
+                    } else {
+                        raw
+                    };
+                }
+                crate::flow::clamp_width(child_style, cell_width, &mut width_metrics);
+                block.width = width_metrics.content_width + edges_x;
+                let height_decl = length(child_style, PropertyId::Height);
+                let mut content_height = (block.height - edges_y).max(0.0);
+                if !matches!(
+                    height_decl,
+                    None | Some(Length::Auto | Length::Px(_) | Length::Viewport { .. })
+                ) && let Some(used) = used_height_in(child_style, Some(cell_height), viewport)
+                {
+                    content_height = used;
+                }
+                content_height = crate::flow::clamp_height(
+                    child_style,
+                    Some(cell_height),
+                    cell_width,
+                    content_height,
+                );
+                block.height = (content_height + edges_y).max(0.0);
             }
         }
         let Some(block) = flow.boxes.get(item.start).copied() else {
@@ -455,7 +546,7 @@ pub(crate) fn layout_grid(
             Some(Length::Auto)
         );
         let _ = &margins;
-        let margin_left = if auto_left {
+        let mut margin_left = if auto_left {
             0.0
         } else {
             margin_px(child_style, PropertyId::MarginLeft, cell_width)
@@ -473,42 +564,64 @@ pub(crate) fn layout_grid(
         };
         let justify_self = grid_style::justify_self(child_style, justify_items);
         let align_self = grid_style::align_self(child_style, align_items);
-        let align = if vertical_writing {
-            if block_right {
-                swap(align_self)
+        let transform_x = |align: Align| {
+            if vertical_writing {
+                if block_right { swap(align) } else { align }
+            } else if rtl {
+                swap(align)
             } else {
-                align_self
-            }
-        } else {
-            if rtl {
-                swap(justify_self)
-            } else {
-                justify_self
+                align
             }
         };
-        let free_x = if auto_left || auto_right {
+        let align = transform_x(if vertical_writing {
+            align_self.align
+        } else {
+            justify_self.align
+        });
+        let start_align_x = transform_x(Align::Start);
+        let free_x = cell_width - margin_left - box_width - margin_right;
+        if auto_left && auto_right {
+            margin_left = (free_x / 2.0).max(0.0);
+        } else if auto_left {
+            margin_left = free_x.max(0.0);
+        }
+        let align = if auto_left || auto_right {
+            Align::Start
+        } else if (if vertical_writing {
+            align_self.safe
+        } else {
+            justify_self.safe
+        }) && free_x < -0.001
+        {
+            start_align_x
+        } else {
+            align
+        };
+        let offset_x = if auto_left || auto_right {
             0.0
-        } else if vertical_writing {
-            cell_width - margin_left - box_width - margin_right
         } else {
-            (cell_width - margin_left - box_width - margin_right).max(0.0)
-        };
-        let offset_x = match align {
-            Align::Center => free_x / 2.0,
-            Align::End => free_x,
-            Align::Start | Align::Stretch => 0.0,
+            match align {
+                Align::Center => free_x / 2.0,
+                Align::End => free_x,
+                Align::Start | Align::Stretch => 0.0,
+            }
         };
         let margin_top = vertical_margin(child_style, PropertyId::MarginTop, cell_width);
         let margin_bottom = vertical_margin(child_style, PropertyId::MarginBottom, cell_width);
-        let logical_height_align = if vertical_writing {
+        let logical_height = if vertical_writing {
             justify_self
         } else {
             align_self
         };
         let align_y = if vertical_writing && rtl {
-            swap(justify_self)
+            swap(logical_height.align)
         } else {
-            logical_height_align
+            logical_height.align
+        };
+        let start_align_y = if vertical_writing && rtl {
+            swap(Align::Start)
+        } else {
+            Align::Start
         };
         // An auto-height item stretches to fill its cell under `stretch`. An
         // intrinsic keyword such as `max-content` is not `auto`, so it keeps
@@ -517,7 +630,7 @@ pub(crate) fn layout_grid(
             let text = style.get(PropertyId::Height).trim();
             text.is_empty() || text.eq_ignore_ascii_case("auto")
         });
-        if logical_height_align == Align::Stretch
+        if logical_height.align == Align::Stretch
             && height_auto
             && (clips(child_style) || cell_height - margin_top - margin_bottom > box_height)
         {
@@ -526,17 +639,18 @@ pub(crate) fn layout_grid(
                 block.height = box_height;
             }
         }
-        let free_y = if vertical_writing {
-            cell_height - margin_top - box_height - margin_bottom
+        let free_y = cell_height - margin_top - box_height - margin_bottom;
+        let align_y = if logical_height.safe && free_y < -0.001 {
+            start_align_y
         } else {
-            (cell_height - margin_top - box_height - margin_bottom).max(0.0)
+            align_y
         };
         let offset_y = match align_y {
             Align::Center => free_y / 2.0,
             Align::End => free_y,
             Align::Start | Align::Stretch => 0.0,
         };
-        let mut dx = cell_x - content.x + offset_x;
+        let mut dx = cell_x + margin_left + offset_x - block.x;
         let mut dy = cell_y + margin_top - content.y + offset_y;
         if scheme(child_style) == Scheme::Relative {
             let offsets = offsets(child_style, cell_width, Some(cell_height));
@@ -889,12 +1003,41 @@ fn span_total(sizes: &[f32], gap: f32) -> f32 {
     sum + gap * (sizes.len().saturating_sub(1)) as f32
 }
 
+/// Shares `free` space equally between the `open` tracks, up to each cap.
+fn share_free(open: &[usize], caps: &[Option<f32>], sizes: &mut [f32], free: f32) -> f32 {
+    let mut remaining = free.max(0.0);
+    for _ in 0..64 {
+        let live: Vec<usize> = open
+            .iter()
+            .copied()
+            .filter(|index| caps[*index].is_none_or(|cap| sizes[*index] < cap - 0.001))
+            .collect();
+        if live.is_empty() || remaining <= 0.001 {
+            break;
+        }
+        let share = remaining / live.len() as f32;
+        let mut added = 0.0;
+        for index in live {
+            let cap = caps[index].map_or(share, |cap| (cap - sizes[index]).max(0.0));
+            let delta = share.min(cap);
+            sizes[index] += delta;
+            added += delta;
+        }
+        if added <= 0.001 {
+            break;
+        }
+        remaining -= added;
+    }
+    remaining
+}
+
 /// Sizes the columns of the grid and returns their used widths.
 fn size_columns(
     tracks: &[Track],
     available: f32,
     gap: f32,
-    intrinsics: &[(usize, usize, f32)],
+    intrinsics: &[(usize, usize, f32, f32)],
+    definite: bool,
     stretch: bool,
 ) -> Vec<f32> {
     let mut sizes: Vec<f32> = tracks
@@ -905,8 +1048,10 @@ fn size_columns(
             Track::Auto { min, .. } => min,
         })
         .collect();
-    // An `auto` track takes the intrinsic width of the single-span items in it.
-    for &(col, span, width) in intrinsics {
+    let mut limits: Vec<Option<f32>> = sizes.iter().map(|size| Some(*size)).collect();
+    // An `auto` track takes the minimum contribution of the single-span items
+    // as its base size, and their maximum contribution as its growth limit.
+    for &(col, span, min, max) in intrinsics {
         if span != 1 {
             continue;
         }
@@ -914,17 +1059,15 @@ fn size_columns(
             continue;
         };
         if matches!(track, Track::Auto { .. }) {
-            sizes[col] = sizes[col].max(width);
+            sizes[col] = sizes[col].max(min);
+            let limit = limits[col].unwrap_or(sizes[col]);
+            limits[col] = Some(limit.max(max).max(sizes[col]));
         }
     }
     // An item spanning several tracks adds its deficit to the auto tracks of
-    // its span.
-    for &(col, span, width) in intrinsics {
+    // its span, first for its minimum and then for its maximum contribution.
+    for &(col, span, min, max) in intrinsics {
         if span <= 1 {
-            continue;
-        }
-        let current = span_size(&sizes, col, span, gap);
-        if width <= current {
             continue;
         }
         let autos: Vec<usize> = (col..(col + span).min(tracks.len()))
@@ -933,23 +1076,55 @@ fn size_columns(
         if autos.is_empty() {
             continue;
         }
-        let share = (width - current) / autos.len() as f32;
-        for index in autos {
-            sizes[index] += share;
+        let current = span_size(&sizes, col, span, gap);
+        if min > current {
+            let share = (min - current) / autos.len() as f32;
+            for &index in &autos {
+                sizes[index] += share;
+            }
+        }
+        let current_limit: f32 = (col..(col + span).min(tracks.len()))
+            .map(|index| limits[index].unwrap_or(sizes[index]))
+            .sum::<f32>()
+            + gap * (span.saturating_sub(1)) as f32;
+        if max > current_limit {
+            let share = (max - current_limit) / autos.len() as f32;
+            for &index in &autos {
+                let limit = limits[index].unwrap_or(sizes[index]);
+                limits[index] = Some(limit + share);
+            }
         }
     }
-    for (track, size) in tracks.iter().zip(sizes.iter_mut()) {
-        if let Track::Auto { max: Some(max), .. } = track {
-            *size = size.min(*max);
+    for (index, track) in tracks.iter().enumerate() {
+        if let Track::Auto { max: Some(cap), .. } = track {
+            let limit = limits[index].unwrap_or(sizes[index]);
+            limits[index] = Some(limit.min(*cap).max(sizes[index]));
+            sizes[index] = sizes[index].min(*cap);
+        }
+    }
+    if !definite {
+        for (index, track) in tracks.iter().enumerate() {
+            if matches!(track, Track::Auto { .. }) {
+                sizes[index] = limits[index].unwrap_or(sizes[index]);
+            }
         }
     }
     let total_gap = gap * (tracks.len().saturating_sub(1)) as f32;
-    let used: f32 = sizes.iter().sum();
-    let free = (available - total_gap - used).max(0.0);
+    if definite {
+        let free = (available - total_gap - sizes.iter().sum::<f32>()).max(0.0);
+        let autos: Vec<usize> = tracks
+            .iter()
+            .enumerate()
+            .filter(|(_, track)| matches!(track, Track::Auto { .. }))
+            .map(|(index, _)| index)
+            .collect();
+        share_free(&autos, &limits, &mut sizes, free);
+    }
+    let free = (available - total_gap - sizes.iter().sum::<f32>()).max(0.0);
     let total_fr: f32 = tracks
         .iter()
-        .map(|track| match track {
-            Track::Flex { fr, .. } => *fr,
+        .map(|track| match *track {
+            Track::Flex { fr, .. } => fr,
             _ => 0.0,
         })
         .sum();
@@ -965,36 +1140,20 @@ fn size_columns(
         }
     } else if stretch && free > 0.0 {
         // Auto tracks share the leftover space, up to a `fit-content()` cap.
-        let mut remaining = free;
-        for _ in 0..8 {
-            let open: Vec<usize> = tracks
-                .iter()
-                .enumerate()
-                .filter(|(index, track)| match track {
-                    Track::Auto { max, .. } => max.is_none_or(|max| sizes[*index] < max - 0.001),
-                    _ => false,
-                })
-                .map(|(index, _)| index)
-                .collect();
-            if open.is_empty() || remaining <= 0.001 {
-                break;
-            }
-            let share = remaining / open.len() as f32;
-            let mut added = 0.0;
-            for index in open {
-                let cap = match tracks[index] {
-                    Track::Auto { max: Some(max), .. } => (max - sizes[index]).max(0.0),
-                    _ => share,
-                };
-                let delta = share.min(cap);
-                sizes[index] += delta;
-                added += delta;
-            }
-            if added <= 0.001 {
-                break;
-            }
-            remaining -= added;
-        }
+        let autos: Vec<usize> = tracks
+            .iter()
+            .enumerate()
+            .filter(|(_, track)| matches!(track, Track::Auto { .. }))
+            .map(|(index, _)| index)
+            .collect();
+        let caps: Vec<Option<f32>> = tracks
+            .iter()
+            .map(|track| match track {
+                Track::Auto { max, .. } => *max,
+                _ => Some(f32::NEG_INFINITY),
+            })
+            .collect();
+        share_free(&autos, &caps, &mut sizes, free);
     }
     sizes
 }
@@ -1003,7 +1162,7 @@ fn size_columns(
 fn size_rows(
     tracks: &[Track],
     gap: f32,
-    intrinsics: &[(usize, usize, f32)],
+    intrinsics: &[(usize, usize, f32, f32)],
     definite: Option<f32>,
     stretch: bool,
 ) -> Vec<f32> {
@@ -1014,12 +1173,22 @@ fn size_rows(
             Track::Flex { .. } | Track::Auto { .. } => 0.0,
         })
         .collect();
-    for &(row, span, height) in intrinsics {
+    let mut limits: Vec<Option<f32>> = tracks
+        .iter()
+        .zip(sizes.iter())
+        .map(|(track, size)| match track {
+            Track::Auto { max, .. } => Some(max.map_or(*size, |cap| cap.max(*size))),
+            _ => Some(*size),
+        })
+        .collect();
+    // Content tracks take the minimum contribution of their items, and the
+    // auto tracks record the maximum contribution as their growth limit.
+    for &(row, span, min, _max) in intrinsics {
         if span == 0 {
             continue;
         }
         let current = span_size(&sizes, row, span, gap);
-        if height <= current {
+        if min <= current {
             continue;
         }
         let content_tracks: Vec<usize> = (row..(row + span).min(tracks.len()))
@@ -1033,19 +1202,62 @@ fn size_rows(
         if content_tracks.is_empty() {
             continue;
         }
-        let share = (height - current) / content_tracks.len() as f32;
+        let share = (min - current) / content_tracks.len() as f32;
         for index in content_tracks {
             sizes[index] += share;
         }
     }
+    for &(row, span, _min, max) in intrinsics {
+        if span == 0 {
+            continue;
+        }
+        let autos: Vec<usize> = (row..(row + span).min(tracks.len()))
+            .filter(|index| matches!(tracks.get(*index), Some(Track::Auto { .. })))
+            .collect();
+        if autos.is_empty() {
+            continue;
+        }
+        let current_limit: f32 = (row..(row + span).min(tracks.len()))
+            .map(|index| limits[index].unwrap_or(sizes[index]))
+            .sum::<f32>()
+            + gap * (span.saturating_sub(1)) as f32;
+        if max > current_limit {
+            let share = (max - current_limit) / autos.len() as f32;
+            for index in autos {
+                let limit = limits[index].unwrap_or(sizes[index]);
+                limits[index] = Some(limit + share);
+            }
+        }
+    }
+    for (index, track) in tracks.iter().enumerate() {
+        if let Track::Auto { max: Some(cap), .. } = track {
+            let limit = limits[index].unwrap_or(sizes[index]);
+            limits[index] = Some(limit.min(*cap).max(sizes[index]));
+            sizes[index] = sizes[index].min(*cap);
+        }
+    }
+    if definite.is_none() {
+        for (index, track) in tracks.iter().enumerate() {
+            if matches!(track, Track::Auto { .. } | Track::Flex { .. }) {
+                sizes[index] = limits[index].unwrap_or(sizes[index]).max(sizes[index]);
+            }
+        }
+    }
     if let Some(height) = definite {
         let total_gap = gap * (tracks.len().saturating_sub(1)) as f32;
-        let used: f32 = sizes.iter().sum();
-        let free = (height - total_gap - used).max(0.0);
+        let free = (height - total_gap - sizes.iter().sum::<f32>()).max(0.0);
+        let autos: Vec<usize> = tracks
+            .iter()
+            .enumerate()
+            .filter(|(_, track)| matches!(track, Track::Auto { .. }))
+            .map(|(index, _)| index)
+            .collect();
+        share_free(&autos, &limits, &mut sizes, free);
+        let free = (height - total_gap - sizes.iter().sum::<f32>()).max(0.0);
         let total_fr: f32 = tracks
             .iter()
-            .map(|track| match track {
-                Track::Flex { fr, .. } => *fr,
+            .map(|track| match *track {
+                Track::Flex { fr, .. } => fr,
                 _ => 0.0,
             })
             .sum();
@@ -1060,18 +1272,14 @@ fn size_rows(
                 }
             }
         } else if stretch && free > 0.0 {
-            let autos = tracks
+            let caps: Vec<Option<f32>> = tracks
                 .iter()
-                .filter(|track| matches!(track, Track::Auto { .. }))
-                .count();
-            if autos > 0 {
-                let share = free / autos as f32;
-                for (track, size) in tracks.iter().zip(sizes.iter_mut()) {
-                    if matches!(track, Track::Auto { .. }) {
-                        *size += share;
-                    }
-                }
-            }
+                .map(|track| match track {
+                    Track::Auto { max, .. } => *max,
+                    _ => Some(f32::NEG_INFINITY),
+                })
+                .collect();
+            share_free(&autos, &caps, &mut sizes, free);
         }
     }
     sizes
@@ -1103,28 +1311,76 @@ fn oriented_positions(
     positions
 }
 
-/// Returns the intrinsic outer width of one grid item.
+/// Returns the minimum and maximum outer width contributions of one item.
 ///
-/// A declared width wins; an `auto` width measures the content on one line,
-/// and the padding, border and margins of the item are added.
-fn intrinsic_width(
+/// A percentage width or `max-width` is cyclic against an automatic track and
+/// counts as `auto` here; a percentage `min-width` supplies no base minimum,
+/// while an `auto` minimum measures the content.
+fn intrinsic_widths(
     document: &Document,
     styles: &ComputedStyles<'_>,
     node: NodeId,
     available: f32,
-) -> f32 {
+) -> (f32, f32) {
     let style = styles.get(node);
     let metrics = horizontal(style, available, 0.0);
-    let content = match length(style, PropertyId::Width) {
-        Some(Length::Auto) | None => text::max_content_width(document, styles, node, available),
-        Some(declared) => declared
-            .resolve(available)
-            .map_or(0.0, |value| value.max(0.0)),
-    };
     let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
     let margins = margin_px(style, PropertyId::MarginLeft, available)
         + margin_px(style, PropertyId::MarginRight, available);
-    (content + edges + margins).max(0.0)
+    let minimum_content = text::min_content_width(document, styles, node, available);
+    let maximum_content = text::max_content_width(document, styles, node, available);
+    let max_decl = length(style, PropertyId::Width);
+    let content_max = match max_decl {
+        Some(Length::Auto) | None | Some(Length::Percent(_)) => maximum_content,
+        Some(Length::Calc { px, percent }) if percent != 0.0 => {
+            (maximum_content + px.max(0.0)).max(0.0)
+        }
+        Some(declared) => declared
+            .resolve(available)
+            .map_or(maximum_content, |value| value.max(0.0)),
+    };
+    let content_max = match length(style, PropertyId::MaxWidth) {
+        Some(Length::Percent(_)) | Some(Length::Auto) | None => content_max,
+        Some(Length::Calc { percent, .. }) if percent != 0.0 => maximum_content.max(content_max),
+        Some(declared) => declared
+            .resolve(available)
+            .map_or(content_max, |value| content_max.min(value.max(0.0))),
+    };
+    let min_content = match length(style, PropertyId::MinWidth) {
+        Some(Length::Auto) | None => minimum_content,
+        Some(Length::Percent(_)) => 0.0,
+        Some(Length::Calc { px, percent }) if percent != 0.0 => px.max(0.0),
+        Some(declared) => declared
+            .resolve(available)
+            .map_or(minimum_content, |value| value.max(0.0)),
+    };
+    let min = (min_content.min(content_max) + edges + margins).max(0.0);
+    let max = (content_max + edges + margins).max(0.0);
+    (min, max.max(min))
+}
+
+/// Returns the minimum and maximum outer height contributions of one item.
+///
+/// The used height of the laid-out item gives its automatic minimum and its
+/// maximum contribution. A percentage `min-height` replaces the automatic
+/// minimum with zero, as an automatic track sees it.
+fn height_contributions(
+    style: Option<&ComputedStyle<'_>>,
+    box_height: f32,
+    base: f32,
+) -> (f32, f32) {
+    let margins = vertical_margin(style, PropertyId::MarginTop, base)
+        + vertical_margin(style, PropertyId::MarginBottom, base);
+    let metrics = horizontal(style, base, 0.0);
+    let edges = metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
+    let minimum = match length(style, PropertyId::MinHeight) {
+        Some(Length::Percent(_)) => edges,
+        Some(Length::Calc { px, percent }) if percent != 0.0 => (px.max(0.0) + edges).max(edges),
+        _ => box_height,
+    };
+    let max = box_height.max(0.0);
+    let min = minimum.max(0.0);
+    ((min + margins).max(0.0), (max + margins).max(min + margins))
 }
 
 /// Resolves one axis of an item's placement, with area names.
@@ -1307,7 +1563,7 @@ fn is_item(document: &Document, node: NodeId) -> bool {
 fn abspos_axis(
     style: Option<&ComputedStyle<'_>>,
     property: PropertyId,
-    fallback: Align,
+    fallback: grid_style::Alignment,
     axis_vertical: bool,
     container_vertical: bool,
     container_block_right: bool,
@@ -1353,10 +1609,11 @@ fn abspos_axis(
     let value = value_words.join(" ");
     let side = |low: bool| if low { Align::Start } else { Align::End };
     let align = if value.is_empty() || value.eq_ignore_ascii_case("auto") {
-        if fallback == Align::Stretch {
+        safe = fallback.safe;
+        if fallback.align == Align::Stretch {
             Align::Start
         } else {
-            fallback
+            fallback.align
         }
     } else if value.eq_ignore_ascii_case("center") {
         Align::Center

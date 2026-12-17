@@ -1311,8 +1311,16 @@ const SOURCE: &str = r#"
       }
       if (upper === 'A') {
         var arc = interpolated.slice();
-        arc[3] = b.params[3];
-        arc[4] = b.params[4];
+        if (progress <= 0) {
+          arc[3] = a.params[3];
+          arc[4] = a.params[4];
+        } else if (progress >= 1) {
+          arc[3] = b.params[3];
+          arc[4] = b.params[4];
+        } else {
+          arc[3] = interpolated[3] !== 0 ? 1 : 0;
+          arc[4] = interpolated[4] !== 0 ? 1 : 0;
+        }
         if (relative) {
           out.push('a ' + H.formatNumber(arc[0]) + ' ' + H.formatNumber(arc[1]) +
             ' ' + H.formatNumber(arc[2]) + ' ' + arc[3] + ' ' + arc[4] +
@@ -2843,6 +2851,7 @@ const SOURCE: &str = r#"
     return PREVIOUS.apply(this, arguments);
   };
 
+  globalThis.__zipSvgInterpolatePathData = interpolatePathData;
   globalThis.__zipSmilTrackListeners = trackListeners;
   globalThis.__zipSmilScheduleTicker = scheduleTicker;
   globalThis.__zipSmilScheduleFor = function (target) {

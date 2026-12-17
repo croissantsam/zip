@@ -151,10 +151,22 @@ const CLASSES: &str = r#"
     'mm': {type: 7, factor: 96 / 25.4, suffix: 'mm'},
     'in': {type: 8, factor: 96, suffix: 'in'},
     'pt': {type: 9, factor: 96 / 72, suffix: 'pt'},
-    'pc': {type: 10, factor: 16, suffix: 'pc'}
+    'pc': {type: 10, factor: 16, suffix: 'pc'},
+    'q': {type: 0, factor: 96 / 101.6, suffix: 'q'},
+    'cap': {type: 0, factor: 14, suffix: 'cap'},
+    'ch': {type: 0, factor: 8, suffix: 'ch'},
+    'ic': {type: 0, factor: 16, suffix: 'ic'},
+    'lh': {type: 0, factor: 19.2, suffix: 'lh'},
+    'rem': {type: 0, factor: 16, suffix: 'rem'},
+    'rlh': {type: 0, factor: 19.2, suffix: 'rlh'},
+    'vw': {type: 0, factor: 10.24, suffix: 'vw'},
+    'vh': {type: 0, factor: 7.68, suffix: 'vh'},
+    'vmin': {type: 0, factor: 7.68, suffix: 'vmin'},
+    'vmax': {type: 0, factor: 10.24, suffix: 'vmax'}
   };
 
   function lengthUnitForType(type) {
+    if (type === 0) return null;
     for (var unit in LENGTH_UNITS) {
       if (LENGTH_UNITS[unit].type === type) return LENGTH_UNITS[unit];
     }
@@ -166,10 +178,32 @@ const CLASSES: &str = r#"
     if (parsed === null) return null;
     var unit = LENGTH_UNITS[parsed.unit];
     if (unit === undefined) return null;
-    return {unitType: unit.type, valueInSpecifiedUnits: parsed.value};
+    return {unitType: unit.type, valueInSpecifiedUnits: parsed.value,
+            suffix: unit.suffix};
+  }
+
+  function lengthUnitFactor(state, suffix) {
+    var key = suffix === undefined ? '' : String(suffix).toLowerCase();
+    if (key === '' || key === 'px') return 1;
+    if (key === 'cm' || key === 'mm' || key === 'in' || key === 'pt' ||
+        key === 'pc' || key === 'q') {
+      return LENGTH_UNITS[key].factor;
+    }
+    var context = state.contextElement || state.element;
+    if (typeof globalThis.__zipLengthFactor === 'function') {
+      var dynamic = globalThis.__zipLengthFactor(key, context || null);
+      if (dynamic !== null && dynamic !== undefined) return dynamic;
+    }
+    return LENGTH_UNITS[key] === undefined ? 1 : LENGTH_UNITS[key].factor;
   }
 
   function lengthText(state) {
+    if (state.invalidText !== null && state.invalidText !== undefined) {
+      return state.invalidText;
+    }
+    if (state.unitType === 0) {
+      return formatNumber(state.valueInSpecifiedUnits) + (state.unitSuffix || '');
+    }
     var unit = lengthUnitForType(state.unitType);
     if (unit === null) unit = LENGTH_UNITS[''];
     return formatNumber(state.valueInSpecifiedUnits) + unit.suffix;
@@ -202,7 +236,8 @@ const CLASSES: &str = r#"
     var object = Object.create(SVGLength.prototype);
     var state = {unitType: 1, valueInSpecifiedUnits: 0, element: null, attr: null,
                  defaultText: '0', lastRaw: undefined, guard: null, onChange: null,
-                 readOnly: false, contextElement: null, contextAttr: null};
+                 readOnly: false, contextElement: null, contextAttr: null,
+                 unitSuffix: '', invalidText: null};
     if (initial && initial.element) {
       state.element = initial.element;
       state.attr = initial.attr;
@@ -213,6 +248,10 @@ const CLASSES: &str = r#"
     } else if (initial) {
       state.unitType = initial.unitType;
       state.valueInSpecifiedUnits = initial.valueInSpecifiedUnits;
+      var initialSuffix = initial.suffix !== undefined ? initial.suffix : initial.unitSuffix;
+      state.unitSuffix = initialSuffix === undefined ?
+        ((lengthUnitForType(initial.unitType) || LENGTH_UNITS['']).suffix) : initialSuffix;
+      state.invalidText = initial.invalidText === undefined ? null : initial.invalidText;
     }
     LENGTH_STATE.set(object, state);
     return object;
@@ -241,6 +280,14 @@ const CLASSES: &str = r#"
       : state.element.getAttribute(state.attr);
     if (raw === state.lastRaw) return;
     state.lastRaw = raw;
+    if (raw !== null && raw !== undefined && /^var\(/i.test(String(raw).trim())) {
+      state.unitType = 0;
+      state.valueInSpecifiedUnits = 0;
+      state.unitSuffix = '';
+      state.invalidText = String(raw).trim();
+      return;
+    }
+    state.invalidText = null;
     var parsed = raw === null ? null : parseLength(raw);
     if (parsed !== null && parsed.valueInSpecifiedUnits < 0 &&
         (state.attr === 'r' || state.attr === 'rx' || state.attr === 'ry' ||
@@ -251,12 +298,16 @@ const CLASSES: &str = r#"
     if (parsed === null) parsed = {unitType: 1, valueInSpecifiedUnits: 0};
     state.unitType = parsed.unitType;
     state.valueInSpecifiedUnits = parsed.valueInSpecifiedUnits;
+    state.unitSuffix = parsed.suffix === undefined ?
+      ((lengthUnitForType(parsed.unitType) || LENGTH_UNITS['']).suffix) : parsed.suffix;
   }
   function writeLength(state) {
     if (state.element === null || state.element === undefined) return;
     var text = lengthText(state);
     state.lastRaw = text;
     state.element.setAttribute(state.attr, text);
+    state.lastRaw = undefined;
+    syncLength(state);
   }
   function guardLength(state) {
     if (state.readOnly) {
@@ -319,9 +370,9 @@ const CLASSES: &str = r#"
     if (state.unitType === 2) {
       return clampFloat(state.valueInSpecifiedUnits * percentBasis(state) / 100);
     }
-    var unit = lengthUnitForType(state.unitType);
-    if (unit === null) unit = LENGTH_UNITS[''];
-    return clampFloat(state.valueInSpecifiedUnits * unit.factor);
+    var suffix = state.unitType === 0 ? (state.unitSuffix || '') :
+      (lengthUnitForType(state.unitType) || LENGTH_UNITS['']).suffix;
+    return clampFloat(state.valueInSpecifiedUnits * lengthUnitFactor(state, suffix));
   }
   function requireLengthUnit(type) {
     if (type < 1 || type > 10) {
@@ -336,12 +387,18 @@ const CLASSES: &str = r#"
     function (value) {
       var state = lengthState(this);
       var number = toFloat(value);
-      var unit = lengthUnitForType(state.unitType) || LENGTH_UNITS[''];
       guardLength(state);
+      if (state.unitType === 0 && state.invalidText !== null) {
+        state.unitType = 1;
+        state.unitSuffix = '';
+      }
+      var suffix = state.unitType === 0 ? (state.unitSuffix || '') :
+        (lengthUnitForType(state.unitType) || LENGTH_UNITS['']).suffix;
+      state.invalidText = null;
       if (state.unitType === 2) {
         state.valueInSpecifiedUnits = clampFloat(number / percentBasis(state) * 100);
       } else {
-        state.valueInSpecifiedUnits = clampFloat(number / unit.factor);
+        state.valueInSpecifiedUnits = clampFloat(number / lengthUnitFactor(state, suffix));
       }
       changedLength(state);
     });
@@ -351,6 +408,7 @@ const CLASSES: &str = r#"
       var state = lengthState(this);
       var number = toFloat(value);
       guardLength(state);
+      state.invalidText = null;
       state.valueInSpecifiedUnits = number;
       changedLength(state);
     });
@@ -363,8 +421,11 @@ const CLASSES: &str = r#"
         throw new globalThis.DOMException('Invalid length value.', 'SyntaxError');
       }
       guardLength(state);
+      state.invalidText = null;
       state.unitType = parsed.unitType;
       state.valueInSpecifiedUnits = parsed.valueInSpecifiedUnits;
+      state.unitSuffix = parsed.suffix === undefined ?
+        ((lengthUnitForType(parsed.unitType) || LENGTH_UNITS['']).suffix) : parsed.suffix;
       changedLength(state);
     });
   define(SVGLength.prototype, 'newValueSpecifiedUnits', function (unitType, value) {
@@ -376,8 +437,10 @@ const CLASSES: &str = r#"
     requireLengthUnit(type);
     var state = lengthState(this);
     guardLength(state);
+    state.invalidText = null;
     state.unitType = type;
     state.valueInSpecifiedUnits = number;
+    state.unitSuffix = (lengthUnitForType(type) || LENGTH_UNITS['']).suffix;
     changedLength(state);
   });
   define(SVGLength.prototype, 'convertToSpecifiedUnits', function (unitType) {
@@ -388,24 +451,33 @@ const CLASSES: &str = r#"
     requireLengthUnit(type);
     var state = lengthState(this);
     guardLength(state);
+    state.invalidText = null;
     var absolute = lengthValue(state);
     if (type === 2) {
       state.valueInSpecifiedUnits = clampFloat(absolute / percentBasis(state) * 100);
+      state.unitSuffix = '%';
     } else {
-      var newUnit = lengthUnitForType(type);
-      state.valueInSpecifiedUnits = clampFloat(absolute / newUnit.factor);
+      var newUnit = lengthUnitForType(type) || LENGTH_UNITS[''];
+      state.unitSuffix = newUnit.suffix;
+      state.valueInSpecifiedUnits = clampFloat(
+        absolute / lengthUnitFactor(state, newUnit.suffix));
     }
     state.unitType = type;
     changedLength(state);
   });
   globalThis.__zipSvgLengthRead = function (object) {
     var state = lengthState(object);
-    return {unitType: state.unitType, valueInSpecifiedUnits: state.valueInSpecifiedUnits};
+    return {unitType: state.unitType, valueInSpecifiedUnits: state.valueInSpecifiedUnits,
+            unitSuffix: state.unitSuffix, invalidText: state.invalidText};
   };
   globalThis.__zipSvgLengthWriteRaw = function (object, raw) {
     var state = lengthState(object);
     state.unitType = raw.unitType;
     state.valueInSpecifiedUnits = raw.valueInSpecifiedUnits;
+    var rawSuffix = raw.suffix !== undefined ? raw.suffix : raw.unitSuffix;
+    state.unitSuffix = rawSuffix === undefined ?
+      ((lengthUnitForType(raw.unitType) || LENGTH_UNITS['']).suffix) : rawSuffix;
+    state.invalidText = raw.invalidText === undefined ? null : raw.invalidText;
   };
   globalThis.__zipSvgLengthClone = function (object) {
     return makeLength(lengthState(object));

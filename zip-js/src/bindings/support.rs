@@ -7,8 +7,8 @@ use super::super::with_session;
 use super::wrapper::*;
 use crate::ScriptError;
 use v8::{
-    AccessorNameGetterCallback, AccessorNameSetterCallback, FunctionCallback, Local, MapFnTo,
-    Object, PinScope,
+    AccessorConfiguration, AccessorNameGetterCallback, AccessorNameSetterCallback, FunctionCallback,
+    Local, MapFnTo, Object, PinScope, PropertyAttribute,
 };
 use zip_dom::{DomError, NodeId};
 /// Reads one character node's data from the session.
@@ -117,7 +117,11 @@ pub(crate) fn set_getter(
     let Some(key) = string(scope, name) else {
         return;
     };
-    object.set_accessor(scope, key.into(), getter);
+    object.set_accessor_with_configuration(
+        scope,
+        key.into(),
+        AccessorConfiguration::new(getter).property_attribute(PropertyAttribute::READ_ONLY),
+    );
 }
 /// Adds a read-write accessor to an object.
 pub(crate) fn set_getter_setter(

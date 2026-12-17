@@ -393,19 +393,19 @@
   }
 
   // The URL of the document that makes a request, which `Referer` carries.
+  // The transport turns it into the final value from the policy of the
+  // request. An opaque-origin document and an empty `about:blank` document
+  // have no URL to send, while a `srcdoc` document uses the address of the
+  // document that embeds it.
   function defaultReferrer() {
-    if (typeof document !== 'undefined' &&
-        document.__zipReferrerPolicy === 'no-referrer') {
+    if (globalThis.__zipOpaqueOrigin === true) return '';
+    var realm = globalThis.__zipRealmDocumentUrl;
+    if (realm === 'about:blank') return '';
+    var url = pageUrl();
+    if (url === 'about:blank' || url === 'about:srcdoc') {
       return '';
     }
-    if (typeof document !== 'undefined' && typeof document.URL === 'string' &&
-        document.URL !== '') {
-      return document.URL;
-    }
-    if (typeof location !== 'undefined' && typeof location.href === 'string') {
-      return location.href;
-    }
-    return '';
+    return url;
   }
 
   // Reads one parameter of a Content-Disposition value, quoted or not.

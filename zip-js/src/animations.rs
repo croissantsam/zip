@@ -346,8 +346,30 @@ const SOURCE: &str = r#"
     return progress < 0.5 ? fromText : toText;
   }
 
+  function pathDataOf(text) {
+    var match = /^path\(\s*(['"])([\s\S]*)\1\s*\)$/i.exec(String(text).trim());
+    if (match === null) return null;
+    return match[2];
+  }
   function interpolateValues(fromText, toText, progress, prop) {
     if (fromText === toText) return toText;
+    if (prop === 'd') {
+      var fromPath = pathDataOf(fromText);
+      var toPath = pathDataOf(toText);
+      if (fromPath !== null && toPath !== null &&
+          typeof globalThis.__zipSvgInterpolatePathData === 'function') {
+        var rawPath = globalThis.__zipSvgInterpolatePathData(fromPath, toPath, progress, null);
+        if (rawPath !== null && rawPath !== undefined) {
+          var absolutePath = typeof globalThis.__zipSvgPathAbsoluteString === 'function'
+            ? globalThis.__zipSvgPathAbsoluteString(rawPath) : rawPath;
+          if (absolutePath === null || absolutePath === undefined || absolutePath === '') {
+            return 'none';
+          }
+          return 'path("' + String(absolutePath).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '")';
+        }
+      }
+      return flipAt(fromText, toText, progress);
+    }
     if (prop === 'stroke-dasharray') {
       var fromList = parseNumericList(fromText);
       var toList = parseNumericList(toText);
@@ -547,8 +569,119 @@ const SOURCE: &str = r#"
     return null;
   }
 
+  function stylesheetAnimationMap(element) {
+    var document_ = element.ownerDocument || globalThis.document;
+    if (!document_ || typeof document_.querySelectorAll !== 'function') return null;
+    var nodes = document_.querySelectorAll('style');
+    var map = Object.create(null);
+    var found = false;
+    for (var n = 0; n < nodes.length; n++) {
+      var text = String(nodes[n].textContent || '');
+      var index = 0;
+      while (index < text.length) {
+        while (index < text.length && /\s/.test(text.charAt(index))) index++;
+        if (index >= text.length) break;
+        if (text.slice(index, index + 10) === '@keyframes') {
+          var keyOpen = text.indexOf('{', index);
+          if (keyOpen === -1) break;
+          var keyDepth = 1;
+          var keyCursor = keyOpen + 1;
+          while (keyCursor < text.length && keyDepth > 0) {
+            if (text.charAt(keyCursor) === '{') keyDepth++;
+            else if (text.charAt(keyCursor) === '}') keyDepth--;
+            keyCursor++;
+          }
+          index = keyCursor;
+          continue;
+        }
+        var open = text.indexOf('{', index);
+        if (open === -1) break;
+        var selectorText = text.slice(index, open).trim();
+        var depth = 1;
+        var cursor = open + 1;
+        while (cursor < text.length && depth > 0) {
+          if (text.charAt(cursor) === '{') depth++;
+          else if (text.charAt(cursor) === '}') depth--;
+          cursor++;
+        }
+        var body = text.slice(open + 1, cursor - 1);
+        index = cursor;
+        if (selectorText === '') continue;
+        var selectors = selectorText.split(',');
+        var matched = false;
+        for (var s = 0; s < selectors.length; s++) {
+          var selector = selectors[s].trim();
+          if (selector === '') continue;
+          try {
+            if (typeof element.matches === 'function' && element.matches(selector)) {
+              matched = true;
+              break;
+            }
+          } catch (error) {}
+        }
+        if (!matched) continue;
+        var declarations = parseDeclarations(body);
+        for (var name in declarations) {
+          map[name] = declarations[name];
+          found = true;
+        }
+      }
+    }
+    return found ? map : null;
+  }
+  function expandAnimationShorthand(map) {
+    var shorthand = map['animation'];
+    if (shorthand === undefined || map['animation-name'] !== undefined) return;
+    var tokens = [];
+    var current = '';
+    var depth = 0;
+    var source = String(shorthand);
+    for (var index = 0; index < source.length; index++) {
+      var ch = source.charAt(index);
+      if (ch === '(') depth++;
+      else if (ch === ')' && depth > 0) depth--;
+      if (/\s/.test(ch) && depth === 0) {
+        if (current !== '') { tokens.push(current); current = ''; }
+        continue;
+      }
+      current += ch;
+    }
+    if (current !== '') tokens.push(current);
+    var times = [];
+    var timing = null;
+    var name = null;
+    for (var t = 0; t < tokens.length; t++) {
+      var token = tokens[t];
+      var lower = token.toLowerCase();
+      if (/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:ms|s)$/.test(lower)) {
+        times.push(token);
+      } else if (/^(?:cubic-bezier|steps|linear)\(/.test(lower) ||
+                 lower === 'ease' || lower === 'ease-in' || lower === 'ease-out' ||
+                 lower === 'ease-in-out') {
+        timing = token;
+      } else if (lower === 'paused' || lower === 'running' || lower === 'infinite' ||
+                 lower === 'normal' || lower === 'reverse' || lower === 'alternate' ||
+                 lower === 'alternate-reverse' || lower === 'forwards' ||
+                 lower === 'backwards' || lower === 'both' || lower === 'none') {
+        continue;
+      } else {
+        name = token;
+      }
+    }
+    if (name !== null) map['animation-name'] = name;
+    if (times.length > 0) map['animation-duration'] = times[0];
+    if (times.length > 1) map['animation-delay'] = times[1];
+    if (timing !== null) map['animation-timing-function'] = timing;
+  }
   function cssAnimationValue(element, prop) {
     var map = inlineMap(element);
+    var sheetMap = stylesheetAnimationMap(element);
+    if (sheetMap !== null) {
+      for (var sheetName in sheetMap) {
+        if (map[sheetName] === undefined) map[sheetName] = sheetMap[sheetName];
+      }
+    }
+    expandAnimationShorthand(map);
     var names = (map['animation-name'] || '').split(',').map(function (item) {
       return item.trim();
     }).filter(function (item) { return item !== '' && item !== 'none'; });
@@ -821,6 +954,11 @@ const SOURCE: &str = r#"
   }
 
   globalThis.__zipSvgAnimatedValue = animatedValue;
+  globalThis.__zipElementHasAnimations = function (element) {
+    if (WA.get(element) !== undefined) return true;
+    if (TRANSITIONS.get(element) !== undefined) return true;
+    return false;
+  };
   globalThis.__zipAnimationHelpers = {
     parseColorValue: parseColorValue,
     formatColorValue: formatColorValue,

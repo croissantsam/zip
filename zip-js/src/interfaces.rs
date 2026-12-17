@@ -315,6 +315,10 @@ const CLASSES: &str = r#"
     if (element.namespaceURI !== HTML_NAMESPACE) {
       return;
     }
+    if (Object.getPrototypeOf(element) !== Element.prototype) {
+      wrapClone(element);
+      return;
+    }
     var localName = element.localName;
     if (typeof localName !== 'string') {
       return;
@@ -390,11 +394,19 @@ const CLASSES: &str = r#"
   // active, and `document.activeElement` falls back to `body`. The map is a
   // WeakMap so a document that no script keeps can go away.
   var ACTIVE = new WeakMap();
+  var focusGeneration = 0;
 
   function activeOf(document) {
     var element = ACTIVE.get(document);
+    if (element !== undefined && element.isConnected === false) {
+      ACTIVE.delete(document);
+      focusGeneration += 1;
+      return document.body;
+    }
     return element === undefined ? document.body : element;
   }
+
+  globalThis.__zipFocusGeneration = function () { return focusGeneration; };
 
   function fireFocusEvent(node, type, bubbles, related) {
     var event;
@@ -405,6 +417,9 @@ const CLASSES: &str = r#"
       });
     } else {
       event = new Event(type, { bubbles: bubbles, composed: true });
+    }
+    if (typeof globalThis.__zipTrustEvent === 'function') {
+      globalThis.__zipTrustEvent(event);
     }
     node.dispatchEvent(event);
   }
@@ -422,6 +437,7 @@ const CLASSES: &str = r#"
         fireFocusEvent(previous, 'focusout', true, element);
       }
       ACTIVE.set(document, element);
+      focusGeneration += 1;
       fireFocusEvent(element, 'focus', false, previous === document.body ? null : previous);
       fireFocusEvent(element, 'focusin', true, previous === document.body ? null : previous);
       // A focused element of a child browsing context also focuses its
@@ -439,6 +455,7 @@ const CLASSES: &str = r#"
     }
     if (previous !== element) return;
     ACTIVE.delete(document);
+    focusGeneration += 1;
     fireFocusEvent(element, 'blur', false, null);
     fireFocusEvent(element, 'focusout', true, null);
   };
@@ -462,11 +479,26 @@ const CLASSES: &str = r#"
   // on `HTMLElement.prototype`, where the HTML standard puts it.
   define(Element.prototype, 'focus', focus);
   define(Element.prototype, 'blur', blur);
+  var previousMatches = Element.prototype.matches;
+  if (typeof previousMatches === 'function') {
+    define(Element.prototype, 'matches', function (selector) {
+      var text = String(selector).trim();
+      if (text === ':focus') {
+        var document_ = this.ownerDocument;
+        return document_ !== null && document_ !== undefined &&
+          activeOf(document_) === this;
+      }
+      return previousMatches.apply(this, arguments);
+    });
+  }
 
   globalThis.__zipAdoptInterfaces = function (document) {
     wrap(document, 'createElement', 'createElement', 1);
     wrap(document, 'createElementNS', 'createElementNS', 2);
   };
+
+  globalThis.__zipAdoptElement = adopt;
+  globalThis.__zipAdoptTree = adoptTree;
 
   // Activation: `click()` and the behavior a click event runs on the nearest
   // element that has one. The checkedness of a checkbox or radio lives here in

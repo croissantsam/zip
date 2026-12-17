@@ -303,6 +303,9 @@ const CLASSES: &str = r#"
         if (node.content !== null && node.content !== undefined) {
           root.appendChild(node.content);
         }
+        if (typeof globalThis.__zipAdoptTree === 'function') {
+          globalThis.__zipAdoptTree(root);
+        }
         node.__zipDeclarativeRoot = root;
         node.__zipDeclarativeHost = host;
         host.removeChild(node);

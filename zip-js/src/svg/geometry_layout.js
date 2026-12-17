@@ -26,6 +26,20 @@
       ? view.getComputedStyle : globalThis.getComputedStyle;
   }
   function styleValue(element, name) {
+    var hitStyles = globalThis.__zipSvgHitStyles;
+    if (hitStyles instanceof Map) {
+      var snapshot = hitStyles.get(element);
+      if (snapshot === undefined) {
+        snapshot = typeof globalThis.__zipComputedSnapshot === 'function'
+          ? globalThis.__zipComputedSnapshot(element) : null;
+        if (snapshot !== null) hitStyles.set(element, snapshot);
+      }
+      if (snapshot !== null) {
+        var snapValue = snapshot[name];
+        return snapValue === undefined || snapValue === null
+          ? '' : String(snapValue).replace(/^\s+|\s+$/g, '');
+      }
+    }
     var getter = getterOf(element);
     if (typeof getter !== 'function') return '';
     try {
@@ -323,28 +337,78 @@
       var child = children[index];
       if (!isRendered(child)) continue;
       if (child.namespaceURI === SVG_NS && child.localName === 'svg') {
-        var svgBox = makeSvgBox(child, parentBox.contentX, flowY,
+        var svgPosition = styleValue(child, 'position').toLowerCase();
+        var svgX = parentBox.contentX;
+        var svgY = flowY;
+        if (svgPosition === 'absolute' || svgPosition === 'fixed') {
+          var svgCb = svgPosition === 'fixed'
+            ? viewport
+            : (positionedAncestor ? positionedAncestor.paddingBox : viewport);
+          var svgLeft = parseLength(styleValue(child, 'left'), svgCb.width);
+          var svgTop = parseLength(styleValue(child, 'top'), svgCb.height);
+          svgX = svgCb.x + (svgLeft === null ? 0 : svgLeft);
+          svgY = svgCb.y + (svgTop === null ? 0 : svgTop);
+        }
+        var svgBox = makeSvgBox(child, svgX, svgY,
           parentBox.contentWidth, parentBox.contentHeight, viewport, false);
         boxes.set(child, svgBox);
         layoutSvgChildren(child, svgBox, boxes, viewport);
-        flowY = flowY + svgBox.margin.top + svgBox.height + svgBox.margin.bottom;
+        if (svgPosition !== 'absolute' && svgPosition !== 'fixed') {
+          flowY = flowY + svgBox.margin.top + svgBox.height + svgBox.margin.bottom;
+        }
       } else if (child.namespaceURI === HTML_NS) {
         flowY = layoutBlock(child, parentBox, flowY, positionedAncestor, boxes, viewport);
       }
     }
     return flowY;
   }
+  var LAYOUT_CACHE = new WeakMap();
+  var LAYOUT_ATTRS = ['width', 'height', 'x', 'y', 'rx', 'ry', 'cx', 'cy', 'r',
+    'viewBox', 'preserveAspectRatio', 'transform', 'style', 'class', 'hidden',
+    'display', 'position', 'top', 'left', 'right', 'bottom', 'margin',
+    'padding', 'border', 'font', 'font-size'];
+  function layoutSignature(root) {
+    var parts = [];
+    function walk(element) {
+      if (element === null || element === undefined || element.nodeType !== 1) return;
+      var name = element.localName || '';
+      if (element.namespaceURI === HTML_NS && SKIP_HTML[name] && name !== 'style') return;
+      if (element.namespaceURI === SVG_NS && SKIP_SVG[name] && name !== 'style') return;
+      parts.push(name);
+      if (typeof element.getAttribute === 'function') {
+        for (var a = 0; a < LAYOUT_ATTRS.length; a++) {
+          var value = element.getAttribute(LAYOUT_ATTRS[a]);
+          if (value !== null && value !== undefined) parts.push(LAYOUT_ATTRS[a] + '=' + value);
+        }
+      }
+      if (name === 'style' && element.textContent) parts.push('t=' + element.textContent.length + ':' + element.textContent.slice(0, 4096));
+      var children = element.children;
+      if (children !== null && children !== undefined) {
+        parts.push('[');
+        for (var c = 0; c < children.length; c++) walk(children[c]);
+        parts.push(']');
+      }
+    }
+    walk(root);
+    return parts.join('\u0001');
+  }
   function layoutDocumentBoxes(target) {
     var document_ = target.ownerDocument || globalThis.document;
     var root = document_ && document_.documentElement;
     if (!root) return new Map();
-    var boxes = new Map();
     var viewport = viewportRect();
+    var signature = viewport.width + 'x' + viewport.height + '|' + layoutSignature(root);
+    var layoutCached = LAYOUT_CACHE.get(root);
+    if (layoutCached !== undefined && layoutCached.signature === signature) {
+      return layoutCached.boxes;
+    }
+    var boxes = new Map();
     if (root.namespaceURI === SVG_NS && root.localName === 'svg') {
       var rootBox = makeSvgBox(root, 0, 0, viewport.width, viewport.height,
         viewport, true);
       boxes.set(root, rootBox);
       layoutSvgChildren(root, rootBox, boxes, viewport);
+      LAYOUT_CACHE.set(root, {signature: signature, boxes: boxes});
       return boxes;
     }
     var htmlBox = {
@@ -359,6 +423,7 @@
     };
     boxes.set(root, htmlBox);
     layoutHtmlChildren(root, htmlBox, null, boxes, viewport);
+    LAYOUT_CACHE.set(root, {signature: signature, boxes: boxes});
     return boxes;
   }
 
@@ -475,6 +540,34 @@
       list.item = function (index) { return this[index] || null; };
       return list;
     }
+  });
+
+  function offsetBox(element) {
+    if (!element || typeof element.getBoundingClientRect !== 'function') {
+      return {left: 0, top: 0, width: 0, height: 0};
+    }
+    var rect = element.getBoundingClientRect();
+    var parent = element.offsetParent || element.parentElement;
+    var left = rect.left;
+    var top = rect.top;
+    if (parent && typeof parent.getBoundingClientRect === 'function') {
+      var prect = parent.getBoundingClientRect();
+      left -= prect.left + (parent.clientLeft || 0);
+      top -= prect.top + (parent.clientTop || 0);
+    }
+    return {left: left, top: top, width: rect.width, height: rect.height};
+  }
+  ['offsetWidth', 'offsetHeight', 'offsetLeft', 'offsetTop'].forEach(function (name) {
+    var prop = name === 'offsetWidth' ? 'width' : name === 'offsetHeight' ? 'height'
+      : name === 'offsetLeft' ? 'left' : 'top';
+    Object.defineProperty(Element.prototype, name, {
+      configurable: true, enumerable: true,
+      get: function () {
+        if (this === null || typeof this !== 'object' || this.nodeType !== 1) return 0;
+        var box = offsetBox(this);
+        return Math.round(box[prop]);
+      }
+    });
   });
 
   var SCROLL = new WeakMap();

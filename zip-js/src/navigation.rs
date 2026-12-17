@@ -28,6 +28,17 @@ const NAVIGATION: &str = r#"
 
   var INTERNAL = Symbol('NavigationHistoryEntry');
 
+  function isUnserializableState(state) {
+    if (state === null || typeof state !== 'object') return false;
+    if (typeof state.nodeType === 'number' && typeof state.nodeName === 'string') return true;
+    if (typeof state.window === 'object' && typeof state.document === 'object') return true;
+    if (typeof WritableStream === 'function' && state instanceof WritableStream) return true;
+    if (typeof SharedArrayBuffer === 'function' && state instanceof SharedArrayBuffer) return true;
+    var tag = Object.prototype.toString.call(state);
+    return tag === '[object WritableStream]' || tag === '[object ReadableStream]' ||
+      tag === '[object SharedArrayBuffer]';
+  }
+
   function copyState(state) {
     if (state === undefined) {
       return undefined;
@@ -97,7 +108,29 @@ const NAVIGATION: &str = r#"
     try {
       url = new URL(text, base);
     } catch (error) {
-      return null;
+      var fallback = null;
+      try {
+        if (globalThis.document && typeof globalThis.document.baseURI === 'string' &&
+            globalThis.document.baseURI !== '' &&
+            globalThis.document.baseURI !== 'about:blank') {
+          fallback = globalThis.document.baseURI;
+        }
+      } catch (inner) {}
+      if (fallback === null) {
+        try {
+          if (globalThis.parent && globalThis.parent !== globalThis &&
+              globalThis.parent.location &&
+              typeof globalThis.parent.location.href === 'string') {
+            fallback = globalThis.parent.location.href;
+          }
+        } catch (inner) {}
+      }
+      if (fallback === null) return null;
+      try {
+        url = new URL(text, fallback);
+      } catch (inner) {
+        return null;
+      }
     }
     var href = url.href;
     if (href.indexOf('#') < 0 && text.length > 0 &&
@@ -344,24 +377,51 @@ const NAVIGATION: &str = r#"
     globalThis.__zipRealmDocumentUrl = href;
   }
 
-  class NavigationHistoryEntry {
+  class NavigationHistoryEntry extends EventTarget {
     constructor(token) {
       if (token !== INTERNAL) {
         throw new TypeError('Illegal constructor');
       }
+      super();
     }
-    get url() { return recordOf(this).url; }
-    get key() { return recordOf(this).key; }
-    get id() { return recordOf(this).id; }
-    get index() { return recordOf(this).index; }
-    get sameDocument() { return recordOf(this).sameDocument !== false; }
+    get url() {
+      var record = recordOf(this);
+      return record.detached ? '' : record.url;
+    }
+    get key() {
+      var record = recordOf(this);
+      return record.detached ? '' : record.key;
+    }
+    get id() {
+      var record = recordOf(this);
+      return record.detached ? '' : record.id;
+    }
+    get index() {
+      var record = recordOf(this);
+      return record.detached ? -1 : record.index;
+    }
+    get sameDocument() {
+      var record = recordOf(this);
+      return record.detached ? false : record.sameDocument !== false;
+    }
     getState() { return copyState(recordOf(this).state); }
     dispose() {
       recordOf(this);
       return Promise.resolve(true);
     }
-    get ondisposed() { return null; }
-    set ondisposed(value) {}
+    get ondispose() {
+      return this.__zipOnDispose || null;
+    }
+    set ondispose(value) {
+      if (this.__zipDisposeHandler) {
+        this.removeEventListener('dispose', this.__zipDisposeHandler);
+      }
+      this.__zipOnDispose = typeof value === 'function' ? value : null;
+      this.__zipDisposeHandler = this.__zipOnDispose;
+      if (this.__zipOnDispose) {
+        this.addEventListener('dispose', this.__zipOnDispose);
+      }
+    }
   }
   Object.defineProperty(NavigationHistoryEntry.prototype, Symbol.toStringTag, {
     value: 'NavigationHistoryEntry', configurable: true
@@ -418,6 +478,20 @@ const NAVIGATION: &str = r#"
     value: 'NavigationCurrentEntryChangeEvent', configurable: true
   });
 
+  class NavigationActivation {
+    constructor(entry, from, navigationType) {
+      this.__entry = entry;
+      this.__from = from;
+      this.__navigationType = navigationType;
+    }
+    get entry() { return this.__entry; }
+    get from() { return this.__from; }
+    get navigationType() { return this.__navigationType; }
+  }
+  Object.defineProperty(NavigationActivation.prototype, Symbol.toStringTag, {
+    value: 'NavigationActivation', configurable: true
+  });
+
   class NavigationDestination {
     constructor(record) {
       this.__record = record;
@@ -466,6 +540,16 @@ const NAVIGATION: &str = r#"
       this.__hasUAVisualTransition = init.hasUAVisualTransition === true;
       this.__intercepted = false;
       this.__handled = Promise.resolve();
+      this.__handlers = [];
+      this.__precommitHandlers = [];
+      this.__precommitPromises = [];
+      this.__hasPrecommit = false;
+      this.__precommitOpen = false;
+      this.__focusReset = 'after-transition';
+      this.__focusGeneration = 0;
+      this.__fromAPI = false;
+      this.__fromEntry = null;
+      this.__redirectHistory = null;
       this.__scroll = null;
       this.__scrollMode = 'auto';
       this.__scrollDone = false;
@@ -512,26 +596,30 @@ const NAVIGATION: &str = r#"
       } else if (typeof init.scroll === 'function') {
         this.__scroll = init.scroll;
       }
-      if (typeof init.precommitHandler === 'function') {
-        try {
-          init.precommitHandler({
-            addHandler: function () {}
-          });
-        } catch (error) {}
+      if (init.focusReset === 'manual' || init.focusReset === 'after-transition') {
+        this.__focusReset = init.focusReset;
+      } else if (init.focusReset !== undefined) {
+        throw new TypeError('Invalid focusReset value');
+      }
+      if (init.precommitHandler !== undefined && init.precommitHandler !== null) {
+        if (typeof init.precommitHandler !== 'function') {
+          throw new TypeError('The precommitHandler must be a function');
+        }
+        if (this.__cancelable !== true) {
+          throw new DOMException(
+            'The navigation cannot be intercepted', 'InvalidStateError');
+        }
+        this.__hasPrecommit = true;
+        this.__precommitHandlers.push(init.precommitHandler);
       }
       if (init.handler === 'manual') {
         var resolve;
         var manual = new Promise(function (done) { resolve = done; });
-        this.__handled = this.__handled.then(function () { return manual; });
-        this.__zipPendingHandler = true;
+        this.__handlers.push(function () { return manual; });
         return resolve;
       }
       if (typeof init.handler === 'function') {
-        var handler = init.handler;
-        this.__zipPendingHandler = true;
-        this.__handled = this.__handled.then(function () {
-          return handler();
-        });
+        this.__handlers.push(init.handler);
       }
       return undefined;
     }
@@ -542,8 +630,8 @@ const NAVIGATION: &str = r#"
       if (this.__intercepted !== true || this.defaultPrevented) {
         throw new DOMException('The navigation is not intercepted', 'InvalidStateError');
       }
-      if (this.__dispatchComplete !== true || this.__scrollDone === true ||
-          this.__finished === true) {
+      if (this.__dispatchComplete !== true || this.__precommitOpen === true ||
+          this.__scrollDone === true || this.__finished === true) {
         throw new DOMException('The navigation cannot scroll now', 'InvalidStateError');
       }
       this.__scrollDone = true;
@@ -585,44 +673,82 @@ const NAVIGATION: &str = r#"
   var current = 0;
   var activeIntercept = null;
   var navigationGeneration = 0;
+  var activationState = null;
+  var activationInitialized = false;
 
+  function fireDispose(entry) {
+    try {
+      entry.dispatchEvent(new Event('dispose'));
+    } catch (error) {}
+  }
   function truncateEntries(length) {
+    var removed = [];
     for (var index = length; index < entries.length; index++) {
-      var record = RECORDS.get(entries[index]);
+      var entry = entries[index];
+      var record = RECORDS.get(entry);
       if (record !== undefined) record.index = -1;
+      removed.push(entry);
     }
     entries.length = length;
+    return removed;
+  }
+
+  function disposeEntries(list) {
+    for (var index = 0; index < list.length; index++) {
+      fireDispose(list[index]);
+    }
   }
 
   function fireBeforeUnload() {
     try {
+      globalThis.__zipBeforeUnloadFired = true;
       var event = new Event('beforeunload', { cancelable: true });
       event.returnValue = '';
       globalThis.dispatchEvent(event);
-      var handler = globalThis.onbeforeunload;
-      if (typeof handler === 'function') {
-        handler.call(globalThis, event);
-      }
     } catch (error) {}
   }
 
-  function abortActiveIntercept() {
-    if (activeIntercept === null || activeIntercept.done) return;
-    var record = activeIntercept;
-    activeIntercept = null;
-    record.done = true;
-    var event = record.event;
-    event.__finished = true;
-    var error = abortError('The navigation was aborted');
-    if (event.__zipController !== null && event.__zipController !== undefined) {
-      try {
-        event.__zipController.abort(error);
-      } catch (ignored) {}
+  function abortOngoing() {
+    var guard = 0;
+    while (activeIntercept !== null && !activeIntercept.done && guard++ < 1000) {
+      var record = activeIntercept;
+      activeIntercept = null;
+      record.done = true;
+      var event = record.event;
+      var addressText = address();
+      if (event !== null && event !== undefined) {
+        event.__finished = true;
+        event.__precommitOpen = false;
+        if (event.__zipAddress !== undefined) addressText = event.__zipAddress;
+        clearTransition(event);
+      }
+      var error = abortError('The navigation was aborted');
+      if (event !== null && event !== undefined &&
+          event.__zipController !== null && event.__zipController !== undefined) {
+        try {
+          event.__zipController.abort(error);
+        } catch (ignored) {}
+      }
+      if (typeof record.rejectCommitted === 'function') {
+        try { record.rejectCommitted(error); } catch (ignored) {}
+      }
+      if (event !== null && event !== undefined) {
+        try {
+          instance.dispatchEvent(navigateErrorEvent(error, addressText));
+        } catch (ignored) {}
+      }
+      if (typeof record.reject === 'function') {
+        try { record.reject(error); } catch (ignored) {}
+      }
+      if (event !== null && event !== undefined &&
+          typeof event.__transitionReject === 'function') {
+        try { event.__transitionReject(error); } catch (ignored) {}
+      }
     }
-    try {
-      instance.dispatchEvent(navigateErrorEvent(error, event.__zipAddress));
-    } catch (ignored) {}
-    record.reject(error);
+  }
+
+  function abortActiveIntercept() {
+    abortOngoing();
   }
 
   function reindex() {
@@ -677,12 +803,249 @@ const NAVIGATION: &str = r#"
     applyScrollForURL(url, restoreY);
   }
 
+  var transitionState = null;
+  var currentNavigateEvent = null;
+
+  class NavigationTransition {
+    constructor(from, to, navigationType, finished) {
+      this.__from = from;
+      this.__to = to;
+      this.__navigationType = navigationType;
+      this.__finished = finished;
+    }
+    get from() { return this.__from; }
+    get to() { return this.__to; }
+    get navigationType() { return this.__navigationType; }
+    get finished() { return this.__finished; }
+  }
+  Object.defineProperty(NavigationTransition.prototype, Symbol.toStringTag, {
+    value: 'NavigationTransition', configurable: true
+  });
+
+  function prepareTransition(event) {
+    if (event.__intercepted !== true) return null;
+    if (event.__transition !== undefined) return event.__transition;
+    var resolveFinished;
+    var rejectFinished;
+    var finished = new Promise(function (resolve, reject) {
+      resolveFinished = resolve;
+      rejectFinished = reject;
+    });
+    finished.catch(function () {});
+    var transition = new NavigationTransition(
+      event.__fromEntry || null, event.__destination, event.__navigationType, finished);
+    event.__transition = transition;
+    event.__transitionResolve = resolveFinished;
+    event.__transitionReject = rejectFinished;
+    transitionState = transition;
+    return transition;
+  }
+
+  function clearTransition(event) {
+    if (event.__transition !== undefined && transitionState === event.__transition) {
+      transitionState = null;
+    }
+  }
+
+  function focusGenerationNow() {
+    if (typeof globalThis.__zipFocusGeneration === 'function') {
+      return Number(globalThis.__zipFocusGeneration()) || 0;
+    }
+    return 0;
+  }
+
+  function resetFocusForEvent(event) {
+    if (event.__intercepted !== true || event.__focusReset === 'manual') {
+      return;
+    }
+    if (event.__focusGeneration !== focusGenerationNow()) {
+      return;
+    }
+    var document_ = globalThis.document;
+    if (document_ === null || document_ === undefined) return;
+    var active = null;
+    try {
+      active = document_.activeElement;
+    } catch (error) {}
+    if (active === null || active === undefined || active === document_.body) {
+      return;
+    }
+    if (typeof globalThis.__zipSetFocus === 'function') {
+      try {
+        globalThis.__zipSetFocus(active, false);
+      } catch (error) {}
+    }
+  }
+
+  function detachedNavigationWindow() {
+    var frameElement = globalThis.frameElement;
+    return frameElement !== undefined && frameElement !== null &&
+      typeof frameElement === 'object' && frameElement.isConnected === false;
+  }
+
+  function navigationBlocked() {
+    if (detachedNavigationWindow()) return true;
+    try {
+      return typeof globalThis.__zipUnloading === 'function' &&
+        globalThis.__zipUnloading() === true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function blockedResult() {
+    return rejectedResult(new DOMException(
+      'The document is not fully active', 'InvalidStateError'));
+  }
+
+  function applyPrecommitHandlers(event) {
+    if (event.__hasPrecommit !== true) return;
+    event.__precommitOpen = true;
+    event.__precommitPromises = [];
+    var closed = false;
+    var controller = {
+      redirect: function (url, options) {
+        if (event.__precommitOpen !== true) {
+          throw new DOMException(
+            'The navigation is no longer waiting to commit', 'InvalidStateError');
+        }
+        if (detachedNavigationWindow()) {
+          throw new DOMException('The frame of the navigation is detached', 'InvalidStateError');
+        }
+        if (event.__navigationType === 'traverse' ||
+            event.__navigationType === 'reload') {
+          throw new DOMException('This navigation cannot be redirected', 'InvalidStateError');
+        }
+        var resolved = resolveTarget(url, address());
+        if (resolved === null) {
+          throw new DOMException('The URL is not valid', 'SyntaxError');
+        }
+        if (!sameOrigin(resolved.href, address())) {
+          throw new DOMException('The URL is not same origin with the document', 'SecurityError');
+        }
+        var record = event.__destination.__record;
+        var newInfo = undefined;
+        var hasNewInfo = false;
+        var newState = undefined;
+        var hasNewState = false;
+        var newHistory = undefined;
+        if (options && typeof options === 'object') {
+          if ('info' in options && options.info !== undefined) {
+            newInfo = options.info;
+            hasNewInfo = true;
+          }
+          if ('state' in options && options.state !== undefined) {
+            if ((typeof WritableStream === 'function' &&
+                 options.state instanceof WritableStream) ||
+                (typeof SharedArrayBuffer === 'function' &&
+                 options.state instanceof SharedArrayBuffer)) {
+              throw new DOMException('The state could not be cloned', 'DataCloneError');
+            }
+            if (typeof structuredClone === 'function') {
+              try {
+                newState = structuredClone(options.state);
+              } catch (error) {
+                throw new DOMException(
+                  'The state could not be cloned', 'DataCloneError');
+              }
+            } else {
+              newState = copyState(options.state);
+            }
+            hasNewState = true;
+          }
+          if (options.history === 'push' || options.history === 'replace') {
+            newHistory = options.history;
+          } else if (options.history !== undefined) {
+            throw new TypeError('Invalid history value');
+          }
+        }
+        if (resolved.href === address()) {
+          throw new DOMException(
+            'The URL is the same as the current URL', 'InvalidStateError');
+        }
+        record.url = resolved.href;
+        if (hasNewInfo) {
+          event.__info = newInfo;
+        }
+        if (hasNewState) {
+          record.state = newState;
+          if (event.__fromAPI === true) {
+            event.__redirectState = newState;
+          }
+        }
+        if (newHistory !== undefined) {
+          event.__redirectHistory = newHistory;
+        }
+      },
+      addHandler: function (handler) {
+        if (event.__precommitOpen !== true) {
+          throw new DOMException(
+            'The navigation is no longer waiting to commit', 'InvalidStateError');
+        }
+        if (detachedNavigationWindow()) {
+          throw new DOMException('The frame of the navigation is detached', 'InvalidStateError');
+        }
+        if (typeof handler !== 'function') {
+          throw new TypeError('The handler must be a function');
+        }
+        event.__handlers.push(handler);
+        return Promise.resolve();
+      }
+    };
+    var list = event.__precommitHandlers.slice();
+    for (var index = 0; index < list.length; index++) {
+      try {
+        var result = list[index].call(undefined, controller);
+        if (result !== undefined) {
+          event.__precommitPromises.push(Promise.resolve(result));
+        }
+      } catch (error) {
+        event.__precommitPromises.push(Promise.reject(error));
+      }
+    }
+  }
+
+  function runHandlers(handlers) {
+    if (handlers.length === 0) return Promise.resolve();
+    var index = 0;
+    function next() {
+      while (index < handlers.length) {
+        var handler = handlers[index++];
+        var result;
+        try {
+          result = handler.call(undefined);
+        } catch (error) {
+          return Promise.reject(error);
+        }
+        if (result !== undefined && result !== null &&
+            (typeof result === 'object' || typeof result === 'function') &&
+            typeof result.then === 'function') {
+          return Promise.resolve(result).then(next);
+        }
+      }
+      return Promise.resolve();
+    }
+    return next();
+  }
+
   class Navigation extends EventTarget {
     constructor() {
       super();
     }
     get currentEntry() {
-      return entries[current];
+      return entries[current] || null;
+    }
+    get activation() {
+      if (!activationInitialized) {
+        activationInitialized = true;
+        var frameElement = globalThis.frameElement;
+        if (frameElement === undefined || frameElement === null) {
+          activationState = new NavigationActivation(entries[current] || null, null, 'push');
+        } else if (globalThis.__zipInitialJavascriptUrl === true) {
+          activationState = new NavigationActivation(entries[current] || null, null, 'replace');
+        }
+      }
+      return activationState;
     }
     entries() {
       return entries.slice();
@@ -694,7 +1057,7 @@ const NAVIGATION: &str = r#"
       return current < entries.length - 1;
     }
     get transition() {
-      return null;
+      return transitionState;
     }
     updateCurrentEntry(options) {
       if (options === null || typeof options !== 'object' || !('state' in options)) {
@@ -715,8 +1078,7 @@ const NAVIGATION: &str = r#"
           'The document cannot update its navigation entry', 'InvalidStateError');
       }
       var state = options.state;
-      if ((typeof WritableStream === 'function' && state instanceof WritableStream) ||
-          (typeof SharedArrayBuffer === 'function' && state instanceof SharedArrayBuffer)) {
+      if (isUnserializableState(state)) {
         throw new DOMException('The state could not be cloned', 'DataCloneError');
       }
       var cloned = state;
@@ -736,21 +1098,26 @@ const NAVIGATION: &str = r#"
       var init = options && typeof options === 'object' ? options : {};
       var resolved = resolveTarget(url, address());
       if (resolved === null) {
-        return rejectedResult(new TypeError("Failed to execute 'navigate': Invalid URL"));
+        return rejectedResult(new DOMException(
+          "Failed to execute 'navigate': Invalid URL", 'SyntaxError'));
       }
       return this.__move('push', resolved.href, init);
     }
     back(options) {
       var init = options && typeof options === 'object' ? options : {};
       if (current === 0) {
-        return rejectedResult(abortError('Cannot go back'));
+        return rejectedResult(new DOMException('Cannot go back', 'InvalidStateError'));
       }
       return this.__traverse(current - 1, init);
     }
     reload(options) {
-      abortActiveIntercept();
-      var generation = ++navigationGeneration;
       var init = options && typeof options === 'object' ? options : {};
+      if (isUnserializableState(init.state)) {
+        return rejectedResult(new DOMException('The state could not be cloned', 'DataCloneError'));
+      }
+      if (navigationBlocked()) return blockedResult();
+      abortOngoing();
+      var generation = ++navigationGeneration;
       var entry = entries[current];
       var record = RECORDS.get(entry);
       var here = address();
@@ -771,6 +1138,8 @@ const NAVIGATION: &str = r#"
         info: init.info,
         fresh: true
       });
+      event.__fromAPI = true;
+      event.__fromEntry = entry;
       var outcome = this.__dispatchNavigate(event);
       if (outcome.canceled) {
         return rejectedResult(outcome.error);
@@ -779,6 +1148,15 @@ const NAVIGATION: &str = r#"
         return rejectedResult(abortError('The navigation was aborted'));
       }
       var intercepted = event.__intercepted === true;
+      if (intercepted) prepareTransition(event);
+      var self = this;
+      if (event.__hasPrecommit === true) {
+        return this.__finishDeferred(event, function () {
+          if (intercepted) dispatchCurrentEntryChange(self, 'reload', entry);
+          prepareScroll(event, here, undefined, intercepted);
+          return entry;
+        });
+      }
       if (intercepted) {
         dispatchCurrentEntryChange(this, 'reload', entry);
       }
@@ -787,7 +1165,7 @@ const NAVIGATION: &str = r#"
         typeof frameElement === 'object';
       if (!intercepted && inFrame &&
           navigateFrameElement(frameElement, here, { mode: 'reload' })) {
-        return { committed: Promise.resolve(entry), finished: Promise.resolve(entry) };
+        return pendingResult(event);
       }
       prepareScroll(event, here, undefined, intercepted);
       return this.__finishIntercept(event, entry);
@@ -795,7 +1173,7 @@ const NAVIGATION: &str = r#"
     forward(options) {
       var init = options && typeof options === 'object' ? options : {};
       if (current >= entries.length - 1) {
-        return rejectedResult(abortError('Cannot go forward'));
+        return rejectedResult(new DOMException('Cannot go forward', 'InvalidStateError'));
       }
       return this.__traverse(current + 1, init);
     }
@@ -809,145 +1187,378 @@ const NAVIGATION: &str = r#"
       return rejectedResult(new DOMException('No entry with that key', 'InvalidStateError'));
     }
     __traverse(index, init) {
-      abortActiveIntercept();
-      var generation = ++navigationGeneration;
-      var destination = entries[index];
-      var record = RECORDS.get(destination);
-      var before = entries[current];
-      var beforeRecord = RECORDS.get(before);
-      var frameElement = globalThis.frameElement;
-      var inFrame = frameElement !== undefined && frameElement !== null &&
-        typeof frameElement === 'object';
-      var sameDocument = record.sameDocument !== false &&
-        beforeRecord.sameDocument !== false;
-      var hashChange = sameDocument &&
-        fragmentOf(record.url) !== fragmentOf(beforeRecord.url);
-      if (!sameDocument) fireBeforeUnload();
-      var traverseDestination = record;
-      if (record.state !== undefined) {
-        traverseDestination = {
-          url: record.url,
-          key: '',
-          id: '',
-          index: -1,
-          state: copyState(record.state),
-          sameDocument: record.sameDocument,
-          detached: false
+      if (activeIntercept !== null && !activeIntercept.done &&
+          activeIntercept.traverseIndex === index &&
+          activeIntercept.committed && activeIntercept.finished) {
+        return {
+          committed: activeIntercept.committed,
+          finished: activeIntercept.finished
         };
       }
-      var event = this.__navigateEvent('traverse', traverseDestination, {
-        canIntercept: sameDocument,
-        cancelable: sameDocument && !inFrame,
-        userInitiated: init.userInitiated === true,
-        hashChange: hashChange,
-        info: init.info
+      abortOngoing();
+      var self = this;
+      var resolveCommitted;
+      var rejectCommitted;
+      var resolveFinished;
+      var rejectFinished;
+      var committed = new Promise(function (resolve, reject) {
+        resolveCommitted = resolve;
+        rejectCommitted = reject;
       });
-      var outcome = this.__dispatchNavigate(event);
-      if (outcome.canceled) {
-        return rejectedResult(outcome.error);
-      }
-      if (generation !== navigationGeneration) {
-        return rejectedResult(abortError('The navigation was aborted'));
-      }
-      var intercepted = event.__intercepted === true;
-      if (!sameDocument) {
-        if (!intercepted && inFrame &&
-            navigateFrameElement(frameElement, record.url, {
+      var finished = new Promise(function (resolve, reject) {
+        resolveFinished = resolve;
+        rejectFinished = reject;
+      });
+      committed.catch(function () {});
+      finished.catch(function () {});
+      var record = {
+        event: null,
+        resolve: resolveFinished,
+        reject: rejectFinished,
+        rejectCommitted: rejectCommitted,
+        committed: committed,
+        finished: finished,
+        traverseIndex: index,
+        done: false,
+        pending: true,
+        scheduled: true
+      };
+      activeIntercept = record;
+      var pre = {
+        committed: committed,
+        finished: finished,
+        resolveCommitted: resolveCommitted,
+        rejectCommitted: rejectCommitted,
+        resolveFinished: resolveFinished,
+        rejectFinished: rejectFinished,
+        record: record
+      };
+      var begin = function () {
+        if (record.done) return;
+        var generation = ++navigationGeneration;
+        var destination = entries[index];
+        var rec = RECORDS.get(destination);
+        var before = entries[current];
+        var beforeRecord = RECORDS.get(before);
+        var frameElement = globalThis.frameElement;
+        var inFrame = frameElement !== undefined && frameElement !== null &&
+          typeof frameElement === 'object';
+        var sameDocument = rec.sameDocument !== false &&
+          beforeRecord.sameDocument !== false;
+        var hashChange = sameDocument &&
+          fragmentOf(rec.url) !== fragmentOf(beforeRecord.url);
+        if (!sameDocument) fireBeforeUnload();
+        var traverseDestination = rec;
+        if (rec.state !== undefined) {
+          traverseDestination = {
+            url: rec.url,
+            key: '',
+            id: '',
+            index: -1,
+            state: copyState(rec.state),
+            sameDocument: rec.sameDocument,
+            detached: false
+          };
+        }
+        var event = self.__navigateEvent('traverse', traverseDestination, {
+          canIntercept: sameDocument,
+          cancelable: sameDocument && !inFrame,
+          userInitiated: init.userInitiated === true,
+          hashChange: hashChange,
+          info: init.info
+        });
+        event.__fromAPI = true;
+        event.__fromEntry = before;
+        record.event = event;
+        var outcome = self.__dispatchNavigate(event);
+        if (outcome.canceled) {
+          if (!record.done) {
+            record.done = true;
+            if (activeIntercept === record) activeIntercept = null;
+            rejectCommitted(outcome.error);
+            rejectFinished(outcome.error);
+          }
+          return;
+        }
+        if (record.done) return;
+        if (generation !== navigationGeneration) {
+          record.done = true;
+          if (activeIntercept === record) activeIntercept = null;
+          var aborted = abortError('The navigation was aborted');
+          rejectCommitted(aborted);
+          rejectFinished(aborted);
+          return;
+        }
+        var intercepted = event.__intercepted === true;
+        if (intercepted) prepareTransition(event);
+        if (!sameDocument && !intercepted && inFrame &&
+            navigateFrameElement(frameElement, rec.url, {
               mode: 'traverse',
               targetIndex: index
             })) {
-          return { committed: Promise.resolve(destination), finished: Promise.resolve(destination) };
+          record.event = event;
+          activeIntercept = record;
+          return;
         }
-        beforeRecord.scrollY = currentScrollY();
-        current = index;
-        reindex();
-        commitLocation(record.url);
-        if (intercepted) {
-          prepareScroll(event, record.url, record.scrollY, intercepted);
-          dispatchCurrentEntryChange(this, 'traverse', before);
-        } else {
-          setTargetFragment(record.url);
+        var commitTraverse = function () {
+          if (!sameDocument) {
+            beforeRecord.scrollY = currentScrollY();
+            current = index;
+            reindex();
+            commitLocation(rec.url);
+            if (intercepted) {
+              prepareScroll(event, rec.url, rec.scrollY, intercepted);
+              dispatchCurrentEntryChange(self, 'traverse', before);
+            } else {
+              setTargetFragment(rec.url);
+            }
+            return destination;
+          }
+          beforeRecord.scrollY = currentScrollY();
+          current = index;
+          reindex();
+          commitLocation(rec.url);
+          if (typeof globalThis.__zipHistorySetIndex === 'function') {
+            globalThis.__zipHistorySetIndex(index);
+          }
+          if (intercepted) {
+            dispatchCurrentEntryChange(self, 'traverse', before);
+          }
+          if (typeof globalThis.__zipDispatchPopState === 'function') {
+            var stateText = typeof globalThis.__zipHistoryCurrentStateText === 'function'
+              ? globalThis.__zipHistoryCurrentStateText() : '';
+            globalThis.__zipDispatchPopState(stateText);
+          }
+          prepareScroll(event, rec.url, rec.scrollY, intercepted);
+          if (!intercepted) {
+            Promise.resolve().then(function () {
+              dispatchCurrentEntryChange(self, 'traverse', before);
+            });
+          }
+          return destination;
+        };
+        if (event.__hasPrecommit === true) {
+          self.__finishDeferred(event, commitTraverse, pre);
+          return;
         }
-        return this.__finishIntercept(event, destination);
+        var entry = commitTraverse();
+        self.__finishIntercept(event, entry, pre);
+      };
+      if (typeof setTimeout === 'function') {
+        setTimeout(begin, 0);
+      } else {
+        Promise.resolve().then(begin);
       }
-      beforeRecord.scrollY = currentScrollY();
-      current = index;
-      reindex();
-      commitLocation(record.url);
-      if (typeof globalThis.__zipHistorySetIndex === 'function') {
-        globalThis.__zipHistorySetIndex(index);
-      }
-      if (typeof globalThis.__zipDispatchPopState === 'function') {
-        var stateText = typeof globalThis.__zipHistoryCurrentStateText === 'function'
-          ? globalThis.__zipHistoryCurrentStateText() : '';
-        globalThis.__zipDispatchPopState(stateText);
-      }
-      prepareScroll(event, record.url, record.scrollY, intercepted);
-      var self = this;
-      Promise.resolve().then(function () {
-        dispatchCurrentEntryChange(self, 'traverse', before);
-      });
-      return this.__finishIntercept(event, destination);
+      return { committed: committed, finished: finished };
     }
-    __finishIntercept(event, entry) {
+    __startFinish(event, entry, record, resolveFinished, rejectFinished) {
       var self = this;
-      var committed = Promise.resolve(entry);
-      var finish = function () {
+      function success() {
+        if (record.done) return;
+        record.done = true;
+        if (activeIntercept === record) activeIntercept = null;
         if (event.__scrollMode === 'after-transition' && event.__scrollDone !== true &&
             event.__scrollGeneration === scrollGeneration) {
           event.__scrollDone = true;
           applyScrollForURL(event.__destination.url, event.__scrollRestore);
         }
+        resetFocusForEvent(event);
         event.__finished = true;
         self.dispatchEvent(trustEvent(new Event('navigatesuccess')));
-      };
-      if (event.__zipPendingHandler !== true) {
-        if (event.__intercepted === true) {
-          var pendingFinished = new Promise(function (resolve, reject) {
-            var record = { event: event, resolve: resolve, reject: reject, done: false };
-            activeIntercept = record;
-            Promise.resolve().then(function () {
-              if (record.done) return;
-              record.done = true;
-              if (activeIntercept === record) activeIntercept = null;
-              finish();
-              resolve(entry);
-            });
-          });
-          pendingFinished.catch(function () {});
-          return { committed: committed, finished: pendingFinished };
+        clearTransition(event);
+        if (typeof event.__resolveCommitted === 'function') {
+          event.__resolveCommitted(entry);
         }
-        Promise.resolve().then(finish);
-        return { committed: committed, finished: Promise.resolve(entry) };
+        resolveFinished(entry);
+        if (typeof event.__transitionResolve === 'function') {
+          event.__transitionResolve(undefined);
+        }
       }
-      var finished = new Promise(function (resolve, reject) {
-        var record = { event: event, resolve: resolve, reject: reject, done: false };
+      function failure(error) {
+        if (record.done) return;
+        record.done = true;
+        if (activeIntercept === record) activeIntercept = null;
+        event.__finished = true;
+        resetFocusForEvent(event);
+        self.dispatchEvent(navigateErrorEvent(error, event.__zipAddress));
+        clearTransition(event);
+        if (typeof event.__rejectCommitted === 'function') {
+          event.__rejectCommitted(error);
+        }
+        rejectFinished(error);
+        if (typeof event.__transitionReject === 'function') {
+          event.__transitionReject(error);
+        }
+      }
+      var handlers = event.__handlers || [];
+      if (event.__intercepted === true || event.__hasPrecommit === true) {
+        if (handlers.length > 0) {
+          var chain;
+          try {
+            chain = runHandlers(handlers);
+          } catch (error) {
+            chain = Promise.reject(error);
+          }
+          Promise.resolve(chain).then(success, failure);
+        } else {
+          Promise.resolve().then(success);
+        }
+      } else {
+        Promise.resolve().then(success);
+      }
+    }
+    __finishIntercept(event, entry, pre) {
+      if (pre === undefined || pre === null) {
+        if (isCrossDocumentNonIntercept(event)) {
+          return pendingResult(event);
+        }
+      }
+      var committed;
+      var finished;
+      var resolveFinished;
+      var rejectFinished;
+      var record;
+      if (pre !== undefined && pre !== null) {
+        committed = pre.committed;
+        finished = pre.finished;
+        resolveFinished = pre.resolveFinished;
+        rejectFinished = pre.rejectFinished;
+        record = pre.record;
+        record.event = event;
+        if (record.done) return { committed: committed, finished: finished };
         activeIntercept = record;
-        event.__handled.then(function () {
-          if (record.done) return;
-          record.done = true;
-          if (activeIntercept === record) activeIntercept = null;
-          finish();
-          resolve(entry);
-        }, function (error) {
-          if (record.done) return;
-          record.done = true;
-          if (activeIntercept === record) activeIntercept = null;
-          event.__finished = true;
-          self.dispatchEvent(navigateErrorEvent(error, event.__zipAddress));
-          reject(error);
+        record.pending = false;
+        prepareTransition(event);
+        pre.resolveCommitted(entry);
+      } else {
+        finished = new Promise(function (resolve, reject) {
+          resolveFinished = resolve;
+          rejectFinished = reject;
         });
+        finished.catch(function () {});
+        var rejectCommitted;
+        if (event.__intercepted === true) {
+          committed = Promise.resolve(entry);
+        } else {
+          var resolveCommitted;
+          committed = new Promise(function (resolve, reject) {
+            resolveCommitted = resolve;
+            rejectCommitted = reject;
+          });
+          committed.catch(function () {});
+          event.__resolveCommitted = resolveCommitted;
+          event.__rejectCommitted = rejectCommitted;
+        }
+        prepareTransition(event);
+        record = {
+          event: event,
+          resolve: resolveFinished,
+          reject: rejectFinished,
+          rejectCommitted: rejectCommitted,
+          done: false
+        };
+        activeIntercept = record;
+      }
+      this.__startFinish(event, entry, record, resolveFinished, rejectFinished);
+      return { committed: committed, finished: finished };
+    }
+    __finishDeferred(event, commit, pre) {
+      var self = this;
+      var resolveCommitted;
+      var rejectCommitted;
+      var resolveFinished;
+      var rejectFinished;
+      var committed;
+      var finished;
+      var record;
+      if (pre !== undefined && pre !== null) {
+        committed = pre.committed;
+        finished = pre.finished;
+        resolveCommitted = pre.resolveCommitted;
+        rejectCommitted = pre.rejectCommitted;
+        resolveFinished = pre.resolveFinished;
+        rejectFinished = pre.rejectFinished;
+        record = pre.record;
+        record.event = event;
+        record.pending = true;
+        if (record.done) return { committed: committed, finished: finished };
+        activeIntercept = record;
+        prepareTransition(event);
+      } else {
+        committed = new Promise(function (resolve, reject) {
+          resolveCommitted = resolve;
+          rejectCommitted = reject;
+        });
+        finished = new Promise(function (resolve, reject) {
+          resolveFinished = resolve;
+          rejectFinished = reject;
+        });
+        committed.catch(function () {});
+        finished.catch(function () {});
+        prepareTransition(event);
+        record = {
+          event: event,
+          resolve: resolveFinished,
+          reject: rejectFinished,
+          rejectCommitted: rejectCommitted,
+          done: false,
+          pending: true
+        };
+        activeIntercept = record;
+      }
+      var promises = event.__precommitPromises || [];
+      var wait = promises.length === 0 ? Promise.resolve() : Promise.all(promises);
+      wait.then(function () {
+        if (record.done) return;
+        var entry;
+        try {
+          entry = commit();
+        } catch (error) {
+          record.done = true;
+          if (activeIntercept === record) activeIntercept = null;
+          event.__precommitOpen = false;
+          event.__finished = true;
+          resetFocusForEvent(event);
+          self.dispatchEvent(navigateErrorEvent(error, event.__zipAddress));
+          rejectCommitted(error);
+          rejectFinished(error);
+          return;
+        }
+        event.__precommitOpen = false;
+        record.pending = false;
+        if (record.done) return;
+        resolveCommitted(entry);
+        self.__startFinish(event, entry, record, resolveFinished, rejectFinished);
+      }, function (error) {
+        if (record.done) return;
+        record.done = true;
+        if (activeIntercept === record) activeIntercept = null;
+        event.__precommitOpen = false;
+        event.__finished = true;
+        if (event.__zipController !== null && event.__zipController !== undefined) {
+          try {
+            event.__zipController.abort(error);
+          } catch (ignored) {}
+        }
+        resetFocusForEvent(event);
+        self.dispatchEvent(navigateErrorEvent(error, event.__zipAddress));
+        rejectCommitted(error);
+        rejectFinished(error);
       });
-      finished.catch(function () {});
       return { committed: committed, finished: finished };
     }
     __move(type, url, init) {
-      abortActiveIntercept();
+      if (isUnserializableState(init.state)) {
+        return rejectedResult(new DOMException('The state could not be cloned', 'DataCloneError'));
+      }
+      if (navigationBlocked()) return blockedResult();
+      abortOngoing();
       var generation = ++navigationGeneration;
       var before = entries[current];
       var beforeRecord = RECORDS.get(before);
       var here = address();
-      var sameDocument = sameDocumentURL(url, here);
+      var sameDocument = sameDocumentURL(url, here) &&
+        !(url === here && fragmentOf(here) === '');
       var mode = init.history === 'replace' || init.history === 'push'
         ? init.history : 'auto';
       if (mode === 'auto') {
@@ -982,60 +1593,94 @@ const NAVIGATION: &str = r#"
         formData: init.formData,
         fresh: true
       });
+      event.__fromAPI = true;
+      event.__fromEntry = before;
       var outcome = this.__dispatchNavigate(event);
       if (outcome.canceled) {
         return rejectedResult(outcome.error);
+      }
+      if (detachedNavigationWindow()) {
+        var detachedError = abortError('The navigation was aborted');
+        if (event.__zipController !== null && event.__zipController !== undefined &&
+            event.__zipController.signal.aborted !== true) {
+          try { event.__zipController.abort(detachedError); } catch (ignored) {}
+        }
+        this.dispatchEvent(navigateErrorEvent(detachedError, event.__zipAddress));
+        return rejectedResult(detachedError);
       }
       if (generation !== navigationGeneration) {
         return rejectedResult(abortError('The navigation was aborted'));
       }
       var intercepted = event.__intercepted === true;
-      if (!sameDocument) {
-        var frameElement = globalThis.frameElement;
-        var inFrame = frameElement !== undefined && frameElement !== null &&
-          typeof frameElement === 'object';
-        if (!intercepted && inFrame &&
-            navigateFrameElement(frameElement, url, {
-              mode: history,
-              state: init.state
-            })) {
-          return { committed: Promise.resolve(provisional), finished: Promise.resolve(provisional) };
+      if (intercepted) prepareTransition(event);
+      var self = this;
+      var commitMove = function () {
+        var finalURL = event.__destination.__record.url;
+        var finalType = event.__redirectHistory === 'push' ||
+          event.__redirectHistory === 'replace' ? event.__redirectHistory : history;
+        var finalState = event.__fromAPI === true
+          ? event.__destination.__record.state : init.state;
+        var finalKey = finalType === history ? key
+          : (finalType === 'replace' ? beforeRecord.key : uuid());
+        var finalId = finalType === history ? id : uuid();
+        if (!sameDocument) {
+          var frameElement = globalThis.frameElement;
+          var inFrame = frameElement !== undefined && frameElement !== null &&
+            typeof frameElement === 'object';
+          if (!intercepted && inFrame &&
+              navigateFrameElement(frameElement, finalURL, {
+                mode: finalType,
+                state: finalState
+              })) {
+            return provisional;
+          }
+          beforeRecord.scrollY = currentScrollY();
+          var crossEntry = createEntry(finalURL, finalKey, finalId, finalState, intercepted);
+          var crossRemoved = [];
+          if (finalType === 'replace') {
+            beforeRecord.index = -1;
+            entries[current] = crossEntry;
+            crossRemoved.push(before);
+          } else {
+            crossRemoved = truncateEntries(current + 1);
+            entries.push(crossEntry);
+            current = entries.length - 1;
+          }
+          reindex();
+          commitLocation(finalURL);
+          syncHistoryEntry(finalURL, finalState, finalType);
+          if (intercepted) {
+            dispatchCurrentEntryChange(self, finalType, before);
+            disposeEntries(crossRemoved);
+          }
+          prepareScroll(event, finalURL, undefined, intercepted);
+          return entries[current];
         }
         beforeRecord.scrollY = currentScrollY();
-        var entry = createEntry(url, key, id, init.state, intercepted);
-        if (history === 'replace') {
+        var entry = createEntry(finalURL, finalKey, finalId, finalState, true);
+        var removed = [];
+        if (finalType === 'replace') {
           beforeRecord.index = -1;
           entries[current] = entry;
+          removed.push(before);
         } else {
-          truncateEntries(current + 1);
+          removed = truncateEntries(current + 1);
           entries.push(entry);
           current = entries.length - 1;
         }
         reindex();
-        commitLocation(url);
-        syncHistoryEntry(url, init.state, history);
-        if (intercepted) {
-          dispatchCurrentEntryChange(this, navigationType, before);
-        }
-        prepareScroll(event, url, undefined, intercepted);
-        return this.__finishIntercept(event, entries[current]);
+        commitLocation(finalURL);
+        syncHistoryEntry(finalURL, finalState, finalType);
+        prepareScroll(event, finalURL, undefined, intercepted);
+        dispatchCurrentEntryChange(self, finalType, before);
+        disposeEntries(removed);
+        return entries[current];
+      };
+      if (event.__hasPrecommit === true) {
+        return this.__finishDeferred(event, commitMove);
       }
-      beforeRecord.scrollY = currentScrollY();
-      var entry = createEntry(url, key, id, init.state, true);
-      if (history === 'replace') {
-        beforeRecord.index = -1;
-        entries[current] = entry;
-      } else {
-        truncateEntries(current + 1);
-        entries.push(entry);
-        current = entries.length - 1;
-      }
-      reindex();
-      commitLocation(url);
-      syncHistoryEntry(url, init.state, history);
-      prepareScroll(event, url, undefined, intercepted);
-      dispatchCurrentEntryChange(this, navigationType, before);
-      return this.__finishIntercept(event, entries[current]);
+      var entry = commitMove();
+      return this.__finishIntercept(event, entry);
     }
     __navigateEvent(navigationType, record, fields) {
       var controller = typeof AbortController === 'function' ? new AbortController() : null;
@@ -1054,6 +1699,7 @@ const NAVIGATION: &str = r#"
         formData: fields.formData
       });
       event.__trusted = true;
+      event.__focusGeneration = focusGenerationNow();
       trustEvent(event);
       Object.defineProperty(event, '__zipController', { value: controller, configurable: true });
       Object.defineProperty(event, '__zipWindow', { value: globalThis, configurable: true });
@@ -1062,7 +1708,12 @@ const NAVIGATION: &str = r#"
     }
     __dispatchNavigate(event) {
       var controller = event.__zipController;
-      this.dispatchEvent(event);
+      currentNavigateEvent = event;
+      try {
+        this.dispatchEvent(event);
+      } finally {
+        currentNavigateEvent = null;
+      }
       event.__dispatchComplete = true;
       if (event.defaultPrevented) {
         if (controller !== null) {
@@ -1076,6 +1727,7 @@ const NAVIGATION: &str = r#"
         });
         return { canceled: true, error: reason };
       }
+      applyPrecommitHandlers(event);
       return { canceled: false };
     }
   }
@@ -1086,6 +1738,37 @@ const NAVIGATION: &str = r#"
   Object.defineProperty(Navigation.prototype, Symbol.toStringTag, {
     value: 'Navigation', configurable: true
   });
+
+  function pendingResult(event) {
+    var resolveCommitted;
+    var rejectCommitted;
+    var resolveFinished;
+    var rejectFinished;
+    var committed = new Promise(function (resolve, reject) {
+      resolveCommitted = resolve;
+      rejectCommitted = reject;
+    });
+    var finished = new Promise(function (resolve, reject) {
+      resolveFinished = resolve;
+      rejectFinished = reject;
+    });
+    committed.catch(function () {});
+    finished.catch(function () {});
+    var record = {
+      event: event,
+      resolve: resolveFinished,
+      reject: rejectFinished,
+      rejectCommitted: rejectCommitted,
+      done: false
+    };
+    activeIntercept = record;
+    return { committed: committed, finished: finished };
+  }
+
+  function isCrossDocumentNonIntercept(event) {
+    return event.__intercepted !== true && event.__destination !== undefined &&
+      event.__destination !== null && event.__destination.sameDocument === false;
+  }
 
   function rejectedResult(error) {
     var committed = Promise.reject(error);
@@ -1100,6 +1783,7 @@ const NAVIGATION: &str = r#"
   globalThis.NavigateEvent = NavigateEvent;
   globalThis.NavigationCurrentEntryChangeEvent = NavigationCurrentEntryChangeEvent;
   globalThis.NavigationDestination = NavigationDestination;
+  globalThis.NavigationTransition = NavigationTransition;
 
   var instance = new Navigation();
 
@@ -1142,15 +1826,31 @@ const NAVIGATION: &str = r#"
   }
 
   function navigateFromEnvironment(url, state, type, userInitiated, flags) {
-    abortActiveIntercept();
+    abortOngoing();
     var generation = ++navigationGeneration;
     flags = flags || {};
+    var referrerPolicy = '';
+    if (flags.sourceElement !== undefined && flags.sourceElement !== null &&
+        typeof globalThis.__zipReferrerPolicyOf === 'function') {
+      try {
+        referrerPolicy = globalThis.__zipReferrerPolicyOf(flags.sourceElement);
+      } catch (error) {}
+    }
+    if (referrerPolicy === '' && globalThis.frameElement &&
+        typeof globalThis.__zipReferrerPolicyOf === 'function') {
+      try {
+        referrerPolicy = globalThis.__zipReferrerPolicyOf(globalThis.document);
+      } catch (error) {}
+    }
     var kind = type === 'replace' ? 'replace' : 'push';
     var here = address();
     var resolved = resolveTarget(url, here);
     var target = resolved === null ? here : resolved.href;
     var sameDocument = flags.crossDocument === true ? false :
       (flags.sameDocument === true || sameDocumentURL(target, here));
+    if (target === here && flags.historyAPI !== true && flags.forcePush !== true) {
+      sameDocument = false;
+    }
     if (kind === 'push' && sameDocument && flags.historyAPI !== true &&
         flags.forcePush !== true && globalThis.__zipDocumentLoaded !== true) {
       kind = 'replace';
@@ -1199,7 +1899,8 @@ const NAVIGATION: &str = r#"
         !sameOrigin(target, parentHref)) {
       if (navigateFrameElement(frameElement, target, {
         mode: kind,
-        state: entryState
+        state: entryState,
+        referrerPolicy: referrerPolicy
       })) {
         return true;
       }
@@ -1212,6 +1913,12 @@ const NAVIGATION: &str = r#"
         if (sourceView && (sourceView.__zipOpaqueOrigin === true ||
             sourceView.origin === 'null' ||
             (sourceView.location && sourceView.location.origin === 'null'))) {
+          sourceElement = null;
+        }
+        if (sourceElement !== null && sourceView && sourceView.location &&
+            typeof sourceView.location.origin === 'string' &&
+            sourceView.location.origin !== originOf(here) &&
+            sourceView.location.origin !== 'null') {
           sourceElement = null;
         }
         if (sourceElement !== null && sourceView && sourceView.frameElement &&
@@ -1233,6 +1940,7 @@ const NAVIGATION: &str = r#"
       formData: flags.formData,
       fresh: true
     });
+    event.__fromEntry = before;
     var outcome = instance.__dispatchNavigate(event);
     if (outcome.canceled) {
       return false;
@@ -1241,68 +1949,94 @@ const NAVIGATION: &str = r#"
       return false;
     }
     var intercepted = event.__intercepted === true;
-    if (!sameDocument) {
-      if (!intercepted && inFrame &&
-          navigateFrameElement(frameElement, target, {
-            mode: kind,
-            state: entryState
-          })) {
-        return true;
+    if (intercepted) prepareTransition(event);
+    var self = instance;
+    var commitEnvironment = function () {
+      var finalURL = event.__destination.__record.url;
+      var finalType = event.__redirectHistory === 'push' ||
+        event.__redirectHistory === 'replace' ? event.__redirectHistory : kind;
+      var finalState = event.__fromAPI === true
+        ? event.__destination.__record.state : entryState;
+      var finalKey = finalType === kind ? key
+        : (finalType === 'replace' ? beforeRecord.key : uuid());
+      var finalId = finalType === kind ? id : uuid();
+      var finalSuppress = stripHash(here) === 'about:blank' &&
+        stripHash(finalURL) === 'about:blank';
+      if (!sameDocument) {
+        if (!intercepted && inFrame &&
+            navigateFrameElement(frameElement, finalURL, {
+              mode: finalType,
+              state: finalState,
+              referrerPolicy: referrerPolicy
+            })) {
+          return true;
+        }
+        if (flags.noScroll !== true) {
+          beforeRecord.scrollY = currentScrollY();
+        }
+        var crossEntry = createEntry(finalURL, finalKey, finalId, finalState, intercepted);
+        var crossRemoved = [];
+        if (finalType === 'replace') {
+          beforeRecord.index = -1;
+          entries[current] = crossEntry;
+          crossRemoved.push(before);
+        } else {
+          crossRemoved = truncateEntries(current + 1);
+          entries.push(crossEntry);
+          current = entries.length - 1;
+        }
+        reindex();
+        commitLocation(finalURL);
+        if (flags.skipHistorySync !== true) {
+          syncHistoryEntry(finalURL, finalState, finalType);
+        }
+        if (intercepted && !finalSuppress) {
+          dispatchCurrentEntryChange(self, finalType, before);
+          disposeEntries(crossRemoved);
+        }
+        prepareScroll(event, finalURL, undefined, intercepted);
+        self.__finishIntercept(event, entries[current]);
+        return intercepted ? 'intercepted' : true;
       }
       if (flags.noScroll !== true) {
         beforeRecord.scrollY = currentScrollY();
       }
-      var crossEntry = createEntry(target, key, id, entryState, intercepted);
-      if (kind === 'replace') {
+      var entry = createEntry(finalURL, finalKey, finalId, finalState, true);
+      var removed = [];
+      if (finalType === 'replace') {
         beforeRecord.index = -1;
-        entries[current] = crossEntry;
+        entries[current] = entry;
+        removed.push(before);
       } else {
-        truncateEntries(current + 1);
-        entries.push(crossEntry);
+        removed = truncateEntries(current + 1);
+        entries.push(entry);
         current = entries.length - 1;
       }
       reindex();
-      commitLocation(target);
+      commitLocation(finalURL);
       if (flags.skipHistorySync !== true) {
-        syncHistoryEntry(target, entryState, kind);
+        syncHistoryEntry(finalURL, finalState, finalType);
       }
-      if (intercepted && !suppressChange) {
-        dispatchCurrentEntryChange(instance, kind, before);
+      if (flags.noScroll !== true) {
+        prepareScroll(event, finalURL, undefined, intercepted);
+      } else {
+        setTargetFragment(finalURL);
       }
-      prepareScroll(event, target, undefined, intercepted);
-      instance.__finishIntercept(event, entries[current]);
+      if (!finalSuppress) {
+        dispatchCurrentEntryChange(self, finalType, before);
+        disposeEntries(removed);
+      }
+      self.__finishIntercept(event, entries[current]);
+      if (hashChange && flags.noHashChangeEvent !== true) {
+        dispatchHashChange(here, finalURL);
+      }
       return intercepted ? 'intercepted' : true;
+    };
+    if (event.__hasPrecommit === true) {
+      instance.__finishDeferred(event, commitEnvironment);
+      return true;
     }
-    if (flags.noScroll !== true) {
-      beforeRecord.scrollY = currentScrollY();
-    }
-    var entry = createEntry(target, key, id, entryState, true);
-    if (kind === 'replace') {
-      beforeRecord.index = -1;
-      entries[current] = entry;
-    } else {
-      truncateEntries(current + 1);
-      entries.push(entry);
-      current = entries.length - 1;
-    }
-    reindex();
-    commitLocation(target);
-    if (flags.skipHistorySync !== true) {
-      syncHistoryEntry(target, entryState, kind);
-    }
-    if (flags.noScroll !== true) {
-      prepareScroll(event, target, undefined, intercepted);
-    } else {
-      setTargetFragment(target);
-    }
-    if (!suppressChange) {
-      dispatchCurrentEntryChange(instance, kind, before);
-    }
-    instance.__finishIntercept(event, entries[current]);
-    if (hashChange && flags.noHashChangeEvent !== true) {
-      dispatchHashChange(here, target);
-    }
-    return intercepted ? 'intercepted' : true;
+    return commitEnvironment();
   }
 
   globalThis.__zipNavigationHistoryChange = function (url, state, type) {
@@ -1338,7 +2072,7 @@ const NAVIGATION: &str = r#"
     return instance.reload();
   };
   globalThis.__zipNavigationSrcdoc = function (url) {
-    abortActiveIntercept();
+    abortOngoing();
     var destinationRecord = {
       url: String(url),
       key: '',
@@ -1363,6 +2097,7 @@ const NAVIGATION: &str = r#"
     return !outcome.canceled;
   };
   globalThis.__zipNavigationHistoryTraverse = function (index, url, state) {
+    abortOngoing();
     if (!(index >= 0 && index < entries.length)) return true;
     var destination = entries[index];
     var record = RECORDS.get(destination);
@@ -1387,6 +2122,7 @@ const NAVIGATION: &str = r#"
       hashChange: hashChange,
       info: undefined
     });
+    event.__fromEntry = before;
     var outcome = instance.__dispatchNavigate(event);
     if (outcome.canceled) {
       return false;
@@ -1422,15 +2158,66 @@ const NAVIGATION: &str = r#"
     instance.__finishIntercept(event, entries[current]);
     return true;
   };
+  globalThis.__zipNavigationStop = function () {
+    if (currentNavigateEvent !== null && currentNavigateEvent !== undefined) {
+      try {
+        currentNavigateEvent.preventDefault();
+      } catch (ignored) {}
+      var controller = currentNavigateEvent.__zipController;
+      if (controller !== null && controller !== undefined) {
+        try {
+          controller.abort(abortError('The navigation was aborted'));
+        } catch (ignored) {}
+      }
+    }
+    if (activeIntercept !== null && !activeIntercept.done) {
+      abortOngoing();
+    }
+  };
+  globalThis.__zipNavigationPruneForward = function () {
+    if (current >= entries.length - 1) return;
+    var removed = [];
+    var removedKeys = {};
+    for (var index = current + 1; index < entries.length; index++) {
+      var entry = entries[index];
+      var record = RECORDS.get(entry);
+      if (record !== undefined) removedKeys[record.key] = true;
+      removed.push(entry);
+    }
+    var abort = false;
+    if (activeIntercept !== null && !activeIntercept.done &&
+        activeIntercept.event !== null && activeIntercept.event !== undefined &&
+        activeIntercept.event.__destination !== undefined) {
+      var key = activeIntercept.event.__destination.key;
+      if (key !== '' && removedKeys[key] === true) abort = true;
+    }
+    if (abort) abortOngoing();
+    for (var index = 0; index < removed.length; index++) {
+      var record = RECORDS.get(removed[index]);
+      if (record !== undefined) record.index = -1;
+    }
+    entries.length = current + 1;
+    for (var index = 0; index < removed.length; index++) {
+      fireDispose(removed[index]);
+    }
+  };
   globalThis.__zipNavigationMarkCrossDocument = function () {
     for (var index = 0; index < entries.length; index++) {
       RECORDS.get(entries[index]).sameDocument = false;
     }
   };
-  globalThis.__zipNavigationDetach = function () {
+  globalThis.__zipNavigationDetach = function (keepPending) {
+    if (keepPending !== true) abortOngoing();
     for (var index = 0; index < entries.length; index++) {
-      RECORDS.get(entries[index]).detached = true;
+      var record = RECORDS.get(entries[index]);
+      record.detached = true;
+      record.index = -1;
+      record.sameDocument = false;
     }
+    entries.length = 0;
+    current = 0;
+    activationState = null;
+    activationInitialized = true;
   };
   globalThis.__zipNavigationExport = function () {
     var list = [];
@@ -1445,7 +2232,20 @@ const NAVIGATION: &str = r#"
         scrollY: record.scrollY
       });
     }
-    return { entries: list, current: current, scrollY: currentScrollY() };
+    var oldActivation = activationInitialized ? activationState : null;
+    if (!activationInitialized) {
+      var frameElement = globalThis.frameElement;
+      if (frameElement !== undefined && frameElement !== null &&
+          address() !== 'about:blank') {
+        oldActivation = new NavigationActivation(entries[current] || null, null, 'replace');
+      }
+    }
+    return {
+      entries: list,
+      current: current,
+      scrollY: currentScrollY(),
+      activation: oldActivation
+    };
   };
   globalThis.__zipNavigationImport = function (transfer, url, mode, targetIndex) {
     if (transfer === null || transfer === undefined ||
@@ -1453,11 +2253,31 @@ const NAVIGATION: &str = r#"
         typeof transfer.entries.length !== 'number' || transfer.entries.length === 0) {
       return;
     }
+    var oldActivation = transfer.activation === undefined ? null : transfer.activation;
+    var oldCurrentItem = transfer.entries[transfer.current] || null;
+    if (oldActivation === null && mode === 'push') mode = 'replace';
     var newOrigin = originOf(url);
+    if (mode === 'javascript' && oldCurrentItem !== null) {
+      newOrigin = originOf(oldCurrentItem.url);
+    }
+    if (url === 'about:blank' || url === 'about:srcdoc') {
+      var parentOrigin = '';
+      try {
+        if (globalThis.parent && globalThis.parent !== globalThis &&
+            globalThis.parent.location &&
+            typeof globalThis.parent.location.href === 'string') {
+          parentOrigin = originOf(globalThis.parent.location.href);
+        }
+      } catch (error) {}
+      if (parentOrigin !== '') newOrigin = parentOrigin;
+      else if (oldCurrentItem !== null) newOrigin = originOf(oldCurrentItem.url);
+    } else if (url.slice(0, 5) === 'blob:' && oldCurrentItem !== null) {
+      newOrigin = originOf(oldCurrentItem.url);
+    }
     var kept = [];
     for (var index = 0; index < transfer.entries.length; index++) {
       var item = transfer.entries[index];
-      if (originOf(item.url) === newOrigin) {
+      if (mode === 'javascript' || originOf(item.url) === newOrigin) {
         kept.push(item);
       }
     }
@@ -1495,8 +2315,15 @@ const NAVIGATION: &str = r#"
       }
       if (entries.length > 0) RECORDS.get(entries[current]).sameDocument = true;
     } else if (mode === 'replace') {
-      var replaced = createEntry(url, uuid(), uuid(), undefined, true);
+      var replacedKey = oldCurrentItem !== null ? oldCurrentItem.key : uuid();
+      var replaced = createEntry(url, replacedKey, uuid(), undefined, true);
       entries[current] = replaced;
+    } else if (mode === 'javascript') {
+      if (entries.length > 0) {
+        var jsRecord = RECORDS.get(entries[current]);
+        entries[current] = createEntry(
+          jsRecord.url, jsRecord.key, uuid(), jsRecord.state, true);
+      }
     } else {
       var added = createEntry(url, uuid(), uuid(), undefined, true);
       if (entries.length === 0) {
@@ -1509,6 +2336,45 @@ const NAVIGATION: &str = r#"
       }
     }
     reindex();
+    var activationFrom = null;
+    if (oldActivation === null) {
+      activationState = new NavigationActivation(entries[current] || null, null, 'replace');
+    } else if (mode === 'reload') {
+      activationState = new NavigationActivation(
+        entries[current] || null, entries[current] || null, 'reload');
+    } else if (mode === 'traverse') {
+      if (oldCurrentItem !== null) {
+        for (var fromIndex = 0; fromIndex < entries.length; fromIndex++) {
+          if (RECORDS.get(entries[fromIndex]).key === oldCurrentItem.key) {
+            activationFrom = entries[fromIndex];
+            break;
+          }
+        }
+      }
+      activationState = new NavigationActivation(
+        entries[current] || null, activationFrom, 'traverse');
+    } else if (mode === 'replace' || mode === 'javascript') {
+      if (oldCurrentItem !== null && originOf(oldCurrentItem.url) === newOrigin) {
+        activationFrom = createEntry(
+          oldCurrentItem.url, oldCurrentItem.key, oldCurrentItem.id,
+          oldCurrentItem.state, false);
+        RECORDS.get(activationFrom).index = -1;
+      }
+      activationState = new NavigationActivation(
+        entries[current] || null, activationFrom, 'replace');
+    } else {
+      if (oldCurrentItem !== null) {
+        for (var fromIndex = 0; fromIndex < entries.length; fromIndex++) {
+          if (RECORDS.get(entries[fromIndex]).key === oldCurrentItem.key) {
+            activationFrom = entries[fromIndex];
+            break;
+          }
+        }
+      }
+      activationState = new NavigationActivation(
+        entries[current] || null, activationFrom, 'push');
+    }
+    activationInitialized = true;
     if (typeof globalThis.__zipHistoryRestore === 'function') {
       var urls = [];
       var states = [];
@@ -1541,6 +2407,13 @@ const NAVIGATION: &str = r#"
     if (typeof id === 'string' && id !== '') record.id = id;
   };
   globalThis.__zipNavigationAbort = function () {
+    if (currentNavigateEvent !== null && currentNavigateEvent !== undefined) {
+      var controller = currentNavigateEvent.__zipController;
+      if (controller !== null && controller !== undefined &&
+          controller.signal.aborted !== true) {
+        try { controller.abort(abortError('The navigation was aborted')); } catch (ignored) {}
+      }
+    }
     var pending = instance.__zipPending || [];
     instance.__zipPending = [];
     for (var index = 0; index < pending.length; index++) {
@@ -1569,11 +2442,13 @@ const NAVIGATION: &str = r#"
     if (initial === null) return object;
     var hereHref = initial.href;
     var hereUrl = initial.url;
+    var searchValue = hereUrl.search;
     function sync(value) {
       var resolved = resolveTarget(value, hereHref);
       if (resolved === null) return;
       hereHref = resolved.href;
       hereUrl = resolved.url;
+      searchValue = hereUrl.search;
       try {
         object.origin = hereUrl.origin;
         object.protocol = hereUrl.protocol;
@@ -1581,7 +2456,6 @@ const NAVIGATION: &str = r#"
         object.hostname = hereUrl.hostname;
         object.port = hereUrl.port;
         object.pathname = hereUrl.pathname;
-        object.search = hereUrl.search;
       } catch (error) {}
     }
     function go(value, kind) {
@@ -1620,6 +2494,21 @@ const NAVIGATION: &str = r#"
         var base = stripHash(hereHref);
         var target = text === '' ? base : base + text;
         go(target, 'push');
+      },
+      enumerable: true,
+      configurable: true
+    });
+    Object.defineProperty(object, 'search', {
+      get: function () { return searchValue; },
+      set: function (value) {
+        var text = String(value);
+        if (text !== '' && text.charAt(0) !== '?') text = '?' + text;
+        var url = null;
+        try {
+          url = new URL(hereHref);
+          url.search = text;
+        } catch (error) { return; }
+        go(url.href, 'push');
       },
       enumerable: true,
       configurable: true

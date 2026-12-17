@@ -13,7 +13,7 @@ number, and keep the other sections free of counts.
 Counts from runs on 2026-12-14, 2026-12-15 and 2026-12-16, at pin `3d7a5a5`.
 Take new counts from a new run, never from this page.
 
-**WPT progress: 11,759 of 57,209 test files pass whole = 20.6 %.**
+**WPT progress: 11,826 of 57,209 test files pass whole = 20.7 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml` or `.svg` file under `tests/wpt`
 except `tools/`, excluding support and reference files (names with `-ref.`,
@@ -26,9 +26,9 @@ scope. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 11,759 | 20.6 % | — |
-| Fail | 15,317 | 26.8 % | 33.7 % |
-| Skip | 21,288 | 37.2 % | 46.8 % |
+| Pass whole | 11,826 | 20.7 % | — |
+| Fail | 15,227 | 26.6 % | 33.6 % |
+| Skip | 21,311 | 37.3 % | 47.0 % |
 | Not run | 8,845 | 15.5 % | 19.5 % |
 | **Total** | **57,209** | **100 %** | **100 %** |
 
@@ -39,28 +39,28 @@ has no runner yet.
 
 | Part | Test files | Pass | Fail | Skip | Not run | Remaining | Share of remaining |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `css/` reftests | 18,990 | 1,449 | 1,659 | 15,882 | 0 | 17,541 | 38.3 % |
-| Areas with no runner | 8,610 | 0 | 0 | 0 | 8,610 | 8,610 | 18.8 % |
-| `css/` testharness | 8,414 | 896 | 7,171 | 112 | 235 | 7,518 | 16.4 % |
-| `html/` outside parser | 8,949 | 3,221 | 3,341 | 2,387 | 0 | 5,728 | 12.6 % |
+| `css/` reftests | 18,990 | 1,454 | 1,654 | 15,882 | 0 | 17,536 | 38.6 % |
+| Areas with no runner | 8,610 | 0 | 0 | 0 | 8,610 | 8,610 | 19.0 % |
+| `css/` testharness | 8,414 | 896 | 7,171 | 112 | 235 | 7,518 | 16.6 % |
+| `html/` outside parser | 8,949 | 3,231 | 3,331 | 2,387 | 0 | 5,718 | 12.6 % |
 | `conformance-checkers/` | 4,172 | 4,081 | 0 | 91 | 0 | 91 | 0.2 % |
 | `svg/` | 1,587 | 668 | 170 | 749 | 0 | 919 | 2.0 % |
-| `referrer-policy/` | 1,483 | 0 | 1,479 | 4 | 0 | 1,483 | 3.2 % |
+| `referrer-policy/` | 1,483 | 0 | 1,479 | 4 | 0 | 1,483 | 3.3 % |
 | `content-security-policy/` | 899 | 21 | 407 | 471 | 0 | 878 | 1.9 % |
 | `mathml/` | 500 | 5 | 212 | 283 | 0 | 495 | 1.1 % |
-| `navigation-api/` | 494 | 225 | 246 | 23 | 0 | 269 | 0.6 % |
-| `mixed-content/` | 387 | 0 | 0 | 387 | 0 | 387 | 0.8 % |
+| `navigation-api/` | 494 | 277 | 171 | 46 | 0 | 217 | 0.5 % |
+| `mixed-content/` | 387 | 0 | 0 | 387 | 0 | 387 | 0.9 % |
 | `shadow-dom/` | 396 | 71 | 271 | 54 | 0 | 325 | 0.7 % |
 | `webvtt/` | 328 | 0 | 74 | 254 | 0 | 328 | 0.7 % |
 | `service-workers/` | 278 | 0 | 3 | 275 | 0 | 278 | 0.6 % |
-| `fetch/` | 278 | 28 | 37 | 213 | 0 | 250 | 0.5 % |
+| `fetch/` | 278 | 28 | 37 | 213 | 0 | 250 | 0.6 % |
 | `xhr/` | 245 | 159 | 79 | 7 | 0 | 86 | 0.2 % |
 | `dom/` | 692 | 568 | 114 | 10 | 0 | 124 | 0.3 % |
 | `wasm/` | 323 | 255 | 36 | 32 | 0 | 68 | 0.1 % |
 | `cookies/` | 82 | 22 | 7 | 53 | 0 | 60 | 0.1 % |
 | `domparsing/` | 96 | 85 | 10 | 1 | 0 | 11 | 0.0 % |
 | `url/` | 6 | 5 | 1 | 0 | 0 | 1 | 0.0 % |
-| **Total** | **57,209** | **11,759** | **15,317** | **21,288** | **8,845** | **45,450** | **100 %** |
+| **Total** | **57,209** | **11,826** | **15,227** | **21,311** | **8,845** | **45,383** | **100 %** |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:
@@ -294,7 +294,7 @@ are 0 and Remaining equals Test files throughout:
 | `web-monetization/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
 | `webrtc-ice/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
 | `webtransport/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
-| **Areas with no runner** | **8,610** | **0** | **0** | **0** | **8,610** | **8,610** | 18.8 % |
+| **Areas with no runner** | **8,610** | **0** | **0** | **0** | **8,610** | **8,610** | 19.0 % |
 
 The html5lib parser cases in `html/syntax/parsing/resources/*.dat` pass whole,
 and all 1,376 `url/` cases pass.
@@ -496,7 +496,7 @@ waits for an event or a promise that never settles. The usual missing APIs:
   hierarchy check, and `createHTML` handles the markup when it is absent.
 - `<template for>` patches run for markup inserted by the parser, `setHTMLUnsafe`, `streamAppendHTMLUnsafe` and the streaming parser: `<?start>` and `<?end>` markers, `contentmethod`, `shadowrootmode`, sanitizer rules, custom element upgrades, and patch finalization at the end of a stream. The remaining template-for files need pagehide or navigation, cross-document moves, scoped custom element registries or `activeTemplateAttributeFilter`.
 - A `<template shadowrootmode>` in inserted markup becomes the shadow root of its parent, and the template leaves the tree. A script that lands in the contents of a template never runs, and one that lands in an inserted shadow root's host markup runs as usual. Declarative shadow roots also attach when the parser reads a page or frame, when a node is cloned or imported, and in `Document.parseHTMLUnsafe`, with the host record, slot assignment and `ElementInternals` available. `Element.prototype.getHTML` and `ShadowRoot.prototype.getHTML` serialize the shadow trees with their options.
-- The navigation API constructors validate their dictionaries, `navigation.reload()` exists, multiple `intercept()` handlers run in order and reject as one promise, `intercept()` rejects a detached frame, and `history.pushState`, `history.replaceState` and fragment links announce their navigations through the navigation events. `updateCurrentEntry()` checks its active-frame, opaque-origin and serialization conditions in order. A committed same-document navigation updates `location`, `document.URL` and the error event fields. Same-document navigations keep the entry list in step: `navigation.navigate()` and location writes push or replace, replace keeps the entry key, fragment navigations carry the navigation API state, `navigation.back()`, `forward()` and `traverseTo()` update the location and fire the traversal events, history traversal restores entries and `history.pushState` and `replaceState` update the entries only when the navigate event is not canceled. Keys and ids are UUIDs.
+- The navigation API constructors validate their dictionaries, `navigation.reload()` exists, multiple `intercept()` handlers run in order and reject as one promise, `intercept()` rejects a detached frame, and `history.pushState`, `history.replaceState` and fragment links announce their navigations through the navigation events. `updateCurrentEntry()` checks its active-frame, opaque-origin and serialization conditions in order. A committed same-document navigation updates `location`, `document.URL` and the error event fields. Same-document navigations keep the entry list in step: `navigation.navigate()` and location writes push or replace, replace keeps the entry key, fragment navigations carry the navigation API state, `navigation.back()`, `forward()` and `traverseTo()` update the location and fire the traversal events, history traversal restores entries and `history.pushState` and `replaceState` update the entries only when the navigate event is not canceled. Keys and ids are UUIDs. Precommit handlers hold the commit until their promises settle, a new navigation aborts the pending one with `navigateerror`, redirects validate their options and keep the history mode, `navigation.transition` follows the commitment, `window.stop()` cancels a pending precommit, and focus reset follows focus changes during interception. Cross-window `window.open()` reuses a named frame, `window.open()` with a reserved target navigates this window, `sourceElement` is cleared across origins, `javascript:` URLs stop a pending navigation, a removed frame detaches its entries, and a pruned forward entry fires `dispose` and aborts a pending traversal.
 - A processing instruction has an attribute list: `data` carries the attributes
   as character references, a clone re-parses it, and `setAttribute`,
   `removeAttribute`, `hasAttributes` and `getAttributeNames` answer. A live

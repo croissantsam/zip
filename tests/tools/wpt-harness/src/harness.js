@@ -170,7 +170,7 @@
     add(document, 'createElementNS', function (_namespace, name) {
       return document.createElement(name);
     });
-    try { document.readyState = 'complete'; } catch (error) {}
+    try { document.readyState = 'loading'; } catch (error) {}
     try { document.defaultView = globalThis; } catch (error) {}
     // The bindings lay nothing out, so the page has no paint order. The test
     // driver asks which elements a point paints: answer every element, so the
@@ -674,9 +674,74 @@
       // those events sees the edit.
       driver.send_keys = function (element, keys) {
         var text = keys === null || keys === undefined ? '' : String(keys);
+        if (text === '\uE004') {
+          var document = (element && element.ownerDocument) || globalThis.document;
+          if (document && typeof document.querySelectorAll === 'function') {
+            var nodes = document.querySelectorAll('[tabindex]');
+            var candidates = [];
+            for (var ni = 0; ni < nodes.length; ni += 1) {
+              var node = nodes[ni];
+              var raw = node.getAttribute('tabindex');
+              var parsed = typeof raw === 'string'
+                ? /^\s*([+-]?\d+)/.exec(raw) : null;
+              if (parsed === null) continue;
+              var order = Number(parsed[1]);
+              if (!Number.isFinite(order) || order < 0) continue;
+              var style = null;
+              try {
+                style = typeof globalThis.getComputedStyle === 'function'
+                  ? globalThis.getComputedStyle(node) : null;
+              } catch (error) {}
+              if (style !== null &&
+                  (String(style.getPropertyValue('display')).trim() === 'none' ||
+                   String(style.getPropertyValue('visibility')).trim() === 'hidden')) {
+                continue;
+              }
+              var hiddenAncestor = false;
+              var parent = node.parentElement;
+              while (parent !== null && parent !== undefined) {
+                var pstyle = null;
+                try {
+                  pstyle = typeof globalThis.getComputedStyle === 'function'
+                    ? globalThis.getComputedStyle(parent) : null;
+                } catch (error) {}
+                if (pstyle !== null &&
+                    (String(pstyle.getPropertyValue('display')).trim() === 'none' ||
+                     parent.localName === 'defs' ||
+                     String(pstyle.getPropertyValue('visibility')).trim() === 'hidden')) {
+                  hiddenAncestor = true;
+                  break;
+                }
+                parent = parent.parentElement;
+              }
+              if (hiddenAncestor) continue;
+              candidates.push({node: node, order: order, index: ni});
+            }
+            candidates.sort(function (left, right) {
+              return left.order - right.order || left.index - right.index;
+            });
+            var active = globalThis.__zipActiveElement
+              ? globalThis.__zipActiveElement(document) : document.activeElement;
+            var next = null;
+            for (var ci = 0; ci < candidates.length; ci += 1) {
+              if (candidates[ci].node === active) {
+                next = ci + 1 < candidates.length ? candidates[ci + 1].node : null;
+                break;
+              }
+            }
+            if (next === null && candidates.length > 0 && active !== candidates[0].node) {
+              next = candidates[0].node;
+            }
+            if (next !== null && typeof next.focus === 'function') next.focus();
+          }
+          return Promise.resolve();
+        }
+        var editable = element && element.tagName &&
+          /^(?:input|textarea|select)$/i.test(element.tagName);
         for (var index = 0; index < text.length; index += 1) {
           var key = text[index];
           fireEdit(element, 'keydown', key);
+          if (!editable) continue;
           fireEdit(element, 'beforeinput', key);
           insertText(element, key);
           fireEdit(element, 'input', key);
@@ -799,6 +864,7 @@
       // window is complete.
       globalThis.__zipDocumentLoaded = true;
       var document = globalThis.document;
+      try { document.readyState = 'interactive'; } catch (error) {}
       // A parsed iframe starts its load with the page; its load runs before
       // the window load event.
       if (typeof globalThis.__zipPrimeFrames === 'function') {
@@ -806,34 +872,38 @@
       }
       dispatchLifecycle(document, 'readystatechange');
       dispatchLifecycle(document, 'DOMContentLoaded');
-      if (typeof globalThis.__zipSmilScheduleTicker === 'function') {
-        try { globalThis.__zipSmilScheduleTicker(); } catch (error) {}
-      }
-      var windowLoadEvent = new HarnessEvent('load');
-      for (var index = 0; index < state.loadHandlers.length; index += 1) {
-        try {
-          state.loadHandlers[index].call(globalThis, windowLoadEvent);
-        } catch (error) {
-          state.scriptErrors.push(String(error));
-          recordFailure('load: ' + error);
+      Promise.resolve().then(function () {
+        try { document.readyState = 'complete'; } catch (error) {}
+        dispatchLifecycle(document, 'readystatechange');
+        if (typeof globalThis.__zipSmilScheduleTicker === 'function') {
+          try { globalThis.__zipSmilScheduleTicker(); } catch (error) {}
         }
-      }
-      // `window.onload` has no listener of its own, so the runner calls it.
-      var onload = globalThis.onload;
-      if (typeof onload === 'function') {
-        try {
-          var loadEvent = new HarnessEvent('load');
-          if (typeof globalThis.__zipInvokeEventHandler === 'function') {
-            globalThis.__zipInvokeEventHandler(onload, globalThis, loadEvent);
-          } else {
-            onload.call(globalThis, loadEvent);
+        var windowLoadEvent = new HarnessEvent('load');
+        for (var index = 0; index < state.loadHandlers.length; index += 1) {
+          try {
+            state.loadHandlers[index].call(globalThis, windowLoadEvent);
+          } catch (error) {
+            state.scriptErrors.push(String(error));
+            recordFailure('load: ' + error);
           }
-        } catch (error) {
-          state.scriptErrors.push(String(error));
-          recordFailure('load: ' + error);
         }
-      }
-      dispatchLifecycle(globalThis, 'pageshow');
+        // `window.onload` has no listener of its own, so the runner calls it.
+        var onload = globalThis.onload;
+        if (typeof onload === 'function') {
+          try {
+            var loadEvent = new HarnessEvent('load');
+            if (typeof globalThis.__zipInvokeEventHandler === 'function') {
+              globalThis.__zipInvokeEventHandler(onload, globalThis, loadEvent);
+            } else {
+              onload.call(globalThis, loadEvent);
+            }
+          } catch (error) {
+            state.scriptErrors.push(String(error));
+            recordFailure('load: ' + error);
+          }
+        }
+        dispatchLifecycle(globalThis, 'pageshow');
+      });
     },
 
     // Delay of the timer that `step` would run next, or -1 when the queue is

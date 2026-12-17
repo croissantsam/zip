@@ -227,6 +227,25 @@
     return {rx: rx, ry: ry};
   }
   function cssPathData(element) {
+    var hitStyles = globalThis.__zipSvgHitStyles;
+    if (hitStyles instanceof Map) {
+      var snapshot = hitStyles.get(element);
+      if (snapshot === undefined) {
+        snapshot = typeof globalThis.__zipComputedSnapshot === 'function'
+          ? globalThis.__zipComputedSnapshot(element) : null;
+        if (snapshot !== null) hitStyles.set(element, snapshot);
+      }
+      if (snapshot !== null) {
+        var snapValue = snapshot['d'];
+        if (snapValue === undefined || snapValue === null) return null;
+        var snapText = String(snapValue).replace(/^\s+|\s+$/g, '');
+        if (snapText === '') return null;
+        if (snapText.toLowerCase() === 'none') return {data: ''};
+        var snapMatch = /^path\(\s*"([\s\S]*)"\s*\)$/i.exec(snapText);
+        if (snapMatch === null) return null;
+        return {data: snapMatch[1].replace(/\\"/g, '"').replace(/\\\\/g, '\\')};
+      }
+    }
     var view = element.ownerDocument && element.ownerDocument.defaultView;
     var getter = view && typeof view.getComputedStyle === 'function'
       ? view.getComputedStyle : globalThis.getComputedStyle;

@@ -20,7 +20,7 @@ pub(crate) mod inline_blocks;
 mod relative;
 mod size;
 
-use size::{clamp_height, clamp_width};
+pub(crate) use size::{clamp_height, clamp_width};
 
 /// Returns the effective paint layer of a box and whether an ancestor creates
 /// a stacking context.
@@ -375,7 +375,7 @@ fn layout_children_floating(
                 let desired_x = content.x + content.width - margin_right - border_width;
                 child_parent.x = desired_x - metrics.margin_left;
             }
-            if container_vertical && container_rtl && definite_height {
+            if container_vertical && container_rtl && definite_height && content.height.is_some() {
                 if let Some(height) = used_height_in(style, content.height, Some(flow.viewport)) {
                     let margin_bottom =
                         float::margin(style, PropertyId::MarginBottom, content.width);

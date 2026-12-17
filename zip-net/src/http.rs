@@ -83,19 +83,41 @@ enum ReferrerPolicy {
 }
 
 impl ReferrerPolicy {
-    /// Reads the value of a `referrerPolicy` member or a `Referrer-Policy`
-    /// field.
+    /// Reads a `Referrer-Policy` field, an element `referrerpolicy` or a
+    /// `referrerPolicy` member.
+    ///
+    /// A field carries a list of tokens separated by commas. The last
+    /// recognized token wins, an unknown token is ignored, and a token that is
+    /// not a valid HTTP token (two words, for example) rejects the whole field
+    /// and gives the default policy. The legacy meta value
+    /// `origin-when-crossorigin` is the `origin-when-cross-origin` policy.
     fn parse(name: &str) -> Self {
-        match name.trim().to_ascii_lowercase().as_str() {
-            "no-referrer" => Self::NoReferrer,
-            "no-referrer-when-downgrade" => Self::NoReferrerWhenDowngrade,
-            "origin" => Self::Origin,
-            "origin-when-cross-origin" => Self::OriginWhenCrossOrigin,
-            "same-origin" => Self::SameOrigin,
-            "strict-origin" => Self::StrictOrigin,
-            "unsafe-url" => Self::UnsafeUrl,
-            _ => Self::default(),
+        let mut chosen = None;
+        for part in name.split(',') {
+            let token = part.trim();
+            if token.is_empty() {
+                continue;
+            }
+            if !is_policy_token(token) {
+                return Self::default();
+            }
+            match token.to_ascii_lowercase().as_str() {
+                "no-referrer" => chosen = Some(Self::NoReferrer),
+                "no-referrer-when-downgrade" => chosen = Some(Self::NoReferrerWhenDowngrade),
+                "origin" => chosen = Some(Self::Origin),
+                "origin-when-cross-origin" | "origin-when-crossorigin" => {
+                    chosen = Some(Self::OriginWhenCrossOrigin)
+                }
+                "same-origin" => chosen = Some(Self::SameOrigin),
+                "strict-origin" => chosen = Some(Self::StrictOrigin),
+                "strict-origin-when-cross-origin" => {
+                    chosen = Some(Self::StrictOriginWhenCrossOrigin)
+                }
+                "unsafe-url" => chosen = Some(Self::UnsafeUrl),
+                _ => {}
+            }
         }
+        chosen.unwrap_or_default()
     }
 
     /// Returns the `Referer` value for one hop, or `None` for no field.
@@ -104,9 +126,12 @@ impl ReferrerPolicy {
     /// the URL of the hop. A policy that names the origin sends it with a
     /// trailing slash, as the standard serializes it.
     fn referrer_for(self, page: &Url, target: &Url) -> Option<String> {
+        if !matches!(page.scheme(), "http" | "https" | "ws" | "wss") {
+            return None;
+        }
         let downgrade = page.scheme() == "https" && target.scheme() == "http";
         let same_origin = page.origin() == target.origin();
-        match self {
+        let value = match self {
             Self::NoReferrer => None,
             Self::NoReferrerWhenDowngrade => (!downgrade).then(|| stripped(page)),
             Self::Origin => Some(origin(page)),
@@ -127,8 +152,38 @@ impl ReferrerPolicy {
                 }
             }
             Self::UnsafeUrl => Some(stripped(page)),
+        }?;
+        // A referrer over 4096 bytes is cut back to the origin of the page, as
+        // the Fetch standard says. The `4K`, `4K+1` and `4K-1` cases gate the
+        // boundary.
+        if value.len() > 4096 {
+            return page.origin().map(|origin| format!("{origin}/"));
         }
+        Some(value)
     }
+}
+
+/// Reports whether one referrer policy token is a valid HTTP token.
+fn is_policy_token(value: &str) -> bool {
+    value
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&byte))
+}
+
+/// Returns the `Referer` value of a request from `page_url` to `target_url`
+/// under `policy`, or `None` when the request carries no referrer.
+///
+/// This is the one copy of the strip rules: `zip-js` uses it for
+/// `document.referrer` and the HTTP client uses it for the `Referer` field, so
+/// the two always agree. A page URL with a local scheme sends no referrer.
+#[must_use]
+pub fn referrer_for(page_url: &str, policy: &str, target_url: &str) -> Option<String> {
+    let page = Url::parse(page_url).ok()?;
+    if !matches!(page.scheme(), "http" | "https" | "ws" | "wss") {
+        return None;
+    }
+    let target = Url::parse(target_url).ok()?;
+    ReferrerPolicy::parse(policy).referrer_for(&page, &target)
 }
 
 /// Returns the URL of `page` without its fragment, as `Referer` sends it.

@@ -97,6 +97,17 @@ use std::sync::Once;
 use v8::{Local, PinScope, Value};
 use zip_dom::{Document, NodeId};
 
+/// One request for a frame resource a host loads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FrameRequest {
+    /// The URL of the frame resource.
+    pub url: String,
+    /// The URL of the document that made the request, for the `Referer` field.
+    pub referrer: Option<String>,
+    /// The referrer policy to apply, such as `no-referrer`.
+    pub referrer_policy: String,
+}
+
 /// The text and response metadata of a frame resource a host loads.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FrameSource {
@@ -104,15 +115,19 @@ pub struct FrameSource {
     pub text: String,
     /// The `Content-Type` field of the response, as the server sent it.
     pub content_type: Option<String>,
+    /// The `Referrer-Policy` field of the response, if it has one.
+    pub referrer_policy: Option<String>,
     /// URL of the response after redirects, or empty when the host does not know it.
     pub url: String,
+    /// Every URL of the redirect chain in request order, ending with `url`.
+    pub url_list: Vec<String>,
 }
 
 /// The function a host gives to load the source of a frame resource.
 ///
-/// It receives the URL of the frame and returns its text, type and final URL,
-/// or `None` when the host has no such resource.
-pub type FrameLoader = Box<dyn FnMut(&str) -> Option<FrameSource>>;
+/// It receives the request of the frame and returns its text, type and final
+/// URL, or `None` when the host has no such resource.
+pub type FrameLoader = Box<dyn FnMut(&FrameRequest) -> Option<FrameSource>>;
 
 /// The text and response type of an external script a host loads.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -129,11 +144,22 @@ pub struct ScriptSource {
     pub url: String,
 }
 
+/// One request for a script resource a host loads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScriptRequest {
+    /// The URL of the script resource.
+    pub url: String,
+    /// The URL of the document or worker that made the request.
+    pub referrer: Option<String>,
+    /// The referrer policy to apply, such as `no-referrer`.
+    pub referrer_policy: String,
+}
+
 /// The function a host gives to load the source of an external script.
 ///
-/// It receives the URL of the script and returns its text with the type of the
-/// response, or `None` when the host has no such resource.
-pub type ScriptLoader = Box<dyn FnMut(&str) -> Option<ScriptSource>>;
+/// It receives the request of the script and returns its text with the type of
+/// the response, or `None` when the host has no such resource.
+pub type ScriptLoader = Box<dyn FnMut(&ScriptRequest) -> Option<ScriptSource>>;
 
 /// The document that a realm runs over.
 ///
@@ -181,8 +207,12 @@ pub fn set_frame_loader(loader: Option<FrameLoader>) {
 /// `None` means the host has no such resource, and the frame keeps an empty
 /// document. Nothing here reads the network or the file system: the host owns
 /// both.
-pub(crate) fn load_frame_source(url: &str) -> Option<FrameSource> {
-    FRAME_LOADER.with(|cell| cell.borrow_mut().as_mut().and_then(|loader| loader(url)))
+pub(crate) fn load_frame_source(request: &FrameRequest) -> Option<FrameSource> {
+    FRAME_LOADER.with(|cell| {
+        cell.borrow_mut()
+            .as_mut()
+            .and_then(|loader| loader(request))
+    })
 }
 
 /// Sets the loader that an external script uses for its `src`.
@@ -197,8 +227,12 @@ pub fn set_script_loader(loader: Option<ScriptLoader>) {
 ///
 /// `None` means the host has no such resource. Nothing here reads the network
 /// or the file system: the host owns both.
-pub(crate) fn load_script_resource(url: &str) -> Option<ScriptSource> {
-    SCRIPT_LOADER.with(|cell| cell.borrow_mut().as_mut().and_then(|loader| loader(url)))
+pub(crate) fn load_script_resource(request: &ScriptRequest) -> Option<ScriptSource> {
+    SCRIPT_LOADER.with(|cell| {
+        cell.borrow_mut()
+            .as_mut()
+            .and_then(|loader| loader(request))
+    })
 }
 
 /// Sets the loader that a worker uses for its script and its `importScripts`.
@@ -213,10 +247,13 @@ pub fn set_worker_script_loader(loader: Option<ScriptLoader>) {
 ///
 /// A worker uses its own loader when the host set one, and the script loader
 /// otherwise.
-pub(crate) fn load_worker_script_resource(url: &str) -> Option<ScriptSource> {
-    let loaded =
-        WORKER_SCRIPT_LOADER.with(|cell| cell.borrow_mut().as_mut().and_then(|loader| loader(url)));
-    loaded.or_else(|| load_script_resource(url))
+pub(crate) fn load_worker_script_resource(request: &ScriptRequest) -> Option<ScriptSource> {
+    let loaded = WORKER_SCRIPT_LOADER.with(|cell| {
+        cell.borrow_mut()
+            .as_mut()
+            .and_then(|loader| loader(request))
+    });
+    loaded.or_else(|| load_script_resource(request))
 }
 
 /// Reports whether the host gave a loader that a frame uses for its `src`.

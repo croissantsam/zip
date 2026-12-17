@@ -450,7 +450,7 @@
 
   function formatPathNumber(value) {
     if (!Number.isFinite(value)) return '0';
-    var rounded = Math.round(value * 100000) / 100000;
+    var rounded = Math.round(value * 1000000000) / 1000000000;
     if (Object.is(rounded, -0)) rounded = 0;
     return String(rounded);
   }
@@ -502,6 +502,117 @@
     }
     return out.join(' ');
   }
+  function vectorAngleTop(ux, uy, vx, vy) {
+    var dot = ux * vx + uy * vy;
+    var len = Math.sqrt((ux * ux + uy * uy) * (vx * vx + vy * vy));
+    if (len === 0) return 0;
+    var ratio = dot / len;
+    if (ratio < -1) ratio = -1;
+    if (ratio > 1) ratio = 1;
+    var angle = Math.acos(ratio);
+    if (ux * vy - uy * vx < 0) angle = -angle;
+    return angle;
+  }
+  function arcSegmentTop(x1, y1, rawRx, rawRy, rotation, large, sweep, x2, y2) {
+    if (x1 === x2 && y1 === y2) return null;
+    var rx = Math.abs(rawRx), ry = Math.abs(rawRy);
+    if (rx === 0 || ry === 0) {
+      return {type: 'line', x0: x1, y0: y1, x1: x2, y1: y2};
+    }
+    var phi = rotation * Math.PI / 180;
+    var cosPhi = Math.cos(phi), sinPhi = Math.sin(phi);
+    var dx = (x1 - x2) / 2, dy = (y1 - y2) / 2;
+    var x1p = cosPhi * dx + sinPhi * dy;
+    var y1p = -sinPhi * dx + cosPhi * dy;
+    var lambda = (x1p / rx) * (x1p / rx) + (y1p / ry) * (y1p / ry);
+    if (!Number.isFinite(lambda)) {
+      return {type: 'line', x0: x1, y0: y1, x1: x2, y1: y2};
+    }
+    if (lambda > 1) {
+      var scale = Math.sqrt(lambda);
+      rx *= scale;
+      ry *= scale;
+    }
+    if (!Number.isFinite(rx) || !Number.isFinite(ry) || rx === 0 || ry === 0) {
+      return {type: 'line', x0: x1, y0: y1, x1: x2, y1: y2};
+    }
+    var ux = x1p / rx, uy = y1p / ry;
+    var sum = ux * ux + uy * uy;
+    var coefficient = sum === 0 ? 0 :
+      Math.sqrt(Math.max(0, (1 - sum) / sum));
+    if (large === sweep) coefficient = -coefficient;
+    var cxp = coefficient * rx * uy;
+    var cyp = coefficient * -ry * ux;
+    var cx = cosPhi * cxp - sinPhi * cyp + (x1 + x2) / 2;
+    var cy = sinPhi * cxp + cosPhi * cyp + (y1 + y2) / 2;
+    var vx = (x1p - cxp) / rx, vy = (y1p - cyp) / ry;
+    var wx = (-x1p - cxp) / rx, wy = (-y1p - cyp) / ry;
+    var theta1 = vectorAngleTop(1, 0, vx, vy);
+    var delta = vectorAngleTop(vx, vy, wx, wy);
+    if (!sweep && delta > 0) delta -= 2 * Math.PI;
+    if (sweep && delta < 0) delta += 2 * Math.PI;
+    if (!Number.isFinite(cx) || !Number.isFinite(cy) ||
+        !Number.isFinite(rx) || !Number.isFinite(ry) ||
+        !Number.isFinite(theta1) || !Number.isFinite(delta)) {
+      return {type: 'line', x0: x1, y0: y1, x1: x2, y1: y2};
+    }
+    return {
+      type: 'arc', cx: cx, cy: cy, rx: rx, ry: ry, phi: phi,
+      cosPhi: cosPhi, sinPhi: sinPhi, theta1: theta1, delta: delta,
+      x0: x1, y0: y1, x1: x2, y1: y2
+    };
+  }
+  function specifiedPathString(data) {
+    var geometry = pathGeometry(data);
+    if (geometry === null) return null;
+    var commands = geometry.commands || [];
+    var out = [];
+    for (var index = 0; index < commands.length; index++) {
+      var letter = commands[index].type;
+      var upper = letter.toUpperCase();
+      if (upper === 'Z') { out.push('Z'); continue; }
+      var values = commands[index].values || [];
+      out.push(letter + ' ' + values.map(formatPathNumber).join(' '));
+    }
+    return out.join(' ');
+  }
+  globalThis.__zipSvgPathSpecifiedString = specifiedPathString;
+  globalThis.__zipSvgArcCubics = function (x1, y1, rawRx, rawRy, rotation, large, sweep, x2, y2) {
+    var arc = arcSegmentTop(x1, y1, rawRx, rawRy, rotation, large, sweep, x2, y2);
+    if (arc === null) return [];
+    if (arc.type !== 'arc') return [{type: 'line', x1: x2, y1: y2}];
+    var count = Math.max(1, Math.ceil(Math.abs(arc.delta) / (Math.PI / 2)));
+    var step = arc.delta / count;
+    var result = [];
+    function point(angle) {
+      var cosA = Math.cos(angle), sinA = Math.sin(angle);
+      return {
+        x: arc.cx + arc.rx * cosA * arc.cosPhi - arc.ry * sinA * arc.sinPhi,
+        y: arc.cy + arc.rx * cosA * arc.sinPhi + arc.ry * sinA * arc.cosPhi
+      };
+    }
+    function derivative(angle) {
+      var cosA = Math.cos(angle), sinA = Math.sin(angle);
+      return {
+        x: -arc.rx * sinA * arc.cosPhi - arc.ry * cosA * arc.sinPhi,
+        y: -arc.rx * sinA * arc.sinPhi + arc.ry * cosA * arc.cosPhi
+      };
+    }
+    for (var index = 0; index < count; index++) {
+      var a0 = arc.theta1 + step * index;
+      var a1 = a0 + step;
+      var p0 = point(a0), p1 = point(a1);
+      var d0 = derivative(a0), d1 = derivative(a1);
+      var k = 4 / 3 * Math.tan(step / 4);
+      result.push({
+        type: 'cubic',
+        c1x: p0.x + k * d0.x, c1y: p0.y + k * d0.y,
+        c2x: p1.x - k * d1.x, c2y: p1.y - k * d1.y,
+        x1: p1.x, y1: p1.y
+      });
+    }
+    return result;
+  };
   function pathVertices(data) {
     var geometry = pathGeometry(data);
     if (geometry === null) return [];

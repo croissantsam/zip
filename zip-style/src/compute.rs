@@ -74,6 +74,31 @@ impl<'a> ComputedStyles<'a> {
                     style.set(PropertyId::MarginBottom, "8px");
                     style.set(PropertyId::MarginLeft, "8px");
                 }
+                // The HTML `dir` attribute is a presentational hint for the
+                // `direction` property. Set it before the cascade so a declared
+                // `direction` wins and descendants inherit the attribute.
+                if let Some(dir) = document
+                    .node(node)
+                    .and_then(|current| current.data().as_element())
+                    .and_then(|element| {
+                        element
+                            .attributes()
+                            .iter()
+                            .find(|attribute| attribute.name().eq_ignore_ascii_case("dir"))
+                    })
+                    .map(|attribute| attribute.value())
+                {
+                    if dir.eq_ignore_ascii_case("rtl") {
+                        style.set(PropertyId::Direction, "rtl");
+                    } else if dir.eq_ignore_ascii_case("ltr") {
+                        style.set(PropertyId::Direction, "ltr");
+                    } else if dir.eq_ignore_ascii_case("auto") {
+                        style.set(
+                            PropertyId::Direction,
+                            auto_direction(document, node).unwrap_or("ltr"),
+                        );
+                    }
+                }
                 cascade::apply(&mut candidates, &mut style, &inherited);
                 resolve_current_color(&mut style);
                 elements += 1;
@@ -122,6 +147,58 @@ impl<'a> ComputedStyles<'a> {
     pub fn ignored_properties(&self) -> usize {
         self.ignored
     }
+}
+
+/// Finds the direction of the first strong character in the descendants of
+/// `node`, for the HTML `dir=auto` presentational hint.
+fn auto_direction(document: &Document, node: NodeId) -> Option<&'static str> {
+    let current = document.node(node)?;
+    for child in current.children() {
+        let Some(child_node) = document.node(*child) else {
+            continue;
+        };
+        if let Some(text) = child_node.data().as_text().or_else(|| child_node.data().as_cdata()) {
+            for character in text.chars() {
+                if character == '\u{200F}' || is_rtl_strong(character) {
+                    return Some("rtl");
+                }
+                if character == '\u{200E}'
+                    || (character.is_alphabetic() && !is_rtl_strong(character))
+                {
+                    return Some("ltr");
+                }
+            }
+            continue;
+        }
+        let Some(element) = child_node.as_element() else {
+            continue;
+        };
+        let name = element.name();
+        if name.eq_ignore_ascii_case("script")
+            || name.eq_ignore_ascii_case("style")
+            || name.eq_ignore_ascii_case("template")
+        {
+            continue;
+        }
+        if element.attribute("dir").is_some() {
+            continue;
+        }
+        if let Some(direction) = auto_direction(document, *child) {
+            return Some(direction);
+        }
+    }
+    None
+}
+
+fn is_rtl_strong(character: char) -> bool {
+    matches!(
+        character as u32,
+        0x0590..=0x08FF
+            | 0xFB1D..=0xFDFF
+            | 0xFE70..=0xFEFF
+            | 0x10800..=0x10FFF
+            | 0x1E800..=0x1EFFF
+    )
 }
 
 /// Replaces `currentcolor` in `border-color`, `background-color`,

@@ -483,10 +483,78 @@ const WINDOW: &str = r#"
       var lowered = name.toLowerCase();
       if (RESERVED_TARGETS[lowered] === true) {
         // With no parent, `_self`, `_parent` and `_top` all name this window.
-        if (lowered !== '_blank') return view;
+        if (lowered !== '_blank') {
+          var targetWindow = view;
+          if (lowered === '_parent' && view.parent && view.parent !== view) {
+            targetWindow = view.parent;
+          } else if (lowered === '_top' && view.top && view.top !== view) {
+            targetWindow = view.top;
+          }
+          if (targetWindow !== view &&
+              typeof targetWindow.__zipNavigationNavigate === 'function') {
+            var targetHref = href;
+            try {
+              if (typeof globalThis.location === 'object' && globalThis.location !== null &&
+                  typeof globalThis.location.href === 'string' &&
+                  globalThis.location.href !== '') {
+                targetHref = new globalThis.URL(href, globalThis.location.href).href;
+              }
+            } catch (error) {}
+            targetWindow.__zipNavigationNavigate(targetHref, {
+              type: 'push',
+              forcePush: true,
+              carryState: true,
+              userInitiated: false,
+              sourceElement: null
+            });
+          } else if (typeof view.__zipNavigationNavigate === 'function' &&
+              url !== undefined && url !== null) {
+            var selfHref = href;
+            try {
+              if (typeof globalThis.location === 'object' && globalThis.location !== null &&
+                  typeof globalThis.location.href === 'string' &&
+                  globalThis.location.href !== '') {
+                selfHref = new globalThis.URL(href, globalThis.location.href).href;
+              }
+            } catch (error) {}
+            view.__zipNavigationNavigate(selfHref, {
+              type: 'push',
+              forcePush: true,
+              carryState: true,
+              userInitiated: false,
+              sourceElement: null
+            });
+          }
+          return targetWindow;
+        }
       } else {
         var opened = OPENED[name];
         if (opened !== undefined && opened.closed !== true) return opened;
+        if (typeof globalThis.__zipFrameWindowByName === 'function') {
+          var frameWindow = globalThis.__zipFrameWindowByName(name);
+          if (frameWindow !== null && frameWindow !== undefined) {
+            var absolute = href;
+            try {
+              if (typeof globalThis.location === 'object' && globalThis.location !== null &&
+                  typeof globalThis.location.href === 'string' &&
+                  globalThis.location.href !== '') {
+                absolute = new globalThis.URL(href, globalThis.location.href).href;
+              }
+            } catch (error) {}
+            if (typeof frameWindow.__zipNavigationNavigate === 'function') {
+              frameWindow.__zipNavigationNavigate(absolute, {
+                type: 'push',
+                forcePush: true,
+                carryState: true,
+                userInitiated: false,
+                sourceElement: null
+              });
+            } else if (frameWindow.location) {
+              frameWindow.location.href = absolute;
+            }
+            return frameWindow;
+          }
+        }
       }
       var id = Number(globalThis.__zipWindowOpen(href, name, windowFeatures));
       if (!(id >= 0)) {
@@ -546,6 +614,9 @@ const WINDOW: &str = r#"
     value: function stop() {
       if (typeof globalThis.__zipXhrStopAll === 'function') {
         globalThis.__zipXhrStopAll();
+      }
+      if (typeof globalThis.__zipNavigationStop === 'function') {
+        globalThis.__zipNavigationStop();
       }
     },
     writable: true,

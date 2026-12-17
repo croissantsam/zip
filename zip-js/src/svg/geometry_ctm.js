@@ -99,6 +99,10 @@
     var text = API.styleValue(element, 'transform-origin');
     var centerX = reference.x + reference.width / 2;
     var centerY = reference.y + reference.height / 2;
+    if (element.namespaceURI === SVG_NS && element.localName !== 'svg' &&
+        (text === '' || text === '50% 50%' || text === '50% 50% 0px')) {
+      return [0, 0];
+    }
     if (text === '') return [centerX, centerY];
     var words = text.split(/\s+/);
     function coordinate(word, start, size, horizontal) {
@@ -119,7 +123,38 @@
       ? coordinate(words[1], reference.y, reference.height, false) : centerY;
     return [x, y];
   }
+  function cssScaleMatrix(element) {
+    if (!hasCssTransformHint(element)) return null;
+    var text = API.styleValue(element, 'scale');
+    if (text === '' || text.toLowerCase() === 'none') return null;
+    var parts = text.split(/\s+/);
+    var sx = Number(String(parts[0]).replace(/%$/, ''));
+    var sy = parts.length > 1 ? Number(String(parts[1]).replace(/%$/, '')) : sx;
+    if (parts[0] && parts[0].indexOf('%') >= 0) sx /= 100;
+    if (parts.length > 1 && parts[1].indexOf('%') >= 0) sy /= 100;
+    if (!Number.isFinite(sx) || !Number.isFinite(sy)) return null;
+    return scale(sx, sy);
+  }
+  function hasCssTransformHint(element) {
+    var style = element.getAttribute ? element.getAttribute('style') : null;
+    if (style !== null && style !== undefined &&
+        /(?:^|;)\s*(?:transform|scale|rotate|translate)\s*:/i.test(String(style))) {
+      return true;
+    }
+    var doc = element.ownerDocument || globalThis.document;
+    if (doc && typeof doc.querySelectorAll === 'function') {
+      var styles = doc.querySelectorAll('style');
+      for (var index = 0; index < styles.length; index++) {
+        var content = styles[index].textContent;
+        if (content && /(?:^|[;{\s])(?:transform|scale|rotate|translate)\s*:/i.test(String(content))) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
   function cssTransform(element, box) {
+    if (!hasCssTransformHint(element)) return null;
     var text = API.styleValue(element, 'transform');
     var base = parseCssTransform(text, box);
     if (base === null) return null;
@@ -179,13 +214,33 @@
     var node = target;
     while (node && node !== svgRoot && node.nodeType === 1) {
       if (node.namespaceURI === SVG_NS) {
+        var lower = chain;
+        if (node.localName === 'svg' && node !== svgRoot && boxes) {
+          var nodeBox = boxes.get(node);
+          var viewBox = nodeBox !== undefined
+            ? viewBoxMatrix(node, nodeBox) : IDENTITY.slice();
+          var offsetX = Number(node.getAttribute('x'));
+          var offsetY = Number(node.getAttribute('y'));
+          if (!Number.isFinite(offsetX)) offsetX = 0;
+          if (!Number.isFinite(offsetY)) offsetY = 0;
+          lower = multiply(translate(offsetX, offsetY), multiply(viewBox, lower));
+        }
         var transform = null;
         if (boxes) {
           var box = boxes.get(node);
           transform = animatedTransform(node, box !== undefined ? box : {x: 0, y: 0, width: 0, height: 0});
         }
-        if (transform === null) transform = API.elementTransform(node);
-        if (transform !== null) chain = multiply(transform, chain);
+        var attributeTransform = API.elementTransform(node);
+        if (transform === null && attributeTransform === null) {
+          var css = cssTransform(node, box !== undefined ? box : {x: 0, y: 0, width: 0, height: 0});
+          var cssScale = cssScaleMatrix(node);
+          if (css !== null && cssScale !== null) transform = multiply(css, cssScale);
+          else if (css !== null) transform = css;
+          else if (cssScale !== null) transform = cssScale;
+        }
+        if (transform === null) transform = attributeTransform;
+        if (transform !== null) lower = multiply(transform, lower);
+        chain = lower;
       }
       node = node.parentNode;
     }
@@ -204,10 +259,10 @@
     }
     return chain;
   }
-  function screenMatrixFor(element) {
+  function screenMatrixFor(element, providedBoxes) {
     var svgRoot = nearestSvg(element);
     if (svgRoot === null) return IDENTITY.slice();
-    var boxes = API.layoutBoxes(element);
+    var boxes = providedBoxes || API.layoutBoxes(element);
     var box = boxes.get(svgRoot);
     if (box === undefined) return IDENTITY.slice();
     var local = multiply(translate(box.contentX, box.contentY),
@@ -239,4 +294,7 @@
   });
 
   API.parseCssTransform = parseCssTransform;
+  API.viewBoxMatrix = viewBoxMatrix;
+  API.screenMatrixFor = screenMatrixFor;
+  API.ctmFor = ctmFor;
 })();

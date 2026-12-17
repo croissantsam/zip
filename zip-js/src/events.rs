@@ -1389,7 +1389,8 @@ const EVENTS: &str = r#"
     var init = dictionary(eventInitDict);
     Event.call(this, type, init);
     var state = states.get(this);
-    state.data = member(init, 'data', null);
+    state.data = Object.prototype.hasOwnProperty.call(init, 'data')
+      ? init.data : null;
     state.origin = String(member(init, 'origin', ''));
     state.lastEventId = String(member(init, 'lastEventId', ''));
     state.source = member(init, 'source', null);
@@ -1807,7 +1808,16 @@ const EVENTS: &str = r#"
         var known = handlerMap(target).get(name);
         if (known !== undefined && known !== null) return known;
         if (forwarding) return reflectedOrRecent(this, name);
-        if (target === globalThis) return recentAttributeHandler(name);
+        if (target === globalThis) {
+          var recent = recentAttributeHandler(name);
+          if (recent !== null) return recent;
+          var activeDocument = globalThis.document;
+          var body = activeDocument && activeDocument.body;
+          if (body && (body.localName === 'body' || body.localName === 'frameset')) {
+            return attributeHandler(body, name);
+          }
+          return null;
+        }
         if (target.nodeType === 1) return attributeHandler(target, name);
         return null;
       },
@@ -1884,7 +1894,25 @@ const EVENTS: &str = r#"
   globalThis.__zipNoteContentHandler = function (name, value) {
     noteContentHandler(this, name, value);
   };
+  var SVG_ELEMENT_HANDLERS = {
+    oncopy: true, oncut: true, onpaste: true, oncontextmenu: true
+  };
   HANDLER_NAMES.forEach(function (name) {
+    if (SVG_ELEMENT_HANDLERS[name] === true) {
+      var svg = globalThis.SVGElement;
+      if (svg !== undefined && svg.prototype !== undefined) {
+        installHandler(svg.prototype, name);
+      }
+      var htmlOnly = globalThis.HTMLElement;
+      if (htmlOnly !== undefined && htmlOnly.prototype !== undefined) {
+        installHandler(htmlOnly.prototype, name);
+      }
+      installHandler(globalThis, name);
+      return;
+    }
+    if (nodePrototype !== undefined && nodePrototype !== null) {
+      installHandler(nodePrototype, name);
+    }
     if (elementPrototype !== undefined && elementPrototype !== null) {
       installHandler(elementPrototype, name);
       var html = globalThis.HTMLElement;

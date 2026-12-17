@@ -1059,11 +1059,7 @@ const BORDER_SIDES: [&str; 4] = ["border-top", "border-right", "border-bottom", 
 /// value omits takes its initial value, as CSS resets it.
 fn push_border<'a>(add: &mut impl FnMut(PropertyId, &'a str, usize), value: &'a str) {
     let parts = value::border(value);
-    add(
-        PropertyId::BorderWidth,
-        parts.width.unwrap_or(PropertyId::BorderWidth.initial()),
-        0,
-    );
+    add(PropertyId::BorderWidth, parts.width.unwrap_or("medium"), 0);
     add(
         PropertyId::BorderStyle,
         parts.style.unwrap_or(PropertyId::BorderStyle.initial()),

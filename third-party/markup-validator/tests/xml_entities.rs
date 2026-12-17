@@ -247,13 +247,28 @@ fn recursive_and_deep_entities() {
     let source = document(&within_limit, "<time datetime=\"&e1;\">x</time>");
     assert_valid("entities nested 16 levels deep", &source);
 
-    let too_deep = nested_declarations(24);
+    let too_deep = nested_declarations(17);
     let source = document(&too_deep, "<p>&e1;</p>");
     assert_error(
         "entities nested past the limit",
         &source,
         RULE_XML,
         "Entity references are nested too deeply in text.",
+    );
+
+    let mut doubling = format!("<!ENTITY level0 '{}'> ", "x".repeat(1024));
+    for level in 1..=11 {
+        let previous = level - 1;
+        doubling.push_str(&format!(
+            "<!ENTITY level{level} '&level{previous};&level{previous};'> "
+        ));
+    }
+    let source = document(&with_subset(&doubling), "<p>&level11;</p>");
+    assert_error(
+        "entity expansion past 1 MiB",
+        &source,
+        RULE_XML,
+        "Entity expansion is too large in text.",
     );
 }
 
@@ -265,6 +280,14 @@ fn invalid_declarations() {
         &source,
         RULE_XML,
         "Invalid entity declaration.",
+    );
+
+    let source = document(&with_subset("<!ENTITY a>"), "<p>x</p>");
+    assert_error(
+        "missing entity value",
+        &source,
+        RULE_XML,
+        "Invalid entity declaration “a”.",
     );
 
     let source = document(&with_subset("<!ENTITY a 'x' junk>"), "<p>x</p>");
