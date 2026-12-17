@@ -656,16 +656,18 @@ fn run_scripts(
     // decides whether the MIME type blocks its execution.
     let script_origin = origin.clone();
     let script_network = network.clone();
+    // The main page already ran the harness and driver scripts, so its own
+    // script tags for them get no source. A frame later loads its own copy of
+    // the harness or a driver, so the same URL loaded a second time is served.
+    let mut skipped_main_support = std::collections::HashSet::new();
     page.set_script_loader(Some(Box::new(move |request: &ScriptRequest| {
-        // The harness and driver scripts already ran before the parse, so the
-        // live parser sees an empty source for them and does not run them
-        // twice. Every other script loads at its position in the document.
         let url = request.url.as_str();
         let path = url.split(['?', '#']).next().unwrap_or(url);
-        if path.ends_with("resources/testharness.js")
-            || path.ends_with("resources/testharnessreport.js")
-            || path.contains("testdriver")
-        {
+        let basename = path.rsplit('/').next().unwrap_or(path);
+        let is_support = basename == "testharness.js"
+            || basename == "testharnessreport.js"
+            || basename.starts_with("testdriver");
+        if is_support && skipped_main_support.insert(basename.to_owned()) {
             return Some(ScriptSource {
                 text: String::new(),
                 content_type: Some("text/javascript".to_owned()),
@@ -855,6 +857,7 @@ fn frame_source(
                 text: error_document(),
                 content_type: None,
                 referrer_policy: None,
+                refresh: None,
                 url: target.url.clone(),
                 url_list: vec![target.url],
             });
@@ -907,6 +910,7 @@ fn frame_source(
         text,
         content_type,
         referrer_policy: header("referrer-policy"),
+        refresh: header("refresh"),
         url: response.url,
         url_list: response.url_list,
     })

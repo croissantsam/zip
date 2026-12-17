@@ -157,7 +157,11 @@ fn auto_direction(document: &Document, node: NodeId) -> Option<&'static str> {
         let Some(child_node) = document.node(*child) else {
             continue;
         };
-        if let Some(text) = child_node.data().as_text().or_else(|| child_node.data().as_cdata()) {
+        if let Some(text) = child_node
+            .data()
+            .as_text()
+            .or_else(|| child_node.data().as_cdata())
+        {
             for character in text.chars() {
                 if character == '\u{200F}' || is_rtl_strong(character) {
                     return Some("rtl");

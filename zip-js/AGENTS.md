@@ -18,8 +18,10 @@ CSS layout or the shell.
 - `ScriptOutcome`: the summary of one script run.
 - `ScriptError`: a thrown or unparsable script, with its constructor name and
   message. A host turns it into a failure of its own type.
-- `FrameLoader`, `set_frame_loader`: the host function that gives a frame the
-  text of its `src`. Nothing here reads a file or a socket.
+- `FrameLoader`, `FrameSource`, `set_frame_loader`: the host function that gives
+  a frame the text of its `src`. `FrameSource` carries the text, content type,
+  `Referrer-Policy` field, `Refresh` field (`refresh`), final URL and redirect
+  chain of the response. Nothing here reads a file or a socket.
 - `ScriptLoader`, `ScriptSource`, `set_script_loader`, `set_worker_script_loader`:
   the host function that gives an external script its text and response type.
   `set_worker_script_loader` gives a worker script and its `importScripts`
@@ -433,14 +435,20 @@ a  plain `location` object. The setters go back through the brick, so a value
   `set_frame_loader` (`FrameLoader`): the engine never reads a file or a
   socket itself, and a host that gives `None` leaves the frame empty. A script
   of a frame whose `src` is a `data:` URL is decoded by the realm, and another
-  parsed script source comes from the same loader. A script inserted into a
+  parsed script source comes from the same loader. A `frame`, an `object`
+  (`data`) and an `embed` (`src`) are frame contexts too; a `referrerpolicy`
+  attribute on `object`, `embed` or `frame` is ignored and the document policy
+  applies. A response `Refresh` field or a meta refresh schedules a navigation
+  or reload with the document's referrer and policy. A script inserted into a
   connected tree asks `set_script_loader` (`ScriptLoader`, `ScriptSource`) for
   its text and response type, so the realm checks the MIME type. Removing a
   frame runs `pagehide` and `unload` in a queued task, and the active check of
   an event listener accepts a window while that unload runs, even though the
   frame has already left the document. A navigation marks the old frame
   window inactive, and the network drops its late responses without an XHR
-  event. A frame has no navigation.
+  event. History entries of a frame keep a snapshot of its referrer policy and
+  `srcdoc` source, and entries of `about:blank` or `about:srcdoc` survive the
+  origin filter of an imported history.
 - `navigator.cookieEnabled` answers `true`, and so does the navigator of a
   frame that a cookie policy would block: the realm has one cookie store.
 - `window.history`, `window.name`, `window.length`, `window.opener`,
@@ -462,8 +470,12 @@ a  plain `location` object. The setters go back through the brick, so a value
   an own accessor, and a write replaces it with a data property, as the
   `WindowProxy` object does; the getter of the page answers a proxy receiver
   with the opener that proxy keeps. A proxy also answers `document` for
-  `about:blank` and for a `data:text/html` address, parsed in the realm of the
-  opener; another address has no document. Its `postMessage` delivers a
+  `about:blank` and for an empty address: the first read adds a hidden `iframe`
+  to the opener document and answers its frame document, so the popup runs in a
+  frame realm whose `opener` is the opener window and whose location is
+  `about:blank`. An `about:` opener URL gives it no referrer. A
+  `data:text/html` address is parsed in the realm of the opener; another address
+  has no document. Its `postMessage` delivers a
   `message` event to its own listeners in a later task, because a proxy is not
   an event target of the bindings, and `onmessage` sets the one handler.
 - `document.domain` answers the host of the URL of the document, and a write

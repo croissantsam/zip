@@ -147,22 +147,25 @@ never from reading the code.
 
 | Run | Cases | Pass | Fail | Skip |
 |---|---|---|---|---|
-| `css/`, engine against engine | 18,990 | 1,454 | 1,654 | 15,882 |
-| `css/css-text`, engine against engine | 1,547 | 297 | 63 | 1,187 |
+| `css/`, engine against engine | 18,990 | 1,456 | 1,656 | 15,878 |
+| `css/css-text`, engine against engine | 1,547 | 299 | 61 | 1,187 |
 
-- Full run: 1,454 pass, 1,654 fail and 15,882 skip with reason 8,558 `text`,
-  4,065 `script`, 1,643 `resource`, 1,328 `element`, 271 `color` and 17
-  `missing`. The expectation file comes from that run, 17,536 entries, and
-  `compare --complete` says `17536 expected outcomes matched`.
-- Grid vertical and safe alignment plus item track sizing fix five failures in
+- Full run: 1,456 pass, 1,656 fail and 15,878 skip with reason 8,558 `text`,
+  4,065 `script`, 1,643 `resource`, 1,328 `element`, 267 `color` and 17
+  `missing`. The expectation file comes from that run, 17,534 entries, and
+  `compare --complete` says `17534 expected outcomes matched`.
+- Grid vertical and safe alignment plus item track sizing fix failures in
   `css/css-grid`: the percentage-size cases resolve `calc()` and percentage
   items after track sizing, and vertical writing keeps `min-content` and
   `max-content` width keywords on grid items without changing block layout.
-  `css/css-grid` goes from 223 pass and 279 fail to 227 pass and 275 fail.
-  The full run gains five pages net: 1,454 pass, 1,654 fail and 15,882 skip.
-  Two safe-alignment reference pages and one grid-lanes subgrid case now fail
-  because the reference layout does not shift negative margins in block flow
-  and the grid-lanes fallback is not a full subgrid engine.
+  The `border` shorthand now gives an omitted width `medium`, the HTML `dir`
+  attribute sets `direction` (including `dir=auto` from the first strong
+  character), and grid-container children skip horizontal shrink-to-fit.
+  The safe-alignment and grid-lanes subgrid regressions are gone, and
+  `css/css-grid` goes from 223 pass and 279 fail to 228 pass and 274 fail.
+  The full run gains two pages net: 1,456 pass, 1,656 fail and 15,878 skip.
+  The correct 3px border exposes missing anchor positioning in five
+  anchor-position cases: one pass and four skips become fails, all recorded.
 - Grid static-position alignment covers vertical writing modes and `safe`
   overflow. Vertical writing swaps grid tracks onto the physical axes, normal
   grid items follow the vertical block and inline directions and shrink to fit
@@ -574,9 +577,9 @@ never from reading the code.
 - `cargo clippy -p zip-layout -p zip-paint -p zip-style -p zip-wpt-reftest
   --all-targets -- -D warnings`: clean. The workspace run stops earlier, in
   `zip-js`, on five functions the network work still leaves unused.
-- `cargo run -p zip-conformance -- check`: 17,536 entries, 1,654 known failures,
-  15,882 skipped.
-- `cargo run -p zip-conformance -- compare --complete`: 17,536 matched.
+- `cargo run -p zip-conformance -- check`: 17,534 entries, 1,656 known failures,
+  15,878 skipped.
+- `cargo run -p zip-conformance -- compare --complete`: 17,534 matched.
 - `cargo run -p zip-wpt-reftest -- --verify-passes --jobs 4 --references
   target/reftest-references` (before Solo Lot 2): 1,206 passes, 255 confirmed,
   951 disproved, 0 unverified, in 709 s. The disproved set is large because Chromium draws the
@@ -629,10 +632,10 @@ never from reading the code.
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance-status.md` says which scope it uses.
-- The full run of the pin gives 1,454 pass, 1,654 fail and 15,882 skip: 271
+- The full run of the pin gives 1,456 pass, 1,656 fail and 15,878 skip: 267
   pairs paint the same single color (`color`), 8,558 have text in another font,
   1,643 need a resource, 1,328 hold an element the engine cannot paint, 4,065
-  run a script and 17 lack the reference file. 1,454 of 18,990 files is 7.7%,
+  run a script and 17 lack the reference file. 1,456 of 18,990 files is 7.7%,
   and every other file carries a stated reason, as §16 requires.
 
 ## Risks

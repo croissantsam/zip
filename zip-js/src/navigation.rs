@@ -386,7 +386,7 @@ const NAVIGATION: &str = r#"
     }
     get url() {
       var record = recordOf(this);
-      return record.detached ? '' : record.url;
+      return entryURL(record);
     }
     get key() {
       var record = recordOf(this);
@@ -436,6 +436,30 @@ const NAVIGATION: &str = r#"
     return record;
   }
 
+  function currentDocumentPolicy() {
+    try {
+      if (typeof globalThis.__zipReferrerPolicyOf === 'function') {
+        return globalThis.__zipReferrerPolicyOf(globalThis.document);
+      }
+      if (globalThis.document &&
+          typeof globalThis.document.__zipReferrerPolicy === 'string' &&
+          globalThis.document.__zipReferrerPolicy !== '') {
+        return globalThis.document.__zipReferrerPolicy;
+      }
+    } catch (error) {}
+    return '';
+  }
+
+  function entryURL(record) {
+    if (record.detached) return '';
+    if (record.referrerPolicy === 'no-referrer' &&
+        record.documentId !== undefined &&
+        record.documentId !== currentDocumentId) {
+      return null;
+    }
+    return record.url;
+  }
+
   function createEntry(url, key, id, state, sameDocument) {
     var entry = new NavigationHistoryEntry(INTERNAL);
     RECORDS.set(entry, {
@@ -446,7 +470,9 @@ const NAVIGATION: &str = r#"
       state: copyState(state),
       sameDocument: sameDocument !== false,
       detached: false,
-      scrollY: undefined
+      scrollY: undefined,
+      documentId: currentDocumentId,
+      referrerPolicy: currentDocumentPolicy()
     });
     return entry;
   }
@@ -671,6 +697,7 @@ const NAVIGATION: &str = r#"
 
   var entries = [];
   var current = 0;
+  var currentDocumentId = uuid();
   var activeIntercept = null;
   var navigationGeneration = 0;
   var activationState = null;
@@ -709,6 +736,26 @@ const NAVIGATION: &str = r#"
   }
 
   function abortOngoing() {
+    if (currentNavigateEvent !== null && currentNavigateEvent !== undefined &&
+        currentNavigateEvent.__finished !== true) {
+      try {
+        if (currentNavigateEvent.cancelable === true) {
+          currentNavigateEvent.preventDefault();
+        }
+        if (currentNavigateEvent.defaultPrevented !== true) {
+          Object.defineProperty(currentNavigateEvent, 'defaultPrevented', {
+            value: true, configurable: true
+          });
+        }
+      } catch (ignored) {}
+      var activeController = currentNavigateEvent.__zipController;
+      if (activeController !== null && activeController !== undefined &&
+          activeController.signal.aborted !== true) {
+        try {
+          activeController.abort(abortError('The navigation was aborted'));
+        } catch (ignored) {}
+      }
+    }
     var guard = 0;
     while (activeIntercept !== null && !activeIntercept.done && guard++ < 1000) {
       var record = activeIntercept;
@@ -740,6 +787,9 @@ const NAVIGATION: &str = r#"
       if (typeof record.reject === 'function') {
         try { record.reject(error); } catch (ignored) {}
       }
+      if (event !== null && event !== undefined) {
+        try { rejectTransitionCommitted(event, error); } catch (ignored) {}
+      }
       if (event !== null && event !== undefined &&
           typeof event.__transitionReject === 'function') {
         try { event.__transitionReject(error); } catch (ignored) {}
@@ -751,10 +801,31 @@ const NAVIGATION: &str = r#"
     abortOngoing();
   }
 
+  var enforcingHistoryLimit = false;
+
   function reindex() {
     for (var index = 0; index < entries.length; index++) {
       var record = RECORDS.get(entries[index]);
       record.index = index;
+    }
+    if (!enforcingHistoryLimit && entries.length > 50) {
+      enforcingHistoryLimit = true;
+      var removed = [];
+      try {
+        while (entries.length > 50) {
+          var oldest = entries.shift();
+          current = current > 0 ? current - 1 : 0;
+          var oldestRecord = RECORDS.get(oldest);
+          if (oldestRecord !== undefined) oldestRecord.index = -1;
+          removed.push(oldest);
+        }
+        for (var at = 0; at < entries.length; at++) {
+          RECORDS.get(entries[at]).index = at;
+        }
+      } finally {
+        enforcingHistoryLimit = false;
+      }
+      disposeEntries(removed);
     }
   }
 
@@ -807,16 +878,18 @@ const NAVIGATION: &str = r#"
   var currentNavigateEvent = null;
 
   class NavigationTransition {
-    constructor(from, to, navigationType, finished) {
+    constructor(from, to, navigationType, finished, committed) {
       this.__from = from;
       this.__to = to;
       this.__navigationType = navigationType;
       this.__finished = finished;
+      this.__committed = committed;
     }
     get from() { return this.__from; }
     get to() { return this.__to; }
     get navigationType() { return this.__navigationType; }
     get finished() { return this.__finished; }
+    get committed() { return this.__committed; }
   }
   Object.defineProperty(NavigationTransition.prototype, Symbol.toStringTag, {
     value: 'NavigationTransition', configurable: true
@@ -832,13 +905,37 @@ const NAVIGATION: &str = r#"
       rejectFinished = reject;
     });
     finished.catch(function () {});
+    var resolveCommitted;
+    var rejectCommitted;
+    var committed = new Promise(function (resolve, reject) {
+      resolveCommitted = resolve;
+      rejectCommitted = reject;
+    });
+    committed.catch(function () {});
     var transition = new NavigationTransition(
-      event.__fromEntry || null, event.__destination, event.__navigationType, finished);
+      event.__fromEntry || null, event.__destination, event.__navigationType,
+      finished, committed);
     event.__transition = transition;
     event.__transitionResolve = resolveFinished;
     event.__transitionReject = rejectFinished;
+    event.__transitionResolveCommitted = resolveCommitted;
+    event.__transitionRejectCommitted = rejectCommitted;
     transitionState = transition;
     return transition;
+  }
+
+  function resolveTransitionCommitted(event, entry) {
+    if (event !== null && event !== undefined &&
+        typeof event.__transitionResolveCommitted === 'function') {
+      event.__transitionResolveCommitted(entry);
+    }
+  }
+
+  function rejectTransitionCommitted(event, error) {
+    if (event !== null && event !== undefined &&
+        typeof event.__transitionRejectCommitted === 'function') {
+      event.__transitionRejectCommitted(error);
+    }
   }
 
   function clearTransition(event) {
@@ -883,6 +980,31 @@ const NAVIGATION: &str = r#"
       typeof frameElement === 'object' && frameElement.isConnected === false;
   }
 
+  function opaqueOriginDocument() {
+    if (globalThis.__zipOpaqueOrigin === true) return true;
+    try {
+      var location = globalThis.location;
+      var href = location && typeof location.href === 'string'
+        ? location.href : address();
+      if (/^data:/i.test(href)) return true;
+      if (/^(about|blob):/i.test(href)) return false;
+      if (location && location.origin === 'null') return true;
+      if (globalThis.origin === 'null') return true;
+    } catch (error) {}
+    return false;
+  }
+
+  function navigationBaseURL() {
+    try {
+      var document_ = globalThis.document;
+      if (document_ && typeof document_.baseURI === 'string' &&
+          document_.baseURI !== '' && document_.baseURI !== 'about:blank') {
+        return document_.baseURI;
+      }
+    } catch (error) {}
+    return address();
+  }
+
   function navigationBlocked() {
     if (detachedNavigationWindow()) return true;
     try {
@@ -916,7 +1038,7 @@ const NAVIGATION: &str = r#"
             event.__navigationType === 'reload') {
           throw new DOMException('This navigation cannot be redirected', 'InvalidStateError');
         }
-        var resolved = resolveTarget(url, address());
+        var resolved = resolveTarget(url, navigationBaseURL());
         if (resolved === null) {
           throw new DOMException('The URL is not valid', 'SyntaxError');
         }
@@ -994,6 +1116,11 @@ const NAVIGATION: &str = r#"
     };
     var list = event.__precommitHandlers.slice();
     for (var index = 0; index < list.length; index++) {
+      var detachedPrecommit = detachedRealmError(list[index] || detachedNavigationWindow());
+      if (detachedPrecommit !== null) {
+        event.__precommitPromises.push(Promise.reject(detachedPrecommit));
+        continue;
+      }
       try {
         var result = list[index].call(undefined, controller);
         if (result !== undefined) {
@@ -1005,12 +1132,49 @@ const NAVIGATION: &str = r#"
     }
   }
 
+  function detachedRealmError(handler) {
+    if (handler === true) {
+      return new Error('The navigation window is detached');
+    }
+    if (typeof handler !== 'function') return null;
+    if (detachedNavigationWindow()) {
+      return new Error('The navigation window is detached');
+    }
+    try {
+      var list = globalThis.__zipDetachedWindows;
+      if (!Array.isArray(list)) return null;
+      for (var index = 0; index < list.length; index++) {
+        var view = list[index];
+        if (view === null || view === undefined) continue;
+        var detached = view.__zipFrameActive === false;
+        if (!detached) {
+          try {
+            detached = view.frameElement !== null &&
+              view.frameElement !== undefined &&
+              view.frameElement.isConnected === false;
+          } catch (error) { detached = true; }
+        }
+        if (!detached) continue;
+        try {
+          if (typeof view.Function === 'function' && handler instanceof view.Function) {
+            return new Error('The handler belongs to a detached window');
+          }
+        } catch (error) {}
+      }
+    } catch (error) {}
+    return null;
+  }
+
   function runHandlers(handlers) {
     if (handlers.length === 0) return Promise.resolve();
     var index = 0;
     function next() {
       while (index < handlers.length) {
         var handler = handlers[index++];
+        var detached = detachedRealmError(handler);
+        if (detached !== null) {
+          return Promise.reject(detached);
+        }
         var result;
         try {
           result = handler.call(undefined);
@@ -1033,6 +1197,7 @@ const NAVIGATION: &str = r#"
       super();
     }
     get currentEntry() {
+      if (opaqueOriginDocument()) return null;
       return entries[current] || null;
     }
     get activation() {
@@ -1048,13 +1213,14 @@ const NAVIGATION: &str = r#"
       return activationState;
     }
     entries() {
+      if (opaqueOriginDocument()) return [];
       return entries.slice();
     }
     get canGoBack() {
-      return current > 0;
+      return !opaqueOriginDocument() && current > 0;
     }
     get canGoForward() {
-      return current < entries.length - 1;
+      return !opaqueOriginDocument() && current < entries.length - 1;
     }
     get transition() {
       return transitionState;
@@ -1071,7 +1237,7 @@ const NAVIGATION: &str = r#"
       var locationOrigin = globalThis.location && typeof globalThis.location.origin === 'string'
         ? globalThis.location.origin : '';
       if (globalThis.__zipFrameActive === false || frameDetached ||
-          globalThis.__zipOpaqueOrigin === true ||
+          globalThis.__zipOpaqueOrigin === true || opaqueOriginDocument() ||
           originText === 'null' || locationOrigin === 'null' ||
           (doc && typeof doc.URL === 'string' && doc.URL === 'about:blank')) {
         throw new DOMException(
@@ -1096,15 +1262,47 @@ const NAVIGATION: &str = r#"
     }
     navigate(url, options) {
       var init = options && typeof options === 'object' ? options : {};
-      var resolved = resolveTarget(url, address());
+      if (opaqueOriginDocument()) {
+        abortOngoing();
+        return neverResult();
+      }
+      var resolved = resolveTarget(url, navigationBaseURL());
       if (resolved === null) {
         return rejectedResult(new DOMException(
           "Failed to execute 'navigate': Invalid URL", 'SyntaxError'));
+      }
+      if (resolved.url.protocol === 'file:' &&
+          String(address()).slice(0, 5).toLowerCase() !== 'file:') {
+        return rejectedResult(abortError('The navigation to the file URL was blocked'));
+      }
+      if (initialAboutBlankDocument()) {
+        if (init.history === 'push') {
+          return rejectedResult(new DOMException(
+            'Cannot push a navigation on the initial about:blank document',
+            'NotSupportedError'));
+        }
+        abortOngoing();
+        var here = address();
+        var rawTarget = String(url);
+        var fragmentOnly = rawTarget.length > 0 && rawTarget.charAt(0) === '#';
+        var sameDoc = fragmentOnly || (sameDocumentURL(resolved.href, here) &&
+          !(resolved.href === here && fragmentOf(here) === ''));
+        if (!sameDoc) {
+          var blankFrame = globalThis.frameElement;
+          if (blankFrame !== undefined && blankFrame !== null &&
+              typeof blankFrame === 'object') {
+            navigateFrameElement(blankFrame, resolved.href, { mode: 'replace' });
+          }
+        }
+        return neverResult();
       }
       return this.__move('push', resolved.href, init);
     }
     back(options) {
       var init = options && typeof options === 'object' ? options : {};
+      if (opaqueOriginDocument()) {
+        return rejectedResult(new DOMException('Cannot go back', 'InvalidStateError'));
+      }
       if (current === 0) {
         return rejectedResult(new DOMException('Cannot go back', 'InvalidStateError'));
       }
@@ -1112,10 +1310,30 @@ const NAVIGATION: &str = r#"
     }
     reload(options) {
       var init = options && typeof options === 'object' ? options : {};
-      if (isUnserializableState(init.state)) {
+      if (opaqueOriginDocument()) {
+        abortOngoing();
+        return neverResult();
+      }
+      var hasState = 'state' in init && init.state !== undefined;
+      var suppliedState;
+      if (hasState) {
+        if (isUnserializableState(init.state)) {
+          return rejectedResult(new DOMException('The state could not be cloned', 'DataCloneError'));
+        }
+        try {
+          suppliedState = typeof structuredClone === 'function'
+            ? structuredClone(init.state) : copyState(init.state);
+        } catch (error) {
+          return rejectedResult(new DOMException('The state could not be cloned', 'DataCloneError'));
+        }
+      } else if (isUnserializableState(init.state)) {
         return rejectedResult(new DOMException('The state could not be cloned', 'DataCloneError'));
       }
       if (navigationBlocked()) return blockedResult();
+      if (initialAboutBlankDocument()) {
+        abortOngoing();
+        return neverResult();
+      }
       abortOngoing();
       var generation = ++navigationGeneration;
       var entry = entries[current];
@@ -1126,7 +1344,7 @@ const NAVIGATION: &str = r#"
         key: '',
         id: '',
         index: -1,
-        state: copyState(record.state),
+        state: hasState ? copyState(suppliedState) : copyState(record.state),
         sameDocument: false,
         detached: false
       };
@@ -1158,13 +1376,18 @@ const NAVIGATION: &str = r#"
         });
       }
       if (intercepted) {
+        if (hasState) record.state = copyState(suppliedState);
         dispatchCurrentEntryChange(this, 'reload', entry);
       }
       var frameElement = globalThis.frameElement;
       var inFrame = frameElement !== undefined && frameElement !== null &&
         typeof frameElement === 'object';
       if (!intercepted && inFrame &&
-          navigateFrameElement(frameElement, here, { mode: 'reload' })) {
+          navigateFrameElement(frameElement, here, {
+            mode: 'reload',
+            hasState: hasState,
+            state: hasState ? copyState(suppliedState) : undefined
+          })) {
         return pendingResult(event);
       }
       prepareScroll(event, here, undefined, intercepted);
@@ -1172,6 +1395,9 @@ const NAVIGATION: &str = r#"
     }
     forward(options) {
       var init = options && typeof options === 'object' ? options : {};
+      if (opaqueOriginDocument()) {
+        return rejectedResult(new DOMException('Cannot go forward', 'InvalidStateError'));
+      }
       if (current >= entries.length - 1) {
         return rejectedResult(new DOMException('Cannot go forward', 'InvalidStateError'));
       }
@@ -1179,6 +1405,9 @@ const NAVIGATION: &str = r#"
     }
     traverseTo(key, options) {
       var init = options && typeof options === 'object' ? options : {};
+      if (opaqueOriginDocument()) {
+        return rejectedResult(new DOMException('No entry with that key', 'InvalidStateError'));
+      }
       for (var index = 0; index < entries.length; index++) {
         if (RECORDS.get(entries[index]).key === String(key)) {
           return this.__traverse(index, init);
@@ -1187,6 +1416,7 @@ const NAVIGATION: &str = r#"
       return rejectedResult(new DOMException('No entry with that key', 'InvalidStateError'));
     }
     __traverse(index, init) {
+      if (navigationBlocked()) return blockedResult();
       if (activeIntercept !== null && !activeIntercept.done &&
           activeIntercept.traverseIndex === index &&
           activeIntercept.committed && activeIntercept.finished) {
@@ -1322,14 +1552,21 @@ const NAVIGATION: &str = r#"
             globalThis.__zipHistorySetIndex(index);
           }
           if (intercepted) {
+            if (typeof pre.resolveCommitted === 'function') {
+              pre.resolveCommitted(destination);
+            }
+            resolveTransitionCommitted(event, destination);
             dispatchCurrentEntryChange(self, 'traverse', before);
           }
+          var stateText = typeof globalThis.__zipHistoryCurrentStateText === 'function'
+            ? globalThis.__zipHistoryCurrentStateText() : '';
           if (typeof globalThis.__zipDispatchPopState === 'function') {
-            var stateText = typeof globalThis.__zipHistoryCurrentStateText === 'function'
-              ? globalThis.__zipHistoryCurrentStateText() : '';
             globalThis.__zipDispatchPopState(stateText);
           }
           prepareScroll(event, rec.url, rec.scrollY, intercepted);
+          if (hashChange) {
+            dispatchHashChange(beforeRecord.url, rec.url);
+          }
           if (!intercepted) {
             Promise.resolve().then(function () {
               dispatchCurrentEntryChange(self, 'traverse', before);
@@ -1379,6 +1616,10 @@ const NAVIGATION: &str = r#"
         record.done = true;
         if (activeIntercept === record) activeIntercept = null;
         event.__finished = true;
+        if (event.__zipController !== null && event.__zipController !== undefined &&
+            event.__zipController.signal.aborted !== true) {
+          try { event.__zipController.abort(error); } catch (ignored) {}
+        }
         resetFocusForEvent(event);
         self.dispatchEvent(navigateErrorEvent(error, event.__zipAddress));
         clearTransition(event);
@@ -1430,6 +1671,7 @@ const NAVIGATION: &str = r#"
         record.pending = false;
         prepareTransition(event);
         pre.resolveCommitted(entry);
+        resolveTransitionCommitted(event, entry);
       } else {
         finished = new Promise(function (resolve, reject) {
           resolveFinished = resolve;
@@ -1448,8 +1690,14 @@ const NAVIGATION: &str = r#"
           committed.catch(function () {});
           event.__resolveCommitted = resolveCommitted;
           event.__rejectCommitted = rejectCommitted;
+          if (!isCrossDocumentNonIntercept(event)) {
+            resolveCommitted(entry);
+          }
         }
         prepareTransition(event);
+        if (event.__intercepted === true) {
+          resolveTransitionCommitted(event, entry);
+        }
         record = {
           event: event,
           resolve: resolveFinished,
@@ -1521,6 +1769,7 @@ const NAVIGATION: &str = r#"
           resetFocusForEvent(event);
           self.dispatchEvent(navigateErrorEvent(error, event.__zipAddress));
           rejectCommitted(error);
+          rejectTransitionCommitted(event, error);
           rejectFinished(error);
           return;
         }
@@ -1528,6 +1777,7 @@ const NAVIGATION: &str = r#"
         record.pending = false;
         if (record.done) return;
         resolveCommitted(entry);
+        resolveTransitionCommitted(event, entry);
         self.__startFinish(event, entry, record, resolveFinished, rejectFinished);
       }, function (error) {
         if (record.done) return;
@@ -1543,6 +1793,7 @@ const NAVIGATION: &str = r#"
         resetFocusForEvent(event);
         self.dispatchEvent(navigateErrorEvent(error, event.__zipAddress));
         rejectCommitted(error);
+        rejectTransitionCommitted(event, error);
         rejectFinished(error);
       });
       return { committed: committed, finished: finished };
@@ -1571,6 +1822,7 @@ const NAVIGATION: &str = r#"
       var id = uuid();
       var index = history === 'replace' ? current : current + 1;
       var provisional = createEntry(url, key, id, init.state, sameDocument);
+      if (navigationBlocked()) return blockedResult();
       var provisionalRecord = RECORDS.get(provisional);
       provisionalRecord.index = index;
       var destinationRecord = {
@@ -1770,6 +2022,15 @@ const NAVIGATION: &str = r#"
       event.__destination !== null && event.__destination.sameDocument === false;
   }
 
+  function neverResult() {
+    var never = function () {};
+    return { committed: new Promise(never), finished: new Promise(never) };
+  }
+
+  function initialAboutBlankDocument() {
+    return globalThis.__zipInitialAboutBlank === true;
+  }
+
   function rejectedResult(error) {
     var committed = Promise.reject(error);
     var finished = Promise.reject(error);
@@ -1905,6 +2166,38 @@ const NAVIGATION: &str = r#"
         return true;
       }
     }
+    if (opaqueOriginDocument()) {
+      if (!sameDocument) {
+        if (inFrame && navigateFrameElement(frameElement, target, {
+          mode: kind,
+          state: entryState,
+          referrerPolicy: referrerPolicy
+        })) {
+          return true;
+        }
+        return false;
+      }
+      if (flags.noScroll !== true) {
+        beforeRecord.scrollY = currentScrollY();
+      }
+      var quietEntry = createEntry(target, kind === 'replace' ? beforeRecord.key : uuid(),
+        uuid(), entryState, true);
+      if (kind === 'replace') {
+        beforeRecord.index = -1;
+        entries[current] = quietEntry;
+      } else {
+        truncateEntries(current + 1);
+        entries.push(quietEntry);
+        current = entries.length - 1;
+      }
+      reindex();
+      commitLocation(target);
+      if (flags.skipHistorySync !== true) {
+        syncHistoryEntry(target, entryState, kind);
+      }
+      setTargetFragment(target);
+      return true;
+    }
     var sourceElement = flags.sourceElement === undefined ? null : flags.sourceElement;
     if (sourceElement !== null && sourceElement !== undefined &&
         sourceElement.ownerDocument) {
@@ -1949,6 +2242,16 @@ const NAVIGATION: &str = r#"
       return false;
     }
     var intercepted = event.__intercepted === true;
+    if (!intercepted && flags.downloadRequest !== undefined &&
+        flags.downloadRequest !== null) {
+      var downloadError = abortError('The navigation was aborted');
+      if (event.__zipController !== null && event.__zipController !== undefined &&
+          event.__zipController.signal.aborted !== true) {
+        try { event.__zipController.abort(downloadError); } catch (ignored) {}
+      }
+      instance.dispatchEvent(navigateErrorEvent(downloadError, event.__zipAddress));
+      return false;
+    }
     if (intercepted) prepareTransition(event);
     var self = instance;
     var commitEnvironment = function () {
@@ -2112,6 +2415,25 @@ const NAVIGATION: &str = r#"
       typeof frameElement === 'object';
     var sameDocument = record.sameDocument !== false &&
       beforeRecord.sameDocument !== false;
+    if (opaqueOriginDocument()) {
+      if (!sameDocument) {
+        if (inFrame && navigateFrameElement(frameElement, record.url, {
+          mode: 'traverse',
+          targetIndex: index
+        })) {
+          return true;
+        }
+      }
+      if (sameDocument && fragmentOf(record.url) !== fragmentOf(beforeRecord.url)) {
+        dispatchHashChange(beforeRecord.url, record.url);
+      }
+      beforeRecord.scrollY = currentScrollY();
+      current = index;
+      reindex();
+      commitLocation(record.url);
+      setTargetFragment(record.url);
+      return true;
+    }
     var hashChange = sameDocument &&
       fragmentOf(record.url) !== fragmentOf(beforeRecord.url);
     if (!sameDocument) fireBeforeUnload();
@@ -2129,11 +2451,18 @@ const NAVIGATION: &str = r#"
     }
     var intercepted = event.__intercepted === true;
     if (!sameDocument) {
+      var traverseOptions = {
+        mode: 'traverse',
+        targetIndex: index
+      };
+      if (record.url === 'about:blank' || record.url === 'about:srcdoc') {
+        traverseOptions.historyPolicy = record.referrerPolicy;
+        if (typeof record.srcdoc === 'string') {
+          traverseOptions.historySrcdoc = record.srcdoc;
+        }
+      }
       if (!intercepted && inFrame &&
-          navigateFrameElement(frameElement, record.url, {
-            mode: 'traverse',
-            targetIndex: index
-          })) {
+          navigateFrameElement(frameElement, record.url, traverseOptions)) {
         return true;
       }
       beforeRecord.scrollY = currentScrollY();
@@ -2220,16 +2549,47 @@ const NAVIGATION: &str = r#"
     activationInitialized = true;
   };
   globalThis.__zipNavigationExport = function () {
+    var currentRecord = RECORDS.get(entries[current]);
+    if (currentRecord !== undefined) {
+      if (currentRecord.referrerPolicy === undefined) {
+        var entryPolicy = '';
+        try {
+          if (globalThis.document &&
+              typeof globalThis.document.__zipEntryReferrerPolicy === 'string') {
+            entryPolicy = globalThis.document.__zipEntryReferrerPolicy;
+          }
+        } catch (error) {}
+        currentRecord.referrerPolicy = entryPolicy;
+      }
+      if (currentRecord.srcdoc === undefined) {
+        try {
+          var frameElement = globalThis.frameElement;
+          if (frameElement && typeof frameElement.getAttribute === 'function') {
+            var srcdoc = frameElement.getAttribute('srcdoc');
+            if (srcdoc !== null) currentRecord.srcdoc = String(srcdoc);
+          }
+        } catch (error) {}
+      }
+    }
     var list = [];
+    var livePolicy = currentDocumentPolicy();
     for (var index = 0; index < entries.length; index++) {
       var record = RECORDS.get(entries[index]);
+      var exportedPolicy = record.referrerPolicy;
+      if (record.documentId === currentDocumentId && livePolicy !== '') {
+        exportedPolicy = livePolicy;
+        record.referrerPolicy = livePolicy;
+      }
       list.push({
         url: record.url,
         key: record.key,
         id: record.id,
         state: copyState(record.state),
         sameDocument: record.sameDocument !== false,
-        scrollY: record.scrollY
+        scrollY: record.scrollY,
+        referrerPolicy: exportedPolicy,
+        srcdoc: record.srcdoc,
+        documentId: record.documentId
       });
     }
     var oldActivation = activationInitialized ? activationState : null;
@@ -2257,18 +2617,18 @@ const NAVIGATION: &str = r#"
     var oldCurrentItem = transfer.entries[transfer.current] || null;
     if (oldActivation === null && mode === 'push') mode = 'replace';
     var newOrigin = originOf(url);
+    var parentOrigin = '';
+    try {
+      if (globalThis.parent && globalThis.parent !== globalThis &&
+          globalThis.parent.location &&
+          typeof globalThis.parent.location.href === 'string') {
+        parentOrigin = originOf(globalThis.parent.location.href);
+      }
+    } catch (error) {}
     if (mode === 'javascript' && oldCurrentItem !== null) {
       newOrigin = originOf(oldCurrentItem.url);
     }
     if (url === 'about:blank' || url === 'about:srcdoc') {
-      var parentOrigin = '';
-      try {
-        if (globalThis.parent && globalThis.parent !== globalThis &&
-            globalThis.parent.location &&
-            typeof globalThis.parent.location.href === 'string') {
-          parentOrigin = originOf(globalThis.parent.location.href);
-        }
-      } catch (error) {}
       if (parentOrigin !== '') newOrigin = parentOrigin;
       else if (oldCurrentItem !== null) newOrigin = originOf(oldCurrentItem.url);
     } else if (url.slice(0, 5) === 'blob:' && oldCurrentItem !== null) {
@@ -2277,7 +2637,11 @@ const NAVIGATION: &str = r#"
     var kept = [];
     for (var index = 0; index < transfer.entries.length; index++) {
       var item = transfer.entries[index];
-      if (mode === 'javascript' || originOf(item.url) === newOrigin) {
+      var itemOrigin = originOf(item.url);
+      if (item.url === 'about:blank' || item.url === 'about:srcdoc') {
+        itemOrigin = parentOrigin;
+      }
+      if (mode === 'javascript' || itemOrigin === newOrigin) {
         kept.push(item);
       }
     }
@@ -2294,6 +2658,15 @@ const NAVIGATION: &str = r#"
       var entry = createEntry(keptItem.url, keptItem.key, keptItem.id, keptItem.state, false);
       var record = RECORDS.get(entry);
       record.scrollY = keptItem.scrollY;
+      if (typeof keptItem.documentId === 'string') {
+        record.documentId = keptItem.documentId;
+      }
+      if (typeof keptItem.referrerPolicy === 'string') {
+        record.referrerPolicy = keptItem.referrerPolicy;
+      }
+      if (typeof keptItem.srcdoc === 'string') {
+        record.srcdoc = keptItem.srcdoc;
+      }
       entries.push(entry);
     }
     var at = Number(transfer.current);
@@ -2301,7 +2674,17 @@ const NAVIGATION: &str = r#"
     if (entries.length === 0) at = 0;
     current = at;
     if (mode === 'reload') {
-      if (entries.length > 0) RECORDS.get(entries[current]).sameDocument = true;
+      var sameOriginReload = oldCurrentItem !== null &&
+        originOf(oldCurrentItem.url) === newOrigin;
+      if (entries.length > 0) {
+        var reloadRecord = RECORDS.get(entries[current]);
+        reloadRecord.sameDocument = true;
+        reloadRecord.documentId = currentDocumentId;
+        reloadRecord.referrerPolicy = currentDocumentPolicy();
+      }
+      if (sameOriginReload && transfer.hasReloadState === true && entries.length > 0) {
+        RECORDS.get(entries[current]).state = copyState(transfer.reloadState);
+      }
     } else if (mode === 'traverse') {
       var target = Number(targetIndex);
       if (target >= 0 && target < transfer.entries.length) {
@@ -2313,10 +2696,30 @@ const NAVIGATION: &str = r#"
           }
         }
       }
-      if (entries.length > 0) RECORDS.get(entries[current]).sameDocument = true;
+      if (entries.length > 0) {
+        var traverseRecord = RECORDS.get(entries[current]);
+        traverseRecord.sameDocument = true;
+        if (typeof traverseRecord.documentId === 'string') {
+          currentDocumentId = traverseRecord.documentId;
+        }
+        for (var sameIndex = 0; sameIndex < entries.length; sameIndex++) {
+          var sameRecord = RECORDS.get(entries[sameIndex]);
+          sameRecord.sameDocument =
+            sameRecord.documentId === currentDocumentId;
+        }
+      }
     } else if (mode === 'replace') {
-      var replacedKey = oldCurrentItem !== null ? oldCurrentItem.key : uuid();
-      var replaced = createEntry(url, replacedKey, uuid(), undefined, true);
+      var sameOriginReplace = oldCurrentItem !== null &&
+        originOf(oldCurrentItem.url) === newOrigin;
+      var replacedKey = sameOriginReplace ? oldCurrentItem.key : uuid();
+      var replaced = createEntry(url, replacedKey, uuid(),
+        sameOriginReplace ? oldCurrentItem.state : undefined, true);
+      var replacedRecord = RECORDS.get(replaced);
+      if (sameOriginReplace && oldCurrentItem !== null &&
+          typeof oldCurrentItem.documentId === 'string') {
+        replacedRecord.documentId = oldCurrentItem.documentId;
+        replacedRecord.referrerPolicy = oldCurrentItem.referrerPolicy;
+      }
       entries[current] = replaced;
     } else if (mode === 'javascript') {
       if (entries.length > 0) {
@@ -2358,7 +2761,14 @@ const NAVIGATION: &str = r#"
         activationFrom = createEntry(
           oldCurrentItem.url, oldCurrentItem.key, oldCurrentItem.id,
           oldCurrentItem.state, false);
-        RECORDS.get(activationFrom).index = -1;
+        var fromRecord = RECORDS.get(activationFrom);
+        fromRecord.index = -1;
+        if (typeof oldCurrentItem.documentId === 'string') {
+          fromRecord.documentId = oldCurrentItem.documentId;
+        }
+        if (typeof oldCurrentItem.referrerPolicy === 'string') {
+          fromRecord.referrerPolicy = oldCurrentItem.referrerPolicy;
+        }
       }
       activationState = new NavigationActivation(
         entries[current] || null, activationFrom, 'replace');
@@ -2408,6 +2818,16 @@ const NAVIGATION: &str = r#"
   };
   globalThis.__zipNavigationAbort = function () {
     if (currentNavigateEvent !== null && currentNavigateEvent !== undefined) {
+      try {
+        if (currentNavigateEvent.cancelable === true) {
+          currentNavigateEvent.preventDefault();
+        }
+        if (currentNavigateEvent.defaultPrevented !== true) {
+          Object.defineProperty(currentNavigateEvent, 'defaultPrevented', {
+            value: true, configurable: true
+          });
+        }
+      } catch (ignored) {}
       var controller = currentNavigateEvent.__zipController;
       if (controller !== null && controller !== undefined &&
           controller.signal.aborted !== true) {

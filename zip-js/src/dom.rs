@@ -392,15 +392,6 @@ fn escape_attribute(value: &str, output: &mut String) {
     }
 }
 
-/// Finds the first element with `name` in tree order.
-pub(crate) fn find_element(document: &Document, name: &str) -> Option<NodeId> {
-    visit(document, |document, node| {
-        document
-            .element_name(node)
-            .is_some_and(|found| found.eq_ignore_ascii_case(name))
-    })
-}
-
 /// Finds the first element called `name` at or below `root`.
 pub(crate) fn find_element_in(document: &Document, root: NodeId, name: &str) -> Option<NodeId> {
     let mut stack = vec![root];
@@ -733,16 +724,133 @@ fn fragment_context(document: &Document, node: NodeId) -> String {
     element_context(document, node).unwrap_or_else(|| "div".to_owned())
 }
 
-/// Replaces the document title, creating the `title` element when missing.
-pub(crate) fn set_title(document: &mut Document, title: &str) -> Result<(), DomError> {
-    if let Some(existing) = find_element(document, "title") {
-        return set_text_content(document, existing, title);
-    }
+/// Returns `true` when `node` is an element of `namespace` with local `name`.
+fn is_element(document: &Document, node: NodeId, namespace: Namespace, name: &str) -> bool {
+    document.element_namespace(node) == Some(namespace) && document.element_name(node) == Some(name)
+}
 
-    let parent = find_element(document, "head").unwrap_or_else(|| document.root());
+/// Returns the first child element of `parent`.
+fn first_child_element(document: &Document, parent: NodeId) -> Option<NodeId> {
+    document
+        .node(parent)?
+        .children()
+        .iter()
+        .copied()
+        .find(|child| kind(document, *child) == Some(NodeKind::Element))
+}
+
+/// Returns the SVG `title` child of an SVG `svg` root, when it is its first element.
+fn svg_title(document: &Document, root: NodeId) -> Option<NodeId> {
+    let child = first_child_element(document, root)?;
+    is_element(document, child, Namespace::Svg, "title").then_some(child)
+}
+
+/// Returns the first HTML `title` element in tree order under `root`.
+///
+/// A prefixed `title` element is not an HTML title element of a document.
+fn find_title(document: &Document, root: NodeId) -> Option<NodeId> {
+    let mut stack = vec![root];
+    while let Some(current) = stack.pop() {
+        if is_element(document, current, Namespace::Html, "title")
+            && document.element_qualified_name(current).as_deref() == Some("title")
+        {
+            return Some(current);
+        }
+        if kind(document, current) == Some(NodeKind::TemplateContents) {
+            continue;
+        }
+        if let Some(node) = document.node(current) {
+            for child in node.children().iter().rev() {
+                stack.push(*child);
+            }
+        }
+    }
+    None
+}
+
+/// Returns the `head` child of an HTML `html` root element.
+fn document_head(document: &Document, root: NodeId) -> Option<NodeId> {
+    let html = document.document_element_of(root)?;
+    if !is_element(document, html, Namespace::Html, "html") {
+        return None;
+    }
+    document
+        .node(html)?
+        .children()
+        .iter()
+        .copied()
+        .find(|child| is_element(document, *child, Namespace::Html, "head"))
+}
+
+/// Replaces the children of `node` with one text node, or none for empty text.
+fn set_child_text(document: &mut Document, node: NodeId, text: &str) -> Result<(), DomError> {
+    let children: Vec<NodeId> = document
+        .node(node)
+        .map(|node| node.children().to_vec())
+        .unwrap_or_default();
+    for child in children {
+        document.remove_child(node, child)?;
+    }
+    if !text.is_empty() {
+        document.append_text(node, text)?;
+    }
+    Ok(())
+}
+
+/// Reads `document.title` for the document root `root`.
+pub(crate) fn title_of(document: &Document, root: NodeId) -> String {
+    let Some(document_element) = document.document_element_of(root) else {
+        return String::new();
+    };
+    if is_element(document, document_element, Namespace::Svg, "svg") {
+        return svg_title(document, document_element)
+            .and_then(|title| document.text_content(title))
+            .unwrap_or_default();
+    }
+    let Some(title) = find_title(document, root) else {
+        return String::new();
+    };
+    document
+        .text_content(title)
+        .map(|text| text.split_ascii_whitespace().collect::<Vec<_>>().join(" "))
+        .unwrap_or_default()
+}
+
+/// Replaces the document title, creating the `title` element when missing.
+pub(crate) fn set_title(
+    document: &mut Document,
+    root: NodeId,
+    title: &str,
+) -> Result<(), DomError> {
+    let Some(document_element) = document.document_element_of(root) else {
+        return Ok(());
+    };
+    if is_element(document, document_element, Namespace::Svg, "svg") {
+        if let Some(existing) = svg_title(document, document_element) {
+            return set_child_text(document, existing, title);
+        }
+        let element = document.create_element_in(Namespace::Svg, "title");
+        let reference = document
+            .node(document_element)
+            .and_then(|node| node.children().first())
+            .copied();
+        insert_before(document, document_element, element, reference)?;
+        if !title.is_empty() {
+            document.append_text(element, title)?;
+        }
+        return Ok(());
+    }
+    if let Some(existing) = find_title(document, root) {
+        return set_child_text(document, existing, title);
+    }
+    let Some(head) = document_head(document, root) else {
+        return Ok(());
+    };
     let element = document.create_element("title");
-    document.append_child(parent, element)?;
-    document.append_text(element, title)?;
+    document.append_child(head, element)?;
+    if !title.is_empty() {
+        document.append_text(element, title)?;
+    }
     Ok(())
 }
 

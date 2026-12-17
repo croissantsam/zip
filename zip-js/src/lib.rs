@@ -117,6 +117,8 @@ pub struct FrameSource {
     pub content_type: Option<String>,
     /// The `Referrer-Policy` field of the response, if it has one.
     pub referrer_policy: Option<String>,
+    /// The `Refresh` field of the response, if it has one.
+    pub refresh: Option<String>,
     /// URL of the response after redirects, or empty when the host does not know it.
     pub url: String,
     /// Every URL of the redirect chain in request order, ending with `url`.

@@ -67,10 +67,12 @@ welcome — ask us how a change was produced, suite-first and all.
 
 For the maintainer setting the community up (delete this section once done):
 
-- [ ] Enable Discussions: repo Settings → General → Features → Discussions;
+- [x] Enable Discussions: repo Settings → General → Features → Discussions;
       create categories Announcements, General, Q&A, Ideas, Show and tell.
       Post a pinned welcome + roadmap thread linking
       `docs/conformance-status.md`.
+      (Done: categories exist, welcome discussion #7 posted — pin it from
+      the UI, the API cannot.)
 - [ ] Create the **Zip engine** Discord server with the channels above;
       set a permanent invite (never-expiring) and paste it into the table
       above and into the Community section of the root `README.md`.
@@ -82,9 +84,10 @@ For the maintainer setting the community up (delete this section once done):
       (`html5lib-parser`, `whatwg-url-parser`, `dom-tree`) at their next
       release, plus the Discussions URL as the crates.io homepage where
       applicable.
-- [ ] Convert the first 5–10 known-failure families into labeled issues
+- [x] Convert the first 5–10 known-failure families into labeled issues
       (`good first issue`, `suite:<area>`) so the mission board is stocked
       for day one.
+      (Done: issues #1–#6 — four `url/` files, two `domparsing/` files.)
 - [ ] Announce in both places; pin the install/contribution quickstart.
 
 Welcome aboard — every suite case that flips from known-failure to passing

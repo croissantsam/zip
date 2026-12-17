@@ -231,12 +231,25 @@ function elementImageEntry(element) {
     }
   } else {
     var preloaded = globalThis.__zipPreloadedImages;
-    if (preloaded === undefined || preloaded === null || typeof preloaded !== 'object' ||
-        !Object.prototype.hasOwnProperty.call(preloaded, src)) {
-      IMAGE_DATA.set(element, entry);
-      return entry;
+    var hasPreloaded = preloaded !== undefined && preloaded !== null &&
+      typeof preloaded === 'object' &&
+      Object.prototype.hasOwnProperty.call(preloaded, src);
+    if (hasPreloaded) {
+      bytes = preloaded[src];
+    } else {
+      var loaded = globalThis.__zipLoadedImages;
+      if ((loaded === undefined || loaded === null ||
+           !Object.prototype.hasOwnProperty.call(loaded, src)) &&
+          globalThis.top && globalThis.top !== globalThis) {
+        loaded = globalThis.top.__zipLoadedImages;
+      }
+      if (loaded === undefined || loaded === null || typeof loaded !== 'object' ||
+          !Object.prototype.hasOwnProperty.call(loaded, src)) {
+        IMAGE_DATA.set(element, entry);
+        return entry;
+      }
+      bytes = loaded[src];
     }
-    bytes = preloaded[src];
     if (bytes === null || bytes === undefined) {
       entry.status = 'broken';
       IMAGE_DATA.set(element, entry);
@@ -262,6 +275,12 @@ function elementImageSource(element) {
   var entry = elementImageEntry(element);
   return entry.status === 'ready' ? entry.image : null;
 }
+
+globalThis.__zipImageNaturalSize = function (element) {
+  var entry = elementImageEntry(element);
+  if (entry.status !== 'ready' || entry.image === null) return null;
+  return { width: entry.image.width, height: entry.image.height };
+};
 
 function snapshotSource(image) {
   if (image instanceof ImageData) {

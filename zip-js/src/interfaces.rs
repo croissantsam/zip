@@ -1802,6 +1802,24 @@ const CLASSES: &str = r#"
     return typeof globalThis.__zipImageCurrentSrc === 'function'
       ? globalThis.__zipImageCurrentSrc(this) : '';
   });
+  getter(Element.prototype, 'naturalWidth', function () {
+    if (this === null || typeof this !== 'object' || this.localName !== 'img') {
+      return undefined;
+    }
+    var size = typeof globalThis.__zipImageNaturalSize === 'function'
+      ? globalThis.__zipImageNaturalSize(this) : null;
+    return size !== null && size !== undefined && typeof size.width === 'number'
+      ? size.width : 0;
+  });
+  getter(Element.prototype, 'naturalHeight', function () {
+    if (this === null || typeof this !== 'object' || this.localName !== 'img') {
+      return undefined;
+    }
+    var size = typeof globalThis.__zipImageNaturalSize === 'function'
+      ? globalThis.__zipImageNaturalSize(this) : null;
+    return size !== null && size !== undefined && typeof size.height === 'number'
+      ? size.height : 0;
+  });
   getter(Element.prototype, 'rows', function () {
     if (this === null || typeof this !== 'object') return undefined;
     var tag = this.localName;

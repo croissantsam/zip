@@ -10,10 +10,10 @@ number, and keep the other sections free of counts.
 
 ## The record
 
-Counts from runs on 2026-12-14, 2026-12-15 and 2026-12-16, at pin `3d7a5a5`.
+Counts from runs on 2026-12-14, 2026-12-15, 2026-12-16 and 2026-12-17, at pin `3d7a5a5`.
 Take new counts from a new run, never from this page.
 
-**WPT progress: 11,826 of 57,209 test files pass whole = 20.7 %.**
+**WPT progress: 12,095 of 57,209 test files pass whole = 21.1 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml` or `.svg` file under `tests/wpt`
 except `tools/`, excluding support and reference files (names with `-ref.`,
@@ -26,10 +26,10 @@ scope. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 11,826 | 20.7 % | — |
-| Fail | 15,227 | 26.6 % | 33.6 % |
-| Skip | 21,311 | 37.3 % | 47.0 % |
-| Not run | 8,845 | 15.5 % | 19.5 % |
+| Pass whole | 12,095 | 21.1 % | — |
+| Fail | 14,958 | 26.1 % | 33.2 % |
+| Skip | 21,311 | 37.3 % | 47.2 % |
+| Not run | 8,845 | 15.5 % | 19.6 % |
 | **Total** | **57,209** | **100 %** | **100 %** |
 
 A skipped file ran in a runner that could not test it. A file that is not run
@@ -39,12 +39,12 @@ has no runner yet.
 
 | Part | Test files | Pass | Fail | Skip | Not run | Remaining | Share of remaining |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `css/` reftests | 18,990 | 1,454 | 1,654 | 15,882 | 0 | 17,536 | 38.6 % |
-| Areas with no runner | 8,610 | 0 | 0 | 0 | 8,610 | 8,610 | 19.0 % |
-| `css/` testharness | 8,414 | 896 | 7,171 | 112 | 235 | 7,518 | 16.6 % |
-| `html/` outside parser | 8,949 | 3,231 | 3,331 | 2,387 | 0 | 5,718 | 12.6 % |
+| `css/` reftests | 18,990 | 1,454 | 1,654 | 15,882 | 0 | 17,536 | 38.9 % |
+| Areas with no runner | 8,610 | 0 | 0 | 0 | 8,610 | 8,610 | 19.1 % |
+| `css/` testharness | 8,414 | 896 | 7,171 | 112 | 235 | 7,518 | 16.7 % |
+| `html/` outside parser | 8,949 | 3,382 | 3,180 | 2,387 | 0 | 5,567 | 12.3 % |
 | `conformance-checkers/` | 4,172 | 4,081 | 0 | 91 | 0 | 91 | 0.2 % |
-| `svg/` | 1,587 | 668 | 170 | 749 | 0 | 919 | 2.0 % |
+| `svg/` | 1,587 | 786 | 52 | 749 | 0 | 801 | 1.8 % |
 | `referrer-policy/` | 1,483 | 0 | 1,479 | 4 | 0 | 1,483 | 3.3 % |
 | `content-security-policy/` | 899 | 21 | 407 | 471 | 0 | 878 | 1.9 % |
 | `mathml/` | 500 | 5 | 212 | 283 | 0 | 495 | 1.1 % |
@@ -56,11 +56,11 @@ has no runner yet.
 | `fetch/` | 278 | 28 | 37 | 213 | 0 | 250 | 0.6 % |
 | `xhr/` | 245 | 159 | 79 | 7 | 0 | 86 | 0.2 % |
 | `dom/` | 692 | 568 | 114 | 10 | 0 | 124 | 0.3 % |
-| `wasm/` | 323 | 255 | 36 | 32 | 0 | 68 | 0.1 % |
+| `wasm/` | 323 | 255 | 36 | 32 | 0 | 68 | 0.2 % |
 | `cookies/` | 82 | 22 | 7 | 53 | 0 | 60 | 0.1 % |
 | `domparsing/` | 96 | 85 | 10 | 1 | 0 | 11 | 0.0 % |
 | `url/` | 6 | 5 | 1 | 0 | 0 | 1 | 0.0 % |
-| **Total** | **57,209** | **11,826** | **15,227** | **21,311** | **8,845** | **45,383** | **100 %** |
+| **Total** | **57,209** | **12,095** | **14,958** | **21,311** | **8,845** | **45,114** | **100 %** |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:
@@ -113,7 +113,7 @@ are 0 and Remaining equals Test files throughout:
 | `preload/` | 73 | 0 | 0 | 0 | 73 | 73 | 0.2 % |
 | `uievents/` | 73 | 0 | 0 | 0 | 73 | 73 | 0.2 % |
 | `event-timing/` | 72 | 0 | 0 | 0 | 72 | 72 | 0.2 % |
-| `forced-colors-mode/` | 68 | 0 | 0 | 0 | 68 | 68 | 0.1 % |
+| `forced-colors-mode/` | 68 | 0 | 0 | 0 | 68 | 68 | 0.2 % |
 | `payment-request/` | 66 | 0 | 0 | 0 | 66 | 66 | 0.1 % |
 | `png/` | 65 | 0 | 0 | 0 | 65 | 65 | 0.1 % |
 | `jpegxl/` | 63 | 0 | 0 | 0 | 63 | 63 | 0.1 % |

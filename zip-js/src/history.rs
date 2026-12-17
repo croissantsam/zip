@@ -206,7 +206,12 @@ const HISTORY: &str = r#"
     } catch (error) {}
   }
 
+  var replaceStateDepth = 0;
+
   function replaceState(state, unused) {
+    if (replaceStateDepth > 0) {
+      throw new DOMException('Infinite recursion in replaceState', 'SecurityError');
+    }
     if (arguments.length < 2) {
       throw new TypeError(
         "Failed to execute 'replaceState' on 'History': 2 arguments required, but only " +
@@ -218,12 +223,17 @@ const HISTORY: &str = r#"
       ? String(arguments[2])
       : '';
     var stored = parseState(text);
-    if (notifyNavigation(url, stored, 'replace') === false) {
-      return;
+    replaceStateDepth += 1;
+    try {
+      if (notifyNavigation(url, stored, 'replace') === false) {
+        return;
+      }
+      globalThis.__zipHistoryReplace(text, url);
+      entries[current] = stored;
+      urls[current] = resolveURL(url);
+    } finally {
+      replaceStateDepth -= 1;
     }
-    globalThis.__zipHistoryReplace(text, url);
-    entries[current] = stored;
-    urls[current] = resolveURL(url);
   }
 
   function notifyNavigation(url, state, type) {
@@ -351,23 +361,24 @@ const HISTORY: &str = r#"
 
   // The event of a traversal, as a task, so a page that sets `onpopstate` after
   // the call still sees it. A host with no timers fires it at once.
-  globalThis.__zipDispatchPopState = function (text) {
+  function firePopState(text) {
     var state = parseState(text);
-    var fire = function () {
-      var event;
-      if (typeof globalThis.__zipTrustedPopState === 'function') {
-        event = globalThis.__zipTrustedPopState(state, globalThis);
-      } else {
-        event = new PopStateEvent('popstate', { state: state });
-      }
-      globalThis.dispatchEvent(event);
-    };
-    if (typeof setTimeout === 'function') {
-      setTimeout(fire, 0);
+    var event;
+    if (typeof globalThis.__zipTrustedPopState === 'function') {
+      event = globalThis.__zipTrustedPopState(state, globalThis);
     } else {
-      fire();
+      event = new PopStateEvent('popstate', { state: state });
+    }
+    globalThis.dispatchEvent(event);
+  }
+  globalThis.__zipDispatchPopState = function (text) {
+    if (typeof setTimeout === 'function') {
+      setTimeout(function () { firePopState(text); }, 0);
+    } else {
+      firePopState(text);
     }
   };
+  globalThis.__zipDispatchPopStateSync = firePopState;
 
   Object.defineProperty(globalThis, 'history', {
     value: history, writable: false, configurable: true

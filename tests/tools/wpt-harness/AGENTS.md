@@ -159,7 +159,8 @@ runs promise jobs between steps and page network work advances.
   XML parser, and a support document with no harness is a skip, not a failure.
   A `.https.html` test is skipped; a `.https.any.js` or `.https.window.js`
   test runs from the HTTPS listener. A `.sub.` resource runs: the server fills
-  its `{{...}}` placeholders itself.
+  its `{{...}}` placeholders itself, including `{{header_or_default(name,
+  fallback)}}` with HTML escaping when the named request header is absent.
 - The server answers like the WPT server where a case can see it: a `.headers`
   sidecar rewrites the headers of its resource, a `.asis` file goes on the wire
   byte for byte, and a `*.py` handler runs through `python3` with the surface of
@@ -232,7 +233,7 @@ runs promise jobs between steps and page network work advances.
 | `src/http/python.rs` | `*.py` handler run through `python3` |
 | `src/scripts.rs` | Script extraction and URL resolution |
 | `src/harness.js` | Window globals, timer queue, result collector, first failure |
-| `src/runner.rs` | Suite run, frame source loader, report parsing and results file |
+| `src/runner.rs` | Suite run, frame source loader (`FrameSource.refresh` carries the `Refresh` header), report parsing and results file |
 | `src/main.rs` | Command line |
 
 ## Commands

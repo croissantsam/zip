@@ -380,6 +380,28 @@ fn replacement(key: &str, request: &Request, ports: Ports) -> String {
             let name = &key[4..key.len() - 1];
             query_value(request.query(), name).unwrap_or_default()
         }
+        key if key.starts_with("header_or_default(") && key.ends_with(')') => {
+            let arguments = &key["header_or_default(".len()..key.len() - 1];
+            let (name, fallback) = arguments.split_once(',').unwrap_or((arguments, ""));
+            let name = name.trim();
+            let value = request
+                .headers
+                .iter()
+                .rev()
+                .find(|(field, _)| field.eq_ignore_ascii_case(name))
+                .map_or(fallback.trim(), |(_, value)| value.as_str());
+            let mut escaped = String::new();
+            for character in value.chars() {
+                match character {
+                    '&' => escaped.push_str("&amp;"),
+                    '<' => escaped.push_str("&lt;"),
+                    '>' => escaped.push_str("&gt;"),
+                    '"' => escaped.push_str("&quot;"),
+                    other => escaped.push(other),
+                }
+            }
+            escaped
+        }
         _ => String::new(),
     }
 }

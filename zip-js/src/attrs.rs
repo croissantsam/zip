@@ -1359,6 +1359,7 @@ fn attribute_set(
             super::connection::script_attribute_changed(scope, node, &name);
             super::connection::image_attribute_changed(scope, node, &name);
             super::connection::meta_attribute_changed(scope, node, &name);
+            super::frame::attribute_changed(scope, node, &name);
             super::svg::attribute_changed(scope, node, &name);
             if observing {
                 mutation::announce_attribute(scope, node, &record_name, old.as_deref());
@@ -1419,7 +1420,11 @@ fn attribute_set_ns(
                 super::connection::script_attribute_changed(scope, node, &local);
                 super::connection::image_attribute_changed(scope, node, &local);
                 super::connection::meta_attribute_changed(scope, node, &local);
+                super::frame::attribute_changed(scope, node, &local);
                 super::svg::attribute_changed(scope, node, &local);
+            } else if local.eq_ignore_ascii_case("href") {
+                super::connection::script_attribute_changed(scope, node, &local);
+                super::connection::image_attribute_changed(scope, node, &local);
             }
             if observing {
                 mutation::announce_attribute(scope, node, &local, old.as_deref());
@@ -1481,6 +1486,7 @@ fn attribute_set_node(
                 super::connection::script_attribute_changed(scope, node, &local);
                 super::connection::image_attribute_changed(scope, node, &local);
                 super::connection::meta_attribute_changed(scope, node, &local);
+                super::frame::attribute_changed(scope, node, &local);
                 super::svg::attribute_changed(scope, node, &local);
             }
             if observing {
@@ -1621,6 +1627,7 @@ fn attribute_remove(
                 super::connection::script_attribute_changed(scope, node, &local);
                 super::connection::image_attribute_changed(scope, node, &local);
                 super::connection::meta_attribute_changed(scope, node, &local);
+                super::frame::attribute_changed(scope, node, &local);
                 super::svg::attribute_changed(scope, node, &local);
             }
             if observing {

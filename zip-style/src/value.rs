@@ -719,17 +719,21 @@ fn is_clip(word: &str) -> bool {
 
 /// Reports whether a word of a `border` value is a width.
 pub(crate) fn is_border_width(word: &str) -> bool {
-    word == "0"
+    if word == "0"
         || word.eq_ignore_ascii_case("thin")
         || word.eq_ignore_ascii_case("medium")
         || word.eq_ignore_ascii_case("thick")
-        || word
-            .strip_suffix("px")
-            .or_else(|| word.strip_suffix("PX"))
-            .or_else(|| word.strip_suffix("em"))
-            .or_else(|| word.strip_suffix("rem"))
-            .or_else(|| word.strip_suffix("ch"))
-            .is_some_and(|number| number.trim().parse::<f32>().is_ok())
+    {
+        return true;
+    }
+    let lower = word.to_ascii_lowercase();
+    ["px", "em", "rem", "ch", "in", "cm", "mm", "pt", "pc", "q"]
+        .iter()
+        .any(|unit| {
+            lower
+                .strip_suffix(unit)
+                .is_some_and(|number| number.trim().parse::<f32>().is_ok())
+        })
 }
 
 /// Reports whether a word names a `url()` or a gradient function.

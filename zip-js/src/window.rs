@@ -259,6 +259,30 @@ const WINDOW: &str = r#"
     }
   }
 
+  function popupDocument(href) {
+    var lowered = String(href).toLowerCase();
+    if (lowered !== '' && lowered !== 'about:blank') return null;
+    var page = globalThis.document;
+    if (page === null || page === undefined ||
+        typeof page.createElement !== 'function') {
+      return null;
+    }
+    var host = page.body || page.documentElement;
+    if (host === null || host === undefined ||
+        typeof host.appendChild !== 'function') {
+      return null;
+    }
+    try {
+      var frame = page.createElement('iframe');
+      frame.__zipPopup = true;
+      frame.__zipPopupOpener = view;
+      host.appendChild(frame);
+      return frame.contentDocument;
+    } catch (error) {
+      return null;
+    }
+  }
+
   function count(value) {
     var number = Number(value);
     return number === number && number > 0 ? number : 0;
@@ -292,9 +316,12 @@ const WINDOW: &str = r#"
     Object.defineProperty(this, 'document', {
       get: function () {
         if (proxy.__zipDocument === undefined) {
-          var made = windowDocument(href);
-          if (made !== null && made !== undefined) {
-            try { made.__zipDefaultView = proxy; } catch (error) {}
+          var made = popupDocument(href);
+          if (made === null || made === undefined) {
+            made = windowDocument(href);
+            if (made !== null && made !== undefined) {
+              try { made.__zipDefaultView = proxy; } catch (error) {}
+            }
           }
           proxy.__zipDocument = made;
         }

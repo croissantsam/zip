@@ -402,7 +402,14 @@
     var realm = globalThis.__zipRealmDocumentUrl;
     if (realm === 'about:blank') return '';
     var url = pageUrl();
-    if (url === 'about:blank' || url === 'about:srcdoc') {
+    if (url === 'about:srcdoc') {
+      if (typeof document !== 'undefined' &&
+          typeof document.__zipReferrer === 'string') {
+        return document.__zipReferrer;
+      }
+      return '';
+    }
+    if (url === 'about:blank') {
       return '';
     }
     return url;

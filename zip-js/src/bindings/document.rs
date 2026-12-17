@@ -2569,7 +2569,7 @@ pub(crate) fn document_get_title(
 ) {
     let root = root_of_receiver(scope, arguments.holder());
     let title = with_session(|session| {
-        root.and_then(|root| session.document.title_of(root))
+        root.map(|root| dom::title_of(&session.document, root))
             .unwrap_or_default()
     })
     .unwrap_or_default();
@@ -2590,10 +2590,7 @@ pub(crate) fn document_set_title(
     let Some(root) = root_of_receiver(scope, arguments.holder()) else {
         return;
     };
-    let result = with_session_mut(|session| match root == session.page {
-        true => dom::set_title(&mut session.document, &title),
-        false => session.document.set_title_of(root, &title),
-    });
+    let result = with_session_mut(|session| dom::set_title(&mut session.document, root, &title));
     if let Some(Err(error)) = result {
         throw_dom_error(scope, error);
     }

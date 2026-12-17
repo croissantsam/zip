@@ -190,6 +190,23 @@ test and level 2 is an integration test; Zip has neither.
 
 See `docs/07-testing.md` (§16) for the full rules.
 
+## CSS reftest work loop
+
+For CSS work only (`zip-style`, `zip-layout`, `zip-paint` and `css/` reftests),
+use this loop:
+
+- Test one case first with `cargo run -q -p zip-wpt-reftest --example dump --
+  css/...`, where the path is relative to `tests/wpt`. It writes
+  `/tmp/dump-test.ppm` and `/tmp/dump-ref.ppm` and prints the pixel difference.
+- Use focused filters to check for regressions, such as `--filter css/css-grid`
+  and `--filter css/css-align` (about one minute each). Do not run the full
+  reftest until the end.
+- Parallelize independent research and test analysis with subagents. Keep
+  their edits in separate files.
+- Never edit `tests/wpt`; record expectation changes and update
+  `docs/conformance-status.md` and `docs/first-paint-plan.md` from the final
+  full run.
+
 ## Conformance status
 
 `docs/conformance-status.md` holds every part of the WPT suite that

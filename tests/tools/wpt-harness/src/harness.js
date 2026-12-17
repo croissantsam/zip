@@ -170,7 +170,7 @@
     add(document, 'createElementNS', function (_namespace, name) {
       return document.createElement(name);
     });
-    try { document.readyState = 'loading'; } catch (error) {}
+    try { document.__zipReadyState = 'loading'; } catch (error) {}
     try { document.defaultView = globalThis; } catch (error) {}
     // The bindings lay nothing out, so the page has no paint order. The test
     // driver asks which elements a point paints: answer every element, so the
@@ -864,7 +864,7 @@
       // window is complete.
       globalThis.__zipDocumentLoaded = true;
       var document = globalThis.document;
-      try { document.readyState = 'interactive'; } catch (error) {}
+      try { document.__zipReadyState = 'interactive'; } catch (error) {}
       // A parsed iframe starts its load with the page; its load runs before
       // the window load event.
       if (typeof globalThis.__zipPrimeFrames === 'function') {
@@ -873,7 +873,7 @@
       dispatchLifecycle(document, 'readystatechange');
       dispatchLifecycle(document, 'DOMContentLoaded');
       Promise.resolve().then(function () {
-        try { document.readyState = 'complete'; } catch (error) {}
+        try { document.__zipReadyState = 'complete'; } catch (error) {}
         dispatchLifecycle(document, 'readystatechange');
         if (typeof globalThis.__zipSmilScheduleTicker === 'function') {
           try { globalThis.__zipSmilScheduleTicker(); } catch (error) {}

@@ -570,10 +570,15 @@ fn write_attribute_ns(
     }) {
         Some(Ok(())) => {
             super::super::attrs::note_attribute_realm(scope, node, namespace, local);
+            if !namespace.is_empty() && local.eq_ignore_ascii_case("href") {
+                super::super::connection::script_attribute_changed(scope, node, local);
+                super::super::connection::image_attribute_changed(scope, node, local);
+            }
             if namespace.is_empty() {
                 super::super::connection::script_attribute_changed(scope, node, local);
                 super::super::connection::image_attribute_changed(scope, node, local);
                 super::super::connection::meta_attribute_changed(scope, node, local);
+                super::super::frame::attribute_changed(scope, node, local);
                 super::super::svg::attribute_changed(scope, node, local);
             }
             // Replacing a handler attribute such as `onwheel` keeps its
@@ -618,6 +623,7 @@ pub(crate) fn write_attribute(
             super::super::connection::script_attribute_changed(scope, node, name);
             super::super::connection::image_attribute_changed(scope, node, name);
             super::super::connection::meta_attribute_changed(scope, node, name);
+            super::super::frame::attribute_changed(scope, node, name);
             super::super::svg::attribute_changed(scope, node, name);
             note_content_handler(scope, node, name, value);
             if observing {

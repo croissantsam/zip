@@ -87,6 +87,10 @@ const FRAMES: &str = r#"
   // `src` asks the host for the text. A source the host does not have gives an
   // empty document.
   function sourceOf(frame) {
+    if (frame.localName === 'object') {
+      var data = plainGet(frame, 'data');
+      return data === null || data === '' ? '' : 'src:' + data;
+    }
     var srcdoc = plainGet(frame, 'srcdoc');
     if (srcdoc !== null) {
       return 'srcdoc:' + srcdoc;
@@ -181,7 +185,8 @@ const FRAMES: &str = r#"
         if (tokens.indexOf('allow-same-origin') === -1) return true;
       }
       if (plainGet(frame, 'srcdoc') !== null) return false;
-      var src = plainGet(frame, 'src');
+      var src = frame.localName === 'object'
+        ? plainGet(frame, 'data') : plainGet(frame, 'src');
       if (src === null || src === '' || src === 'about:blank' ||
           /^\s*javascript:/i.test(src)) {
         return false;
@@ -272,6 +277,21 @@ const FRAMES: &str = r#"
         frame.__zipNavigationReferrerPolicy = options.referrerPolicy;
       } catch (error) {}
     }
+    try {
+      if (options.historyPolicy !== undefined) {
+        frame.__zipNavigationEntryPolicy =
+          typeof options.historyPolicy === 'string' ? options.historyPolicy : '';
+      } else {
+        delete frame.__zipNavigationEntryPolicy;
+      }
+    } catch (error) {}
+    try {
+      if (typeof options.referrerUrl === 'string' && options.referrerUrl !== '') {
+        frame.__zipNavigationReferrerUrl = options.referrerUrl;
+      } else {
+        delete frame.__zipNavigationReferrerUrl;
+      }
+    } catch (error) {}
     var oldWindow = WINDOWS.get(frame);
     var oldDocument = DOCUMENTS.get(frame);
     if (oldWindow !== undefined && oldWindow !== null &&
@@ -281,6 +301,10 @@ const FRAMES: &str = r#"
         transfer.mode = options.mode || 'push';
         transfer.targetIndex = options.targetIndex;
         transfer.targetUrl = String(value);
+        if (options.hasState === true) {
+          transfer.hasReloadState = true;
+          transfer.reloadState = options.state;
+        }
         try {
           frame.__zipNavigationTransfer = transfer;
         } catch (error) {}
@@ -299,6 +323,16 @@ const FRAMES: &str = r#"
       } finally {
         globalThis.__zipSetUnloading(false);
       }
+    }
+    if (typeof options.historySrcdoc === 'string') {
+      NAVIGATING.add(frame);
+      if (plainGet(frame, 'src') !== null) frame.removeAttribute('src');
+      frame.setAttribute('srcdoc', options.historySrcdoc);
+      try { frame.__zipForceReload = true; } catch (error) {}
+      FIRED.delete(frame);
+      PENDING.delete(frame);
+      schedule(frame);
+      return;
     }
     if (plainGet(frame, 'srcdoc') !== null) {
       frame.removeAttribute('srcdoc');
@@ -378,7 +412,14 @@ const FRAMES: &str = r#"
           source = decodeURIComponent(source);
         } catch (error) {}
         try {
-          (0, window_.eval)(source);
+          var result = (0, window_.eval)(source);
+          if (typeof result === 'string') {
+            try {
+              window_.document.open();
+              window_.document.write(result);
+              window_.document.close();
+            } catch (error) {}
+          }
         } catch (error) {}
         var frameRef = frame;
         var fireLoad = function () {
@@ -427,6 +468,7 @@ const FRAMES: &str = r#"
         var text = String(value);
         if (text !== '' && text.charAt(0) !== '#') text = '#' + text;
         var base = here.href.split('#')[0];
+        if (base + text === here.href) return;
         object.href = base + text;
       },
       enumerable: true,
@@ -561,6 +603,13 @@ const FRAMES: &str = r#"
       }
     }
     var pageUrl = referrerPageUrl();
+    try {
+      if (typeof frame.__zipNavigationReferrerUrl === 'string' &&
+          frame.__zipNavigationReferrerUrl !== '') {
+        pageUrl = frame.__zipNavigationReferrerUrl;
+        delete frame.__zipNavigationReferrerUrl;
+      }
+    } catch (error) {}
     var frameSandbox = plainGet(frame, 'sandbox');
     if (frameSandbox !== null) {
       var sandboxTokens = String(frameSandbox).toLowerCase().split(/[\t\n\f\r ]+/);
@@ -581,6 +630,7 @@ const FRAMES: &str = r#"
     var responseType = null;
     var responseCharset = null;
     var responsePolicy = null;
+    var responseRefresh = null;
     if (source.slice(0, 4) === 'src:' && /^blob:/i.test(url) &&
         typeof globalThis.__zipObjectUrl === 'function' &&
         typeof Blob !== 'undefined' && typeof Blob.__bytes === 'function') {
@@ -602,6 +652,9 @@ const FRAMES: &str = r#"
       if (typeof content.referrerPolicy === 'string' &&
           content.referrerPolicy !== '') {
         responsePolicy = content.referrerPolicy;
+      }
+      if (typeof content.refresh === 'string' && content.refresh !== '') {
+        responseRefresh = content.refresh;
       }
       if (typeof content.contentType === 'string') {
         responseCharset = typeof globalThis.__zipMimeCharset === 'function'
@@ -671,6 +724,11 @@ const FRAMES: &str = r#"
     if (window_ === undefined || window_ === null) {
       return false;
     }
+    var firstBuild = frame.__zipBuiltOnce !== true;
+    try { frame.__zipBuiltOnce = true; } catch (error) {}
+    if (firstBuild && !isSrcdoc && (url === '' || url === 'about:blank')) {
+      window_.__zipInitialAboutBlank = true;
+    }
     if (responseType !== null && responseType !== 'application/xml') {
       window_.document.__zipContentType = responseType;
     }
@@ -721,7 +779,9 @@ const FRAMES: &str = r#"
       // load of its form submission.
       window_.__zipRealmDocumentUrl = 'about:blank';
       var pageHref = globalThis.location && globalThis.location.href;
-      if (typeof pageHref === 'string' && pageHref !== '') {
+      if (frame.__zipPopup === true) {
+        installLocation(window_, frame, parseLocation('about:blank', 'about:blank'), 'about:blank');
+      } else if (typeof pageHref === 'string' && pageHref !== '') {
         installLocation(window_, frame, parseLocation(pageHref, pageHref), pageHref);
       } else {
         installLocation(window_, frame, parseLocation('about:blank', 'about:blank'), 'about:blank');
@@ -735,6 +795,34 @@ const FRAMES: &str = r#"
       window_.__zipHistoryReset(1);
     }
     var transfer = frame.__zipNavigationTransfer;
+    var performanceType = 'navigate';
+    if (transfer !== undefined && transfer !== null) {
+      if (transfer.mode === 'reload') performanceType = 'reload';
+      else if (transfer.mode === 'traverse') performanceType = 'back_forward';
+    }
+    if (typeof window_.performance !== 'object' || window_.performance === null) {
+      Object.defineProperty(window_, 'performance', {
+        value: {
+          now: function () { return Date.now(); },
+          mark: function () {},
+          measure: function () {},
+          getEntries: function () { return []; },
+          getEntriesByName: function () { return []; },
+          getEntriesByType: function (type) {
+            if (type === 'navigation') {
+              return [{
+                name: window_.__zipRealmDocumentUrl || '',
+                entryType: 'navigation',
+                type: performanceType
+              }];
+            }
+            return [];
+          }
+        },
+        writable: true,
+        configurable: true
+      });
+    }
     if (transfer !== undefined && transfer !== null &&
         typeof window_.__zipNavigationImport === 'function') {
       var importUrl = finalUrl !== '' ? finalUrl : url;
@@ -765,8 +853,12 @@ const FRAMES: &str = r#"
     if (url === '' || url === 'about:blank') {
       // An initial empty document and a `srcdoc` document take the address of
       // the document that embeds them as their referrer, unredacted, as the
-      // standard says for a local scheme.
+      // standard says for a local scheme. A popup whose opener has already
+      // navigated to `about:` has no URL to inherit.
       referrer = referrerPageUrl();
+      if (frame.__zipPopup === true && referrer.indexOf('about:') === 0) {
+        referrer = '';
+      }
     } else if (content !== null && content !== undefined && pageUrl !== '' &&
         typeof globalThis.__zipReferrerFor === 'function') {
       // Each hop of a redirect chain strips the referrer of the hop before,
@@ -784,17 +876,30 @@ const FRAMES: &str = r#"
       referrer = currentReferrer;
     }
     document_.__zipReferrer = typeof referrer === 'string' ? referrer : '';
-    if (url !== '' && url !== 'about:blank' && source.slice(0, 4) === 'src:') {
+    if (url !== '' && url !== 'about:blank' && !isJavascript &&
+        source.slice(0, 4) === 'src:') {
       document_.__zipReferrerPolicy = responsePolicy === null ? '' : responsePolicy;
     } else {
-      var parentDocument = globalThis.document;
+      var parentDocument = frame.ownerDocument || globalThis.document;
       var inheritedPolicy = parentDocument &&
         typeof parentDocument.__zipReferrerPolicy === 'string'
         ? parentDocument.__zipReferrerPolicy : '';
-      document_.__zipReferrerPolicy = inheritedPolicy;
+      var entryPolicy = null;
+      try {
+        if (frame.__zipNavigationEntryPolicy !== undefined) {
+          entryPolicy = String(frame.__zipNavigationEntryPolicy);
+          delete frame.__zipNavigationEntryPolicy;
+        }
+      } catch (error) {}
+      document_.__zipReferrerPolicy =
+        entryPolicy !== null ? entryPolicy : inheritedPolicy;
     }
     if (typeof globalThis.__zipProcessDocumentMetas === 'function') {
       globalThis.__zipProcessDocumentMetas(document_);
+    }
+    document_.__zipEntryReferrerPolicy = document_.__zipReferrerPolicy;
+    if (responseRefresh !== null) {
+      document_.__zipRefreshHeader = responseRefresh;
     }
     if (document_.__zipCompatMode === undefined) {
       document_.__zipCompatMode =
@@ -814,8 +919,10 @@ const FRAMES: &str = r#"
     // The setter writes to the window itself, not to its `this`: a page saves
     // the accessor and calls it, as the WPT case does.
     var openerWindow = window_;
+    var popupOpener = frame.__zipPopupOpener;
+    var initialOpener = popupOpener === undefined ? null : popupOpener;
     Object.defineProperty(window_, 'opener', {
-      get: function () { return null; },
+      get: function () { return initialOpener; },
       set: function (value) {
         Object.defineProperty(openerWindow, 'opener', {
           value: value, writable: true, enumerable: true, configurable: true
@@ -851,6 +958,7 @@ const FRAMES: &str = r#"
       delete frame.__zipReloadId;
     } catch (error) {}
     runScripts(frame);
+    primeFrames(document_);
     window_.__zipDocumentLoaded = true;
     return true;
   }
@@ -946,6 +1054,7 @@ const FRAMES: &str = r#"
     var scripts = document_.querySelectorAll('script');
     for (var index = 0; index < scripts.length; index++) {
       var script = scripts[index];
+      if (script.isConnected !== true) continue;
       if (SCRIPTED_SCRIPTS.has(script)) continue;
       var type = plainGet(script, 'type');
       if (type !== null && type !== '' && !/java|ecma/i.test(type)) {
@@ -1053,8 +1162,113 @@ const FRAMES: &str = r#"
       if (window_ !== undefined && window_ !== null) {
         window_.dispatchEvent(new window_.Event('pageshow'));
       }
+      scheduleMetaRefresh(frame, window_);
     } finally {
       FIRING -= 1;
+    }
+  }
+
+  function parseRefresh(text) {
+    var match = /^(\d+(?:\.\d+)?)\s*(?:[;,]\s*url\s*=\s*(.*))?$/i.exec(String(text).trim());
+    if (match === null) return null;
+    var target = match[2] === undefined ? '' : match[2].trim();
+    if (target.length >= 2 &&
+        ((target.charAt(0) === '"' && target.charAt(target.length - 1) === '"') ||
+         (target.charAt(0) === "'" && target.charAt(target.length - 1) === "'"))) {
+      target = target.slice(1, -1);
+    }
+    var delay = Math.round(Number(match[1]) * 1000);
+    if (!(delay >= 0)) delay = 0;
+    return { delay: delay, target: target };
+  }
+
+  // A refresh reloads the frame at its target, or reloads it in place when the
+  // target is empty. The request uses the refreshing document as referrer and
+  // its referrer policy.
+  function scheduleRefresh(frame, window_, document_, parsed) {
+    if (parsed === null) return;
+    var delay = parsed.delay;
+    var target = parsed.target;
+    var reloadWindow = window_;
+    var refresh = function () {
+      try {
+        if (frame.isConnected === false) return;
+        if (target === '') {
+          if (reloadWindow.navigation &&
+              typeof reloadWindow.navigation.reload === 'function') {
+            reloadWindow.navigation.reload();
+          }
+          return;
+        }
+        var docUrl = '';
+        try {
+          if (document_ && typeof document_.URL === 'string' &&
+              document_.URL !== '' && document_.URL !== 'about:blank' &&
+              document_.URL !== 'about:srcdoc') {
+            docUrl = document_.URL;
+          }
+        } catch (error) {}
+        if (docUrl === '') docUrl = referrerPageUrl();
+        var resolved = target;
+        try {
+          resolved = new globalThis.URL(target, docUrl || undefined).href;
+        } catch (error) {}
+        var policy = typeof globalThis.__zipReferrerPolicyOf === 'function'
+          ? globalThis.__zipReferrerPolicyOf(document_)
+          : 'strict-origin-when-cross-origin';
+        navigateFrame(frame, resolved, {
+          mode: 'replace',
+          referrerUrl: docUrl,
+          referrerPolicy: policy
+        });
+      } catch (error) {}
+    };
+    if (typeof setTimeout === 'function') {
+      setTimeout(refresh, delay);
+    } else {
+      refresh();
+    }
+  }
+
+  // A meta refresh or a `Refresh` response header navigates the frame after
+  // its delay.
+  function scheduleMetaRefresh(frame, window_) {
+    if (window_ === undefined || window_ === null) return;
+    var document_ = DOCUMENTS.get(frame);
+    if (document_ === undefined || document_ === null) return;
+    try {
+      if (typeof document_.__zipRefreshHeader === 'string') {
+        var headerRefresh = document_.__zipRefreshHeader;
+        delete document_.__zipRefreshHeader;
+        scheduleRefresh(frame, window_, document_, parseRefresh(headerRefresh));
+        return;
+      }
+    } catch (error) {}
+    if (typeof document_.querySelectorAll !== 'function') return;
+    var metas = null;
+    try {
+      metas = document_.querySelectorAll('meta[http-equiv]');
+    } catch (error) {
+      return;
+    }
+    for (var index = 0; index < metas.length; index++) {
+      var meta = metas[index];
+      var equiv = null;
+      var content = null;
+      try {
+        equiv = meta.getAttribute('http-equiv');
+        content = meta.getAttribute('content');
+      } catch (error) {
+        continue;
+      }
+      if (equiv === null || String(equiv).trim().toLowerCase() !== 'refresh') {
+        continue;
+      }
+      if (content === null) continue;
+      var parsed = parseRefresh(content);
+      if (parsed === null) continue;
+      scheduleRefresh(frame, window_, document_, parsed);
+      return;
     }
   }
 
@@ -1130,27 +1344,33 @@ const FRAMES: &str = r#"
     });
   }
 
-  // Schedules the frames that the parsed document already holds. The harness
-  // calls this once the page scripts have run, as a browser starts a parsed
-  // frame during parsing and delivers its load later.
-  globalThis.__zipPrimeFrames = function (root) {
+  function primeFrames(root) {
     if (root === null || root === undefined || typeof root.querySelectorAll !== 'function') {
       return;
     }
-    var frames = root.querySelectorAll('iframe');
+    var frames = root.querySelectorAll('iframe,frame,object,embed');
     for (var index = 0; index < frames.length; index++) {
       var frame = frames[index];
       if (frame === null || frame === undefined || typeof frame !== 'object' ||
-          frame.nodeType !== 1 || frame.localName !== 'iframe') {
+          frame.nodeType !== 1 || !isFrame(frame)) {
         continue;
       }
       schedule(frame);
     }
+  }
+
+  // Schedules the frames that the parsed document already holds. The harness
+  // calls this once the page scripts have run, as a browser starts a parsed
+  // frame during parsing and delivers its load later.
+  globalThis.__zipPrimeFrames = function (root) {
+    primeFrames(root);
   };
 
-  // True for a frame element: an `iframe` or an obsolete `frame`.
+  // True for a frame element: an `iframe`, an obsolete `frame`, and the
+  // embedded browsing contexts of `object` and `embed`.
   function isFrame(frame) {
-    return frame.localName === 'iframe' || frame.localName === 'frame';
+    var tag = frame.localName;
+    return tag === 'iframe' || tag === 'frame' || tag === 'object' || tag === 'embed';
   }
 
   // Runs the insertion steps of one frame, in the order of the tree write.
@@ -1205,23 +1425,42 @@ const FRAMES: &str = r#"
     if (globalThis.__zipSuppressFrameUnload === true) {
       return;
     }
-    // Destroying a child navigable queues a task: `pagehide` and `unload` do
-    // not run in the middle of the tree write that removed the frame.
-    Promise.resolve().then(function () {
-      globalThis.__zipSetUnloading(true);
+    for (var pendingAt = 0; pendingAt < leaving.length; pendingAt++) {
+      var detachedWindow = leaving[pendingAt];
       try {
-        for (var at = 0; at < leaving.length; at++) {
-          var window_ = leaving[at];
-          if (window_.__zipFrameActive === false) {
-            continue;
-          }
-          fireUnload(window_, window_.document);
+        var registry = globalThis.__zipDetachedWindows;
+        if (!Array.isArray(registry)) {
+          registry = [];
+          Object.defineProperty(globalThis, '__zipDetachedWindows', {
+            value: registry, configurable: true
+          });
         }
-      } finally {
-        globalThis.__zipSetUnloading(false);
-      }
-    });
+        if (registry.indexOf(detachedWindow) < 0) {
+          registry.push(detachedWindow);
+        }
+      } catch (error) {}
+      PENDING_UNLOAD.push(detachedWindow);
+    }
   };
+  // Fires the pending unload events after the tree write removed the frame.
+  globalThis.__zipFrameDisconnectAfter = function () {
+    if (PENDING_UNLOAD.length === 0) return;
+    var leaving = PENDING_UNLOAD;
+    PENDING_UNLOAD = [];
+    globalThis.__zipSetUnloading(true);
+    try {
+      for (var at = 0; at < leaving.length; at++) {
+        var window_ = leaving[at];
+        if (window_.__zipFrameActive === false) {
+          continue;
+        }
+        fireUnload(window_, window_.document);
+      }
+    } finally {
+      globalThis.__zipSetUnloading(false);
+    }
+  };
+  var PENDING_UNLOAD = [];
 
   // Collects the frames a tree write brings into the document, in tree order.
   function collectTree(node, into) {
@@ -1401,7 +1640,7 @@ const FRAMES: &str = r#"
       return null;
     }
     var wanted = String(name);
-    var frames = document_.querySelectorAll('iframe,frame');
+    var frames = document_.querySelectorAll('iframe,frame,object,embed');
     for (var index = 0; index < frames.length; index++) {
       var frame = frames[index];
       var frameName = plainGet(frame, 'name');
@@ -1479,7 +1718,8 @@ const FRAMES: &str = r#"
     if (element === null || typeof element !== 'object' || element.nodeType !== 1) {
       return;
     }
-    if (!isFrame(element) || (name !== 'src' && name !== 'srcdoc')) {
+    var sourceName = element.localName === 'object' ? 'data' : 'src';
+    if (!isFrame(element) || (name !== sourceName && name !== 'srcdoc')) {
       return;
     }
     if (name === 'srcdoc') {
@@ -1580,6 +1820,53 @@ fn open_frame_realm(
     }
 }
 
+/// Tells the frame module that a direct attribute write changed `node`.
+///
+/// `setAttribute` and its family write the store directly, so the frame module
+/// sees the change through this hook and schedules the new source.
+pub(crate) fn attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeId, name: &str) {
+    if !name.eq_ignore_ascii_case("src")
+        && !name.eq_ignore_ascii_case("srcdoc")
+        && !name.eq_ignore_ascii_case("data")
+    {
+        return;
+    }
+    let is_frame = super::with_session(|session| {
+        session
+            .document
+            .node(node)
+            .and_then(|node| node.data().as_element())
+            .is_some_and(|element| {
+                matches!(element.name(), "iframe" | "frame" | "object" | "embed")
+            })
+    })
+    .unwrap_or(false);
+    if !is_frame {
+        return;
+    }
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, "__zipFrameAttributeChanged") else {
+        return;
+    };
+    let Some(hook) = global
+        .get(scope, key.into())
+        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    else {
+        return;
+    };
+    let Some(name_value) = string(scope, name) else {
+        return;
+    };
+    let object = node_object(scope, node);
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    hook.call(
+        &try_catch,
+        global.into(),
+        &[object.into(), name_value.into()],
+    );
+}
+
 /// Runs the `pagehide` and `unload` events of the frames a tree write removes.
 ///
 /// Called before the write, while the frame is still connected: a listener of
@@ -1601,6 +1888,23 @@ pub(crate) fn disconnect_before(scope: &mut PinScope<'_, '_>, nodes: &[NodeId]) 
         let try_catch = try_catch.init();
         let _ = hook.call(&try_catch, global.into(), &[object.into()]);
     }
+}
+
+/// Fires the `pagehide` and `unload` events of frames that were removed.
+pub(crate) fn disconnect_after(scope: &mut PinScope<'_, '_>) {
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, "__zipFrameDisconnectAfter") else {
+        return;
+    };
+    let Some(hook) = global
+        .get(scope, key.into())
+        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    else {
+        return;
+    };
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    let _ = hook.call(&try_catch, global.into(), &[]);
 }
 
 /// Runs `__zipEvalInFrame`: one script of a frame document, in its realm.
@@ -1640,7 +1944,10 @@ fn referrer_for_binding(
 }
 
 /// Builds the request a frame resource asks for from the JS arguments.
-fn frame_request(scope: &mut PinScope<'_, '_>, arguments: &FunctionCallbackArguments<'_>) -> crate::FrameRequest {
+fn frame_request(
+    scope: &mut PinScope<'_, '_>,
+    arguments: &FunctionCallbackArguments<'_>,
+) -> crate::FrameRequest {
     let url = arguments.get(0).to_rust_string_lossy(scope);
     let page = arguments.get(1).to_rust_string_lossy(scope);
     let policy = arguments.get(2).to_rust_string_lossy(scope);
@@ -1689,6 +1996,7 @@ fn load_frame_resource(
                     text,
                     content_type: Some(data.content_type().to_owned()),
                     referrer_policy: None,
+                    refresh: None,
                     url: url.clone(),
                     url_list: vec![url.clone()],
                 }
@@ -1715,8 +2023,12 @@ fn load_frame_resource(
         let _ = object.set(scope, key.into(), value.into());
     }
     if let Some(policy) = source.referrer_policy.as_deref()
-        && let (Some(key), Some(value)) =
-            (string(scope, "referrerPolicy"), string(scope, policy))
+        && let (Some(key), Some(value)) = (string(scope, "referrerPolicy"), string(scope, policy))
+    {
+        let _ = object.set(scope, key.into(), value.into());
+    }
+    if let Some(refresh) = source.refresh.as_deref()
+        && let (Some(key), Some(value)) = (string(scope, "refresh"), string(scope, refresh))
     {
         let _ = object.set(scope, key.into(), value.into());
     }

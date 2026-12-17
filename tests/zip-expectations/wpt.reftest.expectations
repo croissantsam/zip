@@ -492,8 +492,6 @@ skip css/css-align/self-alignment/self-align-normal-flex.html @paint 1 case not 
 fail css/css-align/self-alignment/self-align-safe-unsafe-flex-001.html @paint the page differs from its reference
 fail css/css-align/self-alignment/self-align-safe-unsafe-flex-002.html @paint the page differs from its reference
 fail css/css-align/self-alignment/self-align-safe-unsafe-flex-003.html @paint the page differs from its reference
-fail css/css-align/self-alignment/self-align-safe-unsafe-grid-001.html @paint the page differs from its reference
-fail css/css-align/self-alignment/self-align-safe-unsafe-grid-003.html @paint the page differs from its reference
 skip css/css-align/self-alignment/self-align-start-end-flex-001.html @paint 1 case not rendered: a page has text (no font declaration)
 fail css/css-anchor-position/anchor-abspos-to-fixedpos-001.html @paint the page differs from its reference
 skip css/css-anchor-position/anchor-abspos-to-fixedpos-002.html @paint 1 case not rendered: a page runs a script
@@ -501,10 +499,10 @@ skip css/css-anchor-position/anchor-abspos-to-fixedpos-003.html @paint 1 case no
 fail css/css-anchor-position/anchor-center-002.html @paint the page differs from its reference
 fail css/css-anchor-position/anchor-center-no-default-static-position.html @paint the page differs from its reference
 skip css/css-anchor-position/anchor-center-no-default.html @paint 1 case not rendered: a page has text (no font declaration)
-skip css/css-anchor-position/anchor-center-overflow-001.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-anchor-position/anchor-center-overflow-002.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-anchor-position/anchor-center-overflow-003.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-anchor-position/anchor-center-overflow-004.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-anchor-position/anchor-center-overflow-001.html @paint the page differs from its reference
+fail css/css-anchor-position/anchor-center-overflow-002.html @paint the page differs from its reference
+fail css/css-anchor-position/anchor-center-overflow-003.html @paint the page differs from its reference
+fail css/css-anchor-position/anchor-center-overflow-004.html @paint the page differs from its reference
 skip css/css-anchor-position/anchor-center-safe-rtl.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-anchor-position/anchor-center-safe.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-anchor-position/anchor-center-scroll-001.html @paint 1 case not rendered: a page runs a script
@@ -635,6 +633,7 @@ skip css/css-anchor-position/position-anchor-normal-pseudo-element-implicit-003.
 skip css/css-anchor-position/position-anchor-target-with-children.html @paint 1 case not rendered: a page runs a script
 fail css/css-anchor-position/position-area-abs-inline-container.html @paint the page differs from its reference
 fail css/css-anchor-position/position-area-alignment-inset-001.html @paint the page differs from its reference
+fail css/css-anchor-position/position-area-anchor-001.html @paint the page differs from its reference
 skip css/css-anchor-position/position-area-anchor-002.html @paint 1 case not rendered: a page runs a script
 skip css/css-anchor-position/position-area-chain-pseudo-elements.html @paint 1 case not rendered: a page has text (no font declaration)
 skip css/css-anchor-position/position-area-change.html @paint 1 case not rendered: a page runs a script
@@ -6918,7 +6917,6 @@ skip css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/track-s
 skip css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/track-sizing/grid-lanes-subgrid.html @paint 1 case not rendered: a page has text (no font declaration)
 fail css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/track-sizing/row-auto-placed-subgrid-standalone-columns-005.html @paint the page differs from its reference
 fail css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/track-sizing/row-auto-placed-subgrid-standalone-columns-006.html @paint the page differs from its reference
-fail css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/track-sizing/row-subgrid-with-different-borders-padding-and-gaps-001.html @paint the page differs from its reference
 fail css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/track-sizing/row-subgrid-with-margin-001.html @paint the page differs from its reference
 fail css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/alignment/alignment-left-right-writing-modes.html @paint the page differs from its reference
 skip css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid/column/grid-lanes-subgrid-001a.html @paint 1 case not rendered: a page has text (no font declaration)

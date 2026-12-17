@@ -934,6 +934,7 @@ fn process_pending_removals(scope: &mut PinScope<'_, '_>, sink: &mut LiveHtmlSin
             }
         }
     });
+    crate::frame::disconnect_after(scope);
     if sink.record {
         sink.pending.extend(events);
     }
@@ -949,9 +950,7 @@ fn run_html_script(
     source: &str,
 ) -> Option<String> {
     let script = sink.last_script.take();
-    let Some(previous) = enter_parser_document(&mut sink.document, Document::new()) else {
-        return None;
-    };
+    let previous = enter_parser_document(&mut sink.document, Document::new())?;
     begin_parser_writes();
     // A script inside a template is inert until a patch moves it into the
     // document. A patch that already moved a script runs it before the next
@@ -978,7 +977,11 @@ fn run_html_script(
             continue;
         }
         if let Some(node) = script {
-            if !in_template_contents(&sink.document, node) {
+            let connected = super::with_session(|session| {
+                session.document.document_of(node).is_some()
+            })
+            .unwrap_or(true);
+            if connected && !in_template_contents(&sink.document, node) {
                 run_script_node(scope, node, source);
             }
             scope.perform_microtask_checkpoint();

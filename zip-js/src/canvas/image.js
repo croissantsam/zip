@@ -553,9 +553,44 @@ function decodeSvgBytes(bytes) {
   return { width: width, height: height, data: data };
 }
 
+function decodeBmp(bytes) {
+  if (bytes.length < 54 || bytes[0] !== 66 || bytes[1] !== 77) return null;
+  function u16(offset) { return bytes[offset] | (bytes[offset + 1] << 8); }
+  function u32(offset) {
+    return (bytes[offset] | (bytes[offset + 1] << 8) |
+      (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24)) >>> 0;
+  }
+  var pixelOffset = u32(10);
+  var width = u32(18) | 0;
+  var rawHeight = u32(22) | 0;
+  var bpp = u16(28);
+  var compression = u32(30);
+  if (width <= 0 || rawHeight === 0 || bpp !== 24 || compression !== 0) return null;
+  var height = Math.abs(rawHeight);
+  var rowBytes = (width * 3 + 3) & ~3;
+  if (pixelOffset + rowBytes * height > bytes.length) return null;
+  var data = new Uint8ClampedArray(width * height * 4);
+  for (var y = 0; y < height; y++) {
+    var srcRow = rawHeight > 0 ? height - 1 - y : y;
+    var rowStart = pixelOffset + srcRow * rowBytes;
+    for (var x = 0; x < width; x++) {
+      var source = rowStart + x * 3;
+      var target = (y * width + x) * 4;
+      data[target] = bytes[source + 2];
+      data[target + 1] = bytes[source + 1];
+      data[target + 2] = bytes[source];
+      data[target + 3] = 255;
+    }
+  }
+  return { width: width, height: height, data: data };
+}
+
 function decodeImageBytes(bytes) {
   if (bytes.length >= 8 && bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71) {
     return decodePng(bytes);
+  }
+  if (bytes.length >= 2 && bytes[0] === 66 && bytes[1] === 77) {
+    return decodeBmp(bytes);
   }
   if (bytes.length >= 6 && bytes[0] === 71 && bytes[1] === 73 && bytes[2] === 70) {
     return decodeGif(bytes);

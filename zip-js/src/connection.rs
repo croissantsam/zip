@@ -307,7 +307,7 @@ const CLASSES: &str = r#"
         realm !== 'about:srcdoc') {
       return realm;
     }
-    return typeof here === 'string' ? here : '';
+    return typeof here === 'string' && here !== 'about:blank' ? here : '';
   }
 
   // The referrer policy of one request: `rel=noreferrer` sends no referrer, a
@@ -326,10 +326,12 @@ const CLASSES: &str = r#"
           if (tokens.indexOf('noreferrer') !== -1) return 'no-referrer';
         }
       }
-      var attr = node.getAttribute('referrerpolicy');
-      if (attr !== null) {
-        var own = parseReferrerPolicyText(attr);
-        if (own !== null) return own;
+      if (tag !== 'object' && tag !== 'embed' && tag !== 'frame') {
+        var attr = node.getAttribute('referrerpolicy');
+        if (attr !== null) {
+          var own = parseReferrerPolicyText(attr);
+          if (own !== null) return own;
+        }
       }
     }
     return documentReferrerPolicy(document_);
@@ -394,7 +396,17 @@ const CLASSES: &str = r#"
   // when the element has no `src` or it is empty.
   function externalSource(node) {
     var src = node.getAttribute('src');
-    if (src === null || String(src).trim() === '') {
+    if ((src === null || String(src).trim() === '') &&
+        node.namespaceURI === SVG && node.localName === 'script') {
+      src = node.getAttribute('href');
+      if (src === null || src === undefined) {
+        try {
+          src = node.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+        } catch (error) { src = null; }
+      }
+      if (src === null || src === undefined) src = node.getAttribute('xlink:href');
+    }
+    if (src === null || src === undefined || String(src).trim() === '') {
       return null;
     }
     var source = String(src).trim();
@@ -426,6 +438,9 @@ const CLASSES: &str = r#"
       return null;
     }
     if (!classicType(node)) {
+      return null;
+    }
+    if (node.isConnected !== true) {
       return null;
     }
     var external = externalSource(node);
@@ -771,12 +786,27 @@ const CLASSES: &str = r#"
     var viewport = view && typeof view.innerHeight === 'number' ? view.innerHeight : 768;
     return offset > viewport;
   }
+  function loadedImageMap() {
+    var root = globalThis;
+    try {
+      if (globalThis.top && globalThis.top !== globalThis) root = globalThis.top;
+    } catch (error) {}
+    var map = root.__zipLoadedImages;
+    if (map === undefined || map === null || typeof map !== 'object') {
+      map = Object.create(null);
+      try { root.__zipLoadedImages = map; } catch (error) {}
+    }
+    return map;
+  }
   function startImageLoad(node, retried, reuse) {
-    if (node === null || typeof node !== 'object' || node.nodeType !== 1 ||
-        node.localName !== 'img') {
+    if (node === null || typeof node !== 'object' || node.nodeType !== 1) {
       return;
     }
     var space = node.namespaceURI;
+    var svgImage = node.localName === 'image' && space === SVG;
+    if (node.localName !== 'img' && !svgImage) {
+      return;
+    }
     if (space !== XHTML && space !== SVG) {
       return;
     }
@@ -798,6 +828,21 @@ const CLASSES: &str = r#"
         selected = {url: kept};
       }
     }
+    if (selected === null && svgImage) {
+      var svgHref = node.getAttribute('href');
+      if (svgHref === null || svgHref === undefined) {
+        try {
+          svgHref = node.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+        } catch (error) { svgHref = null; }
+      }
+      if (svgHref === null || svgHref === undefined) {
+        svgHref = node.getAttribute('xlink:href');
+      }
+      if (svgHref !== null && svgHref !== undefined &&
+          String(svgHref).trim() !== '') {
+        selected = {url: String(svgHref).trim()};
+      }
+    }
     if (selected === null && typeof globalThis.__zipImageSelectSource === 'function') {
       selected = globalThis.__zipImageSelectSource(node);
     }
@@ -808,6 +853,8 @@ const CLASSES: &str = r#"
       return;
     }
     var source = selected.url;
+    var rawSource = null;
+    try { rawSource = node.getAttribute('src'); } catch (error) { rawSource = null; }
     IMAGE_CURRENT_SRC.set(node, source);
     // A source set on a detached element waits one microtask, so a script can
     // set `loading=lazy` or attach listeners before the request starts.
@@ -870,9 +917,32 @@ const CLASSES: &str = r#"
     try {
       globalThis.fetch(url, corsRequestInit(node)).then(function (response) {
         if (!current()) return;
-        state.complete = true;
         var loaded = response && (response.ok || response.type === 'opaque');
-        fireImageEvent(node, loaded ? 'load' : 'error');
+        if (!loaded) {
+          state.complete = true;
+          fireImageEvent(node, 'error');
+          return;
+        }
+        if (typeof response.arrayBuffer === 'function') {
+          return response.arrayBuffer().then(function (buffer) {
+            if (!current()) return;
+            state.complete = true;
+            try {
+              var bytes = new Uint8Array(buffer);
+              var map = loadedImageMap();
+              map[source] = bytes;
+              map[url] = bytes;
+              if (typeof rawSource === 'string' && rawSource !== '') map[rawSource] = bytes;
+            } catch (error) {}
+            fireImageEvent(node, 'load');
+          }, function () {
+            if (!current()) return;
+            state.complete = true;
+            fireImageEvent(node, 'error');
+          });
+        }
+        state.complete = true;
+        fireImageEvent(node, 'load');
       }, function () {
         if (!current()) return;
         state.complete = true;
@@ -911,7 +981,8 @@ const CLASSES: &str = r#"
     if (nodes === null || nodes === undefined) return;
     for (var index = 0; index < nodes.length; index++) {
       walk(nodes[index], function (child) {
-        if (child.nodeType === 1 && child.localName === 'img') {
+        if (child.nodeType === 1 && (child.localName === 'img' ||
+            (child.localName === 'image' && child.namespaceURI === SVG))) {
           startImageLoad(child);
         }
       });
@@ -957,7 +1028,8 @@ const CLASSES: &str = r#"
     for (var index = 0; index < nodes.length; index++) {
       walk(nodes[index], function (child) {
         if (child.nodeType === 1 &&
-            (child.localName === 'iframe' || child.localName === 'frame') &&
+            (child.localName === 'iframe' || child.localName === 'frame' ||
+           child.localName === 'object' || child.localName === 'embed') &&
             typeof globalThis.__zipFrameInsert === 'function') {
           globalThis.__zipFrameInsert(child);
         }
@@ -1296,7 +1368,9 @@ pub(crate) fn image_attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeId
         || name.eq_ignore_ascii_case("sizes")
         || name.eq_ignore_ascii_case("loading")
         || name.eq_ignore_ascii_case("media")
-        || name.eq_ignore_ascii_case("type"))
+        || name.eq_ignore_ascii_case("type")
+        || name.eq_ignore_ascii_case("href")
+        || name.eq_ignore_ascii_case("xlink:href"))
     {
         return;
     }
@@ -1305,7 +1379,10 @@ pub(crate) fn image_attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeId
             .document
             .node(node)
             .and_then(|node| node.data().as_element())
-            .is_some_and(|element| matches!(element.name(), "img" | "source"))
+            .is_some_and(|element| {
+                matches!(element.name(), "img" | "source")
+                    || (element.name() == "image" && element.namespace() == zip_dom::Namespace::Svg)
+            })
     })
     .unwrap_or(false);
     if !is_image {
@@ -1399,6 +1476,8 @@ pub(crate) fn script_attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeI
     if !name.eq_ignore_ascii_case("src")
         && !name.eq_ignore_ascii_case("type")
         && !name.eq_ignore_ascii_case("language")
+        && !name.eq_ignore_ascii_case("href")
+        && !name.eq_ignore_ascii_case("xlink:href")
     {
         return;
     }

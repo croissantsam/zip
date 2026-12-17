@@ -7,8 +7,8 @@ use super::super::with_session;
 use super::wrapper::*;
 use crate::ScriptError;
 use v8::{
-    AccessorConfiguration, AccessorNameGetterCallback, AccessorNameSetterCallback, FunctionCallback,
-    Local, MapFnTo, Object, PinScope, PropertyAttribute,
+    AccessorConfiguration, AccessorNameGetterCallback, AccessorNameSetterCallback,
+    FunctionCallback, Local, MapFnTo, Object, PinScope, PropertyAttribute,
 };
 use zip_dom::{DomError, NodeId};
 /// Reads one character node's data from the session.

@@ -341,6 +341,7 @@ pub(crate) fn node_remove_child(
     super::super::frame::disconnect_before(scope, &[child]);
     match with_session_mut(|session| session.document.remove_child(parent, child)) {
         Some(Ok(())) => {
+            super::super::frame::disconnect_after(scope);
             super::super::shadow::notify(scope, parent);
             if observing {
                 super::super::mutation::announce_child_list(
@@ -511,6 +512,7 @@ pub(crate) fn node_remove(
     super::super::frame::disconnect_before(scope, &[node]);
     match with_session_mut(|session| dom::remove(&mut session.document, node)) {
         Some(Ok(())) => {
+            super::super::frame::disconnect_after(scope);
             if let Some(parent) = removed {
                 super::super::shadow::notify(scope, parent);
                 super::super::mutation::announce_child_list(
@@ -737,6 +739,7 @@ pub(crate) fn node_replace_all(
     });
     match result {
         Some(Ok(())) => {
+            super::super::frame::disconnect_after(scope);
             super::super::shadow::notify(scope, parent);
             if observing {
                 for (old_parent, node, previous, next) in moves {
@@ -833,6 +836,7 @@ pub(crate) fn node_replace_child(
         dom::replace_child(&mut session.document, parent, new_child, old_child)
     }) {
         Some(Ok(())) => {
+            super::super::frame::disconnect_after(scope);
             super::super::shadow::notify(scope, parent);
             if observing {
                 if let Some(old_parent) = old_parent {

@@ -53,8 +53,12 @@ pub(crate) fn discover(suite: &Path, directory: &str) -> Result<Vec<Candidate>, 
             let relative = path
                 .strip_prefix(suite)
                 .map_err(|_| format!("{} is outside the suite", path.display()))?;
+            let relative = relative_path(relative);
+            if relative.split('/').any(|part| part == "resources") {
+                continue;
+            }
             candidates.push(Candidate {
-                path: relative_path(relative),
+                path: relative,
                 kind,
             });
         }
