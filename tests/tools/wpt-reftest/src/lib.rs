@@ -194,9 +194,10 @@ pub fn run_suite(
         return Err(RunError::MissingScope(scope));
     }
 
+    let include_svg = filter == "svg" || filter.starts_with("svg/") || filter.ends_with(".svg");
     let mut files = Vec::new();
     if scope.is_dir() {
-        collect(&scope, &mut files)?;
+        collect(&scope, &mut files, include_svg)?;
     } else {
         files.push(scope);
     }
@@ -213,7 +214,12 @@ pub fn run_suite(
         })?;
         let text = String::from_utf8_lossy(&bytes);
         let text = resources::xhtml_self_closing(&path, &text);
-        let probe = parse_into(Probe::new(), text.as_ref(), ParseOptions::default());
+        let is_svg = is_svg_path(&path);
+        let probe = if is_svg {
+            Probe::from_xml(text.as_ref()).unwrap_or_default()
+        } else {
+            parse_into(Probe::new(), text.as_ref(), ParseOptions::default())
+        };
         let Some(link) = reftest_link(&probe) else {
             continue;
         };
@@ -230,7 +236,11 @@ pub fn run_suite(
         // A local stylesheet becomes a `style` element, so a page whose only
         // resource is one of those reaches the comparison. A page without one
         // keeps the probe the parser already built.
-        let rewritten = inline_stylesheets(suite, &path, text.as_ref());
+        let rewritten = if is_svg {
+            text.as_ref().to_owned()
+        } else {
+            inline_stylesheets(suite, &path, text.as_ref())
+        };
         let (test, test_probe) = if rewritten.as_str() == text.as_ref() {
             (text.into_owned(), probe)
         } else {
@@ -437,7 +447,7 @@ impl Fuzzy {
 /// such as the `<line>` of one upstream file is not a link.
 fn reftest_link(probe: &Probe) -> Option<Link> {
     for node in probe.elements() {
-        if probe.name(node) != Some("link") {
+        if probe.name(node).map(local_name) != Some("link") {
             continue;
         }
         let Some(rel) = probe.attribute(node, "rel") else {
@@ -471,7 +481,7 @@ fn reftest_link(probe: &Probe) -> Option<Link> {
 /// Returns the fuzzy allowance declared by a `<meta name="fuzzy">` element.
 fn meta_fuzzy(probe: &Probe) -> Option<Fuzzy> {
     for node in probe.elements() {
-        if probe.name(node) != Some("meta") {
+        if probe.name(node).map(local_name) != Some("meta") {
             continue;
         }
         let Some(name) = probe.attribute(node, "name") else {
@@ -540,9 +550,17 @@ fn compare_case(
         Err(_) => return Outcome::Skip(NO_REFERENCE.to_owned()),
     };
     let reference_text = String::from_utf8_lossy(&reference_bytes);
-    let reference_text = resources::xhtml_self_closing(reference, &reference_text);
-    let reference_text = inline_stylesheets(suite, reference, &reference_text);
-    let reference_probe = parse_into(Probe::new(), &reference_text, ParseOptions::default());
+    let is_svg_reference = is_svg_path(reference);
+    let reference_text = if is_svg_reference {
+        resources::xhtml_self_closing(reference, &reference_text).into_owned()
+    } else {
+        inline_stylesheets(suite, reference, &reference_text)
+    };
+    let reference_probe = if is_svg_reference {
+        Probe::from_xml(&reference_text).unwrap_or_default()
+    } else {
+        parse_into(Probe::new(), &reference_text, ParseOptions::default())
+    };
 
     if test_probe.has_module_script() || reference_probe.has_module_script() {
         return Outcome::Skip(SCRIPT.to_owned());
@@ -578,7 +596,11 @@ fn compare_case(
     let ahem = matches!(test_probe.fonts(), Fonts::AhemOnly)
         || matches!(reference_probe.fonts(), Fonts::AhemOnly);
     let default_font = if ahem { None } else { default_font(suite) };
-    if let Some(detail) = undrawable_text(test_probe, &reference_probe, default_font.is_some()) {
+    // With no default font the engine draws Ahem for every page, so a page
+    // that names no family is drawable in the same pair as a page that names
+    // Ahem. A named family the harness cannot load still keeps the skip.
+    let allow_no_font = default_font.is_some() || ahem;
+    if let Some(detail) = undrawable_text(test_probe, &reference_probe, allow_no_font) {
         return Outcome::Skip(format!("{TEXT} ({detail})"));
     }
 
@@ -721,7 +743,9 @@ impl<'a> Pixels<'a> {
 /// Both pages of a pair must pass the rule, even the descriptive paragraph the
 /// two files share. Letting a page with no font declaration through was tried
 /// and reverted: it painted that paragraph as squares and turned 30 of the 31
-/// passes of `css-text/white-space` into passes that Chromium disproved.
+/// passes of `css-text/white-space` into passes that Chromium disproved. A
+/// pair where one page names Ahem has no default font, so the engine draws
+/// Ahem on both pages and a page with no declaration is allowed.
 fn undrawable_text(test: &Probe, reference: &Probe, default_font: bool) -> Option<String> {
     for probe in [test, reference] {
         if !probe.has_text() {
@@ -761,10 +785,38 @@ fn render_page(
     viewport: ViewportSize,
     font: Option<&[u8]>,
 ) -> Option<RgbaImage> {
+    if is_svg_path(path) {
+        if probe.has_script() {
+            return None;
+        }
+        return render_svg(suite, path, html, viewport);
+    }
     if probe.has_script() {
         return script::render(suite, path, html, viewport, font);
     }
     render(suite, path, html, viewport, font)
+}
+
+/// Renders one root SVG document with the XML parser of the engine.
+fn render_svg(suite: &Path, path: &str, svg: &str, viewport: ViewportSize) -> Option<RgbaImage> {
+    let mut page = Page::from_xml(svg, viewport)?;
+    let suite_path = suite.to_path_buf();
+    let page_path = path.to_owned();
+    page.set_resource_loader(Some(Box::new(move |url| {
+        resources::load_resource(&suite_path, &page_path, url)
+    })));
+    page.render()
+}
+
+/// Reports whether a path names an SVG document.
+fn is_svg_path(path: &str) -> bool {
+    path.rsplit_once('.')
+        .is_some_and(|(_, extension)| extension.eq_ignore_ascii_case("svg"))
+}
+
+/// Returns the local part of a qualified element name.
+fn local_name(name: &str) -> &str {
+    name.rsplit_once(':').map_or(name, |(_, local)| local)
 }
 
 /// Renders one page with the default font of the suite.
@@ -966,8 +1018,8 @@ fn relative_path(root: &Path, path: &Path) -> Option<String> {
     normalize(stripped)
 }
 
-/// Collects HTML files under a directory, in no particular order.
-fn collect(dir: &Path, files: &mut Vec<PathBuf>) -> Result<(), RunError> {
+/// Collects HTML files, and SVG files when asked, under a directory.
+fn collect(dir: &Path, files: &mut Vec<PathBuf>, include_svg: bool) -> Result<(), RunError> {
     let entries = fs::read_dir(dir).map_err(|source| RunError::ReadDirectory {
         path: dir.to_path_buf(),
         source,
@@ -989,8 +1041,8 @@ fn collect(dir: &Path, files: &mut Vec<PathBuf>) -> Result<(), RunError> {
                 source,
             })?;
         if kind.is_dir() {
-            collect(&path, files)?;
-        } else if kind.is_file() && is_html(&name) {
+            collect(&path, files, include_svg)?;
+        } else if kind.is_file() && (is_html(&name) || (include_svg && is_svg_path(&name))) {
             files.push(path);
         }
     }

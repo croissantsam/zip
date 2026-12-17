@@ -138,6 +138,10 @@ pub enum PropertyId {
     Contain,
     /// `contain-intrinsic-size`
     ContainIntrinsicSize,
+    /// `contain-intrinsic-inline-size`
+    ContainIntrinsicInlineSize,
+    /// `contain-intrinsic-block-size`
+    ContainIntrinsicBlockSize,
     /// `text-underline-offset`
     TextUnderlineOffset,
     /// `text-decoration-inset`
@@ -400,6 +404,8 @@ impl PropertyId {
         Self::WrapInside,
         Self::Contain,
         Self::ContainIntrinsicSize,
+        Self::ContainIntrinsicInlineSize,
+        Self::ContainIntrinsicBlockSize,
         Self::TextUnderlineOffset,
         Self::TextDecorationInset,
         Self::TabSize,
@@ -586,6 +592,8 @@ impl PropertyId {
             Self::WrapInside => "wrap-inside",
             Self::Contain => "contain",
             Self::ContainIntrinsicSize => "contain-intrinsic-size",
+            Self::ContainIntrinsicInlineSize => "contain-intrinsic-inline-size",
+            Self::ContainIntrinsicBlockSize => "contain-intrinsic-block-size",
             Self::TextUnderlineOffset => "text-underline-offset",
             Self::TextDecorationInset => "text-decoration-inset",
             Self::TabSize => "tab-size",
@@ -833,6 +841,8 @@ impl PropertyId {
             | Self::WrapInside
             | Self::Contain
             | Self::ContainIntrinsicSize
+            | Self::ContainIntrinsicInlineSize
+            | Self::ContainIntrinsicBlockSize
             | Self::TextUnderlineOffset
             | Self::TextDecorationInset
             | Self::TabSize
@@ -911,7 +921,10 @@ impl PropertyId {
             Self::OverflowWrap => "normal",
             Self::WordBreak => "normal",
             Self::WrapInside => "auto",
-            Self::Contain | Self::ContainIntrinsicSize => "none",
+            Self::Contain
+            | Self::ContainIntrinsicSize
+            | Self::ContainIntrinsicInlineSize
+            | Self::ContainIntrinsicBlockSize => "none",
             Self::TextUnderlineOffset => "auto",
             Self::TextDecorationInset => "auto",
             Self::TabSize => "8",
@@ -1003,5 +1016,5 @@ impl PropertyId {
 
 impl PropertyId {
     /// Number of known properties.
-    pub const COUNT: usize = 161;
+    pub const COUNT: usize = 163;
 }

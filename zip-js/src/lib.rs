@@ -44,6 +44,7 @@ mod dom;
 mod encode;
 mod es_modules;
 mod events;
+mod font_math;
 mod form_data;
 mod frame;
 mod history;
@@ -133,6 +134,8 @@ pub struct FrameSource {
     pub content_security_policy: Vec<String>,
     /// Every `Content-Security-Policy-Report-Only` field of the response.
     pub content_security_policy_report_only: Vec<String>,
+    /// The `Allow-CSP-From` field of the response, if it has one.
+    pub allow_csp_from: Option<String>,
     /// URL of the response after redirects, or empty when the host does not know it.
     pub url: String,
     /// Every URL of the redirect chain in request order, ending with `url`.

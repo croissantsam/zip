@@ -264,7 +264,7 @@ impl<'t, 'a> Parser<'t, 'a> {
                 "scope" => PseudoClass::Scope,
                 "root" => PseudoClass::Root,
                 "host" => PseudoClass::Host,
-                "link" => PseudoClass::Link,
+                "link" | "any-link" => PseudoClass::Link,
                 "visited" => PseudoClass::Visited,
                 "target" => PseudoClass::Target,
                 "enabled" => PseudoClass::Enabled,

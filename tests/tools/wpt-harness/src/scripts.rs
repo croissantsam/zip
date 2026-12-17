@@ -184,14 +184,43 @@ fn attribute(value: &str) -> String {
 /// server cannot answer.
 pub(crate) fn resolve(test_path: &str, source: &str) -> Option<String> {
     let source = source.split(['?', '#']).next().unwrap_or(source).trim();
-    if source.is_empty()
-        || source.starts_with("//")
-        || source.starts_with("data:")
-        || source.starts_with("blob:")
-        || source.contains("://")
-    {
-        return None;
-    }
+    let owned;
+    let source = if let Some((scheme, rest)) = source.split_once("://") {
+        if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+            return None;
+        }
+        let (authority, path) = match rest.find('/') {
+            Some(index) => (&rest[..index], &rest[index..]),
+            None => (rest, ""),
+        };
+        let host = if authority.starts_with('[') {
+            authority
+                .split_once(']')
+                .map_or(authority, |(host, _)| host.trim_start_matches('['))
+        } else {
+            authority.split(':').next().unwrap_or(authority)
+        };
+        let host = host.to_ascii_lowercase();
+        let suite_host = host == "web-platform.test"
+            || host.ends_with(".web-platform.test")
+            || host == "localhost"
+            || host == "127.0.0.1";
+        if !suite_host || path.is_empty() {
+            return None;
+        }
+        owned = path.to_owned();
+        owned.as_str()
+    } else {
+        if source.is_empty()
+            || source.starts_with("//")
+            || source.starts_with("data:")
+            || source.starts_with("blob:")
+            || source.contains("://")
+        {
+            return None;
+        }
+        source
+    };
     let mut segments: Vec<&str> = if source.starts_with('/') {
         Vec::new()
     } else {

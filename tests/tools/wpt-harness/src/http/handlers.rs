@@ -7,8 +7,10 @@
 //! status, a field or a pause and the suite holds no handler for it.
 
 use super::{ALT_HOST, HOST, Ports, Request, percent_decode, resolve};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// What the server sends for one request.
 pub(crate) enum Reply {
@@ -64,8 +66,16 @@ fn static_file(file: &Path, request: &Request, ports: Ports) -> Vec<u8> {
         return not_found();
     };
     let mut headers: Vec<(String, String)> = Vec::new();
+    let mut variables: HashMap<String, String> = HashMap::new();
     if let Some(sidecar) = sidecar_headers(file) {
-        headers.extend(sidecar);
+        for (name, value) in sidecar {
+            let value = if value.contains("{{") {
+                substitute_values(&value, request, ports, &mut variables)
+            } else {
+                value
+            };
+            headers.push((name, value));
+        }
     }
     // A `pipe=header(name,value)|...` query adds fields to a static reply, as
     // the WPT server does for a case that needs CORS headers on a file. A
@@ -105,7 +115,7 @@ fn static_file(file: &Path, request: &Request, ports: Ports) -> Vec<u8> {
             .is_some_and(|name| name.contains(".sub."))
     {
         let text = String::from_utf8_lossy(&body).into_owned();
-        body = substitute(&text, request, ports).into_bytes();
+        body = substitute_values(&text, request, ports, &mut variables).into_bytes();
     }
     let (status, reason) = match pipe_status
         .or_else(|| query_value(request.query(), "status").and_then(|value| status_code(&value)))
@@ -332,8 +342,13 @@ fn sidecar_headers(file: &Path) -> Option<Vec<(String, String)>> {
     Some(headers)
 }
 
-/// Fills the `{{...}}` placeholders of a `.sub.` resource.
-fn substitute(text: &str, request: &Request, ports: Ports) -> String {
+/// Fills the `{{...}}` placeholders of a `.sub.` resource or header.
+fn substitute_values(
+    text: &str,
+    request: &Request,
+    ports: Ports,
+    variables: &mut HashMap<String, String>,
+) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(start) = rest.find("{{") {
@@ -343,15 +358,70 @@ fn substitute(text: &str, request: &Request, ports: Ports) -> String {
             return out;
         };
         let key = &rest[start + 2..start + 2 + end];
-        out.push_str(&replacement(key, request, ports));
+        out.push_str(&replacement(key, request, ports, variables));
         rest = &rest[start + 2 + end + 2..];
     }
     out.push_str(rest);
     out
 }
 
+/// Returns a fresh random-looking UUID for a `{{$id:uuid()}}` variable.
+fn new_uuid() -> String {
+    static COUNTER: AtomicU64 = AtomicU64::new(1);
+    let count = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let time = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_nanos() as u64);
+    let mut state = time
+        ^ count.wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ u64::from(std::process::id());
+    let mut next = || {
+        state = state
+            .wrapping_add(0x9E37_79B9_7F4A_7C15)
+            .wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        let mut value = state;
+        value = (value ^ (value >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        value = (value ^ (value >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        value ^ (value >> 31)
+    };
+    let a = next();
+    let b = next();
+    format!(
+        "{:08x}-{:04x}-4{:03x}-{:04x}-{:012x}",
+        a as u32,
+        (a >> 32) as u16,
+        ((a >> 48) & 0x0fff) as u16,
+        ((b as u16) & 0x3fff) | 0x8000,
+        (b >> 16) & 0xffff_ffff_ffff
+    )
+}
+
 /// Returns the value of one substitution key.
-fn replacement(key: &str, request: &Request, ports: Ports) -> String {
+fn replacement(
+    key: &str,
+    request: &Request,
+    ports: Ports,
+    variables: &mut HashMap<String, String>,
+) -> String {
+    if let Some(rest) = key.strip_prefix('$') {
+        let (name, expression) = match rest.split_once(':') {
+            Some((name, expression)) => (name.trim(), Some(expression.trim())),
+            None => (rest.trim(), None),
+        };
+        let full = format!("${name}");
+        if let Some(expression) = expression {
+            let value = match expression {
+                "uuid()" => new_uuid(),
+                _ => String::new(),
+            };
+            variables.insert(full, value.clone());
+            return value;
+        }
+        return variables.get(&full).cloned().unwrap_or_default();
+    }
+    if key.trim() == "uuid()" {
+        return new_uuid();
+    }
     let port = if request.scheme == "https" {
         ports.https_first
     } else {

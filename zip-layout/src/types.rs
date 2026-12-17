@@ -419,7 +419,25 @@ pub struct Layout {
     pub(crate) children: Vec<BlockBox>,
     pub(crate) text: Vec<TextRun>,
     pub(crate) rules: Vec<Rule>,
+    pub(crate) svg: Vec<SvgShape>,
     pub(crate) image_urls: Vec<String>,
+}
+
+/// One painted SVG shape, in viewport pixels.
+///
+/// A shape carries one or more subpaths of straight segments, in paint order,
+/// with the fill and the stroke the SVG element declares. A subpath whose last
+/// point repeats the first is closed, so the stroke has a closing segment.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SvgShape {
+    /// Closed or open outlines of the shape, in viewport pixels.
+    pub subpaths: Vec<Vec<[f32; 2]>>,
+    /// Fill color as 8-bit sRGB with straight alpha; `None` paints no fill.
+    pub fill: Option<[u8; 4]>,
+    /// Stroke color as 8-bit sRGB with straight alpha; `None` paints no stroke.
+    pub stroke: Option<[u8; 4]>,
+    /// Stroke width in viewport pixels. Zero when the stroke paints nothing.
+    pub stroke_width: f32,
 }
 
 /// One glyph of a real font, drawn instead of an Ahem square.
@@ -507,6 +525,12 @@ impl Layout {
     #[must_use]
     pub fn rules(&self) -> &[Rule] {
         &self.rules
+    }
+
+    /// Returns the SVG shapes of a root SVG document, in paint order.
+    #[must_use]
+    pub fn svg_shapes(&self) -> &[SvgShape] {
+        &self.svg
     }
 
     /// Returns the URLs of the images the layout reserved indices for.

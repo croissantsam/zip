@@ -12,8 +12,8 @@ record (`conformance-status.md`, `svg/` row), the file list in
 `tests/zip-expectations/wpt.svg.expectations`.
 
 - The harness runs every in-scope `testharness.js` file of the area: 839 files.
-  836 pass whole and 3 fail. All 1,587 in-scope files are now accounted for:
-  836 pass, 3 fail, 748 skip.
+  837 pass whole and 2 fail. All 1,587 in-scope files are now accounted for:
+  837 pass, 2 fail, 748 skip.
 - 748 in-scope files skip. Almost all are reftests with a `match` or
   `mismatch` link; a handful are harness skips that need HTTPS, server
   templating or a variant harness. `zip-wpt-reftest` still runs only `css/`,
@@ -38,21 +38,32 @@ What exists today:
   (`SVG_DEFS`): geometry, paint, stroke, marker, text and interaction
   properties, presentation attributes and `getComputedStyle` over the
   cascade. `zip-style` still has no SVG property table.
-- `zip-layout` and `zip-paint` still have no SVG box or paint, and
-  `zip-wpt-reftest` has no SVG scope. Rendering an SVG document outside the
-  geometry scripts does not exist.
+- `zip-layout/src/svg/` lays out a root `.svg` document into paint shapes:
+  root viewport, `viewBox` with `preserveAspectRatio`, transforms, simple
+  style rules, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon` and
+  flattened `path` data, with fill, stroke and opacity. `zip-paint/src/svg.rs`
+  fills with the nonzero winding rule and strokes with flat caps. The XML
+  entry point is `Page::from_xml` in `zip-engine`.
+- `zip-wpt-reftest` accepts an `svg/` filter, reads `.svg` documents with the
+  XML parser and renders them through `Page::from_xml`. Inline `<svg>` inside
+  an HTML page is still a skip, and the full `svg/` reftest baseline has not
+  moved into that runner yet: `wpt.svg.expectations` still owns those files
+  through the harness run.
 
 ## The next slices, in order
 
-The 3 failures are the two conflicting `use` event-handling files in
-`svg/struct/scripted` (`use-event-handler-no-loss-of-events.html` and
-`use-event-listener-no-loss-of-events.html`, which conflict with the passing
-`use-event-*.tentative.html` files) and the slow
-`svg/painting/animations/stroke-dasharray-composition.html`, which timed out
-under CPU contention. The remaining skips are the reftests, which need an SVG
-layout and paint slice and a reftest scope. Each slice changes one behavior,
-runs the filtered case, then a full `svg/` run, then updates the expectation
-file and the record.
+The two `use` event-handling files in `svg/struct/scripted` and
+`svg/painting/animations/stroke-dasharray-composition.html` now pass. A full
+run under heavy machine load still had two failures:
+`svg/animations/correct-events-for-short-animations-with-syncbases.html` (one
+failed test, too many `onend` events) and
+`svg/interact/scripted/pointer-events-fill-stroke-hittest.html` (no tests
+reported, stopped after 186.7 s). Both are timing-sensitive under contention;
+`correct-events-for-short-animations-with-syncbases.html` passes alone when
+the machine is quieter. `FILE_TIME_LIMIT` is now 300 seconds. The remaining
+skips are the reftests, which need SVG layout and paint slices. Each slice
+changes one behavior, runs the filtered case, then a full `svg/` run, then
+updates the expectation file and the record.
 
 Done in the 2026-12-17 pass: text metrics and character queries (items 1, 2),
 textPath (item 3), SMIL integer pairs, additive values, `pathLength` animation
@@ -66,7 +77,10 @@ outer SVG intrinsic-size and resize files, `text-query-fragments.html`,
 and bidi, SVG text-path geometry, `use-inline-event-handlers.tentative.html`,
 `use-load-error-events.tentative.html`, anchor ping and `rel=noopener`,
 dynamic `target`, autofocus, the zero `font-size-adjust` files and the full
-`pointer-events-fill-stroke-hittest.html` matrix.
+`pointer-events-fill-stroke-hittest.html` matrix. The first SVG layout, paint
+and reftest slice is also in: root `.svg` documents render basic shapes, and
+the `svg/geometry/reftests` shape cases and the two painting fallback cases
+pass in filtered reftest runs.
 
 1. **SVG text metrics, simple cases first** (`zip-js/src/svg/`):
    `lengthadjust`, `lengthadjust-char-positions`, `getsubstringlength`,
@@ -148,10 +162,11 @@ Do this before any change.
    number from that run, then update the two tables of
    [`conformance-status.md`](conformance-status.md) and the expectation entries
    in the same change.
-3. Decide who owns the `svg/` reftests. They stay skips of
-   `wpt.svg.expectations` until the paint slice and the SVG scope of
-   `zip-wpt-reftest` exist (item 7 above). The record counts them in the `svg/`
-   row, so the runner and the expectation file must agree on the paths.
+3. Decide who owns the `svg/` reftests. `zip-wpt-reftest` can now run a
+   filtered `svg/` scope and render root `.svg` documents, but the full set is
+   still recorded as skips in `wpt.svg.expectations` through the harness run.
+   Move that ownership only with a full reftest baseline, so the `svg/` row and
+   the expectation file keep agreeing on the paths.
 
 ```sh
 cargo run -p zip-wpt-harness -- svg --out target/wpt.svg.results \
@@ -314,10 +329,20 @@ bidi pass (`shaped-text-metrics*`, `text-query-bidi`, `text-query-fragments`,
 
 ## Step 6: SVG layout, paint and the reftests
 
-Status: not started. `zip-layout` and `zip-paint` have no SVG box or paint, and
-`zip-wpt-reftest` runs only `css/` and skips a page with an inline `<svg>`.
-This is item 7 above. Take it in small slices, as
-[`first-paint-plan.md`](first-paint-plan.md) does for CSS.
+Status: the first slice is in. `zip-layout/src/svg/` lays out a root `.svg`
+document: the root viewport, `viewBox` with `preserveAspectRatio`, transforms,
+geometry attributes and CSS properties including percentages and `calc()`,
+simple `<style>` rules, inherited fill and stroke, and `rect`, `circle`,
+`ellipse`, `line`, `polyline`, `polygon` and flattened `path` outlines.
+`zip-paint/src/svg.rs` fills with the nonzero winding rule and strokes with
+flat caps. `Page::from_xml` parses the document, and `zip-wpt-reftest` accepts
+an `svg/` filter. The `svg/geometry/reftests` shape cases pass (17 rendered
+cases, 0 failed; the four blank `not-rendered-200-ref.svg` pairs stay skips,
+the one scripted case stays a skip, and the three inline HTML SVG cases stay
+unpainted skips) and the `svg/painting/reftests` fallback cases pass (2 of 2).
+Inline `<svg>` layout, inline HTML SVG cases, dash patterns, caps and joins,
+markers, paint servers, clipping and masks are not in yet. Take it in small
+slices, as [`first-paint-plan.md`](first-paint-plan.md) does for CSS.
 
 1. Layout boxes for root `.svg` documents and inline `<svg>` elements, with
    the default viewport, `width`/`height`, `viewBox` and transforms.

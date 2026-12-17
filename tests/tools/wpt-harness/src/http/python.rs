@@ -430,6 +430,14 @@ class Cookies:
             self._values.setdefault(name, []).append(Morsel(name, value))
     def __iter__(self):
         return iter(self._values)
+    def __len__(self):
+        return len(self._values)
+    def __contains__(self, name):
+        return name in self._values
+    def keys(self):
+        return self._values.keys()
+    def items(self):
+        return self._values.items()
     def __getitem__(self, name):
         found = self._values[name]
         return found[-1]

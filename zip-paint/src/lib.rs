@@ -31,6 +31,7 @@ mod image;
 mod outline;
 mod rect;
 mod shadow;
+mod svg;
 mod text;
 mod tile;
 mod transform;
@@ -256,6 +257,7 @@ fn paint_with_assets(
         }
     }
     gap::paint(&mut image, layout);
+    svg::paint(&mut image, layout.svg_shapes());
     Some(image)
 }
 

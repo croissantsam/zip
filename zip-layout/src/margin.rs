@@ -19,9 +19,168 @@ pub(crate) fn outer_top_margin(
     styles: &ComputedStyles<'_>,
     base: f32,
 ) -> f32 {
+    if let Some(through) = through_margin(document, node, styles, base) {
+        return through;
+    }
     let style = styles.get(node);
     let margin = vertical_margin(style, PropertyId::MarginTop, base);
     collapsed_top_margin(document, node, styles, margin, base, 0.0)
+}
+
+/// Returns the collapsed margin of a self-collapsing block box.
+///
+/// A box collapses through when it has no border, padding or height and no
+/// rendered content except self-collapsing block children. Its own top and
+/// bottom margins then meet, together with the margins of the children that
+/// collapse through, and the block adds no height to its parent. `None` means
+/// the box is not self-collapsing.
+pub(crate) fn through_margin(
+    document: &Document,
+    node: NodeId,
+    styles: &ComputedStyles<'_>,
+    base: f32,
+) -> Option<f32> {
+    let style = styles.get(node);
+    let elements = document.node(node)?.data().as_element()?;
+    let tag = elements.qualified_name();
+    if is_replaced(&tag) {
+        return None;
+    }
+    let metrics = horizontal(style, base, 0.0);
+    if metrics.border_width > 0.0 || metrics.padding_top > 0.0 || metrics.padding_bottom > 0.0 {
+        return None;
+    }
+    if scheme(style) != Scheme::Flow || float::side(style).is_some() {
+        return None;
+    }
+    let computed = style?;
+    let overflow = computed.get(PropertyId::Overflow);
+    let overflow_y = computed.get(PropertyId::OverflowY);
+    if (!overflow.is_empty() && !overflow.eq_ignore_ascii_case("visible"))
+        || (!overflow_y.is_empty() && !overflow_y.eq_ignore_ascii_case("visible"))
+    {
+        return None;
+    }
+    let display = computed.get(PropertyId::Display);
+    if display.eq_ignore_ascii_case("none")
+        || display.eq_ignore_ascii_case("flow-root")
+        || flex::is_flex(style)
+        || grid::is_grid(style)
+    {
+        return None;
+    }
+    // Size containment gives the box an intrinsic size, and layout or paint
+    // containment makes it a formatting context of its own; neither collapses
+    // its margins through.
+    if computed
+        .get(PropertyId::Contain)
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .any(|word| {
+            [
+                "size",
+                "inline-size",
+                "layout",
+                "paint",
+                "content",
+                "strict",
+            ]
+            .iter()
+            .any(|name| word.eq_ignore_ascii_case(name))
+        })
+    {
+        return None;
+    }
+    if let Some(minimum) = length(style, PropertyId::MinHeight)
+        && matches!(minimum, Length::Px(value) if value > 0.0)
+    {
+        return None;
+    }
+    let mut margin = collapse(
+        vertical_margin(style, PropertyId::MarginTop, base),
+        vertical_margin(style, PropertyId::MarginBottom, base),
+    );
+    let height = length(style, PropertyId::Height);
+    let explicit_zero = matches!(height, Some(Length::Px(value)) if value <= 0.0);
+    if !explicit_zero {
+        if !matches!(height, Some(Length::Auto) | None) {
+            return None;
+        }
+        if has_inline_content(document, styles, node) {
+            return None;
+        }
+    }
+    for child in crate::flow::inline_blocks::children(document, styles, node) {
+        let child_style = styles.get(child);
+        if scheme(child_style) == Scheme::Absolute || float::side(child_style).is_some() {
+            continue;
+        }
+        let child_margin = through_margin(document, child, styles, metrics.content_width)?;
+        margin = collapse(margin, child_margin);
+    }
+    Some(margin)
+}
+
+/// Reports whether an element is replaced, so it has no in-flow content of its
+/// own and never collapses its margins through.
+fn is_replaced(tag: &str) -> bool {
+    [
+        "img", "svg", "canvas", "iframe", "video", "audio", "object", "embed", "input", "textarea",
+        "button", "select", "progress", "meter",
+    ]
+    .iter()
+    .any(|name| tag.eq_ignore_ascii_case(name))
+}
+
+/// Reports whether a box has inline content that gives it a line box: text that
+/// is not only white space, or an inline element that is not a plain inline
+/// wrapper around other content.
+fn has_inline_content(document: &Document, styles: &ComputedStyles<'_>, node: NodeId) -> bool {
+    let Some(current) = document.node(node) else {
+        return false;
+    };
+    for child in current.children() {
+        let Some(inner) = document.node(*child) else {
+            continue;
+        };
+        if let Some(text) = inner.data().as_text() {
+            if !text.trim().is_empty() {
+                return true;
+            }
+            continue;
+        }
+        let Some(element) = inner.data().as_element() else {
+            continue;
+        };
+        let tag = element.qualified_name();
+        if ["script", "style", "template", "noscript", "title", "head"]
+            .iter()
+            .any(|silent| tag.eq_ignore_ascii_case(silent))
+        {
+            continue;
+        }
+        let computed = styles.get(*child);
+        if computed.is_some_and(|style| style.get(PropertyId::Display).eq_ignore_ascii_case("none"))
+            || scheme(computed) == Scheme::Absolute
+            || float::side(computed).is_some()
+        {
+            continue;
+        }
+        if is_block_child(document, *child, styles)
+            || flex::is_flex(computed)
+            || grid::is_grid(computed)
+        {
+            continue;
+        }
+        let display = computed.map_or("inline", |style| style.get(PropertyId::Display));
+        if display.is_empty() || display.eq_ignore_ascii_case("inline") {
+            if has_inline_content(document, styles, *child) {
+                return true;
+            }
+            continue;
+        }
+        return true;
+    }
+    false
 }
 
 /// Returns the top margin of the body, from its user agent default and the

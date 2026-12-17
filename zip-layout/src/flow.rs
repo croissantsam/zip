@@ -730,9 +730,47 @@ fn layout_block_inner(
     }
     if !vertical
         && width.is_none()
+        && grid::is_grid(style)
         && grid::is_inline_grid(style)
         && matches!(length(style, PropertyId::Width), Some(Length::Auto) | None)
         && let Some(intrinsic) = grid_style::intrinsic_width(style, parent.width)
+            .or_else(|| contain_intrinsic_size(style).map(|(width, _)| width))
+            .or_else(|| contain_inline_width(style))
+    {
+        let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
+        metrics.content_width = if border_box(style) {
+            (intrinsic - edges).max(0.0)
+        } else {
+            intrinsic.max(0.0)
+        };
+    }
+    // In a vertical writing mode the block axis runs across, so an automatic
+    // width takes the contained intrinsic block size.
+    if vertical
+        && width.is_none()
+        && width_auto
+        && let Some((intrinsic, _)) = contain_intrinsic_size(style)
+    {
+        let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
+        metrics.content_width = if border_box(style) {
+            (intrinsic - edges).max(0.0)
+        } else {
+            intrinsic.max(0.0)
+        };
+    }
+    // An inline flex container with size containment takes its intrinsic width
+    // when it declares none, like any other inline-level box that shrinks to fit.
+    if !vertical
+        && width.is_none()
+        && flex::is_flex(style)
+        && style.is_some_and(|style| {
+            style
+                .get(PropertyId::Display)
+                .trim()
+                .eq_ignore_ascii_case("inline-flex")
+        })
+        && width_auto
+        && let Some((intrinsic, _)) = contain_intrinsic_size(style)
     {
         let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
         metrics.content_width = if border_box(style) {
@@ -951,9 +989,15 @@ fn layout_block_inner(
     let text_height = text::layout_inline_in(
         document, styles, node, text_x, text_top, text_width, inside, &floats, outside, clip, flow,
     );
-    let natural_height = contain_intrinsic_size(style)
-        .map(|(_, height)| height)
-        .unwrap_or(children_height + text_height);
+    let self_collapsing = content.height.is_none()
+        && crate::margin::through_margin(document, node, styles, parent.width).is_some();
+    let natural_height = if self_collapsing {
+        0.0
+    } else {
+        contain_intrinsic_size(style)
+            .map(|(_, height)| height)
+            .unwrap_or(children_height + text_height)
+    };
     let automatic_minimum_height = style.is_none_or(|computed| {
         let text = computed.get(PropertyId::MinHeight).trim();
         text.is_empty() || text.eq_ignore_ascii_case("auto")

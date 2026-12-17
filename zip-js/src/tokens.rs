@@ -191,14 +191,30 @@ const CLASSES: &str = r#"
     return true;
   }
 
+  var HTML_LINK_TYPES = [
+    'alternate', 'author', 'canonical', 'dns-prefetch', 'help', 'icon', 'license',
+    'manifest', 'modulepreload', 'next', 'pingback', 'preconnect', 'prefetch',
+    'preload', 'prerender', 'search', 'stylesheet'
+  ];
+
   function supports(argument) {
     var state = requireList(this);
     var element = state.element;
+    var value = String(argument).toLowerCase();
+    if (state.attribute === 'rel' && element &&
+        element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
+        (element.localName === 'link' || element.localName === 'a' ||
+         element.localName === 'area')) {
+      if (element.localName === 'link') {
+        return HTML_LINK_TYPES.indexOf(value) !== -1;
+      }
+      return value === 'noreferrer' || value === 'noopener' || value === 'opener' ||
+        HTML_LINK_TYPES.indexOf(value) !== -1;
+    }
     if (state.attribute === 'rel' && element &&
         (element.namespaceURI === 'http://www.w3.org/2000/svg' ||
          element.namespaceURI === 'http://www.w3.org/1998/Math/MathML') &&
         element.localName === 'a') {
-      var value = String(argument).toLowerCase();
       return value === 'noreferrer' || value === 'noopener' || value === 'opener';
     }
     throw new TypeError('No supported tokens.');

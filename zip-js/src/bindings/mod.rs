@@ -142,6 +142,8 @@ pub(crate) fn hide_interfaces(scope: &mut PinScope<'_, '_>) -> Result<(), Script
         "ProcessingInstruction",
         "DocumentType",
         "Element",
+        "MathMLElement",
+        "MathMLAnchorElement",
         "Attr",
         "CharacterData",
         "Text",

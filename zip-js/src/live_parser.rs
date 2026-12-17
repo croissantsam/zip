@@ -78,6 +78,7 @@ struct LiveHtmlSink {
     pending_template: Option<NodeId>,
     pending_removals: Vec<NodeId>,
     pending_metas: Vec<NodeId>,
+    pending_nonces: Vec<NodeId>,
     parser_forms: Vec<(NodeId, NodeId)>,
     synced_forms: usize,
 }
@@ -102,6 +103,7 @@ impl LiveHtmlSink {
             pending_template: None,
             pending_removals: Vec::new(),
             pending_metas: Vec::new(),
+            pending_nonces: Vec::new(),
             parser_forms: Vec::new(),
             synced_forms: 0,
         }
@@ -587,6 +589,16 @@ impl TreeSink for LiveHtmlSink {
         {
             self.pending_metas.push(node);
         }
+        if result.is_ok()
+            && name.eq_ignore_ascii_case("nonce")
+            && self
+                .document
+                .node(node)
+                .is_some_and(|node| node.as_element().is_some())
+            && !self.pending_nonces.contains(&node)
+        {
+            self.pending_nonces.push(node);
+        }
         result.is_ok()
     }
 
@@ -905,6 +917,33 @@ fn script_started(node: NodeId) -> bool {
     .unwrap_or(false)
 }
 
+/// Hides the nonce attributes of the elements the parser created so far.
+fn hide_parser_nonces(scope: &mut PinScope<'_, '_>, sink: &mut LiveHtmlSink) {
+    let nodes = std::mem::take(&mut sink.pending_nonces);
+    for node in nodes {
+        call_global_node(scope, "__zipHideNonceElement", node);
+    }
+}
+
+/// Calls one global function with the wrapper of a node, when it exists.
+fn call_global_node(scope: &mut PinScope<'_, '_>, name: &str, node: NodeId) {
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = super::bindings::string(scope, name) else {
+        return;
+    };
+    let Some(value) = global.get(scope, key.into()) else {
+        return;
+    };
+    if !value.is_function() {
+        return;
+    }
+    let wrapper = super::bindings::node_object(scope, node);
+    let function = value.cast::<v8::Function>();
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    let _ = function.call(&try_catch, global.into(), &[wrapper.into()]);
+}
+
 /// Runs one parser script node in the open realm.
 fn run_script_node(scope: &mut PinScope<'_, '_>, node: NodeId, source: &str) {
     let text = parser_script_text(scope, node, source);
@@ -913,9 +952,13 @@ fn run_script_node(scope: &mut PinScope<'_, '_>, node: NodeId, source: &str) {
     }
     if let Some(text) = text
         && !text.is_empty()
-        && let Err(error) = super::eval_in_scope(scope, &text)
     {
-        report_script_error(scope, &error.message);
+        call_global_node(scope, "__zipPushCurrentScript", node);
+        let result = super::eval_in_scope(scope, &text);
+        call_global(scope, "__zipPopCurrentScript");
+        if let Err(error) = result {
+            report_script_error(scope, &error.message);
+        }
     }
 }
 
@@ -981,6 +1024,7 @@ fn run_html_script(
         process_pending_removals(scope, sink);
         flush_pending(scope, &mut sink.pending);
         flush_metas(scope, &mut sink.pending_metas);
+        hide_parser_nonces(scope, sink);
         let patched = std::mem::take(&mut sink.patched_elements);
         crate::custom_elements::upgrade_nodes(scope, &patched);
         if sink.has_declarative_shadow {
@@ -1046,6 +1090,7 @@ pub(crate) fn parse_html_live(scope: &mut PinScope<'_, '_>, input: &str) {
     sync_parser_forms(scope, &mut sink);
     flush_pending(scope, &mut sink.pending);
     flush_metas(scope, &mut sink.pending_metas);
+    hide_parser_nonces(scope, &mut sink);
     let patched = std::mem::take(&mut sink.patched_elements);
     crate::custom_elements::upgrade_nodes(scope, &patched);
     if sink.has_declarative_shadow {
@@ -1142,9 +1187,13 @@ impl XmlParseHooks for LiveXmlHooks<'_, '_, '_> {
         }
         if let Some(text) = parser_script_text(self.scope, element, source)
             && !text.is_empty()
-            && let Err(error) = super::eval_in_scope(self.scope, &text)
         {
-            report_script_error(self.scope, &error.message);
+            call_global_node(self.scope, "__zipPushCurrentScript", element);
+            let result = super::eval_in_scope(self.scope, &text);
+            call_global(self.scope, "__zipPopCurrentScript");
+            if let Err(error) = result {
+                report_script_error(self.scope, &error.message);
+            }
         }
         self.scope.perform_microtask_checkpoint();
         self.record = super::mutation::observing(self.scope);

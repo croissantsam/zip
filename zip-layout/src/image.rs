@@ -481,17 +481,18 @@ pub(crate) fn replaced_size(
     image_sizes: &HashMap<String, ImageSize>,
 ) -> Option<(f32, f32)> {
     let url = image_source(document, node);
-    let intrinsic = url
+    let image_intrinsic = url
         .as_ref()
         .and_then(|url| image_sizes.get(url))
         .map(|size| (size.width as f32, size.height as f32));
+    let intrinsic = crate::contain_intrinsic_size(style).or(image_intrinsic);
     let css_width = specified_width(style, base_width, viewport, edges);
     let css_height = specified_height(style, base_height, viewport);
     let attr_width = html_dimension(document, node, "width");
     let attr_height = html_dimension(document, node, "height");
     let width = css_width;
     let height = css_height;
-    let natural = intrinsic
+    let natural = image_intrinsic
         .and_then(|(width, height)| (width > 0.0 && height > 0.0).then_some(width / height));
     let aspect = crate::aspect::read(style);
     let content_box = aspect.is_none_or(|aspect| aspect.auto) || !border_box(style);

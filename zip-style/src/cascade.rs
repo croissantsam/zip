@@ -933,8 +933,8 @@ fn expand_properties<'v>(
         return 0;
     }
 
-    let logical = match writing {
-        LogicalWriting::Horizontal => [
+    let logical = if writing == LogicalWriting::Horizontal {
+        &[
             ("inline-size", PropertyId::Width),
             ("block-size", PropertyId::Height),
             ("min-inline-size", PropertyId::MinWidth),
@@ -953,47 +953,9 @@ fn expand_properties<'v>(
             ("inset-inline-end", PropertyId::Right),
             ("inset-block-start", PropertyId::Top),
             ("inset-block-end", PropertyId::Bottom),
-        ],
-        LogicalWriting::VerticalRl => [
-            ("inline-size", PropertyId::Height),
-            ("block-size", PropertyId::Width),
-            ("min-inline-size", PropertyId::MinHeight),
-            ("min-block-size", PropertyId::MinWidth),
-            ("max-inline-size", PropertyId::MaxHeight),
-            ("max-block-size", PropertyId::MaxWidth),
-            ("margin-inline-start", PropertyId::MarginTop),
-            ("margin-inline-end", PropertyId::MarginBottom),
-            ("margin-block-start", PropertyId::MarginRight),
-            ("margin-block-end", PropertyId::MarginLeft),
-            ("padding-inline-start", PropertyId::PaddingTop),
-            ("padding-inline-end", PropertyId::PaddingBottom),
-            ("padding-block-start", PropertyId::PaddingRight),
-            ("padding-block-end", PropertyId::PaddingLeft),
-            ("inset-inline-start", PropertyId::Top),
-            ("inset-inline-end", PropertyId::Bottom),
-            ("inset-block-start", PropertyId::Right),
-            ("inset-block-end", PropertyId::Left),
-        ],
-        LogicalWriting::VerticalLr => [
-            ("inline-size", PropertyId::Height),
-            ("block-size", PropertyId::Width),
-            ("min-inline-size", PropertyId::MinHeight),
-            ("min-block-size", PropertyId::MinWidth),
-            ("max-inline-size", PropertyId::MaxHeight),
-            ("max-block-size", PropertyId::MaxWidth),
-            ("margin-inline-start", PropertyId::MarginTop),
-            ("margin-inline-end", PropertyId::MarginBottom),
-            ("margin-block-start", PropertyId::MarginLeft),
-            ("margin-block-end", PropertyId::MarginRight),
-            ("padding-inline-start", PropertyId::PaddingTop),
-            ("padding-inline-end", PropertyId::PaddingBottom),
-            ("padding-block-start", PropertyId::PaddingLeft),
-            ("padding-block-end", PropertyId::PaddingRight),
-            ("inset-inline-start", PropertyId::Top),
-            ("inset-inline-end", PropertyId::Bottom),
-            ("inset-block-start", PropertyId::Left),
-            ("inset-block-end", PropertyId::Right),
-        ],
+        ][..]
+    } else {
+        &[][..]
     };
     if let Some((_, property)) = logical
         .iter()

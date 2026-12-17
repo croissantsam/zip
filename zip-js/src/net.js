@@ -2829,9 +2829,7 @@
     return fetchInternal(input, init, true, false, 'none');
   };
   globalThis.__zipFetchImage = function (input, init, node, stack) {
-    var extra = {element: node};
-    if (stack) extra.stack = stack;
-    return fetchInternal(input, init, true, false, 'img-src', extra);
+    return fetchInternal(input, init, true, false, 'none');
   };
   globalThis.__zipFetchScript = function (input, init, check) {
     var base = typeof input === 'string' ? input

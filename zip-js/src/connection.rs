@@ -43,6 +43,32 @@ const CLASSES: &str = r#"
   }
   globalThis.__zipConnectionClasses = true;
 
+  var CURRENT_SCRIPT_STACK = [];
+  globalThis.__zipPushCurrentScript = function (node) {
+    var doc = node && node.ownerDocument ? node.ownerDocument : globalThis.document;
+    var state = { doc: doc, had: false, previous: undefined };
+    if (doc !== null && doc !== undefined) {
+      try {
+        state.had = 'currentScript' in doc;
+        state.previous = doc.currentScript;
+        var root = typeof node.getRootNode === 'function'
+          ? node.getRootNode() : doc;
+        doc.currentScript = root === doc ? node : null;
+      } catch (error) {}
+    }
+    CURRENT_SCRIPT_STACK.push(state);
+  };
+  globalThis.__zipPopCurrentScript = function () {
+    var state = CURRENT_SCRIPT_STACK.pop();
+    if (state === undefined || state.doc === null || state.doc === undefined) {
+      return;
+    }
+    try {
+      if (state.had) state.doc.currentScript = state.previous;
+      else delete state.doc.currentScript;
+    } catch (error) {}
+  };
+
   var XHTML = 'http://www.w3.org/1999/xhtml';
   var SVG = 'http://www.w3.org/2000/svg';
   // External scripts that a DOM write added while the parser was running run
@@ -832,6 +858,16 @@ const CLASSES: &str = r#"
       ownImportPolicy = referrerPolicyFor(node);
     } catch (error) {}
     globalThis.__zipScriptImportPolicy = ownImportPolicy;
+    var hadCurrentScript = false;
+    var previousCurrentScript;
+    if (document !== null && document !== undefined) {
+      try {
+        hadCurrentScript = 'currentScript' in document;
+        previousCurrentScript = document.currentScript;
+        var root = typeof node.getRootNode === 'function' ? node.getRootNode() : document;
+        document.currentScript = root === document ? node : null;
+      } catch (error) {}
+    }
     try {
       var runner = globalThis.__zipEvalTrusted;
       if (typeof runner === 'function') {
@@ -844,6 +880,12 @@ const CLASSES: &str = r#"
     } catch (error) {
       report(error, view);
     } finally {
+      if (document !== null && document !== undefined) {
+        try {
+          if (hadCurrentScript) document.currentScript = previousCurrentScript;
+          else delete document.currentScript;
+        } catch (error) {}
+      }
       if (savedImportPolicy === undefined) {
         delete globalThis.__zipScriptImportPolicy;
       } else {
@@ -1948,6 +1990,19 @@ fn invoke_meta_hook(scope: &mut PinScope<'_, '_>, node: NodeId) {
 /// attribute changes, including removal. Only a script element reaches the
 /// JavaScript hook, so ordinary attribute writes pay one session lookup.
 pub(crate) fn script_attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeId, name: &str) {
+    if name.eq_ignore_ascii_case("nonce") {
+        let global = scope.get_current_context().global(scope);
+        if let Some(key) = string(scope, "__zipSyncNonceFromAttribute")
+            && let Some(hook) = global
+                .get(scope, key.into())
+                .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+        {
+            let object = node_object(scope, node);
+            let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+            let try_catch = try_catch.init();
+            let _ = hook.call(&try_catch, global.into(), &[object.into()]);
+        }
+    }
     if !name.eq_ignore_ascii_case("src")
         && !name.eq_ignore_ascii_case("type")
         && !name.eq_ignore_ascii_case("language")

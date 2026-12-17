@@ -103,8 +103,37 @@ const CLASSES: &str = r#"
     enumerable: true, configurable: true
   });
   var FONT_SETS = new WeakMap();
+  var MATH_FONT_REQUESTS = {};
+  function fontFamilyKey(family) {
+    return String(family).replace(/^[\s"']+|[\s"']+$/g, '').toLowerCase();
+  }
+  function fontSourceUrl(face) {
+    var source = String(face.__zipSource || '');
+    var match = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)/i.exec(source);
+    if (match === null) return null;
+    var raw = (match[1] !== undefined ? match[1] :
+      (match[2] !== undefined ? match[2] : match[3])).trim();
+    if (raw === '' || raw.slice(0, 5).toLowerCase() === 'data:') return null;
+    var doc = face.__zipDocument || globalThis.document;
+    var base = doc && (doc.baseURI || doc.URL) || (globalThis.location && globalThis.location.href) || '';
+    try { return new URL(raw, base).href; } catch (error) { return raw; }
+  }
+  function parseLoadedFont(face, buffer) {
+    if (buffer === null || buffer === undefined ||
+        typeof globalThis.__zipParseMathFont !== 'function') {
+      return;
+    }
+    try {
+      var metrics = globalThis.__zipParseMathFont(new Uint8Array(buffer));
+      if (metrics === null || metrics === undefined) return;
+      if (!globalThis.__zipMathFonts) globalThis.__zipMathFonts = {};
+      globalThis.__zipMathFonts[fontFamilyKey(face.family)] = metrics;
+      var url = fontSourceUrl(face);
+      if (url !== null) MATH_FONT_REQUESTS[url] = Promise.resolve(metrics);
+    } catch (error) {}
+  }
   // `FontFace` and `FontFaceSet`: the font faces of a document. A face starts
-  // unloaded; its `load()` settles after one microtask and asks the host to
+  // unloaded; its `load()` settles after a microtask and asks the host to
   // register the face when a hook exists. The set is iterable, so `loadAllFonts`
   // can map over `document.fonts`.
   function loadFace(face) {
@@ -112,14 +141,49 @@ const CLASSES: &str = r#"
     if (face.__zipLoading !== undefined) return face.__zipLoading;
     face.status = 'loading';
     face.__zipLoading = new Promise(function (resolve) {
-      Promise.resolve().then(function () {
+      var settled = false;
+      function finish() {
+        if (settled) return;
+        settled = true;
         face.status = 'loaded';
         if (typeof globalThis.__zipFontFaceLoaded === 'function') {
           try { globalThis.__zipFontFaceLoaded(face); } catch (error) {}
         }
         if (face.__zipResolveLoaded) face.__zipResolveLoaded(face);
         resolve(face);
-      });
+      }
+      if (face.__zipBuffer) {
+        Promise.resolve().then(function () {
+          parseLoadedFont(face, face.__zipBuffer);
+          finish();
+        });
+        return;
+      }
+      var url = fontSourceUrl(face);
+      if (url === null || typeof fetch !== 'function') {
+        Promise.resolve().then(finish);
+        return;
+      }
+      var pending = MATH_FONT_REQUESTS[url];
+      if (pending !== undefined) {
+        pending.then(finish, finish);
+        return;
+      }
+      var request;
+      try {
+        request = fetch(url).then(function (response) {
+          if (!response || !response.ok) throw new Error('font fetch failed');
+          return response.arrayBuffer();
+        });
+      } catch (error) {
+        Promise.resolve().then(finish);
+        return;
+      }
+      MATH_FONT_REQUESTS[url] = request;
+      request.then(function (buffer) {
+        parseLoadedFont(face, buffer);
+        finish();
+      }, finish);
     });
     return face.__zipLoading;
   }
@@ -135,16 +199,22 @@ const CLASSES: &str = r#"
       throw new SyntaxError("Failed to construct 'FontFace': family is empty.");
     }
     var text = '';
+    var buffer = null;
     if (typeof source === 'string') {
       text = source;
     } else if (source !== null && typeof source === 'object' &&
         (typeof source.byteLength === 'number' || source instanceof ArrayBuffer)) {
+      if (source instanceof ArrayBuffer) buffer = source;
+      else if (source.buffer instanceof ArrayBuffer) {
+        buffer = new Uint8Array(source.buffer, source.byteOffset || 0, source.byteLength).slice().buffer;
+      }
       text = 'url(data:font/woff;base64,)';
     } else {
       throw new TypeError("Failed to construct 'FontFace': source is not a valid source.");
     }
     this.family = name;
     this.__zipSource = text;
+    this.__zipBuffer = buffer;
     var desc = descriptors !== null && typeof descriptors === 'object' ? descriptors : {};
     this.style = desc.style !== undefined ? String(desc.style) : 'normal';
     this.weight = desc.weight !== undefined ? String(desc.weight) : 'normal';
@@ -181,8 +251,49 @@ const CLASSES: &str = r#"
     get: function () { return this.__zipFaces.length; }, configurable: true
   });
   Object.defineProperty(FontFaceSet.prototype, 'ready', {
-    get: function () { return this.__zipReady; }, configurable: true
+    get: function () {
+      if (this.__zipFaces.length === 0) return Promise.resolve(this);
+      return this.load().then(function () { return this; });
+    }, configurable: true
   });
+  FontFaceSet.prototype.__zipScanDocument = function (doc) {
+    if (doc.__zipFontFacesScanned === true) return;
+    doc.__zipFontFacesScanned = true;
+    var nodes = doc.querySelectorAll ? doc.querySelectorAll('style') : [];
+    for (var index = 0; index < nodes.length; index++) {
+      var text = typeof nodes[index].textContent === 'string' ? nodes[index].textContent : '';
+      var facePattern = /@font-face\s*\{([^}]*)\}/gi;
+      var faceMatch;
+      while ((faceMatch = facePattern.exec(text)) !== null) {
+        var body = faceMatch[1];
+        var familyMatch = /font-family\s*:\s*([^;]+)/i.exec(body);
+        var sourceMatch = /src\s*:\s*([^;]+)/i.exec(body);
+        if (familyMatch === null || sourceMatch === null) continue;
+        var family = familyMatch[1].replace(/^[\s"']+|[\s"']+$/g, '');
+        if (family === '') continue;
+        var urlMatch = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)/i.exec(sourceMatch[1]);
+        if (urlMatch === null) continue;
+        var raw = (urlMatch[1] !== undefined ? urlMatch[1] :
+          (urlMatch[2] !== undefined ? urlMatch[2] : urlMatch[3])).trim();
+        if (raw === '') continue;
+        var base = doc.baseURI || doc.URL ||
+          (globalThis.location && globalThis.location.href) || '';
+        var resolved;
+        try { resolved = new URL(raw, base).href; } catch (error) { resolved = raw; }
+        for (var old = 0; old < this.__zipFaces.length; old++) {
+          if (this.__zipFaces[old].family === family &&
+              this.__zipFaces[old].__zipSource === 'url("' + resolved + '")') {
+            family = null;
+            break;
+          }
+        }
+        if (family === null) continue;
+        var face = new FontFace(family, 'url("' + resolved + '")');
+        face.__zipDocument = doc;
+        this.add(face);
+      }
+    }
+  };
   FontFaceSet.prototype.add = function (face) {
     if (face !== null && typeof face === 'object' && this.__zipFaces.indexOf(face) < 0) {
       this.__zipFaces.push(face);
@@ -233,6 +344,7 @@ const CLASSES: &str = r#"
       var existing = FONT_SETS.get(this);
       if (existing !== undefined) return existing;
       var faceSet = new FontFaceSet();
+      if (typeof faceSet.__zipScanDocument === 'function') faceSet.__zipScanDocument(this);
       FONT_SETS.set(this, faceSet);
       return faceSet;
     },
@@ -413,6 +525,8 @@ const CLASSES: &str = r#"
   };
 
   globalThis.Document = Document;
+  // The HTML standard keeps HTMLDocument as a legacy alias of Document.
+  globalThis.HTMLDocument = Document;
 
   // An XML document made by `createDocument` has its own interface, and it is
   // the prototype the DOM standard gives it.
@@ -540,19 +654,33 @@ const CLASSES: &str = r#"
   function documentBaseURL(document) {
     var fallback = typeof document.__zipFallbackBaseURL === 'string'
       ? document.__zipFallbackBaseURL : document.URL;
-    var href = documentHref(document);
-    if (href !== null) {
-      var resolved = resolveHref(href, fallback);
-      if (resolved !== null && !/^data:/i.test(resolved)) {
+    var copied = document.__zipBaseURL;
+    var baseFallback = typeof copied === 'string' ? copied : fallback;
+    if (typeof document.getElementsByTagName === 'function') {
+      var bases = document.getElementsByTagName('base');
+      for (var index = 0; index < bases.length; index++) {
+        var element = bases[index];
+        if (element.namespaceURI !== XHTML_NAMESPACE) continue;
+        var href = element.getAttribute('href');
+        if (href === null || href === undefined) continue;
+        var resolved = resolveHref(href, baseFallback);
+        if (resolved === null || /^(data|javascript):/i.test(resolved)) {
+          return baseFallback;
+        }
+        var blockedKey = String(href);
+        if (element.__zipCSPBlockedBase === blockedKey) continue;
+        if (typeof globalThis.__zipCSPAllowFetch === 'function' &&
+            typeof globalThis.__zipCSPHasPolicies === 'function' &&
+            globalThis.__zipCSPHasPolicies(document) === true &&
+            globalThis.__zipCSPAllowFetch(document, 'base-uri', resolved,
+              {element: element, blockedURI: resolved}) === false) {
+          try { element.__zipCSPBlockedBase = blockedKey; } catch (error) {}
+          continue;
+        }
         return resolved;
       }
-      return fallback;
     }
-    var copied = document.__zipBaseURL;
-    if (typeof copied === 'string') {
-      return copied;
-    }
-    return fallback;
+    return baseFallback;
   }
 
   Object.defineProperty(Node.prototype, 'baseURI', {

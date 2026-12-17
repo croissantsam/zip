@@ -108,16 +108,19 @@ pub(crate) fn layout_grid(
     } else {
         !width_intrinsic
     };
-    let block_size = if vertical_writing {
-        content.width
+    let contained = crate::contain_intrinsic_size(style);
+    let block_available = if vertical_writing {
+        Some(content.width)
     } else {
-        content.height.unwrap_or(0.0)
+        content.height
     };
-    let block_definite = if vertical_writing {
-        true
-    } else {
-        content.height.is_some()
-    };
+    let contained_block = contained.map(
+        |(width, height)| {
+            if vertical_writing { width } else { height }
+        },
+    );
+    let block_size = block_available.or(contained_block).unwrap_or(0.0);
+    let block_definite = block_available.is_some() || contained_block.is_some();
     let column_gap = if vertical_writing {
         grid_style::gap(style, true, inline_size, None)
     } else {
@@ -550,11 +553,7 @@ pub(crate) fn layout_grid(
             &rows,
             row_gap,
             &row_intrinsics,
-            if vertical_writing {
-                Some(content.width)
-            } else {
-                content.height
-            },
+            Some(block_size),
             align_content == ContentAlign::Stretch,
         )
     };
@@ -811,6 +810,19 @@ pub(crate) fn layout_grid(
                 }
                 crate::flow::clamp_width(child_style, cell_width, &mut width_metrics);
                 block.width = width_metrics.content_width + edges_x;
+                let stretch_x = if vertical_writing {
+                    grid_style::align_self(child_style, align_items).align == Align::Stretch
+                } else {
+                    grid_style::justify_self(child_style, justify_items).align == Align::Stretch
+                };
+                if width_auto
+                    && !shrink
+                    && !auto_margin_x
+                    && stretch_x
+                    && crate::aspect::read(child_style).is_some()
+                {
+                    block.width = cell_width.max(0.0);
+                }
                 let height_decl = length(child_style, PropertyId::Height);
                 let mut content_height = (block.height - edges_y).max(0.0);
                 if !matches!(
@@ -932,7 +944,9 @@ pub(crate) fn layout_grid(
         });
         if logical_height.align == Align::Stretch
             && height_auto
-            && (clips(child_style) || cell_height - margin_top - margin_bottom > box_height)
+            && (clips(child_style)
+                || crate::aspect::read(child_style).is_some()
+                || cell_height - margin_top - margin_bottom > box_height)
         {
             box_height = (cell_height - margin_top - margin_bottom).max(0.0);
             if let Some(block) = flow.boxes.get_mut(item.start) {

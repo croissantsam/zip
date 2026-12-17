@@ -90,6 +90,17 @@ pub(super) fn collect(
         if !axis.is_row() && content_basis {
             automatic = false;
         }
+        // Size containment gives an `auto`-width row item an intrinsic width,
+        // which is its flex base size as well as its minimum size.
+        if axis.is_row() && automatic {
+            let intrinsic = crate::contain_intrinsic_size(style)
+                .map(|(width, _)| width)
+                .or_else(|| crate::contain_inline_width(style));
+            if let Some(width) = intrinsic {
+                main = width;
+                automatic = false;
+            }
+        }
         if axis.is_row()
             && (automatic || content_basis)
             && let Some(aspect) = crate::aspect::read(style)

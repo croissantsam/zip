@@ -354,6 +354,37 @@ const ENGINE: &str = r#"
   // A nonce lives in an internal slot: the IDL setter never writes the
   // content attribute, so the attribute keeps the value of the markup.
   var NONCE = new WeakMap();
+
+  function nonceRead(element) {
+    if (NONCE.has(element)) return NONCE.get(element);
+    var raw = getAttr(element, 'nonce');
+    return raw === null ? '' : String(raw);
+  }
+
+  globalThis.__zipHideNonceElement = function (element) {
+    if (element === null || typeof element !== 'object' || element.nodeType !== 1) return;
+    var doc = element.ownerDocument;
+    if (!doc || doc.__zipCSPHasHeaderPolicy !== true) return;
+    var raw = getAttr(element, 'nonce');
+    if (raw === null) return;
+    if (String(raw) === '' && NONCE.has(element)) return;
+    var value = String(raw);
+    writeReflected(element, 'nonce', '');
+    NONCE.set(element, value);
+  };
+
+  globalThis.__zipSyncNonceFromAttribute = function (element) {
+    if (element === null || typeof element !== 'object' || element.nodeType !== 1) return;
+    var raw = getAttr(element, 'nonce');
+    NONCE.set(element, raw === null ? '' : String(raw));
+  };
+
+  globalThis.__zipCopyNonce = function (source, copy) {
+    if (source !== null && typeof source === 'object' && copy !== null &&
+        typeof copy === 'object' && NONCE.has(source)) {
+      NONCE.set(copy, NONCE.get(source));
+    }
+  };
   // A nullable enumerated attribute that the page set to null or undefined
   // answers null, even when its missing value default is a keyword.
   var ENUM_NULL = new WeakMap();
@@ -585,9 +616,15 @@ const ENGINE: &str = r#"
     }
   }
 
+  var MATHML = 'http://www.w3.org/1998/Math/MathML';
   function entryFor(element, name) {
     if (element === null || typeof element !== 'object') return undefined;
     if (element.nodeType !== 1) return undefined;
+    if (element.namespaceURI === MATHML) {
+      if (element.localName === 'a') return TABLE.a[name];
+      if (name === 'autofocus') return COMMON.autofocus;
+      return undefined;
+    }
     if (element.namespaceURI !== XHTML) return undefined;
     var tag = element.localName;
     if (typeof tag !== 'string') return undefined;
@@ -661,9 +698,27 @@ const ENGINE: &str = r#"
   // it on `Element.prototype` would make `'media' in document.createElement('a')`
   // true, so the accessor sits on the interfaces that own it.
   for (var name in NAMES) {
-    if (name === 'media' || name === 'text') continue;
+    if (name === 'media' || name === 'text' || name === 'nonce') continue;
     installAccessor(Element.prototype, name);
   }
+  // `nonce` is on every element in the HTML, SVG and MathML namespaces, not
+  // only on the tags whose reflection table names it.
+  Object.defineProperty(Element.prototype, 'nonce', {
+    configurable: true,
+    enumerable: true,
+    get: function () {
+      if (this === null || typeof this !== 'object' || this.nodeType !== 1) {
+        throw new TypeError('Illegal invocation');
+      }
+      return nonceRead(this);
+    },
+    set: function (value) {
+      if (this === null || typeof this !== 'object' || this.nodeType !== 1) {
+        throw new TypeError('Illegal invocation');
+      }
+      NONCE.set(this, String(value));
+    }
+  });
   if (typeof globalThis.HTMLIFrameElement === 'function') {
     installAccessor(globalThis.HTMLIFrameElement.prototype, 'csp');
     var cspDescriptor = Object.getOwnPropertyDescriptor(

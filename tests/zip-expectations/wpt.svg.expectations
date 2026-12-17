@@ -6,6 +6,7 @@ skip svg/animations/animate-fill-underlying-value-change.html @wpt.svg 0 tests, 
 skip svg/animations/animate-rewind-freeze-indefinite.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/animations/animated-classname-crash.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/animations/conditional-processing-01.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
+fail svg/animations/correct-events-for-short-animations-with-syncbases.html @wpt.svg 1 tests, 0 passed, 1 failed, 0 timed out, 1.6s
 skip svg/animations/crashtests/empty-values-list-paced-animation.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/animations/crashtests/firefox-bug-1930221.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/animations/crashtests/firefox-bug-1949899.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -726,6 +727,7 @@ skip svg/interact/scripted/async-02.html @wpt.svg 0 tests, 0 passed, 0 failed, 0
 skip svg/interact/scripted/defer-02.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/interact/scripted/module-01.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/interact/scripted/module-02.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
+fail svg/interact/scripted/pointer-events-fill-stroke-hittest.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 186.7s
 skip svg/interact/use-instance-hover.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/layout/svg-embed-intrinsic-size-min-size.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/layout/svg-foreign-relayout-001.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -835,7 +837,6 @@ skip svg/linking/reftests/view-viewbox-invalid-fallback.html @wpt.svg 0 tests, 0
 skip svg/linking/reftests/view-viewbox-override.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/linking/scripted/use-iframe-crash.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/painting/animated-dashoffset-odd-dasharray.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail svg/painting/animations/stroke-dasharray-composition.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 185.9s
 skip svg/painting/clip-path-non-scaling-stroke-shrink.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/painting/clip-path-use-dynamic-update-line.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/painting/clip-path-use-dynamic-update.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -1304,8 +1305,6 @@ skip svg/struct/reftests/use-symbol-inline-css-003.svg @wpt.svg 0 tests, 0 passe
 skip svg/struct/scripted/support/blank.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/struct/scripted/support/use-external-reload-in-iframe-child.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/struct/scripted/support/use-external-reload-in-iframe-resource.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail svg/struct/scripted/use-event-handler-no-loss-of-events.html @wpt.svg 1 tests, 0 passed, 1 failed, 0 timed out, 1.9s
-fail svg/struct/scripted/use-event-listener-no-loss-of-events.html @wpt.svg 1 tests, 0 passed, 1 failed, 0 timed out, 1.2s
 skip svg/styling/border-spacing-svg-zoom-table-display.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/styling/color-inherit-link-visited-ref.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/styling/color-inherit-link-visited.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s

@@ -581,15 +581,30 @@ fn split_layers(value: &str) -> Vec<&str> {
     layers
 }
 
+/// Splits a `background` layer at its top-level `/`.
+fn split_background_slash(value: &str) -> (&str, &str) {
+    let mut depth = 0_i32;
+    for (index, character) in value.char_indices() {
+        match character {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            '/' if depth == 0 => {
+                return (&value[..index], value.get(index + 1..).unwrap_or(""));
+            }
+            _ => {}
+        }
+    }
+    (value, "")
+}
+
 /// Reads the parts of one layer of a `background` value.
 fn background_layer(value: &str) -> Background<'_> {
     let mut background = Background::default();
     // The size comes after a `/`, which joins it to the position. The head
     // therefore holds the image, the color, the repeat and the position, and
-    // the tail holds the size and the words that follow it.
-    let (head, tail) = value
-        .split_once('/')
-        .map_or((value, ""), |(head, tail)| (head, tail));
+    // the tail holds the size and the words that follow it. A slash inside
+    // `url(...)` belongs to the image, not to the size.
+    let (head, tail) = split_background_slash(value);
     let mut position: Option<(&str, &str)> = None;
     for word in words(head) {
         if is_image(word) {

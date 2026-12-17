@@ -1017,10 +1017,7 @@ const CLASSES: &str = r#"
     return -1;
   }
   function mathmlDefaultTabIndex(element) {
-    if (element.localName === 'a') {
-      var href = plainGet(element, 'href');
-      if (href !== null) return 0;
-    }
+    if (element.localName === 'a') return 0;
     return -1;
   }
   function parseTabIndexRaw(raw) {

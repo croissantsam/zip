@@ -116,6 +116,7 @@ pub(crate) fn open_frame_realm<'s>(
             super::encode::install(scope)?;
             super::cookie::install(scope)?;
             super::net::install(scope)?;
+            super::font_math::install(scope)?;
             super::wasm::install(scope)?;
             super::xhr::install(scope)?;
             super::events::install(scope)?;
@@ -624,6 +625,7 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| super::encode::install(scope))
                 .and_then(|()| super::cookie::install(scope))
                 .and_then(|()| super::net::install(scope))
+                .and_then(|()| super::font_math::install(scope))
                 .and_then(|()| super::wasm::install(scope))
                 .and_then(|()| super::xhr::install(scope))
                 .and_then(|()| super::events::install(scope))

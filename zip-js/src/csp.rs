@@ -7,7 +7,7 @@
 
 use super::bindings::{error, node_object, string};
 use crate::ScriptError;
-use v8::{Local, PinScope};
+use v8::{FunctionCallbackArguments, Local, PinScope, ReturnValue, Value};
 use zip_dom::NodeId;
 
 /// The policy model, matching and violation events.
@@ -91,12 +91,13 @@ const CLASSES: &str = r#"
     return result;
   };
 
-  globalThis.__zipCSPAddPolicy = function (document_, text, disposition) {
+  globalThis.__zipCSPAddPolicy = function (document_, text, disposition, source) {
     if (document_ === null || document_ === undefined ||
         typeof document_ !== 'object' || typeof text !== 'string' ||
         text.trim() === '') {
       return;
     }
+    if (source === 'header') document_.__zipCSPHasHeaderPolicy = true;
     var list = policiesOf(document_);
     var parsed = globalThis.__zipCSPParse(text, disposition);
     for (var index = 0; index < parsed.length; index++) {
@@ -192,12 +193,37 @@ const CLASSES: &str = r#"
       token.charAt(token.length - 1) === "'";
   }
 
+  function isNonceable(node) {
+    var names;
+    try {
+      names = typeof node.getAttributeNames === 'function' ? node.getAttributeNames() : [];
+    } catch (error) { return true; }
+    for (var index = 0; index < names.length; index++) {
+      var name = String(names[index]).toLowerCase();
+      if (name.indexOf('<script') >= 0 || name.indexOf('<style') >= 0 ||
+          name.indexOf('<link') >= 0) return false;
+      var value;
+      try {
+        value = typeof node.getAttribute === 'function' ? node.getAttribute(names[index]) : null;
+      } catch (error) { value = null; }
+      if (value !== null && value !== undefined) {
+        value = String(value).toLowerCase();
+        if (value.indexOf('<script') >= 0 || value.indexOf('<style') >= 0 ||
+            value.indexOf('<link') >= 0) return false;
+      }
+    }
+    return true;
+  }
+
   function nonceMatches(list, node) {
     if (node === null || node === undefined || node.nodeType !== 1) return false;
+    if (!isNonceable(node)) return false;
     var nonce = null;
     try {
-      nonce = typeof node.getAttribute === 'function' ? node.getAttribute('nonce') : null;
-      if (nonce === null && typeof node.nonce === 'string') nonce = node.nonce;
+      if (typeof node.nonce === 'string') nonce = node.nonce;
+      if (nonce === null && typeof node.getAttribute === 'function') {
+        nonce = node.getAttribute('nonce');
+      }
     } catch (error) { nonce = null; }
     if (nonce === null || nonce === undefined) return false;
     nonce = String(nonce);
@@ -297,6 +323,7 @@ const CLASSES: &str = r#"
       }
     }
     host = host.toLowerCase();
+    if (/^[0-9]+$/.test(port)) port = port.replace(/^0+(?=[0-9])/, '');
     var wildcard = host.slice(0, 2) === '*.';
     if (wildcard) host = host.slice(2);
     var targetHost = target.hostname.toLowerCase();
@@ -686,7 +713,8 @@ const CLASSES: &str = r#"
     if (policies.length === 0) return;
     for (var index = 0; index < policies.length; index++) {
       var policy = policies[index];
-      globalThis.__zipCSPAddPolicy(childDocument, policy.raw, policy.disposition);
+      globalThis.__zipCSPAddPolicy(childDocument, policy.raw, policy.disposition,
+        parentDocument.__zipCSPHasHeaderPolicy === true ? 'header' : undefined);
     }
   };
 
@@ -730,10 +758,13 @@ const CLASSES: &str = r#"
 
   function nonceMatches(list, node) {
     if (node === null || node === undefined || node.nodeType !== 1) return false;
+    if (!isNonceable(node)) return false;
     var nonce = null;
     try {
-      nonce = typeof node.getAttribute === 'function' ? node.getAttribute('nonce') : null;
-      if (nonce === null && typeof node.nonce === 'string') nonce = node.nonce;
+      if (typeof node.nonce === 'string') nonce = node.nonce;
+      if (nonce === null && typeof node.getAttribute === 'function') {
+        nonce = node.getAttribute('nonce');
+      }
     } catch (error) { nonce = null; }
     if (nonce === null || nonce === undefined) return false;
     nonce = String(nonce).trim();
@@ -860,6 +891,7 @@ const CLASSES: &str = r#"
       }
     }
     host = host.toLowerCase();
+    if (/^[0-9]+$/.test(port)) port = port.replace(/^0+(?=[0-9])/, '');
     var targetHost = target.hostname.toLowerCase();
     if (host === '*') {
       // Any host matches.
@@ -1023,6 +1055,61 @@ const CLASSES: &str = r#"
     return hasToken(list, "'report-sample'");
   }
 
+  function stripReportToken(token) {
+    var text = String(token).trim();
+    if (text.length >= 2 &&
+        ((text.charAt(0) === '"' && text.charAt(text.length - 1) === '"') ||
+         (text.charAt(0) === "'" && text.charAt(text.length - 1) === "'"))) {
+      text = text.slice(1, -1);
+    }
+    return text;
+  }
+
+  function sendViolationReports(document_, policy, fields) {
+    if (policy === null || policy === undefined || !policy.directives ||
+        typeof globalThis.__zipFetchSync !== 'function') {
+      return;
+    }
+    var list = policy.directives['report-uri'];
+    if (!list || list.length === 0) return;
+    var report = {
+      'document-uri': fields.documentURI,
+      'referrer': fields.referrer,
+      'violated-directive': fields.effectiveDirective,
+      'effective-directive': fields.effectiveDirective,
+      'original-policy': policy.raw,
+      'blocked-uri': fields.blockedURI,
+      'source-file': fields.sourceFile,
+      'line-number': fields.lineNumber,
+      'column-number': fields.columnNumber,
+      'status-code': 200,
+      'disposition': fields.disposition
+    };
+    if (fields.sample !== '') report['script-sample'] = fields.sample;
+    var payload;
+    try {
+      payload = JSON.stringify({ 'csp-report': report });
+    } catch (error) {
+      return;
+    }
+    var documentOrigin = originOf(fields.documentURI);
+    var headers = 'content-type\0application/csp-report\n';
+    if (documentOrigin !== '' && documentOrigin !== 'null') {
+      headers += 'origin\0' + documentOrigin + '\n';
+    }
+    for (var index = 0; index < list.length; index++) {
+      var token = stripReportToken(list[index]);
+      if (token === '') continue;
+      var target = absoluteUrl(token, document_);
+      if (!/^https?:/i.test(target)) continue;
+      try {
+        globalThis.__zipFetchSync('POST', target, headers, payload, 'follow',
+          fields.referrer, document_.__zipReferrerPolicy || '', 'no-store',
+          'same-origin', 'no-cors', false, false, fields.documentURI || '');
+      } catch (error) {}
+    }
+  }
+
   function fireViolation(document_, policy, effective, blockedURI, extra) {
     if (document_ === null || document_ === undefined ||
         typeof document_.dispatchEvent !== 'function') {
@@ -1088,6 +1175,13 @@ const CLASSES: &str = r#"
       catch (fallback) { event = new Event('securitypolicyviolation'); }
     }
     eventProperty(event, 'referrerPolicy', document_.__zipReferrerPolicy || '');
+    sendViolationReports(document_, policy, {
+      documentURI: init.documentURI, referrer: init.referrer,
+      effectiveDirective: init.effectiveDirective,
+      blockedURI: init.blockedURI, sourceFile: init.sourceFile,
+      lineNumber: init.lineNumber, columnNumber: init.columnNumber,
+      sample: init.sample, disposition: init.disposition
+    });
     var element = extra && extra.element && extra.element.nodeType === 1
       ? extra.element : null;
     var realm = null;
@@ -1484,6 +1578,10 @@ const CLASSES: &str = r#"
   globalThis.__zipCSPBypassOnce = false;
 
   globalThis.__zipEvalTrusted = function (source) {
+    var native = globalThis.__zipEvalScriptSource;
+    if (typeof native === 'function') {
+      return native(String(source));
+    }
     var previous = globalThis.__zipCSPBypassOnce;
     globalThis.__zipCSPBypassOnce = true;
     try {
@@ -1637,6 +1735,47 @@ const CLASSES: &str = r#"
     return checkUrl(doc, 'script', url, {effective: 'script-src-elem'});
   };
 
+  globalThis.__zipCSPReportFrameAncestors = function (policyText, disposition, childUrl, ancestorUrl) {
+    if (typeof policyText !== 'string' || policyText.trim() === '' ||
+        typeof globalThis.__zipFetchSync !== 'function') return;
+    var policies = globalThis.__zipCSPParse(policyText, disposition || 'enforce');
+    var fakeDoc = {URL: childUrl || '', baseURI: childUrl || ''};
+    for (var index = 0; index < policies.length; index++) {
+      var policy = policies[index];
+      var directive = directiveFor(policy, 'frame-ancestors');
+      if (directive === null) continue;
+      var list = policy.directives['report-uri'];
+      if (!list || list.length === 0) continue;
+      var report = {
+        'document-uri': childUrl || '',
+        'referrer': '',
+        'violated-directive': 'frame-ancestors',
+        'effective-directive': 'frame-ancestors',
+        'original-policy': policy.raw,
+        'blocked-uri': ancestorUrl || '',
+        'status-code': 0,
+        'disposition': policy.disposition === 'report-only' ? 'report' : 'enforce'
+      };
+      var payload;
+      try { payload = JSON.stringify({'csp-report': report}); } catch (error) { continue; }
+      var documentOrigin = originOf(childUrl || '');
+      var headers = 'content-type\0application/csp-report\n';
+      if (documentOrigin !== '' && documentOrigin !== 'null') {
+        headers += 'origin\0' + documentOrigin + '\n';
+      }
+      for (var tokenIndex = 0; tokenIndex < list.length; tokenIndex++) {
+        var token = stripReportToken(list[tokenIndex]);
+        if (token === '') continue;
+        var target = absoluteUrl(token, fakeDoc);
+        if (!/^https?:/i.test(target)) continue;
+        try {
+          globalThis.__zipFetchSync('POST', target, headers, payload, 'follow',
+            '', '', 'no-store', 'omit', 'no-cors', false, false, childUrl || '');
+        } catch (error) {}
+      }
+    }
+  };
+
   globalThis.__zipCSPFrameAncestorsAllowed = function (policyText, ancestors, childUrl) {
     if (typeof policyText !== 'string' || policyText.trim() === '') return true;
     if (!ancestors || ancestors.length === 0) return true;
@@ -1675,7 +1814,36 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
         .ok_or_else(|| error("cannot install the CSP classes"))?;
     let global = scope.get_current_context().global(scope);
     crate::bindings::set_function(scope, global, "__zipCSPDigest", csp_digest);
+    crate::bindings::set_function(scope, global, "__zipEvalScriptSource", eval_script_source);
     Ok(())
+}
+
+/// Evaluates one classic script source in the current realm.
+///
+/// Unlike `eval`, a top-level lexical declaration stays in the global lexical
+/// environment, so a later script or a direct `eval` sees it. The CSP bypass
+/// covers the compilation only; an `eval` inside the running script is checked.
+fn eval_script_source(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let text = arguments.get(0).to_rust_string_lossy(scope);
+    let global = scope.get_current_context().global(scope);
+    let bypass_key = crate::bindings::string(scope, "__zipCSPBypassOnce");
+    let previous = bypass_key.and_then(|key| {
+        let value = global.get(scope, key.into())?;
+        let _ = global.set(scope, key.into(), v8::Boolean::new(scope, true).into());
+        Some((key, value))
+    });
+    let compiled = crate::bindings::string(scope, &text)
+        .and_then(|source| v8::Script::compile(scope, source, None));
+    if let Some((key, value)) = previous {
+        let _ = global.set(scope, key.into(), value);
+    }
+    if let Some(value) = compiled.and_then(|script| script.run(scope)) {
+        return_value.set(value);
+    }
 }
 
 /// Installs the isolate callbacks that enforce CSP on `eval`, `Function` and

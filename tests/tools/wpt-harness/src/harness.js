@@ -159,19 +159,30 @@
       .toLowerCase().split(/\s+/).filter(function (token) { return token !== ''; });
     var noopener = tokens.indexOf('noopener') >= 0 || tokens.indexOf('noreferrer') >= 0;
     var hasOpener = tokens.indexOf('opener') >= 0 && !noopener;
+    var noreferrer = tokens.indexOf('noreferrer') >= 0;
+    var pageUrl = globalThis.location && globalThis.location.href
+      ? String(globalThis.location.href) : '';
     var parsed;
     try { parsed = new URL(absolute); }
     catch (error) { parsed = { href: absolute, search: '', hash: '' }; }
+    var popupLocation = {
+      href: parsed.href,
+      search: parsed.search || '',
+      hash: parsed.hash || '',
+      pathname: parsed.pathname || '',
+      toString: function () { return parsed.href; }
+    };
+    var popupDocument = {
+      referrer: noreferrer ? '' : pageUrl,
+      URL: parsed.href,
+      documentURI: parsed.href,
+      location: popupLocation
+    };
     var popup = {
       closed: false,
       opener: hasOpener ? globalThis : null,
-      location: {
-        href: parsed.href,
-        search: parsed.search || '',
-        hash: parsed.hash || '',
-        pathname: parsed.pathname || '',
-        toString: function () { return parsed.href; }
-      },
+      document: popupDocument,
+      location: popupLocation,
       close: function () { this.closed = true; },
       focus: function () {},
       postMessage: function () {},
@@ -188,8 +199,9 @@
         while ((match = pattern.exec(String(html))) !== null) {
           if (/\bsrc\s*=/i.test(match[1])) continue;
           try {
-            var run = new Function('window', 'opener', match[2]);
-            run.call(popup, popup, hasOpener ? globalThis : null);
+            var run = new Function('window', 'opener', 'document', 'location', match[2]);
+            run.call(popup, popup, hasOpener ? globalThis : null,
+              popupDocument, popupLocation);
           } catch (error) {
             state.scriptErrors.push(String(error));
           }
@@ -1289,7 +1301,7 @@
               }
               if (afBlocked) continue;
               if (typeof afNode.focus === 'function') afNode.focus();
-              break;
+              if (document.activeElement === afNode) break;
             }
           }
         } catch (error) {}

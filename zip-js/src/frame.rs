@@ -79,6 +79,7 @@ const FRAMES: &str = r#"
   var SRCDOC_BLOCKED = new WeakSet();
   var SUBMISSIONS = new WeakMap();
   var FRAME_HISTORY = new WeakMap();
+  var BLOCKED_WINDOWS = new WeakMap();
 
   // The page helpers a frame document may call. A frame realm is separate, so
   // the timers of the page are copied into it, and they run on its queue.
@@ -126,6 +127,763 @@ const FRAMES: &str = r#"
     if (first === '') return second;
     if (second === '') return first;
     return requiredCspCount(second) > requiredCspCount(first) ? second : first;
+  }
+
+  // ----- Embedded enforcement (iframe csp / Allow-CSP-From) -----
+  function hasOwn(object, key) {
+    return Object.prototype.hasOwnProperty.call(object, key);
+  }
+
+  function parsePolicyText(text) {
+    var dirs = {};
+    if (typeof text !== 'string') return { dirs: dirs };
+    var parts = text.split(';');
+    for (var index = 0; index < parts.length; index++) {
+      var part = parts[index].trim();
+      if (part === '') continue;
+      var tokens = part.split(/\s+/);
+      var name = tokens[0].toLowerCase();
+      if (!/^[a-z][a-z0-9-]*$/.test(name)) continue;
+      if (hasOwn(dirs, name)) continue;
+      var value = [];
+      for (var tokenIndex = 1; tokenIndex < tokens.length; tokenIndex++) {
+        if (tokens[tokenIndex] !== '') value.push(tokens[tokenIndex]);
+      }
+      dirs[name] = value;
+    }
+    return { dirs: dirs };
+  }
+
+  function originOfUrl(url) {
+    try {
+      var parsed = new globalThis.URL(String(url));
+      if (parsed.origin && parsed.origin !== 'null') return parsed.origin;
+    } catch (error) {}
+    try {
+      var here = globalThis.location && globalThis.location.href;
+      if (here) return new globalThis.URL(here).origin;
+    } catch (error) {}
+    return '';
+  }
+
+  function isKeywordToken(token) {
+    return /^'[^']*'$/.test(token);
+  }
+  function isNonceToken(token) {
+    return /^'nonce-[^']*'$/i.test(token);
+  }
+  function isHashToken(token) {
+    return /^'(?:sha256|sha384|sha512)-[^']*'$/i.test(token);
+  }
+  function hashKey(token) {
+    var match = /^'(sha(?:256|384|512))-(.*)'$/i.exec(token);
+    if (!match) return '';
+    return match[1].toLowerCase() + '-' + match[2];
+  }
+  function isSchemeSource(token) {
+    return /^[a-zA-Z][a-zA-Z0-9+.-]*:$/.test(token);
+  }
+  function normalizeHost(host) {
+    var text = String(host).toLowerCase();
+    var wildcard = text.indexOf('*.') === 0;
+    if (wildcard) text = text.slice(2);
+    try {
+      var parsed = new globalThis.URL('http://' + text);
+      if (parsed.hostname) text = parsed.hostname;
+    } catch (error) {}
+    return wildcard ? '*.' + text : text;
+  }
+  function parseHostSource(token) {
+    if (typeof token !== 'string' || token === '') return null;
+    var scheme = null;
+    var rest = token;
+    var schemeMatch = /^([a-zA-Z][a-zA-Z0-9+.-]*):\/\//.exec(token);
+    if (schemeMatch) {
+      scheme = schemeMatch[1].toLowerCase();
+      rest = token.slice(schemeMatch[0].length);
+    } else if (isSchemeSource(token)) {
+      return { kind: 'scheme', scheme: token.slice(0, -1).toLowerCase() };
+    }
+    var slash = rest.indexOf('/');
+    var authority = slash >= 0 ? rest.slice(0, slash) : rest;
+    var path = slash >= 0 ? rest.slice(slash) : null;
+    var host = authority;
+    var port = null;
+    var wildcardPort = false;
+    var colon = authority.lastIndexOf(':');
+    if (colon >= 0 && authority.indexOf(']') < colon) {
+      var portText = authority.slice(colon + 1);
+      if (portText === '*') {
+        wildcardPort = true;
+        host = authority.slice(0, colon);
+      } else if (/^\d+$/.test(portText)) {
+        port = portText;
+        host = authority.slice(0, colon);
+      }
+    }
+    if (host === '') return null;
+    var lowerHost = normalizeHost(host);
+    var wildcardHost = lowerHost.indexOf('*.') === 0;
+    return {
+      kind: 'host', scheme: scheme, host: lowerHost,
+      wildcardHost: wildcardHost,
+      port: port, wildcardPort: wildcardPort, path: path
+    };
+  }
+  function defaultPortFor(scheme) {
+    if (scheme === 'http' || scheme === 'ws') return 80;
+    if (scheme === 'https' || scheme === 'wss') return 443;
+    if (scheme === 'ftp') return 21;
+    return null;
+  }
+  function schemesMatch(schemeA, schemeB) {
+    if (schemeA === null || schemeA === undefined) return true;
+    if (schemeB === null || schemeB === undefined) return true;
+    if (schemeA === schemeB) return true;
+    if (schemeA === 'http' && schemeB === 'https') return true;
+    if (schemeA === 'ws' && schemeB === 'wss') return true;
+    return false;
+  }
+  function hostMatchesHostPart(hostA, hostB) {
+    var a = String(hostA).toLowerCase();
+    var b = String(hostB).toLowerCase();
+    if (a.indexOf('*.') === 0) {
+      var base = a.slice(2);
+      return b.length > base.length && b.slice(-(base.length + 1)) === '.' + base;
+    }
+    return a === b;
+  }
+  function pathMatchesPart(pathA, pathB) {
+    var a = pathA === null || pathA === undefined || pathA === '' ? '/' : String(pathA);
+    var b = pathB === null || pathB === undefined || pathB === '' ? '/' : String(pathB);
+    if (a === b || a === '/') return true;
+    if (b.indexOf(a) !== 0) return false;
+    if (a.charAt(a.length - 1) === '/') return true;
+    var next = b.charAt(a.length);
+    return next === '' || next === '/' || next === '?';
+  }
+  function expandHostSourceVariants(token, output) {
+    var parsed = parseHostSource(token);
+    if (parsed === null) return;
+    output.push(token);
+    if (parsed.kind !== 'host' || !parsed.scheme) return;
+    var upgradedScheme = null;
+    if (parsed.scheme === 'http') upgradedScheme = 'https';
+    if (parsed.scheme === 'ws') upgradedScheme = 'wss';
+    if (upgradedScheme === null) return;
+    var hostPart = parsed.host;
+    var portPart = parsed.wildcardPort ? ':*' : (parsed.port !== null ? ':' + parsed.port : '');
+    output.push(upgradedScheme + '://' + hostPart + portPart + (parsed.path || ''));
+  }
+  function effectiveSourceList(list, name, origin) {
+    if (!list || list.length === 0) return ["'none'"];
+    if (list.length === 1 && list[0].toLowerCase() === "'none'") return ["'none'"];
+    var containsNonce = false;
+    var containsHash = false;
+    var containsStrict = false;
+    for (var index = 0; index < list.length; index++) {
+      var lower = String(list[index]).toLowerCase();
+      if (isNonceToken(lower)) containsNonce = true;
+      if (isHashToken(lower)) containsHash = true;
+      if (lower === "'strict-dynamic'") containsStrict = true;
+    }
+    var originScheme = '';
+    var originMatch = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(origin || '');
+    if (originMatch) originScheme = originMatch[1].toLowerCase();
+    var scriptLike = name === 'script-src' || name === 'script-src-elem' ||
+      name === 'script-src-attr';
+    var styleLike = name === 'style-src' || name === 'style-src-elem' ||
+      name === 'style-src-attr';
+    var result = [];
+    var pushUnique = function (value) {
+      for (var i = 0; i < result.length; i++) {
+        if (result[i].toLowerCase() === String(value).toLowerCase()) return;
+      }
+      result.push(value);
+    };
+    for (var itemIndex = 0; itemIndex < list.length; itemIndex++) {
+      var expression = String(list[itemIndex]);
+      var tokenLower = expression.toLowerCase();
+      if (tokenLower === "'none'") continue;
+      if (tokenLower === "'self'") {
+        if (origin === '') continue;
+        if (scriptLike && containsStrict) continue;
+        expandHostSourceVariants(origin, result);
+        continue;
+      }
+      if (tokenLower === "'strict-dynamic'") {
+        if (scriptLike) pushUnique(expression);
+        continue;
+      }
+      if (tokenLower === "'unsafe-inline'") {
+        if ((scriptLike || styleLike) &&
+            (containsNonce || containsHash ||
+             (scriptLike && containsStrict))) {
+          continue;
+        }
+        pushUnique(expression);
+        continue;
+      }
+      if (isNonceToken(tokenLower) || isHashToken(tokenLower)) {
+        if (scriptLike || styleLike) pushUnique(expression);
+        continue;
+      }
+      if (tokenLower === '*') {
+        var schemes = ['ftp:', 'http:', 'https:', 'ws:', 'wss:'];
+        if (originScheme) schemes.push(originScheme + ':');
+        for (var schemeIndex = 0; schemeIndex < schemes.length; schemeIndex++) {
+          pushUnique(schemes[schemeIndex]);
+        }
+        continue;
+      }
+      if (scriptLike && containsStrict &&
+          (isSchemeSource(expression) || parseHostSource(expression) !== null)) {
+        continue;
+      }
+      if (isSchemeSource(expression)) {
+        var lowerScheme = tokenLower;
+        pushUnique(lowerScheme);
+        if (lowerScheme === 'http:') pushUnique('https:');
+        if (lowerScheme === 'ws:') pushUnique('wss:');
+        continue;
+      }
+      if (parseHostSource(expression) !== null) {
+        expandHostSourceVariants(expression, result);
+        continue;
+      }
+      pushUnique(expression);
+    }
+    if (result.length === 0) return ["'none'"];
+    var deduped = [];
+    for (var resultIndex = 0; resultIndex < result.length; resultIndex++) {
+      var seen = false;
+      for (var previous = 0; previous < deduped.length; previous++) {
+        if (deduped[previous].toLowerCase() === result[resultIndex].toLowerCase()) {
+          seen = true;
+          break;
+        }
+      }
+      if (!seen) deduped.push(result[resultIndex]);
+    }
+    return deduped;
+  }
+
+  function sourceExpressionSubsumes(expressionA, expressionB, origin) {
+    if (isNonceToken(expressionB)) {
+      return isNonceToken(expressionA);
+    }
+    if (isHashToken(expressionB)) {
+      return isHashToken(expressionA) && hashKey(expressionA) === hashKey(expressionB);
+    }
+    if (isKeywordToken(expressionB)) {
+      return isKeywordToken(expressionA) &&
+        expressionA.toLowerCase() === expressionB.toLowerCase();
+    }
+    if (isKeywordToken(expressionA)) return false;
+    var parsedA = parseHostSource(expressionA);
+    var parsedB = parseHostSource(expressionB);
+    if (parsedA === null || parsedB === null) return false;
+    if (!schemesMatch(parsedA.scheme, parsedB.scheme)) return false;
+    if (parsedA.kind === 'scheme' || parsedB.kind === 'scheme') {
+      if (parsedA.kind === 'scheme') return true;
+      return false;
+    }
+    if (parsedB.wildcardHost) {
+      if (!parsedA.wildcardHost) return false;
+      var remainingB = parsedB.host.slice(2);
+      var requiredBase = parsedA.host.slice(2);
+      if (!(remainingB === requiredBase ||
+            (remainingB.length > requiredBase.length &&
+             remainingB.slice(-(requiredBase.length + 1)) === '.' + requiredBase))) {
+        return false;
+      }
+    } else if (parsedA.wildcardHost) {
+      var baseA = parsedA.host.slice(2);
+      if (!(parsedB.host.length > baseA.length &&
+            parsedB.host.slice(-(baseA.length + 1)) === '.' + baseA)) {
+        return false;
+      }
+    } else if (parsedA.host.toLowerCase() !== parsedB.host.toLowerCase()) {
+      return false;
+    }
+    if (parsedB.wildcardPort && !parsedA.wildcardPort) return false;
+    if (!parsedA.wildcardPort && !parsedB.wildcardPort) {
+      var portA = parsedA.port;
+      var portB = parsedB.port;
+      if (portA === null && portB === null) {
+        // Both default ports for their schemes.
+      } else if (portA === null) {
+        var numericB = Number(portB);
+        var defaultB = defaultPortFor(parsedB.scheme);
+        var defaultA = defaultPortFor(parsedA.scheme);
+        if (!(numericB === defaultB || numericB === defaultA)) return false;
+      } else if (portB === null) {
+        var numericA = Number(portA);
+        var defaultA2 = defaultPortFor(parsedA.scheme);
+        var defaultB2 = defaultPortFor(parsedB.scheme);
+        if (!(numericA === defaultA2 || numericA === defaultB2)) return false;
+      } else {
+        var numberA = Number(portA);
+        var numberB = Number(portB);
+        if (numberA !== numberB) {
+          var defaultA3 = defaultPortFor(parsedA.scheme);
+          var defaultB3 = defaultPortFor(parsedB.scheme);
+          if (!(numberA === defaultA3 && numberB === defaultB3 &&
+                schemesMatch(parsedA.scheme, parsedB.scheme))) {
+            return false;
+          }
+        }
+      }
+    }
+    if (!pathMatchesPart(parsedA.path, parsedB.path)) return false;
+    return true;
+  }
+
+  function intersectSchemes(schemeA, schemeB) {
+    if (schemeA === null) return schemeB;
+    if (schemeB === null) return schemeA;
+    if (schemeA === schemeB) return schemeA;
+    var pair = schemeA + '|' + schemeB;
+    if (pair === 'http|https' || pair === 'https|http') return 'https';
+    if (pair === 'ws|wss' || pair === 'wss|ws') return 'wss';
+    return null;
+  }
+  function intersectHosts(hostA, hostB) {
+    var wildcardA = hostA.indexOf('*.') === 0;
+    var wildcardB = hostB.indexOf('*.') === 0;
+    var baseA = wildcardA ? hostA.slice(2) : hostA;
+    var baseB = wildcardB ? hostB.slice(2) : hostB;
+    if (!wildcardA && !wildcardB) {
+      return baseA === baseB ? baseA : null;
+    }
+    if (wildcardA && wildcardB) {
+      if (baseA === baseB) return '*.' + baseA;
+      if (baseB.length > baseA.length && baseB.slice(-(baseA.length + 1)) === '.' + baseA) {
+        return '*.' + baseB;
+      }
+      if (baseA.length > baseB.length && baseA.slice(-(baseB.length + 1)) === '.' + baseB) {
+        return '*.' + baseA;
+      }
+      return null;
+    }
+    if (wildcardA) {
+      if (baseB.length > baseA.length && baseB.slice(-(baseA.length + 1)) === '.' + baseA) {
+        return baseB;
+      }
+      return null;
+    }
+    if (baseA.length > baseB.length && baseA.slice(-(baseB.length + 1)) === '.' + baseB) {
+      return baseA;
+    }
+    return null;
+  }
+  function intersectPorts(portA, wildcardA, schemeA, portB, wildcardB, schemeB) {
+    if (wildcardA && wildcardB) return { ok: true, wildcard: true, port: null };
+    if (wildcardA) return { ok: true, wildcard: false, port: portB };
+    if (wildcardB) return { ok: true, wildcard: false, port: portA };
+    var a = portA === null ? null : Number(portA);
+    var b = portB === null ? null : Number(portB);
+    if (a === null && b === null) return { ok: true, wildcard: false, port: null };
+    var defaultA = defaultPortFor(schemeA);
+    var defaultB = defaultPortFor(schemeB);
+    if (a === null) {
+      if (b === defaultB || b === defaultA) return { ok: true, wildcard: false, port: null };
+      return { ok: false };
+    }
+    if (b === null) {
+      if (a === defaultA || a === defaultB) return { ok: true, wildcard: false, port: null };
+      return { ok: false };
+    }
+    if (a === b) return { ok: true, wildcard: false, port: String(a) };
+    if (a === defaultA && b === defaultB && schemesMatch(schemeA, schemeB)) {
+      return { ok: true, wildcard: false, port: null };
+    }
+    return { ok: false };
+  }
+  function pathString(path) {
+    if (path === null || path === undefined || path === '/' || path === '') return null;
+    return String(path);
+  }
+  function intersectPaths(pathA, pathB) {
+    var a = pathString(pathA);
+    var b = pathString(pathB);
+    if (a === null) return { ok: true, path: b };
+    if (b === null) return { ok: true, path: a };
+    if (a === b) return { ok: true, path: a };
+    if (b.indexOf(a) === 0 &&
+        (a.charAt(a.length - 1) === '/' || b.charAt(a.length) === '/' || b.charAt(a.length) === '')) {
+      return { ok: true, path: a };
+    }
+    if (a.indexOf(b) === 0 &&
+        (b.charAt(b.length - 1) === '/' || a.charAt(b.length) === '/' || a.charAt(b.length) === '')) {
+      return { ok: true, path: b };
+    }
+    return { ok: false };
+  }
+  function formatHostSource(scheme, host, wildcardPort, port, path) {
+    var text = scheme ? scheme + '://' : '//';
+    text += host;
+    if (wildcardPort) text += ':*';
+    else if (port !== null && port !== undefined) text += ':' + port;
+    if (path !== null && path !== undefined && path !== '/') text += path;
+    return text;
+  }
+  function sourceExpressionIntersection(expressionA, expressionB) {
+    var parsedA = parseHostSource(expressionA);
+    var parsedB = parseHostSource(expressionB);
+    if (parsedA === null || parsedB === null) return null;
+    var scheme = intersectSchemes(parsedA.scheme, parsedB.scheme);
+    if (parsedA.scheme !== null && parsedB.scheme !== null && scheme === null) return null;
+    if (parsedA.kind === 'scheme' && parsedB.kind === 'scheme') {
+      return scheme + ':';
+    }
+    if (parsedA.kind === 'scheme') {
+      var portInfoB = { ok: true, wildcard: parsedB.wildcardPort, port: parsedB.port };
+      var pathInfoB = intersectPaths(null, parsedB.path);
+      if (!pathInfoB.ok) return null;
+      return formatHostSource(scheme, parsedB.host, portInfoB.wildcard, portInfoB.port, pathInfoB.path);
+    }
+    if (parsedB.kind === 'scheme') {
+      var pathInfoA = intersectPaths(parsedA.path, null);
+      if (!pathInfoA.ok) return null;
+      return formatHostSource(scheme, parsedA.host, parsedA.wildcardPort, parsedA.port, pathInfoA.path);
+    }
+    var host = intersectHosts(parsedA.host, parsedB.host);
+    if (host === null) return null;
+    var ports = intersectPorts(parsedA.port, parsedA.wildcardPort, parsedA.scheme,
+                               parsedB.port, parsedB.wildcardPort, parsedB.scheme);
+    if (!ports.ok) return null;
+    var paths = intersectPaths(parsedA.path, parsedB.path);
+    if (!paths.ok) return null;
+    return formatHostSource(scheme, host, ports.wildcard, ports.port, paths.path);
+  }
+
+  function sourceListIntersection(listA, listB, name, origin) {
+    if ((listA.length === 1 && listA[0].toLowerCase() === "'none'") ||
+        (listB.length === 1 && listB[0].toLowerCase() === "'none'")) {
+      return ["'none'"];
+    }
+    var schemes = {};
+    for (var indexA = 0; indexA < listA.length; indexA++) {
+      var tokenA = listA[indexA];
+      if (!isSchemeSource(tokenA)) continue;
+      for (var indexB = 0; indexB < listB.length; indexB++) {
+        if (tokenA.toLowerCase() === listB[indexB].toLowerCase()) {
+          schemes[tokenA.toLowerCase()] = true;
+          break;
+        }
+      }
+    }
+    var intersection = [];
+    var addUnique = function (value) {
+      if (value === null || value === undefined) return;
+      for (var i = 0; i < intersection.length; i++) {
+        if (intersection[i].toLowerCase() === String(value).toLowerCase()) return;
+      }
+      intersection.push(value);
+    };
+    for (var scheme in schemes) {
+      if (!hasOwn(schemes, scheme)) continue;
+      if (scheme === 'https:' && hasOwn(schemes, 'http:')) continue;
+      if (scheme === 'wss:' && hasOwn(schemes, 'ws:')) continue;
+      addUnique(scheme);
+    }
+    for (var aIndex = 0; aIndex < listA.length; aIndex++) {
+      var a = listA[aIndex];
+      var aLower = a.toLowerCase();
+      if (isSchemeSource(a) && hasOwn(schemes, aLower)) continue;
+      for (var bIndex = 0; bIndex < listB.length; bIndex++) {
+        var b = listB[bIndex];
+        var bLower = b.toLowerCase();
+        if (!isSchemeSource(a) || !isSchemeSource(b)) {
+          var aKey = isKeywordToken(a) ? 'keyword' :
+            (isNonceToken(a) ? 'nonce' : (isHashToken(a) ? 'hash' :
+            (parseHostSource(a) !== null ? 'host' : 'other')));
+          var bKey = isKeywordToken(b) ? 'keyword' :
+            (isNonceToken(b) ? 'nonce' : (isHashToken(b) ? 'hash' :
+            (parseHostSource(b) !== null ? 'host' : 'other')));
+          if (aKey === 'host' && bKey === 'host') {
+            // Fall through to host intersection below.
+          } else {
+            if (aKey === 'keyword' && bKey === 'keyword' && aLower === bLower &&
+                aLower !== "'none'") {
+              addUnique(a);
+            }
+            if ((aKey === 'nonce' && bKey === 'nonce') && a === b) {
+              addUnique(a);
+            }
+            if ((aKey === 'hash' && bKey === 'hash') && hashKey(a) === hashKey(b)) {
+              addUnique(a);
+            }
+            if (aKey === 'other' && bKey === 'other' && a === b) {
+              addUnique(a);
+            }
+            continue;
+          }
+        }
+        if (isSchemeSource(a) && isSchemeSource(b) && schemes[aLower]) continue;
+        var parsedB = parseHostSource(b);
+        if (parsedB !== null && parsedB.scheme && hasOwn(schemes, parsedB.scheme + ':')) {
+          continue;
+        }
+        var intersect = sourceExpressionIntersection(a, b);
+        if (intersect !== null) addUnique(intersect);
+      }
+    }
+    if (intersection.length === 0) return ["'none'"];
+    return intersection;
+  }
+
+  function sourceListSubsumes(listA, listB, directive) {
+    var onlyNoneA = listA.length === 1 && listA[0].toLowerCase() === "'none'";
+    var onlyNoneB = listB.length === 1 && listB[0].toLowerCase() === "'none'";
+    if (onlyNoneB) return true;
+    if (onlyNoneA) return false;
+    var containsNonceA = false;
+    var containsHashA = false;
+    var containsStrictA = false;
+    var containsUnsafeInlineA = false;
+    var containsNonceB = false;
+    var containsHashB = false;
+    var containsStrictB = false;
+    var containsUnsafeInlineB = false;
+    var index;
+    for (index = 0; index < listA.length; index++) {
+      var lowerA = listA[index].toLowerCase();
+      if (isNonceToken(lowerA)) containsNonceA = true;
+      if (isHashToken(lowerA)) containsHashA = true;
+      if (lowerA === "'strict-dynamic'") containsStrictA = true;
+      if (lowerA === "'unsafe-inline'") containsUnsafeInlineA = true;
+    }
+    for (index = 0; index < listB.length; index++) {
+      var lowerB = listB[index].toLowerCase();
+      if (isNonceToken(lowerB)) containsNonceB = true;
+      if (isHashToken(lowerB)) containsHashB = true;
+      if (lowerB === "'strict-dynamic'") containsStrictB = true;
+      if (lowerB === "'unsafe-inline'") containsUnsafeInlineB = true;
+    }
+    var scriptLike = directive === 'script-src' ||
+      directive === 'script-src-elem' || directive === 'script-src-attr';
+    var styleLike = directive === 'style-src' ||
+      directive === 'style-src-elem' || directive === 'style-src-attr';
+    var scriptOrStyle = scriptLike || styleLike;
+    if (scriptOrStyle) {
+      if (scriptLike && containsStrictB && !containsStrictA) return false;
+      var allowsAllInlineA = containsUnsafeInlineA && !containsNonceA && !containsHashA &&
+        !(scriptLike && containsStrictA);
+      var allowsAllInlineB = containsUnsafeInlineB && !containsNonceB && !containsHashB &&
+        !(scriptLike && containsStrictB);
+      if (allowsAllInlineB && !allowsAllInlineA) return false;
+    }
+    var bIndex;
+    for (bIndex = 0; bIndex < listB.length; bIndex++) {
+      var expressionB = listB[bIndex];
+      var lowerExpressionB = expressionB.toLowerCase();
+      if (scriptOrStyle && containsHashB && containsUnsafeInlineB) {
+        // Unsafe-inline is ineffective and already removed from the effective list.
+      }
+      var found = false;
+      for (var aIndex = 0; aIndex < listA.length; aIndex++) {
+        if (sourceExpressionSubsumes(listA[aIndex], expressionB)) {
+          found = true;
+          break;
+        }
+      }
+      if (!found) return false;
+    }
+    return true;
+  }
+
+  var STANDARD_SOURCE_DIRECTIVES = [
+    'script-src', 'script-src-elem', 'script-src-attr',
+    'style-src', 'style-src-elem', 'style-src-attr',
+    'img-src', 'font-src', 'connect-src', 'media-src', 'object-src',
+    'frame-src', 'child-src', 'worker-src', 'manifest-src', 'prefetch-src',
+    'base-uri', 'form-action', 'frame-ancestors', 'navigate-to'
+  ];
+  var DEFAULT_FALLBACK_DIRECTIVES = [
+    'script-src', 'script-src-elem', 'script-src-attr',
+    'style-src', 'style-src-elem', 'style-src-attr',
+    'img-src', 'font-src', 'connect-src', 'media-src', 'object-src',
+    'frame-src', 'child-src', 'worker-src', 'manifest-src', 'prefetch-src'
+  ];
+  var KNOWN_SOURCE_DIRECTIVE_SET = {};
+  for (var knownIndex = 0; knownIndex < STANDARD_SOURCE_DIRECTIVES.length; knownIndex++) {
+    KNOWN_SOURCE_DIRECTIVE_SET[STANDARD_SOURCE_DIRECTIVES[knownIndex]] = true;
+  }
+  function effectiveDirectiveValue(policy, name) {
+    if (hasOwn(policy.dirs, name)) return policy.dirs[name];
+    var fallback = null;
+    if (name === 'script-src-elem' || name === 'script-src-attr') {
+      if (hasOwn(policy.dirs, 'script-src')) return policy.dirs['script-src'];
+      fallback = 'default-src';
+    } else if (name === 'style-src-elem' || name === 'style-src-attr') {
+      if (hasOwn(policy.dirs, 'style-src')) return policy.dirs['style-src'];
+      fallback = 'default-src';
+    } else if (name === 'frame-src') {
+      if (hasOwn(policy.dirs, 'child-src')) return policy.dirs['child-src'];
+      fallback = 'default-src';
+    } else if (name === 'worker-src') {
+      if (hasOwn(policy.dirs, 'child-src')) return policy.dirs['child-src'];
+      if (hasOwn(policy.dirs, 'script-src')) return policy.dirs['script-src'];
+      fallback = 'default-src';
+    } else if (name === 'child-src' || name === 'connect-src' || name === 'font-src' ||
+               name === 'img-src' || name === 'manifest-src' || name === 'media-src' ||
+               name === 'object-src' || name === 'script-src' || name === 'style-src' ||
+               name === 'prefetch-src') {
+      fallback = 'default-src';
+    }
+    if (fallback !== null && hasOwn(policy.dirs, fallback)) return policy.dirs[fallback];
+    return null;
+  }
+  function parseTrustedTypesDirective(value) {
+    var names = [];
+    var wildcard = false;
+    var allowDuplicates = false;
+    for (var index = 0; index < value.length; index++) {
+      var token = String(value[index]);
+      var lower = token.toLowerCase();
+      if (lower === "'allow-duplicates'") {
+        allowDuplicates = true;
+        continue;
+      }
+      if (lower === "'none'") continue;
+      if (token === '*') {
+        wildcard = true;
+        continue;
+      }
+      if (names.indexOf(token) < 0) names.push(token);
+    }
+    if (wildcard) return { wildcard: true, names: [], allowDuplicates: allowDuplicates };
+    return { wildcard: false, names: names, allowDuplicates: allowDuplicates };
+  }
+  function intersectTrustedTypesDomain(a, b) {
+    if (a.wildcard) return { wildcard: b.wildcard, names: b.names.slice() };
+    if (b.wildcard) return { wildcard: false, names: a.names.slice() };
+    var names = [];
+    for (var index = 0; index < a.names.length; index++) {
+      if (b.names.indexOf(a.names[index]) >= 0) names.push(a.names[index]);
+    }
+    return { wildcard: false, names: names };
+  }
+  function policySubsumesResponse(requiredText, responseTexts, origin) {
+    var requiredPolicy = parsePolicyText(requiredText);
+    var responsePolicies = [];
+    for (var policyIndex = 0; policyIndex < responseTexts.length; policyIndex++) {
+      if (typeof responseTexts[policyIndex] === 'string' && responseTexts[policyIndex] !== '') {
+        responsePolicies.push(parsePolicyText(responseTexts[policyIndex]));
+      }
+    }
+    if (hasOwn(requiredPolicy.dirs, 'require-trusted-types-for')) {
+      var requiredValue = requiredPolicy.dirs['require-trusted-types-for'].map(function (token) {
+        return token.toLowerCase();
+      }).join(' ');
+      var foundTrustedTypesFor = false;
+      for (var rttIndex = 0; rttIndex < responsePolicies.length; rttIndex++) {
+        var responsePolicy = responsePolicies[rttIndex];
+        if (!hasOwn(responsePolicy.dirs, 'require-trusted-types-for')) continue;
+        var value = responsePolicy.dirs['require-trusted-types-for'].map(function (token) {
+          return token.toLowerCase();
+        }).join(' ');
+        if (value === requiredValue) {
+          foundTrustedTypesFor = true;
+          break;
+        }
+      }
+      if (!foundTrustedTypesFor) return false;
+    }
+    if (hasOwn(requiredPolicy.dirs, 'trusted-types')) {
+      var requiredTrusted = parseTrustedTypesDirective(requiredPolicy.dirs['trusted-types']);
+      var intersected = null;
+      var allAllowDuplicates = true;
+      var foundTrusted = false;
+      for (var ttIndex = 0; ttIndex < responsePolicies.length; ttIndex++) {
+        var ttPolicy = responsePolicies[ttIndex];
+        if (!hasOwn(ttPolicy.dirs, 'trusted-types')) continue;
+        foundTrusted = true;
+        var parsed = parseTrustedTypesDirective(ttPolicy.dirs['trusted-types']);
+        if (!parsed.allowDuplicates) allAllowDuplicates = false;
+        if (intersected === null) {
+          intersected = { wildcard: parsed.wildcard, names: parsed.names.slice() };
+        } else {
+          intersected = intersectTrustedTypesDomain(intersected, parsed);
+        }
+      }
+      if (!foundTrusted || intersected === null) return false;
+      var requiredEmpty = !requiredTrusted.wildcard && requiredTrusted.names.length === 0;
+      var returnedEmpty = !intersected.wildcard && intersected.names.length === 0;
+      var requiredDup = requiredEmpty ? false : requiredTrusted.allowDuplicates;
+      var returnedDup = returnedEmpty ? false : allAllowDuplicates;
+      if (requiredDup !== returnedDup) return false;
+      if (requiredTrusted.wildcard !== intersected.wildcard) return false;
+      if (!requiredTrusted.wildcard) {
+        if (requiredTrusted.names.length !== intersected.names.length) return false;
+        for (var nameIndex = 0; nameIndex < requiredTrusted.names.length; nameIndex++) {
+          if (intersected.names.indexOf(requiredTrusted.names[nameIndex]) < 0) return false;
+        }
+      }
+    }
+    var checkNames = [];
+    var checkSeen = {};
+    var addCheckName = function (directiveName) {
+      if (checkSeen[directiveName]) return;
+      checkSeen[directiveName] = true;
+      checkNames.push(directiveName);
+    };
+    for (var requiredName in requiredPolicy.dirs) {
+      if (!hasOwn(requiredPolicy.dirs, requiredName)) continue;
+      if (requiredName === 'default-src' || requiredName === 'report-uri' ||
+          requiredName === 'report-to' || requiredName === 'plugin-types' ||
+          requiredName === 'require-trusted-types-for' || requiredName === 'trusted-types') {
+        continue;
+      }
+      if (KNOWN_SOURCE_DIRECTIVE_SET[requiredName] === true) addCheckName(requiredName);
+    }
+    if (hasOwn(requiredPolicy.dirs, 'default-src')) {
+      for (var fallbackIndex = 0; fallbackIndex < DEFAULT_FALLBACK_DIRECTIVES.length; fallbackIndex++) {
+        addCheckName(DEFAULT_FALLBACK_DIRECTIVES[fallbackIndex]);
+      }
+    }
+    for (var directiveIndex = 0; directiveIndex < checkNames.length; directiveIndex++) {
+      var directiveName = checkNames[directiveIndex];
+      var requiredRaw = effectiveDirectiveValue(requiredPolicy, directiveName);
+      if (requiredRaw === null) continue;
+      var effectiveA = effectiveSourceList(requiredRaw, directiveName, origin);
+      var responseLists = [];
+      for (var responseIndex = 0; responseIndex < responsePolicies.length; responseIndex++) {
+        var raw = effectiveDirectiveValue(responsePolicies[responseIndex], directiveName);
+        if (raw === null) continue;
+        responseLists.push(effectiveSourceList(raw, directiveName, origin));
+      }
+      if (responseLists.length === 0) return false;
+      var effectiveB = responseLists[0];
+      for (var listIndex = 1; listIndex < responseLists.length; listIndex++) {
+        effectiveB = sourceListIntersection(effectiveB, responseLists[listIndex], directiveName, origin);
+      }
+      if (!sourceListSubsumes(effectiveA, effectiveB, directiveName)) return false;
+    }
+    return true;
+  }
+  function responseAllowsBlanketCsp(url, allowHeader) {
+    if (/^(blob:|data:|about:)/i.test(url || '')) return true;
+    if (typeof allowHeader !== 'string') return false;
+    var value = allowHeader.trim();
+    if (value === '*') return true;
+    var parentOrigin = '';
+    try {
+      parentOrigin = globalThis.location && globalThis.location.origin;
+    } catch (error) {}
+    return value !== '' && parentOrigin !== '' && value === parentOrigin;
+  }
+  function requiredCspEnforced(requiredText, responseTexts, origin, finalUrl, allowHeader) {
+    if (!requiredText) return { allowed: true, applyRequired: false };
+    if (responseAllowsBlanketCsp(finalUrl, allowHeader)) {
+      return { allowed: true, applyRequired: true };
+    }
+    if (policySubsumesResponse(requiredText, responseTexts, origin)) {
+      return { allowed: true, applyRequired: false };
+    }
+    return { allowed: false, applyRequired: false };
   }
 
   function sourceOf(frame) {
@@ -905,6 +1663,16 @@ const FRAMES: &str = r#"
         try { frame.__zipCspBlocked = true; } catch (error) {}
       }
     }
+    if (!frameCspBlocked && !isJavascript && !isSrcdoc &&
+        (frame.localName === 'object' || frame.localName === 'embed') &&
+        (url === '' || url === 'about:blank') &&
+        typeof globalThis.__zipCSPAllowFetch === 'function' &&
+        parentCspDocument !== null && parentCspDocument !== undefined &&
+        globalThis.__zipCSPAllowFetch(parentCspDocument, 'object-src', url,
+          {effective: 'object-src', element: frame}) === false) {
+      frameCspBlocked = true;
+      try { frame.__zipCspBlocked = true; } catch (error) {}
+    }
     var content = !frameCspBlocked &&
       typeof globalThis.__zipLoadFrameResource === 'function' &&
       source.slice(0, 4) === 'src:' && url !== '' && url !== 'about:blank'
@@ -921,6 +1689,7 @@ const FRAMES: &str = r#"
     var responseRefresh = null;
     var responseCsp = null;
     var responseCspReportOnly = null;
+    var responseAllowCspFrom = null;
     var frameAncestorsBlocked = false;
     if (source.slice(0, 4) === 'src:' && /^blob:/i.test(url) &&
         typeof globalThis.__zipObjectUrl === 'function' &&
@@ -958,6 +1727,10 @@ const FRAMES: &str = r#"
       if (typeof content.contentSecurityPolicyReportOnly === 'string' &&
           content.contentSecurityPolicyReportOnly !== '') {
         responseCspReportOnly = content.contentSecurityPolicyReportOnly;
+      }
+      if (typeof content.allowCspFrom === 'string' &&
+          content.allowCspFrom !== '') {
+        responseAllowCspFrom = content.allowCspFrom;
       }
       if (typeof content.contentType === 'string') {
         responseCharset = typeof globalThis.__zipMimeCharset === 'function'
@@ -1010,6 +1783,32 @@ const FRAMES: &str = r#"
         return false;
       }
     }
+    if (!frameCspBlocked && requiredCsp !== '' &&
+        ((content !== null && content !== undefined) ||
+         (source.slice(0, 4) === 'src:' && /^blob:/i.test(url)))) {
+      var enforcementTexts = [];
+      if (responseCsp !== null) {
+        var rawPolicies = responseCsp.split('\n');
+        for (var rawIndex = 0; rawIndex < rawPolicies.length; rawIndex++) {
+          if (rawPolicies[rawIndex].trim() !== '') {
+            enforcementTexts.push(rawPolicies[rawIndex]);
+          }
+        }
+      }
+      var enforcementDecision = requiredCspEnforced(
+        requiredCsp, enforcementTexts, originOfUrl(finalUrl || loadUrl),
+        finalUrl || loadUrl, responseAllowCspFrom);
+      if (!enforcementDecision.allowed) {
+        frameCspBlocked = true;
+        try {
+          frame.__zipCspBlocked = true;
+          frame.__zipCspOpaqueBlocked = true;
+        } catch (error) {}
+      } else if (enforcementDecision.applyRequired) {
+        responseCsp = responseCsp === null || responseCsp === ''
+          ? requiredCsp : responseCsp + '\n' + requiredCsp;
+      }
+    }
     if (frameCspBlocked) {
       text = '';
       responseType = 'text/html';
@@ -1018,7 +1817,8 @@ const FRAMES: &str = r#"
       responseCspReportOnly = null;
       responseRefresh = null;
     }
-    if (frame.__zipPopup !== true && responseCsp !== null &&
+    if (frame.__zipPopup !== true &&
+        (responseCsp !== null || responseCspReportOnly !== null) &&
         typeof globalThis.__zipCSPFrameAncestorsAllowed === 'function') {
       var ancestors = [];
       var ancestorWindow = globalThis;
@@ -1042,11 +1842,25 @@ const FRAMES: &str = r#"
         if (!parentWindow || parentWindow === ancestorWindow) break;
         ancestorWindow = parentWindow;
       }
-      if (ancestors.length > 0 &&
-          !globalThis.__zipCSPFrameAncestorsAllowed(
-            responseCsp, ancestors, finalUrl || loadUrl)) {
-        frameAncestorsBlocked = true;
-        try { frame.__zipCspBlocked = true; } catch (error) {}
+      if (ancestors.length > 0) {
+        var reportAncestor = ancestors.length > 0 ? ancestors[0] : '';
+        if (responseCsp !== null &&
+            !globalThis.__zipCSPFrameAncestorsAllowed(
+              responseCsp, ancestors, finalUrl || loadUrl)) {
+          frameAncestorsBlocked = true;
+          try { frame.__zipCspBlocked = true; } catch (error) {}
+          if (typeof globalThis.__zipCSPReportFrameAncestors === 'function') {
+            globalThis.__zipCSPReportFrameAncestors(
+              responseCsp, 'enforce', finalUrl || loadUrl, reportAncestor);
+          }
+        }
+        if (responseCspReportOnly !== null &&
+            !globalThis.__zipCSPFrameAncestorsAllowed(
+              responseCspReportOnly, ancestors, finalUrl || loadUrl) &&
+            typeof globalThis.__zipCSPReportFrameAncestors === 'function') {
+          globalThis.__zipCSPReportFrameAncestors(
+            responseCspReportOnly, 'report-only', finalUrl || loadUrl, reportAncestor);
+        }
       }
     }
     if (frameAncestorsBlocked) {
@@ -1105,6 +1919,10 @@ const FRAMES: &str = r#"
       if (sandboxTokens.indexOf('allow-same-origin') === -1) {
         window_.__zipOpaqueOrigin = true;
       }
+    }
+    if (frame.__zipCspOpaqueBlocked === true) {
+      window_.__zipOpaqueOrigin = true;
+      window_.__zipCspOpaqueBlocked = true;
     }
     Object.defineProperty(window_, 'parent', {
       value: globalThis, writable: true, configurable: true
@@ -1313,7 +2131,7 @@ const FRAMES: &str = r#"
         var enforceList = responseCsp.split('\n');
         for (var cspIndex = 0; cspIndex < enforceList.length; cspIndex++) {
           if (enforceList[cspIndex] !== '') {
-            window_.__zipCSPAddPolicy(document_, enforceList[cspIndex], 'enforce');
+            window_.__zipCSPAddPolicy(document_, enforceList[cspIndex], 'enforce', 'header');
           }
         }
       }
@@ -1321,7 +2139,7 @@ const FRAMES: &str = r#"
         var reportList = responseCspReportOnly.split('\n');
         for (var reportIndex = 0; reportIndex < reportList.length; reportIndex++) {
           if (reportList[reportIndex] !== '') {
-            window_.__zipCSPAddPolicy(document_, reportList[reportIndex], 'report-only');
+            window_.__zipCSPAddPolicy(document_, reportList[reportIndex], 'report-only', 'header');
           }
         }
       }
@@ -1641,7 +2459,8 @@ const FRAMES: &str = r#"
     }
     if (frame.__zipCspBlocked === true) {
       delete frame.__zipCspBlocked;
-      return;
+      // A frame blocked by CSP loads an empty document and still fires
+      // `load`, so a page cannot tell it apart from a normal empty frame.
     }
     // The window of a frame is built with its own realm and its classes. A
     // frame that nobody reads, such as a clone of a page in a test, must not
@@ -2179,6 +2998,27 @@ const FRAMES: &str = r#"
       if (!frameHasContext(this)) {
         return null;
       }
+      if (this.__zipCspOpaqueBlocked === true) {
+        var blocked = BLOCKED_WINDOWS.get(this);
+        if (blocked === undefined) {
+          blocked = {};
+          var securityThrow = function () {
+            throw new globalThis.DOMException(
+              'Blocked by content security policy', 'SecurityError');
+          };
+          Object.defineProperty(blocked, 'location', {
+            get: securityThrow, configurable: true
+          });
+          Object.defineProperty(blocked, 'document', {
+            get: securityThrow, configurable: true
+          });
+          Object.defineProperty(blocked, 'postMessage', {
+            value: function () {}, configurable: true
+          });
+          BLOCKED_WINDOWS.set(this, blocked);
+        }
+        return blocked;
+      }
       if (NAVIGATING.has(this) && WINDOWS.has(this)) {
         return WINDOWS.get(this);
       }
@@ -2595,6 +3435,7 @@ fn load_frame_resource(
                     refresh: None,
                     content_security_policy: Vec::new(),
                     content_security_policy_report_only: Vec::new(),
+                    allow_csp_from: None,
                     url: url.clone(),
                     url_list: vec![url.clone()],
                 }
@@ -2646,6 +3487,11 @@ fn load_frame_resource(
                 &source.content_security_policy_report_only.join("\n"),
             ),
         )
+    {
+        let _ = object.set(scope, key.into(), value.into());
+    }
+    if let Some(allow) = source.allow_csp_from.as_deref()
+        && let (Some(key), Some(value)) = (string(scope, "allowCspFrom"), string(scope, allow))
     {
         let _ = object.set(scope, key.into(), value.into());
     }

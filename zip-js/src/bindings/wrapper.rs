@@ -20,6 +20,8 @@ thread_local! {
     /// Counts the active named property hooks of a form, so the JavaScript
     /// helper that reads the form does not enter the interceptor again.
     static FORM_RESOLVING: Cell<u32> = const { Cell::new(0) };
+    /// Counts the active named property hooks of a document.
+    static DOCUMENT_RESOLVING: Cell<u32> = const { Cell::new(0) };
 }
 
 /// Decrements the form resolving count when the hook returns, on every path.
@@ -235,6 +237,189 @@ fn form_named_deleter(
         return Intercepted::kNo;
     }
     return_value.set_bool(false);
+    Intercepted::kYes
+}
+
+/// Marks the start of one document property hook.
+struct DocumentResolving;
+
+impl Drop for DocumentResolving {
+    fn drop(&mut self) {
+        DOCUMENT_RESOLVING.with(|flag| flag.set(flag.get().saturating_sub(1)));
+    }
+}
+
+/// Calls one document named helper with the holder and a key.
+fn document_named_helper<'s>(
+    scope: &mut PinScope<'s, '_>,
+    arguments: PropertyCallbackArguments<'_>,
+    helper_name: &str,
+    key: Option<&str>,
+) -> Option<Local<'s, Value>> {
+    let holder = arguments.holder();
+    let context = holder
+        .get_creation_context(scope)
+        .unwrap_or_else(|| scope.get_current_context());
+    let global = context.global(scope);
+    let helper_key = string(scope, helper_name)?;
+    let helper = global.get(scope, helper_key.into())?;
+    if !helper.is_function() {
+        return None;
+    }
+    let function = helper.cast::<Function>();
+    let argument = match key {
+        Some(key) => Some(string(scope, key)?),
+        None => None,
+    };
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    match argument {
+        Some(argument) => {
+            function.call(&try_catch, global.into(), &[holder.into(), argument.into()])
+        }
+        None => function.call(&try_catch, global.into(), &[holder.into()]),
+    }
+}
+
+/// Answers one named property of a document through its named elements.
+fn document_named_getter(
+    scope: &mut PinScope<'_, '_>,
+    name: Local<'_, Name>,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) -> Intercepted {
+    if !name.is_string() || DOCUMENT_RESOLVING.with(Cell::get) > 0 {
+        return Intercepted::kNo;
+    }
+    let _guard = DocumentResolving;
+    DOCUMENT_RESOLVING.with(|flag| flag.set(flag.get() + 1));
+    let key = name.to_rust_string_lossy(scope);
+    if key.starts_with("__zip$") {
+        return Intercepted::kNo;
+    }
+    let Some(result) = document_named_helper(
+        scope,
+        arguments,
+        "__zipDocumentNamedGet",
+        Some(&key),
+    ) else {
+        return Intercepted::kNo;
+    };
+    if result.is_undefined() {
+        return Intercepted::kNo;
+    }
+    return_value.set(result);
+    Intercepted::kYes
+}
+
+/// Reports whether one named property of a document exists.
+fn document_named_query(
+    scope: &mut PinScope<'_, '_>,
+    name: Local<'_, Name>,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, v8::Integer>,
+) -> Intercepted {
+    if !name.is_string() || DOCUMENT_RESOLVING.with(Cell::get) > 0 {
+        return Intercepted::kNo;
+    }
+    let _guard = DocumentResolving;
+    DOCUMENT_RESOLVING.with(|flag| flag.set(flag.get() + 1));
+    let key = name.to_rust_string_lossy(scope);
+    if key.starts_with("__zip$") {
+        return Intercepted::kNo;
+    }
+    let Some(result) = document_named_helper(
+        scope,
+        arguments,
+        "__zipDocumentNamedHas",
+        Some(&key),
+    ) else {
+        return Intercepted::kNo;
+    };
+    if !result.boolean_value(scope) {
+        return Intercepted::kNo;
+    }
+    // ReadOnly and DontEnum: not writable, not enumerable, configurable.
+    return_value.set_int32(3);
+    Intercepted::kYes
+}
+
+/// Lists the supported named properties of a document.
+fn document_named_enumerator(
+    scope: &mut PinScope<'_, '_>,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, v8::Array>,
+) {
+    if DOCUMENT_RESOLVING.with(Cell::get) == 0 {
+        let _guard = DocumentResolving;
+        DOCUMENT_RESOLVING.with(|flag| flag.set(flag.get() + 1));
+        if let Some(result) = document_named_helper(
+            scope,
+            arguments,
+            "__zipDocumentNamedKeys",
+            None,
+        ) && let Some(object) = result.to_object(scope)
+        {
+            return_value.set(object.cast::<v8::Array>());
+            return;
+        }
+    }
+    return_value.set(v8::Array::new(scope, 0));
+}
+
+/// Answers one indexed property of a document as a named property.
+fn document_indexed_getter(
+    scope: &mut PinScope<'_, '_>,
+    index: u32,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) -> Intercepted {
+    if DOCUMENT_RESOLVING.with(Cell::get) > 0 {
+        return Intercepted::kNo;
+    }
+    let _guard = DocumentResolving;
+    DOCUMENT_RESOLVING.with(|flag| flag.set(flag.get() + 1));
+    let key = index.to_string();
+    let Some(result) = document_named_helper(
+        scope,
+        arguments,
+        "__zipDocumentNamedGet",
+        Some(&key),
+    ) else {
+        return Intercepted::kNo;
+    };
+    if result.is_undefined() {
+        return Intercepted::kNo;
+    }
+    return_value.set(result);
+    Intercepted::kYes
+}
+
+/// Reports whether one indexed property of a document exists.
+fn document_indexed_query(
+    scope: &mut PinScope<'_, '_>,
+    index: u32,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, v8::Integer>,
+) -> Intercepted {
+    if DOCUMENT_RESOLVING.with(Cell::get) > 0 {
+        return Intercepted::kNo;
+    }
+    let _guard = DocumentResolving;
+    DOCUMENT_RESOLVING.with(|flag| flag.set(flag.get() + 1));
+    let key = index.to_string();
+    let Some(result) = document_named_helper(
+        scope,
+        arguments,
+        "__zipDocumentNamedHas",
+        Some(&key),
+    ) else {
+        return Intercepted::kNo;
+    };
+    if !result.boolean_value(scope) {
+        return Intercepted::kNo;
+    }
+    return_value.set_int32(1);
     Intercepted::kYes
 }
 
@@ -478,10 +663,26 @@ fn build_node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s
     let kind = with_session(|session| dom::kind(&session.document, node)).flatten();
     let element_name =
         with_session(|session| session.document.element_name(node).map(str::to_owned)).flatten();
+    let is_document = kind == Some(dom::NodeKind::Document);
     let is_form = kind == Some(dom::NodeKind::Element) && element_name.as_deref() == Some("form");
     let is_select =
         kind == Some(dom::NodeKind::Element) && element_name.as_deref() == Some("select");
-    let object = if is_form {
+    let object = if is_document {
+        let template = v8::ObjectTemplate::new(scope);
+        let named = NamedPropertyHandlerConfiguration::new()
+            .getter(document_named_getter)
+            .query(document_named_query)
+            .enumerator(document_named_enumerator)
+            .flags(v8::PropertyHandlerFlags::NON_MASKING);
+        template.set_named_property_handler(named);
+        let indexed = IndexedPropertyHandlerConfiguration::new()
+            .getter(document_indexed_getter)
+            .query(document_indexed_query);
+        template.set_indexed_property_handler(indexed);
+        template
+            .new_instance(scope)
+            .unwrap_or_else(|| Object::new(scope))
+    } else if is_form {
         let template = v8::ObjectTemplate::new(scope);
         let named = NamedPropertyHandlerConfiguration::new()
             .getter(form_named_getter)
@@ -564,11 +765,13 @@ fn build_node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s
                     with_session(|session| session.document.element_name(node).map(str::to_owned))
                         .flatten();
                 let is_svg = namespace.as_deref() == Some("http://www.w3.org/2000/svg");
+                let is_mathml =
+                    namespace.as_deref() == Some("http://www.w3.org/1998/Math/MathML");
                 let is_html_option = namespace.as_deref() == Some("http://www.w3.org/1999/xhtml")
                     && local_name.as_deref() == Some("option");
                 let is_html_body = namespace.as_deref() == Some("http://www.w3.org/1999/xhtml")
                     && local_name.as_deref() == Some("body");
-                if (is_svg || is_html_option || is_html_body)
+                if (is_svg || is_mathml || is_html_option || is_html_body)
                     && interface.is_object()
                     && let Some(proto_key) = string(scope, "prototype")
                     && let Some(proto_value) = interface

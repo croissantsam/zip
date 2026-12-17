@@ -189,22 +189,21 @@ fn is_inclusive_ancestor(document: &Document, node: NodeId, of: NodeId) -> bool 
 /// Inserting a node hides its nonce, so the attribute reads empty afterwards. A
 /// move keeps it, because the node never left the tree. Only an element that
 /// carries the attribute changes.
-fn clear_nonce(node: NodeId) {
-    with_session_mut(|session| {
-        let carries = session
-            .document
-            .node(node)
-            .and_then(|node| node.data().as_element())
-            .is_some_and(|element| {
-                element
-                    .attributes()
-                    .iter()
-                    .any(|attribute| attribute.name() == "nonce")
-            });
-        if carries {
-            let _ = session.document.set_attribute(node, "nonce", "");
-        }
-    });
+fn clear_nonce(scope: &mut PinScope<'_, '_>, node: NodeId) {
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, "__zipHideNonceElement") else {
+        return;
+    };
+    let Some(value) = global.get(scope, key.into()) else {
+        return;
+    };
+    let Ok(function) = v8::Local::<v8::Function>::try_from(value) else {
+        return;
+    };
+    let wrapper = node_object(scope, node);
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    let _ = function.call(&try_catch, global.into(), &[wrapper.into()]);
 }
 
 pub(crate) fn node_append_child(
@@ -260,7 +259,7 @@ pub(crate) fn node_append_child(
     match with_session_mut(|session| dom::insert_before(&mut session.document, parent, child, None))
     {
         Some(Ok(())) => {
-            clear_nonce(child);
+            clear_nonce(scope, child);
             super::super::shadow::notify(scope, parent);
             if observing {
                 if let Some(old_parent) = old_parent {
@@ -432,7 +431,7 @@ pub(crate) fn node_insert_before(
         dom::insert_before(&mut session.document, parent, child, reference)
     }) {
         Some(Ok(())) => {
-            clear_nonce(child);
+            clear_nonce(scope, child);
             super::super::shadow::notify(scope, parent);
             if observing {
                 if let Some(old_parent) = old_parent {

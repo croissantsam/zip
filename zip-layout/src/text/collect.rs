@@ -206,7 +206,11 @@ pub(super) fn collect(
         *pending = Pending::default();
         return;
     }
-    if is_block_child(document, node, styles) {
+    if is_block_child(document, node, styles)
+        || crate::flex::is_flex(computed)
+        || crate::grid::is_grid(computed)
+        || crate::float::block_level(computed)
+    {
         return;
     }
     let (child_style, child_text) = resolve(computed, style, size_text, fonts);

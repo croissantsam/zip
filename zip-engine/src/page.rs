@@ -188,6 +188,16 @@ impl Page {
         Ok(page)
     }
 
+    /// Creates a page with a parsed XML document, such as an SVG image.
+    ///
+    /// Returns `None` when the source is not well-formed XML. The page has the
+    /// same fixed diagnostic identifiers as [`Page::from_html`] and no URL.
+    #[must_use]
+    pub fn from_xml(source: &str, viewport: ViewportSize) -> Option<Self> {
+        let document = zip_dom::xml::parse_xml(source)?;
+        Some(Self::from_document(document, viewport))
+    }
+
     /// Creates a page from a document the caller parsed.
     ///
     /// Use this for a document that is not HTML: parse the markup with

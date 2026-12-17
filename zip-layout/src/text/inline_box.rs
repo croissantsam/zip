@@ -167,11 +167,17 @@ impl InlineBox {
                 )
             })
             .fold(0.0, f32::max);
+        let contained = crate::contain_intrinsic_size(computed);
+        let auto_width = crate::length_px(computed, PropertyId::Width, available)
+            .or_else(|| contained.map(|(width, _)| width))
+            .or_else(|| crate::contain_inline_width(computed));
+        let auto_height = crate::length_px(computed, PropertyId::Height, available)
+            .or_else(|| contained.map(|(_, height)| height));
         Self {
             style,
             tokens,
-            width: crate::length_px(computed, PropertyId::Width, available),
-            height: crate::length_px(computed, PropertyId::Height, available),
+            width: auto_width,
+            height: auto_height,
             aspect: crate::aspect::read(computed),
             paint,
             align: super::style::alignment(computed, rtl),

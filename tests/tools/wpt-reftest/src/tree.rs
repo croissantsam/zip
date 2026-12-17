@@ -5,6 +5,7 @@
 //! The parser writes into it through `TreeSink` and never sees the runner.
 
 use html5lib_parser::{Namespace, TreeSink};
+use zip_dom::{Document, NodeData, NodeId};
 
 /// One node of the probe tree.
 #[derive(Debug, Default)]
@@ -14,10 +15,11 @@ struct Node {
     attributes: Vec<(String, String)>,
     parent: Option<usize>,
     children: Vec<usize>,
+    root_element: bool,
 }
 
 /// Elements whose text does not belong to the page.
-const SILENT: [&str; 5] = ["style", "script", "title", "noscript", "template"];
+const SILENT: [&str; 6] = ["style", "script", "title", "noscript", "template", "desc"];
 
 /// Elements that need a resource the engine cannot load.
 const RESOURCES: [&str; 9] = [
@@ -83,6 +85,18 @@ impl Probe {
         Self {
             nodes: vec![Node::default()],
         }
+    }
+
+    /// Builds a probe tree from a well-formed XML document, such as an SVG.
+    ///
+    /// Returns `None` when the source is not well-formed XML. The root
+    /// element is marked, so the runner does not mistake the SVG document
+    /// element for an inline `<svg>` that needs painting inside an HTML page.
+    pub(crate) fn from_xml(source: &str) -> Option<Self> {
+        let document = zip_dom::xml::parse_xml(source)?;
+        let mut probe = Self::new();
+        add_xml_children(&mut probe, &document, document.root(), 0);
+        Some(probe)
     }
 
     /// Returns the element nodes in document order.
@@ -152,7 +166,10 @@ impl Probe {
         self.nodes
             .iter()
             .filter_map(|node| {
-                let name = node.name.as_deref()?;
+                let name = local_name(node.name.as_deref()?);
+                if node.root_element && name.eq_ignore_ascii_case("svg") {
+                    return None;
+                }
                 if !RESOURCES
                     .iter()
                     .any(|resource| name.eq_ignore_ascii_case(resource))
@@ -179,7 +196,7 @@ impl Probe {
         let mut pending = vec![0];
         while let Some(node) = pending.pop() {
             let current = &self.nodes[node];
-            if let Some(name) = current.name.as_deref() {
+            if let Some(name) = current.name.as_deref().map(local_name) {
                 if name.eq_ignore_ascii_case("template") {
                     continue;
                 }
@@ -200,7 +217,7 @@ impl Probe {
         let mut pending = vec![0];
         while let Some(node) = pending.pop() {
             let current = &self.nodes[node];
-            if let Some(name) = current.name.as_deref() {
+            if let Some(name) = current.name.as_deref().map(local_name) {
                 if name.eq_ignore_ascii_case("template") {
                     continue;
                 }
@@ -231,6 +248,7 @@ impl Probe {
             if node
                 .name
                 .as_deref()
+                .map(local_name)
                 .is_some_and(|name| name.eq_ignore_ascii_case("style"))
             {
                 for child in &node.children {
@@ -249,7 +267,7 @@ impl Probe {
     /// Reports whether a `link` element names a stylesheet.
     pub(crate) fn has_stylesheet_link(&self) -> bool {
         self.nodes.iter().any(|node| {
-            node.name.as_deref() == Some("link")
+            node.name.as_deref().map(local_name) == Some("link")
                 && node.attributes.iter().any(|attribute| {
                     attribute.0.eq_ignore_ascii_case("rel")
                         && attribute
@@ -397,6 +415,47 @@ fn names_no_family(word: &str) -> bool {
     word.chars()
         .next()
         .is_some_and(|first| first.is_ascii_digit() || first == '.' || first == '/')
+}
+
+/// Returns the local part of a qualified name, without its prefix.
+fn local_name(name: &str) -> &str {
+    name.rsplit_once(':').map_or(name, |(_, local)| local)
+}
+
+/// Copies the children of one XML node into the probe tree.
+fn add_xml_children(probe: &mut Probe, document: &Document, node: NodeId, parent: usize) {
+    let Some(current) = document.node(node) else {
+        return;
+    };
+    for child in current.children() {
+        let Some(child_node) = document.node(*child) else {
+            continue;
+        };
+        let index = match child_node.data() {
+            NodeData::Element(element) => probe.push(Node {
+                name: Some(element.name().to_owned()),
+                attributes: element
+                    .attributes()
+                    .iter()
+                    .map(|attribute| (attribute.name().to_owned(), attribute.value().to_owned()))
+                    .collect(),
+                parent: Some(parent),
+                root_element: node == document.root(),
+                ..Node::default()
+            }),
+            NodeData::Text(text) | NodeData::Cdata(text) => probe.push(Node {
+                text: Some(text.clone()),
+                parent: Some(parent),
+                ..Node::default()
+            }),
+            _ => probe.push(Node {
+                parent: Some(parent),
+                ..Node::default()
+            }),
+        };
+        probe.nodes[parent].children.push(index);
+        add_xml_children(probe, document, *child, index);
+    }
 }
 
 impl TreeSink for Probe {

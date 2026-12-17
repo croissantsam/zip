@@ -91,7 +91,7 @@ const MOVE: &str = r#"
     var parent = node.parentNode;
     // A move keeps the nonce of the node, while the insertion at its end
     // empties it, so the value is put back after the move.
-    var nonce = node.nodeType === 1 ? node.getAttribute('nonce') : null;
+    var nonce = node.nodeType === 1 && typeof node.nonce === 'string' ? node.nonce : null;
     // A move runs no post-connection step: an inserted script does not run
     // and a script element that receives text stays quiet.
     var suppressed = globalThis.__zipSuppressConnection;
@@ -133,7 +133,7 @@ const MOVE: &str = r#"
       globalThis.__zipSuppressFrameUnload = suppressUnload;
     }
     if (nonce !== null) {
-      node.setAttribute('nonce', nonce);
+      node.nonce = nonce;
     }
 
     // A move keeps the custom elements connected and runs their move

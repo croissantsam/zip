@@ -77,6 +77,7 @@ mod offset;
 mod shadow;
 mod shift;
 mod style;
+mod svg;
 mod text;
 mod transform;
 mod types;
@@ -86,8 +87,8 @@ pub use color::Gradient;
 pub use font::FontSet;
 pub use types::{
     BODY_MARGIN, Background, BlockBox, BorderStyle, BoxShadow, Clip, ContainingBlock, CornerShape,
-    Decoration, Glyph, ImageLayer, Layout, MAX_CLIP_POINTS, ObjectFit, Outline, Rule, TextRun,
-    Transform,
+    Decoration, Glyph, ImageLayer, Layout, MAX_CLIP_POINTS, ObjectFit, Outline, Rule, SvgShape,
+    TextRun, Transform,
 };
 
 pub(crate) use absolute::layout_absolute;
@@ -140,6 +141,12 @@ pub fn layout_page_with_images(
     fonts: &FontSet,
     image_sizes: &HashMap<String, ImageSize>,
 ) -> Layout {
+    if let Some(shapes) = svg::layout_svg_document(document, viewport) {
+        return Layout {
+            svg: shapes,
+            ..Layout::default()
+        };
+    }
     let Some(body) = find_body(document) else {
         return Layout::default();
     };
@@ -436,6 +443,7 @@ pub fn layout_page_with_images(
         children,
         text: runs,
         rules,
+        svg: Vec::new(),
         image_urls,
     }
 }

@@ -232,6 +232,9 @@ pub(crate) fn max_content_width(
     if let Some((intrinsic, _)) = crate::contain_intrinsic_size(styles.get(node)) {
         return intrinsic;
     }
+    if let Some(width) = crate::contain_inline_width(styles.get(node)) {
+        return width;
+    }
     if crate::grid::is_grid(styles.get(node))
         && let Some(width) =
             crate::grid_style::intrinsic_width(styles.get(node), available.max(0.0))
@@ -314,6 +317,9 @@ pub(crate) fn min_content_width(
     let (style, text) = block_style(document, styles, node, fonts);
     if let Some((intrinsic, _)) = crate::contain_intrinsic_size(styles.get(node)) {
         return intrinsic;
+    }
+    if let Some(width) = crate::contain_inline_width(styles.get(node)) {
+        return width;
     }
     if crate::grid::is_grid(styles.get(node))
         && let Some(width) =

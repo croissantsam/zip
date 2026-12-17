@@ -1407,7 +1407,9 @@ name = "zip-js"
 version = "0.1.0"
 dependencies = [
  "html5lib-parser",
+ "miniz_oxide 0.8.9",
  "symphonia",
+ "ttf-parser",
  "v8",
  "zip-dom",
  "zip-net",
@@ -1484,6 +1486,7 @@ dependencies = [
  "html5lib-parser",
  "png",
  "zip-conformance",
+ "zip-dom",
  "zip-engine",
 ]
 

@@ -220,11 +220,19 @@ const CLASSES: &str = r#"
     });
   }
 
+  function namedAccessor(fn, name) {
+    Object.defineProperty(fn, 'name', { value: name, configurable: true });
+    return fn;
+  }
   function interfaceNamed(name, parent) {
     var constructor = illegal(name);
-    constructor.prototype = Object.create(parent.prototype);
-    define(constructor.prototype, 'constructor', constructor);
-    Object.defineProperty(constructor.prototype, Symbol.toStringTag, {
+    Object.setPrototypeOf(constructor, parent);
+    var prototype = Object.create(parent.prototype);
+    Object.defineProperty(constructor, 'prototype', {
+      value: prototype, writable: false, enumerable: false, configurable: false
+    });
+    define(prototype, 'constructor', constructor);
+    Object.defineProperty(prototype, Symbol.toStringTag, {
       value: name, configurable: true
     });
     Object.defineProperty(constructor, '__zipRealmGlobal', {
@@ -277,6 +285,14 @@ const CLASSES: &str = r#"
   var HTMLMediaElement = interfaceNamed('HTMLMediaElement', HTMLElement);
   var MathMLElement = interfaceNamed('MathMLElement', Element);
   var MathMLAnchorElement = interfaceNamed('MathMLAnchorElement', MathMLElement);
+  function mathmlAnchorReceiver(receiver) {
+    if (receiver === null || typeof receiver !== 'object' ||
+        receiver.nodeType !== 1 || receiver.localName !== 'a' ||
+        receiver.namespaceURI !== 'http://www.w3.org/1998/Math/MathML') {
+      throw new TypeError('Illegal invocation');
+    }
+    return receiver;
+  }
   function mathmlAnchorUrl(element) {
     var raw = plainGet(element, 'href');
     if (raw === null) return null;
@@ -294,49 +310,51 @@ const CLASSES: &str = r#"
    'pathname', 'search', 'hash'].forEach(function (part) {
     Object.defineProperty(MathMLAnchorElement.prototype, part, {
       configurable: true, enumerable: true,
-      get: function () {
-        var url = mathmlAnchorUrl(this);
+      get: namedAccessor(function () {
+        var url = mathmlAnchorUrl(mathmlAnchorReceiver(this));
         if (url === null) return part === 'protocol' ? ':' : '';
         return String(url[part]);
-      },
-      set: function (value) {
-        var url = mathmlAnchorUrl(this);
+      }, 'get ' + part),
+      set: namedAccessor(function (value) {
+        var element = mathmlAnchorReceiver(this);
+        var url = mathmlAnchorUrl(element);
         if (url === null) return;
         try {
           url[part] = String(value);
-          this.setAttribute('href', url.href);
+          element.setAttribute('href', url.href);
         } catch (error) {}
-      }
+      }, 'set ' + part)
     });
   });
   Object.defineProperty(MathMLAnchorElement.prototype, 'origin', {
     configurable: true, enumerable: true,
-    get: function () {
-      var url = mathmlAnchorUrl(this);
+    get: namedAccessor(function () {
+      var url = mathmlAnchorUrl(mathmlAnchorReceiver(this));
       return url === null ? '' : String(url.origin);
-    }
+    }, 'get origin')
   });
   Object.defineProperty(MathMLAnchorElement.prototype, 'href', {
     configurable: true, enumerable: true,
-    get: function () {
-      var raw = plainGet(this, 'href');
+    get: namedAccessor(function () {
+      var element = mathmlAnchorReceiver(this);
+      var raw = plainGet(element, 'href');
       if (raw === null) return '';
-      var url = mathmlAnchorUrl(this);
+      var url = mathmlAnchorUrl(element);
       return url === null ? String(raw) : url.href;
-    },
-    set: function (value) { this.setAttribute('href', String(value)); }
+    }, 'get href'),
+    set: namedAccessor(function (value) {
+      mathmlAnchorReceiver(this).setAttribute('href', String(value));
+    }, 'set href')
   });
   Object.defineProperty(MathMLAnchorElement.prototype, 'target', {
     configurable: true, enumerable: true,
-    get: function () {
-      var raw = plainGet(this, 'target');
+    get: namedAccessor(function () {
+      var raw = plainGet(mathmlAnchorReceiver(this), 'target');
       return raw === null ? '' : String(raw);
-    },
-    set: function (value) { this.setAttribute('target', String(value)); }
-  });
-  Object.defineProperty(MathMLAnchorElement.prototype, 'toString', {
-    configurable: true, writable: true,
-    value: function toString() { return String(this.href); }
+    }, 'get target'),
+    set: namedAccessor(function (value) {
+      mathmlAnchorReceiver(this).setAttribute('target', String(value));
+    }, 'set target')
   });
   define(HTMLMediaElement, 'NETWORK_EMPTY', 0);
   define(HTMLMediaElement, 'NETWORK_IDLE', 1);
@@ -5935,6 +5953,7 @@ fn call_clone_hook(scope: &mut PinScope<'_, '_>, name: &str, source: NodeId, cop
 /// Copies form-control state from a node to its clone.
 pub(crate) fn copy_clone_state(scope: &mut PinScope<'_, '_>, source: NodeId, copy: NodeId) {
     call_clone_hook(scope, "__zipCopyCloneState", source, copy);
+    call_clone_hook(scope, "__zipCopyNonce", source, copy);
 }
 
 /// Tells the form-control state hook that an attribute changed.

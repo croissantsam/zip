@@ -412,6 +412,11 @@ fn run_document(server: &Server, path: &str) -> FileOutcome {
         csp_joined.push_str(&combined_report_only);
     }
     let csp_header = (!csp_joined.is_empty()).then_some(csp_joined.as_str());
+    let set_cookie_values: Vec<String> = headers
+        .iter()
+        .filter(|(name, _)| name.eq_ignore_ascii_case("set-cookie"))
+        .map(|(_, value)| value.clone())
+        .collect();
     let variants = html_variants(&html);
     if variants.is_empty() {
         return run_html(
@@ -421,6 +426,7 @@ fn run_document(server: &Server, path: &str) -> FileOutcome {
             referrer_policy,
             upgrade_insecure,
             csp_header,
+            &set_cookie_values,
         );
     }
     let mut combined = FileOutcome {
@@ -444,6 +450,7 @@ fn run_document(server: &Server, path: &str) -> FileOutcome {
             referrer_policy,
             upgrade_insecure,
             csp_header,
+            &set_cookie_values,
         );
         combined.tests += outcome.tests;
         combined.passed += outcome.passed;
@@ -583,6 +590,11 @@ fn run_script_test(server: &Server, path: &str) -> FileOutcome {
         csp_joined.push_str(&combined_report_only);
     }
     let csp_header = (!csp_joined.is_empty()).then_some(csp_joined.as_str());
+    let set_cookie_values: Vec<String> = headers
+        .iter()
+        .filter(|(name, _)| name.eq_ignore_ascii_case("set-cookie"))
+        .map(|(_, value)| value.clone())
+        .collect();
     run_html(
         server,
         path,
@@ -590,6 +602,7 @@ fn run_script_test(server: &Server, path: &str) -> FileOutcome {
         referrer_policy,
         upgrade_insecure,
         csp_header,
+        &set_cookie_values,
     )
 }
 
@@ -630,6 +643,7 @@ fn run_xml_document(server: &Server, path: &str) -> FileOutcome {
         None,
         false,
         None,
+        &[],
     )
 }
 
@@ -646,6 +660,7 @@ fn run_html(
     referrer_policy: Option<&str>,
     upgrade_insecure: bool,
     csp_header: Option<&str>,
+    set_cookies: &[String],
 ) -> FileOutcome {
     let url = format!("{}/{path}", page_origin(server, path));
     let viewport = ViewportSize::new(1024, 768);
@@ -660,6 +675,7 @@ fn run_html(
         referrer_policy,
         upgrade_insecure,
         csp_header,
+        set_cookies,
     )
 }
 
@@ -698,6 +714,7 @@ fn run_scripts(
     referrer_policy: Option<&str>,
     upgrade_insecure: bool,
     csp_header: Option<&str>,
+    set_cookies: &[String],
 ) -> FileOutcome {
     if extraction.module {
         return skipped(path, "ES module test needs module loading");
@@ -817,6 +834,12 @@ fn run_scripts(
         Ok(realm) => realm,
         Err(error) => return failure(path, format!("cannot open a script realm: {error}")),
     };
+    for cookie in set_cookies {
+        let source = format!("document.cookie = {cookie:?};");
+        if let Err(error) = realm.eval(&source) {
+            return failure(path, format!("cannot set the document cookie: {error}"));
+        }
+    }
     if let Some(policy) = referrer_policy {
         let source = format!("document.__zipReferrerPolicy = {policy:?};");
         if let Err(error) = realm.eval(&source) {
@@ -836,7 +859,7 @@ fn run_scripts(
         let enforce = parts.next().unwrap_or("");
         let report_only = parts.next();
         if !enforce.is_empty() {
-            let source = format!("__zipCSPAddPolicy(document, {enforce:?}, 'enforce');");
+            let source = format!("__zipCSPAddPolicy(document, {enforce:?}, 'enforce', 'header');");
             if let Err(error) = realm.eval(&source) {
                 return failure(path, format!("cannot add the document CSP: {error}"));
             }
@@ -844,7 +867,7 @@ fn run_scripts(
         if let Some(report_only) = report_only
             && !report_only.is_empty()
         {
-            let source = format!("__zipCSPAddPolicy(document, {report_only:?}, 'report-only');");
+            let source = format!("__zipCSPAddPolicy(document, {report_only:?}, 'report-only', 'header');");
             if let Err(error) = realm.eval(&source) {
                 return failure(path, format!("cannot add the report-only CSP: {error}"));
             }
@@ -930,6 +953,18 @@ struct ResourceTarget {
 /// A path that leaves the suite, an empty path and a path with a backslash
 /// give `None`. Only loopback origins are accepted.
 fn resolve_resource(origin: &str, base: &Path, url: &str) -> Option<ResourceTarget> {
+    let origin_scheme = origin
+        .split_once("://")
+        .map(|(scheme, _)| scheme)
+        .unwrap_or("");
+    let origin_authority = origin
+        .split_once("://")
+        .map(|(_, rest)| rest.split('/').next().unwrap_or(""))
+        .unwrap_or("");
+    let origin_port = origin_authority
+        .rsplit_once(':')
+        .map(|(_, port)| port)
+        .unwrap_or("");
     let (request_origin, rest) = if let Some((scheme, rest)) = url.split_once("://") {
         if scheme != "http" && scheme != "https" {
             return None;
@@ -938,6 +973,14 @@ fn resolve_resource(origin: &str, base: &Path, url: &str) -> Option<ResourceTarg
         if !is_loopback_authority(authority) {
             return None;
         }
+        let authority = if !authority.contains(':')
+            && !origin_port.is_empty()
+            && scheme == origin_scheme
+        {
+            format!("{authority}:{origin_port}")
+        } else {
+            authority.to_owned()
+        };
         (format!("{scheme}://{authority}"), format!("/{path}"))
     } else {
         (origin.to_owned(), url.to_owned())
@@ -1036,6 +1079,7 @@ fn frame_source(
                 refresh: None,
                 content_security_policy: Vec::new(),
                 content_security_policy_report_only: Vec::new(),
+                allow_csp_from: None,
                 url: target.url.clone(),
                 url_list: vec![target.url],
             });
@@ -1103,6 +1147,7 @@ fn frame_source(
         refresh: header("refresh"),
         content_security_policy,
         content_security_policy_report_only,
+        allow_csp_from: header("allow-csp-from"),
         url: response.url,
         url_list: response.url_list,
     })
@@ -1331,7 +1376,10 @@ fn is_loopback_authority(authority: &str) -> bool {
 }
 
 /// The longest time one test file may run before the harness stops it.
-const FILE_TIME_LIMIT: Duration = Duration::from_secs(180);
+///
+/// A slow script file can take about three minutes alone and longer while
+/// other builds share the machine, so the limit leaves room above that.
+const FILE_TIME_LIMIT: Duration = Duration::from_secs(300);
 
 /// Reads the image files that the `img` elements of a document name.
 ///

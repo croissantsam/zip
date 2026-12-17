@@ -43,10 +43,12 @@ same harness. The `wpt.svg.expectations`, `wpt.referrer-policy.expectations`,
 their areas, through the same harness. The `wpt.conformance-checkers.expectations` entries cover
 `conformance-checkers/`, run by `zip-wpt-validator` against the
 `markup-validator` brick. The `wpt.fetch.expectations` entries cover `fetch/`, through the same harness. The `wpt.cookies.expectations` and
-`wpt.xhr.expectations` entries cover `cookies/` and `xhr/` the same way. The
-`wpt.css.expectations` entries cover the `css/` testharness cases, run by
+`wpt.xhr.expectations` entries cover `cookies/` and `xhr/` the same way. The `wpt.css.expectations` entries cover the `css/` testharness cases, run by
 `zip-wpt-harness`; reftests and support files without a testharness script are
-not recorded there. The `wpt.url.expectations` entries cover the JSON cases of
+not recorded there. `zip-wpt-reftest` also accepts an `svg/` filter and renders
+root `.svg` documents, but the full `svg/` reftest set stays in
+`wpt.svg.expectations` as harness skips until a full reftest baseline moves
+that ownership. The `wpt.url.expectations` entries cover the JSON cases of
 `url/`, run by `zip-wpt-url` against the `whatwg-url-parser` brick. The
 `wpt.url-harness.expectations` entries cover the `.html` and `.xhtml` documents
 and the script tests of `url/`, run by `zip-wpt-harness`.

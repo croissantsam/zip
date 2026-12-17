@@ -935,9 +935,13 @@ const CLASSES: &str = r#"
     'animation-timing-function background background-color ' +
     'background-image border border-bottom border-collapse border-color border-left ' +
     'border-bottom-width border-left-width border-right-width border-top-width ' +
+    'block-size inline-size min-block-size max-block-size min-inline-size max-inline-size ' +
+    'padding-block-start padding-block-end padding-inline-start padding-inline-end ' +
+    'margin-block-start margin-block-end margin-inline-start margin-inline-end ' +
+    'contain-intrinsic-inline-size contain-intrinsic-block-size ' +
     'border-radius border-right border-spacing border-style border-top border-width ' +
     'bottom box-shadow box-sizing caption-side clear clip clip-path clip-rule color ' +
-    'color-interpolation column-count ' +
+    'color-interpolation color-scheme column-count ' +
     'content-visibility ' +
     'baseline-source baseline-shift column-gap content cursor cx cy d direction display ' +
     'dominant-baseline empty-cells ' +
@@ -1132,6 +1136,14 @@ const CLASSES: &str = r#"
     var tag = String(element.localName || '').toLowerCase();
     if (element.namespaceURI === MATHML_NS) {
       if (tag === 'annotation' || tag === 'annotation-xml') return 'none';
+      var mathParent = element.parentNode;
+      if (isMathmlElement(mathParent)) {
+        var parentTag = String(mathParent.localName || '').toLowerCase();
+        if ((parentTag === 'semantics' || parentTag === 'maction') &&
+            childElementIndex(mathParent, element) > 0) {
+          return 'none';
+        }
+      }
       if (tag === 'math') {
         var mathDisplay = typeof element.getAttribute === 'function'
           ? element.getAttribute('display') : null;
@@ -2599,12 +2611,29 @@ const CLASSES: &str = r#"
       }
     }
     var depth = parentDepth + increment;
-    var scriptlevel = mathmlAttribute(element, 'scriptlevel');
-    if (scriptlevel !== null) {
-      if (/^\d+$/.test(scriptlevel)) {
-        depth = parseInt(scriptlevel, 10);
-      } else if (/^[+-]\d+$/.test(scriptlevel)) {
-        depth = parentDepth + parseInt(scriptlevel, 10);
+    var cssDepth = elementRaw(element, 'math-depth', false);
+    var cssHandled = false;
+    if (cssDepth !== null) {
+      var rawDepth = String(cssDepth.raw).trim().toLowerCase();
+      var addMatch = /^add\((\d+)\)$/.exec(rawDepth);
+      if (rawDepth === 'auto-add') {
+        cssHandled = true;
+      } else if (addMatch !== null) {
+        depth = parentDepth + parseInt(addMatch[1], 10);
+        cssHandled = true;
+      } else if (/^\d+$/.test(rawDepth)) {
+        depth = parseInt(rawDepth, 10);
+        cssHandled = true;
+      }
+    }
+    if (!cssHandled) {
+      var scriptlevel = mathmlAttribute(element, 'scriptlevel');
+      if (scriptlevel !== null) {
+        if (/^\d+$/.test(scriptlevel)) {
+          depth = parseInt(scriptlevel, 10);
+        } else if (/^[+-]\d+$/.test(scriptlevel)) {
+          depth = parentDepth + parseInt(scriptlevel, 10);
+        }
       }
     }
     return depth;
@@ -2629,6 +2658,19 @@ const CLASSES: &str = r#"
     var match = /^(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))([a-zA-Z%]+)$/.exec(raw);
     if (match === null) return raw;
     return match[1] + match[2].toLowerCase();
+  }
+  function inheritedFontFamilyOf(element) {
+    var node = element;
+    var sawMathml = false;
+    var guard = 0;
+    while (node !== null && node !== undefined && node.nodeType === 1 && guard < 64) {
+      if (isMathmlElement(node)) sawMathml = true;
+      var found = elementRaw(node, 'font-family', false);
+      if (found !== null) return String(found.raw).trim();
+      node = node.parentNode;
+      guard++;
+    }
+    return sawMathml ? 'math' : '';
   }
   function inheritedDirectionOf(element) {
     var node = element.parentNode;
@@ -2879,18 +2921,50 @@ const CLASSES: &str = r#"
     }
     return attribute;
   }
+  function metaColorSchemeValue(element) {
+    var document_ = element && element.ownerDocument
+      ? element.ownerDocument : globalThis.document;
+    if (document_ === null || document_ === undefined ||
+        typeof document_.querySelectorAll !== 'function') return 'light';
+    var metas;
+    try { metas = document_.querySelectorAll('meta'); } catch (error) { return 'light'; }
+    for (var index = 0; index < metas.length; index++) {
+      var meta = metas[index];
+      if (meta === null || meta === undefined || meta.nodeType !== 1) continue;
+      if (meta.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue;
+      var name = meta.getAttribute('name');
+      if (name === null || name === undefined) continue;
+      if (String(name).trim().toLowerCase() !== 'color-scheme') continue;
+      var content = meta.getAttribute('content');
+      if (content === null || content === undefined) continue;
+      var tokens = String(content).trim().toLowerCase().split(/[\t\n\f\r ]+/);
+      var valid = tokens.length > 0;
+      var hasLight = false;
+      var hasDark = false;
+      for (var at = 0; at < tokens.length; at++) {
+        var token = tokens[at];
+        if (token === 'light') hasLight = true;
+        else if (token === 'dark') hasDark = true;
+        else if (token !== 'only' && token !== 'normal') { valid = false; break; }
+      }
+      if (!valid || (!hasLight && !hasDark && tokens.indexOf('normal') === -1)) continue;
+      return hasDark && !hasLight ? 'dark' : 'light';
+    }
+    return 'light';
+  }
   function colorSchemeOf(element) {
     var node = element;
     while (node !== null && node !== undefined && node.nodeType === 1) {
       var found = elementRaw(node, 'color-scheme', false);
       if (found !== null) {
         var lower = String(found.raw).trim().toLowerCase();
+        if (lower === 'normal') return metaColorSchemeValue(node);
         if (lower.indexOf('dark') !== -1 && lower.indexOf('light') === -1) return 'dark';
         if (lower.indexOf('light') !== -1) return 'light';
       }
       node = node.parentNode;
     }
-    return 'light';
+    return metaColorSchemeValue(element);
   }
   function canvasTextColor(element) {
     return colorSchemeOf(element) === 'dark'
@@ -2949,7 +3023,12 @@ const CLASSES: &str = r#"
         element.localName === 'dialog') {
       return canvasTextColor(element);
     }
-    return computedColorOf(element.parentNode, depth + 1);
+    var parentColorNode = element.parentNode;
+    if (parentColorNode === null || parentColorNode === undefined ||
+        parentColorNode.nodeType !== 1) {
+      return canvasTextColor(element);
+    }
+    return computedColorOf(parentColorNode, depth + 1);
   }
   function fontSizeValue(raw, parentSize) {
     var text = String(raw).trim();
@@ -3034,6 +3113,7 @@ const CLASSES: &str = r#"
   function mathRootProperty(name, raw, fontSize) {
     var text = String(raw).trim();
     var lower = text.toLowerCase();
+    if (name === 'font-family') return text === '' ? null : text;
     if (name === 'direction') return lower === 'rtl' ? 'rtl' : 'ltr';
     if (name === 'writing-mode') return 'horizontal-tb';
     if (name === 'font-style') {
@@ -3060,6 +3140,7 @@ const CLASSES: &str = r#"
     var defaults = {
       'direction': 'ltr',
       'writing-mode': 'horizontal-tb',
+      'font-family': 'math',
       'text-indent': '0px',
       'letter-spacing': 'normal',
       'line-height': 'normal',
@@ -3217,6 +3298,22 @@ const CLASSES: &str = r#"
     }
     return def.initial;
   }
+  function absolutizeCssUrls(value, element) {
+    if (typeof value !== 'string' || value.toLowerCase().indexOf('url(') === -1) return value;
+    var base = '';
+    try {
+      var document_ = element.ownerDocument || globalThis.document;
+      base = document_ && typeof document_.baseURI === 'string'
+        ? document_.baseURI : (globalThis.location ? globalThis.location.href : '');
+    } catch (error) { base = ''; }
+    if (base === '' || typeof globalThis.URL !== 'function') return value;
+    return value.replace(/url\(\s*([\"']?)([^\"')]*)\1\s*\)/gi,
+      function (whole, quote, href) {
+        if (href === '' || href.charAt(0) === '#') return whole;
+        try { return 'url(\"' + new globalThis.URL(href, base).href + '\")'; }
+        catch (error) { return whole; }
+      });
+  }
   function absolutizeUrlValue(value, element) {
     if (typeof value !== 'string' || value.indexOf('url(') !== 0) return value;
     var match = /^url\(\s*(['"]?)([^'")]*)\1\s*\)/i.exec(value);
@@ -3284,6 +3381,25 @@ const CLASSES: &str = r#"
     if (named !== null) return named;
     if (normalized === 'transparent') return 'rgba(0, 0, 0, 0)';
     return normalized;
+  }
+
+  function backgroundShorthandImage(raw) {
+    var text = String(raw);
+    var depth = 0;
+    var head = text;
+    for (var i = 0; i < text.length; i++) {
+      var ch = text.charAt(i);
+      if (ch === '(') depth += 1;
+      else if (ch === ')') depth -= 1;
+      else if (ch === ',' && depth === 0) { head = text.slice(0, i); break; }
+    }
+    var match = /url\(\s*(['"]?)([^'")]*)\1\s*\)/i.exec(head);
+    if (match !== null) return match[0];
+    if (/gradient\s*\(/i.test(head)) {
+      var gradient = /([a-z-]*gradient\s*\([^)]*\))/i.exec(head);
+      if (gradient !== null) return gradient[1];
+    }
+    return 'none';
   }
 
   // The color of a `background` shorthand value, or null when it has none.
@@ -3424,6 +3540,21 @@ const CLASSES: &str = r#"
     for (var at = 0; at < inline.length; at++) {
       put(items, inline[at].name, inline[at].value, inline[at].important);
     }
+    if (typeof globalThis.__zipSvgAnimatedValue === 'function' &&
+        elementHasAnimations(element)) {
+      var animatedNames = ['display', 'position', 'float'];
+      for (var ai = 0; ai < animatedNames.length; ai++) {
+        var animatedName = animatedNames[ai];
+        if (find(items, animatedName) !== -1) continue;
+        try {
+          var animatedValue = globalThis.__zipSvgAnimatedValue(element, animatedName);
+          if (animatedValue !== null && animatedValue !== undefined &&
+              String(animatedValue).trim() !== '') {
+            put(items, animatedName, String(animatedValue).trim(), false);
+          }
+        } catch (error) {}
+      }
+    }
     if (element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
         inNonRenderedSvg(element)) {
       if (find(items, 'width') === -1) put(items, 'width', 'auto', false);
@@ -3504,6 +3635,9 @@ const CLASSES: &str = r#"
       }
       if (find(items, 'overflow') === -1) put(items, 'overflow', 'auto', false);
     }
+    if (find(items, 'color-scheme') === -1) {
+      put(items, 'color-scheme', 'normal', false);
+    }
     var computedColor = computedColorOf(element, 0);
     put(items, 'color', computedColor, false);
     var colorPosition = find(items, 'color');
@@ -3539,6 +3673,12 @@ const CLASSES: &str = r#"
         if (normalizedBg !== null) items[bgColorPosition].value = normalizedBg;
       }
     }
+    if (find(items, 'background-image') === -1) {
+      var shorthandPos = find(items, 'background');
+      var shorthandImage = shorthandPos !== -1
+        ? backgroundShorthandImage(items[shorthandPos].value) : 'none';
+      put(items, 'background-image', shorthandImage, false);
+    }
     if (find(items, 'content-visibility') === -1) {
       put(items, 'content-visibility', hiddenUntilFound(element) ? 'hidden' : 'visible', false);
     }
@@ -3563,12 +3703,38 @@ const CLASSES: &str = r#"
       if (find(items, 'math-style') === -1) {
         put(items, 'math-style', mathStyleOf(element), false);
       }
-      if (find(items, 'math-depth') === -1) {
-        put(items, 'math-depth', String(mathDepthFor(element)), false);
-      }
+      put(items, 'math-depth', String(mathDepthFor(element)), false);
       if (find(items, 'math-shift') === -1) {
         put(items, 'math-shift', 'normal', false);
       }
+      if (mathTag === 'merror' && find(items, 'border') === -1) {
+        if (find(items, 'border-style') === -1) put(items, 'border-style', 'solid', false);
+        if (find(items, 'border-width') === -1) put(items, 'border-width', '1px', false);
+        if (find(items, 'border-color') === -1) put(items, 'border-color', 'rgb(255, 0, 0)', false);
+      }
+      if (mathTag === 'mphantom') {
+        put(items, 'visibility', 'hidden', false);
+      }
+      var mathDisplay = find(items, 'display');
+      if (mathDisplay !== -1) {
+        var mathDisplayValue = String(items[mathDisplay].value).trim().toLowerCase();
+        if (mathDisplayValue === 'contents') {
+          put(items, 'display', 'none', false);
+          mathDisplayValue = 'none';
+        }
+        var mathPositionPos = find(items, 'position');
+        var mathPositionValue = mathPositionPos === -1 ? 'static'
+          : String(items[mathPositionPos].value).trim().toLowerCase();
+        var mathFloatPos = find(items, 'float');
+        var mathFloatValue = mathFloatPos === -1 ? 'none'
+          : String(items[mathFloatPos].value).trim().toLowerCase();
+        if ((mathPositionValue === 'absolute' || mathPositionValue === 'fixed' ||
+             mathFloatValue === 'left' || mathFloatValue === 'right') &&
+            (mathDisplayValue === 'inline' || mathDisplayValue === 'inline-block')) {
+          put(items, 'display', 'block', false);
+        }
+      }
+      put(items, 'writing-mode', 'horizontal-tb', false);
       if (find(items, 'text-transform') === -1) {
         if (mathTag === 'mi') {
           put(items, 'text-transform', 'math-auto', false);
@@ -3577,7 +3743,68 @@ const CLASSES: &str = r#"
           put(items, 'text-transform', inheritedTransform, false);
         }
       }
+      var mathDirPos = find(items, 'direction');
+      var mathRtl = mathDirPos !== -1 &&
+        String(items[mathDirPos].value).trim().toLowerCase() === 'rtl';
+      var inlineStart = mathRtl ? 'right' : 'left';
+      var inlineEnd = mathRtl ? 'left' : 'right';
+      var logicalPrefixes = ['padding', 'margin'];
+      for (var lp = 0; lp < logicalPrefixes.length; lp++) {
+        var prefix = logicalPrefixes[lp];
+        var inlineShort = find(items, prefix + '-inline');
+        if (inlineShort !== -1) {
+          var inlineValue = items[inlineShort].value;
+          var inlineImportant = items[inlineShort].important;
+          if (find(items, prefix + '-left') === -1) {
+            put(items, prefix + '-left', inlineValue, inlineImportant);
+          }
+          if (find(items, prefix + '-right') === -1) {
+            put(items, prefix + '-right', inlineValue, inlineImportant);
+          }
+        }
+        var blockShort = find(items, prefix + '-block');
+        if (blockShort !== -1) {
+          var blockValue = items[blockShort].value;
+          var blockImportant = items[blockShort].important;
+          if (find(items, prefix + '-top') === -1) {
+            put(items, prefix + '-top', blockValue, blockImportant);
+          }
+          if (find(items, prefix + '-bottom') === -1) {
+            put(items, prefix + '-bottom', blockValue, blockImportant);
+          }
+        }
+        if (prefix === 'padding' && mathTag === 'mfrac' &&
+            find(items, 'padding') === -1 &&
+            find(items, 'padding-inline') === -1 &&
+            find(items, 'padding-block') === -1 &&
+            find(items, 'padding-left') === -1 &&
+            find(items, 'padding-right') === -1 &&
+            find(items, 'padding-inline-start') === -1 &&
+            find(items, 'padding-inline-end') === -1) {
+          put(items, 'padding-left', '1px', false);
+          put(items, 'padding-right', '1px', false);
+        }
+        var sideMap = [
+          [prefix + '-block-start', prefix + '-top'],
+          [prefix + '-block-end', prefix + '-bottom'],
+          [prefix + '-inline-start', prefix + '-' + inlineStart],
+          [prefix + '-inline-end', prefix + '-' + inlineEnd]
+        ];
+        for (var sm = 0; sm < sideMap.length; sm++) {
+          var logPos = find(items, sideMap[sm][0]);
+          var physPos = find(items, sideMap[sm][1]);
+          if (logPos !== -1 && physPos === -1) {
+            put(items, sideMap[sm][1], items[logPos].value, items[logPos].important);
+          } else if (physPos !== -1 && logPos === -1) {
+            put(items, sideMap[sm][0], items[physPos].value, items[physPos].important);
+          }
+        }
+      }
       if (mathTag === 'math') mathRootDefaults(items, preFontSize);
+    }
+    if (find(items, 'font-family') === -1) {
+      var inheritedFamily = inheritedFontFamilyOf(element);
+      if (inheritedFamily !== '') put(items, 'font-family', inheritedFamily, false);
     }
     if (element.namespaceURI === 'http://www.w3.org/1999/xhtml') {
       var htmlCtx = {
@@ -3653,6 +3880,10 @@ const CLASSES: &str = r#"
       }
       put(items, 'marker', markerValue, false);
     }
+    var resolvedBgImage = find(items, 'background-image');
+    if (resolvedBgImage !== -1) {
+      items[resolvedBgImage].value = absolutizeCssUrls(items[resolvedBgImage].value, element);
+    }
     if (SNAPSHOT_SHEETS !== null) SNAPSHOT_SHEETS.set(element, items);
     return items;
   }
@@ -3701,6 +3932,7 @@ const CLASSES: &str = r#"
       dialogState,
       popoverState,
       focusState,
+      metaColorSchemeValue(element),
       attributesKey(element),
       String(nodeKey(element.parentNode)),
       String(nodeKey(element.previousElementSibling)),
@@ -3971,6 +4203,18 @@ const CLASSES: &str = r#"
     if (text === '') return text;
     if (name === 'glyph-orientation-horizontal') return null;
     if (name === 'baseline-source') return 'auto';
+    if (name === 'math-style' || name === 'math-shift') {
+      var keyword = text.toLowerCase();
+      return keyword === 'normal' || keyword === 'compact' ? keyword : null;
+    }
+    if (name === 'math-depth') {
+      var depthText = text.toLowerCase();
+      if (depthText === 'auto-add') return depthText;
+      var addValue = /^add\((\d+)\)$/.exec(depthText);
+      if (addValue !== null) return 'add(' + String(parseInt(addValue[1], 10)) + ')';
+      if (/^\d+$/.test(depthText)) return String(parseInt(depthText, 10));
+      return null;
+    }
     var def = SVG_DEFS[name];
     if (def === undefined) return text;
     var isSvg = element !== null && element !== undefined &&
@@ -4134,34 +4378,17 @@ const CLASSES: &str = r#"
         });
       }
       if (name === 'display') {
-        var items = ensurePreview();
-        if (find(items, 'display') === -1 && element.namespaceURI === SVG_NS &&
-            typeof element.getAttribute === 'function') {
-          var displayAttribute = element.getAttribute('display');
-          if (displayAttribute !== null && displayAttribute !== undefined &&
-              String(displayAttribute).trim() !== '') {
-            put(items, 'display', String(displayAttribute).trim(), false);
-          }
-        }
-        if (find(items, 'display') === -1) {
-          var displayValue = defaultDisplay(element);
-          if (typeof globalThis.__zipSvgAnimatedValue === 'function' &&
-              elementHasAnimations(element)) {
-            try {
-              var animatedDisplay = globalThis.__zipSvgAnimatedValue(element, 'display');
-              if (animatedDisplay !== null && animatedDisplay !== undefined &&
-                  String(animatedDisplay).trim() !== '') {
-                displayValue = String(animatedDisplay).trim();
-              }
-            } catch (error) {}
-          }
-          put(items, 'display', displayValue, false);
-        }
-        if (element.namespaceURI === SVG_NS && !conditionalAllowed(element)) {
-          put(items, 'display', 'none', false);
-        }
-        var displayPosition = find(items, 'display');
-        return displayPosition === -1 ? '' : items[displayPosition].value;
+        var displayItems = computedItems(element, '');
+        var displayPosition = find(displayItems, 'display');
+        return displayPosition === -1 ? '' : displayItems[displayPosition].value;
+      }
+      if (name === 'color-scheme') {
+        var schemeItems = ensurePreview();
+        var schemePosition = find(schemeItems, 'color-scheme');
+        if (schemePosition !== -1) return schemeItems[schemePosition].value;
+        var fullSchemeItems = computedItems(element, '');
+        var fullSchemePosition = find(fullSchemeItems, 'color-scheme');
+        return fullSchemePosition === -1 ? 'normal' : fullSchemeItems[fullSchemePosition].value;
       }
       if (SVG_DEFS[name] !== undefined) {
         return withSheets(function () {
@@ -4255,6 +4482,43 @@ const CLASSES: &str = r#"
   });
   globalThis.CSSKeywordValue = CSSKeywordValue;
 
+  function CSSUnitValue(value, unit) {
+    if (!(this instanceof CSSUnitValue)) {
+      throw new TypeError("Failed to construct 'CSSUnitValue': Please use the 'new' operator.");
+    }
+    this.value = Number(value);
+    this.unit = String(unit);
+  }
+  CSSUnitValue.prototype.toString = function () {
+    return String(this.value) + (this.unit === 'number' ? '' : this.unit);
+  };
+  Object.defineProperty(CSSUnitValue.prototype, Symbol.toStringTag, {
+    value: 'CSSUnitValue', configurable: true
+  });
+  globalThis.CSSUnitValue = CSSUnitValue;
+  if (typeof globalThis.CSS !== 'object' || globalThis.CSS === null) {
+    globalThis.CSS = {};
+  }
+  ['px', 'cm', 'mm', 'q', 'in', 'pt', 'pc', 'em', 'ex', 'ch', 'rem',
+   'lh', 'rlh', 'vw', 'vh', 'vmin', 'vmax', 'vb', 'vi', 'svw', 'svh',
+   'lvw', 'lvh', 'dvw', 'dvh', 'cap', 'ic'].forEach(function (unit) {
+    if (typeof globalThis.CSS[unit] !== 'function') {
+      globalThis.CSS[unit] = function (value) {
+        return new CSSUnitValue(value, unit);
+      };
+    }
+  });
+  if (typeof globalThis.CSS.number !== 'function') {
+    globalThis.CSS.number = function (value) {
+      return new CSSUnitValue(value, 'number');
+    };
+  }
+  if (typeof globalThis.CSS.percent !== 'function') {
+    globalThis.CSS.percent = function (value) {
+      return new CSSUnitValue(value, '%');
+    };
+  }
+
   function StylePropertyMap() {
     throw new TypeError('Illegal constructor');
   }
@@ -4285,7 +4549,10 @@ const CLASSES: &str = r#"
       value: function (property, value) {
         var element = styleMapElement(this);
         var text = value !== null && typeof value === 'object' && value.value !== undefined
-          ? String(value.value) : String(value);
+          ? (value.unit !== undefined && value.unit !== null
+              ? String(value.value) + String(value.unit)
+              : String(value.value))
+          : String(value);
         element.style.setProperty(String(property), text);
       },
       writable: true, configurable: true
@@ -4295,6 +4562,10 @@ const CLASSES: &str = r#"
         var element = styleMapElement(this);
         var value = element.style.getPropertyValue(String(property));
         if (value === '') return undefined;
+        var dimension = /^(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))([a-zA-Z%]+)$/.exec(value.trim());
+        if (dimension !== null) {
+          return new CSSUnitValue(Number(dimension[1]), dimension[2]);
+        }
         return new CSSKeywordValue(value);
       },
       writable: true, configurable: true

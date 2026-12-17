@@ -228,9 +228,73 @@ const CLASSES: &str = r#"
     writable: true, configurable: true
   });
 
+  function mathAutoCharacter(character) {
+    var code = character.codePointAt(0);
+    if (code === 0x68) return '\u210E';
+    if (code >= 0x41 && code <= 0x5A) {
+      return String.fromCodePoint(0x1D434 + code - 0x41);
+    }
+    if (code >= 0x61 && code <= 0x7A) {
+      return String.fromCodePoint(0x1D44E + code - 0x61);
+    }
+    if (code === 0x131) return String.fromCodePoint(0x1D6A4);
+    if (code === 0x237) return String.fromCodePoint(0x1D6A5);
+    if (code >= 0x391 && code <= 0x3A1) {
+      return String.fromCodePoint(0x1D6E2 + code - 0x391);
+    }
+    if (code === 0x3F4) return String.fromCodePoint(0x1D6F3);
+    if (code >= 0x3A3 && code <= 0x3A9) {
+      return String.fromCodePoint(0x1D6F4 + code - 0x3A3);
+    }
+    if (code === 0x2207) return String.fromCodePoint(0x1D6FB);
+    if (code >= 0x3B1 && code <= 0x3C1) {
+      return String.fromCodePoint(0x1D6FC + code - 0x3B1);
+    }
+    if (code === 0x3C2) return String.fromCodePoint(0x1D70D);
+    if (code >= 0x3C3 && code <= 0x3C9) {
+      return String.fromCodePoint(0x1D70E + code - 0x3C3);
+    }
+    var extra = {
+      0x2202: 0x1D715, 0x3F5: 0x1D716, 0x3D1: 0x1D717, 0x3F0: 0x1D718,
+      0x3D5: 0x1D719, 0x3F1: 0x1D71A, 0x3D6: 0x1D71B
+    };
+    if (extra[code] !== undefined) return String.fromCodePoint(extra[code]);
+    return character;
+  }
+  function mathAutoText(text) {
+    var output = '';
+    for (var index = 0; index < text.length; index++) {
+      var code = text.charCodeAt(index);
+      if (code >= 0xD800 && code <= 0xDBFF && index + 1 < text.length) {
+        output += mathAutoCharacter(text.slice(index, index + 2));
+        index++;
+      } else {
+        output += mathAutoCharacter(text.charAt(index));
+      }
+    }
+    return output;
+  }
   Object.defineProperty(Selection.prototype, 'toString', {
     value: function () {
-      return this.__range === null ? '' : String(this.__range);
+      if (this.__range === null) return '';
+      var text = String(this.__range);
+      try {
+        var start = this.__range.startContainer;
+        var end = this.__range.endContainer;
+        if (start === end && start !== null && start.nodeType === 3 &&
+            typeof globalThis.getComputedStyle === 'function') {
+          var parent = start.parentElement;
+          if (parent !== null && parent !== undefined &&
+              parent.namespaceURI === 'http://www.w3.org/1998/Math/MathML') {
+            var computed = globalThis.getComputedStyle(parent);
+            if (computed !== null && computed !== undefined &&
+                computed.getPropertyValue('text-transform') === 'math-auto') {
+              return mathAutoText(text);
+            }
+          }
+        }
+      } catch (error) {}
+      return text;
     }, writable: true, configurable: true
   });
 

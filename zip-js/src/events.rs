@@ -617,6 +617,60 @@ const EVENTS: &str = r#"
     return currentTarget.localName === 'form';
   }
 
+  var SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+  var USE_POINTER_OVER = new WeakMap();
+
+  function useTargetForEvent(use) {
+    if (use === null || use === undefined || use.nodeType !== 1 ||
+        use.namespaceURI !== SVG_NAMESPACE || use.localName !== 'use') {
+      return null;
+    }
+    var href = typeof use.getAttribute === 'function' ? use.getAttribute('href') : null;
+    if ((href === null || href === undefined || href === '') &&
+        typeof use.getAttributeNS === 'function') {
+      href = use.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+    }
+    if (typeof href !== 'string' || href.charAt(0) !== '#') return null;
+    var document_ = use.ownerDocument;
+    if (document_ === null || document_ === undefined ||
+        typeof document_.getElementById !== 'function') {
+      return null;
+    }
+    return document_.getElementById(href.slice(1));
+  }
+
+  function useHandlesEvent(use, type) {
+    if (contentHandler(use, type) !== null) return true;
+    var key = keyOf(use);
+    if (key === null) return false;
+    var list = listFor(key, type, false);
+    return list !== null && list.length > 0;
+  }
+
+  function forwardUsePointerEvent(target, state) {
+    if (state.type !== 'click' && state.type !== 'mouseover') return;
+    if (useHandlesEvent(target, state.type)) return;
+    var referenced = useTargetForEvent(target);
+    if (referenced === null) return;
+    try {
+      function dispatchCopy(type) {
+        var copy = new Event(type, {
+          bubbles: false,
+          cancelable: state.cancelable
+        });
+        var copyState = states.get(copy);
+        if (copyState !== undefined) copyState.trusted = state.trusted;
+        referenced.dispatchEvent(copy);
+      }
+      if (state.type === 'click' && USE_POINTER_OVER.get(target) !== true) {
+        dispatchCopy('mouseover');
+      }
+      if (state.type === 'mouseover') USE_POINTER_OVER.set(target, true);
+      dispatchCopy(state.type);
+      if (state.type === 'click') USE_POINTER_OVER.delete(target);
+    } catch (error) {}
+  }
+
   function dispatchEvent(event) {
     var state = states.get(event);
     if (state === undefined && event !== null && typeof event === 'object') {
@@ -650,6 +704,7 @@ const EVENTS: &str = r#"
       return false;
     }
 
+    forwardUsePointerEvent(target, state);
     var path = [target];
     var current = parentOf(target, state.composed);
     while (current !== null && current !== undefined) {
@@ -1332,6 +1387,29 @@ const EVENTS: &str = r#"
     getter(ErrorEvent.prototype, name, field(name));
   });
 
+  function ClipboardEvent(type, eventInitDict) {
+    if (!(this instanceof ClipboardEvent)) {
+      throw new TypeError("Failed to construct 'ClipboardEvent': Please use the 'new' operator.");
+    }
+    if (arguments.length < 1) throw noType('ClipboardEvent');
+    var init = dictionary(eventInitDict);
+    Event.call(this, type, init);
+    var state = states.get(this);
+    state.clipboardData = member(init, 'clipboardData', null);
+  }
+
+  ClipboardEvent.prototype = Object.create(Event.prototype);
+  Object.defineProperty(ClipboardEvent.prototype, 'constructor', {
+    value: ClipboardEvent, writable: true, configurable: true
+  });
+  Object.defineProperty(ClipboardEvent.prototype, Symbol.toStringTag, {
+    value: 'ClipboardEvent', configurable: true
+  });
+  getter(ClipboardEvent.prototype, 'clipboardData', function () {
+    return stateOf(this).clipboardData;
+  });
+  globalThis.ClipboardEvent = ClipboardEvent;
+
   CustomEvent.prototype = Object.create(Event.prototype);
   Object.defineProperty(CustomEvent.prototype, 'constructor', {
     value: CustomEvent, writable: true, configurable: true
@@ -1814,6 +1892,7 @@ const EVENTS: &str = r#"
       }
     }
     Object.defineProperty(fn, 'name', { value: name, configurable: true });
+    ATTRIBUTE_HANDLERS.add(fn);
     return fn;
   }
 
@@ -1847,6 +1926,10 @@ const EVENTS: &str = r#"
       callback: function (event) {
         var map = handlerMap(target);
         var fn = map === undefined ? null : map.get(name);
+        if (typeof fn === 'function' && target.nodeType === 1 &&
+            ATTRIBUTE_HANDLERS.has(fn) && target.getAttribute(name) === null) {
+          fn = null;
+        }
         if (typeof fn !== 'function') return;
         // The callback belongs to the realm of the current handler function,
         // which may have been replaced since the listener was added.
@@ -1886,6 +1969,7 @@ const EVENTS: &str = r#"
     return value;
   }
 
+  var ATTRIBUTE_HANDLERS = new WeakSet();
   function installHandler(proto, name) {
     var globalWindow = proto === globalThis;
     Object.defineProperty(proto, name, {
@@ -1897,7 +1981,11 @@ const EVENTS: &str = r#"
         var forwarding = forwards(this);
         var target = canonicalHandlerTarget(forwarding ? globalThis : this);
         var known = (globalWindow ? WINDOW_HANDLERS : handlerMap(target)).get(name);
-        if (known !== undefined && known !== null) return known;
+        if (known !== undefined && known !== null) {
+          if (target.nodeType === 1 && ATTRIBUTE_HANDLERS.has(known) &&
+              target.getAttribute(name) === null) return null;
+          return known;
+        }
         if (forwarding) return reflectedOrRecent(this, name);
         if (target === globalThis) {
           var recent = recentAttributeHandler(name);
@@ -2002,6 +2090,10 @@ const EVENTS: &str = r#"
       var htmlOnly = globalThis.HTMLElement;
       if (htmlOnly !== undefined && htmlOnly.prototype !== undefined) {
         installHandler(htmlOnly.prototype, name);
+      }
+      var mathOnly = globalThis.MathMLElement;
+      if (mathOnly !== undefined && mathOnly.prototype !== undefined) {
+        installHandler(mathOnly.prototype, name);
       }
       installHandler(globalThis, name);
       return;

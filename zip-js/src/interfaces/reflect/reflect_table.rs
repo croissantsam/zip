@@ -86,7 +86,7 @@ pub(super) const TABLE_JS: &str = r#"globalThis.__zipReflectTable = {
   meter: {"value":{"t":"d","c":1},"min":{"t":"d","c":1},"max":{"t":"d","c":1},"low":{"t":"d","c":1},"high":{"t":"d","c":1},"optimum":{"t":"d","c":1}},
   head: {},
   title: {},
-  base: {"href":{"t":"u","c":1},"target":"s"},
+  base: {"href":{"t":"u","c":1,"fb":1},"target":"s"},
   link: {"href":"u","crossOrigin":{"t":"e","d":null,"k":["anonymous","use-credentials"],"i":"anonymous","nc":{"":"anonymous"},"q":1},"rel":"s","as":{"t":"e","d":"","k":["fetch","audio","document","embed","font","image","manifest","object","report","script","sharedworker","style","track","video","worker","xslt"],"i":""},"media":"s","nonce":"s","integrity":"s","hreflang":"s","type":"s","referrerPolicy":{"t":"e","k":["","no-referrer","no-referrer-when-downgrade","same-origin","origin","strict-origin","origin-when-cross-origin","strict-origin-when-cross-origin","unsafe-url"]},"charset":"s","rev":"s","target":"s"},
   meta: {"name":"s","httpEquiv":{"t":"s","a":"http-equiv"},"content":"s","media":"s","scheme":"s"},
   style: {"media":"s","nonce":"s","type":"s"},
