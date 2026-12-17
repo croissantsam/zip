@@ -181,9 +181,23 @@ fn place(
         item.start = flow.boxes.len();
         item.run = flow.runs.len();
         let imposed = if axis.is_row() { Some(item.main) } else { None };
-        item.height = layout_block_sized(
-            document, item.node, styles, top, parent, containing, imposed, flow,
-        );
+        item.height = if let Some(height) = item.main_height {
+            layout_block_bounded(
+                document,
+                item.node,
+                styles,
+                top,
+                parent,
+                containing,
+                None,
+                Some(height),
+                flow,
+            )
+        } else {
+            layout_block_sized(
+                document, item.node, styles, top, parent, containing, imposed, flow,
+            )
+        };
         if scheme(style) == Scheme::Relative {
             let offsets = offsets(style, content.width, content.height);
             let (dx, dy) = relative_delta(&offsets);
@@ -200,17 +214,26 @@ fn place(
         }
     }
 
-    let line = if axis.is_row() {
+    let (line, stretch_line) = if axis.is_row() {
         let tallest = items
             .iter()
             .map(|item| outer_height(item, styles.get(item.node), content.width))
             .fold(0.0f32, f32::max);
-        content.height.unwrap_or(tallest)
+        let stretch = content.height.unwrap_or(tallest);
+        (stretch.max(tallest), stretch)
     } else {
-        cursor - start
+        (cursor - start, cursor - start)
     };
     align_items(
-        document, styles, content, flow, items, axis, line, align, cross_gap,
+        document,
+        styles,
+        content,
+        flow,
+        items,
+        axis,
+        stretch_line,
+        align,
+        cross_gap,
     );
     let indices: Vec<usize> = (0..items.len()).collect();
     let total = items
@@ -284,10 +307,16 @@ fn align_items(
                 Align::Stretch => {
                     if !item.collapsed
                         && matches!(item.declared_height, Some(Length::Auto) | None)
-                        && line > outer
+                        && !item.auto_top
+                        && !item.auto_bottom
                         && let Some(block) = flow.boxes.get_mut(item.start)
                     {
-                        block.height += line - outer;
+                        if crate::aspect::read(style).is_some() {
+                            let margins = outer - item.height;
+                            block.height = (line - margins).max(0.0);
+                        } else if line > outer {
+                            block.height += line - outer;
+                        }
                     }
                 }
             }
@@ -304,7 +333,7 @@ fn align_items(
                 Align::Center => move_item(flow, item, end, space / 2.0, 0.0),
                 Align::End => move_item(flow, item, end, space, 0.0),
                 Align::Stretch => {
-                    if matches!(item.declared_height, Some(Length::Auto) | None)
+                    if matches!(length(style, PropertyId::Width), Some(Length::Auto) | None)
                         && let Some(block) = flow.boxes.get_mut(item.start)
                     {
                         block.width += space;

@@ -566,7 +566,9 @@ fn build_node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s
                 let is_svg = namespace.as_deref() == Some("http://www.w3.org/2000/svg");
                 let is_html_option = namespace.as_deref() == Some("http://www.w3.org/1999/xhtml")
                     && local_name.as_deref() == Some("option");
-                if (is_svg || is_html_option)
+                let is_html_body = namespace.as_deref() == Some("http://www.w3.org/1999/xhtml")
+                    && local_name.as_deref() == Some("body");
+                if (is_svg || is_html_option || is_html_body)
                     && interface.is_object()
                     && let Some(proto_key) = string(scope, "prototype")
                     && let Some(proto_value) = interface

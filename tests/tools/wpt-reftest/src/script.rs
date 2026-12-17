@@ -403,6 +403,7 @@ fn load_script(suite: &Path, request: &ScriptRequest) -> Option<ScriptSource> {
         nosniff: false,
         referrer_policy: None,
         url: url.to_owned(),
+        csp: None,
     })
 }
 

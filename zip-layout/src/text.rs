@@ -284,6 +284,18 @@ pub(crate) fn max_content_width(
         };
         widest = widest.max(width + margins);
     }
+    let computed = styles.get(node);
+    if let Some(aspect) = crate::aspect::read(computed)
+        && let Some(height) = crate::used_height_in(computed, None, None)
+    {
+        let height = crate::flow::clamp_height(computed, None, base, height);
+        let metrics = crate::horizontal(computed, base, 0.0);
+        let edges_x = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
+        let edges_y = metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
+        let derived =
+            aspect.width_for_height(height, edges_x, edges_y, crate::border_box(computed));
+        widest = widest.max(derived);
+    }
     widest.max(0.0)
 }
 
@@ -347,6 +359,18 @@ pub(crate) fn min_content_width(
             Some(_) => metrics.content_width + edges,
         };
         narrowest = narrowest.max(width + margins);
+    }
+    let computed = styles.get(node);
+    if let Some(aspect) = crate::aspect::read(computed)
+        && let Some(height) = crate::used_height_in(computed, None, None)
+    {
+        let height = crate::flow::clamp_height(computed, None, base, height);
+        let metrics = crate::horizontal(computed, base, 0.0);
+        let edges_x = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
+        let edges_y = metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
+        let derived =
+            aspect.width_for_height(height, edges_x, edges_y, crate::border_box(computed));
+        narrowest = narrowest.max(derived);
     }
     narrowest.max(0.0)
 }

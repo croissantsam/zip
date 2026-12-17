@@ -460,6 +460,40 @@ pub(crate) fn corner_shape(value: &str) -> Option<&'static str> {
 }
 
 /// Reads a `box-sizing` value: the two box models the layout can honour.
+/// Reads `aspect-ratio`: `auto`, or a non-negative ratio, optionally led by
+/// `auto`.
+///
+pub(crate) fn aspect_ratio(value: &str) -> Option<&str> {
+    let text = value.trim();
+    let lower = text.to_ascii_lowercase();
+    let rest = if lower == "auto" {
+        return Some(text);
+    } else if let Some(rest) = lower.strip_prefix("auto") {
+        if !rest.starts_with(char::is_whitespace) {
+            return None;
+        }
+        text.get("auto".len()..)?.trim()
+    } else {
+        text
+    };
+    let mut parts = rest.split('/');
+    let first = parts.next()?.trim().parse::<f32>().ok()?;
+    let valid = |number: f32| number.is_finite() && number >= 0.0;
+    if !valid(first) {
+        return None;
+    }
+    if let Some(second) = parts.next() {
+        let second = second.trim().parse::<f32>().ok()?;
+        if !valid(second) {
+            return None;
+        }
+    }
+    if parts.next().is_some() {
+        return None;
+    }
+    Some(text)
+}
+
 pub(crate) fn box_sizing(value: &str) -> Option<&str> {
     let word = single(value)?;
     ["content-box", "border-box"]

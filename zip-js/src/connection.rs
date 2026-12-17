@@ -52,6 +52,9 @@ const CLASSES: &str = r#"
   globalThis.__zipBeginParse = function () {
     PARSING += 1;
   };
+  globalThis.__zipIsParsing = function () {
+    return PARSING > 0;
+  };
   globalThis.__zipEndParse = function () {
     if (PARSING > 0) {
       PARSING -= 1;
@@ -374,10 +377,12 @@ const CLASSES: &str = r#"
     if (name === 'meta') {
       processMeta(node);
     } else if (name === 'style') {
+      node.__zipParserInserted = true;
       if (typeof globalThis.__zipProcessStyle === 'function') {
         globalThis.__zipProcessStyle(node);
       }
     } else if (name === 'link') {
+      node.__zipParserInserted = true;
       if (typeof globalThis.__zipProcessLink === 'function') {
         globalThis.__zipProcessLink(node);
       }
@@ -730,7 +735,20 @@ const CLASSES: &str = r#"
           fireScriptEvent(node, 'error');
           return;
         }
+        if (scriptDocument !== null && scriptDocument !== undefined) {
+          scriptDocument.__zipCurrentScriptURL = external;
+          var externalSourceFile = external;
+          if (externalSourceFile.slice(0, 5) === 'data:') externalSourceFile = 'data';
+          else if (externalSourceFile.slice(0, 5) === 'blob:') externalSourceFile = 'blob';
+          scriptDocument.__zipCurrentScriptPosition = {
+            lineNumber: 1, columnNumber: 1, sourceFile: externalSourceFile
+          };
+        }
         run(node, text);
+        if (scriptDocument !== null && scriptDocument !== undefined) {
+          scriptDocument.__zipCurrentScriptURL = '';
+          delete scriptDocument.__zipCurrentScriptPosition;
+        }
         fireScriptEvent(node, 'load');
       }, corsRequestInit(node), node);
     };
@@ -793,6 +811,10 @@ const CLASSES: &str = r#"
         globalThis.__zipCSPAllowScript(node, null, text) === false) {
       fireScriptErrorLater(node);
       return;
+    }
+    var inlineDocument = node.ownerDocument || globalThis.document;
+    if (inlineDocument !== null && inlineDocument !== undefined) {
+      inlineDocument.__zipCurrentScriptURL = '';
     }
     run(node, text);
   }
@@ -1321,6 +1343,14 @@ const CLASSES: &str = r#"
       var child = nodes[index];
       if (child.nodeType !== 1) continue;
       var name = child.localName;
+      var styleValue = typeof child.getAttribute === 'function'
+        ? child.getAttribute('style') : null;
+      if (styleValue !== null && styleValue !== undefined &&
+          typeof globalThis.__zipStyleAttributeSet === 'function' &&
+          child.__zipCSPBlockedStyleAttr !== String(styleValue) &&
+          child.__zipCSSOMStyleAttr !== String(styleValue)) {
+        globalThis.__zipStyleAttributeSet(child, 'style', String(styleValue));
+      }
       if (name === 'style') {
         if (typeof globalThis.__zipProcessStyle === 'function') {
           globalThis.__zipProcessStyle(child);
@@ -1378,6 +1408,16 @@ const CLASSES: &str = r#"
     }
     for (var index = 0; index < nodes.length; index++) {
       walk(nodes[index], function (child) {
+        if (child.nodeType === 1) {
+          var styleValue = typeof child.getAttribute === 'function'
+            ? child.getAttribute('style') : null;
+          if (styleValue !== null && styleValue !== undefined &&
+              typeof globalThis.__zipStyleAttributeSet === 'function' &&
+              child.__zipCSPBlockedStyleAttr !== String(styleValue) &&
+              child.__zipCSSOMStyleAttr !== String(styleValue)) {
+            globalThis.__zipStyleAttributeSet(child, 'style', String(styleValue));
+          }
+        }
         if (child.nodeType === 1 &&
             (child.localName === 'iframe' || child.localName === 'frame' ||
            child.localName === 'object' || child.localName === 'embed') &&
@@ -1973,6 +2013,13 @@ fn subtree_needs_connection(
         }
         if let Some(element) = node.data().as_element() {
             if custom_or_shadow {
+                return true;
+            }
+            if element
+                .attributes()
+                .iter()
+                .any(|attribute| attribute.name() == "style")
+            {
                 return true;
             }
             let name = element.name();

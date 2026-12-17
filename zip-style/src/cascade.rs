@@ -893,20 +893,34 @@ fn expand_properties<'v>(
         return 0;
     }
 
-    if name.eq_ignore_ascii_case("inline-size") {
+    let logical = [
+        ("inline-size", PropertyId::Width),
+        ("block-size", PropertyId::Height),
+        ("min-inline-size", PropertyId::MinWidth),
+        ("min-block-size", PropertyId::MinHeight),
+        ("max-inline-size", PropertyId::MaxWidth),
+        ("max-block-size", PropertyId::MaxHeight),
+    ];
+    if let Some((_, property)) = logical
+        .iter()
+        .find(|(logical, _)| name.eq_ignore_ascii_case(logical))
+    {
         let value = value.trim();
-        if matches!(value, "min-content" | "max-content" | "fit-content") {
-            add(PropertyId::Width, value, 0);
+        if !value.is_empty() {
+            add(*property, value, 0);
         }
-        return 0;
-    }
-
-    if name.eq_ignore_ascii_case("block-size") {
         return 0;
     }
 
     if name.eq_ignore_ascii_case("-webkit-text-fill-color") {
         add(PropertyId::Color, value, 0);
+        return 0;
+    }
+
+    if name.eq_ignore_ascii_case("aspect-ratio") {
+        if let Some(value) = value::aspect_ratio(value) {
+            add(PropertyId::AspectRatio, value, 0);
+        }
         return 0;
     }
 

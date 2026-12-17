@@ -190,8 +190,10 @@
     if (hitStyles instanceof Map) {
       var snapshot = hitStyles.get(element);
       if (snapshot === undefined) {
-        snapshot = typeof globalThis.__zipComputedSnapshot === 'function'
-          ? globalThis.__zipComputedSnapshot(element) : null;
+        snapshot = typeof globalThis.__zipSvgStyleSnapshot === 'function'
+          ? globalThis.__zipSvgStyleSnapshot(element)
+          : (typeof globalThis.__zipComputedSnapshot === 'function'
+            ? globalThis.__zipComputedSnapshot(element) : null);
         if (snapshot !== null) hitStyles.set(element, snapshot);
       }
       if (snapshot !== null) {

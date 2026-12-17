@@ -10,6 +10,67 @@ use crate::*;
 use zip_dom::{Document, NodeId};
 use zip_style::{ComputedStyles, PropertyId};
 
+/// Reports whether a box lets its content overflow visually.
+fn overflow_visible(style: Option<&zip_style::ComputedStyle<'_>>) -> bool {
+    style.is_none_or(|computed| {
+        computed
+            .get(PropertyId::Overflow)
+            .trim()
+            .eq_ignore_ascii_case("visible")
+            && computed
+                .get(PropertyId::OverflowY)
+                .trim()
+                .eq_ignore_ascii_case("visible")
+    })
+}
+
+/// Reads a min or max size constraint, ignoring `auto` and unresolved
+/// percentages.
+fn constraint(
+    style: Option<&zip_style::ComputedStyle<'_>>,
+    property: PropertyId,
+    base: Option<f32>,
+    viewport: Option<zip_base::ViewportSize>,
+) -> Option<f32> {
+    if let Some(base) = base {
+        return length_px_in(style, property, base, viewport);
+    }
+    match length(style, property)? {
+        Length::Px(value) => value.is_finite().then_some(value.max(0.0)),
+        Length::Calc { px, percent: 0.0 } => Some(px.max(0.0)),
+        _ => None,
+    }
+}
+
+/// Clamps one content size by its min and max constraints.
+#[allow(clippy::too_many_arguments)]
+fn clamp_dimension(
+    style: Option<&zip_style::ComputedStyle<'_>>,
+    value: f32,
+    minimum: PropertyId,
+    maximum: PropertyId,
+    base: Option<f32>,
+    edges: f32,
+    viewport: Option<zip_base::ViewportSize>,
+    border_box: bool,
+) -> f32 {
+    let adjust = |declared: f32| {
+        if border_box {
+            (declared - edges).max(0.0)
+        } else {
+            declared
+        }
+    };
+    let mut used = value;
+    if let Some(maximum) = constraint(style, maximum, base, viewport) {
+        used = used.min(adjust(maximum));
+    }
+    if let Some(minimum) = constraint(style, minimum, base, viewport) {
+        used = used.max(adjust(minimum));
+    }
+    used.max(0.0)
+}
+
 /// Lays out one absolutely positioned box and its descendants.
 ///
 /// The box is laid out first at its static position, where the flow would put
@@ -27,6 +88,7 @@ pub(crate) fn layout_absolute(
 ) {
     let style = styles.get(node);
     let is_image = is_image_element(document, node);
+    let aspect = crate::aspect::read(style);
     let base = containing.width;
     let (border_width, border_color) = border(style);
     let side = |width, kind, color| {
@@ -70,8 +132,20 @@ pub(crate) fn layout_absolute(
     // `width: auto` fills the containing block between a `left` and a `right`;
     // otherwise it shrinks to fit its content, as CSS says for a positioned
     // box with an automatic width.
-    let mut content_width = match length(style, PropertyId::Width) {
-        Some(Length::Auto) | None => match (offsets.left, offsets.right) {
+    let declared_width = match length(style, PropertyId::Width) {
+        Some(Length::Auto) | None => None,
+        Some(declared) => declared.resolve_in(base, viewport).map(|value| {
+            let value = value.max(0.0);
+            if border_box(style) {
+                (value - edges_x).max(0.0)
+            } else {
+                value
+            }
+        }),
+    };
+    let mut content_width = match declared_width {
+        Some(declared) => declared,
+        None => match (offsets.left, offsets.right) {
             (Some(left), Some(right)) => {
                 (containing.width - left - right - edges_x - margin_left - margin_right).max(0.0)
             }
@@ -90,11 +164,113 @@ pub(crate) fn layout_absolute(
                 minimum.max(available).min(preferred)
             }
         },
-        Some(declared) => declared
-            .resolve_in(base, viewport)
-            .map_or(0.0, |value| value.max(0.0)),
     };
+    let user_height_declared = used_height_in(style, containing.height, viewport).is_some();
     let mut declared_height = used_height_in(style, containing.height, viewport);
+    let mut aspect_height_derived = false;
+    if let Some(aspect) = aspect
+        && !is_image
+    {
+        let border = border_box(style);
+        let height_auto = !user_height_declared;
+        let width_auto = declared_width.is_none();
+        let width_inset = offsets.left.is_some() && offsets.right.is_some();
+        let height_inset = matches!(
+            (offsets.top, offsets.bottom, containing.height),
+            (Some(_), Some(_), Some(_))
+        );
+        let clamp_width = |value: f32| {
+            clamp_dimension(
+                style,
+                value,
+                PropertyId::MinWidth,
+                PropertyId::MaxWidth,
+                Some(base),
+                edges_x,
+                viewport,
+                border,
+            )
+        };
+        let clamp_height = |value: f32| {
+            clamp_dimension(
+                style,
+                value,
+                PropertyId::MinHeight,
+                PropertyId::MaxHeight,
+                containing.height,
+                edges_y,
+                viewport,
+                border,
+            )
+        };
+        let automatic_width = style.is_none_or(|computed| {
+            let text = computed.get(PropertyId::MinWidth).trim();
+            text.is_empty() || text.eq_ignore_ascii_case("auto")
+        });
+        if !width_auto && height_auto {
+            content_width = clamp_width(content_width);
+            let height =
+                clamp_height(aspect.height_for_width(content_width, edges_x, edges_y, border));
+            declared_height = Some(height);
+            aspect_height_derived = true;
+        } else if width_auto && !height_auto {
+            let height = clamp_height(declared_height.unwrap_or(0.0));
+            let mut width = aspect.width_for_height(height, edges_x, edges_y, border);
+            if automatic_width && overflow_visible(style) {
+                let minimum = text::min_content_width(document, styles, node, base, flow.fonts);
+                width = width.max(minimum.max(0.0));
+            }
+            content_width = clamp_width(width);
+            declared_height = Some(height);
+        } else if width_auto && height_auto {
+            if width_inset {
+                content_width = clamp_width(content_width);
+                let height =
+                    clamp_height(aspect.height_for_width(content_width, edges_x, edges_y, border));
+                content_width =
+                    clamp_width(aspect.width_for_height(height, edges_x, edges_y, border));
+                declared_height = Some(clamp_height(aspect.height_for_width(
+                    content_width,
+                    edges_x,
+                    edges_y,
+                    border,
+                )));
+                aspect_height_derived = true;
+            } else if height_inset {
+                let height = clamp_height(
+                    (containing.height.unwrap_or(0.0)
+                        - offsets.top.unwrap_or(0.0)
+                        - offsets.bottom.unwrap_or(0.0)
+                        - edges_y
+                        - margin_top
+                        - margin_bottom)
+                        .max(0.0),
+                );
+                content_width =
+                    clamp_width(aspect.width_for_height(height, edges_x, edges_y, border));
+                declared_height = Some(clamp_height(aspect.height_for_width(
+                    content_width,
+                    edges_x,
+                    edges_y,
+                    border,
+                )));
+                aspect_height_derived = true;
+            } else {
+                content_width = clamp_width(content_width);
+                let height =
+                    clamp_height(aspect.height_for_width(content_width, edges_x, edges_y, border));
+                content_width =
+                    clamp_width(aspect.width_for_height(height, edges_x, edges_y, border));
+                declared_height = Some(clamp_height(aspect.height_for_width(
+                    content_width,
+                    edges_x,
+                    edges_y,
+                    border,
+                )));
+                aspect_height_derived = true;
+            }
+        }
+    }
     if is_image {
         if let Some((used_width, used_height)) = replaced_size(
             document,
@@ -106,8 +282,8 @@ pub(crate) fn layout_absolute(
             edges_x,
             flow.image_sizes,
         ) {
-            let fills_width = matches!(length(style, PropertyId::Width), Some(Length::Auto) | None)
-                && (offsets.left.is_some() || offsets.right.is_some());
+            let fills_width =
+                declared_width.is_none() && (offsets.left.is_some() || offsets.right.is_some());
             if !fills_width {
                 content_width = used_width;
             }
@@ -184,13 +360,25 @@ pub(crate) fn layout_absolute(
         flow.fonts,
         flow.runs,
     );
+    let natural_content_height = children_height + text_height;
+    let automatic_height = style.is_none_or(|computed| {
+        let text = computed.get(PropertyId::MinHeight).trim();
+        text.is_empty() || text.eq_ignore_ascii_case("auto")
+    });
     let height = match declared_height {
-        Some(value) => value + edges_y,
+        Some(value) => {
+            let value = if aspect_height_derived && overflow_visible(style) && automatic_height {
+                value.max(natural_content_height)
+            } else {
+                value
+            };
+            value + edges_y
+        }
         None => match (offsets.top, offsets.bottom, containing.height) {
             (Some(top), Some(bottom), Some(base)) => {
                 (base - top - bottom - edges_y - margin_top - margin_bottom).max(0.0)
             }
-            _ => children_height + text_height + edges_y,
+            _ => natural_content_height + edges_y,
         },
     };
 

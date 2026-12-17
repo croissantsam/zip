@@ -613,7 +613,10 @@ function BaseAudioContext(channels) {
     var realmWindow = typeof window !== 'undefined' ? window : null;
     if (realmWindow !== null && realmWindow !== undefined &&
         typeof realmWindow.addEventListener === 'function') {
-      var closeForUnload = function () {
+      var closeForUnload = function (event) {
+        if (event !== undefined && event !== null && event.persisted === true) {
+          return;
+        }
         self._closeForDocumentUnload();
       };
       realmWindow.addEventListener('pagehide', closeForUnload);
@@ -1554,10 +1557,14 @@ AudioContext.prototype.setSinkId = function (sinkId) {
   });
   var wasRunning = context._state === 'running';
   if (wasRunning) {
-    context._setState('suspended');
-    if (typeof context._stopRealtimePump === 'function') {
-      context._stopRealtimePump();
-    }
+    Promise.resolve().then(function () {
+      if (context._state === 'running') {
+        context._setState('suspended');
+        if (typeof context._stopRealtimePump === 'function') {
+          context._stopRealtimePump();
+        }
+      }
+    });
   }
   context._pendingSinks.push(deferred);
   var complete = function () {

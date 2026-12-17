@@ -2347,7 +2347,75 @@
   // Runs fetch. An internal caller with `readable` true reads the body of a
   // `no-cors` response to another origin, as a classic script or an image
   // load does before the page sees anything.
+  function cspDocument() {
+    if (typeof document !== 'undefined' && document !== null) return document;
+    if (globalThis.__zipCSPWorkerDocument) return globalThis.__zipCSPWorkerDocument;
+    return null;
+  }
+
   function fetchInternal(input, init, readable, exactReferrer, kind, extraCsp, exposeRedirect) {
+    var cspDoc = cspDocument();
+    if (kind === 'none' || cspDoc === null ||
+        typeof globalThis.__zipCSPAllowFetch !== 'function' ||
+        typeof globalThis.__zipCSPHasPolicies !== 'function' ||
+        globalThis.__zipCSPHasPolicies(cspDoc) !== true) {
+      return fetchInternalCore(input, init, readable, exactReferrer, kind, extraCsp, exposeRedirect);
+    }
+    var request;
+    try {
+      request = new Request(input, init);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+    var record = REQUESTS.get(request);
+    if (record.redirect !== 'follow' ||
+        (record.method !== 'GET' && record.method !== 'HEAD')) {
+      return fetchInternalCore(request, undefined, readable, exactReferrer, kind, extraCsp, exposeRedirect);
+    }
+    var hops = 0;
+    function step(current) {
+      return fetchInternalCore(current, {redirect: 'manual'}, readable, exactReferrer, kind, extraCsp, true)
+        .then(function (response) {
+          if (response.status >= 300 && response.status <= 399) {
+            if (hops >= 20) throw new TypeError('Failed to fetch');
+            var location = response.headers.get('location');
+            if (!location) throw new TypeError('Failed to fetch');
+            var next = new URL(location, response.url || current.url).href;
+            var redirectExtra = {};
+            if (extraCsp && typeof extraCsp === 'object') {
+              for (var extraKey in extraCsp) redirectExtra[extraKey] = extraCsp[extraKey];
+            }
+            redirectExtra.blockedURI = current.url;
+            if (globalThis.__zipCSPAllowFetch(cspDoc, kind, next, redirectExtra) === false) {
+              throw new TypeError('Failed to fetch');
+            }
+            hops += 1;
+            return step(new Request(next, {
+              method: current.method,
+              headers: current.headers,
+              credentials: current.credentials,
+              mode: current.mode,
+              referrer: current.referrer,
+              referrerPolicy: current.referrerPolicy,
+              cache: current.cache,
+              keepalive: current.keepalive,
+              signal: current.signal,
+              redirect: 'follow'
+            }));
+          }
+          if (hops > 0) {
+            var finalRecord = responseRecord(response);
+            if (finalRecord !== null && finalRecord !== undefined) {
+              finalRecord.redirected = true;
+            }
+          }
+          return response;
+        });
+    }
+    return step(request);
+  }
+
+  function fetchInternalCore(input, init, readable, exactReferrer, kind, extraCsp, exposeRedirect) {
     return new Promise(function (resolve, reject) {
       var request;
       try {
@@ -2390,10 +2458,10 @@
       }
       var target = absoluteUrl(record.url);
       if (kind === undefined || kind === null) kind = 'connect-src';
-      if (kind !== 'none' &&
+      var cspDoc = cspDocument();
+      if (kind !== 'none' && cspDoc !== null &&
           typeof globalThis.__zipCSPAllowFetch === 'function' &&
-          typeof document !== 'undefined' &&
-          globalThis.__zipCSPAllowFetch(document, kind, target,
+          globalThis.__zipCSPAllowFetch(cspDoc, kind, target,
             extraCsp) === false) {
         reject(new TypeError('Failed to fetch'));
         return;
@@ -2466,7 +2534,10 @@
         head: false,
         record: null,
         controller: null,
-        keepaliveBytes: keepaliveBytes
+        keepaliveBytes: keepaliveBytes,
+        cspKind: kind,
+        cspExtra: extraCsp,
+        cspDocument: cspDocument()
       };
       PENDING.set(id, pending);
       if (signal !== null && signal !== undefined &&
@@ -2598,6 +2669,15 @@
       return;
     }
     var finalUrl = typeof url === 'string' && url !== '' ? url : pending.url;
+    if (redirected === true && pending.cspKind !== undefined &&
+        pending.cspKind !== null && pending.cspKind !== 'none' &&
+        pending.cspDocument !== null &&
+        typeof globalThis.__zipCSPAllowFetch === 'function' &&
+        globalThis.__zipCSPAllowFetch(pending.cspDocument, pending.cspKind,
+          finalUrl, pending.cspExtra) === false) {
+      pending.reject(new TypeError('Failed to fetch'));
+      return;
+    }
     var pageHref = pageOriginHref();
     var finalOrigin = originOf(finalUrl);
     var opaqueOrigin = finalOrigin === null || finalOrigin === 'null';

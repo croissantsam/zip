@@ -1767,6 +1767,46 @@ const CLASSES: &str = r#"
     }
   }
 
+  function loadCssSheetSync(url, referrer, policy, element) {
+    if (typeof globalThis.__zipFetchSync !== 'function') return null;
+    var current = url;
+    for (var hops = 0; hops < 20; hops++) {
+      var answer = globalThis.__zipFetchSync('GET', current, '', null,
+        'manual', referrer || '', policy || '', '', 'omit', 'no-cors',
+        false, false, referrer || '');
+      if (!answer) return null;
+      var status = answer[1];
+      if (status >= 300 && status <= 399) {
+        var location = '';
+        var rows = String(answer[3] || '').split('\n');
+        for (var row = 0; row < rows.length; row++) {
+          var parts = rows[row].split('\u0000');
+          if (parts.length >= 2 && parts[0].toLowerCase() === 'location') {
+            location = parts[1];
+            break;
+          }
+        }
+        if (!location) return null;
+        var next = cssResolve(location, current);
+        if (next === null) return null;
+        if (element !== undefined && element !== null &&
+            typeof globalThis.__zipCSPAllowStyle === 'function' &&
+            globalThis.__zipCSPAllowStyle(element, next, null) === false) {
+          return null;
+        }
+        current = next;
+        continue;
+      }
+      if (status < 200 || status >= 300) return null;
+      return {
+        text: String(answer[4] || ''),
+        url: current,
+        policy: policy || ''
+      };
+    }
+    return null;
+  }
+
   function triggerCssText(text, base, referrer, policy, depth) {
     if (typeof text !== 'string' || text === '') return Promise.resolve();
     var level = depth === undefined ? 0 : depth;
@@ -1918,9 +1958,32 @@ const CLASSES: &str = r#"
       });
     };
     if (url === '' || href !== null && String(href).trim().slice(0, 5).toLowerCase() === 'data:') {
+      if (link.__zipParserInserted === true) {
+        finish(linkCssText(link), info.base, info.policy);
+        return;
+      }
       Promise.resolve().then(function () {
         finish(linkCssText(link), info.base, info.policy);
       });
+      return;
+    }
+    var parsingNow = typeof globalThis.__zipIsParsing === 'function' &&
+      globalThis.__zipIsParsing() === true;
+    if ((link.__zipParserInserted === true || parsingNow) &&
+        typeof globalThis.__zipFetchSync === 'function') {
+      var syncLoaded = loadCssSheetSync(url, info.page, policy, link);
+      if (syncLoaded !== null) {
+        finish(syncLoaded.text, syncLoaded.url, syncLoaded.policy);
+        return;
+      }
+      state.done = true;
+      var syncFailed = makeSheet('');
+      state.sheet = syncFailed;
+      LINK_SHEETS.set(link, syncFailed);
+      try {
+        var syncError = new Event('error');
+        if (typeof link.dispatchEvent === 'function') link.dispatchEvent(syncError);
+      } catch (error) {}
       return;
     }
     loadCssSheet(url, info.page, policy, link).then(function (loaded) {
@@ -1946,6 +2009,23 @@ const CLASSES: &str = r#"
     triggerCssText(String(text), info.base, info.page, info.policy, 0);
   };
 
+  function dispatchStyleEvent(element, type) {
+    try {
+      var event = new Event(type);
+      if (typeof element.dispatchEvent === 'function') {
+        element.dispatchEvent(event);
+      }
+      var handler = type === 'load' ? element.onload : element.onerror;
+      if (typeof handler === 'function') {
+        if (typeof globalThis.__zipInvokeEventHandler === 'function') {
+          globalThis.__zipInvokeEventHandler(handler, element, event);
+        } else {
+          handler.call(element, event);
+        }
+      }
+    } catch (error) {}
+  }
+
   globalThis.__zipProcessStyle = function (element) {
     if (element === null || typeof element !== 'object' ||
         element.nodeType !== 1 || element.localName !== 'style' ||
@@ -1958,9 +2038,13 @@ const CLASSES: &str = r#"
       element.__zipCSPInlineChecked = text;
       if (globalThis.__zipCSPAllowStyle(element, null, text) === false) {
         element.__zipCSPBlockedStyle = true;
+        setTimeout(function () { dispatchStyleEvent(element, 'error'); }, 0);
         return;
       }
       element.__zipCSPBlockedStyle = false;
+      globalThis.__zipTriggerInlineStyle(element, text);
+      setTimeout(function () { dispatchStyleEvent(element, 'load'); }, 0);
+      return;
     }
     globalThis.__zipTriggerInlineStyle(element, text);
   };
@@ -2081,6 +2165,32 @@ const CLASSES: &str = r#"
     };
   }
 
+  function rulesKey(rules) {
+    var parts = [];
+    for (var index = 0; index < rules.length; index++) {
+      parts.push(String(rules[index].cssText || ''));
+    }
+    return parts.join('\u0002');
+  }
+
+  function sheetRulesForNode(node) {
+    if (node.localName === 'style') {
+      var sheet = styleSheetFor(node);
+      if (sheet === null) return [];
+      var state = SHEETS.get(sheet);
+      return state === undefined ? [] : state.rules;
+    }
+    if (node.localName === 'link') {
+      var linkSheet = LINK_SHEETS.get(node);
+      if (linkSheet !== undefined) {
+        var linkState = SHEETS.get(linkSheet);
+        return linkState === undefined ? [] : linkState.rules;
+      }
+      return parseRules(linkCssText(node));
+    }
+    return [];
+  }
+
   function stylesheetKey(document_) {
     if (document_ === null || document_ === undefined ||
         typeof document_.querySelectorAll !== 'function') {
@@ -2095,13 +2205,15 @@ const CLASSES: &str = r#"
         parts.push('s' + (styleElementTypeIsCss(node) ? '1' : '0') +
           '\u0001' + (node.getAttribute('media') || '') +
           '\u0001' + (styleMediaMatches(node) ? '1' : '0') +
-          '\u0001' + (typeof node.textContent === 'string' ? node.textContent : ''));
+          '\u0001' + (typeof node.textContent === 'string' ? node.textContent : '') +
+          '\u0001' + rulesKey(sheetRulesForNode(node)));
       } else if (node.localName === 'link') {
         parts.push('l' + (linkActive(node) ? '1' : '0') +
           '\u0001' + (node.getAttribute('rel') || '') +
           '\u0001' + (node.getAttribute('title') || '') +
           '\u0001' + (node.getAttribute('href') || '') +
-          '\u0001' + linkCssText(node));
+          '\u0001' + linkCssText(node) +
+          '\u0001' + rulesKey(sheetRulesForNode(node)));
       }
     }
     return parts.join('\u0000');
@@ -2135,12 +2247,12 @@ const CLASSES: &str = r#"
       var node = nodes[index];
       if (node.localName === 'style') {
         if (!styleElementTypeIsCss(node) || !styleMediaMatches(node)) continue;
-        var styleRules = styleRulesFor(node);
+        var styleRules = sheetRulesForNode(node);
         for (var at = 0; at < styleRules.length; at++) {
           rules.push(styleRules[at]);
         }
       } else if (node.localName === 'link' && linkActive(node)) {
-        var linkRules = parseRules(linkCssText(node));
+        var linkRules = sheetRulesForNode(node);
         for (var pos = 0; pos < linkRules.length; pos++) {
           rules.push(linkRules[pos]);
         }
@@ -2208,6 +2320,7 @@ const CLASSES: &str = r#"
       elementHasAnimations(element);
     var rules = documentStylesheets(element);
     for (var index = 0; index < rules.length; index++) {
+      if (typeof rules[index].selectorText !== 'string') continue;
       var selectors = rules[index].selectorText.split(',');
       var matched = false;
       for (var at = 0; at < selectors.length; at++) {
@@ -2641,7 +2754,9 @@ const CLASSES: &str = r#"
       node = node.parentNode;
       depth++;
     }
-    if (svg === null) return {width: 800, height: 600};
+    if (svg === null) {
+      return {width: globalThis.innerWidth || 1024, height: globalThis.innerHeight || 768};
+    }
     function dimension(name, fallback) {
       if (typeof svg.getAttribute !== 'function') return fallback;
       var raw = svg.getAttribute(name);
@@ -3229,12 +3344,15 @@ const CLASSES: &str = r#"
   function commit(target, items) {
     // A computed declaration is read-only: a write does nothing.
     if (COMPUTED.has(target)) return;
+    var element = elementOf(target);
+    var serialized = serialize(items);
     globalThis.__zipCSPBypassStyleAttribute = true;
     try {
-      globalThis.__zipAttributeSet(elementOf(target), 'style', serialize(items));
+      globalThis.__zipAttributeSet(element, 'style', serialized);
     } finally {
       globalThis.__zipCSPBypassStyleAttribute = false;
     }
+    element.__zipCSSOMStyleAttr = serialized;
   }
 
   function CSSStyleDeclaration() {

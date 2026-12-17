@@ -58,6 +58,7 @@
 #![forbid(unsafe_code)]
 
 mod absolute;
+mod aspect;
 mod clip;
 mod color;
 mod corner;

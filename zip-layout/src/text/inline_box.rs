@@ -88,6 +88,8 @@ pub(super) struct InlineBox {
     width: Option<f32>,
     /// Declared height of the content box, in CSS pixels.
     height: Option<f32>,
+    /// Preferred aspect ratio of the box, when it declares one.
+    aspect: Option<crate::aspect::AspectRatio>,
     /// The border, the padding and the background of the box.
     pub(super) paint: Option<InlinePaint>,
     /// Alignment of the text inside the box.
@@ -170,6 +172,7 @@ impl InlineBox {
             tokens,
             width: crate::length_px(computed, PropertyId::Width, available),
             height: crate::length_px(computed, PropertyId::Height, available),
+            aspect: crate::aspect::read(computed),
             paint,
             align: super::style::alignment(computed, rtl),
             rtl,
@@ -223,6 +226,9 @@ impl InlineBox {
         if let Some(width) = self.width {
             return width.max(0.0);
         }
+        if let (Some(aspect), Some(height)) = (self.aspect, self.height) {
+            return aspect.width_for_height(height, 0.0, 0.0, false).max(0.0);
+        }
         let built = lines::build(&self.tokens, f32::MAX, Indent::none(), fonts);
         let widest = built.iter().map(|line| line.width).fold(0.0, f32::max);
         widest.max(self.blocks_width).min(self.available)
@@ -236,6 +242,9 @@ impl InlineBox {
     pub(super) fn height(&self, fonts: &FontSet) -> f32 {
         if let Some(height) = self.height {
             return height.max(0.0);
+        }
+        if let (Some(aspect), Some(width)) = (self.aspect, self.width) {
+            return aspect.height_for_width(width, 0.0, 0.0, false).max(0.0);
         }
         let lines = self.lines(fonts);
         let text: f32 = lines

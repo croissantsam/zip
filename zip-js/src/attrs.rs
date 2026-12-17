@@ -1362,6 +1362,7 @@ fn attribute_set(
             super::csp::handler_attribute_changed(scope, node, &name);
             super::frame::attribute_changed(scope, node, &name);
             super::svg::attribute_changed(scope, node, &name);
+            super::interfaces::form_control_attribute_changed(scope, node, &name);
             if observing {
                 mutation::announce_attribute(scope, node, &record_name, old.as_deref());
             }

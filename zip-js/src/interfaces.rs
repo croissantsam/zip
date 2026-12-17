@@ -68,6 +68,118 @@ const CLASSES: &str = r#"
     if (typeof top.contains === 'function' && top.contains(element)) return false;
     return true;
   }
+  globalThis.__zipIsNodeInert = function (node) {
+    var current = node;
+    while (current !== null && current !== undefined && current.nodeType !== 1) {
+      current = current.parentNode;
+    }
+    if (current === null || current === undefined) return false;
+    return isInertForFocus(current);
+  };
+
+  var SELECTION_DRAG = null;
+  function selectionUserSelectNone(element) {
+    var current = element;
+    while (current !== null && current !== undefined && current.nodeType === 1) {
+      var value = null;
+      try {
+        if (typeof globalThis.getComputedStyle === 'function') {
+          var style = globalThis.getComputedStyle(current);
+          if (style !== null && style !== undefined) {
+            if (style.userSelect !== undefined && style.userSelect !== null) value = style.userSelect;
+            else if (typeof style.getPropertyValue === 'function') {
+              value = style.getPropertyValue('user-select');
+            }
+          }
+        }
+      } catch (error) {}
+      if (value === 'none') return true;
+      current = current.parentElement;
+    }
+    return false;
+  }
+  function selectionPoint(element, x, y) {
+    if (element === null || element === undefined) return null;
+    if (element.nodeType !== 1) element = element.parentElement;
+    if (element === null || element === undefined) return null;
+    if (typeof globalThis.__zipIsNodeInert === 'function' && globalThis.__zipIsNodeInert(element)) return null;
+    if (selectionUserSelectNone(element)) return null;
+    var textNode = null;
+    var text = '';
+    for (var child = element.firstChild; child !== null && child !== undefined; child = child.nextSibling) {
+      if (child.nodeType === 3 && typeof child.data === 'string') {
+        if (textNode === null) textNode = child;
+        text += child.data;
+      }
+    }
+    if (textNode === null || text.length === 0) return null;
+    if (typeof element.getBoundingClientRect !== 'function') return null;
+    var rect = element.getBoundingClientRect();
+    if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return null;
+    var padLeft = 0, padRight = 0, padTop = 0, padBottom = 0;
+    var borderLeft = 0, borderRight = 0, borderTop = 0, borderBottom = 0;
+    try {
+      if (typeof globalThis.getComputedStyle === 'function') {
+        var style = globalThis.getComputedStyle(element);
+        padLeft = parseFloat(style.paddingLeft) || 0;
+        padRight = parseFloat(style.paddingRight) || 0;
+        padTop = parseFloat(style.paddingTop) || 0;
+        padBottom = parseFloat(style.paddingBottom) || 0;
+        borderLeft = parseFloat(style.borderLeftWidth) || 0;
+        borderRight = parseFloat(style.borderRightWidth) || 0;
+        borderTop = parseFloat(style.borderTopWidth) || 0;
+        borderBottom = parseFloat(style.borderBottomWidth) || 0;
+      }
+    } catch (error) {}
+    var contentLeft = rect.left + padLeft + borderLeft;
+    var contentRight = rect.right - padRight - borderRight;
+    var contentTop = rect.top + padTop + borderTop;
+    var contentBottom = rect.bottom - padBottom - borderBottom;
+    if (contentRight <= contentLeft) return null;
+    if (y < contentTop || y > contentBottom) return null;
+    var fraction = (x - contentLeft) / (contentRight - contentLeft);
+    var offset = Math.round(fraction * text.length);
+    if (offset < 0) offset = 0;
+    if (offset > text.length) offset = text.length;
+    return { node: textNode, offset: offset, text: text };
+  }
+  globalThis.__zipSelectionPointerDown = function (x, y, target) {
+    SELECTION_DRAG = null;
+    var point = selectionPoint(target, x, y);
+    if (point === null) return;
+    SELECTION_DRAG = { node: point.node, anchor: point.offset };
+    var selection = typeof globalThis.getSelection === 'function' ? globalThis.getSelection() : null;
+    if (selection !== null && selection !== undefined) {
+      try {
+        selection.removeAllRanges();
+        var range = globalThis.document.createRange();
+        range.setStart(point.node, point.offset);
+        range.setEnd(point.node, point.offset);
+        selection.addRange(range);
+      } catch (error) {}
+    }
+  };
+  globalThis.__zipSelectionPointerMove = function (x, y, target) {
+    if (SELECTION_DRAG === null) return;
+    var point = selectionPoint(target, x, y);
+    if (point === null) return;
+    if (point.node !== SELECTION_DRAG.node) return;
+    var start = Math.min(SELECTION_DRAG.anchor, point.offset);
+    var end = Math.max(SELECTION_DRAG.anchor, point.offset);
+    var selection = typeof globalThis.getSelection === 'function' ? globalThis.getSelection() : null;
+    if (selection === null || selection === undefined) return;
+    try {
+      selection.removeAllRanges();
+      var range = globalThis.document.createRange();
+      range.setStart(point.node, start);
+      range.setEnd(point.node, end);
+      selection.addRange(range);
+    } catch (error) {}
+  };
+  globalThis.__zipSelectionPointerUp = function () {
+    SELECTION_DRAG = null;
+  };
+
   function rawProperty(object, name) {
     if (object === null || object === undefined) return undefined;
     var value = object['__zip$' + name];
@@ -634,6 +746,28 @@ const CLASSES: &str = r#"
     return null;
   }
 
+  var FOCUS_SCROLL_SUPPRESS = 0;
+  function scrollFocusedIntoView(element) {
+    if (FOCUS_SCROLL_SUPPRESS > 0) return;
+    if (element === null || element === undefined || typeof element.getBoundingClientRect !== 'function') return;
+    var rect = element.getBoundingClientRect();
+    if (rect === null || rect === undefined) return;
+    var viewHeight = typeof globalThis.innerHeight === 'number' ? globalThis.innerHeight : 768;
+    var currentY = typeof globalThis.scrollY === 'number' ? globalThis.scrollY : 0;
+    var delta = 0;
+    if (rect.bottom > viewHeight) delta = rect.bottom - viewHeight;
+    else if (rect.top < 0) delta = rect.top;
+    if (delta === 0) return;
+    var document_ = element.ownerDocument;
+    var target = Math.max(0, currentY + delta);
+    if (typeof globalThis.scrollTo === 'function') globalThis.scrollTo(0, target);
+    if (document_ !== null && document_ !== undefined && typeof document_.dispatchEvent === 'function') {
+      try {
+        document_.dispatchEvent(trustedEvent('scroll', { bubbles: false, cancelable: false }));
+      } catch (error) {}
+    }
+  }
+
   function focusElementCore(element) {
     if (element === null || element === undefined || element.nodeType !== 1) return;
     if (element.shadowRoot !== null && element.shadowRoot !== undefined &&
@@ -645,6 +779,7 @@ const CLASSES: &str = r#"
       }
     }
     globalThis.__zipSetFocus(element, true);
+    scrollFocusedIntoView(element);
   }
 
   globalThis.__zipActiveElement = function (document_) {
@@ -684,6 +819,22 @@ const CLASSES: &str = r#"
         var parentView = view.parent;
         if (parentView !== null && parentView !== undefined &&
             typeof parentView.__zipSetFocus === 'function') {
+          var parentDocument = view.frameElement.ownerDocument;
+          var parentActive = typeof parentView.__zipActiveElement === 'function'
+            ? parentView.__zipActiveElement(parentDocument) : null;
+          if (parentActive !== null && parentActive !== undefined &&
+              parentActive !== view.frameElement &&
+              parentActive !== (parentDocument !== null && parentDocument !== undefined
+                ? parentDocument.body : null) &&
+              parentActive !== (parentDocument !== null && parentDocument !== undefined
+                ? parentDocument.documentElement : null)) {
+            try {
+              Object.defineProperty(view, '__zipFramePreviousFocus', {
+                value: { view: parentView, element: parentActive },
+                writable: true, configurable: true
+              });
+            } catch (error) {}
+          }
           parentView.__zipSetFocus(view.frameElement, true);
         }
       }
@@ -1235,9 +1386,6 @@ const CLASSES: &str = r#"
   function toggleDetails(element) {
     if (plainHas(element, 'open')) element.removeAttribute('open');
     else element.setAttribute('open', '');
-    element.dispatchEvent(new (globalThis.__zipEventClass || globalThis.Event)('toggle', {
-      bubbles: false, cancelable: false
-    }));
   }
 
   function submitButton(element) {
@@ -1696,6 +1844,10 @@ const CLASSES: &str = r#"
       target.hidePopover();
     } else if (name === 'toggle-popover' && typeof target.togglePopover === 'function') {
       target.togglePopover();
+    }
+    if (name === 'toggle' && target.localName === 'details') {
+      DETAILS_TOGGLE_SOURCE.set(target, button);
+      toggleDetails(target);
     }
   }
 
@@ -4785,6 +4937,9 @@ const CLASSES: &str = r#"
     if (source === null || typeof source !== 'object' ||
         copy === null || typeof copy !== 'object') return;
     if (source.nodeType === 1 && copy.nodeType === 1) {
+      if (typeof source.__zipCSSOMStyleAttr === 'string') {
+        copy.__zipCSSOMStyleAttr = source.__zipCSSOMStyleAttr;
+      }
       if (VALUES.has(source)) VALUES.set(copy, VALUES.get(source));
       if (SELECTIONS.has(source)) SELECTIONS.set(copy, SELECTIONS.get(source));
       if (CUSTOM_ERRORS.has(source)) CUSTOM_ERRORS.set(copy, CUSTOM_ERRORS.get(source));
@@ -4887,6 +5042,38 @@ const CLASSES: &str = r#"
   var DIALOG_PREVIOUS_FOCUS = new WeakMap();
   var DIALOG_SHOWN = new WeakSet();
   var DIALOG_CLOSING_MODELESS = new WeakSet();
+  var DETAILS_TOGGLE_PENDING = new WeakMap();
+  var DETAILS_OPEN_STATE = new WeakMap();
+  var DETAILS_TOGGLE_SOURCE = new WeakMap();
+
+  function queueDetailsToggle(details, oldState, newState, source) {
+    var pending = DETAILS_TOGGLE_PENDING.get(details);
+    if (pending !== undefined) {
+      pending.newState = newState;
+      if (source !== undefined && source !== null) pending.source = source;
+      return;
+    }
+    pending = { oldState: oldState, newState: newState,
+      source: source === undefined ? null : source };
+    DETAILS_TOGGLE_PENDING.set(details, pending);
+    queueDialogTask(function () {
+      DETAILS_TOGGLE_PENDING.delete(details);
+      details.dispatchEvent(dialogToggleEvent('toggle', pending.oldState,
+        pending.newState, false, pending.source));
+    });
+  }
+
+  function detailsOpenAttributeChanged(details) {
+    var isOpen = plainHas(details, 'open');
+    var newState = isOpen ? 'open' : 'closed';
+    var oldState = DETAILS_OPEN_STATE.has(details)
+      ? DETAILS_OPEN_STATE.get(details) : (isOpen ? 'closed' : 'open');
+    DETAILS_OPEN_STATE.set(details, newState);
+    if (oldState === newState) return;
+    var source = DETAILS_TOGGLE_SOURCE.get(details);
+    DETAILS_TOGGLE_SOURCE.delete(details);
+    queueDetailsToggle(details, oldState, newState, source);
+  }
   var DIALOG_TOP_LAYER = [];
   globalThis.__zipDialogTopLayer = DIALOG_TOP_LAYER;
   var POPOVER_OPEN = new WeakSet();
@@ -5334,13 +5521,40 @@ const CLASSES: &str = r#"
     var root = owner !== null && owner !== undefined ? owner.documentElement : null;
     var activeNow = owner !== null && owner !== undefined ? activeOf(owner) : null;
     var activeInside = activeNow === dialog || composedContains(dialog, activeNow);
+    var framePrevious = null;
+    if (wasModal && owner !== null && owner !== undefined) {
+      var ownerView = owner.defaultView;
+      if (ownerView !== null && ownerView !== undefined &&
+          ownerView.frameElement !== null && ownerView.frameElement !== undefined &&
+          ownerView.__zipFramePreviousFocus !== null && ownerView.__zipFramePreviousFocus !== undefined) {
+        var savedFrame = ownerView.__zipFramePreviousFocus;
+        if (savedFrame.element !== null && savedFrame.element !== undefined &&
+            savedFrame.element.isConnected === true) {
+          framePrevious = savedFrame;
+        }
+        try { ownerView.__zipFramePreviousFocus = undefined; } catch (error) {}
+      }
+    }
+    if (framePrevious !== null && (previous === null || previous === undefined ||
+        previous === body || previous === root)) {
+      if (typeof globalThis.__zipSetFocus === 'function') globalThis.__zipSetFocus(dialog, false);
+      if (framePrevious.view !== null && framePrevious.view !== undefined &&
+          typeof framePrevious.view.__zipSetFocus === 'function') {
+        framePrevious.view.__zipSetFocus(framePrevious.element, true);
+      } else if (typeof framePrevious.element.focus === 'function') {
+        framePrevious.element.focus();
+      }
+      return;
+    }
     if (previous !== null && previous !== undefined &&
         previous !== body && previous !== root && previous.isConnected === true &&
         typeof previous.focus === 'function' && (wasModal || activeInside)) {
       if (!wasModal) DIALOG_CLOSING_MODELESS.add(dialog);
+      FOCUS_SCROLL_SUPPRESS++;
       try {
         previous.focus();
       } finally {
+        FOCUS_SCROLL_SUPPRESS--;
         DIALOG_CLOSING_MODELESS.delete(dialog);
       }
     } else if (wasModal) {
@@ -5508,6 +5722,9 @@ const CLASSES: &str = r#"
     }
     if (attribute === 'popover' && POPOVER_OPEN.has(node)) {
       hidePopoverFor(node);
+    }
+    if (node.localName === 'details' && attribute === 'open') {
+      detailsOpenAttributeChanged(node);
     }
     if (attribute === 'form') {
       PARSER_FORMS.delete(node);

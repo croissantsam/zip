@@ -243,6 +243,24 @@ const CLASSES: &str = r#"
     return '';
   }
 
+  function cspDocument() {
+    if (typeof document !== 'undefined' && document !== null) return document;
+    if (globalThis.__zipCSPWorkerDocument) return globalThis.__zipCSPWorkerDocument;
+    return null;
+  }
+
+  function cspAllowsConnect(url, original) {
+    var doc = cspDocument();
+    if (typeof globalThis.__zipCSPAllowFetch !== 'function' || doc === null) {
+      return true;
+    }
+    var target = url;
+    try { target = new URL(url, doc.baseURI || doc.URL).href; } catch (ignored) {}
+    var extra = {};
+    if (typeof original === 'string' && original !== '') extra.blockedURI = original;
+    return globalThis.__zipCSPAllowFetch(doc, 'connect-src', target, extra) !== false;
+  }
+
   function referrerPolicy() {
     if (typeof document !== 'undefined' &&
         typeof document.__zipReferrerPolicy === 'string' &&
@@ -1120,11 +1138,11 @@ const CLASSES: &str = r#"
     // fails goes to done with no status and throws `NetworkError`.
     var cspBlocked = false;
     try {
-      if (typeof globalThis.__zipCSPAllowFetch === 'function' &&
-          typeof document !== 'undefined' && document !== null) {
+      var cspDoc = cspDocument();
+      if (typeof globalThis.__zipCSPAllowFetch === 'function' && cspDoc !== null) {
         var cspTarget = state.url;
-        try { cspTarget = new URL(state.url, document.baseURI).href; } catch (ignored) {}
-        if (globalThis.__zipCSPAllowFetch(document, 'connect-src', cspTarget, {}) === false) {
+        try { cspTarget = new URL(state.url, cspDoc.baseURI || cspDoc.URL).href; } catch (ignored) {}
+        if (globalThis.__zipCSPAllowFetch(cspDoc, 'connect-src', cspTarget, {}) === false) {
           cspBlocked = true;
         }
       }
@@ -1146,6 +1164,11 @@ const CLASSES: &str = r#"
           ? globalThis.__zipFetchSync(state.method, state.url, flat, payload,
                                      'follow', referrer, policy, '', credentials, 'cors', false)
           : null;
+      if (answer !== null && answer !== undefined &&
+          typeof answer[5] === 'string' && answer[5] !== '' &&
+          !cspAllowsConnect(answer[5], state.url)) {
+        answer = null;
+      }
       if (answer === null || answer === undefined) {
         var failed = stateOf(this);
         failed.failed = true;
@@ -1209,6 +1232,10 @@ const CLASSES: &str = r#"
       // The response has left the wire, so a listener that aborts must not
       // cancel an identifier the host already settled.
       record.id = -1;
+      if (ok === true && typeof url === 'string' && url !== '' &&
+          !cspAllowsConnect(url, record.url)) {
+        ok = false;
+      }
       // A network error never reaches HEADERS_RECEIVED: the response is a
       // failure, so the state goes to done with no status and no header.
       if (ok !== true) {

@@ -9,9 +9,8 @@ enters it.
 
 ## Where WebAudio stands
 
-Taken from a run on 2026-12-17 at pin `3d7a5a5`, with the uncommitted harness
-change that stops skipping `.https.` and `.sub.` documents. Re-run before you
-trust a number.
+Taken from a run on 2026-12-17 at pin `3d7a5a5`. Re-run before you trust a
+number.
 
 - The audio module exists: `zip-js/src/audio.rs` installs `audio/core.js`,
   `audio/nodes.js`, `audio/context.js` and `audio/worklet.js` in the page realm
@@ -22,115 +21,75 @@ trust a number.
   `decodeAudioData`, a virtual-clock `AudioContext` and the AudioWorklet global
   scope.
 - The harness runs the area with the HTTPS working tree. The run reports
-  **203 pass, 105 fail, 10 skip** (318 outcomes). `the-audioworklet-interface/`
-  is green: 42 pass, 0 fail.
+  **308 pass, 0 fail, 10 skip** (318 outcomes). In the whole-suite scope
+  (testharness files only), `webaudio/` is **300 pass, 0 fail, 1 skip** out of
+  301 files; the one skip is `audiocontext-suspend-resume-close.html`, which
+  needs ES module loading.
 - `tests/zip-expectations/wpt.webaudio.expectations` is regenerated from this
-  run (105 failure lines, 10 skip lines, 203 passes not listed) and
+  run (0 failure lines, 10 skip lines, 308 passes not listed) and
   `zip-conformance compare --complete` is green. `cargo fmt --all -- --check`
   and `cargo clippy -p zip-js --all-targets -- -D warnings` pass.
-- The root `AGENTS.md` now has the `webaudio` commands. `docs/conformance-status.md`
-  still lists `webaudio/` under "Areas with no runner": its totals need a full
-  all-area re-baseline after the HTTPS change and another worker edits that
-  file, so its update is still open.
+- The root `AGENTS.md` has the `webaudio` commands. `docs/conformance-status.md`
+  carries the `webaudio/` row in the main table, outside "Areas with no
+  runner".
 
 Progress from the current run:
 
-- Phase 0 is done (record sync).
-- Phase 1 is mostly done: `AudioNode` and `BaseAudioContext` inherit
-  `EventTarget`; `onended`, `onstatechange`, `oncomplete`, `onsinkchange` are
-  listeners; offline `suspend()/resume()` waits at a quantum boundary;
-  realtime `AudioContext` auto-starts, changes state in request order and runs a
-  bounded microtask pump on start and wake (resume, source start, worklet node
-  or message); `DelayNode` feedback loops work with the one-quantum delay clamp;
-  `AudioBufferSourceNode` tracks its position, sub-sample start, duration and
-  loop bounds, ended state and buffer acquisition; closed contexts still allow
-  construction of nodes where the spec permits it.
-- Phase 2 is mostly done: the AudioParam timeline handles ramps, targets,
-  curves, retrospective insertion and cancellation; parameters sum their input
-  connections; a-rate and k-rate values are prepared once per quantum; NaN is
-  flushed to `defaultValue`; `AudioBuffer` copy methods, connect/disconnect
-  overloads, multi-output node buses and channel merger/splitter channels are
-  fixed; the k-rate AudioWorklet cases pass.
-- Phase 3a/3b/3c are partly done: biquad coefficients (Q in dB for
-  lowpass/highpass, shelf formulas, edge frequencies), `getFrequencyResponse`
-  validation, analyser pass-through and validation, waveshaper sequence
-  curves and copying, convolver offset, delay input write, panner linear
-  rolloff clamp.
-- Phase 4 is partly done: WAV chunk sizes are read little-endian and padded,
-  extensible format and float width are checked, and an oversized resample is
-  rejected before allocation.
-- Phase 5 is done: all 42 files under `the-audioworklet-interface/` pass,
-  including the processor globals, message-port/blob/wasm cases, parameter map,
-  error events, active lifetime, promises, suspend and renderSizeHint; the only
-  worklet-related failure left is the media-policy file that needs visibility
-  and autoplay policy.
+- Phases 0 to 5 are done: pump and lifecycle, AudioParam timeline and k-rate
+  inputs, sources and simple nodes, filters and analyser, panner and
+  destination, WAV decode, and AudioWorklet.
+- Phase 6 is done for testharness files: media element source, media stream
+  source and destination, `sinkId`, `setSinkId`, `AudioPlaybackStats`,
+  `renderSizeHint`, media-playback-while-not-visible, navigation/BFCache
+  lifecycle and the AudioWorklet `.window.js` cases pass. `idlharness` passes.
+  Only the ES module skip remains in scope.
 
 The files by directory, from the run:
 
 | Pass | Fail | Skip | Directory |
 |---:|---:|---:|---|
-| 32 | 15 | 0 | `the-audioparam-interface/` |
-| 9 | 12 | 1 | `the-audiocontext-interface/` |
-| 8 | 12 | 0 | `the-pannernode-interface/` |
-| 5 | 9 | 0 | `the-convolvernode-interface/` |
-| 4 | 7 | 0 | `the-offlineaudiocontext-interface/` |
-| 23 | 6 | 1 | `the-audiobuffersourcenode-interface/` |
-| 1 | 5 | 0 | `media-playback-while-not-visible-permission-policy/` |
-| 11 | 5 | 0 | `the-biquadfilternode-interface/` |
-| 0 | 5 | 2 | `the-mediaelementaudiosourcenode-interface/` |
-| 2 | 4 | 1 | `the-iirfilternode-interface/` |
-| 8 | 3 | 0 | `the-analysernode-interface/` |
-| 7 | 3 | 0 | `the-audionode-interface/` |
-| 0 | 3 | 0 | `the-mediastreamaudiosourcenode-interface/` |
-| 3 | 3 | 0 | `the-oscillatornode-interface/` |
-| 9 | 2 | 0 | `the-delaynode-interface/` |
-| 0 | 2 | 0 | `the-periodicwave-interface/` |
-| 0 | 2 | 0 | `the-scriptprocessornode-interface/` |
-| 2 | 2 | 0 | `the-stereopanner-interface/` |
-| 2 | 1 | 0 | `processing-model/` |
-| 5 | 1 | 0 | `the-channelmergernode-interface/` |
-| 5 | 1 | 0 | `the-constantsourcenode-interface/` |
-| 0 | 1 | 0 | `the-destinationnode-interface/` |
-| 1 | 1 | 0 | `webaudio/` root (`historical.html`, `idlharness.https.window.js`) |
-| 1 | 0 | 0 | `the-audio-api/` root (`rendersizehint-smoke-tests.https.html`) |
-| 0 | 0 | 5 | `crashtests/` |
-| 6 | 0 | 0 | `the-audiobuffer-interface/` |
+| 47 | 0 | 0 | `the-audioparam-interface/` |
 | 42 | 0 | 0 | `the-audioworklet-interface/` |
+| 29 | 0 | 1 | `the-audiobuffersourcenode-interface/` |
+| 21 | 0 | 3 | `the-audiocontext-interface/` |
+| 20 | 0 | 0 | `the-pannernode-interface/` |
+| 16 | 0 | 0 | `the-biquadfilternode-interface/` |
+| 14 | 0 | 0 | `the-convolvernode-interface/` |
+| 11 | 0 | 0 | `the-analysernode-interface/` |
+| 11 | 0 | 0 | `the-delaynode-interface/` |
+| 11 | 0 | 0 | `the-offlineaudiocontext-interface/` |
+| 10 | 0 | 0 | `the-audionode-interface/` |
+| 7 | 0 | 0 | `the-waveshapernode-interface/` |
+| 6 | 0 | 2 | `the-audiobuffer-interface/` |
+| 6 | 0 | 2 | `the-mediaelementaudiosourcenode-interface/` |
+| 6 | 0 | 1 | `the-iirfilternode-interface/` |
+| 6 | 0 | 1 | `the-oscillatornode-interface/` |
+| 6 | 0 | 0 | `media-playback-while-not-visible-permission-policy/` |
+| 6 | 0 | 0 | `the-channelmergernode-interface/` |
+| 6 | 0 | 0 | `the-constantsourcenode-interface/` |
+| 4 | 0 | 0 | `the-gainnode-interface/` |
+| 4 | 0 | 0 | `the-stereopanner-interface/` |
+| 3 | 0 | 0 | `processing-model/` |
+| 3 | 0 | 0 | `the-mediastreamaudiosourcenode-interface/` |
+| 2 | 0 | 0 | `webaudio/` root (`historical.html`, `idlharness.https.window.js`) |
 | 2 | 0 | 0 | `the-channelsplitternode-interface/` |
 | 2 | 0 | 0 | `the-dynamicscompressornode-interface/` |
-| 4 | 0 | 0 | `the-gainnode-interface/` |
 | 2 | 0 | 0 | `the-mediastreamaudiodestinationnode-interface/` |
-| 7 | 0 | 0 | `the-waveshapernode-interface/` |
+| 2 | 0 | 0 | `the-periodicwave-interface/` |
+| 2 | 0 | 0 | `the-scriptprocessornode-interface/` |
+| 1 | 0 | 0 | `the-audio-api/` root (`rendersizehint-smoke-tests.https.html`) |
+| 1 | 0 | 0 | `the-destinationnode-interface/` |
 
-Script tests inside the area also run: the AudioWorklet `.window.js` cases now
-pass; `idlharness.https.window.js` still fails because `WebIDL2` is absent.
+Script tests inside the area also run: the AudioWorklet `.window.js` cases,
+`pannernode-basic.window.js`, `audionode-iframe.window.js` and
+`idlharness.https.window.js` all pass.
 
-What the remaining failures are made of, from the first-failure lines of the
-run:
+What remains:
 
-- **AudioWorklet (1 media-policy file).**
-  `media-playback-while-not-visible-permission-policy/audioworklet-addmodule-while-interrupted.tentative.https.html`
-  needs the visibility/autoplay policy.
-- **AudioParam (15).** `cancelAndHoldAtTime` ramp cuts, nominal-range
-  introspection, k-rate input cases for panner and compressor, and several long
-  automation tests that time out.
-- **Context lifecycle (15+7+3 context/node files).** Page lifecycle
-  (unload, detached or removed frames), incremental chunked offline rendering,
-  `renderSizeHint` quantum sizes, `AudioPlaybackStats`, and the `sinkId` /
-  media-policy group that needs the media and device milestones.
-- **DSP precision and missing paths.** Biquad automation/notch/highpass
-  threshold precision and no-dezippering; analyser FFT scaling and one timer
-  limit; convolver channel configurations; IIR precision; panner equal-power
-  stereo, cone/orientation automation, distance clamping and HRTF dataset;
-  periodic-wave validation; oscillator phase; channel splitter and source
-  null-buffer/output-channels/scheduling edges.
-- **Decoding and detached buffers.** Non-WAV formats, callback/`DataCloneError`
-  ordering, and detached-realm rejection.
-- **Infrastructure gaps outside audio.** `idlharness` needs the WebIDL
-  interface harness; one file needs ES module loading; media element and
-  media stream nodes need the media and capture pipelines; `sinkId`,
-  `renderSizeHint`, `AudioPlaybackStats` need the host device milestone;
-  `media-playback-while-not-visible` needs visibility and autoplay policy.
+- The 10 skipped outcome lines are 9 non-testharness crash documents and the
+  ES module test `audiocontext-suspend-resume-close.html`. Only the ES module
+  skip is in the whole-suite scope.
+- No testharness file in `webaudio/` fails.
 
 ## Decisions that stay
 
@@ -350,7 +309,7 @@ baseline from phase 0.
 
 ## Phase 6: the recorded tail
 
-These files execute and fail with a named dependency until the owning area
+These files now pass; the ES module test remains skipped until module loading
 lands. None blocks phases 0–5.
 
 - Media element source (5 files): needs media decode and playback.

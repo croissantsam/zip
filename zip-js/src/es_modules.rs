@@ -82,6 +82,7 @@ fn module_allowed(
     scope: &mut PinScope<'_, '_>,
     context: Local<'_, v8::Context>,
     url: &str,
+    kind: &str,
 ) -> bool {
     let global = context.global(scope);
     let Some(key) = V8String::new(scope, "__zipCSPAllowModule") else {
@@ -96,9 +97,50 @@ fn module_allowed(
     let Some(argument) = V8String::new(scope, url) else {
         return true;
     };
+    let Some(kind_argument) = V8String::new(scope, kind) else {
+        return true;
+    };
     function
-        .call(scope, global.into(), &[argument.into()])
+        .call(
+            scope,
+            global.into(),
+            &[argument.into(), kind_argument.into()],
+        )
         .is_none_or(|value| value.is_true())
+}
+
+/// Reads the `type` import attribute from a V8 import attributes array.
+fn import_type(scope: &mut PinScope<'_, '_>, attributes: Local<'_, FixedArray>) -> String {
+    let mut index = 0;
+    while index + 1 < attributes.length() {
+        let key = attributes.get(scope, index);
+        let value = attributes.get(scope, index + 1);
+        if let (Some(key), Some(value)) = (key, value)
+            && let (Ok(key), Ok(value)) = (
+                Local::<Value>::try_from(key),
+                Local::<Value>::try_from(value),
+            )
+            && key.is_string()
+            && value.is_string()
+            && key.to_rust_string_lossy(scope) == "type"
+        {
+            return value.to_rust_string_lossy(scope).to_lowercase();
+        }
+        index += 2;
+    }
+    String::new()
+}
+
+/// Rejects a dynamic import promise with a `TypeError`.
+fn reject_type_error(
+    scope: &mut PinScope<'_, '_>,
+    resolver: Local<'_, PromiseResolver>,
+    message: &str,
+) {
+    if let Some(text) = V8String::new(scope, message) {
+        let error = v8::Exception::type_error(scope, text);
+        resolver.reject(scope, error);
+    }
 }
 
 /// Compiles one module and keeps it alive while the graph is instantiated.
@@ -142,7 +184,7 @@ fn resolve_module_callback<'s>(
     let env = current_env();
     let url = resolve_specifier(&env.base, &specifier)?;
     let (source, final_url) = load_module_source(&url, &env.page, &env.policy)?;
-    if !module_allowed(scope, context, &final_url) {
+    if !module_allowed(scope, context, &final_url, "javascript") {
         return None;
     }
     compile_module(scope, &source, &url)
@@ -226,13 +268,14 @@ fn dynamic_import<'s>(
     _host_defined_options: Local<'s, v8::Data>,
     resource_name: Local<'s, Value>,
     specifier: Local<'s, V8String>,
-    _import_attributes: Local<'s, FixedArray>,
+    import_attributes: Local<'s, FixedArray>,
 ) -> Option<Local<'s, Promise>> {
     let resolver = PromiseResolver::new(scope)?;
     let promise = resolver.get_promise(scope);
     let context = scope.get_current_context();
     let (page, policy) = import_context(scope, context);
     let specifier = specifier.to_rust_string_lossy(scope);
+    let kind = import_type(scope, import_attributes);
     let base = if !page.is_empty() {
         page.clone()
     } else if resource_name.is_string() {
@@ -241,18 +284,40 @@ fn dynamic_import<'s>(
         String::new()
     };
     let Some(url) = resolve_specifier(&base, &specifier) else {
-        let message = V8String::new(scope, "cannot resolve module")?;
-        resolver.reject(scope, message.into());
+        reject_type_error(scope, resolver, "cannot resolve module");
         return Some(promise);
     };
     let Some((source, final_url)) = load_module_source(&url, &page, &policy) else {
-        let message = V8String::new(scope, "cannot load module")?;
-        resolver.reject(scope, message.into());
+        reject_type_error(scope, resolver, "cannot load module");
         return Some(promise);
     };
-    if !module_allowed(scope, context, &final_url) {
-        let message = V8String::new(scope, "cannot load module")?;
-        resolver.reject(scope, message.into());
+    if !module_allowed(scope, context, &final_url, &kind) {
+        reject_type_error(scope, resolver, "cannot load module");
+        return Some(promise);
+    }
+    if kind == "css" || kind == "json" || kind == "text" {
+        let default_value = if kind == "json" {
+            let Some(text) = V8String::new(scope, &source) else {
+                reject_type_error(scope, resolver, "cannot load module");
+                return Some(promise);
+            };
+            let Some(parsed) = v8::json::parse(scope, text) else {
+                reject_type_error(scope, resolver, "cannot parse module");
+                return Some(promise);
+            };
+            parsed
+        } else {
+            let Some(text) = V8String::new(scope, &source) else {
+                reject_type_error(scope, resolver, "cannot load module");
+                return Some(promise);
+            };
+            text.into()
+        };
+        let namespace = v8::Object::new(scope);
+        if let Some(key) = V8String::new(scope, "default") {
+            namespace.set(scope, key.into(), default_value);
+        }
+        resolver.resolve(scope, namespace.into());
         return Some(promise);
     }
     let previous = ENV.with(|cell| {
@@ -281,8 +346,7 @@ fn dynamic_import<'s>(
             resolver.resolve(scope, namespace);
         }
         None => {
-            let message = V8String::new(scope, "module evaluation failed")?;
-            resolver.reject(scope, message.into());
+            reject_type_error(scope, resolver, "module evaluation failed");
         }
     }
     Some(promise)

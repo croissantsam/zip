@@ -22,21 +22,28 @@
     return parseNumberText(parts[0], basis);
   }
   var SNAPSHOT_CACHE = new WeakMap();
+  var STYLE_ATTRIBUTES = ['class', 'style', 'dir', 'direction', 'open', 'popover',
+    'inert', 'hidden', 'closedby', 'disabled', 'checked', 'selected',
+    'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-opacity', 'stroke-width',
+    'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-dasharray',
+    'stroke-dashoffset', 'opacity', 'visibility', 'display', 'pointer-events',
+    'color', 'paint-order', 'clip-path', 'clip-rule', 'mask', 'filter',
+    'marker-start', 'marker-mid', 'marker-end', 'transform', 'd', 'points',
+    'x', 'y', 'x1', 'y1', 'x2', 'y2', 'dx', 'dy', 'width', 'height', 'rx', 'ry',
+    'cx', 'cy', 'r', 'viewBox', 'preserveAspectRatio', 'font', 'font-family',
+    'font-size', 'font-weight', 'font-style', 'font-size-adjust', 'text-anchor',
+    'dominant-baseline', 'writing-mode', 'letter-spacing', 'word-spacing',
+    'text-decoration', 'textLength', 'lengthAdjust', 'startOffset', 'path', 'href'];
   function styleCacheSignature(element) {
     var parts = [];
     var node = element;
     var depth = 0;
     while (node !== null && node !== undefined && node.nodeType === 1 && depth < 32) {
       if (typeof node.getAttribute === 'function') {
-        parts.push(node.getAttribute('class') || '', node.getAttribute('style') || '',
-          node.getAttribute('dir') || '', node.getAttribute('direction') || '');
-        var flags = ['open', 'popover', 'inert', 'hidden', 'closedby',
-          'disabled', 'checked', 'selected'];
-        for (var f = 0; f < flags.length; f++) {
-          var flagValue = node.getAttribute(flags[f]);
-          if (flagValue !== null && flagValue !== undefined) {
-            parts.push(flags[f] + '=' + flagValue);
-          }
+        for (var a = 0; a < STYLE_ATTRIBUTES.length; a++) {
+          var name = STYLE_ATTRIBUTES[a];
+          var value = node.getAttribute(name);
+          if (value !== null && value !== undefined) parts.push(name + '=' + value);
         }
         if (node.localName === 'dialog' && typeof node.matches === 'function') {
           try { parts.push('modal=' + (node.matches(':modal') ? '1' : '0')); } catch (error) {}
@@ -157,7 +164,13 @@
       } else {
         value = parseNumberText(trimmed);
       }
-      if (value !== null && value > 0) font.size = value;
+      if (value !== null && value >= 0) font.size = value;
+    }
+    var adjustText = computedStyleValue(element, 'font-size-adjust') ||
+      styleValue(element, 'font-size-adjust');
+    if (adjustText !== null && adjustText !== undefined) {
+      var adjustNumber = Number(String(adjustText).trim());
+      if (Number.isFinite(adjustNumber) && adjustNumber === 0) font.size = 0;
     }
     if (family !== null && String(family).trim() !== '') {
       font.family = String(family);
@@ -680,14 +693,15 @@
   var TEXT_LAYOUT_CACHE = new WeakMap();
   var LAYOUT_ATTRIBUTES = ['class', 'style', 'dir', 'direction', 'x', 'y', 'dx', 'dy',
     'rotate', 'text-anchor', 'textLength', 'lengthAdjust', 'writing-mode',
-    'dominant-baseline', 'text-orientation', 'startOffset', 'href',
+    'dominant-baseline', 'text-orientation', 'startOffset', 'href', 'path',
     'letter-spacing', 'display'];
   function elementSignaturePart(element) {
     var out = '<' + (element.localName || '');
     if (typeof element.getAttribute === 'function') {
       for (var a = 0; a < LAYOUT_ATTRIBUTES.length; a++) {
         var name = LAYOUT_ATTRIBUTES[a];
-        var value = element.getAttribute(name);
+        var value = typeof API.attributeText === 'function'
+          ? API.attributeText(element, name) : element.getAttribute(name);
         if (value !== null && value !== undefined) out += ' ' + name + '=' + value;
       }
     }
@@ -750,6 +764,31 @@
       }
       if (node.nodeType !== 1) return;
       out += elementSignaturePart(node);
+      if (node.localName === 'textPath') {
+        var href = typeof API.attributeText === 'function'
+          ? API.attributeText(node, 'href') : node.getAttribute('href');
+        if (href === null || href === undefined) {
+          try { href = node.getAttributeNS(XLINK_NS, 'href'); } catch (error) { href = null; }
+          if (href === null || href === undefined) href = node.getAttribute('xlink:href');
+        }
+        if (href !== null && href !== undefined) {
+          var link = String(href).trim();
+          if (link.charAt(0) === '#') {
+            var target = resolveElementById(node, link.slice(1));
+            if (target !== null && typeof target.getAttribute === 'function') {
+              var targetAttrs = ['d', 'transform'];
+              for (var ta = 0; ta < targetAttrs.length; ta++) {
+                var targetValue = typeof API.attributeText === 'function'
+                  ? API.attributeText(target, targetAttrs[ta])
+                  : target.getAttribute(targetAttrs[ta]);
+                if (targetValue !== null && targetValue !== undefined) {
+                  out += ' ' + targetAttrs[ta] + '=' + targetValue;
+                }
+              }
+            }
+          }
+        }
+      }
       var children = node.childNodes;
       if (children !== null && children !== undefined) {
         for (var c = 0; c < children.length; c++) walk(children[c]);

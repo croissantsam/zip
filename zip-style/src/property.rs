@@ -30,6 +30,8 @@ pub enum PropertyId {
     Width,
     /// `height`
     Height,
+    /// `aspect-ratio`
+    AspectRatio,
     /// `margin-top`
     MarginTop,
     /// `margin-right`
@@ -344,6 +346,7 @@ impl PropertyId {
         Self::TextAlign,
         Self::Width,
         Self::Height,
+        Self::AspectRatio,
         Self::MarginTop,
         Self::MarginRight,
         Self::MarginBottom,
@@ -529,6 +532,7 @@ impl PropertyId {
             Self::TextAlign => "text-align",
             Self::Width => "width",
             Self::Height => "height",
+            Self::AspectRatio => "aspect-ratio",
             Self::MarginTop => "margin-top",
             Self::MarginRight => "margin-right",
             Self::MarginBottom => "margin-bottom",
@@ -688,6 +692,7 @@ impl PropertyId {
             | Self::BackgroundColor
             | Self::Width
             | Self::Height
+            | Self::AspectRatio
             | Self::MarginTop
             | Self::MarginRight
             | Self::MarginBottom
@@ -862,7 +867,7 @@ impl PropertyId {
             Self::FontStyle => "normal",
             Self::FontFamily => "serif",
             Self::TextAlign => "start",
-            Self::Width | Self::Height => "auto",
+            Self::Width | Self::Height | Self::AspectRatio => "auto",
             Self::MarginTop
             | Self::MarginRight
             | Self::MarginBottom
@@ -998,5 +1003,5 @@ impl PropertyId {
 
 impl PropertyId {
     /// Number of known properties.
-    pub const COUNT: usize = 160;
+    pub const COUNT: usize = 161;
 }

@@ -1318,6 +1318,11 @@ const CLASSES: &str = r#"
       var node = root;
       while (node !== null) {
         if (isText(node)) {
+          if (typeof globalThis.__zipIsNodeInert === 'function' &&
+              globalThis.__zipIsNodeInert(node)) {
+            node = nextInTreeOrder(node, root);
+            continue;
+          }
           var low = node === this.__start.node ? this.__start.offset : 0;
           var high = node === this.__end.node ? this.__end.offset : nodeLength(node);
           if (low < high &&

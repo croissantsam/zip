@@ -765,8 +765,8 @@
           action.origin.nodeType === 1) {
         target = action.origin;
         var center = centerOf(target);
-        pointer.x = center[0];
-        pointer.y = center[1];
+        pointer.x = center[0] + (typeof action.x === 'number' && isFinite(action.x) ? action.x : 0);
+        pointer.y = center[1] + (typeof action.y === 'number' && isFinite(action.y) ? action.y : 0);
         if (typeof document.elementFromPoint === 'function') {
           var originHit = document.elementFromPoint(pointer.x, pointer.y);
           if (originHit !== null && originHit !== undefined &&
@@ -796,6 +796,9 @@
         }
         dispatch(target, mouseEvent('pointermove', pointer.x, pointer.y, -1, pointer.buttons));
         dispatch(target, mouseEvent('mousemove', pointer.x, pointer.y, -1, pointer.buttons));
+        if ((pointer.buttons & 1) !== 0 && typeof globalThis.__zipSelectionPointerMove === 'function') {
+          globalThis.__zipSelectionPointerMove(pointer.x, pointer.y, target);
+        }
         if (pointer.drag !== null) {
           dispatch(target, dragEvent('dragover', pointer.drag.data));
         }
@@ -818,6 +821,9 @@
       }
       dispatch(downTarget, mouseEvent('pointerdown', pointer.x, pointer.y, button, pointer.buttons));
       dispatch(downTarget, mouseEvent('mousedown', pointer.x, pointer.y, button, pointer.buttons));
+      if (button === 0 && typeof globalThis.__zipSelectionPointerDown === 'function') {
+        globalThis.__zipSelectionPointerDown(pointer.x, pointer.y, downTarget);
+      }
       if (downTarget !== null && downTarget !== undefined && downTarget.nodeType === 1) {
         var focusable = downTarget.localName === 'input' ||
           downTarget.localName === 'textarea' || downTarget.localName === 'select' ||
@@ -858,6 +864,10 @@
       dispatch(upTarget, mouseEvent('pointerup', pointer.x, pointer.y, upButton, pointer.buttons));
       dispatch(upTarget, mouseEvent('mouseup', pointer.x, pointer.y, upButton, pointer.buttons));
       pointer.buttons = pointer.buttons & ~(1 << upButton);
+      if (button === 0 && pointer.buttons !== 0 &&
+          typeof globalThis.__zipSelectionPointerUp === 'function') {
+        globalThis.__zipSelectionPointerUp();
+      }
       if (pointer.drag !== null) {
         var drag = pointer.drag;
         pointer.drag = null;

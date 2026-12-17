@@ -248,6 +248,11 @@ const HISTORY: &str = r#"
       delta = 0;
     }
     delta = delta < 0 ? Math.ceil(delta) : Math.floor(delta);
+    if (delta !== 0 && globalThis.frameElement &&
+        typeof globalThis.__zipFrameHistoryGo === 'function' &&
+        globalThis.__zipFrameHistoryGo(delta) === true) {
+      return;
+    }
     if (delta === 0) {
       if (typeof globalThis.__zipNavigationHistoryReload === 'function') {
         globalThis.__zipNavigationHistoryReload();

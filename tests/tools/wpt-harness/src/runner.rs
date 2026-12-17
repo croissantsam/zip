@@ -808,6 +808,7 @@ fn run_scripts(
                 nosniff: false,
                 referrer_policy: None,
                 url: url.to_owned(),
+                csp: None,
             });
         }
         script_source(&script_origin, &base, request, &script_network)
@@ -1139,6 +1140,7 @@ fn script_source(
         referrer_policy: header("referrer-policy"),
         nosniff: determine_nosniff(&response.headers),
         url: response.url,
+        csp: header("content-security-policy"),
     })
 }
 

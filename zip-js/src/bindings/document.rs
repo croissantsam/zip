@@ -102,6 +102,30 @@ const CLASSES: &str = r#"
     },
     enumerable: true, configurable: true
   });
+  var FONT_SETS = new WeakMap();
+  // `document.fonts` is the font face set of the document. Fonts are
+  // available as soon as the document loads, so `ready` is resolved.
+  Object.defineProperty(Document.prototype, 'fonts', {
+    get: function () {
+      var existing = FONT_SETS.get(this);
+      if (existing !== undefined) return existing;
+      var faceSet = {
+        status: 'loaded',
+        ready: Promise.resolve(this),
+        check: function () { return true; },
+        load: function () { return Promise.resolve([]); },
+        add: function () {},
+        delete: function () { return false; },
+        clear: function () {},
+        addEventListener: function () {},
+        removeEventListener: function () {},
+        dispatchEvent: function () { return true; }
+      };
+      FONT_SETS.set(this, faceSet);
+      return faceSet;
+    },
+    enumerable: true, configurable: true
+  });
   // `document.images` is the live collection of the image elements.
   Object.defineProperty(Document.prototype, 'images', {
     get: function () {
@@ -1613,6 +1637,15 @@ fn document_write_text(
                 // A document with no browsing context never runs the scripts
                 // its parser made, even after a tree moves one into a page.
                 crate::connection::mark_subtree(root);
+                if let Some(key) = string(scope, "__zipDocumentConnected")
+                    && let Some(hook) = global
+                        .get(scope, key.into())
+                        .and_then(|value| Local::<v8::Function>::try_from(value).ok())
+                {
+                    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+                    let try_catch = try_catch.init();
+                    let _ = hook.call(&try_catch, global.into(), &[receiver.into()]);
+                }
                 if let Some(key) = string(scope, "__zipRunDocumentScripts")
                     && let Some(hook) = global
                         .get(scope, key.into())

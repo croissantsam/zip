@@ -489,27 +489,64 @@ pub(crate) fn replaced_size(
     let css_height = specified_height(style, base_height, viewport);
     let attr_width = html_dimension(document, node, "width");
     let attr_height = html_dimension(document, node, "height");
-    let width = css_width.or(attr_width);
-    let height = css_height.or(attr_height);
-    let ratio = intrinsic
+    let width = css_width;
+    let height = css_height;
+    let natural = intrinsic
         .and_then(|(width, height)| (width > 0.0 && height > 0.0).then_some(width / height));
+    let aspect = crate::aspect::read(style);
+    let content_box = aspect.is_none_or(|aspect| aspect.auto) || !border_box(style);
+    let ratio = match aspect {
+        Some(aspect) if aspect.auto => natural.or(Some(aspect.ratio)),
+        Some(aspect) => Some(aspect.ratio),
+        None => natural,
+    };
+    let edges_y = vertical_edges(style, base_width);
     let (used_width, used_height) = match (width, height) {
         (Some(width), Some(height)) => (width, height),
         (Some(width), None) => {
             let height = ratio.map_or_else(
                 || intrinsic.map_or(0.0, |(_, height)| height),
-                |ratio| width / ratio,
+                |ratio| {
+                    if content_box {
+                        width / ratio
+                    } else {
+                        ((width + edges) / ratio - edges_y).max(0.0)
+                    }
+                },
             );
             (width, height)
         }
         (None, Some(height)) => {
             let width = ratio.map_or_else(
                 || intrinsic.map_or(0.0, |(width, _)| width),
-                |ratio| height * ratio,
+                |ratio| {
+                    if content_box {
+                        height * ratio
+                    } else {
+                        ((height + edges_y) * ratio - edges).max(0.0)
+                    }
+                },
             );
             (width, height)
         }
-        (None, None) => intrinsic.unwrap_or((0.0, 0.0)),
+        (None, None) => match (attr_width, attr_height) {
+            (Some(width), Some(height)) => (width, height),
+            (Some(width), None) => {
+                let height = ratio.map_or_else(
+                    || intrinsic.map_or(0.0, |(_, height)| height),
+                    |ratio| width / ratio,
+                );
+                (width, height)
+            }
+            (None, Some(height)) => {
+                let width = ratio.map_or_else(
+                    || intrinsic.map_or(0.0, |(width, _)| width),
+                    |ratio| height * ratio,
+                );
+                (width, height)
+            }
+            (None, None) => intrinsic.unwrap_or((0.0, 0.0)),
+        },
     };
     Some((used_width.max(0.0), used_height.max(0.0)))
 }

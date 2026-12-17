@@ -655,8 +655,11 @@ const ENGINE: &str = r#"
   // it on `Element.prototype` would make `'media' in document.createElement('a')`
   // true, so the accessor sits on the interfaces that own it.
   for (var name in NAMES) {
-    if (name === 'media') continue;
+    if (name === 'media' || name === 'text') continue;
     installAccessor(Element.prototype, name);
+  }
+  if (typeof globalThis.HTMLBodyElement === 'function') {
+    installAccessor(globalThis.HTMLBodyElement.prototype, 'text');
   }
   ['HTMLSourceElement', 'HTMLLinkElement', 'HTMLMetaElement',
    'HTMLStyleElement'].forEach(function (interfaceName) {

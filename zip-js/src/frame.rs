@@ -78,6 +78,7 @@ const FRAMES: &str = r#"
   var NAVIGATING = new WeakSet();
   var SRCDOC_BLOCKED = new WeakSet();
   var SUBMISSIONS = new WeakMap();
+  var FRAME_HISTORY = new WeakMap();
 
   // The page helpers a frame document may call. A frame realm is separate, so
   // the timers of the page are copied into it, and they run on its queue.
@@ -225,8 +226,16 @@ const FRAMES: &str = r#"
     dispatchLifecycle(window_, 'beforeunload', window_);
   }
 
-  function fireUnload(window_, document_) {
+  function fireUnload(window_, document_, persisted) {
     if (window_ === null || window_ === undefined) return;
+    if (persisted === true) {
+      try {
+        var hideEvent = new window_.Event('pagehide');
+        Object.defineProperty(hideEvent, 'persisted', { value: true, configurable: true });
+        window_.dispatchEvent(hideEvent);
+      } catch (error) {}
+      return;
+    }
     dispatchLifecycle(window_, 'pagehide', window_);
     if (document_ !== null && document_ !== undefined) {
       dispatchLifecycle(document_, 'visibilitychange', window_);
@@ -236,7 +245,7 @@ const FRAMES: &str = r#"
 
   // `pagehide` and `unload` run in the task of the navigation, so a handler
   // that the page sets right after the navigation call still sees them.
-  function firePendingUnload(frame) {
+  function firePendingUnload(frame, persisted) {
     var pending = null;
     try {
       pending = frame.__zipPendingUnload;
@@ -250,7 +259,7 @@ const FRAMES: &str = r#"
     }
     globalThis.__zipSetUnloading(true);
     try {
-      fireUnload(oldWindow, pending.document);
+      fireUnload(oldWindow, pending.document, persisted);
     } finally {
       globalThis.__zipSetUnloading(false);
     }
@@ -269,9 +278,124 @@ const FRAMES: &str = r#"
     };
   }
 
+  function frameHistoryOf(frame) {
+    var history = FRAME_HISTORY.get(frame);
+    if (history === undefined || history === null) {
+      history = { entries: [], index: -1 };
+      FRAME_HISTORY.set(frame, history);
+    }
+    return history;
+  }
+
+  function currentHistoryEntry(frame) {
+    var history = frameHistoryOf(frame);
+    if (history.index < 0 || history.index >= history.entries.length) {
+      return null;
+    }
+    return history.entries[history.index];
+  }
+
+  function recordFrameHistory(frame, window_, document_, root, source, mode, targetIndex) {
+    var history = frameHistoryOf(frame);
+    var url = '';
+    try {
+      url = typeof window_.__zipRealmDocumentUrl === 'string'
+        ? window_.__zipRealmDocumentUrl : '';
+    } catch (error) {}
+    if (url === '') {
+      try { url = String(window_.location && window_.location.href || ''); } catch (error) {}
+    }
+    var entry = {
+      url: url,
+      source: source,
+      window: window_,
+      document: document_,
+      root: root
+    };
+    if (history.entries.length === 0) {
+      history.entries.push(entry);
+      history.index = 0;
+      return;
+    }
+    if (mode === 'traverse') {
+      var at = Number(targetIndex);
+      if (at >= 0 && at < history.entries.length) {
+        history.entries[at] = entry;
+        history.index = at;
+        return;
+      }
+    }
+    if (mode === 'replace') {
+      if (history.index < 0) history.index = 0;
+      history.entries[history.index] = entry;
+      return;
+    }
+    if (history.index < 0) history.index = 0;
+    history.entries.length = history.index + 1;
+    history.entries.push(entry);
+    history.index = history.entries.length - 1;
+  }
+
+  function restoreFrameHistoryEntry(frame, entry, index) {
+    if (entry === null || entry === undefined || entry.window === undefined ||
+        entry.window === null || entry.document === undefined ||
+        entry.document === null) {
+      return false;
+    }
+    var history = frameHistoryOf(frame);
+    history.index = index;
+    SOURCES.set(frame, entry.source);
+    WINDOWS.set(frame, entry.window);
+    DOCUMENTS.set(frame, entry.document);
+    ROOTS.set(frame, entry.root);
+    try { entry.window.__zipFrameActive = true; } catch (error) {}
+    try { entry.window.__zipDocumentLoaded = true; } catch (error) {}
+    try {
+      var event = new entry.window.Event('pageshow');
+      Object.defineProperty(event, 'persisted', { value: true, configurable: true });
+      entry.window.dispatchEvent(event);
+    } catch (error) {}
+    return true;
+  }
+
+  globalThis.__zipFrameHistoryTraverse = function (frame, delta) {
+    if (!isFrame(frame)) return false;
+    var history = frameHistoryOf(frame);
+    var target = history.index + Number(delta);
+    if (!(target >= 0 && target < history.entries.length)) return false;
+    return restoreFrameHistoryEntry(frame, history.entries[target], target);
+  };
+
+  globalThis.__zipFrameHistoryGo = function (delta) {
+    var frame = globalThis.frameElement;
+    if (frame !== undefined && frame !== null &&
+        globalThis.parent && globalThis.parent !== globalThis &&
+        typeof globalThis.parent.__zipFrameHistoryTraverse === 'function') {
+      return globalThis.parent.__zipFrameHistoryTraverse(frame, delta);
+    }
+    return false;
+  };
+
   function navigateFrame(frame, value, options) {
     if (!isFrame(frame)) return;
     options = options && typeof options === 'object' ? options : {};
+    if (options.mode === 'traverse') {
+      var traverseHistory = frameHistoryOf(frame);
+      var targetIndex = Number(options.targetIndex);
+      if (!(targetIndex >= 0 && targetIndex < traverseHistory.entries.length)) {
+        var wanted = String(value);
+        for (var findIndex = 0; findIndex < traverseHistory.entries.length; findIndex++) {
+          if (traverseHistory.entries[findIndex].url === wanted) {
+            targetIndex = findIndex;
+            break;
+          }
+        }
+      }
+      if (targetIndex >= 0 && targetIndex < traverseHistory.entries.length &&
+          restoreFrameHistoryEntry(frame, traverseHistory.entries[targetIndex], targetIndex)) {
+        return;
+      }
+    }
     if (options.formSubmission !== undefined && options.formSubmission !== null) {
       SUBMISSIONS.set(frame, options.formSubmission);
     } else {
@@ -729,6 +853,7 @@ const FRAMES: &str = r#"
     var responseRefresh = null;
     var responseCsp = null;
     var responseCspReportOnly = null;
+    var frameAncestorsBlocked = false;
     if (source.slice(0, 4) === 'src:' && /^blob:/i.test(url) &&
         typeof globalThis.__zipObjectUrl === 'function' &&
         typeof Blob !== 'undefined' && typeof Blob.__bytes === 'function') {
@@ -808,6 +933,40 @@ const FRAMES: &str = r#"
         return false;
       }
     }
+    if (frame.__zipPopup !== true && responseCsp !== null &&
+        typeof globalThis.__zipCSPFrameAncestorsAllowed === 'function') {
+      var ancestors = [];
+      var ancestorWindow = globalThis;
+      var ancestorGuard = 0;
+      while (ancestorWindow && ancestorGuard < 32) {
+        ancestorGuard += 1;
+        if (ancestorWindow.__zipOpaqueOrigin === true) {
+          ancestors.push('null');
+        } else {
+          var ancestorUrl = '';
+          try {
+            ancestorUrl = ancestorWindow.location && ancestorWindow.location.href || '';
+          } catch (error) {}
+          if (ancestorUrl === '') {
+            try { ancestorUrl = ancestorWindow.__zipRealmDocumentUrl || ''; } catch (error) {}
+          }
+          ancestors.push(ancestorUrl || 'null');
+        }
+        var parentWindow = null;
+        try { parentWindow = ancestorWindow.parent; } catch (error) { parentWindow = null; }
+        if (!parentWindow || parentWindow === ancestorWindow) break;
+        ancestorWindow = parentWindow;
+      }
+      if (ancestors.length > 0 &&
+          !globalThis.__zipCSPFrameAncestorsAllowed(
+            responseCsp, ancestors, finalUrl || loadUrl)) {
+        frameAncestorsBlocked = true;
+        try { frame.__zipCspBlocked = true; } catch (error) {}
+      }
+    }
+    if (frameAncestorsBlocked) {
+      return false;
+    }
     var parsed = null;
     // A text/plain resource is a text document: its markup is text, not
     // elements. The text is escaped so the HTML parser builds one text node.
@@ -869,6 +1028,38 @@ const FRAMES: &str = r#"
       value: globalThis.top || globalThis, writable: true, configurable: true
     });
     window_.frameElement = frame;
+    for (var index = 0; index < TIMERS.length; index++) {
+      var name = TIMERS[index];
+      if (typeof globalThis[name] === 'function' && typeof window_[name] !== 'function') {
+        window_[name] = timerFor(name, window_);
+      }
+    }
+    if (typeof window_.requestAnimationFrame !== 'function') {
+      window_.requestAnimationFrame = function (callback) {
+        var frameWindow = window_;
+        var run = function (time) {
+          try {
+            if (typeof globalThis.__zipProcessAutofocus === 'function') {
+              globalThis.__zipProcessAutofocus(frameWindow.document);
+            }
+          } catch (error) {}
+          if (typeof callback === 'function') callback.call(frameWindow, time);
+        };
+        if (typeof globalThis.requestAnimationFrame === 'function') {
+          return globalThis.requestAnimationFrame(run);
+        }
+        if (typeof setTimeout === 'function') {
+          return setTimeout(function () { run(Date.now()); }, 0);
+        }
+        run(Date.now());
+        return 0;
+      };
+      window_.cancelAnimationFrame = function (id) {
+        if (typeof globalThis.cancelAnimationFrame === 'function') {
+          globalThis.cancelAnimationFrame(id);
+        }
+      };
+    }
     // A frame document has a URL of its own, and the cookie jar reads that
     // path, not the path of the page that holds the frame.
     if (url !== '' && !isJavascript) {
@@ -1089,38 +1280,6 @@ const FRAMES: &str = r#"
       enumerable: true,
       configurable: true
     });
-    for (var index = 0; index < TIMERS.length; index++) {
-      var name = TIMERS[index];
-      if (typeof globalThis[name] === 'function' && typeof window_[name] !== 'function') {
-        window_[name] = timerFor(name, window_);
-      }
-    }
-    if (typeof window_.requestAnimationFrame !== 'function') {
-      window_.requestAnimationFrame = function (callback) {
-        var frameWindow = window_;
-        var run = function (time) {
-          try {
-            if (typeof globalThis.__zipProcessAutofocus === 'function') {
-              globalThis.__zipProcessAutofocus(frameWindow.document);
-            }
-          } catch (error) {}
-          if (typeof callback === 'function') callback.call(frameWindow, time);
-        };
-        if (typeof globalThis.requestAnimationFrame === 'function') {
-          return globalThis.requestAnimationFrame(run);
-        }
-        if (typeof setTimeout === 'function') {
-          return setTimeout(function () { run(Date.now()); }, 0);
-        }
-        run(Date.now());
-        return 0;
-      };
-      window_.cancelAnimationFrame = function (id) {
-        if (typeof globalThis.cancelAnimationFrame === 'function') {
-          globalThis.cancelAnimationFrame(id);
-        }
-      };
-    }
     window_.__zipFrameActive = true;
     WINDOWS.set(frame, window_);
     DOCUMENTS.set(frame, document_);
@@ -1141,6 +1300,18 @@ const FRAMES: &str = r#"
       delete frame.__zipReloadKey;
       delete frame.__zipReloadId;
     } catch (error) {}
+    var historyMode = 'push';
+    var historyTargetIndex = -1;
+    if (transfer !== undefined && transfer !== null) {
+      if (typeof transfer.mode === 'string' && transfer.mode !== '') {
+        historyMode = transfer.mode;
+      }
+      if (typeof transfer.targetIndex === 'number') {
+        historyTargetIndex = transfer.targetIndex;
+      }
+    }
+    recordFrameHistory(frame, window_, document_, parsed.__node, source,
+      historyMode, historyTargetIndex);
     runScripts(frame);
     // Child frames belong to the realm of this document, so their parent and
     // event source are this frame, not the page that built the outer frame.
@@ -1154,7 +1325,7 @@ const FRAMES: &str = r#"
   }
 
   function reset(frame, source) {
-    firePendingUnload(frame);
+    firePendingUnload(frame, true);
     var oldWindow = WINDOWS.get(frame);
     if (oldWindow !== null && oldWindow !== undefined) {
       if (typeof oldWindow.__zipNavigationExport === 'function' &&

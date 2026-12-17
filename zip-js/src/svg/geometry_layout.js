@@ -395,7 +395,9 @@
     var borderX;
     var borderY;
     if (absolute) {
-      var cb = position === 'fixed' ? viewport :
+      var fixedContains = positionedAncestor !== null && positionedAncestor !== undefined &&
+        positionedAncestor.kind === 'foreignObject';
+      var cb = position === 'fixed' && !fixedContains ? viewport :
         (positionedAncestor ? positionedAncestor.paddingBox : viewport);
       heightBasis = cb.height;
       height = parseLength(styleValue(element, 'height'), heightBasis);
@@ -595,6 +597,22 @@
       ? globalThis.__zipSvgHtmlTextLayout(child) : {width: 0, height: 0};
     var contentWidth = Math.max(0, layout.width || 0);
     var contentHeight = Math.max(0, layout.height || 0);
+    if (child.localName === 'object') {
+      var cssWidth = parseLength(styleValue(child, 'width'), basis);
+      var cssHeight = parseLength(styleValue(child, 'height'), parentBox.contentHeight);
+      var replaced = objectSizing(child, parentBox, cssWidth, cssHeight, margin);
+      if (replaced !== null) {
+        contentWidth = replaced.width;
+        contentHeight = replaced.height;
+      }
+    } else if (child.localName === 'iframe' || child.localName === 'frame') {
+      var frameWidth = parseLength(styleValue(child, 'width'), basis);
+      var frameHeight = parseLength(styleValue(child, 'height'), parentBox.contentHeight);
+      if (frameWidth === null) frameWidth = parseLength(child.getAttribute('width'), basis);
+      if (frameHeight === null) frameHeight = parseLength(child.getAttribute('height'), parentBox.contentHeight);
+      contentWidth = Math.max(0, frameWidth === null ? 300 : frameWidth);
+      contentHeight = Math.max(0, frameHeight === null ? 150 : frameHeight);
+    }
     var width = contentWidth + padding.left + padding.right + border.left + border.right;
     var height = contentHeight + padding.top + padding.bottom + border.top + border.bottom;
     var x = parentBox.contentX + inlineCursor + margin.left;
@@ -612,6 +630,9 @@
       height: height - border.top - border.bottom
     };
     boxes.set(child, box);
+    var childPosition = styleValue(child, 'position').toLowerCase();
+    var childPositioned = childPosition === 'relative' ? box : positionedAncestor;
+    layoutHtmlChildren(child, box, childPositioned, boxes, viewport);
     return margin.left + width + margin.right;
   }
   function layoutHtmlChildren(parent, parentBox, positionedAncestor, boxes, viewport) {
@@ -957,13 +978,15 @@
     configurable: true, enumerable: true,
     get: function () {
       if (this === null || typeof this !== 'object' || this.nodeType !== 1) return null;
-      if (styleValue(this, 'position').toLowerCase() === 'fixed') return null;
+      var ownPosition = styleValue(this, 'position').toLowerCase();
       var parent = this.parentElement;
       while (parent !== null && parent !== undefined) {
+        if (parent.localName === 'foreignObject') return parent;
         var position = styleValue(parent, 'position').toLowerCase();
-        if (position === 'absolute' || position === 'relative' ||
-            position === 'fixed' || position === 'sticky' ||
-            parent.localName === 'body' || parent.localName === 'html') {
+        if (ownPosition !== 'fixed' &&
+            (position === 'absolute' || position === 'relative' ||
+             position === 'fixed' || position === 'sticky' ||
+             parent.localName === 'body' || parent.localName === 'html')) {
           return parent;
         }
         parent = parent.parentElement;
@@ -1014,10 +1037,22 @@
     Object.defineProperty(Element.prototype, 'scrollTop', {
       configurable: true, enumerable: true,
       get: function () {
+        var doc = this && this.ownerDocument;
+        if (doc && (this === doc.documentElement || this === doc.scrollingElement) &&
+            typeof globalThis.scrollY === 'number') {
+          return globalThis.scrollY;
+        }
         var value = SCROLL.get(this);
         return value && typeof value.top === 'number' ? value.top : 0;
       },
       set: function (value) {
+        var doc = this && this.ownerDocument;
+        if (doc && (this === doc.documentElement || this === doc.scrollingElement) &&
+            typeof globalThis.scrollTo === 'function') {
+          globalThis.scrollTo(typeof globalThis.scrollX === 'number' ? globalThis.scrollX : 0,
+            Number(value) || 0);
+          return;
+        }
         var state = SCROLL.get(this) || {top: 0, left: 0};
         state.top = Number(value) || 0;
         SCROLL.set(this, state);
@@ -1028,10 +1063,22 @@
     Object.defineProperty(Element.prototype, 'scrollLeft', {
       configurable: true, enumerable: true,
       get: function () {
+        var doc = this && this.ownerDocument;
+        if (doc && (this === doc.documentElement || this === doc.scrollingElement) &&
+            typeof globalThis.scrollX === 'number') {
+          return globalThis.scrollX;
+        }
         var value = SCROLL.get(this);
         return value && typeof value.left === 'number' ? value.left : 0;
       },
       set: function (value) {
+        var doc = this && this.ownerDocument;
+        if (doc && (this === doc.documentElement || this === doc.scrollingElement) &&
+            typeof globalThis.scrollTo === 'function') {
+          globalThis.scrollTo(Number(value) || 0,
+            typeof globalThis.scrollY === 'number' ? globalThis.scrollY : 0);
+          return;
+        }
         var state = SCROLL.get(this) || {top: 0, left: 0};
         state.left = Number(value) || 0;
         SCROLL.set(this, state);

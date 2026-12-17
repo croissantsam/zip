@@ -491,7 +491,7 @@ fn layout_float(
     let border_top = line_top + margin_top;
     // A float with an automatic width shrinks to fit its content, bounded by
     // the width of the containing block.
-    let imposed = match length(style, PropertyId::Width) {
+    let mut imposed = match length(style, PropertyId::Width) {
         Some(Length::Auto) | None => {
             let available = content.width.max(0.0);
             let preferred = text::max_content_width(document, styles, node, available, flow.fonts);
@@ -500,6 +500,22 @@ fn layout_float(
         }
         Some(_) => None,
     };
+    if let (Some(aspect), Some(width)) = (crate::aspect::read(style), imposed) {
+        let metrics = horizontal_in(style, content.width, 0.0, Some(flow.viewport));
+        let edges_x = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
+        let edges_y = metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
+        if let Some(height) = used_height_in(style, content.height, Some(flow.viewport)) {
+            let height = clamp_height(style, content.height, content.width, height);
+            imposed = Some(aspect.width_for_height(height, edges_x, edges_y, border_box(style)));
+        } else {
+            let height = aspect.height_for_width(width, edges_x, edges_y, border_box(style));
+            let clamped = clamp_height(style, content.height, content.width, height);
+            if clamped != height {
+                imposed =
+                    Some(aspect.width_for_height(clamped, edges_x, edges_y, border_box(style)));
+            }
+        }
+    }
     let height = layout_block_sized(
         document, node, styles, border_top, content, containing, imposed, flow,
     );
@@ -533,6 +549,62 @@ pub(crate) fn layout_block(
     layout_block_sized(
         document, node, styles, border_top, parent, containing, None, flow,
     )
+}
+
+/// Reports whether a box lets its content overflow visually, so its automatic
+/// minimum size is content based.
+fn overflow_visible(style: Option<&ComputedStyle<'_>>) -> bool {
+    style.is_none_or(|computed| {
+        computed
+            .get(PropertyId::Overflow)
+            .trim()
+            .eq_ignore_ascii_case("visible")
+            && computed
+                .get(PropertyId::OverflowY)
+                .trim()
+                .eq_ignore_ascii_case("visible")
+    })
+}
+
+/// Recomputes the horizontal `auto` margins of a box after its content width
+/// changed.
+fn horizontal_auto_margins(
+    style: Option<&ComputedStyle<'_>>,
+    base: f32,
+    edges: f32,
+    metrics: &mut Horizontal,
+) {
+    let left = margin(style, PropertyId::MarginLeft, base, 0.0);
+    let right = margin(style, PropertyId::MarginRight, base, 0.0);
+    let free = (base - metrics.content_width - edges - left.unwrap_or(0.0) - right.unwrap_or(0.0))
+        .max(0.0);
+    metrics.margin_left = match (left, right) {
+        (Some(left), _) => left,
+        (None, Some(_)) => free,
+        (None, None) => free / 2.0,
+    };
+}
+
+/// Returns the bottom margin of the last block child in flow, if any.
+fn last_block_margin_bottom(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+    base: f32,
+) -> f32 {
+    inline_blocks::children(document, styles, node)
+        .into_iter()
+        .rev()
+        .find(|child| {
+            (is_block_child(document, *child, styles)
+                || flex::is_flex(styles.get(*child))
+                || grid::is_grid(styles.get(*child)))
+                && scheme(styles.get(*child)) != Scheme::Absolute
+                && float::side(styles.get(*child)).is_none()
+        })
+        .map_or(0.0, |child| {
+            vertical_margin(styles.get(child), PropertyId::MarginBottom, base)
+        })
 }
 
 /// Lays out one block box whose line boxes keep clear of the floats of its
@@ -619,6 +691,10 @@ fn layout_block_inner(
     let style = styles.get(node);
     let is_image = is_image_element(document, node);
     let mut metrics = horizontal_in(style, parent.width, 0.0, Some(flow.viewport));
+    let aspect = crate::aspect::read(style);
+    let width_auto =
+        width.is_none() && matches!(length(style, PropertyId::Width), Some(Length::Auto) | None);
+    let width_keyword_used = width_keyword(style).is_some();
     if let Some(imposed) = width {
         metrics.content_width = imposed.max(0.0);
     }
@@ -665,7 +741,52 @@ fn layout_block_inner(
             intrinsic.max(0.0)
         };
     }
+    let edges_x = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
+    let edges_y = metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
+    let specified_height = height
+        .map(|outer| (outer - edges_y).max(0.0))
+        .or_else(|| used_height_in(style, parent.height, Some(flow.viewport)));
+    let derive_from_height = (width_auto || width_keyword_used) && !is_image;
+    if let (Some(aspect), Some(declared_height), true) =
+        (aspect, specified_height, derive_from_height)
+    {
+        let declared_height = clamp_height(style, parent.height, parent.width, declared_height);
+        let mut derived =
+            aspect.width_for_height(declared_height, edges_x, edges_y, border_box(style));
+        let automatic_minimum = style.is_none_or(|computed| {
+            let text = computed.get(PropertyId::MinWidth).trim();
+            text.is_empty() || text.eq_ignore_ascii_case("auto")
+        });
+        if automatic_minimum && overflow_visible(style) {
+            let minimum = text::min_content_width(document, styles, node, parent.width, flow.fonts);
+            derived = derived.max(minimum.max(0.0));
+        }
+        metrics.content_width = derived;
+        horizontal_auto_margins(style, parent.width, edges_x, &mut metrics);
+    }
     clamp_width(style, parent.width, &mut metrics);
+    let mut ratio_height = None;
+    if let Some(aspect) = aspect
+        && !is_image
+        && specified_height.is_none()
+    {
+        let derived =
+            aspect.height_for_width(metrics.content_width, edges_x, edges_y, border_box(style));
+        let mut used = clamp_height(style, parent.height, parent.width, derived);
+        if used != derived && width_auto {
+            metrics.content_width =
+                aspect.width_for_height(used, edges_x, edges_y, border_box(style));
+            horizontal_auto_margins(style, parent.width, edges_x, &mut metrics);
+            clamp_width(style, parent.width, &mut metrics);
+            used = clamp_height(
+                style,
+                parent.height,
+                parent.width,
+                aspect.height_for_width(metrics.content_width, edges_x, edges_y, border_box(style)),
+            );
+        }
+        ratio_height = Some(used);
+    }
     let mut replaced_height = None;
     if is_image {
         let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
@@ -697,7 +818,23 @@ fn layout_block_inner(
                 _ => metrics.margin_left,
             };
         }
+        let before_clamp = metrics.content_width;
         clamp_width(style, parent.width, &mut metrics);
+        let mut used_height = if used_width > 0.0 && metrics.content_width != before_clamp {
+            used_height * metrics.content_width / used_width
+        } else {
+            used_height
+        };
+        let height_auto = matches!(length(style, PropertyId::Height), Some(Length::Auto) | None);
+        if height_auto
+            && let Some(aspect) = crate::aspect::read(style)
+            && !aspect.auto
+        {
+            let edges_y = metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
+            let height =
+                aspect.height_for_width(metrics.content_width, edges, edges_y, border_box(style));
+            used_height = clamp_height(style, parent.height, parent.width, height);
+        }
         replaced_height = Some(used_height);
     }
     let x = parent.x + metrics.margin_left;
@@ -751,6 +888,7 @@ fn layout_block_inner(
                 .max(0.0)
         })
         .or(replaced_height)
+        .or(ratio_height)
         .or_else(|| used_height_in(style, parent.height, Some(flow.viewport)));
     // A positioned box becomes the containing block of its absolute
     // descendants. Its height is known when the box has one, otherwise it is
@@ -813,11 +951,23 @@ fn layout_block_inner(
     let text_height = text::layout_inline_in(
         document, styles, node, text_x, text_top, text_width, inside, &floats, outside, clip, flow,
     );
-    let auto_height = content.height.unwrap_or_else(|| {
-        contain_intrinsic_size(style)
-            .map(|(_, height)| height)
-            .unwrap_or(children_height + text_height)
+    let natural_height = contain_intrinsic_size(style)
+        .map(|(_, height)| height)
+        .unwrap_or(children_height + text_height);
+    let automatic_minimum_height = style.is_none_or(|computed| {
+        let text = computed.get(PropertyId::MinHeight).trim();
+        text.is_empty() || text.eq_ignore_ascii_case("auto")
     });
+    let auto_height = match content.height {
+        Some(height)
+            if ratio_height.is_some() && overflow_visible(style) && automatic_minimum_height =>
+        {
+            let bottom_margin = last_block_margin_bottom(document, styles, node, content.width);
+            height.max((natural_height - bottom_margin).max(0.0))
+        }
+        Some(height) => height,
+        None => natural_height,
+    };
     let content_height = clamp_height(style, parent.height, parent.width, auto_height);
     let height =
         content_height + metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;

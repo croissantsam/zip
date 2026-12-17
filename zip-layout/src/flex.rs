@@ -199,7 +199,7 @@ fn layout_items(
     let main_gap = gap(style, axis.is_row(), content.width, content.height);
     let cross_gap = gap(style, !axis.is_row(), content.width, content.height);
 
-    let mut items = items::collect(document, node, styles, &content, flow.fonts);
+    let mut items = items::collect(document, node, styles, &content, flow.fonts, axis);
     if items.is_empty() {
         return 0.0;
     }

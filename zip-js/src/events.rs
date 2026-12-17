@@ -224,6 +224,14 @@ const EVENTS: &str = r#"
       if (topDocument === null || target === topDocument) return 'document';
     }
     if (target === null || typeof target !== 'object') return null;
+    if (target === globalThis) {
+      var ownRealm = globalThis.__zipRealmId;
+      if (typeof ownRealm === 'number') return 'window:' + ownRealm;
+    }
+    var targetRealm = target.__zipRealmId;
+    if (typeof targetRealm === 'number' && target.window === target) {
+      return 'window:' + targetRealm;
+    }
     var id = target.__node;
     if (typeof id === 'number') return 'node:' + id;
     var extra = target[OBJECT_KEY];
@@ -542,9 +550,9 @@ const EVENTS: &str = r#"
       if (listener.removed) continue;
       if (phase === 1 && !listener.capture) continue;
       if (phase === 3 && listener.capture) continue;
-      if (listener.once) removeListener(key, state.type, listener);
       if (!isActiveTarget(currentTarget)) return;
       if (!isActiveGlobal(listener.realm)) continue;
+      if (listener.once) removeListener(key, state.type, listener);
       state.currentTarget = currentTarget;
       state.passive = listener.passive;
       var listenerRestore = null;
@@ -1738,7 +1746,9 @@ const EVENTS: &str = r#"
     'onloadstart', 'ondurationchange', 'onratechange', 'onprogress', 'onabort', 'onsuspend'
   ];
 
+  var WINDOW_HANDLERS = new Map();
   function handlerMap(target) {
+    if (target === globalThis) return WINDOW_HANDLERS;
     var map = HANDLERS.get(target);
     if (map === undefined) {
       map = new Map();
@@ -1834,7 +1844,7 @@ const EVENTS: &str = r#"
       passive: false,
       removed: false,
       callback: function (event) {
-        var map = HANDLERS.get(target);
+        var map = handlerMap(target);
         var fn = map === undefined ? null : map.get(name);
         if (typeof fn !== 'function') return;
         // The callback belongs to the realm of the current handler function,
@@ -1865,7 +1875,18 @@ const EVENTS: &str = r#"
     return entry;
   }
 
+  function canonicalHandlerTarget(value) {
+    if (value === null || value === undefined || typeof value !== 'object' ||
+        value.nodeType !== undefined) return value;
+    try {
+      var canonical = value.__zipCanonicalWindow;
+      if (canonical !== undefined && canonical !== null) return canonical;
+    } catch (error) {}
+    return value;
+  }
+
   function installHandler(proto, name) {
+    var globalWindow = proto === globalThis;
     Object.defineProperty(proto, name, {
       configurable: true,
       enumerable: true,
@@ -1873,8 +1894,8 @@ const EVENTS: &str = r#"
         // A null slot does not hide a content attribute: the attribute is the
         // handler until a script sets one on the window.
         var forwarding = forwards(this);
-        var target = forwarding ? globalThis : this;
-        var known = handlerMap(target).get(name);
+        var target = canonicalHandlerTarget(forwarding ? globalThis : this);
+        var known = (globalWindow ? WINDOW_HANDLERS : handlerMap(target)).get(name);
         if (known !== undefined && known !== null) return known;
         if (forwarding) return reflectedOrRecent(this, name);
         if (target === globalThis) {
@@ -1891,13 +1912,13 @@ const EVENTS: &str = r#"
         return null;
       },
       set: function (value) {
-        var target = forwards(this) ? globalThis : this;
+        var target = canonicalHandlerTarget(forwards(this) ? globalThis : this);
         var fn = typeof value === 'function' ? value : null;
-        handlerMap(target).set(name, fn);
+        (globalWindow ? WINDOW_HANDLERS : handlerMap(target)).set(name, fn);
         // An element's `load` listener is driven by the frame module, except
         // on a non-element event target such as `XMLHttpRequest`.
         var drivenByFrame = NO_HANDLER_LISTENER[name] === true &&
-            (target === globalThis || target.nodeType === 1);
+            (globalWindow || target === globalThis || target.nodeType === 1);
         if (fn !== null && !drivenByFrame) {
           var entry = ensureHandlerListener(target, name);
           if (entry !== undefined) {
@@ -1933,6 +1954,11 @@ const EVENTS: &str = r#"
       });
     }
   }
+
+  Object.defineProperty(globalThis, '__zipCanonicalWindow', {
+    get: function () { return globalThis; },
+    configurable: true
+  });
 
   // A parsed element keeps the element prototype, and only an element a
   // creator made gets its interface prototype, so the handlers go on both.
@@ -2008,6 +2034,136 @@ const EVENTS: &str = r#"
   if (typeof globalThis.__zipDefineSvgDeferredInterfaces === 'function') {
     globalThis.__zipDefineSvgDeferredInterfaces();
   }
+
+  function cspDocumentForNetwork() {
+    if (typeof document !== 'undefined' && document !== null) return document;
+    if (globalThis.__zipCSPWorkerDocument) return globalThis.__zipCSPWorkerDocument;
+    return null;
+  }
+
+  function EventSource(url, config) {
+    if (!new.target) {
+      throw new TypeError("Failed to construct 'EventSource': Please use the 'new' operator.");
+    }
+    var raw = String(url);
+    var href = raw;
+    try {
+      var base = typeof location !== 'undefined' && location.href ? location.href : undefined;
+      href = new URL(raw, base).href;
+    } catch (error) {}
+    this.url = href;
+    this.withCredentials = !!(config && config.withCredentials);
+    this.readyState = 0;
+    var self = this;
+    var doc = cspDocumentForNetwork();
+    if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
+        globalThis.__zipCSPAllowFetch(doc, 'connect-src', href, {}) === false) {
+      this.readyState = 2;
+      setTimeout(function () { self.dispatchEvent(new Event('error')); }, 0);
+      return;
+    }
+    if (typeof globalThis.__zipFetchSync === 'function') {
+      var page = typeof globalThis.__zipPolicyPageUrl === 'function'
+        ? globalThis.__zipPolicyPageUrl(doc) : href;
+      var policy = typeof globalThis.__zipReferrerPolicyOf === 'function'
+        ? globalThis.__zipReferrerPolicyOf(doc) : 'strict-origin-when-cross-origin';
+      var answer = globalThis.__zipFetchSync('GET', href, '', null, 'manual',
+        page, policy, '', 'omit', 'no-cors', false, false, page);
+      if (answer && answer[1] >= 300 && answer[1] <= 399) {
+        var location = '';
+        var rows = String(answer[3] || '').split('\n');
+        for (var row = 0; row < rows.length; row++) {
+          var parts = rows[row].split('\u0000');
+          if (parts.length >= 2 && parts[0].toLowerCase() === 'location') {
+            location = parts[1];
+            break;
+          }
+        }
+        if (location) {
+          var next = new URL(location, href).href;
+          if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
+              globalThis.__zipCSPAllowFetch(doc, 'connect-src', next,
+                {blockedURI: href}) === false) {
+            this.readyState = 2;
+            setTimeout(function () { self.dispatchEvent(new Event('error')); }, 0);
+            return;
+          }
+        }
+      }
+    }
+    setTimeout(function () {
+      if (self.readyState !== 0) return;
+      self.readyState = 1;
+      self.dispatchEvent(new Event('open'));
+    }, 0);
+  }
+  EventSource.prototype = Object.create(EventTarget.prototype);
+  Object.defineProperty(EventSource.prototype, 'constructor', {
+    value: EventSource, writable: true, configurable: true
+  });
+  EventSource.prototype.close = function () { this.readyState = 2; };
+  EventSource.CONNECTING = 0;
+  EventSource.OPEN = 1;
+  EventSource.CLOSED = 2;
+  installHandler(EventSource.prototype, 'onopen');
+  installHandler(EventSource.prototype, 'onerror');
+  installHandler(EventSource.prototype, 'onmessage');
+  Object.defineProperty(globalThis, 'EventSource', {
+    value: EventSource, writable: true, configurable: true
+  });
+
+  function WebSocket(url, protocols) {
+    if (!new.target) {
+      throw new TypeError("Failed to construct 'WebSocket': Please use the 'new' operator.");
+    }
+    var raw = String(url);
+    var href = raw;
+    try {
+      var base = typeof location !== 'undefined' && location.href ? location.href : undefined;
+      href = new URL(raw, base).href;
+    } catch (error) {}
+    this.url = href;
+    this.readyState = 0;
+    this.protocol = '';
+    this.extensions = '';
+    this.bufferedAmount = 0;
+    this.binaryType = 'blob';
+    var self = this;
+    var doc = cspDocumentForNetwork();
+    var checkUrl = href;
+    if (checkUrl.slice(0, 5) === 'ws://') checkUrl = 'http://' + checkUrl.slice(5);
+    else if (checkUrl.slice(0, 6) === 'wss://') checkUrl = 'https://' + checkUrl.slice(6);
+    if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
+        globalThis.__zipCSPAllowFetch(doc, 'connect-src', checkUrl, {}) === false) {
+      this.readyState = 3;
+      setTimeout(function () {
+        self.dispatchEvent(new Event('error'));
+        self.dispatchEvent(new Event('close'));
+      }, 0);
+      return;
+    }
+    this.readyState = 1;
+    setTimeout(function () {
+      if (self.readyState === 1) self.dispatchEvent(new Event('open'));
+    }, 0);
+  }
+  WebSocket.prototype = Object.create(EventTarget.prototype);
+  Object.defineProperty(WebSocket.prototype, 'constructor', {
+    value: WebSocket, writable: true, configurable: true
+  });
+  WebSocket.prototype.send = function () {};
+  WebSocket.prototype.close = function () { this.readyState = 3; };
+  WebSocket.CONNECTING = 0;
+  WebSocket.OPEN = 1;
+  WebSocket.CLOSING = 2;
+  WebSocket.CLOSED = 3;
+  installHandler(WebSocket.prototype, 'onopen');
+  installHandler(WebSocket.prototype, 'onerror');
+  installHandler(WebSocket.prototype, 'onclose');
+  installHandler(WebSocket.prototype, 'onmessage');
+  Object.defineProperty(globalThis, 'WebSocket', {
+    value: WebSocket, writable: true, configurable: true
+  });
 })();
 "#;
 

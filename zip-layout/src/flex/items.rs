@@ -40,6 +40,8 @@ pub(super) struct Item {
     pub(super) run: usize,
     /// Height the item used.
     pub(super) height: f32,
+    /// Main size imposed on the item on the vertical axis of a column.
+    pub(super) main_height: Option<f32>,
 }
 
 /// Collects the items of the container, in the order they are laid out.
@@ -49,6 +51,7 @@ pub(super) fn collect(
     styles: &ComputedStyles<'_>,
     content: &ContentRect,
     fonts: &FontSet,
+    axis: Axis,
 ) -> Vec<Item> {
     let mut items = Vec::new();
     for child in node.children() {
@@ -68,13 +71,63 @@ pub(super) fn collect(
         // A declared width wins over `flex-basis` here, because the block pass
         // reads `width`; an item with a flex basis keeps that size, and an item
         // with neither fills the share it is given.
-        let main = match (declared_width, basis) {
+        let mut main = match (declared_width, basis) {
             (Some(Length::Auto) | None, Some(basis)) => basis,
             (Some(_), _) => metrics.content_width,
             (None, None) => 0.0,
         };
-        let automatic = matches!(declared_width, Some(Length::Auto) | None) && basis.is_none();
-        let minimum = if automatic && automatic_minimum(style) {
+        let content_basis = style.is_some_and(|style| {
+            style
+                .get(PropertyId::FlexBasis)
+                .trim()
+                .eq_ignore_ascii_case("content")
+        });
+        let mut automatic = matches!(declared_width, Some(Length::Auto) | None) && basis.is_none();
+        if !axis.is_row() && content_basis {
+            automatic = false;
+        }
+        if axis.is_row()
+            && (automatic || content_basis)
+            && let Some(aspect) = crate::aspect::read(style)
+        {
+            let stretched = content.height.filter(|_| {
+                !is_auto(style, PropertyId::MarginTop) && !is_auto(style, PropertyId::MarginBottom)
+            });
+            let base_height = used_height_in(style, content.height, None).or(stretched);
+            let raw = base_height.unwrap_or(0.0);
+            let clamped = clamp_height(style, content.height, content.width, raw);
+            let height = (base_height.is_some() || clamped > 0.0).then_some(clamped);
+            if let Some(height) = height {
+                let edges_x =
+                    metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
+                let edges_y =
+                    metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
+                main = aspect.width_for_height(height, edges_x, edges_y, border_box(style));
+                automatic = false;
+            } else if content.height.is_some()
+                && (is_auto(style, PropertyId::MarginTop)
+                    || is_auto(style, PropertyId::MarginBottom))
+            {
+                automatic = false;
+            }
+        }
+        let mut main_height = if !axis.is_row() {
+            basis.filter(|basis| *basis > 0.0 || crate::aspect::read(style).is_none())
+        } else {
+            None
+        };
+        if !axis.is_row()
+            && content_basis
+            && let Some(aspect) = crate::aspect::read(style)
+            && matches!(declared_width, Some(length) if !matches!(length, Length::Auto))
+        {
+            let edges_x = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
+            let edges_y = metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
+            main =
+                aspect.height_for_width(metrics.content_width, edges_x, edges_y, border_box(style));
+            main_height = Some(main);
+        }
+        let minimum = if min_width_auto(style) && automatic_minimum(style) {
             text::min_content_width(document, styles, *child, content.width, fonts)
         } else {
             0.0
@@ -96,10 +149,19 @@ pub(super) fn collect(
             start: 0,
             run: 0,
             height: 0.0,
+            main_height,
         });
     }
     items.sort_by_key(|item| order(styles.get(item.node)));
     items
+}
+
+/// Reports whether the minimum size of an item is the automatic one.
+fn min_width_auto(style: Option<&ComputedStyle<'_>>) -> bool {
+    style.is_none_or(|style| {
+        let text = style.get(PropertyId::MinWidth).trim();
+        text.is_empty() || text.eq_ignore_ascii_case("auto")
+    })
 }
 
 /// Reports whether an item uses its content-based automatic minimum size.

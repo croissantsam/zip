@@ -156,6 +156,8 @@ pub struct ScriptSource {
     pub referrer_policy: Option<String>,
     /// URL of the response after redirects, or empty when the host does not know it.
     pub url: String,
+    /// The `Content-Security-Policy` field of the response, if it has one.
+    pub csp: Option<String>,
 }
 
 /// One request for a script resource a host loads.

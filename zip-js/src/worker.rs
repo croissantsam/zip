@@ -136,14 +136,20 @@ const SURFACE: &str = r#"
     };
   }
   globalThis.location = locationObject;
+  globalThis.__zipCSPWorkerDocument = {
+    URL: href,
+    baseURI: href,
+    defaultView: globalThis,
+    __zipCSPPolicies: [],
+    dispatchEvent: function (event) { return globalThis.dispatchEvent(event); }
+  };
 
   globalThis.importScripts = function importScripts() {
     for (var index = 0; index < arguments.length; index += 1) {
       var resolved = new globalThis.URL(String(arguments[index]), href).href;
-      if (globalThis.__zipCSPOwnerDocument &&
-          typeof globalThis.__zipCSPAllowFetch === 'function' &&
-          globalThis.__zipCSPAllowFetch(globalThis.__zipCSPOwnerDocument,
-            'worker-src', resolved, {}) === false) {
+      var cspDocument = globalThis.__zipCSPWorkerDocument || globalThis.__zipCSPOwnerDocument;
+      if (cspDocument && typeof globalThis.__zipCSPAllowFetch === 'function' &&
+          globalThis.__zipCSPAllowFetch(cspDocument, 'worker-src', resolved, {}) === false) {
         throw new globalThis.DOMException('The script could not be loaded', 'NetworkError');
       }
       var policy = typeof globalThis.__zipReferrerPolicy === 'string' &&
@@ -757,9 +763,10 @@ fn worker_create(
             given.to_rust_string_lossy(scope),
             requested,
             Some(policy.clone()),
+            None,
         ))
     };
-    let Some((source, url, referrer_policy)) = loaded else {
+    let Some((source, url, referrer_policy, csp)) = loaded else {
         return_value.set(Integer::new(scope, 0).into());
         return;
     };
@@ -771,6 +778,7 @@ fn worker_create(
         is_module,
         referrer_policy.as_deref(),
         owner.as_ref(),
+        csp.as_deref(),
     ) {
         Ok(id) => return_value.set(Integer::new(scope, id as i32).into()),
         Err(_) => return_value.set(Integer::new(scope, 0).into()),
@@ -782,9 +790,9 @@ fn load_worker_script(
     url: &str,
     referrer: Option<&str>,
     referrer_policy: &str,
-) -> Option<(String, String, Option<String>)> {
+) -> Option<(String, String, Option<String>, Option<String>)> {
     if let Some(text) = data_script_source(url) {
-        return Some((text, url.to_owned(), Some(referrer_policy.to_owned())));
+        return Some((text, url.to_owned(), Some(referrer_policy.to_owned()), None));
     }
     let request = crate::ScriptRequest {
         url: url.to_owned(),
@@ -803,7 +811,7 @@ fn load_worker_script(
     let policy = loaded
         .referrer_policy
         .or_else(|| Some("strict-origin-when-cross-origin".to_owned()));
-    Some((loaded.text, final_url, policy))
+    Some((loaded.text, final_url, policy, loaded.csp))
 }
 
 /// Reports whether a worker script response has a JavaScript MIME type.
@@ -854,6 +862,7 @@ fn data_script_source(url: &str) -> Option<String> {
     String::from_utf8(data.bytes().to_vec()).ok()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn spawn(
     scope: &mut PinScope<'_, '_>,
     url: &str,
@@ -862,6 +871,7 @@ fn spawn(
     is_module: bool,
     referrer_policy: Option<&str>,
     owner: Option<&Global<Value>>,
+    csp: Option<&str>,
 ) -> Result<u64, ScriptError> {
     let page_context = scope.get_current_context();
     let page_context_handle = Global::new(scope, page_context);
@@ -877,12 +887,22 @@ fn spawn(
             context.set_security_token(token);
         }
         install_worker(scope, url, shared, referrer_policy)?;
-        if let Some(owner) = owner {
-            let global = scope.get_current_context().global(scope);
-            if let Some(key) = string(scope, "__zipCSPOwnerDocument") {
-                global.set(scope, key.into(), Local::new(scope, owner));
-            }
+        let global = scope.get_current_context().global(scope);
+        if let Some(owner) = owner
+            && let Some(key) = string(scope, "__zipCSPOwnerDocument")
+        {
+            global.set(scope, key.into(), Local::new(scope, owner));
         }
+        if let Some(text) = csp
+            && let Some(key) = string(scope, "__zipWorkerCSP")
+            && let Some(value) = string(scope, text)
+        {
+            global.set(scope, key.into(), value.into());
+        }
+        let _ = crate::eval_in_scope(
+            scope,
+            "if (globalThis.__zipCSPWorkerDocument) { if (globalThis.__zipCSPOwnerDocument && typeof globalThis.__zipCSPInherit === 'function') { globalThis.__zipCSPInherit(globalThis.__zipCSPOwnerDocument, globalThis.__zipCSPWorkerDocument); } if (typeof globalThis.__zipWorkerCSP === 'string' && globalThis.__zipWorkerCSP !== '' && typeof globalThis.__zipCSPAddPolicy === 'function') { globalThis.__zipCSPAddPolicy(globalThis.__zipCSPWorkerDocument, globalThis.__zipWorkerCSP, 'enforce'); } }",
+        );
     }
     let context_handle = Global::new(scope, context);
     STATE.with(|cell| {
@@ -994,7 +1014,7 @@ fn worker_load_script(
     } else {
         policy.as_str()
     };
-    if let Some((text, _, _)) =
+    if let Some((text, _, _, _)) =
         load_worker_script(&url, (!page.is_empty()).then_some(page.as_str()), policy)
         && let Some(value) = string(scope, &text)
     {

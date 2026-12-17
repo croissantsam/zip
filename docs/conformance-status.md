@@ -13,7 +13,7 @@ number, and keep the other sections free of counts.
 Counts from runs on 2026-12-14, 2026-12-15, 2026-12-16 and 2026-12-17, at pin `3d7a5a5`.
 Take new counts from a new run, never from this page.
 
-**WPT progress: 17,299 of 57,209 test files pass whole = 30.2 %.**
+**WPT progress: 17,599 of 57,209 test files pass whole = 30.8 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml` or `.svg` file under `tests/wpt`
 except `tools/`, excluding support and reference files (names with `-ref.`,
@@ -26,10 +26,10 @@ scope. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 17,299 | 30.2 % | — |
-| Fail | 20,595 | 36.0 % | 51.6 % |
-| Skip | 10,470 | 18.3 % | 26.2 % |
-| Not run | 8,845 | 15.5 % | 22.2 % |
+| Pass whole | 17,599 | 30.8 % | — |
+| Fail | 20,595 | 36.0 % | 52.0 % |
+| Skip | 10,471 | 18.3 % | 26.4 % |
+| Not run | 8,544 | 14.9 % | 21.6 % |
 | **Total** | **57,209** | **100 %** | **100 %** |
 
 A skipped file ran in a runner that could not test it. A file that is not run
@@ -39,10 +39,10 @@ has no runner yet.
 
 | Part | Test files | Pass | Fail | Skip | Not run | Remaining | Share of remaining |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `css/` reftests | 18,990 | 5,045 | 8,873 | 5,072 | 0 | 13,945 | 34.9 % |
-| Areas with no runner | 8,610 | 0 | 0 | 0 | 8,610 | 8,610 | 21.3 % |
-| `css/` testharness | 8,414 | 896 | 7,171 | 112 | 235 | 7,518 | 18.6 % |
-| `html/` outside parser | 8,949 | 3,480 | 3,109 | 2,360 | 0 | 5,469 | 13.5 % |
+| `css/` reftests | 18,990 | 5,045 | 8,873 | 5,072 | 0 | 13,945 | 35.2 % |
+| Areas with no runner | 8,309 | 0 | 0 | 0 | 8,309 | 8,309 | 21.0 % |
+| `css/` testharness | 8,414 | 896 | 7,171 | 112 | 235 | 7,518 | 19.0 % |
+| `html/` outside parser | 8,949 | 3,480 | 3,109 | 2,360 | 0 | 5,469 | 13.8 % |
 | `conformance-checkers/` | 4,172 | 4,081 | 0 | 91 | 0 | 91 | 0.2 % |
 | `svg/` | 1,587 | 827 | 12 | 748 | 0 | 760 | 1.9 % |
 | `referrer-policy/` | 1,483 | 1,482 | 0 | 1 | 0 | 1 | 0.0 % |
@@ -57,10 +57,11 @@ has no runner yet.
 | `xhr/` | 245 | 159 | 79 | 7 | 0 | 86 | 0.2 % |
 | `dom/` | 692 | 568 | 114 | 10 | 0 | 124 | 0.3 % |
 | `wasm/` | 323 | 255 | 36 | 32 | 0 | 68 | 0.2 % |
-| `cookies/` | 82 | 22 | 7 | 53 | 0 | 60 | 0.1 % |
+| `cookies/` | 82 | 22 | 7 | 53 | 0 | 60 | 0.2 % |
 | `domparsing/` | 96 | 85 | 10 | 1 | 0 | 11 | 0.0 % |
+| `webaudio/` | 301 | 300 | 0 | 1 | 0 | 1 | 0.0 % |
 | `url/` | 6 | 5 | 1 | 0 | 0 | 1 | 0.0 % |
-| **Total** | **57,209** | **17,299** | **20,595** | **10,470** | **8,845** | **39,910** | **100 %** |
+| **Total** | **57,209** | **17,599** | **20,595** | **10,471** | **8,544** | **39,610** | **100 %** |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:
@@ -68,37 +69,36 @@ the parser reads `.dat` files and the `url/` runner reads JSON files.
 
 The `Areas with no runner` row expands by top-level area, under the same
 scope rule and pin — counted with the whole-suite scope script in
-[Reproduce every number](#reproduce-every-number). It is the long tail: 219
+[Reproduce every number](#reproduce-every-number). It is the long tail: 218
 top-level areas, none dominant. Every file here is `Not run` by
 definition — no runner has ever executed it — so Pass, Fail and Skip
 are 0 and Remaining equals Test files throughout:
 
 | Area | Test files | Pass | Fail | Skip | Not run | Remaining | Share of remaining |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `webaudio/` | 301 | 0 | 0 | 0 | 301 | 301 | 0.7 % |
-| `scroll-animations/` | 271 | 0 | 0 | 0 | 271 | 271 | 0.6 % |
-| `wai-aria/` | 270 | 0 | 0 | 0 | 270 | 270 | 0.6 % |
-| `trusted-types/` | 235 | 0 | 0 | 0 | 235 | 235 | 0.5 % |
-| `workers/` | 232 | 0 | 0 | 0 | 232 | 232 | 0.5 % |
-| `webrtc/` | 225 | 0 | 0 | 0 | 225 | 225 | 0.5 % |
+| `scroll-animations/` | 271 | 0 | 0 | 0 | 271 | 271 | 0.7 % |
+| `wai-aria/` | 270 | 0 | 0 | 0 | 270 | 270 | 0.7 % |
+| `trusted-types/` | 235 | 0 | 0 | 0 | 235 | 235 | 0.6 % |
+| `workers/` | 232 | 0 | 0 | 0 | 232 | 232 | 0.6 % |
+| `webrtc/` | 225 | 0 | 0 | 0 | 225 | 225 | 0.6 % |
 | `custom-elements/` | 212 | 0 | 0 | 0 | 212 | 212 | 0.5 % |
 | `speculation-rules/` | 211 | 0 | 0 | 0 | 211 | 211 | 0.5 % |
-| `editing/` | 199 | 0 | 0 | 0 | 199 | 199 | 0.4 % |
-| `upgrade-insecure-requests/` | 195 | 0 | 0 | 0 | 195 | 195 | 0.4 % |
-| `pointerevents/` | 194 | 0 | 0 | 0 | 194 | 194 | 0.4 % |
-| `accname/` | 181 | 0 | 0 | 0 | 181 | 181 | 0.4 % |
+| `editing/` | 199 | 0 | 0 | 0 | 199 | 199 | 0.5 % |
+| `upgrade-insecure-requests/` | 195 | 0 | 0 | 0 | 195 | 195 | 0.5 % |
+| `pointerevents/` | 194 | 0 | 0 | 0 | 194 | 194 | 0.5 % |
+| `accname/` | 181 | 0 | 0 | 0 | 181 | 181 | 0.5 % |
 | `webxr/` | 174 | 0 | 0 | 0 | 174 | 174 | 0.4 % |
 | `core-aam/` | 169 | 0 | 0 | 0 | 169 | 169 | 0.4 % |
 | `intersection-observer/` | 164 | 0 | 0 | 0 | 164 | 164 | 0.4 % |
 | `web-animations/` | 162 | 0 | 0 | 0 | 162 | 162 | 0.4 % |
-| `selection/` | 157 | 0 | 0 | 0 | 157 | 157 | 0.3 % |
-| `infrastructure/` | 150 | 0 | 0 | 0 | 150 | 150 | 0.3 % |
-| `resource-timing/` | 142 | 0 | 0 | 0 | 142 | 142 | 0.3 % |
+| `selection/` | 157 | 0 | 0 | 0 | 157 | 157 | 0.4 % |
+| `infrastructure/` | 150 | 0 | 0 | 0 | 150 | 150 | 0.4 % |
+| `resource-timing/` | 142 | 0 | 0 | 0 | 142 | 142 | 0.4 % |
 | `websockets/` | 127 | 0 | 0 | 0 | 127 | 127 | 0.3 % |
 | `encoding/` | 116 | 0 | 0 | 0 | 116 | 116 | 0.3 % |
-| `permissions-policy/` | 112 | 0 | 0 | 0 | 112 | 112 | 0.2 % |
-| `client-hints/` | 107 | 0 | 0 | 0 | 107 | 107 | 0.2 % |
-| `webmessaging/` | 106 | 0 | 0 | 0 | 106 | 106 | 0.2 % |
+| `permissions-policy/` | 112 | 0 | 0 | 0 | 112 | 112 | 0.3 % |
+| `client-hints/` | 107 | 0 | 0 | 0 | 107 | 107 | 0.3 % |
+| `webmessaging/` | 106 | 0 | 0 | 0 | 106 | 106 | 0.3 % |
 | `encrypted-media/` | 99 | 0 | 0 | 0 | 99 | 99 | 0.2 % |
 | `media-source/` | 96 | 0 | 0 | 0 | 96 | 96 | 0.2 % |
 | `fullscreen/` | 92 | 0 | 0 | 0 | 92 | 92 | 0.2 % |
@@ -114,12 +114,12 @@ are 0 and Remaining equals Test files throughout:
 | `uievents/` | 73 | 0 | 0 | 0 | 73 | 73 | 0.2 % |
 | `event-timing/` | 72 | 0 | 0 | 0 | 72 | 72 | 0.2 % |
 | `forced-colors-mode/` | 68 | 0 | 0 | 0 | 68 | 68 | 0.2 % |
-| `payment-request/` | 66 | 0 | 0 | 0 | 66 | 66 | 0.1 % |
-| `png/` | 65 | 0 | 0 | 0 | 65 | 65 | 0.1 % |
-| `jpegxl/` | 63 | 0 | 0 | 0 | 63 | 63 | 0.1 % |
-| `clipboard-apis/` | 61 | 0 | 0 | 0 | 61 | 61 | 0.1 % |
-| `mediacapture-streams/` | 60 | 0 | 0 | 0 | 60 | 60 | 0.1 % |
-| `signed-exchange/` | 60 | 0 | 0 | 0 | 60 | 60 | 0.1 % |
+| `payment-request/` | 66 | 0 | 0 | 0 | 66 | 66 | 0.2 % |
+| `png/` | 65 | 0 | 0 | 0 | 65 | 65 | 0.2 % |
+| `jpegxl/` | 63 | 0 | 0 | 0 | 63 | 63 | 0.2 % |
+| `clipboard-apis/` | 61 | 0 | 0 | 0 | 61 | 61 | 0.2 % |
+| `mediacapture-streams/` | 60 | 0 | 0 | 0 | 60 | 60 | 0.2 % |
+| `signed-exchange/` | 60 | 0 | 0 | 0 | 60 | 60 | 0.2 % |
 | `navigation-timing/` | 59 | 0 | 0 | 0 | 59 | 59 | 0.1 % |
 | `long-animation-frame/` | 57 | 0 | 0 | 0 | 57 | 57 | 0.1 % |
 | `quirks/` | 56 | 0 | 0 | 0 | 56 | 56 | 0.1 % |
@@ -159,15 +159,15 @@ are 0 and Remaining equals Test files throughout:
 | `webstorage/` | 24 | 0 | 0 | 0 | 24 | 24 | 0.1 % |
 | `cors/` | 23 | 0 | 0 | 0 | 23 | 23 | 0.1 % |
 | `speech-api/` | 23 | 0 | 0 | 0 | 23 | 23 | 0.1 % |
-| `density-size-correction/` | 22 | 0 | 0 | 0 | 22 | 22 | 0.0 % |
-| `document-picture-in-picture/` | 22 | 0 | 0 | 0 | 22 | 22 | 0.0 % |
-| `battery-status/` | 21 | 0 | 0 | 0 | 21 | 21 | 0.0 % |
-| `geolocation/` | 21 | 0 | 0 | 0 | 21 | 21 | 0.0 % |
-| `mediacapture-image/` | 21 | 0 | 0 | 0 | 21 | 21 | 0.0 % |
-| `mediacapture-record/` | 20 | 0 | 0 | 0 | 20 | 20 | 0.0 % |
-| `requestidlecallback/` | 20 | 0 | 0 | 0 | 20 | 20 | 0.0 % |
-| `secure-payment-confirmation/` | 20 | 0 | 0 | 0 | 20 | 20 | 0.0 % |
-| `worklets/` | 20 | 0 | 0 | 0 | 20 | 20 | 0.0 % |
+| `density-size-correction/` | 22 | 0 | 0 | 0 | 22 | 22 | 0.1 % |
+| `document-picture-in-picture/` | 22 | 0 | 0 | 0 | 22 | 22 | 0.1 % |
+| `battery-status/` | 21 | 0 | 0 | 0 | 21 | 21 | 0.1 % |
+| `geolocation/` | 21 | 0 | 0 | 0 | 21 | 21 | 0.1 % |
+| `mediacapture-image/` | 21 | 0 | 0 | 0 | 21 | 21 | 0.1 % |
+| `mediacapture-record/` | 20 | 0 | 0 | 0 | 20 | 20 | 0.1 % |
+| `requestidlecallback/` | 20 | 0 | 0 | 0 | 20 | 20 | 0.1 % |
+| `secure-payment-confirmation/` | 20 | 0 | 0 | 0 | 20 | 20 | 0.1 % |
+| `worklets/` | 20 | 0 | 0 | 0 | 20 | 20 | 0.1 % |
 | `entries-api/` | 19 | 0 | 0 | 0 | 19 | 19 | 0.0 % |
 | `performance-timeline/` | 19 | 0 | 0 | 0 | 19 | 19 | 0.0 % |
 | `shape-detection/` | 19 | 0 | 0 | 0 | 19 | 19 | 0.0 % |
@@ -294,7 +294,7 @@ are 0 and Remaining equals Test files throughout:
 | `web-monetization/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
 | `webrtc-ice/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
 | `webtransport/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
-| **Areas with no runner** | **8,610** | **0** | **0** | **0** | **8,610** | **8,610** | 19.0 % |
+| **Areas with no runner** | **8,309** | **0** | **0** | **0** | **8,309** | **8,309** | 21.0 % |
 
 The html5lib parser cases in `html/syntax/parsing/resources/*.dat` pass whole,
 and all 1,376 `url/` cases pass.
@@ -316,8 +316,8 @@ pass moves the percentage. Round to one decimal place (§16).
 
 `wpt.dom.expectations`, `wpt.domparsing.expectations`, `wpt.fetch.expectations`,
 `wpt.html.expectations`, `wpt.url.expectations`, `wpt.url-harness.expectations`,
-`wpt.conformance-checkers.expectations`, `wpt.css.expectations` and
-`wpt.reftest.expectations` record every failing and every skipped file, so CI
+`wpt.conformance-checkers.expectations`, `wpt.css.expectations`,
+`wpt.webaudio.expectations` and `wpt.reftest.expectations` record every failing and every skipped file, so CI
 fails on a new failure and reports a new pass. Zip runs the parser cases, the
 `url/` JSON cases and documents, part of `dom/`, `fetch/`, `cookies/`,
 `xhr/`, `domparsing/`, `mathml/`, `html/`, the eight area harnesses, the
@@ -669,13 +669,11 @@ and `wpt.url-harness.expectations` records `failure.html`, which still fails
 - `css/` testharness files that need ES modules or workers. The `css/` reftests
   carry their own skips in `wpt.reftest.expectations`.
 - The long tail of WPT areas that has no suite of its own (expanded in
-  "The record"). The largest of them, `webaudio/`, is planned in
-  [`webaudio-plan.md`](webaudio-plan.md): the harness already runs it, and
-  the audio surface itself does not exist yet. The second largest,
-  `scroll-animations/`, is planned in
+  "The record"). The largest of them, `scroll-animations/`, is planned in
   [`scroll-animations-plan.md`](scroll-animations-plan.md): the harness
   already runs it, and neither scroll geometry nor a timeline model
-  exists yet.
+  exists yet. `webaudio/` now has its own row in "The record" and its plan
+  is [`webaudio-plan.md`](webaudio-plan.md).
 - `.worker.js` files, which need a worker runtime, and the variant `.sub.*`
   files, which another file includes.
 - Tests that need a popup, a worker runtime, ES modules or a second origin.

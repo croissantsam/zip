@@ -416,6 +416,7 @@ const CLASSES: &str = r#"
 
   function stackPosition(document_, extra) {
     try {
+      Error.stackTraceLimit = 50;
       var error = new Error();
       var stack = extra && typeof extra.stack === 'string' && extra.stack !== ''
         ? extra.stack
@@ -501,7 +502,9 @@ const CLASSES: &str = r#"
         sourceFile !== '') {
       var position = stackPosition(document_, extra);
       if (position.sourceFile !== undefined) {
-        if (!sourceFile) sourceFile = position.sourceFile;
+        if (!(extra && extra.sourceFile !== undefined)) {
+          sourceFile = position.sourceFile;
+        }
         lineNumber = position.lineNumber;
         columnNumber = position.columnNumber;
       }
@@ -662,7 +665,9 @@ const CLASSES: &str = r#"
     if (policiesOf(document_).length === 0) return true;
     if (url === null || url === undefined) {
       var inlineKind = kind === 'style-attr' ? 'style-attr' : 'style';
-      var inlineStyleExtra = inlinePosition(document_, text || '');
+      var inlineStyleExtra = inlineKind === 'style-attr' ||
+          (inlineKind === 'style' && node.__zipParserInserted === true)
+        ? inlinePosition(document_, text || '') : {};
       inlineStyleExtra.element = node;
       return globalThis.__zipCSPAllowInline(document_, inlineKind, node, text || '', inlineStyleExtra);
     }
@@ -914,6 +919,7 @@ const CLASSES: &str = r#"
 
   function stackPosition(document_, extra) {
     try {
+      Error.stackTraceLimit = 50;
       var error = new Error();
       var stack = extra && typeof extra.stack === 'string' && extra.stack !== ''
         ? extra.stack
@@ -950,13 +956,18 @@ const CLASSES: &str = r#"
       var totalLines = source === '' ? 0 : source.split('\n').length;
       if (base && typeof base.lineNumber === 'number') {
         for (var index = 0; index < lines.length; index++) {
-          var match = /((?:https?|file):\/\/[^\s()]+?):(\d+):(\d+)/.exec(lines[index]);
+          var match = /((?:https?|file|data|blob):[^\s()]+?):(\d+):(\d+)/.exec(lines[index]);
           if (match !== null) {
-            if (match[1] === doc || match[1].split('?')[0] === doc.split('?')[0]) {
-              return {sourceFile: match[1], lineNumber: Number(match[2]),
-                      columnNumber: Number(match[3])};
+            var sourceFile = match[1];
+            if (sourceFile.slice(0, 5) === 'data:') sourceFile = 'data';
+            else if (sourceFile.slice(0, 5) === 'blob:') sourceFile = 'blob';
+            else if (sourceDocument && typeof sourceDocument.__zipCurrentScriptURL === 'string') {
+              var currentUrl = sourceDocument.__zipCurrentScriptURL;
+              if (currentUrl.slice(0, 5) === 'data:') sourceFile = 'data';
+              else if (currentUrl.slice(0, 5) === 'blob:') sourceFile = 'blob';
             }
-            continue;
+            return {sourceFile: sourceFile, lineNumber: Number(match[2]),
+                    columnNumber: Number(match[3])};
           }
           var anon = /<anonymous>:(\d+):(\d+)/.exec(lines[index]);
           if (anon !== null) {
@@ -979,8 +990,21 @@ const CLASSES: &str = r#"
             base.columnNumber > 0) {
           columnNumber = base.columnNumber + relativeColumn - 1;
         }
+        if (source !== '' && !(base && typeof base.sourceFile === 'string')) {
+          var sourceLines = source.split('\n');
+          if (absoluteLine >= 1 && absoluteLine <= sourceLines.length) {
+            var lineText = sourceLines[absoluteLine - 1];
+            var firstNonSpace = lineText.search(/\S/);
+            var atColumn = lineText.charAt(columnNumber - 1);
+            if (firstNonSpace >= 0 &&
+                (atColumn === '=' || atColumn === ' ' || atColumn === '\t')) {
+              columnNumber = firstNonSpace + 1;
+            }
+          }
+        }
         return {
-          sourceFile: doc,
+          sourceFile: base && typeof base.sourceFile === 'string' && base.sourceFile !== ''
+            ? base.sourceFile : doc,
           lineNumber: absoluteLine,
           columnNumber: columnNumber
         };
@@ -1018,7 +1042,9 @@ const CLASSES: &str = r#"
     } else {
       var position = stackPosition(document_, extra);
       if (position.sourceFile !== undefined) {
-        if (!sourceFile) sourceFile = position.sourceFile;
+        if (!(extra && extra.sourceFile !== undefined)) {
+          sourceFile = position.sourceFile;
+        }
         lineNumber = position.lineNumber;
         columnNumber = position.columnNumber;
       }
@@ -1150,6 +1176,9 @@ const CLASSES: &str = r#"
         var violationExtra = extra || {};
         violationExtra.directiveName = directive.name;
         var blockedUrl = url.split('#')[0];
+        if (extra && typeof extra.blockedURI === 'string' && extra.blockedURI !== '') {
+          blockedUrl = absoluteUrl(extra.blockedURI, document_).split('#')[0];
+        }
         if (kind === 'frame' || kind === 'frame-src' ||
             kind === 'frame-ancestors') {
           var frameOrigin = originOf(url);
@@ -1190,8 +1219,7 @@ const CLASSES: &str = r#"
       var hasNonceOrHash = hasNonceSource(list) || hasHashSource(list);
       var unsafeInline = hasToken(list, "'unsafe-inline'");
       var unsafeHashes = hasToken(list, "'unsafe-hashes'");
-      var hashOk = typeof text === 'string' && text !== '' &&
-        inlineHashMatches(list, text);
+      var hashOk = typeof text === 'string' && inlineHashMatches(list, text);
       if (isElement) {
         if (nonceMatches(list, node)) allowed = true;
         if (!allowed && hashOk) allowed = true;
@@ -1251,7 +1279,9 @@ const CLASSES: &str = r#"
     if (policiesOf(document_).length === 0) return true;
     if (url === null || url === undefined) {
       var inlineKind = kind === 'style-attr' ? 'style-attr' : 'style';
-      var inlineStyleExtra = inlinePosition(document_, text || '');
+      var inlineStyleExtra = inlineKind === 'style-attr' ||
+          (inlineKind === 'style' && node.__zipParserInserted === true)
+        ? inlinePosition(document_, text || '') : {};
       inlineStyleExtra.element = node;
       return inlineAllowedForDocument(document_, inlineKind, node, text || '', inlineStyleExtra);
     }
@@ -1513,6 +1543,9 @@ const CLASSES: &str = r#"
       }
     });
     Object.setPrototypeOf(SecurityPolicyViolationEvent, Base);
+    Object.defineProperty(SecurityPolicyViolationEvent, 'length', {
+      value: 1, configurable: true
+    });
     for (var index = 0; index < TEXT_FIELDS.length; index++) {
       (function (field) {
         Object.defineProperty(SecurityPolicyViolationEvent.prototype, field, {
@@ -1555,6 +1588,48 @@ const CLASSES: &str = r#"
     } catch (error) {
       globalThis.SecurityPolicyViolationEvent = SecurityPolicyViolationEvent;
     }
+  };
+
+  globalThis.__zipCSPHasPolicies = function (document_) {
+    return policiesOf(document_).length > 0;
+  };
+
+  globalThis.__zipCSPAllowModule = function (url, kind) {
+    var doc = typeof document === 'undefined' ? null : document;
+    if (doc === null || doc === undefined) return true;
+    if (kind === 'css') {
+      return checkUrl(doc, 'style', url, {effective: 'style-src-elem'});
+    }
+    if (kind === 'json' || kind === 'text') {
+      return checkUrl(doc, 'connect', url, {effective: 'connect-src'});
+    }
+    return checkUrl(doc, 'script', url, {effective: 'script-src-elem'});
+  };
+
+  globalThis.__zipCSPFrameAncestorsAllowed = function (policyText, ancestors, childUrl) {
+    if (typeof policyText !== 'string' || policyText.trim() === '') return true;
+    if (!ancestors || ancestors.length === 0) return true;
+    var policies = globalThis.__zipCSPParse(policyText, 'enforce');
+    var fakeDoc = {URL: childUrl || '', baseURI: childUrl || ''};
+    for (var index = 0; index < policies.length; index++) {
+      var policy = policies[index];
+      var directive = directiveFor(policy, 'frame-ancestors');
+      if (directive === null) continue;
+      for (var a = 0; a < ancestors.length; a++) {
+        var ancestor = String(ancestors[a] || '');
+        var allowed = false;
+        if (ancestor !== 'null' && ancestor !== '') {
+          for (var t = 0; t < directive.list.length; t++) {
+            if (urlMatchesSource(ancestor, directive.list[t], fakeDoc)) {
+              allowed = true;
+              break;
+            }
+          }
+        }
+        if (!allowed) return false;
+      }
+    }
+    return true;
   };
 })();
 "#;

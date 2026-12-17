@@ -25,6 +25,10 @@ pub(crate) use wrapper::{cached_node, node_from_object, node_object};
 /// The JavaScript classes behind the node wrappers.
 const CLASSES: &str = include_str!("classes.js");
 
+thread_local! {
+    static REALM_IDS: std::cell::RefCell<i32> = const { std::cell::RefCell::new(0) };
+}
+
 /// Installs the JavaScript classes behind the node wrappers.
 fn install_classes(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let source = string(scope, CLASSES).ok_or_else(|| error("cannot allocate the DOM classes"))?;
@@ -87,6 +91,17 @@ pub(crate) fn install_with_root(
         None => document::document_object(scope),
     };
     let global = context.global(scope);
+    let realm_id = REALM_IDS.with(|cell| {
+        let mut next = cell.borrow_mut();
+        *next += 1;
+        *next
+    });
+    install_global(
+        scope,
+        global,
+        "__zipRealmId",
+        v8::Integer::new(scope, realm_id).into(),
+    )?;
     install_global(scope, global, "document", document.into())?;
     // Both the page and every frame attach the declarative shadow roots of
     // the document their parser built.
