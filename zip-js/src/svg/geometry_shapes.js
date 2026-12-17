@@ -496,20 +496,46 @@
     return null;
   }
 
+  var METHOD_OWNERS = {
+    getBBox: ['SVGGraphicsElement', 0],
+    getCTM: ['SVGGraphicsElement', 0],
+    getScreenCTM: ['SVGGraphicsElement', 0],
+    isPointInFill: ['SVGGeometryElement', 0],
+    isPointInStroke: ['SVGGeometryElement', 0],
+    getTotalLength: ['SVGGeometryElement', 0],
+    getPointAtLength: ['SVGGeometryElement', 1],
+    getPathData: ['SVGPathElement', 0],
+    setPathData: ['SVGPathElement', 1],
+    getPathSegmentAtLength: ['SVGPathElement', 1],
+    getNumberOfChars: ['SVGTextContentElement', 0],
+    getComputedTextLength: ['SVGTextContentElement', 0],
+    getSubStringLength: ['SVGTextContentElement', 2],
+    getStartPositionOfChar: ['SVGTextContentElement', 1],
+    getEndPositionOfChar: ['SVGTextContentElement', 1],
+    getExtentOfChar: ['SVGTextContentElement', 1],
+    getRotationOfChar: ['SVGTextContentElement', 1],
+    getCharNumAtPosition: ['SVGTextContentElement', 0],
+    selectSubString: ['SVGTextContentElement', 2]
+  };
   function installMethod(name, supported, method) {
-    var previous = Object.getOwnPropertyDescriptor(Element.prototype, name);
-    Object.defineProperty(Element.prototype, name, {
-      configurable: true, enumerable: true, writable: true,
-      value: function () {
-        if (this !== null && typeof this === 'object' &&
-            this.namespaceURI === SVG_NS && supported(this)) {
-          return method.apply(this, arguments);
-        }
-        if (previous && typeof previous.value === 'function') {
-          return previous.value.apply(this, arguments);
-        }
-        return undefined;
+    var owner = METHOD_OWNERS[name];
+    var constructor = owner === undefined ? undefined : globalThis[owner[0]];
+    var prototype = constructor !== undefined ? constructor.prototype : Element.prototype;
+    var length = owner === undefined ? method.length : owner[1];
+    var wrapper = function () {
+      if (this === null || typeof this !== 'object' ||
+          this.namespaceURI !== SVG_NS || !supported(this)) {
+        throw new TypeError('Illegal invocation');
       }
+      if (arguments.length < length) {
+        throw new TypeError(name + ' needs ' + length + ' arguments.');
+      }
+      return method.apply(this, arguments);
+    };
+    Object.defineProperty(wrapper, 'name', {value: name, configurable: true});
+    Object.defineProperty(wrapper, 'length', {value: length, configurable: true});
+    Object.defineProperty(prototype, name, {
+      configurable: true, enumerable: true, writable: true, value: wrapper
     });
   }
 

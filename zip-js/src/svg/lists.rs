@@ -542,14 +542,32 @@ const CLASSES: &str = r#"
     return item;
   }
 
+  function namedFunction(name, length, body) {
+    var wrapper = function () { return body.apply(this, arguments); };
+    Object.defineProperty(wrapper, 'name', {value: name, configurable: true});
+    Object.defineProperty(wrapper, 'length', {value: length, configurable: true});
+    return wrapper;
+  }
   function define(target, name, value) {
+    if (typeof value === 'function') {
+      if (value.name !== name) {
+        try {
+          Object.defineProperty(value, 'name', {value: name, configurable: true});
+        } catch (error) {}
+      }
+      Object.defineProperty(target, name, {
+        value: value, writable: true, enumerable: true, configurable: true
+      });
+      return;
+    }
     Object.defineProperty(target, name, {
-      value: value, writable: true, configurable: true
+      value: value, writable: false, enumerable: true, configurable: false
     });
   }
   function accessor(target, name, read) {
     Object.defineProperty(target, name, {
-      configurable: true, enumerable: true, get: read
+      configurable: true, enumerable: true,
+      get: namedFunction('get ' + name, 0, read)
     });
   }
   function defineListMethods(prototype, kind) {
@@ -565,26 +583,37 @@ const CLASSES: &str = r#"
     });
     define(prototype, 'clear', function () { publicClear(this); });
     define(prototype, 'initialize', function (value) {
+      if (arguments.length < 1) throw new TypeError('initialize needs 1 argument.');
       return publicInitialize(this, value);
     });
     define(prototype, 'getItem', function (index) {
+      if (arguments.length < 1) throw new TypeError('getItem needs 1 argument.');
       return publicGetItem(this, index);
     });
     define(prototype, 'insertItemBefore', function (value, index) {
+      if (arguments.length < 2) throw new TypeError('insertItemBefore needs 2 arguments.');
       return publicInsertItemBefore(this, value, index);
     });
     define(prototype, 'replaceItem', function (value, index) {
+      if (arguments.length < 2) throw new TypeError('replaceItem needs 2 arguments.');
       return publicReplaceItem(this, value, index);
     });
     define(prototype, 'removeItem', function (index) {
+      if (arguments.length < 1) throw new TypeError('removeItem needs 1 argument.');
       return publicRemoveItem(this, index);
     });
     define(prototype, 'appendItem', function (value) {
+      if (arguments.length < 1) throw new TypeError('appendItem needs 1 argument.');
       return publicAppendItem(this, value);
     });
     if (kind === 'transform') {
       define(prototype, 'consolidate', function () {
         return publicConsolidate(this);
+      });
+      define(prototype, 'createSVGTransformFromMatrix', function () {
+        listState(this);
+        var matrix = arguments.length > 0 ? arguments[0] : undefined;
+        return globalThis.__zipSvgMakeTransform(matrix);
       });
     }
   }

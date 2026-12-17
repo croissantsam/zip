@@ -2801,6 +2801,20 @@ const SOURCE: &str = r#"
       }
     });
     onAnimation('getTargetElement', function () { return targetOf(this); });
+    globalThis.__zipSmilMethods = {
+      pauseAnimations: proto.pauseAnimations,
+      unpauseAnimations: proto.unpauseAnimations,
+      animationsPaused: proto.animationsPaused,
+      getCurrentTime: proto.getCurrentTime,
+      setCurrentTime: proto.setCurrentTime,
+      beginElement: proto.beginElement,
+      beginElementAt: proto.beginElementAt,
+      endElement: proto.endElement,
+      endElementAt: proto.endElementAt,
+      getStartTime: proto.getStartTime,
+      getSimpleDuration: proto.getSimpleDuration
+    };
+    globalThis.__zipSmilTargetOf = targetOf;
   }
 
   // Listen for SMIL event listeners so a running timeline only ticks when

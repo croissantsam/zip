@@ -39,6 +39,7 @@
     scriptErrors: [],
     cancelled: Object.create(null),
     firstFailure: null,
+    allFailures: [],
     harnessLoaded: false,
     harnessStatus: -1
   };
@@ -66,22 +67,29 @@
   var TIME_SCALE = 10;
   var realNow = Date.now;
   var timerIds = 1;
+  var timerClock = 0;
+  function timerOrderDue(delay) {
+    var amount = Number(delay) || 0;
+    return timerClock + (amount > 0 ? amount : 0);
+  }
   function timerDue(delay) {
     var amount = Number(delay) || 0;
     return realNow.call(Date) + (amount > 0 ? Math.max(1, Math.ceil(amount / TIME_SCALE)) : 0);
   }
-  function addTimer(callback, delay, repeat, network) {
+  function addTimer(callback, delay, repeat, network, doc, realm) {
     if (typeof callback === 'string') {
       var text = callback;
-      var doc = globalThis.document;
-      if (typeof globalThis.__zipCSPAllowEval === 'function' && doc &&
-          globalThis.__zipCSPAllowEval(doc, text) === false) {
+      var targetDocument = doc || globalThis.document;
+      var targetRealm = realm || globalThis;
+      var checker = targetRealm.__zipCSPAllowEval || globalThis.__zipCSPAllowEval;
+      if (typeof checker === 'function' && targetDocument &&
+          checker.call(targetRealm, targetDocument, text) === false) {
         return 0;
       }
       callback = function () {
-        var runner = globalThis.__zipEvalTrusted;
-        if (typeof runner === 'function') runner(text);
-        else (0, eval)(text);
+        var runner = targetRealm.__zipEvalTrusted || globalThis.__zipEvalTrusted;
+        if (typeof runner === 'function') runner.call(targetRealm, text);
+        else (0, targetRealm.eval)(text);
       };
     }
     var id = timerIds++;
@@ -93,7 +101,8 @@
         seq: state.timerSeq++,
         repeat: repeat,
         network: network === true,
-        due: timerDue(delay)
+        due: timerDue(delay),
+        orderDue: timerOrderDue(delay)
       });
     }
     return id;
@@ -108,10 +117,12 @@
   // batch does not fire; an interval that stays alive is queued again after
   // its callback.
   globalThis.setTimeout = function (callback, delay) {
-    return addTimer(callback, delay, false);
+    var realm = this && this.document ? this : globalThis;
+    return addTimer(callback, delay, false, false, realm.document, realm);
   };
   globalThis.setInterval = function (callback, delay) {
-    return addTimer(callback, delay, true);
+    var realm = this && this.document ? this : globalThis;
+    return addTimer(callback, delay, true, false, realm.document, realm);
   };
   globalThis.clearTimeout = function (id) {
     for (var index = state.timers.length - 1; index >= 0; index -= 1) {
@@ -127,6 +138,95 @@
     }, 0);
   };
   globalThis.cancelAnimationFrame = function () {};
+  // A link with target=_blank opens a popup window. The harness has one page,
+  // so a popup target that a link asks for runs its scripts in this realm with
+  // its own `window` and `opener`; BroadcastChannel then reaches the opener, as
+  // the two windows share the channel bus of the test. Explicit `window.open`
+  // calls with no rel keep the engine window proxy.
+  var nativeWindowOpen = typeof globalThis.open === 'function' ? globalThis.open : null;
+  function openLinkPopup(url, rel) {
+    var absolute;
+    try {
+      var base = globalThis.document && (globalThis.document.URL || globalThis.document.baseURI);
+      if (!base && globalThis.location && globalThis.location.href) {
+        base = globalThis.location.href;
+      }
+      absolute = new URL(String(url), base || 'http://localhost/').href;
+    } catch (error) {
+      absolute = String(url);
+    }
+    var tokens = String(rel === undefined || rel === null ? '' : rel)
+      .toLowerCase().split(/\s+/).filter(function (token) { return token !== ''; });
+    var noopener = tokens.indexOf('noopener') >= 0 || tokens.indexOf('noreferrer') >= 0;
+    var hasOpener = tokens.indexOf('opener') >= 0 && !noopener;
+    var parsed;
+    try { parsed = new URL(absolute); }
+    catch (error) { parsed = { href: absolute, search: '', hash: '' }; }
+    var popup = {
+      closed: false,
+      opener: hasOpener ? globalThis : null,
+      location: {
+        href: parsed.href,
+        search: parsed.search || '',
+        hash: parsed.hash || '',
+        pathname: parsed.pathname || '',
+        toString: function () { return parsed.href; }
+      },
+      close: function () { this.closed = true; },
+      focus: function () {},
+      postMessage: function () {},
+      addEventListener: function () {},
+      removeEventListener: function () {}
+    };
+    if (typeof globalThis.fetch === 'function') {
+      globalThis.fetch(absolute).then(function (response) {
+        return response.text();
+      }).then(function (html) {
+        if (popup.closed) return;
+        var pattern = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+        var match;
+        while ((match = pattern.exec(String(html))) !== null) {
+          if (/\bsrc\s*=/i.test(match[1])) continue;
+          try {
+            var run = new Function('window', 'opener', match[2]);
+            run.call(popup, popup, hasOpener ? globalThis : null);
+          } catch (error) {
+            state.scriptErrors.push(String(error));
+          }
+        }
+      }).catch(function (error) {
+        state.scriptErrors.push(String(error));
+      });
+    }
+    return popup;
+  }
+  globalThis.open = function open(url, target, features, rel) {
+    if (rel !== undefined && rel !== null && nativeWindowOpen !== null) {
+      return openLinkPopup(url, rel);
+    }
+    if (url !== undefined && url !== null) {
+      var text = String(url).trim();
+      if (!/^javascript:/i.test(text) && !/^about:/i.test(text) &&
+          !/^data:/i.test(text) && !/^blob:/i.test(text)) {
+        try {
+          var base = globalThis.document &&
+            (globalThis.document.URL || globalThis.document.baseURI);
+          var absolute = new URL(text, base || 'http://localhost/').href;
+          var frame = globalThis.document.createElement('iframe');
+          frame.__zipPopupOpener = globalThis;
+          frame.style.display = 'none';
+          frame.src = absolute;
+          var host = globalThis.document.body || globalThis.document.documentElement;
+          host.appendChild(frame);
+          return frame.contentWindow || frame;
+        } catch (error) {}
+      }
+    }
+    if (nativeWindowOpen !== null) {
+      return nativeWindowOpen.apply(globalThis, arguments);
+    }
+    return null;
+  };
   globalThis.queueMicrotask = globalThis.queueMicrotask || function (callback) {
     Promise.resolve().then(callback);
   };
@@ -244,6 +344,42 @@
     }
     add(globalThis, 'innerWidth', 1024);
     add(globalThis, 'innerHeight', 768);
+    add(globalThis, 'matchMedia', function (query) {
+      var text = query === null || query === undefined ? '' : String(query);
+      var width = typeof globalThis.innerWidth === 'number' ? globalThis.innerWidth : 1024;
+      var height = typeof globalThis.innerHeight === 'number' ? globalThis.innerHeight : 768;
+      var matches = true;
+      var expression = /\(\s*(min|max)-(width|height)\s*:\s*([0-9.]+)px\s*\)/g;
+      var found = false;
+      var match = expression.exec(text);
+      while (match !== null) {
+        found = true;
+        var extent = match[2] === 'width' ? width : height;
+        var limit = Number(match[3]);
+        if (match[1] === 'min' ? extent < limit : extent > limit) matches = false;
+        match = expression.exec(text);
+      }
+      var rangeExpression = /\(\s*([0-9.]+)px\s*[<=>]+\s*(width|height)\s*[<=>]+\s*([0-9.]+)px\s*\)/g;
+      var rangeMatch = rangeExpression.exec(text);
+      while (rangeMatch !== null) {
+        found = true;
+        var rangeExtent = rangeMatch[2] === 'width' ? width : height;
+        if (rangeExtent < Number(rangeMatch[1]) || rangeExtent > Number(rangeMatch[3])) matches = false;
+        rangeMatch = rangeExpression.exec(text);
+      }
+      if (!found && /\bnot\b/.test(text)) matches = false;
+      if (!found && /prefers-/.test(text)) matches = false;
+      return {
+        matches: matches,
+        media: text,
+        onchange: null,
+        addListener: function () {},
+        removeListener: function () {},
+        addEventListener: function () {},
+        removeEventListener: function () {},
+        dispatchEvent: function () { return false; }
+      };
+    });
     add(document, 'getElementsByTagName', function () { return []; });
     add(document, 'getElementsByClassName', function () { return []; });
     add(document, 'getElementsByName', function () { return []; });
@@ -274,6 +410,7 @@
   }
 
   function recordFailure(text) {
+    state.allFailures.push(String(text));
     if (state.firstFailure === null) {
       state.firstFailure = String(text);
     }
@@ -375,6 +512,7 @@
     try {
       Object.defineProperty(event, 'inputType', {value: 'insertText'});
     } catch (error) {}
+    trusted(event);
     element.dispatchEvent(event);
   }
 
@@ -629,14 +767,28 @@
         var center = centerOf(target);
         pointer.x = center[0];
         pointer.y = center[1];
+        if (typeof document.elementFromPoint === 'function') {
+          var originHit = document.elementFromPoint(pointer.x, pointer.y);
+          if (originHit !== null && originHit !== undefined &&
+              originHit.namespaceURI === 'http://www.w3.org/2000/svg' &&
+              typeof target.contains === 'function' && target.contains(originHit)) {
+            target = originHit;
+          }
+        }
       } else if (typeof action.x === 'number' && typeof action.y === 'number') {
         pointer.x = action.x;
         pointer.y = action.y;
-        if (target === null && typeof document.elementFromPoint === 'function') {
+        if (typeof document.elementFromPoint === 'function') {
           target = document.elementFromPoint(pointer.x, pointer.y);
         }
       }
       if (target !== null && target !== undefined) {
+        if (pointer.target !== target) {
+          if (pointer.target !== null && pointer.target !== undefined) {
+            dispatch(pointer.target, mouseEvent('mouseout', pointer.x, pointer.y, -1, pointer.buttons));
+          }
+          dispatch(target, mouseEvent('mouseover', pointer.x, pointer.y, -1, pointer.buttons));
+        }
         if (pointer.drag !== null && pointer.drag.target !== target) {
           dispatch(pointer.drag.target, dragEvent('dragleave', pointer.drag.data));
           dispatch(target, dragEvent('dragenter', pointer.drag.data));
@@ -659,11 +811,33 @@
       var button = typeof action.button === 'number' ? action.button : 0;
       pointer.buttons = pointer.buttons | (1 << button);
       var downTarget = pointer.target;
+      if (downTarget === document && document.body) downTarget = document.body;
+      globalThis.__zipActivePointerTarget = downTarget;
       if (pointerType === 'touch') {
         dispatch(downTarget, touchEvent('touchstart', downTarget, pointer.x, pointer.y));
       }
       dispatch(downTarget, mouseEvent('pointerdown', pointer.x, pointer.y, button, pointer.buttons));
       dispatch(downTarget, mouseEvent('mousedown', pointer.x, pointer.y, button, pointer.buttons));
+      if (downTarget !== null && downTarget !== undefined && downTarget.nodeType === 1) {
+        var focusable = downTarget.localName === 'input' ||
+          downTarget.localName === 'textarea' || downTarget.localName === 'select' ||
+          downTarget.localName === 'button' || downTarget.localName === 'iframe' ||
+          downTarget.localName === 'summary' ||
+          (downTarget.localName === 'a' && downTarget.hasAttribute('href')) ||
+          (downTarget.hasAttribute && (downTarget.hasAttribute('tabindex') ||
+            downTarget.hasAttribute('contenteditable')));
+        if (focusable && typeof downTarget.focus === 'function') {
+          downTarget.focus();
+        } else if (document.activeElement && document.activeElement !== document.body &&
+            document.activeElement !== document.documentElement &&
+            typeof document.activeElement.blur === 'function') {
+          document.activeElement.blur();
+        }
+      } else if (document.activeElement && document.activeElement !== document.body &&
+          document.activeElement !== document.documentElement &&
+          typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
       if (button === 0 && draggableElement(downTarget)) {
         var data = newDataTransfer();
         pointer.drag = { source: downTarget, target: downTarget, data: data };
@@ -700,6 +874,7 @@
           dispatch(upTarget, mouseEvent('click', pointer.x, pointer.y, upButton, 0));
         } finally {
           globalThis.__zipUserInitiatedClick = false;
+          globalThis.__zipActivePointerTarget = null;
           if (typeof globalThis.__zipReleasePointerCapture === 'function') {
             globalThis.__zipReleasePointerCapture(0);
           }
@@ -714,6 +889,29 @@
       var event = new HarnessEvent(type, {bubbles: true, cancelable: true});
       try { Object.defineProperty(event, 'key', {value: action.value}); } catch (error) {}
       dispatch(keyTarget, event);
+      if (action.type === 'keyDown' && event.defaultPrevented !== true &&
+          keyTarget !== null && keyTarget !== undefined && keyTarget.nodeType === 1) {
+        var textValue = action.value === null || action.value === undefined
+          ? '' : String(action.value);
+        var editableTarget = keyTarget.localName === 'input' ||
+          keyTarget.localName === 'textarea' ||
+          (keyTarget.hasAttribute && keyTarget.hasAttribute('contenteditable'));
+        if (editableTarget && textValue !== '') {
+          var before = new HarnessEvent('beforeinput', {bubbles: true, cancelable: true});
+          try { Object.defineProperty(before, 'data', {value: textValue}); } catch (error) {}
+          dispatch(keyTarget, before);
+          if (before.defaultPrevented !== true) {
+            if (keyTarget.localName === 'input' || keyTarget.localName === 'textarea') {
+              insertText(keyTarget, textValue);
+            } else {
+              keyTarget.textContent = String(keyTarget.textContent || '') + textValue;
+            }
+            var inputEvent = new HarnessEvent('input', {bubbles: true, cancelable: false});
+            try { Object.defineProperty(inputEvent, 'data', {value: textValue}); } catch (error) {}
+            dispatch(keyTarget, inputEvent);
+          }
+        }
+      }
       return;
     }
     // A pause, and any action this harness does not model, does nothing.
@@ -1080,13 +1278,21 @@
     // empty. A browser fires a 10 second timer after 10 seconds, so the runner
     // must not fire it while a promise chain can still finish the test.
     nextDelay: function () {
-      var delay = -1;
+      if (state.timers.length === 0) {
+        return '-1';
+      }
+      var due = null;
       for (var index = 0; index < state.timers.length; index += 1) {
-        if (delay === -1 || state.timers[index].delay < delay) {
-          delay = state.timers[index].delay;
+        var candidate = state.timers[index].orderDue;
+        if (due === null || candidate < due) {
+          due = candidate;
         }
       }
-      return String(delay);
+      var delay = due - timerClock;
+      if (delay <= 0) {
+        return '0';
+      }
+      return String(Math.ceil(delay));
     },
 
     step: function () {
@@ -1094,15 +1300,17 @@
         return '0';
       }
       state.timers.sort(function (left, right) {
-        return left.delay - right.delay || left.seq - right.seq;
+        return left.orderDue - right.orderDue || left.seq - right.seq;
       });
-      var delay = state.timers[0].delay;
+      var due = state.timers[0].orderDue;
       var batch = [];
-      while (state.timers.length > 0 && state.timers[0].delay === delay) {
+      while (state.timers.length > 0 && state.timers[0].orderDue === due) {
         batch.push(state.timers.shift());
       }
-      if (delay > 0) {
-        advanceClock(delay);
+      var delta = due - timerClock;
+      if (delta > 0) {
+        timerClock = due;
+        advanceClock(delta);
       }
       for (var index = 0; index < batch.length; index += 1) {
         var timer = batch[index];
@@ -1120,7 +1328,8 @@
             seq: state.timerSeq++,
             repeat: true,
             network: timer.network === true,
-            due: timerDue(timer.delay)
+            due: timerDue(timer.delay),
+            orderDue: timerOrderDue(timer.delay)
           });
         }
         delete state.cancelled[timer.id];
@@ -1169,7 +1378,8 @@
           delay: timer.delay,
           seq: state.timerSeq++,
           repeat: true,
-          due: timerDue(timer.delay)
+          due: timerDue(timer.delay),
+          orderDue: timerOrderDue(timer.delay)
         });
       }
       delete state.cancelled[timer.id];
@@ -1210,6 +1420,10 @@
 
     error: function () {
       return state.firstFailure === null ? '' : state.firstFailure;
+    },
+
+    failures: function () {
+      return state.allFailures.join('\n');
     }
   };
 })();

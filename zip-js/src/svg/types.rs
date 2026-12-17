@@ -13,14 +13,37 @@ const CLASSES: &str = r#"
   var MAX_FLOAT = 3.4028234663852886e38;
 
   function define(target, name, value) {
+    if (typeof value === 'function') {
+      if (value.name !== name) {
+        try {
+          Object.defineProperty(value, 'name', {value: name, configurable: true});
+        } catch (error) {}
+      }
+      Object.defineProperty(target, name, {
+        value: value, writable: true, enumerable: true, configurable: true
+      });
+      return;
+    }
     Object.defineProperty(target, name, {
-      value: value, writable: true, configurable: true
+      value: value, writable: false, enumerable: true, configurable: false
     });
   }
 
+  function namedFunction(name, length, body) {
+    var wrapper = function () { return body.apply(this, arguments); };
+    Object.defineProperty(wrapper, 'name', {value: name, configurable: true});
+    Object.defineProperty(wrapper, 'length', {value: length, configurable: true});
+    return wrapper;
+  }
+
   function accessor(target, name, read, write) {
-    var descriptor = {configurable: true, enumerable: true, get: read};
-    if (write !== undefined) descriptor.set = write;
+    var descriptor = {
+      configurable: true, enumerable: true,
+      get: namedFunction('get ' + name, 0, read)
+    };
+    if (write !== undefined) {
+      descriptor.set = namedFunction('set ' + name, 1, write);
+    }
     Object.defineProperty(target, name, descriptor);
   }
 
@@ -33,13 +56,19 @@ const CLASSES: &str = r#"
 
   function interfaceNamed(name) {
     var constructor = illegal(name);
-    Object.defineProperty(constructor.prototype, 'constructor', {
+    var prototype = constructor.prototype;
+    Object.defineProperty(prototype, 'constructor', {
       value: constructor, writable: true, configurable: true
     });
-    Object.defineProperty(constructor.prototype, Symbol.toStringTag, {
+    Object.defineProperty(prototype, Symbol.toStringTag, {
       value: name, configurable: true
     });
-    globalThis[name] = constructor;
+    Object.defineProperty(constructor, 'prototype', {
+      value: prototype, writable: false, enumerable: false, configurable: false
+    });
+    Object.defineProperty(globalThis, name, {
+      value: constructor, writable: true, enumerable: false, configurable: true
+    });
     return constructor;
   }
 
@@ -429,13 +458,13 @@ const CLASSES: &str = r#"
       changedLength(state);
     });
   define(SVGLength.prototype, 'newValueSpecifiedUnits', function (unitType, value) {
+    var state = lengthState(this);
     if (arguments.length < 2) {
       throw new TypeError('newValueSpecifiedUnits needs 2 arguments.');
     }
     var type = toUint16(unitType);
     var number = toFloat(value);
     requireLengthUnit(type);
-    var state = lengthState(this);
     guardLength(state);
     state.invalidText = null;
     state.unitType = type;
@@ -444,12 +473,12 @@ const CLASSES: &str = r#"
     changedLength(state);
   });
   define(SVGLength.prototype, 'convertToSpecifiedUnits', function (unitType) {
+    var state = lengthState(this);
     if (arguments.length < 1) {
       throw new TypeError('convertToSpecifiedUnits needs 1 argument.');
     }
     var type = toUint16(unitType);
     requireLengthUnit(type);
-    var state = lengthState(this);
     guardLength(state);
     state.invalidText = null;
     var absolute = lengthValue(state);
@@ -619,24 +648,24 @@ const CLASSES: &str = r#"
       writeAngle(state);
     });
   define(SVGAngle.prototype, 'newValueSpecifiedUnits', function (unitType, value) {
+    var state = angleState(this);
     if (arguments.length < 2) {
       throw new TypeError('newValueSpecifiedUnits needs 2 arguments.');
     }
     var type = toUint16(unitType);
     var number = toFloat(value);
     requireAngleUnit(type);
-    var state = angleState(this);
     state.unitType = type;
     state.valueInSpecifiedUnits = number;
     writeAngle(state);
   });
   define(SVGAngle.prototype, 'convertToSpecifiedUnits', function (unitType) {
+    var state = angleState(this);
     if (arguments.length < 1) {
       throw new TypeError('convertToSpecifiedUnits needs 1 argument.');
     }
     var type = toUint16(unitType);
     requireAngleUnit(type);
-    var state = angleState(this);
     var oldUnit = ANGLE_UNITS[state.unitType] || ANGLE_UNITS[1];
     var newUnit = ANGLE_UNITS[type];
     state.valueInSpecifiedUnits = clampFloat(
@@ -905,41 +934,49 @@ const CLASSES: &str = r#"
   accessor(SVGTransform.prototype, 'type', function () { return transformState(this).type; });
   accessor(SVGTransform.prototype, 'matrix', function () { return transformState(this).matrix; });
   accessor(SVGTransform.prototype, 'angle', function () { return transformState(this).angle; });
-  define(SVGTransform.prototype, 'setMatrix', function (matrix) {
+  define(SVGTransform.prototype, 'setMatrix', function () {
     var state = transformState(this);
-    var m = matrixState(matrix);
+    var matrix = arguments.length > 0 ? arguments[0] : undefined;
     guardTransform(state);
     var copy = matrixState(state.matrix);
-    copy.a = m.a; copy.b = m.b; copy.c = m.c; copy.d = m.d; copy.e = m.e; copy.f = m.f;
+    if (matrix === undefined || matrix === null) {
+      copy.a = 1; copy.b = 0; copy.c = 0; copy.d = 1; copy.e = 0; copy.f = 0;
+    } else {
+      var m = matrixState(matrix);
+      copy.a = m.a; copy.b = m.b; copy.c = m.c; copy.d = m.d; copy.e = m.e; copy.f = m.f;
+    }
     state.type = 1;
     changedTransform(state);
     return undefined;
   });
   define(SVGTransform.prototype, 'setTranslate', function (tx, ty) {
     var state = transformState(this);
+    if (arguments.length < 2) throw new TypeError('setTranslate needs 2 arguments.');
     guardTransform(state);
     var copy = matrixState(state.matrix);
     copy.a = 1; copy.b = 0; copy.c = 0; copy.d = 1;
-    copy.e = Number(tx); copy.f = ty === undefined ? 0 : Number(ty);
+    copy.e = Number(tx); copy.f = Number(ty);
     state.type = 2;
     changedTransform(state);
   });
   define(SVGTransform.prototype, 'setScale', function (sx, sy) {
     var state = transformState(this);
+    if (arguments.length < 2) throw new TypeError('setScale needs 2 arguments.');
     guardTransform(state);
     var copy = matrixState(state.matrix);
     copy.a = Number(sx); copy.b = 0; copy.c = 0;
-    copy.d = sy === undefined ? Number(sx) : Number(sy); copy.e = 0; copy.f = 0;
+    copy.d = Number(sy); copy.e = 0; copy.f = 0;
     state.type = 3;
     changedTransform(state);
   });
   define(SVGTransform.prototype, 'setRotate', function (angle, cx, cy) {
     var state = transformState(this);
+    if (arguments.length < 3) throw new TypeError('setRotate needs 3 arguments.');
     guardTransform(state);
     var copy = matrixState(state.matrix);
     var radians = Number(angle) * Math.PI / 180;
-    var x = cx === undefined ? 0 : Number(cx);
-    var y = cy === undefined ? 0 : Number(cy);
+    var x = Number(cx);
+    var y = Number(cy);
     var cos = Math.cos(radians), sin = Math.sin(radians);
     copy.a = cos; copy.b = sin; copy.c = -sin; copy.d = cos;
     copy.e = x - cos * x + sin * y;
@@ -950,6 +987,7 @@ const CLASSES: &str = r#"
   });
   define(SVGTransform.prototype, 'setSkewX', function (angle) {
     var state = transformState(this);
+    if (arguments.length < 1) throw new TypeError('setSkewX needs 1 argument.');
     guardTransform(state);
     var copy = matrixState(state.matrix);
     copy.a = 1; copy.b = 0; copy.c = Math.tan(Number(angle) * Math.PI / 180); copy.d = 1;
@@ -959,6 +997,7 @@ const CLASSES: &str = r#"
   });
   define(SVGTransform.prototype, 'setSkewY', function (angle) {
     var state = transformState(this);
+    if (arguments.length < 1) throw new TypeError('setSkewY needs 1 argument.');
     guardTransform(state);
     var copy = matrixState(state.matrix);
     copy.a = 1; copy.b = Math.tan(Number(angle) * Math.PI / 180); copy.c = 0; copy.d = 1;
@@ -1074,15 +1113,34 @@ const CLASSES: &str = r#"
     }
     return numberValue(state);
   }
+  function pairRead(object, animated) {
+    var hook = globalThis.__zipSvgPairRead;
+    if (typeof hook !== 'function') return undefined;
+    return hook(object, animated);
+  }
+  function pairWrite(object, value) {
+    var hook = globalThis.__zipSvgPairWrite;
+    if (typeof hook !== 'function') return false;
+    return hook(object, value) === true;
+  }
   accessor(SVGAnimatedNumber.prototype, 'baseVal',
-    function () { return numberValue(animatedState(this)); },
+    function () {
+      var pair = pairRead(this, false);
+      if (pair !== undefined) return pair;
+      return numberValue(animatedState(this));
+    },
     function (value) {
+      if (pairWrite(this, value)) return;
       var state = animatedState(this);
       var number = toFloat(value);
       state.element.setAttribute(state.attr, formatNumber(number));
     });
   accessor(SVGAnimatedNumber.prototype, 'animVal',
-    function () { return animatedNumberValue(animatedState(this)); });
+    function () {
+      var pair = pairRead(this, true);
+      if (pair !== undefined) return pair;
+      return animatedNumberValue(animatedState(this));
+    });
 
   var XLINK_NS = 'http://www.w3.org/1999/xlink';
   function stringValue(state) {
@@ -1163,15 +1221,24 @@ const CLASSES: &str = r#"
     return integerValue(state);
   }
   accessor(SVGAnimatedInteger.prototype, 'baseVal',
-    function () { return integerValue(animatedState(this)); },
+    function () {
+      var pair = pairRead(this, false);
+      if (pair !== undefined) return pair;
+      return integerValue(animatedState(this));
+    },
     function (value) {
+      if (pairWrite(this, value)) return;
       var state = animatedState(this);
       var number = Number(value);
       if (!Number.isFinite(number)) number = 0;
       state.element.setAttribute(state.attr, String(number | 0));
     });
   accessor(SVGAnimatedInteger.prototype, 'animVal',
-    function () { return animatedIntegerValue(animatedState(this)); });
+    function () {
+      var pair = pairRead(this, true);
+      if (pair !== undefined) return pair;
+      return animatedIntegerValue(animatedState(this));
+    });
 
   // The wrappers are created once per element and property, so reading a
   // property twice returns the same object (WebIDL [SameObject]).

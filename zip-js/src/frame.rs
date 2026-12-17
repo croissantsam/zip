@@ -417,8 +417,14 @@ const FRAMES: &str = r#"
         try {
           source = decodeURIComponent(source);
         } catch (error) {}
+        var navigationDocument = window_.document || null;
+        if (!javascriptUrlAllowed(navigationDocument, null, String(value))) {
+          return;
+        }
         try {
-          var result = (0, window_.eval)(source);
+          var trusted = window_.__zipEvalTrusted;
+          var result = typeof trusted === 'function'
+            ? trusted(source) : (0, window_.eval)(source);
           if (typeof result === 'string') {
             try {
               window_.document.open();
@@ -533,19 +539,20 @@ const FRAMES: &str = r#"
       return original;
     }
     return function (handler) {
+      var receiver = this && this.document ? this : window_;
       var rest = Array.prototype.slice.call(arguments);
       var blocked = false;
       if (typeof handler !== 'function') {
         var text = String(handler);
-        if (window_.document &&
-            typeof window_.__zipCSPAllowEval === 'function' &&
-            window_.__zipCSPAllowEval(window_.document, text) === false) {
+        if (receiver.document &&
+            typeof receiver.__zipCSPAllowEval === 'function' &&
+            receiver.__zipCSPAllowEval(receiver.document, text) === false) {
           blocked = true;
         }
         handler = function () {
-          var runner = window_.__zipEvalTrusted;
-          if (typeof runner === 'function') runner(text);
-          else (0, window_.eval)(text);
+          var runner = receiver.__zipEvalTrusted;
+          if (typeof runner === 'function') runner.call(receiver, text);
+          else (0, receiver.eval)(text);
         };
       }
       if (blocked) return 0;
@@ -555,12 +562,12 @@ const FRAMES: &str = r#"
           return;
         }
         if (typeof handler === 'function') {
-          handler.apply(window_, Array.prototype.slice.call(arguments));
+          handler.apply(receiver, Array.prototype.slice.call(arguments));
         } else {
-          (0, window_.eval)(String(handler));
+          (0, receiver.eval)(String(handler));
         }
       };
-      return original.apply(window_, rest);
+      return original.apply(receiver, rest);
     };
   }
 
@@ -635,6 +642,20 @@ const FRAMES: &str = r#"
     return 'strict-origin-when-cross-origin';
   }
 
+  // Reports whether a `javascript:` URL passes the inline script check of the
+  // document that navigates. The hash and sample cover the whole URL text.
+  function javascriptUrlAllowed(document_, element, urlText) {
+    if (document_ === null || document_ === undefined) return true;
+    if (typeof globalThis.__zipCSPAllowInline !== 'function') return true;
+    try {
+      return globalThis.__zipCSPAllowInline(
+        document_, 'javascript', element, urlText,
+        {element: element, sample: urlText}) !== false;
+    } catch (error) {
+      return true;
+    }
+  }
+
   // Parses the source into a document of the session store and opens the realm
   // of the frame over it. A frame owns one realm per document, as a browser
   // gives one realm per window, so its scripts, its globals and its node
@@ -691,6 +712,7 @@ const FRAMES: &str = r#"
         globalThis.__zipCSPAllowFetch(parentCspDocument, 'frame-src', loadUrl,
           {effective: 'frame-src', element: frame}) === false) {
       frameCspBlocked = true;
+      try { frame.__zipCspBlocked = true; } catch (error) {}
     }
     var content = !frameCspBlocked &&
       typeof globalThis.__zipLoadFrameResource === 'function' &&
@@ -765,9 +787,19 @@ const FRAMES: &str = r#"
         code = decodeURIComponent(code);
       } catch (error) {}
       var value = '';
-      try {
-        value = String((0, eval)(code));
-      } catch (error) {}
+      var javascriptOwner = frame.ownerDocument || globalThis.document;
+      if (javascriptUrlAllowed(javascriptOwner, frame, url)) {
+        try {
+          var trusted = globalThis.__zipEvalTrusted;
+          if (typeof trusted === 'function') {
+            value = String(trusted(code));
+          } else {
+            value = String((0, eval)(code));
+          }
+        } catch (error) {}
+      } else {
+        frame.__zipJavascriptBlocked = true;
+      }
       text = value;
       responseType = 'text/html';
     } else {
@@ -876,6 +908,9 @@ const FRAMES: &str = r#"
       }
     }
     var document_ = window_.document;
+    if (typeof text === 'string') {
+      document_.__zipSourceHTML = text;
+    }
     if (url !== '' && url !== 'about:blank' && !isJavascript &&
         source.slice(0, 4) === 'src:') {
       document_.__zipReferrerPolicy = responsePolicy === null ? '' : responsePolicy;
@@ -1060,6 +1095,32 @@ const FRAMES: &str = r#"
         window_[name] = timerFor(name, window_);
       }
     }
+    if (typeof window_.requestAnimationFrame !== 'function') {
+      window_.requestAnimationFrame = function (callback) {
+        var frameWindow = window_;
+        var run = function (time) {
+          try {
+            if (typeof globalThis.__zipProcessAutofocus === 'function') {
+              globalThis.__zipProcessAutofocus(frameWindow.document);
+            }
+          } catch (error) {}
+          if (typeof callback === 'function') callback.call(frameWindow, time);
+        };
+        if (typeof globalThis.requestAnimationFrame === 'function') {
+          return globalThis.requestAnimationFrame(run);
+        }
+        if (typeof setTimeout === 'function') {
+          return setTimeout(function () { run(Date.now()); }, 0);
+        }
+        run(Date.now());
+        return 0;
+      };
+      window_.cancelAnimationFrame = function (id) {
+        if (typeof globalThis.cancelAnimationFrame === 'function') {
+          globalThis.cancelAnimationFrame(id);
+        }
+      };
+    }
     window_.__zipFrameActive = true;
     WINDOWS.set(frame, window_);
     DOCUMENTS.set(frame, document_);
@@ -1081,7 +1142,13 @@ const FRAMES: &str = r#"
       delete frame.__zipReloadId;
     } catch (error) {}
     runScripts(frame);
-    primeFrames(document_);
+    // Child frames belong to the realm of this document, so their parent and
+    // event source are this frame, not the page that built the outer frame.
+    if (typeof window_.__zipPrimeFrames === 'function') {
+      window_.__zipPrimeFrames(document_);
+    } else {
+      primeFrames(document_);
+    }
     window_.__zipDocumentLoaded = true;
     return true;
   }
@@ -1175,17 +1242,24 @@ const FRAMES: &str = r#"
       return;
     }
     var scripts = document_.querySelectorAll('script');
+    var modules = [];
     for (var index = 0; index < scripts.length; index++) {
       var script = scripts[index];
       if (script.isConnected !== true) continue;
       if (SCRIPTED_SCRIPTS.has(script)) continue;
       var type = plainGet(script, 'type');
-      if (type !== null && type !== '' && !/java|ecma/i.test(type)) {
+      var isModule = type !== null && String(type).trim().toLowerCase() === 'module';
+      if (type !== null && type !== '' && !isModule && !/java|ecma/i.test(type)) {
+        continue;
+      }
+      if (isModule) {
+        modules.push(script);
         continue;
       }
       var source = plainGet(script, 'src');
       var text;
       var scriptWindow = WINDOWS.get(frame);
+      script.__zipParserInserted = true;
       if (source === null) {
         text = script.textContent;
         if (scriptWindow &&
@@ -1217,8 +1291,62 @@ const FRAMES: &str = r#"
       if (typeof text !== 'string' || text.replace(/\s/g, '') === '') {
         continue;
       }
+      if (source === null && scriptWindow &&
+          typeof scriptWindow.__zipCSPInlinePosition === 'function') {
+        var framePosition = scriptWindow.__zipCSPInlinePosition(document_, text);
+        if (framePosition && framePosition.lineNumber) {
+          document_.__zipCurrentScriptPosition = framePosition;
+        }
+      }
       SCRIPTED_SCRIPTS.add(script);
       globalThis.__zipEvalInFrame(root, text);
+    }
+    for (var moduleIndex = 0; moduleIndex < modules.length; moduleIndex++) {
+      var moduleScript = modules[moduleIndex];
+      if (moduleScript.isConnected !== true) continue;
+      if (SCRIPTED_SCRIPTS.has(moduleScript)) continue;
+      var moduleSource = plainGet(moduleScript, 'src');
+      var moduleText;
+      var moduleWindow = WINDOWS.get(frame);
+      var moduleBase = document_.baseURI;
+      if (typeof moduleBase !== 'string' || moduleBase === '') {
+        moduleBase = moduleWindow && typeof moduleWindow.__zipRealmDocumentUrl === 'string'
+          ? moduleWindow.__zipRealmDocumentUrl : '';
+      }
+      var modulePage = referrerPageUrl();
+      var modulePolicy = typeof globalThis.__zipReferrerPolicyOf === 'function'
+        ? globalThis.__zipReferrerPolicyOf(document_) : 'strict-origin-when-cross-origin';
+      if (moduleSource === null) {
+        moduleText = moduleScript.textContent;
+        if (moduleWindow &&
+            typeof moduleWindow.__zipCSPAllowScript === 'function' &&
+            moduleWindow.__zipCSPAllowScript(moduleScript, null, moduleText) === false) {
+          SCRIPTED_SCRIPTS.add(moduleScript);
+          continue;
+        }
+      } else {
+        var resolvedModule = moduleSource;
+        try {
+          if (typeof moduleBase === 'string' && moduleBase !== '') {
+            resolvedModule = new globalThis.URL(moduleSource, moduleBase).href;
+          }
+        } catch (error) {}
+        if (moduleWindow &&
+            typeof moduleWindow.__zipCSPAllowScript === 'function' &&
+            moduleWindow.__zipCSPAllowScript(moduleScript, resolvedModule, null) === false) {
+          SCRIPTED_SCRIPTS.add(moduleScript);
+          continue;
+        }
+        moduleBase = resolvedModule;
+        moduleText = globalThis.__zipLoadFrameScriptSource(
+          resolvedModule, modulePage, modulePolicy);
+      }
+      if (typeof moduleText !== 'string' || moduleText.replace(/\s/g, '') === '') {
+        continue;
+      }
+      SCRIPTED_SCRIPTS.add(moduleScript);
+      globalThis.__zipEvalModuleInFrame(
+        root, moduleText, moduleBase, modulePage, modulePolicy);
     }
   }
 
@@ -1250,6 +1378,14 @@ const FRAMES: &str = r#"
     // already reads it. A source the host does not have builds none, and the
     // frame stays empty.
     documentOf(frame);
+    if (frame.__zipJavascriptBlocked === true) {
+      delete frame.__zipJavascriptBlocked;
+      return;
+    }
+    if (frame.__zipCspBlocked === true) {
+      delete frame.__zipCspBlocked;
+      return;
+    }
     // The window of a frame is built with its own realm and its classes. A
     // frame that nobody reads, such as a clone of a page in a test, must not
     // pay for that: only an existing window hears its `load`.
@@ -1949,6 +2085,12 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     set_function(scope, global, "__zipHasFrameLoader", has_frame_loader);
     set_function(scope, global, "__zipOpenFrameRealm", open_frame_realm);
     set_function(scope, global, "__zipEvalInFrame", eval_in_frame);
+    set_function(
+        scope,
+        global,
+        "__zipEvalModuleInFrame",
+        eval_module_in_frame,
+    );
     Ok(())
 }
 
@@ -2090,6 +2232,26 @@ fn eval_in_frame(
     };
     let source = arguments.get(1).to_rust_string_lossy(scope);
     super::realm::eval_in_frame_realm(scope, root, &source);
+}
+
+/// Runs `__zipEvalModuleInFrame`: one module script of a frame document.
+fn eval_module_in_frame(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let Some(root) = arguments
+        .get(0)
+        .uint32_value(scope)
+        .and_then(NodeId::from_raw)
+    else {
+        return;
+    };
+    let source = arguments.get(1).to_rust_string_lossy(scope);
+    let base = arguments.get(2).to_rust_string_lossy(scope);
+    let page = arguments.get(3).to_rust_string_lossy(scope);
+    let policy = arguments.get(4).to_rust_string_lossy(scope);
+    super::realm::eval_module_in_frame_realm(scope, root, &source, &base, &page, &policy);
 }
 
 /// Runs `__zipReferrerFor`: the referrer a request from `page_url` to

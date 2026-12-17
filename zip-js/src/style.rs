@@ -1106,9 +1106,28 @@ const CLASSES: &str = r#"
       return 'inline';
     }
     if (NO_DISPLAY_TAGS[tag] === true) return 'none';
+    var hasPopoverAttribute = typeof element.hasAttribute === 'function' &&
+      element.hasAttribute('popover');
     if (tag === 'dialog') {
-      return typeof element.hasAttribute === 'function' &&
-        element.hasAttribute('open') ? 'block' : 'none';
+      if (typeof element.hasAttribute === 'function' && element.hasAttribute('open')) {
+        return 'block';
+      }
+      if (hasPopoverAttribute) {
+        try {
+          if (typeof element.matches === 'function' &&
+              element.matches(':popover-open') === true) return 'block';
+        } catch (error) {}
+      }
+      return 'none';
+    }
+    if (hasPopoverAttribute) {
+      try {
+        if (typeof element.matches === 'function' &&
+            element.matches(':popover-open') === true) {
+          return INLINE_TAGS[tag] === true ? 'inline' : 'block';
+        }
+      } catch (error) {}
+      return 'none';
     }
     if (tag === 'ruby') return 'ruby';
     if (tag === 'rt') return 'ruby-text';
@@ -1768,6 +1787,26 @@ const CLASSES: &str = r#"
       })(imported);
     }
     var rest = text.replace(/@import[^;]*(?:;|$)/gi, ' ');
+    var fontFaces = [];
+    var fontPattern = /@font-face\s*\{[^}]*\}/gi;
+    var fontMatch;
+    while ((fontMatch = fontPattern.exec(rest)) !== null) {
+      fontFaces.push(fontMatch[0]);
+    }
+    var fontUrlPattern = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)/gi;
+    for (var fontIndex = 0; fontIndex < fontFaces.length; fontIndex++) {
+      var fontUrlMatch;
+      while ((fontUrlMatch = fontUrlPattern.exec(fontFaces[fontIndex])) !== null) {
+        var fontRaw = fontUrlMatch[1] !== undefined ? fontUrlMatch[1]
+          : (fontUrlMatch[2] !== undefined ? fontUrlMatch[2] : fontUrlMatch[3]);
+        var fontResolved = cssResolve(fontRaw, base);
+        if (fontResolved !== null && typeof globalThis.__zipCSPAllowFetch === 'function' &&
+            globalThis.document) {
+          globalThis.__zipCSPAllowFetch(
+            globalThis.document, 'font-src', fontResolved, {});
+        }
+      }
+    }
     var urlPattern = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)/gi;
     while ((match = urlPattern.exec(rest)) !== null) {
       var rawUrl = match[1] !== undefined ? match[1]
@@ -1780,13 +1819,13 @@ const CLASSES: &str = r#"
     return Promise.all(tasks).then(function () {});
   }
 
-  function dispatchLinkLoad(link) {
+  function dispatchLinkEvent(link, type) {
     try {
-      var event = new Event('load');
+      var event = new Event(type);
       if (typeof link.dispatchEvent === 'function') {
         link.dispatchEvent(event);
       }
-      var handler = link.onload;
+      var handler = type === 'load' ? link.onload : link.onerror;
       if (typeof handler === 'function') {
         if (typeof globalThis.__zipInvokeEventHandler === 'function') {
           globalThis.__zipInvokeEventHandler(handler, link, event);
@@ -1797,9 +1836,41 @@ const CLASSES: &str = r#"
     } catch (error) {}
   }
 
+  function dispatchLinkLoad(link) {
+    dispatchLinkEvent(link, 'load');
+  }
+
   globalThis.__zipProcessLink = function (link) {
     if (link === null || typeof link !== 'object' || link.nodeType !== 1 ||
-        link.localName !== 'link' || !isStylesheetLink(link)) {
+        link.localName !== 'link') {
+      return;
+    }
+    if (!isStylesheetLink(link)) {
+      var rel = relTokens(link);
+      if (rel.indexOf('preload') !== -1) {
+        var asValue = typeof link.getAttribute === 'function'
+          ? link.getAttribute('as') : null;
+        if (asValue !== null && asValue !== undefined &&
+            String(asValue).trim().toLowerCase() === 'font') {
+          var preloadOwner = link.ownerDocument;
+          var preloadInfo = cssPageInfo(link);
+          var preloadHref = typeof link.getAttribute === 'function'
+            ? link.getAttribute('href') : null;
+          var preloadUrl = preloadHref === null || preloadHref === undefined
+            ? '' : cssResolve(preloadHref, preloadInfo.base);
+          var preloadAllowed = true;
+          if (preloadUrl !== null && preloadUrl !== '' &&
+              preloadOwner !== null && preloadOwner !== undefined &&
+              typeof globalThis.__zipCSPAllowFetch === 'function') {
+            preloadAllowed = globalThis.__zipCSPAllowFetch(
+              preloadOwner, 'font-src', preloadUrl,
+              {element: link}) !== false;
+          }
+          setTimeout(function () {
+            dispatchLinkEvent(link, preloadAllowed ? 'load' : 'error');
+          }, 0);
+        }
+      }
       return;
     }
     var owner = link.ownerDocument;
@@ -2941,6 +3012,20 @@ const CLASSES: &str = r#"
         put(items, 'border-width', '2px', false);
       }
     }
+    var popoverElement = element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
+      typeof element.hasAttribute === 'function' && element.hasAttribute('popover');
+    var popoverOpen = false;
+    if (popoverElement && typeof element.matches === 'function') {
+      try { popoverOpen = element.matches(':popover-open') === true; } catch (error) {}
+    }
+    if (popoverOpen) {
+      if (find(items, 'position') === -1) put(items, 'position', 'fixed', false);
+      if (find(items, 'inset') === -1) {
+        if (find(items, 'top') === -1 && find(items, 'bottom') === -1) put(items, 'top', '0', false);
+        if (find(items, 'left') === -1 && find(items, 'right') === -1) put(items, 'left', '0', false);
+      }
+      if (find(items, 'overflow') === -1) put(items, 'overflow', 'auto', false);
+    }
     var computedColor = computedColorOf(element, 0);
     put(items, 'color', computedColor, false);
     var colorPosition = find(items, 'color');
@@ -3092,12 +3177,17 @@ const CLASSES: &str = r#"
     if (element.localName === 'dialog' && typeof element.matches === 'function') {
       try { dialogState = element.matches(':modal') ? 'modal' : 'dialog'; } catch (error) {}
     }
+    var popoverState = '';
+    if (typeof element.matches === 'function') {
+      try { popoverState = element.matches(':popover-open') ? 'open' : 'closed'; } catch (error) {}
+    }
     var parts = [
       stylesheetKey(document_),
       textOf(element),
       element.localName || '',
       element.namespaceURI || '',
       dialogState,
+      popoverState,
       attributesKey(element),
       String(nodeKey(element.parentNode)),
       String(nodeKey(element.previousElementSibling)),
@@ -3743,6 +3833,106 @@ const CLASSES: &str = r#"
     enumerable: true,
     configurable: true
   });
+
+  function workletDataText(href) {
+    var comma = href.indexOf(',');
+    if (comma < 0) return null;
+    var meta = href.slice(5, comma);
+    var body = href.slice(comma + 1);
+    try {
+      if (meta.indexOf(';base64') >= 0) return atob(body);
+      return decodeURIComponent(body);
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function workletFetch(href, doc) {
+    var check = function (next) {
+      if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
+          globalThis.__zipCSPAllowFetch(doc, 'script-src', next, {}) === false) {
+        return false;
+      }
+      return true;
+    };
+    if (typeof globalThis.__zipFetchScript === 'function') {
+      return globalThis.__zipFetchScript(href, {
+        method: 'GET', mode: 'no-cors', credentials: 'same-origin'
+      }, check).then(function (response) {
+        if (!response || response.ok === false) {
+          throw new TypeError('Failed to load worklet module');
+        }
+        return undefined;
+      }, function () {
+        throw new TypeError('Failed to load worklet module');
+      });
+    }
+    return Promise.resolve();
+  }
+
+  function workletAddModule(url) {
+    var doc = typeof document === 'undefined' ? null : document;
+    var base = doc && (doc.URL || doc.baseURI) ||
+      (typeof location === 'object' && location && location.href) || '';
+    var href;
+    try {
+      href = new URL(String(url), base).href;
+    } catch (error) {
+      return Promise.reject(new TypeError('Failed to load worklet module'));
+    }
+    if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
+        globalThis.__zipCSPAllowFetch(doc, 'script-src', href, {}) === false) {
+      return Promise.reject(new TypeError('Failed to load worklet module'));
+    }
+    if (href.indexOf('data:') === 0) {
+      var text = workletDataText(href);
+      if (text === null) return Promise.resolve();
+      var match = /import\s+['"]([^'"]+)['"]/.exec(text);
+      if (!match) return Promise.resolve();
+      var target;
+      try {
+        target = new URL(match[1], base).href;
+      } catch (error) {
+        return Promise.reject(new TypeError('Failed to load worklet module'));
+      }
+      if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
+          globalThis.__zipCSPAllowFetch(doc, 'script-src', target, {}) === false) {
+        return Promise.reject(new TypeError('Failed to load worklet module'));
+      }
+      return workletFetch(target, doc);
+    }
+    if (href.indexOf('blob:') === 0) return Promise.resolve();
+    return workletFetch(href, doc);
+  }
+
+  function makeWorklet(name) {
+    var worklet = {
+      addModule: function addModule(url) { return workletAddModule(url); }
+    };
+    Object.defineProperty(worklet, Symbol.toStringTag, {
+      value: name, configurable: true
+    });
+    return worklet;
+  }
+
+  if (typeof globalThis.CSS !== 'object' || globalThis.CSS === null) {
+    globalThis.CSS = {};
+  }
+  if (globalThis.CSS.paintWorklet === undefined) {
+    Object.defineProperty(globalThis.CSS, 'paintWorklet', {
+      value: makeWorklet('PaintWorklet'), enumerable: true, configurable: true
+    });
+  }
+  if (globalThis.CSS.layoutWorklet === undefined) {
+    Object.defineProperty(globalThis.CSS, 'layoutWorklet', {
+      value: makeWorklet('LayoutWorklet'), enumerable: true, configurable: true
+    });
+  }
+  if (globalThis.CSS.animationWorklet === undefined) {
+    Object.defineProperty(globalThis.CSS, 'animationWorklet', {
+      value: makeWorklet('AnimationWorklet'), enumerable: true, configurable: true
+    });
+  }
 })();
 "#;
 

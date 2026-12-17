@@ -227,6 +227,10 @@ const CLASSES: &str = r#"
   // Fires the `load` or `error` event of a script element. The event module
   // leaves `onload` of an element to its driver, so this calls that handler
   // itself, as the frame module does for a frame.
+  function fireScriptErrorLater(node) {
+    setTimeout(function () { fireScriptEvent(node, 'error'); }, 0);
+  }
+
   function fireScriptEvent(node, type) {
     var document = node.ownerDocument || globalThis.document;
     var view = document === null || document === undefined
@@ -522,7 +526,7 @@ const CLASSES: &str = r#"
         if (typeof globalThis.__zipScriptMarkStarted === 'function') {
           globalThis.__zipScriptMarkStarted(node);
         }
-        fireScriptEvent(node, 'error');
+        fireScriptErrorLater(node);
         return null;
       }
       // An asynchronous or deferred external script does not block the parser.
@@ -559,6 +563,15 @@ const CLASSES: &str = r#"
       if (typeof text !== 'string' || blockedByMime(loaded[1], loaded[2] === true)) {
         return null;
       }
+      if (typeof loaded[3] === 'string' && loaded[3] !== '' &&
+          typeof globalThis.__zipCSPAllowScript === 'function' &&
+          globalThis.__zipCSPAllowScript(node, loaded[3], null) === false) {
+        if (typeof globalThis.__zipScriptMarkStarted === 'function') {
+          globalThis.__zipScriptMarkStarted(node);
+        }
+        fireScriptErrorLater(node);
+        return null;
+      }
       return text === '' ? null : text;
     }
     var inline = scriptText(node);
@@ -568,7 +581,7 @@ const CLASSES: &str = r#"
       if (typeof globalThis.__zipScriptMarkStarted === 'function') {
         globalThis.__zipScriptMarkStarted(node);
       }
-      fireScriptEvent(node, 'error');
+      fireScriptErrorLater(node);
       return null;
     }
     var scriptDocument = node.ownerDocument || globalThis.document;
@@ -606,10 +619,10 @@ const CLASSES: &str = r#"
   // never holds back a script that already arrived.
   function loadExternalScript(url, callback, options, node) {
     var settled = false;
-    var done = function (text, contentType, nosniff) {
+    var done = function (text, contentType, nosniff, finalUrl) {
       if (settled) return;
       settled = true;
-      callback(text, contentType, nosniff);
+      callback(text, contentType, nosniff, finalUrl);
     };
     if (url.indexOf('data:') === 0 || typeof globalThis.fetch !== 'function') {
       var scriptDocument = node && (node.ownerDocument || globalThis.document);
@@ -625,7 +638,8 @@ const CLASSES: &str = r#"
       var text = typeof loaded[0] === 'string' ? loaded[0] : null;
       var type = loaded[1] !== undefined ? loaded[1] : null;
       var nosniff = loaded[2] === true;
-      Promise.resolve().then(function () { done(text, type, nosniff); });
+      var finalUrl = typeof loaded[3] === 'string' ? loaded[3] : '';
+      Promise.resolve().then(function () { done(text, type, nosniff, finalUrl); });
       return;
     }
     try {
@@ -636,9 +650,21 @@ const CLASSES: &str = r#"
         ? node.ownerDocument.defaultView : null;
       var realm = scriptView && scriptView !== globalThis
         ? scriptView : globalThis;
-      var fetcher = typeof realm.__zipFetchReadable === 'function'
-        ? realm.__zipFetchReadable : realm.fetch;
-      fetcher(url, options).then(function (response) {
+      var fetcher = typeof realm.__zipFetchScript === 'function'
+        ? realm.__zipFetchScript
+        : (typeof realm.__zipFetchReadable === 'function'
+          ? realm.__zipFetchReadable : realm.fetch);
+      var redirectCheck = function (nextUrl) {
+        if (typeof globalThis.__zipCSPAllowScript === 'function' &&
+            globalThis.__zipCSPAllowScript(node, nextUrl, null) === false) {
+          return false;
+        }
+        return true;
+      };
+      var request = typeof realm.__zipFetchScript === 'function'
+        ? fetcher(url, options, redirectCheck)
+        : fetcher(url, options);
+      request.then(function (response) {
         if (!response || response.ok === false) {
           done(null, null, false);
           return;
@@ -651,10 +677,11 @@ const CLASSES: &str = r#"
             nosniff = determineNosniff(response.headers.get('x-content-type-options'));
           }
         } catch (ignored) {}
+        var finalUrl = typeof response.url === 'string' ? response.url : '';
         response.arrayBuffer().then(function (buffer) {
-          done(decodeScriptBytes(new Uint8Array(buffer), contentType), contentType, nosniff);
+          done(decodeScriptBytes(new Uint8Array(buffer), contentType), contentType, nosniff, finalUrl);
         }, function () {
-          done(null, null, false);
+          done(null, null, false, '');
         });
       }, function () {
         done(null, null, false);
@@ -685,7 +712,7 @@ const CLASSES: &str = r#"
           scriptView.__zipFrameActive === false) {
         return;
       }
-      loadExternalScript(external, function (text, contentType, nosniff) {
+      loadExternalScript(external, function (text, contentType, nosniff, finalUrl) {
         if (externalSource(node) === null) {
           return;
         }
@@ -694,6 +721,12 @@ const CLASSES: &str = r#"
           return;
         }
         if (typeof text !== 'string' || blockedByMime(contentType, nosniff === true)) {
+          fireScriptEvent(node, 'error');
+          return;
+        }
+        if (typeof finalUrl === 'string' && finalUrl !== '' &&
+            typeof globalThis.__zipCSPAllowScript === 'function' &&
+            globalThis.__zipCSPAllowScript(node, finalUrl, null) === false) {
           fireScriptEvent(node, 'error');
           return;
         }
@@ -734,7 +767,7 @@ const CLASSES: &str = r#"
       if (typeof globalThis.__zipCSPAllowScript === 'function' &&
           globalThis.__zipCSPAllowScript(node, external, null) === false) {
         globalThis.__zipScriptMarkStarted(node);
-        fireScriptEvent(node, 'error');
+        fireScriptErrorLater(node);
         return;
       }
       // A script with a source loads and runs asynchronously, not inside the
@@ -758,7 +791,7 @@ const CLASSES: &str = r#"
     globalThis.__zipScriptMarkStarted(node);
     if (typeof globalThis.__zipCSPAllowScript === 'function' &&
         globalThis.__zipCSPAllowScript(node, null, text) === false) {
-      fireScriptEvent(node, 'error');
+      fireScriptErrorLater(node);
       return;
     }
     run(node, text);
@@ -1510,7 +1543,7 @@ fn load_script_source(
     let url = arguments.get(0).to_rust_string_lossy(scope);
     let page = arguments.get(1).to_rust_string_lossy(scope);
     let policy = arguments.get(2).to_rust_string_lossy(scope);
-    let (text, content_type, nosniff) = if url.starts_with("data:") {
+    let (text, content_type, nosniff, final_url) = if url.starts_with("data:") {
         let data = Url::parse(&url)
             .ok()
             .and_then(|parsed| DataUrl::parse(&parsed).ok().flatten());
@@ -1519,8 +1552,9 @@ fn load_script_source(
                 String::from_utf8(data.bytes().to_vec()).ok(),
                 Some(data.content_type().to_owned()),
                 false,
+                String::new(),
             ),
-            None => (None, None, false),
+            None => (None, None, false, String::new()),
         }
     } else {
         let request = crate::ScriptRequest {
@@ -1533,8 +1567,13 @@ fn load_script_source(
             },
         };
         match crate::load_script_resource(&request) {
-            Some(source) => (Some(source.text), source.content_type, source.nosniff),
-            None => (None, None, false),
+            Some(source) => (
+                Some(source.text),
+                source.content_type,
+                source.nosniff,
+                source.url,
+            ),
+            None => (None, None, false, String::new()),
         }
     };
     let Some(text) = text else {
@@ -1543,7 +1582,7 @@ fn load_script_source(
     let Some(text_value) = string(scope, &text) else {
         return;
     };
-    let array = Array::new(scope, 3);
+    let array = Array::new(scope, 4);
     array.set_index(scope, 0, text_value.into());
     if let Some(content_type) = content_type
         && let Some(value) = string(scope, &content_type)
@@ -1551,6 +1590,11 @@ fn load_script_source(
         array.set_index(scope, 1, value.into());
     }
     array.set_index(scope, 2, v8::Boolean::new(scope, nosniff).into());
+    if !final_url.is_empty()
+        && let Some(value) = string(scope, &final_url)
+    {
+        array.set_index(scope, 3, value.into());
+    }
     return_value.set(array.into());
 }
 

@@ -150,13 +150,13 @@ never from reading the code.
 
 | Run | Cases | Pass | Fail | Skip |
 |---|---|---|---|---|
-| `css/`, engine against engine | 18,990 | 4,606 | 9,321 | 5,063 |
+| `css/`, engine against engine | 18,990 | 5,045 | 8,873 | 5,072 |
 | `css/css-text`, engine against engine | 1,547 | 504 | 438 | 605 |
 
-- Full run: 4,606 pass, 9,321 fail and 5,063 skip with reason 293 `script`,
-  1,165 `resource`, 1,555 `element`, 1,053 `text`, 980 `color` and 17 `missing`.
-  The expectation file comes from that run, 14,384 entries, and
-  `compare --complete` says `14384 expected outcomes matched`.
+- Full run: 5,045 pass, 8,873 fail and 5,072 skip with reason 327 `script`,
+  1,165 `resource`, 1,555 `element`, 1,053 `text`, 955 `color` and 17 `missing`.
+  The expectation file comes from that run, 13,945 entries, and
+  `compare --complete` says `13945 expected outcomes matched`.
 - Images and resources (lot 1.3): `zip-paint::decode_image` decodes PNG, JPEG
   and ICO bytes; `zip-layout` sizes replaced `img` elements from their HTML
   `width`/`height` attributes, CSS size, intrinsic ratio, `object-fit` and
@@ -594,6 +594,14 @@ never from reading the code.
 - A page whose only paint is the body background is uniform in both images, so
   it still skips as `blank`. Two boxes of two colors give a real comparison.
 - Lot 2.1 covers `css/css-grid`: named grid lines and `<area>-start`/`-end` fall back through `grid-area`, `grid-column: span N` no longer collapses to one line, and `grid-lanes` gets column lanes and row lanes with shortest-lane placement, spans, gaps, virtual tracks, alignment containers and paint positions. Baseline keywords parse and item baseline alignment runs on regular grids; subgrid, fragmentation, full vertical baseline alignment and the complete grid-lanes rules stay out. Processing-instruction attribute methods move from `Node.prototype` to `ProcessingInstruction.prototype`, so a text node no longer throws "Illegal invocation" in the testharness. `css/css-grid` goes from 567 pass and 1,003 fail to 597 pass and 973 fail; the full run gains 61 pages and loses 36: 4,606 pass, 9,321 fail and 5,063 skip.
+- CSS custom properties and `var()`, `@supports` flattening in `zip-style`, plus
+  CSS `:dir()`, `:nth-child(An+B of S)` and `:nth-last-child(An+B of S)` in
+  `zip-css`. `css/css-variables` reaches 162 pass, 5 fail and 16 skip, and
+  `css/selectors` 145 pass, 56 fail and 25 skip. The tokenizer keeps CDATA
+  blocks in styles and rejects bad strings and malformed declaration values, so
+  XHTML reference styles now parse; 266 files that passed by comparing two
+  unstyled pages become recorded failures. The full run gains 439 pages net:
+  5,045 pass, 8,873 fail and 5,072 skip.
 
 ## Next steps
 
@@ -618,9 +626,9 @@ never from reading the code.
 
 - `cargo fmt --all -- --check`: clean.
 - `cargo clippy --workspace --all-targets -- -D warnings`: clean.
-- `cargo run -p zip-conformance -- check`: 14,384 entries, 9,321 known failures,
-  5,063 skipped.
-- `cargo run -p zip-conformance -- compare --complete`: 14,384 matched.
+- `cargo run -p zip-conformance -- check`: 13,945 entries, 8,873 known failures,
+  5,072 skipped.
+- `cargo run -p zip-conformance -- compare --complete`: 13,945 matched.
 - `cargo run -p zip-wpt-reftest -- --verify-passes --jobs 4 --references
   target/reftest-references` (before Solo Lot 2): 1,206 passes, 255 confirmed,
   951 disproved, 0 unverified, in 709 s. The disproved set is large because Chromium draws the
@@ -673,11 +681,11 @@ never from reading the code.
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance-status.md` says which scope it uses.
-- The full run of the pin gives 4,606 pass, 9,321 fail and 5,063 skip: 980
+- The full run of the pin gives 5,045 pass, 8,873 fail and 5,072 skip: 955
   pairs paint the same single color (`color`), 1,053 have text in another font
   or font form, 1,165 need a resource, 1,555 hold an element the engine cannot
-  paint, 293 keep the `script` skip and 17 lack the reference file. 4,606 of
-  18,990 files is 24.3%, and every other file carries a stated reason, as §16
+  paint, 327 keep the `script` skip and 17 lack the reference file. 5,045 of
+  18,990 files is 26.6%, and every other file carries a stated reason, as §16
   requires.
 
 ## Risks

@@ -553,12 +553,20 @@ fn build_node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s
                 && !interface.is_null_or_undefined()
             {
                 object.set(scope, constructor.into(), interface);
-                let is_svg = with_session(|session| {
-                    session.document.element_namespace_uri(node)
-                        == Some("http://www.w3.org/2000/svg")
+                let namespace = with_session(|session| {
+                    session
+                        .document
+                        .element_namespace_uri(node)
+                        .map(str::to_owned)
                 })
-                .unwrap_or(false);
-                if is_svg
+                .flatten();
+                let local_name =
+                    with_session(|session| session.document.element_name(node).map(str::to_owned))
+                        .flatten();
+                let is_svg = namespace.as_deref() == Some("http://www.w3.org/2000/svg");
+                let is_html_option = namespace.as_deref() == Some("http://www.w3.org/1999/xhtml")
+                    && local_name.as_deref() == Some("option");
+                if (is_svg || is_html_option)
                     && interface.is_object()
                     && let Some(proto_key) = string(scope, "prototype")
                     && let Some(proto_value) = interface
@@ -575,13 +583,19 @@ fn build_node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s
                 set_getter(scope, object, "content", element_get_content);
             }
             set_getter_setter(scope, object, "id", element_get_id, element_set_id);
-            set_getter_setter(
-                scope,
-                object,
-                "className",
-                element_get_class,
-                element_set_class,
-            );
+            let is_svg_element = with_session(|session| {
+                session.document.element_namespace_uri(node) == Some("http://www.w3.org/2000/svg")
+            })
+            .unwrap_or(false);
+            if !is_svg_element {
+                set_getter_setter(
+                    scope,
+                    object,
+                    "className",
+                    element_get_class,
+                    element_set_class,
+                );
+            }
             // The setter of an XML element throws a DOMException of the caller,
             // so the accessor is an own native property of each wrapper and not
             // a JavaScript function of the realm of the document.

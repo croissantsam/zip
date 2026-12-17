@@ -560,13 +560,53 @@
     }
     return state.hit === null ? root : state.hit;
   }
+  function composedParent(node) {
+    if (node === null || node === undefined) return null;
+    if (node.assignedSlot !== null && node.assignedSlot !== undefined) return node.assignedSlot;
+    var parent = node.parentNode;
+    if (parent !== null && parent !== undefined && parent.nodeType === 11 &&
+        parent.host !== null && parent.host !== undefined) return parent.host;
+    return parent;
+  }
   function isInertElement(element) {
     var node = element;
-    while (node !== null && node !== undefined && node.nodeType === 1) {
+    var depth = 0;
+    while (node !== null && node !== undefined && node.nodeType === 1 && depth < 256) {
       if (typeof node.hasAttribute === 'function' && node.hasAttribute('inert')) return true;
-      node = node.parentNode;
+      node = composedParent(node);
+      depth++;
     }
     return false;
+  }
+  function flatChildren(element) {
+    var root = element.shadowRoot !== null && element.shadowRoot !== undefined &&
+      element.shadowRoot.childNodes ? element.shadowRoot : element;
+    var nodes = root.childNodes;
+    var out = [];
+    if (!nodes) return out;
+    for (var index = 0; index < nodes.length; index++) {
+      var node = nodes[index];
+      if (node.nodeType !== 1) continue;
+      if (node.localName === 'slot' && typeof node.assignedNodes === 'function') {
+        var assigned = [];
+        try { assigned = node.assignedNodes({flatten: true}); } catch (error) { assigned = []; }
+        for (var ai = 0; ai < assigned.length; ai++) {
+          if (assigned[ai].nodeType === 1) out.push(assigned[ai]);
+        }
+      } else {
+        out.push(node);
+      }
+    }
+    return out;
+  }
+  function flatDescendants(root, out, depth) {
+    if (root === null || root === undefined || depth > 64) return out;
+    var children = flatChildren(root);
+    for (var index = 0; index < children.length; index++) {
+      out.push(children[index]);
+      flatDescendants(children[index], out, depth + 1);
+    }
+    return out;
   }
   function htmlHitTest(doc, x, y, boxes) {
     var root = doc.documentElement;
@@ -579,11 +619,10 @@
         if (isInertElement(dialog)) continue;
         var dialogBox = boxes.get(dialog);
         if (dialogBox === undefined) continue;
-        if (x < dialogBox.x || y < dialogBox.y ||
-            x >= dialogBox.x + dialogBox.width || y >= dialogBox.y + dialogBox.height) continue;
-        var best = dialog;
-        var descendants = typeof dialog.querySelectorAll === 'function'
-          ? dialog.querySelectorAll('*') : [];
+        var inDialog = dialogBox !== undefined && x >= dialogBox.x && y >= dialogBox.y &&
+          x < dialogBox.x + dialogBox.width && y < dialogBox.y + dialogBox.height;
+        var best = inDialog ? dialog : null;
+        var descendants = flatDescendants(dialog, [], 0);
         for (var di = 0; di < descendants.length; di++) {
           var child = descendants[di];
           if (child === null || child === undefined || child.nodeType !== 1) continue;
@@ -595,11 +634,26 @@
               x >= childBox.x + childBox.width || y >= childBox.y + childBox.height) continue;
           best = child;
         }
-        return best;
+        if (best !== null) return best;
+        if (typeof dialog.matches === 'function' && dialog.matches(':modal') === true) return doc;
+        continue;
       }
     }
-    var all = typeof root.querySelectorAll === 'function'
-      ? root.querySelectorAll('*') : [];
+    if (Array.isArray(topLayer)) {
+      for (var mi = topLayer.length - 1; mi >= 0; mi--) {
+        var modal = topLayer[mi];
+        if (modal === null || modal === undefined || modal.nodeType !== 1) continue;
+        if (typeof modal.matches === 'function' && modal.matches(':modal') !== true) continue;
+        if (isInertElement(modal)) continue;
+        var modalBox = boxes.get(modal);
+        if (modalBox !== undefined && x >= modalBox.x && y >= modalBox.y &&
+            x < modalBox.x + modalBox.width && y < modalBox.y + modalBox.height) {
+          break;
+        }
+        return doc;
+      }
+    }
+    var all = flatDescendants(root, [], 0);
     var hit = null;
     for (var index = 0; index < all.length; index++) {
       var element = all[index];
@@ -626,6 +680,51 @@
       globalThis.__zipSvgHitStyles = previousHitStyles;
     }
   }
+  function backdropCatches(dialog) {
+    var doc = dialog.ownerDocument;
+    if (doc === null || doc === undefined || typeof doc.querySelectorAll !== 'function') return false;
+    var styles = doc.querySelectorAll('style');
+    var pointerEvents = null;
+    var visibility = null;
+    for (var index = 0; index < styles.length; index++) {
+      var text = styles[index].textContent;
+      if (!text) continue;
+      var rulePattern = /([^{}]+)\{([^{}]*)\}/g;
+      var rule = rulePattern.exec(text);
+      while (rule !== null) {
+        if (rule[1].indexOf('::backdrop') >= 0) {
+          var selectors = rule[1].split(',');
+          var matchesDialog = false;
+          for (var si = 0; si < selectors.length; si++) {
+            var selector = selectors[si].trim();
+            var at = selector.indexOf('::backdrop');
+            if (at < 0) continue;
+            var base = selector.slice(0, at).trim();
+            if (base === '' || base === '*') {
+              matchesDialog = true;
+            } else if (typeof dialog.matches === 'function') {
+              try { if (dialog.matches(base) === true) matchesDialog = true; } catch (error) {}
+            }
+          }
+          if (matchesDialog) {
+            var declarations = rule[2].split(';');
+            for (var di = 0; di < declarations.length; di++) {
+              var colon = declarations[di].indexOf(':');
+              if (colon < 0) continue;
+              var name = declarations[di].slice(0, colon).trim().toLowerCase();
+              var value = declarations[di].slice(colon + 1).trim().toLowerCase();
+              if (name === 'pointer-events') pointerEvents = value;
+              else if (name === 'visibility') visibility = value;
+            }
+          }
+        }
+        rule = rulePattern.exec(text);
+      }
+    }
+    if (visibility !== 'visible') return false;
+    if (pointerEvents === null) return true;
+    return pointerEvents !== 'none' && pointerEvents !== 'hidden';
+  }
   function documentHitTestWithCache(doc, x, y) {
     if (doc === null || doc === undefined) return null;
     var clientX = Number(x);
@@ -638,6 +737,37 @@
     if (root === null || root === undefined) return null;
     if (typeof API.layoutBoxes !== 'function') return null;
     var boxes = API.layoutBoxes(root);
+    var modalLayer = globalThis.__zipDialogTopLayer;
+    if (Array.isArray(modalLayer)) {
+      for (var mti = modalLayer.length - 1; mti >= 0; mti--) {
+        var modalDialog = modalLayer[mti];
+        if (modalDialog === null || modalDialog === undefined || modalDialog.nodeType !== 1) continue;
+        if (typeof modalDialog.matches === 'function' && modalDialog.matches(':modal') !== true) continue;
+        var modalDialogBox = boxes.get(modalDialog);
+        var insideModal = modalDialogBox !== undefined &&
+          clientX >= modalDialogBox.x && clientY >= modalDialogBox.y &&
+          clientX < modalDialogBox.x + modalDialogBox.width &&
+          clientY < modalDialogBox.y + modalDialogBox.height;
+        if (!insideModal && typeof modalDialog.querySelectorAll === 'function') {
+          var modalDescendants = flatDescendants(modalDialog, [], 0);
+          for (var mdi = 0; mdi < modalDescendants.length; mdi++) {
+            var modalChild = modalDescendants[mdi];
+            if (modalChild === null || modalChild === undefined || modalChild.nodeType !== 1) continue;
+            var modalChildBox = boxes.get(modalChild);
+            if (modalChildBox === undefined) continue;
+            if (clientX >= modalChildBox.x && clientY >= modalChildBox.y &&
+                clientX < modalChildBox.x + modalChildBox.width &&
+                clientY < modalChildBox.y + modalChildBox.height) {
+              insideModal = true;
+              break;
+            }
+          }
+        }
+        if (insideModal) break;
+        if (backdropCatches(modalDialog)) return modalDialog;
+        return doc;
+      }
+    }
     var result = null;
     if (root.namespaceURI === SVG_NS && root.localName === 'svg') {
       result = svgHitTest(root, clientX, clientY, boxes);

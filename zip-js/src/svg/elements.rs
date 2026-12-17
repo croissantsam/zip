@@ -144,11 +144,17 @@ const CLASSES: &str = r#"
     };
     Object.defineProperty(constructor, 'name', {value: name, configurable: true});
     Object.defineProperty(constructor, 'length', {value: 0, configurable: true});
-    var parentPrototype = parent ? CONSTRUCTORS[parent].prototype : Element.prototype;
+    var parentIsInterface = parent && parent !== 'Element';
+    var parentPrototype = parentIsInterface
+      ? CONSTRUCTORS[parent].prototype : Element.prototype;
     constructor.prototype = Object.create(parentPrototype);
-    if (parent && parent !== 'Element') {
-      Object.setPrototypeOf(constructor, CONSTRUCTORS[parent]);
-    }
+    Object.defineProperty(constructor, 'prototype', {
+      value: constructor.prototype,
+      writable: false, enumerable: false, configurable: false
+    });
+    Object.setPrototypeOf(
+      constructor,
+      parentIsInterface ? CONSTRUCTORS[parent] : Element);
     Object.defineProperty(constructor.prototype, 'constructor', {
       value: constructor, writable: true, configurable: true
     });
@@ -183,10 +189,10 @@ const CLASSES: &str = r#"
           remaining.push(name);
           continue;
         }
-        var constructor = makeConstructor(name, parent === 'Element' ? null : parent);
+        var constructor = makeConstructor(name, parent);
         CONSTRUCTORS[name] = constructor;
         Object.defineProperty(globalThis, name, {
-          value: constructor, writable: true, enumerable: true, configurable: true
+          value: constructor, writable: true, enumerable: false, configurable: true
         });
       }
       if (remaining.length === pending.length) break;
@@ -207,6 +213,9 @@ const CLASSES: &str = r#"
     });
     Object.defineProperty(constructor.prototype, Symbol.toStringTag, {
       value: name, configurable: true
+    });
+    Object.defineProperty(constructor, 'prototype', {
+      writable: false, enumerable: false, configurable: false
     });
     defineConstants(constructor, constants);
     return constructor;
@@ -332,7 +341,7 @@ const CLASSES: &str = r#"
       SVG_UNIT_TYPE_USERSPACEONUSE: 1,
       SVG_UNIT_TYPE_OBJECTBOUNDINGBOX: 2
     }),
-    writable: true, enumerable: true, configurable: true
+    writable: true, enumerable: false, configurable: true
   });
 
   function interfaceOf(localName) {
@@ -561,6 +570,7 @@ const CLASSES: &str = r#"
   props('a').ping = {kind: 'plain', attr: 'ping'};
   props('a').download = {kind: 'plain', attr: 'download'};
   props('a').referrerPolicy = {kind: 'referrerPolicy', attr: 'referrerpolicy'};
+  props('marker').orient = {kind: 'plain', attr: 'orient'};
   addStrings(['a', 'script'], {href: 'href'});
   props('script').type = {kind: 'plain', attr: 'type'};
   props('script').async = {kind: 'reflectedBoolean', attr: 'async'};
@@ -569,6 +579,7 @@ const CLASSES: &str = r#"
   props('style').media = {kind: 'plain', attr: 'media'};
   props('style').title = {kind: 'plain', attr: 'title'};
   props('style').type = {kind: 'plain', attr: 'type'};
+  props('style').disabled = {kind: 'reflectedBoolean', attr: 'disabled'};
   props('image').referrerPolicy = {kind: 'referrerPolicy', attr: 'referrerpolicy'};
   props('image').fetchPriority = {kind: 'fetchPriority', attr: 'fetchpriority'};
   props('image').crossOrigin = {kind: 'crossOrigin', attr: 'crossorigin'};
@@ -639,7 +650,46 @@ const CLASSES: &str = r#"
     return [first, second];
   }
 
+  var READONLY_ATTRIBUTES = {
+    animatedPoints: true, className: true, currentTranslate: true, cx: true,
+    cy: true, dx: true, dy: true, fr: true, fx: true, fy: true,
+    gradientTransform: true, gradientUnits: true, height: true, href: true,
+    lengthAdjust: true, markerHeight: true, markerUnits: true,
+    markerWidth: true, method: true, offset: true, orientAngle: true,
+    orientType: true, ownerSVGElement: true, pathLength: true,
+    patternContentUnits: true, patternTransform: true, patternUnits: true,
+    points: true, preserveAspectRatio: true, r: true, refX: true, refY: true,
+    relList: true, requiredExtensions: true, rotate: true, rx: true, ry: true,
+    side: true, spacing: true, spreadMethod: true, startOffset: true,
+    systemLanguage: true, target: true, textLength: true, transform: true,
+    viewBox: true, viewportElement: true, width: true, x: true, x1: true,
+    x2: true, y: true, y1: true, y2: true
+  };
   var PREVIOUS = Object.create(null);
+  function namedFunction(name, length, body) {
+    var wrapper = function () { return body.apply(this, arguments); };
+    Object.defineProperty(wrapper, 'name', {value: name, configurable: true});
+    Object.defineProperty(wrapper, 'length', {value: length, configurable: true});
+    return wrapper;
+  }
+  var PROPERTY_OWNERS = Object.create(null);
+  Object.keys(ELEMENT_PROPS).forEach(function (localName) {
+    Object.keys(ELEMENT_PROPS[localName]).forEach(function (name) {
+      var owners = PROPERTY_OWNERS[name];
+      if (owners === undefined) {
+        owners = [];
+        PROPERTY_OWNERS[name] = owners;
+      }
+      var iface = interfaceOf(localName);
+      while (iface && iface !== 'Element') {
+        if (owners.indexOf(iface) < 0) owners.push(iface);
+        iface = PARENTS[iface];
+      }
+    });
+  });
+  if (PROPERTY_OWNERS.pathLength !== undefined) {
+    PROPERTY_OWNERS.pathLength = ['SVGGeometryElement'];
+  }
   function installAccessor(name) {
     if (PREVIOUS[name] !== undefined) return;
     var previous = Object.getOwnPropertyDescriptor(Element.prototype, name);
@@ -779,7 +829,27 @@ const CLASSES: &str = r#"
         });
       }
     };
-    Object.defineProperty(Element.prototype, name, descriptor);
+    var rawGet = descriptor.get;
+    var rawSet = descriptor.set;
+    descriptor.get = namedFunction('get ' + name, 0, function () {
+      if (!isSvg(this)) throw new TypeError('Illegal invocation');
+      return rawGet.call(this);
+    });
+    if (READONLY_ATTRIBUTES[name] !== true) {
+      descriptor.set = namedFunction('set ' + name, 1, function (value) {
+        if (!isSvg(this)) throw new TypeError('Illegal invocation');
+        return rawSet.call(this, value);
+      });
+    } else {
+      delete descriptor.set;
+    }
+    var owners = PROPERTY_OWNERS[name] || [];
+    for (var index = 0; index < owners.length; index++) {
+      var constructor = CONSTRUCTORS[owners[index]];
+      if (constructor !== undefined) {
+        Object.defineProperty(constructor.prototype, name, descriptor);
+      }
+    }
   }
   function installNamed(accessors) {
     for (var name in accessors) installAccessor(name);
@@ -846,28 +916,27 @@ const CLASSES: &str = r#"
         ? globalThis.__zipSvgAnimatedIntegerPrototype : SVGAnimatedNumberPrototype;
       var object = Object.create(prototype);
       PAIR_STATE.set(object, {element: element, spec: spec});
-      Object.defineProperty(object, 'baseVal', {
-        configurable: true, enumerable: true,
-        get: function () { return pairValue(this, false); },
-        set: function (value) {
-          var state = PAIR_STATE.get(this);
-          var number = Number(value);
-          if (spec.kind === 'pairInteger') {
-            state.element.setAttribute(state.spec.attr, String(number | 0));
-            return;
-          }
-          if (!Number.isFinite(number)) throw new TypeError('Not a finite number.');
-          state.element.setAttribute(state.spec.attr, String(number));
-        }
-      });
-      Object.defineProperty(object, 'animVal', {
-        configurable: true, enumerable: true,
-        get: function () { return pairValue(this, true); }
-      });
       table[key] = object;
     }
     return table[key];
   }
+  globalThis.__zipSvgPairRead = function (object, animated) {
+    var state = PAIR_STATE.get(object);
+    if (state === undefined) return undefined;
+    return pairValue(object, animated);
+  };
+  globalThis.__zipSvgPairWrite = function (object, value) {
+    var state = PAIR_STATE.get(object);
+    if (state === undefined) return false;
+    var number = Number(value);
+    if (state.spec.kind === 'pairInteger') {
+      state.element.setAttribute(state.spec.attr, String(number | 0));
+      return true;
+    }
+    if (!Number.isFinite(number)) throw new TypeError('Not a finite number.');
+    state.element.setAttribute(state.spec.attr, String(number));
+    return true;
+  };
 
   // HyperlinkElementUtils and tabIndex on SVG anchors.
   var XLINK_NS = 'http://www.w3.org/1999/xlink';
@@ -1028,13 +1097,10 @@ const CLASSES: &str = r#"
   }
 
   // ownerSVGElement
-  var previousOwner = Object.getOwnPropertyDescriptor(Element.prototype, 'ownerSVGElement');
-  Object.defineProperty(Element.prototype, 'ownerSVGElement', {
+  Object.defineProperty(CONSTRUCTORS.SVGElement.prototype, 'ownerSVGElement', {
     configurable: true, enumerable: true,
-    get: function () {
-      if (!isSvg(this)) {
-        return previousOwner && previousOwner.get ? previousOwner.get.call(this) : undefined;
-      }
+    get: namedFunction('get ownerSVGElement', 0, function () {
+      if (!isSvg(this)) throw new TypeError('Illegal invocation');
       var node = this.parentNode;
       while (node && node.nodeType === 1) {
         if (node.namespaceURI === SVG_NS) {
@@ -1044,17 +1110,14 @@ const CLASSES: &str = r#"
         node = node.parentNode;
       }
       return null;
-    }
+    })
   });
 
   // viewportElement
-  var previousViewport = Object.getOwnPropertyDescriptor(Element.prototype, 'viewportElement');
-  Object.defineProperty(Element.prototype, 'viewportElement', {
+  Object.defineProperty(CONSTRUCTORS.SVGElement.prototype, 'viewportElement', {
     configurable: true, enumerable: true,
-    get: function () {
-      if (!isSvg(this)) {
-        return previousViewport && previousViewport.get ? previousViewport.get.call(this) : undefined;
-      }
+    get: namedFunction('get viewportElement', 0, function () {
+      if (!isSvg(this)) throw new TypeError('Illegal invocation');
       var node = this.parentNode;
       while (node && node.nodeType === 1) {
         if (node.namespaceURI !== SVG_NS) return null;
@@ -1062,7 +1125,7 @@ const CLASSES: &str = r#"
         node = node.parentNode;
       }
       return null;
-    }
+    })
   });
 
   function isOutermostSvg(element) {
@@ -1077,19 +1140,21 @@ const CLASSES: &str = r#"
   }
 
   var SCALE_STATE = new WeakMap();
-  Object.defineProperty(Element.prototype, 'currentScale', {
+  Object.defineProperty(CONSTRUCTORS.SVGSVGElement.prototype, 'currentScale', {
     configurable: true, enumerable: true,
-    get: function () {
-      if (!isOutermostSvg(this)) return isSvg(this) && this.localName === 'svg' ? 1 : undefined;
+    get: namedFunction('get currentScale', 0, function () {
+      if (!isSvg(this) || this.localName !== 'svg') throw new TypeError('Illegal invocation');
+      if (!isOutermostSvg(this)) return 1;
       var value = SCALE_STATE.get(this);
       return value === undefined ? 1 : value;
-    },
-    set: function (value) {
+    }),
+    set: namedFunction('set currentScale', 1, function (value) {
+      if (!isSvg(this) || this.localName !== 'svg') throw new TypeError('Illegal invocation');
       if (!isOutermostSvg(this)) return;
       var number = Number(value);
       if (!Number.isFinite(number) || number === 0) return;
       SCALE_STATE.set(this, number);
-    }
+    })
   });
 
   var TRANSLATE_STATE = new WeakMap();
@@ -1097,8 +1162,10 @@ const CLASSES: &str = r#"
     var existing = TRANSLATE_STATE.get(element);
     if (existing !== undefined) return existing;
     var state = {x: 0, y: 0, outermost: isOutermostSvg(element)};
-    var prototype = typeof globalThis.DOMPoint === 'function'
-      ? globalThis.DOMPoint.prototype : Object.prototype;
+    var prototype = typeof globalThis.SVGPoint === 'function'
+      ? globalThis.SVGPoint.prototype
+      : (typeof globalThis.DOMPoint === 'function'
+        ? globalThis.DOMPoint.prototype : Object.prototype);
     var point = Object.create(prototype);
     function defineAxis(name) {
       Object.defineProperty(point, name, {
@@ -1120,99 +1187,164 @@ const CLASSES: &str = r#"
     TRANSLATE_STATE.set(element, point);
     return point;
   }
-  Object.defineProperty(Element.prototype, 'currentTranslate', {
+  Object.defineProperty(CONSTRUCTORS.SVGSVGElement.prototype, 'currentTranslate', {
     configurable: true, enumerable: true,
-    get: function () {
-      if (!isSvg(this) || this.localName !== 'svg') return undefined;
+    get: namedFunction('get currentTranslate', 0, function () {
+      if (!isSvg(this) || this.localName !== 'svg') throw new TypeError('Illegal invocation');
       return translateFor(this);
-    }
+    })
   });
 
   // ----- SVGSVGElement factories and methods ----------------------------
 
-  function installSvgMethod(name, method) {
-    var previous = Object.getOwnPropertyDescriptor(Element.prototype, name);
-    Object.defineProperty(Element.prototype, name, {
-      configurable: true, enumerable: true, writable: true,
-      value: function () {
-        if (isSvg(this) && this.localName === 'svg') {
-          return method.apply(this, arguments);
-        }
-        if (previous && typeof previous.value === 'function') {
-          return previous.value.apply(this, arguments);
-        }
-        return undefined;
+  function installPrototypeMethod(prototype, name, length, supported, method) {
+    var wrapper = namedFunction(name, length, function () {
+      if (!isSvg(this) || !supported(this)) throw new TypeError('Illegal invocation');
+      if (arguments.length < length) {
+        throw new TypeError(name + ' needs ' + length + ' arguments.');
       }
+      return method.apply(this, arguments);
+    });
+    Object.defineProperty(prototype, name, {
+      configurable: true, enumerable: true, writable: true, value: wrapper
     });
   }
-  installSvgMethod('createSVGLength', function () {
+  function installSvgMethod(name, length, method) {
+    installPrototypeMethod(CONSTRUCTORS.SVGSVGElement.prototype, name, length,
+      function (element) { return element.localName === 'svg'; }, method);
+  }
+  installSvgMethod('createSVGLength', 0, function () {
     return globalThis.__zipSvgMakeLength();
   });
-  installSvgMethod('createSVGNumber', function () {
+  installSvgMethod('createSVGNumber', 0, function () {
     return globalThis.__zipSvgMakeNumber();
   });
-  installSvgMethod('createSVGAngle', function () {
+  installSvgMethod('createSVGAngle', 0, function () {
     return globalThis.__zipSvgMakeAngle();
   });
-  installSvgMethod('createSVGRect', function () {
+  installSvgMethod('createSVGRect', 0, function () {
     return globalThis.__zipSvgMakeRect();
   });
-  installSvgMethod('createSVGPoint', function () {
+  installSvgMethod('createSVGPoint', 0, function () {
     return globalThis.__zipSvgMakePoint();
   });
-  installSvgMethod('createSVGMatrix', function () {
+  installSvgMethod('createSVGMatrix', 0, function () {
     return globalThis.__zipSvgMakeMatrix();
   });
-  installSvgMethod('createSVGTransform', function () {
+  installSvgMethod('createSVGTransform', 0, function () {
     return globalThis.__zipSvgMakeTransform();
   });
-  installSvgMethod('createSVGTransformFromMatrix', function (matrix) {
-    if (arguments.length < 1) throw new TypeError('createSVGTransformFromMatrix needs 1 argument.');
-    return globalThis.__zipSvgMakeTransform(matrix);
+  installSvgMethod('createSVGTransformFromMatrix', 0, function (matrix) {
+    return globalThis.__zipSvgMakeTransform(matrix === undefined ? undefined : matrix);
   });
-
-  function installElementMethod(localNames, name, method) {
-    var previous = Object.getOwnPropertyDescriptor(Element.prototype, name);
-    Object.defineProperty(Element.prototype, name, {
-      configurable: true, enumerable: true, writable: true,
-      value: function () {
-        if (isSvg(this) && localNames.indexOf(this.localName) !== -1) {
-          return method.apply(this, arguments);
-        }
-        if (previous && typeof previous.value === 'function') {
-          return previous.value.apply(this, arguments);
-        }
-        return undefined;
+  installSvgMethod('getElementById', 1, function (elementId) {
+    var wanted = String(elementId);
+    function search(node) {
+      var children = node.childNodes;
+      if (children === null || children === undefined) return null;
+      for (var index = 0; index < children.length; index++) {
+        var child = children[index];
+        if (child.nodeType !== 1) continue;
+        if (child.getAttribute('id') === wanted) return child;
+        var found = search(child);
+        if (found !== null) return found;
       }
-    });
+      return null;
+    }
+    return search(this);
+  });
+  installSvgMethod('getIntersectionList', 2, function (rect, referenceElement) {
+    return [];
+  });
+  installSvgMethod('getEnclosureList', 2, function (rect, referenceElement) {
+    return [];
+  });
+  installSvgMethod('checkIntersection', 2, function (element, rect) {
+    if (element === null || element === undefined || typeof element !== 'object') {
+      throw new TypeError('checkIntersection requires an Element');
+    }
+    return false;
+  });
+  installSvgMethod('checkEnclosure', 2, function (element, rect) {
+    if (element === null || element === undefined || typeof element !== 'object') {
+      throw new TypeError('checkEnclosure requires an Element');
+    }
+    return true;
+  });
+  installSvgMethod('suspendRedraw', 1, function (maxWaitMilliseconds) {
+    return 1;
+  });
+  installSvgMethod('unsuspendRedraw', 1, function (suspendHandleID) {});
+  installSvgMethod('unsuspendRedrawAll', 0, function () {});
+  installSvgMethod('forceRedraw', 0, function () {});
+
+  function installElementMethod(interfaceName, localNames, name, length, method) {
+    var constructor = CONSTRUCTORS[interfaceName];
+    if (constructor === undefined) return;
+    installPrototypeMethod(constructor.prototype, name, length,
+      function (element) {
+        return localNames === null || localNames.indexOf(element.localName) !== -1;
+      }, method);
   }
-  installElementMethod(['marker'], 'setOrientToAngle', function (angle) {
-    if (arguments.length < 1) throw new TypeError('setOrientToAngle needs 1 argument.');
+  installElementMethod('SVGMarkerElement', ['marker'], 'setOrientToAngle', 1, function (angle) {
     var raw = globalThis.__zipSvgAngleRead(angle);
     this.setAttribute('orient', globalThis.__zipSvgAngleText(raw));
   });
-  installElementMethod(['marker'], 'setOrientToAuto', function () {
+  installElementMethod('SVGMarkerElement', ['marker'], 'setOrientToAuto', 0, function () {
     this.setAttribute('orient', 'auto');
   });
   var ANIMATION_TIME = new WeakMap();
-  installElementMethod(['svg'], 'pauseAnimations', function () {});
-  installElementMethod(['svg'], 'unpauseAnimations', function () {});
-  installElementMethod(['svg'], 'setCurrentTime', function (seconds) {
+  function smilMethod(name, receiver, arguments_) {
+    var methods = globalThis.__zipSmilMethods;
+    if (methods && typeof methods[name] === 'function') {
+      return methods[name].apply(receiver, arguments_);
+    }
+    return undefined;
+  }
+  installElementMethod('SVGSVGElement', ['svg'], 'pauseAnimations', 0, function () {
+    smilMethod('pauseAnimations', this, arguments);
+  });
+  installElementMethod('SVGSVGElement', ['svg'], 'unpauseAnimations', 0, function () {
+    smilMethod('unpauseAnimations', this, arguments);
+  });
+  installElementMethod('SVGSVGElement', ['svg'], 'setCurrentTime', 1, function (seconds) {
+    if (globalThis.__zipSmilMethods) {
+      smilMethod('setCurrentTime', this, arguments);
+      return;
+    }
     ANIMATION_TIME.set(this, Number(seconds) || 0);
   });
-  installElementMethod(['svg'], 'getCurrentTime', function () {
+  installElementMethod('SVGSVGElement', ['svg'], 'getCurrentTime', 0, function () {
+    if (globalThis.__zipSmilMethods) {
+      return smilMethod('getCurrentTime', this, arguments);
+    }
     var time = ANIMATION_TIME.get(this);
     return time === undefined ? 0 : time;
   });
-  installElementMethod(['animate', 'set', 'animateMotion', 'animateTransform'],
-    'beginElement', function () {});
-  installElementMethod(['animate', 'set', 'animateMotion', 'animateTransform'],
-    'beginElementAt', function () {});
-  installElementMethod(['animate', 'set', 'animateMotion', 'animateTransform'],
-    'endElement', function () {});
-  installElementMethod(['animate', 'set', 'animateMotion', 'animateTransform'],
-    'endElementAt', function () {});
-  installSvgMethod('deselectAll', function () {
+  installElementMethod('SVGSVGElement', ['svg'], 'animationsPaused', 0, function () {
+    if (globalThis.__zipSmilMethods) {
+      return smilMethod('animationsPaused', this, arguments) === true;
+    }
+    return false;
+  });
+  var ANIMATE_ELEMENTS = ['animate', 'set', 'animateMotion', 'animateTransform'];
+  installElementMethod('SVGAnimationElement', ANIMATE_ELEMENTS,
+    'beginElement', 0, function () {
+    smilMethod('beginElement', this, arguments);
+  });
+  installElementMethod('SVGAnimationElement', ANIMATE_ELEMENTS,
+    'beginElementAt', 1, function (offset) {
+    smilMethod('beginElementAt', this, arguments);
+  });
+  installElementMethod('SVGAnimationElement', ANIMATE_ELEMENTS,
+    'endElement', 0, function () {
+    smilMethod('endElement', this, arguments);
+  });
+  installElementMethod('SVGAnimationElement', ANIMATE_ELEMENTS,
+    'endElementAt', 1, function (offset) {
+    smilMethod('endElementAt', this, arguments);
+  });
+  installSvgMethod('deselectAll', 0, function () {
     var view = this.ownerDocument && this.ownerDocument.defaultView;
     var selection = view && typeof view.getSelection === 'function' ? view.getSelection() : null;
     if (!selection && typeof globalThis.getSelection === 'function') {
@@ -1222,6 +1354,202 @@ const CLASSES: &str = r#"
       selection.removeAllRanges();
     }
   });
+
+  // ----- SVGAElement relList and Document.rootElement ------------------
+
+  var A_PROTO = CONSTRUCTORS.SVGAElement.prototype;
+  Object.defineProperty(A_PROTO, 'relList', {
+    configurable: true, enumerable: true,
+    get: namedFunction('get relList', 0, function () {
+      if (!isSvg(this) || this.localName !== 'a') throw new TypeError('Illegal invocation');
+      return globalThis.__zipTokenListFor(this, 'rel');
+    }),
+    set: namedFunction('set relList', 1, function (value) {
+      if (!isSvg(this) || this.localName !== 'a') throw new TypeError('Illegal invocation');
+      var list = globalThis.__zipTokenListFor(this, 'rel');
+      list.value = String(value);
+    })
+  });
+  globalThis.__zipDefineSvgDeferredInterfaces = function () {
+  if (typeof globalThis.Document === 'function' && globalThis.Document.prototype &&
+      !Object.prototype.hasOwnProperty.call(globalThis.Document.prototype, 'rootElement')) {
+    Object.defineProperty(globalThis.Document.prototype, 'rootElement', {
+      configurable: true, enumerable: true,
+      get: namedFunction('get rootElement', 0, function () {
+        if (this === null || typeof this !== 'object' || this.nodeType !== 9) {
+          throw new TypeError('Illegal invocation');
+        }
+        var root = this.documentElement;
+        return root && root.localName === 'svg' ? root : null;
+      })
+    });
+  }
+
+  // ----- SVGAnimationElement attributes and timing methods --------------
+
+  var ANIMATION_HANDLERS = new WeakMap();
+  function animationBrand(element) {
+    if (!isSvg(element) || ANIMATE_ELEMENTS.indexOf(element.localName) === -1) {
+      throw new TypeError('Illegal invocation');
+    }
+  }
+  var ANIMATION_PROTO = CONSTRUCTORS.SVGAnimationElement.prototype;
+  Object.defineProperty(ANIMATION_PROTO, 'targetElement', {
+    configurable: true, enumerable: true,
+    get: namedFunction('get targetElement', 0, function () {
+      animationBrand(this);
+      if (typeof globalThis.__zipSmilTargetOf === 'function') {
+        return globalThis.__zipSmilTargetOf(this);
+      }
+      var href = this.getAttribute('href') || this.getAttribute('xlink:href');
+      if (href === null || href === undefined || String(href).charAt(0) !== '#') return null;
+      var id = String(href).slice(1);
+      var doc = this.ownerDocument;
+      if (doc && typeof doc.getElementById === 'function') return doc.getElementById(id);
+      return null;
+    })
+  });
+  function inheritedAccessor(name) {
+    var proto = Object.getPrototypeOf(ANIMATION_PROTO);
+    while (proto !== null && proto !== undefined) {
+      var descriptor = Object.getOwnPropertyDescriptor(proto, name);
+      if (descriptor !== undefined) return descriptor;
+      proto = Object.getPrototypeOf(proto);
+    }
+    return null;
+  }
+  ['onbegin', 'onend', 'onrepeat'].forEach(function (name) {
+    Object.defineProperty(ANIMATION_PROTO, name, {
+      configurable: true, enumerable: true,
+      get: namedFunction('get ' + name, 0, function () {
+        animationBrand(this);
+        var descriptor = inheritedAccessor(name);
+        if (descriptor && typeof descriptor.get === 'function') {
+          return descriptor.get.call(this);
+        }
+        var handlers = ANIMATION_HANDLERS.get(this);
+        var value = handlers === undefined ? undefined : handlers[name];
+        return value === undefined ? null : value;
+      }),
+      set: namedFunction('set ' + name, 1, function (value) {
+        animationBrand(this);
+        var descriptor = inheritedAccessor(name);
+        if (descriptor && typeof descriptor.set === 'function') {
+          descriptor.set.call(this, value);
+          return;
+        }
+        var handlers = ANIMATION_HANDLERS.get(this);
+        if (handlers === undefined) {
+          handlers = Object.create(null);
+          ANIMATION_HANDLERS.set(this, handlers);
+        }
+        handlers[name] = typeof value === 'function' ? value : null;
+      })
+    });
+  });
+  installElementMethod('SVGAnimationElement', ANIMATE_ELEMENTS,
+    'getStartTime', 0, function () {
+      if (globalThis.__zipSmilMethods) {
+        return smilMethod('getStartTime', this, arguments);
+      }
+      return 0;
+    });
+  installElementMethod('SVGAnimationElement', ANIMATE_ELEMENTS,
+    'getCurrentTime', 0, function () {
+      var root = this.ownerSVGElement;
+      if (root && typeof root.getCurrentTime === 'function') {
+        return root.getCurrentTime();
+      }
+      return 0;
+    });
+  installElementMethod('SVGAnimationElement', ANIMATE_ELEMENTS,
+    'getSimpleDuration', 0, function () {
+      if (globalThis.__zipSmilMethods) {
+        return smilMethod('getSimpleDuration', this, arguments);
+      }
+      return 0;
+    });
+
+  // ----- TimeEvent and ShadowAnimation ----------------------------------
+
+  function defineStubInterface(name, length, parentName, setup) {
+    var parent = parentName === null ? null : globalThis[parentName];
+    var ctor = function (first, second) {
+      if (!new.target) throw new TypeError('Illegal constructor');
+      if (setup && typeof setup.construct === 'function') {
+        return setup.construct.call(this, first, second);
+      }
+      throw new TypeError('Illegal constructor');
+    };
+    Object.defineProperty(ctor, 'name', {value: name, configurable: true});
+    Object.defineProperty(ctor, 'length', {value: length, configurable: true});
+    var proto = parent && parent.prototype
+      ? Object.create(parent.prototype) : Object.create(Object.prototype);
+    Object.defineProperty(ctor, 'prototype', {
+      value: proto, writable: false, enumerable: false, configurable: false
+    });
+    Object.defineProperty(proto, 'constructor', {
+      value: ctor, writable: true, enumerable: false, configurable: true
+    });
+    Object.defineProperty(proto, Symbol.toStringTag, {
+      value: name, writable: false, enumerable: false, configurable: true
+    });
+    Object.setPrototypeOf(ctor, parent || Function.prototype);
+    Object.defineProperty(globalThis, name, {
+      value: ctor, writable: true, enumerable: false, configurable: true
+    });
+    if (setup && typeof setup.members === 'function') setup.members(ctor, proto);
+    return ctor;
+  }
+  if (typeof globalThis.Event === 'function' && !globalThis.TimeEvent) {
+    defineStubInterface('TimeEvent', 0, 'Event', {
+      members: function (ctor, proto) {
+        function stateOf(object) {
+          throw new TypeError('Illegal invocation');
+        }
+        Object.defineProperty(proto, 'view', {
+          configurable: true, enumerable: true,
+          get: namedFunction('get view', 0, function () { return stateOf(this); })
+        });
+        Object.defineProperty(proto, 'detail', {
+          configurable: true, enumerable: true,
+          get: namedFunction('get detail', 0, function () { return stateOf(this); })
+        });
+        Object.defineProperty(proto, 'initTimeEvent', {
+          configurable: true, enumerable: true, writable: true,
+          value: namedFunction('initTimeEvent', 1, function () {
+            throw new TypeError('Illegal invocation');
+          })
+        });
+      }
+    });
+  }
+  var SHADOW_STATE = new WeakMap();
+  if (typeof globalThis.Animation === 'function' && !globalThis.ShadowAnimation) {
+    defineStubInterface('ShadowAnimation', 2, 'Animation', {
+      construct: function (source, newTarget) {
+        if (!source || typeof source !== 'object' ||
+            !(source instanceof globalThis.Animation)) {
+          throw new TypeError('source must be an Animation');
+        }
+        if (!newTarget || typeof newTarget !== 'object') {
+          throw new TypeError('newTarget must be an Element or CSSPseudoElement');
+        }
+        SHADOW_STATE.set(this, source);
+      },
+      members: function (ctor, proto) {
+        Object.defineProperty(proto, 'sourceAnimation', {
+          configurable: true, enumerable: true,
+          get: namedFunction('get sourceAnimation', 0, function () {
+            if (!SHADOW_STATE.has(this)) throw new TypeError('Illegal invocation');
+            return SHADOW_STATE.get(this);
+          })
+        });
+      }
+    });
+  }
+  };
+  globalThis.__zipDefineSvgDeferredInterfaces();
 })();
 "#;
 

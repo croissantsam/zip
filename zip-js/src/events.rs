@@ -7,7 +7,8 @@
 //! so bubbling needs no host callback per hop and the document stays private.
 
 use crate::ScriptError;
-use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
+use std::cell::RefCell;
+use v8::{FunctionCallbackArguments, Global, Local, Object, PinScope, ReturnValue, Value};
 
 /// The source of the event classes, installed once per realm.
 ///
@@ -213,7 +214,15 @@ const EVENTS: &str = r#"
   // their key. Only the page document counts as the document global: a clone
   // keeps a key of its own, so its listeners and its path stay separate.
   function keyOf(target) {
-    if (target === documentTarget) return 'document';
+    if (target === documentTarget) {
+      var topDocument = null;
+      try {
+        if (globalThis.top && globalThis.top.document) {
+          topDocument = globalThis.top.document;
+        }
+      } catch (ignored) {}
+      if (topDocument === null || target === topDocument) return 'document';
+    }
     if (target === null || typeof target !== 'object') return null;
     var id = target.__node;
     if (typeof id === 'number') return 'node:' + id;
@@ -506,7 +515,16 @@ const EVENTS: &str = r#"
       }
       try {
         try {
-          inline.call(currentTarget, event);
+          if (typeof globalThis.__zipPushRealmGlobal === 'function') {
+            globalThis.__zipPushRealmGlobal(realmGlobalOf(inline));
+          }
+          try {
+            inline.call(currentTarget, event);
+          } finally {
+            if (typeof globalThis.__zipPopRealmGlobal === 'function') {
+              globalThis.__zipPopRealmGlobal();
+            }
+          }
         } catch (error) {
           state.errors += 1;
           var inlineRealm = realmGlobalOf(inline);
@@ -537,10 +555,22 @@ const EVENTS: &str = r#"
       }
       try {
         try {
-          callListener(listener, currentTarget, event);
+          if (typeof globalThis.__zipPushRealmGlobal === 'function') {
+            globalThis.__zipPushRealmGlobal(listener.realm === undefined ? globalThis : listener.realm);
+          }
+          try {
+            callListener(listener, currentTarget, event);
+          } finally {
+            if (typeof globalThis.__zipPopRealmGlobal === 'function') {
+              globalThis.__zipPopRealmGlobal();
+            }
+          }
         } catch (error) {
           state.errors += 1;
           reportException(realmError(error, listener.realm), listener.realm);
+        }
+        if (typeof globalThis.__zipPerformMicrotaskCheckpoint === 'function') {
+          try { globalThis.__zipPerformMicrotaskCheckpoint(); } catch (ignored) {}
         }
         // A browser runs the microtask checkpoint after a callback and before
         // it clears the current event, so a promise that an `error` listener
@@ -886,8 +916,18 @@ const EVENTS: &str = r#"
   }
 
   getter(Event.prototype, 'type', field('type'));
-  getter(Event.prototype, 'target', field('target'));
-  getter(Event.prototype, 'srcElement', field('target'));
+  function targetGetter() {
+    var state = stateOf(this);
+    var target = state.target;
+    var current = state.currentTarget;
+    if (current === null || current === undefined ||
+        target === null || target === undefined) {
+      return target;
+    }
+    return retarget(target, current);
+  }
+  getter(Event.prototype, 'target', targetGetter);
+  getter(Event.prototype, 'srcElement', targetGetter);
   getter(Event.prototype, 'currentTarget', field('currentTarget'));
   getter(Event.prototype, 'eventPhase', field('phase'));
   getter(Event.prototype, 'bubbles', field('bubbles'));
@@ -1587,6 +1627,10 @@ const EVENTS: &str = r#"
           }
         } catch (ignored) {}
       }
+      if (Object.prototype.toString.call(message) === '[object WebAssembly.Module]' &&
+          typeof globalThis.__zipCSPAllowWasmEval === 'function') {
+        globalThis.__zipCSPAllowWasmEval(globalThis.document, '');
+      }
       var init = {
         data: message,
         origin: arguments.length > 1 ? String(targetOrigin) : '',
@@ -1688,7 +1732,10 @@ const EVENTS: &str = r#"
     // The Web Audio handler attributes: a scheduled source, a context that
     // changed state, an offline render that finished and a worklet processor
     // that failed.
-    'onended', 'onstatechange', 'oncomplete', 'onprocessorerror', 'onsinkchange'
+    'onended', 'onstatechange', 'oncomplete', 'onprocessorerror', 'onsinkchange',
+    'onplay', 'onplaying', 'onpause', 'onloadeddata', 'oncanplay', 'ontimeupdate',
+    'onvolumechange', 'onseeking', 'onseeked', 'onwaiting', 'onstalled', 'onemptied',
+    'onloadstart', 'ondurationchange', 'onratechange', 'onprogress', 'onabort', 'onsuspend'
   ];
 
   function handlerMap(target) {
@@ -1735,7 +1782,8 @@ const EVENTS: &str = r#"
     if (element !== null && element !== undefined && element.nodeType === 1 &&
         typeof globalThis.__zipCSPHandlerAllowed === 'function') {
       try {
-        allowed = globalThis.__zipCSPHandlerAllowed(element, name) !== false;
+        allowed = globalThis.__zipCSPHandlerAllowed(
+          element, name, typeof source === 'string' ? source : String(source)) !== false;
       } catch (error) {
         allowed = true;
       }
@@ -1744,7 +1792,12 @@ const EVENTS: &str = r#"
       fn = function () {};
     } else {
       try {
-        fn = new Function('event', String(source));
+        var trusted = globalThis.__zipEvalTrusted;
+        if (typeof trusted === 'function') {
+          fn = trusted('(function(event){' + String(source) + '\n})');
+        } else {
+          fn = new Function('event', String(source));
+        }
       } catch (error) {
         fn = function () {};
       }
@@ -1900,7 +1953,7 @@ const EVENTS: &str = r#"
       }
       return;
     }
-    handlerMap(target).set(lowered, compiledHandler(String(value), lowered));
+    handlerMap(target).set(lowered, compiledHandler(String(value), lowered, target));
     ensureHandlerListener(target, lowered);
   }
 
@@ -1952,6 +2005,9 @@ const EVENTS: &str = r#"
   if (typeof globalThis.__zipSmilTrackListeners === 'function') {
     globalThis.__zipSmilTrackListeners();
   }
+  if (typeof globalThis.__zipDefineSvgDeferredInterfaces === 'function') {
+    globalThis.__zipDefineSvgDeferredInterfaces();
+  }
 })();
 "#;
 
@@ -1981,6 +2037,8 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
         "__zipEnteredRealmGlobal",
         entered_realm_global,
     );
+    crate::bindings::set_function(scope, global, "__zipPushRealmGlobal", push_realm_global);
+    crate::bindings::set_function(scope, global, "__zipPopRealmGlobal", pop_realm_global);
     crate::bindings::set_function(
         scope,
         global,
@@ -2011,9 +2069,48 @@ fn entered_realm_global(
     _arguments: FunctionCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
+    let mut active: Option<Local<'_, Object>> = None;
+    CURRENT_REALMS.with(|stack| {
+        if let Some(handle) = stack.borrow().last() {
+            active = Some(Local::new(scope, handle));
+        }
+    });
+    if let Some(global) = active {
+        return_value.set(global.into());
+        return;
+    }
     let context = scope.get_entered_or_microtask_context();
     let global = context.global(scope);
     return_value.set(global.into());
+}
+
+thread_local! {
+    static CURRENT_REALMS: RefCell<Vec<Global<Object>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Pushes the realm of a running callback onto the call-realm stack.
+fn push_realm_global(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let Some(global) = arguments.get(0).to_object(scope) else {
+        return;
+    };
+    let handle = Global::new(scope, global);
+    CURRENT_REALMS.with(|stack| stack.borrow_mut().push(handle));
+}
+
+/// Pops the realm of a callback that returned or threw.
+fn pop_realm_global(
+    scope: &mut PinScope<'_, '_>,
+    _arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let popped = CURRENT_REALMS.with(|stack| stack.borrow_mut().pop());
+    if let Some(handle) = popped {
+        let _local = Local::new(scope, &handle);
+    }
 }
 
 /// Returns the global object of the realm that made `value`.

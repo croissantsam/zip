@@ -922,8 +922,31 @@ const CLASSES: &str = r#"
       var lines = stack.split('\n');
       var base = document_ && document_.__zipCurrentScriptPosition;
       var anonymous = null;
-      var source = document_ && typeof document_.__zipSourceHTML === 'string'
-        ? document_.__zipSourceHTML : '';
+      var sourceDocument = document_;
+      try {
+        if (globalThis.document &&
+            globalThis.document.__zipCurrentScriptPosition) {
+          sourceDocument = globalThis.document;
+        }
+      } catch (error) {}
+      if (sourceDocument !== document_) {
+        base = sourceDocument.__zipCurrentScriptPosition;
+        doc = documentUrl(sourceDocument);
+      }
+      if (!base) {
+        try {
+          var parentWindow = globalThis.parent;
+          if (parentWindow && parentWindow !== globalThis &&
+              parentWindow.document &&
+              parentWindow.document.__zipCurrentScriptPosition) {
+            sourceDocument = parentWindow.document;
+            base = sourceDocument.__zipCurrentScriptPosition;
+            doc = documentUrl(sourceDocument);
+          }
+        } catch (error) {}
+      }
+      var source = sourceDocument && typeof sourceDocument.__zipSourceHTML === 'string'
+        ? sourceDocument.__zipSourceHTML : '';
       var totalLines = source === '' ? 0 : source.split('\n').length;
       if (base && typeof base.lineNumber === 'number') {
         for (var index = 0; index < lines.length; index++) {
@@ -1038,8 +1061,6 @@ const CLASSES: &str = r#"
     eventProperty(event, 'referrerPolicy', document_.__zipReferrerPolicy || '');
     var element = extra && extra.element && extra.element.nodeType === 1
       ? extra.element : null;
-    var target = element !== null && element.isConnected === true &&
-      typeof element.dispatchEvent === 'function' ? element : document_;
     var realm = null;
     try {
       if (element !== null && element.ownerDocument &&
@@ -1050,6 +1071,12 @@ const CLASSES: &str = r#"
     var view = null;
     try { view = document_.defaultView || null; } catch (error) { view = null; }
     var dispatch = function () {
+      var target = document_;
+      if (element !== null && element.isConnected === true &&
+          element.ownerDocument === document_ &&
+          typeof element.dispatchEvent === 'function') {
+        target = element;
+      }
       try { target.dispatchEvent(event); } catch (error) {}
     };
     try {
@@ -1122,7 +1149,13 @@ const CLASSES: &str = r#"
       if (!allowed) {
         var violationExtra = extra || {};
         violationExtra.directiveName = directive.name;
-        fireViolation(document_, policy, effective, url.split('#')[0], violationExtra);
+        var blockedUrl = url.split('#')[0];
+        if (kind === 'frame' || kind === 'frame-src' ||
+            kind === 'frame-ancestors') {
+          var frameOrigin = originOf(url);
+          if (frameOrigin !== '' && frameOrigin !== 'null') blockedUrl = frameOrigin;
+        }
+        fireViolation(document_, policy, effective, blockedUrl, violationExtra);
         if (policy.disposition !== 'report-only') {
           blocked = true;
           break;
@@ -1139,10 +1172,13 @@ const CLASSES: &str = r#"
     var isElement = kind === 'script' || kind === 'style';
     var names = kind === 'style-attr'
       ? ['style-src-attr', 'style-src', 'default-src']
-      : kind === 'style'
-        ? ['style-src-elem', 'style-src', 'default-src']
-        : ['script-src-elem', 'script-src', 'default-src'];
+      : kind === 'script-attr'
+        ? ['script-src-attr', 'script-src', 'default-src']
+        : kind === 'style'
+          ? ['style-src-elem', 'style-src', 'default-src']
+          : ['script-src-elem', 'script-src', 'default-src'];
     var effective = kind === 'style-attr' ? 'style-src-attr'
+      : kind === 'script-attr' ? 'script-src-attr'
       : kind === 'style' ? 'style-src-elem' : 'script-src-elem';
     var blocked = false;
     for (var index = 0; index < policies.length; index++) {
@@ -1227,13 +1263,18 @@ const CLASSES: &str = r#"
 
   // ----- Inline event handlers -----
 
-  function checkHandlerAttribute(element, name, explicitPosition) {
+  function checkHandlerAttribute(element, name, explicitPosition, directSource) {
     if (element === null || element === undefined || element.nodeType !== 1) return true;
     var document_ = element.ownerDocument || globalThis.document;
     if (document_ === null || document_ === undefined) return true;
     if (policiesOf(document_).length === 0) return true;
     var value = null;
     try { value = element.getAttribute(name); } catch (error) { value = null; }
+    if ((value === null || value === undefined) &&
+        typeof directSource === 'string') {
+      return inlineAllowedForDocument(
+        document_, 'script-attr', element, directSource, {element: element});
+    }
     if (value === null || value === undefined) return true;
     var key = String(name).toLowerCase();
     var cache = null;
@@ -1261,8 +1302,8 @@ const CLASSES: &str = r#"
     return allowed;
   }
 
-  globalThis.__zipCSPHandlerAllowed = function (element, name) {
-    return checkHandlerAttribute(element, name, false);
+  globalThis.__zipCSPHandlerAllowed = function (element, name, source) {
+    return checkHandlerAttribute(element, name, false, source);
   };
 
   globalThis.__zipCSPHandlerAttributeChanged = function (element, name) {
@@ -1316,6 +1357,36 @@ const CLASSES: &str = r#"
 
   // ----- eval and WebAssembly -----
 
+  function evalHashMatches(list, text) {
+    if (typeof text !== 'string' ||
+        typeof globalThis.__zipCSPDigest !== 'function') {
+      return false;
+    }
+    for (var index = 0; index < list.length; index++) {
+      var token = String(list[index]).trim();
+      if (token.length < 14 || token.charAt(0) !== "'" ||
+          token.charAt(token.length - 1) !== "'") {
+        continue;
+      }
+      var inner = token.slice(1, -1);
+      if (inner.slice(0, 5).toLowerCase() !== 'eval-') continue;
+      var rest = inner.slice(5);
+      var dash = rest.indexOf('-');
+      if (dash < 0) continue;
+      var algorithm = rest.slice(0, dash).toLowerCase();
+      if (algorithm !== 'sha256' && algorithm !== 'sha384' &&
+          algorithm !== 'sha512') {
+        continue;
+      }
+      var expected = base64ToHex(rest.slice(dash + 1));
+      if (expected === null) continue;
+      var computed = String(
+        globalThis.__zipCSPDigest(algorithm, text)).toLowerCase();
+      if (computed === expected) return true;
+    }
+    return false;
+  }
+
   function evalAllowed(document_, text, wasm) {
     if (document_ === null || document_ === undefined) return true;
     var policies = policiesOf(document_);
@@ -1327,10 +1398,19 @@ const CLASSES: &str = r#"
       var directive = controllingDirective(policy, ['script-src', 'default-src']);
       if (directive === null) continue;
       var allowed = false;
+      var hasEvalHashes = false;
       for (var tokenIndex = 0; tokenIndex < directive.list.length; tokenIndex++) {
         var token = String(directive.list[tokenIndex]).trim().toLowerCase();
-        if (token === "'unsafe-eval'") allowed = true;
-        if (wasm === true && token === "'wasm-unsafe-eval'") allowed = true;
+        if (token.slice(0, 6) === "'eval-") hasEvalHashes = true;
+      }
+      if (hasEvalHashes) {
+        allowed = evalHashMatches(directive.list, text);
+      } else {
+        for (var tokenIndex = 0; tokenIndex < directive.list.length; tokenIndex++) {
+          var token = String(directive.list[tokenIndex]).trim().toLowerCase();
+          if (token === "'unsafe-eval'") allowed = true;
+          if (wasm === true && token === "'wasm-unsafe-eval'") allowed = true;
+        }
       }
       if (!allowed) {
         fireViolation(document_, policy, effective,

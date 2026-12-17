@@ -45,6 +45,29 @@ const CLASSES: &str = r#"
     }
     return false;
   }
+  function modalTopDialog(document_) {
+    var list = globalThis.__zipDialogTopLayer;
+    if (!Array.isArray(list)) return null;
+    for (var index = list.length - 1; index >= 0; index--) {
+      var dialog = list[index];
+      if (dialog !== null && dialog !== undefined && dialog.isConnected === true &&
+          dialog.ownerDocument === document_ && dialogOpen(dialog) &&
+          DIALOG_MODAL.has(dialog)) {
+        return dialog;
+      }
+    }
+    return null;
+  }
+  function isInertForFocus(element) {
+    if (isInertNode(element)) return true;
+    var document_ = element.ownerDocument;
+    if (document_ === null || document_ === undefined) return false;
+    var top = modalTopDialog(document_);
+    if (top === null) return false;
+    if (element === top) return false;
+    if (typeof top.contains === 'function' && top.contains(element)) return false;
+    return true;
+  }
   function rawProperty(object, name) {
     if (object === null || object === undefined) return undefined;
     var value = object['__zip$' + name];
@@ -442,6 +465,12 @@ const CLASSES: &str = r#"
   var ACTIVE_KEY = Symbol.for('zip.dom.focus.active');
   var focusGeneration = 0;
 
+  function defaultActive(document) {
+    if (document === null || document === undefined) return undefined;
+    return document.body !== null && document.body !== undefined
+      ? document.body : document.documentElement;
+  }
+
   function activeOf(document) {
     var element = ACTIVE.get(document);
     if (element === undefined && document !== null &&
@@ -452,9 +481,9 @@ const CLASSES: &str = r#"
       ACTIVE.delete(document);
       try { document[ACTIVE_KEY] = undefined; } catch (error) {}
       focusGeneration += 1;
-      return document.body;
+      return defaultActive(document);
     }
-    return element === undefined ? document.body : element;
+    return element === undefined ? defaultActive(document) : element;
   }
 
   globalThis.__zipFocusGeneration = function () { return focusGeneration; };
@@ -486,15 +515,150 @@ const CLASSES: &str = r#"
     }
   }
 
-  globalThis.__zipActiveElement = activeOf;
+  function retargetToDocument(element) {
+    var current = element;
+    var guard = 0;
+    while (current !== null && current !== undefined && guard < 256) {
+      var host = null;
+      var node = current.parentNode;
+      while (node !== null && node !== undefined) {
+        if (node.nodeType === 11 && node.host !== null && node.host !== undefined) {
+          host = node.host;
+          break;
+        }
+        if (node.nodeType === 11) break;
+        node = node.parentNode;
+      }
+      if (host === null) return current;
+      current = host;
+      guard++;
+    }
+    return current;
+  }
+
+  function shadowRootActive(root) {
+    if (root === null || root === undefined || root.nodeType !== 11) return null;
+    var document_ = root.ownerDocument || (root.host && root.host.ownerDocument);
+    if (document_ === null || document_ === undefined) return null;
+    var active = activeOf(document_);
+    if (active === null || active === undefined) return null;
+    var current = active;
+    var guard = 0;
+    while (current !== null && current !== undefined && guard < 256) {
+      if (current.nodeType === 11 && current.host !== null && current.host !== undefined) {
+        current = current.host;
+        guard++;
+        continue;
+      }
+      if (current.parentNode === root) return current;
+      if (current.parentNode === null || current.parentNode === undefined) break;
+      current = current.parentNode;
+      guard++;
+    }
+    return null;
+  }
+  globalThis.__zipShadowRootActiveElement = shadowRootActive;
+
+  function flatTreeChildren(element) {
+    if (element === null || element === undefined) return [];
+    var source = (element.nodeType === 1 && element.shadowRoot !== null &&
+      element.shadowRoot !== undefined && element.shadowRoot.childNodes)
+      ? element.shadowRoot : element;
+    var nodes = source.childNodes;
+    var out = [];
+    if (nodes === null || nodes === undefined) return out;
+    for (var index = 0; index < nodes.length; index++) {
+      var child = nodes[index];
+      if (child.nodeType !== 1) continue;
+      if (child.localName === 'slot' && typeof child.assignedNodes === 'function') {
+        var assigned = [];
+        try { assigned = child.assignedNodes({flatten: true}); } catch (error) { assigned = []; }
+        for (var ai = 0; ai < assigned.length; ai++) {
+          if (assigned[ai].nodeType === 1) out.push(assigned[ai]);
+        }
+      } else {
+        out.push(child);
+      }
+    }
+    return out;
+  }
+
+  function flatTreeDescendants(root, allowShadowHost) {
+    var out = [];
+    var stack = [];
+    var children = flatTreeChildren(root);
+    for (var index = children.length - 1; index >= 0; index--) stack.push(children[index]);
+    var guard = 0;
+    while (stack.length > 0 && guard < 10000) {
+      guard++;
+      var element = stack.pop();
+      out.push(element);
+      var next = flatTreeChildren(element);
+      for (var ni = next.length - 1; ni >= 0; ni--) stack.push(next[ni]);
+    }
+    return out;
+  }
+
+  function focusableInShadow(element, allowNegativeTabindex) {
+    if (element === null || element === undefined || element.nodeType !== 1) return false;
+    if (element.disabled === true) return false;
+    if (plainHas(element, 'hidden')) return false;
+    if (plainHas(element, 'inert')) return false;
+    var name = element.localName;
+    if (name === 'input' && inputType(element) === 'hidden') return false;
+    var order = plainGet(element, 'tabindex');
+    if (order !== null) return allowNegativeTabindex === true || Number(order) >= 0;
+    if (name === 'button' || name === 'input' || name === 'select' ||
+        name === 'textarea' || name === 'iframe' || name === 'summary') return true;
+    if (name === 'a' && typeof element.hasAttribute === 'function' &&
+        element.hasAttribute('href')) return true;
+    if (typeof element.hasAttribute === 'function' &&
+        element.hasAttribute('contenteditable')) return true;
+    if (element.shadowRoot !== null && element.shadowRoot !== undefined &&
+        element.shadowRoot.delegatesFocus === true) return true;
+    return false;
+  }
+
+  function shadowFocusDelegate(root, allowNegativeTabindex) {
+    var elements = flatTreeDescendants(root, true);
+    for (var index = 0; index < elements.length; index++) {
+      var element = elements[index];
+      if (typeof element.hasAttribute === 'function' && element.hasAttribute('autofocus') &&
+          focusableInShadow(element, true)) return element;
+    }
+    for (var second = 0; second < elements.length; second++) {
+      if (focusableInShadow(elements[second], allowNegativeTabindex === true)) {
+        return elements[second];
+      }
+    }
+    return null;
+  }
+
+  function focusElementCore(element) {
+    if (element === null || element === undefined || element.nodeType !== 1) return;
+    if (element.shadowRoot !== null && element.shadowRoot !== undefined &&
+        element.shadowRoot.delegatesFocus === true) {
+      var delegate = shadowFocusDelegate(element.shadowRoot, true);
+      if (delegate !== null && delegate !== element) {
+        focusElementCore(delegate);
+        return;
+      }
+    }
+    globalThis.__zipSetFocus(element, true);
+  }
+
+  globalThis.__zipActiveElement = function (document_) {
+    return retargetToDocument(activeOf(document_));
+  };
   globalThis.__zipSetFocus = function (element, focused) {
     var document = element.ownerDocument;
     var previous = activeOf(document);
+    var fallback = defaultActive(document);
     if (focused) {
-      if (previous === element) return;
-      // `body` is the default and is not a focusable element, so it does not
-      // get a `blur` when the first element takes the focus.
-      if (previous !== null && previous !== undefined && previous !== document.body) {
+      if (previous === element && ACTIVE.get(document) === element) return;
+      // The default active element is not focusable, so it does not get a
+      // `blur` when the first element takes the focus.
+      if (previous !== null && previous !== undefined && previous !== fallback) {
         finishValueChange(previous);
         fireFocusEvent(previous, 'blur', false, element);
         fireFocusEvent(previous, 'focusout', true, element);
@@ -510,8 +674,8 @@ const CLASSES: &str = r#"
         });
       } catch (error) {}
       focusGeneration += 1;
-      fireFocusEvent(element, 'focus', false, previous === document.body ? null : previous);
-      fireFocusEvent(element, 'focusin', true, previous === document.body ? null : previous);
+      fireFocusEvent(element, 'focus', false, previous === fallback ? null : previous);
+      fireFocusEvent(element, 'focusin', true, previous === fallback ? null : previous);
       // A focused element of a child browsing context also focuses its
       // browsing context container in the parent document.
       var view = document.defaultView;
@@ -542,13 +706,27 @@ const CLASSES: &str = r#"
     if (!document || this.isConnected !== true) {
       return;
     }
+    if (this.localName === 'label') {
+      var control = null;
+      var forId = plainGet(this, 'for');
+      if (forId !== null && forId !== '') {
+        control = elementById(document, forId);
+      }
+      if (control === null && typeof this.querySelector === 'function') {
+        control = this.querySelector('button, input, select, textarea');
+      }
+      if (control !== null && control !== undefined && control !== this) {
+        control.focus();
+        return;
+      }
+    }
     if (isDisabledControl(this)) {
       return;
     }
-    if (isInertNode(this)) {
+    if (isInertForFocus(this)) {
       return;
     }
-    globalThis.__zipSetFocus(this, true);
+    focusElementCore(this);
   }
 
   function blur() {
@@ -652,14 +830,22 @@ const CLASSES: &str = r#"
       var text = String(selector).trim();
       if (text === ':focus') {
         var document_ = this.ownerDocument;
-        return document_ !== null && document_ !== undefined &&
-          activeOf(document_) === this;
+        if (document_ === null || document_ === undefined) return false;
+        var active = activeOf(document_);
+        return active === this || retargetToDocument(active) === this;
+      }
+      if (text === ':active') {
+        return this === globalThis.__zipActivePointerTarget;
       }
       if (text === ':modal') {
-        return isDialog(this) && dialogOpen(this) && DIALOG_MODAL.has(this);
+        return isDialog(this) && dialogOpen(this) && this.isConnected === true &&
+          DIALOG_MODAL.has(this);
       }
       if (text === ':open') {
         return isDialog(this) && dialogOpen(this);
+      }
+      if (text === ':popover-open') {
+        return this !== null && typeof this === 'object' && POPOVER_OPEN.has(this);
       }
       if (text === ':indeterminate') {
         return isInput(this) && indeterminateOf(this);
@@ -1300,12 +1486,39 @@ const CLASSES: &str = r#"
     var href = linkHref(linkElement);
     if (href === null) return;
     var text = String(href).replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '');
+    var earlyTarget = '';
+    if (typeof linkElement.getAttribute === 'function') {
+      var earlyTargetValue = linkElement.getAttribute('target');
+      if (earlyTargetValue !== null) earlyTarget = String(earlyTargetValue);
+    }
     if (text.slice(0, 11).toLowerCase() === 'javascript:') {
       var source = text.slice(11);
       try {
         source = decodeURIComponent(source);
       } catch (error) {}
-      (0, eval)(source);
+      var cspDocument = linkElement.ownerDocument || globalThis.document;
+      if (cspDocument && typeof globalThis.__zipCSPAllowInline === 'function' &&
+          globalThis.__zipCSPAllowInline(
+            cspDocument, 'javascript', linkElement, text,
+            {element: linkElement, sample: text}) === false) {
+        return;
+      }
+      var trusted = globalThis.__zipEvalTrusted;
+      if (earlyTarget === '_blank') {
+        if (typeof trusted === 'function') {
+          var openerFunction = trusted('(function(opener){' + source + '\n})');
+          if (typeof openerFunction === 'function') {
+            openerFunction.call(globalThis, globalThis);
+          }
+        } else {
+          var fallbackFunction = new Function('opener', source);
+          fallbackFunction.call(globalThis, globalThis);
+        }
+      } else if (typeof trusted === 'function') {
+        trusted(source);
+      } else {
+        (0, eval)(source);
+      }
       return;
     }
     var resolved = null;
@@ -1367,7 +1580,12 @@ const CLASSES: &str = r#"
     var userInitiated = globalThis.__zipUserInitiatedClick === true;
     if (targetName === '_blank') {
       if (typeof globalThis.open === 'function') {
-        globalThis.open(target, '_blank');
+        var relValue = '';
+        if (typeof linkElement.getAttribute === 'function') {
+          var relAttribute = linkElement.getAttribute('rel');
+          if (relAttribute !== null) relValue = String(relAttribute);
+        }
+        globalThis.open(target, '_blank', undefined, relValue);
       }
       return;
     }
@@ -1424,9 +1642,67 @@ const CLASSES: &str = r#"
     }
   }
 
+  function isCommandButton(element) {
+    if (element === null || element === undefined || typeof element.getAttribute !== 'function') {
+      return false;
+    }
+    if (element.localName !== 'button' &&
+        !(element.localName === 'input' && inputType(element) === 'button')) return false;
+    var commandFor = element.getAttribute('commandfor');
+    var command = element.getAttribute('command');
+    return commandFor !== null && commandFor !== '' &&
+      command !== null && command !== '';
+  }
+
+  function commandTarget(element) {
+    if (typeof element.getAttribute !== 'function') return null;
+    var id = element.getAttribute('commandfor');
+    if (id === null || id === undefined || id === '') return null;
+    var root = typeof element.getRootNode === 'function' ? element.getRootNode() : null;
+    if (root !== null && root !== undefined && typeof root.getElementById === 'function') {
+      var found = root.getElementById(String(id));
+      if (found !== null && found !== undefined) return found;
+    }
+    var document_ = element.ownerDocument;
+    if (document_ !== null && document_ !== undefined &&
+        typeof document_.getElementById === 'function') {
+      var fromDocument = document_.getElementById(String(id));
+      if (fromDocument !== null && fromDocument !== undefined) return fromDocument;
+    }
+    return null;
+  }
+
+  function performCommand(button) {
+    var name = button.getAttribute('command');
+    if (name === null || name === undefined) return;
+    name = asciiLower(String(name).trim());
+    var target = commandTarget(button);
+    if (target === null || target === undefined) return;
+    if (target.localName === 'dialog') {
+      if (name === 'show-modal') {
+        if (target.isConnected === true) showDialog(target, true, button);
+      } else if (name === 'close') {
+        if (dialogOpen(target)) closeDialog(target, undefined, false, button);
+      } else if (name === 'request-close') {
+        if (dialogOpen(target)) requestDialogClose(target, undefined, false, false, button);
+      } else if (name === 'toggle-open') {
+        if (dialogOpen(target)) closeDialog(target, undefined, false, button);
+        else if (target.isConnected === true) showDialog(target, true, button);
+      }
+    }
+    if (name === 'show-popover' && typeof target.showPopover === 'function') {
+      target.showPopover();
+    } else if (name === 'hide-popover' && typeof target.hidePopover === 'function') {
+      target.hidePopover();
+    } else if (name === 'toggle-popover' && typeof target.togglePopover === 'function') {
+      target.togglePopover();
+    }
+  }
+
   function hasActivation(element) {
     return checkable(element) || submitButton(element) || resetButton(element) ||
-      toggles(element) || forwardsToControl(element) || followsLink(element);
+      toggles(element) || forwardsToControl(element) || followsLink(element) ||
+      isCommandButton(element);
   }
 
   function forwardsToControl(element) {
@@ -1459,6 +1735,7 @@ const CLASSES: &str = r#"
     if (!checkable(target)) {
       var kind = 'none';
       if (followsLink(target)) kind = 'follow';
+      else if (isCommandButton(target)) kind = 'command';
       else if (submitButton(target)) kind = 'submit';
       else if (resetButton(target)) kind = 'reset';
       else if (toggles(target)) kind = 'toggle';
@@ -1532,6 +1809,11 @@ const CLASSES: &str = r#"
     }
     if (token.kind === 'toggle') {
       if (!canceled) toggleDetails(target);
+      return;
+    }
+    if (token.kind === 'command') {
+      if (canceled || target.disabled === true) return;
+      performCommand(target);
       return;
     }
     if (token.kind === 'label') {
@@ -3043,13 +3325,14 @@ const CLASSES: &str = r#"
       }
     }
   });
-  getter(Element.prototype, 'text', function () {
+  var optionPrototype = htmlInterface('HTMLOptionElement').prototype;
+  getter(optionPrototype, 'text', function () {
     if (this === null || typeof this !== 'object' || this.localName !== 'option') {
       return undefined;
     }
     return optionTextOf(this);
   });
-  setter(Element.prototype, 'text', function (value) {
+  setter(optionPrototype, 'text', function (value) {
     if (this === null || typeof this !== 'object' || this.localName !== 'option') return;
     while (this.firstChild !== null && this.firstChild !== undefined) {
       this.removeChild(this.firstChild);
@@ -4553,6 +4836,19 @@ const CLASSES: &str = r#"
   };
   globalThis.__zipFormTreeChanged = function (node) {
     if (node === null || typeof node !== 'object') return;
+    if (node.nodeType === 1 && node.isConnected !== true) {
+      if (node.localName === 'dialog' && DIALOG_MODAL.has(node)) {
+        DIALOG_MODAL.delete(node);
+        dialogTopLayerRemove(node);
+      }
+      if (POPOVER_OPEN.has(node)) hidePopoverFor(node);
+      if (typeof node.querySelectorAll === 'function') {
+        var openInside = node.querySelectorAll('[popover]');
+        for (var oi = 0; oi < openInside.length; oi++) {
+          if (POPOVER_OPEN.has(openInside[oi])) hidePopoverFor(openInside[oi]);
+        }
+      }
+    }
     resetParserFormOwner(node);
     if (typeof globalThis.__zipPastNamesForget === 'function') {
       globalThis.__zipPastNamesForget(node);
@@ -4590,8 +4886,113 @@ const CLASSES: &str = r#"
   var DIALOG_DOCUMENTS = new WeakSet();
   var DIALOG_PREVIOUS_FOCUS = new WeakMap();
   var DIALOG_SHOWN = new WeakSet();
+  var DIALOG_CLOSING_MODELESS = new WeakSet();
   var DIALOG_TOP_LAYER = [];
   globalThis.__zipDialogTopLayer = DIALOG_TOP_LAYER;
+  var POPOVER_OPEN = new WeakSet();
+  var POPOVER_TOP_LAYER = [];
+  var POPOVER_TOGGLE_PENDING = new WeakMap();
+  var POPOVER_PREVIOUS_FOCUS = new WeakMap();
+  var TOP_ORDER = 0;
+  var TOP_ORDER_OF = new WeakMap();
+  globalThis.__zipPopoverTopLayer = POPOVER_TOP_LAYER;
+
+  function popoverType(element) {
+    if (element === null || element === undefined || typeof element.getAttribute !== 'function') {
+      return null;
+    }
+    var value = element.getAttribute('popover');
+    if (value === null || value === undefined) return null;
+    return asciiLower(String(value)) === 'manual' ? 'manual' : 'auto';
+  }
+
+  function flatTreeParent(node) {
+    if (node === null || node === undefined) return null;
+    if (node.assignedSlot !== null && node.assignedSlot !== undefined) return node.assignedSlot;
+    var parent = node.parentNode;
+    if (parent !== null && parent !== undefined && parent.nodeType === 11 &&
+        parent.host !== null && parent.host !== undefined) return parent.host;
+    return parent;
+  }
+
+  function composedContains(ancestor, node) {
+    if (ancestor === null || ancestor === undefined || node === null || node === undefined) {
+      return false;
+    }
+    var current = node;
+    var depth = 0;
+    while (current !== null && current !== undefined && depth < 256) {
+      if (current === ancestor) return true;
+      current = flatTreeParent(current);
+      depth++;
+    }
+    return false;
+  }
+
+  function popoverTopLayerRemove(popover) {
+    var at = POPOVER_TOP_LAYER.indexOf(popover);
+    if (at !== -1) POPOVER_TOP_LAYER.splice(at, 1);
+  }
+
+  function queuePopoverToggle(popover, oldState, newState) {
+    var pending = POPOVER_TOGGLE_PENDING.get(popover);
+    if (pending !== undefined) {
+      pending.newState = newState;
+      return;
+    }
+    pending = { oldState: oldState, newState: newState };
+    POPOVER_TOGGLE_PENDING.set(popover, pending);
+    queueDialogTask(function () {
+      POPOVER_TOGGLE_PENDING.delete(popover);
+      popover.dispatchEvent(dialogToggleEvent('toggle', pending.oldState,
+        pending.newState, false, null));
+    });
+  }
+
+  function hidePopoverFor(popover) {
+    if (!POPOVER_OPEN.has(popover)) return;
+    fireDialogBeforeToggle(popover, 'open', 'closed', false, null);
+    if (!POPOVER_OPEN.has(popover)) return;
+    POPOVER_OPEN.delete(popover);
+    popoverTopLayerRemove(popover);
+    TOP_ORDER_OF.delete(popover);
+    queuePopoverToggle(popover, 'open', 'closed');
+  }
+
+  function showPopoverFor(popover) {
+    if (popover === null || popover === undefined || popover.nodeType !== 1) {
+      throw new TypeError('Illegal invocation');
+    }
+    if (typeof popover.hasAttribute !== 'function' || !popover.hasAttribute('popover')) {
+      throw new DOMException('The element does not have a popover attribute', 'NotSupportedError');
+    }
+    if (popover.isConnected !== true) {
+      throw new DOMException('The element is not connected', 'InvalidStateError');
+    }
+    if (POPOVER_OPEN.has(popover)) return;
+    if (popoverType(popover) === 'auto') {
+      var open = POPOVER_TOP_LAYER.slice();
+      for (var index = open.length - 1; index >= 0; index--) {
+        var other = open[index];
+        if (other === popover || !POPOVER_OPEN.has(other)) continue;
+        if (composedContains(other, popover)) continue;
+        if (popoverType(other) === 'auto') hidePopoverFor(other);
+      }
+    }
+    var document_ = popover.ownerDocument;
+    if (document_ !== null && document_ !== undefined) {
+      var previous = activeOf(document_);
+      if (previous !== null && previous !== undefined) {
+        POPOVER_PREVIOUS_FOCUS.set(popover, previous);
+      }
+    }
+    if (!fireDialogBeforeToggle(popover, 'closed', 'open', true, null)) return;
+    if (POPOVER_OPEN.has(popover)) return;
+    POPOVER_OPEN.add(popover);
+    TOP_ORDER_OF.set(popover, ++TOP_ORDER);
+    POPOVER_TOP_LAYER.push(popover);
+    queuePopoverToggle(popover, 'closed', 'open');
+  }
 
   function dialogTopLayerAdd(dialog) {
     var at = DIALOG_TOP_LAYER.indexOf(dialog);
@@ -4630,7 +5031,7 @@ const CLASSES: &str = r#"
     return 'none';
   }
 
-  function dialogToggleEvent(type, oldState, newState, cancelable) {
+  function dialogToggleEvent(type, oldState, newState, cancelable, source) {
     var event = trustedEvent(type, { bubbles: false, cancelable: cancelable === true });
     try {
       Object.defineProperty(event, 'oldState', {
@@ -4640,7 +5041,7 @@ const CLASSES: &str = r#"
         value: newState, enumerable: true, configurable: true
       });
       Object.defineProperty(event, 'source', {
-        value: null, enumerable: true, configurable: true
+        value: source === undefined ? null : source, enumerable: true, configurable: true
       });
     } catch (error) {}
     return event;
@@ -4654,34 +5055,60 @@ const CLASSES: &str = r#"
     globalThis.setTimeout(callback, 0);
   }
 
-  function queueDialogToggle(dialog, oldState, newState) {
+  function queueDialogToggle(dialog, oldState, newState, source) {
     var pending = DIALOG_TOGGLE_PENDING.get(dialog);
     if (pending !== undefined) {
       pending.newState = newState;
+      pending.source = source === undefined ? null : source;
       return;
     }
-    pending = { oldState: oldState, newState: newState };
+    pending = { oldState: oldState, newState: newState,
+      source: source === undefined ? null : source };
     DIALOG_TOGGLE_PENDING.set(dialog, pending);
     queueDialogTask(function () {
       DIALOG_TOGGLE_PENDING.delete(dialog);
       dialog.dispatchEvent(dialogToggleEvent('toggle', pending.oldState,
-        pending.newState, false));
+        pending.newState, false, pending.source));
     });
   }
 
-  function fireDialogBeforeToggle(dialog, oldState, newState, cancelable) {
-    var event = dialogToggleEvent('beforetoggle', oldState, newState, cancelable);
+  function fireDialogBeforeToggle(dialog, oldState, newState, cancelable, source) {
+    var event = dialogToggleEvent('beforetoggle', oldState, newState, cancelable, source);
     var allowed = dialog.dispatchEvent(event);
     return cancelable === true ? allowed : true;
   }
 
+  function collectOpenDialogs(root, out, depth) {
+    if (root === null || root === undefined || depth > 32 ||
+        typeof root.querySelectorAll !== 'function') return;
+    var all = root.querySelectorAll('*');
+    for (var index = 0; index < all.length; index++) {
+      var element = all[index];
+      if (element === null || element === undefined || element.nodeType !== 1) continue;
+      if (isDialog(element) && dialogOpen(element)) out.push(element);
+      if (element.shadowRoot !== null && element.shadowRoot !== undefined) {
+        collectOpenDialogs(element.shadowRoot, out, depth + 1);
+      }
+    }
+  }
   function dialogTop(document_) {
     if (document_ === null || document_ === undefined ||
         typeof document_.querySelectorAll !== 'function') {
       return null;
     }
-    var all = document_.querySelectorAll('dialog[open]');
-    return all.length === 0 ? null : all[all.length - 1];
+    var open = [];
+    collectOpenDialogs(document_, open, 0);
+    if (open.length === 0) return null;
+    var best = open[0];
+    var bestOrder = TOP_ORDER_OF.get(best) || 0;
+    for (var index = 1; index < open.length; index++) {
+      var order = TOP_ORDER_OF.get(open[index]) || 0;
+      if (order >= bestOrder) {
+        best = open[index];
+        bestOrder = order;
+      }
+    }
+    return best;
   }
 
   function ensureDialogDocumentFor(document_) {
@@ -4691,36 +5118,77 @@ const CLASSES: &str = r#"
       return;
     }
     DIALOG_DOCUMENTS.add(document_);
-    document_.addEventListener('keydown', function (event) {
+    var keyHandler = function (event) {
       var key = event === null || event === undefined ? null : event.key;
       if (key !== 'Escape' && key !== '\uE00C') return;
+      if (event.isTrusted !== true) return;
+      if (event.defaultPrevented === true) return;
       Promise.resolve().then(function () {
         if (event.defaultPrevented === true) return;
         var top = dialogTop(document_);
+        var topPopover = null;
+        for (var pi = POPOVER_TOP_LAYER.length - 1; pi >= 0; pi--) {
+          var candidatePopover = POPOVER_TOP_LAYER[pi];
+          if (candidatePopover.isConnected === true && POPOVER_OPEN.has(candidatePopover) &&
+              popoverType(candidatePopover) === 'auto') {
+            topPopover = candidatePopover;
+            break;
+          }
+        }
+        if (topPopover !== null) {
+          var popoverOrder = TOP_ORDER_OF.get(topPopover) || 0;
+          var dialogOrder = top !== null ? (TOP_ORDER_OF.get(top) || 0) : -1;
+          if (top === null || popoverOrder > dialogOrder) {
+            hidePopoverFor(topPopover);
+            return;
+          }
+        }
         if (top === null || dialogClosedBy(top) === 'none') return;
         requestDialogClose(top, undefined, false, true);
       });
-    }, true);
+    };
+    var keyView = document_.defaultView || globalThis;
+    if (keyView && keyView !== document_ && typeof keyView.addEventListener === 'function') {
+      keyView.addEventListener('keydown', keyHandler, false);
+    } else {
+      document_.addEventListener('keydown', keyHandler, false);
+    }
+    var originalTarget = function (event) {
+      if (event === null || event === undefined) return null;
+      if (typeof event.composedPath === 'function') {
+        try {
+          var path = event.composedPath();
+          if (path !== null && path !== undefined && path.length > 0) return path[0];
+        } catch (error) {}
+      }
+      return event.target;
+    };
     var pointerDownTargets = new WeakMap();
     document_.addEventListener('pointerdown', function (event) {
-      pointerDownTargets.set(document_, event === null || event === undefined
-        ? null : event.target);
+      pointerDownTargets.set(document_, originalTarget(event));
     }, true);
     document_.addEventListener('click', function (event) {
       var top = dialogTop(document_);
       var down = pointerDownTargets.get(document_);
       pointerDownTargets.delete(document_);
+      var target = originalTarget(event);
+      var modalTop = top !== null && typeof top.matches === 'function' &&
+        top.matches(':modal') === true ? top : null;
+      var openPopovers = POPOVER_TOP_LAYER.slice();
+      for (var pi = openPopovers.length - 1; pi >= 0; pi--) {
+        var popover = openPopovers[pi];
+        if (!POPOVER_OPEN.has(popover) || popoverType(popover) !== 'auto') continue;
+        if (target !== null && target !== undefined &&
+            composedContains(popover, target)) continue;
+        if (down !== null && down !== undefined &&
+            composedContains(popover, down)) continue;
+        if (modalTop !== null && !composedContains(modalTop, popover)) continue;
+        hidePopoverFor(popover);
+      }
       if (top === null || dialogClosedBy(top) !== 'any') return;
-      var target = event === null || event === undefined ? null : event.target;
       if (target === top) return;
-      if (target !== null && target !== undefined &&
-          typeof top.contains === 'function' && top.contains(target)) {
-        return;
-      }
-      if (down !== null && down !== undefined &&
-          (down === top || (typeof top.contains === 'function' && top.contains(down)))) {
-        return;
-      }
+      if (target !== null && target !== undefined && composedContains(top, target)) return;
+      if (down !== null && down !== undefined && composedContains(top, down)) return;
       requestDialogClose(top, undefined, false, true);
     }, true);
   }
@@ -4739,12 +5207,12 @@ const CLASSES: &str = r#"
       if (isDialog(parent) && parent !== dialog && !dialogOpen(parent)) return false;
       parent = parent.parentNode;
     }
-    return true;
+    return focusableInShadow(candidate, true);
   }
 
-  function dialogFocus(dialog) {
+  function dialogFocus(dialog, modal) {
     if (dialog.isConnected !== true) return;
-    if (isInertNode(dialog)) return;
+    if (isInertForFocus(dialog)) return;
     var target = null;
     if (plainHas(dialog, 'autofocus')) {
       target = dialog;
@@ -4760,15 +5228,22 @@ const CLASSES: &str = r#"
     }
     if (target === null || target === undefined) {
       var candidates = typeof dialog.querySelectorAll === 'function'
-        ? dialog.querySelectorAll('button, input, select, textarea, a[href], [tabindex]')
-        : [];
+        ? dialog.querySelectorAll('*') : [];
       for (var index = 0; index < candidates.length; index++) {
         var candidate = candidates[index];
         if (candidate.disabled === true) continue;
-        if (candidate.localName === 'input' && inputType(candidate) === 'hidden') continue;
-        if (plainHas(candidate, 'inert')) continue;
-        var order = plainGet(candidate, 'tabindex');
-        if (order !== null && Number(order) < 0) continue;
+        if (isDialog(candidate) && !dialogOpen(candidate)) continue;
+        if (!focusableInShadow(candidate, false)) continue;
+        var insideClosedDialog = false;
+        var parentNode = candidate.parentNode;
+        while (parentNode !== null && parentNode !== undefined && parentNode.nodeType === 1) {
+          if (isDialog(parentNode) && parentNode !== dialog && !dialogOpen(parentNode)) {
+            insideClosedDialog = true;
+            break;
+          }
+          parentNode = parentNode.parentNode;
+        }
+        if (insideClosedDialog) continue;
         target = candidate;
         break;
       }
@@ -4777,7 +5252,10 @@ const CLASSES: &str = r#"
     if (typeof target.focus === 'function') target.focus();
   }
 
-  function showDialog(dialog, modal) {
+  function showDialog(dialog, modal, source) {
+    if (modal && DIALOG_CLOSING_MODELESS.has(dialog)) {
+      throw new DOMException('The dialog is closing', 'InvalidStateError');
+    }
     if (dialogOpen(dialog)) {
       if (modal && !DIALOG_MODAL.has(dialog)) {
         throw new DOMException('The dialog is already open', 'InvalidStateError');
@@ -4798,18 +5276,20 @@ const CLASSES: &str = r#"
     ensureDialogDocument(dialog);
     var previous = document_ !== null && document_ !== undefined
       ? activeOf(document_) : null;
-    if (!fireDialogBeforeToggle(dialog, 'closed', 'open', true)) return;
+    if (!fireDialogBeforeToggle(dialog, 'closed', 'open', true, source)) return;
     if (dialogOpen(dialog)) {
       if (modal) DIALOG_MODAL.add(dialog);
       return;
     }
+    if (modal && POPOVER_OPEN.has(dialog)) return;
     if (modal && dialog.isConnected !== true) return;
+    TOP_ORDER_OF.set(dialog, ++TOP_ORDER);
     if (modal) DIALOG_MODAL.add(dialog);
     else DIALOG_MODAL.delete(dialog);
     DIALOG_SHOWN.add(dialog);
     globalThis.__zipDialogShownAny = true;
     if (modal) dialogTopLayerAdd(dialog);
-    if (modal && previous !== null && previous !== undefined) {
+    if (previous !== null && previous !== undefined) {
       DIALOG_PREVIOUS_FOCUS.set(dialog, previous);
     }
     DIALOG_CHANGING.add(dialog);
@@ -4819,19 +5299,18 @@ const CLASSES: &str = r#"
       DIALOG_CHANGING.delete(dialog);
     }
     if (modal && isInertNode(dialog)) {
-      if (document_ !== null && document_ !== undefined && document_.body &&
-          typeof document_.body.focus === 'function') {
-        document_.body.focus();
+      if (document_ !== null && document_ !== undefined && document_.body) {
+        globalThis.__zipSetFocus(document_.body, true);
       }
     } else {
-      dialogFocus(dialog);
+      dialogFocus(dialog, modal);
     }
-    queueDialogToggle(dialog, 'closed', 'open');
+    queueDialogToggle(dialog, 'closed', 'open', source);
   }
 
-  function closeDialog(dialog, result, hasResult) {
+  function closeDialog(dialog, result, hasResult, source) {
     if (!dialogOpen(dialog)) return;
-    fireDialogBeforeToggle(dialog, 'open', 'closed', false);
+    fireDialogBeforeToggle(dialog, 'open', 'closed', false, source);
     if (!dialogOpen(dialog)) return;
     if (hasResult) DIALOG_RETURN.set(dialog, String(result));
     var wasModal = DIALOG_MODAL.has(dialog);
@@ -4844,7 +5323,7 @@ const CLASSES: &str = r#"
     } finally {
       DIALOG_CHANGING.delete(dialog);
     }
-    queueDialogToggle(dialog, 'open', 'closed');
+    queueDialogToggle(dialog, 'open', 'closed', source);
     queueDialogTask(function () {
       dialog.dispatchEvent(trustedEvent('close', { bubbles: false, cancelable: false }));
     });
@@ -4853,10 +5332,17 @@ const CLASSES: &str = r#"
     var owner = dialog.ownerDocument;
     var body = owner !== null && owner !== undefined ? owner.body : null;
     var root = owner !== null && owner !== undefined ? owner.documentElement : null;
-    if (wasModal && previous !== null && previous !== undefined &&
+    var activeNow = owner !== null && owner !== undefined ? activeOf(owner) : null;
+    var activeInside = activeNow === dialog || composedContains(dialog, activeNow);
+    if (previous !== null && previous !== undefined &&
         previous !== body && previous !== root && previous.isConnected === true &&
-        typeof previous.focus === 'function') {
-      previous.focus();
+        typeof previous.focus === 'function' && (wasModal || activeInside)) {
+      if (!wasModal) DIALOG_CLOSING_MODELESS.add(dialog);
+      try {
+        previous.focus();
+      } finally {
+        DIALOG_CLOSING_MODELESS.delete(dialog);
+      }
     } else if (wasModal) {
       var fixup = function () {
         if (owner === null || owner === undefined) return;
@@ -4874,7 +5360,7 @@ const CLASSES: &str = r#"
     }
   }
 
-  function requestDialogClose(dialog, result, hasResult, fromUser) {
+  function requestDialogClose(dialog, result, hasResult, fromUser, source) {
     if (!dialogOpen(dialog)) return;
     if (dialog.isConnected !== true) return;
     var document_ = dialog.ownerDocument;
@@ -4894,7 +5380,7 @@ const CLASSES: &str = r#"
       DIALOG_REQUESTING.delete(dialog);
     }
     if (!allowed) return;
-    closeDialog(dialog, result, hasResult);
+    closeDialog(dialog, result, hasResult, source);
   }
 
   function dialogAttributeChanged(dialog, attribute) {
@@ -4938,9 +5424,10 @@ const CLASSES: &str = r#"
     if (!isDialog(this)) throw new TypeError('Illegal invocation');
     showDialog(this, false);
   });
-  define(Element.prototype, 'showModal', function showModal() {
+  define(Element.prototype, 'showModal', function showModal(options) {
     if (!isDialog(this)) throw new TypeError('Illegal invocation');
-    showDialog(this, true);
+    var source = options !== null && typeof options === 'object' ? options.source : undefined;
+    showDialog(this, true, source === undefined ? null : source);
   });
   define(Element.prototype, 'close', function close(result) {
     if (!isDialog(this)) throw new TypeError('Illegal invocation');
@@ -4949,6 +5436,43 @@ const CLASSES: &str = r#"
   define(Element.prototype, 'requestClose', function requestClose(result) {
     if (!isDialog(this)) throw new TypeError('Illegal invocation');
     requestDialogClose(this, result, arguments.length > 0 && result !== undefined, false);
+  });
+
+  getter(Element.prototype, 'popover', function () {
+    if (this === null || typeof this !== 'object' || this.nodeType !== 1) return undefined;
+    var value = plainGet(this, 'popover');
+    if (value === null) return null;
+    var lowered = asciiLower(String(value));
+    return lowered === '' || lowered === 'auto' ? 'auto' : 'manual';
+  });
+  setter(Element.prototype, 'popover', function (value) {
+    if (this === null || typeof this !== 'object' || this.nodeType !== 1) return;
+    if (value === null || value === undefined) {
+      this.removeAttribute('popover');
+      return;
+    }
+    var lowered = asciiLower(String(value));
+    if (lowered === 'auto') this.setAttribute('popover', 'auto');
+    else if (lowered === 'manual') this.setAttribute('popover', 'manual');
+    else this.setAttribute('popover', String(value));
+  });
+  define(Element.prototype, 'showPopover', function showPopover() {
+    showPopoverFor(this);
+  });
+  define(Element.prototype, 'hidePopover', function hidePopover() {
+    if (this === null || typeof this !== 'object' || this.nodeType !== 1) {
+      throw new TypeError('Illegal invocation');
+    }
+    hidePopoverFor(this);
+  });
+  define(Element.prototype, 'togglePopover', function togglePopover(force) {
+    if (this === null || typeof this !== 'object' || this.nodeType !== 1) {
+      throw new TypeError('Illegal invocation');
+    }
+    if (force === true) showPopoverFor(this);
+    else if (force === false) hidePopoverFor(this);
+    else if (POPOVER_OPEN.has(this)) hidePopoverFor(this);
+    else showPopoverFor(this);
   });
 
   globalThis.__zipDialogSubmit = function (dialog, submitter) {
@@ -4980,7 +5504,10 @@ const CLASSES: &str = r#"
     var attribute = String(name).toLowerCase();
     if (node.localName === 'dialog') {
       dialogAttributeChanged(node, attribute);
-      return;
+      if (attribute !== 'popover') return;
+    }
+    if (attribute === 'popover' && POPOVER_OPEN.has(node)) {
+      hidePopoverFor(node);
     }
     if (attribute === 'form') {
       PARSER_FORMS.delete(node);

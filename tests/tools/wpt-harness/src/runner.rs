@@ -546,15 +546,51 @@ fn html_variants(html: &str) -> Vec<String> {
 /// name and then the test itself, so a skipped script-only file becomes a real
 /// result with its own test count.
 fn run_script_test(server: &Server, path: &str) -> FileOutcome {
-    let source = match server.get(path) {
-        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+    let (bytes, headers) = match server.get_with_headers(path) {
+        Ok(response) => response,
         Err(error) => return failure(path, format!("cannot load the test script: {error}")),
     };
+    let source = String::from_utf8_lossy(&bytes).into_owned();
     let wrapper = wrap_script_test(path, &source);
     if let Some(reason) = wrapper.skip {
         return skipped(path, reason);
     }
-    run_html(server, path, &wrapper.html, None, false, None)
+    let policies: Vec<&str> = headers
+        .iter()
+        .filter(|(name, _)| name.eq_ignore_ascii_case("referrer-policy"))
+        .map(|(_, value)| value.as_str())
+        .collect();
+    let combined_policy = policies.join(", ");
+    let referrer_policy = (!combined_policy.is_empty()).then_some(combined_policy.as_str());
+    let csp_values: Vec<&str> = headers
+        .iter()
+        .filter(|(name, _)| name.eq_ignore_ascii_case("content-security-policy"))
+        .map(|(_, value)| value.as_str())
+        .collect();
+    let combined_csp = csp_values.join(", ");
+    let report_only_values: Vec<&str> = headers
+        .iter()
+        .filter(|(name, _)| name.eq_ignore_ascii_case("content-security-policy-report-only"))
+        .map(|(_, value)| value.as_str())
+        .collect();
+    let combined_report_only = report_only_values.join(", ");
+    let upgrade_insecure = combined_csp
+        .to_ascii_lowercase()
+        .contains("upgrade-insecure-requests");
+    let mut csp_joined = combined_csp.clone();
+    if !combined_report_only.is_empty() {
+        csp_joined.push('\u{1f}');
+        csp_joined.push_str(&combined_report_only);
+    }
+    let csp_header = (!csp_joined.is_empty()).then_some(csp_joined.as_str());
+    run_html(
+        server,
+        path,
+        &wrapper.html,
+        referrer_policy,
+        upgrade_insecure,
+        csp_header,
+    )
 }
 
 /// The markup that a live parse reads into the document of the page.
@@ -1504,6 +1540,13 @@ fn run_realm(
         .as_deref()
         .and_then(parse_report)
         .ok_or_else(|| "the test scripts returned no report".to_owned())?;
+    if std::env::var_os("ZIP_HARNESS_ALL_FAILURES").is_some() {
+        if let Some(text) = evaluate(realm, "__zipHarness.failures();")? {
+            for line in text.lines() {
+                eprintln!("failure {path}: {line}");
+            }
+        }
+    }
     let mut first_failure = evaluate(realm, "__zipHarness.error();")?
         .filter(|text| !text.trim().is_empty())
         .map(|text| one_line(&text));

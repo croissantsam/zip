@@ -183,17 +183,23 @@ const WINDOW: &str = r#"
   // bindings, because those need a node of the tree, so it keeps its own list.
   var LISTENERS = new WeakMap();
 
-  function listenersOf(target) {
-    var list = LISTENERS.get(target);
+  function listenersOf(target, type) {
+    var byType = LISTENERS.get(target);
+    if (byType === undefined) {
+      byType = Object.create(null);
+      LISTENERS.set(target, byType);
+    }
+    var key = String(type);
+    var list = byType[key];
     if (list === undefined) {
       list = [];
-      LISTENERS.set(target, list);
+      byType[key] = list;
     }
     return list;
   }
 
-  function dispatchMessage(target, event) {
-    var list = listenersOf(target).slice();
+  function dispatchWindowEvent(target, type, event) {
+    var list = listenersOf(target, type).slice();
     for (var index = 0; index < list.length; index++) {
       var listener = list[index];
       try {
@@ -204,12 +210,77 @@ const WINDOW: &str = r#"
         }
       } catch (error) {}
     }
-    if (typeof target.__zipOnMessage === 'function') {
+    var property = target['__zipOn' + type];
+    if (typeof property === 'function') {
       try {
-        target.__zipOnMessage.call(target, event);
+        property.call(target, event);
       } catch (error) {}
     }
   }
+
+  function dispatchMessage(target, event) {
+    dispatchWindowEvent(target, 'message', event);
+  }
+
+  // Never-rendered SVG elements cannot take focus, even with a tabindex.
+  var SVG_NEVER_RENDERED = {
+    defs: true, desc: true, metadata: true, title: true, symbol: true,
+    pattern: true, marker: true, mask: true, clipPath: true, filter: true,
+    linearGradient: true, radialGradient: true, style: true, script: true,
+    animate: true, animateMotion: true, animateTransform: true, set: true
+  };
+
+  function isFocusable(element) {
+    if (element === null || element === undefined || element.nodeType !== 1) {
+      return false;
+    }
+    var ns = element.namespaceURI;
+    if (ns === 'http://www.w3.org/2000/svg' &&
+        SVG_NEVER_RENDERED[element.localName] === true) {
+      return false;
+    }
+    if (typeof element.hasAttribute === 'function' &&
+        element.hasAttribute('tabindex')) {
+      return true;
+    }
+    var name = element.localName;
+    if (name === 'a' || name === 'area') {
+      return typeof element.hasAttribute === 'function' &&
+        element.hasAttribute('href');
+    }
+    if (ns === 'http://www.w3.org/2000/svg') return false;
+    return name === 'button' || name === 'input' || name === 'select' ||
+      name === 'textarea' || name === 'iframe' || name === 'summary';
+  }
+
+  var AUTOFOCUS_SEEN = new WeakSet();
+
+  // Applies the autofocus attribute of a connected element once its document
+  // has reached a stable state, as a browser does before the first frame.
+  function processAutofocus(document) {
+    if (document === null || document === undefined ||
+        typeof document.querySelectorAll !== 'function') {
+      return;
+    }
+    var candidates = [];
+    try {
+      candidates = document.querySelectorAll('[autofocus]');
+    } catch (error) {
+      return;
+    }
+    for (var index = 0; index < candidates.length; index++) {
+      var element = candidates[index];
+      if (AUTOFOCUS_SEEN.has(element)) continue;
+      if (element.isConnected !== true || !isFocusable(element)) continue;
+      AUTOFOCUS_SEEN.add(element);
+      if (typeof element.focus === 'function') {
+        element.focus();
+      }
+      return;
+    }
+  }
+
+  globalThis.__zipProcessAutofocus = processAutofocus;
 
   // The text of a `data:text/html` address, or null for any other address.
   function dataText(href) {
@@ -244,7 +315,18 @@ const WINDOW: &str = r#"
     var text = dataText(href);
     if (text === null) {
       var lowered = String(href).toLowerCase();
-      if (lowered !== '' && lowered !== 'about:blank') return null;
+      if (lowered !== '' && lowered !== 'about:blank') {
+        var path = lowered.split('#')[0].split('?')[0];
+        if (path.length > 4 && path.slice(-4) === '.svg') {
+          try {
+            return page.implementation.createDocument(
+              'http://www.w3.org/2000/svg', 'svg', null);
+          } catch (error) {
+            return null;
+          }
+        }
+        return null;
+      }
       try {
         return page.implementation.createHTMLDocument('');
       } catch (error) {
@@ -361,8 +443,8 @@ const WINDOW: &str = r#"
     });
     Object.defineProperty(this, 'addEventListener', {
       value: function addEventListener(type, listener) {
-        if (type !== 'message' || listener === null || listener === undefined) return;
-        var list = listenersOf(proxy);
+        if (listener === null || listener === undefined) return;
+        var list = listenersOf(proxy, type);
         if (list.indexOf(listener) < 0) list.push(listener);
       },
       writable: true,
@@ -370,8 +452,7 @@ const WINDOW: &str = r#"
     });
     Object.defineProperty(this, 'removeEventListener', {
       value: function removeEventListener(type, listener) {
-        if (type !== 'message') return;
-        var list = listenersOf(proxy);
+        var list = listenersOf(proxy, type);
         var index = list.indexOf(listener);
         if (index >= 0) list.splice(index, 1);
       },
@@ -384,6 +465,24 @@ const WINDOW: &str = r#"
       enumerable: true,
       configurable: true
     });
+    Object.defineProperty(this, 'onload', {
+      get: function () { return proxy.__zipOnload; },
+      set: function (value) { proxy.__zipOnload = value; },
+      enumerable: true,
+      configurable: true
+    });
+    // The document of an opened window finishes loading in a later task.
+    if (typeof setTimeout === 'function') {
+      setTimeout(function () {
+        if (proxy.__zipClosed === true) return;
+        var event;
+        try { event = new Event('load'); }
+        catch (error) { event = { type: 'load', target: proxy }; }
+        try { Object.defineProperty(event, 'target', { value: proxy }); }
+        catch (error) {}
+        dispatchWindowEvent(proxy, 'load', event);
+      }, 0);
+    }
   }
 
   // The window proxy semantics a plain object cannot carry: a write of `opener`
@@ -411,7 +510,10 @@ const WINDOW: &str = r#"
   });
 
   Object.defineProperty(WindowProxy.prototype, 'closed', {
-    get: function () { return globalThis.__zipWindowClosed(this.__zipWindowId) === true; },
+    get: function () {
+      if (this.__zipClosed === true) return true;
+      return globalThis.__zipWindowClosed(this.__zipWindowId) === true;
+    },
     configurable: true
   });
 
@@ -440,13 +542,46 @@ const WINDOW: &str = r#"
   });
 
   Object.defineProperty(WindowProxy.prototype, 'close', {
-    value: function close() { globalThis.__zipWindowClose(this.__zipWindowId); },
+    value: function close() {
+      this.__zipClosed = true;
+      globalThis.__zipWindowClose(this.__zipWindowId);
+    },
     writable: true,
     configurable: true
   });
 
   Object.defineProperty(WindowProxy.prototype, 'focus', {
     value: function focus() {},
+    writable: true,
+    configurable: true
+  });
+
+  Object.defineProperty(WindowProxy.prototype, 'requestAnimationFrame', {
+    value: function requestAnimationFrame(callback) {
+      var target = this;
+      var run = function (time) {
+        try { processAutofocus(target.document); } catch (error) {}
+        if (typeof callback === 'function') callback.call(globalThis, time);
+      };
+      if (typeof globalThis.requestAnimationFrame === 'function') {
+        return globalThis.requestAnimationFrame(run);
+      }
+      if (typeof setTimeout === 'function') {
+        return setTimeout(function () { run(Date.now()); }, 0);
+      }
+      run(Date.now());
+      return 0;
+    },
+    writable: true,
+    configurable: true
+  });
+
+  Object.defineProperty(WindowProxy.prototype, 'cancelAnimationFrame', {
+    value: function cancelAnimationFrame(id) {
+      if (typeof globalThis.cancelAnimationFrame === 'function') {
+        globalThis.cancelAnimationFrame(id);
+      }
+    },
     writable: true,
     configurable: true
   });
@@ -517,6 +652,32 @@ const WINDOW: &str = r#"
       var name = target === undefined || target === null ? '_blank' : String(target);
       var windowFeatures = features === undefined || features === null ? '' : String(features);
       var lowered = name.toLowerCase();
+      var trimmedHref = href.replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '');
+      if (trimmedHref.slice(0, 11).toLowerCase() === 'javascript:') {
+        var cspDocument = globalThis.document || null;
+        if (cspDocument && typeof globalThis.__zipCSPAllowInline === 'function' &&
+            globalThis.__zipCSPAllowInline(
+              cspDocument, 'javascript', null, trimmedHref,
+              {sample: trimmedHref}) === false) {
+          return null;
+        }
+        var jsSource = trimmedHref.slice(11);
+        try {
+          jsSource = decodeURIComponent(jsSource);
+        } catch (error) {}
+        try {
+          var trusted = globalThis.__zipEvalTrusted;
+          if (typeof trusted === 'function') {
+            var openerFunction = trusted('(function(opener){' + jsSource + '\n})');
+            if (typeof openerFunction === 'function') {
+              openerFunction.call(view, view);
+            }
+          } else {
+            (0, eval)(jsSource);
+          }
+        } catch (error) {}
+        return view;
+      }
       if (RESERVED_TARGETS[lowered] === true) {
         // With no parent, `_self`, `_parent` and `_top` all name this window.
         if (lowered !== '_blank') {

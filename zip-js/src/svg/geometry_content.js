@@ -30,6 +30,20 @@
       if (typeof node.getAttribute === 'function') {
         parts.push(node.getAttribute('class') || '', node.getAttribute('style') || '',
           node.getAttribute('dir') || '', node.getAttribute('direction') || '');
+        var flags = ['open', 'popover', 'inert', 'hidden', 'closedby',
+          'disabled', 'checked', 'selected'];
+        for (var f = 0; f < flags.length; f++) {
+          var flagValue = node.getAttribute(flags[f]);
+          if (flagValue !== null && flagValue !== undefined) {
+            parts.push(flags[f] + '=' + flagValue);
+          }
+        }
+        if (node.localName === 'dialog' && typeof node.matches === 'function') {
+          try { parts.push('modal=' + (node.matches(':modal') ? '1' : '0')); } catch (error) {}
+        }
+        if (typeof node.matches === 'function') {
+          try { parts.push('popoveropen=' + (node.matches(':popover-open') ? '1' : '0')); } catch (error) {}
+        }
       }
       node = node.parentNode;
       depth++;

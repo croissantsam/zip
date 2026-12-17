@@ -77,6 +77,14 @@ const CLASSES: &str = r#"
     writable: true, configurable: true
   });
   // `document.forms` is the live collection of the forms of the document.
+  Object.defineProperty(Document.prototype, 'scrollingElement', {
+    get: function () {
+      if (this.compatMode === 'BackCompat') return this.body || this.documentElement;
+      return this.documentElement || this.body;
+    },
+    enumerable: true, configurable: true
+  });
+  // `document.forms` is the live collection of the forms of the document.
   Object.defineProperty(Document.prototype, 'forms', {
     get: function () { return globalThis.__zipDocumentForms(this); },
     configurable: true
@@ -237,20 +245,32 @@ const CLASSES: &str = r#"
   };
 
   // `execCommand('selectAll')`: the value of a focused text control, or the
-  // contents of the body of a design-mode document.
+  // contents of the topmost modal dialog, or the body of the document.
   globalThis.__zipSelectAll = function (document) {
     var control = focusedControl(document);
     if (control !== null) {
       control.select();
       return true;
     }
-    if (DESIGN_MODE.get(document) !== true) return false;
     var selection = typeof globalThis.getSelection === 'function'
       ? globalThis.getSelection() : null;
     var body = document.body;
     if (selection === null || selection === undefined || body === null) return false;
+    var target = body;
+    var topLayer = globalThis.__zipDialogTopLayer;
+    if (Array.isArray(topLayer)) {
+      for (var index = topLayer.length - 1; index >= 0; index--) {
+        var dialog = topLayer[index];
+        if (dialog !== null && dialog !== undefined && dialog.isConnected === true &&
+            dialog.ownerDocument === document && typeof dialog.matches === 'function' &&
+            dialog.matches(':modal') === true) {
+          target = dialog;
+          break;
+        }
+      }
+    }
     var range = document.createRange();
-    range.selectNodeContents(body);
+    range.selectNodeContents(target);
     selection.removeAllRanges();
     selection.addRange(range);
     return true;

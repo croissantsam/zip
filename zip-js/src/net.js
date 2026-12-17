@@ -2347,7 +2347,7 @@
   // Runs fetch. An internal caller with `readable` true reads the body of a
   // `no-cors` response to another origin, as a classic script or an image
   // load does before the page sees anything.
-  function fetchInternal(input, init, readable, exactReferrer, kind, extraCsp) {
+  function fetchInternal(input, init, readable, exactReferrer, kind, extraCsp, exposeRedirect) {
     return new Promise(function (resolve, reject) {
       var request;
       try {
@@ -2459,6 +2459,7 @@
         method: record.method,
         mode: record.mode,
         readable: readable,
+        exposeRedirect: exposeRedirect === true,
         redirect: record.redirect,
         signal: signal,
         onAbort: null,
@@ -2602,6 +2603,22 @@
     var opaqueOrigin = finalOrigin === null || finalOrigin === 'null';
     var same = opaqueOrigin || sameOrigin(pageHref, finalUrl);
     var crossed = !opaqueOrigin && chainCrossedOrigin(urlList, pageHref);
+    if (status >= 300 && status <= 399 && pending.exposeRedirect === true) {
+      pending.resolve(responseFor({
+        status: status,
+        statusText: typeof statusText === 'string' ? statusText : '',
+        type: 'basic',
+        url: finalUrl,
+        redirected: redirected === true,
+        nullBody: false,
+        signal: pending.signal,
+        state: { list: parseHeaders(flatHeaders), guard: 'immutable' },
+        bodyUsed: false,
+        buffer: fromByteStringBody(typeof bodyText === 'string' ? bodyText : ''),
+        stream: null
+      }));
+      return;
+    }
     if (status >= 300 && status <= 399) {
       // `error` turns a redirect into a network error, and `manual` hands the
       // page an opaque redirect: no status, no header, no body.
@@ -2728,6 +2745,32 @@
   globalThis.fetch = fetch;
   globalThis.__zipFetchReadable = function (input, init) {
     return fetchInternal(input, init, true, false, 'none');
+  };
+  globalThis.__zipFetchScript = function (input, init, check) {
+    var base = typeof input === 'string' ? input
+      : (input && typeof input.url === 'string' ? input.url : String(input));
+    var options = {};
+    if (init) {
+      for (var key in init) options[key] = init[key];
+    }
+    options.redirect = 'manual';
+    function step(url, hops) {
+      return fetchInternal(url, options, true, false, 'none', undefined, true)
+        .then(function (response) {
+          if (response.status >= 300 && response.status <= 399) {
+            if (hops >= 20) throw new TypeError('Failed to fetch');
+            var location = response.headers.get('location');
+            if (!location) throw new TypeError('Failed to fetch');
+            var next = new URL(location, url).href;
+            if (typeof check === 'function' && check(next) === false) {
+              throw new TypeError('Failed to fetch');
+            }
+            return step(next, hops + 1);
+          }
+          return response;
+        });
+    }
+    return step(base, 0);
   };
   // Loads a style sheet or a resource that a style sheet names. The request
   // keeps the referrer of the style sheet and its policy.

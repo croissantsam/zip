@@ -157,7 +157,34 @@ pub(crate) fn eval_in_frame_realm(scope: &mut PinScope<'_, '_>, root: NodeId, so
     };
     let context = FRAME_REALMS.with(|cell| Local::new(scope, &cell.borrow()[index].1));
     let scope = &mut v8::ContextScope::new(scope, context);
-    let _ = super::eval_in_scope(scope, source);
+    if let Err(error) = super::eval_in_scope(scope, source)
+        && std::env::var_os("ZIP_HARNESS_DEBUG").is_some()
+    {
+        eprintln!("frame script error: {error}");
+    }
+}
+
+/// Runs `source` as an ES module in the realm of the frame document `root`.
+pub(crate) fn eval_module_in_frame_realm(
+    scope: &mut PinScope<'_, '_>,
+    root: NodeId,
+    source: &str,
+    base: &str,
+    page: &str,
+    policy: &str,
+) {
+    let index =
+        FRAME_REALMS.with(|cell| cell.borrow().iter().position(|(id, _)| *id == root.get()));
+    let Some(index) = index else {
+        return;
+    };
+    let context = FRAME_REALMS.with(|cell| Local::new(scope, &cell.borrow()[index].1));
+    let scope = &mut v8::ContextScope::new(scope, context);
+    if let Err(error) = super::es_modules::evaluate_module(scope, source, base, page, policy)
+        && std::env::var_os("ZIP_HARNESS_DEBUG").is_some()
+    {
+        eprintln!("frame module error: {error}");
+    }
 }
 
 /// Reads the wrapper of one node from the page cache.

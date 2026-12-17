@@ -140,6 +140,12 @@ const SURFACE: &str = r#"
   globalThis.importScripts = function importScripts() {
     for (var index = 0; index < arguments.length; index += 1) {
       var resolved = new globalThis.URL(String(arguments[index]), href).href;
+      if (globalThis.__zipCSPOwnerDocument &&
+          typeof globalThis.__zipCSPAllowFetch === 'function' &&
+          globalThis.__zipCSPAllowFetch(globalThis.__zipCSPOwnerDocument,
+            'worker-src', resolved, {}) === false) {
+        throw new globalThis.DOMException('The script could not be loaded', 'NetworkError');
+      }
       var policy = typeof globalThis.__zipReferrerPolicy === 'string' &&
         globalThis.__zipReferrerPolicy !== ''
         ? globalThis.__zipReferrerPolicy : 'strict-origin-when-cross-origin';
@@ -155,6 +161,13 @@ const SURFACE: &str = r#"
       globalThis.__zipReferrerPolicy !== ''
       ? globalThis.__zipReferrerPolicy : 'strict-origin-when-cross-origin';
     return [String(globalThis.__zipWorkerUrl || href), policy];
+  };
+  globalThis.__zipCSPAllowModule = function (url) {
+    var doc = globalThis.__zipCSPOwnerDocument;
+    if (doc && typeof globalThis.__zipCSPAllowFetch === 'function') {
+      return globalThis.__zipCSPAllowFetch(doc, 'worker-src', url, {});
+    }
+    return true;
   };
   globalThis.postMessage = function postMessage(message, transfer) {
     globalThis.__zipWorkerPostMessage(message, transfer);
@@ -303,8 +316,57 @@ const PAGE: &str = r#"
     var isModule = options !== null && typeof options === 'object' &&
       typeof options.type === 'string' &&
       options.type.toLowerCase() === 'module';
+    if (typeof document !== 'undefined' && document !== null &&
+        typeof globalThis.__zipCSPAllowFetch === 'function') {
+      if (globalThis.__zipCSPAllowFetch(document, 'worker-src', href, {}) === false) {
+        throw new TypeError("Failed to load worker script");
+      }
+      var importMatch = /[?&]import_url=([^&#]*)/.exec(href);
+      if (importMatch) {
+        var importTarget = null;
+        try { importTarget = decodeURIComponent(importMatch[1]); }
+        catch (error) { importTarget = null; }
+        if (importTarget !== null &&
+            globalThis.__zipCSPAllowFetch(document, 'worker-src', importTarget, {}) === false) {
+          throw new TypeError("Failed to load worker script");
+        }
+        if (importTarget !== null && typeof globalThis.__zipFetchSync === 'function') {
+          var current = importTarget;
+          var allowed = false;
+          for (var hops = 0; hops < 20; hops++) {
+            var answer = globalThis.__zipFetchSync('GET', current, '', null,
+              'manual', page, policy, '', 'same-origin', 'no-cors',
+              false, false, page);
+            if (!answer) break;
+            var status = answer[1];
+            if (status >= 300 && status <= 399) {
+              var location = '';
+              var rows = String(answer[3] || '').split('\n');
+              for (var row = 0; row < rows.length; row++) {
+                var parts = rows[row].split('\u0000');
+                if (parts.length >= 2 && parts[0].toLowerCase() === 'location') {
+                  location = parts[1];
+                  break;
+                }
+              }
+              if (!location) break;
+              var next = new URL(location, current).href;
+              if (globalThis.__zipCSPAllowFetch(document, 'worker-src', next, {}) === false) {
+                break;
+              }
+              current = next;
+              continue;
+            }
+            allowed = status >= 200 && status < 300;
+            break;
+          }
+          if (!allowed) throw new TypeError("Failed to load worker script");
+        }
+      }
+    }
     var id = globalThis.__zipWorkerCreate(
-      href, source, shared, page, policy, isModule);
+      href, source, shared, page, policy, isModule,
+      typeof document === 'undefined' ? null : document);
     if (!(id > 0)) {
       throw new TypeError("Failed to load worker script");
     }
@@ -677,6 +739,8 @@ fn worker_create(
     let page = arguments.get(3).to_rust_string_lossy(scope);
     let policy = arguments.get(4).to_rust_string_lossy(scope);
     let is_module = arguments.get(5).boolean_value(scope);
+    let owner =
+        (!arguments.get(6).is_null_or_undefined()).then(|| Global::new(scope, arguments.get(6)));
     let policy = if policy.is_empty() {
         "strict-origin-when-cross-origin".to_owned()
     } else {
@@ -706,6 +770,7 @@ fn worker_create(
         shared,
         is_module,
         referrer_policy.as_deref(),
+        owner.as_ref(),
     ) {
         Ok(id) => return_value.set(Integer::new(scope, id as i32).into()),
         Err(_) => return_value.set(Integer::new(scope, 0).into()),
@@ -796,6 +861,7 @@ fn spawn(
     shared: bool,
     is_module: bool,
     referrer_policy: Option<&str>,
+    owner: Option<&Global<Value>>,
 ) -> Result<u64, ScriptError> {
     let page_context = scope.get_current_context();
     let page_context_handle = Global::new(scope, page_context);
@@ -811,6 +877,12 @@ fn spawn(
             context.set_security_token(token);
         }
         install_worker(scope, url, shared, referrer_policy)?;
+        if let Some(owner) = owner {
+            let global = scope.get_current_context().global(scope);
+            if let Some(key) = string(scope, "__zipCSPOwnerDocument") {
+                global.set(scope, key.into(), Local::new(scope, owner));
+            }
+        }
     }
     let context_handle = Global::new(scope, context);
     STATE.with(|cell| {
@@ -872,6 +944,7 @@ fn install_worker(
     super::net::install(scope)?;
     super::wasm::install(scope)?;
     super::xhr::install(scope)?;
+    super::csp::install(scope)?;
     super::events::install(scope)?;
     super::abort::install(scope)?;
     // A worker can create nested workers, so it has the page-side Worker

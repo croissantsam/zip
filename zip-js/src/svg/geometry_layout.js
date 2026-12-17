@@ -233,6 +233,36 @@
     };
     return box;
   }
+  function flatElementChildren(element) {
+    var root = element.shadowRoot !== null && element.shadowRoot !== undefined &&
+      element.shadowRoot.childNodes ? element.shadowRoot : element;
+    var nodes = root.childNodes;
+    var out = [];
+    if (!nodes) return out;
+    for (var index = 0; index < nodes.length; index++) {
+      var node = nodes[index];
+      if (node.nodeType !== 1) continue;
+      if (node.localName === 'slot' && typeof node.assignedNodes === 'function') {
+        var assigned = [];
+        try { assigned = node.assignedNodes({flatten: true}); } catch (error) { assigned = []; }
+        for (var ai = 0; ai < assigned.length; ai++) {
+          if (assigned[ai].nodeType === 1) out.push(assigned[ai]);
+        }
+      } else {
+        out.push(node);
+      }
+    }
+    return out;
+  }
+  function htmlTextSize(element) {
+    if (typeof globalThis.__zipSvgHtmlTextLayout !== 'function') return {width: 0, height: 0};
+    try {
+      var layout = globalThis.__zipSvgHtmlTextLayout(element);
+      return layout || {width: 0, height: 0};
+    } catch (error) {
+      return {width: 0, height: 0};
+    }
+  }
   function outerHintWidth(element, basis) {
     if (element.namespaceURI === SVG_NS && element.localName === 'svg') {
       var margin = parseSides(element, 'margin', basis, 0);
@@ -251,12 +281,16 @@
       var ownWidth = parseLength(styleValue(element, 'width'), basis);
       if (ownWidth === null) {
         ownWidth = 0;
-        var children = element.children;
-        if (children) {
+        if (isInlineHtmlElement(element) &&
+            typeof globalThis.__zipSvgHtmlInlineWidth === 'function') {
+          ownWidth = globalThis.__zipSvgHtmlInlineWidth(element);
+        } else {
+          var children = flatElementChildren(element);
           for (var index = 0; index < children.length; index++) {
             if (!isRendered(children[index])) continue;
             ownWidth = Math.max(ownWidth, outerHintWidth(children[index], basis));
           }
+          ownWidth = Math.max(ownWidth, htmlTextSize(element).width || 0);
         }
       }
       return ownMargin.left + ownMargin.right + ownPadding.left + ownPadding.right +
@@ -355,13 +389,16 @@
     }
     var absolute = position === 'absolute' || position === 'fixed';
     var width = parseLength(styleValue(element, 'width'), basis);
-    var height = parseLength(styleValue(element, 'height'), basis);
+    var heightBasis = parentBox.contentHeight;
+    var height = parseLength(styleValue(element, 'height'), heightBasis);
     var contentWidth;
     var borderX;
     var borderY;
     if (absolute) {
       var cb = position === 'fixed' ? viewport :
         (positionedAncestor ? positionedAncestor.paddingBox : viewport);
+      heightBasis = cb.height;
+      height = parseLength(styleValue(element, 'height'), heightBasis);
       var left = parseLength(styleValue(element, 'left'), cb.width);
       var top = parseLength(styleValue(element, 'top'), cb.height);
       if (left === null || top === null) {
@@ -378,13 +415,14 @@
       borderY = cb.y + top + margin.top;
       if (width === null) {
         contentWidth = 0;
-        var children = element.children;
-        if (children) {
-          for (var index = 0; index < children.length; index++) {
-            if (!isRendered(children[index])) continue;
-            contentWidth = Math.max(contentWidth,
-              outerHintWidth(children[index], cb.width));
-          }
+        var children = flatElementChildren(element);
+        for (var index = 0; index < children.length; index++) {
+          if (!isRendered(children[index])) continue;
+          contentWidth = Math.max(contentWidth,
+            outerHintWidth(children[index], cb.width));
+        }
+        if (element.namespaceURI === HTML_NS) {
+          contentWidth = Math.max(contentWidth, htmlTextSize(element).width || 0);
         }
       } else {
         contentWidth = Math.max(0, width);
@@ -397,6 +435,18 @@
           padding.left - padding.right - border.left - border.right);
       } else {
         contentWidth = Math.max(0, width);
+      }
+    }
+    if (element.namespaceURI === HTML_NS) {
+      var maxWidthLimit = parseLength(styleValue(element, 'max-width'), basis);
+      if (maxWidthLimit !== null && maxWidthLimit >= 0 && contentWidth > maxWidthLimit) {
+        contentWidth = maxWidthLimit;
+      }
+      if (height !== null) {
+        var maxHeightLimit = parseLength(styleValue(element, 'max-height'), heightBasis);
+        if (maxHeightLimit !== null && maxHeightLimit >= 0 && height > maxHeightLimit) {
+          height = maxHeightLimit;
+        }
       }
     }
     if (element.namespaceURI === HTML_NS && element.localName === 'object') {
@@ -437,8 +487,8 @@
         element.matches(':modal') === true;
       var dialogDx = hasLeft ? 0 : (viewport.width - box.width) / 2 - box.x;
       var dialogDy = 0;
-      if (!hasTop) {
-        dialogDy = modalDialog ? (viewport.height - box.height) / 2 - box.y : -box.y;
+      if (!hasTop && modalDialog) {
+        dialogDy = (viewport.height - box.height) / 2 - box.y;
       }
       if (dialogDx !== 0 || dialogDy !== 0) {
         shiftSubtree(element, dialogDx, dialogDy, boxes);
@@ -570,7 +620,7 @@
     var havePrevious = false;
     var inlineCursor = 0;
     var inlineHeight = 0;
-    var children = parent.children;
+    var children = flatElementChildren(parent);
     if (!children) return flowY;
     for (var index = 0; index < children.length; index++) {
       var child = children[index];
@@ -620,8 +670,9 @@
             flowY -= Math.min(previousBottom, childMargin.top);
           }
         }
-        flowY = layoutBlock(child, parentBox, flowY, positionedAncestor, boxes, viewport);
+        var nextFlowY = layoutBlock(child, parentBox, flowY, positionedAncestor, boxes, viewport);
         if (!childOutOfFlow) {
+          flowY = nextFlowY;
           var ownMargin = parseSides(child, 'margin', parentBox.contentWidth, 0);
           if (child.localName === 'body' && !hasMarginDeclaration(child)) {
             ownMargin = {top: 8, right: 8, bottom: 8, left: 8};
@@ -631,12 +682,34 @@
         }
       }
     }
+    var directText = false;
+    if (parent.namespaceURI === HTML_NS && parent.childNodes) {
+      for (var ti = 0; ti < parent.childNodes.length; ti++) {
+        var textNode = parent.childNodes[ti];
+        if (textNode.nodeType === 3 && /\S/.test(String(textNode.data || textNode.textContent || ''))) {
+          directText = true;
+          break;
+        }
+      }
+    }
+    if (directText) {
+      var textHeight = htmlTextSize(parent).height || 0;
+      if (textHeight > 0) {
+        if (inlineHeight > 0) {
+          flowY += Math.max(inlineHeight, textHeight);
+          inlineHeight = 0;
+        } else {
+          flowY += textHeight;
+        }
+      }
+    }
     if (inlineHeight > 0) flowY += inlineHeight;
     return flowY;
   }
   var LAYOUT_CACHE = new WeakMap();
   var LAYOUT_ATTRS = ['width', 'height', 'x', 'y', 'rx', 'ry', 'cx', 'cy', 'r',
     'viewBox', 'preserveAspectRatio', 'transform', 'style', 'class', 'hidden',
+    'open', 'popover',
     'display', 'position', 'top', 'left', 'right', 'bottom', 'margin',
     'padding', 'border', 'font', 'font-size'];
   function layoutSignature(root) {
@@ -653,6 +726,12 @@
           if (value !== null && value !== undefined) parts.push(LAYOUT_ATTRS[a] + '=' + value);
         }
       }
+      if (name === 'dialog' && typeof element.matches === 'function') {
+        try { parts.push('modal=' + (element.matches(':modal') ? '1' : '0')); } catch (error) {}
+      }
+      if (typeof element.matches === 'function') {
+        try { parts.push('popoveropen=' + (element.matches(':popover-open') ? '1' : '0')); } catch (error) {}
+      }
       if (name === 'style' && element.textContent) parts.push('t=' + element.textContent.length + ':' + element.textContent.slice(0, 4096));
       if (name === 'object') {
         try {
@@ -665,12 +744,10 @@
           }
         } catch (error) {}
       }
-      var children = element.children;
-      if (children !== null && children !== undefined) {
-        parts.push('[');
-        for (var c = 0; c < children.length; c++) walk(children[c]);
-        parts.push(']');
-      }
+      var children = flatElementChildren(element);
+      parts.push('[');
+      for (var c = 0; c < children.length; c++) walk(children[c]);
+      parts.push(']');
     }
     walk(root);
     return parts.join('\u0001');
@@ -774,11 +851,6 @@
   function elementClientRect(element) {
     if (element.isConnected !== true) return null;
     if (inSkippedSubtree(element)) return null;
-    if (element.namespaceURI === HTML_NS && isInlineHtmlElement(element) &&
-        typeof globalThis.__zipSvgHtmlTextLayout === 'function') {
-      var inlineLayout = globalThis.__zipSvgHtmlTextLayout(element);
-      return boxOf(0, 0, inlineLayout.width || 0, inlineLayout.height || 0);
-    }
     var boxes = layoutDocumentBoxes(element);
     var box = boxes.get(element);
     if (box !== undefined) {
@@ -881,6 +953,24 @@
     }
     return {left: left, top: top, width: rect.width, height: rect.height};
   }
+  Object.defineProperty(Element.prototype, 'offsetParent', {
+    configurable: true, enumerable: true,
+    get: function () {
+      if (this === null || typeof this !== 'object' || this.nodeType !== 1) return null;
+      if (styleValue(this, 'position').toLowerCase() === 'fixed') return null;
+      var parent = this.parentElement;
+      while (parent !== null && parent !== undefined) {
+        var position = styleValue(parent, 'position').toLowerCase();
+        if (position === 'absolute' || position === 'relative' ||
+            position === 'fixed' || position === 'sticky' ||
+            parent.localName === 'body' || parent.localName === 'html') {
+          return parent;
+        }
+        parent = parent.parentElement;
+      }
+      return null;
+    }
+  });
   ['offsetWidth', 'offsetHeight', 'offsetLeft', 'offsetTop'].forEach(function (name) {
     var prop = name === 'offsetWidth' ? 'width' : name === 'offsetHeight' ? 'height'
       : name === 'offsetLeft' ? 'left' : 'top';

@@ -1062,6 +1062,10 @@ pub(crate) fn parse_html_live(scope: &mut PinScope<'_, '_>, input: &str) {
     );
     let _ = super::eval_in_scope(
         scope,
+        "if (globalThis.__zipCSPCheckDocumentHandlers) { globalThis.__zipCSPCheckDocumentHandlers(document); }",
+    );
+    let _ = super::eval_in_scope(
+        scope,
         "if (globalThis.__zipDocumentConnected) { globalThis.__zipDocumentConnected(document); }",
     );
     let _ = super::eval_in_scope(

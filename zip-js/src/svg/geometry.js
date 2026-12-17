@@ -513,67 +513,64 @@
     collectIntersections(root, query, [1, 0, 0, 1, 0, 0], root, result);
     return result;
   }
-  var previousIntersection = Object.getOwnPropertyDescriptor(Element.prototype, 'checkIntersection');
-  Object.defineProperty(Element.prototype, 'checkIntersection', {
-    configurable: true, enumerable: true, writable: true,
-    value: function (element, rect) {
-      if (this !== null && typeof this === 'object' && this.namespaceURI === SVG_NS) {
-        if (element === null || element === undefined || typeof element !== 'object') {
-          throw new TypeError('checkIntersection requires an Element');
-        }
-        var query = rectOf(rect);
-        if (query === null) return false;
-        return checkNodeIntersection(element, query, [1, 0, 0, 1, 0, 0]);
+  function namedOperation(name, length, body) {
+    var wrapper = function () {
+      if (arguments.length < length) {
+        throw new TypeError(name + ' needs ' + length + ' arguments.');
       }
-      if (previousIntersection && typeof previousIntersection.value === 'function') {
-        return previousIntersection.value.apply(this, arguments);
-      }
-      return undefined;
+      return body.apply(this, arguments);
+    };
+    Object.defineProperty(wrapper, 'name', {value: name, configurable: true});
+    Object.defineProperty(wrapper, 'length', {value: length, configurable: true});
+    return wrapper;
+  }
+  function svgRoot(element) {
+    if (element === null || typeof element !== 'object' ||
+        element.namespaceURI !== SVG_NS || element.localName !== 'svg') {
+      throw new TypeError('Illegal invocation');
     }
+    return element;
+  }
+  var SVG_ROOT_PROTO = globalThis.SVGSVGElement.prototype;
+  Object.defineProperty(SVG_ROOT_PROTO, 'checkIntersection', {
+    configurable: true, enumerable: true, writable: true,
+    value: namedOperation('checkIntersection', 2, function (element, rect) {
+      svgRoot(this);
+      if (element === null || element === undefined || typeof element !== 'object') {
+        throw new TypeError('checkIntersection requires an Element');
+      }
+      var query = rectOf(rect);
+      if (query === null) return false;
+      return checkNodeIntersection(element, query, [1, 0, 0, 1, 0, 0]);
+    })
   });
-  var previousEnclosure = Object.getOwnPropertyDescriptor(Element.prototype, 'checkEnclosure');
-  Object.defineProperty(Element.prototype, 'checkEnclosure', {
+  Object.defineProperty(SVG_ROOT_PROTO, 'checkEnclosure', {
     configurable: true, enumerable: true, writable: true,
-    value: function (element, rect) {
-      if (this !== null && typeof this === 'object' && this.namespaceURI === SVG_NS) {
-        if (element === null || element === undefined || typeof element !== 'object') {
-          throw new TypeError('checkEnclosure requires an Element');
-        }
-        return true;
+    value: namedOperation('checkEnclosure', 2, function (element, rect) {
+      svgRoot(this);
+      if (element === null || element === undefined || typeof element !== 'object') {
+        throw new TypeError('checkEnclosure requires an Element');
       }
-      if (previousEnclosure && typeof previousEnclosure.value === 'function') {
-        return previousEnclosure.value.apply(this, arguments);
-      }
-      return undefined;
-    }
+      return true;
+    })
   });
-  var previousList = Object.getOwnPropertyDescriptor(Element.prototype, 'getIntersectionList');
-  Object.defineProperty(Element.prototype, 'getIntersectionList', {
+  Object.defineProperty(SVG_ROOT_PROTO, 'getIntersectionList', {
     configurable: true, enumerable: true, writable: true,
-    value: function (rect, referenceElement) {
-      if (this !== null && typeof this === 'object' && this.namespaceURI === SVG_NS) {
-        return getIntersectionList(this, rect, referenceElement);
-      }
-      if (previousList && typeof previousList.value === 'function') {
-        return previousList.value.apply(this, arguments);
-      }
-      return undefined;
-    }
+    value: namedOperation('getIntersectionList', 2, function (rect, referenceElement) {
+      svgRoot(this);
+      return getIntersectionList(this, rect, referenceElement);
+    })
   });
 
   API.transformGeometry = transformGeometry;
 
-  var previous = Object.getOwnPropertyDescriptor(Element.prototype, 'getBBox');
-  Object.defineProperty(Element.prototype, 'getBBox', {
+  Object.defineProperty(globalThis.SVGGraphicsElement.prototype, 'getBBox', {
     configurable: true, enumerable: true, writable: true,
-    value: function () {
-      if (this !== null && typeof this === 'object' && this.namespaceURI === SVG_NS) {
-        return makeBBox(this, arguments.length > 0 ? arguments[0] : undefined);
+    value: namedOperation('getBBox', 0, function () {
+      if (this === null || typeof this !== 'object' || this.namespaceURI !== SVG_NS) {
+        throw new TypeError('Illegal invocation');
       }
-      if (previous && typeof previous.value === 'function') {
-        return previous.value.apply(this, arguments);
-      }
-      return undefined;
-    }
+      return makeBBox(this, arguments.length > 0 ? arguments[0] : undefined);
+    })
   });
 })();

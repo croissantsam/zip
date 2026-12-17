@@ -101,6 +101,10 @@ const CLASSES: &str = r#"
   }
 
   accessor(ShadowRoot.prototype, 'host', function () { return recordOf(this).host; });
+  accessor(ShadowRoot.prototype, 'activeElement', function () {
+    var helper = globalThis.__zipShadowRootActiveElement;
+    return typeof helper === 'function' ? helper(this) : null;
+  });
   accessor(ShadowRoot.prototype, 'mode', function () { return recordOf(this).mode; });
   accessor(ShadowRoot.prototype, 'clonable', function () { return recordOf(this).clonable === true; });
   accessor(ShadowRoot.prototype, 'delegatesFocus', function () { return recordOf(this).delegatesFocus === true; });

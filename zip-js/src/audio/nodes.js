@@ -1791,6 +1791,9 @@ AnalyserNode.prototype._process = function (inputs, outputs, start, count) {
 };
 
 AnalyserNode.prototype.getFloatFrequencyData = function (array) {
+  if (this._context && typeof this._context._advanceRealtimeForRead === 'function') {
+    this._context._advanceRealtimeForRead();
+  }
   var bins = this._magnitudes;
   for (var index = 0; index < array.length; ++index) {
     var magnitude = index < bins.length ? bins[index] : 0;
@@ -1803,6 +1806,9 @@ AnalyserNode.prototype.getFloatFrequencyData = function (array) {
   }
 };
 AnalyserNode.prototype.getByteFrequencyData = function (array) {
+  if (this._context && typeof this._context._advanceRealtimeForRead === 'function') {
+    this._context._advanceRealtimeForRead();
+  }
   var bins = this._magnitudes;
   var range = this._maxDecibels - this._minDecibels;
   for (var index = 0; index < array.length; ++index) {
@@ -2613,13 +2619,27 @@ function MediaElementAudioSourceNode(context, options) {
   this._interfaceName = 'MediaElementAudioSourceNode';
   this._mediaElement = options.mediaElement;
   this._fixedChannelCount = true;
+  this._outputChannels = 1;
+  if (typeof mediaElementEnsure === 'function') {
+    var record = mediaElementEnsure(options.mediaElement);
+    record.sources.push(this);
+    if (record.channels > 0) {
+      this._outputChannels = record.channels;
+    } else if (record.srcObject !== null) {
+      this._outputChannels = 2;
+    }
+  }
 }
 MediaElementAudioSourceNode.prototype = Object.create(AudioNode.prototype);
 MediaElementAudioSourceNode.prototype.constructor = MediaElementAudioSourceNode;
 Object.defineProperty(MediaElementAudioSourceNode.prototype, 'mediaElement', {
   get: function () { return this._mediaElement; }, configurable: true
 });
-MediaElementAudioSourceNode.prototype._process = function (inputs, outputs) {
+MediaElementAudioSourceNode.prototype._process = function (inputs, outputs, start, count) {
+  if (typeof mediaElementProcess === 'function') {
+    mediaElementProcess(this, outputs, start, count);
+    return;
+  }
   for (var channel = 0; channel < outputs[0].length; ++channel) {
     outputs[0][channel].fill(0);
   }
@@ -2670,18 +2690,50 @@ MediaStreamAudioSourceNode.prototype._process = function (inputs, outputs, start
   var ring2 = destination._ring2;
   var ringSize = destination._ringSize;
   var sameContext = this._context === destContext;
+  if (!sameContext) {
+    if (destContext._state !== 'running' || destContext._closing) {
+      out.length = 0;
+      return;
+    }
+    if (!destContext._inRender && typeof renderQuantum === 'function') {
+      renderQuantum(destContext);
+    }
+    written = destination._writtenUntil || 0;
+    if (written <= 0) {
+      out.length = 0;
+      return;
+    }
+    var sourceCount = Math.max(1, Math.round(count * destContext._sampleRate / this._context._sampleRate));
+    var startFrame = written - sourceCount;
+    if (startFrame < 0) {
+      startFrame = 0;
+    }
+    for (var channel = 0; channel < out.length; ++channel) {
+      var target = out[channel];
+      var sourceRing = channel > 0 && ring2 ? ring2 : ring;
+      for (var index = 0; index < count; ++index) {
+        var position = startFrame + index * sourceCount / count;
+        var lower = Math.floor(position);
+        var upper = Math.min(lower + 1, written - 1);
+        if (lower < 0 || lower < written - ringSize) {
+          continue;
+        }
+        var lowerSlot = lower % ringSize;
+        var upperSlot = upper % ringSize;
+        var fraction = position - lower;
+        var sample = sourceRing[lowerSlot] + (sourceRing[upperSlot] - sourceRing[lowerSlot]) * fraction;
+        target[index] = f32(target[index] + sample);
+      }
+    }
+    return;
+  }
   for (var channel = 0; channel < out.length; ++channel) {
     var target = out[channel];
     var sourceRing = channel > 0 && ring2 ? ring2 : ring;
     for (var index = 0; index < count; ++index) {
-      var destFrame;
-      if (sameContext) {
-        destFrame = start + index;
-        if (destFrame >= written) {
-          destFrame -= count;
-        }
-      } else {
-        destFrame = written - count + index;
+      var destFrame = start + index;
+      if (destFrame >= written) {
+        destFrame -= count;
       }
       if (destFrame < 0 || destFrame < written - ringSize) {
         continue;

@@ -100,7 +100,7 @@ function workletPostToPort(port, message, transfer) {
   }
   var data = workletCloneMessage(message, transfer);
   setTimeout(function () {
-    if (port._closed || target._closed) {
+    if (target._closed) {
       return;
     }
     var event = new MessageEvent('message', { data: data });
@@ -382,6 +382,7 @@ function AudioWorklet(context, token) {
     workletRegisterProcessor(state, name, constructor);
   };
   scope.port = state.sharedPort;
+  scope.postMessage = function () {};
   scope.globalThis = scope;
   scope.self = scope;
   this._scope = scope;
@@ -394,43 +395,122 @@ Object.defineProperty(AudioWorklet.prototype, 'port', {
 Worklet.prototype.addModule = function (url) {
   var audioWorklet = this;
   var state = this._state;
+  var doc = typeof document === 'undefined' ? null : document;
+  var base = doc && (doc.URL || doc.baseURI) ||
+    (typeof location === 'object' && location && location.href) || '';
   var href;
   try {
-    href = String(url);
+    href = new URL(String(url), base).href;
   } catch (error) {
     return Promise.reject(error);
   }
   if (audioWorklet._modules.indexOf(href) !== -1) {
     return Promise.resolve();
   }
-  var source;
-  try {
-    source = workletReadModuleSource(href);
-  } catch (error) {
-    return Promise.reject(error);
-  }
-  if (typeof source !== 'string') {
+  if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
+      globalThis.__zipCSPAllowFetch(doc, 'script-src', href, {}) === false) {
     return Promise.reject(audioDomError('InvalidStateError', 'The worklet module could not be loaded'));
   }
-  return new Promise(function (resolve, reject) {
-    Promise.resolve().then(function () {
-      var previous = state.moduleUrl;
-      state.moduleUrl = href;
-      try {
-        var factory = new Function(
-          'scope',
-          'with (scope) {\n' + source + '\n}\n//# sourceURL=' + href
-        );
-        factory.call(state.sharedPort, audioWorklet._scope);
-      } catch (error) {
-        reject(error);
-        return;
-      } finally {
-        state.moduleUrl = previous;
-      }
-      audioWorklet._modules.push(href);
-      resolve();
+  var evaluate = function (source) {
+    return new Promise(function (resolve, reject) {
+      Promise.resolve().then(function () {
+        var previous = state.moduleUrl;
+        state.moduleUrl = href;
+        try {
+          var code = '(function(scope){with (scope) {\n' + source +
+            '\n}\n//# sourceURL=' + href + '\n})';
+          var factory = typeof globalThis.__zipEvalTrusted === 'function'
+            ? globalThis.__zipEvalTrusted(code)
+            : new Function('scope', 'with (scope) {\n' + source +
+                '\n}\n//# sourceURL=' + href);
+          factory.call(state.sharedPort, audioWorklet._scope);
+        } catch (error) {
+          reject(error);
+          return;
+        } finally {
+          state.moduleUrl = previous;
+        }
+        audioWorklet._modules.push(href);
+        resolve();
+      });
     });
+  };
+  if (href.indexOf('data:') === 0) {
+    var comma = href.indexOf(',');
+    var text = null;
+    if (comma >= 0) {
+      try {
+        var meta = href.slice(5, comma);
+        var body = href.slice(comma + 1);
+        text = meta.indexOf(';base64') >= 0 ? atob(body) : decodeURIComponent(body);
+      } catch (error) { text = null; }
+    }
+    if (text === null) {
+      return Promise.reject(audioDomError('InvalidStateError', 'The worklet module could not be loaded'));
+    }
+    var match = /import\s+['"]([^'"]+)['"]/.exec(text);
+    if (!match) return Promise.resolve();
+    var target;
+    try {
+      target = new URL(match[1], base).href;
+    } catch (error) {
+      return Promise.reject(audioDomError('InvalidStateError', 'The worklet module could not be loaded'));
+    }
+    if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
+        globalThis.__zipCSPAllowFetch(doc, 'script-src', target, {}) === false) {
+      return Promise.reject(audioDomError('InvalidStateError', 'The worklet module could not be loaded'));
+    }
+    if (typeof globalThis.__zipFetchScript === 'function') {
+      var dataCheck = function (next) {
+        if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
+            globalThis.__zipCSPAllowFetch(doc, 'script-src', next, {}) === false) {
+          return false;
+        }
+        return true;
+      };
+      return globalThis.__zipFetchScript(target, {
+        method: 'GET', mode: 'no-cors', credentials: 'same-origin'
+      }, dataCheck).then(function (response) {
+        if (!response || response.ok === false) {
+          throw audioDomError('InvalidStateError', 'The worklet module could not be loaded');
+        }
+        return undefined;
+      }, function () {
+        throw audioDomError('InvalidStateError', 'The worklet module could not be loaded');
+      });
+    }
+    return Promise.resolve();
+  }
+  if (href.indexOf('blob:') === 0 || typeof globalThis.__zipFetchScript !== 'function') {
+    var source;
+    try {
+      source = workletReadModuleSource(href);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+    if (typeof source !== 'string') {
+      return Promise.reject(audioDomError('InvalidStateError', 'The worklet module could not be loaded'));
+    }
+    return evaluate(source);
+  }
+  var check = function (next) {
+    if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
+        globalThis.__zipCSPAllowFetch(doc, 'script-src', next, {}) === false) {
+      return false;
+    }
+    return true;
+  };
+  return globalThis.__zipFetchScript(href, {
+    method: 'GET', mode: 'no-cors', credentials: 'same-origin'
+  }, check).then(function (response) {
+    if (!response || response.ok === false) {
+      throw audioDomError('InvalidStateError', 'The worklet module could not be loaded');
+    }
+    return response.text();
+  }, function () {
+    throw audioDomError('InvalidStateError', 'The worklet module could not be loaded');
+  }).then(function (source) {
+    return evaluate(source);
   });
 };
 Object.defineProperty(AudioWorklet.prototype, Symbol.toStringTag, {

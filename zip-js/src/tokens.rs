@@ -364,6 +364,9 @@ const CLASSES: &str = r#"
   // The interface object is a global of its own, though a page reaches a list
   // through `classList`.
   globalThis.DOMTokenList = DOMTokenList;
+  globalThis.__zipTokenListFor = function (element, attribute) {
+    return listOf(element, attribute);
+  };
 })();
 "#;
 

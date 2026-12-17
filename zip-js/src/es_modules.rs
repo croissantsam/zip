@@ -51,11 +51,13 @@ fn resolve_specifier(base: &str, specifier: &str) -> Option<String> {
 
 /// Loads the source text of a module URL, decoded from `data:` or from the
 /// script loader of the host.
-fn load_module_source(url: &str, page: &str, policy: &str) -> Option<String> {
+fn load_module_source(url: &str, page: &str, policy: &str) -> Option<(String, String)> {
     if let Ok(parsed) = Url::parse(url)
         && let Ok(Some(data)) = DataUrl::parse(&parsed)
     {
-        return String::from_utf8(data.bytes().to_vec()).ok();
+        return String::from_utf8(data.bytes().to_vec())
+            .ok()
+            .map(|text| (text, url.to_owned()));
     }
     let request = crate::ScriptRequest {
         url: url.to_owned(),
@@ -66,7 +68,37 @@ fn load_module_source(url: &str, page: &str, policy: &str) -> Option<String> {
             policy.to_owned()
         },
     };
-    crate::load_script_resource(&request).map(|source| source.text)
+    let source = crate::load_script_resource(&request)?;
+    let final_url = if source.url.is_empty() {
+        url.to_owned()
+    } else {
+        source.url
+    };
+    Some((source.text, final_url))
+}
+
+/// Asks the current realm whether CSP allows a module URL.
+fn module_allowed(
+    scope: &mut PinScope<'_, '_>,
+    context: Local<'_, v8::Context>,
+    url: &str,
+) -> bool {
+    let global = context.global(scope);
+    let Some(key) = V8String::new(scope, "__zipCSPAllowModule") else {
+        return true;
+    };
+    let Some(value) = global.get(scope, key.into()) else {
+        return true;
+    };
+    let Ok(function) = Local::<v8::Function>::try_from(value) else {
+        return true;
+    };
+    let Some(argument) = V8String::new(scope, url) else {
+        return true;
+    };
+    function
+        .call(scope, global.into(), &[argument.into()])
+        .is_none_or(|value| value.is_true())
 }
 
 /// Compiles one module and keeps it alive while the graph is instantiated.
@@ -109,7 +141,10 @@ fn resolve_module_callback<'s>(
     let specifier = specifier.to_rust_string_lossy(scope);
     let env = current_env();
     let url = resolve_specifier(&env.base, &specifier)?;
-    let source = load_module_source(&url, &env.page, &env.policy)?;
+    let (source, final_url) = load_module_source(&url, &env.page, &env.policy)?;
+    if !module_allowed(scope, context, &final_url) {
+        return None;
+    }
     compile_module(scope, &source, &url)
 }
 
@@ -210,11 +245,16 @@ fn dynamic_import<'s>(
         resolver.reject(scope, message.into());
         return Some(promise);
     };
-    let Some(source) = load_module_source(&url, &page, &policy) else {
+    let Some((source, final_url)) = load_module_source(&url, &page, &policy) else {
         let message = V8String::new(scope, "cannot load module")?;
         resolver.reject(scope, message.into());
         return Some(promise);
     };
+    if !module_allowed(scope, context, &final_url) {
+        let message = V8String::new(scope, "cannot load module")?;
+        resolver.reject(scope, message.into());
+        return Some(promise);
+    }
     let previous = ENV.with(|cell| {
         cell.borrow_mut().replace(ModuleEnv {
             base: url.clone(),
