@@ -74,6 +74,7 @@ pub(crate) fn install_with_root(
     super::dataset::install(scope)?;
     super::order::install(scope)?;
     super::shadow::install(scope)?;
+    super::csp::install(scope)?;
     super::connection::install(scope)?;
     super::style::install(scope)?;
     super::animations::install(scope)?;
@@ -112,6 +113,7 @@ pub(crate) fn hide_interfaces(scope: &mut PinScope<'_, '_>) -> Result<(), Script
     const NAMES: &[&str] = &[
         "Event",
         "CustomEvent",
+        "SecurityPolicyViolationEvent",
         "Origin",
         "EventTarget",
         "AbortController",

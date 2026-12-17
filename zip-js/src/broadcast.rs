@@ -157,13 +157,14 @@ const CLASSES: &str = r#"
     configurable: true
   });
 
-  // The engine has no user activation yet, so both flags stay false.
+  // A trusted click in the harness sets the activation flag for the page.
   if (globalThis.navigator !== undefined && globalThis.navigator !== null) {
     Object.defineProperty(globalThis.navigator, 'userActivation', {
       get: function () {
+        var active = globalThis.__zipUserActivationActive === true;
         return {
-          isActive: false,
-          hasBeenActive: false
+          isActive: active,
+          hasBeenActive: active
         };
       },
       enumerable: true,

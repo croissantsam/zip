@@ -71,6 +71,19 @@
     return realNow.call(Date) + (amount > 0 ? Math.max(1, Math.ceil(amount / TIME_SCALE)) : 0);
   }
   function addTimer(callback, delay, repeat, network) {
+    if (typeof callback === 'string') {
+      var text = callback;
+      var doc = globalThis.document;
+      if (typeof globalThis.__zipCSPAllowEval === 'function' && doc &&
+          globalThis.__zipCSPAllowEval(doc, text) === false) {
+        return 0;
+      }
+      callback = function () {
+        var runner = globalThis.__zipEvalTrusted;
+        if (typeof runner === 'function') runner(text);
+        else (0, eval)(text);
+      };
+    }
     var id = timerIds++;
     if (typeof callback === 'function') {
       state.timers.push({
@@ -109,6 +122,7 @@
   globalThis.clearInterval = globalThis.clearTimeout;
   globalThis.requestAnimationFrame = function (callback) {
     return globalThis.setTimeout(function () {
+      advanceClock(16);
       callback(globalThis.performance.now());
     }, 0);
   };
@@ -116,7 +130,18 @@
   globalThis.queueMicrotask = globalThis.queueMicrotask || function (callback) {
     Promise.resolve().then(callback);
   };
-  globalThis.navigator = { userAgent: 'Zip/0.1', platform: '', language: 'en' };
+  if (globalThis.navigator === undefined || globalThis.navigator === null) {
+    globalThis.navigator = {};
+  }
+  if (globalThis.navigator.userAgent === undefined) {
+    try { globalThis.navigator.userAgent = 'Zip/0.1'; } catch (error) {}
+  }
+  if (globalThis.navigator.platform === undefined) {
+    try { globalThis.navigator.platform = ''; } catch (error) {}
+  }
+  if (globalThis.navigator.language === undefined) {
+    try { globalThis.navigator.language = 'en'; } catch (error) {}
+  }
   // The runner fires a delayed timer at once and advances this clock by the
   // delay, so a test that waits on real time (`step_timeout(..., 3000)` in the
   // cache cases) sees the page clock move as if the delay had elapsed. The
@@ -126,13 +151,70 @@
   globalThis.performance = globalThis.performance || {
     now: function () { return Date.now(); }
   };
+  var resourceEntries = [];
+  var observers = [];
+  function entryList(items) {
+    return {
+      getEntries: function () { return items.slice(); },
+      getEntriesByType: function (type) {
+        return items.filter(function (entry) { return entry.entryType === type; });
+      },
+      getEntriesByName: function (name) {
+        return items.filter(function (entry) { return entry.name === name; });
+      }
+    };
+  }
+  function notifyObservers() {
+    for (var index = 0; index < observers.length; index += 1) {
+      var observer = observers[index];
+      if (observer.active !== true) continue;
+      if (observer.types !== null && observer.types.indexOf('resource') < 0) continue;
+      try {
+        observer.callback(entryList(resourceEntries), observer);
+      } catch (error) {}
+    }
+  }
+  globalThis.__zipReportResourceTiming = function (name, initiatorType, duration) {
+    resourceEntries.push({
+      name: String(name),
+      entryType: 'resource',
+      initiatorType: String(initiatorType || ''),
+      startTime: 0,
+      duration: (Number(duration) || 0) * TIME_SCALE
+    });
+    notifyObservers();
+  };
   if (typeof globalThis.PerformanceObserver !== 'function') {
     globalThis.PerformanceObserver = function PerformanceObserver(callback) {
       this.callback = callback;
+      this.active = false;
+      this.types = null;
+      observers.push(this);
     };
-    globalThis.PerformanceObserver.prototype.observe = function () {};
-    globalThis.PerformanceObserver.prototype.disconnect = function () {};
-    globalThis.PerformanceObserver.prototype.takeRecords = function () { return []; };
+    globalThis.PerformanceObserver.prototype.observe = function (options) {
+      this.active = true;
+      if (options && typeof options.type === 'string') {
+        this.types = [options.type];
+      } else if (options && options.entryTypes && typeof options.entryTypes.length === 'number') {
+        this.types = Array.prototype.slice.call(options.entryTypes);
+      } else {
+        this.types = null;
+      }
+      if (options && options.buffered === true && resourceEntries.length > 0) {
+        var self = this;
+        var snapshot = resourceEntries.slice();
+        Promise.resolve().then(function () {
+          if (self.active !== true) return;
+          try { self.callback(entryList(snapshot), self); } catch (error) {}
+        });
+      }
+    };
+    globalThis.PerformanceObserver.prototype.disconnect = function () {
+      this.active = false;
+    };
+    globalThis.PerformanceObserver.prototype.takeRecords = function () {
+      return [];
+    };
   }
   function advanceClock(millis) {
     if (!(millis > 0)) return;
@@ -199,7 +281,9 @@
 
   function evaluate(source) {
     try {
-      (0, eval)(source);
+      var runner = globalThis.__zipEvalTrusted;
+      if (typeof runner === 'function') runner(source);
+      else (0, eval)(source);
     } catch (error) {
       state.scriptErrors.push(String(error));
       recordFailure('script: ' + error);
@@ -590,6 +674,10 @@
     if (action.type === 'pointerUp') {
       var upButton = typeof action.button === 'number' ? action.button : 0;
       var upTarget = pointer.target;
+      if (typeof globalThis.__zipPointerCaptureTarget === 'function') {
+        var captured = globalThis.__zipPointerCaptureTarget(0);
+        if (captured !== null && captured !== undefined) upTarget = captured;
+      }
       if (pointerType === 'touch') {
         dispatch(upTarget, touchEvent('touchend', upTarget, pointer.x, pointer.y));
       }
@@ -607,10 +695,14 @@
       }
       if (upButton === 0) {
         globalThis.__zipUserInitiatedClick = true;
+        globalThis.__zipUserActivationActive = true;
         try {
           dispatch(upTarget, mouseEvent('click', pointer.x, pointer.y, upButton, 0));
         } finally {
           globalThis.__zipUserInitiatedClick = false;
+          if (typeof globalThis.__zipReleasePointerCapture === 'function') {
+            globalThis.__zipReleasePointerCapture(0);
+          }
         }
       }
       return;
@@ -701,19 +793,26 @@
       // those events sees the edit.
       driver.send_keys = function (element, keys) {
         var text = keys === null || keys === undefined ? '' : String(keys);
+        var document = (element && element.ownerDocument) || globalThis.document;
         if (text === '\uE004') {
-          var document = (element && element.ownerDocument) || globalThis.document;
           if (document && typeof document.querySelectorAll === 'function') {
-            var nodes = document.querySelectorAll('[tabindex]');
+            var nodes = document.querySelectorAll('a[href], area[href], button, input, select, textarea, iframe, summary, [contenteditable], [tabindex]');
             var candidates = [];
             for (var ni = 0; ni < nodes.length; ni += 1) {
               var node = nodes[ni];
+              if (node.disabled === true) continue;
+              if (node.localName === 'input' && String(node.type || '').toLowerCase() === 'hidden') continue;
               var raw = node.getAttribute('tabindex');
-              var parsed = typeof raw === 'string'
-                ? /^\s*([+-]?\d+)/.exec(raw) : null;
-              if (parsed === null) continue;
-              var order = Number(parsed[1]);
-              if (!Number.isFinite(order) || order < 0) continue;
+              var order = 0;
+              if (raw !== null && raw !== undefined) {
+                var parsed = /^\s*([+-]?\d+)/.exec(String(raw));
+                if (parsed === null) continue;
+                order = Number(parsed[1]);
+                if (!Number.isFinite(order) || order < 0) continue;
+              } else if (node.localName === 'dialog' &&
+                  !(node.hasAttribute && node.hasAttribute('contenteditable'))) {
+                continue;
+              }
               var style = null;
               try {
                 style = typeof globalThis.getComputedStyle === 'function'
@@ -739,13 +838,21 @@
                   hiddenAncestor = true;
                   break;
                 }
+                if (parent.hasAttribute && parent.hasAttribute('inert')) {
+                  hiddenAncestor = true;
+                  break;
+                }
                 parent = parent.parentElement;
               }
               if (hiddenAncestor) continue;
               candidates.push({node: node, order: order, index: ni});
             }
             candidates.sort(function (left, right) {
-              return left.order - right.order || left.index - right.index;
+              var leftGroup = left.order > 0 ? 0 : 1;
+              var rightGroup = right.order > 0 ? 0 : 1;
+              if (leftGroup !== rightGroup) return leftGroup - rightGroup;
+              if (left.order !== right.order) return left.order - right.order;
+              return left.index - right.index;
             });
             var active = globalThis.__zipActiveElement
               ? globalThis.__zipActiveElement(document) : document.activeElement;
@@ -763,15 +870,24 @@
           }
           return Promise.resolve();
         }
-        var editable = element && element.tagName &&
-          /^(?:input|textarea|select)$/i.test(element.tagName);
+        var target = element;
+        if (document && (element === document.body || element === document.documentElement)) {
+          var activeElement = globalThis.__zipActiveElement
+            ? globalThis.__zipActiveElement(document) : document.activeElement;
+          if (activeElement && activeElement !== document.body &&
+              activeElement !== document.documentElement) {
+            target = activeElement;
+          }
+        }
+        var editable = target && target.tagName &&
+          /^(?:input|textarea|select)$/i.test(target.tagName);
         for (var index = 0; index < text.length; index += 1) {
           var key = text[index];
-          fireEdit(element, 'keydown', key);
+          fireEdit(target, 'keydown', key);
           if (!editable) continue;
-          fireEdit(element, 'beforeinput', key);
-          insertText(element, key);
-          fireEdit(element, 'input', key);
+          fireEdit(target, 'beforeinput', key);
+          insertText(target, key);
+          fireEdit(target, 'input', key);
         }
         return Promise.resolve();
       };
@@ -792,6 +908,7 @@
           dispatch(element, mouseEvent('mouseup', center[0], center[1], 0, 0));
           if (typeof element.click === 'function') {
             globalThis.__zipUserInitiatedClick = true;
+            globalThis.__zipUserActivationActive = true;
             try {
               element.click();
             } finally {
@@ -929,6 +1046,32 @@
             recordFailure('load: ' + error);
           }
         }
+        try {
+          if (globalThis.__zipDialogShownAny !== true) {
+            var autofocusNodes = document.querySelectorAll('[autofocus]');
+            for (var af = 0; af < autofocusNodes.length; af += 1) {
+              var afNode = autofocusNodes[af];
+              if (afNode.disabled === true) continue;
+              if (afNode.hasAttribute && afNode.hasAttribute('hidden')) continue;
+              var afBlocked = false;
+              var afParent = afNode.parentElement;
+              while (afParent !== null && afParent !== undefined) {
+                if (afParent.hasAttribute && afParent.hasAttribute('inert')) {
+                  afBlocked = true;
+                  break;
+                }
+                if (afParent.localName === 'dialog') {
+                  afBlocked = true;
+                  break;
+                }
+                afParent = afParent.parentElement;
+              }
+              if (afBlocked) continue;
+              if (typeof afNode.focus === 'function') afNode.focus();
+              break;
+            }
+          }
+        } catch (error) {}
         dispatchLifecycle(globalThis, 'pageshow');
       });
     },

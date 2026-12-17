@@ -25,20 +25,43 @@
     return view && typeof view.getComputedStyle === 'function'
       ? view.getComputedStyle : globalThis.getComputedStyle;
   }
-  function styleValue(element, name) {
+  var LAYOUT_SNAPSHOT_CACHE = new WeakMap();
+  function layoutSnapshot(element) {
     var hitStyles = globalThis.__zipSvgHitStyles;
     if (hitStyles instanceof Map) {
-      var snapshot = hitStyles.get(element);
-      if (snapshot === undefined) {
-        snapshot = typeof globalThis.__zipComputedSnapshot === 'function'
-          ? globalThis.__zipComputedSnapshot(element) : null;
-        if (snapshot !== null) hitStyles.set(element, snapshot);
+      var cachedHit = hitStyles.get(element);
+      if (cachedHit !== undefined) return cachedHit;
+    }
+    if (typeof globalThis.__zipSvgStyleSnapshot === 'function') {
+      var shared = globalThis.__zipSvgStyleSnapshot(element);
+      if (hitStyles instanceof Map && shared !== null) hitStyles.set(element, shared);
+      return shared;
+    }
+    var signature = '';
+    var node = element;
+    var depth = 0;
+    while (node !== null && node !== undefined && node.nodeType === 1 && depth < 32) {
+      if (typeof node.getAttribute === 'function') {
+        signature += (node.getAttribute('class') || '') + '\u0001' +
+          (node.getAttribute('style') || '') + '\u0001' +
+          (node.getAttribute('dir') || '') + '\u0001';
       }
-      if (snapshot !== null) {
-        var snapValue = snapshot[name];
-        return snapValue === undefined || snapValue === null
-          ? '' : String(snapValue).replace(/^\s+|\s+$/g, '');
-      }
+      node = node.parentNode;
+      depth++;
+    }
+    var cached = LAYOUT_SNAPSHOT_CACHE.get(element);
+    if (cached !== undefined && cached.signature === signature) return cached.snapshot;
+    if (typeof globalThis.__zipComputedSnapshot !== 'function') return null;
+    var snapshot = globalThis.__zipComputedSnapshot(element);
+    LAYOUT_SNAPSHOT_CACHE.set(element, {signature: signature, snapshot: snapshot});
+    return snapshot;
+  }
+  function styleValue(element, name) {
+    var snapshot = layoutSnapshot(element);
+    if (snapshot !== null) {
+      var snapValue = snapshot[name];
+      return snapValue === undefined || snapValue === null
+        ? '' : String(snapValue).replace(/^\s+|\s+$/g, '');
     }
     var getter = getterOf(element);
     if (typeof getter !== 'function') return '';
@@ -311,7 +334,9 @@
     var children = element.children;
     if (!children) return;
     for (var index = 0; index < children.length; index++) {
-      shiftSubtree(children[index], dx, dy, boxes);
+      var child = children[index];
+      if (styleValue(child, 'position').toLowerCase() === 'fixed') continue;
+      shiftSubtree(child, dx, dy, boxes);
     }
   }
   function layoutBlock(element, parentBox, flowY, positionedAncestor, boxes, viewport) {
@@ -324,6 +349,10 @@
     var padding = parseSides(element, 'padding', basis, 0);
     var border = borderSides(element, basis);
     var position = styleValue(element, 'position').toLowerCase();
+    if (position === '' && element.namespaceURI === HTML_NS &&
+        element.localName === 'dialog') {
+      position = 'absolute';
+    }
     var absolute = position === 'absolute' || position === 'fixed';
     var width = parseLength(styleValue(element, 'width'), basis);
     var height = parseLength(styleValue(element, 'height'), basis);
@@ -331,9 +360,18 @@
     var borderX;
     var borderY;
     if (absolute) {
-      var cb = positionedAncestor ? positionedAncestor.paddingBox : viewport;
+      var cb = position === 'fixed' ? viewport :
+        (positionedAncestor ? positionedAncestor.paddingBox : viewport);
       var left = parseLength(styleValue(element, 'left'), cb.width);
       var top = parseLength(styleValue(element, 'top'), cb.height);
+      if (left === null || top === null) {
+        var inset = styleValue(element, 'inset');
+        if (inset !== '') {
+          var insetParts = splitSides(inset);
+          if (left === null) left = parseLength(insetParts[3], cb.width);
+          if (top === null) top = parseLength(insetParts[0], cb.height);
+        }
+      }
       if (left === null) left = 0;
       if (top === null) top = 0;
       borderX = cb.x + left + margin.left;
@@ -386,6 +424,25 @@
       box.contentHeight = Math.max(0, height);
       box.height = height + padding.top + padding.bottom + border.top + border.bottom;
       box.paddingBox.height = box.height - border.top - border.bottom;
+    }
+    if (element.namespaceURI === HTML_NS && element.localName === 'dialog' &&
+        absolute) {
+      var hasLeft = styleValue(element, 'left') !== '' ||
+        styleValue(element, 'inset') !== '' ||
+        styleValue(element, 'inset-inline-start') !== '';
+      var hasTop = styleValue(element, 'top') !== '' ||
+        styleValue(element, 'inset') !== '' ||
+        styleValue(element, 'inset-block-start') !== '';
+      var modalDialog = typeof element.matches === 'function' &&
+        element.matches(':modal') === true;
+      var dialogDx = hasLeft ? 0 : (viewport.width - box.width) / 2 - box.x;
+      var dialogDy = 0;
+      if (!hasTop) {
+        dialogDy = modalDialog ? (viewport.height - box.height) / 2 - box.y : -box.y;
+      }
+      if (dialogDx !== 0 || dialogDy !== 0) {
+        shiftSubtree(element, dialogDx, dialogDy, boxes);
+      }
     }
     if (position === 'relative') {
       var relLeft = parseLength(styleValue(element, 'left'), parentBox.contentWidth);
@@ -447,16 +504,79 @@
       }
     }
   }
+  var BLOCK_HTML = {
+    div: true, p: true, ul: true, ol: true, li: true, h1: true, h2: true, h3: true,
+    h4: true, h5: true, h6: true, section: true, article: true, header: true,
+    footer: true, nav: true, main: true, aside: true, form: true, table: true,
+    pre: true, blockquote: true, figure: true, figcaption: true, hr: true,
+    fieldset: true, dl: true, dt: true, dd: true, address: true, details: true,
+    summary: true, body: true, html: true, head: true, style: true, script: true
+  };
+  function isInlineHtmlElement(element) {
+    if (element.namespaceURI !== HTML_NS) return false;
+    var display = styleValue(element, 'display').toLowerCase();
+    if (display === 'inline' || display === 'inline-block' ||
+        display === 'inline-flex' || display === 'inline-grid') return true;
+    if (display !== '') return false;
+    return BLOCK_HTML[element.localName] !== true;
+  }
+  var INLINE_EDGE_CACHE = new WeakMap();
+  function inlineEdges(child, basis) {
+    var signature = (child.getAttribute('class') || '') + '\u0001' +
+      (child.getAttribute('style') || '') + '\u0001' +
+      (child.getAttribute('dir') || '') + '\u0001' + basis;
+    var cached = INLINE_EDGE_CACHE.get(child);
+    if (cached !== undefined && cached.signature === signature) return cached.edges;
+    var edges = {
+      margin: parseSides(child, 'margin', basis, 0),
+      padding: parseSides(child, 'padding', basis, 0),
+      border: borderSides(child, basis)
+    };
+    INLINE_EDGE_CACHE.set(child, {signature: signature, edges: edges});
+    return edges;
+  }
+  function placeInlineHtml(child, parentBox, flowY, inlineCursor, positionedAncestor, boxes, viewport) {
+    var basis = parentBox.contentWidth;
+    var edges = inlineEdges(child, basis);
+    var margin = edges.margin;
+    var padding = edges.padding;
+    var border = edges.border;
+    var layout = typeof globalThis.__zipSvgHtmlTextLayout === 'function'
+      ? globalThis.__zipSvgHtmlTextLayout(child) : {width: 0, height: 0};
+    var contentWidth = Math.max(0, layout.width || 0);
+    var contentHeight = Math.max(0, layout.height || 0);
+    var width = contentWidth + padding.left + padding.right + border.left + border.right;
+    var height = contentHeight + padding.top + padding.bottom + border.top + border.bottom;
+    var x = parentBox.contentX + inlineCursor + margin.left;
+    var y = flowY + margin.top;
+    var box = {
+      kind: 'inline', element: child, x: x, y: y, width: width, height: height,
+      contentX: x + border.left + padding.left,
+      contentY: y + border.top + padding.top,
+      contentWidth: contentWidth, contentHeight: contentHeight,
+      margin: margin, padding: padding, border: border
+    };
+    box.paddingBox = {
+      x: x + border.left, y: y + border.top,
+      width: width - border.left - border.right,
+      height: height - border.top - border.bottom
+    };
+    boxes.set(child, box);
+    return margin.left + width + margin.right;
+  }
   function layoutHtmlChildren(parent, parentBox, positionedAncestor, boxes, viewport) {
     var flowY = parentBox.contentY;
     var previousBottom = 0;
     var havePrevious = false;
+    var inlineCursor = 0;
+    var inlineHeight = 0;
     var children = parent.children;
     if (!children) return flowY;
     for (var index = 0; index < children.length; index++) {
       var child = children[index];
       if (!isRendered(child)) continue;
       if (child.namespaceURI === SVG_NS && child.localName === 'svg') {
+        if (inlineHeight > 0) { flowY += inlineHeight; inlineCursor = 0; inlineHeight = 0; }
         var svgPosition = styleValue(child, 'position').toLowerCase();
         var svgX = parentBox.contentX;
         var svgY = flowY;
@@ -479,6 +599,18 @@
       } else if (child.namespaceURI === HTML_NS) {
         var childPosition = styleValue(child, 'position').toLowerCase();
         var childOutOfFlow = childPosition === 'absolute' || childPosition === 'fixed';
+        if (!childOutOfFlow && isInlineHtmlElement(child)) {
+          var advance = placeInlineHtml(child, parentBox, flowY, inlineCursor,
+            positionedAncestor, boxes, viewport);
+          inlineCursor += advance;
+          var inlineBox = boxes.get(child);
+          if (inlineBox !== undefined) {
+            inlineHeight = Math.max(inlineHeight,
+              inlineBox.height + inlineBox.margin.top + inlineBox.margin.bottom);
+          }
+          continue;
+        }
+        if (inlineHeight > 0) { flowY += inlineHeight; inlineCursor = 0; inlineHeight = 0; }
         if (!childOutOfFlow) {
           var childMargin = parseSides(child, 'margin', parentBox.contentWidth, 0);
           if (child.localName === 'body' && !hasMarginDeclaration(child)) {
@@ -499,6 +631,7 @@
         }
       }
     }
+    if (inlineHeight > 0) flowY += inlineHeight;
     return flowY;
   }
   var LAYOUT_CACHE = new WeakMap();
@@ -641,6 +774,11 @@
   function elementClientRect(element) {
     if (element.isConnected !== true) return null;
     if (inSkippedSubtree(element)) return null;
+    if (element.namespaceURI === HTML_NS && isInlineHtmlElement(element) &&
+        typeof globalThis.__zipSvgHtmlTextLayout === 'function') {
+      var inlineLayout = globalThis.__zipSvgHtmlTextLayout(element);
+      return boxOf(0, 0, inlineLayout.width || 0, inlineLayout.height || 0);
+    }
     var boxes = layoutDocumentBoxes(element);
     var box = boxes.get(element);
     if (box !== undefined) {

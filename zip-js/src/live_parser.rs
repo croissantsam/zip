@@ -242,7 +242,10 @@ impl LiveHtmlSink {
             .document
             .node(child)
             .and_then(|node| node.data().as_element())
-            .is_some_and(|element| element.name() == "meta")
+            .is_some_and(|element| {
+                matches!(element.name(), "meta" | "style" | "link" | "img" | "use")
+                    || (element.name() == "image" && element.namespace() == Namespace::Svg)
+            })
         {
             self.pending_metas.push(child);
         }
@@ -574,6 +577,16 @@ impl TreeSink for LiveHtmlSink {
                 .document
                 .set_attribute_preserving_case(node, name, value),
         };
+        if result.is_ok()
+            && name.eq_ignore_ascii_case("style")
+            && self
+                .document
+                .node(node)
+                .is_some_and(|node| node.as_element().is_some())
+            && !self.pending_metas.contains(&node)
+        {
+            self.pending_metas.push(node);
+        }
         result.is_ok()
     }
 
@@ -823,7 +836,7 @@ fn flush_pending(scope: &mut PinScope<'_, '_>, pending: &mut Vec<PendingMutation
 /// document order.
 fn flush_metas(scope: &mut PinScope<'_, '_>, metas: &mut Vec<NodeId>) {
     for node in std::mem::take(metas) {
-        super::connection::process_meta_connected(scope, node);
+        super::connection::parser_element_connected(scope, node);
     }
 }
 
@@ -1046,6 +1059,10 @@ pub(crate) fn parse_html_live(scope: &mut PinScope<'_, '_>, input: &str) {
     let _ = super::eval_in_scope(
         scope,
         "if (globalThis.__zipCustomElementUpgrade) { var selects = document.querySelectorAll('select'); if (selects.length > 0) globalThis.__zipCustomElementUpgrade(Array.from(selects)); }",
+    );
+    let _ = super::eval_in_scope(
+        scope,
+        "if (globalThis.__zipDocumentConnected) { globalThis.__zipDocumentConnected(document); }",
     );
     let _ = super::eval_in_scope(
         scope,

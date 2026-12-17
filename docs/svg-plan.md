@@ -12,8 +12,8 @@ record (`conformance-status.md`, `svg/` row), the file list in
 `tests/zip-expectations/wpt.svg.expectations`.
 
 - The harness runs every in-scope `testharness.js` file of the area: 839 files.
-  819 pass whole and 20 fail. All 1,587 in-scope files are now accounted for:
-  819 pass, 20 fail, 748 skip.
+  827 pass whole and 12 fail. All 1,587 in-scope files are now accounted for:
+  827 pass, 12 fail, 748 skip.
 - 748 in-scope files skip. Almost all are reftests with a `match` or
   `mismatch` link; a handful are harness skips that need HTTPS, server
   templating or a variant harness. `zip-wpt-reftest` still runs only `css/`,
@@ -44,12 +44,10 @@ What exists today:
 
 ## The next slices, in order
 
-The 20 failures are concentrated in `svg/struct/scripted` (`use` instances and
-events, 5 files, plus `autofocus-attribute`), `svg/text/scripted` (4 files,
-shaped text and bidi), `svg/coordinate-systems` (3 files),
-`svg/linking/scripted` (3 files: ping, rel=noopener popups and `<use>` target),
-`svg/extensibility/foreignObject`, `svg/idlharness.window.js`,
-`svg/embedded/image-crossorigin.sub.html` and `svg/animations/syncbase-escaped-dots.html`. The remaining skips are the reftests, which
+The 12 failures are concentrated in `svg/struct/scripted` (`use` instances and
+events, 4 files, plus `autofocus-attribute`), `svg/text/scripted` (3 files,
+shaped text and bidi), `svg/linking/scripted` (3 files: ping, rel=noopener
+popups and `<use>` target), and `svg/idlharness.window.js`. The remaining skips are the reftests, which
 need an SVG layout and paint slice and a reftest scope. Each slice changes one
 behavior, runs the filtered case, then a full `svg/` run, then updates the
 expectation file and the record.
@@ -59,7 +57,10 @@ textPath (item 3), SMIL integer pairs, additive values, `pathLength` animation
 and discrete transitions (item 4), `historical.html`,
 `disabled-shapes-not-hit.svg`, SVG scripts (`href` preference, `async` and
 `defer`), embedded root focus, anchor fragment base URL and referrer policy,
-SMIL events on a paused timeline.
+SMIL events on a paused timeline, the escaped-dots syncbase flake and
+`image-crossorigin.sub.html`, `foreignObject` `containing-block.html`, the
+outer SVG intrinsic-size and resize files, `text-query-fragments.html` and
+`use-script-not-executed.html`.
 
 1. **SVG text metrics, simple cases first** (`zip-js/src/svg/`):
    `lengthadjust`, `lengthadjust-char-positions`, `getsubstringlength`,
@@ -88,8 +89,8 @@ SMIL events on a paused timeline.
 5. **`use` instances, events and shadow content** (`zip-js`):
    `svg/struct/scripted` (`use-event-handler-no-loss-of-events`,
    `use-event-listener-no-loss-of-events`, `use-inline-event-handlers`,
-   `use-load-error-events`, `use-script-not-executed`,
-   `autofocus-attribute`), plus `svg/shapes/scripted/disabled-shapes-not-hit.svg`,
+   `use-load-error-events`, `autofocus-attribute`), plus
+   `svg/shapes/scripted/disabled-shapes-not-hit.svg`,
    `svg/historical.html` (6 of 68 checks) and `svg/idlharness.window.js`.
    These need a real `use` instance tree (events, inline handlers, scripts not
    run in the shadow tree), load-error events for missing references, focus on
@@ -357,10 +358,11 @@ reference for the subsystem.
 Status: still out of scope; these need another subsystem first:
 
 - `svg/fonts`: a font stack with glyph metrics and `font-size-adjust`.
-- `svg/embedded` image loading, referrer policy, CORS and `fetchpriority`: the
-  image resource stack of M4/M5.
+- `svg/embedded` image loading, referrer policy, CORS and `fetchpriority`:
+  `image-crossorigin.sub.html` passes; the wider image resource stack of
+  M4/M5 remains.
 - `foreignObject` layout and `svg/extensibility/foreignObject`: HTML layout
-  inside SVG.
+  inside SVG; `containing-block.html` passes.
 - Filters, masks, clip paths and `svg/render` non-rendered container cases:
   they follow the SVG paint slice.
 - Focus and accessKey tests in `svg/interact`: focus navigation over layout.

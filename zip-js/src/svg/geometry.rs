@@ -8,6 +8,7 @@ use super::run_script;
 use crate::ScriptError;
 use v8::PinScope;
 
+const METRICS: &str = include_str!("geometry_metrics.js");
 const SHAPES: &str = include_str!("geometry_shapes.js");
 const LAYOUT: &str = include_str!("geometry_layout.js");
 const PATHS: &str = include_str!("geometry_path.js");
@@ -22,6 +23,7 @@ const CLASSES: &str = include_str!("geometry.js");
 
 /// Installs the SVG geometry methods in the open realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    run_script(scope, METRICS, "cannot install the SVG font metrics")?;
     run_script(scope, SHAPES, "cannot install the SVG shape geometry")?;
     run_script(scope, LAYOUT, "cannot install the SVG layout geometry")?;
     run_script(scope, PATHS, "cannot install the SVG path geometry")?;

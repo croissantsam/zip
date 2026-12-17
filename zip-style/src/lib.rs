@@ -38,7 +38,9 @@ mod query;
 mod selector;
 mod shorthand;
 mod stylesheet;
+mod supports;
 mod value;
+mod variables;
 
 pub use compute::ComputedStyles;
 pub use computed::ComputedStyle;

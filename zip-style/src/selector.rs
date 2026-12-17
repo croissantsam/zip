@@ -110,6 +110,63 @@ impl<'a> DomFacts<'a> {
     }
 }
 
+/// Returns true when the first strong character in the descendants of `node`
+/// is right-to-left, for `dir=auto`.
+fn auto_rtl(document: &Document, node: NodeId) -> bool {
+    let Some(current) = document.node(node) else {
+        return false;
+    };
+    for child in current.children() {
+        let Some(child_node) = document.node(*child) else {
+            continue;
+        };
+        if let Some(text) = child_node
+            .data()
+            .as_text()
+            .or_else(|| child_node.data().as_cdata())
+        {
+            for character in text.chars() {
+                if character == '\u{200F}' || is_rtl_rune(character) {
+                    return true;
+                }
+                if character == '\u{200E}' || (character.is_alphabetic() && !is_rtl_rune(character))
+                {
+                    return false;
+                }
+            }
+            continue;
+        }
+        let Some(element) = child_node.as_element() else {
+            continue;
+        };
+        let name = element.name();
+        if name.eq_ignore_ascii_case("script")
+            || name.eq_ignore_ascii_case("style")
+            || name.eq_ignore_ascii_case("template")
+        {
+            continue;
+        }
+        if element.attribute("dir").is_some() {
+            continue;
+        }
+        if auto_rtl(document, *child) {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_rtl_rune(character: char) -> bool {
+    matches!(
+        character as u32,
+        0x0590..=0x08FF
+            | 0xFB1D..=0xFDFF
+            | 0xFE70..=0xFEFF
+            | 0x10800..=0x10FFF
+            | 0x1E800..=0x1EFFF
+    )
+}
+
 /// Returns true when the tree that holds `node` is an HTML document.
 fn is_html_tree(document: &Document, node: NodeId) -> bool {
     document
@@ -266,6 +323,26 @@ impl ElementFacts for DomFacts<'_> {
             }
         }
         None
+    }
+
+    fn is_rtl(&self, node: Self::Node) -> bool {
+        let mut current = Some(node);
+        while let Some(element) = current {
+            if let Some(value) = self.attribute(element, "dir") {
+                let value = value.trim();
+                if value.eq_ignore_ascii_case("rtl") {
+                    return true;
+                }
+                if value.eq_ignore_ascii_case("ltr") {
+                    return false;
+                }
+                if value.eq_ignore_ascii_case("auto") {
+                    return auto_rtl(self.document, element);
+                }
+            }
+            current = self.parent(element);
+        }
+        false
     }
 
     fn is_empty(&self, node: Self::Node) -> bool {

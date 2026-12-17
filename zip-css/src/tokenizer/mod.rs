@@ -73,6 +73,7 @@ fn next_token(input: &str, start: usize) -> (TokenKind, usize) {
         }
         b'-' => consume_dash(input, start),
         b'<' if input[start..].starts_with("<!--") => (TokenKind::Cdo, start + 4),
+        b'<' if input[start..].starts_with("<![CDATA[") => (TokenKind::Comment, start + 9),
         b'0'..=b'9' => consume_numeric(input, start),
         b'\\' => {
             if is_valid_escape(input, start) {
@@ -85,6 +86,7 @@ fn next_token(input: &str, start: usize) -> (TokenKind, usize) {
         b';' => (TokenKind::Semicolon, start + 1),
         b',' => (TokenKind::Comma, start + 1),
         b'[' => (TokenKind::LeftBracket, start + 1),
+        b']' if input[start..].starts_with("]]>") => (TokenKind::Cdc, start + 3),
         b']' => (TokenKind::RightBracket, start + 1),
         b'(' => (TokenKind::LeftParen, start + 1),
         b')' => (TokenKind::RightParen, start + 1),
@@ -143,7 +145,7 @@ fn consume_dash(input: &str, start: usize) -> (TokenKind, usize) {
     if bytes.get(start + 1) == Some(&b'-') && bytes.get(start + 2) == Some(&b'>') {
         return (TokenKind::Cdc, start + 3);
     }
-    if starts_identifier(input, start + 1) {
+    if starts_identifier(input, start) {
         return consume_ident_like(input, start);
     }
     if starts_number(input, start) {

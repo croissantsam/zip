@@ -20,7 +20,11 @@ pub(crate) enum Reply {
 
 /// Answers one request with the reply to write on the wire.
 pub(crate) fn respond(root: &Path, request: &Request, ports: Ports) -> Reply {
-    let path = percent_decode(request.path());
+    let mut path = percent_decode(request.path());
+    // The WPT server rewrites this legacy path to the webidl2 parser file.
+    if path == "/resources/WebIDLParser.js" {
+        path = "/resources/webidl2/lib/webidl2.js".to_owned();
+    }
     // The suite server renders a directory listing for its root, and a case
     // reads `/` to get a non-empty document. A short page stands in for it.
     if path == "/" || path.is_empty() {
@@ -36,6 +40,12 @@ pub(crate) fn respond(root: &Path, request: &Request, ports: Ports) -> Reply {
     if path.ends_with(".any.worker.js") {
         return Reply::Bytes(worker_wrapper(root, &path));
     }
+    // The WPT server rewrites the legacy parser path to the webidl2 bundle.
+    let path = if path == "/resources/WebIDLParser.js" {
+        "/resources/webidl2/lib/webidl2.js".to_owned()
+    } else {
+        path
+    };
     let Some(file) = resolve(root, &path) else {
         return Reply::Bytes(not_found());
     };
@@ -304,7 +314,10 @@ fn trickle_millis(pipe: &str) -> Option<u64> {
 
 /// Reads the `NAME.headers` sidecar of a resource, when it has one.
 fn sidecar_headers(file: &Path) -> Option<Vec<(String, String)>> {
-    let sidecar = format!("{}.headers", file.display());
+    let mut sidecar = format!("{}.headers", file.display());
+    if !Path::new(&sidecar).exists() {
+        sidecar = format!("{}.sub.headers", file.display());
+    }
     let text = std::fs::read_to_string(sidecar).ok()?;
     let mut headers = Vec::new();
     for line in text.lines() {
@@ -363,8 +376,12 @@ fn replacement(key: &str, request: &Request, ports: Ports) -> String {
         key if key.starts_with("location[") && key.ends_with(']') => {
             match &key["location[".len()..key.len() - 1] {
                 "scheme" => request.scheme.to_owned(),
-                "host" => HOST.to_owned(),
+                "host" => format!("{HOST}:{port}"),
+                "hostname" => HOST.to_owned(),
                 "port" => port.to_string(),
+                "path" => format!("{}?{}", request.path(), request.query()),
+                "pathname" => request.path().to_owned(),
+                "query" => request.query().to_owned(),
                 "server" => format!("{HOST}:{port}"),
                 _ => String::new(),
             }

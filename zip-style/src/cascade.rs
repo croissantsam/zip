@@ -34,40 +34,48 @@ use crate::selector::DomFacts;
 use crate::shorthand;
 use crate::stylesheet::StyleSheet;
 use crate::value;
+use crate::variables::{self, CustomMap};
+use std::borrow::Cow;
 use zip_css::{Declaration, Specificity};
 use zip_dom::NodeId;
 
 /// How one declaration weighs in the cascade.
 #[derive(Clone, Copy, Debug)]
-struct Weight {
-    specificity: Specificity,
-    inline: bool,
-    sheet: usize,
-    order: usize,
+pub(crate) struct Weight {
+    pub(crate) specificity: Specificity,
+    pub(crate) inline: bool,
+    pub(crate) sheet: usize,
+    pub(crate) order: usize,
 }
 
-/// One declaration that applies to an element, with its cascade weight.
+/// One declaration that applies to an element, before expansion.
 #[derive(Clone, Copy, Debug)]
+pub(crate) struct RawDeclaration<'a> {
+    pub(crate) important: bool,
+    pub(crate) weight: Weight,
+    pub(crate) index: usize,
+    pub(crate) name: &'a str,
+    pub(crate) value: &'a str,
+}
+
+/// One expanded longhand that applies to an element, with its cascade weight.
+#[derive(Clone, Debug)]
 pub(crate) struct Candidate<'a> {
     important: bool,
     weight: Weight,
     index: usize,
     property: PropertyId,
-    value: &'a str,
+    value: Cow<'a, str>,
 }
 
 /// Collects the declarations of the sheets that apply to `node` into `out`.
-///
-/// Returns how often a matched declaration named a property the crate does not
-/// know, so the caller can report it.
 pub(crate) fn collect<'a>(
     facts: &DomFacts<'a>,
     node: NodeId,
     sheets: &[&StyleSheet<'a>],
-    out: &mut Vec<Candidate<'a>>,
-) -> usize {
+    out: &mut Vec<RawDeclaration<'a>>,
+) {
     out.clear();
-    let mut ignored = 0;
     for (sheet, stylesheet) in sheets.iter().enumerate() {
         for rule in stylesheet.rules() {
             let Some(specificity) = rule.selectors().matching_specificity(facts, node) else {
@@ -80,68 +88,164 @@ pub(crate) fn collect<'a>(
                 order: rule.order(),
             };
             for (index, declaration) in rule.declarations().iter().enumerate() {
-                ignored += push(out, weight, index, declaration, facts, node);
+                out.push(RawDeclaration {
+                    important: declaration.is_important(),
+                    weight,
+                    index,
+                    name: declaration.name(),
+                    value: declaration.value(),
+                });
             }
         }
     }
-    ignored
 }
 
 /// Adds the declarations of an element's `style` attribute to `out`.
-///
-/// The inline style beats every selector and every sheet, so it is applied
-/// after [`collect`]. Returns how often one of its declarations named an
-/// unsupported property.
 pub(crate) fn collect_inline<'a>(
     declarations: &[Declaration<'a>],
-    facts: &DomFacts<'a>,
-    node: NodeId,
-    out: &mut Vec<Candidate<'a>>,
-) -> usize {
+    out: &mut Vec<RawDeclaration<'a>>,
+) {
     let weight = Weight {
         specificity: Specificity::default(),
         inline: true,
         sheet: 0,
         order: 0,
     };
-    let mut ignored = 0;
     for (index, declaration) in declarations.iter().enumerate() {
-        ignored += push(out, weight, index, declaration, facts, node);
+        out.push(RawDeclaration {
+            important: declaration.is_important(),
+            weight,
+            index,
+            name: declaration.name(),
+            value: declaration.value(),
+        });
+    }
+}
+
+/// Expands the declarations of one element into longhand candidates.
+///
+/// Custom property declarations are skipped: they feed the custom map, whose
+/// values resolve every `var()` reference before a declaration is expanded.
+/// Returns how often a declaration named a property the crate does not know.
+pub(crate) fn expand<'a>(
+    declarations: &[RawDeclaration<'a>],
+    custom: &CustomMap<'a>,
+    facts: &DomFacts<'a>,
+    node: NodeId,
+    out: &mut Vec<Candidate<'a>>,
+) -> usize {
+    let mut ignored = 0;
+    for declaration in declarations {
+        if variables::is_custom(declaration.name) {
+            continue;
+        }
+        ignored += push(out, declaration, custom, facts, node);
     }
     ignored
 }
 
-/// Adds one declaration, expanding the shorthands this crate knows.
-///
-/// Returns one when the declaration names a property the crate does not
-/// support, and zero otherwise.
+/// Adds one declaration, resolving its `var()` references and expanding the
+/// shorthands this crate knows.
 fn push<'a>(
     out: &mut Vec<Candidate<'a>>,
-    weight: Weight,
-    index: usize,
-    declaration: &Declaration<'a>,
+    declaration: &RawDeclaration<'a>,
+    custom: &CustomMap<'a>,
     facts: &DomFacts<'a>,
     node: NodeId,
 ) -> usize {
-    let important = declaration.is_important();
-    let name = declaration.name();
-    let value = match resolve_attr(declaration.value(), facts, node) {
-        AttrText::Kept => declaration.value(),
-        AttrText::Value(found) => found,
-        // The declaration is known but its `attr()` cannot be read, so it is
-        // dropped like any unreadable value.
-        AttrText::Invalid => return 0,
+    let important = declaration.important;
+    let weight = declaration.weight;
+    let index = declaration.index;
+    let name = declaration.name;
+    let resolved = match variables::resolve_value(declaration.value, custom) {
+        Some(value) => value,
+        None => Cow::Borrowed("unset"),
     };
-    let mut add = |property: PropertyId, value: &'a str, offset: usize| {
-        out.push(Candidate {
-            important,
-            weight,
-            index: index * 8 + offset,
-            property,
-            value,
-        });
+    let substituted = matches!(resolved, Cow::Owned(_));
+    let resolved: Cow<'a, str> = match resolved {
+        Cow::Borrowed(text) => match resolve_attr(text, facts, node) {
+            AttrText::Kept => Cow::Borrowed(text),
+            AttrText::Value(found) => Cow::Borrowed(found),
+            // The declaration is known but its `attr()` cannot be read, so it is
+            // dropped like any unreadable value.
+            AttrText::Invalid => return 0,
+        },
+        Cow::Owned(text) => Cow::Owned(text),
     };
+    let trimmed = resolved.trim();
+    let wide_keyword = ["inherit", "initial", "unset", "revert"]
+        .iter()
+        .any(|keyword| trimmed.eq_ignore_ascii_case(keyword));
+    let resolved = if substituted && is_color_property(name) && !wide_keyword && !is_color(trimmed)
+    {
+        Cow::Borrowed("unset")
+    } else {
+        resolved
+    };
+    match resolved {
+        Cow::Borrowed(value) => {
+            let mut add = |property: PropertyId, value: &'a str, offset: usize| {
+                out.push(Candidate {
+                    important,
+                    weight,
+                    index: index * 8 + offset,
+                    property,
+                    value: Cow::Borrowed(value),
+                });
+            };
+            expand_properties(name, value, &mut add)
+        }
+        Cow::Owned(text) => {
+            let mut add = |property: PropertyId, value: &str, offset: usize| {
+                out.push(Candidate {
+                    important,
+                    weight,
+                    index: index * 8 + offset,
+                    property,
+                    value: Cow::Owned(value.to_owned()),
+                });
+            };
+            expand_properties(name, &text, &mut add)
+        }
+    }
+}
 
+/// Reports whether a property takes a single color value.
+fn is_color_property(name: &str) -> bool {
+    [
+        "color",
+        "-webkit-text-fill-color",
+        "background-color",
+        "outline-color",
+        "text-decoration-color",
+        "border-color",
+        "border-top-color",
+        "border-right-color",
+        "border-bottom-color",
+        "border-left-color",
+        "border-block-color",
+        "border-inline-color",
+        "column-rule-color",
+        "row-rule-color",
+        "rule-color",
+        "fill",
+        "stroke",
+        "caret-color",
+        "accent-color",
+        "flood-color",
+        "lighting-color",
+        "stop-color",
+    ]
+    .iter()
+    .any(|property| name.eq_ignore_ascii_case(property))
+}
+
+/// Expands one declaration into the longhands of `out`.
+fn expand_properties<'v>(
+    name: &str,
+    value: &'v str,
+    mut add: impl FnMut(PropertyId, &'v str, usize),
+) -> usize {
     if name.eq_ignore_ascii_case("margin") || name.eq_ignore_ascii_case("padding") {
         let Some(parts) = shorthand::sides(value) else {
             return 1;
@@ -1120,12 +1224,19 @@ pub(crate) fn apply<'a>(
         )
     });
     for candidate in candidates.iter() {
-        // `inherit` takes the parent's value of the same property, even for a
-        // property that is not inherited by default.
-        let value = if candidate.value.trim().eq_ignore_ascii_case("inherit") {
-            inherited.get(candidate.property)
+        let trimmed = candidate.value.trim();
+        let value = if trimmed.eq_ignore_ascii_case("inherit") {
+            inherited.value(candidate.property)
+        } else if trimmed.eq_ignore_ascii_case("unset") || trimmed.eq_ignore_ascii_case("revert") {
+            if candidate.property.is_inherited() {
+                inherited.value(candidate.property)
+            } else {
+                Cow::Borrowed(candidate.property.initial())
+            }
+        } else if trimmed.eq_ignore_ascii_case("initial") {
+            Cow::Borrowed(candidate.property.initial())
         } else {
-            candidate.value
+            candidate.value.clone()
         };
         style.set(candidate.property, value);
     }

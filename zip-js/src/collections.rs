@@ -738,11 +738,45 @@ const CLASSES: &str = r#"
     FORM_COLLECTIONS.set(form, collection);
     return collection;
   };
+  var FIELDSET_COLLECTIONS = new WeakMap();
+  globalThis.__zipFieldsetElements = function (fieldset) {
+    var cached = FIELDSET_COLLECTIONS.get(fieldset);
+    if (cached !== undefined) return cached;
+    var collection = collectionFrom(function () {
+      var found = typeof fieldset.querySelectorAll === 'function'
+        ? fieldset.querySelectorAll('button, fieldset, input, object, output, select, textarea')
+        : [];
+      var list = [];
+      for (var index = 0; index < found.length; index++) {
+        var element = found[index];
+        if (intrinsic(element, 'namespaceURI') !== XHTML_NS) continue;
+        if (LISTED[intrinsic(element, 'localName')] !== true) continue;
+        list.push(element);
+      }
+      return list;
+    }, HTMLCollection.prototype);
+    FIELDSET_COLLECTIONS.set(fieldset, collection);
+    return collection;
+  };
+  var DATALIST_COLLECTIONS = new WeakMap();
+  globalThis.__zipDatalistOptions = function (datalist) {
+    var cached = DATALIST_COLLECTIONS.get(datalist);
+    if (cached !== undefined) return cached;
+    var collection = collectionFrom(function () {
+      var found = descendants(datalist, function (element) {
+        return intrinsic(element, 'localName') === 'option' &&
+          intrinsic(element, 'namespaceURI') === XHTML_NS;
+      });
+      return found;
+    }, HTMLCollection.prototype);
+    DATALIST_COLLECTIONS.set(datalist, collection);
+    return collection;
+  };
   Object.defineProperty(ELEMENT, 'elements', {
     get: function () {
-      if (intrinsic(this, 'localName') === 'form') {
-        return globalThis.__zipFormElements(this);
-      }
+      var name = intrinsic(this, 'localName');
+      if (name === 'form') return globalThis.__zipFormElements(this);
+      if (name === 'fieldset') return globalThis.__zipFieldsetElements(this);
       return undefined;
     },
     configurable: true

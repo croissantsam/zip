@@ -747,8 +747,33 @@
     var x = Number(point.x), y = Number(point.y);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return -1;
     var chars = textCharsOf(this);
+    var fallbackFont = textFontSize(this);
     for (var index = 0; index < chars.length; index++) {
-      var box = chars[index].box;
+      var character = chars[index];
+      var box = character.box;
+      if (character.endX !== undefined && character.endY !== undefined &&
+          (character.rotation || 0) !== 0) {
+        var font = character.run && character.run.font ? character.run.font : fallbackFont;
+        var ascent = font.size * 0.8;
+        var descent = font.size * 0.2;
+        var radians = (character.rotation || 0) * Math.PI / 180;
+        var dirX = Math.cos(radians), dirY = Math.sin(radians);
+        var normalX = -dirY, normalY = dirX;
+        var relX = x - character.x, relY = y - character.y;
+        var along = relX * dirX + relY * dirY;
+        var normal = relX * normalX + relY * normalY;
+        var advance = character.advance;
+        if (!(advance > 0)) {
+          var deltaX = character.endX - character.x;
+          var deltaY = character.endY - character.y;
+          advance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+        }
+        if (along >= -0.001 && along <= advance + 0.001 &&
+            normal >= -ascent - 0.001 && normal <= descent + 0.001) {
+          return index;
+        }
+        continue;
+      }
       if (x >= box.x && x <= box.x + box.width &&
           y >= box.y && y <= box.y + box.height) {
         return index;

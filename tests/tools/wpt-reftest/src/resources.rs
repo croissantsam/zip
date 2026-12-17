@@ -21,6 +21,7 @@
 //! `resource` skip. A `@font-face` of another family stays and its local
 //! TrueType or OpenType file is loaded by the runner.
 
+use std::borrow::Cow;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
@@ -29,6 +30,90 @@ use std::path::{Component, Path, PathBuf};
 /// A sheet reached from a `<link>` starts at 0, so two levels of import are
 /// resolved. A deeper one stays as written, and the page keeps its skip.
 const MAX_IMPORT_DEPTH: usize = 2;
+
+/// Expands `<tag ... />` into `<tag ...></tag>` for non-void XHTML elements.
+///
+/// The engine parses HTML, where a self-closing flag has no effect on a
+/// non-void element. An XML page means the element is empty, so explicit end
+/// tags keep the following siblings outside it. Comments, CDATA, scripts,
+/// styles and quoted attribute values stay untouched.
+pub(crate) fn xhtml_self_closing<'a>(page_path: &str, html: &'a str) -> Cow<'a, str> {
+    if !(page_path.ends_with(".xht") || page_path.ends_with(".xhtml")) {
+        return Cow::Borrowed(html);
+    }
+    let mut out = String::with_capacity(html.len());
+    let mut pos = 0;
+    let mut changed = false;
+    while let Some(offset) = html[pos..].find('<') {
+        let at = pos + offset;
+        out.push_str(&html[pos..at]);
+        let rest = &html[at..];
+        if rest.starts_with("<!--") {
+            let end = rest.find("-->").map_or(html.len(), |close| at + close + 3);
+            out.push_str(&html[at..end]);
+            pos = end;
+            continue;
+        }
+        if rest.starts_with("<![CDATA[") {
+            let end = rest.find("]]>").map_or(html.len(), |close| at + close + 3);
+            out.push_str(&html[at..end]);
+            pos = end;
+            continue;
+        }
+        if rest.starts_with("<?") {
+            let end = rest.find("?>").map_or(html.len(), |close| at + close + 2);
+            out.push_str(&html[at..end]);
+            pos = end;
+            continue;
+        }
+        let Some((name, end)) = tag(rest) else {
+            out.push('<');
+            pos = at + 1;
+            continue;
+        };
+        let element = &rest[..end];
+        let self_closing = element.trim_end().ends_with("/>");
+        let raw = ["script", "style", "textarea", "title"]
+            .iter()
+            .any(|raw| name.eq_ignore_ascii_case(raw));
+        if self_closing && !is_void(name) {
+            let trimmed = element.trim_end();
+            let open = &trimmed[..trimmed.len() - 2];
+            out.push_str(open.trim_end());
+            out.push('>');
+            out.push_str("</");
+            out.push_str(name);
+            out.push('>');
+            changed = true;
+            pos = at + end;
+            continue;
+        }
+        if raw {
+            let end = closing(html, at, name);
+            out.push_str(&html[at..end]);
+            pos = end;
+            continue;
+        }
+        out.push_str(element);
+        pos = at + end;
+    }
+    out.push_str(html.get(pos..).unwrap_or_default());
+    if changed {
+        Cow::Owned(out)
+    } else {
+        Cow::Borrowed(html)
+    }
+}
+
+/// Returns true for an HTML void element, which never has an end tag.
+fn is_void(name: &str) -> bool {
+    [
+        "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param",
+        "source", "track", "wbr",
+    ]
+    .iter()
+    .any(|void| name.eq_ignore_ascii_case(void))
+}
 
 /// Replaces every local stylesheet link of `html` with its content.
 ///

@@ -55,6 +55,42 @@ const CLASSES: &str = r#"
     };
   }
 
+  if (globalThis.CSS !== undefined && globalThis.CSS !== null &&
+      typeof globalThis.CSS.escape !== 'function') {
+    globalThis.CSS.escape = function escape(value) {
+      var string = String(value);
+      var length = string.length;
+      var result = '';
+      for (var index = 0; index < length; index++) {
+        var code = string.charCodeAt(index);
+        if (code === 0) {
+          result += '\uFFFD';
+          continue;
+        }
+        if ((code >= 0x0001 && code <= 0x001F) || code === 0x007F ||
+            (index === 0 && code >= 0x0030 && code <= 0x0039) ||
+            (index === 1 && code >= 0x0030 && code <= 0x0039 &&
+             string.charCodeAt(0) === 0x002D)) {
+          result += '\\' + code.toString(16) + ' ';
+          continue;
+        }
+        if (index === 0 && length === 1 && code === 0x002D) {
+          result += '\\' + string.charAt(index);
+          continue;
+        }
+        if (code >= 0x0080 || code === 0x002D || code === 0x005F ||
+            (code >= 0x0030 && code <= 0x0039) ||
+            (code >= 0x0041 && code <= 0x005A) ||
+            (code >= 0x0061 && code <= 0x007A)) {
+          result += string.charAt(index);
+          continue;
+        }
+        result += '\\' + string.charAt(index);
+      }
+      return result;
+    };
+  }
+
   function isHtml(element) {
     return element !== null && typeof element === 'object' &&
       element.nodeType === 1 && element.namespaceURI === HTML;

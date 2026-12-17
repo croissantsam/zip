@@ -90,6 +90,7 @@ pub(crate) fn open_frame_realm<'s>(
         ..Default::default()
     };
     let context = Context::new(scope, options);
+    context.set_allow_generation_from_strings(false);
     // Register the realm before installing its globals: the installers wrap
     // nodes of the frame document, and the wrapper cache chooses a realm from
     // this table. Without the entry, a node of the frame would take the realm
@@ -118,6 +119,7 @@ pub(crate) fn open_frame_realm<'s>(
             super::wasm::install(scope)?;
             super::xhr::install(scope)?;
             super::events::install(scope)?;
+            super::interfaces::document_installed(scope);
             super::worker::install(scope)?;
             super::window::install(scope)?;
             super::broadcast::install(scope)?;
@@ -567,6 +569,7 @@ impl<'a> ScriptRealm<'a> {
         }
         super::initialize_v8();
         let mut isolate = v8::Isolate::new(Default::default());
+        super::csp::install_codegen_callbacks(&mut isolate);
         super::es_modules::install(&mut isolate);
         let installed = {
             let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut isolate));
@@ -577,6 +580,7 @@ impl<'a> ScriptRealm<'a> {
                 ..Default::default()
             };
             let context = v8::Context::new(scope, options);
+            context.set_allow_generation_from_strings(false);
             let scope = &mut v8::ContextScope::new(scope, context);
             // A frame realm shares this token, so a frame reaches the page and
             // the page reaches a frame, as two documents of one origin do.
@@ -596,6 +600,7 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| super::wasm::install(scope))
                 .and_then(|()| super::xhr::install(scope))
                 .and_then(|()| super::events::install(scope))
+                .map(|()| super::interfaces::document_installed(scope))
                 .and_then(|()| super::worker::install(scope))
                 .and_then(|()| super::window::install(scope))
                 .and_then(|()| super::broadcast::install(scope))

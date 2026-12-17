@@ -181,34 +181,9 @@ pub(crate) fn place(
             used_cols = used_cols.max(col + col_span);
         }
     }
-    // Definite column, automatic row.
-    for (index, request) in requests.iter().enumerate() {
-        if results[index].is_some() {
-            continue;
-        }
-        if let Axis::Definite {
-            start: col,
-            span: col_span,
-        } = request.col
-            && let Axis::Auto { span: row_span } = request.row
-        {
-            let mut row = 0;
-            while !fits(&occupied, row, col, row_span, col_span) {
-                row += 1;
-            }
-            occupy(&mut occupied, row, col, row_span, col_span);
-            results[index] = Some(Placed {
-                node: request.node,
-                row,
-                row_span,
-                col,
-                col_span,
-            });
-            used_rows = used_rows.max(row + row_span);
-            used_cols = used_cols.max(col + col_span);
-        }
-    }
-    // Fully automatic items.
+    // Definite column, automatic row and fully automatic items share one
+    // order-modified document pass: a definite-column item uses the cursor
+    // position, so an earlier auto item keeps its cell.
     let bound_cols = if flow.column {
         None
     } else {
@@ -224,35 +199,73 @@ pub(crate) fn place(
         if results[index].is_some() {
             continue;
         }
-        let (Axis::Auto { span: row_span }, Axis::Auto { span: col_span }) =
-            (request.row, request.col)
-        else {
-            continue;
-        };
-        let start = if flow.dense { (0, 0) } else { cursor };
-        let placed = if flow.column {
-            scan_column(&occupied, start, row_span, col_span, bound_rows)
-        } else {
-            scan_row(&occupied, start, row_span, col_span, bound_cols)
-        };
-        let Some((row, col)) = placed else {
-            continue;
-        };
-        occupy(&mut occupied, row, col, row_span, col_span);
-        results[index] = Some(Placed {
-            node: request.node,
-            row,
-            row_span,
-            col,
-            col_span,
-        });
-        used_rows = used_rows.max(row + row_span);
-        used_cols = used_cols.max(col + col_span);
-        cursor = if flow.column {
-            (row + row_span, col)
-        } else {
-            (row, col + col_span)
-        };
+        match (request.row, request.col) {
+            (
+                Axis::Auto { span: row_span },
+                Axis::Definite {
+                    start: col,
+                    span: col_span,
+                },
+            ) => {
+                let mut start = if flow.dense { (0, 0) } else { cursor };
+                if flow.column {
+                    if col < start.1 {
+                        start.1 = col;
+                    }
+                } else if col < start.1 {
+                    start = (start.0 + 1, col);
+                } else {
+                    start.1 = col;
+                }
+                let row_limit = bound_rows.unwrap_or(usize::MAX);
+                let mut row = start.0;
+                while row < row_limit && !fits(&occupied, row, col, row_span, col_span) {
+                    row += 1;
+                }
+                occupy(&mut occupied, row, col, row_span, col_span);
+                results[index] = Some(Placed {
+                    node: request.node,
+                    row,
+                    row_span,
+                    col,
+                    col_span,
+                });
+                used_rows = used_rows.max(row + row_span);
+                used_cols = used_cols.max(col + col_span);
+                cursor = if flow.column {
+                    (row + row_span, col)
+                } else {
+                    (row, col + col_span)
+                };
+            }
+            (Axis::Auto { span: row_span }, Axis::Auto { span: col_span }) => {
+                let start = if flow.dense { (0, 0) } else { cursor };
+                let placed = if flow.column {
+                    scan_column(&occupied, start, row_span, col_span, bound_rows)
+                } else {
+                    scan_row(&occupied, start, row_span, col_span, bound_cols)
+                };
+                let Some((row, col)) = placed else {
+                    continue;
+                };
+                occupy(&mut occupied, row, col, row_span, col_span);
+                results[index] = Some(Placed {
+                    node: request.node,
+                    row,
+                    row_span,
+                    col,
+                    col_span,
+                });
+                used_rows = used_rows.max(row + row_span);
+                used_cols = used_cols.max(col + col_span);
+                cursor = if flow.column {
+                    (row + row_span, col)
+                } else {
+                    (row, col + col_span)
+                };
+            }
+            _ => {}
+        }
     }
     let items: Vec<Placed> = results.into_iter().flatten().collect();
     Grid {

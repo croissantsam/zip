@@ -60,6 +60,10 @@ pub(crate) enum Align {
     End,
     /// Filled to the area.
     Stretch,
+    /// First baselines of the items align.
+    Baseline,
+    /// Last baselines of the items align.
+    LastBaseline,
 }
 
 /// How the tracks sit inside the grid container.
@@ -287,11 +291,17 @@ fn align_keyword(text: &str) -> Alignment {
         }
         (false, word)
     };
-    let align = if word.eq_ignore_ascii_case("start")
+    let lower = text.to_ascii_lowercase();
+    let align = if word.eq_ignore_ascii_case("baseline") || lower.contains("baseline") {
+        if lower.contains("last") {
+            Align::LastBaseline
+        } else {
+            Align::Baseline
+        }
+    } else if word.eq_ignore_ascii_case("start")
         || word.eq_ignore_ascii_case("self-start")
         || word.eq_ignore_ascii_case("flex-start")
         || word.eq_ignore_ascii_case("left")
-        || word.eq_ignore_ascii_case("baseline")
         || word.eq_ignore_ascii_case("first")
         || word.eq_ignore_ascii_case("last")
     {

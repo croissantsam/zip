@@ -1056,7 +1056,13 @@ const CLASSES: &str = r#"
     var text = globalThis.__zipGetAttributeNS !== undefined
       ? globalThis.__zipGetAttributeNS(element, '', 'style')
       : globalThis.__zipAttributeGet(element, 'style', false);
-    return text === null ? '' : text;
+    if (text === null) return '';
+    if (element !== null && element !== undefined &&
+        typeof element.__zipCSPBlockedStyleAttr === 'string' &&
+        element.__zipCSPBlockedStyleAttr === text) {
+      return '';
+    }
+    return text;
   }
 
   // A computed declaration always carries `display`, `visibility` and `color`,
@@ -1100,6 +1106,10 @@ const CLASSES: &str = r#"
       return 'inline';
     }
     if (NO_DISPLAY_TAGS[tag] === true) return 'none';
+    if (tag === 'dialog') {
+      return typeof element.hasAttribute === 'function' &&
+        element.hasAttribute('open') ? 'block' : 'none';
+    }
     if (tag === 'ruby') return 'ruby';
     if (tag === 'rt') return 'ruby-text';
     if (INLINE_TAGS[tag] === true) return 'inline';
@@ -1493,7 +1503,12 @@ const CLASSES: &str = r#"
     return sheet;
   }
 
+  function styleElementBlockedByCSP(element) {
+    return element !== null && element !== undefined &&
+      element.__zipCSPBlockedStyle === true;
+  }
   function styleElementTypeIsCss(element) {
+    if (styleElementBlockedByCSP(element)) return false;
     var raw = typeof element.getAttribute === 'function'
       ? element.getAttribute('type') : null;
     if (raw === null || raw === undefined || String(raw).trim() === '') return true;
@@ -1702,13 +1717,16 @@ const CLASSES: &str = r#"
     }
   }
 
-  function loadCssSheet(url, referrer, policy) {
+  function loadCssSheet(url, referrer, policy, element) {
     var fetcher = cssFetcher();
     if (fetcher === null) return Promise.resolve(null);
     var init = {
       method: 'GET', mode: 'no-cors', credentials: 'omit',
       referrer: referrer || '', referrerPolicy: policy || ''
     };
+    if (element !== undefined && element !== null) {
+      init.__zipCSPElement = element;
+    }
     try {
       return fetcher(url, init).then(function (response) {
         if (!response || response.ok === false) return null;
@@ -1805,6 +1823,18 @@ const CLASSES: &str = r#"
       var own = globalThis.__zipReferrerPolicyOf(link);
       if (typeof own === 'string' && own !== '') policy = own;
     }
+    if (url !== '' && typeof globalThis.__zipCSPAllowStyle === 'function' &&
+        globalThis.__zipCSPAllowStyle(link, url, null) === false) {
+      state.done = true;
+      var emptySheet = makeSheet('');
+      state.sheet = emptySheet;
+      LINK_SHEETS.set(link, emptySheet);
+      try {
+        var denied = new Event('error');
+        if (typeof link.dispatchEvent === 'function') link.dispatchEvent(denied);
+      } catch (error) {}
+      return;
+    }
     var finish = function (text, finalUrl, sheetPolicy) {
       if (state.done) return;
       state.done = true;
@@ -1822,13 +1852,16 @@ const CLASSES: &str = r#"
       });
       return;
     }
-    loadCssSheet(url, info.page, policy).then(function (loaded) {
+    loadCssSheet(url, info.page, policy, link).then(function (loaded) {
       if (loaded !== null) {
         finish(loaded.text, loaded.url, loaded.policy);
         return;
       }
       if (state.done) return;
       state.done = true;
+      var failedSheet = makeSheet('');
+      state.sheet = failedSheet;
+      LINK_SHEETS.set(link, failedSheet);
       try {
         var failure = new Event('error');
         if (typeof link.dispatchEvent === 'function') link.dispatchEvent(failure);
@@ -1849,6 +1882,15 @@ const CLASSES: &str = r#"
       return;
     }
     var text = typeof element.textContent === 'string' ? element.textContent : '';
+    if (typeof globalThis.__zipCSPAllowStyle === 'function' &&
+        element.__zipCSPInlineChecked !== text) {
+      element.__zipCSPInlineChecked = text;
+      if (globalThis.__zipCSPAllowStyle(element, null, text) === false) {
+        element.__zipCSPBlockedStyle = true;
+        return;
+      }
+      element.__zipCSPBlockedStyle = false;
+    }
     globalThis.__zipTriggerInlineStyle(element, text);
   };
 
@@ -1905,8 +1947,7 @@ const CLASSES: &str = r#"
       }
       if (node.nodeType === 1) {
         if (node.localName === 'style') {
-          globalThis.__zipTriggerInlineStyle(node,
-            typeof node.textContent === 'string' ? node.textContent : '');
+          globalThis.__zipProcessStyle(node);
         } else if (node.localName === 'link' && isStylesheetLink(node)) {
           globalThis.__zipProcessLink(node);
         }
@@ -1927,7 +1968,19 @@ const CLASSES: &str = r#"
     var key = String(name).toLowerCase();
     var text = value === null || value === undefined ? '' : String(value);
     if (key === 'style') {
+      if (globalThis.__zipCSPBypassStyleAttribute !== true &&
+          typeof globalThis.__zipCSPAllowStyle === 'function' &&
+          globalThis.__zipCSPAllowStyle(element, null, text, 'style-attr') === false) {
+        element.__zipCSPBlockedStyleAttr = text;
+        return;
+      }
+      element.__zipCSPBlockedStyleAttr = null;
       globalThis.__zipTriggerInlineStyle(element, text);
+      try {
+        if (typeof globalThis.__zipNotifyFrameVisibilityChange === 'function') {
+          globalThis.__zipNotifyFrameVisibilityChange();
+        }
+      } catch (error) {}
       return;
     }
     var presentation = ['background', 'fill', 'stroke', 'filter', 'clip-path',
@@ -2400,6 +2453,27 @@ const CLASSES: &str = r#"
     }
     return attribute;
   }
+  function colorSchemeOf(element) {
+    var node = element;
+    while (node !== null && node !== undefined && node.nodeType === 1) {
+      var found = elementRaw(node, 'color-scheme', false);
+      if (found !== null) {
+        var lower = String(found.raw).trim().toLowerCase();
+        if (lower.indexOf('dark') !== -1 && lower.indexOf('light') === -1) return 'dark';
+        if (lower.indexOf('light') !== -1) return 'light';
+      }
+      node = node.parentNode;
+    }
+    return 'light';
+  }
+  function canvasTextColor(element) {
+    return colorSchemeOf(element) === 'dark'
+      ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)';
+  }
+  function canvasColor(element) {
+    return colorSchemeOf(element) === 'dark'
+      ? 'rgb(18, 18, 18)' : 'rgb(255, 255, 255)';
+  }
   function computedColorOf(element, depth) {
     if (element === null || element === undefined || element.nodeType !== 1 || depth > 64) {
       return 'rgb(0, 0, 0)';
@@ -2407,10 +2481,19 @@ const CLASSES: &str = r#"
     var found = elementRaw(element, 'color', true);
     if (found !== null) {
       var lower = String(found.raw).trim().toLowerCase();
+      if (lower === 'canvastext') return canvasTextColor(element);
       if (lower === 'initial') return 'rgb(0, 0, 0)';
       if (lower === 'inherit' || lower === 'unset' || lower === 'revert' ||
           lower === 'currentcolor') {
         return computedColorOf(element.parentNode, depth + 1);
+      }
+      if (typeof globalThis.__zipParseColorValue === 'function' &&
+          typeof globalThis.__zipSerializeCssColor === 'function' &&
+          /\bfrom\b/i.test(String(found.raw))) {
+        var relative = globalThis.__zipParseColorValue(String(found.raw), element);
+        if (relative !== null) {
+          return globalThis.__zipSerializeCssColor(relative, true);
+        }
       }
       var normalized = normalizeColor(found.raw);
       if (normalized !== null && normalized !== 'currentcolor' &&
@@ -2422,6 +2505,10 @@ const CLASSES: &str = r#"
     if (element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
         element.localName === 'hr') {
       return 'gray';
+    }
+    if (element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
+        element.localName === 'dialog') {
+      return canvasTextColor(element);
     }
     return computedColorOf(element.parentNode, depth + 1);
   }
@@ -2769,7 +2856,12 @@ const CLASSES: &str = r#"
     return true;
   }
   function computedItems(element, pseudo) {
-    if (pseudo !== '') return [];
+    if (pseudo !== '') {
+      if (pseudo === '::backdrop') {
+        return [{ name: 'overlay', value: 'none', important: false }];
+      }
+      return [];
+    }
     var items = [];
     var hints = presentationalHints(element);
     for (var hint = 0; hint < hints.length; hint++) {
@@ -2813,8 +2905,41 @@ const CLASSES: &str = r#"
     if (element.namespaceURI === SVG_NS && !conditionalAllowed(element)) {
       put(items, 'display', 'none', false);
     }
+    var dialogElement = element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
+      element.localName === 'dialog';
+    var dialogModal = false;
+    if (dialogElement && typeof element.matches === 'function') {
+      try { dialogModal = element.matches(':modal') === true; } catch (error) {}
+    }
     if (find(items, 'visibility') === -1) {
-      put(items, 'visibility', inherited(element, 'visibility', 'visible'), false);
+      put(items, 'visibility', dialogModal ? 'visible' :
+        inherited(element, 'visibility', 'visible'), false);
+    }
+    if (dialogElement) {
+      var positionIndex = find(items, 'position');
+      if (positionIndex === -1) {
+        put(items, 'position', dialogModal ? 'fixed' : 'absolute', false);
+      } else if (dialogModal) {
+        var positionValue = String(items[positionIndex].value).trim().toLowerCase();
+        if (positionValue === 'static' || positionValue === 'relative') {
+          put(items, 'position', 'absolute', false);
+        }
+      }
+      if (find(items, 'overflow') === -1) {
+        put(items, 'overflow', dialogModal ? 'auto' : 'visible', false);
+      }
+      if (find(items, 'overlay') === -1) {
+        put(items, 'overlay', dialogModal ? 'auto' : 'none', false);
+      }
+      if (find(items, 'padding') === -1) {
+        put(items, 'padding', '16px', false);
+      }
+      if (find(items, 'border') === -1 && find(items, 'border-style') === -1) {
+        put(items, 'border-style', 'solid', false);
+      }
+      if (find(items, 'border-width') === -1) {
+        put(items, 'border-width', '2px', false);
+      }
     }
     var computedColor = computedColorOf(element, 0);
     put(items, 'color', computedColor, false);
@@ -2826,7 +2951,7 @@ const CLASSES: &str = r#"
       }
     }
     if (find(items, 'background-color') === -1 && find(items, 'background') === -1) {
-      put(items, 'background-color', 'rgba(0, 0, 0, 0)', false);
+      put(items, 'background-color', dialogElement ? 'Canvas' : 'rgba(0, 0, 0, 0)', false);
     }
     var bgColorPosition = find(items, 'background-color');
     var bgPosition = find(items, 'background');
@@ -2838,8 +2963,13 @@ const CLASSES: &str = r#"
       }
     }
     if (bgColorPosition !== -1) {
-      var normalizedBg = computedBackgroundColor(items[bgColorPosition].value);
-      if (normalizedBg !== null) items[bgColorPosition].value = normalizedBg;
+      var rawBg = String(items[bgColorPosition].value).trim().toLowerCase();
+      if (rawBg === 'canvas') {
+        items[bgColorPosition].value = canvasColor(element);
+      } else {
+        var normalizedBg = computedBackgroundColor(items[bgColorPosition].value);
+        if (normalizedBg !== null) items[bgColorPosition].value = normalizedBg;
+      }
     }
     if (find(items, 'content-visibility') === -1) {
       put(items, 'content-visibility', hiddenUntilFound(element) ? 'hidden' : 'visible', false);
@@ -2958,11 +3088,16 @@ const CLASSES: &str = r#"
 
   function computedCacheKey(element) {
     var document_ = element.ownerDocument || globalThis.document;
+    var dialogState = '';
+    if (element.localName === 'dialog' && typeof element.matches === 'function') {
+      try { dialogState = element.matches(':modal') ? 'modal' : 'dialog'; } catch (error) {}
+    }
     var parts = [
       stylesheetKey(document_),
       textOf(element),
       element.localName || '',
       element.namespaceURI || '',
+      dialogState,
       attributesKey(element),
       String(nodeKey(element.parentNode)),
       String(nodeKey(element.previousElementSibling)),
@@ -3004,7 +3139,12 @@ const CLASSES: &str = r#"
   function commit(target, items) {
     // A computed declaration is read-only: a write does nothing.
     if (COMPUTED.has(target)) return;
-    globalThis.__zipAttributeSet(elementOf(target), 'style', serialize(items));
+    globalThis.__zipCSPBypassStyleAttribute = true;
+    try {
+      globalThis.__zipAttributeSet(elementOf(target), 'style', serialize(items));
+    } finally {
+      globalThis.__zipCSPBypassStyleAttribute = false;
+    }
   }
 
   function CSSStyleDeclaration() {
@@ -3037,6 +3177,11 @@ const CLASSES: &str = r#"
   );
   accessor('length', function () { return itemsOf(this).length; });
   accessor('parentRule', function () { elementOf(this); return null; });
+  accessor(
+    'overlay',
+    function () { return this.getPropertyValue('overlay'); },
+    function (value) { this.setProperty('overlay', value); }
+  );
 
   // The standard returns the property name here, not the serialized
   // declaration, and the empty string when the index is out of range.
@@ -3428,11 +3573,15 @@ const CLASSES: &str = r#"
       }
       var cssItems = ensurePreview();
       var cssPosition = find(cssItems, name);
-      return cssPosition === -1 ? '' : cssItems[cssPosition].value;
+      if (cssPosition !== -1) return cssItems[cssPosition].value;
+      var fullItems = computedItems(element, '');
+      var fullPosition = find(fullItems, name);
+      return fullPosition === -1 ? '' : fullItems[fullPosition].value;
     }
     return new Proxy(cache, {
-      get: function (target, name) {
+      get: function (target, name, receiver) {
         if (typeof name !== 'string') return undefined;
+        if (name === 'overlay' && COMPUTED.get(receiver) === '::backdrop') return 'none';
         if (name in target) return target[name];
         var value = computeValue(name);
         target[name] = value;

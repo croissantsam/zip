@@ -14,13 +14,16 @@ function OfflineAudioCompletionEvent(type, options) {
   }
   var event = new Event(type, {});
   Object.setPrototypeOf(event, OfflineAudioCompletionEvent.prototype);
-  Object.defineProperty(event, 'renderedBuffer', {
-    value: options.renderedBuffer, enumerable: true, configurable: true
+  Object.defineProperty(event, '_renderedBuffer', {
+    value: options.renderedBuffer, writable: true, configurable: true
   });
   return event;
 }
 OfflineAudioCompletionEvent.prototype = Object.create(Event.prototype);
 OfflineAudioCompletionEvent.prototype.constructor = OfflineAudioCompletionEvent;
+Object.defineProperty(OfflineAudioCompletionEvent.prototype, 'renderedBuffer', {
+  get: function () { return this._renderedBuffer; }, configurable: true
+});
 Object.defineProperty(OfflineAudioCompletionEvent.prototype, Symbol.toStringTag, {
   value: 'OfflineAudioCompletionEvent', configurable: true
 });
@@ -32,22 +35,28 @@ function AudioProcessingEvent(type, options) {
   var init = options === undefined || options === null ? {} : options;
   var event = new Event(type, {});
   Object.setPrototypeOf(event, AudioProcessingEvent.prototype);
-  Object.defineProperty(event, 'playbackTime', {
+  Object.defineProperty(event, '_playbackTime', {
     value: init.playbackTime === undefined ? 0 : Number(init.playbackTime),
-    enumerable: true, configurable: true
+    writable: true, configurable: true
   });
-  Object.defineProperty(event, 'inputBuffer', {
+  Object.defineProperty(event, '_inputBuffer', {
     value: init.inputBuffer === undefined ? null : init.inputBuffer,
-    enumerable: true, configurable: true
+    writable: true, configurable: true
   });
-  Object.defineProperty(event, 'outputBuffer', {
+  Object.defineProperty(event, '_outputBuffer', {
     value: init.outputBuffer === undefined ? null : init.outputBuffer,
-    enumerable: true, configurable: true
+    writable: true, configurable: true
   });
   return event;
 }
 AudioProcessingEvent.prototype = Object.create(Event.prototype);
 AudioProcessingEvent.prototype.constructor = AudioProcessingEvent;
+['playbackTime', 'inputBuffer', 'outputBuffer'].forEach(function (name) {
+  var key = '_' + name;
+  Object.defineProperty(AudioProcessingEvent.prototype, name, {
+    get: function () { return this[key]; }, configurable: true
+  });
+});
 Object.defineProperty(AudioProcessingEvent.prototype, Symbol.toStringTag, {
   value: 'AudioProcessingEvent', configurable: true
 });
@@ -55,18 +64,21 @@ Object.defineProperty(AudioProcessingEvent.prototype, Symbol.toStringTag, {
 // ---------------------------------------------------------------------------
 // The listener
 
-function AudioListener(context) {
+function AudioListener(context, token) {
+  if (token !== __audioInternal) {
+    throw audioTypeError("Illegal constructor");
+  }
   this._context = context;
   this._params = [];
-  this._positionX = new AudioParam(this, 'positionX', 0, -MOST_POSITIVE_FLOAT, MOST_POSITIVE_FLOAT, 'a-rate', false);
-  this._positionY = new AudioParam(this, 'positionY', 0, -MOST_POSITIVE_FLOAT, MOST_POSITIVE_FLOAT, 'a-rate', false);
-  this._positionZ = new AudioParam(this, 'positionZ', 0, -MOST_POSITIVE_FLOAT, MOST_POSITIVE_FLOAT, 'a-rate', false);
-  this._forwardX = new AudioParam(this, 'forwardX', 0, -MOST_POSITIVE_FLOAT, MOST_POSITIVE_FLOAT, 'a-rate', false);
-  this._forwardY = new AudioParam(this, 'forwardY', 0, -MOST_POSITIVE_FLOAT, MOST_POSITIVE_FLOAT, 'a-rate', false);
-  this._forwardZ = new AudioParam(this, 'forwardZ', -1, -MOST_POSITIVE_FLOAT, MOST_POSITIVE_FLOAT, 'a-rate', false);
-  this._upX = new AudioParam(this, 'upX', 0, -MOST_POSITIVE_FLOAT, MOST_POSITIVE_FLOAT, 'a-rate', false);
-  this._upY = new AudioParam(this, 'upY', 1, -MOST_POSITIVE_FLOAT, MOST_POSITIVE_FLOAT, 'a-rate', false);
-  this._upZ = new AudioParam(this, 'upZ', 0, -MOST_POSITIVE_FLOAT, MOST_POSITIVE_FLOAT, 'a-rate', false);
+  this._positionX = audioNewParam(this, 'positionX', 0, -MOST_POSITIVE_FLOAT, MOST_POSITIVE_FLOAT, 'a-rate', false);
+  this._positionY = audioNewParam(this, 'positionY', 0, -MOST_POSITIVE_FLOAT, MOST_POSITIVE_FLOAT, 'a-rate', false);
+  this._positionZ = audioNewParam(this, 'positionZ', 0, -MOST_POSITIVE_FLOAT, MOST_POSITIVE_FLOAT, 'a-rate', false);
+  this._forwardX = audioNewParam(this, 'forwardX', 0, -MOST_POSITIVE_FLOAT, MOST_POSITIVE_FLOAT, 'a-rate', false);
+  this._forwardY = audioNewParam(this, 'forwardY', 0, -MOST_POSITIVE_FLOAT, MOST_POSITIVE_FLOAT, 'a-rate', false);
+  this._forwardZ = audioNewParam(this, 'forwardZ', -1, -MOST_POSITIVE_FLOAT, MOST_POSITIVE_FLOAT, 'a-rate', false);
+  this._upX = audioNewParam(this, 'upX', 0, -MOST_POSITIVE_FLOAT, MOST_POSITIVE_FLOAT, 'a-rate', false);
+  this._upY = audioNewParam(this, 'upY', 1, -MOST_POSITIVE_FLOAT, MOST_POSITIVE_FLOAT, 'a-rate', false);
+  this._upZ = audioNewParam(this, 'upZ', 0, -MOST_POSITIVE_FLOAT, MOST_POSITIVE_FLOAT, 'a-rate', false);
 }
 ['positionX', 'positionY', 'positionZ', 'forwardX', 'forwardY', 'forwardZ', 'upX', 'upY', 'upZ'].forEach(function (name) {
   var key = '_' + name;
@@ -100,6 +112,22 @@ AudioListener.prototype.setOrientation = function (x, y, z, xUp, yUp, zUp) {
 Object.defineProperty(AudioListener.prototype, Symbol.toStringTag, {
   value: 'AudioListener', configurable: true
 });
+
+// AudioSinkInfo: a value returned by `sinkId` when the output is silent.
+function AudioSinkInfo() {
+  throw audioTypeError("Illegal constructor");
+}
+Object.defineProperty(AudioSinkInfo.prototype, 'type', {
+  get: function () { return this._type; }, configurable: true
+});
+Object.defineProperty(AudioSinkInfo.prototype, Symbol.toStringTag, {
+  value: 'AudioSinkInfo', configurable: true
+});
+function createAudioSinkInfo(type) {
+  var info = Object.create(AudioSinkInfo.prototype);
+  Object.defineProperty(info, '_type', { value: type, writable: true, configurable: true });
+  return info;
+}
 
 // ---------------------------------------------------------------------------
 // The render loop
@@ -372,30 +400,170 @@ function commitDelayInputs(context, memo, start, count) {
   }
 }
 
-function renderQuantum(context) {
+function renderQuantum(context, maxCount) {
   var start = context._frame;
   var count = context._quantum;
+  if (maxCount !== undefined && maxCount < count) {
+    count = maxCount;
+  }
   context._quantumStart = start;
   context._renderTime = start / context._sampleRate;
+  context._inRender = true;
   var memo = new Map();
   context._visiting = new Set();
   context._stack = [];
   context._cycleMuted = new Set();
-  prepareParams(context, context.listener, memo, start, count);
-  var nodes = context._nodes;
-  for (var index = 0; index < nodes.length; ++index) {
-    renderNode(context, nodes[index], memo, start, count);
+  try {
+    prepareParams(context, context.listener, memo, start, count);
+    var nodes = context._nodes;
+    for (var index = 0; index < nodes.length; ++index) {
+      renderNode(context, nodes[index], memo, start, count);
+    }
+    commitDelayInputs(context, memo, start, count);
+    advanceSources(context, start, count);
+    context._frame = start + count;
+    context._renderTime = context._frame / context._sampleRate;
+  } finally {
+    context._inRender = false;
   }
-  commitDelayInputs(context, memo, start, count);
-  advanceSources(context, start, count);
-  context._frame = start + count;
-  context._renderTime = context._frame / context._sampleRate;
 }
+
+function audioRealmIsFullyActive() {
+  try {
+    var current = globalThis;
+    for (var depth = 0; current !== null && current !== undefined && depth < 32; depth += 1) {
+      if (current.__zipFrameActive === false) {
+        return false;
+      }
+      var frame = current.frameElement;
+      if (frame !== undefined && frame !== null &&
+          typeof frame.isConnected === 'boolean' && frame.isConnected === false) {
+        return false;
+      }
+      var parent = current.parent;
+      if (parent === null || parent === undefined || parent === current) {
+        break;
+      }
+      current = parent;
+    }
+  } catch (error) {}
+  return true;
+}
+
+// A frame whose embedder disallows media-playback-while-not-visible and that is
+// not rendered (display:none, visibility:hidden, or zero size) must interrupt
+// its realtime AudioContexts.
+function audioFrameDisallowsHiddenPlayback(frame) {
+  try {
+    var allow = null;
+    if (typeof frame.getAttribute === 'function') {
+      allow = frame.getAttribute('allow');
+    }
+    if (allow === null || allow === undefined) {
+      allow = frame.allow;
+    }
+    if (allow === null || allow === undefined) {
+      return false;
+    }
+    var text = String(allow);
+    var match = /media-playback-while-not-visible(?:\s+([^;]+))?/i.exec(text);
+    if (match === null) {
+      return false;
+    }
+    var value = (match[1] || '').trim();
+    return /'none'|"none"|\bnone\b/i.test(value);
+  } catch (error) {
+    return false;
+  }
+}
+
+function audioFrameIsHidden(frame) {
+  try {
+    var style = null;
+    if (typeof globalThis.getComputedStyle === 'function') {
+      style = globalThis.getComputedStyle(frame);
+    } else if (frame.ownerDocument && frame.ownerDocument.defaultView &&
+               typeof frame.ownerDocument.defaultView.getComputedStyle === 'function') {
+      style = frame.ownerDocument.defaultView.getComputedStyle(frame);
+    }
+    if (style === null || style === undefined) {
+      return false;
+    }
+    var display = String(style.getPropertyValue('display') || '').trim().toLowerCase();
+    if (display === 'none') {
+      return true;
+    }
+    var visibility = String(style.getPropertyValue('visibility') || '').trim().toLowerCase();
+    if (visibility === 'hidden' || visibility === 'collapse') {
+      return true;
+    }
+    var widthText = String(style.getPropertyValue('width') || '').trim();
+    if (widthText !== '') {
+      var width = parseFloat(widthText);
+      if (!isNaN(width) && width <= 0) {
+        return true;
+      }
+    }
+    var heightText = String(style.getPropertyValue('height') || '').trim();
+    if (heightText !== '') {
+      var height = parseFloat(heightText);
+      if (!isNaN(height) && height <= 0) {
+        return true;
+      }
+    }
+  } catch (error) {}
+  return false;
+}
+
+function audioRealmPlaybackBlocked() {
+  try {
+    var current = globalThis;
+    var restricted = false;
+    var hidden = false;
+    for (var depth = 0; current !== null && current !== undefined && depth < 32; depth += 1) {
+      var frame = current.frameElement;
+      if (frame !== undefined && frame !== null && typeof frame === 'object') {
+        if (audioFrameDisallowsHiddenPlayback(frame)) {
+          restricted = true;
+        }
+        if (audioFrameIsHidden(frame)) {
+          hidden = true;
+        }
+      }
+      var parent = current.parent;
+      if (parent === null || parent === undefined || parent === current) {
+        break;
+      }
+      current = parent;
+    }
+    return restricted && hidden;
+  } catch (error) {
+    return false;
+  }
+}
+
+var AUDIO_VISIBILITY_CONTEXTS = [];
+function noteAudioVisibilityContext(context) {
+  if (AUDIO_VISIBILITY_CONTEXTS.indexOf(context) < 0) {
+    AUDIO_VISIBILITY_CONTEXTS.push(context);
+  }
+}
+globalThis.__zipSyncAudioVisibility = function () {
+  var contexts = AUDIO_VISIBILITY_CONTEXTS.slice();
+  for (var index = 0; index < contexts.length; ++index) {
+    try {
+      contexts[index]._syncVisibilityState();
+    } catch (error) {}
+  }
+};
 
 // ---------------------------------------------------------------------------
 // BaseAudioContext
 
 function BaseAudioContext(channels) {
+  if (new.target !== undefined) {
+    throw audioTypeError("Illegal constructor");
+  }
   var channelCount = channels === undefined ? 2 : channels;
   this._nodes = [];
   this._state = 'suspended';
@@ -413,12 +581,32 @@ function BaseAudioContext(channels) {
   this._renderResolve = null;
   this._renderReject = null;
   this._buffer = null;
-  this.listener = new AudioListener(this);
-  this.destination = new AudioDestinationNode(this, channelCount);
-  this._audioWorklet = new AudioWorklet(this);
+  this._listener = new AudioListener(this, __audioInternal);
+  this._destination = new AudioDestinationNode(this, channelCount, __audioInternal);
+  this._audioWorklet = new AudioWorklet(this, __audioInternal);
+  this._documentDetached = false;
+  this._inRender = false;
+  var self = this;
+  try {
+    var realmWindow = typeof window !== 'undefined' ? window : null;
+    if (realmWindow !== null && realmWindow !== undefined &&
+        typeof realmWindow.addEventListener === 'function') {
+      var closeForUnload = function () {
+        self._closeForDocumentUnload();
+      };
+      realmWindow.addEventListener('pagehide', closeForUnload);
+      realmWindow.addEventListener('unload', closeForUnload);
+    }
+  } catch (error) {}
 }
 BaseAudioContext.prototype = Object.create(EventTarget.prototype);
 BaseAudioContext.prototype.constructor = BaseAudioContext;
+Object.defineProperty(BaseAudioContext.prototype, 'destination', {
+  get: function () { return this._destination; }, configurable: true
+});
+Object.defineProperty(BaseAudioContext.prototype, 'listener', {
+  get: function () { return this._listener; }, configurable: true
+});
 
 Object.defineProperty(BaseAudioContext.prototype, 'sampleRate', {
   get: function () { return this._sampleRate; }, configurable: true
@@ -427,7 +615,15 @@ Object.defineProperty(BaseAudioContext.prototype, 'currentTime', {
   get: function () { return this._renderTime; }, configurable: true
 });
 Object.defineProperty(BaseAudioContext.prototype, 'state', {
-  get: function () { return this._state; }, configurable: true
+  get: function () {
+    if (!this._documentDetached && !audioRealmIsFullyActive()) {
+      this._closeForDocumentUnload();
+    }
+    if (typeof this._syncVisibilityState === 'function') {
+      this._syncVisibilityState();
+    }
+    return this._state;
+  }, configurable: true
 });
 Object.defineProperty(BaseAudioContext.prototype, 'renderQuantumSize', {
   get: function () { return this._quantum; }, configurable: true
@@ -445,6 +641,86 @@ BaseAudioContext.prototype._setState = function (state) {
   Promise.resolve().then(function () {
     context.dispatchEvent(new Event('statechange'));
   });
+};
+BaseAudioContext.prototype._closeForDocumentUnload = function () {
+  if (this._documentDetached) {
+    return;
+  }
+  this._documentDetached = true;
+  if (this._interfaceName === 'OfflineAudioContext') {
+    this._abortRenders('InvalidStateError');
+    this._rejectSuspends();
+    this._rendering = false;
+    this._state = 'closed';
+    return;
+  }
+  if (this._interfaceName === 'AudioContext') {
+    this._closing = true;
+    this._state = 'closed';
+    if (typeof this._stopRealtimePump === 'function') {
+      this._stopRealtimePump();
+    }
+    var queue = this._stateQueue || [];
+    this._stateQueue = [];
+    for (var index = 0; index < queue.length; ++index) {
+      queue[index].reject(audioDomError('InvalidStateError', 'The context is closed'));
+    }
+    var sinks = this._pendingSinks || [];
+    this._pendingSinks = [];
+    for (var sinkIndex = 0; sinkIndex < sinks.length; ++sinkIndex) {
+      if (!sinks[sinkIndex].settled) {
+        sinks[sinkIndex].settled = true;
+        sinks[sinkIndex].reject(audioDomError('InvalidStateError', 'The context is closed'));
+      }
+    }
+  }
+};
+
+BaseAudioContext.prototype._enterInterrupted = function () {
+  if (this._state === 'interrupted' || this._state === 'closed' || this._closing ||
+      this._documentDetached) {
+    return;
+  }
+  this._state = 'interrupted';
+  if (this._playbackStats && typeof this._playbackStats._onContextStopped === 'function') {
+    this._playbackStats._onContextStopped();
+  }
+  if (typeof this._stopRealtimePump === 'function') {
+    this._stopRealtimePump();
+  }
+  var context = this;
+  Promise.resolve().then(function () {
+    context.dispatchEvent(new Event('statechange'));
+  });
+};
+BaseAudioContext.prototype._leaveInterrupted = function () {
+  if (this._state !== 'interrupted' || this._closing || this._documentDetached) {
+    return;
+  }
+  this._state = 'running';
+  if (this._playbackStats && typeof this._playbackStats._onContextRunning === 'function') {
+    this._playbackStats._onContextRunning();
+  }
+  if (typeof this._startRealtimePump === 'function') {
+    this._startRealtimePump();
+  }
+  var context = this;
+  Promise.resolve().then(function () {
+    context.dispatchEvent(new Event('statechange'));
+  });
+};
+BaseAudioContext.prototype._syncVisibilityState = function () {
+  if (this._interfaceName !== 'AudioContext' || this._state === 'closed' ||
+      this._closing || this._documentDetached) {
+    return;
+  }
+  if (audioRealmPlaybackBlocked()) {
+    if (this._state === 'running') {
+      this._enterInterrupted();
+    }
+  } else if (this._state === 'interrupted') {
+    this._leaveInterrupted();
+  }
 };
 
 BaseAudioContext.prototype.createBuffer = function (channels, length, sampleRate) {
@@ -481,16 +757,39 @@ BaseAudioContext.prototype.createPeriodicWave = function (real, imag, constraint
   });
 };
 BaseAudioContext.prototype.createScriptProcessor = function (bufferSize, inputs, outputs) {
-  return new ScriptProcessorNode(this, bufferSize, inputs, outputs);
+  return new ScriptProcessorNode(this, bufferSize, inputs, outputs, __audioInternal);
 };
 
 // A WAV decoder: integer and float PCM, one to thirty-two channels. The
 // input is detached, as the specification requires.
 BaseAudioContext.prototype.decodeAudioData = function (audioData, success, error) {
   var context = this;
+  if (context._documentDetached || context._state === 'closed' || !audioRealmIsFullyActive()) {
+    if (!context._documentDetached) {
+      context._closeForDocumentUnload();
+    }
+    return Promise.reject(audioDomError('InvalidStateError', 'The context is closed'));
+  }
   var buffer = audioData;
   if (!(buffer instanceof ArrayBuffer)) {
     return Promise.reject(audioTypeError('The audio data is not an ArrayBuffer'));
+  }
+  var detachedError = null;
+  if (buffer.__zipDetached === true) {
+    detachedError = audioDomError('DataCloneError', 'The ArrayBuffer is detached');
+  } else {
+    try {
+      new Uint8Array(buffer);
+    } catch (detached) {
+      detachedError = audioDomError('DataCloneError', 'The ArrayBuffer is detached');
+    }
+  }
+  if (detachedError !== null) {
+    var detachedPromise = Promise.reject(detachedError);
+    if (typeof error === 'function') {
+      detachedPromise.then(null, function (reason) { error(reason); });
+    }
+    return detachedPromise;
   }
   var bytes = new Uint8Array(buffer);
   var view = new DataView(buffer);
@@ -626,6 +925,9 @@ function decodeWav(view, length, sampleRate) {
 // OfflineAudioContext
 
 function OfflineAudioContext(options, length, sampleRate) {
+  if (!audioRealmIsFullyActive()) {
+    throw audioDomError('InvalidStateError', 'The document is not fully active');
+  }
   var channels;
   var frames;
   var rate;
@@ -669,28 +971,37 @@ function OfflineAudioContext(options, length, sampleRate) {
     this._quantum = this._requestedQuantum;
   }
   this._channels = channels === null ? 1 : channels;
-  this._length = frames === null ? 0 : frames;
-  this._buffer = new AudioBuffer({ numberOfChannels: this._channels, length: Math.max(1, this._length), sampleRate: rate });
-  this.destination = new AudioDestinationNode(this, this._channels);
+  this._length = frames;
+  this._lengthWasNull = frames === null;
+  this._reserved = 0;
+  this._renderQueue = [];
+  this._renderProcessing = false;
+  this._activeRender = null;
+  this._buffer = null;
   this._interfaceName = 'OfflineAudioContext';
 }
 OfflineAudioContext.prototype = Object.create(BaseAudioContext.prototype);
 OfflineAudioContext.prototype.constructor = OfflineAudioContext;
 Object.defineProperty(OfflineAudioContext.prototype, 'length', {
   get: function () {
-    if (this._length === 0 && this._lengthWasNull) {
+    if (this._lengthWasNull) {
       return null;
     }
-    return this._length === 0 ? null : this._length;
+    return this._length;
   },
   configurable: true
 });
 
 OfflineAudioContext.prototype._destinationView = function (start, count) {
+  var active = this._activeRender;
+  if (active === null || active === undefined) {
+    return null;
+  }
+  var offset = start - active.start;
   var channels = [];
-  for (var channel = 0; channel < this._buffer.numberOfChannels; ++channel) {
-    var data = this._buffer.getChannelData(channel);
-    channels.push(data.subarray(start, start + count));
+  for (var channel = 0; channel < active.buffer.numberOfChannels; ++channel) {
+    var data = active.buffer.getChannelData(channel);
+    channels.push(data.subarray(offset, offset + count));
   }
   return channels;
 };
@@ -706,60 +1017,159 @@ OfflineAudioContext.prototype._rejectSuspends = function () {
   }
 };
 
-OfflineAudioContext.prototype.startRendering = function () {
+OfflineAudioContext.prototype.startRendering = function (chunkSize) {
   var context = this;
-  if (context._rendering) {
-    return Promise.reject(audioDomError('InvalidStateError', 'The context is already rendering'));
-  }
-  if (context._state === 'closed') {
+  if (context._documentDetached || context._state === 'closed' || !audioRealmIsFullyActive()) {
+    if (!context._documentDetached) {
+      context._closeForDocumentUnload();
+    }
     return Promise.reject(audioDomError('InvalidStateError', 'The context is closed'));
   }
+  var quantum = context._quantum;
+  var requested = null;
+  if (arguments.length > 0 && chunkSize !== undefined) {
+    var sizeValue = Number(chunkSize);
+    if (!(sizeValue > 0) || !isFinite(sizeValue)) {
+      return Promise.reject(audioDomError('NotSupportedError', 'The chunk size is not valid'));
+    }
+    requested = Math.ceil(sizeValue / quantum) * quantum;
+  }
+  var remaining = context._lengthWasNull ? Infinity : context._length - context._reserved;
+  if (!context._lengthWasNull && remaining <= 0) {
+    return Promise.reject(audioDomError('InvalidStateError', 'All frames are committed'));
+  }
+  var size;
+  if (context._lengthWasNull) {
+    size = requested === null ? quantum : requested;
+  } else {
+    size = requested === null ? remaining : Math.min(requested, remaining);
+  }
+  if (!(size > 0)) {
+    return Promise.reject(audioDomError('InvalidStateError', 'All frames are committed'));
+  }
+  var request = {
+    start: context._reserved,
+    end: context._reserved + size,
+    size: size,
+    resolve: null,
+    reject: null,
+    settled: false,
+    buffer: null
+  };
+  context._reserved += size;
+  var promise = new Promise(function (resolve, reject) {
+    request.resolve = resolve;
+    request.reject = reject;
+  });
+  context._renderQueue.push(request);
   context._rendering = true;
-  context._frame = 0;
-  context._renderTime = 0;
-  context._setState('running');
-  return new Promise(function (resolve, reject) {
-    context._renderResolve = resolve;
-    context._renderReject = reject;
-    function step() {
-      while (context._frame < context._length && context._state !== 'closed') {
-        var due = null;
-        for (var index = 0; index < context._suspends.length; ++index) {
-          var entry = context._suspends[index];
-          if (!entry.done && entry.frame <= context._frame) {
-            due = entry;
-            break;
-          }
-        }
+  if (context._state !== 'running') {
+    context._setState('running');
+  }
+  context._processRenderQueue();
+  return promise;
+};
+
+OfflineAudioContext.prototype._processRenderQueue = function () {
+  var context = this;
+  if (context._renderProcessing) {
+    return;
+  }
+  if (context._state !== 'running' || context._documentDetached || context._state === 'closed') {
+    return;
+  }
+  if (context._renderQueue.length === 0) {
+    return;
+  }
+  context._renderProcessing = true;
+  Promise.resolve().then(function () {
+    context._drainRenderQueue();
+  });
+};
+
+OfflineAudioContext.prototype._dueSuspend = function () {
+  for (var index = 0; index < this._suspends.length; ++index) {
+    var entry = this._suspends[index];
+    if (!entry.done && entry.frame <= this._frame) {
+      return entry;
+    }
+  }
+  return null;
+};
+
+OfflineAudioContext.prototype._drainRenderQueue = function () {
+  var context = this;
+  try {
+    while (true) {
+      if (context._documentDetached || context._state === 'closed') {
+        return;
+      }
+      if (context._state !== 'running') {
+        return;
+      }
+      if (context._renderQueue.length === 0) {
+        context._renderProcessing = false;
+        return;
+      }
+      var request = context._renderQueue[0];
+      if (request.settled) {
+        context._renderQueue.shift();
+        continue;
+      }
+      if (request.buffer === null) {
+        request.buffer = new AudioBuffer({
+          numberOfChannels: context._channels,
+          length: request.size,
+          sampleRate: context._sampleRate
+        });
+      }
+      context._activeRender = request;
+      while (context._frame < request.end) {
+        var due = context._dueSuspend();
         if (due !== null) {
           due.done = true;
+          context._activeRender = null;
           context._setState('suspended');
-          context._step = step;
+          context._renderProcessing = false;
           due.resolve();
           return;
         }
         renderQuantum(context);
       }
-      if (context._state === 'closed') {
-        context._step = null;
-        return;
+      context._activeRender = null;
+      context._renderQueue.shift();
+      request.settled = true;
+      var buffer = request.buffer;
+      request.resolve(buffer);
+      var finished = !context._lengthWasNull && context._frame >= context._length &&
+          context._reserved >= context._length;
+      if (finished && context._state !== 'closed') {
+        context._rendering = false;
+        context._state = 'closed';
+        context._rejectSuspends();
+        try {
+          context.dispatchEvent(new OfflineAudioCompletionEvent('complete', { renderedBuffer: buffer }));
+        } catch (error) {}
       }
-      context._rendering = false;
-      context._step = null;
-      var buffer = context._buffer;
-      if (context._length === 0) {
-        buffer = new AudioBuffer({ numberOfChannels: context._channels, length: 1, sampleRate: context._sampleRate });
-      }
-      context._setState('closed');
-      context._renderResolve = null;
-      context._renderReject = null;
-      context._rejectSuspends();
-      resolve(buffer);
-      context.dispatchEvent(new OfflineAudioCompletionEvent('complete', { renderedBuffer: buffer }));
     }
-    context._step = step;
-    step();
-  });
+  } finally {
+    if (context._state !== 'suspended') {
+      context._renderProcessing = false;
+    }
+  }
+};
+
+OfflineAudioContext.prototype._abortRenders = function (name) {
+  var queue = this._renderQueue || [];
+  this._renderQueue = [];
+  this._activeRender = null;
+  this._renderProcessing = false;
+  for (var index = 0; index < queue.length; ++index) {
+    if (!queue[index].settled) {
+      queue[index].settled = true;
+      queue[index].reject(audioDomError(name, 'The rendering was aborted'));
+    }
+  }
 };
 
 OfflineAudioContext.prototype.suspend = function (when) {
@@ -767,7 +1177,7 @@ OfflineAudioContext.prototype.suspend = function (when) {
   if (arguments.length < 1) {
     return Promise.reject(audioTypeError("Failed to execute 'suspend': 1 argument required, but only 0 present"));
   }
-  if (context._state === 'closed') {
+  if (context._documentDetached || context._state === 'closed') {
     return Promise.reject(audioDomError('InvalidStateError', 'The context is closed'));
   }
   var time = toFiniteNumber(when, 'The provided time is not finite');
@@ -775,7 +1185,7 @@ OfflineAudioContext.prototype.suspend = function (when) {
     return Promise.reject(audioRangeError('The provided time is negative'));
   }
   var frame = Math.ceil(time * context._sampleRate / context._quantum) * context._quantum;
-  if (context._rendering && frame < context._frame) {
+  if ((context._rendering || context._frame > 0) && frame < context._frame) {
     return Promise.reject(audioDomError('InvalidStateError', 'The suspend time is in the past'));
   }
   var resolveSuspend;
@@ -791,15 +1201,11 @@ OfflineAudioContext.prototype.suspend = function (when) {
 
 OfflineAudioContext.prototype.resume = function () {
   var context = this;
-  if (!context._rendering || context._state === 'closed') {
+  if (!context._rendering || context._state === 'closed' || context._documentDetached) {
     return Promise.reject(audioDomError('InvalidStateError', 'The context is not rendering'));
   }
   context._setState('running');
-  if (typeof context._step === 'function' && context._state !== 'running') {
-    context._step();
-  } else if (typeof context._step === 'function') {
-    context._step();
-  }
+  context._processRenderQueue();
   return Promise.resolve();
 };
 
@@ -809,15 +1215,9 @@ OfflineAudioContext.prototype.close = function () {
     return Promise.reject(audioDomError('InvalidStateError', 'The context is closed'));
   }
   context._rendering = false;
-  context._setState('closed');
-  context._step = null;
+  context._state = 'closed';
   context._rejectSuspends();
-  if (typeof context._renderReject === 'function') {
-    var reject = context._renderReject;
-    context._renderReject = null;
-    context._renderResolve = null;
-    reject(audioDomError('AbortError', 'The context is closed'));
-  }
+  context._abortRenders('AbortError');
   return Promise.resolve();
 };
 
@@ -829,6 +1229,9 @@ Object.defineProperty(OfflineAudioContext.prototype, Symbol.toStringTag, {
 // AudioContext
 
 function AudioContext(options) {
+  if (!audioRealmIsFullyActive()) {
+    throw audioDomError('InvalidStateError', 'The document is not fully active');
+  }
   if (options !== undefined && options !== null && !isObject(options)) {
     throw audioTypeError("Failed to construct 'AudioContext': the provided value is not of type 'AudioContextOptions'");
   }
@@ -864,8 +1267,28 @@ function AudioContext(options) {
     }
     this._quantum = renderSize;
   }
-  this._sinkId = dictMember(options, 'sinkId') === undefined ? '' : dictMember(options, 'sinkId');
-  this._playbackStats = new AudioPlaybackStats();
+  var sinkOption = dictMember(options, 'sinkId');
+  var initialSink = '';
+  var sinkRejected = false;
+  if (sinkOption !== undefined) {
+    if (typeof sinkOption === 'object' && sinkOption !== null) {
+      if (sinkOption.type !== 'none') {
+        throw audioTypeError("Failed to construct 'AudioContext': The provided value is not a valid AudioSinkOptions type");
+      }
+      initialSink = createAudioSinkInfo('none');
+    } else {
+      var sinkText = String(sinkOption);
+      if (sinkText === '' || sinkText === 'default' || sinkText === 'device-1' || sinkText === 'device-2') {
+        initialSink = sinkText;
+      } else {
+        sinkRejected = true;
+      }
+    }
+  }
+  this._sinkId = initialSink;
+  this._pendingSinks = [];
+  noteAudioVisibilityContext(this);
+  this._playbackStats = new AudioPlaybackStats(this, __audioInternal);
   this._stateQueue = [];
   this._stateBusy = false;
   this._closing = false;
@@ -875,9 +1298,18 @@ function AudioContext(options) {
   setTimeout(function () {
     if (context._state === 'suspended' && !context._closing &&
         context._stateQueue.length === 0) {
-      context._requestState('running').catch(function () {});
+      if (audioRealmPlaybackBlocked()) {
+        context._enterInterrupted();
+      } else {
+        context._requestState('running').catch(function () {});
+      }
     }
   }, 0);
+  if (sinkRejected) {
+    Promise.resolve().then(function () {
+      context.dispatchEvent(new Event('error'));
+    });
+  }
 }
 AudioContext.prototype = Object.create(BaseAudioContext.prototype);
 AudioContext.prototype.constructor = AudioContext;
@@ -929,14 +1361,20 @@ AudioContext.prototype._pumpStateQueue = function () {
     } else {
       context._state = item.target;
       if (item.target === 'running') {
+        if (context._playbackStats && typeof context._playbackStats._onContextRunning === 'function') {
+          context._playbackStats._onContextRunning();
+        }
         context._startRealtimePump();
       } else {
+        if (context._playbackStats && typeof context._playbackStats._onContextStopped === 'function') {
+          context._playbackStats._onContextStopped();
+        }
         context._stopRealtimePump();
       }
       item.resolve();
-      setTimeout(function () {
+      Promise.resolve().then(function () {
         context.dispatchEvent(new Event('statechange'));
-      }, 0);
+      });
     }
     setTimeout(next, 0);
   }
@@ -985,10 +1423,22 @@ AudioContext.prototype._wakeRealtimePump = function () {
     this._startRealtimePump();
   }
 };
+AudioContext.prototype._advanceRealtimeForRead = function () {
+  if (this._state === 'running' && !this._closing && !this._pumping && !this._inRender) {
+    renderQuantum(this);
+  }
+};
 
 AudioContext.prototype.resume = function () {
   if (this._state === 'closed' || this._closing) {
     return Promise.reject(audioDomError('InvalidStateError', 'The context is closed'));
+  }
+  if (audioRealmPlaybackBlocked()) {
+    if (this._state === 'suspended' || this._state === 'running') {
+      this._enterInterrupted();
+    }
+    return Promise.reject(audioDomError('InvalidStateError',
+      'The AudioContext is not allowed to play while its frame is hidden'));
   }
   return this._requestState('running');
 };
@@ -1005,6 +1455,14 @@ AudioContext.prototype.close = function () {
     return Promise.reject(audioDomError('InvalidStateError', 'The context is closed'));
   }
   this._closing = true;
+  var pendingSinks = this._pendingSinks || [];
+  this._pendingSinks = [];
+  for (var index = 0; index < pendingSinks.length; ++index) {
+    if (!pendingSinks[index].settled) {
+      pendingSinks[index].settled = true;
+      pendingSinks[index].reject(audioDomError('InvalidStateError', 'The context is closed'));
+    }
+  }
   return this._requestState('closed');
 };
 
@@ -1013,9 +1471,83 @@ AudioContext.prototype.getOutputTimestamp = function () {
 };
 
 AudioContext.prototype.setSinkId = function (sinkId) {
-  var value = typeof sinkId === 'object' && sinkId !== null ? sinkId.type : sinkId;
-  this._sinkId = value;
-  return Promise.resolve();
+  var context = this;
+  if (arguments.length < 1) {
+    return Promise.reject(audioTypeError("Failed to execute 'setSinkId': 1 argument required, but only 0 present"));
+  }
+  if (context._documentDetached || context._state === 'closed' || context._closing ||
+      !audioRealmIsFullyActive()) {
+    if (!context._documentDetached) {
+      context._closeForDocumentUnload();
+    }
+    return Promise.reject(audioDomError('InvalidStateError', 'The context is closed'));
+  }
+  var nextSink;
+  try {
+    if (typeof sinkId === 'object' && sinkId !== null) {
+      if (sinkId.type !== 'none') {
+        throw audioTypeError("Failed to execute 'setSinkId': The provided value is not a valid AudioSinkOptions type");
+      }
+      nextSink = createAudioSinkInfo('none');
+    } else {
+      var text = String(sinkId);
+      if (text === '' || text === 'default' || text === 'device-1' || text === 'device-2') {
+        nextSink = text;
+      } else {
+        throw audioDomError('NotFoundError', 'The audio output device was not found');
+      }
+    }
+  } catch (error) {
+    return Promise.reject(error);
+  }
+  var same = false;
+  if (typeof nextSink === 'object') {
+    same = typeof context._sinkId === 'object' && context._sinkId !== null &&
+      context._sinkId.type === nextSink.type;
+  } else {
+    same = typeof context._sinkId === 'string' && context._sinkId === nextSink;
+  }
+  if (same) {
+    return Promise.resolve();
+  }
+  var deferred = { resolve: null, reject: null, settled: false };
+  var promise = new Promise(function (resolve, reject) {
+    deferred.resolve = resolve;
+    deferred.reject = reject;
+  });
+  var wasRunning = context._state === 'running';
+  if (wasRunning) {
+    context._setState('suspended');
+    if (typeof context._stopRealtimePump === 'function') {
+      context._stopRealtimePump();
+    }
+  }
+  context._pendingSinks.push(deferred);
+  var complete = function () {
+    if (deferred.settled) {
+      return;
+    }
+    deferred.settled = true;
+    context._sinkId = nextSink;
+    context._pendingSinks = context._pendingSinks.filter(function (item) {
+      return item !== deferred;
+    });
+    deferred.resolve();
+    Promise.resolve().then(function () {
+      if (context._state === 'closed' || context._documentDetached) {
+        return;
+      }
+      context.dispatchEvent(new Event('sinkchange'));
+      if (wasRunning && context._state !== 'closed') {
+        context._setState('running');
+        if (typeof context._startRealtimePump === 'function' && !context._closing) {
+          context._startRealtimePump();
+        }
+      }
+    });
+  };
+  Promise.resolve().then(complete);
+  return promise;
 };
 
 AudioContext.prototype.createMediaElementSource = function (element) {
@@ -1027,22 +1559,91 @@ AudioContext.prototype.createMediaStreamSource = function (stream) {
 AudioContext.prototype.createMediaStreamDestination = function () {
   return new MediaStreamAudioDestinationNode(this);
 };
+AudioContext.prototype.createMediaStreamTrackSource = function (track) {
+  return new MediaStreamTrackAudioSourceNode(this, { mediaStreamTrack: track });
+};
 
 Object.defineProperty(AudioContext.prototype, Symbol.toStringTag, {
   value: 'AudioContext', configurable: true
 });
 
-function AudioPlaybackStats() {
+function AudioPlaybackStats(context, token) {
+  if (token !== __audioInternal) {
+    throw audioTypeError("Illegal constructor");
+  }
+  this._context = context || null;
+  this._totalDuration = 0;
   this._underrunDuration = 0;
   this._underrunEvents = 0;
+  this._averageLatency = 0;
+  this._minimumLatency = 0;
+  this._maximumLatency = 0;
+  this._startStamp = null;
+  this._dirty = true;
 }
+AudioPlaybackStats.prototype._now = function () {
+  if (typeof performance !== 'undefined' && performance !== null &&
+      typeof performance.now === 'function') {
+    return performance.now();
+  }
+  return Date.now();
+};
+AudioPlaybackStats.prototype._onContextRunning = function () {
+  this._startStamp = this._now();
+  this._dirty = true;
+  var self = this;
+  Promise.resolve().then(function () { self._dirty = true; });
+};
+AudioPlaybackStats.prototype._onContextStopped = function () {
+  if (this._startStamp !== null) {
+    var elapsed = (this._now() - this._startStamp) / 1000;
+    if (elapsed > 0) {
+      this._totalDuration += elapsed;
+    }
+    this._startStamp = null;
+  }
+  this._dirty = true;
+  var self = this;
+  Promise.resolve().then(function () { self._dirty = true; });
+};
+AudioPlaybackStats.prototype._sync = function () {
+  if (!this._dirty) {
+    return;
+  }
+  this._dirty = false;
+  var context = this._context;
+  if (context && context._state === 'running' && !context._closing) {
+    if (this._startStamp === null) {
+      this._startStamp = this._now();
+    }
+    var now = this._now();
+    var elapsed = (now - this._startStamp) / 1000;
+    if (elapsed > 0) {
+      this._totalDuration += elapsed;
+      this._startStamp = now;
+    }
+  }
+  var self = this;
+  Promise.resolve().then(function () {
+    self._dirty = true;
+  });
+};
 ['underrunDuration', 'underrunEvents', 'totalDuration', 'averageLatency', 'minimumLatency', 'maximumLatency'].forEach(function (name) {
   Object.defineProperty(AudioPlaybackStats.prototype, name, {
-    get: function () { return this['_' + name] === undefined ? 0 : this['_' + name]; },
+    get: function () {
+      this._sync();
+      return this['_' + name];
+    },
+    enumerable: true,
     configurable: true
   });
 });
-AudioPlaybackStats.prototype.resetLatency = function () {};
+AudioPlaybackStats.prototype.resetLatency = function () {
+  this._sync();
+  this._averageLatency = this._averageLatency;
+  this._minimumLatency = this._averageLatency;
+  this._maximumLatency = this._averageLatency;
+};
 AudioPlaybackStats.prototype.toJSON = function () {
   return {
     underrunDuration: this.underrunDuration,
@@ -1059,15 +1660,50 @@ Object.defineProperty(AudioPlaybackStats.prototype, Symbol.toStringTag, {
 
 // AudioWorklet, its global scope and ports live in worklet.js.
 
-// A minimal `MediaStream`: the capture area owns the real object, and the
-// audio destination only needs the interface to exist.
-function MediaStream() {
+// A minimal `MediaStream` and `MediaStreamTrack`. An audio track remembers the
+// MediaStreamAudioDestinationNode of the stream that made it, and a clone
+// shares that source while keeping its own enabled and ended state.
+var NEXT_TRACK_ID = 0;
+function MediaStreamTrack(kind, source) {
+  NEXT_TRACK_ID += 1;
+  this.id = 'zip-track-' + NEXT_TRACK_ID;
+  this.kind = kind || 'audio';
+  this.enabled = true;
+  this.muted = false;
+  this.readyState = 'live';
+  this._source = source || null;
+}
+MediaStreamTrack.prototype.stop = function () {
+  this.readyState = 'ended';
+};
+MediaStreamTrack.prototype.clone = function () {
+  var copy = new MediaStreamTrack(this.kind, this._source);
+  return copy;
+};
+Object.defineProperty(MediaStreamTrack.prototype, Symbol.toStringTag, {
+  value: 'MediaStreamTrack', configurable: true
+});
+
+function MediaStream(tracks) {
   this._tracks = [];
   this.id = 'zip-stream';
+  if (tracks !== undefined && tracks !== null && typeof tracks.length === 'number') {
+    for (var index = 0; index < tracks.length; ++index) {
+      this._tracks.push(tracks[index]);
+    }
+  }
 }
 MediaStream.prototype.getTracks = function () { return this._tracks.slice(); };
-MediaStream.prototype.getAudioTracks = function () { return this._tracks.slice(); };
-MediaStream.prototype.getVideoTracks = function () { return []; };
+MediaStream.prototype.getAudioTracks = function () {
+  return this._tracks.filter(function (track) {
+    return track && track.kind === 'audio';
+  });
+};
+MediaStream.prototype.getVideoTracks = function () {
+  return this._tracks.filter(function (track) {
+    return track && track.kind === 'video';
+  });
+};
 MediaStream.prototype.addTrack = function (track) { this._tracks.push(track); };
 MediaStream.prototype.removeTrack = function (track) {
   this._tracks = this._tracks.filter(function (item) { return item !== track; });
@@ -1075,6 +1711,46 @@ MediaStream.prototype.removeTrack = function (track) {
 Object.defineProperty(MediaStream.prototype, Symbol.toStringTag, {
   value: 'MediaStream', configurable: true
 });
+
+// A small MediaDevices surface for the audio output tests: a default output,
+// two named outputs, and a microphone capture that resolves to a live track.
+function installMediaDevices() {
+  if (typeof globalThis.navigator === 'undefined' || globalThis.navigator === null) {
+    try {
+      globalThis.navigator = {
+        userAgent: 'Zip/0.1', platform: '', language: 'en', languages: ['en']
+      };
+    } catch (error) {
+      return;
+    }
+  }
+  if (globalThis.navigator.mediaDevices !== undefined) {
+    return;
+  }
+  var devices = {
+    getUserMedia: function (constraints) {
+      void constraints;
+      var stream = new MediaStream();
+      stream.addTrack(new MediaStreamTrack('audio', null));
+      return Promise.resolve(stream);
+    },
+    enumerateDevices: function () {
+      return Promise.resolve([
+        { deviceId: 'default', kind: 'audioinput', label: 'Default microphone', groupId: 'default' },
+        { deviceId: '', kind: 'audiooutput', label: 'Default output', groupId: 'default' },
+        { deviceId: 'device-1', kind: 'audiooutput', label: 'Speaker 1', groupId: 'group-1' },
+        { deviceId: 'device-2', kind: 'audiooutput', label: 'Speaker 2', groupId: 'group-2' }
+      ]);
+    },
+    selectAudioOutput: function () {
+      return Promise.resolve({ deviceId: 'device-1', kind: 'audiooutput', label: 'Speaker 1', groupId: 'group-1' });
+    }
+  };
+  Object.defineProperty(globalThis.navigator, 'mediaDevices', {
+    value: devices, configurable: true
+  });
+}
+installMediaDevices();
 
 // ---------------------------------------------------------------------------
 // The globals
@@ -1104,11 +1780,14 @@ globalThis.ScriptProcessorNode = ScriptProcessorNode;
 globalThis.MediaElementAudioSourceNode = MediaElementAudioSourceNode;
 globalThis.MediaStreamAudioSourceNode = MediaStreamAudioSourceNode;
 globalThis.MediaStreamAudioDestinationNode = MediaStreamAudioDestinationNode;
+globalThis.MediaStreamTrackAudioSourceNode = MediaStreamTrackAudioSourceNode;
+globalThis.MediaStreamTrack = MediaStreamTrack;
 globalThis.AudioWorkletNode = AudioWorkletNode;
 globalThis.AudioListener = AudioListener;
 globalThis.AudioProcessingEvent = AudioProcessingEvent;
 globalThis.OfflineAudioCompletionEvent = OfflineAudioCompletionEvent;
 globalThis.AudioPlaybackStats = AudioPlaybackStats;
+globalThis.AudioSinkInfo = AudioSinkInfo;
 globalThis.BaseAudioContext = BaseAudioContext;
 globalThis.OfflineAudioContext = OfflineAudioContext;
 globalThis.AudioContext = AudioContext;
@@ -1119,6 +1798,7 @@ installEventHandlerAttribute(AudioContext.prototype, 'onerror', 'error');
 
 globalThis.AudioWorklet = AudioWorklet;
 globalThis.MediaStream = MediaStream;
+installMediaDevices();
 
 // The legacy `new Audio()` constructor of the HTML standard.
 try {

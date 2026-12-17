@@ -5,14 +5,16 @@ use crate::computed::ComputedStyle;
 use crate::property::PropertyId;
 use crate::selector::DomFacts;
 use crate::stylesheet::StyleSheet;
+use crate::variables::{self, CustomMap};
+use std::borrow::Cow;
 use zip_css::{Declaration, parse_declarations};
 use zip_dom::{Document, NodeId};
 
 /// Computed styles of one document, indexed by node.
 ///
-/// The values borrow the stylesheet text, so a `ComputedStyles` lives no longer
-/// than the sheets it was computed from. Non-element nodes keep the initial
-/// style: they are stored only so lookup stays a slot access.
+/// The values borrow the stylesheet text when they can, so a `ComputedStyles`
+/// lives no longer than the sheets it was computed from. Non-element nodes
+/// keep the initial style: they are stored only so lookup stays a slot access.
 #[derive(Clone, Debug)]
 pub struct ComputedStyles<'a> {
     values: Vec<ComputedStyle<'a>>,
@@ -34,34 +36,52 @@ impl<'a> ComputedStyles<'a> {
     pub fn compute(document: &'a Document, sheets: &[&StyleSheet<'a>]) -> Self {
         let mut values = vec![ComputedStyle::initial(); document.node_count()];
         let facts = DomFacts::new(document);
+        let mut declarations = Vec::new();
         let mut candidates = Vec::new();
         let mut elements = 0;
         let mut ignored = 0;
 
+        // One slot holds the empty custom map; every other slot holds the map
+        // of an element that declares custom properties. Nodes share the slot
+        // of their nearest ancestor with a map.
+        let mut custom_maps: Vec<CustomMap<'a>> = vec![Vec::new()];
+        let mut node_custom: Vec<usize> = vec![0; document.node_count()];
+
         let mut stack = vec![document.root()];
         while let Some(node) = stack.pop() {
             let parent = document.node(node).and_then(|current| current.parent());
-            let mut style = parent
-                .and_then(slot)
-                .and_then(|index| values.get(index).copied())
+            let parent_slot = parent.and_then(slot);
+            let mut style = parent_slot
+                .and_then(|index| values.get(index).cloned())
                 .unwrap_or_else(ComputedStyle::initial);
             // The parent style is kept for the `inherit` keyword: a
             // non-inherited property reset below still takes the parent value
             // when the declaration asks for it.
-            let inherited = style;
+            let inherited = style.clone();
             for property in PropertyId::ALL {
                 if !property.is_inherited() {
-                    style.set(property, property.initial());
+                    style.set_borrowed(property, property.initial());
                 }
             }
 
+            let parent_custom = parent_slot
+                .and_then(|index| node_custom.get(index).copied())
+                .unwrap_or(0);
+            let mut custom_index = parent_custom;
             let is_element = document
                 .node(node)
                 .is_some_and(|current| current.as_element().is_some());
             if is_element {
-                ignored += cascade::collect(&facts, node, sheets, &mut candidates);
+                cascade::collect(&facts, node, sheets, &mut declarations);
                 let inline = inline_declarations(document, node);
-                ignored += cascade::collect_inline(&inline, &facts, node, &mut candidates);
+                cascade::collect_inline(&inline, &mut declarations);
+                let new_map = custom_maps
+                    .get(parent_custom)
+                    .and_then(|map| variables::apply(&mut declarations, map));
+                if let Some(map) = new_map {
+                    custom_maps.push(map);
+                    custom_index = custom_maps.len() - 1;
+                }
                 // The user agent gives the body an 8 pixel margin. Putting it
                 // in the style before the cascade lets an author `margin: 0`
                 // win instead of looking like the initial value.
@@ -69,10 +89,10 @@ impl<'a> ComputedStyles<'a> {
                     .element_name(node)
                     .is_some_and(|name| name.eq_ignore_ascii_case("body"))
                 {
-                    style.set(PropertyId::MarginTop, "8px");
-                    style.set(PropertyId::MarginRight, "8px");
-                    style.set(PropertyId::MarginBottom, "8px");
-                    style.set(PropertyId::MarginLeft, "8px");
+                    style.set_borrowed(PropertyId::MarginTop, "8px");
+                    style.set_borrowed(PropertyId::MarginRight, "8px");
+                    style.set_borrowed(PropertyId::MarginBottom, "8px");
+                    style.set_borrowed(PropertyId::MarginLeft, "8px");
                 }
                 // The HTML `dir` attribute is a presentational hint for the
                 // `direction` property. Set it before the cascade so a declared
@@ -89,22 +109,28 @@ impl<'a> ComputedStyles<'a> {
                     .map(|attribute| attribute.value())
                 {
                     if dir.eq_ignore_ascii_case("rtl") {
-                        style.set(PropertyId::Direction, "rtl");
+                        style.set_borrowed(PropertyId::Direction, "rtl");
                     } else if dir.eq_ignore_ascii_case("ltr") {
-                        style.set(PropertyId::Direction, "ltr");
+                        style.set_borrowed(PropertyId::Direction, "ltr");
                     } else if dir.eq_ignore_ascii_case("auto") {
-                        style.set(
+                        style.set_borrowed(
                             PropertyId::Direction,
                             auto_direction(document, node).unwrap_or("ltr"),
                         );
                     }
                 }
+                let custom = custom_maps.get(custom_index).unwrap_or(&custom_maps[0]);
+                candidates.clear();
+                ignored += cascade::expand(&declarations, custom, &facts, node, &mut candidates);
                 cascade::apply(&mut candidates, &mut style, &inherited);
                 resolve_current_color(&mut style);
                 elements += 1;
             }
             if let Some(entry) = slot(node).and_then(|index| values.get_mut(index)) {
                 *entry = style;
+            }
+            if let Some(entry) = slot(node).and_then(|index| node_custom.get_mut(index)) {
+                *entry = custom_index;
             }
             let Some(current) = document.node(node) else {
                 continue;
@@ -211,12 +237,14 @@ fn is_rtl_strong(character: char) -> bool {
 ///
 /// CSS resolves the keyword where the value is used, so an inherited `color`
 /// reaches the border and the background of every descendant.
-fn resolve_current_color(style: &mut ComputedStyle<'_>) {
-    let color = style.get(PropertyId::Color);
-    let color = if color.eq_ignore_ascii_case("currentcolor") {
-        PropertyId::Color.initial()
+fn resolve_current_color<'a>(style: &mut ComputedStyle<'a>) {
+    let color = if style
+        .get(PropertyId::Color)
+        .eq_ignore_ascii_case("currentcolor")
+    {
+        Cow::Borrowed(PropertyId::Color.initial())
     } else {
-        color
+        style.value(PropertyId::Color)
     };
     for property in [
         PropertyId::BorderColor,
@@ -225,7 +253,7 @@ fn resolve_current_color(style: &mut ComputedStyle<'_>) {
         PropertyId::OutlineColor,
     ] {
         if style.get(property).eq_ignore_ascii_case("currentcolor") {
-            style.set(property, color);
+            style.set(property, color.clone());
         }
     }
 }

@@ -361,6 +361,42 @@ const CLASSES: &str = r#"
     }
   };
 
+  globalThis.__zipParserElementConnected = function (node) {
+    if (node === null || node === undefined || node.nodeType !== 1 ||
+        node.isConnected !== true) {
+      return;
+    }
+    var name = node.localName;
+    if (name === 'meta') {
+      processMeta(node);
+    } else if (name === 'style') {
+      if (typeof globalThis.__zipProcessStyle === 'function') {
+        globalThis.__zipProcessStyle(node);
+      }
+    } else if (name === 'link') {
+      if (typeof globalThis.__zipProcessLink === 'function') {
+        globalThis.__zipProcessLink(node);
+      }
+    } else if (name === 'img' ||
+        (name === 'image' && node.namespaceURI === 'http://www.w3.org/2000/svg')) {
+      startImageLoad(node);
+    } else if (name === 'use' && node.namespaceURI === 'http://www.w3.org/2000/svg') {
+      startUseLoad(node);
+    }
+    if (name === 'script') {
+      node.__zipParserInserted = true;
+    }
+    if (typeof globalThis.__zipCSPCheckElementHandlers === 'function') {
+      globalThis.__zipCSPCheckElementHandlers(node, true);
+    }
+    var styleValue = typeof node.getAttribute === 'function'
+      ? node.getAttribute('style') : null;
+    if (styleValue !== null && styleValue !== undefined &&
+        typeof globalThis.__zipStyleAttributeSet === 'function') {
+      globalThis.__zipStyleAttributeSet(node, 'style', String(styleValue));
+    }
+  };
+
   // A connected `<meta name=referrer>` sets the referrer policy that later
   // requests of its document use. The last meta inserted or changed wins; an
   // invalid value and a meta of another document are ignored. Removing the
@@ -371,6 +407,31 @@ const CLASSES: &str = r#"
       return;
     }
     var equiv = node.getAttribute('http-equiv');
+    var equivValue = equiv === null ? '' : String(equiv).trim().toLowerCase();
+    if (equivValue === 'content-security-policy' ||
+        equivValue === 'content-security-policy-report-only') {
+      var cspDocument = node.ownerDocument || globalThis.document;
+      var cspContent = node.getAttribute('content');
+      if (cspContent !== null && cspDocument !== null &&
+          cspDocument !== undefined &&
+          typeof globalThis.__zipCSPAddPolicy === 'function') {
+        var inHead = false;
+        var ancestor = node.parentNode;
+        while (ancestor !== null && ancestor !== undefined) {
+          if (ancestor === cspDocument.head) {
+            inHead = true;
+            break;
+          }
+          ancestor = ancestor.parentNode;
+        }
+        if (inHead) {
+          var cspDisposition = equivValue === 'content-security-policy-report-only'
+            ? 'report-only' : 'enforce';
+          globalThis.__zipCSPAddPolicy(cspDocument, String(cspContent), cspDisposition);
+        }
+      }
+      return;
+    }
     if (equiv !== null && String(equiv).trim().toLowerCase() === 'default-style') {
       var document_ = node.ownerDocument || globalThis.document;
       if (document_ !== null && document_ !== undefined) {
@@ -443,6 +504,7 @@ const CLASSES: &str = r#"
         node.localName !== 'script') {
       return null;
     }
+    node.__zipParserInserted = true;
     var space = node.namespaceURI;
     if (space !== XHTML && space !== SVG) {
       return null;
@@ -455,6 +517,14 @@ const CLASSES: &str = r#"
     }
     var external = externalSource(node);
     if (external !== null) {
+      if (typeof globalThis.__zipCSPAllowScript === 'function' &&
+          globalThis.__zipCSPAllowScript(node, external, null) === false) {
+        if (typeof globalThis.__zipScriptMarkStarted === 'function') {
+          globalThis.__zipScriptMarkStarted(node);
+        }
+        fireScriptEvent(node, 'error');
+        return null;
+      }
       // An asynchronous or deferred external script does not block the parser.
       // Start the load now for `async`, and wait for the end of the parse for
       // `defer`.
@@ -492,7 +562,24 @@ const CLASSES: &str = r#"
       return text === '' ? null : text;
     }
     var inline = scriptText(node);
-    return inline === '' ? null : inline;
+    if (inline === '') return null;
+    if (typeof globalThis.__zipCSPAllowScript === 'function' &&
+        globalThis.__zipCSPAllowScript(node, null, inline) === false) {
+      if (typeof globalThis.__zipScriptMarkStarted === 'function') {
+        globalThis.__zipScriptMarkStarted(node);
+      }
+      fireScriptEvent(node, 'error');
+      return null;
+    }
+    var scriptDocument = node.ownerDocument || globalThis.document;
+    if (scriptDocument !== null && scriptDocument !== undefined) {
+      var position = node.__zipCSPInlinePosition;
+      if (!position && typeof globalThis.__zipCSPInlinePosition === 'function') {
+        position = globalThis.__zipCSPInlinePosition(scriptDocument, inline);
+      }
+      if (position) scriptDocument.__zipCurrentScriptPosition = position;
+    }
+    return inline;
   };
 
   // The fetch options of a subresource whose element reflects `crossorigin`.
@@ -644,6 +731,12 @@ const CLASSES: &str = r#"
     }
     var external = externalSource(node);
     if (external !== null) {
+      if (typeof globalThis.__zipCSPAllowScript === 'function' &&
+          globalThis.__zipCSPAllowScript(node, external, null) === false) {
+        globalThis.__zipScriptMarkStarted(node);
+        fireScriptEvent(node, 'error');
+        return;
+      }
       // A script with a source loads and runs asynchronously, not inside the
       // tree write: a synchronous XHR that follows the insertion still reaches
       // its end before the script runs. While the parser runs, the load waits
@@ -663,6 +756,11 @@ const CLASSES: &str = r#"
       return;
     }
     globalThis.__zipScriptMarkStarted(node);
+    if (typeof globalThis.__zipCSPAllowScript === 'function' &&
+        globalThis.__zipCSPAllowScript(node, null, text) === false) {
+      fireScriptEvent(node, 'error');
+      return;
+    }
     run(node, text);
   }
 
@@ -679,7 +777,10 @@ const CLASSES: &str = r#"
     } catch (error) {}
     globalThis.__zipScriptImportPolicy = ownImportPolicy;
     try {
-      if (view !== null && view !== undefined && typeof view.eval === 'function') {
+      var runner = globalThis.__zipEvalTrusted;
+      if (typeof runner === 'function') {
+        runner(text);
+      } else if (view !== null && view !== undefined && typeof view.eval === 'function') {
         view.eval(text);
       } else {
         (0, eval)(text);
@@ -754,17 +855,18 @@ const CLASSES: &str = r#"
     if (typeof node.dispatchEvent === 'function') {
       node.dispatchEvent(new Event(type));
     }
-    var handler = type === 'load' ? node.onload : node.onerror;
-    if (typeof handler === 'function') {
-      try {
-        if (typeof globalThis.__zipInvokeEventHandler === 'function') {
-          globalThis.__zipInvokeEventHandler(handler, node,
-            type === 'load' ? new Event('load') : new Event('error'));
-        } else {
-          handler.call(node, new Event(type));
+    if (type === 'load') {
+      var handler = node.onload;
+      if (typeof handler === 'function') {
+        try {
+          if (typeof globalThis.__zipInvokeEventHandler === 'function') {
+            globalThis.__zipInvokeEventHandler(handler, node, new Event('load'));
+          } else {
+            handler.call(node, new Event('load'));
+          }
+        } catch (error) {
+          report(error, view);
         }
-      } catch (error) {
-        report(error, view);
       }
     }
   }
@@ -848,6 +950,116 @@ const CLASSES: &str = r#"
     }
     return map;
   }
+  // SVG `use` external references: a local `#id` reference reports nothing,
+  // while an external SVG that parses reports `load` and a missing or broken
+  // one reports `error`.
+  var USE_STATE = new WeakMap();
+  var USE_SEQ = 0;
+  function svgUseHref(node) {
+    var href = null;
+    try { href = node.getAttribute('href'); } catch (error) { href = null; }
+    if (href === null || href === undefined) {
+      try {
+        href = node.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+      } catch (error) { href = null; }
+    }
+    if (href === null || href === undefined) {
+      try { href = node.getAttribute('xlink:href'); } catch (error) { href = null; }
+    }
+    if (href === null || href === undefined) return null;
+    return String(href).trim();
+  }
+  function fireUseEvent(node, type) {
+    var document_ = node.ownerDocument || globalThis.document;
+    var view = document_ === null || document_ === undefined
+      ? null : document_.defaultView;
+    try {
+      if (typeof node.dispatchEvent === 'function') {
+        node.dispatchEvent(new Event(type));
+      }
+    } catch (error) { report(error, view); }
+    var handler = node['on' + type];
+    if (typeof handler === 'function') {
+      try {
+        if (typeof globalThis.__zipInvokeEventHandler === 'function') {
+          globalThis.__zipInvokeEventHandler(handler, node, new Event(type));
+        } else {
+          handler.call(node, new Event(type));
+        }
+      } catch (error) { report(error, view); }
+    }
+  }
+  function startUseLoad(node) {
+    if (node === null || typeof node !== 'object' || node.nodeType !== 1 ||
+        node.localName !== 'use' || node.namespaceURI !== SVG) {
+      return;
+    }
+    if (node.isConnected !== true) return;
+    var href = svgUseHref(node);
+    USE_SEQ += 1;
+    var seq = USE_SEQ;
+    USE_STATE.set(node, seq);
+    function current() { return USE_STATE.get(node) === seq; }
+    if (href === null || href === '' || href.charAt(0) === '#') {
+      return;
+    }
+    var document_ = node.ownerDocument || globalThis.document;
+    var base = document_ && document_.baseURI ? document_.baseURI :
+      (globalThis.location && globalThis.location.href ? globalThis.location.href : '');
+    function scheduleEvent(type) {
+      // A document that changes the reference in the same task cancels the
+      // event of the request that was in flight.
+      setTimeout(function () {
+        if (current()) fireUseEvent(node, type);
+      }, 0);
+    }
+    var url = null;
+    try { url = new URL(href, base).href; } catch (error) {
+      scheduleEvent('error');
+      return;
+    }
+    if (url.indexOf('data:') === 0) {
+      Promise.resolve().then(function () { scheduleEvent('error'); });
+      return;
+    }
+    if (typeof globalThis.fetch !== 'function') {
+      scheduleEvent('error');
+      return;
+    }
+    try {
+      fetch(url).then(function (response) {
+        if (!current()) return;
+        if (!response || !response.ok) {
+          scheduleEvent('error');
+          return;
+        }
+        var contentType = '';
+        try {
+          contentType = response.headers && typeof response.headers.get === 'function'
+            ? String(response.headers.get('content-type') || '') : '';
+        } catch (error) { contentType = ''; }
+        if (contentType.toLowerCase().indexOf('image/svg+xml') < 0) {
+          scheduleEvent('error');
+          return;
+        }
+        if (typeof response.text === 'function') {
+          return response.text().then(function (text) {
+            if (!current()) return;
+            if (String(text).indexOf('<svg') < 0) scheduleEvent('error');
+            else scheduleEvent('load');
+          }, function () {
+            if (current()) scheduleEvent('error');
+          });
+        }
+        scheduleEvent('load');
+      }, function () {
+        if (current()) scheduleEvent('error');
+      });
+    } catch (error) {
+      if (current()) scheduleEvent('error');
+    }
+  }
+
   function startImageLoad(node, retried, reuse) {
     if (node === null || typeof node !== 'object' || node.nodeType !== 1) {
       return;
@@ -905,10 +1117,13 @@ const CLASSES: &str = r#"
     var source = selected.url;
     var rawSource = null;
     try { rawSource = node.getAttribute('src'); } catch (error) { rawSource = null; }
+    var cspStack = null;
+    try { cspStack = (new Error()).stack; } catch (error) { cspStack = null; }
     IMAGE_CURRENT_SRC.set(node, source);
     // A source set on a detached element waits one microtask, so a script can
     // set `loading=lazy` or attach listeners before the request starts.
     if (node.isConnected !== true && retried !== true) {
+      node.__zipCSPPendingStack = cspStack;
       if (!IMAGE_PENDING.has(node)) {
         IMAGE_PENDING.add(node);
         var pendingDocument = node.ownerDocument;
@@ -959,6 +1174,17 @@ const CLASSES: &str = r#"
         ? owner.__zipLoadEpoch : 0;
       return now === state.epoch;
     }
+    if (node.__zipCSPPendingStack) {
+      cspStack = node.__zipCSPPendingStack;
+      delete node.__zipCSPPendingStack;
+    }
+    if (typeof globalThis.__zipCSPAllowFetch === 'function' &&
+        globalThis.__zipCSPAllowFetch(document, 'img-src', url,
+          {element: node, stack: cspStack}) === false) {
+      state.complete = true;
+      if (current()) fireImageEvent(node, 'error');
+      return;
+    }
     if (typeof globalThis.fetch !== 'function') {
       state.complete = true;
       if (current()) fireImageEvent(node, 'error');
@@ -1008,6 +1234,9 @@ const CLASSES: &str = r#"
   globalThis.__zipImageSourceChanged = function (node) {
     startImageLoad(node);
   };
+  globalThis.__zipUseSourceChanged = function (node) {
+    startUseLoad(node);
+  };
   globalThis.__zipImageResume = function (node) {
     startImageLoad(node, true, true);
   };
@@ -1037,7 +1266,44 @@ const CLASSES: &str = r#"
             (child.localName === 'image' && child.namespaceURI === SVG))) {
           startImageLoad(child);
         }
+        if (child.nodeType === 1 && child.localName === 'use' &&
+            child.namespaceURI === SVG) {
+          startUseLoad(child);
+        }
       });
+    }
+  };
+  globalThis.__zipDocumentConnected = function (document_) {
+    if (document_ === null || document_ === undefined ||
+        typeof document_.querySelectorAll !== 'function') {
+      return;
+    }
+    var nodes;
+    try {
+      nodes = document_.querySelectorAll('iframe,frame,object,embed');
+    } catch (error) {
+      return;
+    }
+    for (var index = 0; index < nodes.length; index++) {
+      var child = nodes[index];
+      if (child.nodeType !== 1) continue;
+      var name = child.localName;
+      if (name === 'style') {
+        if (typeof globalThis.__zipProcessStyle === 'function') {
+          globalThis.__zipProcessStyle(child);
+        }
+      } else if (name === 'link') {
+        if (typeof globalThis.__zipProcessLink === 'function') {
+          globalThis.__zipProcessLink(child);
+        }
+      } else if (name === 'iframe' || name === 'frame' ||
+                 name === 'object' || name === 'embed') {
+        if (typeof globalThis.__zipFrameInsert === 'function') {
+          globalThis.__zipFrameInsert(child);
+        }
+      } else {
+        startImageLoad(child);
+      }
     }
   };
   // `document.open` replaces the document contents and cancels its pending
@@ -1103,8 +1369,17 @@ const CLASSES: &str = r#"
         if (child.nodeType === 1 && child.localName === 'script') {
           prepare(child);
         }
-        if (child.nodeType === 1 && child.localName === 'img') {
+        if (child.nodeType === 1 &&
+            typeof globalThis.__zipCSPCheckElementHandlers === 'function') {
+          globalThis.__zipCSPCheckElementHandlers(child, false);
+        }
+        if (child.nodeType === 1 && (child.localName === 'img' ||
+            (child.localName === 'image' && child.namespaceURI === 'http://www.w3.org/2000/svg'))) {
           startImageLoad(child);
+        }
+        if (child.nodeType === 1 && child.localName === 'use' &&
+            child.namespaceURI === 'http://www.w3.org/2000/svg') {
+          startUseLoad(child);
         }
       });
     }
@@ -1118,7 +1393,14 @@ const CLASSES: &str = r#"
   // An attribute change of a script element can make it runnable: removing a
   // data-block `type` turns a connected script with a source into a classic
   // one, and the standard prepares that script now.
-  globalThis.__zipScriptAttributeChanged = function (node) {
+  globalThis.__zipScriptAttributeChanged = function (node, name) {
+    var attribute = name === undefined || name === null ? '' : String(name).toLowerCase();
+    if ((attribute === 'type' || attribute === 'language') &&
+        externalSource(node) === null) {
+      // An inline script waits for a text write before it runs: changing its
+      // type alone does not prepare it.
+      return;
+    }
     prepare(node);
   };
 
@@ -1171,7 +1453,8 @@ const CLASSES: &str = r#"
   if (previousText !== undefined && typeof globalThis.HTMLBodyElement === 'function') {
     Object.defineProperty(globalThis.HTMLBodyElement.prototype, 'text', previousText);
   }
-  delete Element.prototype.text;
+  // The option element keeps its own `text` accessor on Element.prototype,
+  // which returns undefined for every other tag.
 })();
 "#;
 
@@ -1451,6 +1734,7 @@ pub(crate) fn image_attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeId
             .is_some_and(|element| {
                 matches!(element.name(), "img" | "source")
                     || (element.name() == "image" && element.namespace() == zip_dom::Namespace::Svg)
+                    || (element.name() == "use" && element.namespace() == zip_dom::Namespace::Svg)
             })
     })
     .unwrap_or(false);
@@ -1458,7 +1742,19 @@ pub(crate) fn image_attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeId
         return;
     }
     let global = scope.get_current_context().global(scope);
-    let hook_name = if name.eq_ignore_ascii_case("loading") {
+    let is_use = super::with_session(|session| {
+        session
+            .document
+            .node(node)
+            .and_then(|node| node.data().as_element())
+            .is_some_and(|element| {
+                element.name() == "use" && element.namespace() == zip_dom::Namespace::Svg
+            })
+    })
+    .unwrap_or(false);
+    let hook_name = if is_use {
+        "__zipUseSourceChanged"
+    } else if name.eq_ignore_ascii_case("loading") {
         "__zipImageResume"
     } else {
         "__zipImageSourceChanged"
@@ -1501,21 +1797,22 @@ pub(crate) fn meta_attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeId,
     invoke_meta_hook(scope, node);
 }
 
-/// Tells the connection module that the parser connected a meta element, so a
-/// `<meta name=referrer>` of the parsed document sets its policy before the
-/// first script of the document runs.
-pub(crate) fn process_meta_connected(scope: &mut PinScope<'_, '_>, node: NodeId) {
-    let is_meta = super::with_session(|session| {
-        session
-            .document
-            .node(node)
-            .and_then(|node| node.data().as_element())
-            .is_some_and(|element| element.name() == "meta")
-    })
-    .unwrap_or(false);
-    if is_meta {
-        invoke_meta_hook(scope, node);
-    }
+/// Calls the parser element hook with the wrapper of one node.
+pub(crate) fn parser_element_connected(scope: &mut PinScope<'_, '_>, node: NodeId) {
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, "__zipParserElementConnected") else {
+        return;
+    };
+    let Some(hook) = global
+        .get(scope, key.into())
+        .and_then(|value| Local::<v8::Function>::try_from(value).ok())
+    else {
+        return;
+    };
+    let object = node_object(scope, node);
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    hook.call(&try_catch, global.into(), &[object.into()]);
 }
 
 /// Calls the JavaScript meta hook with the wrapper of one node.
@@ -1572,9 +1869,16 @@ pub(crate) fn script_attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeI
         return;
     };
     let object = node_object(scope, node);
+    let Some(name_value) = string(scope, name) else {
+        return;
+    };
     let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
     let try_catch = try_catch.init();
-    hook.call(&try_catch, global.into(), &[object.into()]);
+    hook.call(
+        &try_catch,
+        global.into(),
+        &[object.into(), name_value.into()],
+    );
 }
 
 /// Prepares the scripts of the nodes one insertion put in the tree.
@@ -1632,6 +1936,9 @@ fn subtree_needs_connection(
                 name,
                 "script" | "iframe" | "frame" | "meta" | "link" | "img" | "style"
             ) {
+                return true;
+            }
+            if matches!(name, "image" | "use") && element.namespace() == zip_dom::Namespace::Svg {
                 return true;
             }
             if name == "template" {

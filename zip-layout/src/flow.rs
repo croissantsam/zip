@@ -44,12 +44,12 @@ pub(crate) fn stacking_info(
             layer = 0;
         }
         let z = effective_z_index(document, styles, parent);
-        if z > 0 {
+        if z != 0 {
             layer = z;
         }
         current = document.node(parent).and_then(|node| node.parent());
     }
-    if layer > 0 {
+    if layer != 0 {
         (layer, trapped)
     } else if effective_self > 0 && trapped {
         (0, trapped)

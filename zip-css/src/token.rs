@@ -20,9 +20,11 @@ pub enum TokenKind {
     },
     /// A quoted string. The text keeps the quotes.
     String {
-        /// True when the closing quote was missing.
+        /// True when the closing quote was missing at end of input.
         unclosed: bool,
     },
+    /// A quoted string interrupted by a newline.
+    BadString,
     /// An unquoted `url(...)` token, markers included.
     Url,
     /// An unterminated or malformed `url(...)` token, markers included.

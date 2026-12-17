@@ -1359,6 +1359,7 @@ fn attribute_set(
             super::connection::script_attribute_changed(scope, node, &name);
             super::connection::image_attribute_changed(scope, node, &name);
             super::connection::meta_attribute_changed(scope, node, &name);
+            super::csp::handler_attribute_changed(scope, node, &name);
             super::frame::attribute_changed(scope, node, &name);
             super::svg::attribute_changed(scope, node, &name);
             if observing {
@@ -1420,6 +1421,7 @@ fn attribute_set_ns(
                 super::connection::script_attribute_changed(scope, node, &local);
                 super::connection::image_attribute_changed(scope, node, &local);
                 super::connection::meta_attribute_changed(scope, node, &local);
+                super::csp::handler_attribute_changed(scope, node, &local);
                 super::frame::attribute_changed(scope, node, &local);
                 super::svg::attribute_changed(scope, node, &local);
             } else if local.eq_ignore_ascii_case("href") {
@@ -1486,6 +1488,7 @@ fn attribute_set_node(
                 super::connection::script_attribute_changed(scope, node, &local);
                 super::connection::image_attribute_changed(scope, node, &local);
                 super::connection::meta_attribute_changed(scope, node, &local);
+                super::csp::handler_attribute_changed(scope, node, &local);
                 super::frame::attribute_changed(scope, node, &local);
                 super::svg::attribute_changed(scope, node, &local);
             }
@@ -1627,8 +1630,10 @@ fn attribute_remove(
                 super::connection::script_attribute_changed(scope, node, &local);
                 super::connection::image_attribute_changed(scope, node, &local);
                 super::connection::meta_attribute_changed(scope, node, &local);
+                super::csp::handler_attribute_changed(scope, node, &local);
                 super::frame::attribute_changed(scope, node, &local);
                 super::svg::attribute_changed(scope, node, &local);
+                super::interfaces::form_control_attribute_changed(scope, node, &local);
             }
             if observing {
                 mutation::announce_attribute(

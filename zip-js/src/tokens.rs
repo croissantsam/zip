@@ -354,7 +354,7 @@ const CLASSES: &str = r#"
   });
   defineTokenList('htmlFor', 'for', function (element) {
     return element.namespaceURI === HTML && isOneOf(element, ['output']);
-  });
+  }, true);
   defineTokenList('sandbox', 'sandbox', function (element) {
     return element.namespaceURI === HTML && isOneOf(element, ['iframe']);
   }, true);

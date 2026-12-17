@@ -873,8 +873,19 @@ const CLASSES: &str = r#"
     var encoding = submissionEncoding(form);
     var data = new FormData(form, submitter, encoding);
     var method = submissionMethod(form, submitter);
-    // A dialog submission closes a dialog, which belongs to the host.
-    if (method === 'dialog') return;
+    // A dialog submission closes the ancestor dialog.
+    if (method === 'dialog') {
+      var dialog = form.parentNode;
+      while (dialog !== null && dialog !== undefined &&
+          (dialog.nodeType !== 1 || dialog.localName !== 'dialog')) {
+        dialog = dialog.parentNode;
+      }
+      if (dialog !== null && dialog !== undefined &&
+          typeof globalThis.__zipDialogSubmit === 'function') {
+        globalThis.__zipDialogSubmit(dialog, submitter || null);
+      }
+      return;
+    }
     var target = submissionTarget(form, submitter);
     var address = submissionAddress(form, submitter);
     var query = queryOf(data, encoding);

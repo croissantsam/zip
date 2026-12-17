@@ -3168,6 +3168,16 @@ function installCanvasMethods(prototype) {
     writable: true,
     configurable: true
   });
+  Object.defineProperty(prototype, 'captureStream', {
+    value: function captureStream(rate) {
+      void rate;
+      if (!canvasElementOf(this)) return undefined;
+      return typeof globalThis.MediaStream === 'function'
+        ? new globalThis.MediaStream() : null;
+    },
+    writable: true,
+    configurable: true
+  });
   Object.defineProperty(prototype, 'getContext', {
     value: function getContext(type, options) {
       if (!canvasElementOf(this)) return undefined;
@@ -3458,6 +3468,22 @@ function cloneStructuredValue(value, seen, transferSet) {
     return new ImageData(new Uint8ClampedArray(value.data), value.width, value.height);
   }
   if (value instanceof ArrayBuffer) {
+    if (transferSet.has(value)) {
+      if (typeof value.transfer === 'function') {
+        try {
+          return value.transfer(0);
+        } catch (error) {}
+      }
+      try {
+        Object.defineProperty(value, '__zipDetached', {
+          value: true, configurable: true
+        });
+        Object.defineProperty(value, 'byteLength', {
+          value: 0, configurable: true
+        });
+      } catch (error) {}
+      return value;
+    }
     return value.slice(0);
   }
   if (ArrayBuffer.isView(value)) {
@@ -3525,7 +3551,26 @@ if (typeof globalThis.structuredClone !== 'function') {
         }
       }
     }
-    return cloneStructuredValue(value, new Map(), transferSet);
+    var result = cloneStructuredValue(value, new Map(), transferSet);
+    transferSet.forEach(function (item) {
+      if (item instanceof ArrayBuffer && !(item.__zipDetached === true)) {
+        if (typeof item.transfer === 'function') {
+          try {
+            item.transfer(0);
+            return;
+          } catch (error) {}
+        }
+        try {
+          Object.defineProperty(item, '__zipDetached', {
+            value: true, configurable: true
+          });
+          Object.defineProperty(item, 'byteLength', {
+            value: 0, configurable: true
+          });
+        } catch (error) {}
+      }
+    });
+    return result;
   };
 }
 

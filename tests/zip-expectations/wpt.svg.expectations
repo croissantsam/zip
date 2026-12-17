@@ -1312,7 +1312,6 @@ fail svg/struct/scripted/use-event-handler-no-loss-of-events.html @wpt.svg 1 tes
 fail svg/struct/scripted/use-event-listener-no-loss-of-events.html @wpt.svg 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail svg/struct/scripted/use-inline-event-handlers.tentative.html @wpt.svg 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
 fail svg/struct/scripted/use-load-error-events.tentative.html @wpt.svg 9 tests, 2 passed, 0 failed, 7 timed out, 0.7s
-fail svg/struct/scripted/use-script-not-executed.html @wpt.svg 6 tests, 2 passed, 4 failed, 0 timed out, 0.2s
 skip svg/styling/border-spacing-svg-zoom-table-display.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/styling/color-inherit-link-visited-ref.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/styling/color-inherit-link-visited.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -1621,7 +1620,6 @@ skip svg/text/scripted/reattach-crash.html @wpt.svg 0 tests, 0 passed, 0 failed,
 fail svg/text/scripted/shaped-text-metrics-bidi.html @wpt.svg 11 tests, 1 passed, 10 failed, 0 timed out, 2.6s
 fail svg/text/scripted/shaped-text-metrics.html @wpt.svg 7 tests, 0 passed, 7 failed, 0 timed out, 1.0s
 fail svg/text/scripted/text-query-bidi.html @wpt.svg 80 tests, 28 passed, 52 failed, 0 timed out, 173.1s
-fail svg/text/scripted/text-query-fragments.html @wpt.svg 2 tests, 0 passed, 2 failed, 0 timed out, 0.3s
 skip svg/top-level-document/svg-image-document-svg-xml-mime-type.tentative.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/types/helper-SVGElement.ownerSVGElement-02.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/types/scripted/svglength-value-access-when-in-detached-document-crash.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s

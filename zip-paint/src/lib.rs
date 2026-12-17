@@ -189,34 +189,43 @@ fn paint_with_assets(
     // A box in a positive layer paints above the normal flow. Its descendants
     // share the layer, so its whole stacking context moves together.
     let mut raised = Vec::new();
+    let mut recessed = Vec::new();
+    let mut in_flow = Vec::new();
     for child in children {
         let masks = ancestor_masks(&ancestors, child);
         if child.z_index > 0 {
             raised.push((*child, masks));
+        } else if child.z_index < 0 {
+            recessed.push((*child, masks));
         } else {
-            paint_box_masked(&mut image, child, &masks, assets);
+            in_flow.push((*child, masks));
         }
         ancestors.push(*child);
     }
-    // Stable sorting keeps document order for boxes with the same layer.
-    raised.sort_by_key(|(block, _)| block.z_index);
     let mut boxes = Vec::new();
     if let Some(body) = layout.body() {
         boxes.push(body);
     }
     boxes.extend_from_slice(children);
     let runs = transform::runs(layout.text(), &boxes);
-    paint_clip_text(&mut image, &runs, &boxes, layout.root(), assets);
-    // A negative `z-index` paints its text before the text of the normal flow,
-    // so a red reference layer behind a green page stays hidden. The boxes keep
-    // document order, which puts a negative child over the background of its
-    // parent, as a stacking context asks.
     let (negative, non_negative): (Vec<_>, Vec<_>) =
-        runs.into_iter().partition(|run| run.z_index < 0);
+        runs.iter().copied().partition(|run| run.z_index < 0);
     let (normal, mut positive): (Vec<_>, Vec<_>) =
         non_negative.into_iter().partition(|run| run.z_index <= 0);
+    // A negative `z-index` paints its boxes and text before the normal flow,
+    // so a red reference layer behind a green page stays hidden. Boxes with
+    // the same layer keep document order.
+    for (block, masks) in &recessed {
+        paint_box_masked(&mut image, block, masks, assets);
+    }
     paint_text(&mut image, &negative, &boxes, layout.root(), fonts);
+    for (block, masks) in &in_flow {
+        paint_box_masked(&mut image, block, masks, assets);
+    }
+    paint_clip_text(&mut image, &runs, &boxes, layout.root(), assets);
     paint_text(&mut image, &normal, &boxes, layout.root(), fonts);
+    // Stable sorting keeps document order for boxes with the same layer.
+    raised.sort_by_key(|(block, _)| block.z_index);
     positive.sort_by_key(|run| run.z_index);
     let mut box_index = 0;
     let mut run_index = 0;

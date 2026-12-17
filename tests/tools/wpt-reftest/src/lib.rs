@@ -212,7 +212,8 @@ pub fn run_suite(
             source,
         })?;
         let text = String::from_utf8_lossy(&bytes);
-        let probe = parse_into(Probe::new(), &text, ParseOptions::default());
+        let text = resources::xhtml_self_closing(&path, &text);
+        let probe = parse_into(Probe::new(), text.as_ref(), ParseOptions::default());
         let Some(link) = reftest_link(&probe) else {
             continue;
         };
@@ -229,7 +230,7 @@ pub fn run_suite(
         // A local stylesheet becomes a `style` element, so a page whose only
         // resource is one of those reaches the comparison. A page without one
         // keeps the probe the parser already built.
-        let rewritten = inline_stylesheets(suite, &path, &text);
+        let rewritten = inline_stylesheets(suite, &path, text.as_ref());
         let (test, test_probe) = if rewritten.as_str() == text.as_ref() {
             (text.into_owned(), probe)
         } else {
@@ -539,6 +540,7 @@ fn compare_case(
         Err(_) => return Outcome::Skip(NO_REFERENCE.to_owned()),
     };
     let reference_text = String::from_utf8_lossy(&reference_bytes);
+    let reference_text = resources::xhtml_self_closing(reference, &reference_text);
     let reference_text = inline_stylesheets(suite, reference, &reference_text);
     let reference_probe = parse_into(Probe::new(), &reference_text, ParseOptions::default());
 

@@ -1118,7 +1118,30 @@ const CLASSES: &str = r#"
     // A blocking request is answered before `send` returns: the state goes from
     // opened straight to done, then `load` and `loadend` follow. A request that
     // fails goes to done with no status and throws `NetworkError`.
+    var cspBlocked = false;
+    try {
+      if (typeof globalThis.__zipCSPAllowFetch === 'function' &&
+          typeof document !== 'undefined' && document !== null) {
+        var cspTarget = state.url;
+        try { cspTarget = new URL(state.url, document.baseURI).href; } catch (ignored) {}
+        if (globalThis.__zipCSPAllowFetch(document, 'connect-src', cspTarget, {}) === false) {
+          cspBlocked = true;
+        }
+      }
+    } catch (ignored) {}
     if (state.sync === true) {
+      if (cspBlocked) {
+        var deniedSync = stateOf(this);
+        deniedSync.failed = true;
+        deniedSync.upload_complete = true;
+        deniedSync.status = 0;
+        deniedSync.statusText = '';
+        deniedSync.text = '';
+        deniedSync.headers = [];
+        deniedSync.responseUrl = '';
+        setReadyState(this, 4);
+        throw domException('The request failed', 'NetworkError');
+      }
       var answer = typeof globalThis.__zipFetchSync === 'function'
           ? globalThis.__zipFetchSync(state.method, state.url, flat, payload,
                                      'follow', referrer, policy, '', credentials, 'cors', false)
@@ -1152,6 +1175,23 @@ const CLASSES: &str = r#"
       return;
     }
     var request = this;
+    if (cspBlocked) {
+      setTimeout(function () {
+        var denied = stateOf(request);
+        if (denied.sent !== true || denied.generation !== generation) return;
+        denied.failed = true;
+        denied.upload_complete = true;
+        denied.status = 0;
+        denied.statusText = '';
+        denied.text = '';
+        denied.headers = [];
+        denied.responseUrl = '';
+        setReadyState(request, 4);
+        fire(request, 'error');
+        fire(request, 'loadend');
+      }, 0);
+      return;
+    }
     // The identifier the host gave this send, so a response of an earlier
     // request on the same object is dropped after `open` and `send` again.
     var settleId = -1;

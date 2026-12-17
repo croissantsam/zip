@@ -156,8 +156,8 @@ const SURFACE: &str = r#"
       ? globalThis.__zipReferrerPolicy : 'strict-origin-when-cross-origin';
     return [String(globalThis.__zipWorkerUrl || href), policy];
   };
-  globalThis.postMessage = function postMessage(message) {
-    globalThis.__zipWorkerPostMessage(message);
+  globalThis.postMessage = function postMessage(message, transfer) {
+    globalThis.__zipWorkerPostMessage(message, transfer);
   };
   globalThis.close = function close() {
     globalThis.__zipWorkerClose();
@@ -188,8 +188,8 @@ const SURFACE: &str = r#"
         ? globalThis.EventTarget.prototype : Object.prototype);
     sharedPort.onmessage = null;
     sharedPort.onmessageerror = null;
-    sharedPort.postMessage = function postMessage(message) {
-      globalThis.__zipWorkerPostMessage(message);
+    sharedPort.postMessage = function postMessage(message, transfer) {
+      globalThis.__zipWorkerPostMessage(message, transfer);
     };
     sharedPort.start = function start() {};
     sharedPort.close = function close() {
@@ -326,8 +326,8 @@ const PAGE: &str = r#"
   Object.defineProperty(Worker.prototype, 'constructor', {
     value: Worker, writable: true, configurable: true
   });
-  Worker.prototype.postMessage = function postMessage(message) {
-    globalThis.__zipWorkerPostToWorker(this.__zipWorkerId, message);
+  Worker.prototype.postMessage = function postMessage(message, transfer) {
+    globalThis.__zipWorkerPostToWorker(this.__zipWorkerId, message, transfer);
   };
   Worker.prototype.terminate = function terminate() {
     globalThis.__zipWorkerTerminate(this.__zipWorkerId);
@@ -361,8 +361,8 @@ const PAGE: &str = r#"
   Object.defineProperty(SharedWorkerPort.prototype, 'constructor', {
     value: SharedWorkerPort, writable: true, configurable: true
   });
-  SharedWorkerPort.prototype.postMessage = function postMessage(message) {
-    globalThis.__zipWorkerPostToWorker(this.__zipWorkerId, message);
+  SharedWorkerPort.prototype.postMessage = function postMessage(message, transfer) {
+    globalThis.__zipWorkerPostToWorker(this.__zipWorkerId, message, transfer);
   };
   SharedWorkerPort.prototype.start = function start() {};
   SharedWorkerPort.prototype.close = function close() {};
@@ -930,6 +930,21 @@ fn worker_load_script(
 }
 
 /// Runs `__zipWorkerPostMessage` of a worker: queues a message for the page.
+fn detach_transfer_list(scope: &mut PinScope<'_, '_>, value: Local<'_, Value>) {
+    let Ok(list) = Local::<v8::Array>::try_from(value) else {
+        return;
+    };
+    let length = list.length();
+    for index in 0..length {
+        let Some(item) = list.get_index(scope, index) else {
+            continue;
+        };
+        if let Ok(buffer) = Local::<v8::ArrayBuffer>::try_from(item) {
+            let _ = buffer.detach(None);
+        }
+    }
+}
+
 fn worker_post_message(
     scope: &mut PinScope<'_, '_>,
     arguments: FunctionCallbackArguments<'_>,
@@ -947,6 +962,7 @@ fn worker_post_message(
     if closed {
         return;
     }
+    detach_transfer_list(scope, arguments.get(1));
     let data = Global::new(scope, arguments.get(0));
     STATE.with(|cell| {
         cell.borrow_mut()
@@ -994,6 +1010,7 @@ fn worker_post_to_worker(
     if !open {
         return;
     }
+    detach_transfer_list(scope, arguments.get(2));
     let data = Global::new(scope, arguments.get(1));
     STATE.with(|cell| {
         cell.borrow_mut().to_worker.push_back((worker, data));

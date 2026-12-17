@@ -36,6 +36,7 @@ mod collections;
 mod connection;
 mod cookie;
 mod crypto;
+mod csp;
 mod custom_elements;
 mod data_transfer;
 mod dataset;
@@ -126,6 +127,10 @@ pub struct FrameSource {
     pub referrer_policy: Option<String>,
     /// The `Refresh` field of the response, if it has one.
     pub refresh: Option<String>,
+    /// Every `Content-Security-Policy` field of the response.
+    pub content_security_policy: Vec<String>,
+    /// Every `Content-Security-Policy-Report-Only` field of the response.
+    pub content_security_policy_report_only: Vec<String>,
     /// URL of the response after redirects, or empty when the host does not know it.
     pub url: String,
     /// Every URL of the redirect chain in request order, ending with `url`.

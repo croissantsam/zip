@@ -37,6 +37,14 @@ const CLASSES: &str = r#"
   function plainHas(element, name) {
     return plainGet(element, name) !== null;
   }
+  function isInertNode(node) {
+    var current = node;
+    while (current !== null && current !== undefined && current.nodeType === 1) {
+      if (plainHas(current, 'inert')) return true;
+      current = current.parentNode;
+    }
+    return false;
+  }
   function rawProperty(object, name) {
     if (object === null || object === undefined) return undefined;
     var value = object['__zip$' + name];
@@ -537,6 +545,9 @@ const CLASSES: &str = r#"
     if (isDisabledControl(this)) {
       return;
     }
+    if (isInertNode(this)) {
+      return;
+    }
     globalThis.__zipSetFocus(this, true);
   }
 
@@ -548,6 +559,36 @@ const CLASSES: &str = r#"
   // on `HTMLElement.prototype`, where the HTML standard puts it.
   define(Element.prototype, 'focus', focus);
   define(Element.prototype, 'blur', blur);
+  var POINTER_CAPTURE = new Map();
+  function pointerCaptureKey(pointerId) {
+    var id = Number(pointerId);
+    return Number.isFinite(id) ? id : 0;
+  }
+  define(Element.prototype, 'setPointerCapture', function setPointerCapture(pointerId) {
+    if (this === null || typeof this !== 'object' || this.nodeType !== 1) {
+      throw new TypeError('Illegal invocation');
+    }
+    POINTER_CAPTURE.set(pointerCaptureKey(pointerId), this);
+  });
+  define(Element.prototype, 'releasePointerCapture', function releasePointerCapture(pointerId) {
+    if (this === null || typeof this !== 'object' || this.nodeType !== 1) {
+      throw new TypeError('Illegal invocation');
+    }
+    var key = pointerCaptureKey(pointerId);
+    if (POINTER_CAPTURE.get(key) === this) POINTER_CAPTURE.delete(key);
+  });
+  define(Element.prototype, 'hasPointerCapture', function hasPointerCapture(pointerId) {
+    if (this === null || typeof this !== 'object' || this.nodeType !== 1) {
+      throw new TypeError('Illegal invocation');
+    }
+    return POINTER_CAPTURE.get(pointerCaptureKey(pointerId)) === this;
+  });
+  globalThis.__zipPointerCaptureTarget = function (pointerId) {
+    return POINTER_CAPTURE.get(pointerCaptureKey(pointerId)) || null;
+  };
+  globalThis.__zipReleasePointerCapture = function (pointerId) {
+    POINTER_CAPTURE.delete(pointerCaptureKey(pointerId));
+  };
   function selectorReadOnly(element) {
     var name = element.localName;
     if (name === 'input' || name === 'textarea') {
@@ -578,6 +619,33 @@ const CLASSES: &str = r#"
     return isValidControl(element);
   }
 
+  function valueMatchesValid(element) {
+    return element.localName !== 'output' && selectorValid(element);
+  }
+
+  function valueMatchesInvalid(element) {
+    return element.localName !== 'output' && !selectorValid(element);
+  }
+
+  function pseudoCondition(element, pseudo) {
+    if (pseudo === 'valid') return valueMatchesValid(element);
+    if (pseudo === 'invalid') return valueMatchesInvalid(element);
+    if (pseudo === 'read-only') return selectorReadOnly(element);
+    if (pseudo === 'read-write') return !selectorReadOnly(element);
+    return false;
+  }
+
+  var PSEUDO_TOKEN = /:(invalid|valid|read-only|read-write)(?![-\w(])/;
+
+  function parsePseudoSelector(selector) {
+    var text = String(selector).trim();
+    var match = PSEUDO_TOKEN.exec(text);
+    if (match === null) return null;
+    var base = (text.slice(0, match.index) + text.slice(match.index + match[0].length)).trim();
+    if (PSEUDO_TOKEN.test(base)) return null;
+    return { base: base === '' ? '*' : base, pseudo: match[1] };
+  }
+
   var previousMatches = Element.prototype.matches;
   if (typeof previousMatches === 'function') {
     define(Element.prototype, 'matches', function (selector) {
@@ -587,6 +655,12 @@ const CLASSES: &str = r#"
         return document_ !== null && document_ !== undefined &&
           activeOf(document_) === this;
       }
+      if (text === ':modal') {
+        return isDialog(this) && dialogOpen(this) && DIALOG_MODAL.has(this);
+      }
+      if (text === ':open') {
+        return isDialog(this) && dialogOpen(this);
+      }
       if (text === ':indeterminate') {
         return isInput(this) && indeterminateOf(this);
       }
@@ -594,12 +668,89 @@ const CLASSES: &str = r#"
         if (isInput(this)) return checkedOf(this);
         if (this.localName === 'option') return plainHas(this, 'selected');
       }
-      if (text === ':valid') return selectorValid(this);
-      if (text === ':invalid') return !selectorValid(this);
+      if (text === ':valid') return valueMatchesValid(this);
+      if (text === ':invalid') return valueMatchesInvalid(this);
       if (text === ':read-only') return selectorReadOnly(this);
       if (text === ':read-write') return !selectorReadOnly(this);
+      var parsed = parsePseudoSelector(text);
+      if (parsed !== null) {
+        return previousMatches.call(this, parsed.base) &&
+          pseudoCondition(this, parsed.pseudo);
+      }
       return previousMatches.apply(this, arguments);
     });
+  }
+
+  function selectWithPseudo(root, selector, queryAll) {
+    var text = String(selector);
+    var parts = text.split(',');
+    var parsedParts = [];
+    var hasPseudo = false;
+    var sanitized = [];
+    for (var index = 0; index < parts.length; index++) {
+      var parsed = parsePseudoSelector(parts[index]);
+      if (parsed !== null) {
+        hasPseudo = true;
+        parsedParts.push(parsed);
+        sanitized.push(parsed.base);
+      } else {
+        parsedParts.push(null);
+        sanitized.push(parts[index]);
+      }
+    }
+    if (!hasPseudo) return null;
+    // Validate the whole selector first, so a bad selector still throws.
+    queryAll.call(root, sanitized.join(', '));
+    var candidates = queryAll.call(root, '*');
+    var found = [];
+    for (var at = 0; at < candidates.length; at++) {
+      var element = candidates[at];
+      for (var branch = 0; branch < parts.length; branch++) {
+        var rule = parsedParts[branch];
+        var matched = rule !== null
+          ? (previousMatches.call(element, rule.base) &&
+             pseudoCondition(element, rule.pseudo))
+          : previousMatches.call(element, parts[branch]);
+        if (matched) {
+          found.push(element);
+          break;
+        }
+      }
+    }
+    return found;
+  }
+
+  if (typeof globalThis.__zipLiveNodeList === 'function') {
+    var wrapSelectors = function (prototype) {
+      if (prototype === null || prototype === undefined) return;
+      var all = prototype.querySelectorAll;
+      var one = prototype.querySelector;
+      if (typeof all === 'function') {
+        define(prototype, 'querySelectorAll', function (selector) {
+          var found = selectWithPseudo(this, selector, all);
+          if (found === null) return all.apply(this, arguments);
+          return globalThis.__zipLiveNodeList(function () { return found; });
+        });
+      }
+      if (typeof one === 'function') {
+        define(prototype, 'querySelector', function (selector) {
+          var found = selectWithPseudo(this, selector, all);
+          if (found === null) return one.apply(this, arguments);
+          return found.length === 0 ? null : found[0];
+        });
+      }
+    };
+    wrapSelectors(Element.prototype);
+    if (globalThis.__zipParentNode !== null &&
+        typeof globalThis.__zipParentNode === 'object') {
+      wrapSelectors(globalThis.__zipParentNode);
+    }
+    if (typeof globalThis.Document === 'function') {
+      wrapSelectors(globalThis.Document.prototype);
+    }
+    if (typeof globalThis.DocumentFragment === 'function') {
+      wrapSelectors(globalThis.DocumentFragment.prototype);
+    }
   }
 
   globalThis.__zipAdoptInterfaces = function (document) {
@@ -916,7 +1067,57 @@ const CLASSES: &str = r#"
 
   // A link follows its `href`. Only a `javascript:` URL has an effect here:
   // the engine does not navigate, so another URL changes nothing.
+  // The SVG `<a>` an SVG `<use>` element instantiates, when its `href` is a
+  // local `#id` reference. A click on the `<use>` element follows that link.
+  function useLinkAnchor(element) {
+    if (element.namespaceURI !== 'http://www.w3.org/2000/svg') return null;
+    if (element.localName !== 'a' && element.localName !== 'use') return null;
+    if (element.localName !== 'use') return null;
+    var href = svgLinkHref(element);
+    if (href === null || href.charAt(0) !== '#') return null;
+    var id = href.slice(1);
+    if (id === '') return null;
+    var target = null;
+    var root = typeof element.getRootNode === 'function' ? element.getRootNode() : null;
+    if (root !== null && root !== undefined && typeof root.getElementById === 'function') {
+      target = root.getElementById(id);
+    }
+    if ((target === null || target === undefined) && element.ownerDocument &&
+        typeof element.ownerDocument.getElementById === 'function') {
+      target = element.ownerDocument.getElementById(id);
+    }
+    if (target === null || target === undefined) return null;
+    if (target.namespaceURI !== 'http://www.w3.org/2000/svg' || target.localName !== 'a') {
+      return null;
+    }
+    return target;
+  }
+
+  function svgLinkHref(element) {
+    if (element.namespaceURI !== 'http://www.w3.org/2000/svg') return null;
+    var value = null;
+    if (typeof element.getAttribute === 'function') {
+      value = element.getAttribute('href');
+      if (value === null || value === undefined) {
+        value = typeof element.getAttributeNS === 'function'
+          ? element.getAttributeNS('http://www.w3.org/1999/xlink', 'href') : null;
+        if (value === null || value === undefined) value = element.getAttribute('xlink:href');
+      }
+    }
+    if (value === null || value === undefined) return null;
+    value = String(value);
+    return value === '' ? null : value;
+  }
+
   function followsLink(element) {
+    if (element.namespaceURI === 'http://www.w3.org/2000/svg') {
+      if (element.localName === 'a') return svgLinkHref(element) !== null;
+      if (element.localName === 'use') {
+        var anchor = useLinkAnchor(element);
+        return anchor !== null && svgLinkHref(anchor) !== null;
+      }
+      return false;
+    }
     if (element.localName !== 'a' && element.localName !== 'area') return false;
     return linkHref(element) !== null;
   }
@@ -925,6 +1126,9 @@ const CLASSES: &str = r#"
   // an own `href` property on an element of another namespace, and that value
   // counts too; an empty one names no link.
   function linkHref(element) {
+    if (element.namespaceURI === 'http://www.w3.org/2000/svg') {
+      return svgLinkHref(element);
+    }
     var value = plainGet(element, 'href');
     if (value !== null) return String(value);
     if (typeof element.href === 'string') {
@@ -1043,11 +1247,57 @@ const CLASSES: &str = r#"
     }, 0);
   }
 
+  // Sends one POST `PING` request for each URL of an anchor's `ping` list and
+  // records a resource timing entry of type `ping` when the request settles.
+  function sendPings(value) {
+    if (typeof globalThis.fetch !== 'function') return;
+    var urls = String(value).split(/[\t\n\f\r ]+/);
+    for (var index = 0; index < urls.length; index += 1) {
+      var raw = urls[index];
+      if (raw === '') continue;
+      var resolved = null;
+      try {
+        resolved = typeof URL === 'function' ? new URL(raw, baseURL()).href : raw;
+      } catch (error) {
+        continue;
+      }
+      (function (target) {
+        var started = typeof Date.now === 'function' ? Date.now() : 0;
+        function record() {
+          if (typeof globalThis.__zipReportResourceTiming !== 'function') return;
+          var now = typeof Date.now === 'function' ? Date.now() : started;
+          var duration = now - started;
+          if (!(duration >= 0)) duration = 0;
+          try {
+            globalThis.__zipReportResourceTiming(target, 'ping', duration);
+          } catch (error) {}
+        }
+        try {
+          globalThis.fetch(target, {
+            method: 'POST',
+            body: 'PING',
+            headers: { 'Content-Type': 'text/ping' },
+            keepalive: true
+          }).then(record, record);
+        } catch (error) {
+          record();
+        }
+      })(resolved);
+    }
+  }
+
   // The activation of a link: a `javascript:` URL runs as a script, and any
   // other URL sends a navigate event to the window that owns the link or to
   // the frame its `target` names.
   function followLink(element) {
-    var href = linkHref(element);
+    var linkElement = element;
+    if (element.namespaceURI === 'http://www.w3.org/2000/svg' &&
+        element.localName === 'use') {
+      var anchor = useLinkAnchor(element);
+      if (anchor === null) return;
+      linkElement = anchor;
+    }
+    var href = linkHref(linkElement);
     if (href === null) return;
     var text = String(href).replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '');
     if (text.slice(0, 11).toLowerCase() === 'javascript:') {
@@ -1069,13 +1319,24 @@ const CLASSES: &str = r#"
         text.charAt(text.length - 1) === '#' && text.indexOf('#') >= 0) {
       target = target + '#';
     }
+    var hereDocument = baseURL() + currentHash();
+    var sameFragmentNavigation = text.indexOf('#') >= 0 &&
+      target.split('#')[0] === hereDocument.split('#')[0];
     var download = null;
     var targetName = '';
-    if (typeof element.getAttribute === 'function') {
-      var downloadValue = element.getAttribute('download');
+    if (typeof linkElement.getAttribute === 'function') {
+      var downloadValue = linkElement.getAttribute('download');
       if (downloadValue !== null) download = String(downloadValue);
-      var targetValue = element.getAttribute('target');
+      var targetValue = linkElement.getAttribute('target');
       if (targetValue !== null) targetName = String(targetValue);
+    }
+    var pingValue = null;
+    if (typeof linkElement.getAttribute === 'function') {
+      pingValue = linkElement.getAttribute('ping');
+    }
+    if (pingValue !== null && pingValue !== undefined &&
+        String(pingValue).trim() !== '') {
+      sendPings(String(pingValue));
     }
     var sourceElement = element;
     try {
@@ -1140,7 +1401,8 @@ const CLASSES: &str = r#"
         carryState: true,
         userInitiated: userInitiated,
         sourceElement: sourceElement,
-        downloadRequest: download
+        downloadRequest: download,
+        crossDocument: !sameFragmentNavigation
       });
       return;
     }
@@ -1151,7 +1413,8 @@ const CLASSES: &str = r#"
         carryState: true,
         userInitiated: userInitiated,
         sourceElement: sourceElement,
-        downloadRequest: download
+        downloadRequest: download,
+        crossDocument: !sameFragmentNavigation
       });
       return;
     }
@@ -1360,22 +1623,44 @@ const CLASSES: &str = r#"
     if (element === null || typeof element !== 'object') {
       throw new TypeError('The element is not a node');
     }
-    var reference = null;
-    if (before !== undefined && before !== null) {
-      if (typeof before === 'number') {
-        var options = this.querySelectorAll('option');
-        reference = before >= 0 && before < options.length ? options[before] : null;
-      } else {
-        reference = before;
-      }
+    addOptionToSelect(this, element, before);
+  });
+  define(Element.prototype, 'namedItem', function namedItem(name) {
+    if (this === null || typeof this !== 'object' || this.localName !== 'select') {
+      return null;
     }
-    this.insertBefore(element, reference);
+    return optionsCollection(this).namedItem(name);
+  });
+  define(Element.prototype, 'item', function item(index) {
+    if (this === null || typeof this !== 'object' || this.localName !== 'select') {
+      return null;
+    }
+    return optionsCollection(this).item(index);
+  });
+  var previousRemove = Element.prototype.remove;
+  define(Element.prototype, 'remove', function remove(index) {
+    if (this !== null && typeof this === 'object' && this.localName === 'select' &&
+        arguments.length > 0) {
+      optionsCollection(this).remove(index);
+      return;
+    }
+    if (typeof previousRemove === 'function') {
+      previousRemove.apply(this, arguments);
+      return;
+    }
+    var parent = this.parentNode;
+    if (parent !== null && parent !== undefined &&
+        typeof parent.removeChild === 'function') {
+      parent.removeChild(this);
+    }
   });
 
   getter(Element.prototype, 'type', function () {
     if (this.localName === 'input') return inputType(this);
     if (this.localName === 'button') return buttonTypeOf(this);
     if (this.localName === 'textarea') return 'textarea';
+    if (this.localName === 'output') return 'output';
+    if (this.localName === 'fieldset') return 'fieldset';
     if (this.localName === 'select') {
       return plainHas(this, 'multiple') ? 'select-multiple' : 'select-one';
     }
@@ -1416,6 +1701,27 @@ const CLASSES: &str = r#"
         SELECTIONS.delete(this);
       }
     }
+  });
+  getter(Element.prototype, 'alpha', function () {
+    if (this === null || typeof this !== 'object' || this.localName !== 'input') {
+      return undefined;
+    }
+    return plainHas(this, 'alpha');
+  });
+  setter(Element.prototype, 'alpha', function (value) {
+    if (this === null || typeof this !== 'object' || this.localName !== 'input') return;
+    if (value) this.setAttribute('alpha', '');
+    else this.removeAttribute('alpha');
+  });
+  getter(Element.prototype, 'colorSpace', function () {
+    if (this === null || typeof this !== 'object' || this.localName !== 'input') {
+      return undefined;
+    }
+    return colorSpaceOf(this);
+  });
+  setter(Element.prototype, 'colorSpace', function (value) {
+    if (this === null || typeof this !== 'object' || this.localName !== 'input') return;
+    this.setAttribute('colorspace', String(value));
   });
   // `disabled` belongs to several form controls. A parsed element keeps
   // `Element.prototype`, so the accessor also lives there, guarded by the tag.
@@ -1561,10 +1867,15 @@ const CLASSES: &str = r#"
         if (any === false && control.multiple !== true && options.length > 0) {
           options[0].setAttribute('selected', '');
         }
+        for (var clear = 0; clear < options.length; clear++) {
+          OPTION_SELECTED_DIRTY.delete(options[clear]);
+          OPTION_SELECTED.delete(options[clear]);
+        }
+        SELECT_NONE_STATE.delete(control);
         continue;
       }
       if (control.localName === 'output') {
-        control.textContent = control.defaultValue;
+        resetOutput(control);
         continue;
       }
       VALUES.delete(control);
@@ -2020,6 +2331,12 @@ const CLASSES: &str = r#"
     return { min: min, max: max };
   }
 
+  function colorSpaceOf(element) {
+    var value = plainGet(element, 'colorspace');
+    if (value === null) return 'limited-srgb';
+    return asciiLower(String(value)) === 'display-p3' ? 'display-p3' : 'limited-srgb';
+  }
+
   function sanitizeInputValue(element, raw) {
     var kind = inputType(element);
     var text = String(raw);
@@ -2074,6 +2391,13 @@ const CLASSES: &str = r#"
       return String(Number(value.toFixed(10)));
     }
     if (kind === 'color') {
+      var parse = globalThis.__zipParseColorValue;
+      var format = globalThis.__zipFormatInputColor;
+      if (typeof parse === 'function' && typeof format === 'function') {
+        var parsed = parse(text, null);
+        if (parsed === null) parsed = { space: 'srgb', r: 0, g: 0, b: 0, a: 1 };
+        return format(parsed, colorSpaceOf(element), plainHas(element, 'alpha'));
+      }
       var color = text.toLowerCase();
       return /^#[0-9a-f]{6}$/.test(color) ? color : '#000000';
     }
@@ -2219,19 +2543,126 @@ const CLASSES: &str = r#"
 
   // A parsed element keeps `Element.prototype` and not the prototype of its
   // interface, so the accessors of a form control live there and check the tag.
+  function htmlAwareText(node) {
+    var text = '';
+    var children = node.childNodes;
+    if (children === null || children === undefined) return text;
+    for (var index = 0; index < children.length; index++) {
+      var child = children[index];
+      if (child.nodeType === 3 || child.nodeType === 4) {
+        text += String(child.data === undefined ? child.nodeValue : child.data);
+        continue;
+      }
+      if (child.nodeType !== 1) continue;
+      var local = String(child.localName || '').toLowerCase();
+      var namespace = child.namespaceURI;
+      var htmlOrSvg = namespace === 'http://www.w3.org/1999/xhtml' ||
+        namespace === 'http://www.w3.org/2000/svg';
+      if (htmlOrSvg && local === 'script') continue;
+      if (namespace === 'http://www.w3.org/1999/xhtml' && local === 'img') continue;
+      text += htmlAwareText(child);
+    }
+    return text;
+  }
+
+  function optionTextOf(option) {
+    var text = htmlAwareText(option);
+    return String(text)
+      .replace(/[\t\n\f\r ]+/g, ' ')
+      .replace(/^ /, '')
+      .replace(/ $/, '');
+  }
+
   function optionValue(option) {
     var value = plainGet(option, 'value');
     if (value !== null) return String(value);
-    var text = option.textContent;
-    return text === null || text === undefined ? '' : String(text);
+    return optionTextOf(option);
+  }
+
+  var OPTION_SELECTED_DIRTY = new WeakSet();
+  var OPTION_SELECTED = new WeakMap();
+
+  function optionExplicitSelected(option) {
+    if (OPTION_SELECTED_DIRTY.has(option)) {
+      return OPTION_SELECTED.get(option) === true;
+    }
+    return plainHas(option, 'selected');
+  }
+
+  function optionDisabled(option) {
+    if (plainHas(option, 'disabled')) return true;
+    var parent = option.parentNode;
+    while (parent !== null && parent !== undefined) {
+      if (parent.localName === 'optgroup' && plainHas(parent, 'disabled')) return true;
+      if (parent.localName === 'select') break;
+      parent = parent.parentNode;
+    }
+    return false;
+  }
+
+  function selectDisplaySize(select) {
+    var raw = plainGet(select, 'size');
+    if (raw === null) return 1;
+    var size = Number(String(raw).trim());
+    if (!isFinite(size) || size <= 1) return 1;
+    return size;
+  }
+
+  var SELECT_NONE_STATE = new WeakMap();
+
+  function selectedOptionsFor(select) {
+    var options = select.querySelectorAll('option');
+    var multiple = plainHas(select, 'multiple');
+    if (multiple) {
+      var chosenMultiple = [];
+      for (var at = 0; at < options.length; at++) {
+        if (optionExplicitSelected(options[at])) chosenMultiple.push(options[at]);
+      }
+      return chosenMultiple;
+    }
+    var dirtyChosen = null;
+    var attributeChosen = null;
+    for (var index = 0; index < options.length; index++) {
+      if (OPTION_SELECTED_DIRTY.has(options[index])) {
+        if (OPTION_SELECTED.get(options[index]) === true) dirtyChosen = options[index];
+      } else if (plainHas(options[index], 'selected')) {
+        attributeChosen = options[index];
+      }
+    }
+    if (dirtyChosen !== null) return [dirtyChosen];
+    if (attributeChosen !== null) return [attributeChosen];
+    var noneState = SELECT_NONE_STATE.get(select);
+    if (noneState !== undefined) {
+      if (noneState.count === options.length) return [];
+      SELECT_NONE_STATE.delete(select);
+    }
+    if (selectDisplaySize(select) === 1) {
+      for (var scan = 0; scan < options.length; scan++) {
+        if (!optionDisabled(options[scan])) return [options[scan]];
+      }
+    }
+    return [];
+  }
+
+  function optionSelected(option) {
+    var parent = option.parentNode;
+    while (parent !== null && parent !== undefined && parent.localName !== 'select') {
+      parent = parent.parentNode;
+    }
+    if (parent === null || parent === undefined) {
+      return OPTION_SELECTED_DIRTY.has(option)
+        ? OPTION_SELECTED.get(option) === true : plainHas(option, 'selected');
+    }
+    var chosen = selectedOptionsFor(parent);
+    for (var index = 0; index < chosen.length; index++) {
+      if (chosen[index] === option) return true;
+    }
+    return false;
   }
 
   function selectValue(select) {
-    var options = select.querySelectorAll('option');
-    for (var index = 0; index < options.length; index++) {
-      if (plainHas(options[index], 'selected')) return optionValue(options[index]);
-    }
-    return options.length > 0 ? optionValue(options[0]) : '';
+    var chosen = selectedOptionsFor(select);
+    return chosen.length > 0 ? optionValue(chosen[0]) : '';
   }
 
   // The selectedness of an option lives in its `selected` attribute, so a form
@@ -2254,13 +2685,16 @@ const CLASSES: &str = r#"
     var text = String(value);
     var matched = null;
     for (var index = 0; index < options.length; index++) {
+      OPTION_SELECTED_DIRTY.add(options[index]);
       if (matched === null && optionValue(options[index]) === text) {
         matched = options[index];
-        options[index].setAttribute('selected', '');
+        OPTION_SELECTED.set(options[index], true);
       } else {
-        options[index].removeAttribute('selected');
+        OPTION_SELECTED.set(options[index], false);
       }
     }
+    if (matched === null) SELECT_NONE_STATE.set(select, { count: options.length });
+    else SELECT_NONE_STATE.delete(select);
   }
 
   getter(Element.prototype, 'value', function () {
@@ -2277,13 +2711,235 @@ const CLASSES: &str = r#"
     if (isTextControl(this)) storeValue(this, text);
     else if (this.localName === 'select') setSelectValue(this, text);
     else if (this.localName === 'option') this.setAttribute('value', text);
-    else if (this.localName === 'output') this.textContent = text;
+    else if (this.localName === 'output') outputValueSet(this, text);
   });
+  function optionElements(select) {
+    var found = select.querySelectorAll('option');
+    var list = [];
+    for (var index = 0; index < found.length; index++) list.push(found[index]);
+    return list;
+  }
+
+  function setSelectLength(select, length) {
+    var wanted = Number(length);
+    if (!isFinite(wanted) || wanted < 0) wanted = 0;
+    wanted = Math.floor(wanted);
+    var options = optionElements(select);
+    var document_ = select.ownerDocument;
+    while (options.length > wanted) {
+      var last = options.pop();
+      if (last.parentNode !== null && last.parentNode !== undefined) {
+        last.parentNode.removeChild(last);
+      }
+    }
+    while (options.length < wanted && document_ && typeof document_.createElement === 'function') {
+      var created = document_.createElement('option');
+      select.appendChild(created);
+      options.push(created);
+    }
+  }
+
+  function addOptionToSelect(select, element, before) {
+    if (element === null || element === undefined || element.nodeType !== 1) return;
+    var reference = null;
+    if (before === undefined || before === null) {
+      reference = null;
+    } else if (typeof before === 'number') {
+      var list = optionElements(select);
+      var at = Math.floor(Number(before));
+      if (isFinite(at) && at >= 0 && at < list.length) reference = list[at];
+    } else if (typeof before === 'object' && before.nodeType === 1) {
+      if (before === element) return;
+      reference = before;
+    }
+    if (reference !== null && reference.parentNode === element) return;
+    var parent = reference !== null ? reference.parentNode : select;
+    if (parent === null || parent === undefined) parent = select;
+    if (parent !== select && element.localName === 'optgroup') parent = select;
+    parent.insertBefore(element, reference);
+  }
+
+  var OPTIONS_COLLECTIONS = new WeakMap();
+
+  function optionsCollection(select) {
+    var cached = OPTIONS_COLLECTIONS.get(select);
+    if (cached !== undefined) return cached;
+    var target = {};
+    function items() { return optionElements(select); }
+    target.item = function item(index) {
+      var list = items();
+      var at = Math.floor(Number(index));
+      return at >= 0 && at < list.length ? list[at] : null;
+    };
+    target.namedItem = function namedItem(name) {
+      var wanted = String(name);
+      if (wanted === '') return null;
+      var list = items();
+      for (var index = 0; index < list.length; index++) {
+        var id = plainGet(list[index], 'id');
+        var optionName = plainGet(list[index], 'name');
+        if ((id !== null && String(id) === wanted) ||
+            (optionName !== null && String(optionName) === wanted)) {
+          return list[index];
+        }
+      }
+      return null;
+    };
+    target.add = function add(element, before) {
+      addOptionToSelect(select, element, before);
+    };
+    target.remove = function removeOption(index) {
+      var list = items();
+      var at = Math.floor(Number(index));
+      if (!isFinite(at) || at < 0 || at >= list.length) return;
+      var option = list[at];
+      if (option.parentNode !== null && option.parentNode !== undefined) {
+        option.parentNode.removeChild(option);
+      }
+    };
+    Object.defineProperty(target, 'selectedIndex', {
+      get: function () { return selectIndex(select); },
+      set: function (value) { setSelectIndex(select, value); },
+      configurable: true
+    });
+    function isIndexKey(key) {
+      return typeof key === 'string' && /^(0|[1-9][0-9]*)$/.test(key);
+    }
+    var collection = new Proxy(target, {
+      get: function (object, key) {
+        if (key === 'length') return items().length;
+        if (key === Symbol.iterator) {
+          return function () { return items()[Symbol.iterator](); };
+        }
+        if (isIndexKey(key)) return items()[Number(key)];
+        return Reflect.get(object, key);
+      },
+      has: function (object, key) {
+        if (key === 'length') return true;
+        if (typeof key === 'string' && isIndexKey(key)) {
+          return Number(key) < items().length;
+        }
+        return key in object;
+      },
+      getOwnPropertyDescriptor: function (object, key) {
+        if (key === 'length') {
+          return { value: items().length, writable: true, enumerable: false, configurable: false };
+        }
+        if (typeof key === 'string' && isIndexKey(key)) {
+          var list = items();
+          var at = Number(key);
+          if (at < list.length) {
+            return { value: list[at], writable: true, enumerable: true, configurable: true };
+          }
+        }
+        return Reflect.getOwnPropertyDescriptor(object, key);
+      },
+      set: function (object, key, value) {
+        if (key === 'length') {
+          setSelectLength(select, value);
+          return true;
+        }
+        if (key === 'selectedIndex') {
+          setSelectIndex(select, value);
+          return true;
+        }
+        if (isIndexKey(key)) {
+          var at = Number(key);
+          var list = items();
+          if (value === null || value === undefined) {
+            if (at < list.length) {
+              var gone = list[at];
+              if (gone.parentNode !== null && gone.parentNode !== undefined) {
+                gone.parentNode.removeChild(gone);
+              }
+            }
+            return true;
+          }
+          if (value.nodeType !== 1) return true;
+          if (at < list.length) {
+            var old = list[at];
+            if (old.parentNode !== null && old.parentNode !== undefined) {
+              old.parentNode.insertBefore(value, old);
+              old.parentNode.removeChild(old);
+            }
+            return true;
+          }
+          var document_ = select.ownerDocument;
+          while (list.length < at && document_ && typeof document_.createElement === 'function') {
+            var filler = document_.createElement('option');
+            select.appendChild(filler);
+            list.push(filler);
+          }
+          select.appendChild(value);
+          return true;
+        }
+        object[key] = value;
+        return true;
+      }
+    });
+    OPTIONS_COLLECTIONS.set(select, collection);
+    return collection;
+  }
+
+  var selectHookDepth = 0;
+  function selectHook(select, key, named, checkOnly) {
+    if (selectHookDepth > 0) return checkOnly ? false : undefined;
+    selectHookDepth += 1;
+    try {
+      if (named) {
+        var found = optionsCollection(select).namedItem(key);
+        if (checkOnly) return found !== null;
+        return found === null ? undefined : found;
+      }
+      var list = optionElements(select);
+      var at = Number(key);
+      var present = at >= 0 && at < list.length && at === Math.floor(at);
+      if (checkOnly) return present;
+      return present ? list[at] : undefined;
+    } finally {
+      selectHookDepth -= 1;
+    }
+  }
+  globalThis.__zipSelectIndexedGet = function (select, key) {
+    return selectHook(select, key, false, false);
+  };
+  globalThis.__zipSelectHasIndexed = function (select, key) {
+    return selectHook(select, key, false, true);
+  };
+  globalThis.__zipSelectNamedGet = function (select, key) {
+    return selectHook(select, key, true, false);
+  };
+  globalThis.__zipSelectHasNamed = function (select, key) {
+    return selectHook(select, key, true, true);
+  };
+
   getter(Element.prototype, 'options', function () {
+    if (this === null || typeof this !== 'object') return undefined;
+    if (this.localName === 'select') return optionsCollection(this);
+    if (this.localName === 'datalist' &&
+        typeof globalThis.__zipDatalistOptions === 'function') {
+      return globalThis.__zipDatalistOptions(this);
+    }
+    return undefined;
+  });
+  getter(Element.prototype, 'length', function () {
     if (this === null || typeof this !== 'object' || this.localName !== 'select') {
       return undefined;
     }
-    return this.querySelectorAll('option');
+    return optionElements(this).length;
+  });
+  setter(Element.prototype, 'length', function (value) {
+    if (this === null || typeof this !== 'object' || this.localName !== 'select') return;
+    setSelectLength(this, value);
+  });
+  getter(Element.prototype, 'selectedOptions', function () {
+    if (this === null || typeof this !== 'object' || this.localName !== 'select') {
+      return undefined;
+    }
+    var select = this;
+    return typeof globalThis.__zipLiveNodeList === 'function'
+      ? globalThis.__zipLiveNodeList(function () { return selectedOptionsFor(select); })
+      : selectedOptionsFor(select);
   });
   getter(Element.prototype, 'complete', function () {
     if (this === null || typeof this !== 'object' || this.localName !== 'img') {
@@ -2359,15 +3015,82 @@ const CLASSES: &str = r#"
   });
   getter(Element.prototype, 'selected', function () {
     if (this.localName !== 'option') return undefined;
-    return plainHas(this, 'selected');
+    return optionSelected(this);
   });
   setter(Element.prototype, 'selected', function (value) {
     if (this.localName !== 'option') return;
     if (SELECT_DEFAULTS.has(this) === false) {
       SELECT_DEFAULTS.set(this, plainHas(this, 'selected'));
     }
-    if (value) this.setAttribute('selected', '');
-    else this.removeAttribute('selected');
+    OPTION_SELECTED_DIRTY.add(this);
+    OPTION_SELECTED.set(this, Boolean(value));
+    if (value) {
+      var parent = this.parentNode;
+      while (parent !== null && parent !== undefined && parent.localName !== 'select') {
+        parent = parent.parentNode;
+      }
+      if (parent !== null && parent !== undefined) {
+        SELECT_NONE_STATE.delete(parent);
+        if (plainHas(parent, 'multiple') !== true) {
+          var siblings = parent.querySelectorAll('option');
+          for (var index = 0; index < siblings.length; index++) {
+            if (siblings[index] !== this) {
+              OPTION_SELECTED_DIRTY.add(siblings[index]);
+              OPTION_SELECTED.set(siblings[index], false);
+            }
+          }
+        }
+      }
+    }
+  });
+  getter(Element.prototype, 'text', function () {
+    if (this === null || typeof this !== 'object' || this.localName !== 'option') {
+      return undefined;
+    }
+    return optionTextOf(this);
+  });
+  setter(Element.prototype, 'text', function (value) {
+    if (this === null || typeof this !== 'object' || this.localName !== 'option') return;
+    while (this.firstChild !== null && this.firstChild !== undefined) {
+      this.removeChild(this.firstChild);
+    }
+    var text = value === null || value === undefined ? '' : String(value);
+    if (text !== '') {
+      var document_ = this.ownerDocument;
+      if (document_ !== null && document_ !== undefined &&
+          typeof document_.createTextNode === 'function') {
+        this.appendChild(document_.createTextNode(text));
+      }
+    }
+  });
+  getter(Element.prototype, 'label', function () {
+    if (this === null || typeof this !== 'object' || this.localName !== 'option') {
+      return undefined;
+    }
+    var label = plainGet(this, 'label');
+    return label !== null ? String(label) : optionTextOf(this);
+  });
+  setter(Element.prototype, 'label', function (value) {
+    if (this === null || typeof this !== 'object' || this.localName !== 'option') return;
+    this.setAttribute('label', value === null ? '' : String(value));
+  });
+  getter(Element.prototype, 'index', function () {
+    if (this === null || typeof this !== 'object' || this.localName !== 'option') {
+      return undefined;
+    }
+    var parent = this.parentNode;
+    while (parent !== null && parent !== undefined) {
+      if (parent.localName === 'select') {
+        var options = parent.querySelectorAll('option');
+        for (var at = 0; at < options.length; at++) {
+          if (options[at] === this) return at;
+        }
+        return 0;
+      }
+      if (parent.localName === 'datalist') return 0;
+      parent = parent.parentNode;
+    }
+    return 0;
   });
   getter(Element.prototype, 'defaultSelected', function () {
     if (this.localName !== 'option') return undefined;
@@ -2409,44 +3132,85 @@ const CLASSES: &str = r#"
     if (value) this.setAttribute('defaultindeterminate', '');
     else this.removeAttribute('defaultindeterminate');
   });
-  getter(Element.prototype, 'selectedIndex', function () {
-    if (this === null || typeof this !== 'object' || this.localName !== 'select') {
-      return undefined;
-    }
-    var options = this.querySelectorAll('option');
+  function selectIndex(select) {
+    var chosen = selectedOptionsFor(select);
+    if (chosen.length === 0) return -1;
+    var options = optionElements(select);
     for (var index = 0; index < options.length; index++) {
-      if (plainHas(options[index], 'selected')) return index;
+      if (options[index] === chosen[0]) return index;
     }
     return -1;
-  });
-  setter(Element.prototype, 'selectedIndex', function (value) {
-    if (this === null || typeof this !== 'object' || this.localName !== 'select') return;
-    recordSelectDefaults(this);
-    var options = this.querySelectorAll('option');
+  }
+
+  function setSelectIndex(select, value) {
+    recordSelectDefaults(select);
+    var options = optionElements(select);
     var wanted = Number(value);
     var chosen = wanted >= 0 && wanted < options.length && wanted === Math.floor(wanted)
       ? wanted : -1;
     for (var index = 0; index < options.length; index++) {
-      if (index === chosen) options[index].setAttribute('selected', '');
-      else options[index].removeAttribute('selected');
+      OPTION_SELECTED_DIRTY.add(options[index]);
+      OPTION_SELECTED.set(options[index], index === chosen);
     }
+    if (chosen < 0) SELECT_NONE_STATE.set(select, { count: options.length });
+    else SELECT_NONE_STATE.delete(select);
+  }
+
+  getter(Element.prototype, 'selectedIndex', function () {
+    if (this === null || typeof this !== 'object' || this.localName !== 'select') {
+      return undefined;
+    }
+    return selectIndex(this);
   });
-  // The default value of an `output` is its text, so a reset that copies the
-  // default back leaves it unchanged.
+  setter(Element.prototype, 'selectedIndex', function (value) {
+    if (this === null || typeof this !== 'object' || this.localName !== 'select') return;
+    setSelectIndex(this, value);
+  });
+  // The default value of an `output` is its text in the default mode; once
+  // `value` is written, the default stays behind in the map.
+  var OUTPUT_VALUE_MODE = new WeakSet();
+  var OUTPUT_DEFAULT = new WeakMap();
+
   function outputText(output) {
     var text = output.textContent;
     return text === null || text === undefined ? '' : String(text);
   }
+
+  function outputValueSet(output, text) {
+    if (OUTPUT_VALUE_MODE.has(output) !== true) {
+      OUTPUT_DEFAULT.set(output, outputText(output));
+      OUTPUT_VALUE_MODE.add(output);
+    }
+    output.textContent = text;
+  }
+
+  function resetOutput(output) {
+    var value = OUTPUT_VALUE_MODE.has(output) === true
+      ? OUTPUT_DEFAULT.get(output) : outputText(output);
+    OUTPUT_VALUE_MODE.delete(output);
+    OUTPUT_DEFAULT.delete(output);
+    output.textContent = value === undefined ? '' : String(value);
+  }
+
   getter(Element.prototype, 'defaultValue', function () {
     if (this === null || typeof this !== 'object') return undefined;
-    if (this.localName === 'output') return outputText(this);
+    if (this.localName === 'output') {
+      if (OUTPUT_VALUE_MODE.has(this) === true) {
+        var stored = OUTPUT_DEFAULT.get(this);
+        return stored === undefined ? '' : String(stored);
+      }
+      return outputText(this);
+    }
     if (!isTextControl(this)) return undefined;
     return defaultValueOf(this);
   });
   setter(Element.prototype, 'defaultValue', function (value) {
     if (this === null || typeof this !== 'object') return;
     var text = value === null || value === undefined ? '' : String(value);
-    if (this.localName === 'output') this.textContent = text;
+    if (this.localName === 'output') {
+      if (OUTPUT_VALUE_MODE.has(this) === true) OUTPUT_DEFAULT.set(this, text);
+      else this.textContent = text;
+    }
     else if (isTextarea(this)) this.textContent = text;
     else if (isInput(this)) this.setAttribute('value', text);
   });
@@ -2636,7 +3400,7 @@ const CLASSES: &str = r#"
     USER_EDIT.add(element);
     USER_MODIFIED.add(element);
     storeSelection(element, start + inserted.length, start + inserted.length, 'none');
-    element.dispatchEvent(trustedEvent('input', { bubbles: true, cancelable: false }));
+    element.dispatchEvent(trustedEvent('input', { bubbles: true, cancelable: false, composed: true }));
     return true;
   };
   define(Element.prototype, 'setRangeText', function setRangeText() {
@@ -2836,7 +3600,16 @@ const CLASSES: &str = r#"
       return chosen === undefined || chosen.length === 0;
     }
     if (name === 'select') {
-      return plainHas(element, 'required') && selectValue(element) === '';
+      if (!plainHas(element, 'required')) return false;
+      var chosenOptions = selectedOptionsFor(element);
+      if (chosenOptions.length === 0) return true;
+      var allOptions = optionElements(element);
+      if (allOptions.length === 0) return true;
+      var firstOption = allOptions[0];
+      var placeholder = plainHas(element, 'multiple') !== true &&
+        selectDisplaySize(element) === 1 && firstOption.parentNode === element &&
+        optionValue(firstOption) === '' ? firstOption : null;
+      return placeholder !== null && chosenOptions[0] === placeholder;
     }
     if (name === 'input' && inputType(element) === 'radio') {
       var radioName = plainGet(element, 'name');
@@ -2893,6 +3666,243 @@ const CLASSES: &str = r#"
     }
   }
 
+  // A quantified group that holds another quantifier can make the backtracking
+  // JavaScript engine run for an exponential time. Those patterns take the
+  // memoized matcher below instead.
+  function patternIsRisky(source) {
+    var text = String(source);
+    var groups = /\(([^()]*)\)([*+{]|\?)/g;
+    var match = groups.exec(text);
+    while (match !== null) {
+      if (/[*+{]/.test(match[1]) || /\(.*\|/.test(match[1])) return true;
+      match = groups.exec(text);
+    }
+    return false;
+  }
+
+  function parseSafePattern(source) {
+    var chars = Array.from(String(source));
+    var at = 0;
+    var nextId = 1;
+    function make(type, extra) {
+      var node = { id: nextId, type: type };
+      nextId += 1;
+      if (extra !== undefined) {
+        for (var key in extra) node[key] = extra[key];
+      }
+      return node;
+    }
+    function readQuantifier() {
+      if (at >= chars.length) return null;
+      var ch = chars[at];
+      var min = -1;
+      var max = -1;
+      if (ch === '*') { min = 0; max = Infinity; at += 1; }
+      else if (ch === '+') { min = 1; max = Infinity; at += 1; }
+      else if (ch === '?') { min = 0; max = 1; at += 1; }
+      else if (ch === '{') {
+        var scan = at + 1;
+        var first = '';
+        while (scan < chars.length && /[0-9]/.test(chars[scan])) {
+          first += chars[scan];
+          scan += 1;
+        }
+        if (first !== '') {
+          min = Number(first);
+          max = min;
+          if (chars[scan] === ',') {
+            scan += 1;
+            var second = '';
+            while (scan < chars.length && /[0-9]/.test(chars[scan])) {
+              second += chars[scan];
+              scan += 1;
+            }
+            max = second === '' ? Infinity : Number(second);
+          }
+          if (chars[scan] === '}') {
+            at = scan + 1;
+          } else {
+            min = -1;
+          }
+        }
+      }
+      if (min < 0) return null;
+      if (at < chars.length && chars[at] === '?') at += 1;
+      return { min: min, max: max };
+    }
+    function parseClass() {
+      var start = at;
+      at += 1;
+      if (at < chars.length && chars[at] === '^') at += 1;
+      if (at < chars.length && chars[at] === ']') at += 1;
+      while (at < chars.length) {
+        if (chars[at] === '\\') {
+          at += 2;
+        } else if (chars[at] === '[' && at + 1 < chars.length) {
+          at += 1;
+          parseClass();
+        } else if (chars[at] === ']') {
+          at += 1;
+          var token = chars.slice(start, at).join('');
+          try {
+            return make('class', { regex: new RegExp('^(?:' + token + ')$', 'v') });
+          } catch (error) {
+            return null;
+          }
+        } else {
+          at += 1;
+        }
+      }
+      return null;
+    }
+    function parseAtom() {
+      if (at >= chars.length) return null;
+      var ch = chars[at];
+      if (ch === '^') { at += 1; return make('start'); }
+      if (ch === '$') { at += 1; return make('end'); }
+      if (ch === '|') return null;
+      var atom;
+      if (ch === '(') {
+        at += 1;
+        if (at < chars.length && chars[at] === '?') {
+          if (chars[at + 1] === ':') {
+            at += 2;
+          } else {
+            return null;
+          }
+        }
+        atom = parseAlternation();
+        if (atom === null || chars[at] !== ')') return null;
+        at += 1;
+      } else if (ch === '[') {
+        atom = parseClass();
+        if (atom === null) return null;
+      } else if (ch === '.') {
+        at += 1;
+        atom = make('class', { regex: /^.$/v });
+      } else if (ch === '\\') {
+        if (at + 1 >= chars.length) return null;
+        var escaped = chars[at + 1];
+        if (escaped === 'b' || escaped === 'B') return null;
+        if (/[0-9]/.test(escaped)) return null;
+        var escapeStart = at;
+        at += 2;
+        if (escaped === 'u' && chars[at] === '{') {
+          while (at < chars.length && chars[at] !== '}') at += 1;
+          if (at < chars.length) at += 1;
+        }
+        var escapeToken = chars.slice(escapeStart, at).join('');
+        try {
+          atom = make('class', { regex: new RegExp('^(?:' + escapeToken + ')$', 'v') });
+        } catch (error) {
+          return null;
+        }
+      } else {
+        at += 1;
+        atom = make('literal', { text: ch });
+      }
+      var quantifier = readQuantifier();
+      if (quantifier !== null) {
+        atom = make('repeat', {
+          child: atom, min: quantifier.min, max: quantifier.max
+        });
+      }
+      return atom;
+    }
+    function parseSequence() {
+      var items = [];
+      while (at < chars.length && chars[at] !== ')' && chars[at] !== '|') {
+        var atom = parseAtom();
+        if (atom === null) return null;
+        items.push(atom);
+      }
+      if (items.length === 0) return make('empty');
+      if (items.length === 1) return items[0];
+      return make('seq', { items: items });
+    }
+    function parseAlternation() {
+      var branches = [parseSequence()];
+      if (branches[0] === null) return null;
+      while (at < chars.length && chars[at] === '|') {
+        at += 1;
+        var branch = parseSequence();
+        if (branch === null) return null;
+        branches.push(branch);
+      }
+      if (branches.length === 1) return branches[0];
+      return make('alt', { branches: branches });
+    }
+    var root = parseAlternation();
+    if (root === null || at !== chars.length) return null;
+    return root;
+  }
+
+  function safePatternMatch(pattern, value) {
+    var root = parseSafePattern(pattern);
+    if (root === null) return null;
+    var chars = Array.from(String(value));
+    var length = chars.length;
+    var memo = new Map();
+    function ends(node, position) {
+      var key = node.id + ':' + position;
+      if (memo.has(key)) return memo.get(key);
+      var result = new Set();
+      if (node.type === 'empty') {
+        result.add(position);
+      } else if (node.type === 'start') {
+        if (position === 0) result.add(position);
+      } else if (node.type === 'end') {
+        if (position === length) result.add(position);
+      } else if (node.type === 'literal') {
+        if (position < length && chars[position] === node.text) result.add(position + 1);
+      } else if (node.type === 'class') {
+        if (position < length && node.regex.test(chars[position])) result.add(position + 1);
+      } else if (node.type === 'alt') {
+        for (var branch = 0; branch < node.branches.length; branch++) {
+          var branchEnds = ends(node.branches[branch], position);
+          branchEnds.forEach(function (end) { result.add(end); });
+        }
+      } else if (node.type === 'seq') {
+        var positions = new Set([position]);
+        for (var item = 0; item < node.items.length && positions.size > 0; item++) {
+          var next = new Set();
+          positions.forEach(function (pos) {
+            ends(node.items[item], pos).forEach(function (end) { next.add(end); });
+          });
+          positions = next;
+        }
+        positions.forEach(function (end) { result.add(end); });
+      } else if (node.type === 'repeat') {
+        var limit = node.max === Infinity ? length - position + node.min + 2 : node.max;
+        var frontier = new Set([position]);
+        for (var count = 0; count <= limit && frontier.size > 0; count++) {
+          if (count >= node.min) {
+            frontier.forEach(function (end) { result.add(end); });
+          }
+          if (count === limit) break;
+          var forward = new Set();
+          frontier.forEach(function (pos) {
+            ends(node.child, pos).forEach(function (end) { forward.add(end); });
+          });
+          if (forward.size === 1 && forward.has(position) && count > node.min) break;
+          frontier = forward;
+        }
+      }
+      memo.set(key, result);
+      return result;
+    }
+    return ends(root, 0).has(length);
+  }
+
+  function patternMismatchValue(pattern, regex, value) {
+    if (patternIsRisky(pattern)) {
+      var safe = safePatternMatch(pattern, value);
+      if (safe !== null) return safe === false;
+      if (value.length > 12) return true;
+    }
+    return regex.test(value) === false;
+  }
+
   function patternMismatchOf(element) {
     if (!isValidationCandidate(element) || !isInput(element)) return false;
     var kind = inputType(element);
@@ -2905,14 +3915,14 @@ const CLASSES: &str = r#"
       if (regexMultiple === null) return false;
       var parts = value.split(',');
       for (var token = 0; token < parts.length; token++) {
-        if (regexMultiple.test(parts[token].trim()) === false) return true;
+        if (patternMismatchValue(pattern, regexMultiple, parts[token].trim())) return true;
       }
       return false;
     }
     if (PATTERN_TYPES[kind] !== true) return false;
     var regex = compilePattern(pattern);
     if (regex === null) return false;
-    return regex.test(value) === false;
+    return patternMismatchValue(pattern, regex, value);
   }
 
   function unitsOf(kind, text) {
@@ -3399,7 +4409,7 @@ const CLASSES: &str = r#"
         LISTED_FORM[this.localName] !== true) {
       throw new TypeError('Illegal invocation');
     }
-    CUSTOM_ERRORS.set(this, String(message));
+    CUSTOM_ERRORS.set(this, normalizeNewlines(String(message)));
   });
 
   function fireInvalid(element) {
@@ -3570,11 +4580,408 @@ const CLASSES: &str = r#"
     }
   };
 
+  // The dialog element: open state, return value, closedby reflection, the
+  // modal flag and the cancel/close/toggle events.
+  var DIALOG_RETURN = new WeakMap();
+  var DIALOG_MODAL = new WeakSet();
+  var DIALOG_CHANGING = new WeakSet();
+  var DIALOG_REQUESTING = new WeakSet();
+  var DIALOG_TOGGLE_PENDING = new WeakMap();
+  var DIALOG_DOCUMENTS = new WeakSet();
+  var DIALOG_PREVIOUS_FOCUS = new WeakMap();
+  var DIALOG_SHOWN = new WeakSet();
+  var DIALOG_TOP_LAYER = [];
+  globalThis.__zipDialogTopLayer = DIALOG_TOP_LAYER;
+
+  function dialogTopLayerAdd(dialog) {
+    var at = DIALOG_TOP_LAYER.indexOf(dialog);
+    if (at !== -1) DIALOG_TOP_LAYER.splice(at, 1);
+    DIALOG_TOP_LAYER.push(dialog);
+  }
+
+  function dialogTopLayerRemove(dialog) {
+    var at = DIALOG_TOP_LAYER.indexOf(dialog);
+    if (at !== -1) DIALOG_TOP_LAYER.splice(at, 1);
+  }
+
+  function isDialog(element) {
+    return element !== null && typeof element === 'object' && element.nodeType === 1 &&
+      element.localName === 'dialog';
+  }
+
+  function dialogOpen(dialog) {
+    return plainHas(dialog, 'open');
+  }
+
+  function dialogReturnValue(dialog) {
+    var value = DIALOG_RETURN.get(dialog);
+    return value === undefined ? '' : value;
+  }
+
+  function dialogClosedBy(dialog) {
+    var attribute = plainGet(dialog, 'closedby');
+    if (attribute !== null) {
+      var lowered = asciiLower(String(attribute));
+      if (lowered === 'any' || lowered === 'closerequest' || lowered === 'none') {
+        return lowered;
+      }
+    }
+    if (dialogOpen(dialog) && DIALOG_MODAL.has(dialog)) return 'closerequest';
+    return 'none';
+  }
+
+  function dialogToggleEvent(type, oldState, newState, cancelable) {
+    var event = trustedEvent(type, { bubbles: false, cancelable: cancelable === true });
+    try {
+      Object.defineProperty(event, 'oldState', {
+        value: oldState, enumerable: true, configurable: true
+      });
+      Object.defineProperty(event, 'newState', {
+        value: newState, enumerable: true, configurable: true
+      });
+      Object.defineProperty(event, 'source', {
+        value: null, enumerable: true, configurable: true
+      });
+    } catch (error) {}
+    return event;
+  }
+
+  function queueDialogTask(callback) {
+    if (typeof Promise === 'function') {
+      Promise.resolve().then(callback);
+      return;
+    }
+    globalThis.setTimeout(callback, 0);
+  }
+
+  function queueDialogToggle(dialog, oldState, newState) {
+    var pending = DIALOG_TOGGLE_PENDING.get(dialog);
+    if (pending !== undefined) {
+      pending.newState = newState;
+      return;
+    }
+    pending = { oldState: oldState, newState: newState };
+    DIALOG_TOGGLE_PENDING.set(dialog, pending);
+    queueDialogTask(function () {
+      DIALOG_TOGGLE_PENDING.delete(dialog);
+      dialog.dispatchEvent(dialogToggleEvent('toggle', pending.oldState,
+        pending.newState, false));
+    });
+  }
+
+  function fireDialogBeforeToggle(dialog, oldState, newState, cancelable) {
+    var event = dialogToggleEvent('beforetoggle', oldState, newState, cancelable);
+    var allowed = dialog.dispatchEvent(event);
+    return cancelable === true ? allowed : true;
+  }
+
+  function dialogTop(document_) {
+    if (document_ === null || document_ === undefined ||
+        typeof document_.querySelectorAll !== 'function') {
+      return null;
+    }
+    var all = document_.querySelectorAll('dialog[open]');
+    return all.length === 0 ? null : all[all.length - 1];
+  }
+
+  function ensureDialogDocumentFor(document_) {
+    if (document_ === null || document_ === undefined ||
+        typeof document_.addEventListener !== 'function' ||
+        DIALOG_DOCUMENTS.has(document_)) {
+      return;
+    }
+    DIALOG_DOCUMENTS.add(document_);
+    document_.addEventListener('keydown', function (event) {
+      var key = event === null || event === undefined ? null : event.key;
+      if (key !== 'Escape' && key !== '\uE00C') return;
+      Promise.resolve().then(function () {
+        if (event.defaultPrevented === true) return;
+        var top = dialogTop(document_);
+        if (top === null || dialogClosedBy(top) === 'none') return;
+        requestDialogClose(top, undefined, false, true);
+      });
+    }, true);
+    var pointerDownTargets = new WeakMap();
+    document_.addEventListener('pointerdown', function (event) {
+      pointerDownTargets.set(document_, event === null || event === undefined
+        ? null : event.target);
+    }, true);
+    document_.addEventListener('click', function (event) {
+      var top = dialogTop(document_);
+      var down = pointerDownTargets.get(document_);
+      pointerDownTargets.delete(document_);
+      if (top === null || dialogClosedBy(top) !== 'any') return;
+      var target = event === null || event === undefined ? null : event.target;
+      if (target === top) return;
+      if (target !== null && target !== undefined &&
+          typeof top.contains === 'function' && top.contains(target)) {
+        return;
+      }
+      if (down !== null && down !== undefined &&
+          (down === top || (typeof top.contains === 'function' && top.contains(down)))) {
+        return;
+      }
+      requestDialogClose(top, undefined, false, true);
+    }, true);
+  }
+
+  function ensureDialogDocument(dialog) {
+    ensureDialogDocumentFor(dialog.ownerDocument);
+  }
+
+  function dialogAutofocusCandidate(candidate, dialog) {
+    if (candidate === null || candidate === undefined || candidate.nodeType !== 1) return false;
+    if (candidate.disabled === true) return false;
+    if (plainHas(candidate, 'hidden')) return false;
+    if (isInertNode(candidate)) return false;
+    var parent = candidate.parentNode;
+    while (parent !== null && parent !== undefined && parent.nodeType === 1) {
+      if (isDialog(parent) && parent !== dialog && !dialogOpen(parent)) return false;
+      parent = parent.parentNode;
+    }
+    return true;
+  }
+
+  function dialogFocus(dialog) {
+    if (dialog.isConnected !== true) return;
+    if (isInertNode(dialog)) return;
+    var target = null;
+    if (plainHas(dialog, 'autofocus')) {
+      target = dialog;
+    } else if (typeof dialog.querySelectorAll === 'function') {
+      var autofocus = [];
+      try { autofocus = dialog.querySelectorAll('[autofocus]'); } catch (error) { autofocus = []; }
+      for (var af = 0; af < autofocus.length; af++) {
+        if (dialogAutofocusCandidate(autofocus[af], dialog)) {
+          target = autofocus[af];
+          break;
+        }
+      }
+    }
+    if (target === null || target === undefined) {
+      var candidates = typeof dialog.querySelectorAll === 'function'
+        ? dialog.querySelectorAll('button, input, select, textarea, a[href], [tabindex]')
+        : [];
+      for (var index = 0; index < candidates.length; index++) {
+        var candidate = candidates[index];
+        if (candidate.disabled === true) continue;
+        if (candidate.localName === 'input' && inputType(candidate) === 'hidden') continue;
+        if (plainHas(candidate, 'inert')) continue;
+        var order = plainGet(candidate, 'tabindex');
+        if (order !== null && Number(order) < 0) continue;
+        target = candidate;
+        break;
+      }
+    }
+    if (target === null || target === undefined) target = dialog;
+    if (typeof target.focus === 'function') target.focus();
+  }
+
+  function showDialog(dialog, modal) {
+    if (dialogOpen(dialog)) {
+      if (modal && !DIALOG_MODAL.has(dialog)) {
+        throw new DOMException('The dialog is already open', 'InvalidStateError');
+      }
+      if (!modal && DIALOG_MODAL.has(dialog)) {
+        throw new DOMException('The dialog is already open as a modal', 'InvalidStateError');
+      }
+      return;
+    }
+    if (dialog.isConnected !== true && modal) {
+      throw new DOMException('The dialog is not connected', 'InvalidStateError');
+    }
+    var document_ = dialog.ownerDocument;
+    if (modal && (document_ === null || document_ === undefined ||
+        document_.defaultView === null || document_.defaultView === undefined)) {
+      throw new DOMException('The document is not active', 'InvalidStateError');
+    }
+    ensureDialogDocument(dialog);
+    var previous = document_ !== null && document_ !== undefined
+      ? activeOf(document_) : null;
+    if (!fireDialogBeforeToggle(dialog, 'closed', 'open', true)) return;
+    if (dialogOpen(dialog)) {
+      if (modal) DIALOG_MODAL.add(dialog);
+      return;
+    }
+    if (modal && dialog.isConnected !== true) return;
+    if (modal) DIALOG_MODAL.add(dialog);
+    else DIALOG_MODAL.delete(dialog);
+    DIALOG_SHOWN.add(dialog);
+    globalThis.__zipDialogShownAny = true;
+    if (modal) dialogTopLayerAdd(dialog);
+    if (modal && previous !== null && previous !== undefined) {
+      DIALOG_PREVIOUS_FOCUS.set(dialog, previous);
+    }
+    DIALOG_CHANGING.add(dialog);
+    try {
+      dialog.setAttribute('open', '');
+    } finally {
+      DIALOG_CHANGING.delete(dialog);
+    }
+    if (modal && isInertNode(dialog)) {
+      if (document_ !== null && document_ !== undefined && document_.body &&
+          typeof document_.body.focus === 'function') {
+        document_.body.focus();
+      }
+    } else {
+      dialogFocus(dialog);
+    }
+    queueDialogToggle(dialog, 'closed', 'open');
+  }
+
+  function closeDialog(dialog, result, hasResult) {
+    if (!dialogOpen(dialog)) return;
+    fireDialogBeforeToggle(dialog, 'open', 'closed', false);
+    if (!dialogOpen(dialog)) return;
+    if (hasResult) DIALOG_RETURN.set(dialog, String(result));
+    var wasModal = DIALOG_MODAL.has(dialog);
+    DIALOG_MODAL.delete(dialog);
+    DIALOG_SHOWN.delete(dialog);
+    dialogTopLayerRemove(dialog);
+    DIALOG_CHANGING.add(dialog);
+    try {
+      dialog.removeAttribute('open');
+    } finally {
+      DIALOG_CHANGING.delete(dialog);
+    }
+    queueDialogToggle(dialog, 'open', 'closed');
+    queueDialogTask(function () {
+      dialog.dispatchEvent(trustedEvent('close', { bubbles: false, cancelable: false }));
+    });
+    var previous = DIALOG_PREVIOUS_FOCUS.get(dialog);
+    DIALOG_PREVIOUS_FOCUS.delete(dialog);
+    var owner = dialog.ownerDocument;
+    var body = owner !== null && owner !== undefined ? owner.body : null;
+    var root = owner !== null && owner !== undefined ? owner.documentElement : null;
+    if (wasModal && previous !== null && previous !== undefined &&
+        previous !== body && previous !== root && previous.isConnected === true &&
+        typeof previous.focus === 'function') {
+      previous.focus();
+    } else if (wasModal) {
+      var fixup = function () {
+        if (owner === null || owner === undefined) return;
+        var active = activeOf(owner);
+        if (active !== null && active !== undefined && active !== body &&
+            dialog.contains(active) && body && typeof body.focus === 'function') {
+          body.focus();
+        }
+      };
+      if (typeof globalThis.requestAnimationFrame === 'function') {
+        globalThis.requestAnimationFrame(fixup);
+      } else {
+        setTimeout(fixup, 0);
+      }
+    }
+  }
+
+  function requestDialogClose(dialog, result, hasResult, fromUser) {
+    if (!dialogOpen(dialog)) return;
+    if (dialog.isConnected !== true) return;
+    var document_ = dialog.ownerDocument;
+    if (document_ === null || document_ === undefined ||
+        document_.defaultView === null || document_.defaultView === undefined) {
+      return;
+    }
+    if (fromUser && dialogClosedBy(dialog) === 'none') return;
+    if (DIALOG_REQUESTING.has(dialog)) return;
+    DIALOG_REQUESTING.add(dialog);
+    var allowed = true;
+    try {
+      allowed = dialog.dispatchEvent(trustedEvent('cancel', {
+        bubbles: false, cancelable: true
+      }));
+    } finally {
+      DIALOG_REQUESTING.delete(dialog);
+    }
+    if (!allowed) return;
+    closeDialog(dialog, result, hasResult);
+  }
+
+  function dialogAttributeChanged(dialog, attribute) {
+    if (attribute !== 'open' || DIALOG_CHANGING.has(dialog)) return;
+    if (dialogOpen(dialog)) {
+      ensureDialogDocument(dialog);
+      dialogFocus(dialog);
+      return;
+    }
+    DIALOG_MODAL.delete(dialog);
+    DIALOG_PREVIOUS_FOCUS.delete(dialog);
+    dialogTopLayerRemove(dialog);
+    queueDialogToggle(dialog, 'open', 'closed');
+    if (DIALOG_SHOWN.has(dialog)) {
+      DIALOG_SHOWN.delete(dialog);
+      queueDialogTask(function () {
+        dialog.dispatchEvent(trustedEvent('close', { bubbles: false, cancelable: false }));
+      });
+    }
+  }
+
+  getter(Element.prototype, 'returnValue', function () {
+    if (!isDialog(this)) return undefined;
+    return dialogReturnValue(this);
+  });
+  setter(Element.prototype, 'returnValue', function (value) {
+    if (!isDialog(this)) return;
+    DIALOG_RETURN.set(this, String(value));
+  });
+  getter(Element.prototype, 'closedBy', function () {
+    if (!isDialog(this)) return undefined;
+    return dialogClosedBy(this);
+  });
+  setter(Element.prototype, 'closedBy', function (value) {
+    if (!isDialog(this)) return;
+    var text = value === null || value === undefined ? '' : String(value);
+    if (asciiLower(text) === 'auto') this.removeAttribute('closedby');
+    else this.setAttribute('closedby', text);
+  });
+  define(Element.prototype, 'show', function show() {
+    if (!isDialog(this)) throw new TypeError('Illegal invocation');
+    showDialog(this, false);
+  });
+  define(Element.prototype, 'showModal', function showModal() {
+    if (!isDialog(this)) throw new TypeError('Illegal invocation');
+    showDialog(this, true);
+  });
+  define(Element.prototype, 'close', function close(result) {
+    if (!isDialog(this)) throw new TypeError('Illegal invocation');
+    closeDialog(this, result, arguments.length > 0 && result !== undefined);
+  });
+  define(Element.prototype, 'requestClose', function requestClose(result) {
+    if (!isDialog(this)) throw new TypeError('Illegal invocation');
+    requestDialogClose(this, result, arguments.length > 0 && result !== undefined, false);
+  });
+
+  globalThis.__zipDialogSubmit = function (dialog, submitter) {
+    if (!isDialog(dialog)) return;
+    var value = '';
+    var hasValue = submitter === null || submitter === undefined;
+    if (submitter !== null && submitter !== undefined && submitter.nodeType === 1) {
+      if (submitter.localName === 'input' && inputType(submitter) === 'image') {
+        hasValue = true;
+        value = '0,0';
+      } else if (typeof submitter.hasAttribute === 'function' &&
+          submitter.hasAttribute('value')) {
+        hasValue = true;
+        value = submitter.value === undefined
+          ? plainGet(submitter, 'value') : String(submitter.value);
+      }
+    }
+    closeDialog(dialog, value, hasValue);
+  };
+
+  globalThis.__zipDialogDocumentReady = function (document_) {
+    ensureDialogDocumentFor(document_);
+  };
+
   // A radio button that joins a group, or changes form owner while checked,
   // clears the checkedness of the other radios in its new group.
   globalThis.__zipFormControlAttributeChanged = function (node, name) {
     if (node === null || typeof node !== 'object' || node.nodeType !== 1) return;
     var attribute = String(name).toLowerCase();
+    if (node.localName === 'dialog') {
+      dialogAttributeChanged(node, attribute);
+      return;
+    }
     if (attribute === 'form') {
       PARSER_FORMS.delete(node);
       if (typeof globalThis.__zipPastNamesForget === 'function') {
@@ -3588,6 +4995,10 @@ const CLASSES: &str = r#"
         if (inputType(node) === 'radio' && CHECKED.get(node) === undefined &&
             plainHas(node, 'checked')) {
           uncheckRadioGroup(node);
+        }
+      } else if (attribute === 'alpha' || attribute === 'colorspace') {
+        if (inputType(node) === 'color' && VALUES.has(node)) {
+          VALUES.set(node, sanitizeInputValue(node, VALUES.get(node)));
         }
       }
       return;
@@ -3737,6 +5148,29 @@ pub(crate) fn form_tree_changed(scope: &mut PinScope<'_, '_>, node: NodeId) {
     let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
     let try_catch = try_catch.init();
     let _ = hook.call(&try_catch, global.into(), &[object.into()]);
+}
+
+/// Tells the form-control state hook that an attribute changed.
+pub(crate) fn document_installed(scope: &mut PinScope<'_, '_>) {
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, "__zipDialogDocumentReady") else {
+        return;
+    };
+    let Some(hook) = global
+        .get(scope, key.into())
+        .and_then(|value| Local::<Function>::try_from(value).ok())
+    else {
+        return;
+    };
+    let Some(document_key) = string(scope, "document") else {
+        return;
+    };
+    let Some(document) = global.get(scope, document_key.into()) else {
+        return;
+    };
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    let _ = hook.call(&try_catch, global.into(), &[document]);
 }
 
 /// Tells the form-control state hook that an attribute changed.

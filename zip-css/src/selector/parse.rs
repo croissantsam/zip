@@ -287,10 +287,17 @@ impl<'t, 'a> Parser<'t, 'a> {
             "where" => PseudoClass::Where(parse_arguments(arguments, true)?),
             "not" => PseudoClass::Not(parse_arguments(arguments, false)?),
             "lang" => PseudoClass::Lang(parse_language(arguments)?),
+            "dir" => PseudoClass::Dir(parse_dir(arguments)?),
             "has" => PseudoClass::Has(parse_has(arguments)?),
-            "nth-child" => PseudoClass::NthChild(parse_an_plus_b(arguments)?),
+            "nth-child" => {
+                let (an_plus_b, of) = parse_nth(arguments)?;
+                PseudoClass::NthChild(an_plus_b, of)
+            }
             "nth-of-type" => PseudoClass::NthOfType(parse_an_plus_b(arguments)?),
-            "nth-last-child" => PseudoClass::NthLastChild(parse_an_plus_b(arguments)?),
+            "nth-last-child" => {
+                let (an_plus_b, of) = parse_nth(arguments)?;
+                PseudoClass::NthLastChild(an_plus_b, of)
+            }
             "nth-last-of-type" => PseudoClass::NthLastOfType(parse_an_plus_b(arguments)?),
             _ => return Err(SelectorError::UnsupportedPseudo),
         };
@@ -476,6 +483,32 @@ fn parse_an_plus_b(items: &[Token<'_>]) -> Result<AnPlusB, SelectorError> {
     AnPlusB::parse(&text).ok_or(SelectorError::UnexpectedToken)
 }
 
+/// Parses `An+B [of S]` for `:nth-child()` and `:nth-last-child()`.
+fn parse_nth(items: &[Token<'_>]) -> Result<(AnPlusB, Option<SelectorList>), SelectorError> {
+    let mut depth = 0_usize;
+    let mut of = None;
+    for (index, token) in items.iter().enumerate() {
+        match token.kind {
+            TokenKind::Function | TokenKind::LeftParen => depth += 1,
+            TokenKind::RightParen => depth = depth.saturating_sub(1),
+            TokenKind::Ident if depth == 0 && token.text.eq_ignore_ascii_case("of") => {
+                of = Some(index);
+                break;
+            }
+            _ => {}
+        }
+    }
+    let Some(index) = of else {
+        return Ok((parse_an_plus_b(items)?, None));
+    };
+    let an_plus_b = parse_an_plus_b(&items[..index])?;
+    let list = parse_arguments(&items[index + 1..], false)?;
+    if list.selectors().is_empty() {
+        return Err(SelectorError::EmptySelector);
+    }
+    Ok((an_plus_b, Some(list)))
+}
+
 /// Parses the arguments of a logical pseudo-class.
 ///
 /// A forgiving list drops the argument that fails to parse, as `:is()` and
@@ -536,6 +569,21 @@ fn parse_language(items: &[Token<'_>]) -> Result<Vec<String>, SelectorError> {
         return Err(SelectorError::EmptySelector);
     }
     Ok(values)
+}
+
+/// Parses the argument of `:dir()`: one direction keyword.
+fn parse_dir(items: &[Token<'_>]) -> Result<String, SelectorError> {
+    let mut value = None;
+    for token in items {
+        match token.kind {
+            TokenKind::Whitespace | TokenKind::Comment => {}
+            TokenKind::Ident if value.is_none() => {
+                value = Some(decode_ident(token.text).to_ascii_lowercase());
+            }
+            _ => return Err(SelectorError::UnexpectedToken),
+        }
+    }
+    value.ok_or(SelectorError::EmptySelector)
 }
 
 /// Parses the relative selector list of `:has()`.

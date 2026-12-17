@@ -560,6 +560,63 @@
     }
     return state.hit === null ? root : state.hit;
   }
+  function isInertElement(element) {
+    var node = element;
+    while (node !== null && node !== undefined && node.nodeType === 1) {
+      if (typeof node.hasAttribute === 'function' && node.hasAttribute('inert')) return true;
+      node = node.parentNode;
+    }
+    return false;
+  }
+  function htmlHitTest(doc, x, y, boxes) {
+    var root = doc.documentElement;
+    if (root === null || root === undefined) return null;
+    var topLayer = globalThis.__zipDialogTopLayer;
+    if (Array.isArray(topLayer)) {
+      for (var ti = topLayer.length - 1; ti >= 0; ti--) {
+        var dialog = topLayer[ti];
+        if (dialog === null || dialog === undefined || dialog.nodeType !== 1) continue;
+        if (isInertElement(dialog)) continue;
+        var dialogBox = boxes.get(dialog);
+        if (dialogBox === undefined) continue;
+        if (x < dialogBox.x || y < dialogBox.y ||
+            x >= dialogBox.x + dialogBox.width || y >= dialogBox.y + dialogBox.height) continue;
+        var best = dialog;
+        var descendants = typeof dialog.querySelectorAll === 'function'
+          ? dialog.querySelectorAll('*') : [];
+        for (var di = 0; di < descendants.length; di++) {
+          var child = descendants[di];
+          if (child === null || child === undefined || child.nodeType !== 1) continue;
+          if (child.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue;
+          if (isInertElement(child)) continue;
+          var childBox = boxes.get(child);
+          if (childBox === undefined) continue;
+          if (x < childBox.x || y < childBox.y ||
+              x >= childBox.x + childBox.width || y >= childBox.y + childBox.height) continue;
+          best = child;
+        }
+        return best;
+      }
+    }
+    var all = typeof root.querySelectorAll === 'function'
+      ? root.querySelectorAll('*') : [];
+    var hit = null;
+    for (var index = 0; index < all.length; index++) {
+      var element = all[index];
+      if (element === null || element === undefined || element.nodeType !== 1) continue;
+      if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue;
+      if (isInertElement(element)) continue;
+      var box = boxes.get(element);
+      if (box === undefined) continue;
+      if (styleValue(element, 'display').toLowerCase() === 'none') continue;
+      if (styleValue(element, 'visibility').toLowerCase() === 'hidden') continue;
+      if (styleValue(element, 'pointer-events').toLowerCase() === 'none') continue;
+      if (x < box.x || y < box.y ||
+          x >= box.x + box.width || y >= box.y + box.height) continue;
+      hit = element;
+    }
+    return hit;
+  }
   function documentHitTest(doc, x, y) {
     var previousHitStyles = globalThis.__zipSvgHitStyles;
     globalThis.__zipSvgHitStyles = new Map();
@@ -610,6 +667,8 @@
       if (hit !== null) result = hit;
     }
     if (result !== null) return result;
+    var htmlHit = htmlHitTest(doc, clientX, clientY, boxes);
+    if (htmlHit !== null) return htmlHit;
     if (doc.body) return doc.body;
     return root;
   }

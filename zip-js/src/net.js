@@ -2341,13 +2341,13 @@
   }
 
   function fetch(input, init) {
-    return fetchInternal(input, init, false, false);
+    return fetchInternal(input, init, false, false, 'connect-src');
   }
 
   // Runs fetch. An internal caller with `readable` true reads the body of a
   // `no-cors` response to another origin, as a classic script or an image
   // load does before the page sees anything.
-  function fetchInternal(input, init, readable, exactReferrer) {
+  function fetchInternal(input, init, readable, exactReferrer, kind, extraCsp) {
     return new Promise(function (resolve, reject) {
       var request;
       try {
@@ -2389,6 +2389,15 @@
         }
       }
       var target = absoluteUrl(record.url);
+      if (kind === undefined || kind === null) kind = 'connect-src';
+      if (kind !== 'none' &&
+          typeof globalThis.__zipCSPAllowFetch === 'function' &&
+          typeof document !== 'undefined' &&
+          globalThis.__zipCSPAllowFetch(document, kind, target,
+            extraCsp) === false) {
+        reject(new TypeError('Failed to fetch'));
+        return;
+      }
       if (target.slice(0, 5) === 'blob:') {
         var local = blobFetch(record, target);
         if (local === null) {
@@ -2718,12 +2727,14 @@
   globalThis.Response = Response;
   globalThis.fetch = fetch;
   globalThis.__zipFetchReadable = function (input, init) {
-    return fetchInternal(input, init, true, false);
+    return fetchInternal(input, init, true, false, 'none');
   };
   // Loads a style sheet or a resource that a style sheet names. The request
   // keeps the referrer of the style sheet and its policy.
   globalThis.__zipFetchCss = function (input, init) {
-    return fetchInternal(input, init, true, true);
+    var extra = {};
+    if (init && init.__zipCSPElement) extra.element = init.__zipCSPElement;
+    return fetchInternal(input, init, true, true, 'style-src', extra);
   };
   globalThis.__zipFromByteStringBody = fromByteStringBody;
   globalThis.__zipToByteStringBody = toByteStringBody;

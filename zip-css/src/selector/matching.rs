@@ -5,7 +5,7 @@
 //! ancestors or siblings must match the compounds to its left.
 
 use crate::selector::simple::{CompoundSelector, Namespace, PseudoClass, SimpleSelector};
-use crate::selector::{Combinator, Selector};
+use crate::selector::{Combinator, Selector, SelectorList};
 
 /// The namespace of the `xml:lang` attribute.
 const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
@@ -102,6 +102,27 @@ pub trait ElementFacts {
     /// Returns true when `node` is the target of the URL fragment of its
     /// document, so `:target` matches it.
     fn is_target(&self, _node: Self::Node) -> bool {
+        false
+    }
+
+    /// Returns true when the directionality of `node` is right-to-left.
+    ///
+    /// The default reads the `dir` attribute of the element and its ancestors,
+    /// which is enough for any tree that carries no HTML algorithms.
+    fn is_rtl(&self, node: Self::Node) -> bool {
+        let mut current = Some(node);
+        while let Some(element) = current {
+            if let Some(value) = self.attribute(element, "dir") {
+                let value = value.trim();
+                if value.eq_ignore_ascii_case("rtl") {
+                    return true;
+                }
+                if value.eq_ignore_ascii_case("ltr") {
+                    return false;
+                }
+            }
+            current = self.parent(element);
+        }
         false
     }
 
@@ -293,15 +314,13 @@ impl PseudoClass {
             Self::LastChild => {
                 facts.local_name(node).is_some() && facts.next_sibling(node).is_none()
             }
-            Self::NthChild(an_plus_b) => facts
-                .element_index(node)
+            Self::NthChild(an_plus_b, of) => nth_index(facts, node, of.as_ref(), scope)
                 .is_some_and(|index| an_plus_b.matches(index)),
             Self::NthOfType(an_plus_b) => facts
                 .same_type_index(node)
                 .is_some_and(|index| an_plus_b.matches(index)),
-            Self::NthLastChild(an_plus_b) => {
-                reverse_index(facts, node).is_some_and(|index| an_plus_b.matches(index))
-            }
+            Self::NthLastChild(an_plus_b, of) => nth_last_index(facts, node, of.as_ref(), scope)
+                .is_some_and(|index| an_plus_b.matches(index)),
             Self::NthLastOfType(an_plus_b) => {
                 reverse_type_index(facts, node).is_some_and(|index| an_plus_b.matches(index))
             }
@@ -329,6 +348,11 @@ impl PseudoClass {
             // Zip keeps no browsing history, so `:visited` cannot match here.
             Self::Visited => false,
             Self::Target => facts.is_target(node),
+            Self::Dir(direction) => match direction.as_str() {
+                "ltr" => !facts.is_rtl(node),
+                "rtl" => facts.is_rtl(node),
+                _ => false,
+            },
             Self::Lang(languages) => language_of(facts, node).is_some_and(|value| {
                 languages
                     .iter()
@@ -440,12 +464,55 @@ fn matches_at<F: ElementFacts>(
 ///
 /// `element_index` counts from the first one; the two agree for an element with
 /// no parent, as a browser does for a detached element.
-fn reverse_index<F: ElementFacts>(facts: &F, node: F::Node) -> Option<u32> {
+fn nth_index<F: ElementFacts>(
+    facts: &F,
+    node: F::Node,
+    of: Option<&SelectorList>,
+    scope: Option<F::Node>,
+) -> Option<u32> {
     facts.local_name(node)?;
+    let Some(list) = of else {
+        return facts.element_index(node);
+    };
+    if !list.matches_with_scope(facts, node, scope) {
+        return None;
+    }
+    let mut index = 1;
+    let mut sibling = facts.previous_sibling(node);
+    while let Some(current) = sibling {
+        if list.matches_with_scope(facts, current, scope) {
+            index += 1;
+        }
+        sibling = facts.previous_sibling(current);
+    }
+    Some(index)
+}
+
+fn nth_last_index<F: ElementFacts>(
+    facts: &F,
+    node: F::Node,
+    of: Option<&SelectorList>,
+    scope: Option<F::Node>,
+) -> Option<u32> {
+    facts.local_name(node)?;
+    let Some(list) = of else {
+        let mut index = 1;
+        let mut sibling = facts.next_sibling(node);
+        while let Some(current) = sibling {
+            index += 1;
+            sibling = facts.next_sibling(current);
+        }
+        return Some(index);
+    };
+    if !list.matches_with_scope(facts, node, scope) {
+        return None;
+    }
     let mut index = 1;
     let mut sibling = facts.next_sibling(node);
     while let Some(current) = sibling {
-        index += 1;
+        if list.matches_with_scope(facts, current, scope) {
+            index += 1;
+        }
         sibling = facts.next_sibling(current);
     }
     Some(index)

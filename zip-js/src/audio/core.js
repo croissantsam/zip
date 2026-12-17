@@ -8,6 +8,18 @@ var MIN_SAMPLE_RATE = 3000;
 var MAX_SAMPLE_RATE = 768000;
 var MOST_POSITIVE_FLOAT = 3.4028234663852886e38;
 
+// Creation tokens for interfaces that have no public constructor in WebIDL.
+var __audioInternal = {};
+var __audioParamConstructing = false;
+function audioNewParam(node, name, defaultValue, minValue, maxValue, rate, fixed) {
+  __audioParamConstructing = true;
+  try {
+    return new AudioParam(node, name, defaultValue, minValue, maxValue, rate, fixed);
+  } finally {
+    __audioParamConstructing = false;
+  }
+}
+
 function audioTypeError(message) {
   return new TypeError(message);
 }
@@ -243,7 +255,12 @@ function acquireAudioBuffer(buffer) {
   }
   var copies = [];
   for (var index = 0; index < buffer._channels.length; ++index) {
-    copies.push(new Float32Array(buffer._channels[index]));
+    var original = buffer._channels[index];
+    if (original.length === 0 && buffer._length > 0) {
+      copies.push(new Float32Array(buffer._length));
+    } else {
+      copies.push(new Float32Array(original));
+    }
   }
   buffer._channels = copies;
 }
@@ -445,6 +462,9 @@ function mixInto(input, output, interpretation) {
 // An `AudioParam`. The intrinsic value, the timeline and the nominal range
 // live here; a node reads `valueAt` once per sample or once per quantum.
 function AudioParam(node, name, defaultValue, minValue, maxValue, rate, fixed) {
+  if (__audioParamConstructing !== true) {
+    throw audioTypeError("Illegal constructor");
+  }
   this._node = node;
   this._name = name;
   this._defaultValue = defaultValue;

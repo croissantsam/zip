@@ -17,7 +17,7 @@ pub(crate) fn consume_string(input: &str, start: usize, quote: u8) -> (TokenKind
         }
         match byte {
             b'\\' => index = consume_escape(input, index),
-            b'\n' | b'\r' | 0x0c => return (TokenKind::String { unclosed: true }, index),
+            b'\n' | b'\r' | 0x0c => return (TokenKind::BadString, index),
             _ => index += char_len(input, index),
         }
     }

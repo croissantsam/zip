@@ -1,5 +1,6 @@
 //! A stylesheet with parsed selectors, ready for the cascade.
 
+use crate::supports;
 use zip_css::{
     AtRule, Declaration, ParseError, SelectorList, parse_selector_list, parse_stylesheet,
 };
@@ -83,12 +84,20 @@ impl<'a> StyleSheet<'a> {
     }
 
     /// Flattens one at-rule when it is an `@media` block that applies to the
-    /// screen, and reports whether it did.
+    /// screen, an `@supports` block whose condition holds, and reports whether
+    /// it did.
     fn flatten_media(&mut self, at_rule: &AtRule<'a>, depth: usize) -> Result<bool, ParseError> {
-        if depth >= MAX_MEDIA_DEPTH
-            || !at_rule.name().eq_ignore_ascii_case("media")
-            || !media_applies(at_rule.prelude())
-        {
+        if depth >= MAX_MEDIA_DEPTH {
+            return Ok(false);
+        }
+        let applies = if at_rule.name().eq_ignore_ascii_case("media") {
+            media_applies(at_rule.prelude())
+        } else if at_rule.name().eq_ignore_ascii_case("supports") {
+            supports::condition_applies(at_rule.prelude())
+        } else {
+            false
+        };
+        if !applies {
             return Ok(false);
         }
         let Some(block) = at_rule.block() else {

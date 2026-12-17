@@ -1042,6 +1042,8 @@ const EVENTS: &str = r#"
     state.screenY = numberMember(init, 'screenY');
     state.clientX = numberMember(init, 'clientX');
     state.clientY = numberMember(init, 'clientY');
+    state.offsetX = 0;
+    state.offsetY = 0;
     state.button = numberMember(init, 'button');
     state.buttons = numberMember(init, 'buttons');
     state.relatedTarget = member(init, 'relatedTarget', null);
@@ -1049,7 +1051,8 @@ const EVENTS: &str = r#"
 
   MouseEvent.prototype = Object.create(UIEvent.prototype);
   ['ctrlKey', 'shiftKey', 'altKey', 'metaKey', 'screenX', 'screenY',
-   'clientX', 'clientY', 'button', 'buttons', 'relatedTarget'
+   'clientX', 'clientY', 'button', 'buttons', 'relatedTarget',
+   'offsetX', 'offsetY'
   ].forEach(function (name) {
     getter(MouseEvent.prototype, name, field(name));
   });
@@ -1681,7 +1684,7 @@ const EVENTS: &str = r#"
     'onpointermove', 'onpointerout', 'onpointerover', 'onpointerup', 'onpopstate',
     'onreadystatechange', 'onreset', 'onresize', 'onscroll',     'onend', 'onselect', 'onstorage',
     'onrepeat', 'onsubmit', 'ontoggle', 'ontouchend', 'ontouchmove', 'ontouchstart', 'onunload',
-    'onvisibilitychange', 'onwheel',
+    'onvisibilitychange', 'onwheel', 'oncancel', 'onclose', 'onbeforetoggle',
     // The Web Audio handler attributes: a scheduled source, a context that
     // changed state, an offline render that finished and a worklet processor
     // that failed.
@@ -1726,12 +1729,25 @@ const EVENTS: &str = r#"
 
   // The function a content attribute names. It is rebuilt from its text, so a
   // later change of the attribute gives another function.
-  function compiledHandler(source, name) {
+  function compiledHandler(source, name, element) {
     var fn;
-    try {
-      fn = new Function('event', String(source));
-    } catch (error) {
+    var allowed = true;
+    if (element !== null && element !== undefined && element.nodeType === 1 &&
+        typeof globalThis.__zipCSPHandlerAllowed === 'function') {
+      try {
+        allowed = globalThis.__zipCSPHandlerAllowed(element, name) !== false;
+      } catch (error) {
+        allowed = true;
+      }
+    }
+    if (!allowed) {
       fn = function () {};
+    } else {
+      try {
+        fn = new Function('event', String(source));
+      } catch (error) {
+        fn = function () {};
+      }
     }
     Object.defineProperty(fn, 'name', { value: name, configurable: true });
     return fn;
@@ -1744,7 +1760,7 @@ const EVENTS: &str = r#"
     if (value === null) return null;
     var known = HANDLER_ATTRS.get(name);
     if (known === undefined || known.element !== element || known.value !== value) {
-      known = { element: element, value: value, fn: compiledHandler(value, name) };
+      known = { element: element, value: value, fn: compiledHandler(value, name, element) };
       HANDLER_ATTRS.set(name, known);
     }
     return known.fn;
@@ -1953,6 +1969,11 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
         .run(scope)
         .ok_or_else(|| error("cannot install the event classes"))?;
     let global = scope.get_current_context().global(scope);
+    let installer = v8::String::new(scope, "globalThis.__zipCSPInstallViolationEvent();")
+        .ok_or_else(|| error("cannot allocate the violation event hook"))?;
+    v8::Script::compile(scope, installer, None)
+        .and_then(|script| script.run(scope))
+        .ok_or_else(|| error("cannot install the violation event class"))?;
     crate::bindings::set_function(scope, global, "__zipRealmGlobalOf", realm_global_of);
     crate::bindings::set_function(
         scope,

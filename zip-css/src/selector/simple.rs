@@ -145,12 +145,14 @@ pub enum PseudoClass {
     FirstChild,
     /// `:last-child`: the last element child of its parent.
     LastChild,
-    /// `:nth-child(An+B)`: its position among the element children.
-    NthChild(AnPlusB),
+    /// `:nth-child(An+B of S)`: its position among the element children that
+    /// match `S`, or among all element children when `S` is absent.
+    NthChild(AnPlusB, Option<SelectorList>),
     /// `:nth-of-type(An+B)`: its position among the siblings of its type.
     NthOfType(AnPlusB),
-    /// `:nth-last-child(An+B)`: its position counted from the last sibling.
-    NthLastChild(AnPlusB),
+    /// `:nth-last-child(An+B of S)`: its position counted from the last sibling
+    /// that matches `S`, or from the last sibling when `S` is absent.
+    NthLastChild(AnPlusB, Option<SelectorList>),
     /// `:nth-last-of-type(An+B)`: its position among the siblings of its type,
     /// counted from the last one.
     NthLastOfType(AnPlusB),
@@ -179,6 +181,8 @@ pub enum PseudoClass {
     Visited,
     /// `:target`: the page has no URL fragment, so it never matches.
     Target,
+    /// `:dir(ltr)`: the directionality of the element, as a lowercase word.
+    Dir(String),
     /// `:lang(en)`: the element language, from the nearest `lang` ancestor.
     Lang(Vec<String>),
     /// A pseudo-element such as `::before`: it selects no element.
@@ -225,6 +229,15 @@ impl PseudoClass {
                 .max()
                 .unwrap_or_default(),
             Self::Has(has) => has.specificity,
+            Self::NthChild(_, Some(list)) | Self::NthLastChild(_, Some(list)) => {
+                let inner = list
+                    .selectors()
+                    .iter()
+                    .map(Selector::specificity)
+                    .max()
+                    .unwrap_or_default();
+                Specificity::new(0, 1, 0).add(inner)
+            }
             Self::PseudoElement => Specificity::new(0, 0, 1),
             _ => Specificity::new(0, 1, 0),
         }

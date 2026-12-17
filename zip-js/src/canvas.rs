@@ -21,6 +21,8 @@ const CLASSES: &str = concat!(
     "globalThis.__zipCanvasClasses = true;\n",
     include_str!("canvas/color.js"),
     "\n",
+    include_str!("canvas/color_syntax.js"),
+    "\n",
     include_str!("canvas/raster.js"),
     "\n",
     include_str!("canvas/pen.js"),

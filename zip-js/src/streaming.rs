@@ -120,7 +120,9 @@ const CLASSES: &str = r#"
     var previousIgnore = globalThis.__zipIgnoreDestructiveWrites;
     if (ignoreWrites) globalThis.__zipIgnoreDestructiveWrites = true;
     try {
-      if (view && typeof view.eval === 'function') view.eval(text);
+      var runner = globalThis.__zipEvalTrusted;
+      if (typeof runner === 'function') runner(text);
+      else if (view && typeof view.eval === 'function') view.eval(text);
       else (0, eval)(text);
       return null;
     } catch (error) {

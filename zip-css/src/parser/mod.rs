@@ -192,12 +192,37 @@ pub(crate) fn trimmed_span<'a>(
     from: usize,
     to: usize,
 ) -> &'a str {
+    trimmed_span_with(input, items, from, to, is_trivia)
+}
+
+/// Returns the source text of a declaration part with edge space removed.
+///
+/// CDO and CDC tokens are kept: inside a declaration value they are real
+/// tokens, not ignored trivia as they are between rules.
+pub(crate) fn trimmed_value_span<'a>(
+    input: &'a str,
+    items: &[Token<'a>],
+    from: usize,
+    to: usize,
+) -> &'a str {
+    trimmed_span_with(input, items, from, to, |kind| {
+        matches!(kind, TokenKind::Whitespace | TokenKind::Comment)
+    })
+}
+
+fn trimmed_span_with<'a>(
+    input: &'a str,
+    items: &[Token<'a>],
+    from: usize,
+    to: usize,
+    trivia: fn(TokenKind) -> bool,
+) -> &'a str {
     let mut first = from;
-    while first < to && is_trivia(items[first].kind) {
+    while first < to && trivia(items[first].kind) {
         first += 1;
     }
     let mut last = to.min(items.len());
-    while last > first && is_trivia(items[last - 1].kind) {
+    while last > first && trivia(items[last - 1].kind) {
         last -= 1;
     }
     if first >= last || first >= items.len() {

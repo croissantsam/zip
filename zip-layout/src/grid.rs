@@ -201,8 +201,15 @@ pub(crate) fn layout_grid(
         let mut max_col = 1usize;
         for (index, request) in requests.iter().enumerate() {
             let (row, row_span) = match request.row {
-                placement::Axis::Definite { start, span } => (start, span.max(1)),
-                placement::Axis::Auto { span } => (index % lane_count, span.max(1)),
+                placement::Axis::Definite { start, span } => {
+                    let span = span.max(1).min(lane_count);
+                    (start.min(lane_count - span), span)
+                }
+                placement::Axis::Auto { span } => {
+                    let span = span.max(1).min(lane_count);
+                    let choices = lane_count - span + 1;
+                    ((index % choices).min(lane_count - span), span)
+                }
             };
             let col_span = match request.col {
                 placement::Axis::Definite { span, .. } | placement::Axis::Auto { span } => {
@@ -459,8 +466,8 @@ pub(crate) fn layout_grid(
                 .copied()
                 .fold(0.0_f32, f32::max);
             let next = top + outer + row_gap;
-            for lane in start..start + span {
-                next_top[lane] = next;
+            for lane in next_top.iter_mut().skip(start).take(span) {
+                *lane = next;
             }
             total_bottom = total_bottom.max(top + outer);
             heights[index] = outer;
@@ -486,15 +493,6 @@ pub(crate) fn layout_grid(
         // in the lane, or up to the bottom of the grid for the last item.
         let mut aligned_heights = heights.clone();
         for index in 0..grid.items.len() {
-            let child_style = styles.get(grid.items[index].node);
-            let stretch = grid_style::align_self(child_style, align_items).align == Align::Stretch;
-            let height_auto = child_style.is_none_or(|style| {
-                let text = style.get(PropertyId::Height).trim();
-                text.is_empty() || text.eq_ignore_ascii_case("auto")
-            });
-            if !stretch || !height_auto {
-                continue;
-            }
             let (start, span) = lane_ranges[index];
             let mut next_top: Option<f32> = None;
             for later in index + 1..grid.items.len() {
@@ -517,7 +515,9 @@ pub(crate) fn layout_grid(
         }
         let map: Vec<usize> = (0..grid.items.len()).collect();
         row_map = map.clone();
-        let total_used = content.height.map_or(total_bottom, |height| height.max(total_bottom));
+        let total_used = content
+            .height
+            .map_or(total_bottom, |height| height.max(total_bottom));
         let mut positions = tops.clone();
         positions.push(content.y + total_used);
         lane_rows = Some((aligned_heights, positions, map));
@@ -566,7 +566,7 @@ pub(crate) fn layout_grid(
     let mut total_columns = span_total(&column_sizes, column_gap);
     let mut row_lane_columns: Option<(Vec<f32>, Vec<f32>)> = None;
     if row_lanes {
-        let lane_count = rows.len().max(1);
+        let lane_count = explicit_rows.max(1);
         let mut next_left = vec![0.0_f32; lane_count];
         let mut widths = vec![0.0_f32; grid.items.len()];
         let mut lefts = vec![0.0_f32; grid.items.len()];
@@ -606,8 +606,8 @@ pub(crate) fn layout_grid(
                 .copied()
                 .fold(0.0_f32, f32::max);
             let next = left + outer + column_gap;
-            for lane in start..start + span {
-                next_left[lane] = next;
+            for lane in next_left.iter_mut().skip(start).take(span) {
+                *lane = next;
             }
             total_right = total_right.max(left + outer);
             widths[index] = outer;
@@ -691,7 +691,42 @@ pub(crate) fn layout_grid(
         )
     };
 
-    for item in &boxes {
+    let mut baseline_offsets: Vec<Option<f32>> = vec![None; boxes.len()];
+    if !vertical_writing {
+        let mut targets = vec![f32::NEG_INFINITY; row_sizes.len().max(1)];
+        let mut infos: Vec<Option<(usize, f32)>> = vec![None; boxes.len()];
+        for (index, item) in boxes.iter().enumerate() {
+            let placed = item.placed;
+            let child_style = styles.get(placed.node);
+            let align = grid_style::align_self(child_style, align_items).align;
+            if !matches!(align, Align::Baseline | Align::LastBaseline) {
+                continue;
+            }
+            let Some(block) = flow.boxes.get(item.start) else {
+                continue;
+            };
+            let cell_col = mapped(&col_map, placed.col);
+            let cell_row = mapped(&row_map, placed.row);
+            let cell_width = span_size(&column_sizes, cell_col, placed.col_span, column_gap);
+            let cell_y = row_positions.get(cell_row).copied().unwrap_or(content.y);
+            let margin_top = vertical_margin(child_style, PropertyId::MarginTop, cell_width);
+            let baseline = item_baseline_in_box(flow, item, block.y, align == Align::LastBaseline);
+            let base = cell_y + margin_top + baseline;
+            infos[index] = Some((cell_row, base));
+            if cell_row < targets.len() {
+                targets[cell_row] = targets[cell_row].max(base);
+            }
+        }
+        for (index, info) in infos.iter().enumerate() {
+            if let Some((row, base)) = info
+                && *row < targets.len()
+                && targets[*row].is_finite()
+            {
+                baseline_offsets[index] = Some(targets[*row] - base);
+            }
+        }
+    }
+    for (item_index, item) in boxes.iter().enumerate() {
         let placed = item.placed;
         let child_style = styles.get(placed.node);
         let cell_col = mapped(&col_map, placed.col);
@@ -824,6 +859,8 @@ pub(crate) fn layout_grid(
             Align::Start | Align::Stretch => Align::End,
             Align::End => Align::Start,
             Align::Center => Align::Center,
+            Align::Baseline => Align::End,
+            Align::LastBaseline => Align::End,
         };
         let justify_self = grid_style::justify_self(child_style, justify_items);
         let align_self = grid_style::align_self(child_style, align_items);
@@ -866,7 +903,7 @@ pub(crate) fn layout_grid(
             match align {
                 Align::Center => free_x / 2.0,
                 Align::End => free_x,
-                Align::Start | Align::Stretch => 0.0,
+                Align::Start | Align::Stretch | Align::Baseline | Align::LastBaseline => 0.0,
             }
         };
         let margin_top = vertical_margin(child_style, PropertyId::MarginTop, cell_width);
@@ -903,7 +940,10 @@ pub(crate) fn layout_grid(
             }
         }
         let free_y = cell_height - margin_top - box_height - margin_bottom;
-        let align_y = if logical_height.safe && free_y < -0.001 {
+        let align_y = if !matches!(logical_height.align, Align::Baseline | Align::LastBaseline)
+            && logical_height.safe
+            && free_y < -0.001
+        {
             start_align_y
         } else {
             align_y
@@ -911,6 +951,7 @@ pub(crate) fn layout_grid(
         let offset_y = match align_y {
             Align::Center => free_y / 2.0,
             Align::End => free_y,
+            Align::Baseline | Align::LastBaseline => baseline_offsets[item_index].unwrap_or(0.0),
             Align::Start | Align::Stretch => 0.0,
         };
         let mut dx = cell_x + margin_left + offset_x - block.x;
@@ -1192,6 +1233,25 @@ pub(crate) fn layout_grid(
     } else {
         total_height
     }
+}
+
+/// Returns the baseline of one grid item, relative to the top of its border box.
+fn item_baseline_in_box(flow: &Flow<'_>, item: &ItemBox, box_top: f32, last: bool) -> f32 {
+    let runs = &flow.runs[item.run_start..item.run_end];
+    let found = if last {
+        runs.iter()
+            .rev()
+            .find(|run| run.height > 0.0 && run.width > 0.0)
+    } else {
+        runs.iter().find(|run| run.height > 0.0 && run.width > 0.0)
+    };
+    if let Some(run) = found {
+        let ratio = run
+            .glyph
+            .map_or(0.8_f32, |glyph| flow.fonts.ascent_ratio(glyph.font));
+        return (run.y - box_top) + run.height * ratio;
+    }
+    flow.boxes.get(item.start).map_or(0.0, |block| block.height)
 }
 
 /// Returns which tracks collapse: `auto-fit` tracks that no item covers.
@@ -1956,7 +2016,10 @@ fn abspos_axis(
     let side = |low: bool| if low { Align::Start } else { Align::End };
     let align = if value.is_empty() || value.eq_ignore_ascii_case("auto") {
         safe = fallback.safe;
-        if fallback.align == Align::Stretch {
+        if matches!(
+            fallback.align,
+            Align::Stretch | Align::Baseline | Align::LastBaseline
+        ) {
             Align::Start
         } else {
             fallback.align
@@ -2022,7 +2085,7 @@ fn aligned_axis_position(
         let offset = match align {
             Align::Center => free / 2.0,
             Align::End => free,
-            Align::Start | Align::Stretch => 0.0,
+            Align::Start | Align::Stretch | Align::Baseline | Align::LastBaseline => 0.0,
         };
         if start_low {
             spr0 + offset
@@ -2044,7 +2107,7 @@ fn aligned_axis_position(
     };
     let center = (spr_u0 + spr_u1) / 2.0;
     let (imcb0, imcb1) = match align {
-        Align::Start | Align::Stretch => (spr_u0, cb_size),
+        Align::Start | Align::Stretch | Align::Baseline | Align::LastBaseline => (spr_u0, cb_size),
         Align::End => (0.0, spr_u1),
         Align::Center => {
             let start_distance = center.abs();
@@ -2061,7 +2124,7 @@ fn aligned_axis_position(
         imcb0
     } else {
         match align {
-            Align::Start | Align::Stretch => imcb0,
+            Align::Start | Align::Stretch | Align::Baseline | Align::LastBaseline => imcb0,
             Align::End => imcb1 - size,
             Align::Center => (imcb0 + imcb1) / 2.0 - size / 2.0,
         }
