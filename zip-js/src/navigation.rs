@@ -2273,7 +2273,8 @@ const NAVIGATION: &str = r#"
               mode: finalType,
               state: finalState,
               referrerPolicy: referrerPolicy,
-              referrerUrl: here
+              referrerUrl: here,
+              formSubmission: flags.formSubmission
             })) {
           return true;
         }
@@ -2364,6 +2365,7 @@ const NAVIGATION: &str = r#"
         sourceElement: options.sourceElement === undefined ? null : options.sourceElement,
         downloadRequest: options.downloadRequest === undefined ? null : options.downloadRequest,
         formData: options.formData === undefined ? null : options.formData,
+        formSubmission: options.formSubmission === undefined ? null : options.formSubmission,
         sameDocument: options.sameDocument,
         crossDocument: options.crossDocument === true,
         replace: options.replace === true,

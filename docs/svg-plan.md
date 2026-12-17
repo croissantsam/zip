@@ -12,9 +12,9 @@ record (`conformance-status.md`, `svg/` row), the file list in
 `tests/zip-expectations/wpt.svg.expectations`.
 
 - The harness runs every in-scope `testharness.js` file of the area: 839 files.
-  812 pass whole and 27 fail. All 1,587 in-scope files are now accounted for:
-  812 pass, 27 fail, 748 skip.
-- 749 in-scope files skip. Almost all are reftests with a `match` or
+  819 pass whole and 20 fail. All 1,587 in-scope files are now accounted for:
+  819 pass, 20 fail, 748 skip.
+- 748 in-scope files skip. Almost all are reftests with a `match` or
   `mismatch` link; a handful are harness skips that need HTTPS, server
   templating or a variant harness. `zip-wpt-reftest` still runs only `css/`,
   skips a page that holds an `<svg>` element, and does not read `.svg`
@@ -44,19 +44,22 @@ What exists today:
 
 ## The next slices, in order
 
-The 27 failures are concentrated in `svg/text/scripted` (7 files, shaped text
-and bidi), `svg/struct/scripted` (`use` instances and events, 5 files),
-`svg/linking/scripted` (SVGAElement navigation, 8 files), `svg/interact/scripted`
-(3 files), `svg/idlharness.window.js`, `svg/coordinate-systems` and
-`svg/extensibility/foreignObject`. The remaining skips are the reftests, which
+The 20 failures are concentrated in `svg/struct/scripted` (`use` instances and
+events, 5 files, plus `autofocus-attribute`), `svg/text/scripted` (4 files,
+shaped text and bidi), `svg/coordinate-systems` (3 files),
+`svg/linking/scripted` (3 files: ping, rel=noopener popups and `<use>` target),
+`svg/extensibility/foreignObject`, `svg/idlharness.window.js`,
+`svg/embedded/image-crossorigin.sub.html` and `svg/animations/syncbase-escaped-dots.html`. The remaining skips are the reftests, which
 need an SVG layout and paint slice and a reftest scope. Each slice changes one
 behavior, runs the filtered case, then a full `svg/` run, then updates the
 expectation file and the record.
 
 Done in the 2026-12-17 pass: text metrics and character queries (items 1, 2),
 textPath (item 3), SMIL integer pairs, additive values, `pathLength` animation
-and discrete transitions (item 4), `historical.html` and
-`disabled-shapes-not-hit.svg`.
+and discrete transitions (item 4), `historical.html`,
+`disabled-shapes-not-hit.svg`, SVG scripts (`href` preference, `async` and
+`defer`), embedded root focus, anchor fragment base URL and referrer policy,
+SMIL events on a paused timeline.
 
 1. **SVG text metrics, simple cases first** (`zip-js/src/svg/`):
    `lengthadjust`, `lengthadjust-char-positions`, `getsubstringlength`,

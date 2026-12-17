@@ -652,6 +652,19 @@ fn layout_block_inner(
             intrinsic.max(0.0)
         };
     }
+    if !vertical
+        && width.is_none()
+        && grid::is_inline_grid(style)
+        && matches!(length(style, PropertyId::Width), Some(Length::Auto) | None)
+        && let Some(intrinsic) = grid_style::intrinsic_width(style, parent.width)
+    {
+        let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
+        metrics.content_width = if border_box(style) {
+            (intrinsic - edges).max(0.0)
+        } else {
+            intrinsic.max(0.0)
+        };
+    }
     clamp_width(style, parent.width, &mut metrics);
     let mut replaced_height = None;
     if is_image {

@@ -107,6 +107,12 @@ pub struct FrameRequest {
     pub referrer: Option<String>,
     /// The referrer policy to apply, such as `no-referrer`.
     pub referrer_policy: String,
+    /// The HTTP method, `GET` or `POST`.
+    pub method: String,
+    /// The `Content-Type` field of a form submission body, if any.
+    pub content_type: Option<String>,
+    /// The body bytes of a form submission.
+    pub body: Vec<u8>,
 }
 
 /// The text and response metadata of a frame resource a host loads.

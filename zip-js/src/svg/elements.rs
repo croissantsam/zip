@@ -571,6 +571,7 @@ const CLASSES: &str = r#"
   props('style').type = {kind: 'plain', attr: 'type'};
   props('image').referrerPolicy = {kind: 'referrerPolicy', attr: 'referrerpolicy'};
   props('image').fetchPriority = {kind: 'fetchPriority', attr: 'fetchpriority'};
+  props('image').crossOrigin = {kind: 'crossOrigin', attr: 'crossorigin'};
   addStrings(['image', 'use', 'feImage', 'linearGradient', 'radialGradient',
               'pattern', 'filter', 'textPath', 'animate', 'set',
               'animateMotion', 'animateTransform', 'mpath'], {href: 'href'});

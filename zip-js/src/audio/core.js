@@ -52,6 +52,14 @@ function toFiniteNumber(value, message) {
 // The single-precision rounding the specification's arithmetic uses. Every
 // stored sample and every computed parameter value goes through this, so a
 // test that compares against float32 reference math sees the same numbers.
+function toFloat(value, message) {
+  var number = Number(value);
+  if (!isFinite(number) || !isFinite(Math.fround(number))) {
+    throw audioTypeError(message || 'The provided value is not finite');
+  }
+  return Math.fround(number);
+}
+
 function f32(value) {
   return Math.fround(value);
 }
@@ -454,6 +462,7 @@ function AudioParam(node, name, defaultValue, minValue, maxValue, rate, fixed) {
   }
 }
 
+AudioParam.prototype.constructor = AudioParam;
 AudioParam.prototype._clamp = function (value) {
   if (value !== value) {
     return this._defaultValue;
@@ -576,7 +585,7 @@ AudioParam.prototype._rampValue = function (event, startValue, startTime, time) 
     ratio = 1;
   }
   if (event.type === 'linear') {
-    return this._clamp(f32(startValue + (event.value - startValue) * ratio));
+    return this._clamp(f32(startValue + f32((event.value - startValue) * ratio)));
   }
   // An exponential ramp with a zero or opposite-signed start holds the start
   // value until the ramp end, where the timeline jumps to the end value.
@@ -594,6 +603,16 @@ AudioParam.prototype._valueBefore = function (limit, time) {
   for (index = 0; index < limit; ++index) {
     var curved = events[index];
     if (curved.type === 'curve' && time >= curved.time && time < curved.time + curved.duration) {
+      var overridden = false;
+      for (var later = index + 1; later < limit; ++later) {
+        if (events[later].time <= time) {
+          overridden = true;
+          break;
+        }
+      }
+      if (overridden) {
+        continue;
+      }
       var count = curved.values.length;
       var position = (time - curved.time) / curved.duration * (count - 1);
       var lower = Math.floor(position);
@@ -656,7 +675,7 @@ AudioParam.prototype.sampleValue = function (frame, sampleRate) {
   if (!context) {
     return this._clamp(this._intrinsic);
   }
-  return this.valueAt(context._quantumStart / sampleRate + frame / sampleRate);
+  return this.valueAt((context._quantumStart + frame) / sampleRate);
 };
 
 AudioParam.prototype._checkCurveOverlap = function (time, duration) {
@@ -677,9 +696,17 @@ AudioParam.prototype._checkCurveOverlap = function (time, duration) {
   }
 };
 
+AudioParam.prototype._effectiveTime = function (time) {
+  var context = this._node && this._node._context;
+  if (time >= 0 && context && time < context._renderTime) {
+    return context._renderTime;
+  }
+  return time;
+};
+
 AudioParam.prototype.setValueAtTime = function (value, startTime) {
   var number = toFiniteNumber(value, 'The provided value is not finite');
-  var time = toFiniteNumber(startTime, 'The provided time is not finite');
+  var time = this._effectiveTime(toFiniteNumber(startTime, 'The provided time is not finite'));
   if (time < 0) {
     throw audioRangeError('The provided time is negative');
   }
@@ -692,7 +719,7 @@ AudioParam.prototype.setValueAtTime = function (value, startTime) {
 
 AudioParam.prototype.linearRampToValueAtTime = function (value, endTime) {
   var number = toFiniteNumber(value, 'The provided value is not finite');
-  var time = toFiniteNumber(endTime, 'The provided time is not finite');
+  var time = this._effectiveTime(toFiniteNumber(endTime, 'The provided time is not finite'));
   if (time < 0) {
     throw audioRangeError('The provided time is negative');
   }
@@ -705,7 +732,7 @@ AudioParam.prototype.linearRampToValueAtTime = function (value, endTime) {
 
 AudioParam.prototype.exponentialRampToValueAtTime = function (value, endTime) {
   var number = toFiniteNumber(value, 'The provided value is not finite');
-  var time = toFiniteNumber(endTime, 'The provided time is not finite');
+  var time = this._effectiveTime(toFiniteNumber(endTime, 'The provided time is not finite'));
   if (time < 0) {
     throw audioRangeError('The provided time is negative');
   }
@@ -721,7 +748,7 @@ AudioParam.prototype.exponentialRampToValueAtTime = function (value, endTime) {
 
 AudioParam.prototype.setTargetAtTime = function (target, startTime, timeConstant) {
   var value = toFiniteNumber(target, 'The provided target is not finite');
-  var time = toFiniteNumber(startTime, 'The provided time is not finite');
+  var time = this._effectiveTime(toFiniteNumber(startTime, 'The provided time is not finite'));
   var constant = toFiniteNumber(timeConstant, 'The provided time constant is not finite');
   if (time < 0 || constant < 0) {
     throw audioRangeError('The provided time is negative');
@@ -735,7 +762,7 @@ AudioParam.prototype.setTargetAtTime = function (target, startTime, timeConstant
 
 AudioParam.prototype.setValueCurveAtTime = function (values, startTime, duration) {
   var curve = toCurveValues(values, 'The curve holds a non-finite value');
-  var time = toFiniteNumber(startTime, 'The provided time is not finite');
+  var time = this._effectiveTime(toFiniteNumber(startTime, 'The provided time is not finite'));
   var span = toFiniteNumber(duration, 'The provided duration is not finite');
   if (time < 0) {
     throw audioRangeError('The provided time is negative');
@@ -778,15 +805,32 @@ AudioParam.prototype.cancelAndHoldAtTime = function (cancelTime) {
   if (time < 0) {
     throw audioRangeError('The provided time is negative');
   }
-  var held = this.valueAt(time);
+  var events = this._events;
+  var boundary = events.length;
+  for (var index = 0; index < events.length; ++index) {
+    if (events[index].time >= time) {
+      boundary = index;
+      break;
+    }
+  }
+  var next = boundary < events.length ? events[boundary] : null;
+  var heldLimit = boundary;
+  var kind = 'set';
+  if (next !== null && (next.type === 'linear' || next.type === 'exponential')) {
+    heldLimit = boundary + 1;
+    if (next.time > time) {
+      kind = next.type;
+    }
+  }
+  var held = this._valueBefore(heldLimit, time);
   var kept = [];
-  for (var index = 0; index < this._events.length; ++index) {
-    if (this._events[index].time < time) {
-      kept.push(this._events[index]);
+  for (var keptIndex = 0; keptIndex < events.length; ++keptIndex) {
+    if (events[keptIndex].time < time) {
+      kept.push(events[keptIndex]);
     }
   }
   this._events = kept;
-  this._insert({ type: 'set', time: time, value: held });
+  this._insert({ type: kind, time: time, value: held });
   return this;
 };
 

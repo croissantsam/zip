@@ -77,6 +77,7 @@ const FRAMES: &str = r#"
   // Frames that a `location` write is navigating, whose load is a task.
   var NAVIGATING = new WeakSet();
   var SRCDOC_BLOCKED = new WeakSet();
+  var SUBMISSIONS = new WeakMap();
 
   // The page helpers a frame document may call. A frame realm is separate, so
   // the timers of the page are copied into it, and they run on its queue.
@@ -271,6 +272,11 @@ const FRAMES: &str = r#"
   function navigateFrame(frame, value, options) {
     if (!isFrame(frame)) return;
     options = options && typeof options === 'object' ? options : {};
+    if (options.formSubmission !== undefined && options.formSubmission !== null) {
+      SUBMISSIONS.set(frame, options.formSubmission);
+    } else {
+      SUBMISSIONS.delete(frame);
+    }
     if (typeof options.referrerPolicy === 'string' &&
         options.referrerPolicy !== '') {
       try {
@@ -546,6 +552,27 @@ const FRAMES: &str = r#"
   // The URL of the document that asks for a frame or a subresource, even when
   // that document is a `srcdoc` or empty frame: such a document uses the
   // address of the page that embeds it.
+  function upgradesInsecureRequests(document_) {
+    if (!document_ || typeof document_ !== 'object') return false;
+    if (document_.__zipUpgradeInsecureRequests === true) return true;
+    if (typeof document_.querySelectorAll !== 'function') return false;
+    var metas = document_.querySelectorAll('meta');
+    for (var index = 0; index < metas.length; index++) {
+      var meta = metas[index];
+      var equiv = meta.getAttribute('http-equiv');
+      if (equiv === null || String(equiv).trim().toLowerCase() !==
+          'content-security-policy') {
+        continue;
+      }
+      var content = meta.getAttribute('content');
+      if (content !== null &&
+          /(^|;|\s)upgrade-insecure-requests(;|\s|$)/i.test(String(content))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function referrerPageUrl() {
     if (globalThis.__zipOpaqueOrigin === true) return '';
     var here = globalThis.location && globalThis.location.href;
@@ -563,6 +590,16 @@ const FRAMES: &str = r#"
         document.URL !== 'about:srcdoc') {
       return document.URL;
     }
+    try {
+      if (globalThis.parent && globalThis.parent !== globalThis &&
+          globalThis.parent.location) {
+        var parentHere = globalThis.parent.location.href;
+        if (typeof parentHere === 'string' && parentHere !== '' &&
+            parentHere !== 'about:blank' && parentHere !== 'about:srcdoc') {
+          return parentHere;
+        }
+      }
+    } catch (error) {}
     if (typeof here === 'string' && here !== '') return here;
     return '';
   }
@@ -606,7 +643,10 @@ const FRAMES: &str = r#"
     try {
       if (typeof frame.__zipNavigationReferrerUrl === 'string' &&
           frame.__zipNavigationReferrerUrl !== '') {
-        pageUrl = frame.__zipNavigationReferrerUrl;
+        if (frame.__zipNavigationReferrerUrl !== 'about:blank' &&
+            frame.__zipNavigationReferrerUrl !== 'about:srcdoc') {
+          pageUrl = frame.__zipNavigationReferrerUrl;
+        }
         delete frame.__zipNavigationReferrerUrl;
       }
     } catch (error) {}
@@ -615,6 +655,10 @@ const FRAMES: &str = r#"
       var sandboxTokens = String(frameSandbox).toLowerCase().split(/[\t\n\f\r ]+/);
       if (sandboxTokens.indexOf('allow-same-origin') === -1) pageUrl = '';
     }
+    if (/^http:\/\//i.test(loadUrl) &&
+        upgradesInsecureRequests(globalThis.document)) {
+      loadUrl = 'https://' + loadUrl.slice(7);
+    }
     var requestPolicy = frameRequestPolicy(frame);
     var referrer = '';
     if (loadUrl !== '' && loadUrl !== 'about:blank' && pageUrl !== '' &&
@@ -622,9 +666,14 @@ const FRAMES: &str = r#"
       referrer = String(globalThis.__zipReferrerFor(
         pageUrl, requestPolicy, loadUrl));
     }
+    var submission = SUBMISSIONS.get(frame);
+    SUBMISSIONS.delete(frame);
     var content = typeof globalThis.__zipLoadFrameResource === 'function' &&
       source.slice(0, 4) === 'src:' && url !== '' && url !== 'about:blank'
-      ? globalThis.__zipLoadFrameResource(loadUrl, pageUrl, requestPolicy) : null;
+      ? (submission !== undefined && submission !== null
+        ? globalThis.__zipLoadFrameResource(loadUrl, pageUrl, requestPolicy,
+          'POST', submission.contentType, submission.body)
+        : globalThis.__zipLoadFrameResource(loadUrl, pageUrl, requestPolicy)) : null;
     var text;
     var finalUrl = '';
     var responseType = null;
@@ -1962,6 +2011,9 @@ fn frame_request(
     let url = arguments.get(0).to_rust_string_lossy(scope);
     let page = arguments.get(1).to_rust_string_lossy(scope);
     let policy = arguments.get(2).to_rust_string_lossy(scope);
+    let method = arguments.get(3).to_rust_string_lossy(scope);
+    let content_type = arguments.get(4).to_rust_string_lossy(scope);
+    let body = arguments.get(5).to_rust_string_lossy(scope);
     crate::FrameRequest {
         url,
         referrer: (!page.is_empty()).then_some(page),
@@ -1970,6 +2022,13 @@ fn frame_request(
         } else {
             policy
         },
+        method: if method.is_empty() {
+            "GET".to_owned()
+        } else {
+            method
+        },
+        content_type: (!content_type.is_empty()).then_some(content_type),
+        body: body.chars().map(|character| character as u8).collect(),
     }
 }
 

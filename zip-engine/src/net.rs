@@ -209,6 +209,45 @@ impl HttpNetwork {
         })
     }
 
+    /// Fetches one frame document with a `POST` body and content type.
+    ///
+    /// The body is sent to the URL after redirect rules run. `referrer` and
+    /// `referrer_policy` affect the `Referer` field as for a `GET` frame.
+    #[must_use]
+    pub fn fetch_frame_submission(
+        &self,
+        url: &str,
+        referrer: Option<&str>,
+        referrer_policy: &str,
+        content_type: Option<&str>,
+        body: &[u8],
+    ) -> Option<Response> {
+        let url = Url::parse(url).ok()?;
+        let mut request = HttpRequest::post(url.as_str(), body.to_vec()).ok()?;
+        if let Some(content_type) = content_type {
+            request = request.with_header("Content-Type", content_type);
+        }
+        let fetched = self
+            .client
+            .send_referring_from(
+                request,
+                RedirectPolicy::Follow,
+                None,
+                referrer,
+                referrer_policy,
+            )
+            .ok()?;
+        Some(Response {
+            status: fetched.response.status,
+            status_text: fetched.response.status_text,
+            headers: fetched.response.headers,
+            body: fetched.response.body,
+            url: fetched.url.as_str().to_owned(),
+            redirected: fetched.redirected,
+            url_list: fetched.url_list,
+        })
+    }
+
     /// Returns the channel to the worker, and starts the worker once.
     fn sender(&self) -> Sender<Job> {
         if let Some(sender) = self.jobs.get() {
@@ -346,6 +385,20 @@ impl SharedNetwork {
         referrer_policy: &str,
     ) -> Option<Response> {
         self.0.fetch_frame_referring(url, referrer, referrer_policy)
+    }
+
+    /// Fetches one frame document with a `POST` body and content type.
+    #[must_use]
+    pub fn fetch_frame_submission(
+        &self,
+        url: &str,
+        referrer: Option<&str>,
+        referrer_policy: &str,
+        content_type: Option<&str>,
+        body: &[u8],
+    ) -> Option<Response> {
+        self.0
+            .fetch_frame_submission(url, referrer, referrer_policy, content_type, body)
     }
 }
 

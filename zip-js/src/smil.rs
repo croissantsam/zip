@@ -20,12 +20,21 @@ const SOURCE: &str = r#"
   var H = globalThis.__zipAnimationHelpers;
   if (!H) return;
 
-  var ROOT_STATE = new WeakMap();
-  var RUNTIME = new WeakMap();
-  var NEXT_TICK = new WeakMap();
-  var WATCHED = new WeakSet();
+  // A node wrapper may be collected between two script tasks, so the state
+  // of an animation lives by the stable node number, not by the wrapper.
+  function stateKey(value) {
+    if (value !== null && typeof value === 'object') {
+      var id = value.__node;
+      if (typeof id === 'number') return 'n' + id;
+    }
+    return value;
+  }
+  var ROOT_STATE = new Map();
+  var RUNTIME = new Map();
+  var NEXT_TICK = new Map();
+  var WATCHED = new Set();
   var TICKER_SCHEDULED = false;
-  var TIMELINE_CACHE = new WeakMap();
+  var TIMELINE_CACHE = new Map();
   var TIMELINE_VERSION = 0;
   function bumpTimeline() { TIMELINE_VERSION++; }
   var PREVIOUS = globalThis.__zipSvgAnimatedValue;
@@ -55,10 +64,11 @@ const SOURCE: &str = r#"
   }
 
   function stateOf(root) {
-    var state = ROOT_STATE.get(root);
+    var key = stateKey(root);
+    var state = ROOT_STATE.get(key);
     if (state === undefined) {
       state = {paused: false, time: 0, baseTime: 0, baseReal: now(), lastCheck: -0.000001};
-      ROOT_STATE.set(root, state);
+      ROOT_STATE.set(key, state);
     }
     return state;
   }
@@ -70,10 +80,11 @@ const SOURCE: &str = r#"
   }
 
   function runtimeOf(animation) {
-    var runtime = RUNTIME.get(animation);
+    var key = stateKey(animation);
+    var runtime = RUNTIME.get(key);
     if (runtime === undefined) {
       runtime = {begins: [], ends: [], states: Object.create(null)};
-      RUNTIME.set(animation, runtime);
+      RUNTIME.set(key, runtime);
     }
     return runtime;
   }
@@ -357,19 +368,20 @@ const SOURCE: &str = r#"
   }
 
   function timelineStartsFor(animation, map) {
-    var entry = map.get(animation);
+    var entry = map.get(stateKey(animation));
     return entry === undefined ? [] : entry.slice();
   }
   function buildSyncTimeline(root, time) {
     var animations = allAnimations(root);
-    var map = new WeakMap();
+    var map = new Map();
     var horizon = time + 10;
     if (horizon < 10) horizon = 10;
     function ensure(animation) {
-      var entry = map.get(animation);
+      var key = stateKey(animation);
+      var entry = map.get(key);
       if (entry === undefined) {
         entry = [];
-        map.set(animation, entry);
+        map.set(key, entry);
       }
       return entry;
     }
@@ -466,13 +478,14 @@ const SOURCE: &str = r#"
     return map;
   }
   function syncTimelineFor(root, time) {
-    var cached = TIMELINE_CACHE.get(root);
+    var rootKey = stateKey(root);
+    var cached = TIMELINE_CACHE.get(rootKey);
     if (cached !== undefined && cached.time === time &&
         cached.version === TIMELINE_VERSION) {
       return cached.map;
     }
     var map = buildSyncTimeline(root, time);
-    TIMELINE_CACHE.set(root, {time: time, version: TIMELINE_VERSION, map: map});
+    TIMELINE_CACHE.set(rootKey, {time: time, version: TIMELINE_VERSION, map: map});
     return map;
   }
   function hasSyncbaseBegin(animation) {
@@ -486,7 +499,8 @@ const SOURCE: &str = r#"
   function beginTimes(animation, root, t, depth) {
     if ((depth || 0) === 0) {
       var timelineMap = syncTimelineFor(root, t);
-      if (timelineMap.has(animation)) return timelineMap.get(animation).slice();
+      var timelineKey = stateKey(animation);
+      if (timelineMap.has(timelineKey)) return timelineMap.get(timelineKey).slice();
     }
     var times = [];
     var parts = parseBeginList(animation.getAttribute('begin'));
@@ -2535,7 +2549,7 @@ const SOURCE: &str = r#"
     var animations = allAnimations(root);
     for (var i = 0; i < animations.length; i++) {
       var animation = animations[i];
-      if (WATCHED.has(animation)) return true;
+      if (WATCHED.has(stateKey(animation))) return true;
       if (animation.getAttribute('onbegin') || animation.getAttribute('onend') ||
           animation.getAttribute('onrepeat')) return true;
       if (typeof animation.onbegin === 'function' || typeof animation.onend === 'function' ||
@@ -2587,7 +2601,7 @@ const SOURCE: &str = r#"
     var earliestDelay = Infinity;
     for (var r = 0; r < roots.length; r++) {
       var root = roots[r];
-      var state = ROOT_STATE.get(root);
+      var state = ROOT_STATE.get(stateKey(root));
       if (state === undefined) state = stateOf(root);
       if (!hasWatchers(root)) continue;
       if (state.paused) {
@@ -2805,8 +2819,8 @@ const SOURCE: &str = r#"
       var wrapped = (function (base) {
         return function (type) {
           if (type === 'beginEvent' || type === 'repeatEvent' || type === 'endEvent') {
-            if (this && WATCHED && !WATCHED.has(this)) {
-              WATCHED.add(this);
+            if (this && WATCHED && !WATCHED.has(stateKey(this))) {
+              WATCHED.add(stateKey(this));
               scheduleTicker();
             }
           }
@@ -2842,7 +2856,7 @@ const SOURCE: &str = r#"
           bumpTimeline();
           var root = svgRootFor(element);
           if (root !== null) {
-            var state = ROOT_STATE.get(root);
+            var state = ROOT_STATE.get(stateKey(root));
             if (state !== undefined && state.paused) {
               state.paused = state.paused;
             }

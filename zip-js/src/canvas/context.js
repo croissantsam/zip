@@ -121,14 +121,14 @@ function resetCanvasState(data, width, height) {
   data.layer = null;
   var tooLarge = width > 32767 || height > 32767 || width * height > 16777216;
   if (tooLarge) {
-    data.surface = { width: width, height: height, data: new Uint8ClampedArray(0), invalid: true };
+    data.surface = { width: width, height: height, data: new Uint8ClampedArray(0), invalid: true, tainted: false };
     return;
   }
   var bytes = new Uint8ClampedArray(width * height * 4);
   if (!data.alpha) {
     for (var i = 3; i < bytes.length; i += 4) bytes[i] = 255;
   }
-  data.surface = { width: width, height: height, data: bytes, invalid: false };
+  data.surface = { width: width, height: height, data: bytes, invalid: false, tainted: false };
 }
 
 function ensureSurface(ctx) {
@@ -194,17 +194,55 @@ function drawablePaint(data, which) {
 // state is 'ready', its pixels. The harness fetches the images that the markup
 // names before it fires load: a source it could not fetch is 'broken', and a
 // source that the page set later and the harness never saw is 'unavailable'.
-function elementImageEntry(element) {
+function imageSourceAttribute(element) {
   var src = null;
   try {
-    if (element && typeof element.getAttribute === 'function') src = element.getAttribute('src');
+    if (element && typeof element.getAttribute === 'function') {
+      src = element.getAttribute('src');
+      if ((src === null || src === '') && element.localName === 'image') {
+        src = element.getAttribute('href');
+        if ((src === null || src === '') && typeof element.getAttributeNS === 'function') {
+          try {
+            src = element.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+          } catch (error) { src = null; }
+        }
+        if (src === null || src === '') src = element.getAttribute('xlink:href');
+      }
+    }
   } catch (error) { src = null; }
-  if (typeof src !== 'string' || src === '') {
-    return { src: '', status: 'unavailable', image: null };
+  return typeof src === 'string' ? src : '';
+}
+function isImageOriginClean(element, src) {
+  if (/^data:/i.test(src)) return true;
+  if (element && typeof element.getAttribute === 'function') {
+    try {
+      if (element.getAttribute('crossorigin') !== null) return true;
+    } catch (error) {}
   }
+  var base = globalThis.location && globalThis.location.href;
+  try {
+    if (element && element.ownerDocument && typeof element.ownerDocument.baseURI === 'string') {
+      base = element.ownerDocument.baseURI || base;
+    }
+  } catch (error) {}
+  try {
+    var url = new URL(src, base);
+    if (globalThis.location && url.origin === globalThis.location.origin &&
+        url.origin !== 'null') {
+      return true;
+    }
+  } catch (error) {}
+  return false;
+}
+function elementImageEntry(element) {
+  var src = imageSourceAttribute(element);
+  if (src === '') {
+    return { src: '', status: 'unavailable', image: null, clean: true };
+  }
+  var clean = isImageOriginClean(element, src);
   var cached = IMAGE_DATA.get(element);
-  if (cached !== undefined && cached.src === src) return cached;
-  var entry = { src: src, status: 'unavailable', image: null };
+  if (cached !== undefined && cached.src === src && cached.clean === clean) return cached;
+  var entry = { src: src, status: 'unavailable', image: null, clean: clean };
   var bytes = null;
   if (src.indexOf('data:') === 0) {
     var comma = src.indexOf(',');
@@ -1891,6 +1929,7 @@ defineMethod('getImageData', function getImageData(sx, sy, sw, sh, settings) {
     throw domError('InvalidStateError', 'a layer is open');
   }
   if (data.surface.invalid) throw domError('InvalidStateError', 'the canvas is too large');
+  if (data.surface.tainted) throw domError('SecurityError', 'the canvas is tainted by a cross-origin image');
   var values = [];
   for (var i = 0; i < 4; i++) {
     var value = Number(arguments[i]);
@@ -2538,11 +2577,13 @@ defineMethod('drawImage', function drawImage(image, dx, dy, dw, dh) {
   var isElement = image !== null && typeof image === 'object' &&
     (image.localName === 'img' || image.localName === 'image' || image.localName === 'video');
   var source;
+  var clean = true;
   if (isElement) {
     var elementEntry = elementImageEntry(image);
     if (elementEntry.status === 'broken') {
       throw domError('InvalidStateError', 'the source image could not be decoded');
     }
+    clean = elementEntry.clean !== false;
     source = elementEntry.status === 'ready'
       ? {
         width: elementEntry.image.width, height: elementEntry.image.height,
@@ -2550,8 +2591,14 @@ defineMethod('drawImage', function drawImage(image, dx, dy, dw, dh) {
       }
       : null;
   } else {
+    if (isCanvasLike(image)) {
+      var sourceContext = CONTEXTS.get(image);
+      var sourceData = sourceContext && sourceContext.__zipData;
+      if (sourceData && sourceData.surface && sourceData.surface.tainted) clean = false;
+    }
     source = snapshotSource(image);
   }
+  if (!clean) data.surface.tainted = true;
   var args = [];
   for (var i = 1; i < arguments.length; i++) {
     var value = Number(arguments[i]);
@@ -3135,6 +3182,11 @@ function installCanvasMethods(prototype) {
       if (hasOpenLayer(this)) {
         throw domError('InvalidStateError', 'a layer is open');
       }
+      var dataUrlContext = CONTEXTS.get(this);
+      if (dataUrlContext && dataUrlContext.__zipData && dataUrlContext.__zipData.surface &&
+          dataUrlContext.__zipData.surface.tainted) {
+        throw domError('SecurityError', 'the canvas is tainted by a cross-origin image');
+      }
       var snapshot = surfaceSnapshot(this);
       var png = encodePng(snapshot.width, snapshot.height, snapshot.data);
       void type;
@@ -3152,6 +3204,11 @@ function installCanvasMethods(prototype) {
       }
       if (hasOpenLayer(this)) {
         throw domError('InvalidStateError', 'a layer is open');
+      }
+      var blobContext = CONTEXTS.get(this);
+      if (blobContext && blobContext.__zipData && blobContext.__zipData.surface &&
+          blobContext.__zipData.surface.tainted) {
+        throw domError('SecurityError', 'the canvas is tainted by a cross-origin image');
       }
       var owner = this;
       void type;

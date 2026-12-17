@@ -132,7 +132,27 @@
       }
       return true;
   }
+  function frameViewportRect() {
+    var frame = null;
+    try {
+      frame = globalThis.frameElement;
+    } catch (error) {
+      frame = null;
+    }
+    if (frame === null || frame === undefined) return null;
+    try {
+      if (typeof frame.getBoundingClientRect === 'function') {
+        var rect = frame.getBoundingClientRect();
+        if (rect.width > 0 || rect.height > 0) {
+          return {x: 0, y: 0, width: rect.width, height: rect.height};
+        }
+      }
+    } catch (error) {}
+    return null;
+  }
   function viewportRect() {
+    var frameRect = frameViewportRect();
+    if (frameRect !== null) return frameRect;
     return {x: 0, y: 0, width: globalThis.innerWidth || 1024,
             height: globalThis.innerHeight || 768};
   }
@@ -238,6 +258,62 @@
         elementBox.border.top - elementBox.border.bottom;
     }
   }
+  function objectSizing(element, parentBox, cssWidth, cssHeight, margin) {
+    var root = null;
+    try {
+      var content = element.contentDocument;
+      if (content !== null && content !== undefined) root = content.documentElement;
+    } catch (error) {}
+    if (!root || root.namespaceURI !== SVG_NS || root.localName !== 'svg') return null;
+    var ratio = null;
+    var viewBox = root.getAttribute('viewBox');
+    if (viewBox !== null && viewBox !== undefined) {
+      var parts = String(viewBox).trim().split(/[\s,]+/);
+      if (parts.length === 4) {
+        var vw = parseLength(parts[2], 0), vh = parseLength(parts[3], 0);
+        if (vw !== null && vh !== null && vw > 0 && vh > 0) ratio = vw / vh;
+      }
+    }
+    var attrWidth = parseLength(root.getAttribute('width'), parentBox.contentWidth);
+    var attrHeight = parseLength(root.getAttribute('height'), parentBox.contentHeight);
+    var explicitWidth = cssWidth !== null ? cssWidth : attrWidth;
+    var explicitHeight = cssHeight !== null ? cssHeight : attrHeight;
+    var usedWidth, usedHeight;
+    if (explicitWidth !== null && explicitHeight !== null) {
+      usedWidth = explicitWidth;
+      usedHeight = explicitHeight;
+    } else if (explicitWidth !== null) {
+      usedWidth = explicitWidth;
+      usedHeight = ratio !== null ? usedWidth / ratio : 150;
+    } else if (explicitHeight !== null) {
+      usedHeight = explicitHeight;
+      usedWidth = ratio !== null ? usedHeight * ratio : 300;
+    } else if (ratio !== null) {
+      usedWidth = Math.max(0, parentBox.contentWidth - margin.left - margin.right);
+      usedHeight = usedWidth / ratio;
+    } else {
+      usedWidth = 300;
+      usedHeight = 150;
+    }
+    return {width: Math.max(0, usedWidth), height: Math.max(0, usedHeight)};
+  }
+  function shiftBoxBy(box, dx, dy) {
+    box.x += dx; box.y += dy;
+    if (box.contentX !== undefined) box.contentX += dx;
+    if (box.contentY !== undefined) box.contentY += dy;
+    if (box.paddingBox) {
+      box.paddingBox.x += dx; box.paddingBox.y += dy;
+    }
+  }
+  function shiftSubtree(element, dx, dy, boxes) {
+    var box = boxes.get(element);
+    if (box !== undefined) shiftBoxBy(box, dx, dy);
+    var children = element.children;
+    if (!children) return;
+    for (var index = 0; index < children.length; index++) {
+      shiftSubtree(children[index], dx, dy, boxes);
+    }
+  }
   function layoutBlock(element, parentBox, flowY, positionedAncestor, boxes, viewport) {
     var basis = parentBox.contentWidth;
     var margin = parseSides(element, 'margin', basis, 0);
@@ -285,6 +361,13 @@
         contentWidth = Math.max(0, width);
       }
     }
+    if (element.namespaceURI === HTML_NS && element.localName === 'object') {
+      var replacedObject = objectSizing(element, parentBox, width, height, margin);
+      if (replacedObject !== null) {
+        contentWidth = replacedObject.width;
+        height = replacedObject.height;
+      }
+    }
     var box = {
       kind: 'block', element: element, x: borderX, y: borderY,
       width: contentWidth + padding.left + padding.right + border.left + border.right,
@@ -303,6 +386,15 @@
       box.contentHeight = Math.max(0, height);
       box.height = height + padding.top + padding.bottom + border.top + border.bottom;
       box.paddingBox.height = box.height - border.top - border.bottom;
+    }
+    if (position === 'relative') {
+      var relLeft = parseLength(styleValue(element, 'left'), parentBox.contentWidth);
+      var relRight = parseLength(styleValue(element, 'right'), parentBox.contentWidth);
+      var relTop = parseLength(styleValue(element, 'top'), parentBox.contentHeight);
+      var relBottom = parseLength(styleValue(element, 'bottom'), parentBox.contentHeight);
+      var relDx = relLeft !== null ? relLeft : (relRight !== null ? -relRight : 0);
+      var relDy = relTop !== null ? relTop : (relBottom !== null ? -relBottom : 0);
+      if (relDx !== 0 || relDy !== 0) shiftSubtree(element, relDx, relDy, boxes);
     }
     return flowY + margin.top + box.height + margin.bottom;
   }
@@ -335,22 +427,30 @@
         height = Math.max(0, height === null ? 0 : height);
         var x = parentBox.contentX + childX + margin.left;
         var y = parentBox.contentY + childY + margin.top;
+        var foWidth = width + padding.left + padding.right + border.left + border.right;
+        var foHeight = height + padding.top + padding.bottom + border.top + border.bottom;
         var fo = {
           kind: 'foreignObject', element: child, x: x, y: y,
-          width: width + padding.left + padding.right + border.left + border.right,
-          height: height + padding.top + padding.bottom + border.top + border.bottom,
+          width: foWidth, height: foHeight,
           contentX: x + border.left + padding.left,
           contentY: y + border.top + padding.top,
           contentWidth: width, contentHeight: height,
           margin: margin, padding: padding, border: border
         };
+        fo.paddingBox = {
+          x: x + border.left, y: y + border.top,
+          width: foWidth - border.left - border.right,
+          height: foHeight - border.top - border.bottom
+        };
         boxes.set(child, fo);
-        layoutHtmlChildren(child, fo, null, boxes, viewport);
+        layoutHtmlChildren(child, fo, fo, boxes, viewport);
       }
     }
   }
   function layoutHtmlChildren(parent, parentBox, positionedAncestor, boxes, viewport) {
     var flowY = parentBox.contentY;
+    var previousBottom = 0;
+    var havePrevious = false;
     var children = parent.children;
     if (!children) return flowY;
     for (var index = 0; index < children.length; index++) {
@@ -377,7 +477,26 @@
           flowY = flowY + svgBox.margin.top + svgBox.height + svgBox.margin.bottom;
         }
       } else if (child.namespaceURI === HTML_NS) {
+        var childPosition = styleValue(child, 'position').toLowerCase();
+        var childOutOfFlow = childPosition === 'absolute' || childPosition === 'fixed';
+        if (!childOutOfFlow) {
+          var childMargin = parseSides(child, 'margin', parentBox.contentWidth, 0);
+          if (child.localName === 'body' && !hasMarginDeclaration(child)) {
+            childMargin = {top: 8, right: 8, bottom: 8, left: 8};
+          }
+          if (havePrevious) {
+            flowY -= Math.min(previousBottom, childMargin.top);
+          }
+        }
         flowY = layoutBlock(child, parentBox, flowY, positionedAncestor, boxes, viewport);
+        if (!childOutOfFlow) {
+          var ownMargin = parseSides(child, 'margin', parentBox.contentWidth, 0);
+          if (child.localName === 'body' && !hasMarginDeclaration(child)) {
+            ownMargin = {top: 8, right: 8, bottom: 8, left: 8};
+          }
+          previousBottom = ownMargin.bottom;
+          havePrevious = true;
+        }
       }
     }
     return flowY;
@@ -402,6 +521,17 @@
         }
       }
       if (name === 'style' && element.textContent) parts.push('t=' + element.textContent.length + ':' + element.textContent.slice(0, 4096));
+      if (name === 'object') {
+        try {
+          var content = element.contentDocument;
+          var contentRoot = content && content.documentElement;
+          if (contentRoot) {
+            parts.push('cd=' + String(contentRoot.getAttribute('width')) + '|' +
+              String(contentRoot.getAttribute('height')) + '|' +
+              String(contentRoot.getAttribute('viewBox')));
+          }
+        } catch (error) {}
+      }
       var children = element.children;
       if (children !== null && children !== undefined) {
         parts.push('[');
@@ -424,8 +554,22 @@
     }
     var boxes = new Map();
     if (root.namespaceURI === SVG_NS && root.localName === 'svg') {
-      var rootBox = makeSvgBox(root, 0, 0, viewport.width, viewport.height,
-        viewport, true);
+      var rootBox;
+      if (frameViewportRect() !== null) {
+        rootBox = {
+          kind: 'svg', element: root, x: 0, y: 0,
+          width: viewport.width, height: viewport.height,
+          contentX: 0, contentY: 0,
+          contentWidth: viewport.width, contentHeight: viewport.height,
+          margin: {top: 0, right: 0, bottom: 0, left: 0},
+          padding: {top: 0, right: 0, bottom: 0, left: 0},
+          border: {top: 0, right: 0, bottom: 0, left: 0},
+          paddingBox: {x: 0, y: 0, width: viewport.width, height: viewport.height}
+        };
+      } else {
+        rootBox = makeSvgBox(root, 0, 0, viewport.width, viewport.height,
+          viewport, true);
+      }
       boxes.set(root, rootBox);
       layoutSvgChildren(root, rootBox, boxes, viewport);
       LAYOUT_CACHE.set(root, {signature: signature, boxes: boxes});

@@ -484,7 +484,7 @@ fn reason_phrase(status: u16) -> &'static str {
 /// Returns the content type for a file the harness serves.
 fn content_type(file: &Path) -> &'static str {
     match file.extension().and_then(|extension| extension.to_str()) {
-        Some("html") | Some("htm") => "text/html; charset=utf-8",
+        Some("html") | Some("htm") => "text/html",
         Some("xhtml") => "application/xhtml+xml; charset=utf-8",
         Some("svg") => "image/svg+xml; charset=utf-8",
         Some("xml") => "application/xml; charset=utf-8",

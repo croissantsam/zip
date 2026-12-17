@@ -965,7 +965,9 @@ const CLASSES: &str = r#"
       return;
     }
     try {
-      globalThis.fetch(url, corsRequestInit(node)).then(function (response) {
+      var fetcher = typeof globalThis.__zipFetchReadable === 'function'
+        ? globalThis.__zipFetchReadable : globalThis.fetch;
+      fetcher(url, corsRequestInit(node)).then(function (response) {
         if (!current()) return;
         var loaded = response && (response.ok || response.type === 'opaque');
         if (!loaded) {

@@ -295,18 +295,45 @@
   }
 
   // Inserts one character at the caret of a text control, as typing does.
+  // Backspace deletes the selection or the character before the caret. A
+  // control that does not support selection (email, number, date) takes the
+  // text through its value instead.
   function insertText(element, text) {
+    if (element === null || element === undefined) return;
+    if (element.disabled === true || element.readOnly === true) return;
     var value = element.value === null || element.value === undefined
       ? '' : String(element.value);
     var start = typeof element.selectionStart === 'number'
       ? element.selectionStart : value.length;
     var end = typeof element.selectionEnd === 'number'
       ? element.selectionEnd : start;
-    if (typeof element.setRangeText === 'function') {
-      element.setRangeText(text, start, end, 'end');
+    if (text === '\uE003') {
+      if (start === end && start > 0) start -= 1;
+      if (typeof element.setRangeText === 'function') {
+        try {
+          element.setRangeText('', start, end, 'end');
+          return;
+        } catch (error) {}
+      }
+      element.value = value.slice(0, start) + value.slice(end);
       return;
     }
-    element.value = value.slice(0, start) + text + value.slice(end);
+    if (typeof text === 'string' && text.length === 1) {
+      var code = text.charCodeAt(0);
+      if (code >= 0xE000 && code <= 0xF8FF) return;
+    }
+    if (typeof element.setRangeText === 'function') {
+      try {
+        element.setRangeText(text, start, end, 'end');
+        return;
+      } catch (error) {}
+    }
+    var next = value.slice(0, start) + text + value.slice(end);
+    if (typeof globalThis.__zipUserInputValue === 'function') {
+      globalThis.__zipUserInputValue(element, next);
+      return;
+    }
+    element.value = next;
   }
 
   // The pointer state of one action source: where it is, what it holds and the

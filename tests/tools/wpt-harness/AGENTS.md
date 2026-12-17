@@ -124,6 +124,10 @@ runs promise jobs between steps and page network work advances.
 - A Python handler that writes nothing still answers with `200` and an empty
   body, so `waitForReport` keeps polling instead of treating the empty reply
   as a server error.
+- A `Content-Security-Policy` sidecar header that carries
+  `upgrade-insecure-requests` sets `__zipUpgradeInsecureRequests` on the top
+  document, as a frame header does through its embedding document, so an
+  insecure frame request is upgraded before its referrer is computed.
 - A `.headers` sidecar is sent as written. A shorter `Content-Length` cuts the
   body, because no client reads past the declared length and the harness loads
   a document to the end of the stream; `fetch/content-length/content-length.html`

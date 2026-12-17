@@ -12,10 +12,12 @@ function OfflineAudioCompletionEvent(type, options) {
   if (!isObject(options) || !('renderedBuffer' in options)) {
     throw audioTypeError("Failed to construct 'OfflineAudioCompletionEvent': required member 'renderedBuffer' is not present");
   }
-  Event.call(this, type, {});
-  Object.defineProperty(this, 'renderedBuffer', {
+  var event = new Event(type, {});
+  Object.setPrototypeOf(event, OfflineAudioCompletionEvent.prototype);
+  Object.defineProperty(event, 'renderedBuffer', {
     value: options.renderedBuffer, enumerable: true, configurable: true
   });
+  return event;
 }
 OfflineAudioCompletionEvent.prototype = Object.create(Event.prototype);
 OfflineAudioCompletionEvent.prototype.constructor = OfflineAudioCompletionEvent;
@@ -28,19 +30,21 @@ function AudioProcessingEvent(type, options) {
     throw audioTypeError("Failed to construct 'AudioProcessingEvent': 1 argument required, but only 0 present");
   }
   var init = options === undefined || options === null ? {} : options;
-  Event.call(this, type, {});
-  Object.defineProperty(this, 'playbackTime', {
+  var event = new Event(type, {});
+  Object.setPrototypeOf(event, AudioProcessingEvent.prototype);
+  Object.defineProperty(event, 'playbackTime', {
     value: init.playbackTime === undefined ? 0 : Number(init.playbackTime),
     enumerable: true, configurable: true
   });
-  Object.defineProperty(this, 'inputBuffer', {
+  Object.defineProperty(event, 'inputBuffer', {
     value: init.inputBuffer === undefined ? null : init.inputBuffer,
     enumerable: true, configurable: true
   });
-  Object.defineProperty(this, 'outputBuffer', {
+  Object.defineProperty(event, 'outputBuffer', {
     value: init.outputBuffer === undefined ? null : init.outputBuffer,
     enumerable: true, configurable: true
   });
+  return event;
 }
 AudioProcessingEvent.prototype = Object.create(Event.prototype);
 AudioProcessingEvent.prototype.constructor = AudioProcessingEvent;
@@ -67,21 +71,31 @@ function AudioListener(context) {
 ['positionX', 'positionY', 'positionZ', 'forwardX', 'forwardY', 'forwardZ', 'upX', 'upY', 'upZ'].forEach(function (name) {
   var key = '_' + name;
   Object.defineProperty(AudioListener.prototype, name, {
-    get: function () { return this[key]; }, configurable: true
+    get: function () { return this[key]; }, configurable: true, enumerable: true
   });
 });
+AudioListener.prototype.constructor = AudioListener;
 AudioListener.prototype.setPosition = function (x, y, z) {
-  this._positionX.value = x;
-  this._positionY.value = y;
-  this._positionZ.value = z;
+  var px = toFloat(x, 'The position is not a valid float');
+  var py = toFloat(y, 'The position is not a valid float');
+  var pz = toFloat(z, 'The position is not a valid float');
+  this._positionX.value = px;
+  this._positionY.value = py;
+  this._positionZ.value = pz;
 };
 AudioListener.prototype.setOrientation = function (x, y, z, xUp, yUp, zUp) {
-  this._forwardX.value = x;
-  this._forwardY.value = y;
-  this._forwardZ.value = z;
-  this._upX.value = xUp;
-  this._upY.value = yUp;
-  this._upZ.value = zUp;
+  var fx = toFloat(x, 'The orientation is not a valid float');
+  var fy = toFloat(y, 'The orientation is not a valid float');
+  var fz = toFloat(z, 'The orientation is not a valid float');
+  var ux = toFloat(xUp, 'The orientation is not a valid float');
+  var uy = toFloat(yUp, 'The orientation is not a valid float');
+  var uz = toFloat(zUp, 'The orientation is not a valid float');
+  this._forwardX.value = fx;
+  this._forwardY.value = fy;
+  this._forwardZ.value = fz;
+  this._upX.value = ux;
+  this._upY.value = uy;
+  this._upZ.value = uz;
 };
 Object.defineProperty(AudioListener.prototype, Symbol.toStringTag, {
   value: 'AudioListener', configurable: true
@@ -112,19 +126,49 @@ function outputChannelCount(context, node, inputs, index) {
     return context._channels;
   }
   if (name === 'ChannelMergerNode') {
-    return node._numberOfInputs;
+    for (var slot = 0; slot < inputs.length; ++slot) {
+      if (inputs[slot] !== null && inputs[slot] !== undefined && inputs[slot].length > 0) {
+        return node._numberOfInputs;
+      }
+    }
+    return 0;
   }
   if (name === 'ChannelSplitterNode') {
     return 1;
   }
   if (name === 'OscillatorNode' || name === 'ConstantSourceNode') {
-    return 1;
+    return sourceIsActive(node, context) ? 1 : 0;
   }
   if (name === 'AudioBufferSourceNode') {
-    return node._buffer === null ? 1 : node._buffer.numberOfChannels;
+    var buffer = node._buffer;
+    if (buffer === null || !sourceIsActive(node, context)) {
+      return 0;
+    }
+    return buffer.numberOfChannels;
   }
   if (name === 'StereoPannerNode' || name === 'PannerNode') {
     return 2;
+  }
+  if (name === 'DelayNode') {
+    var delayTime = node.delayTime.valueAt(context._quantumStart / context._sampleRate);
+    var delayFrames = delayTime * context._sampleRate;
+    if (delayFrames > context._quantumStart && delayFrames > context._quantum) {
+      return 1;
+    }
+  }
+  if (name === 'ConvolverNode') {
+    var inputChannels = inputs[0] === null || inputs[0] === undefined ? 0 : inputs[0].length;
+    if (inputChannels === 0) {
+      if (!(node._tailRemaining > 0)) {
+        return 0;
+      }
+      inputChannels = node._lastInputChannels || 1;
+    }
+    var impulseChannels = node._buffer === null ? 1 : node._buffer.numberOfChannels;
+    if (impulseChannels >= 2) {
+      return 2;
+    }
+    return inputChannels;
   }
   if (name === 'AudioWorkletNode') {
     if (node._outputChannelCounts !== undefined) {
@@ -186,7 +230,7 @@ function prepareParams(context, node, memo, start, count) {
       if (signal !== null || param._events.length > 0) {
         var samples = new Float32Array(count);
         for (var frame = 0; frame < count; ++frame) {
-          var value = param.valueAt(time + frame / context._sampleRate);
+          var value = param.valueAt((start + frame) / context._sampleRate);
           if (signal !== null) {
             value += signal[frame];
           }
@@ -201,12 +245,34 @@ function prepareParams(context, node, memo, start, count) {
 }
 
 function renderNode(context, node, memo, start, count) {
+  if (context._visiting.has(node)) {
+    var begin = context._stack.indexOf(node);
+    var hasDelay = false;
+    for (var at = begin; at < context._stack.length; ++at) {
+      if (context._stack[at]._interfaceName === 'DelayNode') {
+        hasDelay = true;
+      }
+    }
+    if (!hasDelay) {
+      for (var muted = begin; muted < context._stack.length; ++muted) {
+        context._cycleMuted.add(context._stack[muted]);
+      }
+      context._cycleMuted.add(node);
+    }
+    return null;
+  }
   if (memo.has(node)) {
     return memo.get(node);
   }
   // A cycle renders silence for the branch that closes it; a delay in the
   // loop carries the previous quantum in its own buffer, so feedback works.
   memo.set(node, null);
+  context._visiting.add(node);
+  context._stack.push(node);
+  function leave() {
+    context._visiting.delete(node);
+    context._stack.pop();
+  }
   var inputs = [];
   for (var slot = 0; slot < node._numberOfInputs; ++slot) {
     var connections = node._inputs[slot];
@@ -223,9 +289,13 @@ function renderNode(context, node, memo, start, count) {
       }
       var channels = renderNodeBus(context, connections[index].node, memo, start, count, connections[index].output);
       rendered.push(channels);
-      if (channels !== null && channels !== undefined) {
+      if (channels !== null && channels !== undefined && channels.length > 0) {
         counts.push(channels.length);
       }
+    }
+    if (counts.length === 0) {
+      inputs.push(null);
+      continue;
     }
     var computed = computeNumberOfChannels(counts, node._channelCount, node._channelCountMode);
     var mixed = allocate(computed, count);
@@ -241,6 +311,7 @@ function renderNode(context, node, memo, start, count) {
     if (inputs[0] !== null && target !== null && target !== undefined) {
       mixInto(asBuffer(inputs[0]), asBuffer(target), node._channelInterpretation);
     }
+    leave();
     memo.set(node, null);
     return null;
   }
@@ -249,9 +320,10 @@ function renderNode(context, node, memo, start, count) {
     outputs.push(allocate(outputChannelCount(context, node, inputs, output), count));
   }
   prepareParams(context, node, memo, start, count);
-  if (typeof node._process === 'function') {
+  if (!context._cycleMuted.has(node) && typeof node._process === 'function') {
     node._process(inputs, outputs, start, count);
   }
+  leave();
   node._rendered = outputs;
   memo.set(node, outputs);
   return outputs;
@@ -306,6 +378,9 @@ function renderQuantum(context) {
   context._quantumStart = start;
   context._renderTime = start / context._sampleRate;
   var memo = new Map();
+  context._visiting = new Set();
+  context._stack = [];
+  context._cycleMuted = new Set();
   prepareParams(context, context.listener, memo, start, count);
   var nodes = context._nodes;
   for (var index = 0; index < nodes.length; ++index) {
@@ -320,11 +395,12 @@ function renderQuantum(context) {
 // ---------------------------------------------------------------------------
 // BaseAudioContext
 
-function BaseAudioContext() {
+function BaseAudioContext(channels) {
+  var channelCount = channels === undefined ? 2 : channels;
   this._nodes = [];
   this._state = 'suspended';
   this._sampleRate = 44100;
-  this._channels = 1;
+  this._channels = channelCount;
   this._length = 0;
   this._quantum = QUANTUM;
   this._frame = 0;
@@ -338,7 +414,7 @@ function BaseAudioContext() {
   this._renderReject = null;
   this._buffer = null;
   this.listener = new AudioListener(this);
-  this.destination = new AudioDestinationNode(this, this._channels);
+  this.destination = new AudioDestinationNode(this, channelCount);
   this._audioWorklet = new AudioWorklet(this);
 }
 BaseAudioContext.prototype = Object.create(EventTarget.prototype);
@@ -566,13 +642,15 @@ function OfflineAudioContext(options, length, sampleRate) {
       throw audioDomError('NotSupportedError', 'The context options are not supported');
     }
     var hint = dictMember(options, 'renderSizeHint');
+    var quantum = QUANTUM;
     if (hint !== undefined && hint !== null && hint !== 'default' && hint !== 'hardware') {
       var size = toULong(hint);
-      if (size < 1) {
+      if (size < 1 || size > Math.floor(6 * rate)) {
         throw audioDomError('NotSupportedError', 'The render size hint is invalid');
       }
-      this._quantum = size;
+      quantum = size;
     }
+    this._requestedQuantum = quantum;
   } else if (length === undefined || sampleRate === undefined) {
     // The dictionary form takes one argument and the legacy form takes three,
     // so two arguments are a type error.
@@ -585,8 +663,11 @@ function OfflineAudioContext(options, length, sampleRate) {
       throw audioDomError('NotSupportedError', 'The context arguments are not supported');
     }
   }
-  BaseAudioContext.call(this);
+  BaseAudioContext.call(this, channels === null ? 1 : channels);
   this._sampleRate = rate;
+  if (this._requestedQuantum !== undefined) {
+    this._quantum = this._requestedQuantum;
+  }
   this._channels = channels === null ? 1 : channels;
   this._length = frames === null ? 0 : frames;
   this._buffer = new AudioBuffer({ numberOfChannels: this._channels, length: Math.max(1, this._length), sampleRate: rate });
@@ -778,7 +859,7 @@ function AudioContext(options) {
   if (renderHint !== undefined && renderHint !== null &&
       renderHint !== 'default' && renderHint !== 'hardware') {
     var renderSize = toULong(renderHint);
-    if (renderSize < 1) {
+    if (renderSize < 1 || renderSize > Math.floor(6 * this._sampleRate)) {
       throw audioDomError('NotSupportedError', 'The render size hint is invalid');
     }
     this._quantum = renderSize;
@@ -802,7 +883,7 @@ AudioContext.prototype = Object.create(BaseAudioContext.prototype);
 AudioContext.prototype.constructor = AudioContext;
 
 Object.defineProperty(AudioContext.prototype, 'baseLatency', {
-  get: function () { return 0; }, configurable: true
+  get: function () { return this._quantum / this._sampleRate; }, configurable: true
 });
 Object.defineProperty(AudioContext.prototype, 'outputLatency', {
   get: function () { return 0; }, configurable: true

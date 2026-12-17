@@ -492,7 +492,7 @@ pub(crate) fn element_set_attribute(
         return;
     };
     let name = arguments.get(0).to_rust_string_lossy(scope);
-    let value = arguments.get(1).to_rust_string_lossy(scope);
+    let value = super::dom_string(scope, arguments.get(1));
     if !super::super::attrs::is_valid_attribute_name(&name) {
         throw_dom_exception(
             scope,
@@ -752,6 +752,7 @@ fn apply_inner_html(scope: &mut PinScope<'_, '_>, node: NodeId, html: &str, xml:
             }
             super::super::custom_elements::upgrade_nodes(scope, &added);
             super::super::connection::post_connection(scope, node, &added);
+            super::super::interfaces::form_inserted(scope, node);
             if observing {
                 let after = session_children(node);
                 // A node with no children keeps none when the text is empty, so

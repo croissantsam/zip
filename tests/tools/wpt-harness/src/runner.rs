@@ -349,9 +349,18 @@ fn run_document(server: &Server, path: &str) -> FileOutcome {
         .collect();
     let combined_policy = policies.join(", ");
     let referrer_policy = (!combined_policy.is_empty()).then_some(combined_policy.as_str());
+    let csp_values: Vec<&str> = headers
+        .iter()
+        .filter(|(name, _)| name.eq_ignore_ascii_case("content-security-policy"))
+        .map(|(_, value)| value.as_str())
+        .collect();
+    let upgrade_insecure = csp_values
+        .join(", ")
+        .to_ascii_lowercase()
+        .contains("upgrade-insecure-requests");
     let variants = html_variants(&html);
     if variants.is_empty() {
-        return run_html(server, path, &html, referrer_policy);
+        return run_html(server, path, &html, referrer_policy, upgrade_insecure);
     }
     let mut combined = FileOutcome {
         path: path.to_owned(),
@@ -367,7 +376,13 @@ fn run_document(server: &Server, path: &str) -> FileOutcome {
     let mut skip_detail = None;
     for variant in variants {
         let variant_path = format!("{path}{variant}");
-        let outcome = run_html(server, &variant_path, &html, referrer_policy);
+        let outcome = run_html(
+            server,
+            &variant_path,
+            &html,
+            referrer_policy,
+            upgrade_insecure,
+        );
         combined.tests += outcome.tests;
         combined.passed += outcome.passed;
         combined.failed += outcome.failed;
@@ -477,7 +492,7 @@ fn run_script_test(server: &Server, path: &str) -> FileOutcome {
     if let Some(reason) = wrapper.skip {
         return skipped(path, reason);
     }
-    run_html(server, path, &wrapper.html, None)
+    run_html(server, path, &wrapper.html, None, false)
 }
 
 /// The markup that a live parse reads into the document of the page.
@@ -508,7 +523,15 @@ fn run_xml_document(server: &Server, path: &str) -> FileOutcome {
     };
     let extraction = extract_xml(&document, path);
     let page = Page::from_document(zip_dom::Document::new_xml(), ViewportSize::new(1024, 768));
-    run_scripts(server, path, page, extraction, LiveInput::Xml(text), None)
+    run_scripts(
+        server,
+        path,
+        page,
+        extraction,
+        LiveInput::Xml(text),
+        None,
+        false,
+    )
 }
 
 /// Runs the scripts of one HTML test document and records the result.
@@ -517,7 +540,13 @@ fn run_xml_document(server: &Server, path: &str) -> FileOutcome {
 /// relative `fetch` and `document.URL` resolve against it, as they do in a
 /// browser. A page without that address reads an empty document URL, and a
 /// relative action becomes an invalid URL.
-fn run_html(server: &Server, path: &str, html: &str, referrer_policy: Option<&str>) -> FileOutcome {
+fn run_html(
+    server: &Server,
+    path: &str,
+    html: &str,
+    referrer_policy: Option<&str>,
+    upgrade_insecure: bool,
+) -> FileOutcome {
     let url = format!("{}/{path}", page_origin(server, path));
     let viewport = ViewportSize::new(1024, 768);
     let page = Page::from_html_at_url("", viewport, &url)
@@ -529,6 +558,7 @@ fn run_html(server: &Server, path: &str, html: &str, referrer_policy: Option<&st
         extract(html, path),
         LiveInput::Html(html.to_owned()),
         referrer_policy,
+        upgrade_insecure,
     )
 }
 
@@ -564,6 +594,7 @@ fn run_scripts(
     extraction: Extraction,
     input: LiveInput,
     referrer_policy: Option<&str>,
+    upgrade_insecure: bool,
 ) -> FileOutcome {
     if extraction.module {
         return skipped(path, "ES module test needs module loading");
@@ -690,6 +721,11 @@ fn run_scripts(
                 format!("cannot set the document referrer policy: {error}"),
             );
         }
+    }
+    if upgrade_insecure
+        && let Err(error) = realm.eval("document.__zipUpgradeInsecureRequests = true;")
+    {
+        return failure(path, format!("cannot set the document CSP flag: {error}"));
     }
     // A script can loop forever, such as a custom element constructor that
     // rebuilds the tree it walks. A watchdog thread stops the script when the
@@ -839,11 +875,21 @@ fn frame_source(
         return None;
     }
     let target = resolve_resource(origin, base, url)?;
-    let response = network.fetch_frame_referring(
-        &target.url,
-        request.referrer.as_deref(),
-        &request.referrer_policy,
-    )?;
+    let response = if request.method.eq_ignore_ascii_case("POST") {
+        network.fetch_frame_submission(
+            &target.url,
+            request.referrer.as_deref(),
+            &request.referrer_policy,
+            request.content_type.as_deref(),
+            &request.body,
+        )?
+    } else {
+        network.fetch_frame_referring(
+            &target.url,
+            request.referrer.as_deref(),
+            &request.referrer_policy,
+        )?
+    };
     if std::env::var_os("ZIP_HARNESS_DEBUG").is_some() {
         eprintln!("frame {}: status {}", target.url, response.status);
     }

@@ -8,9 +8,9 @@
 //! `data` accessor of `CharacterData.prototype` and not through the own accessor
 //! of the wrapper, so a live range inside the data collapses to offset 0.
 //!
-//! The methods live on `Node.prototype` with a node type guard, because a
-//! processing instruction has no prototype of its own. An element has its own
-//! `getAttribute` on the wrapper, so it keeps the `Element` behaviour.
+//! The methods live on the `ProcessingInstruction` prototype. An element has
+//! its own attribute methods, so it keeps the `Element` behaviour, and other
+//! nodes do not expose the processing instruction syntax.
 
 use crate::ScriptError;
 use v8::{Local, Object, PinScope};
@@ -266,10 +266,12 @@ const CLASSES: &str = r#"
     return -1;
   }
 
+  // Collected first, then copied onto the ProcessingInstruction prototype
+  // once that prototype exists below.
+  var attributeMethods = Object.create(null);
+
   function define(name, value) {
-    Object.defineProperty(nodeProto, name, {
-      value: value, writable: true, enumerable: true, configurable: true
-    });
+    attributeMethods[name] = value;
   }
 
   define('getAttribute', function (name) {
@@ -354,6 +356,11 @@ const CLASSES: &str = r#"
     ? globalThis.CharacterData.prototype
     : nodeProto;
   ProcessingInstruction.prototype = Object.create(CHARACTER_DATA);
+  for (var methodName in attributeMethods) {
+    Object.defineProperty(ProcessingInstruction.prototype, methodName, {
+      value: attributeMethods[methodName], writable: true, enumerable: true, configurable: true
+    });
+  }
   Object.defineProperty(ProcessingInstruction.prototype, 'constructor', {
     value: ProcessingInstruction, writable: true, configurable: true
   });

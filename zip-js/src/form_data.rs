@@ -37,7 +37,9 @@ const CLASSES: &str = r#"
   // A name and a string value are `USVString`s, so an unpaired surrogate
   // becomes U+FFFD before the entry keeps it.
   function usvString(value) {
-    var text = String(value);
+    // A DOM string keeps a lone surrogate as a private-use code point outside
+    // plane 0; a USVString turns it into the replacement character.
+    var text = String(value).replace(/[\u{f0000}-\u{f07ff}]/gu, '\ufffd');
     if (typeof text.toWellFormed === 'function') {
       return text.toWellFormed();
     }
@@ -191,7 +193,39 @@ const CLASSES: &str = r#"
     entries.push([dirnameAttribute(control), directionOf(control, text)]);
   }
 
-  function appendControl(entries, control, form) {
+  function asciiLowerText(text) {
+    return String(text).replace(/[A-Z]/g, function (character) {
+      return String.fromCharCode(character.charCodeAt(0) + 32);
+    });
+  }
+
+  function wrapTextareaValue(control, text) {
+    if (control === null || control === undefined || typeof control.getAttribute !== 'function') {
+      return text;
+    }
+    var wrap = control.getAttribute('wrap');
+    if (wrap === null || asciiLowerText(String(wrap)) !== 'hard') return text;
+    var colsText = control.getAttribute('cols');
+    var cols = colsText === null ? 20 : Number(String(colsText).trim());
+    if (!(cols > 0)) cols = 20;
+    var lines = String(text).split(/\r\n?|\n/);
+    var out = [];
+    for (var index = 0; index < lines.length; index++) {
+      var line = lines[index];
+      if (line.length <= cols) {
+        out.push(line);
+        continue;
+      }
+      while (line.length > cols) {
+        out.push(line.slice(0, cols));
+        line = line.slice(cols);
+      }
+      out.push(line);
+    }
+    return out.join('\r\n');
+  }
+
+  function appendControl(entries, control, form, charset) {
     if (control === null || control === undefined) {
       return;
     }
@@ -210,10 +244,7 @@ const CLASSES: &str = r#"
     if (name === undefined || name === null || String(name) === '' || control.disabled === true) {
       return;
     }
-    if (String(name) === '_charset_') {
-      entries.push(['_charset_', 'UTF-8']);
-      return;
-    }
+    name = usvString(name);
     var type = control.type;
     if (type === undefined || type === null) {
       type = typeof control.getAttribute === 'function'
@@ -225,13 +256,24 @@ const CLASSES: &str = r#"
         control.nodeName.toLowerCase() === 'button') {
       type = 'submit';
     }
+    var loweredName = String(name).replace(/[A-Z]/g, function (character) {
+      return String.fromCharCode(character.charCodeAt(0) + 32);
+    });
+    if (type === 'hidden' && loweredName === '_charset_') {
+      var explicit = typeof control.getAttribute === 'function'
+        ? control.getAttribute('value') : null;
+      if (explicit === null) {
+        entries.push([String(name), charset === undefined || charset === null ? 'UTF-8' : String(charset)]);
+        return;
+      }
+    }
     if (type === 'submit' || type === 'button' || type === 'image' || type === 'reset') {
       return;
     }
     if (type === 'checkbox' || type === 'radio') {
       if (control.checked === true) {
         entries.push([String(name),
-                    String(control.value === undefined ? 'on' : control.value)]);
+                    usvString(control.value === undefined ? 'on' : control.value)]);
       }
       return;
     }
@@ -253,13 +295,16 @@ const CLASSES: &str = r#"
       if (options !== null && options !== undefined) {
         for (var option = 0; option < options.length; option++) {
           if (options[option].selected === true) {
-            entries.push([String(name), String(options[option].value)]);
+            entries.push([String(name), usvString(options[option].value)]);
           }
         }
       }
       return;
     }
     var text = controlValue(control);
+    if (typeof control.localName === 'string' && control.localName.toLowerCase() === 'textarea') {
+      text = wrapTextareaValue(control, text);
+    }
     entries.push([String(name), text]);
     appendDirname(entries, control, type, text);
   }
@@ -296,6 +341,8 @@ const CLASSES: &str = r#"
     if (form !== undefined && form !== null && FIRING_FORM.has(form)) {
       throw invalidState("Failed to construct 'FormData': a formdata event is already running");
     }
+    var encoding = arguments.length > 2 && typeof arguments[2] === 'string'
+      ? arguments[2] : 'UTF-8';
     var entries = [];
     var controls = [];
     if (form !== undefined && form !== null) {
@@ -360,7 +407,7 @@ const CLASSES: &str = r#"
         }
         submitterEntries = null;
       }
-      appendControl(entries, controls[index], form);
+      appendControl(entries, controls[index], form, encoding);
     }
     // A button that names the form from outside it comes before the controls.
     if (submitterEntries !== null && submitterEntries.length > 0) {
@@ -477,9 +524,121 @@ const CLASSES: &str = r#"
     }
   }
 
+  function canonicalEncoding(label) {
+    var lower = asciiLowerText(String(label).trim());
+    if (lower === '' || lower === 'utf-8' || lower === 'utf8' ||
+        lower === 'unicode-1-1-utf-8') return 'UTF-8';
+    if (lower === 'iso-8859-1' || lower === 'latin1' || lower === 'iso8859-1' ||
+        lower === 'windows-1252' || lower === 'cp1252' || lower === 'us-ascii' ||
+        lower === 'ascii') return 'windows-1252';
+    return String(label).trim();
+  }
+
+  function submissionEncoding(form) {
+    if (form === null || form === undefined) return 'UTF-8';
+    var raw = typeof form.acceptCharset === 'string' ? form.acceptCharset : '';
+    var labels = raw.split(',');
+    for (var index = 0; index < labels.length; index++) {
+      if (labels[index].trim() !== '') return canonicalEncoding(labels[index]);
+    }
+    var document_ = form.ownerDocument;
+    if (document_ !== null && document_ !== undefined &&
+        typeof document_.characterSet === 'string' && document_.characterSet !== '') {
+      return canonicalEncoding(document_.characterSet);
+    }
+    return 'UTF-8';
+  }
+
+  var CP1252_HIGH = {
+    0x20AC: 0x80, 0x201A: 0x82, 0x0192: 0x83, 0x201E: 0x84, 0x2026: 0x85,
+    0x2020: 0x86, 0x2021: 0x87, 0x02C6: 0x88, 0x2030: 0x89, 0x0160: 0x8A,
+    0x2039: 0x8B, 0x0152: 0x8C, 0x017D: 0x8E, 0x2018: 0x91, 0x2019: 0x92,
+    0x201C: 0x93, 0x201D: 0x94, 0x2022: 0x95, 0x2013: 0x96, 0x2014: 0x97,
+    0x02DC: 0x98, 0x2122: 0x99, 0x0161: 0x9A, 0x203A: 0x9B, 0x0153: 0x9C,
+    0x017E: 0x9E, 0x0178: 0x9F
+  };
+
+  function encodingKey(encoding) {
+    var lower = asciiLowerText(String(encoding === undefined || encoding === null
+      ? 'UTF-8' : encoding).trim());
+    if (lower === 'windows-1252' || lower === 'iso-8859-1' || lower === 'latin1' ||
+        lower === 'cp1252' || lower === 'iso8859-1') return 'windows-1252';
+    return 'utf-8';
+  }
+
+  function normalizeLineEndings(text) {
+    return String(text).replace(/\r\n|\r|\n/g, '\r\n');
+  }
+
+  function utf8Bytes(text) {
+    var value = usvString(text);
+    var bytes = [];
+    for (var index = 0; index < value.length; index++) {
+      var code = value.codePointAt(index);
+      if (code > 0xFFFF) index += 1;
+      if (code < 0x80) {
+        bytes.push(code);
+      } else if (code < 0x800) {
+        bytes.push(0xC0 | (code >> 6), 0x80 | (code & 0x3F));
+      } else if (code < 0x10000) {
+        bytes.push(0xE0 | (code >> 12), 0x80 | ((code >> 6) & 0x3F),
+          0x80 | (code & 0x3F));
+      } else {
+        bytes.push(0xF0 | (code >> 18), 0x80 | ((code >> 12) & 0x3F),
+          0x80 | ((code >> 6) & 0x3F), 0x80 | (code & 0x3F));
+      }
+    }
+    return bytes;
+  }
+
+  function charsetBytes(text, encoding) {
+    if (encodingKey(encoding) === 'utf-8') return utf8Bytes(text);
+    var value = usvString(text);
+    var bytes = [];
+    for (var index = 0; index < value.length; index++) {
+      var code = value.codePointAt(index);
+      if (code > 0xFFFF) index += 1;
+      var byte = null;
+      if (code <= 0xFF) byte = code;
+      else if (CP1252_HIGH[code] !== undefined) byte = CP1252_HIGH[code];
+      if (byte === null) {
+        var reference = '&#' + code + ';';
+        for (var at = 0; at < reference.length; at++) {
+          bytes.push(reference.charCodeAt(at));
+        }
+      } else {
+        bytes.push(byte);
+      }
+    }
+    return bytes;
+  }
+
+  function binaryString(bytes) {
+    var out = '';
+    for (var index = 0; index < bytes.length; index += 0x2000) {
+      var chunk = bytes.slice(index, Math.min(index + 0x2000, bytes.length));
+      out += String.fromCharCode.apply(null, chunk);
+    }
+    return out;
+  }
+
   // One component of a urlencoded body. A space is a `+`, as the encoding says.
-  function encodeComponent(text) {
-    return encodeURIComponent(String(text)).replace(/%20/g, '+');
+  function encodeComponent(text, encoding) {
+    var bytes = charsetBytes(normalizeLineEndings(String(text)), encoding);
+    var out = '';
+    for (var index = 0; index < bytes.length; index++) {
+      var byte = bytes[index];
+      if (byte === 0x20) {
+        out += '+';
+      } else if ((byte >= 0x30 && byte <= 0x39) || (byte >= 0x41 && byte <= 0x5A) ||
+                 (byte >= 0x61 && byte <= 0x7A) || byte === 0x2A || byte === 0x2D ||
+                 byte === 0x2E || byte === 0x5F) {
+        out += String.fromCharCode(byte);
+      } else {
+        out += '%' + (byte < 16 ? '0' : '') + byte.toString(16).toUpperCase();
+      }
+    }
+    return out;
   }
 
   // A file entry travels as its name in the urlencoded form.
@@ -491,13 +650,117 @@ const CLASSES: &str = r#"
     return String(value);
   }
 
-  function queryOf(data) {
+  function queryOf(data, encoding) {
     var parts = [];
     var list = data.entries();
     for (var step = list.next(); step.done !== true; step = list.next()) {
-      parts.push(encodeComponent(step.value[0]) + '=' + encodeComponent(entryText(step.value[1])));
+      parts.push(encodeComponent(step.value[0], encoding) + '=' +
+        encodeComponent(entryText(step.value[1]), encoding));
     }
     return parts.join('&');
+  }
+
+  function normalizeEntryText(value) {
+    if (value !== null && typeof value === 'object' &&
+        typeof value.name === 'string' && typeof value.size === 'number') {
+      return normalizeLineEndings(String(value.name));
+    }
+    return normalizeLineEndings(String(value));
+  }
+
+  function escapeMultipartName(text, normalize) {
+    var value = normalize ? normalizeLineEndings(String(text)) : String(text);
+    return value.replace(/\r/g, '%0D').replace(/\n/g, '%0A').replace(/"/g, '%22');
+  }
+
+  function multipartBody(data, encoding) {
+    var boundary = '----ZipFormBoundary7MA4YWxkTrZu0gW';
+    var bytes = [];
+    function pushText(text) {
+      var encoded = charsetBytes(String(text), encoding);
+      for (var at = 0; at < encoded.length; at++) bytes.push(encoded[at]);
+    }
+    var list = data.entries();
+    for (var step = list.next(); step.done !== true; step = list.next()) {
+      var name = step.value[0];
+      var value = step.value[1];
+      pushText('--' + boundary + '\r\n');
+      if (typeof Blob === 'function' && value instanceof Blob) {
+        var isFile = typeof File !== 'undefined' && value instanceof File;
+        var filename = isFile
+          ? String(value.name === undefined || value.name === null ? '' : value.name)
+          : 'blob';
+        var type = typeof value.type === 'string' && value.type !== ''
+          ? value.type : 'application/octet-stream';
+        pushText('Content-Disposition: form-data; name="' +
+          escapeMultipartName(name, true) + '"; filename="' +
+          escapeMultipartName(filename, false) + '"\r\nContent-Type: ' + type + '\r\n\r\n');
+        if (typeof Blob.__bytes === 'function') {
+          var fileBytes = Blob.__bytes(value);
+          for (var at = 0; at < fileBytes.length; at++) bytes.push(Number(fileBytes[at]) & 0xFF);
+        }
+        pushText('\r\n');
+      } else {
+        pushText('Content-Disposition: form-data; name="' +
+          escapeMultipartName(name, true) + '"\r\n\r\n');
+        pushText(normalizeLineEndings(String(value)));
+        pushText('\r\n');
+      }
+    }
+    pushText('--' + boundary + '--\r\n');
+    return {
+      contentType: 'multipart/form-data; boundary=' + boundary,
+      body: binaryString(bytes)
+    };
+  }
+
+  function submissionPayload(form, data, encoding) {
+    var enctype = String(enctypeOf(form)).toLowerCase();
+    if (enctype === 'multipart/form-data') return multipartBody(data, encoding);
+    if (enctype === 'text/plain') {
+      var lines = [];
+      var list = data.entries();
+      for (var step = list.next(); step.done !== true; step = list.next()) {
+        var name = normalizeEntryText(step.value[0]);
+        var value = normalizeEntryText(entryText(step.value[1]));
+        lines.push(name + '=' + value);
+      }
+      var text = lines.length === 0 ? '' : lines.join('\r\n') + '\r\n';
+      return { contentType: 'text/plain', body: binaryString(charsetBytes(text, encoding)) };
+    }
+    return {
+      contentType: 'application/x-www-form-urlencoded',
+      body: queryOf(data, encoding)
+    };
+  }
+
+  function encodeActionUrl(address, encoding) {
+    if (encodingKey(encoding) === 'utf-8') return String(address);
+    // Percent-encoded UTF-8 bytes of the action URL decode to characters and
+    // encode again in the submission encoding.
+    var source = String(address).replace(/(?:%[89A-Fa-f][0-9A-Fa-f])+/g,
+      function (sequence) {
+        try {
+          return decodeURIComponent(sequence);
+        } catch (error) {
+          return sequence;
+        }
+      });
+    var text = usvString(source);
+    var out = '';
+    for (var index = 0; index < text.length; index++) {
+      var code = text.codePointAt(index);
+      if (code > 0xFFFF) index += 1;
+      if (code < 0x80) {
+        out += String.fromCharCode(code);
+      } else {
+        var bytes = charsetBytes(String.fromCodePoint(code), encoding);
+        for (var at = 0; at < bytes.length; at++) {
+          out += '%' + (bytes[at] < 16 ? '0' : '') + bytes[at].toString(16).toUpperCase();
+        }
+      }
+    }
+    return out;
   }
 
   // The query goes before the fragment, and joins the query of the action.
@@ -523,10 +786,10 @@ const CLASSES: &str = r#"
 
   // A submission the realm cannot perform alone reaches the host through this
   // hook. A host with no navigation refuses, and the realm keeps the fallbacks.
-  function submitToHost(form, data, method, target, url) {
+  function submitToHost(form, data, method, target, url, encoding) {
     if (typeof globalThis.__zipFormSubmitRequest !== 'function') return false;
     return globalThis.__zipFormSubmitRequest(
-      absoluteAddress(form, url), method, target, enctypeOf(form), queryOf(data)) === true;
+      url, method, target, enctypeOf(form), queryOf(data, encoding)) === true;
   }
 
   function formNavigationWindow(target) {
@@ -607,13 +870,15 @@ const CLASSES: &str = r#"
 
   function submitForm(form, submitter) {
     if (form === null || form === undefined) return;
-    var data = new FormData(form, submitter);
+    var encoding = submissionEncoding(form);
+    var data = new FormData(form, submitter, encoding);
     var method = submissionMethod(form, submitter);
     // A dialog submission closes a dialog, which belongs to the host.
     if (method === 'dialog') return;
     var target = submissionTarget(form, submitter);
     var address = submissionAddress(form, submitter);
-    var query = queryOf(data);
+    var query = queryOf(data, encoding);
+    var payload = method === 'post' ? submissionPayload(form, data, encoding) : null;
     var url;
     if (method === 'get') {
       url = withQuery(address, query);
@@ -625,6 +890,7 @@ const CLASSES: &str = r#"
     } else {
       url = address;
     }
+    url = encodeActionUrl(absoluteAddress(form, url), encoding);
     var actionAttribute = submitterAttribute(submitter, 'formaction');
     if (actionAttribute === null && typeof form.getAttribute === 'function') {
       actionAttribute = form.getAttribute('action');
@@ -637,13 +903,14 @@ const CLASSES: &str = r#"
       var sourceElement = submitter !== null && submitter !== undefined
         ? submitter : form;
       navigationWindow.__zipNavigationNavigate(
-        absoluteAddress(form, url), {
+        url, {
           type: replace ? 'replace' : 'push',
           replace: replace,
           crossDocument: true,
           userInitiated: globalThis.__zipUserInitiatedClick === true,
           sourceElement: sourceElement,
-          formData: method === 'post' ? data : null
+          formData: method === 'post' ? data : null,
+          formSubmission: payload
         });
       return;
     }
@@ -652,12 +919,12 @@ const CLASSES: &str = r#"
     // A `POST` carries a body the frame loader cannot send, and a navigation of
     // the page itself needs the engine, so both ask the host first.
     if (method === 'post' || hostTarget) {
-      if (submitToHost(form, data, method, target, url)) return;
+      if (submitToHost(form, data, method, target, url, encoding)) return;
       if (method === 'post') return;
     }
     if (target === '_blank') {
       if (typeof globalThis.open === 'function') {
-        globalThis.open(absoluteAddress(form, url), '_blank');
+        globalThis.open(url, '_blank');
       }
       return;
     }
@@ -665,7 +932,7 @@ const CLASSES: &str = r#"
         globalThis.__zipNavigateFrame(target, url) === true) {
       return;
     }
-    if (openNamedTarget(form, target, absoluteAddress(form, url))) {
+    if (openNamedTarget(form, target, url)) {
       return;
     }
     // `_self`, `_parent` and `_top` need the navigation of the host.
@@ -843,6 +1110,35 @@ const CLASSES: &str = r#"
     value: 'FormDataEvent', configurable: true
   });
   globalThis.FormDataEvent = FormDataEvent;
+
+  function SubmitEvent(type, init) {
+    if (!new.target) {
+      throw new TypeError("Failed to construct 'SubmitEvent': use 'new'");
+    }
+    if (arguments.length < 1) {
+      throw new TypeError("Failed to construct 'SubmitEvent': 1 argument required");
+    }
+    if (Object.getPrototypeOf(SubmitEvent.prototype) !== Event.prototype) {
+      Object.setPrototypeOf(SubmitEvent.prototype, Event.prototype);
+    }
+    var submitter = null;
+    if (init !== null && init !== undefined && typeof init === 'object' &&
+        init.submitter !== null && init.submitter !== undefined) {
+      if (typeof init.submitter !== 'object' || init.submitter.nodeType !== 1) {
+        throw new TypeError("Failed to construct 'SubmitEvent': submitter is not an element");
+      }
+      submitter = init.submitter;
+    }
+    var event = Reflect.construct(Event, [type, init], new.target);
+    Object.defineProperty(event, 'submitter', {
+      value: submitter, enumerable: true, configurable: true
+    });
+    return event;
+  }
+  Object.defineProperty(SubmitEvent.prototype, Symbol.toStringTag, {
+    value: 'SubmitEvent', configurable: true
+  });
+  globalThis.SubmitEvent = SubmitEvent;
 })();
 "#;
 

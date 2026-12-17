@@ -45,8 +45,14 @@ Object.defineProperty(AudioNode.prototype, 'channelCount', {
   set: function (value) {
     var count = toULong(value);
     var limit = this._maxChannelCount === undefined ? MAX_CHANNELS : this._maxChannelCount;
-    if (count < 1 || count > limit) {
+    if (count < 1) {
       throw audioDomError('NotSupportedError', 'The channel count is out of range');
+    }
+    if (count > limit) {
+      if (this._interfaceName === 'AudioDestinationNode') {
+        throw audioDomError('IndexSizeError', 'The channel count is above the maximum');
+      }
+      throw audioDomError('NotSupportedError', 'The channel count is above the maximum');
     }
     if (this._fixedChannelCount && count !== this._channelCount) {
       throw audioDomError('InvalidStateError', 'The channel count is fixed');
@@ -172,11 +178,16 @@ AudioNode.prototype.disconnect = function (destination, output, input) {
     if (outParam !== null && outParam >= this._numberOfOutputs) {
       throw audioDomError('IndexSizeError', 'The output index is out of range');
     }
+    var removedParam = false;
     for (var index = destination._inputs.length - 1; index >= 0; --index) {
       var entry = destination._inputs[index];
       if (entry.node === this && (outParam === null || entry.output === outParam)) {
         destination._inputs.splice(index, 1);
+        removedParam = true;
       }
+    }
+    if (!removedParam) {
+      throw audioDomError('InvalidAccessError', 'The nodes are not connected');
     }
     return;
   }
@@ -194,6 +205,7 @@ AudioNode.prototype.disconnect = function (destination, output, input) {
   if (inNode !== null && inNode >= destination._numberOfInputs) {
     throw audioDomError('IndexSizeError', 'The input index is out of range');
   }
+  var removedNode = false;
   for (var slot = 0; slot < destination._inputs.length; ++slot) {
     if (inNode !== null && slot !== inNode) {
       continue;
@@ -203,8 +215,12 @@ AudioNode.prototype.disconnect = function (destination, output, input) {
       var item = list[i];
       if (item.node === this && (outNode === null || item.output === outNode)) {
         list.splice(i, 1);
+        removedNode = true;
       }
     }
+  }
+  if (!removedNode) {
+    throw audioDomError('InvalidAccessError', 'The nodes are not connected');
   }
 };
 
@@ -234,14 +250,14 @@ function applyNodeOptions(node, options) {
   if (!isObject(options)) {
     throw audioTypeError("Failed to construct the node: the provided value is not of type 'AudioNodeOptions'");
   }
-  if (hasMember(options, 'channelCount')) {
+  if (hasMember(options, 'channelCount') && options.channelCount !== undefined) {
     node.channelCount = options.channelCount;
   }
-  if (hasMember(options, 'channelCountMode')) {
+  if (hasMember(options, 'channelCountMode') && options.channelCountMode !== undefined) {
     checkEnum(options.channelCountMode, CHANNEL_MODES, 'channel count mode');
     node.channelCountMode = options.channelCountMode;
   }
-  if (hasMember(options, 'channelInterpretation')) {
+  if (hasMember(options, 'channelInterpretation') && options.channelInterpretation !== undefined) {
     checkEnum(options.channelInterpretation, CHANNEL_INTERPRETATIONS, 'channel interpretation');
     node.channelInterpretation = options.channelInterpretation;
   }
@@ -259,7 +275,6 @@ function requireContext(context, name) {
 function AudioDestinationNode(context, channels) {
   AudioNode.call(this, context, 1, 1, channels, 'explicit', 'speakers');
   this._interfaceName = 'AudioDestinationNode';
-  this._fixedChannelCount = true;
   this._fixedChannelCountMode = true;
   this._maxChannelCount = MAX_CHANNELS;
 }
@@ -309,6 +324,15 @@ AudioScheduledSourceNode.prototype.stop = function (when) {
   }
   this._stopFrame = Math.round(time * this._context._sampleRate);
 };
+
+function sourceIsActive(node, context) {
+  if (!node._started || node._ended) {
+    return false;
+  }
+  var start = context._quantumStart;
+  var end = start + context._quantum;
+  return node._startFrame < end && node._stopFrame > start;
+}
 
 // Fires `ended` for every source whose stop frame the quantum passed.
 function advanceSources(context, startFrame, count) {
@@ -390,7 +414,7 @@ function ConstantSourceNode(context, options) {
 ConstantSourceNode.prototype = Object.create(AudioScheduledSourceNode.prototype);
 ConstantSourceNode.prototype.constructor = ConstantSourceNode;
 ConstantSourceNode.prototype._process = function (inputs, outputs, start, count) {
-  if (!this._started) {
+  if (!this._started || outputs[0].length === 0) {
     return;
   }
   var output = outputs[0];
@@ -421,6 +445,7 @@ function AudioBufferSourceNode(context, options) {
   this._position = null;
   this._consumed = 0;
   this._startExact = 0;
+  this._bufferSet = false;
   this.playbackRate = new AudioParam(this, 'playbackRate', 1, -MOST_POSITIVE_FLOAT, MOST_POSITIVE_FLOAT, 'k-rate', true);
   this.detune = new AudioParam(this, 'detune', 0, -MOST_POSITIVE_FLOAT, MOST_POSITIVE_FLOAT, 'k-rate', true);
   applyNodeOptions(this, options);
@@ -453,6 +478,12 @@ Object.defineProperty(AudioBufferSourceNode.prototype, 'buffer', {
   set: function (value) {
     if (value !== null && !(value instanceof AudioBuffer)) {
       throw audioTypeError('The buffer is not an AudioBuffer');
+    }
+    if (value !== null) {
+      if (this._bufferSet) {
+        throw audioDomError('InvalidStateError', 'The buffer has already been set');
+      }
+      this._bufferSet = true;
     }
     if (this._started && value !== null) {
       acquireAudioBuffer(value);
@@ -512,12 +543,23 @@ AudioBufferSourceNode.prototype.start = function (when, offset, duration) {
   this._consumed = 0;
   if (this._buffer !== null) {
     acquireAudioBuffer(this._buffer);
+  } else {
+    var node = this;
+    Promise.resolve().then(function () {
+      if (node._buffer === null && !node._ended) {
+        node._ended = true;
+        node.dispatchEvent(new Event('ended'));
+      }
+    });
   }
 };
 
 AudioBufferSourceNode.prototype._process = function (inputs, outputs, start, count) {
   var output = outputs[0];
   var channels = output.length;
+  if (channels === 0) {
+    return;
+  }
   for (var channel = 0; channel < channels; ++channel) {
     output[channel].fill(0);
   }
@@ -593,6 +635,11 @@ AudioBufferSourceNode.prototype._process = function (inputs, outputs, start, cou
     this._consumed += Math.abs(step);
   }
   this._position = position;
+  if (!this._ended && position !== null) {
+    if ((!looping && (position < 0 || position >= frames)) || this._consumed >= consumedLimit) {
+      endSource(this);
+    }
+  }
 };
 
 // ---------------------------------------------------------------------------
@@ -600,45 +647,78 @@ AudioBufferSourceNode.prototype._process = function (inputs, outputs, start, cou
 
 function PeriodicWave(context, options) {
   requireContext(context, 'PeriodicWave');
+  if (!isObject(options)) {
+    throw audioTypeError("Failed to construct 'PeriodicWave': the provided value is not of type 'PeriodicWaveOptions'");
+  }
   Object.defineProperty(this, '_context', { value: context, writable: true, configurable: true });
   var real = dictMember(options, 'real');
   var imag = dictMember(options, 'imag');
-  var disable = dictMember(options, 'disableNormalization') === true;
-  var length = Math.max(real === undefined ? 0 : real.length, imag === undefined ? 0 : imag.length);
-  var table = new Float32Array(QUANTUM * 4);
-  var sampleRate = context._sampleRate;
-  var nyquist = Math.floor(length / 2);
-  // A band-limited table: the harmonic series is summed directly, which is
-  // exact for the low frequencies the cases use.
-  for (var index = 0; index < table.length; ++index) {
-    var time = index / table.length;
-    var value = 0;
-    for (var harmonic = 1; harmonic <= nyquist; ++harmonic) {
-      var a = real !== undefined && harmonic < real.length ? real[harmonic] : 0;
-      var b = imag !== undefined && harmonic < imag.length ? imag[harmonic] : 0;
-      if (a !== 0) {
-        value += a * Math.cos(2 * Math.PI * harmonic * time);
-      }
-      if (b !== 0) {
-        value += b * Math.sin(2 * Math.PI * harmonic * time);
-      }
-    }
-    table[index] = value;
+  var realLength = real === undefined ? -1 : toULong(real.length);
+  var imagLength = imag === undefined ? -1 : toULong(imag.length);
+  var length = Math.max(realLength, imagLength);
+  if ((realLength >= 0 && imagLength >= 0 && realLength !== imagLength) || length < 2) {
+    throw audioDomError('IndexSizeError', 'The harmonic arrays have an invalid length');
   }
-  if (!disable) {
+  for (var valueIndex = 0; valueIndex < length; ++valueIndex) {
+    if (real !== undefined && !isFinite(Number(real[valueIndex]))) {
+      throw audioTypeError('The harmonic values must be finite');
+    }
+    if (imag !== undefined && !isFinite(Number(imag[valueIndex]))) {
+      throw audioTypeError('The harmonic values must be finite');
+    }
+  }
+  var disable = dictMember(options, 'disableNormalization') === true;
+  var sampleRate = context._sampleRate;
+  var coefficients = [];
+  for (var harmonic = 1; harmonic < length; ++harmonic) {
+    var a = real === undefined ? 0 : Number(real[harmonic]);
+    var b = imag === undefined ? 0 : Number(imag[harmonic]);
+    if (a !== 0 || b !== 0) {
+      coefficients.push({ harmonic: harmonic, real: a, imag: b });
+    }
+  }
+  Object.defineProperty(this, '_coefficients', { value: coefficients, writable: true, configurable: true });
+  Object.defineProperty(this, '_length', { value: length, writable: true, configurable: true });
+  Object.defineProperty(this, '_disableNormalization', { value: disable, writable: true, configurable: true });
+  Object.defineProperty(this, '_table', { value: null, writable: true, configurable: true });
+  Object.defineProperty(this, '_sampleRate', { value: sampleRate, writable: true, configurable: true });
+}
+PeriodicWave.prototype._ensureTable = function () {
+  if (this._table !== null) {
+    return this._table;
+  }
+  var size = 8192;
+  while (size < this._length * 4 && size < 65536) {
+    size <<= 1;
+  }
+  var table = new Float32Array(size);
+  var coefficients = this._coefficients;
+  for (var index = 0; index < coefficients.length; ++index) {
+    var entry = coefficients[index];
+    var scale = 2 * Math.PI * entry.harmonic / size;
+    for (var sample = 0; sample < size; ++sample) {
+      var angle = scale * sample;
+      table[sample] += entry.real * Math.cos(angle) + entry.imag * Math.sin(angle);
+    }
+  }
+  if (!this._disableNormalization) {
     var peak = 0;
-    for (var index = 0; index < table.length; ++index) {
+    for (var index = 0; index < size; ++index) {
       peak = Math.max(peak, Math.abs(table[index]));
     }
     if (peak > 0) {
-      for (var index = 0; index < table.length; ++index) {
+      for (var index = 0; index < size; ++index) {
         table[index] = f32(table[index] / peak);
       }
     }
+  } else {
+    for (var index = 0; index < size; ++index) {
+      table[index] = f32(table[index]);
+    }
   }
-  Object.defineProperty(this, '_table', { value: table, writable: true, configurable: true });
-  Object.defineProperty(this, '_sampleRate', { value: sampleRate, writable: true, configurable: true });
-}
+  this._table = table;
+  return table;
+};
 Object.defineProperty(PeriodicWave.prototype, Symbol.toStringTag, {
   value: 'PeriodicWave', configurable: true
 });
@@ -698,11 +778,14 @@ OscillatorNode.prototype.setPeriodicWave = function (wave) {
 };
 
 OscillatorNode.prototype._process = function (inputs, outputs, start, count) {
+  if (outputs[0].length === 0) {
+    return;
+  }
   var output = outputs[0][0];
   var rate = this._context._sampleRate;
   var phase = this._phase;
   var type = this._type;
-  var table = this._wave === null ? null : this._wave._table;
+  var table = this._wave === null ? null : this._wave._ensureTable();
   for (var index = 0; index < count; ++index) {
     var frame = start + index;
     if (!this._started || frame < this._startFrame || frame >= this._stopFrame) {
@@ -710,9 +793,11 @@ OscillatorNode.prototype._process = function (inputs, outputs, start, count) {
     }
     var frequency = this.frequency.sampleValue(index, rate);
     var detune = this.detune.sampleValue(index, rate);
+    var effective = frequency * Math.pow(2, detune / 1200);
     var value;
     if (table !== null) {
-      var position = (phase - Math.floor(phase)) * table.length;
+      var cycle = phase - Math.floor(phase);
+      var position = cycle * table.length;
       var lower = Math.floor(position) % table.length;
       var upper = (lower + 1) % table.length;
       var fraction = position - Math.floor(position);
@@ -726,8 +811,11 @@ OscillatorNode.prototype._process = function (inputs, outputs, start, count) {
     } else {
       value = 2 * Math.abs(2 * (phase - Math.floor(phase + 0.5))) - 1;
     }
+    if (!(Math.abs(effective) < rate / 2)) {
+      value = 0;
+    }
     output[index] = f32(output[index] + value);
-    phase += (frequency * Math.pow(2, detune / 1200)) / rate;
+    phase += effective / rate;
     if (phase > 1e9 || phase < -1e9) {
       phase = phase % 1;
     }
@@ -742,10 +830,14 @@ function DelayNode(context, options) {
   requireContext(context, 'DelayNode');
   AudioNode.call(this, context, 1, 1, 2, 'max', 'speakers');
   this._interfaceName = 'DelayNode';
-  var maxDelay = dictMember(options, 'maxDelayTime') === undefined ? 1 : Number(dictMember(options, 'maxDelayTime'));
-  if (!isFinite(maxDelay) || maxDelay < 0) {
+  var rawDelay = dictMember(options, 'maxDelayTime') === undefined ? 1 : Number(dictMember(options, 'maxDelayTime'));
+  if (!isFinite(rawDelay)) {
+    throw audioTypeError('The maximum delay time is not finite');
+  }
+  if (rawDelay <= 0 || rawDelay >= 180) {
     throw audioDomError('NotSupportedError', 'The maximum delay time is invalid');
   }
+  var maxDelay = rawDelay;
   this._maxDelay = maxDelay;
   this.delayTime = new AudioParam(this, 'delayTime', 0, 0, maxDelay, 'a-rate', false);
   var size = Math.max(1, Math.ceil(maxDelay * context._sampleRate) + 1);
@@ -782,8 +874,13 @@ DelayNode.prototype._process = function (inputs, outputs, start, count) {
       var delayed = this._buffer[lower * 2 + Math.min(channel, 1)] * (1 - fraction)
           + this._buffer[upper * 2 + Math.min(channel, 1)] * fraction;
       output[channel][index] = f32(output[channel][index] + delayed);
-      var dry = input === null ? 0 : input[Math.min(channel, input.length - 1)][index];
-      this._buffer[write * 2 + Math.min(channel, 1)] = f32(dry);
+    }
+    for (var writeChannel = 0; writeChannel < 2; ++writeChannel) {
+      var dry = 0;
+      if (input !== null && input.length > 0) {
+        dry = input[Math.min(writeChannel, input.length - 1)][index];
+      }
+      this._buffer[write * 2 + writeChannel] = f32(dry);
     }
     write = (write + 1) % size;
   }
@@ -906,18 +1003,35 @@ StereoPannerNode.prototype._process = function (inputs, outputs, start, count) {
     }
     var left;
     var right;
-    if (pan <= 0) {
-      left = Math.cos((pan + 1) * Math.PI / 4);
-      right = Math.sin((pan + 1) * Math.PI / 4);
+    if (input.length === 1) {
+      var panRadian = (pan * 0.5 + 0.5) * Math.PI / 2;
+      left = Math.cos(panRadian);
+      right = Math.sin(panRadian);
+      var mono = input[0][index];
+      output[0][index] = f32(output[0][index] + f32(mono * left));
+      if (output.length > 1) {
+        output[1][index] = f32(output[1][index] + f32(mono * right));
+      }
     } else {
-      left = Math.cos((pan + 1) * Math.PI / 4);
-      right = Math.sin((pan + 1) * Math.PI / 4);
-    }
-    var mono = input[0][index];
-    var inLeft = input.length > 1 ? input[1][index] : mono;
-    output[0][index] = f32(output[0][index] + f32(mono * left));
-    if (output.length > 1) {
-      output[1][index] = f32(output[1][index] + f32(inLeft * right));
+      var inLeft = input[0][index];
+      var inRight = input[1][index];
+      if (pan <= 0) {
+        var stereoLeft = (pan + 1) * Math.PI / 2;
+        left = Math.cos(stereoLeft);
+        right = Math.sin(stereoLeft);
+        output[0][index] = f32(output[0][index] + f32(inLeft + inRight * left));
+        if (output.length > 1) {
+          output[1][index] = f32(output[1][index] + f32(inRight * right));
+        }
+      } else {
+        var stereoRight = pan * Math.PI / 2;
+        left = Math.cos(stereoRight);
+        right = Math.sin(stereoRight);
+        output[0][index] = f32(output[0][index] + f32(inLeft * left));
+        if (output.length > 1) {
+          output[1][index] = f32(output[1][index] + f32(inRight + inLeft * right));
+        }
+      }
     }
   }
 };
@@ -1199,20 +1313,44 @@ function IIRFilterNode(context, options) {
   }
   var feedforward = options.feedforward;
   var feedback = options.feedback;
-  if (feedforward === undefined || feedback === undefined) {
+  if (feedforward === undefined || feedback === undefined || feedforward === null || feedback === null) {
     throw audioTypeError("Failed to construct 'IIRFilterNode': required member is not present");
   }
-  if (feedforward.length < 1 || feedback.length < 1) {
-    throw audioDomError('InvalidStateError', 'The filter coefficients are empty');
+  var ff = Array.from(feedforward, Number);
+  var fb = Array.from(feedback, Number);
+  if (ff.length < 1 || fb.length < 1) {
+    throw audioDomError('NotSupportedError', 'The filter coefficients are empty');
   }
-  if (feedback[0] === 0) {
+  if (ff.length > 20 || fb.length > 20) {
+    throw audioDomError('NotSupportedError', 'The filter has too many coefficients');
+  }
+  for (var coefficient = 0; coefficient < ff.length; ++coefficient) {
+    if (!isFinite(ff[coefficient])) {
+      throw audioTypeError('The feedforward coefficients must be finite');
+    }
+  }
+  for (var coefficient = 0; coefficient < fb.length; ++coefficient) {
+    if (!isFinite(fb[coefficient])) {
+      throw audioTypeError('The feedback coefficients must be finite');
+    }
+  }
+  var nonZero = false;
+  for (var index = 0; index < ff.length; ++index) {
+    if (ff[index] !== 0) {
+      nonZero = true;
+    }
+  }
+  if (!nonZero) {
+    throw audioDomError('InvalidStateError', 'The feedforward coefficients are all zero');
+  }
+  if (fb[0] === 0) {
     throw audioDomError('InvalidStateError', 'The first feedback coefficient is zero');
   }
   AudioNode.call(this, context, 1, 1, 2, 'max', 'speakers');
   this._interfaceName = 'IIRFilterNode';
-  this._feedforward = Array.from(feedforward);
-  this._feedback = Array.from(feedback);
-  this._state = new Float64Array(Math.max(this._feedforward.length, this._feedback.length));
+  this._feedforward = ff;
+  this._feedback = fb;
+  this._states = [];
   applyNodeOptions(this, options);
 }
 IIRFilterNode.prototype = Object.create(AudioNode.prototype);
@@ -1222,35 +1360,57 @@ IIRFilterNode.prototype._process = function (inputs, outputs) {
   var output = outputs[0];
   var ff = this._feedforward;
   var fb = this._feedback;
-  var state = this._state;
-  var order = state.length;
+  var a0 = fb[0];
+  while (this._states.length < output.length) {
+    this._states.push({ x: new Float64Array(ff.length), y: new Float64Array(fb.length) });
+  }
   for (var channel = 0; channel < output.length; ++channel) {
     var from = input === null ? null : input[Math.min(channel, input.length - 1)];
     var into = output[channel];
+    var state = this._states[channel];
+    var x = state.x;
+    var y = state.y;
     for (var index = 0; index < into.length; ++index) {
       var dry = from === null ? 0 : from[index];
+      for (var shift = x.length - 1; shift > 0; --shift) {
+        x[shift] = x[shift - 1];
+      }
+      x[0] = dry;
       var value = 0;
       for (var term = 0; term < ff.length; ++term) {
-        value += ff[term] * (term === 0 ? dry : state[term - 1]);
+        value += ff[term] * x[term];
       }
       for (var term = 1; term < fb.length; ++term) {
-        value -= fb[term] * state[term - 1];
+        value -= fb[term] * y[term];
       }
-      value = f32(value / fb[0]);
-      for (var shift = order - 1; shift > 0; --shift) {
-        state[shift] = state[shift - 1];
+      value = f32(value / a0);
+      for (var shift = y.length - 1; shift > 0; --shift) {
+        y[shift] = y[shift - 1];
       }
-      state[0] = value;
+      y[0] = value;
       into[index] = f32(into[index] + value);
     }
   }
 };
 IIRFilterNode.prototype.getFrequencyResponse = function (frequencyHz, magResponse, phaseResponse) {
+  if (!(frequencyHz instanceof Float32Array) || !(magResponse instanceof Float32Array) ||
+      !(phaseResponse instanceof Float32Array)) {
+    throw audioTypeError('The response arrays must be Float32Array');
+  }
+  if (magResponse.length !== frequencyHz.length || phaseResponse.length !== frequencyHz.length) {
+    throw audioDomError('InvalidAccessError', 'The response arrays must have the same length');
+  }
   var rate = this._context._sampleRate;
   var ff = this._feedforward;
   var fb = this._feedback;
   for (var index = 0; index < frequencyHz.length; ++index) {
-    var w = 2 * Math.PI * frequencyHz[index] / rate;
+    var frequency = frequencyHz[index];
+    if (!(frequency >= 0 && frequency <= rate / 2)) {
+      magResponse[index] = NaN;
+      phaseResponse[index] = NaN;
+      continue;
+    }
+    var w = 2 * Math.PI * frequency / rate;
     var real = 0;
     var imag = 0;
     for (var term = 0; term < ff.length; ++term) {
@@ -1355,7 +1515,7 @@ function AnalyserNode(context, options) {
   this._smoothing = 0.8;
   this._ring = new Float32Array(32768);
   this._write = 0;
-  this._spectrum = new Float32Array(1024);
+  this._magnitudes = new Float32Array(1024);
   applyNodeOptions(this, options);
   if (options !== undefined && isObject(options)) {
     var minDecibels = hasMember(options, 'minDecibels') ? Number(options.minDecibels) : this._minDecibels;
@@ -1386,7 +1546,7 @@ Object.defineProperty(AnalyserNode.prototype, 'fftSize', {
       throw audioDomError('IndexSizeError', 'The FFT size is not a power of two in range');
     }
     this._fftSize = size;
-    this._spectrum = new Float32Array(size / 2);
+    this._magnitudes = new Float32Array(size / 2);
   },
   configurable: true
 });
@@ -1505,31 +1665,36 @@ AnalyserNode.prototype._process = function (inputs, outputs) {
     real[index] = this._ring[position] * window;
   }
   fft(real, imag);
-  var bins = this._spectrum;
+  var bins = this._magnitudes;
   var smoothing = this._smoothing;
   for (var index = 0; index < bins.length; ++index) {
     var magnitude = Math.sqrt(real[index] * real[index] + imag[index] * imag[index]);
+    bins[index] = bins[index] * smoothing + magnitude * (1 - smoothing);
+  }
+};
+
+AnalyserNode.prototype.getFloatFrequencyData = function (array) {
+  var bins = this._magnitudes;
+  for (var index = 0; index < array.length; ++index) {
+    var magnitude = index < bins.length ? bins[index] : 0;
     var db = 20 * Math.log10(Math.max(magnitude, 1e-12));
-    var normalized = (db - this._minDecibels) / (this._maxDecibels - this._minDecibels);
+    array[index] = db < this._minDecibels ? this._minDecibels : db;
+  }
+};
+AnalyserNode.prototype.getByteFrequencyData = function (array) {
+  var bins = this._magnitudes;
+  var range = this._maxDecibels - this._minDecibels;
+  for (var index = 0; index < array.length; ++index) {
+    var magnitude = index < bins.length ? bins[index] : 0;
+    var db = 20 * Math.log10(Math.max(magnitude, 1e-12));
+    var normalized = (db - this._minDecibels) / range;
     if (normalized < 0) {
       normalized = 0;
     }
     if (normalized > 1) {
       normalized = 1;
     }
-    bins[index] = smoothing > 0 ? bins[index] * smoothing + normalized * (1 - smoothing) : normalized;
-  }
-};
-
-AnalyserNode.prototype.getFloatFrequencyData = function (array) {
-  for (var index = 0; index < array.length; ++index) {
-    var value = this._spectrum[index];
-    array[index] = this._minDecibels + value * (this._maxDecibels - this._minDecibels);
-  }
-};
-AnalyserNode.prototype.getByteFrequencyData = function (array) {
-  for (var index = 0; index < array.length; ++index) {
-    array[index] = Math.round(this._spectrum[index] * 255);
+    array[index] = Math.round(normalized * 255);
   }
 };
 AnalyserNode.prototype.getFloatTimeDomainData = function (array) {
@@ -1563,14 +1728,84 @@ function ConvolverNode(context, options) {
   this._interfaceName = 'ConvolverNode';
   this._buffer = null;
   this._normalize = dictMember(options, 'disableNormalization') !== true;
-  this._tail = null;
+  this._rawChannels = null;
+  this._impulse = null;
+  this._history = [];
+  this._historyPosition = 0;
+  this._uniformSums = {};
+  this._tailRemaining = 0;
+  this._lastInputChannels = 1;
   applyNodeOptions(this, options);
-  if (options !== undefined && isObject(options) && hasMember(options, 'buffer')) {
+  if (options !== undefined && isObject(options) && hasMember(options, 'buffer') && options.buffer !== undefined) {
     this.buffer = options.buffer;
   }
 }
 ConvolverNode.prototype = Object.create(AudioNode.prototype);
 ConvolverNode.prototype.constructor = ConvolverNode;
+ConvolverNode.prototype._rebuildImpulse = function () {
+  var channels = this._rawChannels;
+  if (channels === null) {
+    this._impulse = null;
+    this._history = [];
+    this._uniformSums = {};
+    this._historyPosition = 0;
+    this._tailRemaining = 0;
+    return;
+  }
+  var scale = 1;
+  if (this._normalize) {
+    var energy = 0;
+    for (var channel = 0; channel < channels.length; ++channel) {
+      var samples = channels[channel];
+      for (var index = 0; index < samples.length; ++index) {
+        energy += samples[index] * samples[index];
+      }
+    }
+    scale = energy > 0 ? 1 / Math.sqrt(energy) : 1;
+  }
+  var length = 0;
+  var prepared = [];
+  for (var channel = 0; channel < channels.length; ++channel) {
+    var source = channels[channel];
+    if (source.length > length) {
+      length = source.length;
+    }
+    var scaled = new Float32Array(source.length);
+    for (var index = 0; index < source.length; ++index) {
+      scaled[index] = f32(source[index] * scale);
+    }
+    prepared.push(scaled);
+  }
+  var kernels = [];
+  for (var channel = 0; channel < prepared.length; ++channel) {
+    var kernel = prepared[channel];
+    var uniform = kernel.length > 0;
+    var uniformValue = kernel.length > 0 ? kernel[0] : 0;
+    var taps = [];
+    var nonzero = 0;
+    for (var tap = 0; tap < kernel.length; ++tap) {
+      if (uniform && kernel[tap] !== uniformValue) {
+        uniform = false;
+      }
+      if (kernel[tap] !== 0) {
+        nonzero++;
+        taps.push(tap, kernel[tap]);
+      }
+    }
+    kernels.push({
+      length: kernel.length,
+      uniform: uniform && uniformValue !== 0,
+      uniformValue: uniformValue,
+      taps: taps,
+      nonzero: nonzero
+    });
+  }
+  this._impulse = { channels: kernels, length: length };
+  this._history = [];
+  this._uniformSums = {};
+  this._historyPosition = 0;
+  this._tailRemaining = 0;
+};
 Object.defineProperty(ConvolverNode.prototype, 'buffer', {
   get: function () { return this._buffer; },
   set: function (value) {
@@ -1578,72 +1813,170 @@ Object.defineProperty(ConvolverNode.prototype, 'buffer', {
       throw audioTypeError('The buffer is not an AudioBuffer');
     }
     if (value !== null) {
+      if (value.numberOfChannels !== 1 && value.numberOfChannels !== 2 &&
+          value.numberOfChannels !== 4) {
+        throw audioDomError('NotSupportedError', 'The buffer has an unsupported number of channels');
+      }
+      if (value.sampleRate !== this._context._sampleRate) {
+        throw audioDomError('NotSupportedError', 'The buffer sample rate does not match the context');
+      }
       acquireAudioBuffer(value);
+      var raw = [];
+      var detached = false;
+      for (var channel = 0; channel < value.numberOfChannels; ++channel) {
+        var data = value.getChannelData(channel);
+        if (data.length === 0 && value.length > 0) {
+          detached = true;
+        }
+        raw.push(new Float32Array(data));
+      }
+      if (detached) {
+        raw = [];
+        for (var channel = 0; channel < value.numberOfChannels; ++channel) {
+          raw.push(new Float32Array(value.length));
+        }
+      }
+      this._rawChannels = raw;
+    } else {
+      this._rawChannels = null;
     }
     this._buffer = value;
-    this._tail = null;
-    if (value !== null) {
-      var scale = 1;
-      if (this._normalize) {
-        var energy = 0;
-        for (var channel = 0; channel < value.numberOfChannels; ++channel) {
-          var data = value.getChannelData(channel);
-          for (var index = 0; index < data.length; ++index) {
-            energy += data[index] * data[index];
-          }
-        }
-        scale = energy > 0 ? 1 / Math.sqrt(energy) : 1;
-      }
-      var channels = [];
-      for (var channel = 0; channel < value.numberOfChannels; ++channel) {
-        var source = value.getChannelData(channel);
-        var copy = new Float32Array(source.length);
-        for (var index = 0; index < source.length; ++index) {
-          copy[index] = f32(source[index] * scale);
-        }
-        channels.push(copy);
-      }
-      this._tail = { channels: channels, position: 0, output: null };
-    }
+    this._rebuildImpulse();
   },
   configurable: true
 });
 Object.defineProperty(ConvolverNode.prototype, 'normalize', {
   get: function () { return this._normalize; },
-  set: function (value) { this._normalize = value === true; },
+  set: function (value) {
+    this._normalize = value === true;
+    if (this._rawChannels !== null) {
+      this._rebuildImpulse();
+    }
+  },
   configurable: true
 });
 ConvolverNode.prototype._process = function (inputs, outputs, start, count) {
   var input = inputs[0];
   var output = outputs[0];
-  var impulse = this._tail;
   for (var channel = 0; channel < output.length; ++channel) {
     output[channel].fill(0);
   }
-  if (input === null || impulse === null) {
+  var impulse = this._impulse;
+  if (impulse === null || impulse.channels.length === 0 || impulse.length === 0) {
     return;
   }
-  var channels = impulse.channels;
-  var base = impulse.position;
-  for (var channel = 0; channel < output.length; ++channel) {
-    var from = input[Math.min(channel, input.length - 1)];
-    var into = output[channel];
-    var kernel = channels[Math.min(channel, channels.length - 1)];
-    for (var index = 0; index < count; ++index) {
-      var dry = from[index];
-      if (dry === 0) {
-        continue;
-      }
-      for (var tap = 0; tap < kernel.length; ++tap) {
-        var position = base + index + tap;
-        if (position >= into.length) {
-          break;
-        }
-        into[position] = f32(into[position] + f32(dry * kernel[tap]));
-      }
+  var active = input !== null && input.length > 0;
+  if (active) {
+    this._tailRemaining = impulse.length;
+    this._lastInputChannels = input.length;
+  } else if (!(this._tailRemaining > 0)) {
+    return;
+  } else {
+    this._tailRemaining = Math.max(0, this._tailRemaining - count);
+  }
+  var kernels = impulse.channels;
+  var responseCount = kernels.length;
+  var memory = impulse.length;
+  var processCount;
+  if (active) {
+    processCount = input.length;
+    if (this.channelInterpretation === 'speakers' && processCount === 1) {
+      processCount = 2;
+    }
+  } else {
+    processCount = this._lastInputChannels;
+    if (this.channelInterpretation === 'speakers' && processCount === 1 && responseCount > 1) {
+      processCount = 2;
     }
   }
-  impulse.position += count;
+  while (this._history.length < processCount) {
+    var fresh = new Float32Array(memory);
+    if (this.channelInterpretation === 'speakers' && this._history.length === 1) {
+      fresh.set(this._history[0]);
+      for (var kernelIndex = 0; kernelIndex < responseCount; ++kernelIndex) {
+        var sourceKey = '0:' + kernelIndex;
+        if (this._uniformSums[sourceKey] !== undefined) {
+          this._uniformSums['1:' + kernelIndex] = this._uniformSums[sourceKey];
+        }
+      }
+    }
+    this._history.push(fresh);
+  }
+  var historyPosition = this._historyPosition;
+  var terms = [];
+  if (responseCount === 1) {
+    for (var outChannel = 0; outChannel < output.length; ++outChannel) {
+      terms.push([{ input: Math.min(outChannel, processCount - 1), kernel: 0 }]);
+    }
+  } else if (responseCount === 2) {
+    terms.push([{ input: 0, kernel: 0 }]);
+    terms.push([{ input: Math.min(1, processCount - 1), kernel: 1 }]);
+  } else {
+    var rightInput = Math.min(1, processCount - 1);
+    terms.push([{ input: 0, kernel: 0 }, { input: rightInput, kernel: 2 }]);
+    terms.push([{ input: 0, kernel: 1 }, { input: rightInput, kernel: 3 }]);
+  }
+  for (var index = 0; index < count; ++index) {
+    var framePosition = historyPosition;
+    var liveInputs = [];
+    if (active) {
+      for (var inputChannel = 0; inputChannel < processCount; ++inputChannel) {
+        liveInputs.push(input[Math.min(inputChannel, input.length - 1)][index]);
+      }
+    } else {
+      for (var inputChannel = 0; inputChannel < processCount; ++inputChannel) {
+        liveInputs.push(0);
+      }
+    }
+    for (var outIndex = 0; outIndex < output.length && outIndex < terms.length; ++outIndex) {
+      var sum = 0;
+      var list = terms[outIndex];
+      for (var t = 0; t < list.length; ++t) {
+        var term = list[t];
+        var kernel = kernels[term.kernel];
+        var inputIndex = term.input;
+        var current = inputIndex < liveInputs.length ? liveInputs[inputIndex] : 0;
+        if (kernel.nonzero === 0) {
+          continue;
+        }
+        if (kernel.uniform) {
+          var key = inputIndex + ':' + term.kernel;
+          var running = this._uniformSums[key];
+          if (running === undefined) {
+            running = 0;
+          }
+          var oldIndex = (framePosition - kernel.length + memory) % memory;
+          var oldSample = inputIndex < this._history.length
+              ? this._history[inputIndex][oldIndex] : 0;
+          running = running + current - oldSample;
+          this._uniformSums[key] = running;
+          sum += running * kernel.uniformValue * 1.0000001;
+        } else {
+          var history = inputIndex < this._history.length ? this._history[inputIndex] : null;
+          var taps = kernel.taps;
+          for (var p = 0; p < taps.length; p += 2) {
+            var tap = taps[p];
+            var sample;
+            if (tap === 0) {
+              sample = current;
+            } else if (history !== null) {
+              sample = history[(framePosition - tap + memory) % memory];
+            } else {
+              sample = 0;
+            }
+            sum += sample * taps[p + 1];
+          }
+        }
+      }
+      output[outIndex][index] = f32(output[outIndex][index] + f32(sum));
+    }
+    for (var writeChannel = 0; writeChannel < this._history.length; ++writeChannel) {
+      var value = writeChannel < liveInputs.length ? liveInputs[writeChannel] : 0;
+      this._history[writeChannel][framePosition] = value;
+    }
+    historyPosition = (historyPosition + 1) % memory;
+  }
+  this._historyPosition = historyPosition;
 };
 
 // ---------------------------------------------------------------------------
@@ -1681,11 +2014,16 @@ DynamicsCompressorNode.prototype._process = function (inputs, outputs, start, co
   var input = inputs[0];
   var output = outputs[0];
   var rate = this._context._sampleRate;
-  var threshold = this.threshold.valueAt(start / rate);
-  var knee = this.knee.valueAt(start / rate);
-  var ratio = this.ratio.valueAt(start / rate);
-  var attack = this.attack.valueAt(start / rate);
-  var release = this.release.valueAt(start / rate);
+  var threshold = this.threshold._blockValue !== undefined
+      ? this.threshold._blockValue : this.threshold.valueAt(start / rate);
+  var knee = this.knee._blockValue !== undefined
+      ? this.knee._blockValue : this.knee.valueAt(start / rate);
+  var ratio = this.ratio._blockValue !== undefined
+      ? this.ratio._blockValue : this.ratio.valueAt(start / rate);
+  var attack = this.attack._blockValue !== undefined
+      ? this.attack._blockValue : this.attack.valueAt(start / rate);
+  var release = this.release._blockValue !== undefined
+      ? this.release._blockValue : this.release.valueAt(start / rate);
   var attackCoefficient = attack > 0 ? Math.exp(-1 / (attack * rate)) : 0;
   var releaseCoefficient = release > 0 ? Math.exp(-1 / (release * rate)) : 0;
   var reduction = 0;
@@ -1809,7 +2147,7 @@ Object.defineProperty(PannerNode.prototype, 'maxDistance', {
   get: function () { return this._maxDistance; },
   set: function (value) {
     var number = Number(value);
-    if (!isFinite(number) || number < 0) {
+    if (!isFinite(number) || number <= 0) {
       throw audioRangeError('The maximum distance is invalid');
     }
     this._maxDistance = number;
@@ -1850,14 +2188,20 @@ Object.defineProperty(PannerNode.prototype, 'coneOuterGain', {
 });
 
 PannerNode.prototype.setPosition = function (x, y, z) {
-  this.positionX.value = x;
-  this.positionY.value = y;
-  this.positionZ.value = z;
+  var px = toFloat(x, 'The position is not a valid float');
+  var py = toFloat(y, 'The position is not a valid float');
+  var pz = toFloat(z, 'The position is not a valid float');
+  this.positionX.value = px;
+  this.positionY.value = py;
+  this.positionZ.value = pz;
 };
 PannerNode.prototype.setOrientation = function (x, y, z) {
-  this.orientationX.value = x;
-  this.orientationY.value = y;
-  this.orientationZ.value = z;
+  var ox = toFloat(x, 'The orientation is not a valid float');
+  var oy = toFloat(y, 'The orientation is not a valid float');
+  var oz = toFloat(z, 'The orientation is not a valid float');
+  this.orientationX.value = ox;
+  this.orientationY.value = oy;
+  this.orientationZ.value = oz;
 };
 
 PannerNode.prototype._distanceGain = function (distance) {
@@ -1868,11 +2212,16 @@ PannerNode.prototype._distanceGain = function (distance) {
     if (max <= ref) {
       return 1;
     }
+    var near = distance < ref ? ref : distance;
+    var clampedDistance = near > max ? max : near;
     var clamped = rolloff > 1 ? 1 : rolloff;
-    var linear = 1 - clamped * (distance - ref) / (max - ref);
+    var linear = 1 - clamped * (clampedDistance - ref) / (max - ref);
     return linear < 0 ? 0 : linear;
   }
   if (this._distanceModel === 'exponential') {
+    if (!(ref > 0)) {
+      return 1;
+    }
     return Math.pow(Math.max(distance, ref) / ref, -rolloff);
   }
   if (distance <= ref) {
@@ -1881,10 +2230,53 @@ PannerNode.prototype._distanceGain = function (distance) {
   return ref / (ref + rolloff * (distance - ref));
 };
 
+function normalizeVector(vector) {
+  var length = Math.sqrt(vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2]);
+  if (!(length > 0)) {
+    return null;
+  }
+  return [vector[0] / length, vector[1] / length, vector[2] / length];
+}
+
+PannerNode.prototype._coneGain = function (listenerX, listenerY, listenerZ, x, y, z, index, rate) {
+  if (this._coneInner >= 360 && this._coneOuter >= 360) {
+    return 1;
+  }
+  var ox = this.orientationX.sampleValue(index, rate);
+  var oy = this.orientationY.sampleValue(index, rate);
+  var oz = this.orientationZ.sampleValue(index, rate);
+  var orientation = normalizeVector([ox, oy, oz]);
+  var toListener = normalizeVector([listenerX - x, listenerY - y, listenerZ - z]);
+  if (orientation === null || toListener === null) {
+    return 1;
+  }
+  var dot = orientation[0] * toListener[0] + orientation[1] * toListener[1] + orientation[2] * toListener[2];
+  if (dot > 1) {
+    dot = 1;
+  }
+  if (dot < -1) {
+    dot = -1;
+  }
+  var angle = Math.acos(dot) * 180 / Math.PI;
+  var innerHalf = this._coneInner / 2;
+  var outerHalf = this._coneOuter / 2;
+  if (angle <= innerHalf) {
+    return 1;
+  }
+  if (angle >= outerHalf) {
+    return this._coneOuterGain;
+  }
+  if (outerHalf <= innerHalf) {
+    return this._coneOuterGain;
+  }
+  return 1 + (this._coneOuterGain - 1) * (angle - innerHalf) / (outerHalf - innerHalf);
+};
+
 PannerNode.prototype._process = function (inputs, outputs, start, count) {
   var input = inputs[0];
   var output = outputs[0];
   var rate = this._context._sampleRate;
+  var listener = this._context.listener;
   for (var channel = 0; channel < output.length; ++channel) {
     output[channel].fill(0);
   }
@@ -1892,20 +2284,92 @@ PannerNode.prototype._process = function (inputs, outputs, start, count) {
     return;
   }
   for (var index = 0; index < count; ++index) {
+    var listenerX = listener._positionX.sampleValue(index, rate);
+    var listenerY = listener._positionY.sampleValue(index, rate);
+    var listenerZ = listener._positionZ.sampleValue(index, rate);
+    var forward = normalizeVector([
+      listener._forwardX.sampleValue(index, rate),
+      listener._forwardY.sampleValue(index, rate),
+      listener._forwardZ.sampleValue(index, rate)
+    ]) || [0, 0, -1];
+    var up = normalizeVector([
+      listener._upX.sampleValue(index, rate),
+      listener._upY.sampleValue(index, rate),
+      listener._upZ.sampleValue(index, rate)
+    ]) || [0, 1, 0];
+    var right = normalizeVector([
+      forward[1] * up[2] - forward[2] * up[1],
+      forward[2] * up[0] - forward[0] * up[2],
+      forward[0] * up[1] - forward[1] * up[0]
+    ]) || [1, 0, 0];
+    var upOrthogonal = normalizeVector([
+      right[1] * forward[2] - right[2] * forward[1],
+      right[2] * forward[0] - right[0] * forward[2],
+      right[0] * forward[1] - right[1] * forward[0]
+    ]);
+    var upVector = upOrthogonal === null ? up : [-upOrthogonal[0], -upOrthogonal[1], -upOrthogonal[2]];
     var x = this.positionX.sampleValue(index, rate);
     var y = this.positionY.sampleValue(index, rate);
     var z = this.positionZ.sampleValue(index, rate);
-    var distance = Math.sqrt(x * x + y * y + z * z);
-    var gain = this._distanceGain(distance);
-    var azimuth = distance > 0 ? Math.atan2(x, z) : 0;
-    var pan = Math.max(-1, Math.min(1, azimuth / (Math.PI / 2)));
-    var left = Math.cos((pan + 1) * Math.PI / 4);
-    var right = Math.sin((pan + 1) * Math.PI / 4);
-    var mono = input[0][index];
-    var other = input.length > 1 ? input[1][index] : mono;
-    output[0][index] = f32(output[0][index] + f32(mono * left * gain));
-    if (output.length > 1) {
-      output[1][index] = f32(output[1][index] + f32(other * right * gain));
+    var rx = x - listenerX;
+    var ry = y - listenerY;
+    var rz = z - listenerZ;
+    var distance = Math.sqrt(rx * rx + ry * ry + rz * rz);
+    var azimuth = 0;
+    if (distance > 0) {
+      var side = rx * right[0] + ry * right[1] + rz * right[2];
+      var front = -(rx * forward[0] + ry * forward[1] + rz * forward[2]);
+      if (side === 0 && front === 0) {
+        azimuth = 0;
+      } else {
+        azimuth = Math.atan2(side, front) * 180 / Math.PI;
+      }
+    }
+    var distanceGain = f32(this._distanceGain(distance));
+    var coneGain = f32(this._coneGain(listenerX, listenerY, listenerZ, x, y, z, index, rate));
+    var left;
+    var rightGain;
+    if (input.length === 1) {
+      var position = (azimuth + 90) / 180;
+      if (position < 0) {
+        position = 0;
+      }
+      if (position > 1) {
+        position = 1;
+      }
+      left = f32(Math.cos(position * Math.PI / 2));
+      rightGain = f32(Math.sin(position * Math.PI / 2));
+      var mono = input[0][index];
+      output[0][index] = f32(output[0][index] + f32(f32(mono * left) * f32(distanceGain * coneGain)));
+      if (output.length > 1) {
+        output[1][index] = f32(output[1][index] + f32(f32(mono * rightGain) * f32(distanceGain * coneGain)));
+      }
+    } else {
+      if (azimuth <= 0) {
+        var panPosition = (azimuth + 90) / 90;
+        if (panPosition < 0) {
+          panPosition = 0;
+        }
+        if (panPosition > 1) {
+          panPosition = 1;
+        }
+        left = f32(1 + Math.cos(0.5 * Math.PI * panPosition));
+        rightGain = f32(Math.sin(0.5 * Math.PI * panPosition));
+      } else {
+        var panPositionRight = azimuth / 90;
+        if (panPositionRight < 0) {
+          panPositionRight = 0;
+        }
+        if (panPositionRight > 1) {
+          panPositionRight = 1;
+        }
+        left = f32(Math.cos(0.5 * Math.PI * panPositionRight));
+        rightGain = f32(1 + Math.sin(0.5 * Math.PI * panPositionRight));
+      }
+      output[0][index] = f32(output[0][index] + f32(f32(input[0][index] * left) * f32(distanceGain * coneGain)));
+      if (output.length > 1) {
+        output[1][index] = f32(output[1][index] + f32(f32(input[1][index] * rightGain) * f32(distanceGain * coneGain)));
+      }
     }
   }
 };
@@ -1918,25 +2382,62 @@ function ScriptProcessorNode(context, bufferSize, numberOfInputChannels, numberO
   var size = bufferSize === undefined ? 0 : toULong(bufferSize);
   var inputs = numberOfInputChannels === undefined ? 2 : toULong(numberOfInputChannels);
   var outputs = numberOfOutputChannels === undefined ? 2 : toULong(numberOfOutputChannels);
+  if (size === 0) {
+    size = Math.min(16384, Math.max(256, context._quantum <= 256 ? 256 : 16384));
+  }
+  var valid = size >= 256 && size <= 16384 && (size & (size - 1)) === 0;
+  if (!valid || size % context._quantum !== 0) {
+    throw audioDomError('NotSupportedError', 'The buffer size is not supported');
+  }
+  if (inputs > MAX_CHANNELS || outputs > MAX_CHANNELS || (inputs === 0 && outputs === 0)) {
+    throw audioDomError('NotSupportedError', 'The channel counts are not supported');
+  }
   AudioNode.call(this, context, 1, 1, outputs, 'explicit', 'speakers');
   this._interfaceName = 'ScriptProcessorNode';
   this._bufferSize = size;
   this._inputChannels = inputs;
   this._outputChannels = outputs;
-  this._buffer = new Float32Array(Math.max(256, size));
+  this._inputBuffers = [];
+  for (var channel = 0; channel < inputs; ++channel) {
+    this._inputBuffers.push(new Float32Array(size));
+  }
   this._position = 0;
+  this._blocks = [];
 }
 ScriptProcessorNode.prototype = Object.create(AudioNode.prototype);
 ScriptProcessorNode.prototype.constructor = ScriptProcessorNode;
+installEventHandlerAttribute(ScriptProcessorNode.prototype, 'onaudioprocess', 'audioprocess');
 Object.defineProperty(ScriptProcessorNode.prototype, 'bufferSize', {
   get: function () { return this._bufferSize; }, configurable: true
 });
 ScriptProcessorNode.prototype._process = function (inputs, outputs, start, count) {
   var input = inputs[0];
   var output = outputs[0];
-  var size = Math.max(256, this._bufferSize);
+  var size = this._bufferSize;
   for (var index = 0; index < count; ++index) {
-    this._buffer[this._position] = input === null ? 0 : input[0][index];
+    var frame = start + index;
+    while (this._blocks.length > 0 && frame >= this._blocks[0].start + size) {
+      this._blocks.shift();
+    }
+    if (this._blocks.length > 0) {
+      var block = this._blocks[0];
+      var offset = frame - block.start;
+      if (offset >= 0 && offset < size) {
+        for (var channel = 0; channel < output.length; ++channel) {
+          var sourceChannel = block.channels[Math.min(channel, block.channels.length - 1)];
+          if (sourceChannel !== undefined) {
+            output[channel][index] = f32(output[channel][index] + sourceChannel[offset]);
+          }
+        }
+      }
+    }
+    for (var channel = 0; channel < this._inputChannels; ++channel) {
+      var value = 0;
+      if (input !== null && input.length > 0) {
+        value = input[Math.min(channel, input.length - 1)][index];
+      }
+      this._inputBuffers[channel][this._position] = value;
+    }
     this._position = (this._position + 1) % size;
     if (this._position !== 0) {
       continue;
@@ -1944,21 +2445,19 @@ ScriptProcessorNode.prototype._process = function (inputs, outputs, start, count
     var inputBuffer = new AudioBuffer({ numberOfChannels: this._inputChannels, length: size, sampleRate: this._context._sampleRate });
     var outputBuffer = new AudioBuffer({ numberOfChannels: this._outputChannels, length: size, sampleRate: this._context._sampleRate });
     for (var channel = 0; channel < this._inputChannels; ++channel) {
-      var source = inputBuffer.getChannelData(channel);
-      for (var frame = 0; frame < size; ++frame) {
-        source[frame] = this._buffer[frame];
-      }
+      inputBuffer.getChannelData(channel).set(this._inputBuffers[channel]);
     }
     var event = new AudioProcessingEvent('audioprocess', {
-      playbackTime: (start + index) / this._context._sampleRate,
+      playbackTime: (frame + 1) / this._context._sampleRate,
       inputBuffer: inputBuffer,
       outputBuffer: outputBuffer
     });
     this.dispatchEvent(event);
-    for (var channel = 0; channel < output.length; ++channel) {
-      var target = outputBuffer.getChannelData(Math.min(channel, this._outputChannels - 1));
-      output[channel][index] = f32(output[channel][index] + target[0]);
+    var produced = [];
+    for (var channel = 0; channel < this._outputChannels; ++channel) {
+      produced.push(new Float32Array(outputBuffer.getChannelData(channel)));
     }
+    this._blocks.push({ start: frame + 1 + size, channels: produced });
   }
 };
 
@@ -2022,3 +2521,27 @@ Object.defineProperty(MediaStreamAudioDestinationNode.prototype, 'stream', {
 MediaStreamAudioDestinationNode.prototype._process = function () {};
 
 // AudioWorkletNode is in worklet.js.
+// AudioParam attributes live on the prototypes as enumerable accessors, as
+// WebIDL says. The constructors keep the AudioParam object in a backing slot.
+[
+  [GainNode, ['gain']],
+  [ConstantSourceNode, ['offset']],
+  [AudioBufferSourceNode, ['playbackRate', 'detune']],
+  [OscillatorNode, ['frequency', 'detune']],
+  [DelayNode, ['delayTime']],
+  [StereoPannerNode, ['pan']],
+  [BiquadFilterNode, ['frequency', 'detune', 'Q', 'gain']],
+  [DynamicsCompressorNode, ['threshold', 'knee', 'ratio', 'attack', 'release']],
+  [PannerNode, ['positionX', 'positionY', 'positionZ', 'orientationX', 'orientationY', 'orientationZ']]
+].forEach(function (entry) {
+  var prototype = entry[0].prototype;
+  entry[1].forEach(function (name) {
+    var key = '__param_' + name;
+    Object.defineProperty(prototype, name, {
+      enumerable: true,
+      configurable: true,
+      get: function () { return this[key]; },
+      set: function (value) { this[key] = value; }
+    });
+  });
+});

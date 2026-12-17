@@ -486,7 +486,9 @@ pub(crate) fn parse_tracks(
     definite: bool,
     gap: f32,
 ) -> Vec<Track> {
-    parse_template(value, base, font, definite, gap).into_tracks().0
+    parse_template(value, base, font, definite, gap)
+        .into_tracks()
+        .0
 }
 
 /// One parsed track template, with its line names.
@@ -513,7 +515,10 @@ impl Template {
             return;
         };
         for name in names {
-            if !line.iter().any(|existing| existing.eq_ignore_ascii_case(name)) {
+            if !line
+                .iter()
+                .any(|existing| existing.eq_ignore_ascii_case(name))
+            {
                 line.push(name.clone());
             }
         }
@@ -640,17 +645,13 @@ fn parse_template(value: &str, base: f32, font: f32, definite: bool, gap: f32) -
             Part::Token(token) => {
                 if let Some((fit, rest)) = auto_repeat(token) {
                     let inner = parse_template(rest, base, font, definite, gap);
-                    let inner_tracks: Vec<Track> = inner.tracks.iter().map(|(track, _)| *track).collect();
+                    let inner_tracks: Vec<Track> =
+                        inner.tracks.iter().map(|(track, _)| *track).collect();
                     if inner_tracks.is_empty() {
                         continue;
                     }
-                    let repetitions = auto_repeat_count(
-                        &inner_tracks,
-                        base,
-                        gap,
-                        fixed_total,
-                        fixed_count,
-                    );
+                    let repetitions =
+                        auto_repeat_count(&inner_tracks, base, gap, fixed_total, fixed_count);
                     for _ in 0..repetitions {
                         template.append(&inner, fit);
                     }
@@ -881,49 +882,6 @@ pub(crate) fn split_once_top(text: &str, separator: char) -> Option<(&str, &str)
         }
     }
     None
-}
-
-/// Splits a track list into top-level tokens, dropping `[...]` line names.
-pub(crate) fn tokens(value: &str) -> Vec<&str> {
-    let mut out = Vec::new();
-    let mut rest = value;
-    loop {
-        rest = rest.trim_start();
-        if rest.is_empty() {
-            break;
-        }
-        if rest.starts_with('[') {
-            if let Some(end) = rest.find(']') {
-                rest = &rest[end + 1..];
-                continue;
-            }
-            break;
-        }
-        let mut depth = 0_i32;
-        let mut quote: Option<char> = None;
-        let mut end = rest.len();
-        for (index, character) in rest.char_indices() {
-            if let Some(open) = quote {
-                if character == open {
-                    quote = None;
-                }
-                continue;
-            }
-            match character {
-                '\'' | '"' => quote = Some(character),
-                '(' => depth += 1,
-                ')' => depth -= 1,
-                other if other.is_ascii_whitespace() && depth == 0 => {
-                    end = index;
-                    break;
-                }
-                _ => {}
-            }
-        }
-        out.push(&rest[..end]);
-        rest = &rest[end..];
-    }
-    out
 }
 
 /// Reads the tracks of `grid-auto-columns` or `grid-auto-rows`, falling back

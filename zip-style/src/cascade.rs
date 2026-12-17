@@ -1007,6 +1007,7 @@ fn is_grid_ident(text: &str) -> bool {
     !text.is_empty()
         && !text.eq_ignore_ascii_case("auto")
         && !text.eq_ignore_ascii_case("span")
+        && !text.chars().any(char::is_whitespace)
         && text.chars().next().is_some_and(|character| {
             character.is_ascii_alphabetic() || character == '_' || character == '-'
         })

@@ -631,6 +631,13 @@ a  plain `location` object. The setters go back through the brick, so a value
   frame target navigates that frame. `frame.rs` sets the document referrer
   policy before `__zipNavigationImport`, so a history entry of `about:blank`
   keeps the inherited policy across a traversal.
+- A `srcdoc` or `about:blank` frame with a tuple origin uses the embedding
+  page URL as the fallback referrer URL; a navigation of such a frame ignores
+  an `about:` referrer URL and an opaque sandbox origin sends no referrer. A
+  frame request for an `http:` URL upgrades to `https:` when the embedding
+  document has a `Content-Security-Policy` meta or `__zipUpgradeInsecureRequests`
+  for `upgrade-insecure-requests`; the referrer policy is applied after the
+  upgrade so same-origin and cross-origin checks see the final URL.
 
 ## Script modules
 

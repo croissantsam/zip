@@ -22,6 +22,17 @@ pub(crate) fn is_grid(style: Option<&ComputedStyle<'_>>) -> bool {
     grid_style::is_grid(style)
 }
 
+/// Reports whether the style of a box is an inline grid.
+pub(crate) fn is_inline_grid(style: Option<&ComputedStyle<'_>>) -> bool {
+    style.is_some_and(|style| {
+        style
+            .get(PropertyId::Display)
+            .trim()
+            .to_ascii_lowercase()
+            .contains("inline")
+    })
+}
+
 /// Reports whether this grid declares a subgrid track axis.
 pub(crate) fn is_subgrid(style: Option<&ComputedStyle<'_>>) -> bool {
     let Some(style) = style else {
@@ -117,7 +128,7 @@ pub(crate) fn layout_grid(
     } else {
         grid_style::gap(style, false, content.width, content.height)
     };
-    let (mut columns, column_fit) = grid_style::marked_tracks(
+    let (mut columns, column_fit, column_lines) = grid_style::named_tracks(
         style,
         PropertyId::GridTemplateColumns,
         inline_size,
@@ -125,7 +136,7 @@ pub(crate) fn layout_grid(
         column_gap,
     );
     let explicit_cols = columns.len();
-    let (mut rows, row_fit) = grid_style::marked_tracks(
+    let (mut rows, row_fit, row_lines) = grid_style::named_tracks(
         style,
         PropertyId::GridTemplateRows,
         block_size,
@@ -136,6 +147,14 @@ pub(crate) fn layout_grid(
     let auto_cols = grid_style::auto_tracks(style, PropertyId::GridAutoColumns, inline_size);
     let auto_rows = grid_style::auto_tracks(style, PropertyId::GridAutoRows, block_size);
     let flow_dir = grid_style::flow(style);
+    let grid_lanes = style.is_some_and(|style| {
+        style
+            .get(PropertyId::Display)
+            .to_ascii_lowercase()
+            .contains("grid-lanes")
+    });
+    let column_lanes = !vertical_writing && grid_lanes && explicit_cols > 0;
+    let row_lanes = !vertical_writing && grid_lanes && !column_lanes && explicit_rows > 0;
 
     let mut requests = Vec::new();
     for child in parent_node.children() {
@@ -153,6 +172,7 @@ pub(crate) fn layout_grid(
             PropertyId::GridRowEnd,
             explicit_rows,
             &areas,
+            &row_lines,
             true,
         );
         let col = axis_from(
@@ -161,6 +181,7 @@ pub(crate) fn layout_grid(
             PropertyId::GridColumnEnd,
             explicit_cols,
             &areas,
+            &column_lines,
             false,
         );
         requests.push(Request {
@@ -173,7 +194,39 @@ pub(crate) fn layout_grid(
     // `order` reorders the items for placement and for painting; a stable sort
     // keeps document order for equal values.
     requests.sort_by_key(|request| request.order);
-    let grid = placement::place(&requests, explicit_cols, explicit_rows, flow_dir);
+    let mut grid = if row_lanes {
+        let lane_count = explicit_rows.max(1);
+        let mut items = Vec::with_capacity(requests.len());
+        let mut max_row = explicit_rows;
+        let mut max_col = 1usize;
+        for (index, request) in requests.iter().enumerate() {
+            let (row, row_span) = match request.row {
+                placement::Axis::Definite { start, span } => (start, span.max(1)),
+                placement::Axis::Auto { span } => (index % lane_count, span.max(1)),
+            };
+            let col_span = match request.col {
+                placement::Axis::Definite { span, .. } | placement::Axis::Auto { span } => {
+                    span.max(1)
+                }
+            };
+            max_row = max_row.max(row + row_span);
+            max_col = max_col.max(col_span);
+            items.push(Placed {
+                node: request.node,
+                row,
+                row_span,
+                col: 0,
+                col_span,
+            });
+        }
+        placement::Grid {
+            items,
+            rows: max_row,
+            cols: max_col,
+        }
+    } else {
+        placement::place(&requests, explicit_cols, explicit_rows, flow_dir)
+    };
     extend_tracks(&mut columns, grid.cols, &auto_cols);
     extend_tracks(&mut rows, grid.rows, &auto_rows);
     // An `auto-fit` track with no item in or across it collapses to nothing,
@@ -190,8 +243,8 @@ pub(crate) fn layout_grid(
         rows.len(),
         grid.items.iter().map(|item| (item.row, item.row_span)),
     );
-    let (columns, col_map) = collapse(columns, &drop_cols);
-    let (rows, row_map) = collapse(rows, &drop_rows);
+    let (columns, mut col_map) = collapse(columns, &drop_cols);
+    let (rows, mut row_map) = collapse(rows, &drop_rows);
 
     // Intrinsic widths of the items feed the `auto` columns.
     let mut intrinsics = Vec::new();
@@ -321,7 +374,7 @@ pub(crate) fn layout_grid(
         });
     }
 
-    let column_sizes = if vertical_writing {
+    let mut column_sizes = if vertical_writing {
         let mut column_intrinsics = Vec::new();
         for item in &boxes {
             let Some(block) = flow.boxes.get(item.start) else {
@@ -356,9 +409,120 @@ pub(crate) fn layout_grid(
         column_sizes
     };
 
-    // Measure the content of every row from the item heights.
+    // Measure the content of every row from the item heights. A column-lanes
+    // grid stacks its items in the shortest lane instead: every item receives
+    // one virtual row whose height is its outer height and whose position is
+    // the top of its stack in its lane.
     let mut row_intrinsics = Vec::new();
-    if !vertical_writing {
+    let mut lane_rows: Option<(Vec<f32>, Vec<f32>, Vec<usize>)> = None;
+    if column_lanes {
+        let lane_count = columns.len().max(1);
+        let mut next_top = vec![0.0_f32; lane_count];
+        let mut heights = vec![0.0_f32; grid.items.len()];
+        let mut tops = vec![0.0_f32; grid.items.len()];
+        let mut rel_tops = vec![0.0_f32; grid.items.len()];
+        let mut lane_ranges = vec![(0usize, 1usize); grid.items.len()];
+        let mut updates: Vec<(usize, Placed)> = Vec::with_capacity(grid.items.len());
+        let mut total_bottom = 0.0_f32;
+        for (index, item) in boxes.iter().enumerate() {
+            let placed = item.placed;
+            let span = placed.col_span.max(1).min(lane_count);
+            let start = match requests.get(index).map(|request| request.col) {
+                Some(placement::Axis::Definite { start, .. }) => start.min(lane_count - span),
+                _ => {
+                    let mut best = 0usize;
+                    let mut best_score = f32::INFINITY;
+                    for candidate in 0..=lane_count - span {
+                        let score = next_top[candidate..candidate + span]
+                            .iter()
+                            .copied()
+                            .fold(0.0_f32, f32::max);
+                        if score < best_score - 0.001 {
+                            best = candidate;
+                            best_score = score;
+                        }
+                    }
+                    best
+                }
+            };
+            let style = styles.get(placed.node);
+            let base = span_size(&column_sizes, start, span, column_gap);
+            let Some(block) = flow.boxes.get(item.start) else {
+                continue;
+            };
+            let outer = (block.height
+                + vertical_margin(style, PropertyId::MarginTop, base)
+                + vertical_margin(style, PropertyId::MarginBottom, base))
+            .max(0.0);
+            let top = next_top[start..start + span]
+                .iter()
+                .copied()
+                .fold(0.0_f32, f32::max);
+            let next = top + outer + row_gap;
+            for lane in start..start + span {
+                next_top[lane] = next;
+            }
+            total_bottom = total_bottom.max(top + outer);
+            heights[index] = outer;
+            tops[index] = content.y + top;
+            rel_tops[index] = top;
+            lane_ranges[index] = (start, span);
+            updates.push((
+                index,
+                Placed {
+                    node: placed.node,
+                    row: index,
+                    row_span: 1,
+                    col: start,
+                    col_span: span,
+                },
+            ));
+        }
+        for (index, updated) in updates {
+            grid.items[index] = updated;
+            boxes[index].placed = updated;
+        }
+        // Alignment in the stacking axis uses the space up to the next item
+        // in the lane, or up to the bottom of the grid for the last item.
+        let mut aligned_heights = heights.clone();
+        for index in 0..grid.items.len() {
+            let child_style = styles.get(grid.items[index].node);
+            let stretch = grid_style::align_self(child_style, align_items).align == Align::Stretch;
+            let height_auto = child_style.is_none_or(|style| {
+                let text = style.get(PropertyId::Height).trim();
+                text.is_empty() || text.eq_ignore_ascii_case("auto")
+            });
+            if !stretch || !height_auto {
+                continue;
+            }
+            let (start, span) = lane_ranges[index];
+            let mut next_top: Option<f32> = None;
+            for later in index + 1..grid.items.len() {
+                let (other_start, other_span) = lane_ranges[later];
+                if other_start < start + span && start < other_start + other_span {
+                    next_top = Some(match next_top {
+                        Some(current) => current.min(rel_tops[later]),
+                        None => rel_tops[later],
+                    });
+                }
+            }
+            let bottom = match next_top {
+                Some(top) => top - row_gap,
+                None => match content.height {
+                    Some(height) => height,
+                    None => continue,
+                },
+            };
+            aligned_heights[index] = (bottom - rel_tops[index]).max(heights[index]);
+        }
+        let map: Vec<usize> = (0..grid.items.len()).collect();
+        row_map = map.clone();
+        let total_used = content.height.map_or(total_bottom, |height| height.max(total_bottom));
+        let mut positions = tops.clone();
+        positions.push(content.y + total_used);
+        lane_rows = Some((aligned_heights, positions, map));
+    }
+    if !vertical_writing && !column_lanes {
         for item in &boxes {
             let Some(block) = flow.boxes.get(item.start) else {
                 continue;
@@ -379,19 +543,96 @@ pub(crate) fn layout_grid(
             ));
         }
     }
-    let row_sizes = size_rows(
-        &rows,
-        row_gap,
-        &row_intrinsics,
-        if vertical_writing {
-            Some(content.width)
-        } else {
-            content.height
-        },
-        align_content == ContentAlign::Stretch,
-    );
-    let total_height = span_total(&row_sizes, row_gap);
-    let total_columns = span_total(&column_sizes, column_gap);
+    let row_sizes = if let Some((ref heights, _, _)) = lane_rows {
+        heights.clone()
+    } else {
+        size_rows(
+            &rows,
+            row_gap,
+            &row_intrinsics,
+            if vertical_writing {
+                Some(content.width)
+            } else {
+                content.height
+            },
+            align_content == ContentAlign::Stretch,
+        )
+    };
+    let total_height = if let Some((_, ref positions, _)) = lane_rows {
+        (positions.last().copied().unwrap_or(0.0) - content.y).max(0.0)
+    } else {
+        span_total(&row_sizes, row_gap)
+    };
+    let mut total_columns = span_total(&column_sizes, column_gap);
+    let mut row_lane_columns: Option<(Vec<f32>, Vec<f32>)> = None;
+    if row_lanes {
+        let lane_count = rows.len().max(1);
+        let mut next_left = vec![0.0_f32; lane_count];
+        let mut widths = vec![0.0_f32; grid.items.len()];
+        let mut lefts = vec![0.0_f32; grid.items.len()];
+        let mut total_right = 0.0_f32;
+        let mut updates: Vec<(usize, Placed)> = Vec::with_capacity(grid.items.len());
+        for (index, item) in boxes.iter().enumerate() {
+            let placed = item.placed;
+            let span = placed.row_span.max(1).min(lane_count);
+            let start = match requests.get(index).map(|request| request.row) {
+                Some(placement::Axis::Definite { start, .. }) => start.min(lane_count - span),
+                _ => {
+                    let mut best = 0usize;
+                    let mut best_score = f32::INFINITY;
+                    for candidate in 0..=lane_count - span {
+                        let score = next_left[candidate..candidate + span]
+                            .iter()
+                            .copied()
+                            .fold(0.0_f32, f32::max);
+                        if score < best_score - 0.001 {
+                            best = candidate;
+                            best_score = score;
+                        }
+                    }
+                    best
+                }
+            };
+            let style = styles.get(placed.node);
+            let Some(block) = flow.boxes.get(item.start) else {
+                continue;
+            };
+            let base = content.width;
+            let left_margin = margin_px(style, PropertyId::MarginLeft, base);
+            let right_margin = margin_px(style, PropertyId::MarginRight, base);
+            let outer = (block.width + left_margin + right_margin).max(0.0);
+            let left = next_left[start..start + span]
+                .iter()
+                .copied()
+                .fold(0.0_f32, f32::max);
+            let next = left + outer + column_gap;
+            for lane in start..start + span {
+                next_left[lane] = next;
+            }
+            total_right = total_right.max(left + outer);
+            widths[index] = outer;
+            lefts[index] = content.x + left;
+            updates.push((
+                index,
+                Placed {
+                    node: placed.node,
+                    row: start,
+                    row_span: span,
+                    col: index,
+                    col_span: 1,
+                },
+            ));
+        }
+        for (index, updated) in updates {
+            grid.items[index] = updated;
+            boxes[index].placed = updated;
+        }
+        col_map = (0..grid.items.len()).collect();
+        row_map = (0..rows.len().max(1)).collect();
+        column_sizes = widths.clone();
+        total_columns = total_right;
+        row_lane_columns = Some((widths, lefts));
+    }
 
     // Along the physical axes the inline direction (`rtl`) and the vertical
     // block direction (`vertical-rl`) reverse which side is the start.
@@ -407,18 +648,22 @@ pub(crate) fn layout_grid(
     } else {
         content.x
     };
-    let column_positions = oriented_positions(
-        &column_sizes,
-        column_gap,
-        column_origin,
-        column_available,
-        justify_content,
-        if vertical_writing {
-            y_reverse
-        } else {
-            x_reverse
-        },
-    );
+    let column_positions = if let Some((_, ref positions)) = row_lane_columns {
+        positions.clone()
+    } else {
+        oriented_positions(
+            &column_sizes,
+            column_gap,
+            column_origin,
+            column_available,
+            justify_content,
+            if vertical_writing {
+                y_reverse
+            } else {
+                x_reverse
+            },
+        )
+    };
     let row_available = if vertical_writing {
         content.width
     } else {
@@ -429,18 +674,22 @@ pub(crate) fn layout_grid(
     } else {
         content.y
     };
-    let row_positions = oriented_positions(
-        &row_sizes,
-        row_gap,
-        row_origin,
-        row_available,
-        align_content,
-        if vertical_writing {
-            x_reverse
-        } else {
-            y_reverse
-        },
-    );
+    let row_positions = if let Some((_, ref positions, _)) = lane_rows {
+        positions.clone()
+    } else {
+        oriented_positions(
+            &row_sizes,
+            row_gap,
+            row_origin,
+            row_available,
+            align_content,
+            if vertical_writing {
+                x_reverse
+            } else {
+                y_reverse
+            },
+        )
+    };
 
     for item in &boxes {
         let placed = item.placed;
@@ -745,6 +994,7 @@ pub(crate) fn layout_grid(
                     row_start,
                     row_end,
                     &areas,
+                    &row_lines,
                     true,
                     &row_positions,
                     &row_sizes,
@@ -765,6 +1015,7 @@ pub(crate) fn layout_grid(
                     col_start,
                     col_end,
                     &areas,
+                    &column_lines,
                     false,
                     &column_positions,
                     &column_sizes,
@@ -786,6 +1037,7 @@ pub(crate) fn layout_grid(
                     col_start,
                     col_end,
                     &areas,
+                    &column_lines,
                     false,
                     &column_positions,
                     &column_sizes,
@@ -801,6 +1053,7 @@ pub(crate) fn layout_grid(
                     row_start,
                     row_end,
                     &areas,
+                    &row_lines,
                     true,
                     &row_positions,
                     &row_sizes,
@@ -1405,6 +1658,7 @@ fn axis_from(
     end_property: PropertyId,
     explicit: usize,
     areas: &std::collections::HashMap<String, grid_style::Area>,
+    line_names: &[Vec<String>],
     row_axis: bool,
 ) -> placement::Axis {
     let start_text = style
@@ -1424,8 +1678,17 @@ fn axis_from(
             },
         };
     }
-    let start = named_line(start_text, areas, false, row_axis);
-    let end = named_line(end_text, areas, true, row_axis);
+    if !start_text.eq_ignore_ascii_case("auto") && start_text.eq_ignore_ascii_case(end_text) {
+        let start_name = format!("{start_text}-start");
+        let end_name = format!("{end_text}-end");
+        let start = named_line(&start_name, areas, line_names, false, row_axis);
+        let end = named_line(&end_name, areas, line_names, true, row_axis);
+        if !matches!(start, grid_style::Line::Auto) || !matches!(end, grid_style::Line::Auto) {
+            return placement::resolve(start, end, explicit);
+        }
+    }
+    let start = named_line(start_text, areas, line_names, false, row_axis);
+    let end = named_line(end_text, areas, line_names, true, row_axis);
     placement::resolve(start, end, explicit)
 }
 
@@ -1441,6 +1704,7 @@ fn area_axis(
     start_text: &str,
     end_text: &str,
     areas: &std::collections::HashMap<String, grid_style::Area>,
+    line_names: &[Vec<String>],
     row_axis: bool,
     positions: &[f32],
     sizes: &[f32],
@@ -1458,7 +1722,7 @@ fn area_axis(
         Span(i32),
     }
     let place = |text: &str, end: bool| -> Place {
-        match named_line(text, areas, end, row_axis) {
+        match named_line(text, areas, line_names, end, row_axis) {
             grid_style::Line::Auto => Place::Auto,
             grid_style::Line::Number(number) if number > 0 => Place::Line(number),
             grid_style::Line::Number(number) => Place::Line(explicit as i32 + 2 + number),
@@ -1526,10 +1790,12 @@ fn area_axis(
 fn named_line(
     text: &str,
     areas: &std::collections::HashMap<String, grid_style::Area>,
+    line_names: &[Vec<String>],
     end: bool,
     row_axis: bool,
 ) -> grid_style::Line {
-    if let Some(area) = areas.get(text.trim()) {
+    let trimmed = text.trim();
+    if let Some(area) = areas.get(trimmed) {
         let line = if row_axis { area.row } else { area.col };
         let span = if row_axis {
             area.row_span
@@ -1539,7 +1805,72 @@ fn named_line(
         let number = if end { line + span + 1 } else { line + 1 };
         return grid_style::Line::Number(number as i32);
     }
+    // A named grid area also creates `<area>-start` and `<area>-end` lines.
+    for (suffix, is_end) in [("-start", false), ("-end", true)] {
+        if let Some(base) = trimmed.strip_suffix(suffix) {
+            if let Some(area) = areas.get(base) {
+                let line = if row_axis { area.row } else { area.col };
+                let span = if row_axis {
+                    area.row_span
+                } else {
+                    area.col_span
+                };
+                let number = if is_end { line + span + 1 } else { line + 1 };
+                return grid_style::Line::Number(number as i32);
+            }
+        }
+    }
+    let mut name: Option<&str> = None;
+    let mut number: Option<i32> = None;
+    let mut span = false;
+    for word in trimmed.split_whitespace() {
+        if word.eq_ignore_ascii_case("span") {
+            span = true;
+        } else if let Ok(value) = word.parse::<i32>() {
+            if value != 0 {
+                number = Some(value);
+            }
+        } else if name.is_none() && !word.eq_ignore_ascii_case("auto") {
+            name = Some(word);
+        }
+    }
+    if let Some(name) = name {
+        let matches: Vec<i32> = line_names
+            .iter()
+            .enumerate()
+            .filter(|(_, names)| {
+                names
+                    .iter()
+                    .any(|candidate| candidate.eq_ignore_ascii_case(name))
+            })
+            .map(|(index, _)| index as i32 + 1)
+            .collect();
+        if let Some(found) = resolve_named(&matches, number.unwrap_or(1)) {
+            if span {
+                return grid_style::Line::Span((number.unwrap_or(1)).unsigned_abs().max(1));
+            }
+            return grid_style::Line::Number(found);
+        }
+        if span {
+            return grid_style::Line::Span((number.unwrap_or(1)).unsigned_abs().max(1));
+        }
+        return grid_style::Line::Auto;
+    }
     grid_style::line_text(text)
+}
+
+/// Selects the nth line of one name, counting from the end for a negative
+/// number.
+fn resolve_named(matches: &[i32], number: i32) -> Option<i32> {
+    if number > 0 {
+        matches.get((number - 1) as usize).copied()
+    } else {
+        let back = (-number) as usize;
+        matches
+            .len()
+            .checked_sub(back)
+            .and_then(|index| matches.get(index).copied())
+    }
 }
 
 /// Reads `order` of one item; an unreadable value counts as zero.

@@ -528,7 +528,7 @@ function AudioWorkletNode(context, name, options) {
   }
   this._parameterMap = new AudioParamMap(entries);
   applyNodeOptions(this, options);
-  var processorOptions = Object.create(null);
+  var processorOptions = {};
   processorOptions.numberOfInputs = inputs;
   processorOptions.numberOfOutputs = outputs;
   if (outputCounts !== undefined) {

@@ -264,6 +264,29 @@ const CLASSES: &str = r#"
   PROTOTYPES.__unknown = HTMLUnknownElement.prototype;
   PROTOTYPES.__htmlelement = HTMLElement.prototype;
 
+  function getSVGDocument() {
+    var document_ = this.contentDocument;
+    if (document_ === null || document_ === undefined) return null;
+    var root = document_.documentElement;
+    if (root === null || root === undefined) return null;
+    if (root.namespaceURI !== 'http://www.w3.org/2000/svg' ||
+        root.localName !== 'svg') return null;
+    return document_;
+  }
+  ['embed', 'object', 'iframe'].forEach(function (name) {
+    Object.defineProperty(PROTOTYPES[name], 'getSVGDocument', {
+      value: getSVGDocument,
+      writable: true,
+      configurable: true
+    });
+  });
+  // A parsed element keeps `Element.prototype`, so the method also sits there
+  // and checks the element kind itself.
+  Object.defineProperty(Element.prototype, 'getSVGDocument', {
+    value: getSVGDocument,
+    writable: true,
+    configurable: true
+  });
   // The names the standard reserves, which cannot become a custom element.
   var RESERVED = {
     'annotation-xml': true, 'color-profile': true, 'font-face': true,
@@ -401,6 +424,10 @@ const CLASSES: &str = r#"
   // active, and `document.activeElement` falls back to `body`. The map is a
   // WeakMap so a document that no script keeps can go away.
   var ACTIVE = new WeakMap();
+  var FOCUS_VALUE = new WeakMap();
+  var USER_EDIT = new WeakSet();
+  var USER_MODIFIED = new WeakSet();
+  var BAD_INPUT = new WeakSet();
   // A script of another realm reads `activeElement` of this document, and its
   // getter uses the map of its own realm. The symbol property carries the
   // active element across the realms of the page, like the event state.
@@ -440,6 +467,17 @@ const CLASSES: &str = r#"
     node.dispatchEvent(event);
   }
 
+  function finishValueChange(element) {
+    if (!isTextControl(element)) return;
+    var edited = USER_EDIT.has(element);
+    var before = FOCUS_VALUE.get(element);
+    USER_EDIT.delete(element);
+    FOCUS_VALUE.delete(element);
+    if (edited && before !== undefined && controlValue(element) !== before) {
+      element.dispatchEvent(trustedEvent('change', { bubbles: true, cancelable: false }));
+    }
+  }
+
   globalThis.__zipActiveElement = activeOf;
   globalThis.__zipSetFocus = function (element, focused) {
     var document = element.ownerDocument;
@@ -449,8 +487,13 @@ const CLASSES: &str = r#"
       // `body` is the default and is not a focusable element, so it does not
       // get a `blur` when the first element takes the focus.
       if (previous !== null && previous !== undefined && previous !== document.body) {
+        finishValueChange(previous);
         fireFocusEvent(previous, 'blur', false, element);
         fireFocusEvent(previous, 'focusout', true, element);
+      }
+      if (isTextControl(element)) {
+        FOCUS_VALUE.set(element, controlValue(element));
+        USER_EDIT.delete(element);
       }
       ACTIVE.set(document, element);
       try {
@@ -480,6 +523,7 @@ const CLASSES: &str = r#"
     focusGeneration += 1;
     fireFocusEvent(element, 'blur', false, null);
     fireFocusEvent(element, 'focusout', true, null);
+    finishValueChange(element);
   };
 
   function focus() {
@@ -488,6 +532,9 @@ const CLASSES: &str = r#"
     // shadow tree of a connected host is connected even though the document
     // does not hold it in its own tree.
     if (!document || this.isConnected !== true) {
+      return;
+    }
+    if (isDisabledControl(this)) {
       return;
     }
     globalThis.__zipSetFocus(this, true);
@@ -501,6 +548,36 @@ const CLASSES: &str = r#"
   // on `HTMLElement.prototype`, where the HTML standard puts it.
   define(Element.prototype, 'focus', focus);
   define(Element.prototype, 'blur', blur);
+  function selectorReadOnly(element) {
+    var name = element.localName;
+    if (name === 'input' || name === 'textarea') {
+      return isDisabledControl(element) || plainHas(element, 'readonly');
+    }
+    if (name === 'select' || name === 'button' || name === 'fieldset') {
+      return isDisabledControl(element);
+    }
+    return true;
+  }
+
+  function selectorValid(element) {
+    var name = element.localName;
+    if (name === 'form' || name === 'fieldset') {
+      var controls = name === 'form' ? formValidationControls(element)
+        : (typeof element.querySelectorAll === 'function'
+          ? element.querySelectorAll('button, input, object, output, select, textarea') : []);
+      for (var index = 0; index < controls.length; index++) {
+        var control = controls[index];
+        if (LISTED_FORM[control.localName] !== true) continue;
+        if (control.willValidate !== true) continue;
+        if (isValidControl(control) !== true) return false;
+      }
+      return true;
+    }
+    if (LISTED_FORM[name] !== true) return true;
+    if (element.willValidate !== true) return true;
+    return isValidControl(element);
+  }
+
   var previousMatches = Element.prototype.matches;
   if (typeof previousMatches === 'function') {
     define(Element.prototype, 'matches', function (selector) {
@@ -517,6 +594,10 @@ const CLASSES: &str = r#"
         if (isInput(this)) return checkedOf(this);
         if (this.localName === 'option') return plainHas(this, 'selected');
       }
+      if (text === ':valid') return selectorValid(this);
+      if (text === ':invalid') return !selectorValid(this);
+      if (text === ':read-only') return selectorReadOnly(this);
+      if (text === ':read-write') return !selectorReadOnly(this);
       return previousMatches.apply(this, arguments);
     });
   }
@@ -642,6 +723,22 @@ const CLASSES: &str = r#"
     }
     return nearestAncestorForm(element);
   }
+  globalThis.__zipUserInputValue = function (element, raw) {
+    if (element === null || typeof element !== 'object') return;
+    var text = String(raw);
+    if (inputType(element) === 'number' && isValidFloat(text) === false) {
+      if (/^[+-]?\d+\.$/.test(text) && isValidFloat(text.slice(0, -1))) {
+        storeValue(element, text.slice(0, -1));
+      } else {
+        BAD_INPUT.add(element);
+        VALUES.set(element, '');
+      }
+    } else {
+      storeValue(element, raw);
+    }
+    USER_EDIT.add(element);
+    USER_MODIFIED.add(element);
+  };
   globalThis.__zipFormOwnerFor = function (element) {
     if (element === null || typeof element !== 'object') return null;
     return formOwner(element);
@@ -747,6 +844,37 @@ const CLASSES: &str = r#"
       'button, input, meter, output, progress, select, textarea');
     return found.length > 0 ? found[0] : null;
   }
+
+  getter(Element.prototype, 'list', function () {
+    if (this === null || typeof this !== 'object') return undefined;
+    if (this.localName !== 'input') return undefined;
+    var id = plainGet(this, 'list');
+    if (id === null) return null;
+    var root = this.getRootNode === undefined ? this.ownerDocument : this.getRootNode();
+    if (root === null || root === undefined) return null;
+    var found = elementById(root, String(id));
+    return found !== null && found !== undefined && found.localName === 'datalist' ? found : null;
+  });
+  getter(Element.prototype, 'labels', function () {
+    if (this === null || typeof this !== 'object') return undefined;
+    if (LABELABLE[this.localName] !== true) return null;
+    if (this.localName === 'input' && inputType(this) === 'hidden') return null;
+    var element = this;
+    function collect() {
+      var found = [];
+      var root = element.getRootNode === undefined ? element.ownerDocument : element.getRootNode();
+      if (root === null || root === undefined || typeof root.querySelectorAll !== 'function') {
+        return found;
+      }
+      var all = root.querySelectorAll('label');
+      for (var index = 0; index < all.length; index++) {
+        if (labeledControl(all[index]) === element) found.push(all[index]);
+      }
+      return found;
+    }
+    return typeof globalThis.__zipLiveNodeList === 'function'
+      ? globalThis.__zipLiveNodeList(collect) : collect();
+  });
 
   // Interactive content does not forward from its label: a click on a button
   // inside a label leaves the label alone.
@@ -1369,11 +1497,13 @@ const CLASSES: &str = r#"
         return;
       }
       var event = trusted
-        ? trustedEvent('submit', {bubbles: true, cancelable: true})
-        : new Event('submit', {bubbles: true, cancelable: true});
-      if (submitter !== null && submitter !== undefined && typeof submitter === 'object') {
-        Object.defineProperty(event, 'submitter', {value: submitter, configurable: true});
-      }
+        ? trustedEvent('submit', {bubbles: true, cancelable: true, composed: true})
+        : new Event('submit', {bubbles: true, cancelable: true, composed: true});
+      Object.defineProperty(event, 'submitter', {
+        value: submitter !== null && submitter !== undefined && typeof submitter === 'object'
+          ? submitter : null,
+        enumerable: true, configurable: true
+      });
       if (form.dispatchEvent(event)) {
         globalThis.__zipFormSubmit(form, submitter === null || submitter === undefined ? null : submitter);
       }
@@ -1912,26 +2042,49 @@ const CLASSES: &str = r#"
     }
     if (kind === 'range') {
       var bounds = rangeBounds(element);
-      if (isValidFloat(text) === false) {
-        return String(bounds.min + (bounds.max - bounds.min) / 2);
+      var stepText = plainGet(element, 'step');
+      var step = 1;
+      if (stepText !== null && String(stepText).trim() !== '') {
+        var loweredStep = String(stepText).trim().replace(/[A-Z]/g, function (character) {
+          return String.fromCharCode(character.charCodeAt(0) + 32);
+        });
+        if (loweredStep === 'any') {
+          step = 0;
+        } else if (isValidFloat(String(stepText)) && Number(stepText) > 0) {
+          step = Number(stepText);
+        }
       }
-      var number = Number(text);
-      if (number < bounds.min) return String(bounds.min);
-      if (number > bounds.max) return String(bounds.max);
-      return text;
+      var value = isValidFloat(text) ? Number(text)
+        : bounds.min + (bounds.max - bounds.min) / 2;
+      if (value < bounds.min) value = bounds.min;
+      if (value > bounds.max) value = bounds.max;
+      if (step > 0) {
+        var lower = Math.floor((value - bounds.min) / step);
+        var lowerValue = bounds.min + lower * step;
+        var upperValue = lowerValue + step;
+        var lowerDiff = Math.abs(value - lowerValue);
+        var upperDiff = Math.abs(upperValue - value);
+        if (upperValue <= bounds.max &&
+            (upperDiff < lowerDiff || (upperDiff === lowerDiff && lowerDiff !== 0))) {
+          value = upperValue;
+        } else {
+          value = lowerValue;
+        }
+      }
+      return String(Number(value.toFixed(10)));
     }
     if (kind === 'color') {
       var color = text.toLowerCase();
       return /^#[0-9a-f]{6}$/.test(color) ? color : '#000000';
     }
-    if (kind === 'date') return parseDateString(text) === null ? '' : text;
-    if (kind === 'month') return parseMonthString(text) === null ? '' : text;
-    if (kind === 'week') return parseWeekString(text) === null ? '' : text;
     if (kind === 'time') return parseTimeString(text) === null ? '' : text;
+    if (kind === 'date' || kind === 'month' || kind === 'week') {
+      var units = unitsOf(kind, text);
+      return units === null ? '' : unitsText(kind, units);
+    }
     if (kind === 'datetime-local') {
-      if (parseDateTimeString(text) === null) return '';
-      var index = dateTimeSeparator(text);
-      return text.slice(0, index) + 'T' + text.slice(index + 1);
+      var local = unitsOf(kind, text);
+      return local === null ? '' : unitsText(kind, local);
     }
     return text;
   }
@@ -2005,6 +2158,7 @@ const CLASSES: &str = r#"
   }
 
   function storeValue(element, text) {
+    BAD_INPUT.delete(element);
     if (isInput(element) && inputType(element) === 'file') {
       text = String(text);
       if (String(text) !== '') {
@@ -2429,6 +2583,35 @@ const CLASSES: &str = r#"
     }
   });
 
+  function maxLengthOf(element) {
+    var raw = plainGet(element, 'maxlength');
+    if (raw === null) return -1;
+    var match = /^[ \t\n\f\r]*(\d+)/.exec(String(raw));
+    return match === null ? -1 : Number(match[1]);
+  }
+
+  function limitedInsertion(element, value, start, end, data) {
+    var max = maxLengthOf(element);
+    if (max < 0) return data;
+    if (isInput(element)) {
+      var kind = inputType(element);
+      if (kind !== 'text' && kind !== 'search' && kind !== 'url' &&
+          kind !== 'tel' && kind !== 'email' && kind !== 'password') {
+        return data;
+      }
+    }
+    var allowed = max - (value.length - (end - start));
+    if (allowed <= 0) return '';
+    var out = '';
+    var units = 0;
+    for (var character of data) {
+      if (units + character.length > allowed) break;
+      out += character;
+      units += character.length;
+    }
+    return out;
+  }
+
   // `document.execCommand('insertText')` inserts at the caret of a text
   // control and fires a trusted `beforeinput` first. A listener that cancels
   // the event leaves the value alone, and the `input` event follows the write.
@@ -2448,8 +2631,11 @@ const CLASSES: &str = r#"
       Object.defineProperty(before, 'data', { value: data });
     } catch (error) {}
     if (!element.dispatchEvent(before)) return false;
-    storeValue(element, value.slice(0, start) + data + value.slice(end));
-    storeSelection(element, start + data.length, start + data.length, 'none');
+    var inserted = limitedInsertion(element, value, start, end, data);
+    storeValue(element, value.slice(0, start) + inserted + value.slice(end));
+    USER_EDIT.add(element);
+    USER_MODIFIED.add(element);
+    storeSelection(element, start + inserted.length, start + inserted.length, 'none');
     element.dispatchEvent(trustedEvent('input', { bubbles: true, cancelable: false }));
     return true;
   };
@@ -2485,6 +2671,8 @@ const CLASSES: &str = r#"
     if (end > value.length) end = value.length;
     var next = value.slice(0, start) + replacement + value.slice(end);
     VALUES.set(this, next);
+    USER_EDIT.add(this);
+    USER_MODIFIED.add(this);
     if (mode === 'select') {
       storeSelection(this, start, start + replacement.length, 'none');
     } else if (mode === 'start') {
@@ -3071,7 +3259,13 @@ const CLASSES: &str = r#"
       valueText = controlValue(element);
       if (valueText === '' || isValidFloat(valueText) === false) return false;
       var minText = plainGet(element, 'min');
-      baseText = minText !== null && isValidFloat(String(minText).trim()) ? String(minText).trim() : '0';
+      if (minText !== null && isValidFloat(String(minText).trim())) {
+        baseText = String(minText).trim();
+      } else {
+        var baseAttribute = plainGet(element, 'value');
+        baseText = baseAttribute !== null && isValidFloat(String(baseAttribute).trim())
+          ? String(baseAttribute).trim() : '0';
+      }
     } else {
       var value = unitsOf(kind, controlValue(element));
       if (value === null) return false;
@@ -3094,14 +3288,33 @@ const CLASSES: &str = r#"
       Math.abs(Math.abs(remainder) - Math.abs(stepSize)) > tolerance;
   }
 
+  function tooShortOf(element) {
+    if (!isTextControl(element) || !USER_MODIFIED.has(element)) return false;
+    if (isInput(element)) {
+      var kind = inputType(element);
+      if (kind !== 'text' && kind !== 'search' && kind !== 'url' &&
+          kind !== 'tel' && kind !== 'email' && kind !== 'password') {
+        return false;
+      }
+    }
+    var raw = plainGet(element, 'minlength');
+    if (raw === null) return false;
+    var match = /^[ \t\n\f\r]*(\d+)/.exec(String(raw));
+    if (match === null) return false;
+    var value = controlValue(element);
+    if (value === '') return false;
+    return Array.from(value).length < Number(match[1]);
+  }
+
   function customErrorOf(element) {
     var message = CUSTOM_ERRORS.get(element);
     return message !== undefined && message !== '';
   }
 
   function isValidControl(element) {
-    return !(valueMissingOf(element) || typeMismatchOf(element) ||
-      patternMismatchOf(element) || rangeUnderflowOf(element) ||
+    return !(BAD_INPUT.has(element) ||
+      valueMissingOf(element) || typeMismatchOf(element) ||
+      patternMismatchOf(element) || tooShortOf(element) || rangeUnderflowOf(element) ||
       rangeOverflowOf(element) || stepMismatchOf(element) || customErrorOf(element));
   }
 
@@ -3140,11 +3353,11 @@ const CLASSES: &str = r#"
   validityFlag('typeMismatch', typeMismatchOf);
   validityFlag('patternMismatch', patternMismatchOf);
   validityFlag('tooLong', function () { return false; });
-  validityFlag('tooShort', function () { return false; });
+  validityFlag('badInput', function (element) { return BAD_INPUT.has(element); });
+  validityFlag('tooShort', tooShortOf);
   validityFlag('rangeUnderflow', rangeUnderflowOf);
   validityFlag('rangeOverflow', rangeOverflowOf);
   validityFlag('stepMismatch', stepMismatchOf);
-  validityFlag('badInput', function () { return false; });
   validityFlag('customError', customErrorOf);
   validityFlag('valid', isValidControl);
   globalThis.ValidityState = ValidityState;
@@ -3313,7 +3526,21 @@ const CLASSES: &str = r#"
       });
     }
   }
-  globalThis.__zipFormOwnerReset = resetParserFormOwner;
+  globalThis.__zipFormOwnerReset = function (node) {
+    resetParserFormOwner(node);
+    if (node === null || typeof node !== 'object') return;
+    var inputs = [];
+    if (node.nodeType === 1 && node.localName === 'input') inputs.push(node);
+    if (typeof node.querySelectorAll === 'function') {
+      var found = node.querySelectorAll('input');
+      for (var index = 0; index < found.length; index += 1) inputs.push(found[index]);
+    }
+    for (var at = inputs.length - 1; at >= 0; at -= 1) {
+      var input = inputs[at];
+      if (inputType(input) !== 'radio' || !checkedOf(input)) continue;
+      if (formOwner(input) !== null) uncheckRadioGroup(input);
+    }
+  };
   globalThis.__zipFormTreeChanged = function (node) {
     if (node === null || typeof node !== 'object') return;
     resetParserFormOwner(node);

@@ -489,6 +489,8 @@ class Request:
             self.url = '%s://%s%s' % (scheme, _host, target)
         self.cookies = Cookies(b"; ".join(self.headers.get_list(b"cookie")))
         self.body = body
+        # A handler reads the request body as a stream, as wptserve gives it.
+        self.raw_input = io.BytesIO(body)
         path, _, query = target.partition('?')
         self.path = path
         self.query = query
