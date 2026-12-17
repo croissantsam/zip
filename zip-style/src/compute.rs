@@ -121,7 +121,18 @@ impl<'a> ComputedStyles<'a> {
                 }
                 let custom = custom_maps.get(custom_index).unwrap_or(&custom_maps[0]);
                 candidates.clear();
-                ignored += cascade::expand(&declarations, custom, &facts, node, &mut candidates);
+                let inherited_writing = style
+                    .get(PropertyId::WritingMode)
+                    .trim()
+                    .to_owned();
+                ignored += cascade::expand(
+                    &declarations,
+                    custom,
+                    &facts,
+                    node,
+                    &inherited_writing,
+                    &mut candidates,
+                );
                 cascade::apply(&mut candidates, &mut style, &inherited);
                 resolve_current_color(&mut style);
                 elements += 1;

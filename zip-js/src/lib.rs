@@ -114,6 +114,8 @@ pub struct FrameRequest {
     pub content_type: Option<String>,
     /// The body bytes of a form submission.
     pub body: Vec<u8>,
+    /// The `Sec-Required-CSP` value the navigation carries, if any.
+    pub required_csp: Option<String>,
 }
 
 /// The text and response metadata of a frame resource a host loads.

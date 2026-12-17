@@ -990,8 +990,11 @@ const CLASSES: &str = r#"
             base.columnNumber > 0) {
           columnNumber = base.columnNumber + relativeColumn - 1;
         }
-        if (source !== '' && !(base && typeof base.sourceFile === 'string')) {
-          var sourceLines = source.split('\n');
+        var columnSource = base && typeof base.sourceText === 'string'
+          ? base.sourceText
+          : (base && typeof base.sourceFile === 'string' ? '' : source);
+        if (columnSource !== '') {
+          var sourceLines = columnSource.split('\n');
           if (absoluteLine >= 1 && absoluteLine <= sourceLines.length) {
             var lineText = sourceLines[absoluteLine - 1];
             var firstNonSpace = lineText.search(/\S/);
@@ -1160,8 +1163,21 @@ const CLASSES: &str = r#"
           }
         }
       }
+      var webTransportBlocked = false;
+      if (extra && extra.requireWebTransportHashes === true) {
+        webTransportBlocked = true;
+        for (var wh = 0; wh < list.length; wh++) {
+          if (String(list[wh]).trim().toLowerCase() === "'unsafe-webtransport-hashes'") {
+            webTransportBlocked = false;
+            allowed = true;
+            break;
+          }
+        }
+      }
       var strict = kind === 'script' && hasStrictDynamic(list);
-      if (!allowed && strict) {
+      if (webTransportBlocked) {
+        allowed = false;
+      } else if (!allowed && strict) {
         var parserInserted = element !== null && element.__zipParserInserted === true;
         if (!parserInserted) allowed = true;
       } else if (!allowed) {
@@ -1485,6 +1501,13 @@ const CLASSES: &str = r#"
     if (typeof Base !== 'function') return;
     globalThis.__zipCSPViolationInstalled = true;
     var VALUES = new WeakMap();
+    function fieldValues(receiver) {
+      var values = VALUES.get(receiver);
+      if (values === undefined) {
+        throw new TypeError('Illegal invocation');
+      }
+      return values;
+    }
     var TEXT_FIELDS = ['documentURI', 'referrer', 'blockedURI',
       'effectiveDirective', 'violatedDirective', 'originalPolicy', 'sourceFile',
       'sample'];
@@ -1535,49 +1558,57 @@ const CLASSES: &str = r#"
       VALUES.set(event, values);
       return event;
     }
-    SecurityPolicyViolationEvent.prototype = Object.create(Base.prototype, {
+    var violationPrototype = Object.create(Base.prototype, {
       constructor: {
         value: SecurityPolicyViolationEvent,
         writable: true,
         configurable: true
       }
     });
+    Object.defineProperty(SecurityPolicyViolationEvent, 'prototype', {
+      value: violationPrototype,
+      writable: false,
+      enumerable: false,
+      configurable: false
+    });
     Object.setPrototypeOf(SecurityPolicyViolationEvent, Base);
+    Object.defineProperty(violationPrototype, Symbol.toStringTag, {
+      value: 'SecurityPolicyViolationEvent', configurable: true
+    });
     Object.defineProperty(SecurityPolicyViolationEvent, 'length', {
       value: 1, configurable: true
     });
+    function namedAccessor(field, reader) {
+      var getter = function () { return reader(this); };
+      Object.defineProperty(getter, 'name', {
+        value: 'get ' + field, configurable: true
+      });
+      return {
+        get: getter,
+        enumerable: true,
+        configurable: true
+      };
+    }
     for (var index = 0; index < TEXT_FIELDS.length; index++) {
       (function (field) {
-        Object.defineProperty(SecurityPolicyViolationEvent.prototype, field, {
-          get: function () {
-            var values = VALUES.get(this);
-            return values ? values[field] : '';
-          },
-          enumerable: true,
-          configurable: true
-        });
+        Object.defineProperty(SecurityPolicyViolationEvent.prototype, field,
+          namedAccessor(field, function (receiver) {
+            return fieldValues(receiver)[field];
+          }));
       })(TEXT_FIELDS[index]);
     }
     for (var numberIndex = 0; numberIndex < NUMBER_FIELDS.length; numberIndex++) {
       (function (field) {
-        Object.defineProperty(SecurityPolicyViolationEvent.prototype, field, {
-          get: function () {
-            var values = VALUES.get(this);
-            return values ? values[field] : 0;
-          },
-          enumerable: true,
-          configurable: true
-        });
+        Object.defineProperty(SecurityPolicyViolationEvent.prototype, field,
+          namedAccessor(field, function (receiver) {
+            return fieldValues(receiver)[field];
+          }));
       })(NUMBER_FIELDS[numberIndex]);
     }
-    Object.defineProperty(SecurityPolicyViolationEvent.prototype, 'disposition', {
-      get: function () {
-        var values = VALUES.get(this);
-        return values ? values.disposition : 'enforce';
-      },
-      enumerable: true,
-      configurable: true
-    });
+    Object.defineProperty(SecurityPolicyViolationEvent.prototype, 'disposition',
+      namedAccessor('disposition', function (receiver) {
+        return fieldValues(receiver).disposition;
+      }));
     try {
       Object.defineProperty(globalThis, 'SecurityPolicyViolationEvent', {
         value: SecurityPolicyViolationEvent,

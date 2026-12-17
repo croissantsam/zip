@@ -674,6 +674,7 @@ const SOURCE: &str = r#"
     if (timing !== null) map['animation-timing-function'] = timing;
   }
   function cssAnimationValue(element, prop) {
+    if (globalThis.__zipSkipCssAnimationLookup === true) return null;
     var map = inlineMap(element);
     var sheetMap = stylesheetAnimationMap(element);
     if (sheetMap !== null) {
@@ -956,6 +957,7 @@ const SOURCE: &str = r#"
     var prop = hookName(name);
     var value = webAnimationValue(element, prop);
     if (value !== null && value !== undefined) return value;
+    if (globalThis.__zipSkipCssAnimationLookup === true) return null;
     value = cssAnimationValue(element, prop);
     if (value !== null && value !== undefined) return value;
     value = transitionValue(element, prop);

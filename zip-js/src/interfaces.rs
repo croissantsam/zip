@@ -245,7 +245,13 @@ const CLASSES: &str = r#"
             own.value.__zipRealmGlobal !== globalThis) {
           return false;
         }
-        if (value.nodeType !== 1 || value.namespaceURI !== HTML_NAMESPACE) return false;
+        if (value.nodeType !== 1) return false;
+        if (name === 'MathMLElement' || name === 'MathMLAnchorElement') {
+          if (value.namespaceURI !== 'http://www.w3.org/1998/Math/MathML') return false;
+          if (name === 'MathMLElement') return true;
+          return value.localName === 'a';
+        }
+        if (value.namespaceURI !== HTML_NAMESPACE) return false;
         if (name === 'HTMLElement') return true;
         var localName = value.localName;
         var expected = typeof NAMES === 'object' && NAMES !== null &&
@@ -269,6 +275,69 @@ const CLASSES: &str = r#"
   var HTMLElement = interfaceNamed('HTMLElement', Element);
   var HTMLUnknownElement = interfaceNamed('HTMLUnknownElement', HTMLElement);
   var HTMLMediaElement = interfaceNamed('HTMLMediaElement', HTMLElement);
+  var MathMLElement = interfaceNamed('MathMLElement', Element);
+  var MathMLAnchorElement = interfaceNamed('MathMLAnchorElement', MathMLElement);
+  function mathmlAnchorUrl(element) {
+    var raw = plainGet(element, 'href');
+    if (raw === null) return null;
+    var base = '';
+    try {
+      var doc = element.ownerDocument;
+      if (doc) base = String(doc.baseURI || doc.URL || '');
+    } catch (error) {}
+    try {
+      if (typeof URL === 'function') return new URL(String(raw), base);
+    } catch (error) {}
+    return null;
+  }
+  ['protocol', 'username', 'password', 'host', 'hostname', 'port',
+   'pathname', 'search', 'hash'].forEach(function (part) {
+    Object.defineProperty(MathMLAnchorElement.prototype, part, {
+      configurable: true, enumerable: true,
+      get: function () {
+        var url = mathmlAnchorUrl(this);
+        if (url === null) return part === 'protocol' ? ':' : '';
+        return String(url[part]);
+      },
+      set: function (value) {
+        var url = mathmlAnchorUrl(this);
+        if (url === null) return;
+        try {
+          url[part] = String(value);
+          this.setAttribute('href', url.href);
+        } catch (error) {}
+      }
+    });
+  });
+  Object.defineProperty(MathMLAnchorElement.prototype, 'origin', {
+    configurable: true, enumerable: true,
+    get: function () {
+      var url = mathmlAnchorUrl(this);
+      return url === null ? '' : String(url.origin);
+    }
+  });
+  Object.defineProperty(MathMLAnchorElement.prototype, 'href', {
+    configurable: true, enumerable: true,
+    get: function () {
+      var raw = plainGet(this, 'href');
+      if (raw === null) return '';
+      var url = mathmlAnchorUrl(this);
+      return url === null ? String(raw) : url.href;
+    },
+    set: function (value) { this.setAttribute('href', String(value)); }
+  });
+  Object.defineProperty(MathMLAnchorElement.prototype, 'target', {
+    configurable: true, enumerable: true,
+    get: function () {
+      var raw = plainGet(this, 'target');
+      return raw === null ? '' : String(raw);
+    },
+    set: function (value) { this.setAttribute('target', String(value)); }
+  });
+  Object.defineProperty(MathMLAnchorElement.prototype, 'toString', {
+    configurable: true, writable: true,
+    value: function toString() { return String(this.href); }
+  });
   define(HTMLMediaElement, 'NETWORK_EMPTY', 0);
   define(HTMLMediaElement, 'NETWORK_IDLE', 1);
   define(HTMLMediaElement, 'NETWORK_LOADING', 2);
@@ -464,6 +533,9 @@ const CLASSES: &str = r#"
         typeof globalThis.__zipSvgInterfaceConstructor === 'function') {
       return globalThis.__zipSvgInterfaceConstructor(element);
     }
+    if (element.namespaceURI === 'http://www.w3.org/1998/Math/MathML') {
+      return element.localName === 'a' ? MathMLAnchorElement : MathMLElement;
+    }
     if (element.namespaceURI !== HTML_NAMESPACE) {
       return null;
     }
@@ -483,6 +555,14 @@ const CLASSES: &str = r#"
 
   function adopt(element) {
     if (element === null || typeof element !== 'object') {
+      return;
+    }
+    if (element.namespaceURI === 'http://www.w3.org/1998/Math/MathML') {
+      if (Object.getPrototypeOf(element) === Element.prototype) {
+        Object.setPrototypeOf(element, element.localName === 'a'
+          ? MathMLAnchorElement.prototype : MathMLElement.prototype);
+        wrapClone(element);
+      }
       return;
     }
     if (element.namespaceURI !== HTML_NAMESPACE) {

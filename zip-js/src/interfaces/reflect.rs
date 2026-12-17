@@ -611,8 +611,11 @@ const ENGINE: &str = r#"
       configurable: true,
       enumerable: old !== undefined && old.enumerable === true,
       get: function () {
+        if (this === null || typeof this !== 'object' || this.nodeType !== 1) {
+          if (NAMES[name] === true) throw new TypeError('Illegal invocation');
+          return undefined;
+        }
         if (name === 'type' && old !== undefined && typeof old.get === 'function' &&
-            this !== null && typeof this === 'object' &&
             (this.localName === 'input' || this.localName === 'button')) {
           return old.get.call(this);
         }
@@ -622,8 +625,11 @@ const ENGINE: &str = r#"
         return undefined;
       },
       set: function (value) {
+        if (this === null || typeof this !== 'object' || this.nodeType !== 1) {
+          if (NAMES[name] === true) throw new TypeError('Illegal invocation');
+          return;
+        }
         if (name === 'type' && old !== undefined && typeof old.set === 'function' &&
-            this !== null && typeof this === 'object' &&
             (this.localName === 'input' || this.localName === 'button')) {
           old.set.call(this, value);
           return;
@@ -657,6 +663,26 @@ const ENGINE: &str = r#"
   for (var name in NAMES) {
     if (name === 'media' || name === 'text') continue;
     installAccessor(Element.prototype, name);
+  }
+  if (typeof globalThis.HTMLIFrameElement === 'function') {
+    installAccessor(globalThis.HTMLIFrameElement.prototype, 'csp');
+    var cspDescriptor = Object.getOwnPropertyDescriptor(
+      globalThis.HTMLIFrameElement.prototype, 'csp');
+    if (cspDescriptor !== undefined) {
+      cspDescriptor.enumerable = true;
+      if (typeof cspDescriptor.get === 'function') {
+        Object.defineProperty(cspDescriptor.get, 'name', {
+          value: 'get csp', configurable: true
+        });
+      }
+      if (typeof cspDescriptor.set === 'function') {
+        Object.defineProperty(cspDescriptor.set, 'name', {
+          value: 'set csp', configurable: true
+        });
+      }
+      Object.defineProperty(globalThis.HTMLIFrameElement.prototype,
+        'csp', cspDescriptor);
+    }
   }
   if (typeof globalThis.HTMLBodyElement === 'function') {
     installAccessor(globalThis.HTMLBodyElement.prototype, 'text');

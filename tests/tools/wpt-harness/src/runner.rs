@@ -1013,10 +1013,11 @@ fn frame_source(
             &request.body,
         )?
     } else {
-        network.fetch_frame_referring(
+        network.fetch_frame_required_csp(
             &target.url,
             request.referrer.as_deref(),
             &request.referrer_policy,
+            request.required_csp.as_deref(),
         )?
     };
     if std::env::var_os("ZIP_HARNESS_DEBUG").is_some() {

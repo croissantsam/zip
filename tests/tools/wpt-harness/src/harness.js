@@ -514,6 +514,7 @@
     } catch (error) {}
     trusted(event);
     element.dispatchEvent(event);
+    return event;
   }
 
   // Inserts one character at the caret of a text control, as typing does.
@@ -1091,7 +1092,19 @@
           /^(?:input|textarea|select)$/i.test(target.tagName);
         for (var index = 0; index < text.length; index += 1) {
           var key = text[index];
-          fireEdit(target, 'keydown', key);
+          var keydown = fireEdit(target, 'keydown', key);
+          if (key === '\uE007' && keydown !== undefined && !keydown.defaultPrevented &&
+              target !== null && target !== undefined && !editable &&
+              typeof target.click === 'function' && typeof target.localName === 'string') {
+            var tag = String(target.localName).toLowerCase();
+            var isLink = tag === 'a' && target.namespaceURI !== 'http://www.w3.org/1999/xhtml'
+              ? (typeof target.getAttribute === 'function' && target.getAttribute('href') !== null)
+              : (tag === 'a' && typeof target.hasAttribute === 'function' && target.hasAttribute('href'));
+            if (isLink || tag === 'button' || tag === 'summary') {
+              globalThis.__zipUserInitiatedClick = true;
+              try { target.click(); } finally { globalThis.__zipUserInitiatedClick = false; }
+            }
+          }
           if (!editable) continue;
           fireEdit(target, 'beforeinput', key);
           insertText(target, key);

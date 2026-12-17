@@ -176,15 +176,16 @@ fn compile_module<'s>(
 fn resolve_module_callback<'s>(
     context: Local<'s, v8::Context>,
     specifier: Local<'s, V8String>,
-    _import_attributes: Local<'s, FixedArray>,
+    import_attributes: Local<'s, FixedArray>,
     _referrer: Local<'s, Module>,
 ) -> Option<Local<'s, Module>> {
     v8::callback_scope!(unsafe scope, context);
     let specifier = specifier.to_rust_string_lossy(scope);
+    let kind = import_type(scope, import_attributes);
     let env = current_env();
     let url = resolve_specifier(&env.base, &specifier)?;
     let (source, final_url) = load_module_source(&url, &env.page, &env.policy)?;
-    if !module_allowed(scope, context, &final_url, "javascript") {
+    if !module_allowed(scope, context, &final_url, &kind) {
         return None;
     }
     compile_module(scope, &source, &url)

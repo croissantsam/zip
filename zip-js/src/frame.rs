@@ -88,6 +88,46 @@ const FRAMES: &str = r#"
   // The source of a frame decides its content: a `srcdoc` is parsed, and a
   // `src` asks the host for the text. A source the host does not have gives an
   // empty document.
+  function validRequiredCsp(text) {
+    var trimmed = String(text).trim();
+    if (trimmed === '') return '';
+    if (trimmed.length > 4096 || /[\r\n]/.test(trimmed) ||
+        trimmed.indexOf(',') >= 0 || trimmed.indexOf('%') >= 0) {
+      return '';
+    }
+    if (/(^|;|\s)(report-uri|report-to)(;|\s|$)/i.test(trimmed)) {
+      return '';
+    }
+    var parts = trimmed.split(';');
+    var count = 0;
+    for (var index = 0; index < parts.length; index++) {
+      var part = parts[index].trim();
+      if (part === '') continue;
+      var tokens = part.split(/\s+/);
+      var name = tokens[0].toLowerCase();
+      if (!/^[a-zA-Z][a-zA-Z0-9-]*$/.test(name)) return '';
+      count += 1;
+    }
+    return count === 0 ? '' : trimmed;
+  }
+
+  function requiredCspCount(text) {
+    var count = 0;
+    var parts = String(text).split(';');
+    for (var index = 0; index < parts.length; index++) {
+      if (parts[index].trim() !== '') count += 1;
+    }
+    return count;
+  }
+
+  function combineRequiredCsp(parent, own) {
+    var first = validRequiredCsp(parent);
+    var second = validRequiredCsp(own);
+    if (first === '') return second;
+    if (second === '') return first;
+    return requiredCspCount(second) > requiredCspCount(first) ? second : first;
+  }
+
   function sourceOf(frame) {
     if (frame.localName === 'object') {
       var data = plainGet(frame, 'data');
@@ -815,6 +855,7 @@ const FRAMES: &str = r#"
       var sandboxTokens = String(frameSandbox).toLowerCase().split(/[\t\n\f\r ]+/);
       if (sandboxTokens.indexOf('allow-same-origin') === -1) pageUrl = '';
     }
+    var originalLoadUrl = loadUrl;
     if (/^http:\/\//i.test(loadUrl) &&
         upgradesInsecureRequests(globalThis.document)) {
       loadUrl = 'https://' + loadUrl.slice(7);
@@ -829,22 +870,49 @@ const FRAMES: &str = r#"
     var submission = SUBMISSIONS.get(frame);
     SUBMISSIONS.delete(frame);
     var parentCspDocument = frame.ownerDocument || globalThis.document;
+    var parentRequiredCsp = '';
+    if (parentCspDocument !== null && parentCspDocument !== undefined &&
+        typeof parentCspDocument.__zipRequiredCSP === 'string') {
+      parentRequiredCsp = parentCspDocument.__zipRequiredCSP;
+    }
+    var ownRequiredCsp = '';
+    try {
+      var ownAttr = typeof frame.getAttribute === 'function'
+        ? frame.getAttribute('csp') : null;
+      if (ownAttr !== null && ownAttr !== undefined) {
+        ownRequiredCsp = validRequiredCsp(String(ownAttr));
+      }
+    } catch (error) { ownRequiredCsp = ''; }
+    var requiredCsp = combineRequiredCsp(parentRequiredCsp, ownRequiredCsp);
     var frameCspBlocked = false;
+    var frameDirective = (frame.localName === 'object' || frame.localName === 'embed')
+      ? 'object-src' : 'frame-src';
     if (source.slice(0, 4) === 'src:' && url !== '' && url !== 'about:blank' &&
         !isJavascript && typeof globalThis.__zipCSPAllowFetch === 'function' &&
-        parentCspDocument !== null && parentCspDocument !== undefined &&
-        globalThis.__zipCSPAllowFetch(parentCspDocument, 'frame-src', loadUrl,
-          {effective: 'frame-src', element: frame}) === false) {
-      frameCspBlocked = true;
-      try { frame.__zipCspBlocked = true; } catch (error) {}
+        parentCspDocument !== null && parentCspDocument !== undefined) {
+      var blockedOriginal = globalThis.__zipCSPAllowFetch(parentCspDocument,
+        frameDirective, originalLoadUrl,
+        {effective: frameDirective, element: frame}) === false;
+      if (originalLoadUrl !== loadUrl) {
+        frameCspBlocked = globalThis.__zipCSPAllowFetch(parentCspDocument,
+          frameDirective, loadUrl,
+          {effective: frameDirective, element: frame,
+            blockedURI: originalLoadUrl}) === false;
+      } else {
+        frameCspBlocked = blockedOriginal;
+      }
+      if (frameCspBlocked) {
+        try { frame.__zipCspBlocked = true; } catch (error) {}
+      }
     }
     var content = !frameCspBlocked &&
       typeof globalThis.__zipLoadFrameResource === 'function' &&
       source.slice(0, 4) === 'src:' && url !== '' && url !== 'about:blank'
       ? (submission !== undefined && submission !== null
         ? globalThis.__zipLoadFrameResource(loadUrl, pageUrl, requestPolicy,
-          'POST', submission.contentType, submission.body)
-        : globalThis.__zipLoadFrameResource(loadUrl, pageUrl, requestPolicy)) : null;
+          'POST', submission.contentType, submission.body, requiredCsp)
+        : globalThis.__zipLoadFrameResource(loadUrl, pageUrl, requestPolicy,
+          undefined, undefined, undefined, requiredCsp)) : null;
     var text;
     var finalUrl = '';
     var responseType = null;
@@ -896,6 +964,15 @@ const FRAMES: &str = r#"
           ? globalThis.__zipMimeCharset(content.contentType) : null;
         responseType = content.contentType.split(';')[0].trim().toLowerCase();
       }
+      if (finalUrl !== '' && finalUrl !== loadUrl &&
+          parentCspDocument !== null && parentCspDocument !== undefined &&
+          typeof globalThis.__zipCSPAllowFetch === 'function' &&
+          globalThis.__zipCSPAllowFetch(parentCspDocument, frameDirective,
+            finalUrl, {effective: frameDirective, element: frame,
+              blockedURI: loadUrl}) === false) {
+        frameCspBlocked = true;
+        try { frame.__zipCspBlocked = true; } catch (error) {}
+      }
     } else if (source.slice(0, 4) === 'src:' && /^javascript:/i.test(url)) {
       // A `javascript:` URL replaces the frame document with the text of its
       // result, parsed as HTML in the realm of the page. The URL parser first
@@ -932,6 +1009,14 @@ const FRAMES: &str = r#"
       if (text === null) {
         return false;
       }
+    }
+    if (frameCspBlocked) {
+      text = '';
+      responseType = 'text/html';
+      finalUrl = url;
+      responseCsp = null;
+      responseCspReportOnly = null;
+      responseRefresh = null;
     }
     if (frame.__zipPopup !== true && responseCsp !== null &&
         typeof globalThis.__zipCSPFrameAncestorsAllowed === 'function') {
@@ -1173,6 +1258,7 @@ const FRAMES: &str = r#"
     // A document that a browsing context loads accepts declarative shadow roots
     // in its parser, and in `document.write` of later markup.
     document_.__zipAllowDeclarativeShadowRoots = true;
+    document_.__zipRequiredCSP = requiredCsp;
     // An empty frame document and a `srcdoc` document inherit the base URL of
     // the page that holds them; their own URL is `about:blank`.
     if (url === '' || url === 'about:blank' || isSrcdoc || isJavascript) {
@@ -2452,6 +2538,7 @@ fn frame_request(
     let method = arguments.get(3).to_rust_string_lossy(scope);
     let content_type = arguments.get(4).to_rust_string_lossy(scope);
     let body = arguments.get(5).to_rust_string_lossy(scope);
+    let required_csp = arguments.get(6).to_rust_string_lossy(scope);
     crate::FrameRequest {
         url,
         referrer: (!page.is_empty()).then_some(page),
@@ -2467,6 +2554,7 @@ fn frame_request(
         },
         content_type: (!content_type.is_empty()).then_some(content_type),
         body: body.chars().map(|character| character as u8).collect(),
+        required_csp: (!required_csp.is_empty()).then_some(required_csp),
     }
 }
 

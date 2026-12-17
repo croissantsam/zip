@@ -365,6 +365,12 @@ pub(crate) fn layout_absolute(
         let text = computed.get(PropertyId::MinHeight).trim();
         text.is_empty() || text.eq_ignore_ascii_case("auto")
     });
+    let height_keyword = style.is_some_and(|computed| {
+        let height = computed.get(PropertyId::Height).trim();
+        height.eq_ignore_ascii_case("min-content")
+            || height.eq_ignore_ascii_case("max-content")
+            || height.eq_ignore_ascii_case("fit-content")
+    });
     let height = match declared_height {
         Some(value) => {
             let value = if aspect_height_derived && overflow_visible(style) && automatic_height {
@@ -374,6 +380,7 @@ pub(crate) fn layout_absolute(
             };
             value + edges_y
         }
+        None if height_keyword => natural_content_height + edges_y,
         None => match (offsets.top, offsets.bottom, containing.height) {
             (Some(top), Some(bottom), Some(base)) => {
                 (base - top - bottom - edges_y - margin_top - margin_bottom).max(0.0)

@@ -103,24 +103,136 @@ const CLASSES: &str = r#"
     enumerable: true, configurable: true
   });
   var FONT_SETS = new WeakMap();
+  // `FontFace` and `FontFaceSet`: the font faces of a document. A face starts
+  // unloaded; its `load()` settles after one microtask and asks the host to
+  // register the face when a hook exists. The set is iterable, so `loadAllFonts`
+  // can map over `document.fonts`.
+  function loadFace(face) {
+    if (face.status === 'loaded') return face.loaded;
+    if (face.__zipLoading !== undefined) return face.__zipLoading;
+    face.status = 'loading';
+    face.__zipLoading = new Promise(function (resolve) {
+      Promise.resolve().then(function () {
+        face.status = 'loaded';
+        if (typeof globalThis.__zipFontFaceLoaded === 'function') {
+          try { globalThis.__zipFontFaceLoaded(face); } catch (error) {}
+        }
+        if (face.__zipResolveLoaded) face.__zipResolveLoaded(face);
+        resolve(face);
+      });
+    });
+    return face.__zipLoading;
+  }
+  function FontFace(family, source, descriptors) {
+    if (!(this instanceof FontFace)) {
+      throw new TypeError("Failed to construct 'FontFace': Please use the 'new' operator.");
+    }
+    if (arguments.length < 2) {
+      throw new TypeError("Failed to construct 'FontFace': 2 arguments are required.");
+    }
+    var name = String(family).replace(/^[\s"']+|[\s"']+$/g, '');
+    if (name === '') {
+      throw new SyntaxError("Failed to construct 'FontFace': family is empty.");
+    }
+    var text = '';
+    if (typeof source === 'string') {
+      text = source;
+    } else if (source !== null && typeof source === 'object' &&
+        (typeof source.byteLength === 'number' || source instanceof ArrayBuffer)) {
+      text = 'url(data:font/woff;base64,)';
+    } else {
+      throw new TypeError("Failed to construct 'FontFace': source is not a valid source.");
+    }
+    this.family = name;
+    this.__zipSource = text;
+    var desc = descriptors !== null && typeof descriptors === 'object' ? descriptors : {};
+    this.style = desc.style !== undefined ? String(desc.style) : 'normal';
+    this.weight = desc.weight !== undefined ? String(desc.weight) : 'normal';
+    this.stretch = desc.stretch !== undefined ? String(desc.stretch) : 'normal';
+    this.unicodeRange = desc.unicodeRange !== undefined ? String(desc.unicodeRange) : 'U+0-10FFFF';
+    this.variant = desc.variant !== undefined ? String(desc.variant) : 'normal';
+    this.featureSettings = desc.featureSettings !== undefined ? String(desc.featureSettings) : 'normal';
+    this.variationSettings = desc.variationSettings !== undefined ? String(desc.variationSettings) : 'normal';
+    this.display = desc.display !== undefined ? String(desc.display) : 'auto';
+    this.ascentOverride = desc.ascentOverride !== undefined ? String(desc.ascentOverride) : 'normal';
+    this.descentOverride = desc.descentOverride !== undefined ? String(desc.descentOverride) : 'normal';
+    this.lineGapOverride = desc.lineGapOverride !== undefined ? String(desc.lineGapOverride) : 'normal';
+    this.status = 'unloaded';
+    this.__zipLoading = undefined;
+    var resolveLoaded = null;
+    var self = this;
+    this.loaded = new Promise(function (resolve) {
+      resolveLoaded = resolve;
+      if (self.status === 'loaded') resolve(self);
+    });
+    this.__zipResolveLoaded = resolveLoaded;
+  }
+  FontFace.prototype.load = function () { return loadFace(this); };
+  Object.defineProperty(FontFace.prototype, Symbol.toStringTag, {
+    value: 'FontFace', configurable: true
+  });
+  if (typeof globalThis.FontFace !== 'function') globalThis.FontFace = FontFace;
+  function FontFaceSet() {
+    this.__zipFaces = [];
+    this.__zipReady = Promise.resolve(this);
+    this.status = 'loaded';
+  }
+  Object.defineProperty(FontFaceSet.prototype, 'size', {
+    get: function () { return this.__zipFaces.length; }, configurable: true
+  });
+  Object.defineProperty(FontFaceSet.prototype, 'ready', {
+    get: function () { return this.__zipReady; }, configurable: true
+  });
+  FontFaceSet.prototype.add = function (face) {
+    if (face !== null && typeof face === 'object' && this.__zipFaces.indexOf(face) < 0) {
+      this.__zipFaces.push(face);
+    }
+    return this;
+  };
+  FontFaceSet.prototype.delete = function (face) {
+    var at = this.__zipFaces.indexOf(face);
+    if (at < 0) return false;
+    this.__zipFaces.splice(at, 1);
+    return true;
+  };
+  FontFaceSet.prototype.has = function (face) { return this.__zipFaces.indexOf(face) >= 0; };
+  FontFaceSet.prototype.clear = function () { this.__zipFaces.length = 0; };
+  FontFaceSet.prototype.forEach = function (callback, thisArg) {
+    var faces = this.__zipFaces.slice();
+    for (var index = 0; index < faces.length; index += 1) {
+      callback.call(thisArg, faces[index], faces[index], this);
+    }
+  };
+  FontFaceSet.prototype.values = function () { return this.__zipFaces.slice()[Symbol.iterator](); };
+  FontFaceSet.prototype.keys = FontFaceSet.prototype.values;
+  FontFaceSet.prototype.entries = function () {
+    var out = [];
+    var faces = this.__zipFaces;
+    for (var index = 0; index < faces.length; index += 1) {
+      out.push([faces[index], faces[index]]);
+    }
+    return out[Symbol.iterator]();
+  };
+  FontFaceSet.prototype[Symbol.iterator] = FontFaceSet.prototype.values;
+  FontFaceSet.prototype.load = function () {
+    var faces = this.__zipFaces.slice();
+    var loads = [];
+    for (var index = 0; index < faces.length; index += 1) {
+      loads.push(loadFace(faces[index]));
+    }
+    return Promise.all(loads);
+  };
+  FontFaceSet.prototype.check = function () { return true; };
+  FontFaceSet.prototype.addEventListener = function () {};
+  FontFaceSet.prototype.removeEventListener = function () {};
+  FontFaceSet.prototype.dispatchEvent = function () { return true; };
   // `document.fonts` is the font face set of the document. Fonts are
   // available as soon as the document loads, so `ready` is resolved.
   Object.defineProperty(Document.prototype, 'fonts', {
     get: function () {
       var existing = FONT_SETS.get(this);
       if (existing !== undefined) return existing;
-      var faceSet = {
-        status: 'loaded',
-        ready: Promise.resolve(this),
-        check: function () { return true; },
-        load: function () { return Promise.resolve([]); },
-        add: function () {},
-        delete: function () { return false; },
-        clear: function () {},
-        addEventListener: function () {},
-        removeEventListener: function () {},
-        dispatchEvent: function () { return true; }
-      };
+      var faceSet = new FontFaceSet();
       FONT_SETS.set(this, faceSet);
       return faceSet;
     },

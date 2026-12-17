@@ -20,6 +20,17 @@ const CLASSES: &str = r#"
     return value !== null && typeof value === 'object' &&
       value.namespaceURI === SVG_NS;
   }
+  function plainGet(element, name) {
+    if (typeof globalThis.__zipGetAttributeNS === 'function') {
+      var byNamespace = globalThis.__zipGetAttributeNS(element, '', name);
+      return byNamespace === undefined ? null : byNamespace;
+    }
+    if (typeof globalThis.__zipAttributeGet === 'function') {
+      var byName = globalThis.__zipAttributeGet(element, name, false);
+      return byName === undefined ? null : byName;
+    }
+    return typeof element.getAttribute === 'function' ? element.getAttribute(name) : null;
+  }
 
   // ----- Interface constructors -----------------------------------------
 
@@ -996,8 +1007,20 @@ const CLASSES: &str = r#"
   ['protocol', 'username', 'password', 'host', 'hostname', 'port',
    'pathname', 'search', 'hash'].forEach(function (name) { installAnchorUrlPart(name, true); });
   var previousTabIndex = Object.getOwnPropertyDescriptor(Element.prototype, 'tabIndex');
+  var MATHML_NS = 'http://www.w3.org/1998/Math/MathML';
+  function isMathml(value) {
+    return value !== null && typeof value === 'object' &&
+      value.namespaceURI === MATHML_NS;
+  }
   function svgDefaultTabIndex(element) {
     if (element.localName === 'a' && anchorHrefText(element) !== null) return 0;
+    return -1;
+  }
+  function mathmlDefaultTabIndex(element) {
+    if (element.localName === 'a') {
+      var href = plainGet(element, 'href');
+      if (href !== null) return 0;
+    }
     return -1;
   }
   function parseTabIndexRaw(raw) {
@@ -1023,10 +1046,14 @@ const CLASSES: &str = r#"
         var parsed = parseTabIndexRaw(this.getAttribute('tabindex'));
         return parsed === null ? svgDefaultTabIndex(this) : parsed;
       }
+      if (isMathml(this)) {
+        var mathParsed = parseTabIndexRaw(this.getAttribute('tabindex'));
+        return mathParsed === null ? mathmlDefaultTabIndex(this) : mathParsed;
+      }
       return previousTabIndex && previousTabIndex.get ? previousTabIndex.get.call(this) : undefined;
     },
     set: function (value) {
-      if (isSvg(this)) {
+      if (isSvg(this) || isMathml(this)) {
         this.setAttribute('tabindex', String(value));
         return;
       }
@@ -1085,12 +1112,19 @@ const CLASSES: &str = r#"
     if (element.localName === 'a' && anchorHrefText(element) !== null) return true;
     return false;
   }
+  function mathmlFocusable(element) {
+    if (!isMathml(element) || element.isConnected !== true) return false;
+    if (parseTabIndexRaw(element.getAttribute('tabindex')) !== null) return true;
+    if (element.localName === 'a' && plainGet(element, 'href') !== null) return true;
+    return false;
+  }
   var previousFocus = Element.prototype.focus;
   if (typeof previousFocus === 'function') {
     Object.defineProperty(Element.prototype, 'focus', {
       configurable: true, writable: true,
       value: function () {
         if (isSvg(this) && !svgFocusable(this)) return;
+        if (isMathml(this) && !mathmlFocusable(this)) return;
         return previousFocus.apply(this, arguments);
       }
     });

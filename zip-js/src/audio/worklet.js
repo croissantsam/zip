@@ -392,6 +392,32 @@ AudioWorklet.prototype.constructor = AudioWorklet;
 Object.defineProperty(AudioWorklet.prototype, 'port', {
   get: function () { return this._port; }, configurable: true
 });
+function workletCheckModuleImports(source, base, doc) {
+  if (typeof source !== 'string' ||
+      typeof globalThis.__zipCSPAllowFetch !== 'function') {
+    return true;
+  }
+  var pattern = /import\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]\s*(?:with\s*\{([^}]*)\})?/g;
+  var match;
+  while ((match = pattern.exec(source)) !== null) {
+    var attributes = match[2] || '';
+    var typeMatch = /type\s*:\s*['"]([^'"]+)['"]/.exec(attributes);
+    var kind = typeMatch ? typeMatch[1].toLowerCase() : 'javascript';
+    if (kind !== 'json' && kind !== 'text' && kind !== 'css') continue;
+    var target;
+    try {
+      target = new URL(match[1], base).href;
+    } catch (error) {
+      continue;
+    }
+    var directive = kind === 'css' ? 'style-src-elem' : 'connect-src';
+    if (doc && globalThis.__zipCSPAllowFetch(doc, directive, target, {}) === false) {
+      return false;
+    }
+  }
+  return true;
+}
+
 Worklet.prototype.addModule = function (url) {
   var audioWorklet = this;
   var state = this._state;
@@ -412,6 +438,9 @@ Worklet.prototype.addModule = function (url) {
     return Promise.reject(audioDomError('InvalidStateError', 'The worklet module could not be loaded'));
   }
   var evaluate = function (source) {
+    if (!workletCheckModuleImports(source, href, doc)) {
+      return Promise.reject(audioDomError('AbortError', 'The worklet module could not be loaded'));
+    }
     return new Promise(function (resolve, reject) {
       Promise.resolve().then(function () {
         var previous = state.moduleUrl;

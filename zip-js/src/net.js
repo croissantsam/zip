@@ -2367,6 +2367,7 @@
     } catch (error) {
       return Promise.reject(error);
     }
+    var initialUrl = request.url;
     var record = REQUESTS.get(request);
     if (record.redirect !== 'follow' ||
         (record.method !== 'GET' && record.method !== 'HEAD')) {
@@ -2385,7 +2386,7 @@
             if (extraCsp && typeof extraCsp === 'object') {
               for (var extraKey in extraCsp) redirectExtra[extraKey] = extraCsp[extraKey];
             }
-            redirectExtra.blockedURI = current.url;
+            redirectExtra.blockedURI = initialUrl;
             if (globalThis.__zipCSPAllowFetch(cspDoc, kind, next, redirectExtra) === false) {
               throw new TypeError('Failed to fetch');
             }
@@ -2424,6 +2425,7 @@
         reject(error);
         return;
       }
+      var initialUrl = request.url;
       var record = REQUESTS.get(request);
       var signal = record.signal;
       if (signal !== null && signal !== undefined && signal.aborted === true) {
@@ -2825,6 +2827,11 @@
   globalThis.fetch = fetch;
   globalThis.__zipFetchReadable = function (input, init) {
     return fetchInternal(input, init, true, false, 'none');
+  };
+  globalThis.__zipFetchImage = function (input, init, node, stack) {
+    var extra = {element: node};
+    if (stack) extra.stack = stack;
+    return fetchInternal(input, init, true, false, 'img-src', extra);
   };
   globalThis.__zipFetchScript = function (input, init, check) {
     var base = typeof input === 'string' ? input

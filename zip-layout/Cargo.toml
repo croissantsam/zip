@@ -10,6 +10,7 @@ zip-base = { path = "../zip-base" }
 zip-dom = { path = "../zip-dom" }
 zip-style = { path = "../zip-style" }
 ttf-parser = "0.21"
+miniz_oxide = "0.8"
 
 [lints]
 workspace = true

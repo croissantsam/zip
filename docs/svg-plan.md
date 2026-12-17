@@ -12,8 +12,8 @@ record (`conformance-status.md`, `svg/` row), the file list in
 `tests/zip-expectations/wpt.svg.expectations`.
 
 - The harness runs every in-scope `testharness.js` file of the area: 839 files.
-  827 pass whole and 12 fail. All 1,587 in-scope files are now accounted for:
-  827 pass, 12 fail, 748 skip.
+  836 pass whole and 3 fail. All 1,587 in-scope files are now accounted for:
+  836 pass, 3 fail, 748 skip.
 - 748 in-scope files skip. Almost all are reftests with a `match` or
   `mismatch` link; a handful are harness skips that need HTTPS, server
   templating or a variant harness. `zip-wpt-reftest` still runs only `css/`,
@@ -44,13 +44,15 @@ What exists today:
 
 ## The next slices, in order
 
-The 12 failures are concentrated in `svg/struct/scripted` (`use` instances and
-events, 4 files, plus `autofocus-attribute`), `svg/text/scripted` (3 files,
-shaped text and bidi), `svg/linking/scripted` (3 files: ping, rel=noopener
-popups and `<use>` target), and `svg/idlharness.window.js`. The remaining skips are the reftests, which
-need an SVG layout and paint slice and a reftest scope. Each slice changes one
-behavior, runs the filtered case, then a full `svg/` run, then updates the
-expectation file and the record.
+The 3 failures are the two conflicting `use` event-handling files in
+`svg/struct/scripted` (`use-event-handler-no-loss-of-events.html` and
+`use-event-listener-no-loss-of-events.html`, which conflict with the passing
+`use-event-*.tentative.html` files) and the slow
+`svg/painting/animations/stroke-dasharray-composition.html`, which timed out
+under CPU contention. The remaining skips are the reftests, which need an SVG
+layout and paint slice and a reftest scope. Each slice changes one behavior,
+runs the filtered case, then a full `svg/` run, then updates the expectation
+file and the record.
 
 Done in the 2026-12-17 pass: text metrics and character queries (items 1, 2),
 textPath (item 3), SMIL integer pairs, additive values, `pathLength` animation
@@ -59,8 +61,12 @@ and discrete transitions (item 4), `historical.html`,
 `defer`), embedded root focus, anchor fragment base URL and referrer policy,
 SMIL events on a paused timeline, the escaped-dots syncbase flake and
 `image-crossorigin.sub.html`, `foreignObject` `containing-block.html`, the
-outer SVG intrinsic-size and resize files, `text-query-fragments.html` and
-`use-script-not-executed.html`.
+outer SVG intrinsic-size and resize files, `text-query-fragments.html`,
+`use-script-not-executed.html`, the IDL harness, `historical.html`, shaped text
+and bidi, SVG text-path geometry, `use-inline-event-handlers.tentative.html`,
+`use-load-error-events.tentative.html`, anchor ping and `rel=noopener`,
+dynamic `target`, autofocus, the zero `font-size-adjust` files and the full
+`pointer-events-fill-stroke-hittest.html` matrix.
 
 1. **SVG text metrics, simple cases first** (`zip-js/src/svg/`):
    `lengthadjust`, `lengthadjust-char-positions`, `getsubstringlength`,
@@ -107,7 +113,7 @@ outer SVG intrinsic-size and resize files, `text-query-fragments.html` and
    `SVGAElement` (target, `rel`, ping, referrer policy, `href` on animation
    elements).
 7. **SVG layout, paint and the reftests** (`zip-layout`, `zip-paint`,
-   `zip-wpt-reftest`): the 749 skips. Build it in slices, as
+   `zip-wpt-reftest`): the 748 skips. Build it in slices, as
    [`first-paint-plan.md`](first-paint-plan.md) does for CSS:
    1. layout boxes for root `.svg` documents and inline `<svg>` elements,
       with default viewport, `width`/`height`, `viewBox` and transforms;
@@ -157,9 +163,9 @@ cargo run -p zip-conformance -- compare \
 
 ## Step 1: SVG interfaces and value types
 
-Status: done for the current 52 failures; this step stays as the reference for
-the interfaces the cases name. Work in `zip-js`, in the bindings that already
-serve DOM nodes.
+Status: done; the IDL harness (`svg/idlharness.window.js`) passes 1,685 of
+1,685 tests. This step stays as the reference for the interfaces the cases
+name. Work in `zip-js`, in the bindings that already serve DOM nodes.
 
 Progress: the first slice is in `zip-js/src/svg/`. It installs the element
 interface constructors and their `instanceof` chain, `ownerSVGElement`,
@@ -269,9 +275,9 @@ only the interfaces and reflection, not layout.
 
 ## Step 4: geometry and layout-independent APIs
 
-Status: items 1 to 4 are in `zip-js/src/svg/` and most of their cases pass;
-items 5 (hit testing) pass the five hit-test files except
-`svg/shapes/scripted/disabled-shapes-not-hit.svg`.
+Status: items 1 to 5 are in `zip-js/src/svg/` and their cases pass, including
+`disabled-shapes-not-hit.svg` and `pointer-events-fill-stroke-hittest.html`
+(8,910 checks).
 
 1. Path data parser and serializer for the `d` attribute and the CSS `d`
    property: `getPathData()`, `setPathData()`, `getPathSegmentAtLength()`,
@@ -293,10 +299,9 @@ items 5 (hit testing) pass the five hit-test files except
 ## Step 5: SVG text metrics
 
 Status: character and substring metrics exist in `zip-js/src/svg/`. Simple
-positioning, `lengthAdjust`, `rotate`, ligatures and `textPath` pass. The
-remaining failures in this area are shaped text and bidi
-(`shaped-text-metrics*`, `text-query-bidi`, `text-query-fragments`), which need
-the engine font-shaping metrics.
+positioning, `lengthAdjust`, `rotate`, ligatures, `textPath`, shaped text and
+bidi pass (`shaped-text-metrics*`, `text-query-bidi`, `text-query-fragments`,
+`text-query-ligature-dx`).
 
 1. Character and substring metrics: `getNumberOfChars()`,
    `getComputedTextLength()`, `getSubStringLength()`,

@@ -86,6 +86,13 @@ impl FontSet {
 
     /// Parses one face and stores it, returning its id.
     fn push_face(&mut self, data: &[u8]) -> Option<u16> {
+        let decoded;
+        let data = if data.starts_with(b"wOFF") {
+            decoded = crate::woff::decode(data)?;
+            decoded.as_slice()
+        } else {
+            data
+        };
         let face = Face::parse(data, 0).ok()?;
         if self.faces.len() >= usize::from(u16::MAX) {
             return None;

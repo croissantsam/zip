@@ -673,12 +673,28 @@ const SOURCE: &str = r#"
     }
     return true;
   }
+  function isAnimationNode(node) {
+    var name = node.localName;
+    return name === 'animate' || name === 'set' ||
+      name === 'animateTransform' || name === 'animateMotion' ||
+      name === 'animateColor';
+  }
+
   function allAnimations(root) {
-    if (!root || typeof root.querySelectorAll !== 'function') return [];
-    var found = root.querySelectorAll('animate,set,animateTransform,animateMotion,animateColor');
+    if (!root) return [];
     var enabled = [];
-    for (var i = 0; i < found.length; i++) {
-      if (animationConditionallyEnabled(found[i])) enabled.push(found[i]);
+    var stack = [];
+    var first = root.firstElementChild;
+    if (first !== null && first !== undefined) stack.push(first);
+    while (stack.length > 0) {
+      var node = stack.pop();
+      if (isAnimationNode(node) && animationConditionallyEnabled(node)) {
+        enabled.push(node);
+      }
+      var next = node.nextElementSibling;
+      if (next !== null && next !== undefined) stack.push(next);
+      var child = node.firstElementChild;
+      if (child !== null && child !== undefined) stack.push(child);
     }
     return enabled;
   }

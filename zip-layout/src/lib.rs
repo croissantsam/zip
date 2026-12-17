@@ -80,6 +80,7 @@ mod style;
 mod text;
 mod transform;
 mod types;
+mod woff;
 
 pub use color::Gradient;
 pub use font::FontSet;

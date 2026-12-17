@@ -741,7 +741,8 @@ const CLASSES: &str = r#"
           if (externalSourceFile.slice(0, 5) === 'data:') externalSourceFile = 'data';
           else if (externalSourceFile.slice(0, 5) === 'blob:') externalSourceFile = 'blob';
           scriptDocument.__zipCurrentScriptPosition = {
-            lineNumber: 1, columnNumber: 1, sourceFile: externalSourceFile
+            lineNumber: 1, columnNumber: 1, sourceFile: externalSourceFile,
+            sourceText: text
           };
         }
         run(node, text);
@@ -1216,6 +1217,26 @@ const CLASSES: &str = r#"
       return;
     }
     var document = node.ownerDocument || globalThis.document;
+    var fetchUrl = url;
+    if (/^http:\/\//i.test(url) && document &&
+        document.__zipUpgradeInsecureRequests === true) {
+      fetchUrl = 'https://' + url.slice(7);
+    } else if (/^http:\/\//i.test(url) && document &&
+        typeof document.querySelectorAll === 'function') {
+      var upgradeMetas = document.querySelectorAll('meta');
+      for (var upgradeIndex = 0; upgradeIndex < upgradeMetas.length; upgradeIndex++) {
+        var upgradeMeta = upgradeMetas[upgradeIndex];
+        var upgradeEquiv = upgradeMeta.getAttribute('http-equiv');
+        if (upgradeEquiv === null || String(upgradeEquiv).trim().toLowerCase() !==
+            'content-security-policy') continue;
+        var upgradeContent = upgradeMeta.getAttribute('content');
+        if (upgradeContent !== null &&
+            /(^|;|\s)upgrade-insecure-requests(;|\s|$)/i.test(String(upgradeContent))) {
+          fetchUrl = 'https://' + url.slice(7);
+          break;
+        }
+      }
+    }
     var epoch = document && typeof document.__zipLoadEpoch === 'number'
       ? document.__zipLoadEpoch : 0;
     var state = {url: url, complete: false, document: document, epoch: epoch};
@@ -1246,9 +1267,13 @@ const CLASSES: &str = r#"
       return;
     }
     try {
-      var fetcher = typeof globalThis.__zipFetchReadable === 'function'
-        ? globalThis.__zipFetchReadable : globalThis.fetch;
-      fetcher(url, corsRequestInit(node)).then(function (response) {
+      var fetcher = typeof globalThis.__zipFetchImage === 'function'
+        ? function (target, init) {
+            return globalThis.__zipFetchImage(target, init, node, cspStack);
+          }
+        : (typeof globalThis.__zipFetchReadable === 'function'
+          ? globalThis.__zipFetchReadable : globalThis.fetch);
+      fetcher(fetchUrl, corsRequestInit(node)).then(function (response) {
         if (!current()) return;
         var loaded = response && (response.ok || response.type === 'opaque');
         if (!loaded) {

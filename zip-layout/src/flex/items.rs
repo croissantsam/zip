@@ -64,9 +64,13 @@ pub(super) fn collect(
         }
         let metrics = horizontal(style, content.width, 0.0);
         let declared_width = length(style, PropertyId::Width);
-        let basis = length(style, PropertyId::FlexBasis).and_then(|length| match length {
+        let basis = length(style, PropertyId::FlexBasis).and_then(|declared| match declared {
             Length::Auto => None,
-            declared => declared.resolve(content.width),
+            Length::Px(value) => value.is_finite().then_some(value.max(0.0)),
+            Length::Percent(fraction) if axis.is_row() => Some(content.width * fraction),
+            Length::Percent(fraction) => content.height.map(|height| height * fraction),
+            declared if axis.is_row() => declared.resolve(content.width),
+            declared => content.height.and_then(|height| declared.resolve(height)),
         });
         // A declared width wins over `flex-basis` here, because the block pass
         // reads `width`; an item with a flex basis keeps that size, and an item
@@ -112,7 +116,7 @@ pub(super) fn collect(
             }
         }
         let mut main_height = if !axis.is_row() {
-            basis.filter(|basis| *basis > 0.0 || crate::aspect::read(style).is_none())
+            basis.filter(|basis| *basis > 0.0)
         } else {
             None
         };

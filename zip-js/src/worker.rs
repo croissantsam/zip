@@ -168,10 +168,14 @@ const SURFACE: &str = r#"
       ? globalThis.__zipReferrerPolicy : 'strict-origin-when-cross-origin';
     return [String(globalThis.__zipWorkerUrl || href), policy];
   };
-  globalThis.__zipCSPAllowModule = function (url) {
-    var doc = globalThis.__zipCSPOwnerDocument;
+  globalThis.__zipCSPAllowModule = function (url, kind) {
+    var doc = globalThis.__zipCSPOwnerDocument || globalThis.__zipCSPWorkerDocument;
     if (doc && typeof globalThis.__zipCSPAllowFetch === 'function') {
-      return globalThis.__zipCSPAllowFetch(doc, 'worker-src', url, {});
+      var moduleKind = kind ? String(kind).toLowerCase() : 'javascript';
+      var directive = 'worker-src';
+      if (moduleKind === 'css') directive = 'style-src-elem';
+      else if (moduleKind === 'json' || moduleKind === 'text') directive = 'connect-src';
+      return globalThis.__zipCSPAllowFetch(doc, directive, url, {});
     }
     return true;
   };
@@ -322,9 +326,12 @@ const PAGE: &str = r#"
     var isModule = options !== null && typeof options === 'object' &&
       typeof options.type === 'string' &&
       options.type.toLowerCase() === 'module';
-    if (typeof document !== 'undefined' && document !== null &&
+    var cspDocument = typeof document !== 'undefined' && document !== null
+      ? document
+      : (globalThis.__zipCSPWorkerDocument || null);
+    if (cspDocument !== null &&
         typeof globalThis.__zipCSPAllowFetch === 'function') {
-      if (globalThis.__zipCSPAllowFetch(document, 'worker-src', href, {}) === false) {
+      if (globalThis.__zipCSPAllowFetch(cspDocument, 'worker-src', href, {}) === false) {
         throw new TypeError("Failed to load worker script");
       }
       var importMatch = /[?&]import_url=([^&#]*)/.exec(href);
@@ -333,7 +340,7 @@ const PAGE: &str = r#"
         try { importTarget = decodeURIComponent(importMatch[1]); }
         catch (error) { importTarget = null; }
         if (importTarget !== null &&
-            globalThis.__zipCSPAllowFetch(document, 'worker-src', importTarget, {}) === false) {
+            globalThis.__zipCSPAllowFetch(cspDocument, 'worker-src', importTarget, {}) === false) {
           throw new TypeError("Failed to load worker script");
         }
         if (importTarget !== null && typeof globalThis.__zipFetchSync === 'function') {
@@ -357,7 +364,7 @@ const PAGE: &str = r#"
               }
               if (!location) break;
               var next = new URL(location, current).href;
-              if (globalThis.__zipCSPAllowFetch(document, 'worker-src', next, {}) === false) {
+              if (globalThis.__zipCSPAllowFetch(cspDocument, 'worker-src', next, {}) === false) {
                 break;
               }
               current = next;
@@ -371,8 +378,7 @@ const PAGE: &str = r#"
       }
     }
     var id = globalThis.__zipWorkerCreate(
-      href, source, shared, page, policy, isModule,
-      typeof document === 'undefined' ? null : document);
+      href, source, shared, page, policy, isModule, cspDocument);
     if (!(id > 0)) {
       throw new TypeError("Failed to load worker script");
     }
@@ -496,6 +502,19 @@ const PAGE: &str = r#"
       try {
         target.dispatchEvent(event);
       } catch (error) {}
+    }
+    if (target !== worker && typeof worker.dispatchEvent === 'function') {
+      var workerEvent = new globalThis.ErrorEvent('error', {
+        message: String(message), cancelable: true
+      });
+      try {
+        worker.dispatchEvent(workerEvent);
+      } catch (error) {}
+      if (typeof worker.__zipOnError === 'function') {
+        try {
+          worker.__zipOnError.call(worker, workerEvent.message, '', 0, 0, null);
+        } catch (error) {}
+      }
     }
     if (typeof target.__zipOnError === 'function') {
       try {

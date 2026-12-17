@@ -447,8 +447,6 @@ skip mathml/relations/css-styling/anchor-mathbackground-001.html @wpt.mathml 0 t
 skip mathml/relations/css-styling/anchor-mathcolor-001.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip mathml/relations/css-styling/anchor-mathsize-001.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail mathml/relations/css-styling/animated-display-mtd.html @wpt.mathml 6 tests, 0 passed, 6 failed, 0 timed out, 0.1s
-fail mathml/relations/css-styling/attribute-mapping-001.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
-fail mathml/relations/css-styling/attribute-mapping-002.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
 skip mathml/relations/css-styling/blur-filter.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip mathml/relations/css-styling/clip-path.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip mathml/relations/css-styling/clip.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -459,7 +457,6 @@ skip mathml/relations/css-styling/color-004.tentative.html @wpt.mathml 0 tests, 
 skip mathml/relations/css-styling/color-005.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail mathml/relations/css-styling/default-font-family.html @wpt.mathml 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
 fail mathml/relations/css-styling/default-properties-on-semantics-and-maction.html @wpt.mathml 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
-fail mathml/relations/css-styling/default-properties-on-the-math-root.html @wpt.mathml 8 tests, 0 passed, 8 failed, 0 timed out, 0.1s
 skip mathml/relations/css-styling/display-1.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail mathml/relations/css-styling/display-2.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
 fail mathml/relations/css-styling/display-contents.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
@@ -553,7 +550,6 @@ fail mathml/relations/css-styling/parsing/math-style-valid.html @wpt.mathml 2 te
 skip mathml/relations/css-styling/presentational-hints-001.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip mathml/relations/css-styling/presentational-hints-002.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip mathml/relations/css-styling/radical-overbar-translucent-color.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail mathml/relations/css-styling/scriptlevel-001.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.5s
 fail mathml/relations/css-styling/size-containment-001.tentative.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip mathml/relations/css-styling/table-width-1.xhtml @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip mathml/relations/css-styling/table-width-2.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -577,7 +573,6 @@ fail mathml/relations/css-styling/writing-mode/writing-mode-001.html @wpt.mathml
 fail mathml/relations/css-styling/writing-mode/writing-mode-002.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
 fail mathml/relations/html5-tree/a-hreflang-getter.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail mathml/relations/html5-tree/a-hreflang-setter.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail mathml/relations/html5-tree/a-keydown-enter.html @wpt.mathml 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail mathml/relations/html5-tree/a-ping.html @wpt.mathml 3 tests, 0 passed, 3 failed, 0 timed out, 0.1s
 fail mathml/relations/html5-tree/a-referrerpolicy-getter-setter.html @wpt.mathml 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail mathml/relations/html5-tree/a-rel-getter-setter.html @wpt.mathml 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
@@ -618,7 +613,6 @@ fail mathml/relations/html5-tree/href-click-003.html @wpt.mathml 1 tests, 0 pass
 fail mathml/relations/html5-tree/href-click-004.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
 fail mathml/relations/html5-tree/href-navigation.html @wpt.mathml 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail mathml/relations/html5-tree/href-target-base.html @wpt.mathml 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
-fail mathml/relations/html5-tree/html-or-svg-or-mathml-element-interfaces.html @wpt.mathml 5 tests, 1 passed, 4 failed, 0 timed out, 0.2s
 skip mathml/relations/html5-tree/integration-point-1.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip mathml/relations/html5-tree/integration-point-2.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip mathml/relations/html5-tree/integration-point-3.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s

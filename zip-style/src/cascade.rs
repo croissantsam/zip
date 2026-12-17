@@ -132,16 +132,54 @@ pub(crate) fn expand<'a>(
     custom: &CustomMap<'a>,
     facts: &DomFacts<'a>,
     node: NodeId,
+    inherited_writing: &str,
     out: &mut Vec<Candidate<'a>>,
 ) -> usize {
+    let mut writing = LogicalWriting::read(inherited_writing);
+    for declaration in declarations {
+        if declaration.name.eq_ignore_ascii_case("writing-mode") {
+            let value = declaration.value.trim();
+            if !["inherit", "initial", "unset", "revert"]
+                .iter()
+                .any(|keyword| value.eq_ignore_ascii_case(keyword))
+            {
+                writing = LogicalWriting::read(value);
+            }
+        }
+    }
     let mut ignored = 0;
     for declaration in declarations {
         if variables::is_custom(declaration.name) {
             continue;
         }
-        ignored += push(out, declaration, custom, facts, node);
+        ignored += push(out, declaration, custom, facts, node, writing);
     }
     ignored
+}
+
+/// The axis mapping of logical properties for the writing mode of a box.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LogicalWriting {
+    Horizontal,
+    VerticalRl,
+    VerticalLr,
+}
+
+impl LogicalWriting {
+    fn read(text: &str) -> Self {
+        let text = text.trim();
+        if text.eq_ignore_ascii_case("vertical-rl")
+            || text.eq_ignore_ascii_case("sideways-rl")
+        {
+            Self::VerticalRl
+        } else if text.eq_ignore_ascii_case("vertical-lr")
+            || text.eq_ignore_ascii_case("sideways-lr")
+        {
+            Self::VerticalLr
+        } else {
+            Self::Horizontal
+        }
+    }
 }
 
 /// Adds one declaration, resolving its `var()` references and expanding the
@@ -152,6 +190,7 @@ fn push<'a>(
     custom: &CustomMap<'a>,
     facts: &DomFacts<'a>,
     node: NodeId,
+    writing: LogicalWriting,
 ) -> usize {
     let important = declaration.important;
     let weight = declaration.weight;
@@ -193,7 +232,7 @@ fn push<'a>(
                     value: Cow::Borrowed(value),
                 });
             };
-            expand_properties(name, value, &mut add)
+            expand_properties(name, value, writing, &mut add)
         }
         Cow::Owned(text) => {
             let mut add = |property: PropertyId, value: &str, offset: usize| {
@@ -205,7 +244,7 @@ fn push<'a>(
                     value: Cow::Owned(value.to_owned()),
                 });
             };
-            expand_properties(name, &text, &mut add)
+            expand_properties(name, &text, writing, &mut add)
         }
     }
 }
@@ -244,6 +283,7 @@ fn is_color_property(name: &str) -> bool {
 fn expand_properties<'v>(
     name: &str,
     value: &'v str,
+    writing: LogicalWriting,
     mut add: impl FnMut(PropertyId, &'v str, usize),
 ) -> usize {
     if name.eq_ignore_ascii_case("margin") || name.eq_ignore_ascii_case("padding") {
@@ -893,14 +933,68 @@ fn expand_properties<'v>(
         return 0;
     }
 
-    let logical = [
-        ("inline-size", PropertyId::Width),
-        ("block-size", PropertyId::Height),
-        ("min-inline-size", PropertyId::MinWidth),
-        ("min-block-size", PropertyId::MinHeight),
-        ("max-inline-size", PropertyId::MaxWidth),
-        ("max-block-size", PropertyId::MaxHeight),
-    ];
+    let logical = match writing {
+        LogicalWriting::Horizontal => [
+            ("inline-size", PropertyId::Width),
+            ("block-size", PropertyId::Height),
+            ("min-inline-size", PropertyId::MinWidth),
+            ("min-block-size", PropertyId::MinHeight),
+            ("max-inline-size", PropertyId::MaxWidth),
+            ("max-block-size", PropertyId::MaxHeight),
+            ("margin-inline-start", PropertyId::MarginLeft),
+            ("margin-inline-end", PropertyId::MarginRight),
+            ("margin-block-start", PropertyId::MarginTop),
+            ("margin-block-end", PropertyId::MarginBottom),
+            ("padding-inline-start", PropertyId::PaddingLeft),
+            ("padding-inline-end", PropertyId::PaddingRight),
+            ("padding-block-start", PropertyId::PaddingTop),
+            ("padding-block-end", PropertyId::PaddingBottom),
+            ("inset-inline-start", PropertyId::Left),
+            ("inset-inline-end", PropertyId::Right),
+            ("inset-block-start", PropertyId::Top),
+            ("inset-block-end", PropertyId::Bottom),
+        ],
+        LogicalWriting::VerticalRl => [
+            ("inline-size", PropertyId::Height),
+            ("block-size", PropertyId::Width),
+            ("min-inline-size", PropertyId::MinHeight),
+            ("min-block-size", PropertyId::MinWidth),
+            ("max-inline-size", PropertyId::MaxHeight),
+            ("max-block-size", PropertyId::MaxWidth),
+            ("margin-inline-start", PropertyId::MarginTop),
+            ("margin-inline-end", PropertyId::MarginBottom),
+            ("margin-block-start", PropertyId::MarginRight),
+            ("margin-block-end", PropertyId::MarginLeft),
+            ("padding-inline-start", PropertyId::PaddingTop),
+            ("padding-inline-end", PropertyId::PaddingBottom),
+            ("padding-block-start", PropertyId::PaddingRight),
+            ("padding-block-end", PropertyId::PaddingLeft),
+            ("inset-inline-start", PropertyId::Top),
+            ("inset-inline-end", PropertyId::Bottom),
+            ("inset-block-start", PropertyId::Right),
+            ("inset-block-end", PropertyId::Left),
+        ],
+        LogicalWriting::VerticalLr => [
+            ("inline-size", PropertyId::Height),
+            ("block-size", PropertyId::Width),
+            ("min-inline-size", PropertyId::MinHeight),
+            ("min-block-size", PropertyId::MinWidth),
+            ("max-inline-size", PropertyId::MaxHeight),
+            ("max-block-size", PropertyId::MaxWidth),
+            ("margin-inline-start", PropertyId::MarginTop),
+            ("margin-inline-end", PropertyId::MarginBottom),
+            ("margin-block-start", PropertyId::MarginLeft),
+            ("margin-block-end", PropertyId::MarginRight),
+            ("padding-inline-start", PropertyId::PaddingTop),
+            ("padding-inline-end", PropertyId::PaddingBottom),
+            ("padding-block-start", PropertyId::PaddingLeft),
+            ("padding-block-end", PropertyId::PaddingRight),
+            ("inset-inline-start", PropertyId::Top),
+            ("inset-inline-end", PropertyId::Bottom),
+            ("inset-block-start", PropertyId::Left),
+            ("inset-block-end", PropertyId::Right),
+        ],
+    };
     if let Some((_, property)) = logical
         .iter()
         .find(|(logical, _)| name.eq_ignore_ascii_case(logical))

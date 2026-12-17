@@ -35,8 +35,12 @@ const CLASSES: &str = r#"
   var COMPUTED_ITEMS = new WeakMap();
   var NODE_KEYS = new WeakMap();
   var NEXT_NODE_KEY = 1;
+  var COMPUTED_SCOPE_KEYS = null;
+  var COMPUTED_SCOPE_SHEET_ITEMS = null;
+  var COMPUTED_SCOPE_INLINE = null;
 
   var SVG_NS = 'http://www.w3.org/2000/svg';
+  var MATHML_NS = 'http://www.w3.org/1998/Math/MathML';
   var COLOR_NAMES = {
     black: 'rgb(0, 0, 0)', white: 'rgb(255, 255, 255)',
     red: 'rgb(255, 0, 0)', green: 'rgb(0, 128, 0)', blue: 'rgb(0, 0, 255)',
@@ -648,6 +652,29 @@ const CLASSES: &str = r#"
     if (name === 'hsl') return parseHslFunction(inner, false, false);
     return parseHslFunction(inner, true, false);
   }
+  function namedColorToRgb(name) {
+    if (COLOR_NAMES[name] !== undefined) return COLOR_NAMES[name];
+    if (CSS_COLOR_SET[name] === true &&
+        typeof globalThis.__zipParseColorValue === 'function' &&
+        typeof globalThis.__zipSerializeCssColor === 'function') {
+      try {
+        var parsed = globalThis.__zipParseColorValue(name, null);
+        if (parsed !== null && parsed !== undefined) {
+          var out = globalThis.__zipSerializeCssColor(parsed, true);
+          if (typeof out === 'string' && out !== '') {
+            var srgb = /^color\(srgb\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)\)$/.exec(out);
+            if (srgb !== null) {
+              return 'rgb(' + Math.round(Number(srgb[1]) * 255) + ', ' +
+                Math.round(Number(srgb[2]) * 255) + ', ' +
+                Math.round(Number(srgb[3]) * 255) + ')';
+            }
+            return out;
+          }
+        }
+      } catch (error) {}
+    }
+    return null;
+  }
   function normalizeColor(raw) {
     var text = String(raw).trim();
     var lower = text.toLowerCase();
@@ -934,6 +961,7 @@ const CLASSES: &str = r#"
     'table-layout text-align text-align-all text-align-last text-anchor text-decoration ' +
     'text-decoration-color text-decoration-line text-decoration-style text-indent ' +
     'text-orientation text-overflow text-rendering text-shadow text-transform top transform ' +
+    'math-depth math-shift math-style ' +
     'transform-box transform-origin transition transition-behavior transition-delay ' +
     'transition-duration transition-property transition-timing-function ' +
     'user-select vector-effect vertical-align visibility ' +
@@ -1102,6 +1130,17 @@ const CLASSES: &str = r#"
       return 'none';
     }
     var tag = String(element.localName || '').toLowerCase();
+    if (element.namespaceURI === MATHML_NS) {
+      if (tag === 'annotation' || tag === 'annotation-xml') return 'none';
+      if (tag === 'math') {
+        var mathDisplay = typeof element.getAttribute === 'function'
+          ? element.getAttribute('display') : null;
+        if (mathDisplay !== null && mathDisplay !== undefined &&
+            String(mathDisplay).trim().toLowerCase() === 'block') return 'block';
+        return 'inline';
+      }
+      return 'inline';
+    }
     if (element.namespaceURI === SVG_NS && SVG_INLINE_DISPLAY[tag] === true) {
       return 'inline';
     }
@@ -2196,6 +2235,10 @@ const CLASSES: &str = r#"
         typeof document_.querySelectorAll !== 'function') {
       return '';
     }
+    if (COMPUTED_SCOPE_KEYS !== null) {
+      var scopedKey = COMPUTED_SCOPE_KEYS.get(document_);
+      if (scopedKey !== undefined) return scopedKey;
+    }
     var nodes = document_.querySelectorAll('style,link');
     var parts = ['t=' + String(document_.__zipDefaultStyleTitle === undefined
       ? '' : document_.__zipDefaultStyleTitle)];
@@ -2216,7 +2259,9 @@ const CLASSES: &str = r#"
           '\u0001' + rulesKey(sheetRulesForNode(node)));
       }
     }
-    return parts.join('\u0000');
+    var key = parts.join('\u0000');
+    if (COMPUTED_SCOPE_KEYS !== null) COMPUTED_SCOPE_KEYS.set(document_, key);
+    return key;
   }
 
   function styleRulesFor(node) {
@@ -2314,6 +2359,10 @@ const CLASSES: &str = r#"
       var snapshotCached = SNAPSHOT_SHEETS.get(element);
       if (snapshotCached !== undefined) return snapshotCached;
     }
+    if (COMPUTED_SCOPE_SHEET_ITEMS !== null) {
+      var scopedItems = COMPUTED_SCOPE_SHEET_ITEMS.get(element);
+      if (scopedItems !== undefined) return scopedItems;
+    }
     var items = [];
     var animated = !SKIP_ANIMATED_LOOKUP &&
       typeof globalThis.__zipSvgAnimatedValue === 'function' &&
@@ -2346,27 +2395,23 @@ const CLASSES: &str = r#"
               selectorMatched = String(element.localName || '').toLowerCase() ===
                 selector.toLowerCase();
             }
+          } else if (/^\.[A-Za-z_][A-Za-z0-9_-]*$/.test(selector)) {
+            var classText = element.getAttribute('class');
+            if (animated) {
+              try {
+                var animatedClass = globalThis.__zipSvgAnimatedValue(element, 'class');
+                if (animatedClass !== null && animatedClass !== undefined) classText = String(animatedClass);
+              } catch (error) {}
+            }
+            if (classText !== null && classText !== undefined) {
+              var classTokens = String(classText).trim().split(/\s+/);
+              selectorMatched = classTokens.indexOf(selector.slice(1)) !== -1;
+            }
           } else {
             try {
               selectorMatched = typeof element.matches === 'function' && element.matches(selector);
             } catch (matchError) {
               selectorMatched = false;
-            }
-          }
-          if (!selectorMatched) {
-            var classMatch = /^\.([A-Za-z_][A-Za-z0-9_-]*)$/.exec(selector);
-            if (classMatch !== null) {
-              var classText = element.getAttribute('class');
-              if (animated) {
-                try {
-                  var animatedClass = globalThis.__zipSvgAnimatedValue(element, 'class');
-                  if (animatedClass !== null && animatedClass !== undefined) classText = String(animatedClass);
-                } catch (error) {}
-              }
-              if (classText !== null && classText !== undefined) {
-                var classTokens = String(classText).trim().split(/\s+/);
-                selectorMatched = classTokens.indexOf(classMatch[1]) !== -1;
-              }
             }
           }
           if (selectorMatched) {
@@ -2382,6 +2427,19 @@ const CLASSES: &str = r#"
           declarations[pos].important);
       }
     }
+    if (COMPUTED_SCOPE_SHEET_ITEMS !== null) {
+      COMPUTED_SCOPE_SHEET_ITEMS.set(element, items);
+    }
+    return items;
+  }
+
+  function inlineItemsFor(element) {
+    if (COMPUTED_SCOPE_INLINE !== null) {
+      var cached = COMPUTED_SCOPE_INLINE.get(element);
+      if (cached !== undefined) return cached;
+    }
+    var items = parse(textOf(element));
+    if (COMPUTED_SCOPE_INLINE !== null) COMPUTED_SCOPE_INLINE.set(element, items);
     return items;
   }
 
@@ -2441,10 +2499,194 @@ const CLASSES: &str = r#"
     return value + 'px';
   }
 
+  function mathmlAttribute(element, name) {
+    if (element === null || element === undefined ||
+        typeof element.getAttribute !== 'function') return null;
+    var value = element.getAttribute(name);
+    if (value === null || value === undefined) return null;
+    return String(value).trim();
+  }
+  function isMathmlElement(element) {
+    return element !== null && element !== undefined && element.nodeType === 1 &&
+      element.namespaceURI === MATHML_NS;
+  }
+  function mathAccentAttr(element, name) {
+    var value = mathmlAttribute(element, name);
+    return value !== null && value.toLowerCase() === 'true';
+  }
+  function mathPositionCompact(parent, child) {
+    var parentTag = String(parent.localName || '').toLowerCase();
+    var childIndex = childElementIndex(parent, child);
+    if (parentTag === 'mfrac') return true;
+    if (parentTag === 'mroot') return childIndex === 1;
+    if (parentTag === 'msub' || parentTag === 'msup' || parentTag === 'msubsup' ||
+        parentTag === 'munder' || parentTag === 'mover' || parentTag === 'munderover' ||
+        parentTag === 'mmultiscripts') {
+      return childIndex > 0;
+    }
+    return false;
+  }
+  function mathStyleOf(element) {
+    var node = element;
+    var guard = 0;
+    while (isMathmlElement(node) && guard < 64) {
+      var explicit = elementRaw(node, 'math-style', false);
+      if (explicit !== null) {
+        var explicitValue = String(explicit.raw).trim().toLowerCase();
+        if (explicitValue === 'normal' || explicitValue === 'compact') return explicitValue;
+        if (explicitValue !== 'inherit' && explicitValue !== 'unset') {
+          // Fall through to the presentational hint when the CSS value is not valid.
+        } else {
+          node = node.parentNode;
+          guard++;
+          continue;
+        }
+      }
+      var displaystyle = mathmlAttribute(node, 'displaystyle');
+      if (displaystyle !== null) {
+        var loweredStyle = displaystyle.toLowerCase();
+        if (loweredStyle === 'true') return 'normal';
+        if (loweredStyle === 'false') return 'compact';
+      }
+      if (isMathmlElement(node.parentNode) &&
+          mathPositionCompact(node.parentNode, node)) return 'compact';
+      var tag = String(node.localName || '').toLowerCase();
+      if (tag === 'math') {
+        var display = mathmlAttribute(node, 'display');
+        if (display !== null && display.toLowerCase() === 'block') return 'normal';
+        return 'compact';
+      }
+      if (tag === 'mtable') return 'compact';
+      node = node.parentNode;
+      guard++;
+    }
+    return 'compact';
+  }
+  function childElementIndex(parent, child) {
+    var items = parent.children;
+    if (items !== null && items !== undefined) {
+      for (var index = 0; index < items.length; index++) {
+        if (items[index] === child) return index;
+      }
+    }
+    return -1;
+  }
+  function mathChildDepth(element, parentDepth) {
+    var parent = element.parentNode;
+    var increment = 0;
+    if (isMathmlElement(parent)) {
+      var parentTag = String(parent.localName || '').toLowerCase();
+      var childIndex = childElementIndex(parent, element);
+      if (parentTag === 'mfrac') {
+        increment = mathStyleOf(parent) === 'compact' ? 1 : 0;
+      } else if (parentTag === 'mroot') {
+        increment = childIndex === 1 ? 2 : 0;
+      } else if (parentTag === 'msub' || parentTag === 'msup' ||
+                 parentTag === 'msubsup') {
+        increment = childIndex > 0 ? 1 : 0;
+      } else if (parentTag === 'munder') {
+        increment = childIndex > 0 && !mathAccentAttr(parent, 'accentunder') ? 1 : 0;
+      } else if (parentTag === 'mover') {
+        increment = childIndex > 0 && !mathAccentAttr(parent, 'accent') ? 1 : 0;
+      } else if (parentTag === 'munderover') {
+        if (childIndex === 1) {
+          increment = mathAccentAttr(parent, 'accentunder') ? 0 : 1;
+        } else if (childIndex === 2) {
+          increment = mathAccentAttr(parent, 'accent') ? 0 : 1;
+        }
+      } else if (parentTag === 'mmultiscripts') {
+        increment = childIndex > 0 ? 1 : 0;
+      }
+    }
+    var depth = parentDepth + increment;
+    var scriptlevel = mathmlAttribute(element, 'scriptlevel');
+    if (scriptlevel !== null) {
+      if (/^\d+$/.test(scriptlevel)) {
+        depth = parseInt(scriptlevel, 10);
+      } else if (/^[+-]\d+$/.test(scriptlevel)) {
+        depth = parentDepth + parseInt(scriptlevel, 10);
+      }
+    }
+    return depth;
+  }
+  function mathDepthFor(element) {
+    if (!isMathmlElement(element)) return 0;
+    var chain = [];
+    var node = element;
+    var guard = 0;
+    while (isMathmlElement(node) && guard < 64) {
+      chain.push(node);
+      node = node.parentNode;
+      guard++;
+    }
+    var depth = 0;
+    for (var index = chain.length - 1; index >= 0; index--) {
+      depth = mathChildDepth(chain[index], depth);
+    }
+    return depth;
+  }
+  function normalizeMathSize(raw) {
+    var match = /^(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))([a-zA-Z%]+)$/.exec(raw);
+    if (match === null) return raw;
+    return match[1] + match[2].toLowerCase();
+  }
+  function inheritedDirectionOf(element) {
+    var node = element.parentNode;
+    var guard = 0;
+    while (node !== null && node !== undefined && node.nodeType === 1 && guard < 64) {
+      var dirAttr = mathmlAttribute(node, 'dir');
+      if (dirAttr !== null) return dirAttr.toLowerCase() === 'rtl' ? 'rtl' : 'ltr';
+      var raw = elementRaw(node, 'direction', false);
+      if (raw !== null) {
+        var value = String(raw.raw).trim().toLowerCase();
+        if (value === 'rtl' || value === 'ltr') return value;
+      }
+      node = node.parentNode;
+      guard++;
+    }
+    return 'ltr';
+  }
+  function mathmlHints(element) {
+    var hints = [];
+    var tag = String(element.localName || '').toLowerCase();
+    var dir = mathmlAttribute(element, 'dir');
+    if (dir !== null) {
+      hints.push(['direction', dir.toLowerCase() === 'rtl' ? 'rtl' : 'ltr']);
+    }
+    var color = mathmlAttribute(element, 'mathcolor');
+    if (color !== null && color !== '') hints.push(['color', color]);
+    var background = mathmlAttribute(element, 'mathbackground');
+    if (background !== null && background !== '') {
+      hints.push(['background-color', background]);
+    }
+    var size = mathmlAttribute(element, 'mathsize');
+    if (size !== null && size !== '') {
+      hints.push(['font-size', normalizeMathSize(size)]);
+    }
+    var displaystyle = mathmlAttribute(element, 'displaystyle');
+    if (displaystyle !== null) {
+      var loweredStyle = displaystyle.toLowerCase();
+      if (loweredStyle === 'true') hints.push(['math-style', 'normal']);
+      else if (loweredStyle === 'false') hints.push(['math-style', 'compact']);
+    }
+    var scriptlevel = mathmlAttribute(element, 'scriptlevel');
+    if (scriptlevel !== null &&
+        (/^\d+$/.test(scriptlevel) || /^[+-]\d+$/.test(scriptlevel))) {
+      hints.push(['math-depth', String(mathDepthFor(element))]);
+    }
+    var mathvariant = mathmlAttribute(element, 'mathvariant');
+    if (mathvariant !== null && tag === 'mi' &&
+        mathvariant.toLowerCase() === 'normal') {
+      hints.push(['text-transform', 'none']);
+    }
+    return hints;
+  }
+
   // Maps the presentational HTML attributes of one element to declarations.
   // They come from the rendering section of the HTML standard: dimension
   // attributes, pixel lengths and the spacing attributes.
   function presentationalHints(element) {
+    if (element.namespaceURI === MATHML_NS) return mathmlHints(element);
     if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml') return [];
     var tag = String(element.localName || '');
     var hints = [];
@@ -2615,7 +2857,7 @@ const CLASSES: &str = r#"
         attribute = {raw: String(rawAttribute), source: 'attr'};
       }
     }
-    var inlineItems = parse(textOf(element));
+    var inlineItems = inlineItemsFor(element);
     var inlinePosition = find(inlineItems, name);
     if (inlinePosition !== -1) {
       var inlineValue = inlineItems[inlinePosition].value;
@@ -2682,8 +2924,21 @@ const CLASSES: &str = r#"
       var normalized = normalizeColor(found.raw);
       if (normalized !== null && normalized !== 'currentcolor' &&
           CMS_KEYWORDS[normalized] !== true) {
-        if (COLOR_NAMES[normalized] !== undefined) return COLOR_NAMES[normalized];
+        var named = namedColorToRgb(normalized);
+        if (named !== null) return named;
         return normalized;
+      }
+    }
+    if (element.namespaceURI === MATHML_NS) {
+      var mathcolor = mathmlAttribute(element, 'mathcolor');
+      if (mathcolor !== null && mathcolor !== '') {
+        var mathNormalized = normalizeColor(mathcolor);
+        if (mathNormalized !== null && mathNormalized !== 'currentcolor' &&
+            CMS_KEYWORDS[mathNormalized] !== true) {
+          var mathNamed = namedColorToRgb(mathNormalized);
+          if (mathNamed !== null) return mathNamed;
+          return mathNormalized;
+        }
       }
     }
     if (element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
@@ -2736,11 +2991,95 @@ const CLASSES: &str = r#"
           if (sizeMatch !== null) rawSize = sizeMatch[1];
         }
       }
-      if (rawSize === null) continue;
+      var mathmlNode = current.namespaceURI === MATHML_NS;
+      if (rawSize === null && mathmlNode) {
+        var mathsize = mathmlAttribute(current, 'mathsize');
+        if (mathsize !== null && mathsize !== '') {
+          rawSize = normalizeMathSize(mathsize);
+        }
+      }
+      if (rawSize === null) {
+        if (mathmlNode) {
+          var nodeDepth = mathDepthFor(current);
+          var parentDepth = isMathmlElement(current.parentNode)
+            ? mathDepthFor(current.parentNode) : 0;
+          var depthDelta = nodeDepth - parentDepth;
+          if (depthDelta !== 0) size = size * Math.pow(0.71, depthDelta);
+        }
+        continue;
+      }
       var value = fontSizeValue(rawSize, size);
       if (value !== null && value > 0) size = value;
     }
     return size;
+  }
+  function computedMathLength(raw, fontSize, allowNormal) {
+    var text = String(raw).trim();
+    var lower = text.toLowerCase();
+    if (lower === 'normal') return allowNormal ? 'normal' : null;
+    if (lower === 'inherit' || lower === 'unset') return null;
+    var match = /^(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))([a-zA-Z%]*)$/.exec(text);
+    if (match === null) return null;
+    var number = Number(match[1]);
+    var unit = match[2].toLowerCase();
+    var factor = 1;
+    if (unit === '' || unit === 'px') factor = 1;
+    else if (unit === 'em') factor = fontSize;
+    else if (unit === 'rem') factor = 16;
+    else if (unit === '%') factor = fontSize / 100;
+    else if (LENGTH_FACTORS[unit] !== undefined) factor = LENGTH_FACTORS[unit];
+    else return null;
+    return fmtNum(number * factor) + 'px';
+  }
+  function mathRootProperty(name, raw, fontSize) {
+    var text = String(raw).trim();
+    var lower = text.toLowerCase();
+    if (name === 'direction') return lower === 'rtl' ? 'rtl' : 'ltr';
+    if (name === 'writing-mode') return 'horizontal-tb';
+    if (name === 'font-style') {
+      if (lower === 'italic' || lower === 'oblique' || lower === 'normal') return lower;
+      return 'normal';
+    }
+    if (name === 'font-weight') {
+      if (lower === 'bold') return '700';
+      if (lower === 'normal') return '400';
+      if (/^[1-9][0-9]{0,2}$/.test(lower)) return lower;
+      return '400';
+    }
+    if (name === 'line-height') {
+      if (lower === 'normal') return 'normal';
+      if (/^[0-9]*\.?[0-9]+$/.test(lower)) {
+        return fmtNum(Number(lower) * fontSize) + 'px';
+      }
+      return computedMathLength(text, fontSize, false);
+    }
+    return computedMathLength(text, fontSize,
+      name === 'letter-spacing' || name === 'word-spacing');
+  }
+  function mathRootDefaults(items, fontSize) {
+    var defaults = {
+      'direction': 'ltr',
+      'writing-mode': 'horizontal-tb',
+      'text-indent': '0px',
+      'letter-spacing': 'normal',
+      'line-height': 'normal',
+      'word-spacing': '0px',
+      'font-style': 'normal',
+      'font-weight': '400'
+    };
+    var names = Object.keys(defaults);
+    for (var index = 0; index < names.length; index++) {
+      var name = names[index];
+      var value = defaults[name];
+      var position = find(items, name);
+      if (position !== -1) {
+        var computed = mathRootProperty(name, items[position].value, fontSize);
+        if (computed !== null) value = computed;
+        put(items, name, value, items[position].important);
+      } else {
+        put(items, name, value, false);
+      }
+    }
   }
   function svgViewportSize(element) {
     var node = element;
@@ -2941,7 +3280,8 @@ const CLASSES: &str = r#"
   function computedBackgroundColor(raw) {
     var normalized = normalizeColor(raw);
     if (normalized === null) return null;
-    if (COLOR_NAMES[normalized] !== undefined) return COLOR_NAMES[normalized];
+    var named = namedColorToRgb(normalized);
+    if (named !== null) return named;
     if (normalized === 'transparent') return 'rgba(0, 0, 0, 0)';
     return normalized;
   }
@@ -3042,6 +3382,29 @@ const CLASSES: &str = r#"
     return true;
   }
   function computedItems(element, pseudo) {
+    var previousSkipAnimation = globalThis.__zipSkipCssAnimationLookup;
+    var previousKeys = COMPUTED_SCOPE_KEYS;
+    var previousSheetItems = COMPUTED_SCOPE_SHEET_ITEMS;
+    var previousInline = COMPUTED_SCOPE_INLINE;
+    if (COMPUTED_SCOPE_KEYS === null) COMPUTED_SCOPE_KEYS = new Map();
+    if (COMPUTED_SCOPE_SHEET_ITEMS === null) COMPUTED_SCOPE_SHEET_ITEMS = new Map();
+    if (COMPUTED_SCOPE_INLINE === null) COMPUTED_SCOPE_INLINE = new Map();
+    var document_ = element.ownerDocument || globalThis.document;
+    var styleText = textOf(element);
+    globalThis.__zipSkipCssAnimationLookup =
+      !(styleText && /animation|transition/i.test(styleText)) &&
+      !documentHasAnimations(document_);
+    try {
+      return computedItemsInner(element, pseudo);
+    } finally {
+      globalThis.__zipSkipCssAnimationLookup = previousSkipAnimation;
+      COMPUTED_SCOPE_KEYS = previousKeys;
+      COMPUTED_SCOPE_SHEET_ITEMS = previousSheetItems;
+      COMPUTED_SCOPE_INLINE = previousInline;
+    }
+  }
+
+  function computedItemsInner(element, pseudo) {
     if (pseudo !== '') {
       if (pseudo === '::backdrop') {
         return [{ name: 'overlay', value: 'none', important: false }];
@@ -3057,7 +3420,7 @@ const CLASSES: &str = r#"
     for (var sheet = 0; sheet < sheetItems.length; sheet++) {
       put(items, sheetItems[sheet].name, sheetItems[sheet].value, sheetItems[sheet].important);
     }
-    var inline = parse(textOf(element));
+    var inline = inlineItemsFor(element);
     for (var at = 0; at < inline.length; at++) {
       put(items, inline[at].name, inline[at].value, inline[at].important);
     }
@@ -3151,7 +3514,12 @@ const CLASSES: &str = r#"
       }
     }
     if (find(items, 'background-color') === -1 && find(items, 'background') === -1) {
-      put(items, 'background-color', dialogElement ? 'Canvas' : 'rgba(0, 0, 0, 0)', false);
+      var defaultBackground = 'rgba(0, 0, 0, 0)';
+      if (element.namespaceURI === MATHML_NS &&
+          String(element.localName || '').toLowerCase() === 'merror') {
+        defaultBackground = 'rgb(255, 255, 224)';
+      }
+      put(items, 'background-color', dialogElement ? 'Canvas' : defaultBackground, false);
     }
     var bgColorPosition = find(items, 'background-color');
     var bgPosition = find(items, 'background');
@@ -3187,6 +3555,30 @@ const CLASSES: &str = r#"
     var rootElement = element.ownerDocument && element.ownerDocument.documentElement;
     var preRootFontSize = rootElement ? computedFontSizeFor(rootElement) : 16;
     put(items, 'font-size', fmtNum(preFontSize) + 'px', false);
+    if (element.namespaceURI === MATHML_NS) {
+      var mathTag = String(element.localName || '').toLowerCase();
+      if (mathTag !== 'math' && find(items, 'direction') === -1) {
+        put(items, 'direction', inheritedDirectionOf(element), false);
+      }
+      if (find(items, 'math-style') === -1) {
+        put(items, 'math-style', mathStyleOf(element), false);
+      }
+      if (find(items, 'math-depth') === -1) {
+        put(items, 'math-depth', String(mathDepthFor(element)), false);
+      }
+      if (find(items, 'math-shift') === -1) {
+        put(items, 'math-shift', 'normal', false);
+      }
+      if (find(items, 'text-transform') === -1) {
+        if (mathTag === 'mi') {
+          put(items, 'text-transform', 'math-auto', false);
+        } else {
+          var inheritedTransform = inherited(element.parentNode, 'text-transform', 'none');
+          put(items, 'text-transform', inheritedTransform, false);
+        }
+      }
+      if (mathTag === 'math') mathRootDefaults(items, preFontSize);
+    }
     if (element.namespaceURI === 'http://www.w3.org/1999/xhtml') {
       var htmlCtx = {
         fontSize: preFontSize, rootFontSize: preRootFontSize,
@@ -3293,8 +3685,13 @@ const CLASSES: &str = r#"
       try { dialogState = element.matches(':modal') ? 'modal' : 'dialog'; } catch (error) {}
     }
     var popoverState = '';
-    if (typeof element.matches === 'function') {
+    if (typeof element.hasAttribute === 'function' && element.hasAttribute('popover') &&
+        typeof element.matches === 'function') {
       try { popoverState = element.matches(':popover-open') ? 'open' : 'closed'; } catch (error) {}
+    }
+    var focusState = '';
+    if (typeof globalThis.__zipFocusGeneration === 'function') {
+      try { focusState = String(globalThis.__zipFocusGeneration()); } catch (error) {}
     }
     var parts = [
       stylesheetKey(document_),
@@ -3303,6 +3700,7 @@ const CLASSES: &str = r#"
       element.namespaceURI || '',
       dialogState,
       popoverState,
+      focusState,
       attributesKey(element),
       String(nodeKey(element.parentNode)),
       String(nodeKey(element.previousElementSibling)),
@@ -3965,6 +4363,31 @@ const CLASSES: &str = r#"
     }
   }
 
+  function workletAbortError() {
+    return new DOMException('The worklet module could not be loaded', 'AbortError');
+  }
+
+  function workletImportsAllowed(text, base, doc) {
+    if (typeof text !== 'string' || !doc ||
+        typeof globalThis.__zipCSPAllowFetch !== 'function') {
+      return true;
+    }
+    var pattern = /(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/g;
+    var match;
+    while ((match = pattern.exec(text)) !== null) {
+      var target;
+      try {
+        target = new URL(match[1], base).href;
+      } catch (error) {
+        continue;
+      }
+      if (globalThis.__zipCSPAllowFetch(doc, 'script-src', target, {}) === false) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   function workletFetch(href, doc) {
     var check = function (next) {
       if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
@@ -3978,11 +4401,19 @@ const CLASSES: &str = r#"
         method: 'GET', mode: 'no-cors', credentials: 'same-origin'
       }, check).then(function (response) {
         if (!response || response.ok === false) {
-          throw new TypeError('Failed to load worklet module');
+          throw workletAbortError();
+        }
+        if (typeof response.text === 'function') {
+          return response.text().then(function (text) {
+            if (!workletImportsAllowed(text, href, doc)) {
+              throw workletAbortError();
+            }
+            return undefined;
+          });
         }
         return undefined;
       }, function () {
-        throw new TypeError('Failed to load worklet module');
+        throw workletAbortError();
       });
     }
     return Promise.resolve();

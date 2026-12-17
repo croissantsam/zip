@@ -186,8 +186,25 @@ impl HttpNetwork {
         referrer: Option<&str>,
         referrer_policy: &str,
     ) -> Option<Response> {
+        self.fetch_frame_required_csp(url, referrer, referrer_policy, None)
+    }
+
+    /// Fetches one frame document with an optional `Sec-Required-CSP` field.
+    #[must_use]
+    pub fn fetch_frame_required_csp(
+        &self,
+        url: &str,
+        referrer: Option<&str>,
+        referrer_policy: &str,
+        required_csp: Option<&str>,
+    ) -> Option<Response> {
         let url = Url::parse(url).ok()?;
-        let request = HttpRequest::get(url.as_str()).ok()?;
+        let mut request = HttpRequest::get(url.as_str()).ok()?;
+        if let Some(csp) = required_csp
+            && !csp.is_empty()
+        {
+            request = request.with_header("Sec-Required-CSP", csp);
+        }
         let fetched = self
             .client
             .send_referring_from(
@@ -385,6 +402,19 @@ impl SharedNetwork {
         referrer_policy: &str,
     ) -> Option<Response> {
         self.0.fetch_frame_referring(url, referrer, referrer_policy)
+    }
+
+    /// Fetches one frame document with an optional `Sec-Required-CSP` field.
+    #[must_use]
+    pub fn fetch_frame_required_csp(
+        &self,
+        url: &str,
+        referrer: Option<&str>,
+        referrer_policy: &str,
+        required_csp: Option<&str>,
+    ) -> Option<Response> {
+        self.0
+            .fetch_frame_required_csp(url, referrer, referrer_policy, required_csp)
     }
 
     /// Fetches one frame document with a `POST` body and content type.
