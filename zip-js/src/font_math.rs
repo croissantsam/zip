@@ -13,9 +13,19 @@ use v8::{ArrayBufferView, FunctionCallbackArguments, Object, PinScope, ReturnVal
 
 /// Installs `__zipParseMathFont` into a realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    eprintln!("ZIP_FONT_DEBUG install");
     let global = scope.get_current_context().global(scope);
     set_function(scope, global, "__zipParseMathFont", parse_math_font);
+    set_function(scope, global, "__zipFontDebugPrint", debug_print);
     Ok(())
+}
+
+fn debug_print(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    eprintln!("ZIP_FONT_JS {}", arguments.get(0).to_rust_string_lossy(scope));
 }
 
 /// Runs `__zipParseMathFont`: translates a WOFF or sfnt byte buffer into an
@@ -25,7 +35,9 @@ fn parse_math_font(
     arguments: FunctionCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
+    eprintln!("ZIP_FONT_DEBUG entered args={}", arguments.length());
     let Ok(view) = arguments.get(0).try_cast::<ArrayBufferView>() else {
+        eprintln!("ZIP_FONT_DEBUG arg not view");
         return;
     };
     let length = view.byte_length();

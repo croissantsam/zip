@@ -440,6 +440,10 @@ const CLASSES: &str = r#"
     }
   };
 
+  globalThis.__zipLiveCollection = function (items) {
+    return collectionFrom(items);
+  };
+
   var NODE = globalThis.__zipPrototypes.node;
   var ELEMENT = globalThis.__zipPrototypes.element;
 
@@ -707,6 +711,9 @@ const CLASSES: &str = r#"
     }
     return found;
   }
+  globalThis.__zipFormLength = function (form) {
+    return formItems(form).length;
+  };
   function formNamed(form) {
     return function (list, name) {
       if (typeof name !== 'string' || name === '') return null;

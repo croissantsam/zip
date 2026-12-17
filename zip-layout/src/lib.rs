@@ -87,8 +87,8 @@ pub use color::Gradient;
 pub use font::FontSet;
 pub use types::{
     BODY_MARGIN, Background, BlockBox, BorderStyle, BoxShadow, Clip, ContainingBlock, CornerShape,
-    Decoration, Glyph, ImageLayer, Layout, MAX_CLIP_POINTS, ObjectFit, Outline, Rule, SvgShape,
-    TextRun, Transform,
+    Decoration, Glyph, ImageLayer, Layout, LineCap, LineJoin, MAX_CLIP_POINTS, ObjectFit, Outline,
+    Rule, SvgShape, TextRun, Transform,
 };
 
 pub(crate) use absolute::layout_absolute;

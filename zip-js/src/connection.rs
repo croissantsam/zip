@@ -443,6 +443,18 @@ const CLASSES: &str = r#"
     }
     var equiv = node.getAttribute('http-equiv');
     var equivValue = equiv === null ? '' : String(equiv).trim().toLowerCase();
+    if (equivValue === 'content-language') {
+      var langContent = node.getAttribute('content');
+      if (langContent !== null) {
+        var langValue = String(langContent).trim();
+        if (langValue !== '' && !/[\s,]/.test(langValue)) {
+          var langDocument = node.ownerDocument || globalThis.document;
+          if (langDocument !== null && langDocument !== undefined) {
+            langDocument.__zipContentLanguage = langValue;
+          }
+        }
+      }
+    }
     if (equivValue === 'content-security-policy' ||
         equivValue === 'content-security-policy-report-only') {
       var cspDocument = node.ownerDocument || globalThis.document;
@@ -1931,7 +1943,10 @@ pub(crate) fn image_attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeId
 /// Only a meta element reaches the JavaScript hook, so ordinary attribute
 /// writes pay one session lookup.
 pub(crate) fn meta_attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeId, name: &str) {
-    if !name.eq_ignore_ascii_case("name") && !name.eq_ignore_ascii_case("content") {
+    if !name.eq_ignore_ascii_case("name")
+        && !name.eq_ignore_ascii_case("content")
+        && !name.eq_ignore_ascii_case("http-equiv")
+    {
         return;
     }
     let is_meta = super::with_session(|session| {

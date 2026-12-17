@@ -294,7 +294,14 @@ fn document_named_getter(
     let _guard = DocumentResolving;
     DOCUMENT_RESOLVING.with(|flag| flag.set(flag.get() + 1));
     let key = name.to_rust_string_lossy(scope);
-    if key.starts_with("__zip$") {
+    if key.starts_with("__zip") {
+        return Intercepted::kNo;
+    }
+    if arguments
+        .holder()
+        .has_own_property(scope, name.into())
+        .unwrap_or(false)
+    {
         return Intercepted::kNo;
     }
     let Some(result) = document_named_helper(scope, arguments, "__zipDocumentNamedGet", Some(&key))
@@ -321,7 +328,14 @@ fn document_named_query(
     let _guard = DocumentResolving;
     DOCUMENT_RESOLVING.with(|flag| flag.set(flag.get() + 1));
     let key = name.to_rust_string_lossy(scope);
-    if key.starts_with("__zip$") {
+    if key.starts_with("__zip") {
+        return Intercepted::kNo;
+    }
+    if arguments
+        .holder()
+        .has_own_property(scope, name.into())
+        .unwrap_or(false)
+    {
         return Intercepted::kNo;
     }
     let Some(result) = document_named_helper(scope, arguments, "__zipDocumentNamedHas", Some(&key))
@@ -751,7 +765,9 @@ fn build_node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s
                     && local_name.as_deref() == Some("option");
                 let is_html_body = namespace.as_deref() == Some("http://www.w3.org/1999/xhtml")
                     && local_name.as_deref() == Some("body");
-                if (is_svg || is_mathml || is_html_option || is_html_body)
+                let is_html_select = namespace.as_deref() == Some("http://www.w3.org/1999/xhtml")
+                    && local_name.as_deref() == Some("select");
+                if (is_svg || is_mathml || is_html_option || is_html_body || is_html_select)
                     && interface.is_object()
                     && let Some(proto_key) = string(scope, "prototype")
                     && let Some(proto_value) = interface

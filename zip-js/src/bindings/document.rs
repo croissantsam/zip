@@ -119,6 +119,12 @@ const CLASSES: &str = r#"
     try { return new URL(raw, base).href; } catch (error) { return raw; }
   }
   function parseLoadedFont(face, buffer) {
+    if (typeof globalThis.__zipFontDebugPrint === 'function') {
+      globalThis.__zipFontDebugPrint('parse face=' + face.family + ' buffer=' +
+        (buffer === null ? 'null' : buffer === undefined ? 'undefined' :
+        (buffer.byteLength === undefined ? 'other:' + typeof buffer : 'bytes:' + buffer.byteLength)) +
+        ' bridge=' + typeof globalThis.__zipParseMathFont);
+    }
     if (buffer === null || buffer === undefined ||
         typeof globalThis.__zipParseMathFont !== 'function') {
       return;
@@ -137,14 +143,20 @@ const CLASSES: &str = r#"
   // register the face when a hook exists. The set is iterable, so `loadAllFonts`
   // can map over `document.fonts`.
   function loadFace(face) {
+    if (typeof globalThis.__zipFontDebugPrint === 'function') {
+      globalThis.__zipFontDebugPrint('loadFace face=' + face.family + ' status=' + face.status);
+    }
     if (face.status === 'loaded') return face.loaded;
     if (face.__zipLoading !== undefined) return face.__zipLoading;
     face.status = 'loading';
     face.__zipLoading = new Promise(function (resolve) {
       var settled = false;
-      function finish() {
+      function finish(error) {
         if (settled) return;
         settled = true;
+        if (typeof globalThis.__zipFontDebugPrint === 'function') {
+          globalThis.__zipFontDebugPrint('finish face=' + face.family + ' error=' + String(error));
+        }
         face.status = 'loaded';
         if (typeof globalThis.__zipFontFaceLoaded === 'function') {
           try { globalThis.__zipFontFaceLoaded(face); } catch (error) {}
@@ -172,8 +184,18 @@ const CLASSES: &str = r#"
       var request;
       try {
         request = fetch(url).then(function (response) {
+          if (typeof globalThis.__zipFontDebugPrint === 'function') {
+            globalThis.__zipFontDebugPrint('fetch done face=' + face.family + ' ok=' +
+              (response && response.ok) + ' status=' + (response && response.status));
+          }
           if (!response || !response.ok) throw new Error('font fetch failed');
-          return response.arrayBuffer();
+          return response.arrayBuffer().then(function (buffer) {
+            if (typeof globalThis.__zipFontDebugPrint === 'function') {
+              globalThis.__zipFontDebugPrint('body face=' + face.family + ' bytes=' +
+                (buffer && buffer.byteLength));
+            }
+            return buffer;
+          });
         });
       } catch (error) {
         Promise.resolve().then(finish);
@@ -257,8 +279,6 @@ const CLASSES: &str = r#"
     }, configurable: true
   });
   FontFaceSet.prototype.__zipScanDocument = function (doc) {
-    if (doc.__zipFontFacesScanned === true) return;
-    doc.__zipFontFacesScanned = true;
     var nodes = doc.querySelectorAll ? doc.querySelectorAll('style') : [];
     for (var index = 0; index < nodes.length; index++) {
       var text = typeof nodes[index].textContent === 'string' ? nodes[index].textContent : '';
@@ -341,6 +361,9 @@ const CLASSES: &str = r#"
   // available as soon as the document loads, so `ready` is resolved.
   Object.defineProperty(Document.prototype, 'fonts', {
     get: function () {
+      if (typeof globalThis.__zipFontDebugPrint === 'function') {
+        globalThis.__zipFontDebugPrint('document.fonts getter');
+      }
       var existing = FONT_SETS.get(this);
       if (existing !== undefined) return existing;
       var faceSet = new FontFaceSet();

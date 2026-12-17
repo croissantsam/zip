@@ -423,6 +423,30 @@ pub struct Layout {
     pub(crate) image_urls: Vec<String>,
 }
 
+/// The end shape of an SVG stroke.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LineCap {
+    /// A flat end at the endpoint.
+    #[default]
+    Butt,
+    /// A half circle beyond the endpoint.
+    Round,
+    /// A square half stroke width beyond the endpoint.
+    Square,
+}
+
+/// The corner shape of an SVG stroke.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LineJoin {
+    /// A pointed corner bounded by `stroke-miterlimit`.
+    #[default]
+    Miter,
+    /// A round corner.
+    Round,
+    /// A flat corner joining the outer corners of the two segments.
+    Bevel,
+}
+
 /// One painted SVG shape, in viewport pixels.
 ///
 /// A shape carries one or more subpaths of straight segments, in paint order,
@@ -438,6 +462,20 @@ pub struct SvgShape {
     pub stroke: Option<[u8; 4]>,
     /// Stroke width in viewport pixels. Zero when the stroke paints nothing.
     pub stroke_width: f32,
+    /// Shape of the open ends of the stroke.
+    pub linecap: LineCap,
+    /// Shape of the corners of the stroke.
+    pub linejoin: LineJoin,
+    /// Maximum ratio of the miter length to half the stroke width.
+    pub miter_limit: f32,
+    /// Dash lengths in viewport pixels, alternating a dash and a gap.
+    /// Empty for a solid stroke.
+    pub dashes: Vec<f32>,
+    /// Distance into the dash pattern at the start of the path.
+    pub dash_offset: f32,
+    /// Clip rectangle in viewport pixels: `left`, `top`, `right`, `bottom`.
+    /// Absent when no viewport clips the shape.
+    pub clip: Option<[f32; 4]>,
 }
 
 /// One glyph of a real font, drawn instead of an Ahem square.

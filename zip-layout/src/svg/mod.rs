@@ -16,7 +16,7 @@ mod length;
 mod path;
 
 use crate::color;
-use crate::types::SvgShape;
+use crate::types::{LineCap, LineJoin, SvgShape};
 use length::{Matrix, parse_length, parse_numbers, parse_transform};
 use path::parse_path;
 use std::collections::HashMap;
@@ -48,7 +48,7 @@ pub(crate) fn layout_svg_document(
             && document.element_namespace(*node) == Some(Namespace::Svg)
     })?;
     let rules = collect_rules(document);
-    let root_style = style_of(document, svg_root, &rules, None);
+    let root_style = style_of(document, svg_root, &rules, None, false);
     let viewport_width = viewport.width() as f32;
     let viewport_height = viewport.height() as f32;
     let width = root_style
@@ -84,7 +84,7 @@ pub(crate) fn layout_inline_svg(
     height: f32,
 ) -> Vec<SvgShape> {
     let rules = collect_rules(document);
-    let style = style_of(document, root, &rules, None);
+    let style = style_of(document, root, &rules, None, false);
     layout_root(
         document,
         &rules,
@@ -175,25 +175,37 @@ fn layout_root(
         height,
         root_style.get("preserveaspectratio").map(String::as_str),
     );
-    let placed = Matrix {
-        a: 1.0,
-        b: 0.0,
-        c: 0.0,
-        d: 1.0,
-        e: origin[0],
-        f: origin[1],
-    };
-    let root_matrix = placed.multiply(&mapped);
+    let raw_transform = root_style
+        .get("transform")
+        .map_or_else(Matrix::identity, |text| parse_transform(text));
+    let origin_offset = transform_origin(root_style, width, height);
+    let pivot = [origin[0] + origin_offset[0], origin[1] + origin_offset[1]];
+    let transform_world = Matrix::translate(pivot[0], pivot[1])
+        .multiply(&raw_transform)
+        .multiply(&Matrix::translate(-pivot[0], -pivot[1]));
+    let placed = Matrix::translate(origin[0], origin[1]);
+    let clip_matrix = transform_world.multiply(&placed);
+    let root_matrix = clip_matrix.multiply(&mapped);
     let diagonal = ((view_width * view_width + view_height * view_height) / 2.0).sqrt();
+    let overflow_visible = root_style
+        .get("overflow")
+        .is_some_and(|value| value.trim().eq_ignore_ascii_case("visible"));
+    let clip = if overflow_visible {
+        None
+    } else {
+        Some(clip_bounds(&clip_matrix, width, height))
+    };
     let mut walker = Walker {
         document,
         rules,
         view_width,
         view_height,
         diagonal,
+        clip,
+        use_depth: 0,
         shapes: Vec::new(),
     };
-    walker.walk(root, None, 16.0, root_matrix, true);
+    walker.walk(root, None, 16.0, root_matrix, true, false);
     walker.shapes
 }
 
@@ -204,6 +216,8 @@ struct Walker<'a> {
     view_width: f32,
     view_height: f32,
     diagonal: f32,
+    clip: Option<[f32; 4]>,
+    use_depth: usize,
     shapes: Vec<SvgShape>,
 }
 
@@ -215,6 +229,7 @@ impl Walker<'_> {
         parent_font: f32,
         parent_matrix: Matrix,
         outer: bool,
+        shadow: bool,
     ) {
         let Some(element) = self
             .document
@@ -227,7 +242,7 @@ impl Walker<'_> {
             return;
         }
         let tag = element.name().to_ascii_lowercase();
-        let style = style_of(self.document, node, self.rules, parent_style);
+        let style = style_of(self.document, node, self.rules, parent_style, shadow);
         if style
             .get("display")
             .is_some_and(|value| value.trim().eq_ignore_ascii_case("none"))
@@ -245,22 +260,16 @@ impl Walker<'_> {
             .and_then(|value| parse_length(value, parent_font, parent_font))
             .filter(|value| *value > 0.0)
             .unwrap_or(parent_font);
-        let raw_transform = style
-            .get("transform")
-            .map_or_else(Matrix::identity, |text| parse_transform(text));
-        let local = if outer && !tag.eq_ignore_ascii_case("svg") {
-            raw_transform
-        } else if outer {
-            let origin = transform_origin(&style, self.view_width, self.view_height);
-            Matrix::translate(origin[0], origin[1])
-                .multiply(&raw_transform)
-                .multiply(&Matrix::translate(-origin[0], -origin[1]))
+        let local = if outer {
+            Matrix::identity()
         } else {
-            raw_transform
+            style
+                .get("transform")
+                .map_or_else(Matrix::identity, |text| parse_transform(text))
         };
         let matrix = parent_matrix.multiply(&local);
         if tag == "svg" && !outer {
-            self.nested_svg(node, &style, font, matrix);
+            self.nested_svg(node, &style, font, matrix, shadow);
             return;
         }
         match tag.as_str() {
@@ -271,9 +280,15 @@ impl Walker<'_> {
                     .map(|node| node.children().to_vec())
                     .unwrap_or_default();
                 for child in children {
-                    self.walk(child, Some(&style), font, matrix, false);
+                    self.walk(child, Some(&style), font, matrix, false, shadow);
                 }
             }
+            "switch" => {
+                if let Some(child) = self.switch_child(node, &style) {
+                    self.walk(child, Some(&style), font, matrix, false, shadow);
+                }
+            }
+            "use" => self.use_element(node, &style, font, matrix),
             "rect" => self.rect(&style, font, matrix),
             "circle" => self.circle(&style, font, matrix),
             "ellipse" => self.ellipse(&style, font, matrix),
@@ -285,6 +300,172 @@ impl Walker<'_> {
         }
     }
 
+    /// Picks the first rendered child of a `<switch>` element.
+    fn switch_child(
+        &self,
+        node: NodeId,
+        _style: &HashMap<String, String>,
+    ) -> Option<NodeId> {
+        let children = self.document.node(node)?.children().to_vec();
+        for child in children {
+            let Some(element) = self
+                .document
+                .node(child)
+                .and_then(|current| current.data().as_element())
+            else {
+                continue;
+            };
+            if element.namespace() != Namespace::Svg {
+                continue;
+            }
+            let child_style = style_of(self.document, child, self.rules, None, false);
+            if child_style
+                .get("requiredextensions")
+                .is_some_and(|value| value.trim().is_empty())
+            {
+                continue;
+            }
+            if child_style
+                .get("display")
+                .is_some_and(|value| value.trim().eq_ignore_ascii_case("none"))
+            {
+                continue;
+            }
+            return Some(child);
+        }
+        None
+    }
+
+    /// Lays out a `<use>` element that names a local fragment.
+    fn use_element(
+        &mut self,
+        node: NodeId,
+        style: &HashMap<String, String>,
+        font: f32,
+        matrix: Matrix,
+    ) {
+        if self.use_depth >= 16 {
+            return;
+        }
+        let Some(href) = style
+            .get("href")
+            .or_else(|| style.get("xlink:href"))
+            .map(|value| value.trim())
+        else {
+            return;
+        };
+        let Some(fragment) = href.strip_prefix('#') else {
+            return;
+        };
+        let id = percent_decode(fragment);
+        let Some(target) = self.document.find_by_id_of(self.document.root(), &id) else {
+            return;
+        };
+        let x = property(style, "x", self.view_width, font).unwrap_or(0.0);
+        let y = property(style, "y", self.view_height, font).unwrap_or(0.0);
+        let translated = matrix.multiply(&Matrix::translate(x, y));
+        self.use_depth += 1;
+        self.use_target(node, target, style, font, translated);
+        self.use_depth -= 1;
+    }
+
+    /// Renders the target element of one `<use>`.
+    fn use_target(
+        &mut self,
+        use_node: NodeId,
+        target: NodeId,
+        use_style: &HashMap<String, String>,
+        font: f32,
+        matrix: Matrix,
+    ) {
+        let Some(element) = self
+            .document
+            .node(target)
+            .and_then(|node| node.data().as_element())
+        else {
+            return;
+        };
+        if element.namespace() != Namespace::Svg {
+            return;
+        }
+        let tag = element.name().to_ascii_lowercase();
+        let target_style = style_of(self.document, target, self.rules, Some(use_style), true);
+        if target_style
+            .get("display")
+            .is_some_and(|value| value.trim().eq_ignore_ascii_case("none"))
+        {
+            return;
+        }
+        match tag.as_str() {
+            "symbol" | "svg" => {
+                self.use_viewport(use_node, target, &target_style, font, matrix);
+            }
+            "switch" => {
+                if let Some(child) = self.switch_child(target, &target_style) {
+                    self.walk(child, Some(&target_style), font, matrix, false, true);
+                }
+            }
+            _ => self.walk(target, Some(use_style), font, matrix, false, true),
+        }
+    }
+
+    /// Lays out a referenced `<symbol>` or `<svg>` as a viewport.
+    fn use_viewport(
+        &mut self,
+        use_node: NodeId,
+        target: NodeId,
+        target_style: &HashMap<String, String>,
+        font: f32,
+        viewport_world: Matrix,
+    ) {
+        let use_width = attribute_length(self.document, use_node, "width", self.view_width, font);
+        let use_height = attribute_length(self.document, use_node, "height", self.view_height, font);
+        let target_width = attribute_length(self.document, target, "width", self.view_width, font);
+        let target_height = attribute_length(self.document, target, "height", self.view_height, font);
+        let width = use_width.or(target_width).unwrap_or(self.view_width);
+        let height = use_height.or(target_height).unwrap_or(self.view_height);
+        if width <= 0.0 || height <= 0.0 {
+            return;
+        }
+        let viewbox = target_style
+            .get("viewbox")
+            .and_then(|value| parse_viewbox(value));
+        let (view_width, view_height) = viewbox.map_or((width, height), |box_| (box_[2], box_[3]));
+        let mapped = viewbox_matrix(
+            viewbox,
+            width,
+            height,
+            target_style.get("preserveaspectratio").map(String::as_str),
+        );
+        let matrix = viewport_world.multiply(&mapped);
+        let diagonal = ((view_width * view_width + view_height * view_height) / 2.0).sqrt();
+        let overflow_visible = target_style
+            .get("overflow")
+            .is_some_and(|value| value.trim().eq_ignore_ascii_case("visible"));
+        let clip = if overflow_visible {
+            self.clip
+        } else {
+            intersect_clip(self.clip, clip_bounds(&viewport_world, width, height))
+        };
+        let saved = (self.view_width, self.view_height, self.diagonal, self.clip);
+        self.view_width = view_width;
+        self.view_height = view_height;
+        self.diagonal = diagonal;
+        self.clip = clip;
+        let children = self
+            .document
+            .node(target)
+            .map(|node| node.children().to_vec())
+            .unwrap_or_default();
+        for child in children {
+            self.walk(child, Some(target_style), font, matrix, false, true);
+        }
+        self.view_width = saved.0;
+        self.view_height = saved.1;
+        self.diagonal = saved.2;
+        self.clip = saved.3;
+    }
+
     /// Lays out a nested `<svg>` element as a new viewport.
     fn nested_svg(
         &mut self,
@@ -292,6 +473,7 @@ impl Walker<'_> {
         style: &HashMap<String, String>,
         font: f32,
         parent_matrix: Matrix,
+        shadow: bool,
     ) {
         let x = property(style, "x", self.view_width, font).unwrap_or(0.0);
         let y = property(style, "y", self.view_height, font).unwrap_or(0.0);
@@ -308,24 +490,34 @@ impl Walker<'_> {
             height,
             style.get("preserveaspectratio").map(String::as_str),
         );
-        let local = Matrix::translate(x, y).multiply(&mapped);
-        let matrix = parent_matrix.multiply(&local);
+        let viewport_world = parent_matrix.multiply(&Matrix::translate(x, y));
+        let matrix = viewport_world.multiply(&mapped);
         let diagonal = ((view_width * view_width + view_height * view_height) / 2.0).sqrt();
-        let saved = (self.view_width, self.view_height, self.diagonal);
+        let overflow_visible = style
+            .get("overflow")
+            .is_some_and(|value| value.trim().eq_ignore_ascii_case("visible"));
+        let clip = if overflow_visible {
+            self.clip
+        } else {
+            intersect_clip(self.clip, clip_bounds(&viewport_world, width, height))
+        };
+        let saved = (self.view_width, self.view_height, self.diagonal, self.clip);
         self.view_width = view_width;
         self.view_height = view_height;
         self.diagonal = diagonal;
+        self.clip = clip;
         let children = self
             .document
             .node(node)
             .map(|node| node.children().to_vec())
             .unwrap_or_default();
         for child in children {
-            self.walk(child, Some(style), font, matrix, false);
+            self.walk(child, Some(style), font, matrix, false, shadow);
         }
         self.view_width = saved.0;
         self.view_height = saved.1;
         self.diagonal = saved.2;
+        self.clip = saved.3;
     }
 
     fn rect(&mut self, style: &HashMap<String, String>, font: f32, matrix: Matrix) {
@@ -531,13 +723,170 @@ impl Walker<'_> {
         if fill.is_none() && stroke.is_none() {
             return;
         }
+        let linecap = match style
+            .get("stroke-linecap")
+            .map(|value| value.trim().to_ascii_lowercase())
+            .as_deref()
+        {
+            Some("round") => LineCap::Round,
+            Some("square") => LineCap::Square,
+            _ => LineCap::Butt,
+        };
+        let linejoin = match style
+            .get("stroke-linejoin")
+            .map(|value| value.trim().to_ascii_lowercase())
+            .as_deref()
+        {
+            Some("round") => LineJoin::Round,
+            Some("bevel") => LineJoin::Bevel,
+            _ => LineJoin::Miter,
+        };
+        let miter_limit = style
+            .get("stroke-miterlimit")
+            .and_then(|value| value.trim().parse::<f32>().ok())
+            .filter(|value| value.is_finite() && *value >= 1.0)
+            .unwrap_or(4.0);
+        let scale = matrix.scale_factor();
+        let dashes = parse_dashes(
+            style.get("stroke-dasharray").map(String::as_str),
+            self.diagonal,
+            font,
+            scale,
+        );
+        let dash_offset = style
+            .get("stroke-dashoffset")
+            .and_then(|value| parse_length(value, self.diagonal, font))
+            .filter(|value| value.is_finite())
+            .unwrap_or(0.0)
+            * scale;
         self.shapes.push(SvgShape {
             subpaths: transformed,
             fill,
             stroke,
             stroke_width,
+            linecap,
+            linejoin,
+            miter_limit,
+            dashes,
+            dash_offset,
+            clip: self.clip,
         });
     }
+}
+
+/// Reads a `stroke-dasharray` value into even dash and gap lengths.
+fn parse_dashes(
+    text: Option<&str>,
+    basis: f32,
+    font: f32,
+    scale: f32,
+) -> Vec<f32> {
+    let Some(text) = text else {
+        return Vec::new();
+    };
+    let text = text.trim();
+    if text.is_empty() || text.eq_ignore_ascii_case("none") {
+        return Vec::new();
+    }
+    let mut values = Vec::new();
+    for token in text.split([',', ' ', '\t', '\n', '\r']).filter(|token| !token.is_empty()) {
+        let Some(value) = parse_length(token, basis, font) else {
+            return Vec::new();
+        };
+        if !value.is_finite() || value < 0.0 {
+            return Vec::new();
+        }
+        values.push(value * scale);
+    }
+    if values.is_empty() {
+        return Vec::new();
+    }
+    if values.len() % 2 == 1 {
+        let copy = values.clone();
+        values.extend(copy);
+    }
+    if values.iter().sum::<f32>() <= 0.0 {
+        return Vec::new();
+    }
+    values
+}
+
+/// Reads one length attribute of an element, relative to `basis`.
+fn attribute_length(
+    document: &Document,
+    node: NodeId,
+    name: &str,
+    basis: f32,
+    font: f32,
+) -> Option<f32> {
+    let element = document.node(node)?.data().as_element()?;
+    let value = element
+        .attributes()
+        .iter()
+        .find(|attribute| attribute.name().eq_ignore_ascii_case(name))?
+        .value();
+    parse_length(value, basis, font).filter(|value| *value >= 0.0)
+}
+
+/// Decodes percent escapes in a URL fragment.
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%'
+            && index + 2 < bytes.len()
+            && let (Some(high), Some(low)) = (hex_value(bytes[index + 1]), hex_value(bytes[index + 2]))
+        {
+            out.push(high * 16 + low);
+            index += 3;
+            continue;
+        }
+        out.push(bytes[index]);
+        index += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Reads one hexadecimal digit.
+fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+/// Returns the world bounds of one rectangle in viewport coordinates.
+fn clip_bounds(matrix: &Matrix, width: f32, height: f32) -> [f32; 4] {
+    let corners = [
+        matrix.apply([0.0, 0.0]),
+        matrix.apply([width, 0.0]),
+        matrix.apply([width, height]),
+        matrix.apply([0.0, height]),
+    ];
+    let mut bounds = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+    for corner in corners {
+        bounds[0] = bounds[0].min(corner[0]);
+        bounds[1] = bounds[1].min(corner[1]);
+        bounds[2] = bounds[2].max(corner[0]);
+        bounds[3] = bounds[3].max(corner[1]);
+    }
+    bounds
+}
+
+/// Intersects two clip rectangles, keeping the outer block when there is one.
+fn intersect_clip(outer: Option<[f32; 4]>, inner: [f32; 4]) -> Option<[f32; 4]> {
+    Some(match outer {
+        Some(outer) => [
+            outer[0].max(inner[0]),
+            outer[1].max(inner[1]),
+            outer[2].min(inner[2]),
+            outer[3].min(inner[3]),
+        ],
+        None => inner,
+    })
 }
 
 /// Reads `transform-origin` against a viewport, defaulting to its centre.
@@ -828,13 +1177,19 @@ fn style_of(
     node: NodeId,
     rules: &[Rule],
     parent: Option<&HashMap<String, String>>,
+    shadow: bool,
 ) -> HashMap<String, String> {
-    const INHERITED: [&str; 8] = [
+    const INHERITED: [&str; 13] = [
         "fill",
         "fill-opacity",
         "stroke",
         "stroke-width",
         "stroke-opacity",
+        "stroke-linecap",
+        "stroke-linejoin",
+        "stroke-miterlimit",
+        "stroke-dasharray",
+        "stroke-dashoffset",
         "font-size",
         "color",
         "visibility",
@@ -859,10 +1214,17 @@ fn style_of(
         }
     }
     for rule in rules {
-        let matched = rule
-            .selectors
-            .iter()
-            .any(|selector| matches(document, node, selector).unwrap_or(false));
+        let matched = rule.selectors.iter().any(|selector| {
+            let simple = selector.trim();
+            if shadow
+                && simple.chars().any(|character| {
+                    character.is_whitespace() || matches!(character, '>' | '+' | '~')
+                })
+            {
+                return false;
+            }
+            matches(document, node, selector).unwrap_or(false)
+        });
         if matched {
             for (name, value) in &rule.declarations {
                 map.insert(name.clone(), value.clone());

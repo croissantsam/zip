@@ -1054,23 +1054,82 @@ const CLASSES: &str = r#"
     return element.localName !== 'output' && !selectorValid(element);
   }
 
-  function pseudoCondition(element, pseudo) {
+  function languageMatches(value, language) {
+    var actual = String(value).toLowerCase();
+    var wanted = String(language).trim().toLowerCase();
+    if (wanted === '' || actual === wanted) return actual === wanted;
+    return actual.indexOf(wanted + '-') === 0;
+  }
+
+  function elementLanguage(element) {
+    var current = element;
+    while (current !== null && current !== undefined && current.nodeType === 1) {
+      var value = null;
+      if (typeof current.getAttribute === 'function') {
+        value = current.getAttribute('lang');
+        if (value === null || value === undefined) {
+          value = current.getAttributeNS && current.getAttributeNS(
+            'http://www.w3.org/XML/1998/namespace', 'lang');
+        }
+      }
+      if (value !== null && value !== undefined && String(value) !== '') {
+        return String(value);
+      }
+      current = current.parentElement;
+    }
+    var document_ = element.ownerDocument || globalThis.document;
+    if (document_ !== null && document_ !== undefined &&
+        typeof document_.__zipContentLanguage === 'string') {
+      return document_.__zipContentLanguage;
+    }
+    return null;
+  }
+
+  function languageCondition(element, argument) {
+    var language = elementLanguage(element);
+    if (language === null) return false;
+    var parts = String(argument).split(',');
+    for (var index = 0; index < parts.length; index++) {
+      var part = parts[index].trim();
+      if (part.length >= 2 &&
+          ((part.charAt(0) === '"' && part.charAt(part.length - 1) === '"') ||
+           (part.charAt(0) === "'" && part.charAt(part.length - 1) === "'"))) {
+        part = part.slice(1, -1);
+      } else {
+        part = part.split(/\s+/)[0];
+      }
+      if (languageMatches(language, part)) return true;
+    }
+    return false;
+  }
+
+  function pseudoCondition(element, pseudo, argument) {
     if (pseudo === 'valid') return valueMatchesValid(element);
     if (pseudo === 'invalid') return valueMatchesInvalid(element);
     if (pseudo === 'read-only') return selectorReadOnly(element);
     if (pseudo === 'read-write') return !selectorReadOnly(element);
+    if (pseudo === 'lang') return languageCondition(element, argument);
     return false;
   }
 
   var PSEUDO_TOKEN = /:(invalid|valid|read-only|read-write)(?![-\w(])/;
+  var LANG_TOKEN = /:lang\(([^)]*)\)/i;
 
   function parsePseudoSelector(selector) {
     var text = String(selector).trim();
     var match = PSEUDO_TOKEN.exec(text);
-    if (match === null) return null;
-    var base = (text.slice(0, match.index) + text.slice(match.index + match[0].length)).trim();
-    if (PSEUDO_TOKEN.test(base)) return null;
-    return { base: base === '' ? '*' : base, pseudo: match[1] };
+    if (match !== null) {
+      var base = (text.slice(0, match.index) + text.slice(match.index + match[0].length)).trim();
+      if (PSEUDO_TOKEN.test(base)) return null;
+      return { base: base === '' ? '*' : base, pseudo: match[1], argument: '' };
+    }
+    match = LANG_TOKEN.exec(text);
+    if (match !== null) {
+      var langBase = (text.slice(0, match.index) + text.slice(match.index + match[0].length)).trim();
+      if (LANG_TOKEN.test(langBase)) return null;
+      return { base: langBase === '' ? '*' : langBase, pseudo: 'lang', argument: match[1] };
+    }
+    return null;
   }
 
   var previousMatches = Element.prototype.matches;
@@ -1110,7 +1169,7 @@ const CLASSES: &str = r#"
       var parsed = parsePseudoSelector(text);
       if (parsed !== null) {
         return previousMatches.call(this, parsed.base) &&
-          pseudoCondition(this, parsed.pseudo);
+          pseudoCondition(this, parsed.pseudo, parsed.argument);
       }
       return previousMatches.apply(this, arguments);
     });
@@ -1144,7 +1203,7 @@ const CLASSES: &str = r#"
         var rule = parsedParts[branch];
         var matched = rule !== null
           ? (previousMatches.call(element, rule.base) &&
-             pseudoCondition(element, rule.pseudo))
+             pseudoCondition(element, rule.pseudo, rule.argument))
           : previousMatches.call(element, parts[branch]);
         if (matched) {
           found.push(element);
@@ -2148,7 +2207,8 @@ const CLASSES: &str = r#"
   Object.defineProperty(Option, 'length', { value: 0, configurable: true });
   globalThis.Option = Option;
 
-  define(Element.prototype, 'add', function add(element, before) {
+  var selectPrototype = PROTOTYPES.select;
+  define(selectPrototype, 'add', function add(element, before) {
     if (this === null || typeof this !== 'object' || this.localName !== 'select') {
       throw new TypeError('Illegal invocation');
     }
@@ -2157,13 +2217,13 @@ const CLASSES: &str = r#"
     }
     addOptionToSelect(this, element, before);
   });
-  define(Element.prototype, 'namedItem', function namedItem(name) {
+  define(selectPrototype, 'namedItem', function namedItem(name) {
     if (this === null || typeof this !== 'object' || this.localName !== 'select') {
       return null;
     }
     return optionsCollection(this).namedItem(name);
   });
-  define(Element.prototype, 'item', function item(index) {
+  define(selectPrototype, 'item', function item(index) {
     if (this === null || typeof this !== 'object' || this.localName !== 'select') {
       return null;
     }
@@ -3455,23 +3515,33 @@ const CLASSES: &str = r#"
     return undefined;
   });
   getter(Element.prototype, 'length', function () {
-    if (this === null || typeof this !== 'object' || this.localName !== 'select') {
-      return undefined;
+    if (this === null || typeof this !== 'object') return undefined;
+    if (this.localName === 'select') return optionElements(this).length;
+    if (this.localName === 'form') {
+      return typeof globalThis.__zipFormLength === 'function'
+        ? globalThis.__zipFormLength(this) : 0;
     }
-    return optionElements(this).length;
+    return undefined;
   });
   setter(Element.prototype, 'length', function (value) {
     if (this === null || typeof this !== 'object' || this.localName !== 'select') return;
     setSelectLength(this, value);
   });
+  var SELECTED_OPTIONS = new WeakMap();
   getter(Element.prototype, 'selectedOptions', function () {
     if (this === null || typeof this !== 'object' || this.localName !== 'select') {
       return undefined;
     }
     var select = this;
-    return typeof globalThis.__zipLiveNodeList === 'function'
-      ? globalThis.__zipLiveNodeList(function () { return selectedOptionsFor(select); })
+    var cached = SELECTED_OPTIONS.get(select);
+    if (cached !== undefined) return cached;
+    var collection = typeof globalThis.__zipLiveCollection === 'function'
+      ? globalThis.__zipLiveCollection(function () { return selectedOptionsFor(select); })
       : selectedOptionsFor(select);
+    if (typeof globalThis.__zipLiveCollection === 'function') {
+      SELECTED_OPTIONS.set(select, collection);
+    }
+    return collection;
   });
   getter(Element.prototype, 'complete', function () {
     if (this === null || typeof this !== 'object' || this.localName !== 'img') {

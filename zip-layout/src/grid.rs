@@ -119,8 +119,9 @@ pub(crate) fn layout_grid(
             if vertical_writing { width } else { height }
         },
     );
-    let block_size = block_available.or(contained_block).unwrap_or(0.0);
-    let block_definite = block_available.is_some() || contained_block.is_some();
+    let track_block = block_available.or(contained_block);
+    let block_size = track_block.unwrap_or(0.0);
+    let block_definite = track_block.is_some();
     let column_gap = if vertical_writing {
         grid_style::gap(style, true, inline_size, None)
     } else {
@@ -553,7 +554,7 @@ pub(crate) fn layout_grid(
             &rows,
             row_gap,
             &row_intrinsics,
-            Some(block_size),
+            track_block,
             align_content == ContentAlign::Stretch,
         )
     };
