@@ -148,7 +148,8 @@ pub(crate) fn is_block_child(
     }
     display.eq_ignore_ascii_case("block")
         || grid::is_grid(styles.get(node))
-        || (display.eq_ignore_ascii_case("inline") && block_tag(&tag))
+        || (display.eq_ignore_ascii_case("inline")
+            && (block_tag(&tag) || tag.eq_ignore_ascii_case("img")))
 }
 
 /// Reports whether a display value is internal to a table.

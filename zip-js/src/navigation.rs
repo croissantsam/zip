@@ -2161,7 +2161,8 @@ const NAVIGATION: &str = r#"
       if (navigateFrameElement(frameElement, target, {
         mode: kind,
         state: entryState,
-        referrerPolicy: referrerPolicy
+        referrerPolicy: referrerPolicy,
+        referrerUrl: here
       })) {
         return true;
       }
@@ -2171,7 +2172,8 @@ const NAVIGATION: &str = r#"
         if (inFrame && navigateFrameElement(frameElement, target, {
           mode: kind,
           state: entryState,
-          referrerPolicy: referrerPolicy
+          referrerPolicy: referrerPolicy,
+          referrerUrl: here
         })) {
           return true;
         }
@@ -2270,7 +2272,8 @@ const NAVIGATION: &str = r#"
             navigateFrameElement(frameElement, finalURL, {
               mode: finalType,
               state: finalState,
-              referrerPolicy: referrerPolicy
+              referrerPolicy: referrerPolicy,
+              referrerUrl: here
             })) {
           return true;
         }
@@ -2572,14 +2575,8 @@ const NAVIGATION: &str = r#"
       }
     }
     var list = [];
-    var livePolicy = currentDocumentPolicy();
     for (var index = 0; index < entries.length; index++) {
       var record = RECORDS.get(entries[index]);
-      var exportedPolicy = record.referrerPolicy;
-      if (record.documentId === currentDocumentId && livePolicy !== '') {
-        exportedPolicy = livePolicy;
-        record.referrerPolicy = livePolicy;
-      }
       list.push({
         url: record.url,
         key: record.key,
@@ -2587,7 +2584,7 @@ const NAVIGATION: &str = r#"
         state: copyState(record.state),
         sameDocument: record.sameDocument !== false,
         scrollY: record.scrollY,
-        referrerPolicy: exportedPolicy,
+        referrerPolicy: record.referrerPolicy,
         srcdoc: record.srcdoc,
         documentId: record.documentId
       });

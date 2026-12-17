@@ -26,6 +26,7 @@ pub(crate) fn layout_absolute(
     flow: &mut Flow<'_>,
 ) {
     let style = styles.get(node);
+    let is_image = is_image_element(document, node);
     let base = containing.width;
     let (border_width, border_color) = border(style);
     let side = |width, kind, color| {
@@ -69,7 +70,7 @@ pub(crate) fn layout_absolute(
     // `width: auto` fills the containing block between a `left` and a `right`;
     // otherwise it shrinks to fit its content, as CSS says for a positioned
     // box with an automatic width.
-    let content_width = match length(style, PropertyId::Width) {
+    let mut content_width = match length(style, PropertyId::Width) {
         Some(Length::Auto) | None => match (offsets.left, offsets.right) {
             (Some(left), Some(right)) => {
                 (containing.width - left - right - edges_x - margin_left - margin_right).max(0.0)
@@ -82,8 +83,10 @@ pub(crate) fn layout_absolute(
                     - offsets.left.unwrap_or(0.0)
                     - offsets.right.unwrap_or(0.0))
                 .max(0.0);
-                let preferred = text::max_content_width(document, styles, node, available);
-                let minimum = text::min_content_width(document, styles, node, available);
+                let preferred =
+                    text::max_content_width(document, styles, node, available, flow.fonts);
+                let minimum =
+                    text::min_content_width(document, styles, node, available, flow.fonts);
                 minimum.max(available).min(preferred)
             }
         },
@@ -91,8 +94,32 @@ pub(crate) fn layout_absolute(
             .resolve_in(base, viewport)
             .map_or(0.0, |value| value.max(0.0)),
     };
+    let mut declared_height = used_height_in(style, containing.height, viewport);
+    if is_image {
+        if let Some((used_width, used_height)) = replaced_size(
+            document,
+            node,
+            style,
+            containing.width,
+            containing.height,
+            flow.viewport,
+            edges_x,
+            flow.image_sizes,
+        ) {
+            let fills_width = matches!(length(style, PropertyId::Width), Some(Length::Auto) | None)
+                && (offsets.left.is_some() || offsets.right.is_some());
+            if !fills_width {
+                content_width = used_width;
+            }
+            let fills_height =
+                matches!(length(style, PropertyId::Height), Some(Length::Auto) | None)
+                    && (offsets.top.is_some() || offsets.bottom.is_some());
+            if !fills_height {
+                declared_height = Some(used_height);
+            }
+        }
+    }
     let box_width = content_width + edges_x;
-    let declared_height = used_height_in(style, containing.height, viewport);
 
     let index = flow.boxes.len();
     let run_start = flow.runs.len();
@@ -128,6 +155,9 @@ pub(crate) fn layout_absolute(
         border_right,
         border_top: None,
         border_bottom,
+        background_image: None,
+        background_image2: None,
+        content_image: None,
     });
 
     let inside = Containing {
@@ -151,6 +181,7 @@ pub(crate) fn layout_absolute(
         content.x,
         content.y + children_height,
         content.width,
+        flow.fonts,
         flow.runs,
     );
     let height = match declared_height {
@@ -181,6 +212,66 @@ pub(crate) fn layout_absolute(
         .boxes
         .get(index)
         .map_or((x, y), |block| (block.x, block.y));
+    let block_radius = radius(style, box_width, height);
+    let block_shape = corner_shape(style);
+    let frame = [x, y, x + box_width, y + height];
+    let background_image = background_layer(
+        style,
+        PropertyId::BackgroundImage,
+        PropertyId::BackgroundRepeat,
+        PropertyId::BackgroundPosition,
+        PropertyId::BackgroundSize,
+        PropertyId::BackgroundClip,
+        x,
+        y,
+        box_width,
+        height,
+        frame,
+        block_radius,
+        block_shape,
+        flow.image_sizes,
+        flow.image_urls,
+    );
+    let background_image2 = background_layer(
+        style,
+        PropertyId::BackgroundImage2,
+        PropertyId::BackgroundRepeat2,
+        PropertyId::BackgroundPosition2,
+        PropertyId::BackgroundSize2,
+        PropertyId::BackgroundClip2,
+        x,
+        y,
+        box_width,
+        height,
+        frame,
+        block_radius,
+        block_shape,
+        flow.image_sizes,
+        flow.image_urls,
+    );
+    let content_height = (height - edges_y).max(0.0);
+    let content_image = if is_image {
+        image_source(document, node).and_then(|url| {
+            let intrinsic = flow.image_sizes.get(&url)?;
+            content_layer(
+                style,
+                [
+                    x + border_width + left_width + padding_left,
+                    y + border_width + padding_top,
+                    content_width,
+                    content_height,
+                ],
+                (intrinsic.width, intrinsic.height),
+                url,
+                frame,
+                block_radius,
+                block_shape,
+                flow.image_urls,
+            )
+        })
+    } else {
+        None
+    };
     if let Some(block) = flow.boxes.get_mut(index) {
         block.x = x;
         block.y = y;
@@ -196,6 +287,11 @@ pub(crate) fn layout_absolute(
         block.clip_path = clip_path(style, box_width, height);
         block.layer = layer(style, x, y, box_width, height);
         block.layer2 = layer2(style, x, y, box_width, height);
+        block.border_radius = block_radius;
+        block.corner_shape = block_shape;
+        block.background_image = background_image;
+        block.background_image2 = background_image2;
+        block.content_image = content_image;
         block.transform = transform(
             style,
             Place {

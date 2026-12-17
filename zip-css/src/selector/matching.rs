@@ -496,7 +496,7 @@ fn is_invalid<F: ElementFacts>(facts: &F, node: F::Node) -> bool {
         return false;
     };
     match name.as_str() {
-        "fieldset" => {
+        "fieldset" | "form" => {
             let mut child = facts.first_child(node);
             while let Some(current) = child {
                 if is_invalid_descendant(facts, current) {

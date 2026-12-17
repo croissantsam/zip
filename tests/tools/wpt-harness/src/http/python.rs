@@ -177,6 +177,8 @@ class Writer:
             self.chunks = []
         sys.stdout.buffer.flush()
     def write(self, data):
+        if data is None:
+            return
         if isinstance(data, str):
             data = data.encode()
         if self.stream:

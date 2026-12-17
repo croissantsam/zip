@@ -18,8 +18,9 @@
 //! its text under that box, which is the one case this order gets wrong.
 
 use crate::RgbaImage;
+use crate::font;
 use crate::rect::{self, Rect};
-use zip_layout::TextRun;
+use zip_layout::{FontSet, TextRun};
 
 /// Paints the inline fragments, then every run, then the decoration lines.
 ///
@@ -27,9 +28,17 @@ use zip_layout::TextRun;
 /// an empty line leaves the canvas alone. A transparent color paints nothing,
 /// and a translucent one blends over the pixels below it, as a box background
 /// does.
-pub(crate) fn paint(image: &mut RgbaImage, runs: &[TextRun]) {
+pub(crate) fn paint(image: &mut RgbaImage, runs: &[TextRun], fonts: &FontSet) {
     paint_inline(image, runs);
+    let mut cache = font::GlyphCache::default();
     for run in runs {
+        if let Some(glyph) = run.glyph {
+            let baseline = run.y + fonts.baseline_ratio(glyph.font) * run.height;
+            font::paint(
+                image, fonts, glyph, run.x, baseline, run.height, run.color, run.clip, &mut cache,
+            );
+            continue;
+        }
         let Some(area) = area(run).map(|area| area.clip(run.clip)) else {
             continue;
         };
@@ -38,7 +47,7 @@ pub(crate) fn paint(image: &mut RgbaImage, runs: &[TextRun]) {
         }
         rect::paint(image, area, run.color);
     }
-    crate::decor::paint(image, runs);
+    crate::decor::paint(image, runs, fonts);
 }
 
 /// Paints the background and the border of every inline fragment.

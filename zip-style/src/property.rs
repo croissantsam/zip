@@ -22,6 +22,8 @@ pub enum PropertyId {
     FontWeight,
     /// `font-style`
     FontStyle,
+    /// `font-family`
+    FontFamily,
     /// `text-align`
     TextAlign,
     /// `width`
@@ -316,6 +318,16 @@ pub enum PropertyId {
     TextWrap,
     /// `unicode-bidi`
     UnicodeBidi,
+    /// `object-fit`
+    ObjectFit,
+    /// `object-position`
+    ObjectPosition,
+    /// `list-style-image`
+    ListStyleImage,
+    /// `border-image-source`
+    BorderImageSource,
+    /// `mask-image`
+    MaskImage,
 }
 
 impl PropertyId {
@@ -328,6 +340,7 @@ impl PropertyId {
         Self::FontSize,
         Self::FontWeight,
         Self::FontStyle,
+        Self::FontFamily,
         Self::TextAlign,
         Self::Width,
         Self::Height,
@@ -475,6 +488,11 @@ impl PropertyId {
         Self::BackgroundPosition2,
         Self::BackgroundSize2,
         Self::BackgroundClip2,
+        Self::ObjectFit,
+        Self::ObjectPosition,
+        Self::ListStyleImage,
+        Self::BorderImageSource,
+        Self::MaskImage,
     ];
 
     /// Returns the identifier of one property by its CSS name, ignoring ASCII
@@ -507,6 +525,7 @@ impl PropertyId {
             Self::FontSize => "font-size",
             Self::FontWeight => "font-weight",
             Self::FontStyle => "font-style",
+            Self::FontFamily => "font-family",
             Self::TextAlign => "text-align",
             Self::Width => "width",
             Self::Height => "height",
@@ -654,6 +673,11 @@ impl PropertyId {
             Self::BackgroundPosition2 => "-zip-background-position-2",
             Self::BackgroundSize2 => "-zip-background-size-2",
             Self::BackgroundClip2 => "-zip-background-clip-2",
+            Self::ObjectFit => "object-fit",
+            Self::ObjectPosition => "object-position",
+            Self::ListStyleImage => "list-style-image",
+            Self::BorderImageSource => "border-image-source",
+            Self::MaskImage => "mask-image",
         }
     }
 
@@ -709,6 +733,10 @@ impl PropertyId {
             | Self::BackgroundPosition2
             | Self::BackgroundSize2
             | Self::BackgroundClip2
+            | Self::ObjectFit
+            | Self::ObjectPosition
+            | Self::BorderImageSource
+            | Self::MaskImage
             | Self::TextBoxTrim
             | Self::Transform
             | Self::TransformStyle
@@ -805,12 +833,14 @@ impl PropertyId {
             | Self::TabSize
             | Self::TextAlignLast
             | Self::TextWrap
-            | Self::UnicodeBidi => true,
+            | Self::UnicodeBidi
+            | Self::ListStyleImage => true,
             Self::Visibility
             | Self::Color
             | Self::FontSize
             | Self::FontWeight
             | Self::FontStyle
+            | Self::FontFamily
             | Self::TextAlign
             | Self::Direction
             | Self::WritingMode => true,
@@ -830,6 +860,7 @@ impl PropertyId {
             Self::FontSize => "medium",
             Self::FontWeight => "400",
             Self::FontStyle => "normal",
+            Self::FontFamily => "serif",
             Self::TextAlign => "start",
             Self::Width | Self::Height => "auto",
             Self::MarginTop
@@ -951,6 +982,11 @@ impl PropertyId {
             Self::BackgroundPosition2 => "0% 0%",
             Self::BackgroundSize2 => "auto",
             Self::BackgroundClip2 => "border-box",
+            Self::ObjectFit => "fill",
+            Self::ObjectPosition => "50% 50%",
+            Self::ListStyleImage => "none",
+            Self::BorderImageSource => "none",
+            Self::MaskImage => "none",
         }
     }
 
@@ -962,5 +998,5 @@ impl PropertyId {
 
 impl PropertyId {
     /// Number of known properties.
-    pub const COUNT: usize = 154;
+    pub const COUNT: usize = 160;
 }

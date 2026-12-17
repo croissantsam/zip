@@ -448,7 +448,30 @@ pub(crate) fn marked_tracks(
         return (Vec::new(), Vec::new());
     };
     let font = font_size_px(style);
-    parse_marked(style.get(property), base, font, definite, gap)
+    let template = parse_template(style.get(property), base, font, definite, gap);
+    template.into_tracks()
+}
+
+/// Reads one track template with its line names.
+///
+/// The result holds the tracks, the `auto-fit` marks, and one list of line
+/// names for every grid line, from the line before the first track to the line
+/// after the last one.
+pub(crate) fn named_tracks(
+    style: Option<&ComputedStyle<'_>>,
+    property: PropertyId,
+    base: f32,
+    definite: bool,
+    gap: f32,
+) -> (Vec<Track>, Vec<bool>, Vec<Vec<String>>) {
+    let Some(style) = style else {
+        return (Vec::new(), Vec::new(), Vec::new());
+    };
+    let font = font_size_px(style);
+    let template = parse_template(style.get(property), base, font, definite, gap);
+    let lines = template.lines.clone();
+    let (tracks, fit) = template.into_tracks();
+    (tracks, fit, lines)
 }
 
 /// Parses a track list against a base size.
@@ -463,61 +486,199 @@ pub(crate) fn parse_tracks(
     definite: bool,
     gap: f32,
 ) -> Vec<Track> {
-    parse_marked(value, base, font, definite, gap).0
+    parse_template(value, base, font, definite, gap).into_tracks().0
 }
 
-/// Parses a track list and reports which tracks came from `auto-fit`.
-fn parse_marked(
-    value: &str,
-    base: f32,
-    font: f32,
-    definite: bool,
-    gap: f32,
-) -> (Vec<Track>, Vec<bool>) {
+/// One parsed track template, with its line names.
+#[derive(Clone, Debug)]
+struct Template {
+    /// Each track and whether it comes from an `auto-fit` repeat.
+    tracks: Vec<(Track, bool)>,
+    /// Line names of each grid line; length is tracks length plus one.
+    lines: Vec<Vec<String>>,
+}
+
+impl Template {
+    /// Starts an empty template with one unnamed line.
+    fn new() -> Self {
+        Self {
+            tracks: Vec::new(),
+            lines: vec![Vec::new()],
+        }
+    }
+
+    /// Adds names to the last line, without duplicates.
+    fn add_names(&mut self, names: &[String]) {
+        let Some(line) = self.lines.last_mut() else {
+            return;
+        };
+        for name in names {
+            if !line.iter().any(|existing| existing.eq_ignore_ascii_case(name)) {
+                line.push(name.clone());
+            }
+        }
+    }
+
+    /// Adds one track and the new line after it.
+    fn add_track(&mut self, track: Track, fit: bool, force_fit: bool) {
+        self.tracks.push((track, fit || force_fit));
+        self.lines.push(Vec::new());
+    }
+
+    /// Appends another template, optionally marking all its tracks `auto-fit`.
+    fn append(&mut self, inner: &Template, force_fit: bool) {
+        if let Some(first) = inner.lines.first() {
+            self.add_names(first);
+        }
+        for (index, (track, fit)) in inner.tracks.iter().enumerate() {
+            self.add_track(*track, *fit, force_fit);
+            if let Some(names) = inner.lines.get(index + 1) {
+                self.add_names(names);
+            }
+        }
+    }
+
+    /// Splits the tracks from the `auto-fit` marks.
+    fn into_tracks(self) -> (Vec<Track>, Vec<bool>) {
+        let mut tracks = Vec::with_capacity(self.tracks.len());
+        let mut fit = Vec::with_capacity(self.tracks.len());
+        for (track, is_fit) in self.tracks {
+            tracks.push(track);
+            fit.push(is_fit);
+        }
+        (tracks, fit)
+    }
+}
+
+/// One top-level part of a track template.
+enum Part<'a> {
+    /// Names in brackets, attached to the current line.
+    Names(Vec<String>),
+    /// A track token.
+    Token(&'a str),
+}
+
+/// Splits a track template into bracket names and top-level tokens.
+fn template_parts(value: &str) -> Vec<Part<'_>> {
+    let mut parts = Vec::new();
+    let mut rest = value;
+    loop {
+        rest = rest.trim_start();
+        if rest.is_empty() {
+            break;
+        }
+        if let Some(after) = rest.strip_prefix('[') {
+            let Some(end) = after.find(']') else {
+                break;
+            };
+            let names = after[..end]
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect::<Vec<_>>();
+            if !names.is_empty() {
+                parts.push(Part::Names(names));
+            }
+            rest = &after[end + 1..];
+            continue;
+        }
+        let mut depth = 0_i32;
+        let mut quote: Option<char> = None;
+        let mut end = rest.len();
+        for (index, character) in rest.char_indices() {
+            if let Some(open) = quote {
+                if character == open {
+                    quote = None;
+                }
+                continue;
+            }
+            match character {
+                '\'' | '"' => quote = Some(character),
+                '(' => depth += 1,
+                ')' => depth -= 1,
+                other if other.is_ascii_whitespace() && depth == 0 => {
+                    end = index;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        parts.push(Part::Token(&rest[..end]));
+        rest = &rest[end..];
+    }
+    parts
+}
+
+/// Parses one track template with line names, `repeat()` and auto repeats.
+fn parse_template(value: &str, base: f32, font: f32, definite: bool, gap: f32) -> Template {
     let text = value.trim();
     if text.is_empty() || text.eq_ignore_ascii_case("none") {
-        return (Vec::new(), Vec::new());
+        return Template::new();
     }
-    let parts = tokens(text);
+    let parts = template_parts(text);
     // The count of an auto repeat depends on the other tracks of the list,
     // because their sizes and the gutters leave room for fewer repetitions.
     let mut fixed_total = 0.0;
     let mut fixed_count = 0usize;
     for part in &parts {
-        if auto_repeat(part).is_some() {
+        let Part::Token(token) = part else {
+            continue;
+        };
+        if auto_repeat(token).is_some() {
             continue;
         }
         let mut fixed = Vec::new();
-        push_track(part, base, font, definite, gap, &mut fixed);
+        push_track(token, base, font, definite, gap, &mut fixed);
         for (track, _) in fixed {
             fixed_total += track_min(track);
             fixed_count += 1;
         }
     }
-    let mut marked: Vec<(Track, bool)> = Vec::new();
+    let mut template = Template::new();
     for part in parts {
-        if let Some((fit, rest)) = auto_repeat(part) {
-            let inner_tracks = parse_tracks(rest, base, font, definite, gap);
-            if inner_tracks.is_empty() {
-                continue;
-            }
-            let repetitions = auto_repeat_count(&inner_tracks, base, gap, fixed_total, fixed_count);
-            for _ in 0..repetitions {
-                for track in &inner_tracks {
-                    marked.push((*track, fit));
+        match part {
+            Part::Names(names) => template.add_names(&names),
+            Part::Token(token) => {
+                if let Some((fit, rest)) = auto_repeat(token) {
+                    let inner = parse_template(rest, base, font, definite, gap);
+                    let inner_tracks: Vec<Track> = inner.tracks.iter().map(|(track, _)| *track).collect();
+                    if inner_tracks.is_empty() {
+                        continue;
+                    }
+                    let repetitions = auto_repeat_count(
+                        &inner_tracks,
+                        base,
+                        gap,
+                        fixed_total,
+                        fixed_count,
+                    );
+                    for _ in 0..repetitions {
+                        template.append(&inner, fit);
+                    }
+                    continue;
+                }
+                let lower = token.to_ascii_lowercase();
+                if let Some(inner_text) = call_inside(&lower, token, "repeat") {
+                    if let Some((count, rest)) = split_once_top(inner_text, ',') {
+                        let inner = parse_template(rest, base, font, definite, gap);
+                        if !inner.tracks.is_empty() {
+                            let repetitions = count
+                                .trim()
+                                .parse::<usize>()
+                                .map_or(0, |count| count.min(64));
+                            for _ in 0..repetitions {
+                                template.append(&inner, false);
+                            }
+                            continue;
+                        }
+                    }
+                }
+                if let Some(track) = single_track(token, base, font, definite) {
+                    template.add_track(track, false, false);
                 }
             }
-            continue;
         }
-        push_track(part, base, font, definite, gap, &mut marked);
     }
-    let mut tracks = Vec::with_capacity(marked.len());
-    let mut fit = Vec::with_capacity(marked.len());
-    for (track, is_fit) in marked {
-        tracks.push(track);
-        fit.push(is_fit);
-    }
-    (tracks, fit)
+    template
 }
 
 /// Adds the tracks of one token to `out`.

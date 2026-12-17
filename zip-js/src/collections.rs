@@ -21,7 +21,15 @@ const CLASSES: &str = r#"
 
   var BRAND = new WeakSet();
   var ITEMS = new WeakMap();
+  var NAMED = new WeakMap();
   var ELEMENT_CHILDREN = new WeakMap();
+  // Reads an intrinsic getter without going through a form named property.
+  // Properties without a hidden alias, such as `nextSibling`, fall back to the
+  // normal getter.
+  function intrinsic(object, name) {
+    var value = object['__zip$' + name];
+    return value === undefined ? object[name] : value;
+  }
 
   function HTMLCollection() { throw new TypeError('Illegal constructor'); }
   Object.defineProperty(HTMLCollection.prototype, Symbol.toStringTag, {
@@ -53,6 +61,14 @@ const CLASSES: &str = r#"
     return items();
   }
 
+  function namedOf(collection) {
+    var named = NAMED.get(collection);
+    if (!named) {
+      throw new TypeError('Illegal invocation');
+    }
+    return named;
+  }
+
   function isIndex(key) {
     if (typeof key !== 'string') {
       return false;
@@ -68,7 +84,7 @@ const CLASSES: &str = r#"
   }
 
   function isHtmlElement(element) {
-    return element.nodeType === 1 && element.namespaceURI === XHTML_NS;
+    return intrinsic(element, 'nodeType') === 1 && intrinsic(element, 'namespaceURI') === XHTML_NS;
   }
 
   function supportedNames(list) {
@@ -106,8 +122,10 @@ const CLASSES: &str = r#"
     return null;
   }
 
-  function collectionFrom(items) {
-    var target = Object.create(HTMLCollection.prototype);
+  function collectionFrom(items, proto, named) {
+    var prototype = proto || HTMLCollection.prototype;
+    var lookup = named || findNamed;
+    var target = Object.create(prototype);
     var proxy = new Proxy(target, {
       get: function (object, key, receiver) {
         if (receiver !== proxy) {
@@ -117,7 +135,7 @@ const CLASSES: &str = r#"
           }
         }
         if (key === Symbol.iterator) {
-          return HTMLCollection.prototype[Symbol.iterator];
+          return prototype[Symbol.iterator];
         }
         if (!isIndex(key) && Reflect.getOwnPropertyDescriptor(object, key)) {
           return Reflect.get(object, key, receiver);
@@ -134,7 +152,7 @@ const CLASSES: &str = r#"
           return index < list.length ? list[index] : undefined;
         }
         if (typeof key === 'string' && key !== '') {
-          var found = findNamed(items(), key);
+          var found = lookup(items(), key);
           if (found !== null) {
             return found;
           }
@@ -149,13 +167,13 @@ const CLASSES: &str = r#"
           return Number(key) < items().length;
         }
         if (typeof key === 'string' && key !== '') {
-          return findNamed(items(), key) !== null;
+          return lookup(items(), key) !== null;
         }
         return Reflect.has(object, key);
       },
       set: function (object, key, value, receiver) {
         var supported = isIndex(key) ||
-          (typeof key === 'string' && findNamed(items(), key) !== null);
+          (typeof key === 'string' && lookup(items(), key) !== null);
         if (supported && receiver === proxy) {
           return false;
         }
@@ -176,7 +194,7 @@ const CLASSES: &str = r#"
         if (isIndex(key) && Number(key) < items().length) {
           return false;
         }
-        if (typeof key === 'string' && findNamed(items(), key) !== null) {
+        if (typeof key === 'string' && lookup(items(), key) !== null) {
           return false;
         }
         return Reflect.deleteProperty(object, key);
@@ -215,9 +233,9 @@ const CLASSES: &str = r#"
             value: list[index], writable: false, enumerable: true, configurable: true
           };
         }
-        if (typeof key === 'string' && findNamed(items(), key) !== null) {
+        if (typeof key === 'string' && lookup(items(), key) !== null) {
           return {
-            value: findNamed(items(), key), writable: false, enumerable: false,
+            value: lookup(items(), key), writable: false, enumerable: false,
             configurable: true
           };
         }
@@ -227,7 +245,7 @@ const CLASSES: &str = r#"
         if (isIndex(key)) {
           return false;
         }
-        if (typeof key === 'string' && findNamed(items(), key) !== null) {
+        if (typeof key === 'string' && lookup(items(), key) !== null) {
           return false;
         }
         return Reflect.defineProperty(object, key, descriptor);
@@ -235,6 +253,7 @@ const CLASSES: &str = r#"
     });
     BRAND.add(proxy);
     ITEMS.set(proxy, items);
+    NAMED.set(proxy, lookup);
     return proxy;
   }
 
@@ -251,7 +270,7 @@ const CLASSES: &str = r#"
     writable: true, enumerable: true, configurable: true
   });
   Object.defineProperty(HTMLCollection.prototype, 'namedItem', {
-    value: function (name) { return findNamed(itemsOf(this), String(name)); },
+    value: function (name) { return namedOf(this)(itemsOf(this), String(name)); },
     writable: true, enumerable: true, configurable: true
   });
   // The iterator reads the live list on every step, so an element inserted
@@ -280,12 +299,12 @@ const CLASSES: &str = r#"
 
   function elementChildren(node) {
     var children = [];
-    var child = node.firstChild;
+    var child = intrinsic(node, 'firstChild');
     while (child !== null) {
-      if (child.nodeType === 1) {
+      if (intrinsic(child, 'nodeType') === 1) {
         children.push(child);
       }
-      child = child.nextSibling;
+      child = intrinsic(child, 'nextSibling');
     }
     return children;
   }
@@ -293,13 +312,13 @@ const CLASSES: &str = r#"
   function descendants(root, test) {
     var found = [];
     function walk(node) {
-      var child = node.firstChild;
+      var child = intrinsic(node, 'firstChild');
       while (child !== null) {
-        if (child.nodeType === 1 && test(child)) {
+        if (intrinsic(child, 'nodeType') === 1 && test(child)) {
           found.push(child);
         }
         walk(child);
-        child = child.nextSibling;
+        child = intrinsic(child, 'nextSibling');
       }
     }
     walk(root);
@@ -309,11 +328,11 @@ const CLASSES: &str = r#"
   // `nodeName` uppercases an HTML name, so the qualified name comes from the
   // local name and the prefix.
   function qualifiedName(element) {
-    var prefix = element.prefix;
+    var prefix = intrinsic(element, 'prefix');
     if (prefix === null || prefix === undefined || prefix === '') {
-      return element.localName;
+      return intrinsic(element, 'localName');
     }
-    return prefix + ':' + element.localName;
+    return prefix + ':' + intrinsic(element, 'localName');
   }
 
   // Only ASCII letters fold: a name such as `aÇ` keeps its `Ç`.
@@ -336,7 +355,7 @@ const CLASSES: &str = r#"
     // document it was made in, so adopting its root into an XML document does
     // not change what it already holds, and a new collection in that document
     // compares the names exactly.
-    if (htmlness === true && element.namespaceURI === XHTML_NS) {
+    if (htmlness === true && intrinsic(element, 'namespaceURI') === XHTML_NS) {
       return name === asciiLowercase(wanted);
     }
     return name === wanted;
@@ -348,7 +367,7 @@ const CLASSES: &str = r#"
     if (namespace === '*') {
       return true;
     }
-    var actual = element.namespaceURI;
+    var actual = intrinsic(element, 'namespaceURI');
     if (actual === undefined) {
       actual = null;
     }
@@ -380,7 +399,7 @@ const CLASSES: &str = r#"
       requireArgument('getElementsByTagName', arguments.length);
       var root = this;
       var wanted = String(name);
-      var document = root.nodeType === 9 ? root : root.ownerDocument;
+      var document = intrinsic(root, 'nodeType') === 9 ? root : intrinsic(root, 'ownerDocument');
       var htmlness = document !== null && document !== undefined
         && document.contentType === 'text/html';
       return collectionFrom(function () {
@@ -399,7 +418,7 @@ const CLASSES: &str = r#"
       var local = String(localName);
       return collectionFrom(function () {
         return descendants(root, function (element) {
-          var named = local === '*' || element.localName === local;
+          var named = local === '*' || intrinsic(element, 'localName') === local;
           return named && matchesNamespace(element, space);
         });
       });
@@ -462,9 +481,9 @@ const CLASSES: &str = r#"
   });
   Object.defineProperty(NODE, 'nextElementSibling', {
     get: function () {
-      var sibling = this.nextSibling;
-      while (sibling !== null && sibling.nodeType !== 1) {
-        sibling = sibling.nextSibling;
+      var sibling = intrinsic(this, 'nextSibling');
+      while (sibling !== null && intrinsic(sibling, 'nodeType') !== 1) {
+        sibling = intrinsic(sibling, 'nextSibling');
       }
       return sibling;
     },
@@ -472,9 +491,9 @@ const CLASSES: &str = r#"
   });
   Object.defineProperty(NODE, 'previousElementSibling', {
     get: function () {
-      var sibling = this.previousSibling;
-      while (sibling !== null && sibling.nodeType !== 1) {
-        sibling = sibling.previousSibling;
+      var sibling = intrinsic(this, 'previousSibling');
+      while (sibling !== null && intrinsic(sibling, 'nodeType') !== 1) {
+        sibling = intrinsic(sibling, 'previousSibling');
       }
       return sibling;
     },
@@ -490,7 +509,7 @@ const CLASSES: &str = r#"
     var wanted = String(name);
     return globalThis.__zipLiveNodeList(function () {
       return descendants(root, function (element) {
-        return element.namespaceURI === XHTML_NS &&
+        return intrinsic(element, 'namespaceURI') === XHTML_NS &&
           element.getAttribute('name') === wanted;
       });
     });
@@ -502,10 +521,92 @@ const CLASSES: &str = r#"
   globalThis.__zipDocumentForms = function (document) {
     return collectionFrom(function () {
       return descendants(document, function (element) {
-        return element.localName === 'form' && element.namespaceURI === XHTML_NS;
+        return intrinsic(element, 'localName') === 'form' && intrinsic(element, 'namespaceURI') === XHTML_NS;
       });
     });
   };
+
+  function HTMLFormControlsCollection() {
+    throw new TypeError('Illegal constructor');
+  }
+  HTMLFormControlsCollection.prototype = Object.create(HTMLCollection.prototype);
+  Object.defineProperty(HTMLFormControlsCollection.prototype, 'constructor', {
+    value: HTMLFormControlsCollection, writable: true, configurable: true
+  });
+  Object.defineProperty(HTMLFormControlsCollection.prototype, Symbol.toStringTag, {
+    value: 'HTMLFormControlsCollection', configurable: true
+  });
+  globalThis.HTMLFormControlsCollection = HTMLFormControlsCollection;
+
+  function RadioNodeList() {
+    throw new TypeError('Illegal constructor');
+  }
+  RadioNodeList.prototype = Object.create(NodeList.prototype);
+  Object.defineProperty(RadioNodeList.prototype, 'constructor', {
+    value: RadioNodeList, writable: true, configurable: true
+  });
+  Object.defineProperty(RadioNodeList.prototype, Symbol.toStringTag, {
+    value: 'RadioNodeList', configurable: true
+  });
+  globalThis.RadioNodeList = RadioNodeList;
+
+  function radioNodeListFrom(items) {
+    var target = Object.create(RadioNodeList.prototype);
+    var proxy = new Proxy(target, {
+      get: function (object, key, receiver) {
+        if (key === 'length') return items().length;
+        if (key === 'item') {
+          return function item(index) {
+            var list = items();
+            var number = toUnsignedLong(index);
+            return number < list.length ? list[number] : null;
+          };
+        }
+        if (key === 'value') {
+          var list = items();
+          for (var index = 0; index < list.length; index++) {
+            var element = list[index];
+            if (intrinsic(element, 'localName') === 'input' &&
+                (element.type === 'radio' || element.type === 'checkbox') &&
+                element.checked === true) {
+              return element.value;
+            }
+          }
+          return '';
+        }
+        if (isIndex(key)) {
+          var nodes = items();
+          var at = Number(key);
+          return at < nodes.length ? nodes[at] : undefined;
+        }
+        if (key === Symbol.iterator) return Array.prototype[Symbol.iterator];
+        return Reflect.get(object, key, receiver);
+      },
+      has: function (object, key) {
+        if (key === 'length' || key === 'item') return true;
+        if (isIndex(key)) return Number(key) < items().length;
+        return Reflect.has(object, key);
+      },
+      getOwnPropertyDescriptor: function (object, key) {
+        if (isIndex(key)) {
+          var nodes = items();
+          var at = Number(key);
+          if (at >= nodes.length) return undefined;
+          return {
+            value: nodes[at], writable: false, enumerable: true, configurable: true
+          };
+        }
+        return Reflect.getOwnPropertyDescriptor(object, key);
+      },
+      ownKeys: function () {
+        var nodes = items();
+        var keys = [];
+        for (var index = 0; index < nodes.length; index++) keys.push(String(index));
+        return keys;
+      }
+    });
+    return proxy;
+  }
 
   // `form.elements`: the live collection of the listed elements whose form
   // owner is the form, in tree order. A parsed form keeps `Element.prototype`,
@@ -514,39 +615,244 @@ const CLASSES: &str = r#"
     button: true, fieldset: true, input: true, object: true, output: true,
     select: true, textarea: true
   };
-  globalThis.__zipFormElements = function (form) {
-    return collectionFrom(function () {
-      // A control belongs to the form through its `form` attribute too, so the
-      // walk covers the whole tree of the form, not only its descendants.
-      var root = form.getRootNode === undefined ? form.ownerDocument : form.getRootNode();
-      if (root === null || root === undefined) {
-        root = form.ownerDocument;
+  var FORM_COLLECTIONS = new WeakMap();
+  var RADIO_LISTS = new WeakMap();
+  var PAST_NAMES = new WeakMap();
+  var PAST_ENTRIES = new WeakMap();
+
+  function rememberPastName(form, element, name) {
+    if (typeof name !== 'string' || name === '') return;
+    var map = PAST_NAMES.get(form);
+    if (map === undefined) {
+      map = new Map();
+      PAST_NAMES.set(form, map);
+    }
+    if (map.get(name) === element) return;
+    map.set(name, element);
+    var entries = PAST_ENTRIES.get(element);
+    if (entries === undefined) {
+      entries = [];
+      PAST_ENTRIES.set(element, entries);
+    }
+    entries.push({ form: form, name: name });
+  }
+
+  function recordPastNames(form, list) {
+    for (var index = 0; index < list.length; index++) {
+      var element = list[index];
+      rememberPastName(form, element, element.getAttribute('name'));
+      rememberPastName(form, element, element.getAttribute('id'));
+    }
+  }
+
+  function forgetPastNamesForElement(element) {
+    var entries = PAST_ENTRIES.get(element);
+    if (entries === undefined) return;
+    for (var index = 0; index < entries.length; index++) {
+      var entry = entries[index];
+      var map = PAST_NAMES.get(entry.form);
+      if (map !== undefined && map.get(entry.name) === element) {
+        map.delete(entry.name);
       }
-      if (root === null || root === undefined) {
-        return [];
+    }
+    PAST_ENTRIES.delete(element);
+  }
+
+  globalThis.__zipPastNamesForget = function (node) {
+    if (node === null || typeof node !== 'object') return;
+    if (intrinsic(node, 'nodeType') === 1) forgetPastNamesForElement(node);
+    if (typeof node.querySelectorAll === 'function') {
+      var found = node.querySelectorAll('*');
+      for (var index = 0; index < found.length; index++) {
+        forgetPastNamesForElement(found[index]);
       }
-      return descendants(root, function (element) {
-        return element.namespaceURI === XHTML_NS && LISTED[element.localName] === true &&
-          element.form === form;
+    }
+  };
+  function namedRadioList(form, name, items) {
+    var table = RADIO_LISTS.get(form);
+    if (table === undefined) {
+      table = Object.create(null);
+      RADIO_LISTS.set(form, table);
+    }
+    var list = table[name];
+    if (list === undefined) {
+      list = radioNodeListFrom(items);
+      table[name] = list;
+    }
+    return list;
+  }
+  function formItems(form) {
+    // A control belongs to the form through its `form` attribute too, so the
+    // walk covers the whole tree of the form, not only its descendants.
+    var root = form.getRootNode === undefined ? form.ownerDocument : form.getRootNode();
+    if (root === null || root === undefined) {
+      root = form.ownerDocument;
+    }
+    if (root === null || root === undefined) {
+      return [];
+    }
+    var all = typeof root.querySelectorAll === 'function'
+      ? root.querySelectorAll('button, fieldset, input, object, output, select, textarea')
+      : descendants(root, function (element) {
+        return intrinsic(element, 'namespaceURI') === XHTML_NS && LISTED[intrinsic(element, 'localName')] === true;
       });
-    });
+    var found = [];
+    for (var index = 0; index < all.length; index += 1) {
+      var element = all[index];
+      if (intrinsic(element, 'namespaceURI') !== XHTML_NS) continue;
+      if (LISTED[intrinsic(element, 'localName')] !== true) continue;
+      if (intrinsic(element, 'localName') === 'input' && element.type === 'image') continue;
+      if (element.form !== form) continue;
+      found.push(element);
+    }
+    return found;
+  }
+  function formNamed(form) {
+    return function (list, name) {
+      if (typeof name !== 'string' || name === '') return null;
+      for (var index = 0; index < list.length; index++) {
+        if (list[index].getAttribute('id') === name) return list[index];
+      }
+      var matches = [];
+      for (var other = 0; other < list.length; other++) {
+        if (list[other].getAttribute('name') === name) matches.push(list[other]);
+      }
+      if (matches.length === 0) return null;
+      if (matches.length === 1) return matches[0];
+      return namedRadioList(form, name, function () {
+        var all = formItems(form);
+        var named = [];
+        for (var at = 0; at < all.length; at += 1) {
+          if (all[at].getAttribute('name') === name) named.push(all[at]);
+        }
+        return named;
+      });
+    };
+  }
+  globalThis.__zipFormElements = function (form) {
+    var cached = FORM_COLLECTIONS.get(form);
+    if (cached !== undefined) return cached;
+    var collection = collectionFrom(function () {
+      return formItems(form);
+    }, HTMLFormControlsCollection.prototype, formNamed(form));
+    FORM_COLLECTIONS.set(form, collection);
+    return collection;
   };
   Object.defineProperty(ELEMENT, 'elements', {
     get: function () {
-      if (this.localName === 'form') {
+      if (intrinsic(this, 'localName') === 'form') {
         return globalThis.__zipFormElements(this);
       }
       return undefined;
     },
     configurable: true
   });
+  Object.defineProperty(ELEMENT, 'length', {
+    get: function () {
+      if (intrinsic(this, 'localName') === 'form') {
+        return globalThis.__zipFormElements(this).length;
+      }
+      return undefined;
+    },
+    configurable: true
+  });
+
+  function formNamedImages(form) {
+    var root = form;
+    while (true) {
+      var parent = intrinsic(root, 'parentNode');
+      if (parent === null || parent === undefined) break;
+      root = parent;
+    }
+    if (root === null || root === undefined || typeof root.querySelectorAll !== 'function') {
+      return [];
+    }
+    var all = root.querySelectorAll('img');
+    var found = [];
+    if (typeof globalThis.__zipFormOwnerFor !== 'function') return found;
+    for (var index = 0; index < all.length; index++) {
+      if (globalThis.__zipFormOwnerFor(all[index]) === form) found.push(all[index]);
+    }
+    return found;
+  }
+
+  function formNamedValue(form, name) {
+    if (typeof name !== 'string' || name === '') return undefined;
+    var list = formItems(form);
+    recordPastNames(form, list);
+    for (var index = 0; index < list.length; index++) {
+      if (list[index].getAttribute('id') === name) return list[index];
+    }
+    var matches = [];
+    for (var at = 0; at < list.length; at++) {
+      if (list[at].getAttribute('name') === name) matches.push(list[at]);
+    }
+    var images = formNamedImages(form);
+    for (var image = 0; image < images.length; image++) {
+      if (images[image].getAttribute('id') === name || images[image].getAttribute('name') === name) {
+        matches.push(images[image]);
+      }
+    }
+    if (matches.length === 0) {
+      var past = PAST_NAMES.get(form);
+      if (past !== undefined) {
+        var element = past.get(name);
+        if (element !== undefined) return element;
+      }
+      return undefined;
+    }
+    if (matches.length === 1) return matches[0];
+    return namedRadioList(form, name, function () {
+      var current = formItems(form);
+      var named = [];
+      for (var position = 0; position < current.length; position++) {
+        if (current[position].getAttribute('name') === name) named.push(current[position]);
+      }
+      var more = formNamedImages(form);
+      for (var moreIndex = 0; moreIndex < more.length; moreIndex++) {
+        var image = more[moreIndex];
+        if ((image.getAttribute('id') === name || image.getAttribute('name') === name) &&
+            named.indexOf(image) === -1) {
+          named.push(image);
+        }
+      }
+      return named;
+    });
+  }
+  globalThis.__zipFormNamedGet = function (form, name) {
+    try {
+      return formNamedValue(form, name);
+    } catch (error) {
+      return undefined;
+    }
+  };
+  globalThis.__zipFormHasNamed = function (form, name) {
+    try {
+      return formNamedValue(form, name) !== undefined;
+    } catch (error) {
+      return false;
+    }
+  };
+  globalThis.__zipFormIndexedGet = function (form, index) {
+    var list = formItems(form);
+    var number = Number(index);
+    if (number < 0 || number >= list.length || number !== Math.floor(number)) {
+      return undefined;
+    }
+    return list[number];
+  };
+  globalThis.__zipFormHasIndexed = function (form, index) {
+    var list = formItems(form);
+    var number = Number(index);
+    return number >= 0 && number < list.length && number === Math.floor(number);
+  };
 
   // `document.scripts`: the live collection of the script elements of the
   // document. The document module installs the getter.
   globalThis.__zipDocumentScripts = function (document) {
     return collectionFrom(function () {
       return descendants(document, function (element) {
-        return element.localName === 'script' && element.namespaceURI === XHTML_NS;
+        return intrinsic(element, 'localName') === 'script' && intrinsic(element, 'namespaceURI') === XHTML_NS;
       });
     });
   };
@@ -556,7 +862,7 @@ const CLASSES: &str = r#"
   globalThis.__zipDocumentImages = function (document) {
     return collectionFrom(function () {
       return descendants(document, function (element) {
-        return element.localName === 'img' && element.namespaceURI === XHTML_NS;
+        return intrinsic(element, 'localName') === 'img' && intrinsic(element, 'namespaceURI') === XHTML_NS;
       });
     });
   };
@@ -571,8 +877,8 @@ const CLASSES: &str = r#"
     }
     var collection = collectionFrom(function () {
       return descendants(document, function (element) {
-        return element.namespaceURI === XHTML_NS &&
-          (element.localName === 'a' || element.localName === 'area') &&
+        return intrinsic(element, 'namespaceURI') === XHTML_NS &&
+          (intrinsic(element, 'localName') === 'a' || intrinsic(element, 'localName') === 'area') &&
           element.hasAttribute('href');
       });
     });
@@ -590,7 +896,7 @@ const CLASSES: &str = r#"
     }
     var collection = collectionFrom(function () {
       return descendants(document, function (element) {
-        return element.localName === 'embed' && element.namespaceURI === XHTML_NS;
+        return intrinsic(element, 'localName') === 'embed' && intrinsic(element, 'namespaceURI') === XHTML_NS;
       });
     });
     DOCUMENT_EMBEDS.set(document, collection);

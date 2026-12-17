@@ -136,6 +136,8 @@ pub(crate) fn hide_interfaces(scope: &mut PinScope<'_, '_>) -> Result<(), Script
         "NodeList",
         "NamedNodeMap",
         "HTMLCollection",
+        "HTMLFormControlsCollection",
+        "RadioNodeList",
         "DOMTokenList",
         "DOMStringMap",
         "DOMException",

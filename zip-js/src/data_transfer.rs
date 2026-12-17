@@ -52,9 +52,11 @@ const CLASSES: &str = r#"
       types.push('Files');
     }
     transfer.__types = Object.freeze(types);
-    transfer.__files = Object.freeze(store
+    var files = store
       .filter(function (item) { return item.kind === 'file'; })
-      .map(function (item) { return item.data; }));
+      .map(function (item) { return item.data; });
+    transfer.__files = typeof globalThis.__zipMakeFileList === 'function'
+      ? globalThis.__zipMakeFileList(files) : Object.freeze(files);
     var items = transfer.__items;
     for (var index = 0; index < store.length; index++) {
       Object.defineProperty(items, String(index), {

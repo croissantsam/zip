@@ -6,7 +6,8 @@
 
 use super::lines::{self, Line};
 use super::style::{Alignment, Indent};
-use crate::{Containing, ContainingBlock, ContentRect, Flow, TextRun};
+use crate::font::FontSet;
+use crate::{Containing, ContainingBlock, ContentRect, Flow, Glyph, TextRun};
 use zip_dom::Document;
 use zip_style::ComputedStyles;
 
@@ -68,6 +69,7 @@ pub(super) fn emit<'f>(
     frame: &Frame,
     document: &Document,
     styles: &ComputedStyles<'_>,
+    fonts: &FontSet,
     sink: &mut Sink<'_, 'f>,
 ) -> f32 {
     let y = frame.y;
@@ -222,6 +224,7 @@ pub(super) fn emit<'f>(
                         y: top + leading,
                         width: placed.width,
                         height: placed.style.font_size,
+                        glyph: None,
                         color: [0, 0, 0, 0],
                         decoration: None,
                         clip: frame.clip,
@@ -254,6 +257,7 @@ pub(super) fn emit<'f>(
                         y: top,
                         width: outer_width,
                         height: outer_height,
+                        glyph: None,
                         color: [0, 0, 0, 0],
                         decoration: None,
                         clip: frame.clip,
@@ -263,8 +267,12 @@ pub(super) fn emit<'f>(
                 }
                 let (across, down) = control.inner_origin();
                 let inner_width = control.width.max(0.0);
-                let inner =
-                    lines::build_hanging_last(&control.tokens(), inner_width, Indent::none());
+                let inner = lines::build_hanging_last(
+                    &control.tokens(),
+                    inner_width,
+                    Indent::none(),
+                    fonts,
+                );
                 let clip = if control.clips() {
                     let border = control.border();
                     Some(meet_clip(
@@ -294,15 +302,15 @@ pub(super) fn emit<'f>(
                     clip,
                     obstacles: Vec::new(),
                 };
-                emit(&inner, &inner_frame, document, styles, sink);
+                emit(&inner, &inner_frame, document, styles, fonts, sink);
                 continue;
             }
             if let Some(inside) = &placed.inline {
                 // An inline-block box paints its own border and background,
                 // then its content is laid out inside its content box, at its
                 // own width, alignment and direction.
-                let outer_width = inside.outer_width();
-                let outer_height = inside.outer_height();
+                let outer_width = inside.outer_width(fonts);
+                let outer_height = inside.outer_height(fonts);
                 let box_top = top + placed.dy;
                 if let Some(paint) = inside.paint {
                     let mut paint_frame = paint;
@@ -312,6 +320,7 @@ pub(super) fn emit<'f>(
                         y: box_top,
                         width: outer_width,
                         height: outer_height,
+                        glyph: None,
                         color: [0, 0, 0, 0],
                         decoration: None,
                         clip: frame.clip,
@@ -320,7 +329,7 @@ pub(super) fn emit<'f>(
                     });
                 }
                 let (across, down) = inside.inner_origin();
-                let inner_width = inside.width().max(0.0);
+                let inner_width = inside.width(fonts).max(0.0);
                 let border = inside.border();
                 let declared_height = inside.declared_height();
                 // A positioned inline-block is the containing block of its
@@ -359,7 +368,7 @@ pub(super) fn emit<'f>(
                         flow,
                     );
                 }
-                let inner = inside.lines();
+                let inner = inside.lines(fonts);
                 let clip = if inside.clips() {
                     Some(meet_clip(
                         frame.clip,
@@ -388,7 +397,7 @@ pub(super) fn emit<'f>(
                     clip,
                     obstacles: Vec::new(),
                 };
-                emit(&inner, &inner_frame, document, styles, sink);
+                emit(&inner, &inner_frame, document, styles, fonts, sink);
                 continue;
             }
             if !placed.glyph {
@@ -402,6 +411,7 @@ pub(super) fn emit<'f>(
                         y: top + leading,
                         width: placed.width,
                         height: placed.style.font_size,
+                        glyph: None,
                         color: [0, 0, 0, 0],
                         decoration: None,
                         clip: frame.clip,
@@ -412,7 +422,16 @@ pub(super) fn emit<'f>(
                 }
                 continue;
             }
-            let leading = ((height - placed.style.font_size) / 2.0).max(0.0);
+            let face = placed.style.face_id();
+            let glyph = match (placed.character, face) {
+                (Some(character), Some(font)) => Some(Glyph { character, font }),
+                _ => None,
+            };
+            let box_height = match glyph {
+                Some(glyph) => fonts.line_height_ratio(glyph.font) * placed.style.font_size,
+                None => placed.style.font_size,
+            };
+            let leading = ((height - box_height) / 2.0).max(0.0);
             let mut decoration = placed.style.decoration;
             if let Some(decoration) = decoration.as_mut() {
                 // A percentage inset is a share of the line, which is the
@@ -420,12 +439,18 @@ pub(super) fn emit<'f>(
                 decoration.inset = placed.style.resolved_inset(line.width);
             }
             // A glyph of Ahem is a square of the font size: the advance may
-            // carry the letter spacing, but the square never widens.
+            // carry the letter spacing, but the square never widens. A glyph of
+            // a real font carries its character and face for the painter.
             let run = TextRun {
                 x: left,
                 y: top + leading,
-                width: placed.style.font_size,
-                height: placed.style.font_size,
+                width: if glyph.is_some() {
+                    placed.width
+                } else {
+                    placed.style.font_size
+                },
+                height: box_height,
+                glyph,
                 color: placed.style.color,
                 decoration,
                 clip: frame.clip,
@@ -457,7 +482,9 @@ fn meet_clip(outer: Option<[f32; 4]>, inner: [f32; 4]) -> [f32; 4] {
 fn append(runs: &mut Vec<TextRun>, run: TextRun) {
     match runs.last_mut() {
         Some(previous)
-            if previous.color == run.color
+            if previous.glyph.is_none()
+                && run.glyph.is_none()
+                && previous.color == run.color
                 && previous.decoration == run.decoration
                 && previous.paint == run.paint
                 && (previous.height - run.height).abs() < 0.5

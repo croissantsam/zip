@@ -49,6 +49,24 @@ impl RgbaImage {
         Some(image)
     }
 
+    /// Creates an image from one buffer of RGBA bytes.
+    ///
+    /// Returns `None` when the dimensions are zero or the buffer length is not
+    /// `width * height * 4` bytes.
+    pub(crate) fn from_pixels(width: u32, height: u32, pixels: Vec<u8>) -> Option<Self> {
+        let expected = usize::try_from(width)
+            .ok()?
+            .checked_mul(usize::try_from(height).ok()?)?;
+        if expected == 0 || pixels.len() != expected.checked_mul(4)? {
+            return None;
+        }
+        Some(Self {
+            width,
+            height,
+            pixels,
+        })
+    }
+
     /// Sets every pixel to one color.
     pub fn fill(&mut self, rgba: [u8; 4]) {
         for pixel in self.pixels.chunks_exact_mut(4) {

@@ -561,6 +561,8 @@
     }
   });
 
+  API.transformGeometry = transformGeometry;
+
   var previous = Object.getOwnPropertyDescriptor(Element.prototype, 'getBBox');
   Object.defineProperty(Element.prototype, 'getBBox', {
     configurable: true, enumerable: true, writable: true,

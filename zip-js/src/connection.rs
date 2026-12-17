@@ -340,6 +340,15 @@ const CLASSES: &str = r#"
   globalThis.__zipParseReferrerPolicy = parseReferrerPolicyText;
   globalThis.__zipReferrerPolicyOf = referrerPolicyFor;
   globalThis.__zipPolicyPageUrl = policyPageUrl;
+  globalThis.__zipModuleImportContext = function () {
+    var doc = typeof document === 'undefined' ? null : document;
+    var policy = referrerPolicyFor(doc);
+    if (typeof globalThis.__zipScriptImportPolicy === 'string' &&
+        globalThis.__zipScriptImportPolicy !== '') {
+      policy = globalThis.__zipScriptImportPolicy;
+    }
+    return [policyPageUrl(doc), policy];
+  };
 
   // Parses a document that the engine built from source text (a frame, a
   // `srcdoc` frame, a parsed document): every `<meta name=referrer>` in tree
@@ -382,6 +391,7 @@ const CLASSES: &str = r#"
     var legacy = String(content).trim().toLowerCase();
     var policy = legacy === 'always' ? 'unsafe-url'
       : legacy === 'never' ? 'no-referrer'
+      : legacy === 'default' ? 'strict-origin-when-cross-origin'
       : parseReferrerPolicyText(content);
     if (policy === null) {
       return;
@@ -445,6 +455,28 @@ const CLASSES: &str = r#"
     }
     var external = externalSource(node);
     if (external !== null) {
+      // An asynchronous or deferred external script does not block the parser.
+      // Start the load now for `async`, and wait for the end of the parse for
+      // `defer`.
+      var hasAsync = typeof node.hasAttribute === 'function' &&
+        node.hasAttribute('async');
+      var hasDefer = typeof node.hasAttribute === 'function' &&
+        node.hasAttribute('defer');
+      if (hasAsync || hasDefer) {
+        if (globalThis.__zipScriptHasStarted(node) === true) {
+          return null;
+        }
+        globalThis.__zipScriptMarkStarted(node);
+        var task = externalTask(node);
+        if (hasAsync) {
+          task();
+        } else if (PARSING > 0) {
+          DEFERRED_EXTERNAL.push(task);
+        } else {
+          Promise.resolve().then(task);
+        }
+        return null;
+      }
       var scriptDocument = node.ownerDocument || globalThis.document;
       var loaded = typeof globalThis.__zipLoadScriptSource === 'function'
         ? globalThis.__zipLoadScriptSource(external,
@@ -545,6 +577,45 @@ const CLASSES: &str = r#"
     }
   }
 
+  // Returns the task that loads and runs the external source of `node`.
+  function externalTask(node) {
+    return function () {
+      var external = externalSource(node);
+      if (external === null) {
+        return;
+      }
+      // A script of a frame that left the document never runs: a browser
+      // destroys the document and its script thread when the frame goes.
+      var scriptDocument = node.ownerDocument;
+      var scriptView = scriptDocument === null || scriptDocument === undefined
+        ? null : scriptDocument.defaultView;
+      if (scriptView !== null && scriptView !== undefined &&
+          scriptView.frameElement !== null && scriptView.frameElement !== undefined &&
+          scriptView.frameElement.isConnected === false) {
+        return;
+      }
+      if (scriptView !== null && scriptView !== undefined &&
+          scriptView.__zipFrameActive === false) {
+        return;
+      }
+      loadExternalScript(external, function (text, contentType, nosniff) {
+        if (externalSource(node) === null) {
+          return;
+        }
+        if (text === null || text === undefined) {
+          fireScriptEvent(node, 'error');
+          return;
+        }
+        if (typeof text !== 'string' || blockedByMime(contentType, nosniff === true)) {
+          fireScriptEvent(node, 'error');
+          return;
+        }
+        run(node, text);
+        fireScriptEvent(node, 'load');
+      }, corsRequestInit(node), node);
+    };
+  }
+
   // Runs a connected script element that has not started yet: a source from
   // the host when it has a `src`, and its own text otherwise.
   function prepare(node) {
@@ -579,40 +650,7 @@ const CLASSES: &str = r#"
       // for the end of the parse so the body and the elements after the
       // script exist when it executes.
       globalThis.__zipScriptMarkStarted(node);
-      var task = function () {
-        if (externalSource(node) === null) {
-          return;
-        }
-        // A script of a frame that left the document never runs: a browser
-        // destroys the document and its script thread when the frame goes.
-        var scriptDocument = node.ownerDocument;
-        var scriptView = scriptDocument === null || scriptDocument === undefined
-          ? null : scriptDocument.defaultView;
-        if (scriptView !== null && scriptView !== undefined &&
-            scriptView.frameElement !== null && scriptView.frameElement !== undefined &&
-            scriptView.frameElement.isConnected === false) {
-          return;
-        }
-        if (scriptView !== null && scriptView !== undefined &&
-            scriptView.__zipFrameActive === false) {
-          return;
-        }
-        loadExternalScript(external, function (text, contentType, nosniff) {
-          if (externalSource(node) === null) {
-            return;
-          }
-          if (text === null || text === undefined) {
-            fireScriptEvent(node, 'error');
-            return;
-          }
-          if (typeof text !== 'string' || blockedByMime(contentType, nosniff === true)) {
-            fireScriptEvent(node, 'error');
-            return;
-          }
-          run(node, text);
-          fireScriptEvent(node, 'load');
-        }, corsRequestInit(node), node);
-      };
+      var task = externalTask(node);
       if (PARSING > 0) {
         DEFERRED_EXTERNAL.push(task);
       } else {
@@ -634,6 +672,12 @@ const CLASSES: &str = r#"
     var document = node.ownerDocument || globalThis.document;
     var view = document === null || document === undefined
       ? null : document.defaultView;
+    var savedImportPolicy = globalThis.__zipScriptImportPolicy;
+    var ownImportPolicy = '';
+    try {
+      ownImportPolicy = referrerPolicyFor(node);
+    } catch (error) {}
+    globalThis.__zipScriptImportPolicy = ownImportPolicy;
     try {
       if (view !== null && view !== undefined && typeof view.eval === 'function') {
         view.eval(text);
@@ -642,6 +686,12 @@ const CLASSES: &str = r#"
       }
     } catch (error) {
       report(error, view);
+    } finally {
+      if (savedImportPolicy === undefined) {
+        delete globalThis.__zipScriptImportPolicy;
+      } else {
+        globalThis.__zipScriptImportPolicy = savedImportPolicy;
+      }
     }
   }
 
@@ -1040,6 +1090,14 @@ const CLASSES: &str = r#"
             typeof globalThis.__zipProcessLink === 'function') {
           globalThis.__zipProcessLink(child);
         }
+        if (child.nodeType === 1 && child.localName === 'style' &&
+            typeof globalThis.__zipProcessStyle === 'function') {
+          globalThis.__zipProcessStyle(child);
+        }
+        if (child.nodeType === 7 &&
+            typeof globalThis.__zipProcessStylesheetPI === 'function') {
+          globalThis.__zipProcessStylesheetPI(child);
+        }
         if (child.nodeType === 1 && child.localName === 'script') {
           prepare(child);
         }
@@ -1080,7 +1138,7 @@ const CLASSES: &str = r#"
   // (The accessor is installed after the node surface, so it reads the
   // `textContent` accessor that the bindings installed.)
   var previousText = Object.getOwnPropertyDescriptor(Element.prototype, 'text');
-  Object.defineProperty(Element.prototype, 'text', {
+  var scriptTextDescriptor = {
     get: function () {
       if (this.localName !== 'script') {
         if (previousText !== undefined && typeof previousText.get === 'function') {
@@ -1101,8 +1159,17 @@ const CLASSES: &str = r#"
       globalThis.__zipSetTextContent(
         this, value === null || value === undefined ? '' : String(value));
     },
-    configurable: true
-  });
+    configurable: true, enumerable: true
+  };
+  // `text` belongs to script and body, not to every Element: SVG elements
+  // keep `Element.prototype`, so the accessor sits on the HTML prototypes.
+  if (typeof globalThis.HTMLScriptElement === 'function') {
+    Object.defineProperty(globalThis.HTMLScriptElement.prototype, 'text', scriptTextDescriptor);
+  }
+  if (previousText !== undefined && typeof globalThis.HTMLBodyElement === 'function') {
+    Object.defineProperty(globalThis.HTMLBodyElement.prototype, 'text', previousText);
+  }
+  delete Element.prototype.text;
 })();
 "#;
 
@@ -1309,10 +1376,10 @@ pub(crate) fn mark_subtree(root: NodeId) {
             {
                 // An empty script without a source did not start: a later
                 // write of text into it still runs it.
-                let has_source = element
-                    .attributes()
-                    .iter()
-                    .any(|attribute| attribute.name() == "src");
+                let has_source = element.attributes().iter().any(|attribute| {
+                    attribute.name() == "src"
+                        || (element.namespace() == Namespace::Svg && attribute.name() == "href")
+                });
                 let has_text = !document
                     .text_content(current)
                     .unwrap_or_default()
@@ -1551,6 +1618,9 @@ fn subtree_needs_connection(
         if matches!(node.data(), zip_dom::NodeData::TemplateContents) {
             continue;
         }
+        if matches!(node.data(), zip_dom::NodeData::ProcessingInstruction(_)) {
+            return true;
+        }
         if let Some(element) = node.data().as_element() {
             if custom_or_shadow {
                 return true;
@@ -1558,7 +1628,7 @@ fn subtree_needs_connection(
             let name = element.name();
             if matches!(
                 name,
-                "script" | "iframe" | "frame" | "meta" | "link" | "img"
+                "script" | "iframe" | "frame" | "meta" | "link" | "img" | "style"
             ) {
                 return true;
             }

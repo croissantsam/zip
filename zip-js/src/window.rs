@@ -259,9 +259,10 @@ const WINDOW: &str = r#"
     }
   }
 
-  function popupDocument(href) {
+  function popupDocument(href, referrer, policy) {
     var lowered = String(href).toLowerCase();
-    if (lowered !== '' && lowered !== 'about:blank') return null;
+    var path = lowered.split('#')[0].split('?')[0];
+    if (path !== '' && path !== 'about:blank') return null;
     var page = globalThis.document;
     if (page === null || page === undefined ||
         typeof page.createElement !== 'function') {
@@ -276,6 +277,8 @@ const WINDOW: &str = r#"
       var frame = page.createElement('iframe');
       frame.__zipPopup = true;
       frame.__zipPopupOpener = view;
+      if (typeof referrer === 'string') frame.__zipPopupReferrer = referrer;
+      if (typeof policy === 'string') frame.__zipPopupPolicy = policy;
       host.appendChild(frame);
       return frame.contentDocument;
     } catch (error) {
@@ -290,8 +293,14 @@ const WINDOW: &str = r#"
 
   // A window a page opened, as far as this realm can see it: its name, whether
   // it is closed, and the window that opened it. The engine owns its documents.
-  function WindowProxy(id, href, name, opener) {
+  function WindowProxy(id, href, name, opener, referrer, policy) {
     Object.defineProperty(this, '__zipWindowId', { value: id, configurable: true });
+    if (typeof referrer === 'string') {
+      Object.defineProperty(this, '__zipPopupReferrer', { value: referrer, configurable: true });
+    }
+    if (typeof policy === 'string') {
+      Object.defineProperty(this, '__zipPopupPolicy', { value: policy, configurable: true });
+    }
     Object.defineProperty(this, '__zipWindowName', { value: name, configurable: true });
     Object.defineProperty(this, '__zipWindowOpener', { value: opener, configurable: true });
     Object.defineProperty(this, 'location', {
@@ -316,7 +325,7 @@ const WINDOW: &str = r#"
     Object.defineProperty(this, 'document', {
       get: function () {
         if (proxy.__zipDocument === undefined) {
-          var made = popupDocument(href);
+          var made = popupDocument(href, proxy.__zipPopupReferrer, proxy.__zipPopupPolicy);
           if (made === null || made === undefined) {
             made = windowDocument(href);
             if (made !== null && made !== undefined) {
@@ -594,6 +603,24 @@ const WINDOW: &str = r#"
       return proxy;
     },
     writable: true,
+    configurable: true
+  });
+
+  // Opens or reuses the top-level window that a form submission names with a
+  // non-reserved target. The window remembers the referrer of the navigation
+  // request that created it, as a form submission's request does.
+  Object.defineProperty(view, '__zipOpenFormTarget', {
+    value: function openFormTarget(target, href, referrer, policy) {
+      var name = String(target);
+      var opened = OPENED[name];
+      if (opened !== undefined && opened.closed !== true) return opened;
+      var id = Number(globalThis.__zipWindowOpen(href, name, ''));
+      if (!(id >= 0)) return null;
+      var proxy = windowProxy(new WindowProxy(id, href, name, view, referrer, policy));
+      OPENED[name] = proxy;
+      return proxy;
+    },
+    writable: false,
     configurable: true
   });
 

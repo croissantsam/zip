@@ -127,6 +127,60 @@ pub struct BlockBox {
     pub border_top: Option<(f32, [u8; 4])>,
     /// A painted bottom side border of a positioned box: width and color.
     pub border_bottom: Option<(f32, [u8; 4])>,
+    /// First background image layer, when the box names a local raster image.
+    pub background_image: Option<ImageLayer>,
+    /// Second background image layer of a two-layer background.
+    pub background_image2: Option<ImageLayer>,
+    /// Replaced content image of an `img` element, already fitted inside its
+    /// content box.
+    pub content_image: Option<ImageLayer>,
+}
+
+/// How an image fits inside the content box of its box.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ObjectFit {
+    /// Fill the content box, ignoring the aspect ratio.
+    #[default]
+    Fill,
+    /// Keep the aspect ratio and fit the whole image inside the box.
+    Contain,
+    /// Keep the aspect ratio and cover the whole box.
+    Cover,
+    /// Keep the natural size.
+    None,
+    /// Like `contain`, but never enlarge the image.
+    ScaleDown,
+}
+
+/// One decoded image layer, in viewport pixels.
+///
+/// A background image layer repeats inside `clip`; a content image layer
+/// paints once inside its content box. `frame` is the border box whose rounded
+/// corners clip the image, and `resource` indexes the URL list of the layout.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ImageLayer {
+    /// Index of the image URL in the layout URL list.
+    pub resource: u32,
+    /// Left edge of the image destination, in viewport pixels.
+    pub x: f32,
+    /// Top edge of the image destination, in viewport pixels.
+    pub y: f32,
+    /// Width of the image destination, in CSS pixels.
+    pub width: f32,
+    /// Height of the image destination, in CSS pixels.
+    pub height: f32,
+    /// True when the layer repeats across.
+    pub repeat_x: bool,
+    /// True when the layer repeats down.
+    pub repeat_y: bool,
+    /// Area that clips the layer: `left`, `top`, `right`, `bottom`.
+    pub clip: [f32; 4],
+    /// Border box that carries the corner shape: `left`, `top`, `right`, `bottom`.
+    pub frame: [f32; 4],
+    /// Corner radius of `frame`, in CSS pixels.
+    pub radius: f32,
+    /// Shape of the corners of `frame`.
+    pub corner_shape: CornerShape,
 }
 
 /// The most corners a `clip-path` polygon can carry here.
@@ -365,25 +419,37 @@ pub struct Layout {
     pub(crate) children: Vec<BlockBox>,
     pub(crate) text: Vec<TextRun>,
     pub(crate) rules: Vec<Rule>,
+    pub(crate) image_urls: Vec<String>,
+}
+
+/// One glyph of a real font, drawn instead of an Ahem square.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Glyph {
+    /// The character the glyph draws.
+    pub character: char,
+    /// Index of the face in the page's font set.
+    pub font: u16,
 }
 
 /// One stretch of text, in viewport coordinates.
 ///
-/// The page draws Ahem, the test font of WPT: every glyph is a filled square
-/// of the font size and a space is empty. A run therefore carries the box of a
-/// stretch of characters and its color, not any glyph outline, and the painter
-/// fills that box. `height` is the font size, and `y` is the top of the line
-/// box, so a run can be shorter than its line.
+/// Ahem, the test font of WPT, draws each glyph is a filled square of the font
+/// size and a space is empty, so a run without a [`Glyph`] carries the box of a
+/// stretch of characters and the painter fills it. A run with a glyph draws the
+/// outline of that character from the page font instead. `height` is the font
+/// size, and `y` is the top of the em box, one ascent above the baseline.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct TextRun {
     /// Distance from the left edge of the viewport to the first glyph.
     pub x: f32,
     /// Distance from the top edge of the viewport to the top of the run.
     pub y: f32,
-    /// Width of the run: one font size per character, spacing included.
+    /// Width of the run: the advance of its glyph, spacing included.
     pub width: f32,
     /// Height of the run, which is the font size.
     pub height: f32,
+    /// The glyph to draw with a real font, or `None` for an Ahem square.
+    pub glyph: Option<Glyph>,
     /// Color as 8-bit sRGB with straight alpha.
     pub color: [u8; 4],
     /// Decoration lines of the run, when `text-decoration-line` declares one.
@@ -441,5 +507,11 @@ impl Layout {
     #[must_use]
     pub fn rules(&self) -> &[Rule] {
         &self.rules
+    }
+
+    /// Returns the URLs of the images the layout reserved indices for.
+    #[must_use]
+    pub fn image_urls(&self) -> &[String] {
+        &self.image_urls
     }
 }

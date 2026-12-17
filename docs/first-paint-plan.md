@@ -5,9 +5,11 @@ brick rules in §4 and the rendering boundary in §3 and §18.
 
 Status: steps 1 to 5 exist and the comparator is live. `zip-wpt-reftest` finds
 the 18,990 case files under `css/` at the pin, renders each case and its
-reference, and compares the pixels. A case reaches the comparison only when
-neither page runs a script, needs a resource beyond a local stylesheet, or holds
-text in another font; the rest skip with a reason. A pass is still a candidate: the count in
+reference, and compares the pixels. A case reaches the comparison when neither
+page needs a resource beyond a local stylesheet, holds an element the engine
+cannot paint, or holds text in another font; a page with a script runs it in
+the engine realm, waits for `load` and `reftest-wait`, and paints the final
+state. The rest skip with a reason. A pass is still a candidate: the count in
 `conformance-status.md` includes passes that Chromium has not confirmed.
 
 A comparison of two uniform images is a skip with reason `blank`, never a pass.
@@ -56,8 +58,8 @@ reftests either, so the runner leaves them out.
   color blends over what is below it, a `dashed` or `dotted` border draws its
   pattern, and a radius clips everything its box paints. No display list and
   no images; Ahem text is painted.
-- The runner reads the case, its reference and their local stylesheets; it
-  needs no WebDriver, no network and no script.
+- The runner reads the case, its reference and their local stylesheets, and
+  runs a page script in the engine realm; it needs no WebDriver and no network.
 
 So the first slice is not a paint step alone. It is one thin vertical cut:
 block layout, background paint and a native runner, with a reftest as the test.
@@ -85,7 +87,8 @@ Out of the slice:
   squares.
 - Images, borders, outlines, shadows, rounded corners, `overflow`.
 - Floats, positioning, flex, grid, tables, columns.
-- Scripts, animations, transitions, `reftest-wait`.
+- CSS animations and transitions. Scripts, timers, `requestAnimationFrame`
+  and `reftest-wait` now run in the engine realm.
 - Resize, scroll, DPI changes.
 - The C ABI and the shell. The runner calls the public engine API directly.
 
@@ -142,18 +145,57 @@ cargo run -p zip-conformance -- compare \
 
 ## State of the comparator
 
-Measured on 2026-12-16 at the pin `3d7a5a5`. Numbers are from the runs below,
+Measured on 2026-12-17 at the pin `3d7a5a5`. Numbers are from the runs below,
 never from reading the code.
 
 | Run | Cases | Pass | Fail | Skip |
 |---|---|---|---|---|
-| `css/`, engine against engine | 18,990 | 1,456 | 1,656 | 15,878 |
-| `css/css-text`, engine against engine | 1,547 | 299 | 61 | 1,187 |
+| `css/`, engine against engine | 18,990 | 4,581 | 9,346 | 5,063 |
+| `css/css-text`, engine against engine | 1,547 | 504 | 438 | 605 |
 
-- Full run: 1,456 pass, 1,656 fail and 15,878 skip with reason 8,558 `text`,
-  4,065 `script`, 1,643 `resource`, 1,328 `element`, 267 `color` and 17
-  `missing`. The expectation file comes from that run, 17,534 entries, and
-  `compare --complete` says `17534 expected outcomes matched`.
+- Full run: 4,581 pass, 9,346 fail and 5,063 skip with reason 293 `script`,
+  1,165 `resource`, 1,555 `element`, 1,053 `text`, 980 `color` and 17 `missing`.
+  The expectation file comes from that run, 14,409 entries, and
+  `compare --complete` says `14409 expected outcomes matched`.
+- Images and resources (lot 1.3): `zip-paint::decode_image` decodes PNG, JPEG
+  and ICO bytes; `zip-layout` sizes replaced `img` elements from their HTML
+  `width`/`height` attributes, CSS size, intrinsic ratio, `object-fit` and
+  `object-position`, and builds `background-image` layers with
+  `background-size`, `background-position`, `background-repeat` and
+  `background-clip`. `zip-paint::paint_with_images` tiles and samples decoded
+  images with rounded-corner clipping; `Page::set_resource_loader` lets a host
+  resolve local image and font URLs, and the runner reads local PNG, JPEG, ICO,
+  TTF and OTF files and loads local `@font-face` families into `FontSet`. The
+  full run gains 129 passes: 4,581 pass, 9,346 fail and 5,063 skip; the 444
+  new failures and 573 fewer skips are recorded in the expectation file.
+  `css/css-backgrounds` gives 83 pass, 201 fail and 291 skip, `css/css-images`
+  gives 84 pass, 116 fail and 303 skip, `css/css-masking` gives 53 pass, 88
+  fail and 262 skip, and `css/css-lists` gives 92 pass, 77 fail and 36 skip.
+- Scripts in the reftests: `zip-wpt-reftest` opens the engine realm of the page,
+  parses the document with the live parser, runs inline and local external
+  scripts through the script loader of the engine, and gives the page a
+  prelude with timers, `requestAnimationFrame`, `DOMContentLoaded`, `load` and
+  `pageshow` on a virtual clock. It waits for `reftest-wait` to leave the root
+  element, then paints the final state. A module script, a script that does not
+  finish, or a page that never releases `reftest-wait` keeps the `script` skip.
+  The full run gains 917 passes and loses none: 4,452 pass, 8,902 fail and 5,636
+  skip. `css/css-text` goes from 479 to 504 pass and from 378 to 438 fail,
+  `css/css-text/white-space` from 162 to 168 pass, `css/css-display` from 12 to
+  19 pass, and `css/css-ui/compute-kind-widget-generated` from 0 to 274 pass.
+  The `getComputedStyle` path caches whether a document has animations, so an
+  ordinary HTML element no longer runs the SVG presentation lookup for every
+  property.
+- Real fonts and the CSS `font-family` property: `zip-layout` parses TrueType
+  and OpenType faces with `ttf-parser` and computes glyph advances and baseline
+  metrics, `Page::set_default_font` registers the default face of a page, and
+  `zip-paint` rasterizes glyph outlines with its own coverage scanlines. A
+  page that names no font draws with the suite's Lato face; a page that
+  declares Ahem keeps the synthetic Ahem metrics and squares, so no earlier
+  pass changes. Both pages of a case are re-run with real text and compared.
+  The full run gains 2,081 passes and loses none, all recorded: 3,535 pass,
+  7,349 fail and 8,106 skip. `css/css-text` goes from 299 to 479 pass and from
+  61 to 378 fail, and `css/css-text/white-space` goes from 122 to 162 pass
+  with no loss.
 - Grid vertical and safe alignment plus item track sizing fix failures in
   `css/css-grid`: the percentage-size cases resolve `calc()` and percentage
   items after track sizing, and vertical writing keeps `min-content` and
@@ -574,12 +616,10 @@ never from reading the code.
 ## Verification of this state
 
 - `cargo fmt --all -- --check`: clean.
-- `cargo clippy -p zip-layout -p zip-paint -p zip-style -p zip-wpt-reftest
-  --all-targets -- -D warnings`: clean. The workspace run stops earlier, in
-  `zip-js`, on five functions the network work still leaves unused.
-- `cargo run -p zip-conformance -- check`: 17,534 entries, 1,656 known failures,
-  15,878 skipped.
-- `cargo run -p zip-conformance -- compare --complete`: 17,534 matched.
+- `cargo clippy --workspace --all-targets -- -D warnings`: clean.
+- `cargo run -p zip-conformance -- check`: 14,409 entries, 9,346 known failures,
+  5,063 skipped.
+- `cargo run -p zip-conformance -- compare --complete`: 14,409 matched.
 - `cargo run -p zip-wpt-reftest -- --verify-passes --jobs 4 --references
   target/reftest-references` (before Solo Lot 2): 1,206 passes, 255 confirmed,
   951 disproved, 0 unverified, in 709 s. The disproved set is large because Chromium draws the
@@ -632,11 +672,12 @@ never from reading the code.
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance-status.md` says which scope it uses.
-- The full run of the pin gives 1,456 pass, 1,656 fail and 15,878 skip: 267
-  pairs paint the same single color (`color`), 8,558 have text in another font,
-  1,643 need a resource, 1,328 hold an element the engine cannot paint, 4,065
-  run a script and 17 lack the reference file. 1,456 of 18,990 files is 7.7%,
-  and every other file carries a stated reason, as §16 requires.
+- The full run of the pin gives 4,581 pass, 9,346 fail and 5,063 skip: 980
+  pairs paint the same single color (`color`), 1,053 have text in another font
+  or font form, 1,165 need a resource, 1,555 hold an element the engine cannot
+  paint, 293 keep the `script` skip and 17 lack the reference file. 4,581 of
+  18,990 files is 24.1%, and every other file carries a stated reason, as §16
+  requires.
 
 ## Risks
 

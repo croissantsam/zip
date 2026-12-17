@@ -196,7 +196,7 @@ pub(crate) fn layout_grid(
     // Intrinsic widths of the items feed the `auto` columns.
     let mut intrinsics = Vec::new();
     for placed in &grid.items {
-        let (min, max) = intrinsic_widths(document, styles, placed.node, content.width);
+        let (min, max) = intrinsic_widths(document, styles, placed.node, content.width, flow.fonts);
         intrinsics.push((mapped(&col_map, placed.col), placed.col_span, min, max));
     }
     let justify_content = grid_style::justify_content(style);
@@ -272,8 +272,10 @@ pub(crate) fn layout_grid(
             };
             if vertical_writing && let Some(keyword) = crate::style::width_keyword(child_style) {
                 let available = cell_width.max(0.0);
-                let maximum = text::max_content_width(document, styles, placed.node, available);
-                let minimum = text::min_content_width(document, styles, placed.node, available);
+                let maximum =
+                    text::max_content_width(document, styles, placed.node, available, flow.fonts);
+                let minimum =
+                    text::min_content_width(document, styles, placed.node, available, flow.fonts);
                 layout_width = if keyword.eq_ignore_ascii_case("min-content") {
                     minimum
                 } else if keyword.eq_ignore_ascii_case("fit-content") {
@@ -286,8 +288,10 @@ pub(crate) fn layout_grid(
                 && (x_align.align != Align::Stretch || auto_margin)
             {
                 let available = cell_width.max(0.0);
-                let preferred = text::max_content_width(document, styles, placed.node, available);
-                let minimum = text::min_content_width(document, styles, placed.node, available);
+                let preferred =
+                    text::max_content_width(document, styles, placed.node, available, flow.fonts);
+                let minimum =
+                    text::min_content_width(document, styles, placed.node, available, flow.fonts);
                 layout_width = minimum.max(available).min(preferred);
             }
         }
@@ -490,10 +494,20 @@ pub(crate) fn layout_grid(
                 let mut width_metrics = metrics;
                 width_metrics.content_width = if shrink {
                     let available = cell_width.max(0.0);
-                    let preferred =
-                        text::max_content_width(document, styles, item.placed.node, available);
-                    let minimum =
-                        text::min_content_width(document, styles, item.placed.node, available);
+                    let preferred = text::max_content_width(
+                        document,
+                        styles,
+                        item.placed.node,
+                        available,
+                        flow.fonts,
+                    );
+                    let minimum = text::min_content_width(
+                        document,
+                        styles,
+                        item.placed.node,
+                        available,
+                        flow.fonts,
+                    );
                     let fit_width = minimum.max(available).min(preferred);
                     (fit_width - edges_x).max(0.0)
                 } else {
@@ -1321,14 +1335,15 @@ fn intrinsic_widths(
     styles: &ComputedStyles<'_>,
     node: NodeId,
     available: f32,
+    fonts: &FontSet,
 ) -> (f32, f32) {
     let style = styles.get(node);
     let metrics = horizontal(style, available, 0.0);
     let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
     let margins = margin_px(style, PropertyId::MarginLeft, available)
         + margin_px(style, PropertyId::MarginRight, available);
-    let minimum_content = text::min_content_width(document, styles, node, available);
-    let maximum_content = text::max_content_width(document, styles, node, available);
+    let minimum_content = text::min_content_width(document, styles, node, available, fonts);
+    let maximum_content = text::max_content_width(document, styles, node, available, fonts);
     let max_decl = length(style, PropertyId::Width);
     let content_max = match max_decl {
         Some(Length::Auto) | None | Some(Length::Percent(_)) => maximum_content,

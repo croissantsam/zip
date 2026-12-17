@@ -107,34 +107,62 @@ pub(crate) fn set_function(
     };
     object.set(scope, key.into(), function.into());
 }
-/// Adds a read-only accessor to an object.
+/// Adds a read-only accessor to an object, and its internal hidden alias.
+///
+/// Internal code reads node and element properties through the hidden alias so
+/// a form whose named child has the same name does not hide them.
 pub(crate) fn set_getter(
     scope: &mut PinScope<'_, '_>,
     object: Local<'_, Object>,
     name: &str,
-    getter: impl MapFnTo<AccessorNameGetterCallback>,
+    getter: impl MapFnTo<AccessorNameGetterCallback> + Copy,
 ) {
     let Some(key) = string(scope, name) else {
         return;
     };
-    object.set_accessor_with_configuration(
-        scope,
-        key.into(),
-        AccessorConfiguration::new(getter).property_attribute(PropertyAttribute::READ_ONLY),
-    );
+    let configuration =
+        AccessorConfiguration::new(getter).property_attribute(PropertyAttribute::READ_ONLY);
+    object.set_accessor_with_configuration(scope, key.into(), configuration);
+    let hidden = format!("__zip${name}");
+    let Some(hidden_key) = string(scope, &hidden) else {
+        return;
+    };
+    let hidden_configuration = AccessorConfiguration::new(getter)
+        .property_attribute(PropertyAttribute::READ_ONLY | PropertyAttribute::DONT_ENUM);
+    object.set_accessor_with_configuration(scope, hidden_key.into(), hidden_configuration);
+    mark_builtin_property(scope, object, name);
 }
-/// Adds a read-write accessor to an object.
+/// Marks an own property as a built-in accessor, so a named property of a form
+/// overrides it while a script expando stays in front of the named property.
+fn mark_builtin_property(scope: &mut PinScope<'_, '_>, object: Local<'_, Object>, name: &str) {
+    let marker = format!("__zip$builtin${name}");
+    let Some(key) = string(scope, &marker) else {
+        return;
+    };
+    let value = v8::Boolean::new(scope, true).into();
+    let attributes = PropertyAttribute::READ_ONLY
+        | PropertyAttribute::DONT_ENUM
+        | PropertyAttribute::DONT_DELETE;
+    object.define_own_property(scope, key.into(), value, attributes);
+}
+/// Adds a read-write accessor to an object, and its internal hidden alias.
 pub(crate) fn set_getter_setter(
     scope: &mut PinScope<'_, '_>,
     object: Local<'_, Object>,
     name: &str,
-    getter: impl MapFnTo<AccessorNameGetterCallback>,
-    setter: impl MapFnTo<AccessorNameSetterCallback>,
+    getter: impl MapFnTo<AccessorNameGetterCallback> + Copy,
+    setter: impl MapFnTo<AccessorNameSetterCallback> + Copy,
 ) {
     let Some(key) = string(scope, name) else {
         return;
     };
     object.set_accessor_with_setter(scope, key.into(), getter, setter);
+    let hidden = format!("__zip${name}");
+    let Some(hidden_key) = string(scope, &hidden) else {
+        return;
+    };
+    object.set_accessor_with_setter(scope, hidden_key.into(), getter, setter);
+    mark_builtin_property(scope, object, name);
 }
 /// Turns a DOM failure into the matching JavaScript `DOMException`.
 pub(crate) fn throw_dom_error(scope: &PinScope<'_, '_>, error: DomError) {

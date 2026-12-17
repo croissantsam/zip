@@ -44,7 +44,14 @@ const ENGINE: &str = r#"
   var attrGet = globalThis.__zipAttributeGet;
   var attrGetNS = globalThis.__zipGetAttributeNS;
   var attrSet = globalThis.__zipAttributeSet;
+  var reflectBaseAttrSet = attrSet;
   var attrRemove = globalThis.__zipAttributeRemove;
+  function writeReflected(element, attr, text) {
+    reflectBaseAttrSet(element, attr, text);
+    if (typeof globalThis.__zipStyleAttributeSet === 'function') {
+      try { globalThis.__zipStyleAttributeSet(element, attr, text); } catch (error) {}
+    }
+  }
 
   function getAttr(element, name) {
     // A reflected HTML attribute is the null-namespace one, for the same
@@ -301,6 +308,17 @@ const ENGINE: &str = r#"
     return 'about:blank';
   }
 
+  function documentUrl(element) {
+    var doc = element.ownerDocument;
+    if (doc === null || doc === undefined) doc = globalThis.document;
+    if (doc !== null && doc !== undefined) {
+      try {
+        if (typeof doc.URL === 'string' && doc.URL !== '') return doc.URL;
+      } catch (error) {}
+    }
+    return documentBase(element);
+  }
+
   function resolveValue(element, text) {
     var base = documentBase(element);
     try {
@@ -393,7 +411,9 @@ const ENGINE: &str = r#"
       return raw === null ? null : String(raw);
     }
     if (kind === 'u') {
-      if (raw === null) return spec.fb === 1 ? documentBase(element) : '';
+      if (raw === null || (spec.fb === 1 && String(raw) === '')) {
+        return spec.fb === 1 ? documentUrl(element) : '';
+      }
       return resolveValue(element, String(raw));
     }
     if (kind === 'b') {
@@ -479,14 +499,14 @@ const ENGINE: &str = r#"
     var kind = spec.t;
     var attr = contentName(name, spec);
     if (name === 'hidden' && typeof value === 'string' && asciiLower(value) === 'until-found') {
-      attrSet(element, 'hidden', 'until-found');
+      writeReflected(element, 'hidden', 'until-found');
       return;
     }
     if (kind === 's' || kind === 's0') {
       var text;
       if (value === null) text = kind === 's0' ? '' : 'null';
       else text = String(value);
-      attrSet(element, attr, text);
+      writeReflected(element, attr, text);
       return;
     }
     if (kind === 'S') {
@@ -494,11 +514,11 @@ const ENGINE: &str = r#"
         attrRemove(element, attr, false);
         return;
       }
-      attrSet(element, attr, String(value));
+      writeReflected(element, attr, String(value));
       return;
     }
     if (kind === 'u') {
-      attrSet(element, attr, String(value));
+      writeReflected(element, attr, String(value));
       if (element.localName === 'img' && attr === 'src' &&
           typeof globalThis.__zipImageSourceChanged === 'function') {
         globalThis.__zipImageSourceChanged(element);
@@ -506,7 +526,7 @@ const ENGINE: &str = r#"
       return;
     }
     if (kind === 'b') {
-      if (value) attrSet(element, attr, '');
+      if (value) writeReflected(element, attr, '');
       else attrRemove(element, attr, false);
       return;
     }
@@ -517,50 +537,50 @@ const ENGINE: &str = r#"
         return;
       }
       clearNull(element, name);
-      attrSet(element, attr, String(value));
+      writeReflected(element, attr, String(value));
       return;
     }
     if (kind === 'i') {
-      attrSet(element, attr, String(toLong(value)));
+      writeReflected(element, attr, String(toLong(value)));
       return;
     }
     if (kind === 'I') {
       var number = toLong(value);
       if (number < 0) throw new DOMException('The value is negative.', 'IndexSizeError');
-      attrSet(element, attr, String(number));
+      writeReflected(element, attr, String(number));
       return;
     }
     if (kind === 'n') {
       var number = toUnsignedLong(value);
       if (number > MAX_INT) number = spec.d !== undefined ? spec.d : 0;
-      attrSet(element, attr, String(number));
+      writeReflected(element, attr, String(number));
       return;
     }
     if (kind === 'N') {
       var number = toUnsignedLong(value);
       if (number === 0) throw new DOMException('The value is zero.', 'IndexSizeError');
       if (number > MAX_INT) number = spec.d !== undefined ? spec.d : 1;
-      attrSet(element, attr, String(number));
+      writeReflected(element, attr, String(number));
       return;
     }
     if (kind === 'F') {
       var fallback = spec.d !== undefined ? spec.d : 1;
       var number = toUnsignedLong(value);
       if (number < 1 || number > MAX_INT) number = fallback;
-      attrSet(element, attr, String(number));
+      writeReflected(element, attr, String(number));
       return;
     }
     if (kind === 'c') {
       var number = toUnsignedLong(value);
       if (number > MAX_INT) number = spec.d !== undefined ? spec.d : spec.lo;
-      attrSet(element, attr, String(number));
+      writeReflected(element, attr, String(number));
       return;
     }
     if (kind === 'd' || kind === 'p') {
       var number = Number(value);
       if (kind === 'p' && !(number > 0)) return;
       if (!isFinite(number)) return;
-      attrSet(element, attr, String(number));
+      writeReflected(element, attr, String(number));
       return;
     }
   }
@@ -591,12 +611,23 @@ const ENGINE: &str = r#"
       configurable: true,
       enumerable: old !== undefined && old.enumerable === true,
       get: function () {
+        if (name === 'type' && old !== undefined && typeof old.get === 'function' &&
+            this !== null && typeof this === 'object' &&
+            (this.localName === 'input' || this.localName === 'button')) {
+          return old.get.call(this);
+        }
         var spec = entryFor(this, name);
         if (spec !== undefined) return reflectRead(this, name, spec);
         if (old !== undefined && typeof old.get === 'function') return old.get.call(this);
         return undefined;
       },
       set: function (value) {
+        if (name === 'type' && old !== undefined && typeof old.set === 'function' &&
+            this !== null && typeof this === 'object' &&
+            (this.localName === 'input' || this.localName === 'button')) {
+          old.set.call(this, value);
+          return;
+        }
         var spec = entryFor(this, name);
         if (spec !== undefined) {
           reflectWrite(this, name, spec, value);
@@ -670,7 +701,7 @@ const ENGINE: &str = r#"
     set: function (value) {
       if (this === null || typeof this !== 'object' || this.nodeType !== 1) return;
       if (this.namespaceURI !== XHTML) return;
-      attrSet(this, 'translate', value ? 'yes' : 'no');
+      writeReflected(this, 'translate', value ? 'yes' : 'no');
     }
   });
 
@@ -714,7 +745,7 @@ const ENGINE: &str = r#"
           try {
             var next = new URL(String(getAttr(this, 'href')), documentBase(this));
             next[part] = String(value);
-            attrSet(this, 'href', next.href);
+            writeReflected(this, 'href', next.href);
           } catch (error) {}
           return;
         }

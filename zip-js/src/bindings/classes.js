@@ -1,6 +1,12 @@
 (function () {
   'use strict';
 
+  // Keeps the intrinsic string conversion for script completion values, even
+  // after a page overwrites its `String` global.
+  Object.defineProperty(globalThis, '__zipString', {
+    value: String, writable: false, enumerable: false, configurable: false
+  });
+
   function Node() { throw new TypeError('Illegal constructor'); }
   function CharacterData() { throw new TypeError('Illegal constructor'); }
   function Element() { throw new TypeError('Illegal constructor'); }

@@ -13,7 +13,7 @@ number, and keep the other sections free of counts.
 Counts from runs on 2026-12-14, 2026-12-15, 2026-12-16 and 2026-12-17, at pin `3d7a5a5`.
 Take new counts from a new run, never from this page.
 
-**WPT progress: 12,095 of 57,209 test files pass whole = 21.1 %.**
+**WPT progress: 15,248 of 57,209 test files pass whole = 26.7 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml` or `.svg` file under `tests/wpt`
 except `tools/`, excluding support and reference files (names with `-ref.`,
@@ -26,10 +26,10 @@ scope. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 12,095 | 21.1 % | — |
-| Fail | 14,958 | 26.1 % | 33.2 % |
-| Skip | 21,311 | 37.3 % | 47.2 % |
-| Not run | 8,845 | 15.5 % | 19.6 % |
+| Pass whole | 15,248 | 26.7 % | — |
+| Fail | 22,625 | 39.5 % | 53.9 % |
+| Skip | 10,492 | 18.3 % | 25.0 % |
+| Not run | 8,845 | 15.5 % | 21.1 % |
 | **Total** | **57,209** | **100 %** | **100 %** |
 
 A skipped file ran in a runner that could not test it. A file that is not run
@@ -39,12 +39,12 @@ has no runner yet.
 
 | Part | Test files | Pass | Fail | Skip | Not run | Remaining | Share of remaining |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `css/` reftests | 18,990 | 1,454 | 1,654 | 15,882 | 0 | 17,536 | 38.9 % |
+| `css/` reftests | 18,990 | 4,581 | 9,346 | 5,063 | 0 | 14,409 | 34.3 % |
 | Areas with no runner | 8,610 | 0 | 0 | 0 | 8,610 | 8,610 | 19.1 % |
 | `css/` testharness | 8,414 | 896 | 7,171 | 112 | 235 | 7,518 | 16.7 % |
 | `html/` outside parser | 8,949 | 3,382 | 3,180 | 2,387 | 0 | 5,567 | 12.3 % |
 | `conformance-checkers/` | 4,172 | 4,081 | 0 | 91 | 0 | 91 | 0.2 % |
-| `svg/` | 1,587 | 786 | 52 | 749 | 0 | 801 | 1.8 % |
+| `svg/` | 1,587 | 812 | 27 | 748 | 0 | 775 | 1.8 % |
 | `referrer-policy/` | 1,483 | 0 | 1,479 | 4 | 0 | 1,483 | 3.3 % |
 | `content-security-policy/` | 899 | 21 | 407 | 471 | 0 | 878 | 1.9 % |
 | `mathml/` | 500 | 5 | 212 | 283 | 0 | 495 | 1.1 % |
@@ -60,7 +60,7 @@ has no runner yet.
 | `cookies/` | 82 | 22 | 7 | 53 | 0 | 60 | 0.1 % |
 | `domparsing/` | 96 | 85 | 10 | 1 | 0 | 11 | 0.0 % |
 | `url/` | 6 | 5 | 1 | 0 | 0 | 1 | 0.0 % |
-| **Total** | **57,209** | **12,095** | **14,958** | **21,311** | **8,845** | **45,114** | **100 %** |
+| **Total** | **57,209** | **15,119** | **22,181** | **11,065** | **8,845** | **42,090** | **100 %** |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:
@@ -623,13 +623,13 @@ waits for an event or a promise that never settles. The usual missing APIs:
   element of an attribute. `Node-lookupNamespaceURI` passes 75 of 75 and
   `attributes.html` 62 of 67.
 
-The harness skips a file for one of four reasons:
+The harness skips a file for one of three reasons:
 
 - It is a worker test (`.worker.js`), which needs a worker runtime.
 - It is a variant file (`.sub.window.js`, `.sub.any.js`), which another file
   includes.
 - It is not a `testharness.js` test.
-- It needs HTTPS or server templating (`.https.html`, `.sub.html`).
+
 
 A skip is a record, not a pass. `tests/zip-expectations/wpt.dom.expectations`
 lists every failing and every skipped file with an owner and a reason that names
@@ -666,8 +666,8 @@ and `wpt.url-harness.expectations` records `failure.html`, which still fails
 
 ## What does not run yet
 
-- `css/` testharness files that need HTTPS, server templating, ES modules or
-  workers. The `css/` reftests carry their own skips in `wpt.reftest.expectations`.
+- `css/` testharness files that need ES modules or workers. The `css/` reftests
+  carry their own skips in `wpt.reftest.expectations`.
 - The long tail of WPT areas that has no suite of its own (expanded in
   "The record"). The largest of them, `webaudio/`, is planned in
   [`webaudio-plan.md`](webaudio-plan.md): the harness already runs it, and
@@ -678,7 +678,7 @@ and `wpt.url-harness.expectations` records `failure.html`, which still fails
   exists yet.
 - `.worker.js` files, which need a worker runtime, and the variant `.sub.*`
   files, which another file includes.
-- Tests that need HTTPS, server templating or a second origin.
+- Tests that need a popup, a worker runtime, ES modules or a second origin.
 - Anything that needs WebDriver. There is no WebDriver harness. The layout and
   paint tests run through a native runner instead. `zip-wpt-reftest` finds the
   cases, renders both pages and compares the pixels, and `--chromium` makes a
@@ -686,9 +686,20 @@ and `wpt.url-harness.expectations` records `failure.html`, which still fails
   against itself. A comparison of two uniform images is a skip, never a pass:
   it would prove nothing. The engine paints a white canvas and, for every block
   box, its background, its gradient, its border, its corner radius, its shadow
-  and its outline; it lays out text in the metrics of the Ahem test font, which
-  is why a page whose text names another font keeps the `text` skip; and it
-  reads a local stylesheet of the suite. The passing files are in the record above and every other file
+  and its outline; it decodes PNG, JPEG and ICO resources and paints `img`
+  content with `width`/`height`, `object-fit` and `object-position` and CSS
+  `background-image` tiles with `background-size`, `background-position`,
+  `background-repeat` and `background-clip`. It lays out text in the metrics of
+  the Ahem test font, or in the metrics and outlines of a TrueType/OpenType font
+  the host registers as the page default, and `zip-wpt-reftest` registers Lato
+  from the suite for a page that names no font and loads local `@font-face` files,
+  so a page that names another font keeps the `text` skip; and it reads a local
+  stylesheet of the suite. A page with a script runs
+  it in the engine realm: the runner parses the document, runs inline and local
+  external scripts, waits for `load` and for the removal of `reftest-wait`, and
+  paints the final state. CSS animations and transitions are not implemented,
+  so a page that waits for `animationend` or `transitionend` keeps the `script`
+  skip. The passing files are in the record above and every other file
   carries a reason. The slice is planned in
   [`first-paint-plan.md`](first-paint-plan.md).
 

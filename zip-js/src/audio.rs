@@ -22,6 +22,8 @@ const CLASSES: &str = concat!(
     include_str!("audio/nodes.js"),
     "\n",
     include_str!("audio/context.js"),
+    "\n",
+    include_str!("audio/worklet.js"),
     "\n})();\n"
 );
 

@@ -13,6 +13,7 @@
 use super::collect::{Pending, Token, collect};
 use super::lines;
 use super::style::{Alignment, Indent, TextStyle};
+use crate::font::FontSet;
 use crate::types::InlinePaint;
 use zip_dom::{Document, NodeId};
 use zip_style::{ComputedStyle, ComputedStyles, PropertyId};
@@ -122,9 +123,10 @@ impl InlineBox {
         parent: &TextStyle,
         parent_text: &str,
         available: f32,
+        fonts: &FontSet,
     ) -> Self {
         let computed = styles.get(node);
-        let (mut style, text) = super::style::resolve(computed, parent, parent_text);
+        let (mut style, text) = super::style::resolve(computed, parent, parent_text, fonts);
         // The box paints its own border and background, so the glyphs inside
         // must not paint a second fragment around themselves.
         let paint = style.paint.take();
@@ -139,6 +141,7 @@ impl InlineBox {
                     &style,
                     &text,
                     available,
+                    fonts,
                     &mut tokens,
                     &mut pending,
                 );
@@ -157,6 +160,7 @@ impl InlineBox {
                     &style,
                     &text,
                     available.max(0.0),
+                    fonts,
                     0,
                 )
             })
@@ -215,11 +219,11 @@ impl InlineBox {
     ///
     /// An automatic width is the widest line the content wants, bounded by the
     /// line the box stands in, which is the shrink-to-fit rule.
-    pub(super) fn width(&self) -> f32 {
+    pub(super) fn width(&self, fonts: &FontSet) -> f32 {
         if let Some(width) = self.width {
             return width.max(0.0);
         }
-        let built = lines::build(&self.tokens, f32::MAX, Indent::none());
+        let built = lines::build(&self.tokens, f32::MAX, Indent::none(), fonts);
         let widest = built.iter().map(|line| line.width).fold(0.0, f32::max);
         widest.max(self.blocks_width).min(self.available)
     }
@@ -229,11 +233,11 @@ impl InlineBox {
     /// The block children come first in the content box and the lines after
     /// them, as the block flow lays out the blocks of a box before its inline
     /// content.
-    pub(super) fn height(&self) -> f32 {
+    pub(super) fn height(&self, fonts: &FontSet) -> f32 {
         if let Some(height) = self.height {
             return height.max(0.0);
         }
-        let lines = self.lines();
+        let lines = self.lines(fonts);
         let text: f32 = lines
             .iter()
             .map(|line| {
@@ -248,8 +252,13 @@ impl InlineBox {
     }
 
     /// The lines of the content, at the width of the content box.
-    pub(super) fn lines(&self) -> Vec<lines::Line> {
-        lines::build(&self.tokens, self.width().max(0.0), Indent::none())
+    pub(super) fn lines(&self, fonts: &FontSet) -> Vec<lines::Line> {
+        lines::build(
+            &self.tokens,
+            self.width(fonts).max(0.0),
+            Indent::none(),
+            fonts,
+        )
     }
 
     /// Where the box stands in its line: its `vertical-align`.
@@ -268,15 +277,15 @@ impl InlineBox {
     }
 
     /// Width of the border box, padding and border included.
-    pub(super) fn outer_width(&self) -> f32 {
+    pub(super) fn outer_width(&self, fonts: &FontSet) -> f32 {
         let padding = self.padding();
-        self.width() + padding[1] + padding[3] + 2.0 * self.border()
+        self.width(fonts) + padding[1] + padding[3] + 2.0 * self.border()
     }
 
     /// Height of the border box, padding and border included.
-    pub(super) fn outer_height(&self) -> f32 {
+    pub(super) fn outer_height(&self, fonts: &FontSet) -> f32 {
         let padding = self.padding();
-        self.height() + padding[0] + padding[2] + 2.0 * self.border()
+        self.height(fonts) + padding[0] + padding[2] + 2.0 * self.border()
     }
 
     /// Offset of the content box from the top left corner of the border box.
@@ -292,6 +301,7 @@ impl InlineBox {
 /// included). An `auto` width is the widest of the inline content on one line
 /// and of the block children, which is the shrink-to-fit rule of an inline
 /// box. `depth` bounds a tree deeper than any page this slice lays out.
+#[allow(clippy::too_many_arguments)]
 fn block_preferred(
     document: &Document,
     styles: &ComputedStyles<'_>,
@@ -299,13 +309,14 @@ fn block_preferred(
     parent_style: &TextStyle,
     parent_text: &str,
     available: f32,
+    fonts: &FontSet,
     depth: usize,
 ) -> f32 {
     if depth > 8 {
         return 0.0;
     }
     let computed = styles.get(node);
-    let (style, text) = super::style::resolve(computed, parent_style, parent_text);
+    let (style, text) = super::style::resolve(computed, parent_style, parent_text, fonts);
     let metrics = crate::horizontal(computed, available, 0.0);
     if let Some(declared) = crate::length_px(computed, PropertyId::Width, available) {
         let margins = crate::margin_px(computed, PropertyId::MarginLeft, available)
@@ -327,6 +338,7 @@ fn block_preferred(
                 &style,
                 &text,
                 available,
+                fonts,
                 &mut tokens,
                 &mut pending,
             );
@@ -334,7 +346,7 @@ fn block_preferred(
     }
     let mut widest = 0.0f32;
     if !tokens.is_empty() {
-        let lines = lines::build(&tokens, f32::MAX, Indent::none());
+        let lines = lines::build(&tokens, f32::MAX, Indent::none(), fonts);
         widest = lines.iter().map(|line| line.width).fold(0.0, f32::max);
     }
     for child in crate::flow::inline_blocks::children(document, styles, node) {
@@ -345,6 +357,7 @@ fn block_preferred(
             &style,
             &text,
             available,
+            fonts,
             depth + 1,
         ));
     }

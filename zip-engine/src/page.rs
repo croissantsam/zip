@@ -6,12 +6,15 @@ use crate::frame::FrameDocuments;
 use crate::history::{HistoryEntry, SessionHistory};
 use crate::ids::{ContextId, PageId};
 use crate::window_host::{FormSubmission, WindowBridge, WindowRequest, WindowSlot};
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::fmt;
 use std::num::NonZeroU64;
 use std::sync::Arc;
 use zip_base::ViewportSize;
 use zip_dom::{Document, NodeId};
 use zip_js::{FrameLoader, Network, ScriptHost, ScriptLoader, ScriptOutcome, ScriptRealm};
+use zip_layout::FontSet;
 use zip_paint::RgbaImage;
 
 /// Lifecycle state of the document in a page.
@@ -36,6 +39,16 @@ impl fmt::Display for DocumentLifecycle {
             Self::Complete => "complete",
         };
         formatter.write_str(name)
+    }
+}
+
+/// A host closure that resolves a resource URL to its bytes.
+#[allow(clippy::type_complexity)]
+struct ResourceLoader(Box<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync + 'static>);
+
+impl fmt::Debug for ResourceLoader {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("ResourceLoader")
     }
 }
 
@@ -65,6 +78,8 @@ pub struct Page {
     pub(crate) form_submissions: Vec<FormSubmission>,
     pub(crate) windows: Vec<WindowSlot>,
     pub(crate) next_window_id: u64,
+    fonts: RefCell<FontSet>,
+    resource_loader: Option<ResourceLoader>,
 }
 
 impl Page {
@@ -89,7 +104,34 @@ impl Page {
             form_submissions: Vec::new(),
             windows: Vec::new(),
             next_window_id: 1,
+            fonts: RefCell::new(FontSet::new()),
+            resource_loader: None,
         }
+    }
+
+    /// Sets the default font of the page from a font file.
+    ///
+    /// The bytes must be a TrueType or OpenType file. Text of the page that
+    /// names no font, and any generic family, draws with this font instead of
+    /// the synthetic Ahem squares. Returns false when the bytes do not parse,
+    /// which leaves the page unchanged.
+    pub fn set_default_font(&mut self, data: &[u8]) -> bool {
+        self.fonts.borrow_mut().set_default(data)
+    }
+
+    /// Sets the loader of local resources of the page.
+    ///
+    /// The engine calls the closure with each image URL that the document
+    /// names: an `img` `src` attribute and a CSS `url()` in a `style` block or
+    /// attribute. The closure returns the file bytes, or `None` when the
+    /// resource cannot be read. The engine decodes PNG, JPEG and ICO bytes and
+    /// ignores the others. `None` removes the loader.
+    #[allow(clippy::type_complexity)]
+    pub fn set_resource_loader(
+        &mut self,
+        loader: Option<Box<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync + 'static>>,
+    ) {
+        self.resource_loader = loader.map(ResourceLoader);
     }
 
     /// Creates a page with a parsed HTML document but without an engine.
@@ -120,6 +162,8 @@ impl Page {
             form_submissions: Vec::new(),
             windows: Vec::new(),
             next_window_id: 1,
+            fonts: RefCell::new(FontSet::new()),
+            resource_loader: None,
         }
     }
 
@@ -171,6 +215,8 @@ impl Page {
             form_submissions: Vec::new(),
             windows: Vec::new(),
             next_window_id: 1,
+            fonts: RefCell::new(FontSet::new()),
+            resource_loader: None,
         }
     }
 
@@ -433,11 +479,48 @@ impl Page {
     /// the buffer does not fit.
     #[must_use]
     pub fn render(&self) -> Option<RgbaImage> {
+        let mut fonts = self.fonts.borrow().clone();
+        let mut images = HashMap::new();
+        let mut sizes = HashMap::new();
         let layout = match self.document.as_ref() {
-            Some(document) => zip_layout::layout_page(document, self.viewport),
+            Some(document) => {
+                if let Some(loader) = self.resource_loader.as_ref() {
+                    let mut urls = Vec::new();
+                    let mut styles = Vec::new();
+                    collect_resources(document, document.root(), &mut urls, &mut styles);
+                    for css in &styles {
+                        for (family, url) in font_faces(css) {
+                            if let Some(bytes) = (loader.0)(&url) {
+                                fonts.add_face(&family, &bytes);
+                            }
+                        }
+                        urls.extend(css_urls(css));
+                    }
+                    for url in urls {
+                        if images.contains_key(&url) {
+                            continue;
+                        }
+                        let Some(bytes) = (loader.0)(&url) else {
+                            continue;
+                        };
+                        let Some(decoded) = zip_paint::decode_image(&bytes) else {
+                            continue;
+                        };
+                        sizes.insert(
+                            url.clone(),
+                            zip_layout::ImageSize {
+                                width: decoded.width(),
+                                height: decoded.height(),
+                            },
+                        );
+                        images.insert(url, decoded);
+                    }
+                }
+                zip_layout::layout_page_with_images(document, self.viewport, &fonts, &sizes)
+            }
             None => zip_layout::Layout::default(),
         };
-        zip_paint::paint(&layout, self.viewport)
+        zip_paint::paint_with_images(&layout, self.viewport, &fonts, &images)
     }
 }
 
@@ -468,4 +551,140 @@ impl ScriptHost for Page {
         // The realm borrowed the document, so its history writes apply here.
         self.apply_window_writes();
     }
+}
+
+/// Collects the image URLs and CSS texts of one document subtree.
+fn collect_resources(
+    document: &Document,
+    node: NodeId,
+    urls: &mut Vec<String>,
+    styles: &mut Vec<String>,
+) {
+    let Some(current) = document.node(node) else {
+        return;
+    };
+    if let Some(element) = current.as_element() {
+        let tag = element.qualified_name();
+        let is_image = tag.eq_ignore_ascii_case("img");
+        let is_style = tag.eq_ignore_ascii_case("style");
+        for attribute in element.attributes() {
+            if is_image && attribute.name().eq_ignore_ascii_case("src") {
+                let value = attribute.value().trim();
+                if !value.is_empty() {
+                    urls.push(value.to_owned());
+                }
+            }
+            if attribute.name().eq_ignore_ascii_case("style") {
+                styles.push(attribute.value().to_owned());
+            }
+        }
+        if is_style {
+            let mut text = String::new();
+            for child in current.children() {
+                if let Some(data) = document.node(*child).and_then(|node| node.data().as_text()) {
+                    text.push_str(data);
+                }
+            }
+            styles.push(text);
+        }
+    }
+    let children: Vec<NodeId> = current.children().to_vec();
+    for child in children {
+        collect_resources(document, child, urls, styles);
+    }
+}
+
+/// Returns every URL written in CSS `url()` functions, in source order.
+fn css_urls(css: &str) -> Vec<String> {
+    let lower = css.to_ascii_lowercase();
+    let mut urls = Vec::new();
+    let mut start = 0;
+    while let Some(offset) = lower.get(start..).and_then(|rest| rest.find("url(")) {
+        let open = start + offset + 4;
+        let Some(rest) = css.get(open..) else {
+            break;
+        };
+        let trimmed = rest.trim_start();
+        let consumed = rest.len() - trimmed.len();
+        let (url, length) = match trimmed.chars().next() {
+            Some(quote @ ('\'' | '"')) => {
+                let inner = &trimmed[1..];
+                match inner.find(quote) {
+                    Some(close) => (&inner[..close], 1 + close + 1),
+                    None => (inner, 1 + inner.len()),
+                }
+            }
+            _ => match trimmed.find(')') {
+                Some(close) => (&trimmed[..close], close),
+                None => (trimmed, trimmed.len()),
+            },
+        };
+        let url = url.trim();
+        if !url.is_empty() {
+            urls.push(url.to_owned());
+        }
+        start = open + consumed + length + 1;
+        if start >= css.len() {
+            break;
+        }
+    }
+    urls
+}
+
+/// Returns the family name and URL of each `@font-face` rule of one sheet.
+fn font_faces(css: &str) -> Vec<(String, String)> {
+    let lower = css.to_ascii_lowercase();
+    let mut faces = Vec::new();
+    let mut start = 0;
+    while let Some(offset) = lower.get(start..).and_then(|rest| rest.find("@font-face")) {
+        let at = start + offset;
+        let Some(open) = lower
+            .get(at..)
+            .and_then(|rest| rest.find('{'))
+            .map(|i| at + i)
+        else {
+            break;
+        };
+        let mut depth = 0_i32;
+        let mut end = None;
+        for (index, character) in lower[open..].char_indices() {
+            match character {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = Some(open + index);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(end) = end else {
+            break;
+        };
+        let body = css.get(open + 1..end).unwrap_or("");
+        let body_lower = body.to_ascii_lowercase();
+        if let Some(family_at) = body_lower.find("font-family") {
+            let rest = body.get(family_at + "font-family".len()..).unwrap_or("");
+            if let Some((_, value)) = rest.split_once(':') {
+                let family = value
+                    .split([';', '}'])
+                    .next()
+                    .unwrap_or("")
+                    .trim()
+                    .trim_matches(['"', '\''])
+                    .trim()
+                    .to_owned();
+                if let Some(url) = css_urls(body).into_iter().next() {
+                    faces.push((family, url));
+                }
+            }
+        }
+        start = end + 1;
+        if start >= css.len() {
+            break;
+        }
+    }
+    faces
 }

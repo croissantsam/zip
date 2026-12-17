@@ -194,6 +194,32 @@ impl Probe {
         false
     }
 
+    /// Reports whether the document holds a `script` element of type
+    /// `module`, which the engine realm does not load.
+    pub(crate) fn has_module_script(&self) -> bool {
+        let mut pending = vec![0];
+        while let Some(node) = pending.pop() {
+            let current = &self.nodes[node];
+            if let Some(name) = current.name.as_deref() {
+                if name.eq_ignore_ascii_case("template") {
+                    continue;
+                }
+                if name.eq_ignore_ascii_case("script")
+                    && current.attributes.iter().any(|(name, value)| {
+                        name.eq_ignore_ascii_case("type")
+                            && value.trim().eq_ignore_ascii_case("module")
+                    })
+                {
+                    return true;
+                }
+            }
+            for &child in &current.children {
+                pending.push(child);
+            }
+        }
+        false
+    }
+
     /// Returns the CSS text of the page: the content of its `<style>` elements
     /// and the `style` attributes of its elements.
     ///

@@ -17,6 +17,7 @@ function AudioNode(context, numberOfInputs, numberOfOutputs, channelCount, mode,
   this._channelInterpretation = interpretation;
   this._inputs = [];
   this._outputs = [];
+  this._params = [];
   for (var index = 0; index < numberOfInputs; ++index) {
     this._inputs.push([]);
   }
@@ -27,6 +28,8 @@ function AudioNode(context, numberOfInputs, numberOfOutputs, channelCount, mode,
   this._rendered = [];
   context._nodes.push(this);
 }
+AudioNode.prototype = Object.create(EventTarget.prototype);
+AudioNode.prototype.constructor = AudioNode;
 
 Object.defineProperty(AudioNode.prototype, 'context', {
   get: function () { return this._context; }, configurable: true
@@ -88,11 +91,21 @@ AudioNode.prototype.connect = function (destination, output, input) {
     if (input !== undefined) {
       throw audioTypeError('An AudioParam destination takes no input index');
     }
+    var owner = destination._node;
+    if (owner && owner._context && owner._context !== this._context) {
+      throw audioDomError('InvalidAccessError', 'The nodes belong to different contexts');
+    }
+    if (from >= this._numberOfOutputs) {
+      throw audioDomError('IndexSizeError', 'The output index is out of range');
+    }
     destination._inputs.push({ node: this, output: from });
     return undefined;
   }
   if (!(destination instanceof AudioNode)) {
     throw audioTypeError('The destination is not an AudioNode or an AudioParam');
+  }
+  if (destination._context !== this._context) {
+    throw audioDomError('InvalidAccessError', 'The nodes belong to different contexts');
   }
   var to = input === undefined ? 0 : toULong(input);
   if (from >= this._numberOfOutputs) {
@@ -105,43 +118,93 @@ AudioNode.prototype.connect = function (destination, output, input) {
   return destination;
 };
 
-AudioNode.prototype.disconnect = function (destination, output, input) {
-  if (destination === undefined) {
-    for (var index = 0; index < this._outputs.length; ++index) {
-      this._outputs[index] = [];
-    }
-    for (var target = 0; target < this._context._nodes.length; ++target) {
-      var node = this._context._nodes[target];
-      for (var slot = 0; slot < node._inputs.length; ++slot) {
-        node._inputs[slot] = node._inputs[slot].filter(function (entry) {
-          return entry.node !== this;
-        }, this);
+// Removes every connection that leaves this node, optionally limited to one
+// output. The walk covers node inputs and the input lists of every
+// `AudioParam` in the context.
+AudioNode.prototype._disconnectAll = function (outputIndex) {
+  var context = this._context;
+  var self = this;
+  function matches(entry) {
+    return entry.node === self && (outputIndex === null || entry.output === outputIndex);
+  }
+  function prune(list) {
+    for (var index = list.length - 1; index >= 0; --index) {
+      if (matches(list[index])) {
+        list.splice(index, 1);
       }
     }
+  }
+  for (var target = 0; target < context._nodes.length; ++target) {
+    var node = context._nodes[target];
+    for (var slot = 0; slot < node._inputs.length; ++slot) {
+      prune(node._inputs[slot]);
+    }
+    for (var p = 0; p < node._params.length; ++p) {
+      prune(node._params[p]._inputs);
+    }
+  }
+  if (context.listener && context.listener._params) {
+    for (var l = 0; l < context.listener._params.length; ++l) {
+      prune(context.listener._params[l]._inputs);
+    }
+  }
+};
+
+AudioNode.prototype.disconnect = function (destination, output, input) {
+  if (destination === undefined) {
+    this._disconnectAll(null);
+    return;
+  }
+  if (typeof destination === 'number') {
+    var only = toULong(destination);
+    if (only >= this._numberOfOutputs) {
+      throw audioDomError('IndexSizeError', 'The output index is out of range');
+    }
+    this._disconnectAll(only);
     return;
   }
   if (destination instanceof AudioParam) {
-    destination._inputs = destination._inputs.filter(function (entry) {
-      return entry.node !== this;
-    }, this);
+    var owner = destination._node;
+    if (owner && owner._context && owner._context !== this._context) {
+      throw audioDomError('InvalidAccessError', 'The nodes belong to different contexts');
+    }
+    var outParam = output === undefined ? null : toULong(output);
+    if (outParam !== null && outParam >= this._numberOfOutputs) {
+      throw audioDomError('IndexSizeError', 'The output index is out of range');
+    }
+    for (var index = destination._inputs.length - 1; index >= 0; --index) {
+      var entry = destination._inputs[index];
+      if (entry.node === this && (outParam === null || entry.output === outParam)) {
+        destination._inputs.splice(index, 1);
+      }
+    }
     return;
   }
   if (!(destination instanceof AudioNode)) {
     throw audioTypeError('The destination is not an AudioNode or an AudioParam');
   }
-  for (var index = 0; index < destination._inputs.length; ++index) {
-    destination._inputs[index] = destination._inputs[index].filter(function (entry) {
-      if (entry.node !== this) {
-        return true;
+  if (destination._context !== this._context) {
+    throw audioDomError('InvalidAccessError', 'The nodes belong to different contexts');
+  }
+  var outNode = output === undefined ? null : toULong(output);
+  var inNode = input === undefined ? null : toULong(input);
+  if (outNode !== null && outNode >= this._numberOfOutputs) {
+    throw audioDomError('IndexSizeError', 'The output index is out of range');
+  }
+  if (inNode !== null && inNode >= destination._numberOfInputs) {
+    throw audioDomError('IndexSizeError', 'The input index is out of range');
+  }
+  for (var slot = 0; slot < destination._inputs.length; ++slot) {
+    if (inNode !== null && slot !== inNode) {
+      continue;
+    }
+    var list = destination._inputs[slot];
+    for (var i = list.length - 1; i >= 0; --i) {
+      var item = list[i];
+      if (item.node === this && (outNode === null || item.output === outNode)) {
+        list.splice(i, 1);
       }
-      if (output !== undefined && entry.output !== toULong(output)) {
-        return true;
-      }
-      if (input !== undefined && index !== toULong(input)) {
-        return true;
-      }
-      return false;
-    }, this);
+    }
   }
 };
 
@@ -165,7 +228,7 @@ var CHANNEL_INTERPRETATIONS = { speakers: true, discrete: true };
 
 // Reads the `AudioNodeOptions` dictionary in specification order.
 function applyNodeOptions(node, options) {
-  if (options === undefined) {
+  if (options === undefined || options === null) {
     return;
   }
   if (!isObject(options)) {
@@ -188,16 +251,13 @@ function requireContext(context, name) {
   if (!(context instanceof BaseAudioContext)) {
     throw audioTypeError("Failed to construct '" + name + "': the provided value is not of type 'BaseAudioContext'");
   }
-  if (context._state === 'closed') {
-    throw audioDomError('InvalidStateError', 'The context is closed');
-  }
 }
 
 // ---------------------------------------------------------------------------
 // The destination
 
 function AudioDestinationNode(context, channels) {
-  AudioNode.call(this, context, 1, 0, channels, 'explicit', 'speakers');
+  AudioNode.call(this, context, 1, 1, channels, 'explicit', 'speakers');
   this._interfaceName = 'AudioDestinationNode';
   this._fixedChannelCount = true;
   this._fixedChannelCountMode = true;
@@ -222,6 +282,7 @@ function AudioScheduledSourceNode(context, numberOfOutputs) {
 }
 AudioScheduledSourceNode.prototype = Object.create(AudioNode.prototype);
 AudioScheduledSourceNode.prototype.constructor = AudioScheduledSourceNode;
+installEventHandlerAttribute(AudioScheduledSourceNode.prototype, 'onended', 'ended');
 
 AudioScheduledSourceNode.prototype.start = function (when) {
   if (this._started) {
@@ -233,6 +294,9 @@ AudioScheduledSourceNode.prototype.start = function (when) {
   }
   this._started = true;
   this._startFrame = Math.round(time * this._context._sampleRate);
+  if (typeof this._context._wakeRealtimePump === 'function') {
+    this._context._wakeRealtimePump();
+  }
 };
 
 AudioScheduledSourceNode.prototype.stop = function (when) {
@@ -255,19 +319,24 @@ function advanceSources(context, startFrame, count) {
       continue;
     }
     if (end > node._stopFrame && node._stopFrame >= startFrame - count) {
-      node._ended = true;
-      queueSourceEnded(node);
+      endSource(node);
     }
   }
 }
 
 function queueSourceEnded(node) {
-  var context = node._context;
-  var scope = context._realm;
   Promise.resolve().then(function () {
     var event = new Event('ended');
     node.dispatchEvent(event);
   });
+}
+
+function endSource(node) {
+  if (node._ended) {
+    return;
+  }
+  node._ended = true;
+  queueSourceEnded(node);
 }
 
 // ---------------------------------------------------------------------------
@@ -294,19 +363,12 @@ GainNode.prototype._process = function (inputs, outputs, start, count) {
     }
     return;
   }
-  var rate = this.gain._rate;
+  var rate = this._context._sampleRate;
   for (var channel = 0; channel < output.length; ++channel) {
     var from = input[Math.min(channel, input.length - 1)];
     var into = output[channel];
-    if (rate === 'k-rate') {
-      var value = this.gain.valueAt((start) / this._context._sampleRate);
-      for (var index = 0; index < count; ++index) {
-        into[index] = f32(into[index] + f32(from[index] * value));
-      }
-      continue;
-    }
     for (var index = 0; index < count; ++index) {
-      var gain = this.gain.sampleValue(index, this._context._sampleRate);
+      var gain = this.gain.sampleValue(index, rate);
       into[index] = f32(into[index] + f32(from[index] * gain));
     }
   }
@@ -328,6 +390,9 @@ function ConstantSourceNode(context, options) {
 ConstantSourceNode.prototype = Object.create(AudioScheduledSourceNode.prototype);
 ConstantSourceNode.prototype.constructor = ConstantSourceNode;
 ConstantSourceNode.prototype._process = function (inputs, outputs, start, count) {
+  if (!this._started) {
+    return;
+  }
   var output = outputs[0];
   var rate = this._context._sampleRate;
   for (var index = 0; index < count; ++index) {
@@ -335,9 +400,7 @@ ConstantSourceNode.prototype._process = function (inputs, outputs, start, count)
     if (frame < this._startFrame || frame >= this._stopFrame) {
       continue;
     }
-    var value = this.offset._rate === 'k-rate'
-        ? this.offset.valueAt(frame / rate)
-        : this.offset.sampleValue(index, rate);
+    var value = this.offset.sampleValue(index, rate);
     output[0][index] = f32(output[0][index] + value);
   }
 };
@@ -355,6 +418,9 @@ function AudioBufferSourceNode(context, options) {
   this._loopEnd = 0;
   this._offset = 0;
   this._duration = 0;
+  this._position = null;
+  this._consumed = 0;
+  this._startExact = 0;
   this.playbackRate = new AudioParam(this, 'playbackRate', 1, -MOST_POSITIVE_FLOAT, MOST_POSITIVE_FLOAT, 'k-rate', true);
   this.detune = new AudioParam(this, 'detune', 0, -MOST_POSITIVE_FLOAT, MOST_POSITIVE_FLOAT, 'k-rate', true);
   applyNodeOptions(this, options);
@@ -387,6 +453,9 @@ Object.defineProperty(AudioBufferSourceNode.prototype, 'buffer', {
   set: function (value) {
     if (value !== null && !(value instanceof AudioBuffer)) {
       throw audioTypeError('The buffer is not an AudioBuffer');
+    }
+    if (this._started && value !== null) {
+      acquireAudioBuffer(value);
     }
     this._buffer = value;
   },
@@ -434,60 +503,96 @@ AudioBufferSourceNode.prototype.start = function (when, offset, duration) {
     throw audioRangeError('The provided duration is negative');
   }
   this._started = true;
-  this._startFrame = Math.round(time * this._context._sampleRate);
+  this._startExact = time * this._context._sampleRate;
+  this._startFrame = Math.ceil(this._startExact - 1e-9);
   this._offset = start;
   this._duration = span;
-  this._stopFrame = span > 0 ? this._startFrame + Math.round(span * this._context._sampleRate) : Infinity;
+  this._stopFrame = Infinity;
+  this._position = null;
+  this._consumed = 0;
+  if (this._buffer !== null) {
+    acquireAudioBuffer(this._buffer);
+  }
 };
 
 AudioBufferSourceNode.prototype._process = function (inputs, outputs, start, count) {
   var output = outputs[0];
-  var buffer = this._buffer;
-  var rate = this._context._sampleRate;
   var channels = output.length;
   for (var channel = 0; channel < channels; ++channel) {
     output[channel].fill(0);
   }
-  if (buffer === null || !this._started) {
+  var buffer = this._buffer;
+  if (buffer === null || !this._started || this._ended) {
     return;
   }
-  var speed = this.playbackRate.valueAt(start / rate) * Math.pow(2, this.detune.valueAt(start / rate) / 1200);
-  var position = this._offset;
+  var rate = this._context._sampleRate;
+  var bufferRate = buffer.sampleRate;
+  var position = this._position;
   var frames = buffer.length;
-  var loopStart = this._loopStart * rate;
-  var loopEnd = (this._loopEnd > 0 ? this._loopEnd : buffer.duration) * rate;
+  var speed = this.playbackRate.sampleValue(0, rate) * Math.pow(2, this.detune.sampleValue(0, rate) / 1200);
+  var step = speed * bufferRate / rate;
+  var consumedLimit = this._duration > 0 ? this._duration * bufferRate : Infinity;
+  var loopStart = this._loopStart * bufferRate;
+  var loopEnd = (this._loopEnd > 0 ? this._loopEnd : buffer.duration) * bufferRate;
   if (loopEnd > frames) {
     loopEnd = frames;
   }
-  if (loopEnd <= loopStart) {
+  if (loopStart >= loopEnd || loopEnd <= 0) {
+    loopStart = 0;
     loopEnd = frames;
   }
+  var looping = this._loop;
+  var loopSpan = loopEnd - loopStart;
   var source = [];
   for (var channel = 0; channel < channels; ++channel) {
-    source.push(buffer.getChannelData(Math.min(channel, buffer.numberOfChannels - 1)));
+    source.push(buffer.getChannelData(channel % buffer.numberOfChannels));
   }
   for (var index = 0; index < count; ++index) {
     var frame = start + index;
-    if (frame < this._startFrame || frame >= this._stopFrame) {
+    if (frame < this._startFrame) {
       continue;
     }
-    if (position >= frames) {
+    if (frame >= this._stopFrame || this._ended || this._consumed >= consumedLimit) {
+      endSource(this);
       break;
+    }
+    if (position === null) {
+      position = this._offset * bufferRate + (frame - this._startExact) * step;
+      if (position < 0 && position > -1e-6) {
+        position = 0;
+      }
+    }
+    if (!looping) {
+      if (position < 0 || position >= frames) {
+        endSource(this);
+        break;
+      }
+    } else if (position < loopStart || position >= loopEnd) {
+      position = loopStart + ((((position - loopStart) % loopSpan) + loopSpan) % loopSpan);
     }
     var lower = Math.floor(position);
     var upper = lower + 1;
     var fraction = position - lower;
+    if (looping && upper >= loopEnd) {
+      upper = loopStart;
+    }
     for (var channel = 0; channel < channels; ++channel) {
       var data = source[channel];
-      var a = lower < frames ? data[lower] : 0;
-      var b = upper < frames ? data[upper] : a;
+      var a = data[lower];
+      var b;
+      if (looping || upper < frames) {
+        b = data[upper < frames ? upper : loopStart];
+      } else if (frames >= 2 && lower >= 1) {
+        b = data[lower] + (data[lower] - data[lower - 1]);
+      } else {
+        b = data[lower];
+      }
       output[channel][index] = f32(output[channel][index] + f32(a + (b - a) * fraction));
     }
-    position += speed;
-    if (this._loop && position >= loopEnd) {
-      position = loopStart + (position - loopEnd) % Math.max(1, loopEnd - loopStart);
-    }
+    position += step;
+    this._consumed += Math.abs(step);
   }
+  this._position = position;
 };
 
 // ---------------------------------------------------------------------------
@@ -646,6 +751,7 @@ function DelayNode(context, options) {
   var size = Math.max(1, Math.ceil(maxDelay * context._sampleRate) + 1);
   this._buffer = new Float32Array(size * 2);
   this._write = 0;
+  this._cyclePending = false;
   applyNodeOptions(this, options);
   if (options !== undefined && isObject(options) && hasMember(options, 'delayTime')) {
     this.delayTime.value = options.delayTime;
@@ -662,6 +768,9 @@ DelayNode.prototype._process = function (inputs, outputs, start, count) {
   for (var index = 0; index < count; ++index) {
     var delay = this.delayTime.sampleValue(index, rate);
     var frames = delay * rate;
+    if (this._cyclePending && frames < count) {
+      frames = count;
+    }
     var position = write - frames;
     while (position < 0) {
       position += size;
@@ -674,11 +783,26 @@ DelayNode.prototype._process = function (inputs, outputs, start, count) {
           + this._buffer[upper * 2 + Math.min(channel, 1)] * fraction;
       output[channel][index] = f32(output[channel][index] + delayed);
       var dry = input === null ? 0 : input[Math.min(channel, input.length - 1)][index];
-      this._buffer[write * 2 + Math.min(channel, 1)] = f32(dry + delayed);
+      this._buffer[write * 2 + Math.min(channel, 1)] = f32(dry);
     }
     write = (write + 1) % size;
   }
   this._write = write;
+};
+
+// A DelayNode on a feedback cycle reads its input only after the cycle has
+// rendered. Its `_process` already produced the delayed output; this writes
+// the real input of the quantum into the samples `_process` reserved.
+DelayNode.prototype._commitInput = function (channels, count) {
+  var size = this._buffer.length / 2;
+  var start = ((this._write - count) % size + size) % size;
+  for (var index = 0; index < count; ++index) {
+    var position = (start + index) % size;
+    for (var channel = 0; channel < 2; ++channel) {
+      var source = channels[Math.min(channel, channels.length - 1)];
+      this._buffer[position * 2 + channel] = source ? f32(source[index]) : 0;
+    }
+  }
 };
 
 // ---------------------------------------------------------------------------
@@ -699,15 +823,18 @@ function ChannelMergerNode(context, options) {
 ChannelMergerNode.prototype = Object.create(AudioNode.prototype);
 ChannelMergerNode.prototype.constructor = ChannelMergerNode;
 ChannelMergerNode.prototype._process = function (inputs, outputs) {
-  var output = outputs[0][0];
-  output.fill(0);
-  for (var index = 0; index < inputs.length; ++index) {
-    if (inputs[index] === null) {
+  var channels = outputs[0];
+  for (var channel = 0; channel < channels.length; ++channel) {
+    channels[channel].fill(0);
+  }
+  for (var index = 0; index < inputs.length && index < channels.length; ++index) {
+    if (inputs[index] === null || inputs[index].length === 0) {
       continue;
     }
     var from = inputs[index][0];
-    for (var frame = 0; frame < output.length; ++frame) {
-      output[frame] = f32(output[frame] + from[frame]);
+    var into = channels[index];
+    for (var frame = 0; frame < into.length; ++frame) {
+      into[frame] = f32(from[frame]);
     }
   }
 };
@@ -852,12 +979,16 @@ Object.defineProperty(BiquadFilterNode.prototype, 'type', {
 function biquadCoefficients(type, frequency, detune, q, gain, sampleRate) {
   var f0 = frequency * Math.pow(2, detune / 1200);
   var nyquist = sampleRate / 2;
+  if (f0 !== f0) {
+    f0 = 0;
+  }
   if (f0 < 0) {
     f0 = 0;
   }
   if (f0 > nyquist) {
     f0 = nyquist;
   }
+  var normalized = nyquist > 0 ? f0 / nyquist : 0;
   var w0 = 2 * Math.PI * f0 / sampleRate;
   var cos = Math.cos(w0);
   var sin = Math.sin(w0);
@@ -871,7 +1002,13 @@ function biquadCoefficients(type, frequency, detune, q, gain, sampleRate) {
   var db = gain;
   var A = Math.pow(10, db / 40);
   if (type === 'lowpass') {
-    alpha = sin / (2 * q);
+    if (normalized >= 1) {
+      return [1, 0, 0, 0, 0];
+    }
+    if (normalized <= 0) {
+      return [0, 0, 0, 0, 0];
+    }
+    alpha = sin / (2 * Math.pow(10, q / 20));
     b0 = (1 - cos) / 2;
     b1 = 1 - cos;
     b2 = (1 - cos) / 2;
@@ -879,7 +1016,13 @@ function biquadCoefficients(type, frequency, detune, q, gain, sampleRate) {
     a1 = -2 * cos;
     a2 = 1 - alpha;
   } else if (type === 'highpass') {
-    alpha = sin / (2 * q);
+    if (normalized >= 1) {
+      return [0, 0, 0, 0, 0];
+    }
+    if (normalized <= 0) {
+      return [1, 0, 0, 0, 0];
+    }
+    alpha = sin / (2 * Math.pow(10, q / 20));
     b0 = (1 + cos) / 2;
     b1 = -(1 + cos);
     b2 = (1 + cos) / 2;
@@ -887,6 +1030,12 @@ function biquadCoefficients(type, frequency, detune, q, gain, sampleRate) {
     a1 = -2 * cos;
     a2 = 1 - alpha;
   } else if (type === 'bandpass') {
+    if (!(normalized > 0 && normalized < 1)) {
+      return [0, 0, 0, 0, 0];
+    }
+    if (q <= 0) {
+      return [1, 0, 0, 0, 0];
+    }
     alpha = sin / (2 * q);
     b0 = alpha;
     b1 = 0;
@@ -895,6 +1044,12 @@ function biquadCoefficients(type, frequency, detune, q, gain, sampleRate) {
     a1 = -2 * cos;
     a2 = 1 - alpha;
   } else if (type === 'notch') {
+    if (!(normalized > 0 && normalized < 1)) {
+      return [1, 0, 0, 0, 0];
+    }
+    if (q <= 0) {
+      return [0, 0, 0, 0, 0];
+    }
     alpha = sin / (2 * q);
     b0 = 1;
     b1 = -2 * cos;
@@ -903,6 +1058,12 @@ function biquadCoefficients(type, frequency, detune, q, gain, sampleRate) {
     a1 = -2 * cos;
     a2 = 1 - alpha;
   } else if (type === 'allpass') {
+    if (!(normalized > 0 && normalized < 1)) {
+      return [1, 0, 0, 0, 0];
+    }
+    if (q <= 0) {
+      return [-1, 0, 0, 0, 0];
+    }
     alpha = sin / (2 * q);
     b0 = 1 - alpha;
     b1 = -2 * cos;
@@ -911,6 +1072,12 @@ function biquadCoefficients(type, frequency, detune, q, gain, sampleRate) {
     a1 = -2 * cos;
     a2 = 1 - alpha;
   } else if (type === 'peaking') {
+    if (!(normalized > 0 && normalized < 1)) {
+      return [1, 0, 0, 0, 0];
+    }
+    if (q <= 0) {
+      return [A * A, 0, 0, 0, 0];
+    }
     alpha = sin / (2 * q);
     b0 = 1 + alpha * A;
     b1 = -2 * cos;
@@ -919,7 +1086,13 @@ function biquadCoefficients(type, frequency, detune, q, gain, sampleRate) {
     a1 = -2 * cos;
     a2 = 1 - alpha / A;
   } else if (type === 'lowshelf') {
-    alpha = sin / 2 * Math.sqrt((A + 1 / A) * (1 - 0) - 2 * cos + 2 * Math.sqrt(A) * alpha);
+    if (normalized >= 1) {
+      return [A * A, 0, 0, 0, 0];
+    }
+    if (normalized <= 0) {
+      return [1, 0, 0, 0, 0];
+    }
+    alpha = sin / 2 * Math.sqrt(2);
     var sq = 2 * Math.sqrt(A) * alpha;
     b0 = A * ((A + 1) - (A - 1) * cos + sq);
     b1 = 2 * A * ((A - 1) - (A + 1) * cos);
@@ -928,7 +1101,13 @@ function biquadCoefficients(type, frequency, detune, q, gain, sampleRate) {
     a1 = -2 * ((A - 1) + (A + 1) * cos);
     a2 = (A + 1) + (A - 1) * cos - sq;
   } else {
-    alpha = sin / 2 * Math.sqrt((A + 1 / A) * (1 - 0) - 2 * cos + 2 * Math.sqrt(A) * alpha);
+    if (normalized >= 1) {
+      return [1, 0, 0, 0, 0];
+    }
+    if (normalized <= 0) {
+      return [A * A, 0, 0, 0, 0];
+    }
+    alpha = sin / 2 * Math.sqrt(2);
     var sq2 = 2 * Math.sqrt(A) * alpha;
     b0 = A * ((A + 1) + (A - 1) * cos + sq2);
     b1 = -2 * A * ((A - 1) + (A + 1) * cos);
@@ -941,14 +1120,10 @@ function biquadCoefficients(type, frequency, detune, q, gain, sampleRate) {
 }
 
 BiquadFilterNode.prototype._coefficients = function (index, sampleRate) {
-  var frequency = this.frequency._rate === 'k-rate'
-      ? this.frequency.valueAt(index / sampleRate)
-      : this.frequency.sampleValue(index, sampleRate);
-  var detune = this.detune._rate === 'k-rate'
-      ? this.detune.valueAt(index / sampleRate)
-      : this.detune.sampleValue(index, sampleRate);
-  var q = this.Q._rate === 'k-rate' ? this.Q.valueAt(index / sampleRate) : this.Q.sampleValue(index, sampleRate);
-  var gain = this.gain._rate === 'k-rate' ? this.gain.valueAt(index / sampleRate) : this.gain.sampleValue(index, sampleRate);
+  var frequency = this.frequency.sampleValue(index, sampleRate);
+  var detune = this.detune.sampleValue(index, sampleRate);
+  var q = this.Q.sampleValue(index, sampleRate);
+  var gain = this.gain.sampleValue(index, sampleRate);
   return biquadCoefficients(this._type, frequency, detune, q, gain, sampleRate);
 };
 
@@ -960,13 +1135,13 @@ BiquadFilterNode.prototype._process = function (inputs, outputs, start, count) {
     var into = output[channel];
     var from = input === null ? null : input[Math.min(channel, input.length - 1)];
     var state = this._state[Math.min(channel, this._state.length - 1)];
-    var coefficients = this._coefficients(start, rate);
-    var b0 = coefficients[0];
-    var b1 = coefficients[1];
-    var b2 = coefficients[2];
-    var a1 = coefficients[3];
-    var a2 = coefficients[4];
     for (var index = 0; index < count; ++index) {
+      var coefficients = this._coefficients(index, rate);
+      var b0 = coefficients[0];
+      var b1 = coefficients[1];
+      var b2 = coefficients[2];
+      var a1 = coefficients[3];
+      var a2 = coefficients[4];
       var dry = from === null ? 0 : from[index];
       var value = f32(b0 * dry + state[0]);
       state[0] = f32(b1 * dry - a1 * value + state[1]);
@@ -977,6 +1152,13 @@ BiquadFilterNode.prototype._process = function (inputs, outputs, start, count) {
 };
 
 BiquadFilterNode.prototype.getFrequencyResponse = function (frequencyHz, magResponse, phaseResponse) {
+  if (!(frequencyHz instanceof Float32Array) || !(magResponse instanceof Float32Array) ||
+      !(phaseResponse instanceof Float32Array)) {
+    throw audioTypeError("Failed to execute 'getFrequencyResponse': the provided value is not of type 'Float32Array'");
+  }
+  if (frequencyHz.length !== magResponse.length || frequencyHz.length !== phaseResponse.length) {
+    throw audioDomError('InvalidAccessError', 'The response arrays do not have the same length');
+  }
   var rate = this._context._sampleRate;
   var coefficients = this._coefficients(0, rate);
   var b0 = coefficients[0];
@@ -985,7 +1167,13 @@ BiquadFilterNode.prototype.getFrequencyResponse = function (frequencyHz, magResp
   var a1 = coefficients[3];
   var a2 = coefficients[4];
   for (var index = 0; index < frequencyHz.length; ++index) {
-    var w = 2 * Math.PI * frequencyHz[index] / rate;
+    var frequency = frequencyHz[index];
+    if (!(frequency >= 0 && frequency <= rate / 2)) {
+      magResponse[index] = NaN;
+      phaseResponse[index] = NaN;
+      continue;
+    }
+    var w = 2 * Math.PI * frequency / rate;
     var cos1 = Math.cos(w);
     var sin1 = Math.sin(w);
     var cos2 = Math.cos(2 * w);
@@ -1110,10 +1298,7 @@ Object.defineProperty(WaveShaperNode.prototype, 'curve', {
       this._curve = null;
       return;
     }
-    if (!(value instanceof Float32Array)) {
-      throw audioTypeError('The curve is not a Float32Array');
-    }
-    this._curve = value;
+    this._curve = toCurveValues(value, 'The curve is not a sequence of numbers');
   },
   configurable: true
 });
@@ -1173,15 +1358,19 @@ function AnalyserNode(context, options) {
   this._spectrum = new Float32Array(1024);
   applyNodeOptions(this, options);
   if (options !== undefined && isObject(options)) {
+    var minDecibels = hasMember(options, 'minDecibels') ? Number(options.minDecibels) : this._minDecibels;
+    var maxDecibels = hasMember(options, 'maxDecibels') ? Number(options.maxDecibels) : this._maxDecibels;
+    if (!isFinite(minDecibels) || !isFinite(maxDecibels)) {
+      throw audioTypeError('The provided value is not finite');
+    }
+    if (maxDecibels <= minDecibels) {
+      throw audioDomError('IndexSizeError', 'maxDecibels must be greater than minDecibels');
+    }
     if (hasMember(options, 'fftSize')) {
       this.fftSize = options.fftSize;
     }
-    if (hasMember(options, 'minDecibels')) {
-      this.minDecibels = options.minDecibels;
-    }
-    if (hasMember(options, 'maxDecibels')) {
-      this.maxDecibels = options.maxDecibels;
-    }
+    this._minDecibels = minDecibels;
+    this._maxDecibels = maxDecibels;
     if (hasMember(options, 'smoothingTimeConstant')) {
       this.smoothingTimeConstant = options.smoothingTimeConstant;
     }
@@ -1211,6 +1400,9 @@ Object.defineProperty(AnalyserNode.prototype, 'minDecibels', {
     if (!isFinite(number)) {
       throw audioTypeError('The provided value is not finite');
     }
+    if (number >= this._maxDecibels) {
+      throw audioDomError('IndexSizeError', 'minDecibels must be less than maxDecibels');
+    }
     this._minDecibels = number;
   },
   configurable: true
@@ -1222,6 +1414,9 @@ Object.defineProperty(AnalyserNode.prototype, 'maxDecibels', {
     if (!isFinite(number)) {
       throw audioTypeError('The provided value is not finite');
     }
+    if (number <= this._minDecibels) {
+      throw audioDomError('IndexSizeError', 'maxDecibels must be greater than minDecibels');
+    }
     this._maxDecibels = number;
   },
   configurable: true
@@ -1230,8 +1425,11 @@ Object.defineProperty(AnalyserNode.prototype, 'smoothingTimeConstant', {
   get: function () { return this._smoothing; },
   set: function (value) {
     var number = Number(value);
-    if (!isFinite(number) || number < 0 || number > 1) {
-      throw audioRangeError('The smoothing time constant is out of range');
+    if (!isFinite(number)) {
+      throw audioTypeError('The provided value is not finite');
+    }
+    if (number < 0 || number > 1) {
+      throw audioDomError('IndexSizeError', 'The smoothing time constant is out of range');
     }
     this._smoothing = number;
   },
@@ -1280,10 +1478,18 @@ function fft(real, imag) {
   }
 }
 
-AnalyserNode.prototype._process = function (inputs) {
+AnalyserNode.prototype._process = function (inputs, outputs) {
   var input = inputs[0];
+  var output = outputs[0];
   if (input === null) {
     return;
+  }
+  for (var channel = 0; channel < output.length; ++channel) {
+    var into = output[channel];
+    var source = input[Math.min(channel, input.length - 1)];
+    for (var index = 0; index < into.length; ++index) {
+      into[index] = source[index];
+    }
   }
   var from = input[0];
   for (var index = 0; index < from.length; ++index) {
@@ -1371,6 +1577,9 @@ Object.defineProperty(ConvolverNode.prototype, 'buffer', {
     if (value !== null && !(value instanceof AudioBuffer)) {
       throw audioTypeError('The buffer is not an AudioBuffer');
     }
+    if (value !== null) {
+      acquireAudioBuffer(value);
+    }
     this._buffer = value;
     this._tail = null;
     if (value !== null) {
@@ -1415,6 +1624,7 @@ ConvolverNode.prototype._process = function (inputs, outputs, start, count) {
     return;
   }
   var channels = impulse.channels;
+  var base = impulse.position;
   for (var channel = 0; channel < output.length; ++channel) {
     var from = input[Math.min(channel, input.length - 1)];
     var into = output[channel];
@@ -1425,15 +1635,15 @@ ConvolverNode.prototype._process = function (inputs, outputs, start, count) {
         continue;
       }
       for (var tap = 0; tap < kernel.length; ++tap) {
-        var position = impulse.position + tap;
+        var position = base + index + tap;
         if (position >= into.length) {
           break;
         }
         into[position] = f32(into[position] + f32(dry * kernel[tap]));
       }
     }
-    impulse.position += count;
   }
+  impulse.position += count;
 };
 
 // ---------------------------------------------------------------------------
@@ -1658,7 +1868,8 @@ PannerNode.prototype._distanceGain = function (distance) {
     if (max <= ref) {
       return 1;
     }
-    var linear = 1 - rolloff * (distance - ref) / (max - ref);
+    var clamped = rolloff > 1 ? 1 : rolloff;
+    var linear = 1 - clamped * (distance - ref) / (max - ref);
     return linear < 0 ? 0 : linear;
   }
   if (this._distanceModel === 'exponential') {
@@ -1810,123 +2021,4 @@ Object.defineProperty(MediaStreamAudioDestinationNode.prototype, 'stream', {
 });
 MediaStreamAudioDestinationNode.prototype._process = function () {};
 
-// ---------------------------------------------------------------------------
-// Audio worklet
-
-function AudioWorkletNode(context, name, options) {
-  requireContext(context, 'AudioWorkletNode');
-  if (typeof name !== 'string') {
-    throw audioTypeError('The processor name is not a string');
-  }
-  var factory = context._audioWorklet._processors[name];
-  if (factory === undefined) {
-    throw audioDomError('InvalidStateError', 'The processor is not registered');
-  }
-  var inputs = toULong(dictMember(options, 'numberOfInputs') === undefined ? 1 : dictMember(options, 'numberOfInputs'));
-  var outputs = toULong(dictMember(options, 'numberOfOutputs') === undefined ? 1 : dictMember(options, 'numberOfOutputs'));
-  AudioNode.call(this, context, inputs, outputs, 2, 'max', 'speakers');
-  this._interfaceName = 'AudioWorkletNode';
-  this._processor = new factory(dictMember(options, 'processorOptions') || {});
-  this._parameters = {};
-  var descriptors = this._processor.constructor.paramDescriptors || [];
-  for (var index = 0; index < descriptors.length; ++index) {
-    var descriptor = descriptors[index];
-    var param = new AudioParam(this, descriptor.name, descriptor.defaultValue, descriptor.minValue, descriptor.maxValue, descriptor.automationRate, false);
-    if (dictMember(options, 'parameterData') && descriptor.name in options.parameterData) {
-      param._intrinsic = options.parameterData[descriptor.name];
-    }
-    this._parameters[descriptor.name] = param;
-  }
-  this._outputChannelCounts = dictMember(options, 'outputChannelCount');
-  applyNodeOptions(this, options);
-  this.port = this._processor.port;
-}
-AudioWorkletNode.prototype = Object.create(AudioNode.prototype);
-AudioWorkletNode.prototype.constructor = AudioWorkletNode;
-Object.defineProperty(AudioWorkletNode.prototype, 'parameters', {
-  get: function () {
-    var node = this;
-    return new Proxy(Object.create(null), {
-      get: function (target, key) {
-        if (typeof key === 'string' && key in node._parameters) {
-          return node._parameters[key];
-        }
-        return undefined;
-      },
-      has: function (target, key) {
-        return typeof key === 'string' && key in node._parameters;
-      },
-      ownKeys: function () { return Object.keys(node._parameters); },
-      getOwnPropertyDescriptor: function (target, key) {
-        if (typeof key === 'string' && key in node._parameters) {
-          return { value: node._parameters[key], writable: false, enumerable: true, configurable: true };
-        }
-        return undefined;
-      }
-    });
-  }, configurable: true
-});
-AudioWorkletNode.prototype._process = function (inputs, outputs, start, count) {
-  var channelCounts = [];
-  for (var index = 0; index < outputs.length; ++index) {
-    channelCounts.push(outputs[index].length);
-  }
-  var inputList = [];
-  for (var index = 0; index < inputs.length; ++index) {
-    var input = inputs[index];
-    var channels = [];
-    if (input !== null) {
-      for (var channel = 0; channel < input.length; ++channel) {
-        channels.push(new Float32Array(input[channel]));
-      }
-    }
-    inputList.push(channels);
-  }
-  var outputList = [];
-  for (var index = 0; index < outputs.length; ++index) {
-    var channels = [];
-    for (var channel = 0; channel < outputs[index].length; ++channel) {
-      channels.push(new Float32Array(count));
-    }
-    outputList.push(channels);
-  }
-  var parameters = {};
-  var names = Object.keys(this._parameters);
-  for (var index = 0; index < names.length; ++index) {
-    var param = this._parameters[names[index]];
-    parameters[names[index]] = param._rate === 'k-rate'
-        ? new Float32Array([param.valueAt(start / this._context._sampleRate)])
-        : (function (self, length) {
-            var values = new Float32Array(length);
-            for (var frame = 0; frame < length; ++frame) {
-              values[frame] = self.sampleValue(frame, self._node._context._sampleRate);
-            }
-            return values;
-          })(param, count);
-  }
-  var keep = true;
-  try {
-    keep = this._processor.process(inputList, outputList, parameters);
-  } catch (error) {
-    keep = false;
-    var event = new ErrorEvent('processorerror');
-    this.dispatchEvent(event);
-  }
-  if (keep === false) {
-    for (var index = 0; index < outputs.length; ++index) {
-      for (var channel = 0; channel < outputs[index].length; ++channel) {
-        outputs[index][channel].fill(0);
-      }
-    }
-    return;
-  }
-  for (var index = 0; index < outputs.length; ++index) {
-    for (var channel = 0; channel < outputs[index].length; ++channel) {
-      var target = outputs[index][channel];
-      var source = outputList[index][channel];
-      for (var frame = 0; frame < count; ++frame) {
-        target[frame] = f32(target[frame] + source[frame]);
-      }
-    }
-  }
-};
+// AudioWorkletNode is in worklet.js.

@@ -10,10 +10,11 @@
 use super::collect::Token;
 use super::lines::{self, breaks_between};
 use super::style::{Indent, WhiteSpace};
+use crate::font::FontSet;
 
 /// The preferred width of the inline content, in CSS pixels.
-pub(super) fn preferred_width(tokens: &[Token]) -> f32 {
-    lines::build(tokens, f32::MAX, Indent::none())
+pub(super) fn preferred_width(tokens: &[Token], fonts: &FontSet) -> f32 {
+    lines::build(tokens, f32::MAX, Indent::none(), fonts)
         .iter()
         .map(|line| {
             line.placed
@@ -26,7 +27,12 @@ pub(super) fn preferred_width(tokens: &[Token]) -> f32 {
 
 /// The preferred width of inline content with hanging punctuation removed at
 /// the hanging ends of its lines.
-pub(super) fn hanging_width(tokens: &[Token], hang_first: bool, hang_last: bool) -> f32 {
+pub(super) fn hanging_width(
+    tokens: &[Token],
+    hang_first: bool,
+    hang_last: bool,
+    fonts: &FontSet,
+) -> f32 {
     let indent = Indent {
         first: 0.0,
         rest: 0.0,
@@ -34,7 +40,7 @@ pub(super) fn hanging_width(tokens: &[Token], hang_first: bool, hang_last: bool)
         hang_first,
         hang_last,
     };
-    lines::build(tokens, f32::MAX, indent)
+    lines::build(tokens, f32::MAX, indent, fonts)
         .iter()
         .map(|line| line.width)
         .fold(0.0, f32::max)
@@ -42,7 +48,7 @@ pub(super) fn hanging_width(tokens: &[Token], hang_first: bool, hang_last: bool)
 }
 
 /// The preferred minimum width of the inline content, in CSS pixels.
-pub(super) fn min_content_width(tokens: &[Token]) -> f32 {
+pub(super) fn min_content_width(tokens: &[Token], fonts: &FontSet) -> f32 {
     let mut widest = 0.0f32;
     let mut current = 0.0f32;
     for token in tokens {
@@ -59,11 +65,11 @@ pub(super) fn min_content_width(tokens: &[Token]) -> f32 {
                         widest = widest.max(current);
                         current = 0.0;
                     }
-                    current += style.glyph_width();
+                    current += style.glyph_width(*character, fonts);
                 }
             }
             Token::Space { style, .. } => {
-                let advance = style.space_width();
+                let advance = style.space_width(fonts);
                 if !style.white_space.wraps() {
                     current += advance;
                 } else if style.white_space == WhiteSpace::BreakSpaces {
@@ -80,7 +86,7 @@ pub(super) fn min_content_width(tokens: &[Token]) -> f32 {
                 }
             }
             Token::NoBreakSpace { style } | Token::GlueSpace { style } => {
-                current += style.space_width();
+                current += style.space_width(fonts);
             }
             Token::Tab { style } => {
                 if !style.white_space.wraps() {
@@ -105,17 +111,17 @@ pub(super) fn min_content_width(tokens: &[Token]) -> f32 {
                 }
             }
             Token::SoftHyphen { style } => {
-                widest = widest.max(current + style.glyph_width());
+                widest = widest.max(current + style.glyph_width('-', fonts));
                 current = 0.0;
             }
             Token::Edge { width, .. } => {
                 current = (current + width).max(0.0);
             }
             Token::Avoid(group) => {
-                current += preferred_width(group);
+                current += preferred_width(group, fonts);
             }
             Token::Control(control) => current += control.outer_width(),
-            Token::Inline(inside) => current += inside.outer_width(),
+            Token::Inline(inside) => current += inside.outer_width(fonts),
         }
     }
     widest.max(current).max(0.0)

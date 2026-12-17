@@ -788,6 +788,29 @@ const FRAMES: &str = r#"
       }
     }
     var document_ = window_.document;
+    if (url !== '' && url !== 'about:blank' && !isJavascript &&
+        source.slice(0, 4) === 'src:') {
+      document_.__zipReferrerPolicy = responsePolicy === null ? '' : responsePolicy;
+    } else {
+      var parentDocument = frame.ownerDocument || globalThis.document;
+      var inheritedPolicy = parentDocument &&
+        typeof parentDocument.__zipReferrerPolicy === 'string'
+        ? parentDocument.__zipReferrerPolicy : '';
+      var entryPolicy = null;
+      try {
+        if (frame.__zipNavigationEntryPolicy !== undefined) {
+          entryPolicy = String(frame.__zipNavigationEntryPolicy);
+          delete frame.__zipNavigationEntryPolicy;
+        }
+      } catch (error) {}
+      var popupPolicy = frame.__zipPopup === true &&
+        typeof frame.__zipPopupPolicy === 'string' && frame.__zipPopupPolicy !== ''
+        ? frame.__zipPopupPolicy : null;
+      document_.__zipReferrerPolicy =
+        popupPolicy !== null ? popupPolicy
+          : entryPolicy !== null ? entryPolicy : inheritedPolicy;
+    }
+    document_.__zipEntryReferrerPolicy = document_.__zipReferrerPolicy;
     if (typeof window_.__zipNavigationReset === 'function') {
       window_.__zipNavigationReset(1);
     }
@@ -838,7 +861,7 @@ const FRAMES: &str = r#"
     document_.__zipAllowDeclarativeShadowRoots = true;
     // An empty frame document and a `srcdoc` document inherit the base URL of
     // the page that holds them; their own URL is `about:blank`.
-    if (url === '' || url === 'about:blank' || isSrcdoc) {
+    if (url === '' || url === 'about:blank' || isSrcdoc || isJavascript) {
       var embeddingBase = globalThis.document && globalThis.document.baseURI;
       if (typeof embeddingBase === 'string') {
         document_.__zipBaseURL = embeddingBase;
@@ -859,6 +882,9 @@ const FRAMES: &str = r#"
       if (frame.__zipPopup === true && referrer.indexOf('about:') === 0) {
         referrer = '';
       }
+      if (frame.__zipPopup === true && typeof frame.__zipPopupReferrer === 'string') {
+        referrer = frame.__zipPopupReferrer;
+      }
     } else if (content !== null && content !== undefined && pageUrl !== '' &&
         typeof globalThis.__zipReferrerFor === 'function') {
       // Each hop of a redirect chain strips the referrer of the hop before,
@@ -876,28 +902,13 @@ const FRAMES: &str = r#"
       referrer = currentReferrer;
     }
     document_.__zipReferrer = typeof referrer === 'string' ? referrer : '';
-    if (url !== '' && url !== 'about:blank' && !isJavascript &&
-        source.slice(0, 4) === 'src:') {
-      document_.__zipReferrerPolicy = responsePolicy === null ? '' : responsePolicy;
-    } else {
-      var parentDocument = frame.ownerDocument || globalThis.document;
-      var inheritedPolicy = parentDocument &&
-        typeof parentDocument.__zipReferrerPolicy === 'string'
-        ? parentDocument.__zipReferrerPolicy : '';
-      var entryPolicy = null;
-      try {
-        if (frame.__zipNavigationEntryPolicy !== undefined) {
-          entryPolicy = String(frame.__zipNavigationEntryPolicy);
-          delete frame.__zipNavigationEntryPolicy;
-        }
-      } catch (error) {}
-      document_.__zipReferrerPolicy =
-        entryPolicy !== null ? entryPolicy : inheritedPolicy;
-    }
     if (typeof globalThis.__zipProcessDocumentMetas === 'function') {
       globalThis.__zipProcessDocumentMetas(document_);
     }
     document_.__zipEntryReferrerPolicy = document_.__zipReferrerPolicy;
+    if (typeof window_.__zipProcessDocumentStylesheets === 'function') {
+      window_.__zipProcessDocumentStylesheets(document_);
+    }
     if (responseRefresh !== null) {
       document_.__zipRefreshHeader = responseRefresh;
     }

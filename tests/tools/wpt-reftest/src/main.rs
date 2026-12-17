@@ -40,10 +40,10 @@ The runner reads each HTML file under the scope, keeps the files that carry a
 per case file. Exit code 0 means the run finished; the comparison with the
 expectations decides pass or fail.
 
-A case is a skip when the comparison means nothing: a page runs a script, needs
-a resource the harness cannot read, holds an element the engine cannot paint,
-or holds text, or both pages paint one color. Two blank images are equal, so
-they never count as a pass.
+A case is a skip when the comparison means nothing: a page has a module script
+or a script that does not finish, needs a resource the harness cannot read,
+holds an element the engine cannot paint, or holds text, or both pages paint
+one color. Two blank images are equal, so they never count as a pass.
 
   cargo run -p zip-conformance -- compare \\
     --expectations tests/zip-expectations/wpt.reftest.expectations --results FILE

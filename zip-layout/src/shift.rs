@@ -28,7 +28,30 @@ pub(crate) fn shift(boxes: &mut [BlockBox], dx: f32, dy: f32) {
     for block in boxes {
         block.x += dx;
         block.y += dy;
+        if let Some(layer) = block.background_image.as_mut() {
+            shift_layer(layer, dx, dy);
+        }
+        if let Some(layer) = block.background_image2.as_mut() {
+            shift_layer(layer, dx, dy);
+        }
+        if let Some(layer) = block.content_image.as_mut() {
+            shift_layer(layer, dx, dy);
+        }
     }
+}
+
+/// Moves one image layer by a shift.
+fn shift_layer(layer: &mut crate::ImageLayer, dx: f32, dy: f32) {
+    layer.x += dx;
+    layer.y += dy;
+    layer.clip[0] += dx;
+    layer.clip[1] += dy;
+    layer.clip[2] += dx;
+    layer.clip[3] += dy;
+    layer.frame[0] += dx;
+    layer.frame[1] += dy;
+    layer.frame[2] += dx;
+    layer.frame[3] += dy;
 }
 
 /// Moves a run of text runs by the same shift, so text follows its box.

@@ -4,8 +4,8 @@
 
 var QUANTUM = 128;
 var MAX_CHANNELS = 32;
-var MIN_SAMPLE_RATE = 8000;
-var MAX_SAMPLE_RATE = 384000;
+var MIN_SAMPLE_RATE = 3000;
+var MAX_SAMPLE_RATE = 768000;
 var MOST_POSITIVE_FLOAT = 3.4028234663852886e38;
 
 function audioTypeError(message) {
@@ -60,6 +60,30 @@ function isObject(value) {
   return value !== null && (typeof value === 'object' || typeof value === 'function');
 }
 
+// Installs an event handler IDL attribute, such as `onended`, on one
+// prototype. The setter keeps the handler as a listener of `type` so the
+// shared event dispatcher runs it.
+function installEventHandlerAttribute(prototype, name, type) {
+  var slot = '__handler_' + name;
+  Object.defineProperty(prototype, name, {
+    get: function () {
+      return this[slot] === undefined ? null : this[slot];
+    },
+    set: function (value) {
+      var handler = typeof value === 'function' ? value : null;
+      var previous = this[slot];
+      if (previous) {
+        this.removeEventListener(type, previous);
+      }
+      this[slot] = handler;
+      if (handler) {
+        this.addEventListener(type, handler);
+      }
+    },
+    configurable: true
+  });
+}
+
 // Reads one dictionary member, `undefined` when the dictionary is absent.
 function dictMember(options, name) {
   if (!isObject(options)) {
@@ -70,6 +94,44 @@ function dictMember(options, name) {
 
 function hasMember(options, name) {
   return isObject(options) && name in options;
+}
+
+// A view backed by a `SharedArrayBuffer` is not an acceptable curve or copy
+// target, because a worker could change it while the audio thread reads it.
+function isSharedBufferView(view) {
+  return typeof SharedArrayBuffer === 'function' && view.buffer instanceof SharedArrayBuffer;
+}
+
+// A Web Audio curve value: a `Float32Array` or a WebIDL `sequence<float>`.
+// The values are copied so a later page write does not change a scheduled
+// automation, and every value must be finite.
+function toCurveValues(values, message) {
+  var length;
+  var source;
+  if (values instanceof Float32Array) {
+    if (isSharedBufferView(values)) {
+      throw audioTypeError('The curve shares its buffer');
+    }
+    source = values;
+    length = values.length;
+  } else if (Array.isArray(values) || (typeof ArrayBuffer === 'function' && ArrayBuffer.isView(values))) {
+    if (isSharedBufferView(values)) {
+      throw audioTypeError('The curve shares its buffer');
+    }
+    source = values;
+    length = toULong(values.length);
+  } else {
+    throw audioTypeError(message || 'The curve is not a sequence of numbers');
+  }
+  var copy = new Float32Array(length);
+  for (var index = 0; index < length; ++index) {
+    var number = Number(source[index]);
+    if (!isFinite(number)) {
+      throw audioTypeError(message || 'The curve holds a non-finite value');
+    }
+    copy[index] = f32(number);
+  }
+  return copy;
 }
 
 // An `AudioBuffer`: the channels are `Float32Array`s the page holds, so a
@@ -126,13 +188,16 @@ Object.defineProperty(AudioBuffer.prototype, 'copyFromChannel', {
     if (source === undefined) {
       throw audioDomError('IndexSizeError', 'The channel index is out of range');
     }
-    if (!(destination instanceof Float32Array)) {
+    if (!(destination instanceof Float32Array) || isSharedBufferView(destination)) {
       throw audioTypeError('The destination is not a Float32Array');
     }
     var offset = bufferOffset === undefined ? 0 : toULong(bufferOffset);
     var count = Math.min(destination.length, source.length - offset);
+    if (count < 0) {
+      count = 0;
+    }
     for (var index = 0; index < count; ++index) {
-      source[offset + index] = destination[index];
+      destination[index] = source[offset + index];
     }
   },
   writable: true, configurable: true
@@ -143,11 +208,14 @@ Object.defineProperty(AudioBuffer.prototype, 'copyToChannel', {
     if (target === undefined) {
       throw audioDomError('IndexSizeError', 'The channel index is out of range');
     }
-    if (!(source instanceof Float32Array)) {
+    if (!(source instanceof Float32Array) || isSharedBufferView(source)) {
       throw audioTypeError('The source is not a Float32Array');
     }
     var offset = bufferOffset === undefined ? 0 : toULong(bufferOffset);
     var count = Math.min(source.length, target.length - offset);
+    if (count < 0) {
+      count = 0;
+    }
     for (var index = 0; index < count; ++index) {
       target[offset + index] = source[index];
     }
@@ -157,6 +225,20 @@ Object.defineProperty(AudioBuffer.prototype, 'copyToChannel', {
 Object.defineProperty(AudioBuffer.prototype, Symbol.toStringTag, {
   value: 'AudioBuffer', configurable: true
 });
+
+// Acquires the content of a buffer for a source or a convolver: the channel
+// data is copied so a later write through an old channel view does not change
+// the audio the node renders.
+function acquireAudioBuffer(buffer) {
+  if (buffer === null || buffer === undefined) {
+    return;
+  }
+  var copies = [];
+  for (var index = 0; index < buffer._channels.length; ++index) {
+    copies.push(new Float32Array(buffer._channels[index]));
+  }
+  buffer._channels = copies;
+}
 
 // The channel mixing rules of the specification, in place.
 function computeNumberOfChannels(connections, channelCount, mode) {
@@ -174,7 +256,7 @@ function computeNumberOfChannels(connections, channelCount, mode) {
 }
 
 function discreteSum(input, output) {
-  var count = Math.min(input.length, output.length);
+  var count = Math.min(input.numberOfChannels, output.numberOfChannels);
   for (var channel = 0; channel < count; ++channel) {
     var from = input.getChannelData(channel);
     var into = output.getChannelData(channel);
@@ -364,9 +446,18 @@ function AudioParam(node, name, defaultValue, minValue, maxValue, rate, fixed) {
   this._fixed = fixed === true;
   this._intrinsic = f32(defaultValue);
   this._events = [];
+  this._inputs = [];
+  this._samples = null;
+  this._blockValue = undefined;
+  if (node && node._params) {
+    node._params.push(this);
+  }
 }
 
 AudioParam.prototype._clamp = function (value) {
+  if (value !== value) {
+    return this._defaultValue;
+  }
   if (value < this._minValue) {
     return this._minValue;
   }
@@ -400,21 +491,24 @@ Object.defineProperty(AudioParam.prototype, 'automationRate', {
 });
 Object.defineProperty(AudioParam.prototype, 'value', {
   get: function () {
-    if (this._events.length === 0) {
+    var context = this._node && this._node._context;
+    if (this._events.length === 0 || !context) {
       return this._clamp(this._intrinsic);
     }
-    return this._clamp(this.valueAt(this._node._context._renderTime));
+    return this._clamp(this.valueAt(context._renderTime));
   },
   set: function (value) {
     var number = toFiniteNumber(value, 'The provided value is not finite');
-    if (this._curveAt(this._node._context._renderTime) !== null) {
+    var context = this._node && this._node._context;
+    var time = context ? context._renderTime : 0;
+    if (this._curveAt(time) !== null) {
       throw audioDomError('NotSupportedError', 'The parameter is automated by a curve');
     }
     this._intrinsic = f32(number);
     // A write while events exist inserts a `setValueAtTime` at the current
     // time, as the specification's value setter does.
     if (this._events.length > 0) {
-      this._insert({ type: 'set', time: this._node._context._renderTime, value: number });
+      this._insert({ type: 'set', time: time, value: number });
     }
   },
   configurable: true
@@ -445,89 +539,124 @@ AudioParam.prototype.valueAt = function (time) {
   return this._valueBefore(this._events.length, time);
 };
 
-AudioParam.prototype._valueBefore = function (limit, time) {
-  var events = this._events;
-  var curve = null;
-  var previous = null;
-  var previousIndex = -1;
-  for (var index = 0; index < limit; ++index) {
-    var event = events[index];
-    if (event.type === 'curve') {
-      if (time >= event.time && time < event.time + event.duration) {
-        curve = event;
-      }
-      if (event.time <= time) {
-        previous = event;
-        previousIndex = index;
-      }
-      continue;
-    }
-    if (event.time <= time) {
-      previous = event;
-      previousIndex = index;
-    }
-  }
-  if (curve !== null) {
-    var position = (time - curve.time) / curve.duration * (curve.values.length - 1);
-    var lower = Math.floor(position);
-    var upper = Math.min(lower + 1, curve.values.length - 1);
-    var fraction = position - lower;
-    return this._clamp(f32(curve.values[lower] * (1 - fraction) + curve.values[upper] * fraction));
-  }
-  if (previous === null) {
-    return this._clamp(this._intrinsic);
-  }
-  var start = this._valueBefore(previousIndex, previous.time);
-  switch (previous.type) {
+AudioParam.prototype._valueOfEvent = function (events, index, time) {
+  var event = events[index];
+  switch (event.type) {
     case 'set':
-      return this._clamp(previous.value);
-    case 'linear': {
-      var span = previous.time - previous.startTime;
-      if (span <= 0) {
-        return this._clamp(previous.value);
-      }
-      var ratio = (time - previous.startTime) / span;
-      if (ratio < 0) {
-        ratio = 0;
-      }
-      if (ratio > 1) {
-        ratio = 1;
-      }
-      return this._clamp(f32(start + (previous.value - start) * ratio));
-    }
-    case 'exponential': {
-      var expSpan = previous.time - previous.startTime;
-      if (expSpan <= 0 || start === 0) {
-        return this._clamp(previous.value);
-      }
-      var expRatio = (time - previous.startTime) / expSpan;
-      if (expRatio < 0) {
-        expRatio = 0;
-      }
-      if (expRatio > 1) {
-        expRatio = 1;
-      }
-      return this._clamp(f32(start * Math.pow(previous.value / start, expRatio)));
-    }
+      return this._clamp(f32(event.value));
+    case 'curve':
+      return this._clamp(f32(event.values[event.values.length - 1]));
+    case 'linear':
+    case 'exponential':
+      return this._clamp(f32(event.value));
     case 'target': {
-      var elapsed = time - previous.time;
-      if (previous.timeConstant <= 0) {
-        return this._clamp(previous.value);
+      var startValue = this._valueBefore(index, event.time);
+      if (event.timeConstant <= 0) {
+        return this._clamp(f32(event.value));
       }
-      return this._clamp(f32(previous.value + (start - previous.value) * Math.exp(-elapsed / previous.timeConstant)));
+      var elapsed = time - event.time;
+      var value = event.value + (startValue - event.value) * Math.exp(-elapsed / event.timeConstant);
+      return this._clamp(f32(value));
     }
     default:
-      return this._clamp(previous.value);
+      return this._clamp(f32(this._intrinsic));
   }
+};
+
+AudioParam.prototype._rampValue = function (event, startValue, startTime, time) {
+  var span = event.time - startTime;
+  if (span <= 0) {
+    return this._clamp(f32(event.value));
+  }
+  var ratio = (time - startTime) / span;
+  if (ratio < 0) {
+    ratio = 0;
+  }
+  if (ratio > 1) {
+    ratio = 1;
+  }
+  if (event.type === 'linear') {
+    return this._clamp(f32(startValue + (event.value - startValue) * ratio));
+  }
+  // An exponential ramp with a zero or opposite-signed start holds the start
+  // value until the ramp end, where the timeline jumps to the end value.
+  var start = f32(startValue);
+  var end = f32(event.value);
+  if (start === 0 || end === 0 || (start < 0) !== (end < 0)) {
+    return this._clamp(start);
+  }
+  return this._clamp(f32(start * Math.pow(end / start, ratio)));
+};
+
+AudioParam.prototype._valueBefore = function (limit, time) {
+  var events = this._events;
+  var index;
+  for (index = 0; index < limit; ++index) {
+    var curved = events[index];
+    if (curved.type === 'curve' && time >= curved.time && time < curved.time + curved.duration) {
+      var count = curved.values.length;
+      var position = (time - curved.time) / curved.duration * (count - 1);
+      var lower = Math.floor(position);
+      if (lower < 0) {
+        return this._clamp(f32(curved.values[0]));
+      }
+      if (lower >= count - 1) {
+        return this._clamp(f32(curved.values[count - 1]));
+      }
+      var upper = lower + 1;
+      var fraction = position - lower;
+      return this._clamp(f32(curved.values[lower] * (1 - fraction) + curved.values[upper] * fraction));
+    }
+  }
+  var last = -1;
+  for (index = 0; index < limit; ++index) {
+    if (events[index].time <= time) {
+      last = index;
+    } else {
+      break;
+    }
+  }
+  if (last + 1 < limit) {
+    var next = events[last + 1];
+    if ((next.type === 'linear' || next.type === 'exponential') && time < next.time) {
+      var startTime = 0;
+      var startValue = this._clamp(f32(this._intrinsic));
+      if (last >= 0) {
+        var previousEvent = events[last];
+        startTime = previousEvent.type === 'curve'
+            ? previousEvent.time + previousEvent.duration
+            : previousEvent.time;
+        startValue = this._valueOfEvent(events, last, startTime);
+      }
+      if (time >= startTime) {
+        return this._rampValue(next, startValue, startTime, time);
+      }
+      if (last >= 0) {
+        return this._valueOfEvent(events, last, time);
+      }
+      return this._clamp(f32(this._intrinsic));
+    }
+  }
+  if (last < 0) {
+    return this._clamp(f32(this._intrinsic));
+  }
+  return this._valueOfEvent(events, last, time);
 };
 
 // A per-sample reader for a-rate parameters. The renderer calls it inside
 // the quantum; k-rate nodes call `valueAt` once instead.
 AudioParam.prototype.sampleValue = function (frame, sampleRate) {
-  if (this._events.length === 0) {
+  if (this._samples !== null && this._samples !== undefined) {
+    return this._samples[frame];
+  }
+  if (this._rate === 'k-rate' && this._blockValue !== undefined) {
+    return this._blockValue;
+  }
+  var context = this._node && this._node._context;
+  if (!context) {
     return this._clamp(this._intrinsic);
   }
-  return this.valueAt(this._node._context._quantumStart / sampleRate + frame / sampleRate);
+  return this.valueAt(context._quantumStart / sampleRate + frame / sampleRate);
 };
 
 AudioParam.prototype._checkCurveOverlap = function (time, duration) {
@@ -583,9 +712,8 @@ AudioParam.prototype.exponentialRampToValueAtTime = function (value, endTime) {
   if (this._curveAt(time) !== null) {
     throw audioDomError('NotSupportedError', 'The parameter is automated by a curve');
   }
-  var start = this._valueBefore(this._events.length, time);
-  if (number === 0 || start === 0 || (number < 0) !== (start < 0)) {
-    throw audioRangeError('The value and the start value must have the same sign and be non-zero');
+  if (f32(number) === 0) {
+    throw audioRangeError('The exponential ramp value must be non-zero');
   }
   this._insert({ type: 'exponential', time: time, startTime: this._previousTime(time), value: number });
   return this;
@@ -606,9 +734,7 @@ AudioParam.prototype.setTargetAtTime = function (target, startTime, timeConstant
 };
 
 AudioParam.prototype.setValueCurveAtTime = function (values, startTime, duration) {
-  if (!(values instanceof Float32Array)) {
-    throw audioTypeError('The curve is not a Float32Array');
-  }
+  var curve = toCurveValues(values, 'The curve holds a non-finite value');
   var time = toFiniteNumber(startTime, 'The provided time is not finite');
   var span = toFiniteNumber(duration, 'The provided duration is not finite');
   if (time < 0) {
@@ -617,16 +743,11 @@ AudioParam.prototype.setValueCurveAtTime = function (values, startTime, duration
   if (span <= 0) {
     throw audioRangeError('The provided duration is not positive');
   }
-  if (values.length < 2) {
+  if (curve.length < 2) {
     throw audioDomError('InvalidStateError', 'The curve has too few values');
   }
-  for (var index = 0; index < values.length; ++index) {
-    if (!isFinite(values[index])) {
-      throw audioTypeError('The curve holds a non-finite value');
-    }
-  }
   this._checkCurveOverlap(time, span);
-  this._insert({ type: 'curve', time: time, duration: span, values: values });
+  this._insert({ type: 'curve', time: time, duration: span, values: curve });
   return this;
 };
 
@@ -637,8 +758,15 @@ AudioParam.prototype.cancelScheduledValues = function (cancelTime) {
   }
   var kept = [];
   for (var index = 0; index < this._events.length; ++index) {
-    if (this._events[index].time < time) {
-      kept.push(this._events[index]);
+    var event = this._events[index];
+    if (event.type === 'curve') {
+      if (event.time + event.duration <= time) {
+        kept.push(event);
+      }
+      continue;
+    }
+    if (event.time < time) {
+      kept.push(event);
     }
   }
   this._events = kept;

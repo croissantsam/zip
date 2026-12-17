@@ -13,10 +13,10 @@
 //! inside a comment or a script is not a link.
 //!
 //! A case is a skip, never a pass, when the comparison cannot mean anything:
-//! a page runs a script, a page needs a resource the harness cannot read, a page
-//! holds an element the engine cannot paint, a page has text in a font the
-//! engine cannot draw, the engine produces no image, or both pages paint one
-//! color. Ahem, the test font of WPT, is drawable: every glyph is a filled
+//! a page has a module script or a script that does not finish, a page needs a
+//! resource the harness cannot read, a page holds an element the engine cannot
+//! paint, a page has text in a font the engine cannot draw, the engine produces
+//! no image, or both pages paint one color. Ahem, the test font of WPT, is drawable: every glyph is a filled
 //! square of the font size, so the engine needs no font file. The last rule
 //! matters:
 //! two blank images are equal, and counting them as a pass would inflate the
@@ -26,10 +26,12 @@
 //! suite, or a `data:text/css` URL, are inlined as a `style` element before the
 //! checks, so a page whose only resource is such a sheet renders. A media query
 //! for `print` is dropped, because it never paints this render, and a query the
-//! reader cannot evaluate leaves the tag as written. An image, a font, a frame,
-//! a canvas and a missing file keep the `resource` skip. An element whose file
-//! the suite has keeps a skip too, but a different one: the file is there and
-//! the painter is what is missing, so the reason says so.
+//! reader cannot evaluate leaves the tag as written. Local PNG, JPEG and ICO
+//! images, and local TTF and OTF fonts named by `@font-face`, are loaded by the
+//! runner. Other images, fonts, frames, canvas and missing files keep the
+//! `resource` skip. An element whose file the suite has keeps a skip too, but
+//! a different one: the file is there and the painter is what is missing, so
+//! the reason says so.
 //!
 //! A `fuzzy` annotation relaxes the comparison for one case. WPT writes it in
 //! a `<meta name="fuzzy">` element, and some tests put it on the link itself;
@@ -44,15 +46,17 @@ use std::fmt::Write as _;
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
+use std::sync::OnceLock;
 use zip_engine::{Page, RgbaImage, ViewportSize};
 
 mod chromium;
 mod resources;
+mod script;
 mod tree;
 
 pub use chromium::Chrome;
 
-use resources::inline_stylesheets;
+use resources::{css_urls, inline_stylesheets, supported_local};
 use tree::{Fonts, Probe};
 
 /// Directory under the suite root that holds the reftest scope.
@@ -74,7 +78,7 @@ const NO_REFERENCE: &str = "1 case not rendered: the reference file is missing";
 /// is meaningless. A blank pair must never count as a pass.
 const BLANK: &str = "1 case not rendered: both pages paint the same color";
 
-/// Reason recorded when either page runs a script.
+/// Reason recorded when a page script cannot run or finish.
 const SCRIPT: &str = "1 case not rendered: a page runs a script";
 
 /// Reason recorded when either page names a file the harness cannot read: a
@@ -538,7 +542,7 @@ fn compare_case(
     let reference_text = inline_stylesheets(suite, reference, &reference_text);
     let reference_probe = parse_into(Probe::new(), &reference_text, ParseOptions::default());
 
-    if test_probe.has_script() || reference_probe.has_script() {
+    if test_probe.has_module_script() || reference_probe.has_module_script() {
         return Outcome::Skip(SCRIPT.to_owned());
     }
     let needs = [
@@ -565,13 +569,26 @@ fn compare_case(
     if let Some(tag) = unpainted {
         return Outcome::Skip(format!("{UNPAINTED}: <{tag}>"));
     }
-    if let Some(detail) = undrawable_text(test_probe, &reference_probe) {
+    // A page that declares Ahem keeps the synthetic test font for all of its
+    // text, as it did before real fonts existed, so its passes stay exact. A
+    // page that names no font draws its text with the default face of the
+    // suite.
+    let ahem = matches!(test_probe.fonts(), Fonts::AhemOnly)
+        || matches!(reference_probe.fonts(), Fonts::AhemOnly);
+    let default_font = if ahem { None } else { default_font(suite) };
+    if let Some(detail) = undrawable_text(test_probe, &reference_probe, default_font.is_some()) {
         return Outcome::Skip(format!("{TEXT} ({detail})"));
     }
 
     let viewport = ViewportSize::new(VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
-    let Some(test_image) = Page::from_html(test, viewport).render() else {
-        return Outcome::Skip(NO_RENDER.to_owned());
+    let Some(test_image) = render_page(suite, case_path, test, test_probe, viewport, default_font)
+    else {
+        let reason = if test_probe.has_script() {
+            SCRIPT
+        } else {
+            NO_RENDER
+        };
+        return Outcome::Skip(reason.to_owned());
     };
 
     // With Chromium as the reference, the reference page is painted by a real
@@ -582,8 +599,20 @@ fn compare_case(
             Err(_) => return Outcome::Skip(CHROMIUM.to_owned()),
         },
         None => {
-            let Some(image) = Page::from_html(&reference_text, viewport).render() else {
-                return Outcome::Skip(NO_RENDER.to_owned());
+            let Some(image) = render_page(
+                suite,
+                reference,
+                &reference_text,
+                &reference_probe,
+                viewport,
+                default_font,
+            ) else {
+                let reason = if reference_probe.has_script() {
+                    SCRIPT
+                } else {
+                    NO_RENDER
+                };
+                return Outcome::Skip(reason.to_owned());
             };
             Rendered::Engine(image)
         }
@@ -691,7 +720,7 @@ impl<'a> Pixels<'a> {
 /// two files share. Letting a page with no font declaration through was tried
 /// and reverted: it painted that paragraph as squares and turned 30 of the 31
 /// passes of `css-text/white-space` into passes that Chromium disproved.
-fn undrawable_text(test: &Probe, reference: &Probe) -> Option<String> {
+fn undrawable_text(test: &Probe, reference: &Probe, default_font: bool) -> Option<String> {
     for probe in [test, reference] {
         if !probe.has_text() {
             continue;
@@ -702,10 +731,58 @@ fn undrawable_text(test: &Probe, reference: &Probe) -> Option<String> {
                 let font = probe.other_font().unwrap_or_else(|| "unknown".to_owned());
                 return Some(format!("font: {font}"));
             }
+            Fonts::None if default_font => {}
             Fonts::None => return Some("no font declaration".to_owned()),
         }
     }
     None
+}
+
+/// The default font of the suite, read once from the pinned checkout.
+///
+/// WPT ships Lato for its own tests, so a page that names no font draws with a
+/// real face instead of the Ahem squares. A checkout without the file keeps
+/// the `text` skip for those pages.
+fn default_font(suite: &Path) -> Option<&'static [u8]> {
+    static FONT: OnceLock<Option<Vec<u8>>> = OnceLock::new();
+    FONT.get_or_init(|| fs::read(suite.join("fonts/Lato-Medium.ttf")).ok())
+        .as_deref()
+}
+
+/// Renders one page with the default font of the suite, after running its
+/// scripts when it has any.
+fn render_page(
+    suite: &Path,
+    path: &str,
+    html: &str,
+    probe: &Probe,
+    viewport: ViewportSize,
+    font: Option<&[u8]>,
+) -> Option<RgbaImage> {
+    if probe.has_script() {
+        return script::render(suite, path, html, viewport, font);
+    }
+    render(suite, path, html, viewport, font)
+}
+
+/// Renders one page with the default font of the suite.
+fn render(
+    suite: &Path,
+    path: &str,
+    html: &str,
+    viewport: ViewportSize,
+    font: Option<&[u8]>,
+) -> Option<RgbaImage> {
+    let mut page = Page::from_html(html, viewport);
+    if let Some(data) = font {
+        page.set_default_font(data);
+    }
+    let suite_path = suite.to_path_buf();
+    let page_path = path.to_owned();
+    page.set_resource_loader(Some(Box::new(move |url| {
+        resources::load_resource(&suite_path, &page_path, url)
+    })));
+    page.render()
 }
 
 /// Why a page cannot be compared, when a resource keeps it out.
@@ -736,7 +813,12 @@ fn page_need(probe: &Probe, suite: &Path, page: &str) -> Option<Need> {
         return Some(Need::Resource("stylesheet link".to_owned()));
     }
     for css in probe.style_sources() {
-        if contains_ci(css, "url(") {
+        for url in css_urls(css) {
+            if !supported_local(suite, page, &url) {
+                return Some(Need::Resource("url()".to_owned()));
+            }
+        }
+        if contains_ci(css, "url(") && css_urls(css).is_empty() {
             return Some(Need::Resource("url()".to_owned()));
         }
         if contains_ci(css, "@import") {
@@ -755,6 +837,12 @@ fn page_need(probe: &Probe, suite: &Path, page: &str) -> Option<Need> {
 fn element_need(probe: &Probe, suite: &Path, page: &str) -> Option<Need> {
     let mut present = None;
     for (name, source) in probe.resource_sources() {
+        if let Some(source) = &source
+            && name.eq_ignore_ascii_case("img")
+            && supported_local(suite, page, source)
+        {
+            continue;
+        }
         if present.is_none() {
             present = Some(name.to_owned());
         }

@@ -171,8 +171,12 @@ const CLASSES: &str = r#"
       initial: 'normal', inherited: true},
     'word-spacing': {kind: 'raw', initial: 'normal', inherited: true},
     'writing-mode': {kind: 'enum',
-      values: ['horizontal-tb', 'vertical-rl', 'vertical-lr'],
-      initial: 'horizontal-tb', inherited: true}
+      values: ['horizontal-tb', 'vertical-rl', 'vertical-lr',
+        'sideways-rl', 'sideways-lr'],
+      initial: 'horizontal-tb', inherited: true},
+    'text-orientation': {kind: 'enum',
+      values: ['mixed', 'upright', 'sideways'],
+      initial: 'mixed', inherited: true}
   };
   var CSS_COLOR_KEYWORDS = (
     'aliceblue antiquewhite aqua aquamarine azure beige bisque black ' +
@@ -630,10 +634,19 @@ const CLASSES: &str = r#"
     var match = /^(rgba?|hsla?)\(([^()]*)\)$/i.exec(text);
     if (match === null) return null;
     var name = match[1].toLowerCase();
-    if (name === 'rgb') return parseRgbFunction(match[2], false, false);
-    if (name === 'rgba') return parseRgbFunction(match[2], true, false);
-    if (name === 'hsl') return parseHslFunction(match[2], false, false);
-    return parseHslFunction(match[2], true, false);
+    var inner = match[2].trim();
+    if (inner.indexOf(',') === -1) {
+      var slash = inner.split('/');
+      if (slash.length > 2) return null;
+      var channels = slash[0].trim().split(/\s+/);
+      if (channels.length !== 3) return null;
+      if (slash.length === 2) channels.push(slash[1].trim());
+      inner = channels.join(', ');
+    }
+    if (name === 'rgb') return parseRgbFunction(inner, false, false);
+    if (name === 'rgba') return parseRgbFunction(inner, true, false);
+    if (name === 'hsl') return parseHslFunction(inner, false, false);
+    return parseHslFunction(inner, true, false);
   }
   function normalizeColor(raw) {
     var text = String(raw).trim();
@@ -1594,6 +1607,178 @@ const CLASSES: &str = r#"
       delete element.__zipStylePending;
     }
   };
+  function cssPageInfo(element) {
+    var doc = element && element.ownerDocument
+      ? element.ownerDocument
+      : (typeof document === 'undefined' ? null : document);
+    var page = '';
+    if (typeof globalThis.__zipPolicyPageUrl === 'function') {
+      page = globalThis.__zipPolicyPageUrl(doc);
+    } else if (doc && typeof doc.URL === 'string' && doc.URL !== 'about:blank' &&
+               doc.URL !== 'about:srcdoc') {
+      page = doc.URL;
+    }
+    var policy = '';
+    if (typeof globalThis.__zipReferrerPolicyOf === 'function') {
+      policy = globalThis.__zipReferrerPolicyOf(doc);
+    } else if (doc && typeof doc.__zipReferrerPolicy === 'string') {
+      policy = doc.__zipReferrerPolicy;
+    }
+    if (page === '' || page === 'about:blank' || page === 'about:srcdoc') {
+      try {
+        if (globalThis.parent && globalThis.parent !== globalThis &&
+            globalThis.parent.location &&
+            typeof globalThis.parent.location.href === 'string' &&
+            globalThis.parent.location.href !== 'about:blank' &&
+            globalThis.parent.location.href !== 'about:srcdoc') {
+          page = globalThis.parent.location.href;
+        }
+      } catch (error) {}
+    }
+    if (typeof policy !== 'string' || policy === '') {
+      policy = 'strict-origin-when-cross-origin';
+    }
+    var base = doc && typeof doc.baseURI === 'string' && doc.baseURI !== ''
+      ? doc.baseURI : page;
+    return {doc: doc, page: page, policy: policy, base: base};
+  }
+
+  function cssResolve(value, base) {
+    var text = String(value).trim();
+    if (text === '' || text.charAt(0) === '#' ||
+        /^(?:data|blob|about|javascript):/i.test(text)) {
+      return null;
+    }
+    try {
+      return new globalThis.URL(text, base || undefined).href;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function cssResponsePolicy(response, fallback) {
+    try {
+      if (response && response.headers &&
+          typeof response.headers.get === 'function') {
+        var raw = response.headers.get('referrer-policy');
+        if (typeof raw === 'string' && raw !== '' &&
+            typeof globalThis.__zipParseReferrerPolicy === 'function') {
+          var parts = raw.split(',');
+          var chosen = null;
+          for (var index = 0; index < parts.length; index++) {
+            var parsed = globalThis.__zipParseReferrerPolicy(parts[index]);
+            if (parsed !== null && parsed !== undefined) chosen = parsed;
+          }
+          if (chosen !== null) return chosen;
+        }
+      }
+    } catch (error) {}
+    return fallback || '';
+  }
+
+  function cssFetcher() {
+    if (typeof globalThis.__zipFetchCss === 'function') {
+      return globalThis.__zipFetchCss;
+    }
+    return typeof globalThis.fetch === 'function' ? globalThis.fetch : null;
+  }
+
+  function loadCssResource(url, referrer, policy) {
+    var fetcher = cssFetcher();
+    if (fetcher === null) return Promise.resolve();
+    var init = {
+      method: 'GET', mode: 'no-cors', credentials: 'omit',
+      referrer: referrer || '', referrerPolicy: policy || ''
+    };
+    try {
+      return fetcher(url, init).then(function (response) {
+        if (response && typeof response.text === 'function') {
+          return response.text().catch(function () {});
+        }
+        return undefined;
+      }).catch(function () {});
+    } catch (error) {
+      return Promise.resolve();
+    }
+  }
+
+  function loadCssSheet(url, referrer, policy) {
+    var fetcher = cssFetcher();
+    if (fetcher === null) return Promise.resolve(null);
+    var init = {
+      method: 'GET', mode: 'no-cors', credentials: 'omit',
+      referrer: referrer || '', referrerPolicy: policy || ''
+    };
+    try {
+      return fetcher(url, init).then(function (response) {
+        if (!response || response.ok === false) return null;
+        var sheetPolicy = cssResponsePolicy(response, policy);
+        var finalUrl = typeof response.url === 'string' && response.url !== ''
+          ? response.url : url;
+        return response.text().then(function (text) {
+          return {
+            text: text === null || text === undefined ? '' : String(text),
+            url: finalUrl,
+            policy: sheetPolicy
+          };
+        });
+      }).catch(function () {
+        return null;
+      });
+    } catch (error) {
+      return Promise.resolve(null);
+    }
+  }
+
+  function triggerCssText(text, base, referrer, policy, depth) {
+    if (typeof text !== 'string' || text === '') return Promise.resolve();
+    var level = depth === undefined ? 0 : depth;
+    if (level > 6) return Promise.resolve();
+    var tasks = [];
+    var importPattern = /@import\s+(?:url\(\s*(?:'([^']*)'|"([^"]*)"|([^)\s]*))\s*\)|'([^']*)'|"([^"]*)")/gi;
+    var match;
+    while ((match = importPattern.exec(text)) !== null) {
+      var raw = match[1] || match[2] || match[3] || match[4] || match[5] || '';
+      var imported = cssResolve(raw, base);
+      if (imported === null) continue;
+      (function (importUrl) {
+        tasks.push(loadCssSheet(importUrl, referrer, policy).then(function (sheet) {
+          if (sheet === null) return undefined;
+          return triggerCssText(sheet.text, sheet.url, sheet.url,
+                                sheet.policy, level + 1);
+        }));
+      })(imported);
+    }
+    var rest = text.replace(/@import[^;]*(?:;|$)/gi, ' ');
+    var urlPattern = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)/gi;
+    while ((match = urlPattern.exec(rest)) !== null) {
+      var rawUrl = match[1] !== undefined ? match[1]
+        : (match[2] !== undefined ? match[2] : match[3]);
+      var resolved = cssResolve(rawUrl, base);
+      if (resolved !== null) {
+        tasks.push(loadCssResource(resolved, referrer, policy));
+      }
+    }
+    return Promise.all(tasks).then(function () {});
+  }
+
+  function dispatchLinkLoad(link) {
+    try {
+      var event = new Event('load');
+      if (typeof link.dispatchEvent === 'function') {
+        link.dispatchEvent(event);
+      }
+      var handler = link.onload;
+      if (typeof handler === 'function') {
+        if (typeof globalThis.__zipInvokeEventHandler === 'function') {
+          globalThis.__zipInvokeEventHandler(handler, link, event);
+        } else {
+          handler.call(link, event);
+        }
+      }
+    } catch (error) {}
+  }
+
   globalThis.__zipProcessLink = function (link) {
     if (link === null || typeof link !== 'object' || link.nodeType !== 1 ||
         link.localName !== 'link' || !isStylesheetLink(link)) {
@@ -1609,29 +1794,168 @@ const CLASSES: &str = r#"
     }
     var state = {scheduled: true, sheet: null, done: false};
     LINK_STATE.set(link, state);
-    Promise.resolve().then(function () {
+    var info = cssPageInfo(link);
+    var href = typeof link.getAttribute === 'function'
+      ? link.getAttribute('href') : null;
+    var url = href === null || href === undefined
+      ? '' : cssResolve(href, info.base);
+    if (url === null) url = '';
+    var policy = info.policy;
+    if (typeof globalThis.__zipReferrerPolicyOf === 'function') {
+      var own = globalThis.__zipReferrerPolicyOf(link);
+      if (typeof own === 'string' && own !== '') policy = own;
+    }
+    var finish = function (text, finalUrl, sheetPolicy) {
       if (state.done) return;
       state.done = true;
       if (link.isConnected !== true) return;
-      var sheet = makeSheet(linkCssText(link));
+      var sheet = makeSheet(text);
       state.sheet = sheet;
       LINK_SHEETS.set(link, sheet);
+      triggerCssText(text, finalUrl, finalUrl, sheetPolicy, 0).then(function () {
+        if (link.isConnected === true) dispatchLinkLoad(link);
+      });
+    };
+    if (url === '' || href !== null && String(href).trim().slice(0, 5).toLowerCase() === 'data:') {
+      Promise.resolve().then(function () {
+        finish(linkCssText(link), info.base, info.policy);
+      });
+      return;
+    }
+    loadCssSheet(url, info.page, policy).then(function (loaded) {
+      if (loaded !== null) {
+        finish(loaded.text, loaded.url, loaded.policy);
+        return;
+      }
+      if (state.done) return;
+      state.done = true;
       try {
-        var event = new Event('load');
-        if (typeof link.dispatchEvent === 'function') {
-          link.dispatchEvent(event);
-        }
-        var handler = link.onload;
-        if (typeof handler === 'function') {
-          if (typeof globalThis.__zipInvokeEventHandler === 'function') {
-            globalThis.__zipInvokeEventHandler(handler, link, event);
-          } else {
-            handler.call(link, event);
-          }
-        }
+        var failure = new Event('error');
+        if (typeof link.dispatchEvent === 'function') link.dispatchEvent(failure);
       } catch (error) {}
     });
   };
+
+  globalThis.__zipTriggerInlineStyle = function (element, text) {
+    if (element === null || typeof element !== 'object') return;
+    var info = cssPageInfo(element);
+    triggerCssText(String(text), info.base, info.page, info.policy, 0);
+  };
+
+  globalThis.__zipProcessStyle = function (element) {
+    if (element === null || typeof element !== 'object' ||
+        element.nodeType !== 1 || element.localName !== 'style' ||
+        element.isConnected !== true) {
+      return;
+    }
+    var text = typeof element.textContent === 'string' ? element.textContent : '';
+    globalThis.__zipTriggerInlineStyle(element, text);
+  };
+
+  function decodeXmlEntities(text) {
+    return String(text).replace(/&(?:#x([0-9a-fA-F]+)|#([0-9]+)|(amp|lt|gt|quot|apos));/g,
+      function (match, hex, dec, name) {
+        if (hex !== undefined) {
+          try { return String.fromCodePoint(parseInt(hex, 16)); } catch (error) { return match; }
+        }
+        if (dec !== undefined) {
+          try { return String.fromCodePoint(parseInt(dec, 10)); } catch (error) { return match; }
+        }
+        if (name === 'amp') return '&';
+        if (name === 'lt') return '<';
+        if (name === 'gt') return '>';
+        if (name === 'quot') return '"';
+        if (name === 'apos') return "'";
+        return match;
+      });
+  }
+
+  globalThis.__zipProcessStylesheetPI = function (node) {
+    if (node === null || typeof node !== 'object' || node.nodeType !== 7 ||
+        node.target !== 'xml-stylesheet') {
+      return;
+    }
+    var data = node.nodeValue === null || node.nodeValue === undefined
+      ? '' : String(node.nodeValue);
+    var hrefMatch = /href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s]+))/i.exec(data);
+    if (hrefMatch === null) return;
+    var href = decodeXmlEntities(hrefMatch[1] !== undefined ? hrefMatch[1]
+      : (hrefMatch[2] !== undefined ? hrefMatch[2] : hrefMatch[3]));
+    var info = cssPageInfo(node.ownerDocument || globalThis.document);
+    var url = cssResolve(href, info.base);
+    if (url === null) return;
+    loadCssSheet(url, info.page, info.policy).then(function (loaded) {
+      if (loaded === null) return;
+      triggerCssText(loaded.text, loaded.url, loaded.url, loaded.policy, 0);
+    });
+  };
+
+  globalThis.__zipProcessDocumentStylesheets = function (document_) {
+    if (document_ === null || document_ === undefined ||
+        typeof document_ !== 'object') {
+      return;
+    }
+    function walk(node) {
+      if (node === null || node === undefined || typeof node !== 'object') {
+        return;
+      }
+      if (node.nodeType === 7) {
+        globalThis.__zipProcessStylesheetPI(node);
+        return;
+      }
+      if (node.nodeType === 1) {
+        if (node.localName === 'style') {
+          globalThis.__zipTriggerInlineStyle(node,
+            typeof node.textContent === 'string' ? node.textContent : '');
+        } else if (node.localName === 'link' && isStylesheetLink(node)) {
+          globalThis.__zipProcessLink(node);
+        }
+      }
+      for (var child = node.firstChild; child !== null && child !== undefined;
+           child = child.nextSibling) {
+        walk(child);
+      }
+    }
+    walk(document_);
+  };
+
+  function triggerStyleAttribute(element, name, value) {
+    if (element === null || typeof element !== 'object' ||
+        element.nodeType !== 1) {
+      return;
+    }
+    var key = String(name).toLowerCase();
+    var text = value === null || value === undefined ? '' : String(value);
+    if (key === 'style') {
+      globalThis.__zipTriggerInlineStyle(element, text);
+      return;
+    }
+    var presentation = ['background', 'fill', 'stroke', 'filter', 'clip-path',
+      'marker-start', 'marker-mid', 'marker-end', 'mask', 'mask-image'];
+    if (presentation.indexOf(key) === -1) return;
+    if (key === 'background' && text.indexOf('url(') === -1) {
+      text = 'url(' + text + ')';
+    }
+    globalThis.__zipTriggerInlineStyle(element, text);
+  }
+
+  globalThis.__zipStyleAttributeSet = triggerStyleAttribute;
+  var previousAttributeSet = globalThis.__zipAttributeSet;
+  if (typeof previousAttributeSet === 'function') {
+    globalThis.__zipAttributeSet = function (element, name, value) {
+      var result = previousAttributeSet.apply(this, arguments);
+      try { triggerStyleAttribute(element, name, value); } catch (error) {}
+      return result;
+    };
+  }
+  var previousAttributeSetNS = globalThis.__zipAttributeSetNS;
+  if (typeof previousAttributeSetNS === 'function') {
+    globalThis.__zipAttributeSetNS = function (element, namespace, prefix, localName, value) {
+      var result = previousAttributeSetNS.apply(this, arguments);
+      try { triggerStyleAttribute(element, localName, value); } catch (error) {}
+      return result;
+    };
+  }
 
   function stylesheetKey(document_) {
     if (document_ === null || document_ === undefined ||
@@ -1702,6 +2026,52 @@ const CLASSES: &str = r#"
     return rules;
   }
 
+  var ANIMATION_SHEETS = new WeakMap();
+  // Reports whether a document has a stylesheet with an animation or a
+  // transition. The answer is cached by the stylesheet key, so the SVG
+  // presentation block of `computedItems` runs for an HTML element only when
+  // that element can carry an animated SVG property.
+  function documentHasAnimations(document_) {
+    if (document_ === null || document_ === undefined ||
+        typeof document_.querySelectorAll !== 'function') {
+      return false;
+    }
+    var key = stylesheetKey(document_);
+    var cached = ANIMATION_SHEETS.get(document_);
+    if (cached !== undefined && cached.key === key) {
+      return cached.value;
+    }
+    var value = false;
+    var nodes = document_.querySelectorAll('style,link');
+    for (var index = 0; index < nodes.length; index++) {
+      var node = nodes[index];
+      var text = node.localName === 'style'
+        ? (typeof node.textContent === 'string' ? node.textContent : '')
+        : linkCssText(node);
+      if (text && /@keyframes|animation\s*:|transition\s*:/i.test(String(text))) {
+        value = true;
+        break;
+      }
+    }
+    ANIMATION_SHEETS.set(document_, {key: key, value: value});
+    return value;
+  }
+
+  function elementHasAnimations(element) {
+    if (element === null || element === undefined || element.nodeType !== 1) {
+      return false;
+    }
+    if (element.namespaceURI === SVG_NS) return true;
+    if (typeof globalThis.__zipElementHasAnimations === 'function' &&
+        globalThis.__zipElementHasAnimations(element)) {
+      return true;
+    }
+    var styleText = textOf(element);
+    if (styleText && /animation|transition/i.test(styleText)) return true;
+    var document_ = element.ownerDocument || globalThis.document;
+    return document_ ? documentHasAnimations(document_) : false;
+  }
+
   var SNAPSHOT_SHEETS = null;
   function stylesheetItems(element) {
     if (SNAPSHOT_SHEETS !== null) {
@@ -1709,6 +2079,9 @@ const CLASSES: &str = r#"
       if (snapshotCached !== undefined) return snapshotCached;
     }
     var items = [];
+    var animated = !SKIP_ANIMATED_LOOKUP &&
+      typeof globalThis.__zipSvgAnimatedValue === 'function' &&
+      elementHasAnimations(element);
     var rules = documentStylesheets(element);
     for (var index = 0; index < rules.length; index++) {
       var selectors = rules[index].selectorText.split(',');
@@ -1747,7 +2120,7 @@ const CLASSES: &str = r#"
             var classMatch = /^\.([A-Za-z_][A-Za-z0-9_-]*)$/.exec(selector);
             if (classMatch !== null) {
               var classText = element.getAttribute('class');
-              if (typeof globalThis.__zipSvgAnimatedValue === 'function') {
+              if (animated) {
                 try {
                   var animatedClass = globalThis.__zipSvgAnimatedValue(element, 'class');
                   if (animatedClass !== null && animatedClass !== undefined) classText = String(animatedClass);
@@ -1980,7 +2353,8 @@ const CLASSES: &str = r#"
   var SKIP_ANIMATED_LOOKUP = false;
   function elementRaw(element, name, includeAttribute) {
     if (element === null || element === undefined || element.nodeType !== 1) return null;
-    if (!SKIP_ANIMATED_LOOKUP && typeof globalThis.__zipSvgAnimatedValue === 'function') {
+    if (!SKIP_ANIMATED_LOOKUP && typeof globalThis.__zipSvgAnimatedValue === 'function' &&
+        elementHasAnimations(element)) {
       try {
         var animated = globalThis.__zipSvgAnimatedValue(element, name === 'path-length' ? 'pathLength' : name);
         if (animated !== null && animated !== undefined) {
@@ -2216,6 +2590,9 @@ const CLASSES: &str = r#"
       if (name === 'width' || name === 'height') {
         normalized = normalizeLength(def, text, mode, {fontSize: 16});
       } else {
+        if (name === 'path-length' && /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(text)) {
+          text += 'px';
+        }
         normalized = normalizeSvgSpecified(name, text, mode);
       }
       if (normalized !== null) return normalized;
@@ -2421,7 +2798,8 @@ const CLASSES: &str = r#"
     }
     if (find(items, 'display') === -1) {
       var displayValue = defaultDisplay(element);
-      if (typeof globalThis.__zipSvgAnimatedValue === 'function') {
+      if (typeof globalThis.__zipSvgAnimatedValue === 'function' &&
+          elementHasAnimations(element)) {
         try {
           var animatedDisplay = globalThis.__zipSvgAnimatedValue(element, 'display');
           if (animatedDisplay !== null && animatedDisplay !== undefined &&
@@ -2496,7 +2874,19 @@ const CLASSES: &str = r#"
         if (hlNormalized !== null) items[hlPos].value = hlNormalized;
       }
     }
-    if (element.namespaceURI === SVG_NS || typeof globalThis.__zipSvgAnimatedValue === 'function') {
+    var needsSvgBlock = element.namespaceURI === SVG_NS;
+    if (!needsSvgBlock && typeof globalThis.__zipSvgAnimatedValue === 'function') {
+      for (var inlineIndex = 0; inlineIndex < inline.length; inlineIndex++) {
+        if (SVG_DEFS[inline[inlineIndex].name] !== undefined) {
+          needsSvgBlock = true;
+          break;
+        }
+      }
+      if (!needsSvgBlock && elementHasAnimations(element)) {
+        needsSvgBlock = true;
+      }
+    }
+    if (needsSvgBlock) {
       var fontSize = preFontSize;
       var viewport = svgViewportSize(element);
       var displayPosition = find(items, 'display');
@@ -3004,7 +3394,8 @@ const CLASSES: &str = r#"
         }
         if (find(items, 'display') === -1) {
           var displayValue = defaultDisplay(element);
-          if (typeof globalThis.__zipSvgAnimatedValue === 'function') {
+          if (typeof globalThis.__zipSvgAnimatedValue === 'function' &&
+              elementHasAnimations(element)) {
             try {
               var animatedDisplay = globalThis.__zipSvgAnimatedValue(element, 'display');
               if (animatedDisplay !== null && animatedDisplay !== undefined &&

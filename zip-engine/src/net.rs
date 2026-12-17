@@ -190,7 +190,13 @@ impl HttpNetwork {
         let request = HttpRequest::get(url.as_str()).ok()?;
         let fetched = self
             .client
-            .send_referring_from(request, RedirectPolicy::Follow, None, referrer, referrer_policy)
+            .send_referring_from(
+                request,
+                RedirectPolicy::Follow,
+                None,
+                referrer,
+                referrer_policy,
+            )
             .ok()?;
         Some(Response {
             status: fetched.response.status,

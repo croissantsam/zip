@@ -31,6 +31,7 @@ mod intrinsic;
 mod lines;
 mod style;
 
+use crate::font::FontSet;
 use crate::{Containing, ContainingBlock, ContentRect, Flow, TextRun};
 use collect::{Pending, Token};
 use emit::{Frame, Sink, emit};
@@ -51,6 +52,7 @@ use zip_style::{ComputedStyles, PropertyId};
 /// holds block children keeps the layout of its inline content alone, because
 /// there is no box list to lay the blocks into. A caller that has the flow
 /// calls [`layout_inline_in`] instead.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn layout_inline(
     document: &Document,
     styles: &ComputedStyles<'_>,
@@ -58,11 +60,12 @@ pub(crate) fn layout_inline(
     x: f32,
     y: f32,
     width: f32,
+    fonts: &FontSet,
     runs: &mut Vec<TextRun>,
 ) -> f32 {
     let mut sink = Sink::Runs(runs);
     layout(
-        document, styles, node, x, y, width, None, None, None, None, &mut sink,
+        document, styles, node, x, y, width, fonts, None, None, None, None, &mut sink,
     )
 }
 
@@ -86,6 +89,7 @@ pub(crate) fn layout_inline_in<'f>(
     clip: Option<[f32; 4]>,
     flow: &mut Flow<'f>,
 ) -> f32 {
+    let fonts = flow.fonts;
     let mut sink = Sink::Flow(flow);
     layout(
         document,
@@ -94,6 +98,7 @@ pub(crate) fn layout_inline_in<'f>(
         x,
         y,
         width,
+        fonts,
         Some(containing),
         Some(own),
         Some(outside),
@@ -112,13 +117,14 @@ fn layout<'f>(
     x: f32,
     y: f32,
     width: f32,
+    fonts: &FontSet,
     containing: Option<Containing>,
     own: Option<&crate::float::Floats>,
     outside: Option<&crate::float::Floats>,
     clip: Option<[f32; 4]>,
     sink: &mut Sink<'_, 'f>,
 ) -> f32 {
-    let (style, text) = block_style(document, styles, node);
+    let (style, text) = block_style(document, styles, node, fonts);
     let mut tokens = Vec::new();
     let mut pending = Pending::default();
     let children = document.node(node).map(|node| node.children());
@@ -130,6 +136,7 @@ fn layout<'f>(
             &style,
             &text,
             width.max(0.0),
+            fonts,
             &mut tokens,
             &mut pending,
         );
@@ -142,7 +149,7 @@ fn layout<'f>(
     // a scratch flow, so the box has its height before the line is built.
     if let Sink::Flow(flow) = sink {
         let viewport = flow.viewport;
-        measure(document, styles, &mut tokens, viewport);
+        measure(document, styles, &mut tokens, viewport, fonts);
     }
     let content_width = width.max(0.0);
     let indent = text_indent(styles.get(node), content_width, style.font_size);
@@ -153,9 +160,9 @@ fn layout<'f>(
             .eq_ignore_ascii_case("balance")
     });
     let lines = if balance {
-        lines::build_balanced(&tokens, content_width, indent)
+        lines::build_balanced(&tokens, content_width, indent, fonts)
     } else {
-        lines::build(&tokens, content_width, indent)
+        lines::build(&tokens, content_width, indent, fonts)
     };
     // A right to left block mirrors its lines, so the alignment keeps naming
     // the start and the end, never the left and the right.
@@ -206,7 +213,7 @@ fn layout<'f>(
         clip,
         obstacles,
     };
-    emit(&lines, &frame, document, styles, sink)
+    emit(&lines, &frame, document, styles, fonts, sink)
 }
 
 /// The preferred width of the content of a block, for a float that shrinks
@@ -219,8 +226,9 @@ pub(crate) fn max_content_width(
     styles: &ComputedStyles<'_>,
     node: NodeId,
     available: f32,
+    fonts: &FontSet,
 ) -> f32 {
-    let (style, text) = block_style(document, styles, node);
+    let (style, text) = block_style(document, styles, node, fonts);
     if let Some((intrinsic, _)) = crate::contain_intrinsic_size(styles.get(node)) {
         return intrinsic;
     }
@@ -241,6 +249,7 @@ pub(crate) fn max_content_width(
                 &style,
                 &text,
                 available.max(0.0),
+                fonts,
                 &mut tokens,
                 &mut pending,
             );
@@ -251,9 +260,9 @@ pub(crate) fn max_content_width(
         // The first line of the max-content measure carries the text indent.
         let indent = text_indent(styles.get(node), available.max(0.0), style.font_size);
         let preferred = if indent.hang_first || indent.hang_last {
-            intrinsic::hanging_width(&tokens, indent.hang_first, indent.hang_last)
+            intrinsic::hanging_width(&tokens, indent.hang_first, indent.hang_last, fonts)
         } else {
-            intrinsic::preferred_width(&tokens)
+            intrinsic::preferred_width(&tokens, fonts)
         };
         widest = (preferred + indent.first).max(0.0);
     }
@@ -269,7 +278,7 @@ pub(crate) fn max_content_width(
         let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
         let width = match crate::length(computed, PropertyId::Width) {
             Some(crate::Length::Auto) | None => {
-                max_content_width(document, styles, child, base) + edges
+                max_content_width(document, styles, child, base, fonts) + edges
             }
             Some(_) => metrics.content_width + edges,
         };
@@ -288,8 +297,9 @@ pub(crate) fn min_content_width(
     styles: &ComputedStyles<'_>,
     node: NodeId,
     available: f32,
+    fonts: &FontSet,
 ) -> f32 {
-    let (style, text) = block_style(document, styles, node);
+    let (style, text) = block_style(document, styles, node, fonts);
     if let Some((intrinsic, _)) = crate::contain_intrinsic_size(styles.get(node)) {
         return intrinsic;
     }
@@ -310,6 +320,7 @@ pub(crate) fn min_content_width(
                 &style,
                 &text,
                 available.max(0.0),
+                fonts,
                 &mut tokens,
                 &mut pending,
             );
@@ -317,7 +328,7 @@ pub(crate) fn min_content_width(
     }
     let mut narrowest = 0.0f32;
     if !tokens.is_empty() {
-        narrowest = intrinsic::min_content_width(&tokens);
+        narrowest = intrinsic::min_content_width(&tokens, fonts);
     }
     let base = available.max(0.0);
     for child in crate::flow::inline_blocks::children(document, styles, node) {
@@ -331,7 +342,7 @@ pub(crate) fn min_content_width(
         let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
         let width = match crate::length(computed, PropertyId::Width) {
             Some(crate::Length::Auto) | None => {
-                min_content_width(document, styles, child, base) + edges
+                min_content_width(document, styles, child, base, fonts) + edges
             }
             Some(_) => metrics.content_width + edges,
         };
@@ -350,14 +361,15 @@ fn measure(
     styles: &ComputedStyles<'_>,
     tokens: &mut [Token],
     viewport: ViewportSize,
+    fonts: &FontSet,
 ) {
     for token in tokens {
         let Token::Inline(inside) = token else {
             continue;
         };
-        measure(document, styles, &mut inside.tokens, viewport);
+        measure(document, styles, &mut inside.tokens, viewport, fonts);
         if inside.has_blocks() {
-            let height = measure_blocks(document, styles, inside, viewport);
+            let height = measure_blocks(document, styles, inside, viewport, fonts);
             inside.set_blocks_height(height);
         }
     }
@@ -374,8 +386,9 @@ fn measure_blocks(
     styles: &ComputedStyles<'_>,
     inside: &InlineBox,
     viewport: ViewportSize,
+    fonts: &FontSet,
 ) -> f32 {
-    let width = inside.width().max(0.0);
+    let width = inside.width(fonts).max(0.0);
     let padding = inside.padding();
     let border = inside.border();
     let content = ContentRect {
@@ -394,6 +407,8 @@ fn measure_blocks(
     let mut boxes = Vec::new();
     let mut runs = Vec::new();
     let mut rules = Vec::new();
+    let image_sizes = std::collections::HashMap::new();
+    let mut image_urls = Vec::new();
     let mut scratch = Flow {
         boxes: &mut boxes,
         runs: &mut runs,
@@ -401,6 +416,9 @@ fn measure_blocks(
         side_borders: false,
         defer_absolute: true,
         viewport,
+        fonts,
+        image_sizes: &image_sizes,
+        image_urls: &mut image_urls,
     };
     crate::layout_children(
         document,

@@ -15,6 +15,7 @@ mod value;
 pub(super) use align::{Alignment, alignment, justifies_all, last_alignment};
 pub(super) use rtl::{is_rtl, is_rtl_character};
 
+use crate::font::FontSet;
 use crate::types::InlinePaint;
 use crate::{Decoration, color, pixel};
 use value::{
@@ -100,11 +101,22 @@ pub(super) enum TextTransform {
     FullWidth,
 }
 
+/// Which font a stretch of text draws with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum FaceKind {
+    /// Ahem, the test font of WPT: a square of the font size per glyph.
+    Ahem,
+    /// A real face registered on the page, by its index.
+    Face(u16),
+}
+
 /// The style of one stretch of inline text.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct TextStyle {
     /// Font size in CSS pixels, which is the width and the height of a glyph.
     pub(super) font_size: f32,
+    /// The face the text draws with.
+    pub(super) face: FaceKind,
     /// Height of the line box this text asks for, in CSS pixels.
     pub(super) line_height: f32,
     /// Extra space after every character, in CSS pixels.
@@ -194,12 +206,62 @@ fn transform(text: &str) -> TextTransform {
     }
 }
 
+/// Picks the face of a text style from its `font-family` list.
+///
+/// The list is tried in order: `Ahem` picks the synthetic test font, a generic
+/// family picks the default font of the page, and a family the page has no
+/// font for is skipped. When no family matches, the page default is used, or
+/// Ahem when the page has no default font.
+fn choose_face(families: &str, fonts: &FontSet) -> FaceKind {
+    let default = fonts.default_font();
+    for family in families.split(',') {
+        let family = family.trim().trim_matches(['"', '\'']).trim();
+        if family.eq_ignore_ascii_case("ahem") {
+            return FaceKind::Ahem;
+        }
+        if let Some(id) = fonts.face_for_family(family) {
+            return FaceKind::Face(id);
+        }
+        let generic = family.is_empty()
+            || matches!(
+                family.to_ascii_lowercase().as_str(),
+                "serif"
+                    | "sans-serif"
+                    | "monospace"
+                    | "cursive"
+                    | "fantasy"
+                    | "system-ui"
+                    | "ui-serif"
+                    | "ui-sans-serif"
+                    | "ui-monospace"
+                    | "ui-rounded"
+                    | "math"
+                    | "emoji"
+                    | "fangsong"
+                    | "initial"
+                    | "inherit"
+            );
+        if generic && let Some(id) = default {
+            return FaceKind::Face(id);
+        }
+    }
+    match default {
+        Some(id) => FaceKind::Face(id),
+        None => FaceKind::Ahem,
+    }
+}
+
 impl TextStyle {
     /// Reads the text properties of one element whose font size is resolved.
-    fn read(style: Option<&ComputedStyle<'_>>, font_size: f32) -> Self {
+    fn read(style: Option<&ComputedStyle<'_>>, font_size: f32, fonts: &FontSet) -> Self {
         let Some(style) = style else {
+            let face = match fonts.default_font() {
+                Some(id) => FaceKind::Face(id),
+                None => FaceKind::Ahem,
+            };
             return Self {
                 font_size,
+                face,
                 line_height: font_size * NORMAL_LINE_HEIGHT,
                 letter_spacing: 0.0,
                 word_spacing: 0.0,
@@ -239,6 +301,7 @@ impl TextStyle {
             || word_break.eq_ignore_ascii_case("break-word");
         Self {
             font_size,
+            face: choose_face(style.get(PropertyId::FontFamily), fonts),
             line_height: line_height(style.get(PropertyId::LineHeight), font_size),
             letter_spacing: spacing(style.get(PropertyId::LetterSpacing), font_size),
             word_spacing: spacing(style.get(PropertyId::WordSpacing), font_size),
@@ -297,9 +360,13 @@ impl TextStyle {
         })
     }
 
-    /// The advance of one glyph: the font size plus the letter spacing.
-    pub(super) fn glyph_width(self) -> f32 {
-        (self.font_size + self.letter_spacing).max(0.0)
+    /// The advance of one glyph of `character`, spacing included.
+    pub(super) fn glyph_width(self, character: char, fonts: &FontSet) -> f32 {
+        let body = match self.face {
+            FaceKind::Ahem => self.font_size,
+            FaceKind::Face(id) => fonts.advance(id, character, self.font_size),
+        };
+        (body + self.letter_spacing).max(0.0)
     }
 
     /// The letter spacing this style adds after a character.
@@ -312,18 +379,30 @@ impl TextStyle {
 
     /// The width of the glyph itself, without the letter spacing that follows
     /// it. A line can end after this width: its spacing falls off the end.
-    pub(super) fn glyph_body(self) -> f32 {
-        self.glyph_width() - self.spacing_after()
+    pub(super) fn glyph_body(self, character: char, fonts: &FontSet) -> f32 {
+        self.glyph_width(character, fonts) - self.spacing_after()
     }
 
     /// The width of a space without the letter spacing that follows it.
-    pub(super) fn space_body(self) -> f32 {
-        (self.space_width() - self.spacing_after()).max(0.0)
+    pub(super) fn space_body(self, fonts: &FontSet) -> f32 {
+        (self.space_width(fonts) - self.spacing_after()).max(0.0)
     }
 
     /// The advance of one space, which paints nothing in Ahem.
-    pub(super) fn space_width(self) -> f32 {
-        (self.font_size + self.letter_spacing + self.word_spacing).max(0.0)
+    pub(super) fn space_width(self, fonts: &FontSet) -> f32 {
+        let body = match self.face {
+            FaceKind::Ahem => self.font_size,
+            FaceKind::Face(id) => fonts.advance(id, ' ', self.font_size),
+        };
+        (body + self.letter_spacing + self.word_spacing).max(0.0)
+    }
+
+    /// The real face of the style, or `None` for synthetic Ahem glyphs.
+    pub(super) fn face_id(self) -> Option<u16> {
+        match self.face {
+            FaceKind::Ahem => None,
+            FaceKind::Face(id) => Some(id),
+        }
     }
 }
 
@@ -335,6 +414,7 @@ pub(super) fn block_style(
     document: &Document,
     styles: &ComputedStyles<'_>,
     node: NodeId,
+    fonts: &FontSet,
 ) -> (TextStyle, String) {
     let mut chain = Vec::new();
     let mut current = Some(node);
@@ -352,7 +432,7 @@ pub(super) fn block_style(
     }
     // The box of a block paints its own background and border, so its text
     // runs must not paint a second fragment around themselves.
-    let mut style = TextStyle::read(styles.get(node), size);
+    let mut style = TextStyle::read(styles.get(node), size, fonts);
     style.paint = None;
     style.left_padding = 0.0;
     style.right_padding = 0.0;
@@ -377,9 +457,10 @@ pub(super) fn resolve(
     style: Option<&ComputedStyle<'_>>,
     parent: &TextStyle,
     parent_text: &str,
+    fonts: &FontSet,
 ) -> (TextStyle, String) {
     let (size, text) = resolve_size(style, parent.font_size, parent_text);
-    (TextStyle::read(style, size), text)
+    (TextStyle::read(style, size, fonts), text)
 }
 
 /// Resolves a `font-size` against the size of the parent, with its text.

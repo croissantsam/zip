@@ -47,6 +47,10 @@
     var value = parseNumberText(attributeText(element, name), basis);
     return value === null ? fallback : value;
   }
+  function presentationLength(element, name, fallback, basis) {
+    var value = parseNumberText(presentation(element, name), basis);
+    return value === null ? fallback : value;
+  }
   function presentation(element, name) {
     var animated = animatedValue(element, name);
     if (animated !== null) return animated;
@@ -218,8 +222,8 @@
       var value = parseNumberText(trimmed, basis);
       return value !== null && value >= 0 ? value : null;
     }
-    var rx = one(attributeText(element, 'rx'), viewport.width);
-    var ry = one(attributeText(element, 'ry'), viewport.height);
+    var rx = one(presentation(element, 'rx'), viewport.width);
+    var ry = one(presentation(element, 'ry'), viewport.height);
     if (rx === null && ry === null) return null;
     if (rx === null) rx = ry;
     if (ry === null) ry = rx;
@@ -329,8 +333,8 @@
     var name = element.localName;
     if (name === 'line') {
       return globalThis.__zipSvgLineGeometry(
-        attrLength(element, 'x1', 0), attrLength(element, 'y1', 0),
-        attrLength(element, 'x2', 0), attrLength(element, 'y2', 0));
+        presentationLength(element, 'x1', 0), presentationLength(element, 'y1', 0),
+        presentationLength(element, 'x2', 0), presentationLength(element, 'y2', 0));
     }
     if (name === 'polyline' || name === 'polygon') {
       return globalThis.__zipSvgPolyGeometry(pointsOf(element), name === 'polygon');
@@ -338,10 +342,10 @@
     if (name === 'path') return globalThis.__zipSvgPathGeometry(pathData(element));
     if (name === 'rect') {
       var viewport = viewportSize(element);
-      var x = attrLength(element, 'x', 0, viewport.width);
-      var y = attrLength(element, 'y', 0, viewport.height);
-      var width = attrLength(element, 'width', 0, viewport.width);
-      var height = attrLength(element, 'height', 0, viewport.height);
+      var x = presentationLength(element, 'x', 0, viewport.width);
+      var y = presentationLength(element, 'y', 0, viewport.height);
+      var width = presentationLength(element, 'width', 0, viewport.width);
+      var height = presentationLength(element, 'height', 0, viewport.height);
       if (!(width > 0) || !(height > 0)) return null;
       var radii = ellipseRadii(element);
       if (radii !== null) {
@@ -364,17 +368,17 @@
       return rectGeometry(x, y, width, height);
     }
     if (name === 'circle') {
-      var cx = attrLength(element, 'cx', 0);
-      var cy = attrLength(element, 'cy', 0);
-      var r = attrLength(element, 'r', 0);
+      var cx = presentationLength(element, 'cx', 0);
+      var cy = presentationLength(element, 'cy', 0);
+      var r = presentationLength(element, 'r', 0);
       if (!(r > 0)) return null;
       return ellipseGeometry(cx, cy, r, r);
     }
     if (name === 'ellipse') {
       var radii = ellipseRadii(element);
       if (radii === null) return null;
-      return ellipseGeometry(attrLength(element, 'cx', 0),
-                             attrLength(element, 'cy', 0), radii.rx, radii.ry);
+      return ellipseGeometry(presentationLength(element, 'cx', 0),
+                             presentationLength(element, 'cy', 0), radii.rx, radii.ry);
     }
     return null;
   }
@@ -386,34 +390,34 @@
     var name = element.localName;
     if (name === 'rect') {
       var viewport = viewportSize(element);
-      var x = ox + attrLength(element, 'x', 0, viewport.width) * sx;
-      var y = oy + attrLength(element, 'y', 0, viewport.height) * sy;
-      var width = attrLength(element, 'width', 0, viewport.width) * sx;
-      var height = attrLength(element, 'height', 0, viewport.height) * sy;
+      var x = ox + presentationLength(element, 'x', 0, viewport.width) * sx;
+      var y = oy + presentationLength(element, 'y', 0, viewport.height) * sy;
+      var width = presentationLength(element, 'width', 0, viewport.width) * sx;
+      var height = presentationLength(element, 'height', 0, viewport.height) * sy;
       if (width <= 0 || height <= 0) return null;
       return boxOf(x, y, width, height);
     }
     if (name === 'circle') {
-      var cx = ox + attrLength(element, 'cx', 0) * sx;
-      var cy = oy + attrLength(element, 'cy', 0) * sy;
-      var r = attrLength(element, 'r', 0);
+      var cx = ox + presentationLength(element, 'cx', 0) * sx;
+      var cy = oy + presentationLength(element, 'cy', 0) * sy;
+      var r = presentationLength(element, 'r', 0);
       if (r <= 0) return null;
       var rx = r * sx, ry = r * sy;
       return boxOf(cx - rx, cy - ry, 2 * rx, 2 * ry);
     }
     if (name === 'ellipse') {
-      var ex = ox + attrLength(element, 'cx', 0) * sx;
-      var ey = oy + attrLength(element, 'cy', 0) * sy;
+      var ex = ox + presentationLength(element, 'cx', 0) * sx;
+      var ey = oy + presentationLength(element, 'cy', 0) * sy;
       var radii = ellipseRadii(element);
       if (radii === null) return null;
       var erxScaled = radii.rx * sx, eryScaled = radii.ry * sy;
       return boxOf(ex - erxScaled, ey - eryScaled, 2 * erxScaled, 2 * eryScaled);
     }
     if (name === 'line') {
-      var x1 = ox + attrLength(element, 'x1', 0) * sx;
-      var y1 = oy + attrLength(element, 'y1', 0) * sy;
-      var x2 = ox + attrLength(element, 'x2', 0) * sx;
-      var y2 = oy + attrLength(element, 'y2', 0) * sy;
+      var x1 = ox + presentationLength(element, 'x1', 0) * sx;
+      var y1 = oy + presentationLength(element, 'y1', 0) * sy;
+      var x2 = ox + presentationLength(element, 'x2', 0) * sx;
+      var y2 = oy + presentationLength(element, 'y2', 0) * sy;
       return boxOf(Math.min(x1, x2), Math.min(y1, y2),
                    Math.abs(x2 - x1), Math.abs(y2 - y1));
     }

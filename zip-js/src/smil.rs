@@ -1489,7 +1489,7 @@ const SOURCE: &str = r#"
   }
 
   function byValue(fromText, byText, attr, element) {
-    if (attr === 'd') {
+    if (attr === 'd' || attr === 'path') {
       if (String(fromText).trim() === '0') return scalePathData(byText, 1);
       return addPathData(fromText, byText, element);
     }
@@ -1545,7 +1545,7 @@ const SOURCE: &str = r#"
   }
 
   function addAnimationValues(baseText, valueText, attr, element) {
-    if (attr === 'd') return addPathData(baseText, valueText, element);
+    if (attr === 'd' || attr === 'path') return addPathData(baseText, valueText, element);
     var result = byValue(baseText, valueText, attr, element);
     if (result !== null) return result;
     if (attr === 'points' || attr === 'viewBox') {
@@ -1576,7 +1576,7 @@ const SOURCE: &str = r#"
       }
       return progress === 0 ? fromText : toText;
     }
-    if (attr === 'd') return interpolatePathData(fromText, toText, progress, element);
+    if (attr === 'd' || attr === 'path') return interpolatePathData(fromText, toText, progress, element);
     if (isLengthListContext(attr, element)) {
       var fromList = parseLengthListInfo(fromText, attr, element);
       var toList = parseLengthListInfo(toText, attr, element);
@@ -2004,7 +2004,7 @@ const SOURCE: &str = r#"
     return true;
   }
   function valuesInterpolable(fromText, toText, attr, element) {
-    if (fromText === toText || attr === 'd') return true;
+    if (fromText === toText || attr === 'd' || attr === 'path') return true;
     if (attr === 'orient' || ANGLE_ATTRIBUTES[attr]) {
       return parseAngleValue(fromText) !== null && parseAngleValue(toText) !== null;
     }
@@ -2151,7 +2151,7 @@ const SOURCE: &str = r#"
         } else if (toAttr !== null) values = [base, toAttr];
         else return null;
       }
-      if (attr === 'd' && by !== null && from === null && toAttr === null && values.length === 2 &&
+      if ((attr === 'd' || attr === 'path') && by !== null && from === null && toAttr === null && values.length === 2 &&
           (by !== null && animation.getAttribute('values') === null)) {
         var hasByOnly = animation.getAttribute('from') === null &&
           animation.getAttribute('to') === null && animation.getAttribute('values') === null;
@@ -2589,8 +2589,24 @@ const SOURCE: &str = r#"
       var root = roots[r];
       var state = ROOT_STATE.get(root);
       if (state === undefined) state = stateOf(root);
-      if (state.paused) continue;
       if (!hasWatchers(root)) continue;
+      if (state.paused) {
+        var pausedTime = currentTime(root);
+        var pausedAnimations = allAnimations(root);
+        for (var pa = 0; pa < pausedAnimations.length; pa++) {
+          var pausedAnimation = pausedAnimations[pa];
+          var pausedInfo = intervalAt(pausedAnimation, root, pausedTime, 0, false);
+          if (pausedInfo === null || pausedTime < pausedInfo.start ||
+              pausedTime >= pausedInfo.end) continue;
+          var pausedKey = 'begin:' + intervalKey(pausedInfo);
+          var pausedRuntime = runtimeOf(pausedAnimation);
+          if (pausedRuntime.states[pausedKey] !== true) {
+            pausedRuntime.states[pausedKey] = true;
+            deferEvent(pausedAnimation, 'beginEvent');
+          }
+        }
+        continue;
+      }
       var time = currentTime(root);
       var old = state.lastCheck;
       if (time > old) {

@@ -360,6 +360,15 @@ fn replacement(key: &str, request: &Request, ports: Ports) -> String {
         // origins and same-site relationships it gets under wptserve.
         "host" => HOST.to_owned(),
         "location" => format!("{}://{HOST}:{port}{}", request.scheme, request.path()),
+        key if key.starts_with("location[") && key.ends_with(']') => {
+            match &key["location[".len()..key.len() - 1] {
+                "scheme" => request.scheme.to_owned(),
+                "host" => HOST.to_owned(),
+                "port" => port.to_string(),
+                "server" => format!("{HOST}:{port}"),
+                _ => String::new(),
+            }
+        }
         "scheme" => request.scheme.to_owned(),
         "path" => request.path().to_owned(),
         "query" => request.query().to_owned(),

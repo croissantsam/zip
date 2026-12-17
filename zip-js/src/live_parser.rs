@@ -78,6 +78,8 @@ struct LiveHtmlSink {
     pending_template: Option<NodeId>,
     pending_removals: Vec<NodeId>,
     pending_metas: Vec<NodeId>,
+    parser_forms: Vec<(NodeId, NodeId)>,
+    synced_forms: usize,
 }
 
 impl LiveHtmlSink {
@@ -100,6 +102,8 @@ impl LiveHtmlSink {
             pending_template: None,
             pending_removals: Vec::new(),
             pending_metas: Vec::new(),
+            parser_forms: Vec::new(),
+            synced_forms: 0,
         }
     }
 
@@ -304,6 +308,10 @@ impl TreeSink for LiveHtmlSink {
             self.last_script = Some(node);
         }
         node
+    }
+
+    fn associate_form_control(&mut self, control: Self::Node, form: Self::Node) {
+        self.parser_forms.push((control, form));
     }
 
     fn create_text(&mut self, text: &str) -> Self::Node {
@@ -951,6 +959,7 @@ fn run_html_script(
 ) -> Option<String> {
     let script = sink.last_script.take();
     let previous = enter_parser_document(&mut sink.document, Document::new())?;
+    sync_parser_forms(scope, sink);
     begin_parser_writes();
     // A script inside a template is inert until a patch moves it into the
     // document. A patch that already moved a script runs it before the next
@@ -977,10 +986,9 @@ fn run_html_script(
             continue;
         }
         if let Some(node) = script {
-            let connected = super::with_session(|session| {
-                session.document.document_of(node).is_some()
-            })
-            .unwrap_or(true);
+            let connected =
+                super::with_session(|session| session.document.document_of(node).is_some())
+                    .unwrap_or(true);
             if connected && !in_template_contents(&sink.document, node) {
                 run_script_node(scope, node, source);
             }
@@ -1022,6 +1030,7 @@ pub(crate) fn parse_html_live(scope: &mut PinScope<'_, '_>, input: &str) {
     super::with_session_mut(|session| {
         session.document = std::mem::replace(&mut sink.document, Document::new());
     });
+    sync_parser_forms(scope, &mut sink);
     flush_pending(scope, &mut sink.pending);
     flush_metas(scope, &mut sink.pending_metas);
     let patched = std::mem::take(&mut sink.patched_elements);
@@ -1044,6 +1053,40 @@ pub(crate) fn parse_html_live(scope: &mut PinScope<'_, '_>, input: &str) {
     );
     scope.perform_microtask_checkpoint();
     super::connection::mark_subtree(root);
+}
+
+/// Installs the parser associations created since the last sync into the
+/// JavaScript form-owner state.
+fn sync_parser_forms(scope: &mut PinScope<'_, '_>, sink: &mut LiveHtmlSink) {
+    if sink.synced_forms >= sink.parser_forms.len() {
+        return;
+    }
+    let pending: Vec<(NodeId, NodeId)> = sink.parser_forms[sink.synced_forms..].to_vec();
+    sink.synced_forms = sink.parser_forms.len();
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = v8::String::new(scope, "__zipParserAssociate") else {
+        return;
+    };
+    let Some(value) = global.get(scope, key.into()) else {
+        return;
+    };
+    let Ok(function) = v8::Local::<v8::Function>::try_from(value) else {
+        return;
+    };
+    for (control, form) in pending {
+        let control_object = super::bindings::node_object(scope, control);
+        let form_object = super::bindings::node_object(scope, form);
+        let result = {
+            let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+            let try_catch = try_catch.init();
+            function.call(
+                &try_catch,
+                global.into(),
+                &[control_object.into(), form_object.into()],
+            )
+        };
+        let _ = result;
+    }
 }
 
 /// The XML parser hooks of a live parse.
@@ -1093,6 +1136,10 @@ impl XmlParseHooks for LiveXmlHooks<'_, '_, '_> {
 /// Returns whether the XML was well formed.
 pub(crate) fn parse_xml_live(scope: &mut PinScope<'_, '_>, input: &str) -> bool {
     super::realm::reset_document_wrappers(scope);
+    let _ = super::eval_in_scope(
+        scope,
+        "if (globalThis.__zipBeginParse) { globalThis.__zipBeginParse(); }",
+    );
     let mut document = Document::new_xml();
     let root = document.root();
     let mut hooks = LiveXmlHooks {
@@ -1109,6 +1156,10 @@ pub(crate) fn parse_xml_live(scope: &mut PinScope<'_, '_>, input: &str) -> bool 
     let mut pending = std::mem::take(&mut hooks.pending);
     flush_pending(hooks.scope, &mut pending);
     hooks.scope.perform_microtask_checkpoint();
+    let _ = super::eval_in_scope(
+        scope,
+        "if (globalThis.__zipEndParse) { globalThis.__zipEndParse(); }",
+    );
     super::connection::mark_subtree(final_root);
     parsed
 }

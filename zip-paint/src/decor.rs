@@ -7,7 +7,7 @@
 
 use crate::RgbaImage;
 use crate::rect::{self, Rect};
-use zip_layout::{Decoration, TextRun};
+use zip_layout::{Decoration, FontSet, TextRun};
 
 /// Height of the alphabetic baseline in an em of Ahem.
 const BASELINE: f32 = 0.8;
@@ -20,7 +20,7 @@ const STRIKE: f32 = 0.5;
 /// Consecutive runs on the same baseline with the same decoration form one
 /// group, and one line spans the whole group. A line of a zero width or a
 /// transparent color paints nothing.
-pub(crate) fn paint(image: &mut RgbaImage, runs: &[TextRun]) {
+pub(crate) fn paint(image: &mut RgbaImage, runs: &[TextRun], fonts: &FontSet) {
     let mut index = 0;
     while index < runs.len() {
         let Some(decoration) = runs.get(index).and_then(|run| run.decoration) else {
@@ -34,7 +34,7 @@ pub(crate) fn paint(image: &mut RgbaImage, runs: &[TextRun]) {
             }
             end += 1;
         }
-        paint_group(image, &runs[index..end], &decoration);
+        paint_group(image, &runs[index..end], &decoration, fonts);
         index = end;
     }
 }
@@ -45,7 +45,7 @@ fn same_line(first: &TextRun, second: &TextRun) -> bool {
 }
 
 /// Paints the three lines of one group, one span from the first run to the last.
-fn paint_group(image: &mut RgbaImage, group: &[TextRun], decoration: &Decoration) {
+fn paint_group(image: &mut RgbaImage, group: &[TextRun], decoration: &Decoration, fonts: &FontSet) {
     let (Some(first), Some(last)) = (group.first(), group.last()) else {
         return;
     };
@@ -74,7 +74,10 @@ fn paint_group(image: &mut RgbaImage, group: &[TextRun], decoration: &Decoration
     // there. An underline starts at the baseline and hangs below it, which is
     // what `text-underline-offset: 0` means, and a line-through crosses the
     // middle of the lower half of the em.
-    let baseline = top + (height as f32 * BASELINE).round() as i32;
+    let ascent = first
+        .glyph
+        .map_or(BASELINE, |glyph| fonts.baseline_ratio(glyph.font));
+    let baseline = top + (height as f32 * ascent).round() as i32;
     let underline = baseline;
     let middle = top + (height as f32 * STRIKE).round() as i32;
     if decoration.overline {

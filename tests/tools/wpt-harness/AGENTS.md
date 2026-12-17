@@ -32,8 +32,8 @@ runs promise jobs between steps and page network work advances.
 
 - The server binds `127.0.0.1` only and refuses paths with `..` or empty
   segments, so a test cannot read outside the checkout.
-- Test files and their scripts are loaded over HTTP, or over HTTPS when the
-  file name carries `.https.`. A frame is a second
+-   Test files and their scripts are loaded over HTTP, or over HTTPS when the
+  file name carries `.https.` and the file is a document or a script test. A frame is a second
   document, so the runner gives the page a frame loader that requests the `src`
   from the server with the `zip-net` client, as a browser does. A frame URL is
   either absolute on the server or relative to the test file; a path that walks
@@ -121,6 +121,9 @@ runs promise jobs between steps and page network work advances.
 - The harness keeps the name and message of the first failed test, thrown
   script or timer. `--details` appends it to the file line, and `--failures`
   prints one line per failed file.
+- A Python handler that writes nothing still answers with `200` and an empty
+  body, so `waitForReport` keeps polling instead of treating the empty reply
+  as a server error.
 - A `.headers` sidecar is sent as written. A shorter `Content-Length` cuts the
   body, because no client reads past the declared length and the harness loads
   a document to the end of the stream; `fetch/content-length/content-length.html`
@@ -157,10 +160,12 @@ runs promise jobs between steps and page network work advances.
   for a page API the engine lacks still times out.
 - XML documents (`.xhtml`, `.svg`, `.xml`) run as test documents through the
   XML parser, and a support document with no harness is a skip, not a failure.
-  A `.https.html` test is skipped; a `.https.any.js` or `.https.window.js`
-  test runs from the HTTPS listener. A `.sub.` resource runs: the server fills
-  its `{{...}}` placeholders itself, including `{{header_or_default(name,
-  fallback)}}` with HTML escaping when the named request header is absent.
+  A `.https.html` document is loaded over the HTTPS listener, so its handlers
+  and substitutions see the secure scheme. A `.https.any.js` or
+  `.https.window.js` test runs from the HTTPS listener. A `.sub.` resource
+  runs: the server fills its `{{...}}` placeholders itself, including
+  `{{header_or_default(name, fallback)}}` with HTML escaping when the named
+  request header is absent.
 - The server answers like the WPT server where a case can see it: a `.headers`
   sidecar rewrites the headers of its resource, a `.asis` file goes on the wire
   byte for byte, and a `*.py` handler runs through `python3` with the surface of

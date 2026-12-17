@@ -8,6 +8,7 @@
 use super::control::Control;
 use super::inline_box::InlineBox;
 use super::style::{TextStyle, TextTransform, WhiteSpace, resolve};
+use crate::font::FontSet;
 use crate::is_block_child;
 use zip_dom::{Document, NodeId};
 use zip_style::{ComputedStyles, PropertyId};
@@ -85,6 +86,7 @@ pub(super) fn collect(
     style: &TextStyle,
     size_text: &str,
     base: f32,
+    fonts: &FontSet,
     tokens: &mut Vec<Token>,
     pending: &mut Pending,
 ) {
@@ -137,7 +139,7 @@ pub(super) fn collect(
     if name.eq_ignore_ascii_case("wbr") {
         // A `<wbr>` offers the same break opportunity as a zero width space,
         // without taking room or painting anything.
-        let (child_style, _) = resolve(computed, style, size_text);
+        let (child_style, _) = resolve(computed, style, size_text, fonts);
         pending.emit('\u{200B}', &child_style, tokens);
         flush(tokens);
         tokens.push(Token::ZeroWidth {
@@ -160,7 +162,7 @@ pub(super) fn collect(
         };
         let cols = attribute("cols").unwrap_or(20.0);
         let rows = attribute("rows").unwrap_or(2.0);
-        let (mut child_style, _) = resolve(computed, style, size_text);
+        let (mut child_style, _) = resolve(computed, style, size_text, fonts);
         if child_style.white_space == WhiteSpace::Normal {
             child_style.white_space = WhiteSpace::PreWrap;
         }
@@ -174,6 +176,7 @@ pub(super) fn collect(
             cols,
             rows,
             text,
+            fonts,
         );
         if child_style.left_margin != 0.0 {
             tokens.push(Token::Edge {
@@ -198,7 +201,7 @@ pub(super) fn collect(
     }) {
         // An inline-block is a box in the line, not text: its content sits in
         // that box, so it never joins the line of the block.
-        let inline_block = InlineBox::read(document, styles, node, style, size_text, base);
+        let inline_block = InlineBox::read(document, styles, node, style, size_text, base, fonts);
         tokens.push(Token::Inline(Box::new(inline_block)));
         *pending = Pending::default();
         return;
@@ -206,7 +209,7 @@ pub(super) fn collect(
     if is_block_child(document, node, styles) {
         return;
     }
-    let (child_style, child_text) = resolve(computed, style, size_text);
+    let (child_style, child_text) = resolve(computed, style, size_text, fonts);
     let own_avoid = computed.is_some_and(|computed| {
         computed
             .get(PropertyId::WrapInside)
@@ -232,6 +235,7 @@ pub(super) fn collect(
                 &child_style,
                 &child_text,
                 base,
+                fonts,
                 &mut inner,
                 &mut inner_pending,
             );
@@ -268,6 +272,7 @@ pub(super) fn collect(
             &child_style,
             &child_text,
             base,
+            fonts,
             tokens,
             pending,
         );

@@ -96,13 +96,6 @@ fn classify(name: &str) -> Option<Kind> {
     if name.ends_with(".xhtml") || name.ends_with(".svg") || name.ends_with(".xml") {
         return Some(Kind::XmlDocument);
     }
-    if name.ends_with(".https.html")
-        || name.ends_with(".sub.html")
-        || name.ends_with(".https.htm")
-        || name.ends_with(".sub.htm")
-    {
-        return Some(Kind::Skip("needs HTTPS or server templating"));
-    }
     if name.ends_with(".html") || name.ends_with(".htm") {
         return Some(Kind::Document);
     }

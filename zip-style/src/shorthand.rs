@@ -269,13 +269,15 @@ pub(crate) struct Font<'a> {
     pub(crate) weight: Option<&'a str>,
     /// Style part, from `italic` or `oblique`.
     pub(crate) style: Option<&'a str>,
+    /// Family part, after the size and the optional line height.
+    pub(crate) family: Option<&'a str>,
 }
 
 /// Reads the parts of a `font` value in its simple form.
 ///
 /// The form is `[style] [weight] size[/line-height] family`, which is what a
-/// reftest writes when it names the Ahem font. The family is read but kept
-/// nowhere: the engine draws Ahem and has no other font. A value that starts
+/// reftest writes when it names the Ahem font. The family part is returned as
+/// written, so the text pass can pick the face it names. A value that starts
 /// with a system font keyword, or that names no size, returns nothing, so an
 /// unreadable value never sets a part by accident.
 pub(crate) fn font(value: &str) -> Font<'_> {
@@ -283,7 +285,13 @@ pub(crate) fn font(value: &str) -> Font<'_> {
         .split_once('/')
         .map_or((value, None), |(head, tail)| (head, Some(tail)));
     let mut font = Font::default();
-    for word in words(head) {
+    let mut family_start = None;
+    let mut offset = 0;
+    for word in head.split_whitespace() {
+        let at = head[offset..]
+            .find(word)
+            .map_or(offset, |found| offset + found);
+        offset = at + word.len();
         if word.eq_ignore_ascii_case("italic") || word.eq_ignore_ascii_case("oblique") {
             font.style = Some(word);
         } else if is_font_weight(word) {
@@ -291,7 +299,7 @@ pub(crate) fn font(value: &str) -> Font<'_> {
         } else if font.size.is_none() && (is_pixel(word) || is_percentage(word)) {
             font.size = Some(word);
         } else if font.size.is_some() {
-            // The family starts here, and the crate keeps no font family.
+            family_start = Some(at);
             break;
         } else {
             return Font::default();
@@ -301,10 +309,20 @@ pub(crate) fn font(value: &str) -> Font<'_> {
         return Font::default();
     }
     if let Some(tail) = tail {
-        let Some(line) = words(tail).next().and_then(line_height) else {
+        let mut rest = tail.trim_start();
+        let Some(line) = rest.split_whitespace().next().and_then(line_height) else {
             return Font::default();
         };
         font.line_height = Some(line);
+        rest = rest.get(line.len()..).unwrap_or_default().trim_start();
+        if !rest.is_empty() {
+            font.family = Some(rest.trim_end());
+        }
+    } else if let Some(at) = family_start {
+        let family = head[at..].trim();
+        if !family.is_empty() {
+            font.family = Some(family);
+        }
     }
     font
 }

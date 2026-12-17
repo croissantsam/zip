@@ -90,44 +90,57 @@ pub(crate) fn open_frame_realm<'s>(
         ..Default::default()
     };
     let context = Context::new(scope, options);
-    let global = {
-        let scope = &mut v8::ContextScope::new(scope, context);
-        if let Some(token) = origin_token(scope) {
-            context.set_security_token(token);
-        }
-        super::bindings::install_with_root(scope, context, Some(root))?;
-        super::crypto::install(scope)?;
-        super::named::install(scope)?;
-        super::custom_elements::install(scope)?;
-        super::url_api::install(scope)?;
-        super::search_params::install(scope)?;
-        super::blob::install(scope)?;
-        super::encode::install(scope)?;
-        super::cookie::install(scope)?;
-        super::net::install(scope)?;
-        super::wasm::install(scope)?;
-        super::xhr::install(scope)?;
-        super::events::install(scope)?;
-        super::worker::install(scope)?;
-        super::window::install(scope)?;
-        super::broadcast::install(scope)?;
-        super::history::install(scope)?;
-        super::abort::install(scope)?;
-        super::observable::install(scope)?;
-        super::xpath::install(scope)?;
-        super::serializer::install(scope)?;
-        super::storage::install(scope)?;
-        super::canvas::install(scope)?;
-        super::audio::install(scope)?;
-        super::positional::install(scope)?;
-        super::navigation::install(scope)?;
-        super::streaming::install(scope)?;
-        super::bindings::hide_interfaces(scope)?;
-        context.global(scope)
-    };
+    // Register the realm before installing its globals: the installers wrap
+    // nodes of the frame document, and the wrapper cache chooses a realm from
+    // this table. Without the entry, a node of the frame would take the realm
+    // of the page that parsed the document.
+    DOCUMENT_REALMS.with(|cell| {
+        cell.borrow_mut().remove(&root.get());
+    });
     let handle = Global::new(scope, context);
     FRAME_REALMS.with(|cell| cell.borrow_mut().push((root.get(), handle)));
-    Ok(global)
+    let installed = {
+        let scope = &mut v8::ContextScope::new(scope, context);
+        (|| -> Result<(), ScriptError> {
+            if let Some(token) = origin_token(scope) {
+                context.set_security_token(token);
+            }
+            super::bindings::install_with_root(scope, context, Some(root))?;
+            super::crypto::install(scope)?;
+            super::named::install(scope)?;
+            super::custom_elements::install(scope)?;
+            super::url_api::install(scope)?;
+            super::search_params::install(scope)?;
+            super::blob::install(scope)?;
+            super::encode::install(scope)?;
+            super::cookie::install(scope)?;
+            super::net::install(scope)?;
+            super::wasm::install(scope)?;
+            super::xhr::install(scope)?;
+            super::events::install(scope)?;
+            super::worker::install(scope)?;
+            super::window::install(scope)?;
+            super::broadcast::install(scope)?;
+            super::history::install(scope)?;
+            super::abort::install(scope)?;
+            super::observable::install(scope)?;
+            super::xpath::install(scope)?;
+            super::serializer::install(scope)?;
+            super::storage::install(scope)?;
+            super::canvas::install(scope)?;
+            super::audio::install(scope)?;
+            super::positional::install(scope)?;
+            super::navigation::install(scope)?;
+            super::streaming::install(scope)?;
+            super::bindings::hide_interfaces(scope)?;
+            Ok(())
+        })()
+    };
+    if let Err(error) = installed {
+        FRAME_REALMS.with(|cell| cell.borrow_mut().retain(|(id, _)| *id != root.get()));
+        return Err(error);
+    }
+    Ok(context.global(scope))
 }
 
 /// Runs `source` in the realm of the frame document `root`.
@@ -554,6 +567,7 @@ impl<'a> ScriptRealm<'a> {
         }
         super::initialize_v8();
         let mut isolate = v8::Isolate::new(Default::default());
+        super::es_modules::install(&mut isolate);
         let installed = {
             let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut isolate));
             let scope = &mut handle_scope.init();

@@ -536,7 +536,7 @@ fn layer_from(
 
 /// Returns the area that `background-clip` keeps: the border box, the padding
 /// box or the content box, as `left`, `top`, `right`, `bottom`.
-fn clip_area(
+pub(crate) fn clip_area(
     style: &ComputedStyle<'_>,
     x: f32,
     y: f32,
@@ -605,7 +605,7 @@ fn extent(word: &str, area: f32, font: f32) -> f32 {
 
 /// Returns the offset of the first tile inside its area, from
 /// `background-position`, where a percentage places the free space.
-fn tile_offset(position: &str, free_x: f32, free_y: f32, font: f32) -> (f32, f32) {
+pub(crate) fn tile_offset(position: &str, free_x: f32, free_y: f32, font: f32) -> (f32, f32) {
     let mut words = position.split_whitespace();
     let first = words.next().unwrap_or("0%");
     let second = words.next();
@@ -656,7 +656,7 @@ fn place(word: &str, free: f32, font: f32) -> Option<f32> {
 ///
 /// `space` and `round` repeat like `repeat`: this slice puts the tiles edge to
 /// edge and does not spread the leftover space.
-fn repeat_axes(repeat: &str) -> (bool, bool) {
+pub(crate) fn repeat_axes(repeat: &str) -> (bool, bool) {
     let mut words = repeat.split_whitespace();
     let first = words.next().unwrap_or("repeat");
     let second = words.next();

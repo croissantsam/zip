@@ -48,6 +48,7 @@ pub(super) fn collect(
     node: &zip_dom::Node,
     styles: &ComputedStyles<'_>,
     content: &ContentRect,
+    fonts: &FontSet,
 ) -> Vec<Item> {
     let mut items = Vec::new();
     for child in node.children() {
@@ -74,7 +75,7 @@ pub(super) fn collect(
         };
         let automatic = matches!(declared_width, Some(Length::Auto) | None) && basis.is_none();
         let minimum = if automatic && automatic_minimum(style) {
-            text::min_content_width(document, styles, *child, content.width)
+            text::min_content_width(document, styles, *child, content.width, fonts)
         } else {
             0.0
         };

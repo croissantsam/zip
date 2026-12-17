@@ -12,12 +12,13 @@ It never writes to the WPT checkout and never changes an upstream case.
 
 The engine paints a white canvas, the root or body background and the
 background of block boxes at any depth, with borders, gradients, corner radii,
-text in Ahem metrics, outlines, box shadows and text decoration, so a case
-reaches the comparison when neither page runs a script, needs a resource or an
-element the engine cannot paint, or holds text in another font. The full run of
-`css/` gives 1,390 pass, 1,718 fail and 15,882 skip. On `css/css-images` the 503
-cases give 46 pass, 35 fail and 422 skip; on `css/css-text` the 1,547 cases give
-297 pass, 63 fail and 1,187 skip. `--verify-passes --jobs 4` replays the passes
+text in Ahem metrics or in the suite's default Lato face, outlines, box shadows
+and text decoration, so a case reaches the comparison when neither page needs a
+resource or an element the engine cannot paint, or holds text in another font.
+A page with a script runs it in the engine realm, waits for `load` and
+`reftest-wait`, and paints the final state. The full run of `css/` gives 4,452
+pass, 8,902 fail and 5,636 skip. On `css/css-text` the 1,547 cases give 504
+pass, 438 fail and 605 skip. `--verify-passes --jobs 4` replays the passes
 with Chromium: a pass is a candidate until the browser agrees, because two
 engine renders can agree on the same wrong page. The verified run of the pin
 (before the text lot) confirms 255 of 1,206 passes and disproves 951, mostly
@@ -76,8 +77,11 @@ case a reftest cannot catch on its own: two pages with the same wrong color.
   new options only add output or workers, never a different outcome.
 - Failures are data: the binary exits `0` when the run finished, and
   `zip-conformance compare` decides pass or fail.
-- The runner uses no network, no WebDriver and no script. A scripted case is a
-  skip with a reason.
+- The runner uses no network and no WebDriver. A page with a script runs it in
+  the engine realm: inline and local external scripts, timers and
+  `requestAnimationFrame` on a virtual clock, `load`, and a wait for the removal
+  of `reftest-wait`. A module script, a script that does not finish, or a page
+  that never releases `reftest-wait` keeps the `script` skip.
 - The HTML parser of the `html5lib-parser` brick reads each case into a probe
   tree, so only a real `link` element counts. A link inside a comment, a style
   or a script is text, and a misspelled element such as one upstream `<line>`
@@ -85,9 +89,11 @@ case a reftest cannot catch on its own: two pages with the same wrong color.
 - A comparison of two uniform images is a skip with reason `blank` in both
   modes only when they hold the same color. Two uniform images of different
   colors are a failure, because the pair disagrees.
-- A skip names what it needs: `text` (a font other than Ahem), `script`,
-  `resource` (a file the harness cannot find), `element` (an image, a frame or
-  an inline `svg` that the engine cannot paint), `blank` and `no-reference`.
+- A skip names what it needs: `text` (a font other than Ahem), `script` (a
+  module script, a script that does not finish, or a page that never releases
+  `reftest-wait`), `resource` (a file the harness cannot find), `element` (an
+  image, a frame or an inline `svg` that the engine cannot paint), `blank` and
+  `no-reference`.
 - The Chromium reference is the reference page painted by the browser, not the
   test page: the semantics of `match` and `mismatch` stay WPT's.
 - A screenshot is cached as PNG under `--references`, one file per reference
@@ -105,6 +111,7 @@ uses it; a parsing fix goes into the brick, never into this crate.
 | File | Responsibility |
 |---|---|
 | `src/lib.rs` | Discovery, link lookup, path resolution, render, compare, results file |
+| `src/script.rs` | Script realm, prelude, timers, `reftest-wait` loop, local script loader |
 | `src/tree.rs` | The probe tree that the parser fills |
 | `src/chromium.rs` | Chromium screenshot cache and PNG decode |
 | `src/main.rs` | Command line |

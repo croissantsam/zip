@@ -311,6 +311,7 @@ pub(crate) fn node_append_child(
                 );
             }
             super::super::connection::post_connection(scope, parent, &landed);
+            super::super::interfaces::form_inserted(scope, child);
             return_value.set(node_object(scope, child).into());
         }
         Some(Err(error)) => throw_dom_error(scope, error),
@@ -353,6 +354,7 @@ pub(crate) fn node_remove_child(
                     next,
                 );
             }
+            super::super::interfaces::form_tree_changed(scope, child);
             return_value.set(node_object(scope, child).into());
         }
         Some(Err(error)) => throw_dom_error(scope, error),
@@ -481,6 +483,7 @@ pub(crate) fn node_insert_before(
                 );
             }
             super::super::connection::post_connection(scope, parent, &landed);
+            super::super::interfaces::form_inserted(scope, child);
             return_value.set(node_object(scope, child).into());
         }
         Some(Err(error)) => throw_dom_error(scope, error),
@@ -524,6 +527,7 @@ pub(crate) fn node_remove(
                     next,
                 );
             }
+            super::super::interfaces::form_tree_changed(scope, node);
         }
         Some(Err(error)) => throw_dom_error(scope, error),
         None => {}
@@ -543,6 +547,7 @@ pub(crate) fn node_clone(
     match with_session_mut(|session| dom::clone_node(&mut session.document, node, deep)) {
         Some(Ok(clone)) => {
             super::super::shadow::clone_shadow(scope, node, clone);
+            super::super::interfaces::copy_clone_state(scope, node, clone);
             return_value.set(node_object(scope, clone).into());
         }
         Some(Err(error)) => throw_dom_error(scope, error),

@@ -150,6 +150,12 @@ const SURFACE: &str = r#"
       (0, eval)(text);
     }
   };
+  globalThis.__zipModuleImportContext = function () {
+    var policy = typeof globalThis.__zipReferrerPolicy === 'string' &&
+      globalThis.__zipReferrerPolicy !== ''
+      ? globalThis.__zipReferrerPolicy : 'strict-origin-when-cross-origin';
+    return [String(globalThis.__zipWorkerUrl || href), policy];
+  };
   globalThis.postMessage = function postMessage(message) {
     globalThis.__zipWorkerPostMessage(message);
   };
@@ -276,7 +282,7 @@ const PAGE: &str = r#"
     return null;
   }
 
-  function createWorker(name, isNew, count, url, shared) {
+  function createWorker(name, isNew, count, url, shared, options) {
     if (!isNew) {
       throw new TypeError("Failed to construct '" + name + "': use 'new'");
     }
@@ -294,15 +300,20 @@ const PAGE: &str = r#"
       ? globalThis.__zipReferrerPolicyOf(
           typeof document === 'undefined' ? null : document)
       : 'strict-origin-when-cross-origin';
-    var id = globalThis.__zipWorkerCreate(href, source, shared, page, policy);
+    var isModule = options !== null && typeof options === 'object' &&
+      typeof options.type === 'string' &&
+      options.type.toLowerCase() === 'module';
+    var id = globalThis.__zipWorkerCreate(
+      href, source, shared, page, policy, isModule);
     if (!(id > 0)) {
       throw new TypeError("Failed to load worker script");
     }
     return id;
   }
 
-  function Worker(url) {
-    var id = createWorker('Worker', new.target, arguments.length, url, false);
+  function Worker(url, options) {
+    var id = createWorker(
+      'Worker', new.target, arguments.length, url, false, options);
     this.__zipWorkerId = id;
     this.__zipOnMessage = null;
     this.__zipOnError = null;
@@ -366,9 +377,9 @@ const PAGE: &str = r#"
     value: 'MessagePort', configurable: true
   });
 
-  function SharedWorker(url) {
+  function SharedWorker(url, options) {
     var id = createWorker(
-      'SharedWorker', new.target, arguments.length, url, true);
+      'SharedWorker', new.target, arguments.length, url, true, options);
     this.__zipWorkerId = id;
     this.__zipPort = new SharedWorkerPort(id);
     this.port = this.__zipPort;
@@ -665,13 +676,18 @@ fn worker_create(
     let shared = arguments.get(2).boolean_value(scope);
     let page = arguments.get(3).to_rust_string_lossy(scope);
     let policy = arguments.get(4).to_rust_string_lossy(scope);
+    let is_module = arguments.get(5).boolean_value(scope);
     let policy = if policy.is_empty() {
         "strict-origin-when-cross-origin".to_owned()
     } else {
         policy
     };
     let loaded = if given.is_null_or_undefined() {
-        load_worker_script(&requested, (!page.is_empty()).then_some(page.as_str()), &policy)
+        load_worker_script(
+            &requested,
+            (!page.is_empty()).then_some(page.as_str()),
+            &policy,
+        )
     } else {
         Some((
             given.to_rust_string_lossy(scope),
@@ -683,7 +699,14 @@ fn worker_create(
         return_value.set(Integer::new(scope, 0).into());
         return;
     };
-    match spawn(scope, &url, &source, shared, referrer_policy.as_deref()) {
+    match spawn(
+        scope,
+        &url,
+        &source,
+        shared,
+        is_module,
+        referrer_policy.as_deref(),
+    ) {
         Ok(id) => return_value.set(Integer::new(scope, id as i32).into()),
         Err(_) => return_value.set(Integer::new(scope, 0).into()),
     }
@@ -714,7 +737,7 @@ fn load_worker_script(
     };
     let policy = loaded
         .referrer_policy
-        .or_else(|| Some(referrer_policy.to_owned()));
+        .or_else(|| Some("strict-origin-when-cross-origin".to_owned()));
     Some((loaded.text, final_url, policy))
 }
 
@@ -771,6 +794,7 @@ fn spawn(
     url: &str,
     source: &str,
     shared: bool,
+    is_module: bool,
     referrer_policy: Option<&str>,
 ) -> Result<u64, ScriptError> {
     let page_context = scope.get_current_context();
@@ -802,9 +826,16 @@ fn spawn(
     });
     let failure = {
         let scope = &mut v8::ContextScope::new(scope, context);
-        crate::eval_in_scope(scope, source)
-            .err()
-            .map(|error| error.to_string())
+        if is_module {
+            let policy = referrer_policy.unwrap_or("strict-origin-when-cross-origin");
+            crate::es_modules::evaluate_module(scope, source, url, url, policy)
+                .err()
+                .map(|error| error.to_string())
+        } else {
+            crate::eval_in_scope(scope, source)
+                .err()
+                .map(|error| error.to_string())
+        }
     };
     if let Some(message) = failure {
         STATE.with(|cell| {
@@ -843,6 +874,9 @@ fn install_worker(
     super::xhr::install(scope)?;
     super::events::install(scope)?;
     super::abort::install(scope)?;
+    // A worker can create nested workers, so it has the page-side Worker
+    // class and its delivery hooks too.
+    install(scope)?;
     let global = scope.get_current_context().global(scope);
     if let Some(value) = string(scope, url)
         && let Some(key) = string(scope, "__zipWorkerUrl")

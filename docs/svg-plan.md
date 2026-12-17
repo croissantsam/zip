@@ -7,116 +7,141 @@ the suite is the test, no case is edited, and the numbers come from a run.
 
 ## Where SVG stands
 
-Taken from the record and the `svg/` expectation file at pin `3d7a5a5`:
+From the `svg/` run of 2026-12-17 at pin `3d7a5a5`; the totals live in the
+record (`conformance-status.md`, `svg/` row), the file list in
+`tests/zip-expectations/wpt.svg.expectations`.
 
-- The `svg/` area has 1,587 in-scope test files: 175 pass whole, 663 fail, 749
-  skip. It is 2.8 % of the remaining WPT test files.
-- 844 in-scope files are `testharness.js` cases. The harness runs 838 of them
-  (175 pass, 663 fail) and skips 6 that need HTTPS, server templating or a
-  variant harness.
-- 743 in-scope files are reftests with a `match` or `mismatch` link. The
-  harness skips every one of them ("not a testharness test"), and
-  `zip-wpt-reftest` does not render `svg/`: its default scope is `css/`, and it
-  skips a page that holds an `<svg>` element. Almost half of the area is not
-  run at all yet.
-- The 175 passing files include invalid-value parsing tests, crash tests, small
-  script tests, the `getBBox`, `getCTM`/`getScreenCTM`, path length, path data
-  and `isPointInFill`/`isPointInStroke` cases. They are the first thing to keep
-  green when SVG CSS properties are added.
-- The expectation file also records 873 skipped support and reference files
-  (`-ref.svg`, resources and plain `.svg` documents). They are outside the
-  scope count and need no work.
-
-A full run of `svg/` on 2026-12-16 against the current working tree gives
-7,165 failed checks and 128 timed-out checks in 663 failing files, with 6,125
-passed checks. The rule that runs SVG-namespace inline scripts during XML
-parsing, the first slice of SVG interfaces, the SVG list interfaces, the
-`getBBox` implementation, `getCTM`/`getScreenCTM`, path lengths, path data and
-point hit testing cleared the baseline regressions: the expectation file and
-the record now match that run.
-
-The failures group into a small number of causes:
-
-| Cause | Where it shows |
-|---|---|
-| No SVG interfaces in `zip-js` | 354 files stop at an "is not a function" or an undefined `baseVal`/`animVal`: `svg/types` (106 files, 1,020 failed checks), `svg/coordinate-systems`, `svg/struct`, `svg/shapes`, `svg/linking/scripted` |
-| No SVG CSS properties in `zip-style` | geometry, painting, text, pserver and pointer-events parsing and computed-style files (`svg/geometry`, `svg/painting`, `svg/text`, `svg/pservers`, `svg/interact/parsing`, `svg/styling`) |
-| No SVG geometry or layout | remaining path data APIs (`svg/path`), pointer events (`svg/interact`), full text layout (`svg/text`) |
-| No SMIL timeline | 305 failing files in `svg/animations`, 361 checks, 71 timeouts: `pauseAnimations` and `setCurrentTime` are missing, so animation tests wait or throw |
-| No SVG paint | the 743 reftests, plus `getComputedStyle` of non-rendered containers (`svg/render`) |
+- The harness runs every in-scope `testharness.js` file of the area: 839 files.
+  812 pass whole and 27 fail. All 1,587 in-scope files are now accounted for:
+  812 pass, 27 fail, 748 skip.
+- 749 in-scope files skip. Almost all are reftests with a `match` or
+  `mismatch` link; a handful are harness skips that need HTTPS, server
+  templating or a variant harness. `zip-wpt-reftest` still runs only `css/`,
+  skips a page that holds an `<svg>` element, and does not read `.svg`
+  documents. So the reftest half of the area is not run at all yet.
+- The expectation file also lists 862 out-of-scope skipped support and
+  reference files (`-ref.svg`, `resources/`, manual `.svg` files under
+  `svg/import`). They need no work.
 
 What exists today:
 
 - The XML parser in `zip-dom` (through the `dom-tree` brick) reads `.svg`
-  documents into the SVG namespace, and the harness loads them as XML
-  documents. The basic file loading works.
-- `zip-css` matches SVG element names case-sensitively, and `zip-js` installs
-  the SVG element interfaces, value types and animated wrappers. The geometry
-  scripts in `zip-js/src/svg/` provide `getBBox`, `getCTM`, `getScreenCTM`,
-  `getTotalLength`, `getPointAtLength`, `getPathData` and `setPathData` over a
-  path parser, shape geometry and a CSS/HTML layout approximation.
-- `zip-style` holds HTML and a few generic properties. It has no `fill`,
-  `stroke`, `cx`, `cy`, `r`, `x`, `y`, `width`, `height` or `text-anchor`.
-- `zip-layout` and `zip-paint` have no SVG box or paint; hit testing and SVG
-  rendering rely on the geometry scripts only.
+  documents into the SVG namespace; the harness loads them as XML documents.
+  Inline scripts in the SVG namespace run during XML parsing.
+- `zip-js/src/svg/` holds the SVG element interfaces, value types, animated
+  wrappers, list interfaces, reflected attributes, path data, path length,
+  shape geometry, `getBBox`, `getCTM`/`getScreenCTM`, hit testing and the
+  text-metrics geometry scripts. `zip-js/src/smil.rs` holds the SMIL timeline,
+  `set`/`animate`/`animateTransform`/`animateMotion`, syncbase, events and
+  animated values.
+- SVG CSS parsing and computed values live in `zip-js/src/style.rs`
+  (`SVG_DEFS`): geometry, paint, stroke, marker, text and interaction
+  properties, presentation attributes and `getComputedStyle` over the
+  cascade. `zip-style` still has no SVG property table.
+- `zip-layout` and `zip-paint` still have no SVG box or paint, and
+  `zip-wpt-reftest` has no SVG scope. Rendering an SVG document outside the
+  geometry scripts does not exist.
 
 ## The next slices, in order
 
-The `svg/` run of 2026-12-16 has 663 failing files with 7,165 failed checks,
-and 342 of those files fail on one check only. The order below gives the most
-passing files for the least code. Each slice ends with a full `svg/` run and
-the record update.
+The 27 failures are concentrated in `svg/text/scripted` (7 files, shaped text
+and bidi), `svg/struct/scripted` (`use` instances and events, 5 files),
+`svg/linking/scripted` (SVGAElement navigation, 8 files), `svg/interact/scripted`
+(3 files), `svg/idlharness.window.js`, `svg/coordinate-systems` and
+`svg/extensibility/foreignObject`. The remaining skips are the reftests, which
+need an SVG layout and paint slice and a reftest scope. Each slice changes one
+behavior, runs the filtered case, then a full `svg/` run, then updates the
+expectation file and the record.
 
-1. `SVGAnimatedEnumeration` and its tables: the 14 `svg/types/scripted/`
-   enumeration files, then `SVGAnimatedEnumeration.html`, `-initial-values`,
-   `-invalid-values` (52 checks) and `-keywords` (32 checks). Add the enum
-   constants on the element prototypes and the `baseVal`/`animVal` setter.
-2. `SVGLength` units and context: `-cap`, `-ch`, `-ex`, `-ic`, `-lh`, `-rem`,
-   `-rlh`, `-viewport`, `-px-with-context`, `-px`, the four
-   `convertToSpecifiedUnits-*` files, `-value-setter-font-change` and
-   `-invalid-value-initial-value` (32 checks left). They need a font and
-   viewport context for the relative units and a read-only check on `value`.
-3. SVG CSS properties and computed style: geometry and painting parsing
-   (about 100 files, `svg/geometry/parsing`, `svg/painting/parsing`),
-   `inheritance.svg` files, `required-properties.svg` (72 checks),
-   `svg-element-attributeStyleMap.html` (61 checks) and
-   `presentation-attributes-*`. Start with `cx`/`cy`/`r`/`x`/`y`/`width`/
-   `height`, then `fill`/`stroke` and their sub-properties, then the text
-   properties.
-4. Reflection leftovers after step 3: `svg/struct/scripted/element-*`,
-   `svg/linking` (24 files), `svg/styling/attr-style-*` and
-   `SVGStyleElement` fields, plus `currentTranslate` and `currentScale`.
-5. Hit testing: `pointer-events-fill-stroke-hittest.html` alone has 4,608
-   failed checks of the 7,165. Add `pointer-events` parsing and computed
-   value first, then the hit-test matrix, `rect-hittest-*`,
-   `transformed-group-hittest` and the text hit tests. This needs the
-   layout geometry of step 4b.
-6. SMIL: start with the timeline API (`pauseAnimations`, `setCurrentTime`,
-   `getCurrentTime`) to clear the 71 timeouts, then `set`, `animate` and
-   `animateTransform`, then events and syncbase, then `animateMotion`.
-7. Reftests: decide who owns the 743 `svg/` reftests (step 0), then extend
-   `zip-wpt-reftest` with an SVG scope and a first shape paint slice.
+Done in the 2026-12-17 pass: text metrics and character queries (items 1, 2),
+textPath (item 3), SMIL integer pairs, additive values, `pathLength` animation
+and discrete transitions (item 4), `historical.html` and
+`disabled-shapes-not-hit.svg`.
 
-Two baseline notes from the 2026-12-16 tree: `third-party/dom-tree` has
-uncommitted changes, and the bold WPT total in `conformance-status.md`
-(6,334) differs from its table (6,362). Settle both before taking new numbers.
+1. **SVG text metrics, simple cases first** (`zip-js/src/svg/`):
+   `lengthadjust`, `lengthadjust-char-positions`, `getsubstringlength`,
+   `getstartpositionofchar`, `getendpositionofchar`, `getextentofchar`,
+   `getextentofchar-zoomed`, `getcharnumatposition`,
+   `typographic-character-position-methods`. These need correct character
+   selection, `textLength`/`lengthAdjust` scaling, `dx`/`dy`/`rotate` lists and
+   zoom-aware coordinates.
+2. **SVG shaped text and bidi** (`zip-js/src/svg/`): `getrotationofchar`,
+   `text-query-bidi`, `text-query-fragments`, `text-query-ligature-dx`,
+   `shaped-text-metrics`, `shaped-text-metrics-bidi`. These need font shaping
+   data (ligatures, advances) and bidi runs. Start with the character-position
+   queries that fail on the offset of a rotated or positioned glyph, then the
+   bidi run order, then ligature clusters.
+3. **textPath** (`zip-js/src/svg/`): `textpath-href-basic-shape-transform`,
+   `textpath-path-attr-smil`, `textpath-pathlength-zero-startoffset`,
+   `textpath-textlength-text-anchor-002/003`, `getcharnumatposition-slr`.
+   They need text laid out on a referenced path or basic shape, path `d` and
+   `pathLength` animation, and `textLength` with `text-anchor` along the path.
+4. **SMIL and paint-expression leftovers**: `svg/animations`
+   (`additive-type-by-animation`, `animate-pathLength`,
+   `svginteger-animation-2`) and `svg/painting`
+   (`color-interpolation-animation`, `fill-rule-no-interpolation`,
+   `paint-stroke`). Additive values for paint, enum, integer and pathLength,
+   animated `d`/`pathLength`, and no interpolation for discrete properties.
+5. **`use` instances, events and shadow content** (`zip-js`):
+   `svg/struct/scripted` (`use-event-handler-no-loss-of-events`,
+   `use-event-listener-no-loss-of-events`, `use-inline-event-handlers`,
+   `use-load-error-events`, `use-script-not-executed`,
+   `autofocus-attribute`), plus `svg/shapes/scripted/disabled-shapes-not-hit.svg`,
+   `svg/historical.html` (6 of 68 checks) and `svg/idlharness.window.js`.
+   These need a real `use` instance tree (events, inline handlers, scripts not
+   run in the shadow tree), load-error events for missing references, focus on
+   autofocus, and the remaining historical attributes and interfaces.
+6. **SVG scripts and navigation** (`zip-js`, `zip-engine`):
+   `svg/interact/scripted` (`async-01.svg`, `defer-01.svg`,
+   `embedded-document-root-focus.html`) and `svg/linking/scripted`
+   (`a-href-fragment-with-base`, `a-referrerpolicy-navigation`,
+   `a.ping-functionality`, `a.rel-noopener-policy`,
+   `a.rel-noreferrer-policy`, `a.target-dynamic-update`,
+   `href-animate-element`, `href-mpath-element`,
+   `href-script-element-markup`). These need `async`/`defer` script ordering
+   in SVG documents, fragment navigation with `<base>`, and navigation of
+   `SVGAElement` (target, `rel`, ping, referrer policy, `href` on animation
+   elements).
+7. **SVG layout, paint and the reftests** (`zip-layout`, `zip-paint`,
+   `zip-wpt-reftest`): the 749 skips. Build it in slices, as
+   [`first-paint-plan.md`](first-paint-plan.md) does for CSS:
+   1. layout boxes for root `.svg` documents and inline `<svg>` elements,
+      with default viewport, `width`/`height`, `viewBox` and transforms;
+   2. painting for `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`
+      and `path`, with fill, stroke, caps/joins, dash, opacity, `transform`
+      and `paint-order`;
+   3. `zip-wpt-reftest` SVG scope: read `.svg` documents with the XML parser,
+      accept `svg/` cases, and stop skipping a page with an inline `<svg>`
+      once the paint slice can draw it;
+   4. then the reftest groups in order: `svg/shapes`, `svg/painting`,
+      `svg/styling`, `svg/struct`, `svg/coordinate-systems`, then `pservers`
+      (gradients, patterns), `linking` (`use`, `symbol`), `text` last;
+   5. paint servers, markers, `clip-path`, `mask`, filters and `foreignObject`
+      stay skips with a reason until their slice.
+8. **Layout-dependent testharness files** after slice 7:
+   `svg/coordinate-systems/outer-svg-intrinsic-size-002`, `outer-svg-resize-001e/o`
+   and `svg/extensibility/foreignObject/containing-block.html`.
+
+The larger parts in step 8 of the step list (fonts, embedded images,
+`foreignObject`, filters/masks/clip paths, focus over layout) follow the paint
+slice and need their own subsystems first.
 
 ## Step 0: agree the baseline
 
 Do this before any change.
 
-1. Settle the working tree. It holds uncommitted changes in `docs/`,
-   `tests/zip-expectations/`, the harness and engine crates. Commit them, or
-   restore the recorded state, before measuring. The 39 regressions and 11
-   unexpected passes above come from that state.
+1. Settle the working tree. The 2026-12-17 tree has uncommitted changes in
+   `docs/html-plan.md`, `tests/tools/wpt-harness/` and the `tests/wpt`
+   submodule. Commit or restore them before measuring, so a count belongs to a
+   known commit.
 2. Run the whole area and compare it with the expectation file. Take every
    number from that run, then update the two tables of
    [`conformance-status.md`](conformance-status.md) and the expectation entries
    in the same change.
-3. Decide who owns the 743 `svg/` reftests. Keep them as skips of
-   `wpt.svg.expectations` until step 6, then let `zip-wpt-reftest` run them.
-   The record counts them in the `svg/` row, so the runner and the expectation
-   file must agree on the paths.
+3. Decide who owns the `svg/` reftests. They stay skips of
+   `wpt.svg.expectations` until the paint slice and the SVG scope of
+   `zip-wpt-reftest` exist (item 7 above). The record counts them in the `svg/`
+   row, so the runner and the expectation file must agree on the paths.
 
 ```sh
 cargo run -p zip-wpt-harness -- svg --out target/wpt.svg.results \
@@ -128,8 +153,9 @@ cargo run -p zip-conformance -- compare \
 
 ## Step 1: SVG interfaces and value types
 
-This unblocks the most files per line of code. Work in `zip-js`, in the
-bindings that already serve DOM nodes.
+Status: done for the current 52 failures; this step stays as the reference for
+the interfaces the cases name. Work in `zip-js`, in the bindings that already
+serve DOM nodes.
 
 Progress: the first slice is in `zip-js/src/svg/`. It installs the element
 interface constructors and their `instanceof` chain, `ownerSVGElement`,
@@ -194,8 +220,10 @@ Start with `svg/types/SVGElement.ownerSVGElement-01.html`,
 
 ## Step 2: SVG CSS properties
 
-Work in `zip-style` for parsing, inheritance and computed values, and in
-`zip-js` for presentation attributes and `getComputedStyle`.
+Status: the property table moved into `zip-js/src/style.rs` (`SVG_DEFS`) for
+parsing, presentation attributes and `getComputedStyle`; `zip-style` still has
+no SVG property table. Keep the invalid-value files green when a property is
+extended. Work in `zip-js` for now.
 
 1. Geometry properties: `cx`, `cy`, `r`, `rx`, `ry`, `x`, `y`, `width`,
    `height`. They take `<length-percentage>`, while the presentation
@@ -223,7 +251,9 @@ must not parse.
 
 ## Step 3: linking, style and embedded reflection
 
-These need only the interfaces and reflection, not layout.
+Status: reflection is in; the failures left in `svg/linking/scripted` are
+navigation, ping, referrer policy and `rel` behavior (item 6 above). These need
+only the interfaces and reflection, not layout.
 
 1. `SVGAElement`: `href`, `hreflang`, `type`, `download`, `ping`,
    `referrerpolicy`, and the hyperlink mixin getters and setters.
@@ -234,6 +264,10 @@ These need only the interfaces and reflection, not layout.
    before their end tag, and scripts in a shadow tree.
 
 ## Step 4: geometry and layout-independent APIs
+
+Status: items 1 to 4 are in `zip-js/src/svg/` and most of their cases pass;
+items 5 (hit testing) pass the five hit-test files except
+`svg/shapes/scripted/disabled-shapes-not-hit.svg`.
 
 1. Path data parser and serializer for the `d` attribute and the CSS `d`
    property: `getPathData()`, `setPathData()`, `getPathSegmentAtLength()`,
@@ -254,7 +288,11 @@ These need only the interfaces and reflection, not layout.
 
 ## Step 5: SVG text metrics
 
-This needs text layout in Ahem metrics from `zip-layout`.
+Status: character and substring metrics exist in `zip-js/src/svg/`. Simple
+positioning, `lengthAdjust`, `rotate`, ligatures and `textPath` pass. The
+remaining failures in this area are shaped text and bidi
+(`shaped-text-metrics*`, `text-query-bidi`, `text-query-fragments`), which need
+the engine font-shaping metrics.
 
 1. Character and substring metrics: `getNumberOfChars()`,
    `getComputedTextLength()`, `getSubStringLength()`,
@@ -267,7 +305,9 @@ This needs text layout in Ahem metrics from `zip-layout`.
 
 ## Step 6: SVG layout, paint and the reftests
 
-This is the M5/M6 part. Take it in small slices, as
+Status: not started. `zip-layout` and `zip-paint` have no SVG box or paint, and
+`zip-wpt-reftest` runs only `css/` and skips a page with an inline `<svg>`.
+This is item 7 above. Take it in small slices, as
 [`first-paint-plan.md`](first-paint-plan.md) does for CSS.
 
 1. Layout boxes for root `.svg` documents and inline `<svg>` elements, with
@@ -288,8 +328,10 @@ This is the M5/M6 part. Take it in small slices, as
 
 ## Step 7: SMIL animations
 
-`svg/animations` is a subsystem of its own (305 failing files, 71 timeouts).
-Do it after the interface and property work, and split it:
+Status: the timeline, the animation elements, syncbase, events and animated
+values exist in `zip-js/src/smil.rs`. The `svg/animations` files and the three
+paint-animation files in `svg/painting` now pass. The list below stays as the
+reference for the subsystem.
 
 1. The timeline and clock API: `pauseAnimations()`, `unpauseAnimations()`,
    `animationsPaused()`, `getCurrentTime()`, `setCurrentTime()`,
@@ -309,7 +351,7 @@ Do it after the interface and property work, and split it:
 
 ## Step 8: not in this plan
 
-These need another subsystem first:
+Status: still out of scope; these need another subsystem first:
 
 - `svg/fonts`: a font stack with glyph metrics and `font-size-adjust`.
 - `svg/embedded` image loading, referrer policy, CORS and `fetchpriority`: the

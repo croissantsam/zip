@@ -755,6 +755,18 @@ const SOURCE: &str = r#"
 
   // ----- CSS transitions --------------------------------------------------
 
+  var DISCRETE_PROPERTIES = {
+    'fill-rule': true, 'clip-rule': true, 'color-interpolation': true,
+    'color-interpolation-filters': true, 'stroke-linecap': true,
+    'stroke-linejoin': true, 'pointer-events': true, 'text-anchor': true,
+    'vector-effect': true, 'dominant-baseline': true, 'text-decoration-line': true,
+    'text-decoration-style': true, 'image-rendering': true, 'shape-rendering': true,
+    'text-rendering': true, 'writing-mode': true, 'direction': true,
+    'unicode-bidi': true, 'white-space': true, 'text-overflow': true,
+    'overflow': true, 'mask-type': true, 'alignment-baseline': true,
+    'text-orientation': true, 'visibility': true, 'paint-order': true
+  };
+
   function transitionValue(element, prop) {
     var list = TRANSITIONS.get(element);
     if (list === undefined) return null;
@@ -788,11 +800,15 @@ const SOURCE: &str = r#"
           var delay = parseTime(newMap['transition-delay'] || oldMap['transition-delay'] || '0s');
           var easing = newMap['transition-timing-function'] ||
             oldMap['transition-timing-function'] || 'ease';
+          var behavior = newMap['transition-behavior'] ||
+            oldMap['transition-behavior'] || '';
+          var allowDiscrete = behavior.indexOf('allow-discrete') !== -1;
           if (properties.length > 0 && duration > 0) {
             for (var prop in newMap) {
               if (prop.indexOf('transition-') === 0 || prop.indexOf('animation-') === 0) continue;
               if (oldMap[prop] === newMap[prop]) continue;
               if (properties.indexOf('all') === -1 && properties.indexOf(prop) === -1) continue;
+              if (DISCRETE_PROPERTIES[prop] === true && !allowDiscrete) continue;
               var last = LAST.get(element);
               var from = oldMap[prop];
               if (from === undefined && last !== undefined && last[prop] !== undefined) {

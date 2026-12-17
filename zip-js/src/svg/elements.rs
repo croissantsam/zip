@@ -89,14 +89,12 @@ const CLASSES: &str = r#"
     SVGFESpotLightElement: 'SVGElement',
     SVGFETileElement: 'SVGElement',
     SVGFETurbulenceElement: 'SVGElement',
-    SVGFilterPrimitiveStandardAttributes: 'SVGElement',
     SVGAnimationElement: 'SVGElement',
     SVGAnimateElement: 'SVGAnimationElement',
     SVGSetElement: 'SVGAnimationElement',
     SVGAnimateMotionElement: 'SVGAnimationElement',
     SVGAnimateTransformElement: 'SVGAnimationElement',
-    SVGMPathElement: 'SVGElement',
-    SVGUnknownElement: 'SVGElement'
+    SVGMPathElement: 'SVGElement'
   };
 
   var ELEMENT_MAP = {
@@ -622,18 +620,21 @@ const CLASSES: &str = r#"
   function parseInteger(text) {
     return globalThis.__zipSvgParseInteger(text);
   }
-  function parsePair(raw, spec) {
+  function parsePair(raw, spec, animatedOnly) {
     var defaults = [spec.defaultX, spec.defaultY];
     if (raw === null) return defaults;
     var text = String(raw).replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
     if (text === '') return defaults;
     var parts = text.split(/[\s,]+/);
     if (parts.length > 2) return defaults;
-    var first = spec.integer ? parseInteger(parts[0]) : parseNumber(parts[0]);
+    var strictInteger = spec.integer && !animatedOnly;
+    var first = strictInteger ? parseInteger(parts[0]) : parseNumber(parts[0]);
     if (first === null) return defaults;
+    if (spec.integer && animatedOnly) first = Math.round(first);
     if (parts.length === 1) return [first, first];
-    var second = spec.integer ? parseInteger(parts[1]) : parseNumber(parts[1]);
+    var second = strictInteger ? parseInteger(parts[1]) : parseNumber(parts[1]);
     if (second === null) return defaults;
+    if (spec.integer && animatedOnly) second = Math.round(second);
     return [first, second];
   }
 
@@ -788,6 +789,30 @@ const CLASSES: &str = r#"
   });
   installNamed(names);
 
+  // Members that the SVG2 draft moved to SVGGeometryElement live on its own
+  // prototype object, while their implementation stays on Element.prototype.
+  var geometryPrototype = CONSTRUCTORS.SVGGeometryElement &&
+    CONSTRUCTORS.SVGGeometryElement.prototype;
+  if (geometryPrototype !== undefined) {
+    ['getPointAtLength', 'getTotalLength'].forEach(function (methodName) {
+      Object.defineProperty(geometryPrototype, methodName, {
+        configurable: true, enumerable: true, writable: true,
+        value: function () {
+          var method = Element.prototype[methodName];
+          return typeof method === 'function' ? method.apply(this, arguments) : undefined;
+        }
+      });
+    });
+    var pathLengthDescriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'pathLength');
+    if (pathLengthDescriptor !== undefined) {
+      Object.defineProperty(geometryPrototype, 'pathLength', {
+        configurable: true, enumerable: true,
+        get: function () { return pathLengthDescriptor.get.call(this); },
+        set: function (value) { pathLengthDescriptor.set.call(this, value); }
+      });
+    }
+  }
+
   // Pair wrapper: reads one slot of a two-number content attribute.
   var PAIR_STATE = new WeakMap();
   var SVGAnimatedNumberPrototype = globalThis.__zipSvgAnimatedNumberPrototype;
@@ -801,7 +826,7 @@ const CLASSES: &str = r#"
         if (animated !== null && animated !== undefined) raw = String(animated);
       } catch (error) {}
     }
-    var pair = parsePair(raw, spec);
+    var pair = parsePair(raw, spec, animatedOnly);
     return pair[spec.index];
   }
   globalThis.__zipSvgPairNumber = function (element, spec) {

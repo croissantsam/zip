@@ -220,8 +220,7 @@ fn push<'a>(
 
     if name.eq_ignore_ascii_case("font") {
         // The simple form `[style] [weight] size[/line-height] family` fills
-        // the font longhands the crate keeps. The family is dropped: the engine
-        // draws Ahem and no other font.
+        // the font longhands the crate keeps.
         let parts = shorthand::font(value);
         if let Some(size) = parts.size {
             add(PropertyId::FontSize, size, 0);
@@ -233,6 +232,9 @@ fn push<'a>(
             }
             if let Some(style) = parts.style {
                 add(PropertyId::FontStyle, style, 3);
+            }
+            if let Some(family) = parts.family {
+                add(PropertyId::FontFamily, family, 4);
             }
         }
         return 0;

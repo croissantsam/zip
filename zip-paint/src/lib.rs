@@ -18,10 +18,13 @@
 
 #![forbid(unsafe_code)]
 
+mod asset;
 mod border;
 mod clip;
 mod corner;
+mod decode;
 mod decor;
+mod font;
 mod gap;
 mod gradient;
 mod image;
@@ -32,11 +35,13 @@ mod text;
 mod tile;
 mod transform;
 
+pub use decode::decode_image;
 pub use image::RgbaImage;
 
 use rect::Rect;
+use std::collections::HashMap;
 use zip_base::ViewportSize;
-use zip_layout::Layout;
+use zip_layout::{FontSet, Layout};
 
 /// Paints one laid-out page into a new canvas.
 ///
@@ -54,7 +59,49 @@ use zip_layout::Layout;
 /// are not painted. Returns `None` when the viewport has a zero side or the
 /// buffer does not fit in memory.
 #[must_use]
-pub fn paint(layout: &Layout, viewport: ViewportSize) -> Option<RgbaImage> {
+pub fn paint(layout: &Layout, viewport: ViewportSize, fonts: &FontSet) -> Option<RgbaImage> {
+    let images = HashMap::new();
+    paint_with_assets(
+        layout,
+        viewport,
+        fonts,
+        &asset::Assets {
+            urls: layout.image_urls(),
+            images: &images,
+        },
+    )
+}
+
+/// Paints one laid-out page with its decoded image resources.
+///
+/// `images` maps each URL that the layout names to its decoded RGBA canvas.
+/// A URL that is absent paints nothing, which is what a failed image load
+/// does. The rest of the painting is the same as [`paint`].
+#[must_use]
+pub fn paint_with_images(
+    layout: &Layout,
+    viewport: ViewportSize,
+    fonts: &FontSet,
+    images: &HashMap<String, RgbaImage>,
+) -> Option<RgbaImage> {
+    paint_with_assets(
+        layout,
+        viewport,
+        fonts,
+        &asset::Assets {
+            urls: layout.image_urls(),
+            images,
+        },
+    )
+}
+
+/// Paints one laid-out page with the decoded images in `assets`.
+fn paint_with_assets(
+    layout: &Layout,
+    viewport: ViewportSize,
+    fonts: &FontSet,
+    assets: &asset::Assets<'_>,
+) -> Option<RgbaImage> {
     let mut image = RgbaImage::filled(viewport.width(), viewport.height(), RgbaImage::WHITE)?;
 
     let canvas = Rect {
@@ -102,6 +149,17 @@ pub fn paint(layout: &Layout, viewport: ViewportSize) -> Option<RgbaImage> {
     if let Some((gradient, source)) = root_gradient.or(body_gradient) {
         gradient::paint_canvas(&mut image, canvas, Rect::of_box(&source), &gradient);
     }
+    let root_image = layout
+        .root()
+        .filter(|root| !root.background_clip_text)
+        .and_then(|root| root.background_image);
+    let body_image = layout
+        .body()
+        .filter(|body| !body.background_clip_text)
+        .and_then(|body| body.background_image);
+    if let Some(layer) = root_image.or(body_image) {
+        asset::paint_canvas(&mut image, &layer, canvas, assets);
+    }
     if let (Some(mask), Some(saved)) = (&root_mask, canvas_saved) {
         clip::restore(&mut image, canvas, mask, &saved);
     }
@@ -115,7 +173,7 @@ pub fn paint(layout: &Layout, viewport: ViewportSize) -> Option<RgbaImage> {
     if let Some(body) = layout.body() {
         let masks = ancestor_masks(&ancestors, &body);
         if root_background.is_some() || body.background_clip_text {
-            paint_box_masked(&mut image, &body, &masks);
+            paint_box_masked(&mut image, &body, &masks, assets);
         } else {
             // The body background reached the canvas, so its box does not paint a
             // second time; its shadow still belongs to the page.
@@ -136,7 +194,7 @@ pub fn paint(layout: &Layout, viewport: ViewportSize) -> Option<RgbaImage> {
         if child.z_index > 0 {
             raised.push((*child, masks));
         } else {
-            paint_box_masked(&mut image, child, &masks);
+            paint_box_masked(&mut image, child, &masks, assets);
         }
         ancestors.push(*child);
     }
@@ -148,7 +206,7 @@ pub fn paint(layout: &Layout, viewport: ViewportSize) -> Option<RgbaImage> {
     }
     boxes.extend_from_slice(children);
     let runs = transform::runs(layout.text(), &boxes);
-    paint_clip_text(&mut image, &runs, &boxes, layout.root());
+    paint_clip_text(&mut image, &runs, &boxes, layout.root(), assets);
     // A negative `z-index` paints its text before the text of the normal flow,
     // so a red reference layer behind a green page stays hidden. The boxes keep
     // document order, which puts a negative child over the background of its
@@ -157,8 +215,8 @@ pub fn paint(layout: &Layout, viewport: ViewportSize) -> Option<RgbaImage> {
         runs.into_iter().partition(|run| run.z_index < 0);
     let (normal, mut positive): (Vec<_>, Vec<_>) =
         non_negative.into_iter().partition(|run| run.z_index <= 0);
-    paint_text(&mut image, &negative, &boxes, layout.root());
-    paint_text(&mut image, &normal, &boxes, layout.root());
+    paint_text(&mut image, &negative, &boxes, layout.root(), fonts);
+    paint_text(&mut image, &normal, &boxes, layout.root(), fonts);
     positive.sort_by_key(|run| run.z_index);
     let mut box_index = 0;
     let mut run_index = 0;
@@ -171,7 +229,7 @@ pub fn paint(layout: &Layout, viewport: ViewportSize) -> Option<RgbaImage> {
         };
         while box_index < raised.len() && raised[box_index].0.z_index == next_z {
             let (block, masks) = &raised[box_index];
-            paint_box_masked(&mut image, block, masks);
+            paint_box_masked(&mut image, block, masks, assets);
             box_index += 1;
         }
         let start = run_index;
@@ -184,6 +242,7 @@ pub fn paint(layout: &Layout, viewport: ViewportSize) -> Option<RgbaImage> {
                 &positive[start..run_index],
                 &boxes,
                 layout.root(),
+                fonts,
             );
         }
     }
@@ -202,6 +261,7 @@ fn paint_clip_text(
     runs: &[zip_layout::TextRun],
     boxes: &[zip_layout::BlockBox],
     root: Option<zip_layout::BlockBox>,
+    assets: &asset::Assets<'_>,
 ) {
     let mut clip_boxes = Vec::new();
     if let Some(root) = root
@@ -216,7 +276,12 @@ fn paint_clip_text(
             .filter(|block| block.background_clip_text),
     );
     for block in clip_boxes {
-        if block.background.is_none() && block.gradient.is_none() && block.gradient2.is_none() {
+        if block.background.is_none()
+            && block.gradient.is_none()
+            && block.gradient2.is_none()
+            && block.background_image.is_none()
+            && block.background_image2.is_none()
+        {
             continue;
         }
         let holds_run = |run: &zip_layout::TextRun| {
@@ -235,7 +300,7 @@ fn paint_clip_text(
         };
         let frame = Rect::of_box(&block);
         let radius = frame.radius(block.border_radius);
-        paint_background(&mut layer_image, &block, frame, radius);
+        paint_background(&mut layer_image, &block, frame, radius, assets);
         for run in runs.iter().filter(|run| holds_run(run)) {
             let area = Rect {
                 x: run.x.round() as i32,
@@ -273,6 +338,7 @@ fn paint_text(
     runs: &[zip_layout::TextRun],
     boxes: &[zip_layout::BlockBox],
     root: Option<zip_layout::BlockBox>,
+    fonts: &FontSet,
 ) {
     // A `clip-path` of a box masks its text too. Save the pixels of each masked
     // box that holds a run before the text paints, then put back what the shape
@@ -308,7 +374,7 @@ fn paint_text(
         let saved = clip::save(image, area);
         text_masks.push((area, polygon, saved));
     }
-    text::paint(image, runs);
+    text::paint(image, runs, fonts);
     for (area, polygon, saved) in &text_masks {
         clip::restore(image, *area, polygon, saved);
     }
@@ -357,9 +423,14 @@ fn holds(ancestor: &zip_layout::BlockBox, block: &zip_layout::BlockBox) -> bool 
 }
 
 /// Paints one box, then puts back the pixels its ancestor masks reject.
-fn paint_box_masked(image: &mut RgbaImage, block: &zip_layout::BlockBox, masks: &[clip::Polygon]) {
+fn paint_box_masked(
+    image: &mut RgbaImage,
+    block: &zip_layout::BlockBox,
+    masks: &[clip::Polygon],
+    assets: &asset::Assets<'_>,
+) {
     if masks.is_empty() {
-        paint_box(image, block);
+        paint_box(image, block, assets);
         return;
     }
     let frame = Rect::of_box(block).clip(block.clip);
@@ -375,7 +446,7 @@ fn paint_box_masked(image: &mut RgbaImage, block: &zip_layout::BlockBox, masks: 
         }
     }
     let saved = clip::save(image, area);
-    paint_box(image, block);
+    paint_box(image, block, assets);
     clip::restore_masks(image, area, masks, &saved);
 }
 
@@ -404,7 +475,7 @@ fn visible(color: Option<[u8; 4]>) -> Option<[u8; 4]> {
 /// initial value of `background-color` is transparent. The background and the
 /// gradient cover the whole border box, which is what `background-clip:
 /// border-box` means, and the border frame paints over them.
-fn paint_box(image: &mut RgbaImage, block: &zip_layout::BlockBox) {
+fn paint_box(image: &mut RgbaImage, block: &zip_layout::BlockBox, assets: &asset::Assets<'_>) {
     // A box inside a clipping ancestor paints only the part of itself that the
     // clip keeps; a box that clips its own content is not clipped by itself.
     let bounds = Rect::of_box(block);
@@ -420,19 +491,24 @@ fn paint_box(image: &mut RgbaImage, block: &zip_layout::BlockBox) {
                 scaled.border_width *= factor;
                 scaled.border_radius *= factor;
                 scaled.clip = None;
-                paint_layers(image, &scaled, mapped);
+                paint_layers(image, &scaled, mapped, assets);
             }
             Some(_) => {}
             None => transform::paint(image, block, frame, &matrix),
         }
         return;
     }
-    paint_layers(image, block, frame);
+    paint_layers(image, block, frame, assets);
 }
 
 /// Paints the background, the gradient, the border and the outline of a box in
 /// the rectangle it occupies.
-fn paint_layers(image: &mut RgbaImage, block: &zip_layout::BlockBox, frame: Rect) {
+fn paint_layers(
+    image: &mut RgbaImage,
+    block: &zip_layout::BlockBox,
+    frame: Rect,
+    assets: &asset::Assets<'_>,
+) {
     let radius = frame.radius(block.border_radius);
     // A `clip-path` keeps the layers of this box inside its polygon: the pixels
     // of the frame are saved first, and the ones the path rejects come back
@@ -450,7 +526,10 @@ fn paint_layers(image: &mut RgbaImage, block: &zip_layout::BlockBox, frame: Rect
         shadow::paint(image, frame, radius, &shadow, block.corner_shape);
     }
     if !block.background_clip_text {
-        paint_background(image, block, frame, radius);
+        paint_background(image, block, frame, radius, assets);
+    }
+    if let Some(layer) = block.content_image {
+        asset::paint(image, &layer, assets, Some(frame));
     }
     if let Some(color) = visible(block.border_color) {
         border::paint(
@@ -524,7 +603,13 @@ fn paint_side_border(
 }
 
 /// Paints the background color and the gradient of a box into `frame`.
-fn paint_background(image: &mut RgbaImage, block: &zip_layout::BlockBox, frame: Rect, radius: f32) {
+fn paint_background(
+    image: &mut RgbaImage,
+    block: &zip_layout::BlockBox,
+    frame: Rect,
+    radius: f32,
+    assets: &asset::Assets<'_>,
+) {
     if let Some(background) = visible(block.background) {
         rect::fill_shaped(image, frame, frame, background, radius, block.corner_shape);
     }
@@ -541,6 +626,12 @@ fn paint_background(image: &mut RgbaImage, block: &zip_layout::BlockBox, frame: 
             Some(layer) => tile::paint(image, &layer, &gradient),
             None => gradient::paint(image, frame, &gradient, radius, block.corner_shape),
         }
+    }
+    if let Some(layer) = block.background_image2 {
+        asset::paint(image, &layer, assets, Some(frame));
+    }
+    if let Some(layer) = block.background_image {
+        asset::paint(image, &layer, assets, Some(frame));
     }
 }
 

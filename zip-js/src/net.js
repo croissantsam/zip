@@ -2341,13 +2341,13 @@
   }
 
   function fetch(input, init) {
-    return fetchInternal(input, init, false);
+    return fetchInternal(input, init, false, false);
   }
 
   // Runs fetch. An internal caller with `readable` true reads the body of a
   // `no-cors` response to another origin, as a classic script or an image
   // load does before the page sees anything.
-  function fetchInternal(input, init, readable) {
+  function fetchInternal(input, init, readable, exactReferrer) {
     return new Promise(function (resolve, reject) {
       var request;
       try {
@@ -2417,8 +2417,9 @@
       }
       var wireReferrer = record.referrer === '' ? defaultReferrer() : record.referrer;
       // A referrer from another origin is overridden by the origin of the
-      // client, as the standard says.
-      if (record.referrer !== '' &&
+      // client, as the standard says. A CSS resource request names the
+      // stylesheet that declared it and keeps that referrer.
+      if (exactReferrer !== true && record.referrer !== '' &&
           originOf(record.referrer) !== originOf(pageUrl())) {
         wireReferrer = defaultReferrer();
       }
@@ -2717,7 +2718,12 @@
   globalThis.Response = Response;
   globalThis.fetch = fetch;
   globalThis.__zipFetchReadable = function (input, init) {
-    return fetchInternal(input, init, true);
+    return fetchInternal(input, init, true, false);
+  };
+  // Loads a style sheet or a resource that a style sheet names. The request
+  // keeps the referrer of the style sheet and its policy.
+  globalThis.__zipFetchCss = function (input, init) {
+    return fetchInternal(input, init, true, true);
   };
   globalThis.__zipFromByteStringBody = fromByteStringBody;
   globalThis.__zipToByteStringBody = toByteStringBody;

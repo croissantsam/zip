@@ -849,6 +849,17 @@ const CLASSES: &str = r#"
     },
     enumerable: true, configurable: true
   });
+  Object.defineProperty(ElementInternals.prototype, 'form', {
+    get: function () {
+      var host = this.__zipInternalsHost;
+      if (host === undefined) return null;
+      if (typeof globalThis.__zipFormOwnerFor === 'function') {
+        return globalThis.__zipFormOwnerFor(host);
+      }
+      return null;
+    },
+    enumerable: true, configurable: true
+  });
   ElementInternals.prototype.setFormValue = function () {};
   ElementInternals.prototype.setValidity = function () {};
 

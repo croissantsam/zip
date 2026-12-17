@@ -1,180 +1,303 @@
 # The HTML work plan
 
-This plan continues the HTML work with one person, one step at a time, without
-agents. Each step changes one behavior, runs the cases that cover it, and
-updates the record. The rules of [`07-testing.md`](07-testing.md) (§16) apply:
-the suite is the test, no case is edited, and the numbers come from a run.
+This plan continues the HTML work one step at a time, without agents. Each step
+changes one behavior, runs the cases that cover it, and updates the record. The
+rules of [`07-testing.md`](07-testing.md) (§16) apply: the suite is the test, no
+case is edited, and the numbers come from a run.
 
 ## Where HTML stands
 
-Taken from `tests/zip-expectations/wpt.html.expectations` and
-`wpt.domparsing.expectations` on 2026-12-16, at pin `3d7a5a5`. Re-run before
-you trust a number.
+Taken from `docs/conformance-status.md` and `tests/zip-expectations/wpt.html.expectations`
+on 2026-12-17, at pin `3d7a5a5`. Re-run before you trust a number.
 
 - The parser brick `third-party/html5lib-parser` passes all 1,973 html5lib
   cases through `zip-wpt-html-parser`. Keep that suite green.
-- The image source selection step is done: `srcset`, `sizes`, `sizes="auto"`,
-  candidate selection and `currentSrc` pass their main files. The small
-  leftovers are listed in "Small leftovers" at the end.
-- The `html/` harness has 3,667 failing files with 18,293 failed or timed-out
-  checks (15,283 failed, 3,010 timed out). 5,952 files skip because they need
-  HTTPS, a worker, a variant harness or are not testharness cases.
-- In the test-file record, `html/` outside the parser has 3,213 passing
-  files, 3,658 failing, 2,078 skipped and 5,736 remaining out of 8,949.
-- The `domparsing/` harness fails 10 files. The stream API holds most of its
-  remaining checks.
+- `html/` outside the parser has 8,949 test files in scope: 3,382 pass whole,
+  3,180 fail and 2,387 skip. That leaves 5,567 files, 12.3 % of the remaining
+  WPT files. A skipped file needs HTTPS, a worker, a variant harness or has no
+  testharness script; it is a record, not work.
+- The partial-update work is in: `appendHTML`, `prependHTML`, `beforeHTML`,
+  `afterHTML`, `replaceWithHTML`, the `Unsafe` twins, `setHTML` and most of
+  `<template for>` pass. `template-for-multiple-cases` and the remaining
+  template-for files need pagehide, cross-document moves or scoped registries.
+- Image source selection (`srcset`, `sizes`, `currentSrc`) is in, and the image
+  loader exists in `zip-js/src/connection.rs`. It still does not tie image loads
+  to the document `load` event, and it has no `decode()`, no dimensions from
+  pixels and no lazy-load viewport model.
+- The link/style/script load events are not tied to the document `load` event
+  either: `the-link-element/link-load-event.html` fails because the window
+  `load` fires before the stylesheet finishes.
+- The failing files below are counted with the in-scope filter of the record, so
+  they add up to the 3,180 failing files. The expectation file holds the per-file
+  test counts.
 
-The largest failing groups are below. Each line gives the group size in files
-and failed or timed-out checks, and the crate that owns the fix.
+The three workstreams this plan takes are forms, HTML elements and resource
+loads. Other large groups wait and are listed at the end.
 
-| Group | Files | Failed + timeout | Owner |
-|---|---:|---:|---|
-| `semantics/popovers` | 90 | 3,895 | `zip-js`, `zip-style`, `zip-layout` |
-| `canvas/` and `canvas/offscreen` | 331 | 2,035 | `zip-js`, paint |
-| `rendering/` (replaced and non-replaced) | 117 | 983 | `zip-layout`, `zip-style` |
-| `forms` outside `input` and `select` | 150 | 868 | `zip-js`, `zip-dom` |
-| `interaction/focus` (with `focusgroup`) | 189 | 658 | `zip-js`, `zip-style` |
-| `<template for>` and partial updates | 65 | 560 | `zip-dom`, `zip-js`, `zip-engine` |
-| `forms/the-input-element` | 65 | 529 | `zip-js`, `zip-style` |
-| `semantics/scripting-1/the-script-element` | 185 | 527 | `zip-js`, `zip-engine` |
-| `semantics/the-button-element` | 34 | 447 | `zip-js`, `zip-layout` |
-| `interactive-elements/the-dialog-element` | 84 | 411 | `zip-js`, `zip-layout` |
-| `customizable-select` and `selectedcontent` | 101 | 337 | `zip-dom`, `zip-js` |
-| `semantics/document-metadata` | 89 | 299 | `zip-dom`, `zip-engine` |
-| `syntax/parsing` leftovers and fragments | 43 | 261 | `html5lib-parser`, `zip-dom` |
-| `webappapis/dynamic-markup-insertion` | 134 | 230 | `zip-engine`, `zip-dom` |
-| `innerText`/`outerText` and `dir` attributes | 28 | 218 | `zip-dom`, `zip-js` |
-| `semantics/permission-element` | 50 | 217 | `zip-js`, new API |
-| `infrastructure/urls` | 11 | 193 | `zip-net`, `zip-js` |
-| `the-select-element` outside `customizable-select` | 47 | 156 | `zip-js`, `zip-dom` |
-| `semantics/interestfor` | 35 | 141 | `zip-js`, `zip-dom` |
-| `dom/documents/dom-tree-accessors` | 34 | 133 | `zip-js` |
-| `semantics/links` | 31 | 65 | `zip-engine`, `zip-net` |
+## Workstream A: forms (340 failing files)
 
-The workable groups are taken in the steps below. Groups that need a new
-subsystem wait and are listed at the end.
+| Group | Failing files | Owner |
+|---|---:|---|
+| `the-select-element` (customizable select 86, listbox 6, multiple popup 8, filterable 3, core 43) | 146 | `zip-js`, `zip-dom`, `zip-layout` later |
+| `the-input-element` | 60 | `zip-js`, `zip-dom` |
+| `form-submission-0` | 19 | `zip-js`, `zip-engine`, `zip-net` |
+| `constraints` | 19 | `zip-js` |
+| `the-form-element` | 14 | `zip-js`, `zip-dom` |
+| `the-option-element` | 11 | `zip-js` |
+| `the-label-element` | 9 | `zip-js` |
+| `the-button-element` (forms part) | 9 | `zip-js` |
+| `form-control-infrastructure` | 8 | `zip-js`, `zip-dom` |
+| `form-submission-target` | 7 | `zip-engine` |
+| `customizable-combobox` | 7 | `zip-js`, `zip-dom` |
+| `the-rangegroup-element` | 6 | `zip-js` |
+| `the-textarea-element` | 5 | `zip-js` |
+| `the-fieldset-element`, `the-progress-element`, `the-output-element`, `the-meter-element`, `the-datalist-element`, `textfieldselection` | 15 | `zip-js` |
+| Remaining singles (`beforeinput`, `setCustomValidity`, `historical`) | 5 | `zip-js` |
 
-## Step 1: `<template for>` and HTML partial updates
+### Step 1: form-control core (`the-input-element`, `the-form-element`, `form-control-infrastructure`)
 
-65 files, 560 failed or timed-out checks. `template-for-multiple-cases.html`
-holds 373 of them.
+1. **Clone and import state.** `clone.html` fails all 19 checks: a clone loses
+   the checkedness, the dirty value flags and the selectedness. Put the control
+   state in one place in `zip-js` and copy it in `cloneNode` and `importNode`.
+2. **Value sanitization and state transitions.** Start with `color.window.js`
+   (182 failed checks), then `color.html`, `type-change-state.html`,
+   `type-change-state-weekmonth.html`, `valueMode.html`, `datetime-local.html`
+   and `url.html`. Read the value mode from the type, sanitize on every path
+   (setter, attribute, reset, type change), and keep `defaultValue` separate
+   from the dirty value flag.
+3. **Checkedness, radio groups and reset.** Fix
+   `checkbox-defaultIndeterminate.tentative.html`, `checkbox.html`,
+   `checkable-active-onblur*`, `radio-form-owner*` and `reset.html`: group
+   radios by tree and form owner, keep the checked flag and dirtiness, and
+   reset through the shared state.
+4. **Form owner and reset.** Fix `form-control-infrastructure`: the `form`
+   attribute must find its form through the tree (including non-descendants),
+   tree mutations must reset the owner, and `form.reset()` must walk the
+   controls in tree order.
 
-1. Implement the `<?start>` and `<?end>` processing instruction markers in
-   `html5lib-parser`, suite first, and commit the change in the brick.
-2. Carry the markers through `dom-tree`, then implement the patch engine in
-   `zip-dom` and `zip-js`: patch targets, the `contentmethod` attribute, a
-   `shadowrootmode` inside a patch, and the rule that a script in a patch
-   runs only when `runScripts` allows it.
-3. Cover `reflect-html-for.html` and the mutation observer cases after the
-   basic patch path works.
+Gate: `the-input-element` files that do not need a picker or layout pass whole,
+and `valueMode.html`, `type-change-state.html`, `clone.html` pass.
 
-## Step 2: parser and syntax leftovers
+### Step 2: form submission and validation (`form-submission-0`, `form-submission-target`, `constraints`)
 
-43 files, 261 failed or timed-out checks.
+1. **Form data set and encoders.** `urlencoded2.window.js`,
+   `multipart-formdata.window.js`, `text-plain.window.js`, `action-encoding.html`,
+   `form-data-set-usv.html`, `form-data-set-empty-file.window.js` and
+   `constructing-form-data-set.html`. Build the entry list once (tree order,
+   submitter position, `dirname`, disabled and unchecked rules), then encode
+   `application/x-www-form-urlencoded`, `multipart/form-data` and `text/plain`
+   with the newline rules.
+2. **Submit algorithm.** `SubmitEvent.window.js`, `submit-event.html`,
+   `submit-event-shadow-host.html`, `form-double-submit*.html`,
+   `form-submit-action.html`, `form-submit-invalid.html`,
+   `implicit-submission.optional.html` and `submission-checks.window.js`. Fire
+   `submit` (cancelable, with `submitter`), then run one submission per form,
+   hand the request to the engine, and cover the `javascript:` and frame target
+   cases without navigating the test page.
+3. **Constraint validation.** `constraints` files: validity flags and messages,
+   `tooLong`/`tooShort`, `pattern` on dynamic values, `maxlength` with emoji
+   and the infinite-backtracking guard, `setCustomValidity` newline
+   normalization, and textarea/input validation after value changes.
 
-1. Start with `template-owner-document.html` (126 checks). It is mostly a
-   `dom-tree` template owner-document bug, not a tokenizer bug.
-2. Then fix the `clearing-the-stack-back-to-a-given-context` template cases
-   (39 checks), `parser-text-node-coalescing-and-mutations.html` (23),
-   `adoption-agency-remove-steps.html` (7), and foster parenting into a
-   template or a document with an element child.
-3. Add the 1,024-byte encoding prescan in `zip-net` and `zip-dom` for
-   `the-input-byte-stream-*`, then the tokenizer modes of
-   `parsing-html-fragments` (8 checks in `tokenizer-modes-001.html`).
+Gate: the encoder files pass whole and `form-submission-0` only keeps the files
+that need navigation, each with a recorded reason.
 
-## Step 3: forms
+### Step 3: select, options and customizable select (`the-select-element`, `the-option-element`, `customizable-combobox`)
 
-Do the input element first, then the encoders, then select.
+1. **Core select model.** Start with `option-selectedness-wrapper.html` (32
+   checks, fails on `select.selectedOptions` being iterable) and
+   `option-selectedness-script-mutation.html`. Build the option list through
+   wrapper elements and descendants, run the parser selection algorithm and the
+   selectedness fixup after insertion, removal, attribute change and parser
+   adoption. Cover `selectedOptions`, `selectedIndex`, `HTMLOptionsCollection`,
+   options named getter, dirtiness, validity, `multiple`, reset and `option`
+   `label`/`text`/`value`.
+2. **`selectedcontent`.** Follow the selected option on selection change,
+   option removal, parser adoption and attribute change. A script cloned into
+   `selectedcontent` must not run.
+3. **Customizable select and combobox.** `customizable-select`,
+   `customizable-select-listbox`, `customizable-select-multiple-popup`,
+   `filterable-select` and `customizable-combobox`: `appearance: base-select`,
+   `showPicker`, picker open state, keyboard and pointer handling through the
+   test driver's action sequence. Split the files that read geometry or paint
+   pixels: record them against the layout plan instead of forcing them here.
+4. **State pseudo-classes.** `html/semantics/selectors` (27 files) reads the
+   state built in steps 1–3: `:defined`, `:enabled`/`:disabled`, `:checked`,
+   `:indeterminate`, `:valid`/`:invalid`, `:required`/`:optional`,
+   `:read-only`/`:read-write`, `:placeholder-shown` and `:default` in
+   `zip-style` and `zip-js`.
 
-1. **`the-input-element`, 65 files, 529 checks.** Start with `color.window.js`
-   (182), `type-change-state.html` (86), `image-width-height.html` (29),
-   `files.html` (23), `input-type-change-submit.html` (20), and `clone.html`
-   (19). Fix value sanitization and state transitions once, then the small
-   files.
-2. **Form submission encoders, 6 files, 257 checks.** `form-autocomplete.html`
-   (67), `multipart-formdata`, `text-plain` and `urlencoded2` (62 each).
-3. **`customizable-select` and `selectedcontent`, 101 files, 337 checks.**
-   `option-selectedness-wrapper.html` (32) first. `selectedcontent` must
-   follow the selected option on selection, option removal, parser adoption
-   and attribute changes. Scripts cloned into `selectedcontent` must not run.
-4. **`the-select-element` rest, 47 files, 156 checks,** then
-   `the-meter-element` and the smaller form elements.
+Gate: non-popup select files pass, and every customizable-select file either
+passes or carries a layout reason.
 
-## Step 4: focus, dialog and button
+## Workstream B: HTML elements (the layout-independent part)
 
-1. **Focus, 189 files, 658 checks.** `focusgroup` (133 files, 459 checks)
-   first, then `focusreset` and sequential focus navigation with `tabindex`.
-   These need a focusable element order over `zip-style` and autofocus.
-2. **`the-dialog-element`, 84 files, 411 checks.** Start with
-   `dialog-requestclose.html` (75), `dialog-focus-shadow.html` (50) and the
-   `closedby` files (40, 30 and 27 checks). Implement the open/close state,
-   `requestclose` and `closedby` before geometry. The top layer and focus
-   behavior come next; `centering.html` (23) waits for layout.
-3. **`the-button-element`, 34 files, 447 checks.** The activation and
-   `command`/`commandfor` behavior can reuse the popover and dialog state.
+| Group | Failing files | Owner |
+|---|---:|---|
+| `semantics/interactive-elements` (dialog 84, commands 10, details 9, summary 3) | 107 | `zip-js`, `zip-dom` |
+| `interaction/focus` (focusgroup 108, autofocus 20, processing 7, focusreset 6, rest 18) | 159 | `zip-js`, `zip-style` |
+| `semantics/document-metadata` (link 25, meta 22, style 19, title 4, base 3, rest 5) | 78 | `zip-js`, `zip-dom`, `zip-engine` |
+| `semantics/links` (downloading-resources 21, a/area 8, auditing 1) | 30 | `zip-js`, `zip-engine`, `zip-net` |
+| `semantics/tabular-data` | 28 | `zip-js` |
+| `semantics/the-button-element` | 24 | `zip-js`, `zip-dom` |
+| `semantics/menu` | 24 | `zip-js`, `zip-dom` |
+| `dom/elements` (global attributes) | 16 | `zip-js`, `zip-dom` |
+| `dom/documents` (dom-tree accessors 21, resource metadata 10) | 31 | `zip-js`, `zip-engine` |
+| `semantics/permission-element`, `semantics/interestfor` | 81 | new API, wait |
 
-## Step 5: documents, metadata and attributes
+### Step 4: stateful elements — dialog, details, button commands, menu
 
-1. **`dom-tree-accessors`, 34 files, 133 checks.** Named properties on
-   `document`, `Document.body` and the named-item rules.
-2. **`innerText`/`outerText` and global attributes, 28 files, 218 checks.**
-   `innertext-with-white-spaces.html` (79), the `dir` auto-direction files
-   (41 + 22 + 21 + 17), `getter.html` (12), and `aria-element-reflection`.
-3. **`document-metadata`, 89 files, 299 checks.** The `meta http-equiv=refresh`
-   parsing file (85), the three `link-style-error` files (50), then `title`
-   (22), `base` and `style`.
-4. **`semantics/links` (31 files, 65 checks) and `infrastructure/urls` (11
-   files, 193 checks).** Fix URL parsing and base URL updates in `zip-net` and
-   `zip-js` before the link navigation cases.
+1. **Dialog.** 84 files. Start with `dialog-requestclose.html` (75 checks),
+   `dialog-focus-shadow.html` (50) and the `closedby` files. Implement the
+   open/close state machine, `show()`, `showModal()`, `close()`, `requestclose`
+   and `closedby` in `zip-js` before any geometry. Top layer, focus trapping
+   and `centering.html` wait for the layout plan.
+2. **Details, summary and menu.** 36 files. Toggle `open`, the activation of
+   `summary`, the `name` accordion group, and the menu element surface.
+3. **Button activation and commands.** 24 files plus the 9 in forms. Activation
+   behavior, `disabled`, `command`/`commandfor` and `command` events reuse the
+   dialog and popover state machines where the command targets them.
+4. **Focus.** `focusgroup` (108 files) first, then autofocus and focusreset.
+   Build one focusable-element order over `zip-style` (`tabindex`, disabled,
+   inert, hidden) and a focused-element slot in the realm. Sequential focus
+   navigation that needs box geometry waits for layout.
 
-## Step 6: scripts, events and markup insertion
+Gate: `dialog-requestclose`, the `closedby` files, details/summary and the
+command files pass whole, or keep a single recorded reason naming top layer or
+layout.
 
-1. **Handler content attributes and custom elements.** An `onclick` set
-   through `setAttribute` must install a listener, and `HTMLElement` must be
-   constructible so custom elements upgrade. This clears checks across many
-   files in `html/dom` and `semantics`.
-2. **`the-script-element`, 185 files, 527 checks.** Take classic inline
-   scripts, `type`/`language`, ordering and the `onload`/`onerror` sequence
-   first. Modules, import maps and `nomodule` wait for the module loader.
-3. **`dynamic-markup-insertion`, 134 files, 230 checks.** `document.write`
-   (86 files), `document.open` and closing the input stream (42 files), then
-   `parseHTMLUnsafe` and `setHTMLUnsafe`. The work is the document stream and
-   its navigation side effects.
-4. **`webappapis/scripting`**, 102 files, 238 checks. Unhandled promise
-   rejections, job-queue ordering and event handler browsing-context cases.
+### Step 5: document metadata and global attributes
 
-## Step 7: small leftovers from the image step
+1. **`dom-tree-accessors`.** 21 files: named properties on `document`,
+   `Document.body`, `document.all`-style lookups and the named-item rules.
+2. **Global attributes and reflection.** `dom/elements` 16 files:
+   `aria-element-reflection`, `dir=auto` directionality and `innerText`/
+   `outerText` whitespace. `zip-js/src/interfaces/reflect_table.rs` is the
+   place for new attributes.
+3. **Metadata elements.** The element surfaces belong here; their network
+   behavior belongs to workstream C. `meta http-equiv=refresh` parsing,
+   `title`, `base`, `link.relList`/tokenization and the `style` element surface
+   (`disabled`, `media`, `sheet`). Keep each file's resource fetch in step 6.
+4. **Tables.** `semantics/tabular-data` 28 files: `HTMLTableElement` and its
+   row/cell collections, `insertRow`/`deleteRow`, `cellIndex`, `tHead`/`tFoot`/
+   `tBodies` and the table DOM API.
 
-These are small and wait until the larger steps are done:
+Gate: `dom-tree-accessors`, global attributes and the table DOM files pass
+without a resource request; metadata files that need a fetch wait for step 6.
 
-- 2D `sizes` files: `sizes-2d.tentative.html` and
-  `sizes-auto-2d.tentative.html`.
-- `ResizeObserver` removal of `sizes="auto"`:
-  `sizes-auto-resize-observer-removes-auto.html`.
-- The zoom and cache optional selection files.
-- `image-maps`, which needs `document.elementFromPoint`.
+## Workstream C: resource loads
 
-## Step 8: not in this plan
+Resource loads are the shared blocker for `img`, `link`, `style`, `script`,
+`iframe`, `embed`, `object` and speculative parsing. Build one document
+resource model and let each element consume it.
 
-These need a subsystem of their own and wait for it:
+| Group | Failing files | Owner |
+|---|---:|---|
+| `semantics/scripting-1/the-script-element` | 150 | `zip-js`, `zip-engine`, `zip-net` |
+| `semantics/embedded-content/the-img-element` | 82 | `zip-js`, `zip-engine`, `zip-paint` |
+| `semantics/document-metadata/the-link-element` | 25 | `zip-js`, `zip-engine` |
+| `semantics/document-metadata/the-style-element` | 19 | `zip-js`, `zip-engine` |
+| `dom/render-blocking` | 57 | `zip-js`, `zip-dom`, `zip-engine` |
+| `syntax/speculative-parsing` | 39 | `html5lib-parser`, `zip-engine` |
+| `semantics/embedded-content/the-iframe-element` | 78 | `zip-js`, `zip-engine` |
+| `semantics/links/downloading-resources` | 21 | `zip-js`, `zip-net` |
+| `semantics/embedded-content/the-embed-element`, `the-object-element`, `the-area-element` | 25 | `zip-js`, `zip-engine` |
+| `dom/documents/resource-metadata-management` | 10 | `zip-js`, `zip-engine` |
+| `semantics/document-metadata/interactions-of-styling-and-scripting` | 4 | `zip-js`, `zip-engine` |
+| `syntax/speculative-parsing/expect-no-linked-resources`, `syntax/speculative-charset` | 2 | `html5lib-parser`, `zip-engine` |
 
-- `canvas/` (331 files, 2,035 checks).
-- `semantics/popovers` (90 files, 3,895 checks).
-- `semantics/embedded-content/media-elements` (track), image decoding and
-  network loading of images.
-- `semantics/permission-element` and `semantics/interestfor`.
-- `html/syntax/speculative-parsing`, which needs a preload scanner and the
-  network.
-- `browsers/browsing-the-web` and `browsers/history`, which need navigation
-  history.
-- `editing/dnd`, workers, and `rendering/`: layout has its own plan, in
-  [`first-paint-plan.md`](first-paint-plan.md).
-- `webappapis/structured-clone` and cross-origin isolation, which wait for
-  serialization and origin subsystems.
-- The skipped files need HTTPS, a worker runtime or a variant harness. They
-  are records, not work.
+### Step 6: one resource model, then stylesheets and render blocking
 
-## The rhythm of one step, without agents
+1. **Document resource model.** Add one loader in `zip-js` (transport through
+   `zip-net`/`zip-engine`) that every element uses: request with destination
+   (style, image, script, frame, preload), referrer policy, credentials and
+   CORS mode, priority; callbacks for response, error and completion; a
+   per-document pending count that holds `window.load` until stylesheets,
+   images and scripts settle. It extends the existing `connection.rs` image
+   loader and `__zipLoadScriptSource` instead of adding a third path.
+2. **Stylesheets and `link`.** `link-load-event.html`,
+   `link-load-error-events.html`, `link-multiple-load-events.html`,
+   `link-rel-attribute*.html`, `link-header-stylesheet-crossorigin`,
+   `link-style-error-01`, `document.styleSheets`, `CSSStyleSheet`
+   `insertRule`/`deleteRule`, alternate and disabled sheets. A stylesheet link
+   that finishes must fire `load`/`error` on the element and unblock the
+   document `load` event.
+3. **Render blocking.** `dom/render-blocking` 57 files: parser-inserted vs
+   script-inserted blocking styles and scripts, `blocking="render"`,
+   `rel=expect`, removing the attribute or node keeps the block, and the
+   document's rendering steps. The harness has no pixels, so the files assert
+   event and observable state; the cases that need a painted frame stay
+   recorded against the layout plan.
+4. **Base URL, refresh and document promises.** `the-base-element`,
+   `meta http-equiv=refresh`, `interactions-of-styling-and-scripting` and
+   `resource-metadata-management` document promises: `document.readyState`,
+   `document.whenLoaded`-style promise ordering, base URL updates.
+
+Gate: `link-load-event.html` and the link load-error sequence pass,
+`window.load` waits for pending stylesheets, and `the-base-element` passes.
+
+### Step 7: images and embedded content loads
+
+1. **Image load lifecycle.** `loading=eager` and `loading=lazy` (the existing
+   `lazyImageDeferred` model in `connection.rs` must see a real viewport and
+   scroll), the `load` event before `window.load`, `error`, `empty-src`,
+   `current-pixel-density`, `environment-changes`, adoption and
+   `fetchpriority`.
+2. **Decode and dimensions.** `decode()`, `HTMLImageElement` `complete`,
+   `naturalWidth`/`naturalHeight`/`width`/`height` from the actual image
+   bytes, image documents and the `Image` constructor. The engine decodes no
+   image today: add dimension parsing for PNG, GIF, JPEG, WebP and SVG in
+   `zip-engine` or `zip-paint`, not in `zip-js`.
+3. **Frames and embedded elements.** `the-iframe-element` 78 files, plus
+   `embed`, `object` and `area` 25 files: reuse the frame loader for resource
+   loads and errors, finish the load event ordering, the error document, the
+   `srcdoc`/`src` replacement rules and the `contentWindow` lifecycle.
+4. **Downloading resources.** `semantics/links/downloading-resources` 21
+   files: `download` attribute, `ping`, link types, and the link navigation
+   handoff to the engine.
+
+Gate: `image-loading-eager.html` passes, the lazy-loading directory has no
+timeouts, and the iframe files that need no navigation history pass.
+
+### Step 8: scripts, modules and speculative parsing
+
+1. **Classic script loads.** From `the-script-element` (150 files): external
+   script fetch, MIME and `nosniff` blocking, `crossorigin`, `async`/`defer`
+   ordering, parser-blocking timing, `load`/`error` events and the dynamic
+   insertion cases. Reuse step 6's resource model.
+2. **Modules and import maps.** `type=module`, static and dynamic import,
+   import maps, `modulepreload`, top-level await and the module loader in the
+   realm. Keep modules in their own directory gate; if the loader needs more
+   than one step, record the remaining files with a module reason.
+3. **Speculative parsing.** `syntax/speculative-parsing` 39 files: a preload
+   scanner that reads ahead while a parser-blocking script loads. The scanner
+   belongs in `third-party/html5lib-parser` behind a callback trait (as
+   `TreeSink` is), with the host `zip-engine`/`zip-js` recording the discovered
+   resources. Keep the html5lib suite green in the brick's own `cargo test`.
+
+Gate: the classic external-script files pass, the preload scanner cases pass
+and `zip-wpt-html-parser` still passes all 1,973 cases.
+
+## Recorded, not this plan
+
+- **Skipped files (2,387).** HTTPS, workers, variant harnesses and support
+  documents. They need a runner capability, not an HTML fix.
+- **Layout and paint (`first-paint-plan.md`):** `rendering/` 112,
+  `canvas/` 329, dialog/popover geometry, `image-maps`, customizable-select
+  rendering cases.
+- **Media:** `semantics/embedded-content/media-elements` 288, `video` 17,
+  `audio` 9, plus tracks and image decoding of video frames. Needs a media
+  stack.
+- **Popovers:** 90 files. Needs top layer and layout from the paint plan.
+- **Navigation history, frames across documents, origin and sandboxing:**
+  `browsers/` 418 and `editing/dnd` 138. Separate browsing-context work.
+- **Scripting model and markup insertion:** `webappapis/scripting` 88,
+  `webappapis/dynamic-markup-insertion` 61. The document stream and
+  job-queue cases need their own plan.
+- **New APIs:** `semantics/permission-element` 46 and `semantics/interestfor`
+  35.
+
+## The rhythm of one step
 
 1. Pick one failing file from `tests/zip-expectations/wpt.html.expectations`.
    Prefer one where a single cause unlocks other files in the same group. The
@@ -187,16 +310,36 @@ These need a subsystem of their own and wait for it:
    ```
 
 3. Read the first failure. It names the missing API, the throwing script or the
-   wrong tree.
-4. Fix the cause in the crate that owns it. A parser case change goes in
+   wrong state.
+4. Fix the cause in the crate that owns it. A parser change goes in
    `third-party/html5lib-parser`, suite first, and is committed in the brick.
-   A brick change in `dom-tree` follows the same rule.
-5. Run the filtered file again. Then run the whole area, then compare with the
-   expectation file.
-6. Write the record in the same change: remove the entries that now pass and
-   update the two tables of [`conformance-status.md`](conformance-status.md)
-   from the run. No other page holds a number.
+   A `dom-tree` change follows the same rule.
+5. Run the filtered file again. Then run the whole area (`html`) and compare
+   with the expectation file:
+
+   ```sh
+   cargo run -p zip-wpt-harness -- html --out target/wpt.html.results --details
+   cargo run -p zip-conformance -- compare \
+     --expectations tests/zip-expectations/wpt.html.expectations \
+     --results target/wpt.html.results --complete
+   ```
+
+6. Write the record in the same change: remove the entries that now pass, add
+   limits as `fail` lines with an owner and a reason, and update the two tables
+   of [`conformance-status.md`](conformance-status.md) from the run. No other
+   page holds a count.
 7. Run the workspace checks: `cargo fmt --all -- --check`,
    `cargo clippy --workspace --all-targets -- -D warnings`,
-   `cargo test --workspace`, and the checks of any brick touched.
+   `cargo test --workspace`, and the checks of any brick touched. Keep the two
+   fast suites (`url/` and html5lib) green before every commit.
 8. Commit with one short message that says why.
+
+## Done when
+
+- `html/` outside the parser drops from 5,567 remaining to the files that need
+  a subsystem named above; each of those carries a fail line whose reason names
+  the missing subsystem.
+- Steps 1–8 each show their gate passing in `wpt.html.expectations` and the
+  counts in `conformance-status.md` come from the last full run.
+- No upstream case is edited, the parser suite stays green in its brick, and
+  the workspace checks pass.

@@ -8,6 +8,7 @@
 
 use super::collect::{Pending, Token, append};
 use super::style::{Alignment, TextStyle, alignment, is_rtl};
+use crate::font::FontSet;
 use crate::types::InlinePaint;
 use zip_dom::{Document, NodeId};
 use zip_style::{ComputedStyle, ComputedStyles, PropertyId};
@@ -51,9 +52,10 @@ impl Control {
         cols: f32,
         rows: f32,
         text: String,
+        fonts: &FontSet,
     ) -> Self {
         let width = crate::length_px(computed, PropertyId::Width, base)
-            .unwrap_or_else(|| cols.max(1.0) * style.glyph_width());
+            .unwrap_or_else(|| cols.max(1.0) * style.glyph_width('0', fonts));
         let height = crate::length_px(computed, PropertyId::Height, base)
             .unwrap_or_else(|| rows.max(1.0) * style.line_height);
         let rtl = is_rtl(document, styles, node);

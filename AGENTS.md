@@ -133,6 +133,10 @@ cargo run -p zip-wpt-harness -- wasm --out target/wpt.wasm.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.wasm.expectations \
   --results target/wpt.wasm.results --complete
+cargo run -p zip-wpt-harness -- webaudio --out target/wpt.webaudio.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.webaudio.expectations \
+  --results target/wpt.webaudio.results --complete
 cargo run -p zip-wpt-reftest -- --out target/wpt.reftest.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.reftest.expectations \

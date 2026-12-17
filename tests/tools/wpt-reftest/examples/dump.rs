@@ -139,6 +139,28 @@ fn summary(name: &str, image: &RgbaImage) {
     }
 }
 
+fn render(suite: &Path, html: &str, page_path: &str, viewport: ViewportSize) -> RgbaImage {
+    let mut page = Page::from_html(html, viewport);
+    let suite_owned = suite.to_path_buf();
+    let page_owned = page_path.to_owned();
+    page.set_resource_loader(Some(Box::new(move |url| {
+        let base = Path::new(&page_owned)
+            .parent()
+            .map_or_else(|| suite_owned.clone(), |d| suite_owned.join(d));
+        let tail = url.split(['?', '#']).next().unwrap_or(url);
+        let path = if let Some(abs) = tail.strip_prefix('/') {
+            suite_owned.join(abs)
+        } else {
+            base.join(tail)
+        };
+        fs::read(path).ok()
+    })));
+    if let Ok(font) = fs::read(suite.join("fonts/Lato-Medium.ttf")) {
+        page.set_default_font(&font);
+    }
+    page.render().unwrap()
+}
+
 fn write_ppm(path: &str, image: &RgbaImage) {
     let mut out = format!("P6\n{} {}\n255\n", image.width(), image.height()).into_bytes();
     for y in 0..image.height() {
@@ -156,7 +178,7 @@ fn main() {
     let text = fs::read_to_string(suite.join(&path)).unwrap();
     let rewritten = inline(&suite, &text, &path);
     let viewport = ViewportSize::new(800, 600);
-    let test = Page::from_html(&rewritten, viewport).render().unwrap();
+    let test = render(&suite, &rewritten, &path, viewport);
     write_ppm("/tmp/dump-test.ppm", &test);
     summary("test", &test);
     let bounds: Vec<u32> = env::args().skip(2).filter_map(|a| a.parse().ok()).collect();
@@ -214,7 +236,7 @@ fn main() {
             let ref_path = ref_path.replace("/./", "/");
             if let Ok(ref_text) = fs::read_to_string(suite.join(&ref_path)) {
                 let rewritten = inline(&suite, &ref_text, &ref_path);
-                let image = Page::from_html(&rewritten, viewport).render().unwrap();
+                let image = render(&suite, &rewritten, &ref_path, viewport);
                 write_ppm("/tmp/dump-ref.ppm", &image);
                 summary("ref", &image);
                 show("ref", &image);

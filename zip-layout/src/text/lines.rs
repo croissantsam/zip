@@ -10,6 +10,7 @@ use super::collect::Token;
 use super::control::Control;
 use super::inline_box::InlineBox;
 use super::style::{Indent, TextStyle, WhiteSpace};
+use crate::font::FontSet;
 
 /// A floating box that line boxes of a block keep clear of, in viewport
 /// pixels.
@@ -84,14 +85,19 @@ pub(super) struct Line {
 /// the first one to the right, or to the left when it is negative, and the
 /// `hanging` form moves every line but the first. An indent counts in the width
 /// that its line may use.
-pub(super) fn build(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
-    build_with(tokens, width, indent, true)
+pub(super) fn build(tokens: &[Token], width: f32, indent: Indent, fonts: &FontSet) -> Vec<Line> {
+    build_with(tokens, width, indent, true, fonts)
 }
 
 /// Builds the line boxes of one control, where a preserved space at the end
 /// of the content hangs instead of taking room in the last line.
-pub(super) fn build_hanging_last(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
-    build_with(tokens, width, indent, false)
+pub(super) fn build_hanging_last(
+    tokens: &[Token],
+    width: f32,
+    indent: Indent,
+    fonts: &FontSet,
+) -> Vec<Line> {
+    build_with(tokens, width, indent, false, fonts)
 }
 
 /// Builds balanced line boxes for `text-wrap: balance`.
@@ -99,8 +105,13 @@ pub(super) fn build_hanging_last(tokens: &[Token], width: f32, indent: Indent) -
 /// The line count of the normal wrap is kept, and the narrowest width that
 /// still gives that many lines is used, so the lines even out. A single line
 /// has nothing to balance.
-pub(super) fn build_balanced(tokens: &[Token], width: f32, indent: Indent) -> Vec<Line> {
-    let initial = build_with(tokens, width, indent, true);
+pub(super) fn build_balanced(
+    tokens: &[Token],
+    width: f32,
+    indent: Indent,
+    fonts: &FontSet,
+) -> Vec<Line> {
+    let initial = build_with(tokens, width, indent, true, fonts);
     let target = initial.len();
     if target <= 1 || width <= 0.0 {
         return initial;
@@ -109,7 +120,7 @@ pub(super) fn build_balanced(tokens: &[Token], width: f32, indent: Indent) -> Ve
     let mut high = width;
     for _ in 0..32 {
         let middle = (low + high) / 2.0;
-        let lines = build_with(tokens, middle, indent, true);
+        let lines = build_with(tokens, middle, indent, true, fonts);
         if lines.len() <= target {
             high = middle;
         } else {
@@ -118,7 +129,7 @@ pub(super) fn build_balanced(tokens: &[Token], width: f32, indent: Indent) -> Ve
     }
     let mut candidate = high;
     for _ in 0..8 {
-        let lines = build_with(tokens, candidate, indent, true);
+        let lines = build_with(tokens, candidate, indent, true, fonts);
         if lines.len() <= target {
             return lines;
         }
@@ -127,7 +138,13 @@ pub(super) fn build_balanced(tokens: &[Token], width: f32, indent: Indent) -> Ve
     initial
 }
 
-fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) -> Vec<Line> {
+fn build_with(
+    tokens: &[Token],
+    width: f32,
+    indent: Indent,
+    restore_last: bool,
+    fonts: &FontSet,
+) -> Vec<Line> {
     let mut lines = Vec::new();
     let mut line = Line {
         width: indent.first,
@@ -151,7 +168,7 @@ fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) 
         match token {
             Token::Break => {
                 line.forced = true;
-                finish(&mut lines, &mut line);
+                finish(&mut lines, &mut line, fonts);
                 line.width = indent.after_break;
                 hung = false;
                 opportunity = false;
@@ -159,7 +176,7 @@ fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) 
             }
             Token::Edge { style, width: edge } => {
                 if !line.placed.is_empty() && line.width + edge > width {
-                    finish(&mut lines, &mut line);
+                    finish(&mut lines, &mut line, fonts);
                     line.width = indent.rest;
                     break_at = None;
                 }
@@ -182,10 +199,10 @@ fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) 
                 line.height = line.height.max(style.line_height);
             }
             Token::Avoid(group) => {
-                let single = build(group, f32::MAX, Indent::none());
+                let single = build(group, f32::MAX, Indent::none(), fonts);
                 let group_width = single.first().map_or(0.0, |line| line.width);
                 if !line.placed.is_empty() && line.width + group_width > width {
-                    finish(&mut lines, &mut line);
+                    finish(&mut lines, &mut line, fonts);
                     line.width = indent.rest;
                 }
                 if group_width <= width {
@@ -206,7 +223,7 @@ fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) 
                         hang_first: false,
                         hang_last: false,
                     };
-                    let mut nested = build(group, width, nested_indent);
+                    let mut nested = build(group, width, nested_indent, fonts);
                     if let Some(last) = nested.pop() {
                         lines.extend(nested);
                         line = last;
@@ -216,11 +233,11 @@ fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) 
                 break_at = None;
             }
             Token::SoftHyphen { style } => {
-                let advance = style.glyph_width();
+                let advance = style.glyph_width('-', fonts);
                 let next_total = match tokens.get(index + 1) {
                     Some(Token::Word(word)) => {
                         word.iter()
-                            .map(|(_, style)| style.glyph_width())
+                            .map(|(character, style)| style.glyph_width(*character, fonts))
                             .sum::<f32>()
                             - word.last().map_or(0.0, |(_, style)| style.spacing_after())
                     }
@@ -247,7 +264,7 @@ fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) 
                     });
                     line.width += advance;
                     line.height = line.height.max(style.line_height);
-                    finish(&mut lines, &mut line);
+                    finish(&mut lines, &mut line, fonts);
                     line.width = indent.rest;
                     hung = false;
                     break_at = None;
@@ -265,13 +282,13 @@ fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) 
                 if line.placed.is_empty() && !keep {
                     continue;
                 }
-                let advance = style.space_width();
+                let advance = style.space_width(fonts);
                 if style.white_space.wraps()
                     && !line.placed.is_empty()
-                    && line.width + style.space_body() > width
+                    && line.width + style.space_body(fonts) > width
                 {
                     if !keep {
-                        finish(&mut lines, &mut line);
+                        finish(&mut lines, &mut line, fonts);
                         line.width = indent.rest;
                         hung = false;
                         break_at = None;
@@ -283,7 +300,7 @@ fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) 
                     if style.white_space == WhiteSpace::BreakSpaces
                         && line.placed.last().is_some_and(preserved_space)
                     {
-                        finish(&mut lines, &mut line);
+                        finish(&mut lines, &mut line, fonts);
                         line.width = indent.rest;
                         hung = false;
                         break_at = None;
@@ -313,7 +330,7 @@ fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) 
                             .last()
                             .map_or(0.0, |placed| placed.x + placed.width);
                         line.width = end;
-                        finish(&mut lines, &mut line);
+                        finish(&mut lines, &mut line, fonts);
                         line.width = indent.rest;
                         hung = false;
                         last.x = line.width;
@@ -351,7 +368,7 @@ fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) 
                 hung = false;
             }
             Token::NoBreakSpace { style } => {
-                let advance = style.space_width();
+                let advance = style.space_width(fonts);
                 hung = false;
                 let x = line.width;
                 line.placed.push(Placed {
@@ -374,7 +391,7 @@ fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) 
                 glue = true;
             }
             Token::GlueSpace { style } => {
-                let advance = style.space_width();
+                let advance = style.space_width(fonts);
                 hung = false;
                 let x = line.width;
                 line.placed.push(Placed {
@@ -400,7 +417,7 @@ fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) 
                 // because its own space is a break opportunity. A `pre-wrap`
                 // tab hangs beside it instead.
                 if hung && style.white_space == WhiteSpace::BreakSpaces && !line.placed.is_empty() {
-                    finish(&mut lines, &mut line);
+                    finish(&mut lines, &mut line, fonts);
                     line.width = indent.rest;
                     break_at = None;
                 }
@@ -415,7 +432,7 @@ fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) 
                     // overflows it, so the next token starts a new line. After
                     // another preserved space it starts that new line itself.
                     if line.placed.last().is_some_and(preserved_space) {
-                        finish(&mut lines, &mut line);
+                        finish(&mut lines, &mut line, fonts);
                         line.width = indent.rest;
                     } else if let Some(at) =
                         break_at.filter(|at| *at > 0 && *at <= line.placed.len())
@@ -429,7 +446,7 @@ fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) 
                             .iter()
                             .map(|placed| placed.x + placed.width)
                             .fold(0.0, f32::max);
-                        finish(&mut lines, &mut line);
+                        finish(&mut lines, &mut line, fonts);
                         line.width = indent.rest;
                         for mut placed in carried {
                             placed.x = line.width;
@@ -458,7 +475,7 @@ fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) 
                 } else {
                     // A tab that never wraps breaks the line at the space
                     // before it, and lands on the next line at its own stop.
-                    finish(&mut lines, &mut line);
+                    finish(&mut lines, &mut line, fonts);
                     line.width = indent.rest;
                     hung = false;
                     break_at = None;
@@ -474,7 +491,7 @@ fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) 
                 // grows to its height.
                 let advance = control.outer_width();
                 if !line.placed.is_empty() && line.width + advance > width {
-                    finish(&mut lines, &mut line);
+                    finish(&mut lines, &mut line, fonts);
                     line.width = indent.rest;
                     break_at = None;
                 }
@@ -501,15 +518,15 @@ fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) 
             Token::Inline(inside) => {
                 // An inline-block box takes its room in the line it stands in,
                 // and it starts a new line only when it does not fit.
-                let advance = inside.outer_width();
+                let advance = inside.outer_width(fonts);
                 if !line.placed.is_empty() && line.width + advance > width {
-                    finish(&mut lines, &mut line);
+                    finish(&mut lines, &mut line, fonts);
                     line.width = indent.rest;
                     break_at = None;
                 }
                 hung = false;
                 let x = line.width;
-                let height = inside.outer_height();
+                let height = inside.outer_height(fonts);
                 line.placed.push(Placed {
                     x,
                     width: advance,
@@ -530,7 +547,7 @@ fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) 
             Token::Word(word) => {
                 let total: f32 = word
                     .iter()
-                    .map(|(_, style)| style.glyph_width())
+                    .map(|(character, style)| style.glyph_width(*character, fonts))
                     .sum::<f32>()
                     - word.last().map_or(0.0, |(_, style)| style.spacing_after());
                 let wraps = word
@@ -555,7 +572,9 @@ fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) 
                 let end_hang = if indent.hang_last && !trailing_edge && lines.is_empty() {
                     word.last()
                         .filter(|(character, _)| closes(*character))
-                        .map_or(0.0, |(_, style)| style.glyph_width())
+                        .map_or(0.0, |(character, style)| {
+                            style.glyph_width(*character, fonts)
+                        })
                 } else {
                     0.0
                 };
@@ -565,7 +584,7 @@ fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) 
                     && (hung || line.width + total - start_hang - end_hang > width)
                     && !closing
                 {
-                    finish(&mut lines, &mut line);
+                    finish(&mut lines, &mut line, fonts);
                     line.width = indent.rest;
                     hung = false;
                     break_at = None;
@@ -577,7 +596,7 @@ fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) 
                 // with it, and a later break needs an opportunity between the
                 // two glyphs.
                 for (position, (character, style)) in word.iter().enumerate() {
-                    let advance = style.glyph_width();
+                    let advance = style.glyph_width(*character, fonts);
                     let wide_break =
                         position > 0 && breaks_between(word[position - 1].0, *character);
                     let may_break = if after_glue {
@@ -588,10 +607,10 @@ fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) 
                     if wraps
                         && may_break
                         && !line.placed.is_empty()
-                        && line.width + style.glyph_body() > width
+                        && line.width + style.glyph_body(*character, fonts) > width
                         && !(indent.hang_last && !trailing_edge && closes(*character))
                     {
-                        finish(&mut lines, &mut line);
+                        finish(&mut lines, &mut line, fonts);
                         line.width = indent.rest;
                         break_at = None;
                     }
@@ -618,7 +637,7 @@ fn build_with(tokens: &[Token], width: f32, indent: Indent, restore_last: bool) 
         }
     }
     if !line.placed.is_empty() {
-        finish(&mut lines, &mut line);
+        finish(&mut lines, &mut line, fonts);
     }
     // A preserved space at the end of the last line is not a soft wrap: CSS
     // keeps its advance in the width that alignment measures against, unless
@@ -808,7 +827,7 @@ fn place(line: &mut Line, style: TextStyle, advance: f32, space: bool, keep: boo
 }
 
 /// Closes one line box, dropping the spaces it ends with.
-fn finish(lines: &mut Vec<Line>, line: &mut Line) {
+fn finish(lines: &mut Vec<Line>, line: &mut Line, fonts: &FontSet) {
     while line.placed.last().is_some_and(|placed| {
         !placed.glyph
             && placed.control.is_none()
@@ -870,7 +889,9 @@ fn finish(lines: &mut Vec<Line>, line: &mut Line) {
     let line_height = line.height;
     for placed in &mut line.placed {
         if let Some(inside) = &placed.inline {
-            placed.dy = inside.vertical().offset(line_height, inside.outer_height());
+            placed.dy = inside
+                .vertical()
+                .offset(line_height, inside.outer_height(fonts));
         }
     }
     lines.push(std::mem::take(line));

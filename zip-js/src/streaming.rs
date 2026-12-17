@@ -52,6 +52,17 @@ const CLASSES: &str = r#"
       typeText === 'text/x-javascript';
     var module = typeText === 'module';
     var src = node.getAttribute('src');
+    if ((src === null || String(src).trim() === '') &&
+        node.namespaceURI === 'http://www.w3.org/2000/svg' &&
+        node.localName === 'script') {
+      src = node.getAttribute('href');
+      if (src === null || src === undefined) {
+        try {
+          src = node.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+        } catch (error) { src = null; }
+      }
+      if (src === null || src === undefined) src = node.getAttribute('xlink:href');
+    }
     var external = false;
     var url = '';
     if (src !== null && String(src).trim() !== '') {

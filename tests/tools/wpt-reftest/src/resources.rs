@@ -18,8 +18,8 @@
 //! sheet. Every Ahem glyph is a filled square of the font size, so the engine
 //! draws that font from its own metrics and never loads the `.ttf` the rule
 //! points at. Removing the rule is what keeps its `url()` from turning into a
-//! `resource` skip. A `@font-face` of any other family stays, and its `url()`
-//! keeps the page out of the comparison.
+//! `resource` skip. A `@font-face` of another family stays and its local
+//! TrueType or OpenType file is loaded by the runner.
 
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -563,4 +563,100 @@ fn find_ci(haystack: &str, needle: &str) -> Option<usize> {
         pos = at + first.len_utf8();
     }
     None
+}
+
+/// Extension of a resource that the engine can decode or parse.
+fn supported_extension(path: &Path) -> bool {
+    let Some(extension) = path.extension().and_then(|value| value.to_str()) else {
+        return false;
+    };
+    matches!(
+        extension.to_ascii_lowercase().as_str(),
+        "png" | "jpg" | "jpeg" | "ico" | "ttf" | "otf"
+    )
+}
+
+/// Reports whether `url` names an existing local file the engine can load.
+pub(crate) fn supported_local(suite: &Path, page_path: &str, url: &str) -> bool {
+    let trimmed = url.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with("data:")
+        || trimmed.starts_with('#')
+        || trimmed.contains("://")
+        || trimmed.starts_with("//")
+    {
+        return false;
+    }
+    let base = Path::new(page_path)
+        .parent()
+        .map_or_else(|| suite.to_path_buf(), |directory| suite.join(directory));
+    let tail = trimmed.split(['?', '#']).next().unwrap_or(trimmed);
+    let href = percent_decode(tail);
+    let Some(path) = local_path(suite, &base, &href) else {
+        return false;
+    };
+    supported_extension(&path)
+}
+
+/// Reads a local resource the engine asks for, or returns `None`.
+///
+/// Only local files inside the suite with an extension the engine can use are
+/// read. A `data:` URL, a remote URL or a missing file returns `None`.
+pub(crate) fn load_resource(suite: &Path, page_path: &str, url: &str) -> Option<Vec<u8>> {
+    let trimmed = url.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with("data:")
+        || trimmed.starts_with('#')
+        || trimmed.contains("://")
+        || trimmed.starts_with("//")
+    {
+        return None;
+    }
+    let base = Path::new(page_path)
+        .parent()
+        .map_or_else(|| suite.to_path_buf(), |directory| suite.join(directory));
+    let tail = trimmed.split(['?', '#']).next().unwrap_or(trimmed);
+    let href = percent_decode(tail);
+    let path = local_path(suite, &base, &href)?;
+    if !supported_extension(&path) {
+        return None;
+    }
+    fs::read(path).ok()
+}
+
+/// Returns every URL written in CSS `url()` functions.
+pub(crate) fn css_urls(css: &str) -> Vec<String> {
+    let lower = css.to_ascii_lowercase();
+    let mut urls = Vec::new();
+    let mut start = 0;
+    while let Some(offset) = lower.get(start..).and_then(|rest| rest.find("url(")) {
+        let open = start + offset + 4;
+        let Some(rest) = css.get(open..) else {
+            break;
+        };
+        let trimmed = rest.trim_start();
+        let consumed = rest.len() - trimmed.len();
+        let (url, length) = match trimmed.chars().next() {
+            Some(quote @ ('\'' | '"')) => {
+                let inner = &trimmed[1..];
+                match inner.find(quote) {
+                    Some(close) => (&inner[..close], 1 + close + 1),
+                    None => (inner, 1 + inner.len()),
+                }
+            }
+            _ => match trimmed.find(')') {
+                Some(close) => (&trimmed[..close], close),
+                None => (trimmed, trimmed.len()),
+            },
+        };
+        let url = url.trim();
+        if !url.is_empty() {
+            urls.push(url.to_owned());
+        }
+        start = open + consumed + length + 1;
+        if start >= css.len() {
+            break;
+        }
+    }
+    urls
 }

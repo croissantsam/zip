@@ -423,31 +423,52 @@ const CLASSES: &str = r#"
   // navigates that frame through the host loader, and one with `_blank` asks
   // the host for a window. A POST body, and a navigation of the page itself,
   // wait for the host.
-  function submissionMethod(form) {
-    var text = String(form.method === undefined || form.method === null ? 'get' : form.method);
+  function submitterAttribute(submitter, name) {
+    if (submitter === null || submitter === undefined ||
+        typeof submitter.getAttribute !== 'function') return null;
+    var value = submitter.getAttribute(name);
+    return value === null ? null : String(value);
+  }
+
+  function submissionMethod(form, submitter) {
+    var override = submitterAttribute(submitter, 'formmethod');
+    var text = override !== null
+      ? override
+      : String(form.method === undefined || form.method === null ? 'get' : form.method);
     text = text.toLowerCase();
     return text === 'post' || text === 'dialog' ? text : 'get';
   }
 
-  function submissionTarget(form) {
+  function submissionTarget(form, submitter) {
+    var override = submitterAttribute(submitter, 'formtarget');
+    if (override !== null) return override;
     return String(form.target === undefined || form.target === null ? '' : form.target);
   }
 
   // The address of a submission, as the page writes it. A relative action
   // stays relative, so the frame loader resolves it against the address of the
   // page, as a browser does. A missing or empty action is the document itself.
-  function submissionAddress(form) {
-    var attribute = typeof form.getAttribute === 'function' ? form.getAttribute('action') : null;
-    if (attribute !== null && String(attribute) !== '') return String(attribute);
+  function submissionAddress(form, submitter) {
+    var attribute = submitterAttribute(submitter, 'formaction');
+    if (attribute === null && typeof form.getAttribute === 'function') {
+      attribute = form.getAttribute('action');
+      if (attribute !== null) attribute = String(attribute);
+    }
+    if (attribute !== null && attribute !== '') return attribute;
     var document = form.ownerDocument;
     var url = document === null || document === undefined ? null : document.URL;
     return String(url === undefined || url === null ? '' : url);
   }
 
-  // A window needs an absolute address.
+  // A window needs an absolute address. A relative action resolves against the
+  // base URL of the document, while an empty or missing action is already the
+  // absolute URL of the document from `submissionAddress`.
   function absoluteAddress(form, url) {
     var document = form.ownerDocument;
-    var base = document === null || document === undefined ? null : document.URL;
+    var base = document === null || document === undefined ? null : document.baseURI;
+    if (typeof base !== 'string' || base === '') {
+      base = document === null || document === undefined ? null : document.URL;
+    }
     if (typeof base !== 'string' || base === '') return url;
     try {
       return new URL(url, base).href;
@@ -480,14 +501,15 @@ const CLASSES: &str = r#"
   }
 
   // The query goes before the fragment, and joins the query of the action.
+  // A GET submission replaces the query of the action URL with the entry list,
+  // even when the action URL already carries a query.
   function withQuery(address, query) {
-    if (query === '') return address;
     var hash = address.indexOf('#');
     var fragment = hash < 0 ? '' : address.slice(hash);
     var base = hash < 0 ? address : address.slice(0, hash);
-    var last = base.slice(-1);
-    var separator = last === '?' || last === '&' ? '' : base.indexOf('?') < 0 ? '?' : '&';
-    return base + separator + query + fragment;
+    var question = base.indexOf('?');
+    if (question >= 0) base = base.slice(0, question);
+    return base + '?' + query + fragment;
   }
 
   // The encoding a submission declares. A form with no attribute answers
@@ -515,7 +537,7 @@ const CLASSES: &str = r#"
     var document_ = globalThis.document;
     if (document_ === null || document_ === undefined ||
         typeof document_.querySelectorAll !== 'function') {
-      return globalThis;
+      return null;
     }
     var frames = document_.querySelectorAll('iframe,frame');
     for (var index = 0; index < frames.length; index++) {
@@ -527,17 +549,70 @@ const CLASSES: &str = r#"
         return frame.contentWindow;
       }
     }
-    return globalThis;
+    return null;
+  }
+
+  // The referrer that a form submission sends, as the policy of the form's
+  // document gives it.
+  function submissionReferrer(form, address) {
+    var document_ = form.ownerDocument;
+    var page = '';
+    if (document_ && typeof document_.URL === 'string' &&
+        document_.URL !== '' && document_.URL !== 'about:blank' &&
+        document_.URL !== 'about:srcdoc') {
+      page = document_.URL;
+    }
+    if (page === '' && typeof globalThis.location === 'object' &&
+        globalThis.location !== null &&
+        typeof globalThis.location.href === 'string' &&
+        globalThis.location.href !== 'about:blank' &&
+        globalThis.location.href !== 'about:srcdoc') {
+      page = globalThis.location.href;
+    }
+    var policy = '';
+    if (typeof globalThis.__zipReferrerPolicyOf === 'function') {
+      try { policy = String(globalThis.__zipReferrerPolicyOf(form) || ''); } catch (error) {}
+    }
+    if (page !== '' && typeof globalThis.__zipReferrerFor === 'function') {
+      return String(globalThis.__zipReferrerFor(
+        page, policy === '' ? 'strict-origin-when-cross-origin' : policy, address) || '');
+    }
+    return '';
+  }
+
+  // A submission whose target names no frame opens a new top-level window of
+  // that name, as a browser does, with the referrer of the form's document.
+  function openNamedTarget(form, target, address) {
+    if (target === '' || target === '_self' || target === '_parent' ||
+        target === '_top' || target === '_blank') {
+      return false;
+    }
+    var topWindow = globalThis.top || globalThis;
+    if (topWindow !== globalThis &&
+        typeof topWindow.__zipNavigateFrame === 'function' &&
+        topWindow.__zipNavigateFrame(target, address) === true) {
+      return true;
+    }
+    if (typeof topWindow.__zipOpenFormTarget !== 'function') {
+      return false;
+    }
+    var policy = '';
+    if (typeof globalThis.__zipReferrerPolicyOf === 'function') {
+      try { policy = String(globalThis.__zipReferrerPolicyOf(form) || ''); } catch (error) {}
+    }
+    var referrer = submissionReferrer(form, address);
+    return topWindow.__zipOpenFormTarget(
+      target, address, referrer, policy) !== null;
   }
 
   function submitForm(form, submitter) {
     if (form === null || form === undefined) return;
     var data = new FormData(form, submitter);
-    var method = submissionMethod(form);
+    var method = submissionMethod(form, submitter);
     // A dialog submission closes a dialog, which belongs to the host.
     if (method === 'dialog') return;
-    var target = submissionTarget(form);
-    var address = submissionAddress(form);
+    var target = submissionTarget(form, submitter);
+    var address = submissionAddress(form, submitter);
     var query = queryOf(data);
     var url;
     if (method === 'get') {
@@ -550,8 +625,10 @@ const CLASSES: &str = r#"
     } else {
       url = address;
     }
-    var actionAttribute = typeof form.getAttribute === 'function'
-      ? form.getAttribute('action') : null;
+    var actionAttribute = submitterAttribute(submitter, 'formaction');
+    if (actionAttribute === null && typeof form.getAttribute === 'function') {
+      actionAttribute = form.getAttribute('action');
+    }
     var replace = method === 'get' &&
       (actionAttribute === null || String(actionAttribute) === '');
     var navigationWindow = formNavigationWindow(target);
@@ -586,6 +663,9 @@ const CLASSES: &str = r#"
     }
     if (!hostTarget && typeof globalThis.__zipNavigateFrame === 'function' &&
         globalThis.__zipNavigateFrame(target, url) === true) {
+      return;
+    }
+    if (openNamedTarget(form, target, absoluteAddress(form, url))) {
       return;
     }
     // `_self`, `_parent` and `_top` need the navigation of the host.

@@ -8,6 +8,8 @@ rust-version.workspace = true
 [dependencies]
 zip-base = { path = "../zip-base" }
 zip-layout = { path = "../zip-layout" }
+png = "0.17"
+zune-jpeg = "0.5.15"
 
 [lints]
 workspace = true

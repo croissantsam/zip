@@ -41,6 +41,7 @@ mod data_transfer;
 mod dataset;
 mod dom;
 mod encode;
+mod es_modules;
 mod events;
 mod form_data;
 mod frame;
@@ -375,7 +376,16 @@ pub(crate) fn eval_in_scope(
         if value.is_undefined() {
             return Some(None);
         }
-        Some(Some(value.to_rust_string_lossy(&try_catch)))
+        let global = try_catch.get_current_context().global(&try_catch);
+        let key = v8::String::new(&try_catch, "__zipString")?;
+        let ctor = global.get(&try_catch, key.into())?;
+        if !ctor.is_function() {
+            return Some(None);
+        }
+        let text = ctor
+            .cast::<v8::Function>()
+            .call(&try_catch, global.into(), &[value])?;
+        Some(Some(text.to_rust_string_lossy(&try_catch)))
     })();
 
     if try_catch.has_caught() || outcome.is_none() {

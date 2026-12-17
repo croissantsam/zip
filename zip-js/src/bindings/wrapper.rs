@@ -8,8 +8,317 @@ use super::super::with_session;
 use super::element::*;
 use super::node::*;
 use super::support::*;
-use v8::{Context, Local, Object, PinScope, Value};
+use std::cell::Cell;
+use v8::{
+    Context, Function, IndexedPropertyHandlerConfiguration, Intercepted, Local, Name,
+    NamedPropertyHandlerConfiguration, Object, PinScope, PropertyCallbackArguments, ReturnValue,
+    Value,
+};
 use zip_dom::NodeId;
+
+thread_local! {
+    /// Counts the active named property hooks of a form, so the JavaScript
+    /// helper that reads the form does not enter the interceptor again.
+    static FORM_RESOLVING: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Decrements the form resolving count when the hook returns, on every path.
+struct FormResolving;
+
+impl Drop for FormResolving {
+    fn drop(&mut self) {
+        FORM_RESOLVING.with(|flag| flag.set(flag.get().saturating_sub(1)));
+    }
+}
+
+/// Marks the start of one form property hook.
+fn enter_form_hook() -> FormResolving {
+    FORM_RESOLVING.with(|flag| flag.set(flag.get() + 1));
+    FormResolving
+}
+
+/// Reports whether the form has a real own data property with this name.
+///
+/// The built-in accessors are own accessors, so a named child still overrides
+/// them, while an expando made by script stays in front of the named child.
+fn own_data_property(
+    scope: &PinScope<'_, '_>,
+    holder: Local<'_, Object>,
+    name: Local<'_, Name>,
+) -> bool {
+    let key = name.to_rust_string_lossy(scope);
+    let marker = format!("__zip$builtin${key}");
+    if let Some(marker_key) = string(scope, &marker)
+        && holder
+            .has_own_property(scope, marker_key.into())
+            .unwrap_or(false)
+    {
+        return false;
+    }
+    let Some(descriptor) = holder.get_own_property_descriptor(scope, name) else {
+        return false;
+    };
+    let Some(descriptor) = descriptor.to_object(scope) else {
+        return false;
+    };
+    let Some(key) = string(scope, "value") else {
+        return false;
+    };
+    descriptor
+        .has_own_property(scope, key.into())
+        .unwrap_or(false)
+}
+
+/// Answers one named property of a form through the named items of the form.
+fn form_named_getter(
+    scope: &mut PinScope<'_, '_>,
+    name: Local<'_, Name>,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) -> Intercepted {
+    if !name.is_string() {
+        return Intercepted::kNo;
+    }
+    if FORM_RESOLVING.with(Cell::get) > 0 {
+        return Intercepted::kNo;
+    }
+    let _guard = enter_form_hook();
+    let key = name.to_rust_string_lossy(scope);
+    if key.starts_with("__zip$") {
+        return Intercepted::kNo;
+    }
+    let holder = arguments.holder();
+    if own_data_property(scope, holder, name) {
+        return Intercepted::kNo;
+    }
+    let context = holder
+        .get_creation_context(scope)
+        .unwrap_or_else(|| scope.get_current_context());
+    let global = context.global(scope);
+    let Some(helper_key) = string(scope, "__zipFormNamedGet") else {
+        return Intercepted::kNo;
+    };
+    let Some(helper) = global.get(scope, helper_key.into()) else {
+        return Intercepted::kNo;
+    };
+    if !helper.is_function() {
+        return Intercepted::kNo;
+    }
+    let Some(argument) = string(scope, &key) else {
+        return Intercepted::kNo;
+    };
+    let function = helper.cast::<Function>();
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    let Some(result) = function.call(&try_catch, global.into(), &[holder.into(), argument.into()])
+    else {
+        return Intercepted::kNo;
+    };
+    if result.is_undefined() {
+        return Intercepted::kNo;
+    }
+    return_value.set(result);
+    Intercepted::kYes
+}
+
+/// Calls one boolean helper of the form named hooks.
+fn form_boolean_hook(
+    scope: &mut PinScope<'_, '_>,
+    helper_name: &str,
+    arguments: PropertyCallbackArguments<'_>,
+    key: &str,
+) -> Option<bool> {
+    let holder = arguments.holder();
+    let context = holder
+        .get_creation_context(scope)
+        .unwrap_or_else(|| scope.get_current_context());
+    let global = context.global(scope);
+    let helper_key = string(scope, helper_name)?;
+    let helper = global.get(scope, helper_key.into())?;
+    if !helper.is_function() {
+        return None;
+    }
+    let argument = string(scope, key)?;
+    let function = helper.cast::<Function>();
+    let result = {
+        let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+        let try_catch = try_catch.init();
+        function.call(&try_catch, global.into(), &[holder.into(), argument.into()])
+    };
+    let result = result?;
+    Some(result.boolean_value(scope))
+}
+
+/// Reports whether one named property of a form exists.
+fn form_named_query(
+    scope: &mut PinScope<'_, '_>,
+    name: Local<'_, Name>,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, v8::Integer>,
+) -> Intercepted {
+    if !name.is_string() {
+        return Intercepted::kNo;
+    }
+    if FORM_RESOLVING.with(Cell::get) > 0 {
+        return Intercepted::kNo;
+    }
+    let _guard = enter_form_hook();
+    let key = name.to_rust_string_lossy(scope);
+    if key.starts_with("__zip$") {
+        return Intercepted::kNo;
+    }
+    let holder = arguments.holder();
+    if own_data_property(scope, holder, name) {
+        return Intercepted::kNo;
+    }
+    if form_boolean_hook(scope, "__zipFormHasNamed", arguments, &key) != Some(true) {
+        return Intercepted::kNo;
+    }
+    // ReadOnly and DontEnum: not writable, not enumerable, configurable.
+    return_value.set_int32(3);
+    Intercepted::kYes
+}
+
+/// Refuses to redefine one supported named property of a form.
+fn form_named_definer(
+    scope: &mut PinScope<'_, '_>,
+    name: Local<'_, Name>,
+    _descriptor: &v8::PropertyDescriptor,
+    arguments: PropertyCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, v8::Boolean>,
+) -> Intercepted {
+    if !name.is_string() {
+        return Intercepted::kNo;
+    }
+    if FORM_RESOLVING.with(Cell::get) > 0 {
+        return Intercepted::kNo;
+    }
+    let _guard = enter_form_hook();
+    let key = name.to_rust_string_lossy(scope);
+    if key.starts_with("__zip$") {
+        return Intercepted::kNo;
+    }
+    let holder = arguments.holder();
+    if own_data_property(scope, holder, name) {
+        return Intercepted::kNo;
+    }
+    if form_boolean_hook(scope, "__zipFormHasNamed", arguments, &key) != Some(true) {
+        return Intercepted::kNo;
+    }
+    throw_type_error(scope, "cannot redefine a form named property");
+    Intercepted::kYes
+}
+
+/// Refuses to delete one supported named property of a form, as the standard says.
+fn form_named_deleter(
+    scope: &mut PinScope<'_, '_>,
+    name: Local<'_, Name>,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, v8::Boolean>,
+) -> Intercepted {
+    if !name.is_string() {
+        return Intercepted::kNo;
+    }
+    if FORM_RESOLVING.with(Cell::get) > 0 {
+        return Intercepted::kNo;
+    }
+    let _guard = enter_form_hook();
+    let key = name.to_rust_string_lossy(scope);
+    if key.starts_with("__zip$") {
+        return Intercepted::kNo;
+    }
+    let holder = arguments.holder();
+    if own_data_property(scope, holder, name) {
+        return Intercepted::kNo;
+    }
+    if form_boolean_hook(scope, "__zipFormHasNamed", arguments, &key) != Some(true) {
+        return Intercepted::kNo;
+    }
+    return_value.set_bool(false);
+    Intercepted::kYes
+}
+
+/// Answers one indexed property of a form through its elements collection.
+fn form_indexed_getter(
+    scope: &mut PinScope<'_, '_>,
+    index: u32,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) -> Intercepted {
+    if FORM_RESOLVING.with(Cell::get) > 0 {
+        return Intercepted::kNo;
+    }
+    let _guard = enter_form_hook();
+    let key = index.to_string();
+    let holder = arguments.holder();
+    let context = holder
+        .get_creation_context(scope)
+        .unwrap_or_else(|| scope.get_current_context());
+    let global = context.global(scope);
+    let Some(helper_key) = string(scope, "__zipFormIndexedGet") else {
+        return Intercepted::kNo;
+    };
+    let Some(helper) = global.get(scope, helper_key.into()) else {
+        return Intercepted::kNo;
+    };
+    if !helper.is_function() {
+        return Intercepted::kNo;
+    }
+    let Some(argument) = string(scope, &key) else {
+        return Intercepted::kNo;
+    };
+    let function = helper.cast::<Function>();
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    let Some(result) = function.call(&try_catch, global.into(), &[holder.into(), argument.into()])
+    else {
+        return Intercepted::kNo;
+    };
+    if result.is_undefined() {
+        return Intercepted::kNo;
+    }
+    return_value.set(result);
+    Intercepted::kYes
+}
+
+/// Reports whether one indexed property of a form exists.
+fn form_indexed_query(
+    scope: &mut PinScope<'_, '_>,
+    index: u32,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, v8::Integer>,
+) -> Intercepted {
+    if FORM_RESOLVING.with(Cell::get) > 0 {
+        return Intercepted::kNo;
+    }
+    let _guard = enter_form_hook();
+    let key = index.to_string();
+    if form_boolean_hook(scope, "__zipFormHasIndexed", arguments, &key) != Some(true) {
+        return Intercepted::kNo;
+    }
+    // ReadOnly: not writable, enumerable and configurable.
+    return_value.set_int32(1);
+    Intercepted::kYes
+}
+
+/// Refuses to delete one supported index of a form, as the standard says.
+fn form_indexed_deleter(
+    scope: &mut PinScope<'_, '_>,
+    index: u32,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, v8::Boolean>,
+) -> Intercepted {
+    if FORM_RESOLVING.with(Cell::get) > 0 {
+        return Intercepted::kNo;
+    }
+    let _guard = enter_form_hook();
+    let key = index.to_string();
+    if form_boolean_hook(scope, "__zipFormHasIndexed", arguments, &key) != Some(true) {
+        return Intercepted::kNo;
+    }
+    return_value.set_bool(false);
+    Intercepted::kYes
+}
 /// Builds the wrapper object of one node, or returns the one the page has.
 ///
 /// A node has one wrapper for the whole page, whichever realm reads it first,
@@ -72,12 +381,33 @@ fn build_node_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> Local<'s
     if let Some(object) = cached_node(scope, node) {
         return object;
     }
-    let object = Object::new(scope);
+    let kind = with_session(|session| dom::kind(&session.document, node)).flatten();
+    let is_form = kind == Some(dom::NodeKind::Element)
+        && with_session(|session| session.document.element_name(node) == Some("form"))
+            .unwrap_or(false);
+    let object = if is_form {
+        let template = v8::ObjectTemplate::new(scope);
+        let named = NamedPropertyHandlerConfiguration::new()
+            .getter(form_named_getter)
+            .query(form_named_query)
+            .deleter(form_named_deleter)
+            .definer(form_named_definer);
+        template.set_named_property_handler(named);
+        let indexed = IndexedPropertyHandlerConfiguration::new()
+            .getter(form_indexed_getter)
+            .query(form_indexed_query)
+            .deleter(form_indexed_deleter);
+        template.set_indexed_property_handler(indexed);
+        template
+            .new_instance(scope)
+            .unwrap_or_else(|| Object::new(scope))
+    } else {
+        Object::new(scope)
+    };
     if let Some(key) = string(scope, "__node") {
         let id = v8::Number::new(scope, f64::from(node.get())).into();
         object.set(scope, key.into(), id);
     }
-    let kind = with_session(|session| dom::kind(&session.document, node)).flatten();
     if let Some(kind) = kind {
         if let Some(prototype) = prototype(scope, kind) {
             object.set_prototype(scope, prototype);

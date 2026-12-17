@@ -121,6 +121,9 @@ pub(crate) fn layout_multicol(
             side_borders: flow.side_borders,
             defer_absolute: flow.defer_absolute,
             viewport: flow.viewport,
+            fonts: flow.fonts,
+            image_sizes: flow.image_sizes,
+            image_urls: flow.image_urls,
         };
         for &child in &children {
             let child_style = styles.get(child);

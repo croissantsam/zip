@@ -6,20 +6,16 @@
 // The events
 
 function OfflineAudioCompletionEvent(type, options) {
-  this.type = type;
-  this.renderedBuffer = options.renderedBuffer;
-  this.bubbles = false;
-  this.cancelable = false;
-  this.defaultPrevented = false;
-  this.target = null;
-  this.currentTarget = null;
-  this.eventPhase = 0;
-  this.isTrusted = false;
-  this.timeStamp = Date.now();
-  this._propagationStopped = false;
-  this._immediateStopped = false;
-  this._path = [];
-  this._listeners = null;
+  if (arguments.length < 1) {
+    throw audioTypeError("Failed to construct 'OfflineAudioCompletionEvent': 1 argument required, but only 0 present");
+  }
+  if (!isObject(options) || !('renderedBuffer' in options)) {
+    throw audioTypeError("Failed to construct 'OfflineAudioCompletionEvent': required member 'renderedBuffer' is not present");
+  }
+  Event.call(this, type, {});
+  Object.defineProperty(this, 'renderedBuffer', {
+    value: options.renderedBuffer, enumerable: true, configurable: true
+  });
 }
 OfflineAudioCompletionEvent.prototype = Object.create(Event.prototype);
 OfflineAudioCompletionEvent.prototype.constructor = OfflineAudioCompletionEvent;
@@ -28,22 +24,23 @@ Object.defineProperty(OfflineAudioCompletionEvent.prototype, Symbol.toStringTag,
 });
 
 function AudioProcessingEvent(type, options) {
-  this.type = type;
-  this.playbackTime = options.playbackTime;
-  this.inputBuffer = options.inputBuffer;
-  this.outputBuffer = options.outputBuffer;
-  this.bubbles = false;
-  this.cancelable = false;
-  this.defaultPrevented = false;
-  this.target = null;
-  this.currentTarget = null;
-  this.eventPhase = 0;
-  this.isTrusted = false;
-  this.timeStamp = Date.now();
-  this._propagationStopped = false;
-  this._immediateStopped = false;
-  this._path = [];
-  this._listeners = null;
+  if (arguments.length < 1) {
+    throw audioTypeError("Failed to construct 'AudioProcessingEvent': 1 argument required, but only 0 present");
+  }
+  var init = options === undefined || options === null ? {} : options;
+  Event.call(this, type, {});
+  Object.defineProperty(this, 'playbackTime', {
+    value: init.playbackTime === undefined ? 0 : Number(init.playbackTime),
+    enumerable: true, configurable: true
+  });
+  Object.defineProperty(this, 'inputBuffer', {
+    value: init.inputBuffer === undefined ? null : init.inputBuffer,
+    enumerable: true, configurable: true
+  });
+  Object.defineProperty(this, 'outputBuffer', {
+    value: init.outputBuffer === undefined ? null : init.outputBuffer,
+    enumerable: true, configurable: true
+  });
 }
 AudioProcessingEvent.prototype = Object.create(Event.prototype);
 AudioProcessingEvent.prototype.constructor = AudioProcessingEvent;
@@ -54,7 +51,9 @@ Object.defineProperty(AudioProcessingEvent.prototype, Symbol.toStringTag, {
 // ---------------------------------------------------------------------------
 // The listener
 
-function AudioListener() {
+function AudioListener(context) {
+  this._context = context;
+  this._params = [];
   this._positionX = new AudioParam(this, 'positionX', 0, -MOST_POSITIVE_FLOAT, MOST_POSITIVE_FLOAT, 'a-rate', false);
   this._positionY = new AudioParam(this, 'positionY', 0, -MOST_POSITIVE_FLOAT, MOST_POSITIVE_FLOAT, 'a-rate', false);
   this._positionZ = new AudioParam(this, 'positionZ', 0, -MOST_POSITIVE_FLOAT, MOST_POSITIVE_FLOAT, 'a-rate', false);
@@ -112,7 +111,10 @@ function outputChannelCount(context, node, inputs, index) {
   if (name === 'AudioDestinationNode') {
     return context._channels;
   }
-  if (name === 'ChannelMergerNode' || name === 'ChannelSplitterNode') {
+  if (name === 'ChannelMergerNode') {
+    return node._numberOfInputs;
+  }
+  if (name === 'ChannelSplitterNode') {
     return 1;
   }
   if (name === 'OscillatorNode' || name === 'ConstantSourceNode') {
@@ -124,6 +126,21 @@ function outputChannelCount(context, node, inputs, index) {
   if (name === 'StereoPannerNode' || name === 'PannerNode') {
     return 2;
   }
+  if (name === 'AudioWorkletNode') {
+    if (node._outputChannelCounts !== undefined) {
+      return node._outputChannelCounts[index] || 1;
+    }
+    if (node._numberOfInputs === 1 && node._numberOfOutputs === 1) {
+      var inputCounts = [];
+      for (var slotIndex = 0; slotIndex < inputs.length; ++slotIndex) {
+        if (inputs[slotIndex] !== null) {
+          inputCounts.push(inputs[slotIndex].length);
+        }
+      }
+      return computeNumberOfChannels(inputCounts, node._channelCount, node._channelCountMode);
+    }
+    return 1;
+  }
   var counts = [];
   for (var slot = 0; slot < inputs.length; ++slot) {
     if (inputs[slot] !== null) {
@@ -131,6 +148,56 @@ function outputChannelCount(context, node, inputs, index) {
     }
   }
   return computeNumberOfChannels(counts, node._channelCount, node._channelCountMode);
+}
+
+// Renders the input signals of every `AudioParam` of one node and prepares
+// the value each param returns for this quantum. A k-rate param computes one
+// value for the whole quantum; an a-rate param computes one value per frame.
+function prepareParams(context, node, memo, start, count) {
+  var params = node._params;
+  if (!params || params.length === 0) {
+    return;
+  }
+  var time = start / context._sampleRate;
+  for (var position = 0; position < params.length; ++position) {
+    var param = params[position];
+    var signal = null;
+    if (param._inputs.length > 0) {
+      var mono = allocate(1, count);
+      for (var input = 0; input < param._inputs.length; ++input) {
+        var connection = param._inputs[input];
+        var rendered = renderNodeBus(context, connection.node, memo, start, count, connection.output);
+        if (rendered !== null && rendered !== undefined) {
+          mixInto(asBuffer(rendered), asBuffer(mono), 'speakers');
+        }
+      }
+      signal = mono[0];
+    }
+    param._inputSignal = signal;
+    if (param._rate === 'k-rate') {
+      var block = param.valueAt(time);
+      if (signal !== null) {
+        block += signal[0];
+      }
+      param._blockValue = param._clamp(f32(block));
+      param._samples = null;
+    } else {
+      param._blockValue = undefined;
+      if (signal !== null || param._events.length > 0) {
+        var samples = new Float32Array(count);
+        for (var frame = 0; frame < count; ++frame) {
+          var value = param.valueAt(time + frame / context._sampleRate);
+          if (signal !== null) {
+            value += signal[frame];
+          }
+          samples[frame] = param._clamp(f32(value));
+        }
+        param._samples = samples;
+      } else {
+        param._samples = null;
+      }
+    }
+  }
 }
 
 function renderNode(context, node, memo, start, count) {
@@ -150,7 +217,11 @@ function renderNode(context, node, memo, start, count) {
     var counts = [];
     var rendered = [];
     for (var index = 0; index < connections.length; ++index) {
-      var channels = renderNode(context, connections[index].node, memo, start, count);
+      if (node._interfaceName === 'DelayNode' && memo.has(connections[index].node) &&
+          memo.get(connections[index].node) === null) {
+        node._cyclePending = true;
+      }
+      var channels = renderNodeBus(context, connections[index].node, memo, start, count, connections[index].output);
       rendered.push(channels);
       if (channels !== null && channels !== undefined) {
         counts.push(channels.length);
@@ -167,7 +238,7 @@ function renderNode(context, node, memo, start, count) {
   }
   if (node._interfaceName === 'AudioDestinationNode') {
     var target = context._destinationView(start, count);
-    if (inputs[0] !== null) {
+    if (inputs[0] !== null && target !== null && target !== undefined) {
       mixInto(asBuffer(inputs[0]), asBuffer(target), node._channelInterpretation);
     }
     memo.set(node, null);
@@ -177,12 +248,56 @@ function renderNode(context, node, memo, start, count) {
   for (var output = 0; output < node._numberOfOutputs; ++output) {
     outputs.push(allocate(outputChannelCount(context, node, inputs, output), count));
   }
+  prepareParams(context, node, memo, start, count);
   if (typeof node._process === 'function') {
     node._process(inputs, outputs, start, count);
   }
   node._rendered = outputs;
-  memo.set(node, outputs.length > 0 ? outputs[0] : null);
-  return memo.get(node);
+  memo.set(node, outputs);
+  return outputs;
+}
+
+function renderNodeBus(context, node, memo, start, count, output) {
+  var outputs = renderNode(context, node, memo, start, count);
+  if (outputs === null || outputs === undefined) {
+    return null;
+  }
+  var bus = outputs[output === undefined ? 0 : output];
+  return bus === undefined ? null : bus;
+}
+
+// Delivers the real input of the quantum to every DelayNode that closed a
+// feedback cycle, once the whole cycle has rendered.
+function commitDelayInputs(context, memo, start, count) {
+  var nodes = context._nodes;
+  for (var index = 0; index < nodes.length; ++index) {
+    var node = nodes[index];
+    if (node._interfaceName !== 'DelayNode' || !node._cyclePending) {
+      continue;
+    }
+    node._cyclePending = false;
+    var connections = node._inputs[0];
+    var rendered = [];
+    var counts = [];
+    for (var item = 0; item < connections.length; ++item) {
+      var channels = renderNodeBus(context, connections[item].node, memo, start, count, connections[item].output);
+      rendered.push(channels);
+      if (channels !== null && channels !== undefined) {
+        counts.push(channels.length);
+      }
+    }
+    if (counts.length === 0) {
+      continue;
+    }
+    var computed = computeNumberOfChannels(counts, node._channelCount, node._channelCountMode);
+    var mixed = allocate(computed, count);
+    for (var item = 0; item < rendered.length; ++item) {
+      if (rendered[item] !== null && rendered[item] !== undefined) {
+        mixInto(asBuffer(rendered[item]), asBuffer(mixed), node._channelInterpretation);
+      }
+    }
+    node._commitInput(mixed, count);
+  }
 }
 
 function renderQuantum(context) {
@@ -191,10 +306,12 @@ function renderQuantum(context) {
   context._quantumStart = start;
   context._renderTime = start / context._sampleRate;
   var memo = new Map();
+  prepareParams(context, context.listener, memo, start, count);
   var nodes = context._nodes;
   for (var index = 0; index < nodes.length; ++index) {
     renderNode(context, nodes[index], memo, start, count);
   }
+  commitDelayInputs(context, memo, start, count);
   advanceSources(context, start, count);
   context._frame = start + count;
   context._renderTime = context._frame / context._sampleRate;
@@ -214,13 +331,18 @@ function BaseAudioContext() {
   this._quantumStart = 0;
   this._renderTime = 0;
   this._rendering = false;
+  this._suspends = [];
   this._suspendAt = null;
   this._suspendResolve = null;
+  this._renderResolve = null;
+  this._renderReject = null;
   this._buffer = null;
-  this.listener = new AudioListener();
+  this.listener = new AudioListener(this);
   this.destination = new AudioDestinationNode(this, this._channels);
   this._audioWorklet = new AudioWorklet(this);
 }
+BaseAudioContext.prototype = Object.create(EventTarget.prototype);
+BaseAudioContext.prototype.constructor = BaseAudioContext;
 
 Object.defineProperty(BaseAudioContext.prototype, 'sampleRate', {
   get: function () { return this._sampleRate; }, configurable: true
@@ -336,24 +458,33 @@ function decodeWav(view, length, sampleRate) {
   var dataLength = 0;
   while (offset + 8 <= length) {
     var tag = view.getUint32(offset, false);
-    var size = view.getUint32(offset + 4, false);
+    var size = view.getUint32(offset + 4, true);
     var body = offset + 8;
-    if (tag === 0x666d7420) {
+    if (tag === 0x666d7420 && size >= 16 && body + 16 <= length) {
       format = view.getUint16(body, true);
       channels = view.getUint16(body + 2, true);
       rate = view.getUint32(body + 4, true);
       bits = view.getUint16(body + 14, true);
+      if (format === 0xfffe && size >= 40 && body + 26 <= length) {
+        format = view.getUint16(body + 24, true);
+      }
     } else if (tag === 0x64617461) {
       dataOffset = body;
       dataLength = Math.min(size, length - body);
+    }
+    if (size > length) {
+      break;
     }
     offset = body + size + (size % 2);
   }
   if (channels < 1 || channels > 32 || rate < 1 || dataOffset < 0) {
     throw audioDomError('EncodingError', 'The WAV header is invalid');
   }
-  if (format !== 1 && format !== 3 && format !== 0xfffe) {
+  if (format !== 1 && format !== 3) {
     throw audioDomError('EncodingError', 'The WAV encoding is not supported');
+  }
+  if (format === 3 && bits !== 32) {
+    throw audioDomError('EncodingError', 'The WAV float width is not supported');
   }
   var bytesPerSample = bits / 8;
   if (bytesPerSample < 1) {
@@ -397,6 +528,9 @@ function decodeWav(view, length, sampleRate) {
   // Linear resampling to the context rate.
   var ratio = rate / sampleRate;
   var outLength = Math.max(1, Math.round(frames / ratio));
+  if (outLength > 4294967295) {
+    throw audioDomError('EncodingError', 'The resampled buffer is too long');
+  }
   var resampled = new AudioBuffer({ numberOfChannels: channels, length: outLength, sampleRate: sampleRate });
   for (var channel = 0; channel < channels; ++channel) {
     var source = result.getChannelData(channel);
@@ -458,7 +592,6 @@ function OfflineAudioContext(options, length, sampleRate) {
   this._buffer = new AudioBuffer({ numberOfChannels: this._channels, length: Math.max(1, this._length), sampleRate: rate });
   this.destination = new AudioDestinationNode(this, this._channels);
   this._interfaceName = 'OfflineAudioContext';
-  this.oncomplete = null;
 }
 OfflineAudioContext.prototype = Object.create(BaseAudioContext.prototype);
 OfflineAudioContext.prototype.constructor = OfflineAudioContext;
@@ -481,6 +614,17 @@ OfflineAudioContext.prototype._destinationView = function (start, count) {
   return channels;
 };
 
+OfflineAudioContext.prototype._rejectSuspends = function () {
+  var list = this._suspends;
+  this._suspends = [];
+  for (var index = 0; index < list.length; ++index) {
+    if (!list[index].done) {
+      list[index].done = true;
+      list[index].reject(audioDomError('InvalidStateError', 'The suspend request was canceled'));
+    }
+  }
+};
+
 OfflineAudioContext.prototype.startRendering = function () {
   var context = this;
   if (context._rendering) {
@@ -493,26 +637,42 @@ OfflineAudioContext.prototype.startRendering = function () {
   context._frame = 0;
   context._renderTime = 0;
   context._setState('running');
-  return new Promise(function (resolve) {
+  return new Promise(function (resolve, reject) {
+    context._renderResolve = resolve;
+    context._renderReject = reject;
     function step() {
-      while (context._frame < context._length) {
-        if (context._suspendAt !== null && context._frame >= context._suspendAt) {
-          var resolveSuspend = context._suspendResolve;
-          context._suspendResolve = null;
-          context._suspendAt = null;
-          if (resolveSuspend !== null) {
-            resolveSuspend();
+      while (context._frame < context._length && context._state !== 'closed') {
+        var due = null;
+        for (var index = 0; index < context._suspends.length; ++index) {
+          var entry = context._suspends[index];
+          if (!entry.done && entry.frame <= context._frame) {
+            due = entry;
+            break;
           }
+        }
+        if (due !== null) {
+          due.done = true;
+          context._setState('suspended');
+          context._step = step;
+          due.resolve();
           return;
         }
         renderQuantum(context);
       }
+      if (context._state === 'closed') {
+        context._step = null;
+        return;
+      }
       context._rendering = false;
+      context._step = null;
       var buffer = context._buffer;
       if (context._length === 0) {
         buffer = new AudioBuffer({ numberOfChannels: context._channels, length: 1, sampleRate: context._sampleRate });
       }
       context._setState('closed');
+      context._renderResolve = null;
+      context._renderReject = null;
+      context._rejectSuspends();
       resolve(buffer);
       context.dispatchEvent(new OfflineAudioCompletionEvent('complete', { renderedBuffer: buffer }));
     }
@@ -523,42 +683,60 @@ OfflineAudioContext.prototype.startRendering = function () {
 
 OfflineAudioContext.prototype.suspend = function (when) {
   var context = this;
-  var time = when === undefined ? 0 : toFiniteNumber(when, 'The provided time is not finite');
+  if (arguments.length < 1) {
+    return Promise.reject(audioTypeError("Failed to execute 'suspend': 1 argument required, but only 0 present"));
+  }
+  if (context._state === 'closed') {
+    return Promise.reject(audioDomError('InvalidStateError', 'The context is closed'));
+  }
+  var time = toFiniteNumber(when, 'The provided time is not finite');
   if (time < 0) {
     return Promise.reject(audioRangeError('The provided time is negative'));
   }
   var frame = Math.ceil(time * context._sampleRate / context._quantum) * context._quantum;
-  if (!context._rendering) {
-    context._suspendAt = frame;
-    return Promise.resolve();
+  if (context._rendering && frame < context._frame) {
+    return Promise.reject(audioDomError('InvalidStateError', 'The suspend time is in the past'));
   }
-  return new Promise(function (resolve) {
-    context._suspendAt = frame;
-    context._suspendResolve = resolve;
-    if (context._frame >= frame && context._step !== null) {
-      // The render is already past the point; continue on the next step.
-      context._suspendAt = null;
-      context._suspendResolve = null;
-      resolve();
-    }
+  var resolveSuspend;
+  var rejectSuspend;
+  var promise = new Promise(function (resolve, reject) {
+    resolveSuspend = resolve;
+    rejectSuspend = reject;
   });
+  context._suspends.push({ frame: frame, done: false, resolve: resolveSuspend, reject: rejectSuspend });
+  context._suspends.sort(function (a, b) { return a.frame - b.frame; });
+  return promise;
 };
 
 OfflineAudioContext.prototype.resume = function () {
   var context = this;
-  if (!context._rendering) {
+  if (!context._rendering || context._state === 'closed') {
     return Promise.reject(audioDomError('InvalidStateError', 'The context is not rendering'));
   }
   context._setState('running');
-  if (typeof context._step === 'function') {
+  if (typeof context._step === 'function' && context._state !== 'running') {
+    context._step();
+  } else if (typeof context._step === 'function') {
     context._step();
   }
   return Promise.resolve();
 };
 
 OfflineAudioContext.prototype.close = function () {
-  this._rendering = false;
-  this._setState('closed');
+  var context = this;
+  if (context._state === 'closed') {
+    return Promise.reject(audioDomError('InvalidStateError', 'The context is closed'));
+  }
+  context._rendering = false;
+  context._setState('closed');
+  context._step = null;
+  context._rejectSuspends();
+  if (typeof context._renderReject === 'function') {
+    var reject = context._renderReject;
+    context._renderReject = null;
+    context._renderResolve = null;
+    reject(audioDomError('AbortError', 'The context is closed'));
+  }
   return Promise.resolve();
 };
 
@@ -570,11 +748,23 @@ Object.defineProperty(OfflineAudioContext.prototype, Symbol.toStringTag, {
 // AudioContext
 
 function AudioContext(options) {
+  if (options !== undefined && options !== null && !isObject(options)) {
+    throw audioTypeError("Failed to construct 'AudioContext': the provided value is not of type 'AudioContextOptions'");
+  }
   BaseAudioContext.call(this);
   this._interfaceName = 'AudioContext';
   var latency = dictMember(options, 'latencyHint');
-  if (typeof latency === 'number' && latency < 0) {
-    throw audioRangeError('The latency hint is negative');
+  if (latency !== undefined) {
+    if (typeof latency === 'string') {
+      if (latency !== 'interactive' && latency !== 'balanced' && latency !== 'playback') {
+        throw audioTypeError("The provided value '" + latency + "' is not a valid latency hint");
+      }
+    } else {
+      var hint = Number(latency);
+      if (!isFinite(hint) || hint < 0) {
+        throw audioTypeError('The provided latency hint is not valid');
+      }
+    }
   }
   var rate = dictMember(options, 'sampleRate');
   if (rate !== undefined) {
@@ -584,10 +774,29 @@ function AudioContext(options) {
     }
     this._sampleRate = value;
   }
+  var renderHint = dictMember(options, 'renderSizeHint');
+  if (renderHint !== undefined && renderHint !== null &&
+      renderHint !== 'default' && renderHint !== 'hardware') {
+    var renderSize = toULong(renderHint);
+    if (renderSize < 1) {
+      throw audioDomError('NotSupportedError', 'The render size hint is invalid');
+    }
+    this._quantum = renderSize;
+  }
   this._sinkId = dictMember(options, 'sinkId') === undefined ? '' : dictMember(options, 'sinkId');
   this._playbackStats = new AudioPlaybackStats();
-  this.onerror = null;
-  this.onsinkchange = null;
+  this._stateQueue = [];
+  this._stateBusy = false;
+  this._closing = false;
+  this._pumpTimer = null;
+  this._pumping = false;
+  var context = this;
+  setTimeout(function () {
+    if (context._state === 'suspended' && !context._closing &&
+        context._stateQueue.length === 0) {
+      context._requestState('running').catch(function () {});
+    }
+  }, 0);
 }
 AudioContext.prototype = Object.create(BaseAudioContext.prototype);
 AudioContext.prototype.constructor = AudioContext;
@@ -609,25 +818,113 @@ AudioContext.prototype._destinationView = function () {
   return null;
 };
 
+// The realtime context changes state in request order. Each transition runs
+// from a timer, resolves its promise and then dispatches `statechange`, so a
+// script that awaits `resume()` or `suspend()` sees the state of that step.
+AudioContext.prototype._requestState = function (target) {
+  var context = this;
+  return new Promise(function (resolve, reject) {
+    context._stateQueue.push({ target: target, resolve: resolve, reject: reject });
+    context._pumpStateQueue();
+  });
+};
+
+AudioContext.prototype._pumpStateQueue = function () {
+  var context = this;
+  if (context._stateBusy) {
+    return;
+  }
+  context._stateBusy = true;
+  function next() {
+    if (context._stateQueue.length === 0) {
+      context._stateBusy = false;
+      return;
+    }
+    var item = context._stateQueue.shift();
+    if (context._state === 'closed' || (context._closing && item.target !== 'closed')) {
+      item.reject(audioDomError('InvalidStateError', 'The context is closed'));
+    } else if (context._state === item.target) {
+      item.resolve();
+    } else {
+      context._state = item.target;
+      if (item.target === 'running') {
+        context._startRealtimePump();
+      } else {
+        context._stopRealtimePump();
+      }
+      item.resolve();
+      setTimeout(function () {
+        context.dispatchEvent(new Event('statechange'));
+      }, 0);
+    }
+    setTimeout(next, 0);
+  }
+  setTimeout(next, 0);
+};
+
+// Renders one quantum per task while the context is running, so worklet
+// processors, sources and events advance on the context's virtual clock.
+AudioContext.prototype._startRealtimePump = function () {
+  var context = this;
+  if (context._pumping || context._pumpTimer !== null) {
+    return;
+  }
+  context._pumping = true;
+  function burst() {
+    var rendered = 0;
+    function quantum() {
+      if (context._state !== 'running' || context._closing) {
+        context._pumping = false;
+        return;
+      }
+      renderQuantum(context);
+      rendered += 1;
+      if (rendered < 512 && context._state === 'running' && !context._closing) {
+        Promise.resolve().then(quantum);
+        return;
+      }
+      context._pumping = false;
+    }
+    Promise.resolve().then(quantum);
+  }
+  context._pumpTimer = setTimeout(function () {
+    context._pumpTimer = null;
+    burst();
+  }, 0);
+};
+AudioContext.prototype._stopRealtimePump = function () {
+  if (this._pumpTimer !== null) {
+    clearTimeout(this._pumpTimer);
+    this._pumpTimer = null;
+  }
+  this._pumping = false;
+};
+AudioContext.prototype._wakeRealtimePump = function () {
+  if (this._state === 'running' && !this._closing) {
+    this._startRealtimePump();
+  }
+};
+
 AudioContext.prototype.resume = function () {
-  if (this._state === 'closed') {
+  if (this._state === 'closed' || this._closing) {
     return Promise.reject(audioDomError('InvalidStateError', 'The context is closed'));
   }
-  this._setState('running');
-  return Promise.resolve();
+  return this._requestState('running');
 };
 
 AudioContext.prototype.suspend = function () {
-  if (this._state === 'closed') {
+  if (this._state === 'closed' || this._closing) {
     return Promise.reject(audioDomError('InvalidStateError', 'The context is closed'));
   }
-  this._setState('suspended');
-  return Promise.resolve();
+  return this._requestState('suspended');
 };
 
 AudioContext.prototype.close = function () {
-  this._setState('closed');
-  return Promise.resolve();
+  if (this._state === 'closed' || this._closing) {
+    return Promise.reject(audioDomError('InvalidStateError', 'The context is closed'));
+  }
+  this._closing = true;
+  return this._requestState('closed');
 };
 
 AudioContext.prototype.getOutputTimestamp = function () {
@@ -679,59 +976,7 @@ Object.defineProperty(AudioPlaybackStats.prototype, Symbol.toStringTag, {
   value: 'AudioPlaybackStats', configurable: true
 });
 
-// ---------------------------------------------------------------------------
-// AudioWorklet
-
-function makeWorkletPort() {
-  // A `MessagePort` has no constructor, so the worklet port is a port-shaped
-  // object on the interface prototype.
-  var prototype = typeof MessagePort === 'function' ? MessagePort.prototype : Object.prototype;
-  var port = Object.create(prototype);
-  port.onmessage = null;
-  port.onmessageerror = null;
-  port.postMessage = function () {};
-  port.start = function () {};
-  port.close = function () {};
-  return port;
-}
-
-function AudioWorklet(context) {
-  this._context = context;
-  this._processors = Object.create(null);
-  this._modules = [];
-  this.port = makeWorkletPort();
-}
-AudioWorklet.prototype.addModule = function (url) {
-  var context = this._context;
-  var source = globalThis.__zipAudioWorkletLoad(String(url));
-  if (source === undefined) {
-    return Promise.reject(audioDomError('InvalidStateError', 'The worklet module could not be loaded'));
-  }
-  var processors = this._processors;
-  var factory = new Function(
-    'registerProcessor', 'currentFrame', 'currentTime', 'sampleRate', 'renderQuantumSize', 'port',
-    source + '\n//# sourceURL=' + url
-  );
-  var register = function (name, constructor) {
-    if (typeof name !== 'string' || typeof constructor !== 'function') {
-      throw audioTypeError('registerProcessor requires a name and a constructor');
-    }
-    if (name in processors) {
-      throw audioDomError('InvalidStateError', 'The processor name is already registered');
-    }
-    processors[name] = constructor;
-  };
-  try {
-    factory(register, 0, 0, context._sampleRate, context._quantum, this.port);
-  } catch (error) {
-    return Promise.reject(error);
-  }
-  this._modules.push(url);
-  return Promise.resolve();
-};
-Object.defineProperty(AudioWorklet.prototype, Symbol.toStringTag, {
-  value: 'AudioWorklet', configurable: true
-});
+// AudioWorklet, its global scope and ports live in worklet.js.
 
 // A minimal `MediaStream`: the capture area owns the real object, and the
 // audio destination only needs the interface to exist.
@@ -786,5 +1031,26 @@ globalThis.AudioPlaybackStats = AudioPlaybackStats;
 globalThis.BaseAudioContext = BaseAudioContext;
 globalThis.OfflineAudioContext = OfflineAudioContext;
 globalThis.AudioContext = AudioContext;
+installEventHandlerAttribute(BaseAudioContext.prototype, 'onstatechange', 'statechange');
+installEventHandlerAttribute(OfflineAudioContext.prototype, 'oncomplete', 'complete');
+installEventHandlerAttribute(AudioContext.prototype, 'onsinkchange', 'sinkchange');
+installEventHandlerAttribute(AudioContext.prototype, 'onerror', 'error');
+
 globalThis.AudioWorklet = AudioWorklet;
 globalThis.MediaStream = MediaStream;
+
+// The legacy `new Audio()` constructor of the HTML standard.
+try {
+  if (typeof globalThis.Audio !== 'function' && typeof globalThis.document === 'object' &&
+      globalThis.document !== null && typeof globalThis.document.createElement === 'function') {
+    globalThis.Audio = function Audio(src) {
+      var element = globalThis.document.createElement('audio');
+      if (src !== undefined) {
+        element.src = String(src);
+      }
+      return element;
+    };
+  }
+} catch (error) {
+  // A realm without a document keeps its own constructor.
+}

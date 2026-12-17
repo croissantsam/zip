@@ -608,6 +608,30 @@ a  plain `location` object. The setters go back through the brick, so a value
   realm that called it, read from the entered context, so a frame can reply to
   the page with `event.source.postMessage`.
 
+- The Web Audio API lives in `src/audio/` as four JavaScript files joined by `src/audio.rs`: `core.js` (`AudioBuffer`, `AudioParam` and its timeline, channel mixing), `nodes.js` (all node interfaces and their DSP), `context.js` (`AudioContext`, `OfflineAudioContext`, the pull renderer, the WAV decoder and the events) and `worklet.js` (`AudioWorklet`, its global scope, ports and `AudioWorkletNode`). `audio.rs` installs it in the page realm and in every frame realm; no audio device, file or socket is touched. A node reads and writes `Float32Array`s allocated by the realm. Rendering pulls 128-frame quanta (or `renderSizeHint` quanta) from the destination, memoised per quantum and cached per output bus so multi-output nodes route the selected output; a cycle without a `DelayNode` renders silence, and a `DelayNode` in a cycle clamps its delay to one quantum and commits its input after the cycle renders. Every `AudioParam` evaluates its timeline plus the rendered sum of its connected inputs once per quantum; a k-rate param holds one value for the quantum and an a-rate param one value per frame, and NaN is flushed to `defaultValue`. `AudioNode` and `BaseAudioContext` inherit `EventTarget`; `onended`, `onstatechange`, `oncomplete`, `onsinkchange` and `onerror` are listeners of their event type. A closed context still allows node construction where the spec permits it and rejects rendering/state changes. An offline context renders synchronously until a pending `suspend(when)` boundary, resolves that promise with state `suspended`, and continues when `resume()` is called; the completion event fires after the render promise and suspends still pending are rejected when the context closes. `AudioBufferSourceNode.start()` acquires a copy of the buffer's channels, and its sub-sample start and resampling follow `startTime * sampleRate` in double precision. `WaveShaperNode.curve` and `setValueCurveAtTime` accept a `Float32Array` or a WebIDL `sequence<float>` and copy the values; a curve that shares a `SharedArrayBuffer` is rejected. `ConstantSourceNode` outputs silence before `start()`. A realtime `AudioContext` auto-starts when no state request is queued, changes state from a queued timer per `resume()`/`suspend()`/`close()` request so each promise resolves with its state before `statechange` fires, and renders a bounded microtask pump of 512 quanta on start and wake (resume, source start, worklet node or message); the pump never leaves a perpetual timer, so harness `step_wait`/`step_timeout` timers are not starved. An `AudioWorkletProcessor` runs in a per-context scope object with dynamic globals (`currentFrame`, `currentTime`, `sampleRate`, `renderQuantumSize`, `registerProcessor`, `AudioWorkletProcessor`, shared `port`, `globalThis`, `self`); module loading reads `blob:` URLs through `__zipObjectUrl`/`Blob.__bytes` and other URLs through `__zipAudioWorkletLoad`; processor messages, transfer lists, `SharedArrayBuffer`/wasm values, frozen input arrays, `outputChannelCount`, parameter descriptors, `processorerror` metadata and active lifetime follow the spec. `zip-conformance compare --complete` must stay green against `tests/zip-expectations/wpt.webaudio.expectations`; update that file, `docs/conformance-status.md` and `docs/webaudio-plan.md` counts from the same run.
+
+- ES modules are evaluated by `src/es_modules.rs`: a module script goes through
+  V8's `compile_module`, `instantiate_module` and `evaluate`, and a worker with
+  `{type: 'module'}` uses the same path. `import()` is a host callback on the
+  isolate; the realm reads `[pageUrl, policy]` from `__zipModuleImportContext`
+  and `__zipScriptImportPolicy` carries the `referrerpolicy` of an external
+  script while it runs.
+- CSS integration lives in `src/style.rs`. An inline style, a stylesheet
+  attribute, a linked sheet, a presentation attribute, a style write through
+  `setAttribute` or a `<?xml-stylesheet?>` processing instruction fetches its
+  CSS through `__zipFetchCss` with `exactReferrer` and reads the response
+  `Referrer-Policy` without the CORS filter, then fetches `@import` rules and
+  `url()` values with the page URL (never the base URL) as referrer and the
+  sheet policy. Pseudo-attributes of a processing instruction decode XML
+  entities in `href`. A frame document parses its stylesheets and processing
+  instructions through `__zipProcessDocumentStylesheets` in the frame realm.
+- A form target opened by `__zipOpenFormTarget` reuses or creates a proxy in
+  the top `OPENED` list and remembers the referrer and policy of the
+  submission; `WindowProxy` carries the same referrer and policy, and a named
+  frame target navigates that frame. `frame.rs` sets the document referrer
+  policy before `__zipNavigationImport`, so a history entry of `about:blank`
+  keeps the inherited policy across a traversal.
+
 ## Script modules
 
 `src/` keeps one page API area per module: `range`, `mutation`,

@@ -580,6 +580,8 @@ fn write_attribute_ns(
                 super::super::connection::meta_attribute_changed(scope, node, local);
                 super::super::frame::attribute_changed(scope, node, local);
                 super::super::svg::attribute_changed(scope, node, local);
+                super::super::interfaces::form_control_attribute_changed(scope, node, local);
+                notify_style_attribute(scope, node, local, value);
             }
             // Replacing a handler attribute such as `onwheel` keeps its
             // listener, which must read the new text on the next dispatch.
@@ -625,6 +627,8 @@ pub(crate) fn write_attribute(
             super::super::connection::meta_attribute_changed(scope, node, name);
             super::super::frame::attribute_changed(scope, node, name);
             super::super::svg::attribute_changed(scope, node, name);
+            super::super::interfaces::form_control_attribute_changed(scope, node, name);
+            notify_style_attribute(scope, node, name, value);
             note_content_handler(scope, node, name, value);
             if observing {
                 super::super::mutation::announce_attribute(
@@ -638,6 +642,33 @@ pub(crate) fn write_attribute(
         Some(Err(error)) => throw_dom_error(scope, error),
         None => {}
     }
+}
+
+/// Tells the style module that an element attribute changed, so a CSS URL
+/// in a style or presentation attribute starts its request.
+fn notify_style_attribute(scope: &mut PinScope<'_, '_>, node: NodeId, name: &str, value: &str) {
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, "__zipStyleAttributeSet") else {
+        return;
+    };
+    let Some(hook) = global
+        .get(scope, key.into())
+        .and_then(|value| Local::<v8::Function>::try_from(value).ok())
+    else {
+        return;
+    };
+    let Some(name) = string(scope, name) else {
+        return;
+    };
+    let Some(value) = string(scope, value) else {
+        return;
+    };
+    let object = node_object(scope, node);
+    let _ = hook.call(
+        scope,
+        global.into(),
+        &[object.into(), name.into(), value.into()],
+    );
 }
 
 /// Tells the event module that a content attribute changed.

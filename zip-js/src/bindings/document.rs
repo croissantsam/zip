@@ -2202,6 +2202,7 @@ pub(crate) fn document_import_node(
                 node_object(scope, copy)
             };
             super::super::shadow::clone_shadow(scope, node, copy);
+            super::super::interfaces::copy_clone_state(scope, node, copy);
             remember_owner(scope, object, receiver);
             return_value.set(object.into());
         }

@@ -65,8 +65,10 @@ mod flex;
 mod flex_style;
 mod float;
 mod flow;
+mod font;
 mod grid;
 mod grid_style;
+mod image;
 mod length;
 mod margin;
 mod multicol;
@@ -79,24 +81,37 @@ mod transform;
 mod types;
 
 pub use color::Gradient;
+pub use font::FontSet;
 pub use types::{
     BODY_MARGIN, Background, BlockBox, BorderStyle, BoxShadow, Clip, ContainingBlock, CornerShape,
-    Decoration, Layout, MAX_CLIP_POINTS, Outline, Rule, TextRun, Transform,
+    Decoration, Glyph, ImageLayer, Layout, MAX_CLIP_POINTS, ObjectFit, Outline, Rule, TextRun,
+    Transform,
 };
 
 pub(crate) use absolute::layout_absolute;
 pub(crate) use clip::clip_path;
 pub(crate) use corner::corner_shape;
 pub(crate) use flow::*;
+pub(crate) use image::*;
 pub(crate) use length::*;
 pub(crate) use margin::*;
 pub(crate) use offset::Place;
 pub(crate) use shift::{clip_runs, relative_delta, shift, shift_runs};
 pub(crate) use style::*;
 
+use std::collections::HashMap;
 use zip_base::ViewportSize;
 use zip_dom::{Document, NodeId};
 use zip_style::{ComputedStyle, ComputedStyles, PropertyId, StyleSheet};
+
+/// The decoded size of one image resource, in image pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ImageSize {
+    /// Width of the image in pixels.
+    pub width: u32,
+    /// Height of the image in pixels.
+    pub height: u32,
+}
 
 /// Lays out one document for a viewport.
 ///
@@ -106,7 +121,23 @@ use zip_style::{ComputedStyle, ComputedStyles, PropertyId, StyleSheet};
 /// the content box of its parent, and the first child margin collapses with the
 /// body top margin when the body has no border and no top padding.
 #[must_use]
-pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
+pub fn layout_page(document: &Document, viewport: ViewportSize, fonts: &FontSet) -> Layout {
+    let image_sizes = HashMap::new();
+    layout_page_with_images(document, viewport, fonts, &image_sizes)
+}
+
+/// Lays out one document with the sizes of its decoded image resources.
+///
+/// The map keys are the image URLs as written in the document and its style
+/// sheets. An image whose URL is absent keeps no content and no background
+/// tile, which is what a load failure paints.
+#[must_use]
+pub fn layout_page_with_images(
+    document: &Document,
+    viewport: ViewportSize,
+    fonts: &FontSet,
+    image_sizes: &HashMap<String, ImageSize>,
+) -> Layout {
     let Some(body) = find_body(document) else {
         return Layout::default();
     };
@@ -166,6 +197,7 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
     };
     let mut runs = Vec::new();
     let mut rules = Vec::new();
+    let mut image_urls = Vec::new();
     let has_grid = {
         let mut stack = vec![document.root()];
         let mut found = false;
@@ -195,6 +227,9 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
             side_borders: !has_grid && !has_multicol,
             defer_absolute: true,
             viewport,
+            fonts,
+            image_sizes,
+            image_urls: &mut image_urls,
         };
         let children_height = layout_children(
             document,
@@ -212,6 +247,7 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
             content.x,
             content.y + children_height,
             content.width,
+            flow.fonts,
             flow.runs,
         );
         (children_height, text_height)
@@ -224,6 +260,56 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
         + 2.0 * metrics.border_width;
     let box_height =
         content_height + metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
+    let body_frame = [
+        metrics.margin_left,
+        margin_top,
+        metrics.margin_left + box_width,
+        margin_top + box_height,
+    ];
+    let body_radius = radius(body_style, box_width, box_height);
+    let body_shape = corner_shape(body_style);
+    let body_background_image = if body_contents {
+        None
+    } else {
+        background_layer(
+            body_style,
+            PropertyId::BackgroundImage,
+            PropertyId::BackgroundRepeat,
+            PropertyId::BackgroundPosition,
+            PropertyId::BackgroundSize,
+            PropertyId::BackgroundClip,
+            metrics.margin_left,
+            margin_top,
+            box_width,
+            box_height,
+            body_frame,
+            body_radius,
+            body_shape,
+            image_sizes,
+            &mut image_urls,
+        )
+    };
+    let body_background_image2 = if body_contents {
+        None
+    } else {
+        background_layer(
+            body_style,
+            PropertyId::BackgroundImage2,
+            PropertyId::BackgroundRepeat2,
+            PropertyId::BackgroundPosition2,
+            PropertyId::BackgroundSize2,
+            PropertyId::BackgroundClip2,
+            metrics.margin_left,
+            margin_top,
+            box_width,
+            box_height,
+            body_frame,
+            body_radius,
+            body_shape,
+            image_sizes,
+            &mut image_urls,
+        )
+    };
     let body_box = BlockBox {
         x: metrics.margin_left,
         y: margin_top,
@@ -297,9 +383,20 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
         border_right: None,
         border_top: None,
         border_bottom: None,
+        background_image: body_background_image,
+        background_image2: body_background_image2,
+        content_image: None,
     };
 
-    let root = html.map(|root| html_box(styles.get(root), viewport, body_box));
+    let root = html.map(|root| {
+        html_box(
+            styles.get(root),
+            viewport,
+            body_box,
+            image_sizes,
+            &mut image_urls,
+        )
+    });
 
     // A box whose `overflow` is not `visible` clips its content to its padding
     // box, so the descendants and the runs that lie inside it carry the clip.
@@ -337,6 +434,7 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
         children,
         text: runs,
         rules,
+        image_urls,
     }
 }
 
@@ -345,7 +443,13 @@ pub fn layout_page(document: &Document, viewport: ViewportSize) -> Layout {
 /// The user agent gives the root no margin, so it starts at the viewport
 /// origin. Its `height: auto` covers the body box, and its `width: auto` the
 /// viewport.
-fn html_box(style: Option<&ComputedStyle<'_>>, viewport: ViewportSize, body: BlockBox) -> BlockBox {
+fn html_box(
+    style: Option<&ComputedStyle<'_>>,
+    viewport: ViewportSize,
+    body: BlockBox,
+    image_sizes: &HashMap<String, ImageSize>,
+    image_urls: &mut Vec<String>,
+) -> BlockBox {
     let viewport_width = viewport.width() as f32;
     let viewport_height = viewport.height() as f32;
     let width = length_px_in(style, PropertyId::Width, viewport_width, Some(viewport))
@@ -353,6 +457,43 @@ fn html_box(style: Option<&ComputedStyle<'_>>, viewport: ViewportSize, body: Blo
     let height = used_height_in(style, Some(viewport_height), Some(viewport))
         .unwrap_or((body.y + body.height).max(0.0));
     let (border_width, border_color) = border(style);
+    let frame = [0.0, 0.0, width, height];
+    let box_radius = radius(style, width, height);
+    let shape = corner_shape(style);
+    let background_image = background_layer(
+        style,
+        PropertyId::BackgroundImage,
+        PropertyId::BackgroundRepeat,
+        PropertyId::BackgroundPosition,
+        PropertyId::BackgroundSize,
+        PropertyId::BackgroundClip,
+        0.0,
+        0.0,
+        width,
+        height,
+        frame,
+        box_radius,
+        shape,
+        image_sizes,
+        image_urls,
+    );
+    let background_image2 = background_layer(
+        style,
+        PropertyId::BackgroundImage2,
+        PropertyId::BackgroundRepeat2,
+        PropertyId::BackgroundPosition2,
+        PropertyId::BackgroundSize2,
+        PropertyId::BackgroundClip2,
+        0.0,
+        0.0,
+        width,
+        height,
+        frame,
+        box_radius,
+        shape,
+        image_sizes,
+        image_urls,
+    );
     BlockBox {
         x: 0.0,
         y: 0.0,
@@ -362,7 +503,7 @@ fn html_box(style: Option<&ComputedStyle<'_>>, viewport: ViewportSize, body: Blo
         border_width,
         border_color,
         border_style: border_kind(style),
-        border_radius: radius(style, width, height),
+        border_radius: box_radius,
         corner_shape: corner_shape(style),
         clip_path: clip_path(style, width, height),
         gradient: gradient(style, width, height),
@@ -394,6 +535,9 @@ fn html_box(style: Option<&ComputedStyle<'_>>, viewport: ViewportSize, body: Blo
         border_right: None,
         border_top: None,
         border_bottom: None,
+        background_image,
+        background_image2,
+        content_image: None,
     }
 }
 

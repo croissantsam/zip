@@ -204,6 +204,12 @@ pub(crate) struct Flow<'a> {
     /// Size of the viewport, which `vw`, `vh`, `vmin` and `vmax` resolve
     /// against.
     pub(crate) viewport: zip_base::ViewportSize,
+    /// Fonts the page draws text with.
+    pub(crate) fonts: &'a FontSet,
+    /// Decoded size of every image resource of the page, by URL.
+    pub(crate) image_sizes: &'a std::collections::HashMap<String, crate::ImageSize>,
+    /// URLs of the images the layout placed, in index order.
+    pub(crate) image_urls: &'a mut Vec<String>,
 }
 
 /// Lays out the block children of one node, one below the other.
@@ -488,8 +494,8 @@ fn layout_float(
     let imposed = match length(style, PropertyId::Width) {
         Some(Length::Auto) | None => {
             let available = content.width.max(0.0);
-            let preferred = text::max_content_width(document, styles, node, available);
-            let minimum = text::min_content_width(document, styles, node, available);
+            let preferred = text::max_content_width(document, styles, node, available, flow.fonts);
+            let minimum = text::min_content_width(document, styles, node, available, flow.fonts);
             Some(minimum.max(available).min(preferred))
         }
         Some(_) => None,
@@ -611,6 +617,7 @@ fn layout_block_inner(
     flow: &mut Flow<'_>,
 ) -> f32 {
     let style = styles.get(node);
+    let is_image = is_image_element(document, node);
     let mut metrics = horizontal_in(style, parent.width, 0.0, Some(flow.viewport));
     if let Some(imposed) = width {
         metrics.content_width = imposed.max(0.0);
@@ -627,11 +634,12 @@ fn layout_block_inner(
         && let Some(keyword) = width_keyword(style)
     {
         let intrinsic = if keyword.eq_ignore_ascii_case("min-content") {
-            text::min_content_width(document, styles, node, parent.width)
+            text::min_content_width(document, styles, node, parent.width, flow.fonts)
         } else {
-            let maximum = text::max_content_width(document, styles, node, parent.width);
+            let maximum = text::max_content_width(document, styles, node, parent.width, flow.fonts);
             if keyword.eq_ignore_ascii_case("fit-content") {
-                let minimum = text::min_content_width(document, styles, node, parent.width);
+                let minimum =
+                    text::min_content_width(document, styles, node, parent.width, flow.fonts);
                 minimum.max(maximum.min(parent.width.max(0.0)))
             } else {
                 maximum
@@ -645,6 +653,40 @@ fn layout_block_inner(
         };
     }
     clamp_width(style, parent.width, &mut metrics);
+    let mut replaced_height = None;
+    if is_image {
+        let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
+        let (used_width, used_height) = replaced_size(
+            document,
+            node,
+            style,
+            parent.width,
+            parent.height,
+            flow.viewport,
+            edges,
+            flow.image_sizes,
+        )
+        .unwrap_or((metrics.content_width, 0.0));
+        metrics.content_width = width.map_or(used_width, |imposed| imposed.max(0.0));
+        let left_auto = matches!(length(style, PropertyId::MarginLeft), Some(Length::Auto));
+        let right_auto = matches!(length(style, PropertyId::MarginRight), Some(Length::Auto));
+        if left_auto || right_auto {
+            let left = if left_auto { 0.0 } else { metrics.margin_left };
+            let right = if right_auto {
+                0.0
+            } else {
+                length_px(style, PropertyId::MarginRight, parent.width).unwrap_or(0.0)
+            };
+            let free = (parent.width - metrics.content_width - edges - left - right).max(0.0);
+            metrics.margin_left = match (left_auto, right_auto) {
+                (true, true) => free / 2.0,
+                (true, false) => free,
+                _ => metrics.margin_left,
+            };
+        }
+        clamp_width(style, parent.width, &mut metrics);
+        replaced_height = Some(used_height);
+    }
     let x = parent.x + metrics.margin_left;
     let width = metrics.content_width
         + metrics.padding_left
@@ -684,6 +726,9 @@ fn layout_block_inner(
         border_right: None,
         border_top: None,
         border_bottom: None,
+        background_image: None,
+        background_image2: None,
+        content_image: None,
     });
 
     let collapse_first = metrics.border_width == 0.0 && metrics.padding_top == 0.0;
@@ -692,6 +737,7 @@ fn layout_block_inner(
             (outer - metrics.padding_top - metrics.padding_bottom - 2.0 * metrics.border_width)
                 .max(0.0)
         })
+        .or(replaced_height)
         .or_else(|| used_height_in(style, parent.height, Some(flow.viewport)));
     // A positioned box becomes the containing block of its absolute
     // descendants. Its height is known when the box has one, otherwise it is
@@ -783,16 +829,73 @@ fn layout_block_inner(
         ];
         crate::clip_runs(&mut flow.runs[run_start..], block_clip);
     }
+    let block_radius = radius(style, width, height);
+    let block_shape = corner_shape(style);
+    let frame = [x, border_top, x + width, border_top + height];
+    let background_image = background_layer(
+        style,
+        PropertyId::BackgroundImage,
+        PropertyId::BackgroundRepeat,
+        PropertyId::BackgroundPosition,
+        PropertyId::BackgroundSize,
+        PropertyId::BackgroundClip,
+        x,
+        border_top,
+        width,
+        height,
+        frame,
+        block_radius,
+        block_shape,
+        flow.image_sizes,
+        flow.image_urls,
+    );
+    let background_image2 = background_layer(
+        style,
+        PropertyId::BackgroundImage2,
+        PropertyId::BackgroundRepeat2,
+        PropertyId::BackgroundPosition2,
+        PropertyId::BackgroundSize2,
+        PropertyId::BackgroundClip2,
+        x,
+        border_top,
+        width,
+        height,
+        frame,
+        block_radius,
+        block_shape,
+        flow.image_sizes,
+        flow.image_urls,
+    );
+    let content_image = if is_image {
+        image_source(document, node).and_then(|url| {
+            let intrinsic = flow.image_sizes.get(&url)?;
+            content_layer(
+                style,
+                [content.x, content.y, metrics.content_width, content_height],
+                (intrinsic.width, intrinsic.height),
+                url,
+                frame,
+                block_radius,
+                block_shape,
+                flow.image_urls,
+            )
+        })
+    } else {
+        None
+    };
     if let Some(block) = flow.boxes.get_mut(index) {
         block.height = height;
         block.overflow_clip = Some(clip_rect);
         block.gradient = gradient(style, width, height);
         block.gradient2 = gradient2(style, width, height);
-        block.border_radius = radius(style, width, height);
-        block.corner_shape = corner_shape(style);
+        block.border_radius = block_radius;
+        block.corner_shape = block_shape;
         block.clip_path = clip_path(style, width, height);
         block.layer = layer(style, x, border_top, width, height);
         block.layer2 = layer2(style, x, border_top, width, height);
+        block.background_image = background_image;
+        block.background_image2 = background_image2;
+        block.content_image = content_image;
         // A relative box moves after this pass, but its offset path is measured
         // from where the box ends up, so the shift counts here.
         let (dx, dy) = match scheme(style) {

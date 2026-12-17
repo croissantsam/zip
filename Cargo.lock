@@ -947,6 +947,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "ttf-parser"
+version = "0.21.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2c591d83f69777866b9126b24c6dd9a18351f177e49d625920d19f989fd31cf8"
+
+[[package]]
 name = "twox-hash"
 version = "2.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1309,6 +1315,7 @@ dependencies = [
 name = "zip-layout"
 version = "0.1.0"
 dependencies = [
+ "ttf-parser",
  "zip-base",
  "zip-dom",
  "zip-style",
@@ -1330,8 +1337,10 @@ dependencies = [
 name = "zip-paint"
 version = "0.1.0"
 dependencies = [
+ "png",
  "zip-base",
  "zip-layout",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -1408,4 +1417,19 @@ dependencies = [
  "potential_utf",
  "resb",
  "serde",
+]
+
+[[package]]
+name = "zune-core"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3514e5fd6f1c692bc739bae3db0800e91556c305919b06c4d757f69be1da4453"
+
+[[package]]
+name = "zune-jpeg"
+version = "0.5.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6eb1cee40a2340f6da285a47e41ff72a40a3a62b23ded56a1612683014489165"
+dependencies = [
+ "zune-core",
 ]

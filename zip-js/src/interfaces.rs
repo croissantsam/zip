@@ -14,9 +14,10 @@
 //! The parser builds its elements before any script runs, so a parsed element
 //! keeps `Element.prototype`. Only the two creators give an interface.
 
-use super::bindings::{set_getter, string};
+use super::bindings::{node_object, set_getter, string};
 use crate::ScriptError;
 use v8::{Function, Local, Name, Object, PinScope, PropertyCallbackArguments, ReturnValue, Value};
+use zip_dom::NodeId;
 
 mod inner_text;
 mod reflect;
@@ -36,6 +37,12 @@ const CLASSES: &str = r#"
   function plainHas(element, name) {
     return plainGet(element, name) !== null;
   }
+  function rawProperty(object, name) {
+    if (object === null || object === undefined) return undefined;
+    var value = object['__zip$' + name];
+    return value === undefined ? object[name] : value;
+  }
+  var PARSER_FORMS = new Map();
 
   var HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
 
@@ -358,9 +365,9 @@ const CLASSES: &str = r#"
     }
     var wrapper = function (deep) {
       var copy = original.call(this, deep);
-      if (VALUES.has(this)) VALUES.set(copy, VALUES.get(this));
-      if (CUSTOM_ERRORS.has(this)) CUSTOM_ERRORS.set(copy, CUSTOM_ERRORS.get(this));
-      if (FILES.has(this)) FILES.set(copy, FILES.get(this));
+      if (typeof globalThis.__zipCopyCloneState === 'function') {
+        globalThis.__zipCopyCloneState(this, copy);
+      }
       adoptTree(copy);
       return copy;
     };
@@ -394,12 +401,21 @@ const CLASSES: &str = r#"
   // active, and `document.activeElement` falls back to `body`. The map is a
   // WeakMap so a document that no script keeps can go away.
   var ACTIVE = new WeakMap();
+  // A script of another realm reads `activeElement` of this document, and its
+  // getter uses the map of its own realm. The symbol property carries the
+  // active element across the realms of the page, like the event state.
+  var ACTIVE_KEY = Symbol.for('zip.dom.focus.active');
   var focusGeneration = 0;
 
   function activeOf(document) {
     var element = ACTIVE.get(document);
+    if (element === undefined && document !== null &&
+        (typeof document === 'object' || typeof document === 'function')) {
+      element = document[ACTIVE_KEY];
+    }
     if (element !== undefined && element.isConnected === false) {
       ACTIVE.delete(document);
+      try { document[ACTIVE_KEY] = undefined; } catch (error) {}
       focusGeneration += 1;
       return document.body;
     }
@@ -437,6 +453,11 @@ const CLASSES: &str = r#"
         fireFocusEvent(previous, 'focusout', true, element);
       }
       ACTIVE.set(document, element);
+      try {
+        Object.defineProperty(document, ACTIVE_KEY, {
+          value: element, writable: true, configurable: true
+        });
+      } catch (error) {}
       focusGeneration += 1;
       fireFocusEvent(element, 'focus', false, previous === document.body ? null : previous);
       fireFocusEvent(element, 'focusin', true, previous === document.body ? null : previous);
@@ -455,6 +476,7 @@ const CLASSES: &str = r#"
     }
     if (previous !== element) return;
     ACTIVE.delete(document);
+    try { document[ACTIVE_KEY] = undefined; } catch (error) {}
     focusGeneration += 1;
     fireFocusEvent(element, 'blur', false, null);
     fireFocusEvent(element, 'focusout', true, null);
@@ -488,6 +510,13 @@ const CLASSES: &str = r#"
         return document_ !== null && document_ !== undefined &&
           activeOf(document_) === this;
       }
+      if (text === ':indeterminate') {
+        return isInput(this) && indeterminateOf(this);
+      }
+      if (text === ':checked') {
+        if (isInput(this)) return checkedOf(this);
+        if (this.localName === 'option') return plainHas(this, 'selected');
+      }
       return previousMatches.apply(this, arguments);
     });
   }
@@ -505,6 +534,8 @@ const CLASSES: &str = r#"
   // a WeakMap, keyed by the wrapper, so no tree field carries it. The events
   // module calls the two hooks from `dispatchEvent`.
   var CHECKED = new WeakMap();
+  var INDETERMINATE = new WeakMap();
+  var INDETERMINATE_DIRTY = new WeakSet();
   var ROWS = new WeakMap();
 
   function getter(object, name, read) {
@@ -572,25 +603,64 @@ const CLASSES: &str = r#"
     return host !== null && host !== undefined && host.isConnected === true;
   }
 
+  function treeRoot(node) {
+    var current = node;
+    while (true) {
+      var parent = current.parentNode;
+      if (parent === null || parent === undefined) return current;
+      current = parent;
+    }
+  }
+  function nearestAncestorForm(element) {
+    var node = element.parentNode;
+    while (node !== null && node !== undefined) {
+      if (rawProperty(node, 'localName') === 'form') return node;
+      node = node.parentNode;
+    }
+    return null;
+  }
   // The form a listed form element belongs to: the `form` attribute names a
   // form by id in the root of the element, and an ancestor `form` is the
   // default. A move changes the answer, so the getter reads the tree each time.
   function formOwner(element) {
     var id = plainGet(element, 'form');
-    if (id !== null && id !== '') {
-      var document = element.ownerDocument;
-      var root = element.getRootNode === undefined ? document : element.getRootNode();
-      if (root === null || root === undefined) return null;
-      var named = root.getElementById === undefined ? null : root.getElementById(id);
-      if (named !== null && named !== undefined && named.localName === 'form') {
-        return named;
+    if (id === '') return null;
+    if (id !== null) {
+      if (element.isConnected === true) {
+        var document = element.ownerDocument;
+        var root = element.getRootNode === undefined ? document : element.getRootNode();
+        if (root === null || root === undefined) return null;
+        var named = elementById(root, id);
+        if (named !== null && rawProperty(named, 'localName') === 'form') return named;
+        return null;
       }
-      return null;
+    } else {
+      var parserForm = PARSER_FORMS.get(element);
+      if (parserForm !== undefined && treeRoot(parserForm) === treeRoot(element)) {
+        return parserForm;
+      }
     }
-    var node = element.parentNode;
-    while (node !== null && node !== undefined) {
-      if (node.localName === 'form') return node;
-      node = node.parentNode;
+    return nearestAncestorForm(element);
+  }
+  globalThis.__zipFormOwnerFor = function (element) {
+    if (element === null || typeof element !== 'object') return null;
+    return formOwner(element);
+  };
+  globalThis.__zipParserAssociate = function (control, form) {
+    if (control === null || typeof control !== 'object') return;
+    if (form === null || typeof form !== 'object') return;
+    PARSER_FORMS.set(control, form);
+  };
+
+  // `getElementById` also matches a namespaced `id` attribute; the `form`
+  // attribute only names a form through a null-namespace id.
+  function elementById(root, id) {
+    if (root === null || root === undefined) return null;
+    if (root.nodeType === 1 && plainGet(root, 'id') === id) return root;
+    if (typeof root.querySelectorAll !== 'function') return null;
+    var all = root.querySelectorAll('*');
+    for (var index = 0; index < all.length; index += 1) {
+      if (plainGet(all[index], 'id') === id) return all[index];
     }
     return null;
   }
@@ -602,16 +672,29 @@ const CLASSES: &str = r#"
     if (name === null || name === '' || document === null || document === undefined) {
       return group;
     }
-    var all = document.querySelectorAll('input[type=radio]');
+    var root = element.getRootNode === undefined ? document : element.getRootNode();
+    if (root === null || root === undefined || typeof root.querySelectorAll !== 'function') {
+      root = document;
+    }
+    var all = typeof root.querySelectorAll === 'function' ? root.querySelectorAll('input') : [];
     var owner = formOwner(element);
     for (var index = 0; index < all.length; index += 1) {
       var other = all[index];
       if (other === element) continue;
+      if (inputType(other) !== 'radio') continue;
       if (plainGet(other, 'name') !== name) continue;
       if (formOwner(other) !== owner) continue;
       group.push(other);
     }
     return group;
+  }
+
+  function uncheckRadioGroup(element) {
+    if (inputType(element) !== 'radio') return;
+    var group = radioGroup(element);
+    for (var index = 0; index < group.length; index += 1) {
+      CHECKED.set(group[index], false);
+    }
   }
 
   // A radio clears the other members of its group. The pre-activation state of
@@ -785,6 +868,13 @@ const CLASSES: &str = r#"
   }
 
   function baseURL() {
+    var document_ = globalThis.document;
+    if (document_ !== null && document_ !== undefined &&
+        typeof document_.baseURI === 'string' && document_.baseURI !== '') {
+      var base = document_.baseURI;
+      var hashAt = base.indexOf('#');
+      return hashAt < 0 ? base : base.slice(0, hashAt);
+    }
     var location = locationObject();
     var href = location !== null && location.href ? String(location.href) : documentURL();
     var index = href.indexOf('#');
@@ -965,7 +1055,7 @@ const CLASSES: &str = r#"
   }
 
   function fire(target, type, bubbles, cancelable) {
-    target.dispatchEvent(new (globalThis.__zipEventClass || globalThis.Event)(type, {
+    target.dispatchEvent(trustedEvent(type, {
       bubbles: bubbles, cancelable: cancelable
     }));
   }
@@ -989,8 +1079,25 @@ const CLASSES: &str = r#"
     }
     if (event.defaultPrevented) return { target: target, kind: 'none', before: false };
     var before = checkedOf(target);
-    setChecked(target, true, true);
-    return { target: target, kind: 'checkable', before: before };
+    var kind = inputType(target);
+    var beforeIndeterminate = kind === 'checkbox' ? indeterminateOf(target) : false;
+    var previousChecked = null;
+    if (kind === 'radio') {
+      var group = radioGroup(target);
+      for (var index = 0; index < group.length; index += 1) {
+        if (checkedOf(group[index]) && previousChecked === null) previousChecked = group[index];
+        CHECKED.set(group[index], false);
+      }
+    }
+    setChecked(target, true, kind === 'checkbox');
+    if (kind === 'checkbox') {
+      INDETERMINATE_DIRTY.add(target);
+      INDETERMINATE.set(target, false);
+    }
+    return {
+      target: target, kind: 'checkable', before: before,
+      beforeIndeterminate: beforeIndeterminate, previousChecked: previousChecked
+    };
   };
 
   globalThis.__zipClickFinish = function (token, event, canceled) {
@@ -999,9 +1106,20 @@ const CLASSES: &str = r#"
     if (token.kind === 'checkable') {
       if (canceled) {
         setChecked(target, token.before, true);
+        if (inputType(target) === 'checkbox') {
+          INDETERMINATE_DIRTY.add(target);
+          INDETERMINATE.set(target, token.beforeIndeterminate === true);
+        } else if (token.previousChecked !== null && token.previousChecked !== undefined &&
+                   token.previousChecked !== target) {
+          setChecked(token.previousChecked, true, true);
+        }
         return;
       }
-      setChecked(target, true);
+      if (inputType(target) === 'checkbox' && token.before === true) {
+        setChecked(target, false);
+      } else {
+        setChecked(target, true);
+      }
       // The input and change events follow only a rendered control (HTML standard).
       if (token.before !== true && rendered(target)) {
         fire(target, 'input', true, false);
@@ -1035,15 +1153,7 @@ const CLASSES: &str = r#"
     }
     if (token.kind !== 'submit' || canceled) return;
     if (target.disabled === true) return;
-    var form = formOwner(target);
-    if (form === null || form.isConnected !== true) return;
-    // The `submit` event of an activation carries the button that ran it, and
-    // a submission follows when no listener cancels the event.
-    var event = trustedEvent('submit', {bubbles: true, cancelable: true});
-    Object.defineProperty(event, 'submitter', {value: target, configurable: true});
-    if (form.dispatchEvent(event)) {
-      globalThis.__zipFormSubmit(form, target);
-    }
+    submitFormFrom(formOwner(target), target, true);
   };
 
   // `hidden` reflects the `hidden` attribute: `until-found` in any ASCII case
@@ -1145,7 +1255,39 @@ const CLASSES: &str = r#"
   });
   setter(Element.prototype, 'type', function (value) {
     if (this.localName !== 'input' && this.localName !== 'button') return;
+    if (this.localName === 'button') {
+      this.setAttribute('type', String(value));
+      return;
+    }
+    var before = inputType(this);
+    var wasSelectable = NON_SELECTABLE[before] !== true;
     this.setAttribute('type', String(value));
+    var after = inputType(this);
+    if (before === after) return;
+    if (after === 'file') {
+      VALUES.delete(this);
+      FILES.delete(this);
+      SELECTIONS.delete(this);
+    } else {
+      if (before === 'file') {
+        VALUES.delete(this);
+        FILES.delete(this);
+      } else if (VALUES.has(this)) {
+        var nextValue = sanitizeInputValue(this, VALUES.get(this));
+        if ((after === 'checkbox' || after === 'radio') && nextValue === '' &&
+            plainGet(this, 'value') === null) {
+          nextValue = 'on';
+        }
+        VALUES.set(this, nextValue);
+      }
+      if (selectionApplies(this)) {
+        if (!wasSelectable) {
+          SELECTIONS.set(this, { start: 0, end: 0, direction: 'none' });
+        }
+      } else {
+        SELECTIONS.delete(this);
+      }
+    }
   });
   // `disabled` belongs to several form controls. A parsed element keeps
   // `Element.prototype`, so the accessor also lives there, guarded by the tag.
@@ -1206,6 +1348,40 @@ const CLASSES: &str = r#"
     globalThis.__zipFormSubmit(this);
   });
 
+  // A form runs one submission at a time. The flag stays set while the submit
+  // event and the constraint validation run, so a listener cannot start a
+  // second submission or validation of the same form.
+  var SUBMITTING = new WeakSet();
+
+  function formValidates(form, submitter) {
+    if (form.noValidate === true) return false;
+    if (submitter !== null && submitter !== undefined &&
+        submitter.formNoValidate === true) return false;
+    return true;
+  }
+
+  function submitFormFrom(form, submitter, trusted) {
+    if (form === null || form === undefined || form.isConnected !== true) return;
+    if (SUBMITTING.has(form)) return;
+    SUBMITTING.add(form);
+    try {
+      if (formValidates(form, submitter) && checkElementValidity(form) !== true) {
+        return;
+      }
+      var event = trusted
+        ? trustedEvent('submit', {bubbles: true, cancelable: true})
+        : new Event('submit', {bubbles: true, cancelable: true});
+      if (submitter !== null && submitter !== undefined && typeof submitter === 'object') {
+        Object.defineProperty(event, 'submitter', {value: submitter, configurable: true});
+      }
+      if (form.dispatchEvent(event)) {
+        globalThis.__zipFormSubmit(form, submitter === null || submitter === undefined ? null : submitter);
+      }
+    } finally {
+      SUBMITTING.delete(form);
+    }
+  }
+
   var requestSubmit = function (submitter) {
     if (this.localName !== 'form') {
       throw new TypeError('Illegal invocation');
@@ -1220,13 +1396,7 @@ const CLASSES: &str = r#"
           'The submitter is not owned by the form', 'NotFoundError');
       }
     }
-    var event = new Event('submit', {bubbles: true, cancelable: true});
-    if (submitter !== null && submitter !== undefined && typeof submitter === 'object') {
-      Object.defineProperty(event, 'submitter', {value: submitter, configurable: true});
-    }
-    if (this.dispatchEvent(event)) {
-      globalThis.__zipFormSubmit(this, submitter === null || submitter === undefined ? null : submitter);
-    }
+    submitFormFrom(this, submitter === null || submitter === undefined ? null : submitter, false);
   };
   Object.defineProperty(requestSubmit, 'length', {value: 0, configurable: true});
   define(Element.prototype, 'requestSubmit', requestSubmit);
@@ -1270,7 +1440,9 @@ const CLASSES: &str = r#"
       VALUES.delete(control);
       if (control.localName === 'input') {
         CHECKED.delete(control);
-        FILES.set(control, EMPTY_FILES);
+        FILES.delete(control);
+        INDETERMINATE_DIRTY.delete(control);
+        INDETERMINATE.delete(control);
       }
     }
   }
@@ -1346,6 +1518,14 @@ const CLASSES: &str = r#"
     return '';
   }
 
+  function formDocumentUrl(form) {
+    var document = form.ownerDocument;
+    if (document) {
+      if (typeof document.URL === 'string' && document.URL.length > 0) return document.URL;
+    }
+    return formBase(form);
+  }
+
   function formAbsolute(form, value) {
     var base = formBase(form);
     if (base.length === 0) return value;
@@ -1396,7 +1576,7 @@ const CLASSES: &str = r#"
 
   formProperty('action', function (form) {
     var value = formAttribute(form, 'action');
-    if (value === null) return formBase(form);
+    if (value === null || value === '') return formDocumentUrl(form);
     return formAbsolute(form, value);
   }, function (form, value) {
     form.setAttribute('action', String(value));
@@ -1411,7 +1591,7 @@ const CLASSES: &str = r#"
   getter(Element.prototype, 'formAction', function () {
     if (!formActionControl(this)) return undefined;
     var value = formAttribute(this, 'formaction');
-    if (value === null || value === '') return formBase(this);
+    if (value === null || value === '') return formDocumentUrl(this);
     return formAbsolute(this, value);
   });
   setter(Element.prototype, 'formAction', function (value) {
@@ -1437,6 +1617,66 @@ const CLASSES: &str = r#"
     form.setAttribute('enctype', String(value));
   });
 
+  var AUTOCOMPLETE_TOKENS = {};
+  var AUTOCOMPLETE_WORDS = [
+    'name', 'honorific-prefix', 'given-name', 'additional-name', 'family-name',
+    'honorific-suffix', 'nickname', 'username', 'new-password',
+    'current-password', 'one-time-code', 'organization-title', 'organization',
+    'street-address', 'address-line1', 'address-line2', 'address-line3',
+    'address-level4', 'address-level3', 'address-level2', 'address-level1',
+    'country', 'country-name', 'postal-code', 'cc-name', 'cc-given-name',
+    'cc-additional-name', 'cc-family-name', 'cc-number', 'cc-exp',
+    'cc-exp-month', 'cc-exp-year', 'cc-csc', 'cc-type',
+    'transaction-currency', 'transaction-amount', 'language', 'bday',
+    'bday-day', 'bday-month', 'bday-year', 'sex', 'url', 'photo', 'tel',
+    'tel-country-code', 'tel-national', 'tel-area-code', 'tel-local',
+    'tel-local-prefix', 'tel-local-suffix', 'tel-extension', 'email', 'impp',
+    'webauthn', 'shipping', 'billing', 'home', 'work', 'mobile', 'fax', 'pager'
+  ];
+  for (var autocompleteIndex = 0; autocompleteIndex < AUTOCOMPLETE_WORDS.length;
+       autocompleteIndex += 1) {
+    AUTOCOMPLETE_TOKENS[AUTOCOMPLETE_WORDS[autocompleteIndex]] = true;
+  }
+  function autocompleteOf(element) {
+    var tag = element.localName;
+    if (tag === 'input' && inputType(element) === 'hidden') return '';
+    var raw = plainGet(element, 'autocomplete');
+    if (raw === null) return tag === 'form' ? 'on' : '';
+    var parts = String(raw).toLowerCase().split(/[\t\n\f\r ]+/);
+    var tokens = [];
+    for (var index = 0; index < parts.length; index += 1) {
+      if (parts[index] !== '') tokens.push(parts[index]);
+    }
+    if (tokens.length === 0) return '';
+    for (var at = 0; at < tokens.length; at += 1) {
+      var token = tokens[at];
+      if (token === 'on' || token === 'off') {
+        if (tokens.length === 1) continue;
+        return tag === 'form' ? 'on' : '';
+      }
+      if (token.slice(0, 8) === 'section-' && token.length > 8) continue;
+      if (AUTOCOMPLETE_TOKENS[token] === true) continue;
+      return tag === 'form' ? 'on' : '';
+    }
+    return tokens.join(' ');
+  }
+  getter(Element.prototype, 'autocomplete', function () {
+    if (this === null || typeof this !== 'object') return undefined;
+    var tag = this.localName;
+    if (tag !== 'form' && tag !== 'input' && tag !== 'select' && tag !== 'textarea') {
+      return undefined;
+    }
+    return autocompleteOf(this);
+  });
+  setter(Element.prototype, 'autocomplete', function (value) {
+    if (this === null || typeof this !== 'object') return;
+    var tag = this.localName;
+    if (tag !== 'form' && tag !== 'input' && tag !== 'select' && tag !== 'textarea') {
+      return;
+    }
+    this.setAttribute('autocomplete', String(value));
+  });
+
   // The value of a text control and its selection. The state lives here in
   // WeakMaps keyed by the wrapper, so no tree field carries it and a control
   // keeps its selection across a move.
@@ -1444,7 +1684,94 @@ const CLASSES: &str = r#"
   var SELECTIONS = new WeakMap();
   var CUSTOM_ERRORS = new WeakMap();
   var FILES = new WeakMap();
-  var EMPTY_FILES = [];
+  var FILE_LISTS = new WeakMap();
+
+  function FileList() {
+    throw new TypeError('Illegal constructor');
+  }
+  Object.defineProperty(FileList.prototype, Symbol.toStringTag, {
+    value: 'FileList', configurable: true
+  });
+  function fileListItem(list) {
+    var items = FILE_LISTS.get(list);
+    if (items === undefined) throw new TypeError('Illegal invocation');
+    return items;
+  }
+  Object.defineProperty(FileList.prototype, 'length', {
+    get: function () { return fileListItem(this).length; },
+    enumerable: true, configurable: true
+  });
+  define(FileList.prototype, 'item', function item(index) {
+    var items = fileListItem(this);
+    var number = toUnsignedLong(index);
+    return number < items.length ? items[number] : null;
+  });
+  Object.defineProperty(FileList.prototype, Symbol.iterator, {
+    value: function () {
+      var items = fileListItem(this);
+      var index = 0;
+      var iterator = {
+        next: function () {
+          if (index < items.length) {
+            var value = items[index];
+            index += 1;
+            return { value: value, done: false };
+          }
+          return { value: undefined, done: true };
+        }
+      };
+      iterator[Symbol.iterator] = function () { return iterator; };
+      return iterator;
+    },
+    writable: true, configurable: true
+  });
+  function fileListIndex(key) {
+    return typeof key === 'string' && /^(0|[1-9][0-9]*)$/.test(key);
+  }
+  globalThis.__zipMakeFileList = function (files) {
+    var items = [];
+    if (files !== null && files !== undefined) {
+      for (var index = 0; index < files.length; index += 1) items.push(files[index]);
+    }
+    var target = Object.create(FileList.prototype);
+    var proxy = new Proxy(target, {
+      get: function (object, key, receiver) {
+        if (key === 'length') return items.length;
+        if (key === 'item') return FileList.prototype.item;
+        if (key === Symbol.iterator) return FileList.prototype[Symbol.iterator];
+        if (fileListIndex(key)) {
+          var at = Number(key);
+          return at < items.length ? items[at] : undefined;
+        }
+        return Reflect.get(object, key, receiver);
+      },
+      has: function (object, key) {
+        if (key === 'length' || key === 'item' || key === Symbol.iterator) return true;
+        if (fileListIndex(key)) return Number(key) < items.length;
+        return Reflect.has(object, key);
+      },
+      ownKeys: function (object) {
+        var keys = [];
+        for (var index = 0; index < items.length; index += 1) keys.push(String(index));
+        var extra = Reflect.ownKeys(object);
+        for (var at = 0; at < extra.length; at += 1) {
+          if (keys.indexOf(extra[at]) === -1) keys.push(extra[at]);
+        }
+        return keys;
+      },
+      getOwnPropertyDescriptor: function (object, key) {
+        if (fileListIndex(key)) {
+          var at = Number(key);
+          if (at >= items.length) return undefined;
+          return { value: items[at], writable: false, enumerable: true, configurable: true };
+        }
+        return Reflect.getOwnPropertyDescriptor(object, key);
+      }
+    });
+    FILE_LISTS.set(proxy, items);
+    return proxy;
+  };
+  globalThis.FileList = FileList;
 
   function isInput(element) {
     return element !== null && typeof element === 'object' &&
@@ -1567,8 +1894,11 @@ const CLASSES: &str = r#"
     var kind = inputType(element);
     var text = String(raw);
     if (kind === 'text' || kind === 'search' || kind === 'tel' ||
-        kind === 'password' || kind === 'url') {
+        kind === 'password') {
       return text.replace(/[\r\n]/g, '');
+    }
+    if (kind === 'url') {
+      return text.replace(/[\r\n]/g, '').replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
     }
     if (kind === 'email') {
       var email = text.replace(/[\r\n]/g, '');
@@ -1619,6 +1949,7 @@ const CLASSES: &str = r#"
       return stored;
     }
     var kind = inputType(element);
+    if (kind === 'file') return '';
     var value = VALUES.get(element);
     if (value === undefined) {
       var attribute = plainGet(element, 'value');
@@ -1674,10 +2005,22 @@ const CLASSES: &str = r#"
   }
 
   function storeValue(element, text) {
+    if (isInput(element) && inputType(element) === 'file') {
+      text = String(text);
+      if (String(text) !== '') {
+        throw new DOMException(
+          'The input element accepts a filename, which may only be programmatically set to the empty string',
+          'InvalidStateError');
+      }
+      VALUES.delete(element);
+      FILES.delete(element);
+      SELECTIONS.delete(element);
+      return;
+    }
     var previous = controlValue(element);
     var next = isTextarea(element) ? normalizeNewlines(text) : sanitizeInputValue(element, text);
     VALUES.set(element, next);
-    if (next !== previous) {
+    if (selectionApplies(element) && next !== previous) {
       SELECTIONS.set(element, { start: next.length, end: next.length, direction: 'none' });
     }
   }
@@ -1776,7 +2119,7 @@ const CLASSES: &str = r#"
   });
   setter(Element.prototype, 'value', function (value) {
     if (this === null || typeof this !== 'object') return;
-        var text = value === null || value === undefined ? '' : String(value);
+        var text = value === null ? '' : String(value);
     if (isTextControl(this)) storeValue(this, text);
     else if (this.localName === 'select') setSelectValue(this, text);
     else if (this.localName === 'option') this.setAttribute('value', text);
@@ -1890,6 +2233,28 @@ const CLASSES: &str = r#"
     if (value) this.setAttribute('checked', '');
     else this.removeAttribute('checked');
   });
+  function indeterminateOf(element) {
+    if (INDETERMINATE_DIRTY.has(element)) return INDETERMINATE.get(element) === true;
+    return inputType(element) === 'checkbox' && plainHas(element, 'defaultindeterminate');
+  }
+  getter(Element.prototype, 'indeterminate', function () {
+    if (this === null || typeof this !== 'object' || !isInput(this)) return undefined;
+    return indeterminateOf(this);
+  });
+  setter(Element.prototype, 'indeterminate', function (value) {
+    if (this === null || typeof this !== 'object' || !isInput(this)) return;
+    INDETERMINATE_DIRTY.add(this);
+    INDETERMINATE.set(this, Boolean(value));
+  });
+  getter(Element.prototype, 'defaultIndeterminate', function () {
+    if (this === null || typeof this !== 'object' || !isInput(this)) return undefined;
+    return plainHas(this, 'defaultindeterminate');
+  });
+  setter(Element.prototype, 'defaultIndeterminate', function (value) {
+    if (this === null || typeof this !== 'object' || !isInput(this)) return;
+    if (value) this.setAttribute('defaultindeterminate', '');
+    else this.removeAttribute('defaultindeterminate');
+  });
   getter(Element.prototype, 'selectedIndex', function () {
     if (this === null || typeof this !== 'object' || this.localName !== 'select') {
       return undefined;
@@ -1973,14 +2338,22 @@ const CLASSES: &str = r#"
   getter(Element.prototype, 'files', function () {
     if (this === null || typeof this !== 'object') return undefined;
     if (!isInput(this)) return undefined;
+    if (inputType(this) !== 'file') return null;
     var stored = FILES.get(this);
-    return stored === undefined ? EMPTY_FILES : stored;
+    if (stored === undefined) {
+      stored = globalThis.__zipMakeFileList([]);
+      FILES.set(this, stored);
+    }
+    return stored;
   });
   setter(Element.prototype, 'files', function (value) {
     if (this === null || typeof this !== 'object') return;
-    if (!isInput(this)) return;
-    if (value === null || value === undefined) FILES.set(this, EMPTY_FILES);
-    else FILES.set(this, value);
+    if (!isInput(this) || inputType(this) !== 'file') return;
+    if (value === null || value === undefined) return;
+    if (FILE_LISTS.get(value) === undefined) {
+      throw new TypeError('The provided value is not of type FileList');
+    }
+    FILES.set(this, value);
   });
   getter(Element.prototype, 'textLength', function () {
     if (this === null || typeof this !== 'object') return undefined;
@@ -2880,21 +3253,133 @@ const CLASSES: &str = r#"
 
   // A parsed element keeps `Element.prototype`, so `click()` goes there as
   // `focus` and `blur` do.
+  var CLICKING = new WeakSet();
   function click() {
     if (this === null || typeof this !== 'object') return;
     // A disabled form control does not dispatch (HTML standard).
     if (this.disabled === true) return;
+    // A click() call during the click event of this element is ignored.
+    if (CLICKING.has(this)) return;
     var event = new globalThis.MouseEvent('click', {
       bubbles: true, cancelable: true, composed: true
     });
-    // A click a script starts is trusted, as the HTML standard has it.
-    if (typeof globalThis.__zipTrustEvent === 'function') {
-      globalThis.__zipTrustEvent(event);
+    CLICKING.add(this);
+    try {
+      this.dispatchEvent(event);
+    } finally {
+      CLICKING.delete(this);
     }
-    this.dispatchEvent(event);
   }
 
   define(Element.prototype, 'click', click);
+
+  // Copies the state of form controls to their clones: value and its dirty
+  // marker, selection, custom error, selected files and checkedness.
+  globalThis.__zipCopyCloneState = function (source, copy) {
+    if (source === null || typeof source !== 'object' ||
+        copy === null || typeof copy !== 'object') return;
+    if (source.nodeType === 1 && copy.nodeType === 1) {
+      if (VALUES.has(source)) VALUES.set(copy, VALUES.get(source));
+      if (SELECTIONS.has(source)) SELECTIONS.set(copy, SELECTIONS.get(source));
+      if (CUSTOM_ERRORS.has(source)) CUSTOM_ERRORS.set(copy, CUSTOM_ERRORS.get(source));
+      if (FILES.has(source)) FILES.set(copy, FILES.get(source));
+      if (CHECKED.has(source)) CHECKED.set(copy, CHECKED.get(source));
+      if (INDETERMINATE_DIRTY.has(source)) {
+        INDETERMINATE_DIRTY.add(copy);
+        INDETERMINATE.set(copy, INDETERMINATE.get(source));
+      }
+    }
+    var from = source.firstChild;
+    var to = copy.firstChild;
+    while (from !== null && from !== undefined && to !== null && to !== undefined) {
+      globalThis.__zipCopyCloneState(from, to);
+      from = from.nextSibling;
+      to = to.nextSibling;
+    }
+  };
+
+  // A subtree move can change the form owner of the radios inside it. The
+  // checked ones clear the other checked radios of their new group.
+  function resetParserFormOwner(node) {
+    if (node === null || typeof node !== 'object') return;
+    var name = rawProperty(node, 'localName');
+    if (name === 'button' || name === 'fieldset' || name === 'img' || name === 'input' ||
+        name === 'object' || name === 'output' || name === 'select' || name === 'textarea') {
+      PARSER_FORMS.delete(node);
+    }
+    if (name === 'form') {
+      PARSER_FORMS.forEach(function (owner, control) {
+        if (owner === node) PARSER_FORMS.delete(control);
+      });
+    }
+  }
+  globalThis.__zipFormOwnerReset = resetParserFormOwner;
+  globalThis.__zipFormTreeChanged = function (node) {
+    if (node === null || typeof node !== 'object') return;
+    resetParserFormOwner(node);
+    if (typeof globalThis.__zipPastNamesForget === 'function') {
+      globalThis.__zipPastNamesForget(node);
+    }
+    var inputs = [];
+    if (node.nodeType === 1 && node.localName === 'input') inputs.push(node);
+    if (typeof node.querySelectorAll === 'function') {
+      var found = node.querySelectorAll('input');
+      for (var index = 0; index < found.length; index += 1) inputs.push(found[index]);
+    }
+    var root = node.getRootNode === undefined ? node.ownerDocument : node.getRootNode();
+    var pending = [];
+    for (var at = 0; at < inputs.length; at += 1) {
+      var input = inputs[at];
+      if (inputType(input) !== 'radio' || !checkedOf(input)) continue;
+      var formId = plainGet(input, 'form');
+      if (formId !== null && formId !== '' && elementById(root, formId) === null) {
+        uncheckRadioGroup(input);
+      } else {
+        pending.push(input);
+      }
+    }
+    for (var back = pending.length - 1; back >= 0; back -= 1) {
+      if (checkedOf(pending[back])) uncheckRadioGroup(pending[back]);
+    }
+  };
+
+  // A radio button that joins a group, or changes form owner while checked,
+  // clears the checkedness of the other radios in its new group.
+  globalThis.__zipFormControlAttributeChanged = function (node, name) {
+    if (node === null || typeof node !== 'object' || node.nodeType !== 1) return;
+    var attribute = String(name).toLowerCase();
+    if (attribute === 'form') {
+      PARSER_FORMS.delete(node);
+      if (typeof globalThis.__zipPastNamesForget === 'function') {
+        globalThis.__zipPastNamesForget(node);
+      }
+    }
+    if (node.localName === 'input') {
+      if (attribute === 'form' || attribute === 'name' || attribute === 'type') {
+        if (inputType(node) === 'radio' && checkedOf(node)) uncheckRadioGroup(node);
+      } else if (attribute === 'checked') {
+        if (inputType(node) === 'radio' && CHECKED.get(node) === undefined &&
+            plainHas(node, 'checked')) {
+          uncheckRadioGroup(node);
+        }
+      }
+      return;
+    }
+    if (node.localName === 'form' && attribute === 'id') {
+      var doc = node.ownerDocument;
+      if (doc === null || doc === undefined || typeof doc.querySelectorAll !== 'function') {
+        return;
+      }
+      var all = doc.querySelectorAll('input');
+      for (var index = 0; index < all.length; index += 1) {
+        var input = all[index];
+        if (inputType(input) !== 'radio') continue;
+        var formId = plainGet(input, 'form');
+        if (formId === null || formId === '') continue;
+        if (checkedOf(input)) uncheckRadioGroup(input);
+      }
+    }
+  };
 })();
 "#;
 
@@ -2964,4 +3449,90 @@ pub(crate) fn install_document(scope: &mut PinScope<'_, '_>, document: Local<'_,
     let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
     let try_catch = try_catch.init();
     function.call(&try_catch, global.into(), &[document.into()]);
+}
+
+/// Calls one JavaScript hook with two node arguments.
+fn call_clone_hook(scope: &mut PinScope<'_, '_>, name: &str, source: NodeId, copy: NodeId) {
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, name) else {
+        return;
+    };
+    let Some(hook) = global
+        .get(scope, key.into())
+        .and_then(|value| Local::<Function>::try_from(value).ok())
+    else {
+        return;
+    };
+    let source = node_object(scope, source);
+    let copy = node_object(scope, copy);
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    let _ = hook.call(&try_catch, global.into(), &[source.into(), copy.into()]);
+}
+
+/// Copies form-control state from a node to its clone.
+pub(crate) fn copy_clone_state(scope: &mut PinScope<'_, '_>, source: NodeId, copy: NodeId) {
+    call_clone_hook(scope, "__zipCopyCloneState", source, copy);
+}
+
+/// Tells the form-control state hook that an attribute changed.
+/// Tells the form-control state hook that a node was inserted or moved.
+pub(crate) fn form_inserted(scope: &mut PinScope<'_, '_>, node: NodeId) {
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, "__zipFormOwnerReset") else {
+        return;
+    };
+    let Some(hook) = global
+        .get(scope, key.into())
+        .and_then(|value| Local::<Function>::try_from(value).ok())
+    else {
+        return;
+    };
+    let object = node_object(scope, node);
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    let _ = hook.call(&try_catch, global.into(), &[object.into()]);
+}
+
+/// Tells the form-control state hook that a subtree moved or left the tree.
+pub(crate) fn form_tree_changed(scope: &mut PinScope<'_, '_>, node: NodeId) {
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, "__zipFormTreeChanged") else {
+        return;
+    };
+    let Some(hook) = global
+        .get(scope, key.into())
+        .and_then(|value| Local::<Function>::try_from(value).ok())
+    else {
+        return;
+    };
+    let object = node_object(scope, node);
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    let _ = hook.call(&try_catch, global.into(), &[object.into()]);
+}
+
+/// Tells the form-control state hook that an attribute changed.
+pub(crate) fn form_control_attribute_changed(
+    scope: &mut PinScope<'_, '_>,
+    node: NodeId,
+    name: &str,
+) {
+    let global = scope.get_current_context().global(scope);
+    let Some(key) = string(scope, "__zipFormControlAttributeChanged") else {
+        return;
+    };
+    let Some(hook) = global
+        .get(scope, key.into())
+        .and_then(|value| Local::<Function>::try_from(value).ok())
+    else {
+        return;
+    };
+    let Some(name) = string(scope, name) else {
+        return;
+    };
+    let object = node_object(scope, node);
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    let _ = hook.call(&try_catch, global.into(), &[object.into(), name.into()]);
 }
