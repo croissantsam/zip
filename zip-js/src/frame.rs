@@ -1449,6 +1449,12 @@ const FRAMES: &str = r#"
     return windowOf(frame);
   };
 
+  // A direct attribute write of `src` or `srcdoc` starts a frame navigation,
+  // as the wrapped attribute bridges do for reflected properties.
+  globalThis.__zipFrameAttributeChanged = function (element, name) {
+    noteAttribute(element, name);
+  };
+
   // The wrappers sit on `Element.prototype`, not on `Node.prototype`: the node
   // methods are installed after the modules, so a wrapper there would be
   // replaced. Each call reads the current `Node` function, so the wrappers of
