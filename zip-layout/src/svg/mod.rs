@@ -2498,7 +2498,6 @@ fn split_selector(selector: &str) -> (Vec<String>, Vec<char>) {
             break;
         }
         compounds.push(compound);
-        let before_space = index;
         while index < chars.len() && chars[index].is_whitespace() {
             index += 1;
         }
@@ -2508,8 +2507,6 @@ fn split_selector(selector: &str) -> (Vec<String>, Vec<char>) {
         if matches!(chars[index], '>' | '+' | '~') {
             combinators.push(chars[index]);
             index += 1;
-        } else if index > before_space {
-            combinators.push(' ');
         } else {
             combinators.push(' ');
         }

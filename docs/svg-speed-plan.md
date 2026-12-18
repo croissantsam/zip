@@ -67,6 +67,8 @@ at pin `3d7a5a5`, the results in `target/reftest.svg5.results` and
 
 Do this first, before any new slice.
 
+Baseline commit: `1b4622f`, which records the 2026-12-18 work as one state.
+
 1. Commit the 2026-12-18 work in small, coherent commits, or park it on a
    branch. State which commit the numbers belong to.
 2. Run one baseline of the `svg/` harness with `--jobs` equal to the core
@@ -82,13 +84,13 @@ Do this first, before any new slice.
 
 ### Phase 1: cut the cost of one iteration
 
-1. **Parallel harness runs by default.** Make `zip-wpt-harness` default
-   `--jobs` to the core count, like `zip-wpt-reftest` does. Keep the output in
-   path order. Compare a serial and a parallel results file once to prove they
-   match.
-2. **Commit the reftest `--jobs` work.** It is already in the working tree.
-   Measure a serial run against a parallel run on `--filter svg`, confirm the
-   results files match, and record the wall time.
+1. **Parallel harness runs by default.** Done: `zip-wpt-harness` now defaults
+   `--jobs` to the core count, like `zip-wpt-reftest` does, and keeps the
+   output in path order. A 4-file serial and parallel run wrote the same
+   results file (1.3 s serial, 0.5 s parallel, under load).
+2. **Commit the reftest `--jobs` work.** It is in the baseline commit. On
+   `--filter svg/struct/reftests` (56 case files), 1 job took 9.2 s and 10
+   jobs took 1.3 s, with identical results files.
 3. **Gate each change with two runs.** The directory that holds the fix, and
    a fixed SVG smoke set of about 100 cases from the large directories, to
    catch a loss outside the directory. Run the full `svg/` harness and the
@@ -169,6 +171,19 @@ CSS plan uses 25 pages for its larger clusters.
 - The two time-out files in `svg/animations` and `svg/painting` are separate,
   small fixes. Do them when the machine is quiet, and do not rerun the full
   area to check them.
+
+## Measured so far
+
+- The harness default is now one worker per core. It writes the same results
+  file as a serial run.
+- The reftest worker pool gives about seven times the speed on a small SVG
+  directory (56 cases: 9.2 s serial, 1.3 s parallel).
+- **Do not measure under load.** The machine had a load average of 56 on 10
+  cores from other runs at the same time. Under that load a file that
+  normally takes about 1 s hit a 20 s time limit. Two more files in
+  `svg/types/scripted` ran for more than 30 s with `0 tests`:
+  `SVGGraphicsElement-padding.svg` and `SVGGraphicsElement.getBBox-05.html`.
+  Check `uptime` before a baseline run, and keep one suite run at a time.
 
 ## Order of work
 

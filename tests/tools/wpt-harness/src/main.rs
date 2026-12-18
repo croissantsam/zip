@@ -19,7 +19,7 @@ Options:
   --out FILE         Write the results file to FILE (default: stdout)
   --revision PIN     Suite pin for the results file (default: git HEAD)
   --filter PART      Run only files whose path contains PART (repeatable)
-  --jobs N           Run N files at the same time (default: 1)
+  --jobs N           Run N files at the same time (default: one per core)
   --timeout SECS     Stop one file after SECS seconds (default: 300)
   --details          Print the test counts and first failure of every file
   --failures         Print the first failure of each failed file to stderr
@@ -87,7 +87,7 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
     let mut out = None;
     let mut revision = None;
     let mut filters = Vec::new();
-    let mut jobs = 1usize;
+    let mut jobs = std::thread::available_parallelism().map_or(4, |count| count.get());
     let mut timeout = None;
     let mut details = false;
     let mut failures = false;
