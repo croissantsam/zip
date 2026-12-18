@@ -360,12 +360,24 @@ pub(super) fn item_end(flow: &Flow<'_>, items: &[Item], index: usize) -> (usize,
         .filter(|&next| next > start)
         .min()
         .unwrap_or(flow.boxes.len());
-    let runs_end = items
+    // An item that produced no runs leaves the run index where it was, so a
+    // later item in the layout order can start at the same index. Only the
+    // last item with that index owns the runs up to the next index or the end
+    // of the flow.
+    let shares_run = items
         .iter()
-        .map(|item| item.run)
-        .filter(|&next| next > run)
-        .min()
-        .unwrap_or(flow.runs.len());
+        .enumerate()
+        .any(|(other, item)| other > index && item.run == run);
+    let runs_end = if shares_run {
+        run
+    } else {
+        items
+            .iter()
+            .map(|item| item.run)
+            .filter(|&next| next > run)
+            .min()
+            .unwrap_or(flow.runs.len())
+    };
     (boxes_end.max(start), runs_end.max(run))
 }
 

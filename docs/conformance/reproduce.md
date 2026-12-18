@@ -1,0 +1,146 @@
+# Reproduce every number
+
+[Back to conformance-status.md](../conformance-status.md)
+
+
+```sh
+# Validate the expectation files. Needs no suite checkout.
+cargo run -p zip-conformance -- check
+
+# Part 1: every parser case, then compare.
+cargo run -p zip-wpt-html-parser -- --out target/wpt.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.expectations \
+  --results target/wpt.results --complete
+
+# Part 2: the dom cases, then compare.
+cargo run -p zip-wpt-harness -- dom --out target/wpt.dom.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.dom.expectations \
+  --results target/wpt.dom.results --complete
+
+# Part 2b: the fetch cases, then compare.
+cargo run -p zip-wpt-harness -- fetch --out target/wpt.fetch.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.fetch.expectations \
+  --results target/wpt.fetch.results --complete
+
+# Part 2c: the domparsing cases, then compare.
+cargo run -p zip-wpt-harness -- domparsing --out target/wpt.domparsing.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.domparsing.expectations \
+  --results target/wpt.domparsing.results --complete
+
+# Part 2d: the MathML testharness cases and reftests, then compare.
+# `zip-wpt-harness` owns the 217 testharness files; its skip lines for the 283
+# reftests are not their final state. `zip-wpt-reftest` owns those 283 files.
+cargo run -p zip-wpt-harness -- mathml --out target/wpt.mathml.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.mathml.expectations \
+  --results target/wpt.mathml.results --complete
+cargo run -p zip-wpt-reftest -- --filter mathml \
+  --out target/wpt.mathml-reftest.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.mathml-reftest.expectations \
+  --results target/wpt.mathml-reftest.results --complete
+
+# Part 2e: the eight area harnesses, then compare.
+for area in svg referrer-policy content-security-policy mixed-content \
+  service-workers shadow-dom navigation-api webvtt; do
+  cargo run -p zip-wpt-harness -- "$area" --out "target/wpt.$area.results" --details
+  cargo run -p zip-conformance -- compare \
+    --expectations "tests/zip-expectations/wpt.$area.expectations" \
+    --results "target/wpt.$area.results" --complete
+done
+
+# Part 2f: the conformance-checkers documents, then compare. The runner checks
+# markup directly and skips every rule family the brick does not implement yet.
+cargo run -p zip-wpt-validator -- --out target/wpt.conformance-checkers.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.conformance-checkers.expectations \
+  --results target/wpt.conformance-checkers.results --complete
+
+# Part 2g: html and css, then compare. A missing baseline is created once, then
+# the loop compares it.
+for area in html css; do
+  if [ ! -f "tests/zip-expectations/wpt.$area.expectations" ]; then
+    tests/tools/baseline-areas.sh "$area"
+  fi
+  cargo run -p zip-wpt-harness -- "$area" --out "target/wpt.$area.results" --details
+  cargo run -p zip-conformance -- compare \
+    --expectations "tests/zip-expectations/wpt.$area.expectations" \
+    --results "target/wpt.$area.results" --complete
+done
+
+# Part 2h: the wasm cases, then compare.
+cargo run -p zip-wpt-harness -- wasm --out target/wpt.wasm.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.wasm.expectations \
+  --results target/wpt.wasm.results --complete
+
+# Part 3: the url cases, then compare.
+cargo run -p zip-wpt-url -- --out target/wpt.url.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.url.expectations \
+  --results target/wpt.url.results --complete
+
+# Part 3b: the url/ documents, then compare.
+cargo run -p zip-wpt-harness -- url --out target/wpt.url-harness.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.url-harness.expectations \
+  --results target/wpt.url-harness.results --complete
+
+# Part 4: the reftests, then compare. A skip names what paint lacks.
+cargo run -p zip-wpt-reftest -- --out target/wpt.reftest.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.reftest.expectations \
+  --results target/wpt.reftest.results --complete
+
+# The same cases against a real browser, on a filtered subset: it names the
+# color and the geometry that Zip paints differently.
+cargo run -p zip-wpt-reftest -- --filter css/css-backgrounds --chromium auto \
+  --references target/reftest-references \
+  --out target/wpt.reftest.chromium.results --details
+
+# The whole-suite scope: 57,209 test files, as defined in "The record".
+python3 - <<'PY'
+import os, re
+files = []
+for dp, dirs, names in os.walk("tests/wpt"):
+    if dp == "tests/wpt/tools":
+        dirs[:] = []
+        continue
+    for n in names:
+        if not n.endswith((".html", ".htm", ".xhtml", ".svg")):
+            continue
+        path = os.path.join(dp, n)
+        f = os.path.relpath(path, "tests/wpt")
+        if any(x in n for x in ("-ref.", "-notref.", "-expected.")):
+            continue
+        if any(x in f for x in ("/resources/", "/support/", "/reference/")):
+            continue
+        with open(path, "rb") as fh:
+            data = fh.read()
+        if (f.startswith("conformance-checkers/") or b"testharness" in data
+                or re.search(rb"rel\s*=\s*[\"']?(match|mismatch)", data, re.I)):
+            files.append(f)
+print(len(files))
+from collections import Counter
+print(Counter(f.split("/")[0] for f in files).most_common())
+PY
+```
+
+`--details` prints the file and test counts of every file, and the per-directory
+breakdown of `dom/`. `--failures` prints the first failure of each failed file,
+which names the missing API. Use `--filter NAME` on the parser runner to work on
+one small case file.
+
+The other checks of the project:
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+clang -fsyntax-only -I zip-ffi/include zip-ffi/tests/header_smoke.c
+```
+

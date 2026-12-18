@@ -446,7 +446,6 @@ impl Page {
         let Some(bridge) = self.window_host.take() else {
             return;
         };
-        zip_js::set_window_host(None);
         let taken = bridge.take();
         let Taken {
             writes,

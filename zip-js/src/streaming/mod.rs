@@ -14,12 +14,29 @@ use std::collections::{HashMap, HashSet};
 use v8::{Object, PinScope, ReturnValue, Value};
 
 mod sanitizer;
+mod sanitizer_parse;
 mod sink;
-mod stream;
+mod sink_events;
+mod sink_insert;
+mod sink_ops;
+mod sink_tree;
+mod stream_create;
+mod stream_drive;
+mod stream_events;
+mod stream_hooks;
+mod stream_scripts;
+mod stream_state;
 
 use sanitizer::*;
+use sanitizer_parse::*;
 use sink::*;
-use stream::*;
+use sink_ops::*;
+use stream_create::*;
+use stream_drive::*;
+use stream_events::*;
+use stream_hooks::*;
+use stream_scripts::*;
+use stream_state::*;
 
 /// The streaming classes and hooks of one realm.
 const CLASSES: &str = include_str!("classes.js");
@@ -31,13 +48,31 @@ enum NestedOp {
     Abort,
 }
 
-thread_local! {
-    static STREAMS: RefCell<HashMap<u32, StreamState>> = RefCell::new(HashMap::new());
-    static NEXT_HANDLE: RefCell<u32> = const { RefCell::new(1) };
-    static NESTED_OPS: RefCell<HashMap<u32, Vec<NestedOp>>> = RefCell::new(HashMap::new());
-    static RESUMING: RefCell<HashSet<u32>> = RefCell::new(HashSet::new());
-    static ABORT_FLAGS: RefCell<HashSet<u32>> = RefCell::new(HashSet::new());
-    static ASYNC_RUN_HANDLE: RefCell<Option<u32>> = const { RefCell::new(None) };
+static STREAMS: crate::realm_local::RealmLocal<RefCell<HashMap<u32, StreamState>>> =
+    crate::realm_local::RealmLocal::new(Default::default);
+/// Starts each new realm at handle 1.
+fn first_handle() -> RefCell<u32> {
+    RefCell::new(1)
+}
+static NEXT_HANDLE: crate::realm_local::RealmLocal<RefCell<u32>> =
+    crate::realm_local::RealmLocal::new(first_handle);
+static NESTED_OPS: crate::realm_local::RealmLocal<RefCell<HashMap<u32, Vec<NestedOp>>>> =
+    crate::realm_local::RealmLocal::new(Default::default);
+static RESUMING: crate::realm_local::RealmLocal<RefCell<HashSet<u32>>> =
+    crate::realm_local::RealmLocal::new(Default::default);
+static ABORT_FLAGS: crate::realm_local::RealmLocal<RefCell<HashSet<u32>>> =
+    crate::realm_local::RealmLocal::new(Default::default);
+static ASYNC_RUN_HANDLE: crate::realm_local::RealmLocal<RefCell<Option<u32>>> =
+    crate::realm_local::RealmLocal::new(Default::default);
+
+/// Drops the fragment streams of the realm that closes.
+pub(crate) fn clear() {
+    STREAMS.clear_active();
+    NEXT_HANDLE.clear_active();
+    NESTED_OPS.clear_active();
+    RESUMING.clear_active();
+    ABORT_FLAGS.clear_active();
+    ASYNC_RUN_HANDLE.clear_active();
 }
 
 /// Installs the streaming methods, the `Sanitizer` class and the native hooks.

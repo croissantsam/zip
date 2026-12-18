@@ -31,14 +31,14 @@ use std::cell::Cell;
 use v8::{Array, FunctionCallbackArguments, Local, PinScope, ReturnValue, Value};
 use zip_dom::NodeId;
 
-thread_local! {
-    /// Whether any realm of this thread defined a custom element, or used a
-    /// custom element registry. A page that does neither skips the hooks.
-    static ACTIVE: Cell<bool> = const { Cell::new(false) };
-    /// The customized built-in definitions of the realm: name and extended tag.
-    static DEFINED_BUILTINS: std::cell::RefCell<std::collections::HashSet<(String, String)>> =
-        std::cell::RefCell::new(std::collections::HashSet::new());
-}
+/// Whether the realm defined a custom element, or used a custom element
+/// registry. A page that does neither skips the hooks.
+static ACTIVE: crate::realm_local::RealmLocal<Cell<bool>> =
+    crate::realm_local::RealmLocal::new(Default::default);
+/// The customized built-in definitions of the realm: name and extended tag.
+static DEFINED_BUILTINS: crate::realm_local::RealmLocal<
+    std::cell::RefCell<std::collections::HashSet<(String, String)>>,
+> = crate::realm_local::RealmLocal::new(Default::default);
 
 /// Reports whether any custom element definition is in use on this thread.
 pub(crate) fn active() -> bool {
@@ -47,8 +47,8 @@ pub(crate) fn active() -> bool {
 
 /// Clears the flag with the realms of the page.
 pub(crate) fn clear() {
-    ACTIVE.with(|cell| cell.set(false));
-    DEFINED_BUILTINS.with(|set| set.borrow_mut().clear());
+    ACTIVE.clear_active();
+    DEFINED_BUILTINS.clear_active();
 }
 
 /// Upgrades the custom element candidates under `nodes`, even when detached.

@@ -15,9 +15,6 @@
 //! RFC 6265 belong to the jar, not to this binding. The read hides `HttpOnly`
 //! cookies, because a script must not see them.
 
-use std::cell::RefCell;
-use std::sync::Arc;
-
 use crate::ScriptError;
 use crate::bindings::{error, set_function, string};
 use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
@@ -35,33 +32,6 @@ pub trait CookieBridge: Send + Sync {
 
     /// Stores one `Set-Cookie` style field for the document at `url`.
     fn store_cookie(&self, url: &str, field: &str);
-}
-
-thread_local! {
-    static BRIDGE: RefCell<Option<Arc<dyn CookieBridge>>> = const { RefCell::new(None) };
-    static DOCUMENT_URL: RefCell<String> = const { RefCell::new(String::new()) };
-}
-
-/// Installs the cookie store that `document.cookie` reads and writes.
-///
-/// The bridge belongs to the thread, like the network: a host sets it before it
-/// opens the realm and replaces it for the next page. `None` leaves a page with
-/// no cookies.
-pub fn set_bridge(bridge: Option<Arc<dyn CookieBridge>>) {
-    BRIDGE.with(|cell| *cell.borrow_mut() = bridge);
-}
-
-/// Sets the URL that `document.cookie` uses for the current page.
-///
-/// A host that navigated a page sets the committed URL here before it opens the
-/// realm. An empty string means "no URL", and the binding then reads
-/// `location.href` instead.
-pub fn set_document_url(url: &str) {
-    DOCUMENT_URL.with(|cell| {
-        let mut current = cell.borrow_mut();
-        current.clear();
-        current.push_str(url);
-    });
 }
 
 /// The accessor of one realm, compiled after the bindings built `document`.
@@ -175,12 +145,9 @@ fn cookie_read(
     mut return_value: ReturnValue<'_, Value>,
 ) {
     let url = arguments.get(0).to_rust_string_lossy(scope);
-    let cookies = BRIDGE.with(|cell| {
-        cell.borrow()
-            .as_ref()
-            .map(|bridge| bridge.cookies_for(&url))
-            .unwrap_or_default()
-    });
+    let cookies = crate::cookie_bridge()
+        .map(|bridge| bridge.cookies_for(&url))
+        .unwrap_or_default();
     if let Some(text) = string(scope, &cookies) {
         return_value.set(text.into());
     }
@@ -194,11 +161,9 @@ fn cookie_write(
 ) {
     let url = arguments.get(0).to_rust_string_lossy(scope);
     let field = arguments.get(1).to_rust_string_lossy(scope);
-    BRIDGE.with(|cell| {
-        if let Some(bridge) = cell.borrow().as_ref() {
-            bridge.store_cookie(&url, &field);
-        }
-    });
+    if let Some(bridge) = crate::cookie_bridge() {
+        bridge.store_cookie(&url, &field);
+    }
 }
 
 /// Runs `__zipDocumentUrl`: the URL of the page, or an empty string.
@@ -207,7 +172,7 @@ fn document_url(
     _arguments: FunctionCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
-    let url = DOCUMENT_URL.with(|cell| cell.borrow().clone());
+    let url = crate::document_url();
     if let Some(text) = string(scope, &url) {
         return_value.set(text.into());
     }

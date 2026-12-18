@@ -14,40 +14,57 @@ use std::collections::HashMap;
 use v8::{Context, Global, Local, Object, OwnedIsolate, PinScope, Weak};
 use zip_dom::NodeId;
 
-thread_local! {
-    /// The realms of the frame documents of the open page realm, by document
-    /// root. A frame realm lives as long as the page realm that owns it.
-    static FRAME_REALMS: RefCell<Vec<(u32, Global<Context>)>> = const { RefCell::new(Vec::new()) };
-    /// The security token of the open page realm, shared by its frame realms.
-    static ORIGIN_TOKEN: RefCell<Option<Global<v8::Value>>> = const { RefCell::new(None) };
-    /// The context of the page realm of the open isolate.
-    ///
-    /// A frame realm needs it to build the wrapper of a page node, and the page
-    /// needs it to build the wrapper of a frame node.
-    static PAGE_REALM: RefCell<Option<Global<Context>>> = const { RefCell::new(None) };
-    /// One weak wrapper per node, shared by every realm of the page.
-    ///
-    /// A node has one wrapper in a browser, whichever realm reads it, and the
-    /// object carries the prototypes of the realm that owns the node. The table
-    /// is indexed by node id, so it holds one slot per node of the session
-    /// arena and is freed with the realm. A weak handle keeps a wrapper that
-    /// the page still holds, and lets the collector free the wrappers of nodes
-    /// the page dropped: a test file that builds many trees must not retain
-    /// every wrapper until the realm closes.
-    static NODE_WRAPPERS: RefCell<Vec<Option<Weak<Object>>>> = const { RefCell::new(Vec::new()) };
-    /// The realm root of a document root that is neither the page nor a frame:
-    /// a document a script made, whose realm is the realm that made it.
-    static DOCUMENT_REALMS: RefCell<HashMap<u32, u32>> = RefCell::new(HashMap::new());
-    /// The creation realm of a node whose node document changed after its
-    /// creation. The key is the realm root of its node document at creation.
-    static CREATION_REALMS: RefCell<HashMap<u32, u32>> = RefCell::new(HashMap::new());
-    /// The node document a creator noted for the root of a detached tree, so a
-    /// later adoption reads the document the node leaves.
-    static OWNER_DOCUMENTS: RefCell<HashMap<u32, u32>> = RefCell::new(HashMap::new());
-    /// The inert document that owns the contents of the templates of one
-    /// document. A template-contents owner document maps to itself, so a
-    /// template inside template contents keeps the same owner.
-    static TEMPLATE_OWNERS: RefCell<HashMap<u32, u32>> = RefCell::new(HashMap::new());
+use super::realm_local::{RealmActivation, RealmLocal, next_realm_id};
+
+/// The contexts of the frame realms of one page realm.
+type FrameRealms = RefCell<Vec<(u32, Global<Context>)>>;
+
+/// The realms of the frame documents of the open page realm, by document
+/// root. A frame realm lives as long as the page realm that owns it.
+static FRAME_REALMS: RealmLocal<FrameRealms> = RealmLocal::new(Default::default);
+/// The security token of the open page realm, shared by its frame realms.
+static ORIGIN_TOKEN: RealmLocal<RefCell<Option<Global<v8::Value>>>> =
+    RealmLocal::new(Default::default);
+/// The context of the page realm of the open isolate.
+///
+/// A frame realm needs it to build the wrapper of a page node, and the page
+/// needs it to build the wrapper of a frame node.
+static PAGE_REALM: RealmLocal<RefCell<Option<Global<Context>>>> = RealmLocal::new(Default::default);
+/// One weak wrapper per node, shared by every realm of the page.
+///
+/// A node has one wrapper in a browser, whichever realm reads it, and the
+/// object carries the prototypes of the realm that owns the node. The table
+/// is indexed by node id, so it holds one slot per node of the session
+/// arena and is freed with the realm. A weak handle keeps a wrapper that
+/// the page still holds, and lets the collector free the wrappers of nodes
+/// the page dropped: a test file that builds many trees must not retain
+/// every wrapper until the realm closes.
+static NODE_WRAPPERS: RealmLocal<RefCell<Vec<Option<Weak<Object>>>>> =
+    RealmLocal::new(Default::default);
+/// The realm root of a document root that is neither the page nor a frame:
+/// a document a script made, whose realm is the realm that made it.
+static DOCUMENT_REALMS: RealmLocal<RefCell<HashMap<u32, u32>>> = RealmLocal::new(Default::default);
+/// The creation realm of a node whose node document changed after its
+/// creation. The key is the realm root of its node document at creation.
+static CREATION_REALMS: RealmLocal<RefCell<HashMap<u32, u32>>> = RealmLocal::new(Default::default);
+/// The node document a creator noted for the root of a detached tree, so a
+/// later adoption reads the document the node leaves.
+static OWNER_DOCUMENTS: RealmLocal<RefCell<HashMap<u32, u32>>> = RealmLocal::new(Default::default);
+/// The inert document that owns the contents of the templates of one
+/// document. A template-contents owner document maps to itself, so a
+/// template inside template contents keeps the same owner.
+static TEMPLATE_OWNERS: RealmLocal<RefCell<HashMap<u32, u32>>> = RealmLocal::new(Default::default);
+
+/// Drops the realm maps and wrappers of the realm that is closing.
+pub(crate) fn clear_realm_state() {
+    FRAME_REALMS.clear_active();
+    ORIGIN_TOKEN.clear_active();
+    PAGE_REALM.clear_active();
+    NODE_WRAPPERS.clear_active();
+    DOCUMENT_REALMS.clear_active();
+    CREATION_REALMS.clear_active();
+    OWNER_DOCUMENTS.clear_active();
+    TEMPLATE_OWNERS.clear_active();
 }
 
 /// The security token that every realm of one page shares.
@@ -504,27 +521,14 @@ pub(crate) fn context_of_root<'s>(
     context_of_realm_root(scope, key)
 }
 
-/// Releases the frame realms and the wrappers of the thread.
+/// Releases the frame realms, wrappers and host bridges of the closing realm.
 ///
 /// The contexts and the wrappers belong to the page isolate, so they go away
 /// before it does. A dropped `Global` frees its V8 handle, so the contexts and
 /// the wrappers are released here.
 pub(crate) fn close_frame_realms() {
-    FRAME_REALMS.with(|cell| cell.borrow_mut().clear());
-    super::named::clear();
-    ORIGIN_TOKEN.with(|cell| *cell.borrow_mut() = None);
-    PAGE_REALM.with(|cell| *cell.borrow_mut() = None);
-    NODE_WRAPPERS.with(|cell| cell.borrow_mut().clear());
-    DOCUMENT_REALMS.with(|cell| cell.borrow_mut().clear());
-    CREATION_REALMS.with(|cell| cell.borrow_mut().clear());
-    OWNER_DOCUMENTS.with(|cell| cell.borrow_mut().clear());
-    TEMPLATE_OWNERS.with(|cell| cell.borrow_mut().clear());
+    super::clear_realm();
     super::events::clear_current_realms();
-    super::connection::clear();
-    super::custom_elements::clear();
-    super::shadow::clear();
-    super::worker::clear();
-    super::sw::clear();
 }
 
 /// The result of one evaluation in a [`ScriptRealm`].
@@ -570,32 +574,44 @@ impl ScriptAbort {
 /// can start a promise and a later evaluation can read its effect. Dropping
 /// the realm writes every document change back to the page.
 ///
-/// Only one realm can be open on a thread at a time. The document stays
+/// Several realms can be open on a thread at the same time: each keeps its
+/// document and its state under its own identifier. The document stays
 /// private: an evaluation reports only safe summaries.
 pub struct ScriptRealm<'a> {
     host: &'a mut dyn ScriptHost,
     context: Global<v8::Context>,
     isolate: OwnedIsolate,
+    id: u64,
 }
 
 impl<'a> ScriptRealm<'a> {
-    /// Opens a realm over the document of a host.
+    /// Opens a realm over the document of a host, with no host objects.
     ///
     /// The host gives its document to the session, and takes it back when the
-    /// realm closes. Only one realm can be open on a thread at a time.
+    /// realm closes.
     pub fn open(host: &'a mut dyn ScriptHost) -> Result<Self, ScriptError> {
-        if super::has_session() {
-            return Err(ScriptError {
-                name: "Error".to_owned(),
-                message: "another script realm is open on this thread".to_owned(),
-            });
-        }
+        Self::open_with(host, super::RealmHost::default())
+    }
+
+    /// Opens a realm over the document of a host, with its own host objects.
+    ///
+    /// The host gives its document to the session, and takes it back when the
+    /// realm closes. `host_objects` carries the network, cookie bridge, page
+    /// URL, window host and loaders of this realm. Another realm on the same
+    /// thread can be open at the same time and keeps its own objects.
+    pub fn open_with(
+        host: &'a mut dyn ScriptHost,
+        host_objects: super::RealmHost,
+    ) -> Result<Self, ScriptError> {
+        let id = next_realm_id();
+        let _activation = RealmActivation::enter(id);
         let Some(document) = host.take_document() else {
             return Err(ScriptError {
                 name: "Error".to_owned(),
                 message: "page has no document".to_owned(),
             });
         };
+        super::set_realm_host(host_objects);
         super::begin(document);
         if let Some(page) = super::with_session(|session| Some(session.page)).unwrap_or(None) {
             super::connection::mark_subtree(page);
@@ -663,7 +679,9 @@ impl<'a> ScriptRealm<'a> {
         let context = match installed {
             Ok(context) => context,
             Err(error) => {
-                if let Some(session) = super::end() {
+                let session = super::end();
+                super::clear_realm();
+                if let Some(session) = session {
                     host.restore_document(session.document);
                 }
                 return Err(error);
@@ -673,6 +691,7 @@ impl<'a> ScriptRealm<'a> {
             host,
             context,
             isolate,
+            id,
         })
     }
 
@@ -685,6 +704,7 @@ impl<'a> ScriptRealm<'a> {
     /// for a turn of the isolate, because V8 must not be entered from another
     /// thread.
     pub fn pump(&mut self) -> usize {
+        let _activation = RealmActivation::enter(self.id);
         let finished = super::net::take_finished();
         let parts = super::net::take_parts();
         // V8 background work (a WebAssembly.compile, for one) finishes on
@@ -728,6 +748,7 @@ impl<'a> ScriptRealm<'a> {
     /// any queued microtasks. Useful for tests that need to advance promise
     /// state without a timer step.
     pub fn run_microtasks(&mut self) {
+        let _activation = RealmActivation::enter(self.id);
         let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut self.isolate));
         let scope = &mut handle_scope.init();
         let context = Local::new(scope, &self.context);
@@ -743,6 +764,7 @@ impl<'a> ScriptRealm<'a> {
     /// next script, and microtasks run before and after each script. The final
     /// tree replaces the document of the page.
     pub fn parse_html(&mut self, html: &str) {
+        let _activation = RealmActivation::enter(self.id);
         let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut self.isolate));
         let scope = &mut handle_scope.init();
         let context = Local::new(scope, &self.context);
@@ -757,6 +779,7 @@ impl<'a> ScriptRealm<'a> {
     /// keeps the part that was parsed.
     #[must_use]
     pub fn parse_xml(&mut self, xml: &str) -> bool {
+        let _activation = RealmActivation::enter(self.id);
         let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut self.isolate));
         let scope = &mut handle_scope.init();
         let context = Local::new(scope, &self.context);
@@ -777,6 +800,7 @@ impl<'a> ScriptRealm<'a> {
     /// before this method returns. A thrown or unparsable script returns a
     /// typed [`ScriptError`] and the realm stays usable.
     pub fn eval(&mut self, source: &str) -> Result<ScriptEvaluation, ScriptError> {
+        let _activation = RealmActivation::enter(self.id);
         let (writes_before, bytes_before, nodes_before) = super::counts();
         let completion = {
             let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut self.isolate));
@@ -797,8 +821,10 @@ impl<'a> ScriptRealm<'a> {
 
 impl Drop for ScriptRealm<'_> {
     fn drop(&mut self) {
+        let _activation = RealmActivation::enter(self.id);
+        let session = super::end();
         super::realm::close_frame_realms();
-        if let Some(session) = super::end() {
+        if let Some(session) = session {
             self.host.restore_document(session.document);
         }
     }

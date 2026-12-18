@@ -2,7 +2,7 @@
 //!
 //! The traversal algorithms stay in JavaScript because they only read the
 //! `Node` surface of the wrappers: the parent, child and sibling links. The
-//! document stays private to the thread-local session, so a walker holds
+//! document stays private to the realm session, so a walker holds
 //! wrapper objects and never a raw node identifier.
 
 use crate::ScriptError;

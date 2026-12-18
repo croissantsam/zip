@@ -175,7 +175,6 @@ impl Page {
         self.history
             .push_state(url.clone(), state.map(Arc::<str>::from));
         self.url = Some(url.clone());
-        zip_js::set_document_url(&url);
         Ok(())
     }
 
@@ -192,7 +191,6 @@ impl Page {
         self.history
             .replace_state(url.clone(), state.map(Arc::<str>::from));
         self.url = Some(url.clone());
-        zip_js::set_document_url(&url);
         Ok(())
     }
 
@@ -214,7 +212,6 @@ impl Page {
         }
         let entry = self.history.go(delta)?;
         self.url = Some(entry.url.clone());
-        zip_js::set_document_url(&entry.url);
         self.pending_popstate = Some(entry.clone());
         Some(entry)
     }

@@ -95,7 +95,7 @@ fn decode_gif(data: &[u8]) -> Option<RgbaImage> {
                     lzw.extend_from_slice(chunk);
                     offset += size;
                 }
-                if width == 0 || height == 0 || min_code < 2 || min_code > 11 {
+                if width == 0 || height == 0 || !(2..=11).contains(&min_code) {
                     return None;
                 }
                 let indices = gif_lzw(&lzw, min_code, width * height)?;

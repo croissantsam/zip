@@ -10,10 +10,14 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt;
 use std::num::NonZeroU64;
+use std::rc::Rc;
 use std::sync::Arc;
 use zip_base::ViewportSize;
 use zip_dom::{Document, NodeId};
-use zip_js::{FrameLoader, Network, ScriptHost, ScriptLoader, ScriptOutcome, ScriptRealm};
+use zip_js::{
+    CookieBridge, FrameLoader, Network, RealmHost, ScriptHost, ScriptLoader, ScriptOutcome,
+    ScriptRealm, SharedFrameLoader, SharedScriptLoader,
+};
 use zip_layout::FontSet;
 use zip_paint::RgbaImage;
 
@@ -57,7 +61,6 @@ impl fmt::Debug for ResourceLoader {
 /// A page is not a DOM document, but it owns one after a navigation commits.
 /// The document is an internal implementation detail; embedders can read safe
 /// summary information such as the title through this type.
-#[derive(Debug)]
 pub struct Page {
     pub(crate) id: PageId,
     pub(crate) context_id: ContextId,
@@ -80,6 +83,21 @@ pub struct Page {
     pub(crate) next_window_id: u64,
     fonts: RefCell<FontSet>,
     resource_loader: Option<ResourceLoader>,
+    frame_loader: Option<SharedFrameLoader>,
+    script_loader: Option<SharedScriptLoader>,
+    worker_script_loader: Option<SharedScriptLoader>,
+    network: Option<Rc<dyn Network>>,
+    cookie_bridge: Option<Arc<dyn CookieBridge>>,
+}
+
+impl fmt::Debug for Page {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Page")
+            .field("id", &self.id)
+            .field("title", &self.title)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Page {
@@ -106,6 +124,11 @@ impl Page {
             next_window_id: 1,
             fonts: RefCell::new(FontSet::new()),
             resource_loader: None,
+            frame_loader: None,
+            script_loader: None,
+            worker_script_loader: None,
+            network: None,
+            cookie_bridge: None,
         }
     }
 
@@ -164,6 +187,11 @@ impl Page {
             next_window_id: 1,
             fonts: RefCell::new(FontSet::new()),
             resource_loader: None,
+            frame_loader: None,
+            script_loader: None,
+            worker_script_loader: None,
+            network: None,
+            cookie_bridge: None,
         }
     }
 
@@ -227,24 +255,35 @@ impl Page {
             next_window_id: 1,
             fonts: RefCell::new(FontSet::new()),
             resource_loader: None,
+            frame_loader: None,
+            script_loader: None,
+            worker_script_loader: None,
+            network: None,
+            cookie_bridge: None,
         }
     }
 
     /// Opens a JavaScript realm over the page's private document.
     ///
     /// The realm keeps its globals and microtask queue between evaluations.
-    /// Drop it to write its document changes back to the page. Only one realm
-    /// can be open on a thread at a time. The document stays private.
+    /// Drop it to write its document changes back to the page. Each realm gets
+    /// its own host objects, so another page can have its realm open on the
+    /// same thread. The document stays private.
     pub fn open_script_realm(&mut self) -> Result<ScriptRealm<'_>, EngineError> {
-        // `document.cookie` needs the address of the page: a host with a cookie
-        // store gives the realm the committed URL before it opens.
-        zip_js::set_document_url(self.url.as_deref().unwrap_or(""));
         // `window.history`, `window.name` and `window.open` read the page, so
-        // the realm gets the bridge of this page before it opens.
+        // the realm gets the bridge of this page when it opens.
         let bridge = Arc::new(WindowBridge::new(self));
-        zip_js::set_window_host(Some(bridge.clone()));
-        self.window_host = Some(bridge);
-        ScriptRealm::open(self).map_err(EngineError::from)
+        self.window_host = Some(bridge.clone());
+        let host = RealmHost {
+            network: self.network.clone(),
+            cookie_bridge: self.cookie_bridge.clone(),
+            document_url: self.url.as_deref().unwrap_or("").to_owned(),
+            window_host: Some(bridge),
+            frame_loader: self.frame_loader.clone(),
+            script_loader: self.script_loader.clone(),
+            worker_script_loader: self.worker_script_loader.clone(),
+        };
+        ScriptRealm::open_with(self, host).map_err(EngineError::from)
     }
 
     /// Takes the windows that the last realm asked to open.
@@ -275,10 +314,10 @@ impl Page {
     /// A frame with a `src` gives the URL to this function and parses the text
     /// it returns; `None` means that the resource does not exist, and the frame
     /// keeps an empty document. The engine never reads a file or a socket
-    /// itself, so the host keeps that power. The loader belongs to the thread:
-    /// set it before `open_script_realm`, and replace it for the next page.
+    /// itself, so the host keeps that power. The loader belongs to the page and
+    /// reaches its realm when the realm opens.
     pub fn set_frame_loader(&mut self, loader: Option<FrameLoader>) {
-        zip_js::set_frame_loader(loader);
+        self.frame_loader = loader.map(|loader| Rc::new(RefCell::new(loader)));
     }
 
     /// Sets the function that loads the text and type of an external script.
@@ -286,34 +325,36 @@ impl Page {
     /// A classic script with a `src` gives the URL to this function and runs
     /// the text it returns, unless the MIME type blocks the response or it is
     /// not JavaScript with `nosniff`. `None` means that no external script
-    /// loads. The loader belongs to the thread: set it before
-    /// `open_script_realm`, and replace it for the next page.
+    /// loads. The loader belongs to the page and reaches its realm when the
+    /// realm opens.
     pub fn set_script_loader(&mut self, loader: Option<ScriptLoader>) {
-        zip_js::set_script_loader(loader);
+        self.script_loader = loader.map(|loader| Rc::new(RefCell::new(loader)));
     }
 
     /// Sets the function that loads the script and `importScripts` of a worker.
     ///
     /// Without a worker loader, a worker uses the script loader. The loader
-    /// belongs to the thread: set it before `open_script_realm`.
+    /// belongs to the page and reaches its realm when the realm opens.
     pub fn set_worker_script_loader(&mut self, loader: Option<ScriptLoader>) {
-        zip_js::set_worker_script_loader(loader);
+        self.worker_script_loader = loader.map(|loader| Rc::new(RefCell::new(loader)));
     }
 
     /// Sets the network that page requests use.
     ///
     /// A page script reaches the network through `fetch`. The network belongs
-    /// to the thread, like the frame loader: set it before `open_script_realm`,
-    /// and replace it for the next page. `None` makes every request fail, which
-    /// is the state of a page that a host renders with no network at all.
+    /// to the page and reaches its realm when the realm opens. `None` makes
+    /// every request fail, which is the state of a page that a host renders
+    /// with no network at all.
     pub fn set_network(&mut self, network: Option<Box<dyn Network>>) {
         // `document.cookie` reads and writes the same pot as the transport, so
-        // the page binding takes it from the network the host gives.
-        let bridge = network
+        // the page keeps the cookie bridge of the network the host gives.
+        self.cookie_bridge = network
             .as_deref()
             .and_then(|network| network.cookie_bridge());
-        zip_js::set_bridge(bridge);
-        zip_js::set_network(network);
+        self.network = network.map(|network| {
+            let shared: Rc<dyn Network> = Rc::new(network);
+            shared
+        });
     }
 
     /// Runs a script against the page's private document.

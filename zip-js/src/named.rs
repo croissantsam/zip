@@ -22,14 +22,16 @@ use v8::{
     ReturnValue, Value,
 };
 
+/// The global template of the open isolate.
+///
+/// V8 takes the named property handler of a window from the template that
+/// makes its context, and every context of the page must use the same one.
+/// The template is built before the first context, while no context is
+/// entered, and freed with the realms of the page.
+static GLOBAL_TEMPLATE: crate::realm_local::RealmLocal<RefCell<Option<Global<ObjectTemplate>>>> =
+    crate::realm_local::RealmLocal::new(Default::default);
+
 thread_local! {
-    /// The global template of the open isolate.
-    ///
-    /// V8 takes the named property handler of a window from the template that
-    /// makes its context, and every context of the page must use the same one.
-    /// The template is built before the first context, while no context is
-    /// entered, and freed with the realms of the page.
-    static GLOBAL_TEMPLATE: RefCell<Option<Global<ObjectTemplate>>> = const { RefCell::new(None) };
     /// Set while the handler resolves a name.
     ///
     /// The handler reads the helper itself from the global, and that read misses
@@ -200,7 +202,7 @@ pub(crate) fn global_template<'s>(
 
 /// Drops the template with the realms of the page that used it.
 pub(crate) fn clear() {
-    GLOBAL_TEMPLATE.with(|cell| *cell.borrow_mut() = None);
+    GLOBAL_TEMPLATE.clear_active();
 }
 
 /// Installs the JavaScript side of the lookup, after `document` exists.

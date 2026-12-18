@@ -1,0 +1,69 @@
+# Window, history, cookies, storage and named access — zip-js invariants
+
+[Back to zip-js/AGENTS.md](../AGENTS.md)
+
+- `document.cookie` reads and writes through `CookieBridge`, which the host
+  installs with `set_bridge`. The accessor uses `set_document_url`, the
+  committed URL that the engine sets when it opens the realm, and falls back to
+  `location.href`. A frame realm carries `__zipRealmDocumentUrl`, the absolute
+  URL of its frame document, which `frame` sets when it opens the realm: a
+  cookie is stored and read at the path of the frame, not at the path of the
+  page that holds it. A read hides `HttpOnly` cookies; the jar, not the binding,
+  applies the attribute rules of RFC 6265. With no bridge a read gives `""` and
+  a write does nothing. `document.URL` and the page location come from the same
+  URL, and a realm whose host gives no `location` still gets one.
+- `btoa` and `atob` work on one byte per code point. A code unit above U+00FF
+  and a character outside the base64 alphabet throw `InvalidCharacterError`.
+
+- `navigator.cookieEnabled` answers `true`, and so does the navigator of a
+  frame that a cookie policy would block: the realm has one cookie store.
+- `window.history`, `window.name`, `window.length`, `window.opener`,
+  `window.closed` and `window.open` read and write through `WindowHost`, which
+  a host installs with `set_window_host`. Every method has a default, so a
+  realm with no host has one empty history entry, no opener and a `window.open`
+  that returns `null`. `history.length`, `state`, `pushState`, `replaceState`,
+  `go`, `back` and `forward` keep the entry list of the realm; the host serves
+  the reads and the writes, and refuses a cross-origin URL with
+  `SecurityError`. A traversal fires `popstate` as a task, not inside the call.
+  A window a page opened is a proxy with `name`, `opener`, `closed`, `length`,
+  `close` and `focus`; its `document` stays absent. With a host, `window.open`
+  gives the proxy at once and notes the request: the host opens the page and
+  links it to the proxy, and a page the engine closes reads `closed` true.
+  Only `_blank`, `_self`, `_parent` and `_top` are target keywords: another
+  name that starts with `_`, such as `_current`, names a window. `_self`,
+  `_parent` and `_top` answer this window, and a named window answers the same
+  proxy object on a later call until it is closed. The `opener` of a proxy is
+  an own accessor, and a write replaces it with a data property, as the
+  `WindowProxy` object does; the getter of the page answers a proxy receiver
+  with the opener that proxy keeps. A proxy also answers `document` for
+  `about:blank` and for an empty address: the first read adds a hidden `iframe`
+  to the opener document and answers its frame document, so the popup runs in a
+  frame realm whose `opener` is the opener window and whose location is
+  `about:blank`. An `about:` opener URL gives it no referrer. A
+  `data:text/html` address is parsed in the realm of the opener; another address
+  has no document. Its `postMessage` delivers a
+  `message` event to its own listeners in a later task, because a proxy is not
+  an event target of the bindings, and `onmessage` sets the one handler.
+- `document.domain` answers the host of the URL of the document, and a write
+  accepts that host or a suffix of it and refuses the rest with
+  `SecurityError`. `document.referrer` answers the address a host noted on the
+  document, or `""`; a frame document notes the address of the page that holds
+  it, and a frame with no source has the address `about:blank`. A frame
+  document with no doctype answers `compatMode` `BackCompat`, and every
+  document a script reads answers `readyState` `complete`. `localStorage` and `sessionStorage` are `Storage` objects
+  of the realm, with `getItem`, `setItem`, `removeItem`, `clear`, `key`,
+  `length` and named access; the engine keeps no store, so a reload starts
+  empty. `window.status` is a string the page reads and writes, and nothing
+  paints it. `navigator.userActivation` answers `isActive` and `hasBeenActive`
+  false, because the engine has no user activation yet. `BroadcastChannel`
+  keeps its channels in the realm: `postMessage` delivers a `MessageEvent` in a
+  later task to the other open channels of the same name, and `close` removes
+  the channel.
+
+- Named access answers a child window: `window.frames` is the collection of
+  the child windows, `window[<i>]` is the window of the i-th frame, and
+  `window.<id>` or `window.<name>` is the window of a frame element, the element
+  itself for any other element.
+
+- The global object is the window: `window` and `self` point back to it, so
+  `window.document` and `window === globalThis` hold.

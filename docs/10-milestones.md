@@ -27,9 +27,9 @@ Last updated: 2026-12-17 (based on conformance run at pin `3d7a5a5`, 30.8% WPT p
 | HTML parser integration | 🟡 | 3,480/8,949 html/ pass (5,469 remaining) |
 | DOM Parsing API | 🟡 | 85/96 pass (11 remaining) |
 | Navigation API | 🟡 | 277/494 pass (217 remaining) |
-| Shadow DOM | 🟡 | 71/396 pass (325 remaining) — slots, assignedSlot, flattened tree missing |
+| Shadow DOM | 🟡 | 71/396 pass (325 remaining) — flattened tree missing |
 
-**Gaps**: html/ outside parser (5,469 files), Shadow DOM slots/flattened tree, Navigation API, custom elements, editing APIs.
+**Gaps**: html/ outside parser (5,469 files), Shadow DOM flattened tree, Navigation API, custom elements, editing APIs.
 
 ---
 

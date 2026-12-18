@@ -109,7 +109,7 @@ truth before any fix.
   has exactly one owning runner and one expectation line.
 - Update the record's `mathml/` row from the two runs, add the mathml reftest
   command to the root `AGENTS.md` and to "Reproduce every number" in
-  [`conformance-status.md`](conformance-status.md), and state the merge rule.
+  [`conformance/reproduce.md`](conformance/reproduce.md), and state the merge rule.
 - Fix the reftest resource resolver so a local `@font-face src: url("/fonts/...")`
   resolves against the suite root, and check `url("/mathml/...")` in styles.
 - Record the wall time of both runs; the operator files already reach 14 s in

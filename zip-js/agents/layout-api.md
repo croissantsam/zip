@@ -1,0 +1,29 @@
+# Geometry, computed style, editing commands and canvas — zip-js invariants
+
+[Back to zip-js/AGENTS.md](../AGENTS.md)
+
+- `Element.getClientRects` and `getBoundingClientRect` answer a zero-size
+  rectangle, because the bindings lay nothing out; the test driver reads `[0]`.
+  `Element.hidden` reflects the `hidden` attribute: `until-found` in any ASCII
+  case reads and sets that string, another value reads true, and an absent
+  attribute reads false. `getComputedStyle(element)` answers a read-only
+  declaration with `display`, `visibility`, `color` and `content-visibility`:
+  `display` is `none` for a hidden element except `hidden=until-found`, which
+  gives `content-visibility: hidden`.
+  `document.execCommand` answers `false`, except `insertText` and `insertHTML`,
+  which insert at the caret of the focused field and fire a trusted, cancelable
+  `beforeinput` and then `input`, and `delete` and `selectAll`, which edit the
+  selection or the focused control. A listener that cancels the `beforeinput`
+  leaves the value alone. `onbeforeinput` is a handler like `oninput`, on the
+  element and on the window. `document.designMode` is `off` until a script sets
+  `on`, and any other value is ignored. `queryCommandSupported` and
+  `queryCommandEnabled` answer for the known commands, and both throw
+  `InvalidStateError` on a document that is not HTML.
+
+- `HTMLCanvasElement` has `getContext('2d')`, which answers one shared
+  `CanvasRenderingContext2D` per canvas, and `toDataURL()` answers one fixed
+  1x1 PNG. The context records no pixel: the drawing calls do nothing and
+  `getImageData` gives transparent black. The methods sit on
+  `Element.prototype` guarded by the tag, because a parsed canvas keeps that
+  prototype; `width` and `height` stay on `HTMLCanvasElement.prototype`, so a
+  `width` on an image input keeps its own accessor.

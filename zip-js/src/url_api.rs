@@ -20,10 +20,17 @@ use std::cell::RefCell;
 use v8::{FunctionCallbackArguments, Global, Local, PinScope, ReturnValue, Value};
 use zip_net::Url;
 
-thread_local! {
-    /// Object URLs of every realm of the thread, so a page can use a blob URL
-    /// that a popup or a frame created.
-    static OBJECT_URLS: RefCell<Vec<(String, Global<Value>)>> = const { RefCell::new(Vec::new()) };
+/// The object URL table of one page realm.
+type ObjectUrls = RefCell<Vec<(String, Global<Value>)>>;
+
+/// Object URLs of the page realm and its frame realms, so a page can use a
+/// blob URL that a popup or a frame created.
+static OBJECT_URLS: crate::realm_local::RealmLocal<ObjectUrls> =
+    crate::realm_local::RealmLocal::new(Default::default);
+
+/// Drops the object URLs of the realm that closes.
+pub(crate) fn clear() {
+    OBJECT_URLS.clear_active();
 }
 
 /// The `URL` class of one realm.

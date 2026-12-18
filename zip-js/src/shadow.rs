@@ -14,11 +14,10 @@ use std::cell::Cell;
 use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
 use zip_dom::NodeId;
 
-thread_local! {
-    /// Whether any realm of this thread attached a shadow root. A page with
-    /// no shadow root skips the slot notification on every tree write.
-    static ACTIVE: Cell<bool> = const { Cell::new(false) };
-}
+/// Whether the realm attached a shadow root. A page with no shadow root
+/// skips the slot notification on every tree write.
+static ACTIVE: crate::realm_local::RealmLocal<Cell<bool>> =
+    crate::realm_local::RealmLocal::new(Default::default);
 
 /// Reports whether any shadow root is in use on this thread.
 pub(crate) fn active() -> bool {
@@ -27,7 +26,7 @@ pub(crate) fn active() -> bool {
 
 /// Clears the flag with the realms of the page.
 pub(crate) fn clear() {
-    ACTIVE.with(|cell| cell.set(false));
+    ACTIVE.clear_active();
 }
 
 /// The shadow classes and the `Element` methods of one realm.

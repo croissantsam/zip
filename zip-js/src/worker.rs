@@ -1,7 +1,7 @@
 //! Dedicated web workers run in a second V8 context over the page isolate.
 //!
 //! A worker has its own global and its own classes, but shares the document
-//! arena and the thread-local network of the page. The page creates one with
+//! arena and the network of the page realm. The page creates one with
 //! `new Worker(url)`: this module loads the script and its `importScripts`
 //! through the worker script loader of the host, or the script loader when no
 //! worker loader is set, installs the worker surface without the DOM, and
@@ -628,9 +628,8 @@ struct State {
     to_worker: VecDeque<(u64, Global<Value>)>,
 }
 
-thread_local! {
-    static STATE: RefCell<State> = RefCell::new(State::default());
-}
+static STATE: crate::realm_local::RealmLocal<RefCell<State>> =
+    crate::realm_local::RealmLocal::new(Default::default);
 
 /// Returns the worker that owns the current V8 context, when there is one.
 pub(crate) fn current_worker_id(scope: &PinScope<'_, '_>) -> Option<u64> {
@@ -670,13 +669,7 @@ pub(crate) fn with_worker_context(
 /// they go away before it does: a handle of a disposed isolate cannot be read
 /// in the next realm of the thread.
 pub(crate) fn clear() {
-    STATE.with(|cell| {
-        let mut state = cell.borrow_mut();
-        state.workers.clear();
-        state.timers.clear();
-        state.to_page.clear();
-        state.to_worker.clear();
-    });
+    STATE.clear_active();
 }
 
 /// Delivers queued worker messages in the current turn of the event loop.

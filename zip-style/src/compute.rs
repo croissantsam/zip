@@ -429,38 +429,37 @@ fn mathml_hints<'a>(document: &'a Document, node: NodeId, style: &mut ComputedSt
         if recognized {
             let form = attribute("form").map(|value| value.trim().to_ascii_lowercase());
             let form = form.unwrap_or_else(|| {
-                let (before, after) =
-                    document.node(node).and_then(|current| current.parent()).map_or(
-                        (false, false),
-                        |parent| {
-                            let mut before = false;
-                            let mut after = false;
-                            let mut seen = false;
-                            if let Some(parent) = document.node(parent) {
-                                for child in parent.children() {
-                                    if *child == node {
-                                        seen = true;
-                                        continue;
-                                    }
-                                    let significant = document.node(*child).is_some_and(|entry| {
-                                        entry.as_element().is_some()
-                                            || entry
-                                                .data()
-                                                .as_text()
-                                                .is_some_and(|text| !text.trim().is_empty())
-                                    });
-                                    if significant {
-                                        if seen {
-                                            after = true;
-                                        } else {
-                                            before = true;
-                                        }
+                let (before, after) = document
+                    .node(node)
+                    .and_then(|current| current.parent())
+                    .map_or((false, false), |parent| {
+                        let mut before = false;
+                        let mut after = false;
+                        let mut seen = false;
+                        if let Some(parent) = document.node(parent) {
+                            for child in parent.children() {
+                                if *child == node {
+                                    seen = true;
+                                    continue;
+                                }
+                                let significant = document.node(*child).is_some_and(|entry| {
+                                    entry.as_element().is_some()
+                                        || entry
+                                            .data()
+                                            .as_text()
+                                            .is_some_and(|text| !text.trim().is_empty())
+                                });
+                                if significant {
+                                    if seen {
+                                        after = true;
+                                    } else {
+                                        before = true;
                                     }
                                 }
                             }
-                            (before, after)
-                        },
-                    );
+                        }
+                        (before, after)
+                    });
                 match (before, after) {
                     (false, true) => "prefix".to_owned(),
                     (true, false) => "postfix".to_owned(),

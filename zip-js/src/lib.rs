@@ -1,9 +1,10 @@
 //! JavaScript execution for a page.
 //!
 //! Scripts run in a V8 realm against a page's document. The document is moved
-//! into a thread-local session while the realm is open, so bindings can mutate
+//! into a per-realm session while the realm is open, so bindings can mutate
 //! it without exposing any DOM type. The session goes back to its
-//! [`ScriptHost`] when the realm is dropped.
+//! [`ScriptHost`] when the realm is dropped. Each open realm keys its state by
+//! its own identifier, so several realms can be open on one thread.
 //!
 //! # Feature modules
 //!
@@ -68,6 +69,7 @@ mod positional;
 mod processing;
 mod range;
 mod realm;
+pub(crate) mod realm_local;
 mod search_params;
 mod selection;
 mod serializer;
@@ -88,17 +90,21 @@ mod worker;
 mod xhr;
 mod xpath;
 
-pub use cookie::{CookieBridge, set_bridge, set_document_url};
+pub use cookie::CookieBridge;
 pub use net::{
     CredentialsMode, NetError, Network, Request, RequestCache, RequestId, RequestMode, Response,
-    ResponsePart, set_network,
+    ResponsePart,
 };
 pub use realm::{ScriptAbort, ScriptEvaluation, ScriptRealm};
-pub use window::{WindowError, WindowHost, set_window_host};
+pub use window::{WindowError, WindowHost};
+
+use realm_local::RealmLocal;
 
 use std::cell::RefCell;
 use std::error::Error;
 use std::fmt;
+use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::Once;
 use v8::{Local, PinScope, Value};
 use zip_dom::{Document, NodeId};
@@ -205,29 +211,83 @@ pub trait ScriptHost {
     fn restore_document(&mut self, document: Document);
 }
 
-thread_local! {
-    static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) };
-}
+/// A frame loader shared by the page and its realms.
+pub type SharedFrameLoader = Rc<RefCell<FrameLoader>>;
 
-thread_local! {
-    static FRAME_LOADER: RefCell<Option<FrameLoader>> = const { RefCell::new(None) };
-}
+/// A script loader shared by the page and its realms.
+pub type SharedScriptLoader = Rc<RefCell<ScriptLoader>>;
 
-thread_local! {
-    static SCRIPT_LOADER: RefCell<Option<ScriptLoader>> = const { RefCell::new(None) };
-}
-
-thread_local! {
-    static WORKER_SCRIPT_LOADER: RefCell<Option<ScriptLoader>> = const { RefCell::new(None) };
-}
-
-/// Sets the loader that a frame uses for its `src`.
+/// The host objects a realm uses.
 ///
-/// The loader belongs to the thread, because a realm borrows the document the
-/// same way. A host sets it before it opens the realm; `None` means that no
-/// frame can load anything.
-pub fn set_frame_loader(loader: Option<FrameLoader>) {
-    FRAME_LOADER.with(|cell| *cell.borrow_mut() = loader);
+/// A host builds one and passes it to [`ScriptRealm::open_with`]. Each realm
+/// keeps its own object, so two pages on one thread never read each other's
+/// network, cookie jar, window manager or loaders.
+#[derive(Default)]
+pub struct RealmHost {
+    /// The transport under `fetch` and `XMLHttpRequest`.
+    pub network: Option<Rc<dyn Network>>,
+    /// The cookie jar that `document.cookie` reads and writes.
+    pub cookie_bridge: Option<Arc<dyn CookieBridge>>,
+    /// The committed URL of the page document.
+    pub document_url: String,
+    /// The window and session-history bridge.
+    pub window_host: Option<Arc<dyn WindowHost>>,
+    /// The loader that a frame uses for its `src`.
+    pub frame_loader: Option<SharedFrameLoader>,
+    /// The loader that an external script uses for its `src`.
+    pub script_loader: Option<SharedScriptLoader>,
+    /// The loader that a worker uses for its script and its `importScripts`.
+    pub worker_script_loader: Option<SharedScriptLoader>,
+}
+
+static SESSION: RealmLocal<RefCell<Option<Session>>> = RealmLocal::new(Default::default);
+
+static SERVICES: RealmLocal<RefCell<RealmHost>> = RealmLocal::new(Default::default);
+
+/// Installs the host objects of the realm that is opening.
+pub(crate) fn set_realm_host(host: RealmHost) {
+    SERVICES.with(|cell| *cell.borrow_mut() = host);
+}
+
+/// Clones one host object out of the realm, so no borrow stays held while
+/// the host answers.
+pub(crate) fn with_services<R>(read: impl FnOnce(&RealmHost) -> R) -> R {
+    SERVICES.with(|cell| read(&cell.borrow()))
+}
+
+/// Returns the network of the active realm.
+pub(crate) fn network() -> Option<Rc<dyn Network>> {
+    with_services(|host| host.network.clone())
+}
+
+/// Returns the cookie jar of the active realm.
+pub(crate) fn cookie_bridge() -> Option<Arc<dyn CookieBridge>> {
+    with_services(|host| host.cookie_bridge.clone())
+}
+
+/// Returns the committed URL of the active realm.
+pub(crate) fn document_url() -> String {
+    with_services(|host| host.document_url.clone())
+}
+
+/// Returns the window host of the active realm.
+pub(crate) fn window_host() -> Option<Arc<dyn WindowHost>> {
+    with_services(|host| host.window_host.clone())
+}
+
+/// Returns the frame loader of the active realm.
+pub(crate) fn frame_loader() -> Option<SharedFrameLoader> {
+    with_services(|host| host.frame_loader.clone())
+}
+
+/// Returns the script loader of the active realm.
+pub(crate) fn script_loader() -> Option<SharedScriptLoader> {
+    with_services(|host| host.script_loader.clone())
+}
+
+/// Returns the worker script loader of the active realm.
+pub(crate) fn worker_script_loader() -> Option<SharedScriptLoader> {
+    with_services(|host| host.worker_script_loader.clone())
 }
 
 /// Loads the source of a frame resource through the host's loader.
@@ -236,19 +296,8 @@ pub fn set_frame_loader(loader: Option<FrameLoader>) {
 /// document. Nothing here reads the network or the file system: the host owns
 /// both.
 pub(crate) fn load_frame_source(request: &FrameRequest) -> Option<FrameSource> {
-    FRAME_LOADER.with(|cell| {
-        cell.borrow_mut()
-            .as_mut()
-            .and_then(|loader| loader(request))
-    })
-}
-
-/// Sets the loader that an external script uses for its `src`.
-///
-/// The loader belongs to the thread, like the frame loader. A host sets it
-/// before it opens the realm; `None` means that no external script loads.
-pub fn set_script_loader(loader: Option<ScriptLoader>) {
-    SCRIPT_LOADER.with(|cell| *cell.borrow_mut() = loader);
+    let loader = frame_loader()?;
+    (loader.borrow_mut())(request)
 }
 
 /// Loads the source and response type of an external script.
@@ -256,19 +305,8 @@ pub fn set_script_loader(loader: Option<ScriptLoader>) {
 /// `None` means the host has no such resource. Nothing here reads the network
 /// or the file system: the host owns both.
 pub(crate) fn load_script_resource(request: &ScriptRequest) -> Option<ScriptSource> {
-    SCRIPT_LOADER.with(|cell| {
-        cell.borrow_mut()
-            .as_mut()
-            .and_then(|loader| loader(request))
-    })
-}
-
-/// Sets the loader that a worker uses for its script and its `importScripts`.
-///
-/// The loader belongs to the thread, like the script loader. A host sets it
-/// before it opens the realm; without it, a worker uses the script loader.
-pub fn set_worker_script_loader(loader: Option<ScriptLoader>) {
-    WORKER_SCRIPT_LOADER.with(|cell| *cell.borrow_mut() = loader);
+    let loader = script_loader()?;
+    (loader.borrow_mut())(request)
 }
 
 /// Loads one worker script through the host's loader.
@@ -276,12 +314,10 @@ pub fn set_worker_script_loader(loader: Option<ScriptLoader>) {
 /// A worker uses its own loader when the host set one, and the script loader
 /// otherwise.
 pub(crate) fn load_worker_script_resource(request: &ScriptRequest) -> Option<ScriptSource> {
-    let loaded = WORKER_SCRIPT_LOADER.with(|cell| {
-        cell.borrow_mut()
-            .as_mut()
-            .and_then(|loader| loader(request))
-    });
-    loaded.or_else(|| load_script_resource(request))
+    if let Some(loader) = worker_script_loader() {
+        return (loader.borrow_mut())(request);
+    }
+    load_script_resource(request)
 }
 
 /// Reports whether the host gave a loader that a frame uses for its `src`.
@@ -290,7 +326,7 @@ pub(crate) fn load_worker_script_resource(request: &ScriptRequest) -> Option<Scr
 /// document when the page reads it. A host without one navigates the frame
 /// through the network, and the frame reports no document until it arrives.
 pub(crate) fn has_frame_loader() -> bool {
-    FRAME_LOADER.with(|cell| cell.borrow().is_some())
+    with_services(|host| host.frame_loader.is_some())
 }
 
 static V8_INIT: Once = Once::new();
@@ -365,6 +401,23 @@ pub(crate) fn end() -> Option<Session> {
     SESSION.with(|cell| cell.borrow_mut().take())
 }
 
+/// Drops the realm-local state of the closing realm.
+pub(crate) fn clear_realm() {
+    SESSION.clear_active();
+    SERVICES.clear_active();
+    named::clear();
+    es_modules::clear();
+    net::clear();
+    connection::clear();
+    custom_elements::clear();
+    shadow::clear();
+    streaming::clear();
+    sw::clear();
+    url_api::clear();
+    worker::clear();
+    realm::clear_realm_state();
+}
+
 /// Reads from the current session.
 pub(crate) fn with_session<T>(read: impl FnOnce(&Session) -> T) -> Option<T> {
     SESSION.with(|cell| cell.borrow().as_ref().map(read))
@@ -373,11 +426,6 @@ pub(crate) fn with_session<T>(read: impl FnOnce(&Session) -> T) -> Option<T> {
 /// Mutates the current session.
 pub(crate) fn with_session_mut<T>(update: impl FnOnce(&mut Session) -> T) -> Option<T> {
     SESSION.with(|cell| cell.borrow_mut().as_mut().map(update))
-}
-
-/// Reports whether a script realm is already open on this thread.
-pub(crate) fn has_session() -> bool {
-    SESSION.with(|cell| cell.borrow().is_some())
 }
 
 /// Returns the write counts and node count of the current session.

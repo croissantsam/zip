@@ -14,10 +14,9 @@ use v8::{ContextScope, Global, Local, Object, PinScope};
 /// The JavaScript classes and functions of the Cache Storage API.
 const SW: &str = include_str!("sw.js");
 
-thread_local! {
-    /// The shared cache store of the open page realm.
-    static STORE: RefCell<Option<Global<Object>>> = const { RefCell::new(None) };
-}
+/// The shared cache store of the open page realm.
+static STORE: crate::realm_local::RealmLocal<RefCell<Option<Global<Object>>>> =
+    crate::realm_local::RealmLocal::new(Default::default);
 
 /// Installs the Cache Storage classes and the shared store into one realm.
 ///
@@ -50,5 +49,5 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
 
 /// Releases the shared cache store when the page realm closes.
 pub(crate) fn clear() {
-    STORE.with(|cell| *cell.borrow_mut() = None);
+    STORE.clear_active();
 }

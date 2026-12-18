@@ -22,6 +22,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt;
+use std::sync::Arc;
 use v8::{FunctionCallbackArguments, Integer, PinScope, ReturnValue, Value};
 use zip_dom::NodeId;
 
@@ -354,86 +355,99 @@ pub trait Network {
     fn advance_time(&self, _millis: u64) {}
 }
 
-thread_local! {
-    /// The network of the open realm of this thread, if the host gave one.
-    static NETWORK: RefCell<Option<Box<dyn Network>>> = const { RefCell::new(None) };
-    /// The realm root that started each request still waiting for its answer.
-    static REQUEST_REALMS: RefCell<HashMap<u64, NodeId>> = RefCell::new(HashMap::new());
-    /// The worker that started each request still waiting for its answer.
-    static REQUEST_WORKERS: RefCell<HashMap<u64, u64>> = RefCell::new(HashMap::new());
+impl<T: Network + ?Sized> Network for Box<T> {
+    fn start(&self, request: Request) -> RequestId {
+        (**self).start(request)
+    }
+
+    fn take_finished(&self, into: &mut Vec<(RequestId, Result<Response, NetError>)>) {
+        (**self).take_finished(into);
+    }
+
+    fn take_parts(&self, into: &mut Vec<(RequestId, ResponsePart)>) {
+        (**self).take_parts(into);
+    }
+
+    fn cancel(&self, id: RequestId) {
+        (**self).cancel(id);
+    }
+
+    fn websocket_echo(&self, url: &str, message: &str) -> Option<String> {
+        (**self).websocket_echo(url, message)
+    }
+
+    fn send_blocking(&self, request: Request) -> Result<Response, NetError> {
+        (**self).send_blocking(request)
+    }
+
+    fn cookie_bridge(&self) -> Option<Arc<dyn crate::CookieBridge>> {
+        (**self).cookie_bridge()
+    }
+
+    fn advance_time(&self, millis: u64) {
+        (**self).advance_time(millis);
+    }
 }
 
-/// Sets the network that page requests use on this thread.
-///
-/// The network belongs to the thread, like the frame loader, because a realm
-/// borrows the document the same way. Set it before the realm opens; `None`
-/// makes every request fail with [`NetError::Unavailable`]. The host replaces
-/// it for its next page, so one page never sees the network of another.
-pub fn set_network(network: Option<Box<dyn Network>>) {
-    NETWORK.with(|cell| *cell.borrow_mut() = network);
+/// The realm root that started each request still waiting for its answer.
+static REQUEST_REALMS: crate::realm_local::RealmLocal<RefCell<HashMap<u64, NodeId>>> =
+    crate::realm_local::RealmLocal::new(Default::default);
+/// The worker that started each request still waiting for its answer.
+static REQUEST_WORKERS: crate::realm_local::RealmLocal<RefCell<HashMap<u64, u64>>> =
+    crate::realm_local::RealmLocal::new(Default::default);
+
+/// Drops the request maps of the realm that closes.
+pub(crate) fn clear() {
+    REQUEST_REALMS.clear_active();
+    REQUEST_WORKERS.clear_active();
 }
 
-/// Opens a WebSocket through the network of this thread and exchanges one
+/// Opens a WebSocket through the network of the realm and exchanges one
 /// message.
 pub(crate) fn websocket_echo(url: &str, message: &str) -> Option<String> {
-    NETWORK.with(|cell| {
-        cell.borrow()
-            .as_ref()
-            .and_then(|network| network.websocket_echo(url, message))
-    })
+    crate::network().and_then(|network| network.websocket_echo(url, message))
 }
 
-/// Starts a request on the network of this thread.
+/// Starts a request on the network of the realm.
 ///
 /// # Errors
 ///
 /// Returns [`NetError::Unavailable`] when the host set no network.
 pub fn start(request: Request) -> Result<RequestId, NetError> {
-    NETWORK.with(|cell| {
-        cell.borrow()
-            .as_ref()
-            .map(|network| network.start(request))
-            .ok_or(NetError::Unavailable)
-    })
+    crate::network()
+        .map(|network| network.start(request))
+        .ok_or(NetError::Unavailable)
 }
 
 /// Takes the responses that arrived since the last call.
 pub(crate) fn take_finished() -> Vec<(RequestId, Result<Response, NetError>)> {
-    NETWORK.with(|cell| {
-        let borrow = cell.borrow();
-        let Some(network) = borrow.as_ref() else {
-            return Vec::new();
-        };
-        let mut finished = Vec::new();
-        network.take_finished(&mut finished);
-        finished
-    })
+    let Some(network) = crate::network() else {
+        return Vec::new();
+    };
+    let mut finished = Vec::new();
+    network.take_finished(&mut finished);
+    finished
 }
 
 /// Takes the response pieces that arrived since the last call.
 pub(crate) fn take_parts() -> Vec<(RequestId, ResponsePart)> {
-    NETWORK.with(|cell| {
-        let borrow = cell.borrow();
-        let Some(network) = borrow.as_ref() else {
-            return Vec::new();
-        };
-        let mut parts = Vec::new();
-        network.take_parts(&mut parts);
-        parts
-    })
+    let Some(network) = crate::network() else {
+        return Vec::new();
+    };
+    let mut parts = Vec::new();
+    network.take_parts(&mut parts);
+    parts
 }
 
-/// Stops one request on the network of this thread.
+/// Stops one request on the network of the realm.
 ///
 /// The `AbortSignal` of `fetch` calls it through `__zipFetchCancel`. A response
 /// that arrives after the stop is dropped, so the promise a page abandoned is
 /// never settled.
 pub fn cancel(id: RequestId) {
-    NETWORK.with(|cell| {
-        if let Some(network) = cell.borrow().as_ref() {
-            network.cancel(id);
-        }
-    });
+    if let Some(network) = crate::network() {
+        network.cancel(id);
+    }
 }
 
 /// Sends one request and waits for the response on this thread.
@@ -443,23 +457,21 @@ pub fn cancel(id: RequestId) {
 /// implements no blocking send, gives [`NetError::Unavailable`] and the script
 /// throws `NetworkError`.
 pub fn send_blocking(request: Request) -> Result<Response, NetError> {
-    NETWORK.with(|cell| match cell.borrow().as_ref() {
+    match crate::network() {
         Some(network) => network.send_blocking(request),
         None => Err(NetError::Unavailable),
-    })
+    }
 }
 
-/// Tells the network of this thread that the page clock moved on.
+/// Tells the network of the realm that the page clock moved on.
 ///
 /// The harness calls this when it fires a delayed timer, with the delay the
 /// timer asked for. A host with no network, or one that keeps no clock, does
 /// nothing.
 pub(crate) fn advance_time(millis: u64) {
-    NETWORK.with(|cell| {
-        if let Some(network) = cell.borrow().as_ref() {
-            network.advance_time(millis);
-        }
-    });
+    if let Some(network) = crate::network() {
+        network.advance_time(millis);
+    }
 }
 
 /// Installs the network classes, `fetch` and the request bridge into a realm.

@@ -16,8 +16,7 @@
 
 use crate::ScriptError;
 use crate::bindings::{error, set_function, string, throw_dom_exception};
-use std::cell::{Cell, RefCell};
-use std::sync::Arc;
+use std::cell::Cell;
 use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
 
 /// The error a host reports for a window or history call.
@@ -128,7 +127,6 @@ pub trait WindowHost: Send + Sync {
 }
 
 thread_local! {
-    static HOST: RefCell<Option<Arc<dyn WindowHost>>> = const { RefCell::new(None) };
     /// Set while a frame fires its unload events: a browser refuses a popup
     /// from a page that is being unloaded, as the term nesting level does.
     static UNLOADING: Cell<bool> = const { Cell::new(false) };
@@ -144,21 +142,13 @@ pub(crate) fn is_unloading() -> bool {
     UNLOADING.with(|cell| cell.get())
 }
 
-/// Installs the windows and the history that the page bindings read and write.
-///
-/// The host belongs to the thread, like the network: set it before
-/// `open_script_realm`, and replace it for the next page. `None` leaves a page
-/// with no window manager, which is the state a bare harness gives it.
-pub fn set_window_host(host: Option<Arc<dyn WindowHost>>) {
-    HOST.with(|cell| *cell.borrow_mut() = host);
-}
-
-/// Reads from the host, or gives `fallback` when no host is installed.
+/// Reads from the window host of the realm, or gives `fallback` when it has no
+/// host.
 pub(crate) fn with_host<T>(read: impl FnOnce(&dyn WindowHost) -> T, fallback: T) -> T {
-    HOST.with(|cell| match cell.borrow().as_ref() {
+    match crate::window_host() {
         Some(host) => read(host.as_ref()),
         None => fallback,
-    })
+    }
 }
 
 /// The JavaScript side of the window, installed once per realm.

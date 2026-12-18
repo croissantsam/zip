@@ -19,9 +19,15 @@ struct ModuleEnv {
     policy: String,
 }
 
-thread_local! {
-    static ENV: RefCell<Option<ModuleEnv>> = const { RefCell::new(None) };
-    static KEEP_ALIVE: RefCell<Vec<Global<Module>>> = const { RefCell::new(Vec::new()) };
+static ENV: crate::realm_local::RealmLocal<RefCell<Option<ModuleEnv>>> =
+    crate::realm_local::RealmLocal::new(Default::default);
+static KEEP_ALIVE: crate::realm_local::RealmLocal<RefCell<Vec<Global<Module>>>> =
+    crate::realm_local::RealmLocal::new(Default::default);
+
+/// Drops the module state of the realm that closes.
+pub(crate) fn clear() {
+    ENV.clear_active();
+    KEEP_ALIVE.clear_active();
 }
 
 fn current_env() -> ModuleEnv {

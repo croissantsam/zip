@@ -22,16 +22,16 @@ use v8::{Array, FunctionCallbackArguments, Local, PinScope, ReturnValue, Value};
 use zip_dom::{Namespace, NodeId};
 use zip_net::{DataUrl, Url};
 
-thread_local! {
-    /// The script elements that already started, by node id. A script of a
-    /// parsed document started when its host ran it, so a later tree write
-    /// must not run it again.
-    static STARTED_SCRIPTS: RefCell<HashSet<u32>> = RefCell::new(HashSet::new());
-    /// The script elements whose force async flag is set, by node id. A
-    /// script that a fragment parser made keeps it, so an external script
-    /// without the async attribute still runs asynchronously.
-    static FORCE_ASYNC_SCRIPTS: RefCell<HashSet<u32>> = RefCell::new(HashSet::new());
-}
+/// The script elements that already started, by node id. A script of a
+/// parsed document started when its host ran it, so a later tree write
+/// must not run it again.
+static STARTED_SCRIPTS: crate::realm_local::RealmLocal<RefCell<HashSet<u32>>> =
+    crate::realm_local::RealmLocal::new(Default::default);
+/// The script elements whose force async flag is set, by node id. A
+/// script that a fragment parser made keeps it, so an external script
+/// without the async attribute still runs asynchronously.
+static FORCE_ASYNC_SCRIPTS: crate::realm_local::RealmLocal<RefCell<HashSet<u32>>> =
+    crate::realm_local::RealmLocal::new(Default::default);
 
 /// The JavaScript side: the hook the host calls and the `innerText` accessor.
 const CLASSES: &str = r#"
@@ -2051,8 +2051,8 @@ pub(crate) fn mark_script_started(node: NodeId) {
 
 /// Drops the started and force async sets with the realms of the page.
 pub(crate) fn clear() {
-    STARTED_SCRIPTS.with(|cell| cell.borrow_mut().clear());
-    FORCE_ASYNC_SCRIPTS.with(|cell| cell.borrow_mut().clear());
+    STARTED_SCRIPTS.clear_active();
+    FORCE_ASYNC_SCRIPTS.clear_active();
 }
 
 /// Tells the connection module that an attribute of an image or a `source`

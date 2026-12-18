@@ -255,7 +255,11 @@ run, and what does not run yet. It is the only place those numbers live:
   GitHub Actions CI workflow (`.github/workflows/ci.yml`) for checks and test
   runs instead.
 - Update the local `AGENTS.md` when an interface, invariant or test command
-  changes.
+  changes. When a local `AGENTS.md` is an index over `agents/*.md` topic
+  files, update only the topic file that owns the invariant.
+- Keep the conformance record in `docs/conformance-status.md` as the index:
+  suite details live under `docs/conformance/`, and the plan log lives in
+  `docs/first-paint-log.md`. Update the one file that owns the fact.
 - When the engine needs a change in a brick, make it in the brick, suite first,
   and commit it in the brick's repository. Never copy brick code into an
   engine crate or work around the dependency.
