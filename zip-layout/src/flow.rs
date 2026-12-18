@@ -22,6 +22,15 @@ mod size;
 
 pub(crate) use size::{clamp_height, clamp_width};
 
+/// Returns the pixel shift of a `position: relative` box.
+pub(crate) fn relative_shift(
+    style: Option<&zip_style::ComputedStyle<'_>>,
+    width: f32,
+    height: Option<f32>,
+) -> (f32, f32) {
+    relative_delta(&relative_offsets(style, width, height))
+}
+
 /// Returns the effective paint layer of a box and whether an ancestor creates
 /// a stacking context.
 ///

@@ -311,8 +311,14 @@ pub(super) fn emit<'f>(
                 // own width, alignment and direction.
                 let outer_width = inside.box_width(fonts);
                 let outer_height = inside.box_height(fonts);
-                let box_left = left + inside.margin_left();
-                let box_top = top + placed.dy + inside.margin_top();
+                let style = styles.get(inside.node());
+                let (dx, dy) = if crate::scheme(style) == crate::Scheme::Relative {
+                    crate::flow::relative_shift(style, frame.width, None)
+                } else {
+                    (0.0, 0.0)
+                };
+                let box_left = left + inside.margin_left() + dx;
+                let box_top = top + placed.dy + inside.margin_top() + dy;
                 if let Some(paint) = inside.paint {
                     let mut paint_frame = paint;
                     paint_frame.padding = [0.0; 4];
@@ -496,7 +502,7 @@ pub(super) fn emit<'f>(
                 Some(glyph) => fonts.line_height_ratio(glyph.font) * placed.style.font_size,
                 None => placed.style.font_size,
             };
-            let leading = ((height - box_height) / 2.0).max(0.0);
+            let leading = (height - box_height) / 2.0;
             let mut decoration = placed.style.decoration;
             if let Some(decoration) = decoration.as_mut() {
                 // A percentage inset is a share of the line, which is the

@@ -190,7 +190,7 @@ pub(crate) fn text_align_last(value: &str) -> Option<&str> {
 /// and so is a `calc()` expression: layout decides whether it can use it, so a
 /// form it refuses becomes no value instead of a guess.
 fn is_any_length(word: &str) -> bool {
-    if word == "0" {
+    if word.parse::<f32>().is_ok_and(|value| value == 0.0) {
         return true;
     }
     if let Some(inner) = word
@@ -199,13 +199,15 @@ fn is_any_length(word: &str) -> bool {
     {
         return !inner.trim().is_empty();
     }
-    ["px", "pt", "in", "cm", "mm", "rem", "em", "ch"]
-        .iter()
-        .any(|unit| {
-            word.strip_suffix(unit)
-                .and_then(|number| number.trim().parse::<f32>().ok())
-                .is_some()
-        })
+    [
+        "px", "pt", "in", "cm", "mm", "pc", "rem", "em", "ex", "ch", "q",
+    ]
+    .iter()
+    .any(|unit| {
+        word.strip_suffix(unit)
+            .and_then(|number| number.trim().parse::<f32>().ok())
+            .is_some()
+    })
 }
 
 /// Reports whether a word is a non-negative length.
@@ -213,7 +215,25 @@ fn is_any_length(word: &str) -> bool {
 /// A `calc()` is accepted whatever its sign: layout resolves it and a negative
 /// result reaches the caller as one.
 fn is_length(word: &str) -> bool {
-    is_any_length(word) && !word.trim_start().starts_with('-')
+    if !is_any_length(word) {
+        return false;
+    }
+    let text = word.trim_start();
+    if !text.starts_with('-') {
+        return true;
+    }
+    if let Ok(value) = text.parse::<f32>() {
+        return value == 0.0;
+    }
+    [
+        "px", "pt", "in", "cm", "mm", "pc", "rem", "em", "ex", "ch", "q",
+    ]
+    .iter()
+    .any(|unit| {
+        text.strip_suffix(unit)
+            .and_then(|number| number.trim().parse::<f32>().ok())
+            .is_some_and(|value| value == 0.0)
+    })
 }
 
 /// Reports whether a word is a non-negative percentage.
@@ -696,7 +716,7 @@ fn is_position(word: &str) -> bool {
     ["left", "right", "top", "bottom", "center"]
         .iter()
         .any(|keyword| keyword.eq_ignore_ascii_case(word))
-        || is_length(word)
+        || is_any_length(word)
         || is_non_negative_percentage(word)
 }
 

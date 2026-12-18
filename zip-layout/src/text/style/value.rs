@@ -56,24 +56,15 @@ pub(super) fn line_height(text: &str, font_size: f32) -> f32 {
     if text.eq_ignore_ascii_case("normal") || text.is_empty() {
         return font_size * NORMAL_LINE_HEIGHT;
     }
-    if let Some(pixels) = pixel(text) {
-        return pixels.max(0.0);
-    }
-    if let Some(percent) = text.strip_suffix('%') {
-        if let Ok(value) = percent.trim().parse::<f32>() {
-            return (font_size * value / 100.0).max(0.0);
-        }
-    }
-    if let Some(em) = text.strip_suffix("em") {
-        // An `em` height is one font size per unit, which `line-height: 1em`
-        // asks for: the line box then equals the text box, with no leading.
-        if let Ok(value) = em.trim().parse::<f32>() {
-            return (font_size * value).max(0.0);
-        }
-    }
     if let Ok(factor) = text.parse::<f32>() {
         // A number without a unit multiplies the font size, as CSS says.
         return (font_size * factor).max(0.0);
+    }
+    if let Some(length) = crate::Length::read(text, font_size)
+        && let Some(value) = length.resolve(font_size)
+        && value >= 0.0
+    {
+        return value;
     }
     font_size * NORMAL_LINE_HEIGHT
 }
