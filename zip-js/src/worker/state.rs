@@ -167,4 +167,3 @@ fn deliver_worker_message(scope: &mut PinScope<'_, '_>, worker: u64, data: Globa
     let try_catch = try_catch.init();
     function.call(&try_catch, global.into(), &[value]);
 }
-

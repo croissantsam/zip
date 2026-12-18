@@ -62,11 +62,12 @@ pub(crate) fn layout_inline(
     y: f32,
     width: f32,
     fonts: &FontSet,
+    images: Option<&std::collections::HashMap<String, crate::ImageSize>>,
     runs: &mut Vec<TextRun>,
 ) -> f32 {
     let mut sink = Sink::Runs(runs);
     layout(
-        document, styles, node, x, y, width, fonts, None, None, None, None, &mut sink,
+        document, styles, node, x, y, width, fonts, images, None, None, None, None, &mut sink,
     )
 }
 
@@ -91,6 +92,7 @@ pub(crate) fn layout_inline_in<'f>(
     flow: &mut Flow<'f>,
 ) -> f32 {
     let fonts = flow.fonts;
+    let images = Some(flow.image_sizes);
     let mut sink = Sink::Flow(flow);
     layout(
         document,
@@ -100,6 +102,7 @@ pub(crate) fn layout_inline_in<'f>(
         y,
         width,
         fonts,
+        images,
         Some(containing),
         Some(own),
         Some(outside),
@@ -119,6 +122,7 @@ fn layout<'f>(
     y: f32,
     width: f32,
     fonts: &FontSet,
+    images: Option<&std::collections::HashMap<String, crate::ImageSize>>,
     containing: Option<Containing>,
     own: Option<&crate::float::Floats>,
     outside: Option<&crate::float::Floats>,
@@ -138,6 +142,7 @@ fn layout<'f>(
             &text,
             width.max(0.0),
             fonts,
+            images,
             &mut tokens,
             &mut pending,
         );
@@ -254,6 +259,7 @@ pub(crate) fn max_content_width(
                 &text,
                 available.max(0.0),
                 fonts,
+                None,
                 &mut tokens,
                 &mut pending,
             );
@@ -340,6 +346,7 @@ pub(crate) fn min_content_width(
                 &text,
                 available.max(0.0),
                 fonts,
+                None,
                 &mut tokens,
                 &mut pending,
             );

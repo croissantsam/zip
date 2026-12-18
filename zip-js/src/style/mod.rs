@@ -17,9 +17,15 @@ use v8::{Local, Object, PinScope};
 
 /// The `CSSStyleDeclaration` class and the `style` getter.
 const CLASSES: &str = concat!(
-    include_str!("js/values.js"),
+    include_str!("js/values/core.js"),
+    include_str!("js/values/numeric.js"),
+    include_str!("js/values/color.js"),
+    include_str!("js/values/transforms.js"),
     include_str!("js/properties.js"),
-    include_str!("js/cssom.js"),
+    include_str!("js/cssom/rules.js"),
+    include_str!("js/cssom/links.js"),
+    include_str!("js/cssom/loading.js"),
+    include_str!("js/cssom/processing.js"),
     include_str!("js/attributes.js"),
     include_str!("js/hints.js"),
     include_str!("js/computed.js"),

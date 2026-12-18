@@ -121,10 +121,14 @@ pub(crate) fn layout_absolute(
     let padding_top = length_px_in(style, PropertyId::PaddingTop, base, viewport).unwrap_or(0.0);
     let padding_bottom =
         length_px_in(style, PropertyId::PaddingBottom, base, viewport).unwrap_or(0.0);
-    let margin_left = margin_px(style, PropertyId::MarginLeft, base);
-    let margin_right = margin_px(style, PropertyId::MarginRight, base);
-    let margin_top = margin_px(style, PropertyId::MarginTop, base);
-    let margin_bottom = margin_px(style, PropertyId::MarginBottom, base);
+    let mut margin_left = margin_px(style, PropertyId::MarginLeft, base);
+    let mut margin_right = margin_px(style, PropertyId::MarginRight, base);
+    let mut margin_top = margin_px(style, PropertyId::MarginTop, base);
+    let mut margin_bottom = margin_px(style, PropertyId::MarginBottom, base);
+    let margin_left_auto = matches!(length(style, PropertyId::MarginLeft), Some(Length::Auto));
+    let margin_right_auto = matches!(length(style, PropertyId::MarginRight), Some(Length::Auto));
+    let margin_top_auto = matches!(length(style, PropertyId::MarginTop), Some(Length::Auto));
+    let margin_bottom_auto = matches!(length(style, PropertyId::MarginBottom), Some(Length::Auto));
     let edges_x = padding_left + padding_right + left_width + right_width;
     let edges_y = padding_top + padding_bottom + top_width + bottom_width;
     let offsets = offsets(style, base, containing.height);
@@ -386,6 +390,7 @@ pub(crate) fn layout_absolute(
             content.y + children_height,
             content.width,
             flow.fonts,
+            Some(flow.image_sizes),
             flow.runs,
         );
         (children_height, text_height)
@@ -419,6 +424,55 @@ pub(crate) fn layout_absolute(
         },
     };
 
+    // An absolutely positioned box solves its `auto` margins against the
+    // containing block when both offsets and the box size are definite. Two
+    // `auto` margins share the free space; one takes all of it.
+    if let (Some(left), Some(right)) = (offsets.left, offsets.right) {
+        let free = containing.width - left - right - box_width - margin_left - margin_right;
+        match (margin_left_auto, margin_right_auto) {
+            (true, true) => {
+                if free >= 0.0 {
+                    margin_left = free / 2.0;
+                    margin_right = free / 2.0;
+                } else {
+                    let rtl = style.is_some_and(|computed| {
+                        computed
+                            .get(PropertyId::Direction)
+                            .trim()
+                            .eq_ignore_ascii_case("rtl")
+                    });
+                    if rtl {
+                        margin_right = 0.0;
+                        margin_left = free;
+                    } else {
+                        margin_left = 0.0;
+                        margin_right = free;
+                    }
+                }
+            }
+            (true, false) => margin_left = free,
+            (false, true) => margin_right = free,
+            (false, false) => {}
+        }
+    }
+    if let (Some(top), Some(bottom), Some(base)) = (offsets.top, offsets.bottom, containing.height)
+    {
+        let free = base - top - bottom - height - margin_top - margin_bottom;
+        match (margin_top_auto, margin_bottom_auto) {
+            (true, true) => {
+                if free >= 0.0 {
+                    margin_top = free / 2.0;
+                    margin_bottom = free / 2.0;
+                } else {
+                    margin_top = 0.0;
+                    margin_bottom = free;
+                }
+            }
+            (true, false) => margin_top = free,
+            (false, true) => margin_bottom = free,
+            (false, false) => {}
+        }
+    }
     let x = match (offsets.left, offsets.right) {
         (Some(left), _) => containing.x + left + margin_left,
         (None, Some(right)) => containing.x + containing.width - right - margin_right - box_width,

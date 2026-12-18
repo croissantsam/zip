@@ -1,13 +1,13 @@
 use crate::bindings::string;
 use v8::{
-    Function, FunctionCallbackArguments, Global, Integer, Local, PinScope, ReturnValue,
-    Value,
+    Function, FunctionCallbackArguments, Global, Integer, Local, PinScope, ReturnValue, Value,
 };
 
-use super::state::STATE;
+use super::install::load_worker_script;
+use super::state::{PageEvent, STATE, Timer, current_worker_id};
 
 /// Runs `__zipWorkerLoadScript`: returns the source of one worker resource.
-fn worker_load_script(
+pub(crate) fn worker_load_script(
     scope: &mut PinScope<'_, '_>,
     arguments: FunctionCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,

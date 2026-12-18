@@ -333,6 +333,68 @@ pub(super) fn emit<'f>(
                 let inner_width = inside.width(fonts).max(0.0);
                 let border = inside.border();
                 let declared_height = inside.declared_height();
+                if let Some((url, intrinsic)) = inside.image() {
+                    if let Sink::Flow(flow) = sink {
+                        let style = styles.get(inside.node());
+                        let content = [
+                            box_left + across,
+                            box_top + down,
+                            inner_width,
+                            declared_height.unwrap_or(0.0),
+                        ];
+                        let layer = crate::image::content_layer(
+                            style,
+                            content,
+                            *intrinsic,
+                            url.clone(),
+                            [
+                                box_left,
+                                box_top,
+                                box_left + outer_width,
+                                box_top + outer_height,
+                            ],
+                            0.0,
+                            crate::CornerShape::Round,
+                            flow.image_urls,
+                        );
+                        flow.boxes.push(crate::BlockBox {
+                            x: box_left,
+                            y: box_top,
+                            width: outer_width,
+                            height: outer_height,
+                            background: None,
+                            border_width: 0.0,
+                            border_color: None,
+                            border_style: crate::BorderStyle::None,
+                            border_radius: 0.0,
+                            corner_shape: crate::CornerShape::Round,
+                            clip_path: None,
+                            gradient: None,
+                            gradient2: None,
+                            layer: None,
+                            layer2: None,
+                            background_clip_text: false,
+                            shadow: None,
+                            outline: None,
+                            clip: frame.clip,
+                            clips: false,
+                            clips_y: false,
+                            transform: None,
+                            z_index: frame.z_index,
+                            transformed_ancestor: false,
+                            containing_block: ContainingBlock::Flow,
+                            overflow_clip: None,
+                            border_left: None,
+                            border_right: None,
+                            border_top: None,
+                            border_bottom: None,
+                            background_image: None,
+                            background_image2: None,
+                            content_image: layer,
+                        });
+                    }
+                    continue;
+                }
                 // A positioned inline-block is the containing block of its
                 // positioned descendants; a static one leaves them to the
                 // containing block of the block it stands in.

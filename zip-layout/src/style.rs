@@ -706,17 +706,8 @@ fn extent(word: &str, area: f32, font: f32) -> f32 {
             .parse::<f32>()
             .map_or(area, |value| area * value / 100.0);
     }
-    if let Some(pixels) = pixel(word) {
-        return pixels;
-    }
-    if let Some(em) = word.strip_suffix("em") {
-        return em.trim().parse::<f32>().map_or(area, |value| value * font);
-    }
-    if let Some(ch) = word.strip_suffix("ch") {
-        return ch.trim().parse::<f32>().map_or(area, |value| value * font);
-    }
-    if let Some(rem) = word.strip_suffix("rem") {
-        return rem.trim().parse::<f32>().map_or(area, |value| value * 16.0);
+    if let Some(length) = Length::read(word, font) {
+        return length.resolve(area).unwrap_or(area);
     }
     area
 }
@@ -759,15 +750,7 @@ fn place(word: &str, free: f32, font: f32) -> Option<f32> {
             .ok()
             .map(|value| free * value / 100.0);
     }
-    if let Some(pixels) = pixel(word) {
-        return Some(pixels);
-    }
-    for (suffix, unit) in [("em", font), ("ch", font), ("rem", 16.0)] {
-        if let Some(number) = word.strip_suffix(suffix) {
-            return number.trim().parse::<f32>().ok().map(|value| value * unit);
-        }
-    }
-    None
+    Length::read(word, font).and_then(|length| length.resolve(free))
 }
 
 /// Returns whether a tile repeats across and down, from `background-repeat`.

@@ -19,7 +19,6 @@ const CLASSES: &str = concat!(
     include_str!("js/all-collection.js"),
 );
 
-
 /// Installs the collection classes and the element getters into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let error = || ScriptError {

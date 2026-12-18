@@ -1,12 +1,14 @@
 use crate::ScriptError;
-use crate::bindings::{error, string};
+use crate::bindings::{error, set_function, string};
 use v8::{
-    Context, FunctionCallbackArguments, Global, Integer, Local, PinScope, ReturnValue,
-    Value,
+    Context, FunctionCallbackArguments, Global, Integer, Local, PinScope, ReturnValue, Value,
 };
 use zip_net::{DataUrl, Url};
 
-use super::state::STATE;
+use super::messaging::{
+    worker_clear_timer, worker_close, worker_load_script, worker_post_message, worker_set_timer,
+};
+use super::state::{PageEvent, STATE, Worker};
 use super::{PREAMBLE, SURFACE};
 
 /// Runs `__zipWorkerCreate`: loads a worker script and opens its realm.
@@ -69,7 +71,7 @@ pub(crate) fn worker_create(
 }
 
 /// Loads a worker script: the decoded `data:` URL, or the host loader.
-fn load_worker_script(
+pub(super) fn load_worker_script(
     url: &str,
     referrer: Option<&str>,
     referrer_policy: &str,
@@ -262,7 +264,7 @@ fn install_worker(
     crate::abort::install(scope)?;
     // A worker can create nested workers, so it has the page-side Worker
     // class and its delivery hooks too.
-    install(scope)?;
+    super::install(scope)?;
     let global = scope.get_current_context().global(scope);
     if let Some(value) = string(scope, url)
         && let Some(key) = string(scope, "__zipWorkerUrl")
@@ -292,4 +294,3 @@ fn install_worker(
         .ok_or_else(|| error("cannot install the worker surface"))?;
     Ok(())
 }
-

@@ -226,3 +226,4 @@
 
   globalThis.Observable = Observable;
   globalThis.Subscriber = Subscriber;
+})();

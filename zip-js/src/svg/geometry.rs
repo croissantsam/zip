@@ -10,12 +10,28 @@ use v8::PinScope;
 
 const METRICS: &str = include_str!("geometry_metrics.js");
 const SHAPES: &str = include_str!("geometry_shapes.js");
-const LAYOUT: &str = include_str!("geometry_layout.js");
+const LAYOUT: &str = concat!(
+    include_str!("geometry_layout/box-helpers.js"),
+    include_str!("geometry_layout/math-boxes.js"),
+    include_str!("geometry_layout/math-flow.js"),
+    include_str!("geometry_layout/document-rects.js"),
+);
 const PATHS: &str = include_str!("geometry_path.js");
 const STROKE: &str = include_str!("geometry_stroke.js");
-const CONTENT: &str = include_str!("geometry_content.js");
+const CONTENT: &str = concat!(
+    include_str!("geometry_content/style-font.js"),
+    include_str!("geometry_content/text-clusters.js"),
+    include_str!("geometry_content/text-layout.js"),
+    include_str!("geometry_content/range-image.js"),
+);
 const LENGTH: &str = include_str!("geometry_length.js");
-const HIT: &str = include_str!("geometry_hit.js");
+const HIT: &str = concat!(
+    include_str!("geometry_hit/fill.js"),
+    include_str!("geometry_hit/element.js"),
+    include_str!("geometry_hit/shape-text.js"),
+    include_str!("geometry_hit/html-hit.js"),
+    include_str!("geometry_hit/document-hit.js"),
+);
 const HIT_STROKE: &str = include_str!("geometry_hit_stroke.js");
 const CTM: &str = include_str!("geometry_ctm.js");
 const CLIP: &str = include_str!("geometry_clip.js");

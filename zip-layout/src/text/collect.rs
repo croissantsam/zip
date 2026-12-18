@@ -87,6 +87,7 @@ pub(super) fn collect(
     size_text: &str,
     base: f32,
     fonts: &FontSet,
+    images: Option<&std::collections::HashMap<String, crate::ImageSize>>,
     tokens: &mut Vec<Token>,
     pending: &mut Pending,
 ) {
@@ -225,6 +226,17 @@ pub(super) fn collect(
         *pending = Pending::default();
         return;
     }
+    if crate::image::is_image_element(document, node)
+        && !computed
+            .is_some_and(|style| style.get(PropertyId::Display).eq_ignore_ascii_case("block"))
+    {
+        let inline_image = InlineBox::read(
+            document, styles, node, style, size_text, base, fonts, images,
+        );
+        tokens.push(Token::Inline(Box::new(inline_image)));
+        *pending = Pending::default();
+        return;
+    }
     if computed.is_some_and(|style| {
         style
             .get(PropertyId::Display)
@@ -232,7 +244,9 @@ pub(super) fn collect(
     }) {
         // An inline-block is a box in the line, not text: its content sits in
         // that box, so it never joins the line of the block.
-        let inline_block = InlineBox::read(document, styles, node, style, size_text, base, fonts);
+        let inline_block = InlineBox::read(
+            document, styles, node, style, size_text, base, fonts, images,
+        );
         tokens.push(Token::Inline(Box::new(inline_block)));
         *pending = Pending::default();
         return;
@@ -277,6 +291,7 @@ pub(super) fn collect(
                 &child_text,
                 base,
                 fonts,
+                images,
                 &mut inner,
                 &mut inner_pending,
             );
@@ -314,6 +329,7 @@ pub(super) fn collect(
             &child_text,
             base,
             fonts,
+            images,
             tokens,
             pending,
         );

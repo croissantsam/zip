@@ -920,7 +920,7 @@ impl PropertyId {
             | Self::BorderLeftWidth
             | Self::BorderBottomWidth
             | Self::BorderRightWidth
-            | Self::BorderTopWidth => "0px",
+            | Self::BorderTopWidth => "medium",
             Self::BorderLeftStyle
             | Self::BorderBottomStyle
             | Self::BorderRightStyle

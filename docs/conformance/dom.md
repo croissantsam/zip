@@ -222,7 +222,7 @@ waits for an event or a promise that never settles. The usual missing APIs:
   character-data records through the data write of `bindings/node.rs`, and
   the `outerHTML` setter announces its replacement with the previous and next
   siblings of the removed element. A move is announced as a removal record on
-  the old parent and an insertion record on the new parent (`bindings/tree.rs`).
+  the old parent and an insertion record on the new parent (`bindings/tree/`).
 - The `NamedNodeMap` of an element lists the qualified attribute names in
   `ownKeys` as well as the indices. `setAttributeNS` keeps the prefix of an
   attribute that exists, and `lookupNamespaceURI` starts from the owner

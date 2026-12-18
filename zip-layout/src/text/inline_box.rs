@@ -127,10 +127,13 @@ pub(super) struct InlineBox {
     positioned: bool,
     /// True when the box clips its content to its padding box.
     clips: bool,
+    /// Source and intrinsic size of an inline replaced image.
+    image: Option<(String, (u32, u32))>,
 }
 
 impl InlineBox {
     /// Reads the box of one inline-block element and collects its content.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn read(
         document: &Document,
         styles: &ComputedStyles<'_>,
@@ -139,6 +142,7 @@ impl InlineBox {
         parent_text: &str,
         available: f32,
         fonts: &FontSet,
+        images: Option<&std::collections::HashMap<String, crate::ImageSize>>,
     ) -> Self {
         let computed = styles.get(node);
         let (mut style, text) = super::style::resolve(computed, parent, parent_text, fonts);
@@ -147,7 +151,18 @@ impl InlineBox {
         let paint = style.paint.take();
         let mut tokens = Vec::new();
         let mut pending = Pending::default();
-        if let Some(current) = document.node(node) {
+        let is_image = crate::image::is_image_element(document, node);
+        let image = if is_image {
+            crate::image::image_source(document, node).map(|url| {
+                let intrinsic = images
+                    .and_then(|map| map.get(&url))
+                    .map_or((0, 0), |size| (size.width, size.height));
+                (url, intrinsic)
+            })
+        } else {
+            None
+        };
+        if !is_image && let Some(current) = document.node(node) {
             for child in current.children() {
                 collect(
                     document,
@@ -157,6 +172,7 @@ impl InlineBox {
                     &text,
                     available,
                     fonts,
+                    images,
                     &mut tokens,
                     &mut pending,
                 );
@@ -164,7 +180,11 @@ impl InlineBox {
         }
         let rtl = super::style::is_rtl(document, styles, node);
         let vertical = Vertical::read(computed, style.line_height, style.font_size);
-        let blocks = crate::flow::inline_blocks::children(document, styles, node);
+        let blocks = if is_image {
+            Vec::new()
+        } else {
+            crate::flow::inline_blocks::children(document, styles, node)
+        };
         let blocks_width = blocks
             .iter()
             .map(|child| {
@@ -176,16 +196,34 @@ impl InlineBox {
                     &text,
                     available.max(0.0),
                     fonts,
+                    images,
                     0,
                 )
             })
             .fold(0.0, f32::max);
         let contained = crate::contain_intrinsic_size(computed);
-        let auto_width = crate::length_px(computed, PropertyId::Width, available)
-            .or_else(|| contained.map(|(width, _)| width))
-            .or_else(|| crate::contain_inline_width(computed));
-        let auto_height = crate::length_px(computed, PropertyId::Height, available)
-            .or_else(|| contained.map(|(_, height)| height));
+        let (auto_width, auto_height) = if is_image {
+            let empty = std::collections::HashMap::new();
+            crate::image::replaced_size(
+                document,
+                node,
+                computed,
+                available.max(0.0),
+                None,
+                zip_base::ViewportSize::default(),
+                0.0,
+                images.unwrap_or(&empty),
+            )
+            .map_or((None, None), |(width, height)| (Some(width), Some(height)))
+        } else {
+            (
+                crate::length_px(computed, PropertyId::Width, available)
+                    .or_else(|| contained.map(|(width, _)| width))
+                    .or_else(|| crate::contain_inline_width(computed)),
+                crate::length_px(computed, PropertyId::Height, available)
+                    .or_else(|| contained.map(|(_, height)| height)),
+            )
+        };
         Self {
             style,
             tokens,
@@ -209,12 +247,18 @@ impl InlineBox {
             blocks_height: 0.0,
             positioned: crate::scheme(computed) != crate::Scheme::Flow,
             clips: crate::clips(computed),
+            image,
         }
     }
 
     /// True when the element has block children for the emit pass to lay out.
     pub(super) fn has_blocks(&self) -> bool {
         !self.blocks.is_empty()
+    }
+
+    /// Source and intrinsic size of an inline image box.
+    pub(super) fn image(&self) -> Option<&(String, (u32, u32))> {
+        self.image.as_ref()
     }
 
     /// The element the box stands for.
@@ -364,6 +408,7 @@ fn block_preferred(
     parent_text: &str,
     available: f32,
     fonts: &FontSet,
+    images: Option<&std::collections::HashMap<String, crate::ImageSize>>,
     depth: usize,
 ) -> f32 {
     if depth > 8 {
@@ -389,6 +434,7 @@ fn block_preferred(
                 &text,
                 available,
                 fonts,
+                images,
                 &mut tokens,
                 &mut pending,
             );
@@ -408,6 +454,7 @@ fn block_preferred(
             &text,
             available,
             fonts,
+            images,
             depth + 1,
         ));
     }

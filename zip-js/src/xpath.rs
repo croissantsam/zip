@@ -16,7 +16,14 @@ use crate::ScriptError;
 use v8::PinScope;
 
 /// The evaluator, its parser and the `XPathResult` class.
-const XPATH: &str = include_str!("xpath.js");
+const XPATH: &str = concat!(
+    include_str!("xpath/js/preamble.js"),
+    include_str!("xpath/js/tree.js"),
+    include_str!("xpath/js/lexer.js"),
+    include_str!("xpath/js/parser.js"),
+    include_str!("xpath/js/evaluate.js"),
+    include_str!("xpath/js/result.js")
+);
 
 /// Installs `XPathResult` and `document.evaluate` in the realm.
 ///

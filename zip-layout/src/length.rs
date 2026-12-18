@@ -231,6 +231,11 @@ pub(crate) fn font_size_px(style: &ComputedStyle<'_>) -> f32 {
             return (ROOT_FONT * value).max(0.0);
         }
     }
+    if let Some(ex) = text.strip_suffix("ex") {
+        if let Ok(value) = ex.trim().parse::<f32>() {
+            return (ROOT_FONT * 0.8 * value).max(0.0);
+        }
+    }
     if text.eq_ignore_ascii_case("xx-small") {
         9.0
     } else if text.eq_ignore_ascii_case("x-small") {

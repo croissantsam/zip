@@ -76,7 +76,6 @@ const CLASSES: &str = concat!(
     include_str!("js/hooks.js"),
 );
 
-
 /// Runs the creation hook after `document.createElement` or
 /// `createElementNS` builds an element: the element takes its options and
 /// upgrades at once.

@@ -26,7 +26,6 @@ const CLASSES: &str = concat!(
     include_str!("js/events.js"),
 );
 
-
 /// Runs `__zipFormSubmitRequest`: notes a form submission for the host.
 ///
 /// The realm has built the entry list and the absolute address. The host

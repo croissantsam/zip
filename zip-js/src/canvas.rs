@@ -3,7 +3,7 @@
 //! The feature-module contract is in [`super`]. The canvas keeps a pixel
 //! buffer of straight RGBA bytes for each surface and paints into it from
 //! JavaScript: colors are parsed and serialized in `canvas/color.js`, the
-//! geometry, rasterizer and compositing live in `canvas/raster.js`, the path
+//! geometry, rasterizer and compositing live in `canvas/raster/*.js`, the path
 //! builder in `canvas/pen.js`, and the element and context surface in the
 //! `canvas/context-*.js` slices.
 //!
@@ -23,11 +23,27 @@ const CLASSES: &str = concat!(
     "\n",
     include_str!("canvas/color_syntax.js"),
     "\n",
-    include_str!("canvas/raster.js"),
+    include_str!("canvas/raster/geometry.js"),
+    "\n",
+    include_str!("canvas/raster/raster-stroke.js"),
+    "\n",
+    include_str!("canvas/raster/compositing.js"),
+    "\n",
+    include_str!("canvas/raster/paint.js"),
+    "\n",
+    include_str!("canvas/raster/blur.js"),
     "\n",
     include_str!("canvas/pen.js"),
     "\n",
-    include_str!("canvas/image.js"),
+    include_str!("canvas/image/inflate.js"),
+    "\n",
+    include_str!("canvas/image/png-filter.js"),
+    "\n",
+    include_str!("canvas/image/decoders.js"),
+    "\n",
+    include_str!("canvas/image/image-decode.js"),
+    "\n",
+    include_str!("canvas/image/encode.js"),
     "\n",
     include_str!("canvas/context-core.js"),
     "\n",
@@ -43,7 +59,17 @@ const CLASSES: &str = concat!(
     "\n",
     include_str!("canvas/context-offscreen.js"),
     "\n",
-    include_str!("canvas/context-elements.js"),
+    include_str!("canvas/context-elements/element-methods.js"),
+    "\n",
+    include_str!("canvas/context-elements/offscreen-css.js"),
+    "\n",
+    include_str!("canvas/context-elements/structured-clone.js"),
+    "\n",
+    include_str!("canvas/context-elements/matrix-parse.js"),
+    "\n",
+    include_str!("canvas/context-elements/matrix-classes.js"),
+    "\n",
+    include_str!("canvas/context-elements/fonts.js"),
     "\n})();\n"
 );
 

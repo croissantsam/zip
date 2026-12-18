@@ -45,7 +45,14 @@ const CLASSES: &str = concat!(
 
 /// The image source selection: the `srcset` and `sizes` parser and the
 /// candidate selection used by the image loader above.
-const IMAGE_SOURCE: &str = include_str!("image_source.js");
+const IMAGE_SOURCE: &str = concat!(
+    include_str!("image_source/00-intro.js"),
+    include_str!("image_source/10-srcset.js"),
+    include_str!("image_source/20-css-tokens.js"),
+    include_str!("image_source/30-media.js"),
+    include_str!("image_source/40-sizes.js"),
+    include_str!("image_source/50-sources.js"),
+);
 
 /// Installs the post-connection hook into the realm.
 ///

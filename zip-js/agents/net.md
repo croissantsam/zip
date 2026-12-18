@@ -2,15 +2,15 @@
 
 [Back to zip-js/AGENTS.md](../AGENTS.md)
 
-- Cache Storage (`src/sw.rs`, `src/sw.js`) is one store per page, shared by the
+- Cache Storage (`src/sw/`) is one store per page, shared by the
   page, frame and worker realms as plain data (bodies as byte strings).
   `sw::install` runs after `net::install` in every realm and `sw::clear` runs
   with `worker::clear` when the page realm closes. `caches`, `CacheStorage` and
   `Cache` read `Request` and `Response` records only through the private
-  `__zipNetBridge` of `net.js`, which snapshots and rebuilds those objects
+  `__zipNetBridge` of `net/js/*.js`, which snapshots and rebuilds those objects
   without exposing their records. A stored response omits `set-cookie`.
 
-- `Headers`, `Request`, `Response` and `fetch` are classes of `src/net.js`,
+- `Headers`, `Request`, `Response` and `fetch` are classes of `src/net/js/*.js`,
   installed by `net::install` after the DOM bindings, in the page realm and in
   every frame realm. A header list is a list of name/value pairs with a guard:
   `none` accepts everything, `request` drops a forbidden request header name
@@ -54,8 +54,8 @@
   not the resolved response.
 - A response to `HEAD` and a `101`, `103`, `204`, `205` or `304` response has no
   body: `Response.body` is `null` and `text()` answers an empty string. Any
-  other response body is a `ReadableStream` of `src/stream.js`, the minimal
-  class this realm installs before `src/net.js`: a source with `start`, `pull`
+  other response body is a `ReadableStream` of `src/net/js/stream/*.js`, the minimal
+  class this realm installs before `src/net/js/*.js`: a source with `start`, `pull`
   and `cancel`, a controller with `enqueue`, `close` and `error`, a default
   reader and a BYOB reader (`getReader({mode: 'byob'})`, `read(view)` fills the
   view and returns the filled part, and bytes that do not fit stay queued).
@@ -77,7 +77,7 @@
   network error.
 - A body crosses the host boundary as one code point per byte, so binary
   content survives without an array buffer handle. `TextEncoder` and
-  `TextDecoder` do not exist in the isolate, so `src/net.js` carries its own
+  `TextDecoder` do not exist in the isolate, so `src/net/js/*.js` carries its own
   UTF-8 encoder and decoder.
 - `crypto.subtle.digest` comes from `src/crypto.js`, installed in the page,
   frame and worker realms. It covers SHA-256 and resolves to an `ArrayBuffer`;

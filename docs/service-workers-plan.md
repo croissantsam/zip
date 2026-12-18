@@ -16,7 +16,7 @@ At pin `3d7a5a5ccb0373abe7072dab20be08072ac99753`:
   `data-iframe.html`; the one skip is `svg-target-reftest.https.html`). The
   expectation file now lists only files the harness discovers, plus the
   support resources it records.
-- Phase 1 is partly landed.   `zip-js/src/sw.rs` and `zip-js/src/sw.js` install
+- Phase 1 is partly landed.   `zip-js/src/sw/` installs
   the shared per-page cache store and the `CacheStorage`/`Cache` API in the
   page, frame and worker realms; `net.js` exposes the private
   `__zipNetBridge` view. Twelve `cache-storage/` files pass whole, including
@@ -31,7 +31,7 @@ At pin `3d7a5a5ccb0373abe7072dab20be08072ac99753`:
   `Clients`, `navigationPreload` and `FetchEvent` do not exist. A probe
   (`--filter registration-basic --details`) still fails at once with
   `TypeError: Cannot read properties of undefined (reading 'register')`.
-  `zip-js/src/worker.rs` runs only dedicated `Worker` scripts in a second V8
+  `zip-js/src/worker/` runs only dedicated `Worker` scripts in a second V8
   context; it is the starting point, not the feature.
 - The harness already has the pieces the area needs: HTTPS origin for
   `.https.` files, `.sub.` `{{...}}` substitution in `http/mod.rs`, subdomain
@@ -91,7 +91,7 @@ What the cases depend on in the page that exists or is missing:
    calls the host through one binding module, like the network binding.
 
 3. **A service worker is a V8 context in the page isolate, like a dedicated
-   worker.** Extend the `zip-js/src/worker.rs` pattern: a separate global with
+   worker.** Extend the `zip-js/src/worker/` pattern: a separate global with
    no DOM, its own `self`, the shared worker script loader for the script and
    `importScripts`, timers delegated to the page pump, and request routing
    back to the worker context. The host starts and stops worker contexts, and

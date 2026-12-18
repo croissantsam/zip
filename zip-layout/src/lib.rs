@@ -259,6 +259,7 @@ pub fn layout_page_with_images(
             content.y + children_height,
             content.width,
             flow.fonts,
+            Some(flow.image_sizes),
             flow.runs,
         );
         (children_height, text_height)

@@ -1,0 +1,133 @@
+use super::*;
+
+/// Opens the realm of a frame document, or returns the one it already has.
+///
+/// Every frame document gets its own V8 context over the shared session, so
+/// `contentWindow` is a real window of a real realm: its globals, its
+/// prototypes and its node wrappers belong to the frame, as a browser gives one
+/// realm per window. Both realms see one document arena, so a `NodeId` stays
+/// unique across them, and one node has one wrapper for the whole page.
+pub(crate) fn open_frame_realm<'s>(
+    scope: &mut PinScope<'s, '_>,
+    root: NodeId,
+) -> Result<Local<'s, Object>, ScriptError> {
+    let existing =
+        FRAME_REALMS.with(|cell| cell.borrow().iter().position(|(id, _)| *id == root.get()));
+    if let Some(index) = existing {
+        let context = FRAME_REALMS.with(|cell| Local::new(scope, &cell.borrow()[index].1));
+        return Ok(context.global(scope));
+    }
+    let options = v8::ContextOptions {
+        global_template: crate::named::global_template(scope),
+        ..Default::default()
+    };
+    let context = Context::new(scope, options);
+    context.set_allow_generation_from_strings(false);
+    // Register the realm before installing its globals: the installers wrap
+    // nodes of the frame document, and the wrapper cache chooses a realm from
+    // this table. Without the entry, a node of the frame would take the realm
+    // of the page that parsed the document.
+    DOCUMENT_REALMS.with(|cell| {
+        cell.borrow_mut().remove(&root.get());
+    });
+    let handle = Global::new(scope, context);
+    FRAME_REALMS.with(|cell| cell.borrow_mut().push((root.get(), handle)));
+    let installed = {
+        let scope = &mut v8::ContextScope::new(scope, context);
+        (|| -> Result<(), ScriptError> {
+            if let Some(token) = origin_token(scope) {
+                context.set_security_token(token);
+            }
+            crate::bindings::install_with_root(scope, context, Some(root))?;
+            crate::mixed::install(scope)?;
+            crate::media::install(scope)?;
+            crate::crypto::install(scope)?;
+            crate::named::install(scope)?;
+            crate::custom_elements::install(scope)?;
+            crate::url_api::install(scope)?;
+            crate::search_params::install(scope)?;
+            crate::blob::install(scope)?;
+            crate::encode::install(scope)?;
+            crate::cookie::install(scope)?;
+            crate::net::install(scope)?;
+            crate::sw::install(scope)?;
+            crate::font_math::install(scope)?;
+            crate::wasm::install(scope)?;
+            crate::xhr::install(scope)?;
+            crate::events::install(scope)?;
+            crate::interfaces::document_installed(scope);
+            crate::worker::install(scope)?;
+            crate::window::install(scope)?;
+            crate::broadcast::install(scope)?;
+            crate::history::install(scope)?;
+            crate::abort::install(scope)?;
+            crate::observable::install(scope)?;
+            crate::xpath::install(scope)?;
+            crate::serializer::install(scope)?;
+            crate::storage::install(scope)?;
+            crate::canvas::install(scope)?;
+            crate::audio::install(scope)?;
+            crate::positional::install(scope)?;
+            crate::navigation::install(scope)?;
+            crate::streaming::install(scope)?;
+            crate::bindings::hide_interfaces(scope)?;
+            Ok(())
+        })()
+    };
+    if let Err(error) = installed {
+        FRAME_REALMS.with(|cell| cell.borrow_mut().retain(|(id, _)| *id != root.get()));
+        return Err(error);
+    }
+    Ok(context.global(scope))
+}
+
+/// Runs `source` in the realm of the frame document `root`.
+///
+/// A script of a frame that throws leaves no trace, as a browser reports the
+/// error and still loads the document.
+pub(crate) fn eval_in_frame_realm(scope: &mut PinScope<'_, '_>, root: NodeId, source: &str) {
+    let index =
+        FRAME_REALMS.with(|cell| cell.borrow().iter().position(|(id, _)| *id == root.get()));
+    let Some(index) = index else {
+        return;
+    };
+    let context = FRAME_REALMS.with(|cell| Local::new(scope, &cell.borrow()[index].1));
+    let scope = &mut v8::ContextScope::new(scope, context);
+    if let Err(error) = crate::eval_in_scope(scope, source)
+        && std::env::var_os("ZIP_HARNESS_DEBUG").is_some()
+    {
+        eprintln!("frame script error: {error}");
+    }
+}
+
+/// Runs `source` as an ES module in the realm of the frame document `root`.
+pub(crate) fn eval_module_in_frame_realm(
+    scope: &mut PinScope<'_, '_>,
+    root: NodeId,
+    source: &str,
+    base: &str,
+    page: &str,
+    policy: &str,
+) {
+    let index =
+        FRAME_REALMS.with(|cell| cell.borrow().iter().position(|(id, _)| *id == root.get()));
+    let Some(index) = index else {
+        return;
+    };
+    let context = FRAME_REALMS.with(|cell| Local::new(scope, &cell.borrow()[index].1));
+    let scope = &mut v8::ContextScope::new(scope, context);
+    if let Err(error) = crate::es_modules::evaluate_module(scope, source, base, page, policy)
+        && std::env::var_os("ZIP_HARNESS_DEBUG").is_some()
+    {
+        eprintln!("frame module error: {error}");
+    }
+}
+/// Releases the frame realms, wrappers and host bridges of the closing realm.
+///
+/// The contexts and the wrappers belong to the page isolate, so they go away
+/// before it does. A dropped `Global` frees its V8 handle, so the contexts and
+/// the wrappers are released here.
+pub(crate) fn close_frame_realms() {
+    crate::clear_realm();
+    crate::events::clear_current_realms();
+}
