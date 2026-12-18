@@ -95,10 +95,12 @@ Baseline commit: `1b4622f`, which records the 2026-12-18 work as one state.
    a fixed SVG smoke set of about 100 cases from the large directories, to
    catch a loss outside the directory. Run the full `svg/` harness and the
    full `svg/` reftest only at the end of a phase.
-4. **Use a short time limit while iterating.** Run the full harness with
-   `--timeout 30` during a phase, so the two time-out files cost 30 s, not
-   300 s. Use the normal limit for the end-of-phase baseline. Record the two
-   files as timing-sensitive, not as work.
+4. **Gate the harness with a filter, not a short time limit.** A full harness
+   run with `--timeout 30` took 4 m 33 s and 15 m 19 s of CPU at 10 jobs, and
+   14 files hit the 30 s limit, including files that pass alone. Run the
+   affected directory or filter while iterating, and keep the 300 s limit for
+   the end-of-phase full run. Record the time-out files as timing-sensitive,
+   not as work.
 5. **Triage with `--fail-causes` and `--summary`.** Use them on one directory
    to list failures by first difference. Keep a per-directory note of counts
    and the top difference bucket.
@@ -178,6 +180,15 @@ CSS plan uses 25 pages for its larger clusters.
   file as a serial run.
 - The reftest worker pool gives about seven times the speed on a small SVG
   directory (56 cases: 9.2 s serial, 1.3 s parallel).
+- A full `svg/` reftest run at 10 jobs takes 13.0 s for 743 cases. The run
+  gave 407 pass, 93 fail and 243 skip, but other uncommitted engine changes
+  were in the tree at that time, so take the official counts from a quiet
+  tree. The wall time is the useful number: a full reftest run is cheap
+  enough to run after every change.
+- A full `svg/` harness run at 10 jobs with `--timeout 30` took 4 m 33 s of
+  wall time and 15 m 19 s of CPU, over 2,449 files. Fourteen files hit the
+  30 s limit. The harness loop must use a filter; the full run is for the end
+  of a phase only.
 - **Do not measure under load.** The machine had a load average of 56 on 10
   cores from other runs at the same time. Under that load a file that
   normally takes about 1 s hit a 20 s time limit. Two more files in
