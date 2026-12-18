@@ -11,6 +11,7 @@ use crate::ScriptError;
 use crate::ScriptHost;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use v8::{Context, Global, Local, Object, OwnedIsolate, PinScope, Weak};
 use zip_dom::NodeId;
 
@@ -54,6 +55,31 @@ static OWNER_DOCUMENTS: RealmLocal<RefCell<HashMap<u32, u32>>> = RealmLocal::new
 /// document. A template-contents owner document maps to itself, so a
 /// template inside template contents keeps the same owner.
 static TEMPLATE_OWNERS: RealmLocal<RefCell<HashMap<u32, u32>>> = RealmLocal::new(Default::default);
+
+thread_local! {
+    /// The shared isolate of the realms open on this thread. Each realm has
+    /// its own context and its own state, but one isolate serves them all: V8
+    /// enters an isolate when it is made, so a second isolate on the same
+    /// thread would sit above the first in the isolate stack. The weak handle
+    /// lets the isolate go when its last realm closes.
+    static ISOLATE: RefCell<Option<std::rc::Weak<RefCell<OwnedIsolate>>>> =
+        const { RefCell::new(None) };
+}
+
+/// Returns the shared isolate of this thread, and makes it when none is live.
+fn thread_isolate() -> Rc<RefCell<OwnedIsolate>> {
+    let existing = ISOLATE.with(|cell| cell.borrow().as_ref().and_then(std::rc::Weak::upgrade));
+    if let Some(isolate) = existing {
+        return isolate;
+    }
+    super::initialize_v8();
+    let mut isolate = v8::Isolate::new(Default::default());
+    super::csp::install_codegen_callbacks(&mut isolate);
+    super::es_modules::install(&mut isolate);
+    let shared = Rc::new(RefCell::new(isolate));
+    ISOLATE.with(|cell| *cell.borrow_mut() = Some(Rc::downgrade(&shared)));
+    shared
+}
 
 /// Drops the realm maps and wrappers of the realm that is closing.
 pub(crate) fn clear_realm_state() {
@@ -580,7 +606,7 @@ impl ScriptAbort {
 pub struct ScriptRealm<'a> {
     host: &'a mut dyn ScriptHost,
     context: Global<v8::Context>,
-    isolate: OwnedIsolate,
+    isolate: Rc<RefCell<OwnedIsolate>>,
     id: u64,
 }
 
@@ -616,12 +642,10 @@ impl<'a> ScriptRealm<'a> {
         if let Some(page) = super::with_session(|session| Some(session.page)).unwrap_or(None) {
             super::connection::mark_subtree(page);
         }
-        super::initialize_v8();
-        let mut isolate = v8::Isolate::new(Default::default());
-        super::csp::install_codegen_callbacks(&mut isolate);
-        super::es_modules::install(&mut isolate);
+        let shared_isolate = thread_isolate();
+        let mut isolate = shared_isolate.borrow_mut();
         let installed = {
-            let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut isolate));
+            let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut *isolate));
             let scope = &mut handle_scope.init();
             let template = super::named::prepare(scope);
             let options = v8::ContextOptions {
@@ -687,10 +711,11 @@ impl<'a> ScriptRealm<'a> {
                 return Err(error);
             }
         };
+        drop(isolate);
         Ok(Self {
             host,
             context,
-            isolate,
+            isolate: shared_isolate,
             id,
         })
     }
@@ -705,6 +730,7 @@ impl<'a> ScriptRealm<'a> {
     /// thread.
     pub fn pump(&mut self) -> usize {
         let _activation = RealmActivation::enter(self.id);
+        let mut isolate = self.isolate.borrow_mut();
         let finished = super::net::take_finished();
         let parts = super::net::take_parts();
         // V8 background work (a WebAssembly.compile, for one) finishes on
@@ -718,13 +744,13 @@ impl<'a> ScriptRealm<'a> {
         let platform = v8::V8::get_current_platform();
         let mut ran_task = false;
         for _ in 0..TASKS_PER_TURN {
-            if !v8::Platform::pump_message_loop(&platform, &self.isolate, false) {
+            if !v8::Platform::pump_message_loop(&platform, &isolate, false) {
                 break;
             }
             ran_task = true;
         }
         let mut count = finished.len() + parts.len();
-        let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut self.isolate));
+        let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut *isolate));
         let scope = &mut handle_scope.init();
         let context = Local::new(scope, &self.context);
         let scope = &mut v8::ContextScope::new(scope, context);
@@ -749,7 +775,8 @@ impl<'a> ScriptRealm<'a> {
     /// state without a timer step.
     pub fn run_microtasks(&mut self) {
         let _activation = RealmActivation::enter(self.id);
-        let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut self.isolate));
+        let mut isolate = self.isolate.borrow_mut();
+        let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut *isolate));
         let scope = &mut handle_scope.init();
         let context = Local::new(scope, &self.context);
         let scope = &mut v8::ContextScope::new(scope, context);
@@ -765,7 +792,8 @@ impl<'a> ScriptRealm<'a> {
     /// tree replaces the document of the page.
     pub fn parse_html(&mut self, html: &str) {
         let _activation = RealmActivation::enter(self.id);
-        let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut self.isolate));
+        let mut isolate = self.isolate.borrow_mut();
+        let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut *isolate));
         let scope = &mut handle_scope.init();
         let context = Local::new(scope, &self.context);
         let scope = &mut v8::ContextScope::new(scope, context);
@@ -780,7 +808,8 @@ impl<'a> ScriptRealm<'a> {
     #[must_use]
     pub fn parse_xml(&mut self, xml: &str) -> bool {
         let _activation = RealmActivation::enter(self.id);
-        let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut self.isolate));
+        let mut isolate = self.isolate.borrow_mut();
+        let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut *isolate));
         let scope = &mut handle_scope.init();
         let context = Local::new(scope, &self.context);
         let scope = &mut v8::ContextScope::new(scope, context);
@@ -790,7 +819,7 @@ impl<'a> ScriptRealm<'a> {
     /// Returns a handle that stops the running script from another thread.
     pub fn abort_handle(&self) -> ScriptAbort {
         ScriptAbort {
-            handle: self.isolate.thread_safe_handle(),
+            handle: self.isolate.borrow().thread_safe_handle(),
         }
     }
 
@@ -801,9 +830,10 @@ impl<'a> ScriptRealm<'a> {
     /// typed [`ScriptError`] and the realm stays usable.
     pub fn eval(&mut self, source: &str) -> Result<ScriptEvaluation, ScriptError> {
         let _activation = RealmActivation::enter(self.id);
+        let mut isolate = self.isolate.borrow_mut();
         let (writes_before, bytes_before, nodes_before) = super::counts();
         let completion = {
-            let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut self.isolate));
+            let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut *isolate));
             let scope = &mut handle_scope.init();
             let context = Local::new(scope, &self.context);
             let scope = &mut v8::ContextScope::new(scope, context);

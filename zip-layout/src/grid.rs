@@ -704,6 +704,7 @@ pub(crate) fn layout_grid(
     // the placement pass below moves the whole box as one.
     relayout_stretched(
         document,
+        style,
         styles,
         containing,
         content,
@@ -716,6 +717,7 @@ pub(crate) fn layout_grid(
         column_gap,
         row_gap,
         vertical_writing,
+        column_lanes,
         align_items,
         justify_items,
     );
@@ -973,6 +975,7 @@ pub(crate) fn layout_grid(
             text.is_empty() || text.eq_ignore_ascii_case("auto")
         });
         if logical_height.align == Align::Stretch
+            && (!column_lanes || stacking_stretches(child_style, style))
             && height_auto
             && (clips(child_style)
                 || crate::aspect::read(child_style).is_some()
@@ -1346,6 +1349,7 @@ fn collapse(tracks: Vec<Track>, drop: &[bool]) -> (Vec<Track>, Vec<usize>) {
 #[allow(clippy::too_many_arguments)]
 fn relayout_stretched(
     document: &Document,
+    container_style: Option<&ComputedStyle<'_>>,
     styles: &ComputedStyles<'_>,
     containing: Containing,
     content: ContentRect,
@@ -1358,6 +1362,7 @@ fn relayout_stretched(
     column_gap: f32,
     row_gap: f32,
     vertical_writing: bool,
+    column_lanes: bool,
     align_items: grid_style::Alignment,
     justify_items: grid_style::Alignment,
 ) {
@@ -1367,7 +1372,7 @@ fn relayout_stretched(
     for (index, item) in boxes.iter().enumerate() {
         let placed = item.placed;
         let child_style = styles.get(placed.node);
-        if !crate::flex::is_flex(child_style) && !is_grid(child_style) {
+        if !crate::flex::is_flex(child_style) {
             continue;
         }
         let cell_col = mapped(col_map, placed.col);
@@ -1399,6 +1404,7 @@ fn relayout_stretched(
         };
         let box_height = block.height;
         if logical_height.align != Align::Stretch
+            || (column_lanes && !stacking_stretches(child_style, container_style))
             || !height_auto
             || !(clips(child_style)
                 || crate::aspect::read(child_style).is_some()
@@ -1477,6 +1483,27 @@ fn relayout_stretched(
     *flow.boxes = new_boxes;
     *flow.runs = new_runs;
     *flow.rules = new_rules;
+}
+
+/// Reports whether a column-lanes item stretches along the stacking axis.
+///
+/// The default `normal` alignment behaves as `start` there, so only an
+/// explicit `stretch` on the item or the container stretches the box.
+fn stacking_stretches(
+    item: Option<&ComputedStyle<'_>>,
+    container: Option<&ComputedStyle<'_>>,
+) -> bool {
+    let word = |text: &str| {
+        text.split_whitespace()
+            .last()
+            .is_some_and(|last| last.eq_ignore_ascii_case("stretch"))
+    };
+    let own = item.map_or("", |style| style.get(PropertyId::AlignSelf));
+    let own = own.trim();
+    if !own.is_empty() && !own.eq_ignore_ascii_case("auto") {
+        return word(own);
+    }
+    word(container.map_or("", |style| style.get(PropertyId::AlignItems)))
 }
 
 fn mapped(map: &[usize], index: usize) -> usize {
