@@ -7,7 +7,7 @@
 
 use super::control::Control;
 use super::inline_box::InlineBox;
-use super::style::{TextStyle, TextTransform, WhiteSpace, resolve};
+use super::style::{FaceKind, TextStyle, TextTransform, WhiteSpace, resolve};
 use crate::font::FontSet;
 use crate::is_block_child;
 use zip_dom::{Document, NodeId};
@@ -94,6 +94,13 @@ pub(super) fn collect(
         return;
     };
     if let Some(text) = current.data().as_text() {
+        if current
+            .parent()
+            .and_then(|parent| document.element_name(parent))
+            .is_some_and(|name| name.eq_ignore_ascii_case("mspace"))
+        {
+            return;
+        }
         // HTML drops one line feed right after a `<pre>` start tag, as the
         // parser does for `<textarea>`.
         let text = if current.parent().is_some_and(|parent| {
@@ -112,7 +119,7 @@ pub(super) fn collect(
         } else {
             text
         };
-        append(text, style, tokens, pending);
+        append(text, style, fonts, tokens, pending);
         return;
     }
     let Some(element) = current.as_element() else {
@@ -143,6 +150,9 @@ pub(super) fn collect(
     }
     let computed = styles.get(node);
     if computed.is_some_and(|style| style.get(PropertyId::Display).eq_ignore_ascii_case("none")) {
+        return;
+    }
+    if crate::scheme(computed) == crate::Scheme::Absolute && name.eq_ignore_ascii_case("math") {
         return;
     }
     if crate::scheme(computed) == crate::Scheme::Absolute
@@ -234,7 +244,12 @@ pub(super) fn collect(
     {
         return;
     }
-    let (child_style, child_text) = resolve(computed, style, size_text, fonts);
+    let (mut child_style, child_text) = resolve(computed, style, size_text, fonts);
+    if child_style.paint.is_none()
+        && document.element_namespace_uri(node) == Some("http://www.w3.org/1998/Math/MathML")
+    {
+        child_style.paint = style.paint;
+    }
     let own_avoid = computed.is_some_and(|computed| {
         computed
             .get(PropertyId::WrapInside)
@@ -453,7 +468,13 @@ fn content(document: &Document, children: &[NodeId], text: &mut String) {
 }
 
 /// Applies `text-transform` to the characters of one text node.
-fn transform_text(text: &str, transform: TextTransform, collapse: bool) -> String {
+fn transform_text(
+    text: &str,
+    transform: TextTransform,
+    collapse: bool,
+    face: FaceKind,
+    fonts: &FontSet,
+) -> String {
     match transform {
         TextTransform::None => text.to_string(),
         TextTransform::Uppercase => text.chars().flat_map(char::to_uppercase).collect(),
@@ -474,6 +495,19 @@ fn transform_text(text: &str, transform: TextTransform, collapse: bool) -> Strin
             }
             out
         }
+        TextTransform::MathAuto => text
+            .chars()
+            .map(|character| {
+                let mapped = super::mathvariant::italic(character);
+                if mapped != character
+                    && let FaceKind::Face(font) = face
+                    && !fonts.has_glyph(font, mapped)
+                {
+                    return character;
+                }
+                mapped
+            })
+            .collect(),
         TextTransform::FullWidth => {
             let mut space = false;
             let mut out = String::new();
@@ -502,6 +536,7 @@ fn transform_text(text: &str, transform: TextTransform, collapse: bool) -> Strin
 pub(super) fn append(
     text: &str,
     style: &TextStyle,
+    fonts: &FontSet,
     tokens: &mut Vec<Token>,
     pending: &mut Pending,
 ) {
@@ -510,7 +545,13 @@ pub(super) fn append(
     let text = match style.transform {
         TextTransform::None => text,
         transform => {
-            transformed = transform_text(text, transform, !white_space.keeps_spaces());
+            transformed = transform_text(
+                text,
+                transform,
+                !white_space.keeps_spaces(),
+                style.face,
+                fonts,
+            );
             &transformed
         }
     };

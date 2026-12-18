@@ -309,13 +309,15 @@ pub(crate) fn layout_absolute(
         );
         let fills_width =
             declared_width.is_none() && offsets.left.is_some() && offsets.right.is_some();
-        if !fills_width {
+        if fills_width {
+            if !user_height_declared {
+                declared_height = Some(
+                    crate::svg::inline_svg_ratio(document, node)
+                        .map_or(used_height, |ratio| content_width / ratio),
+                );
+            }
+        } else {
             content_width = used_width;
-        }
-        let fills_height = matches!(length(style, PropertyId::Height), Some(Length::Auto) | None)
-            && offsets.top.is_some()
-            && offsets.bottom.is_some();
-        if !fills_height {
             declared_height = Some(used_height);
         }
     }

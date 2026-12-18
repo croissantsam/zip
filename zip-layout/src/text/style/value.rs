@@ -248,7 +248,7 @@ pub(super) fn inline_paint(
         border_style,
         padding,
     };
-    paint.is_visible().then_some(paint)
+    (paint.is_visible() || padding.iter().any(|value| *value > 0.0)).then_some(paint)
 }
 
 /// Reads a `border-style` value into the style the painter draws.

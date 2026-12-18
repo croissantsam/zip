@@ -99,6 +99,8 @@ pub(super) enum TextTransform {
     Capitalize,
     /// Map ASCII spaces and printable characters to their full-width forms.
     FullWidth,
+    /// Map a single MathML identifier character to Mathematical Italic.
+    MathAuto,
 }
 
 /// Which font a stretch of text draws with.
@@ -125,11 +127,19 @@ pub(super) struct TextStyle {
     word_spacing: f32,
     /// Text color as 8-bit sRGB with straight alpha.
     pub(super) color: [u8; 4],
+    /// False when `visibility` is `hidden` or `collapse`.
+    pub(super) visible: bool,
     /// How the text treats white space.
     pub(super) white_space: WhiteSpace,
     /// True when a word may break between two glyphs to avoid overflow, from
     /// `overflow-wrap` or `word-break`.
     pub(super) break_words: bool,
+    /// True when a break is allowed between any two glyphs, as `word-break:
+    /// break-all` or `line-break: anywhere` asks.
+    pub(super) break_anywhere: bool,
+    /// True when a break is allowed before a preserved space, as
+    /// `overflow-wrap: break-word` or `line-break: anywhere` asks.
+    pub(super) break_space: bool,
     /// True when a break between two glyphs lowers the min-content width.
     pub(super) breaks_min_content: bool,
     /// Character case and width transform.
@@ -201,6 +211,8 @@ fn transform(text: &str) -> TextTransform {
         TextTransform::Capitalize
     } else if text.eq_ignore_ascii_case("full-width") {
         TextTransform::FullWidth
+    } else if text.eq_ignore_ascii_case("math-auto") {
+        TextTransform::MathAuto
     } else {
         TextTransform::None
     }
@@ -266,8 +278,11 @@ impl TextStyle {
                 letter_spacing: 0.0,
                 word_spacing: 0.0,
                 color: [0, 0, 0, 255],
+                visible: true,
                 white_space: WhiteSpace::Normal,
                 break_words: false,
+                break_anywhere: false,
+                break_space: false,
                 breaks_min_content: false,
                 transform: TextTransform::None,
                 bidi_override: false,
@@ -285,6 +300,9 @@ impl TextStyle {
             };
         };
         let color = color::parse(style.get(PropertyId::Color)).unwrap_or([0, 0, 0, 255]);
+        let visibility = style.get(PropertyId::Visibility).trim();
+        let visible = !visibility.eq_ignore_ascii_case("hidden")
+            && !visibility.eq_ignore_ascii_case("collapse");
         let decoration = decoration(style, color, font_size).map(|mut decoration| {
             decoration.offset =
                 underline_offset(style.get(PropertyId::TextUnderlineOffset), font_size);
@@ -296,6 +314,13 @@ impl TextStyle {
             || overflow_wrap.eq_ignore_ascii_case("anywhere")
             || word_break.eq_ignore_ascii_case("break-all")
             || word_break.eq_ignore_ascii_case("break-word");
+        let line_break = style.get(PropertyId::LineBreak);
+        let break_anywhere = word_break.eq_ignore_ascii_case("break-all")
+            || line_break.eq_ignore_ascii_case("anywhere");
+        let break_space = overflow_wrap.eq_ignore_ascii_case("break-word")
+            || overflow_wrap.eq_ignore_ascii_case("anywhere")
+            || word_break.eq_ignore_ascii_case("break-word")
+            || line_break.eq_ignore_ascii_case("anywhere");
         let breaks_min_content = overflow_wrap.eq_ignore_ascii_case("anywhere")
             || word_break.eq_ignore_ascii_case("break-all")
             || word_break.eq_ignore_ascii_case("break-word");
@@ -306,8 +331,11 @@ impl TextStyle {
             letter_spacing: spacing(style.get(PropertyId::LetterSpacing), font_size),
             word_spacing: spacing(style.get(PropertyId::WordSpacing), font_size),
             color,
+            visible,
             white_space: WhiteSpace::read(style.get(PropertyId::WhiteSpace)),
             break_words,
+            break_anywhere,
+            break_space,
             breaks_min_content,
             transform: transform(style.get(PropertyId::TextTransform)),
             bidi_override: style

@@ -63,6 +63,9 @@ const OVERFLOW_WRAPS: [&str; 3] = ["normal", "anywhere", "break-word"];
 /// The `word-break` keywords the text pass knows.
 const WORD_BREAKS: [&str; 4] = ["normal", "break-all", "keep-all", "break-word"];
 
+/// The `line-break` keywords the text pass knows.
+const LINE_BREAKS: [&str; 5] = ["auto", "loose", "normal", "strict", "anywhere"];
+
 /// Returns a value when every word of it is one of `allowed`.
 ///
 /// The declared text comes back unchanged, so a property that takes a list of
@@ -106,6 +109,11 @@ pub(crate) fn overflow_wrap(value: &str) -> Option<&str> {
 /// Reads a `word-break` value.
 pub(crate) fn word_break(value: &str) -> Option<&str> {
     keywords(value, &WORD_BREAKS)
+}
+
+/// Reads a `line-break` value.
+pub(crate) fn line_break(value: &str) -> Option<&str> {
+    keywords(value, &LINE_BREAKS)
 }
 
 /// The `text-align-last` keywords, `auto` included.

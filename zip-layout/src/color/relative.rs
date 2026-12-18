@@ -577,24 +577,12 @@ fn encode_a98(value: f64) -> f64 {
 
 /// Decodes a rec2020 channel.
 fn decode_rec2020(value: f64) -> f64 {
-    const ALPHA: f64 = 1.099_296_826_809_44;
-    const BETA: f64 = 0.018_053_968_510_807;
-    if value.abs() < BETA * 4.5 {
-        value / 4.5
-    } else {
-        value.signum() * ((value.abs() + ALPHA - 1.0) / ALPHA).powf(1.0 / 0.45)
-    }
+    value.signum() * value.abs().powf(2.4)
 }
 
 /// Encodes a linear rec2020 channel.
 fn encode_rec2020(value: f64) -> f64 {
-    const ALPHA: f64 = 1.099_296_826_809_44;
-    const BETA: f64 = 0.018_053_968_510_807;
-    if value.abs() > BETA {
-        value.signum() * (ALPHA * value.abs().powf(0.45) - (ALPHA - 1.0))
-    } else {
-        4.5 * value
-    }
+    value.signum() * value.abs().powf(1.0 / 2.4)
 }
 
 /// Decodes a ProPhoto RGB channel.

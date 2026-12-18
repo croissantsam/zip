@@ -157,6 +157,11 @@ const CLASSES: &str = r#"
             'upgrade-insecure-requests')) {
         document_.__zipUpgradeInsecureRequests = true;
       }
+      if (policy.disposition !== 'report-only' &&
+          Object.prototype.hasOwnProperty.call(policy.directives,
+            'block-all-mixed-content')) {
+        document_.__zipBlockAllMixedContent = true;
+      }
     }
   };
 

@@ -897,6 +897,20 @@ const CLASSES: &str = r#"
     var state = STATES.get(element);
     return state === undefined || state.state !== 'custom' ? null : state.def.callbacks;
   };
+  globalThis.__zipCustomElementFormAssociated = function (element) {
+    if (element === null || typeof element !== 'object' || element.nodeType !== 1) {
+      return false;
+    }
+    var state = STATES.get(element);
+    var definition = state !== undefined && state.def !== undefined
+      ? state.def : definitionFor(element);
+    if (definition === undefined) return false;
+    try {
+      return definition.ctor.formAssociated === true;
+    } catch (error) {
+      return false;
+    }
+  };
 })();
 "#;
 

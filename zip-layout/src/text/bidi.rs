@@ -52,7 +52,6 @@ pub(super) fn visual_order(placed: &[Placed], rtl: bool, override_dir: bool) -> 
         .collect();
     if classes.iter().all(|class| class.is_none()) {
         classes.fill(Some(base));
-        return order;
     }
     let mut index = 0;
     while index < placed.len() {

@@ -512,11 +512,7 @@ fn alternate_host(key: &str) -> String {
     let Some((alternate, subdomain)) = inner.split_once("][") else {
         return ALT_HOST.to_owned();
     };
-    let base = if alternate.is_empty() {
-        HOST
-    } else {
-        ALT_HOST
-    };
+    let base = if alternate.is_empty() { HOST } else { ALT_HOST };
     if subdomain.is_empty() {
         base.to_owned()
     } else {

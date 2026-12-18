@@ -52,6 +52,8 @@ mod implementation;
 mod interfaces;
 mod iterator;
 mod live_parser;
+mod media;
+mod mixed;
 mod move_before;
 mod mutation;
 mod named;

@@ -13,7 +13,7 @@
 //! sends exactly those bytes. A handler that returns a body gets a status line,
 //! its headers and a `Content-Length` built around it.
 
-use super::{Connection, Request};
+use super::{Connection, Ports, Request};
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -511,7 +511,13 @@ class Request:
             _netloc, _, _rest = _rest.partition('/')
             _path = '/' + _rest
         else:
-            _scheme, _netloc, _path = 'http', '', _head_target
+            _scheme = scheme
+            _netloc = self.headers.get(b"host", b"") or b""
+            if isinstance(_netloc, bytes):
+                _netloc = _netloc.decode('latin-1')
+            if not _netloc:
+                _netloc = '127.0.0.1:%d' % server_port
+            _path = _head_target
         _path = _path.partition('?')[0].partition('#')[0]
         if _netloc:
             _hostname, _separator, _port = _netloc.rpartition(':')
@@ -528,7 +534,13 @@ class Request:
         self.POST = MultiDict(_post_pairs(body, content_type))
         self.auth = _basic_auth(self.headers.get(b"authorization"))
         self.server = types.SimpleNamespace(
-            stash=Stash(sys.argv[2], self.url_parts.path))
+            stash=Stash(sys.argv[2], self.url_parts.path),
+            config={"ports": {
+                "http": [int(sys.argv[7]), int(sys.argv[8])],
+                "https": [int(sys.argv[9]), int(sys.argv[10])],
+                "ws": [int(sys.argv[7]), int(sys.argv[8])],
+                "wss": [int(sys.argv[9]), int(sys.argv[10])],
+            }})
 
 class Response:
     def __init__(self):
@@ -700,11 +712,20 @@ pub(crate) fn serve(
     root: &Path,
     request: &Request,
     stash: &Path,
+    ports: Ports,
     mut stream: Connection,
 ) -> std::io::Result<()> {
     let client_port = stream.peer_port();
     let server_port = stream.local_port();
-    let mut child = match spawn(file, root, stash, client_port, server_port, request.scheme) {
+    let mut child = match spawn(
+        file,
+        root,
+        stash,
+        client_port,
+        server_port,
+        request.scheme,
+        ports,
+    ) {
         Ok(child) => child,
         Err(message) => return write_failure(&mut stream, &message),
     };
@@ -811,6 +832,7 @@ fn spawn(
     client_port: u16,
     server_port: u16,
     scheme: &str,
+    ports: Ports,
 ) -> Result<std::process::Child, String> {
     Command::new("python3")
         .arg("-c")
@@ -821,6 +843,10 @@ fn spawn(
         .arg(server_port.to_string())
         .arg(root)
         .arg(scheme)
+        .arg(ports.first.to_string())
+        .arg(ports.second.to_string())
+        .arg(ports.https_first.to_string())
+        .arg(ports.https_second.to_string())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

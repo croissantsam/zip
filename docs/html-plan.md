@@ -1,9 +1,60 @@
 # The HTML work plan
 
-This plan continues the HTML work one step at a time, without agents. Each step
-changes one behavior, runs the cases that cover it, and updates the record. The
-rules of [`07-testing.md`](07-testing.md) (§16) apply: the suite is the test, no
-case is edited, and the numbers come from a run.
+This plan continues the HTML work. Each step changes one behavior, runs the
+cases that cover it, and updates the record. The rules of
+[`07-testing.md`](07-testing.md) (§16) apply: the suite is the test, no case is
+edited, and the numbers come from a run.
+
+## Why the work is slow
+
+Measured from `wpt.html.expectations` on 2026-12-18:
+
+1. **One full run takes about 80 minutes.** The listed test time is 4,745 s and
+the harness runs one file at a time. 852 files wait out the 20 s timeout. The
+plan asks for a full run at the end of every step, so most of a session is wait
+time.
+2. **The big failures are not in this plan.** `html/` has 3,565 fail lines. Of
+them 409 are `canvas/`, 298 are `media-elements`, 107 are `editing/dnd` and 250
+are `browsers/browsing-the-web`; they need a canvas rasterizer, a media stack or
+navigation history. The workstreams here cover about 1,300 files.
+3. **Files fail as a block, not as a check.** 5,085 entries declare 0 tests:
+the script throws on the first missing API. Work was picked by file count and
+done one file at a time, so a shared cause was fixed many times.
+4. **There is no triage list.** The expectation file holds counts, not causes.
+Each session runs `--failures` and finds the causes again.
+5. **Work is serial and bookkeeping is manual.** One session, one crate at a
+time, and every full run is followed by hand edits to the expectations and the
+two tables.
+
+## The faster loop
+
+Do these before the next workstream step:
+
+1. **Parallel harness.** Run files of `zip-wpt-harness` on several worker
+threads (one process per worker or a small pool over the file list). Target:
+a full `html/` run under 15 minutes. Add `--timeout SECS` so a batch run can use
+a short limit, and more than one `--filter` value.
+2. **Triage once.** Run `html --failures` over the whole area and write a table
+of failing files grouped by first error or missing API, largest group first. It
+lives in this file under "Triage". Rank the groups by files unblocked per fix.
+3. **Separate the score.** Mark each triage group `in-plan` or `out-of-plan`
+(canvas, media, dnd, popovers, browsing-the-web). Report the in-plan remaining
+number so progress is visible and sessions stop chasing out-of-plan files.
+4. **Parallel workstreams with agents.** One agent per workstream, each in its
+own files: forms, elements/focus, resource loads. One integration session owns
+the full runs, the expectations and the tables. No two agents edit one file.
+5. **Batch, then verify once.** Finish 3 to 5 independent fixes in a workstream,
+check each with a filtered run, then do one full run and one record update.
+Never run the full area per single fix.
+6. **Script the record update.** Add a `zip-conformance` mode that writes the
+new expectation lines and the two count tables from a result file, so the
+bookkeeping is one command.
+7. **Fix known never-settling timeouts.** Files that wait on a worker, a popup
+or a second origin time out at 20 s every run. Give them a recorded short
+limit or skip them in the runner until the capability exists.
+
+Then run steps 1 to 8 below in batches of three, with step 1 of workstream A as
+the first batch.
 
 ## Where HTML stands
 
@@ -12,8 +63,8 @@ on 2026-12-17, at pin `3d7a5a5`. Re-run before you trust a number.
 
 - The parser brick `third-party/html5lib-parser` passes all 1,973 html5lib
   cases through `zip-wpt-html-parser`. Keep that suite green.
-- `html/` outside the parser has 8,949 test files in scope: 3,696 pass whole,
-  3,381 fail and 1,872 skip. That leaves 5,253 files, 13.8 % of the remaining
+- `html/` outside the parser has 8,949 test files in scope: 3,759 pass whole,
+  3,318 fail and 1,872 skip. That leaves 5,190 files, 13.7 % of the remaining
   WPT files. A skipped file needs HTTPS, a worker, a variant harness or has no
   testharness script; it is a record, not work.
 - The partial-update work is in: `appendHTML`, `prependHTML`, `beforeHTML`,
@@ -297,11 +348,10 @@ and `zip-wpt-html-parser` still passes all 1,973 cases.
 - **New APIs:** `semantics/permission-element` 46 and `semantics/interestfor`
   35.
 
-## The rhythm of one step
+## The rhythm of one batch
 
-1. Pick one failing file from `tests/zip-expectations/wpt.html.expectations`.
-   Prefer one where a single cause unlocks other files in the same group. The
-   line gives its failed and timed-out counts.
+1. Take the largest in-plan group from the triage table. Pick 3 to 5 files that
+   share one cause. The expectation line gives their failed and timed-out counts.
 2. Reproduce it alone:
 
    ```sh
@@ -314,8 +364,8 @@ and `zip-wpt-html-parser` still passes all 1,973 cases.
 4. Fix the cause in the crate that owns it. A parser change goes in
    `third-party/html5lib-parser`, suite first, and is committed in the brick.
    A `dom-tree` change follows the same rule.
-5. Run the filtered file again. Then run the whole area (`html`) and compare
-   with the expectation file:
+5. Run each filtered group again. When the batch is green, run the whole area
+   (`html`) once and compare with the expectation file:
 
    ```sh
    cargo run -p zip-wpt-harness -- html --out target/wpt.html.results --details
@@ -327,7 +377,7 @@ and `zip-wpt-html-parser` still passes all 1,973 cases.
 6. Write the record in the same change: remove the entries that now pass, add
    limits as `fail` lines with an owner and a reason, and update the two tables
    of [`conformance-status.md`](conformance-status.md) from the run. No other
-   page holds a count.
+   page holds a count. Do this once per batch, not once per fix.
 7. Run the workspace checks: `cargo fmt --all -- --check`,
    `cargo clippy --workspace --all-targets -- -D warnings`,
    `cargo test --workspace`, and the checks of any brick touched. Keep the two

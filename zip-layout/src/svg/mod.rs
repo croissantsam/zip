@@ -204,7 +204,9 @@ pub(crate) fn inline_svg_size(
                 .find(|attribute| attribute.name().eq_ignore_ascii_case("viewbox"))
                 .and_then(|attribute| parse_viewbox(attribute.value()))
         });
-    let ratio = viewbox.map(|box_| box_[2] / box_[3].max(f32::EPSILON));
+    let ratio = viewbox
+        .filter(|box_| box_[2] > 0.0 && box_[3] > 0.0)
+        .map(|box_| box_[2] / box_[3]);
     let attribute_length = |name: &str, basis: f32| -> Option<f32> {
         let element = document.node(node)?.data().as_element()?;
         let value = element
@@ -237,6 +239,19 @@ pub(crate) fn inline_svg_size(
     }
 }
 
+/// Returns the positive viewBox aspect ratio of an inline `<svg>` element.
+pub(crate) fn inline_svg_ratio(document: &Document, node: NodeId) -> Option<f32> {
+    let element = document.node(node)?.data().as_element()?;
+    let value = element
+        .attributes()
+        .iter()
+        .find(|attribute| attribute.name().eq_ignore_ascii_case("viewbox"))?
+        .value();
+    parse_viewbox(value)
+        .filter(|box_| box_[2] > 0.0 && box_[3] > 0.0)
+        .map(|box_| box_[2] / box_[3])
+}
+
 /// Walks one root or inline `<svg>` element from a viewport size.
 fn layout_root(
     document: &Document,
@@ -250,6 +265,9 @@ fn layout_root(
     let viewbox = root_style
         .get("viewbox")
         .and_then(|value| parse_viewbox(value));
+    if viewbox.is_some_and(|box_| box_[2] <= 0.0 || box_[3] <= 0.0) {
+        return Vec::new();
+    }
     let (view_width, view_height) = viewbox.map_or((width, height), |box_| (box_[2], box_[3]));
     let mapped = viewbox_matrix(
         viewbox,
@@ -309,9 +327,23 @@ fn layout_root(
         context_fill: None,
         context_stroke: None,
         shapes: Vec::new(),
+        behind: Vec::new(),
+        ahead: Vec::new(),
     };
     walker.walk(root, None, 16.0, root_matrix, true, None);
-    walker.shapes
+    let mut ordered = Vec::with_capacity(walker.shapes.len());
+    let mut behind = walker.behind;
+    behind.sort_by_key(|(z, _)| *z);
+    for (_, group) in behind {
+        ordered.extend(group);
+    }
+    ordered.extend(walker.shapes);
+    let mut ahead = walker.ahead;
+    ahead.sort_by_key(|(z, _)| *z);
+    for (_, group) in ahead {
+        ordered.extend(group);
+    }
+    ordered
 }
 
 /// Walks the SVG subtree and collects the shapes.
@@ -327,6 +359,8 @@ struct Walker<'a> {
     context_fill: Option<String>,
     context_stroke: Option<String>,
     shapes: Vec<SvgShape>,
+    behind: Vec<(i32, Vec<SvgShape>)>,
+    ahead: Vec<(i32, Vec<SvgShape>)>,
 }
 
 impl Walker<'_> {
@@ -378,11 +412,37 @@ impl Walker<'_> {
         let local = if outer {
             Matrix::identity()
         } else {
-            style
+            let raw = style
                 .get("transform")
-                .map_or_else(Matrix::identity, |text| parse_transform(text))
+                .map_or_else(Matrix::identity, |text| parse_transform(text));
+            if style.contains_key("transform-origin") {
+                let fill_box = style.get("transform-box").is_some_and(|value| {
+                    let value = value.trim().to_ascii_lowercase();
+                    value == "fill-box" || value == "content-box" || value == "border-box"
+                });
+                let box_ = if fill_box {
+                    self.element_box(&tag, &style, font)
+                } else {
+                    [0.0, 0.0, self.view_width, self.view_height]
+                };
+                let origin = origin_in_box(
+                    style.get("transform-origin").map(String::as_str),
+                    box_,
+                    font,
+                );
+                Matrix::translate(origin[0], origin[1])
+                    .multiply(&raw)
+                    .multiply(&Matrix::translate(-origin[0], -origin[1]))
+            } else {
+                raw
+            }
         };
         let matrix = parent_matrix.multiply(&local);
+        let saved_clip = self.clip;
+        if let Some(bounds) = self.clip_path_bounds(&style, &matrix, font) {
+            self.clip = intersect_clip(self.clip, bounds);
+        }
+        let shape_start = self.shapes.len();
         match tag.as_str() {
             "svg" | "g" | "a" => {
                 let children = self
@@ -409,6 +469,21 @@ impl Walker<'_> {
             "path" => self.path(&style, font, matrix),
             _ => {}
         }
+        let z_index = style
+            .get("z-index")
+            .and_then(|value| value.trim().parse::<i32>().ok())
+            .filter(|value| *value != 0);
+        if let Some(z_index) = z_index
+            && self.shapes.len() > shape_start
+        {
+            let group = self.shapes.split_off(shape_start);
+            if z_index < 0 {
+                self.behind.push((z_index, group));
+            } else {
+                self.ahead.push((z_index, group));
+            }
+        }
+        self.clip = saved_clip;
     }
 
     /// Picks the first rendered child of a `<switch>` element.
@@ -558,6 +633,9 @@ impl Walker<'_> {
         let viewbox = target_style
             .get("viewbox")
             .and_then(|value| parse_viewbox(value));
+        if viewbox.is_some_and(|box_| box_[2] <= 0.0 || box_[3] <= 0.0) {
+            return;
+        }
         let (view_width, view_height) = viewbox.map_or((width, height), |box_| (box_[2], box_[3]));
         let mapped = viewbox_matrix(
             viewbox,
@@ -605,12 +683,17 @@ impl Walker<'_> {
     ) {
         let x = property(style, "x", self.view_width, font).unwrap_or(0.0);
         let y = property(style, "y", self.view_height, font).unwrap_or(0.0);
-        let width = property(style, "width", self.view_width, font).unwrap_or(self.view_width);
-        let height = property(style, "height", self.view_height, font).unwrap_or(self.view_height);
+        let width = attribute_length(self.document, node, "width", self.view_width, font)
+            .unwrap_or(self.view_width);
+        let height = attribute_length(self.document, node, "height", self.view_height, font)
+            .unwrap_or(self.view_height);
         if width <= 0.0 || height <= 0.0 {
             return;
         }
         let viewbox = style.get("viewbox").and_then(|value| parse_viewbox(value));
+        if viewbox.is_some_and(|box_| box_[2] <= 0.0 || box_[3] <= 0.0) {
+            return;
+        }
         let (view_width, view_height) = viewbox.map_or((width, height), |box_| (box_[2], box_[3]));
         let mapped = viewbox_matrix(
             viewbox,
@@ -710,7 +793,7 @@ impl Walker<'_> {
         }
         let marker_points = points.clone();
         self.push(vec![(points, true)], style, font, matrix);
-        self.draw_markers(&marker_points, true, style, font, matrix);
+        self.draw_markers(&marker_points, true, &[], style, font, matrix);
     }
 
     fn circle(&mut self, style: &HashMap<String, String>, font: f32, matrix: Matrix) {
@@ -771,7 +854,7 @@ impl Walker<'_> {
         let points = vec![[x1, y1], [x2, y2]];
         let marker_points = points.clone();
         self.push(vec![(points, false)], style, font, matrix);
-        self.draw_markers(&marker_points, false, style, font, matrix);
+        self.draw_markers(&marker_points, false, &[], style, font, matrix);
     }
 
     fn polyline(
@@ -797,25 +880,50 @@ impl Walker<'_> {
             points.push(points[0]);
         }
         self.push(vec![(points, closed)], style, font, matrix);
-        self.draw_markers(&marker_points, closed, style, font, matrix);
+        self.draw_markers(&marker_points, closed, &[], style, font, matrix);
     }
 
     fn path(&mut self, style: &HashMap<String, String>, font: f32, matrix: Matrix) {
-        let Some(data) = style.get("d") else {
+        let Some(raw_data) = style.get("d") else {
             return;
         };
-        let subpaths: Vec<(Vec<[f32; 2]>, bool)> = parse_path(data)
-            .into_iter()
-            .map(|subpath| (subpath.points, subpath.closed))
-            .collect();
-        if subpaths.is_empty() {
+        let data = raw_data.trim();
+        let data =
+            if data.len() >= 5 && data[..5].eq_ignore_ascii_case("path(") && data.ends_with(')') {
+                let inner = data[5..data.len() - 1].trim();
+                inner
+                    .strip_prefix('"')
+                    .and_then(|rest| rest.strip_suffix('"'))
+                    .or_else(|| {
+                        inner
+                            .strip_prefix('\'')
+                            .and_then(|rest| rest.strip_suffix('\''))
+                    })
+                    .unwrap_or(inner)
+            } else {
+                data
+            };
+        if data.eq_ignore_ascii_case("none") {
             return;
         }
-        let marker_subpaths = subpaths.clone();
-        self.push(subpaths, style, font, matrix);
-        for (points, closed) in marker_subpaths {
-            self.draw_markers(&points, closed, style, font, matrix);
+        let parsed = parse_path(data);
+        if parsed.is_empty() {
+            return;
         }
+        let subpaths: Vec<(Vec<[f32; 2]>, bool)> = parsed
+            .iter()
+            .map(|subpath| (subpath.points.clone(), subpath.closed))
+            .collect();
+        let mut marker_points = Vec::new();
+        let mut marker_tangents = Vec::new();
+        for subpath in &parsed {
+            for marker in &subpath.markers {
+                marker_points.push(marker.point);
+                marker_tangents.push((marker.in_tangent, marker.out_tangent));
+            }
+        }
+        self.push(subpaths, style, font, matrix);
+        self.draw_markers(&marker_points, false, &marker_tangents, style, font, matrix);
     }
 
     /// Reports whether an element names an existing filter with no primitives.
@@ -853,7 +961,11 @@ impl Walker<'_> {
     /// Resolves one paint property against the current context paints.
     fn context_paint(&self, style: &HashMap<String, String>, property: &str) -> String {
         let declared = style.get(property).map_or(
-            if property == "stroke" { "none" } else { "black" },
+            if property == "stroke" {
+                "none"
+            } else {
+                "black"
+            },
             String::as_str,
         );
         let value = declared.trim();
@@ -873,10 +985,13 @@ impl Walker<'_> {
     }
 
     /// Paints the start, middle and end markers of one subpath.
+    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::type_complexity)]
     fn draw_markers(
         &mut self,
         points: &[[f32; 2]],
         closed: bool,
+        tangents: &[(Option<[f32; 2]>, Option<[f32; 2]>)],
         style: &HashMap<String, String>,
         font: f32,
         matrix: Matrix,
@@ -887,33 +1002,64 @@ impl Walker<'_> {
         if start_marker.is_none() && mid_marker.is_none() && end_marker.is_none() {
             return;
         }
-        let mut clean: Vec<[f32; 2]> = Vec::new();
-        for &point in points {
-            if clean
-                .last()
-                .is_none_or(|last| (last[0] - point[0]).hypot(last[1] - point[1]) > 1.0e-4)
-            {
-                clean.push(point);
-            }
-        }
-        if closed
-            && clean.len() > 1
-            && (clean[0][0] - clean[clean.len() - 1][0]).hypot(
-                clean[0][1] - clean[clean.len() - 1][1],
-            ) <= 1.0e-4
-        {
-            clean.pop();
-        }
+        let (clean, clean_tangents): (Vec<[f32; 2]>, Vec<(Option<[f32; 2]>, Option<[f32; 2]>)>) =
+            if tangents.is_empty() {
+                let mut clean: Vec<[f32; 2]> = Vec::new();
+                for &point in points {
+                    if clean
+                        .last()
+                        .is_none_or(|last| (last[0] - point[0]).hypot(last[1] - point[1]) > 1.0e-4)
+                    {
+                        clean.push(point);
+                    }
+                }
+                if closed
+                    && clean.len() > 1
+                    && (clean[0][0] - clean[clean.len() - 1][0])
+                        .hypot(clean[0][1] - clean[clean.len() - 1][1])
+                        <= 1.0e-4
+                {
+                    clean.pop();
+                }
+                (clean, vec![(None, None); points.len()])
+            } else {
+                (
+                    points.to_vec(),
+                    tangents
+                        .iter()
+                        .copied()
+                        .chain(std::iter::repeat((None, None)))
+                        .take(points.len())
+                        .collect(),
+                )
+            };
         let count = clean.len();
         if count == 0 {
             return;
         }
-        let direction = |from: [f32; 2], to: [f32; 2]| -> Option<[f32; 2]> {
-            let dx = to[0] - from[0];
-            let dy = to[1] - from[1];
-            let length = dx.hypot(dy);
-            (length > 1.0e-5).then_some([dx / length, dy / length])
+        let normalize = |vector: [f32; 2]| -> Option<[f32; 2]> {
+            let length = vector[0].hypot(vector[1]);
+            (length > 1.0e-5).then_some([vector[0] / length, vector[1] / length])
         };
+        let direction = |from: [f32; 2], to: [f32; 2]| -> Option<[f32; 2]> {
+            normalize([to[0] - from[0], to[1] - from[1]])
+        };
+        let listed_only = !tangents.is_empty();
+        let tangent_at =
+            |index: usize, fallback: Option<[f32; 2]>, outgoing: bool| -> Option<[f32; 2]> {
+                let listed = clean_tangents
+                    .get(index)
+                    .and_then(
+                        |(in_tangent, out_tangent)| {
+                            if outgoing { *out_tangent } else { *in_tangent }
+                        },
+                    );
+                if listed_only {
+                    listed.and_then(normalize)
+                } else {
+                    fallback.and_then(normalize)
+                }
+            };
         let average = |a: Option<[f32; 2]>, b: Option<[f32; 2]>| -> f32 {
             let (mut x, mut y) = (0.0_f32, 0.0_f32);
             for vector in [a, b].into_iter().flatten() {
@@ -929,18 +1075,21 @@ impl Walker<'_> {
             y.atan2(x).to_degrees()
         };
         if let Some(marker) = start_marker {
-            let angle = if count >= 2 {
-                if closed {
-                    average(
-                        direction(clean[count - 1], clean[0]),
-                        direction(clean[0], clean[1]),
-                    )
-                } else {
-                    average(None, direction(clean[0], clean[1]))
-                }
+            let out = if count >= 2 {
+                tangent_at(0, direction(clean[0], clean[1]), true)
             } else {
-                0.0
+                None
             };
+            let into = tangent_at(
+                0,
+                if closed && count >= 2 {
+                    direction(clean[count - 1], clean[0])
+                } else {
+                    None
+                },
+                false,
+            );
+            let angle = if count >= 2 { average(into, out) } else { 0.0 };
             self.render_marker(marker, clean[0], angle, true, style, font, matrix);
         }
         if let Some(marker) = mid_marker {
@@ -950,18 +1099,16 @@ impl Walker<'_> {
                 for index in 1..count {
                     let prev = index - 1;
                     let next = if index + 1 == count { 0 } else { index + 1 };
-                    let angle = average(
-                        direction(clean[prev], clean[index]),
-                        direction(clean[index], clean[next]),
-                    );
+                    let into = tangent_at(index, direction(clean[prev], clean[index]), false);
+                    let out = tangent_at(index, direction(clean[index], clean[next]), true);
+                    let angle = average(into, out);
                     self.render_marker(marker, clean[index], angle, false, style, font, matrix);
                 }
             } else {
                 for index in 1..count.saturating_sub(1) {
-                    let angle = average(
-                        direction(clean[index - 1], clean[index]),
-                        direction(clean[index], clean[index + 1]),
-                    );
+                    let into = tangent_at(index, direction(clean[index - 1], clean[index]), false);
+                    let out = tangent_at(index, direction(clean[index], clean[index + 1]), true);
+                    let angle = average(into, out);
                     self.render_marker(marker, clean[index], angle, false, style, font, matrix);
                 }
             }
@@ -970,30 +1117,25 @@ impl Walker<'_> {
             let (point, angle) = if count == 1 {
                 (clean[0], 0.0)
             } else if closed {
-                (
-                    clean[0],
-                    average(direction(clean[count - 1], clean[0]), None),
-                )
+                let into = tangent_at(0, direction(clean[count - 1], clean[0]), false);
+                let out = tangent_at(0, direction(clean[0], clean[1]), true);
+                (clean[0], average(into, out))
             } else {
-                (
-                    clean[count - 1],
-                    average(direction(clean[count - 2], clean[count - 1]), None),
-                )
+                let into = tangent_at(
+                    count - 1,
+                    direction(clean[count - 2], clean[count - 1]),
+                    false,
+                );
+                let out = tangent_at(count - 1, None, true);
+                (clean[count - 1], average(into, out))
             };
             self.render_marker(marker, point, angle, false, style, font, matrix);
         }
     }
 
     /// Looks up one local marker element named by a marker property.
-    fn marker_target(
-        &self,
-        style: &HashMap<String, String>,
-        property: &str,
-    ) -> Option<NodeId> {
-        let value = style
-            .get(property)
-            .or_else(|| style.get("marker"))?
-            .trim();
+    fn marker_target(&self, style: &HashMap<String, String>, property: &str) -> Option<NodeId> {
+        let value = style.get(property).or_else(|| style.get("marker"))?.trim();
         if value.eq_ignore_ascii_case("none") {
             return None;
         }
@@ -1006,6 +1148,172 @@ impl Walker<'_> {
             return None;
         }
         Some(node)
+    }
+
+    /// Returns the object bounding box of one basic shape in local user units.
+    fn element_box(&self, tag: &str, style: &HashMap<String, String>, font: f32) -> [f32; 4] {
+        let x = property(style, "x", self.view_width, font).unwrap_or(0.0);
+        let y = property(style, "y", self.view_height, font).unwrap_or(0.0);
+        match tag {
+            "rect" => {
+                let width = property(style, "width", self.view_width, font).unwrap_or(0.0);
+                let height = property(style, "height", self.view_height, font).unwrap_or(0.0);
+                [x, y, width, height]
+            }
+            "circle" => {
+                let cx = property(style, "cx", self.view_width, font).unwrap_or(0.0);
+                let cy = property(style, "cy", self.view_height, font).unwrap_or(0.0);
+                let r = property(style, "r", self.diagonal, font).unwrap_or(0.0);
+                [cx - r, cy - r, 2.0 * r, 2.0 * r]
+            }
+            "ellipse" => {
+                let cx = property(style, "cx", self.view_width, font).unwrap_or(0.0);
+                let cy = property(style, "cy", self.view_height, font).unwrap_or(0.0);
+                let rx = property(style, "rx", self.view_width, font).unwrap_or(0.0);
+                let ry = property(style, "ry", self.view_height, font).unwrap_or(0.0);
+                [cx - rx, cy - ry, 2.0 * rx, 2.0 * ry]
+            }
+            "line" => {
+                let x1 = property(style, "x1", self.view_width, font).unwrap_or(0.0);
+                let y1 = property(style, "y1", self.view_height, font).unwrap_or(0.0);
+                let x2 = property(style, "x2", self.view_width, font).unwrap_or(0.0);
+                let y2 = property(style, "y2", self.view_height, font).unwrap_or(0.0);
+                [x1.min(x2), y1.min(y2), (x2 - x1).abs(), (y2 - y1).abs()]
+            }
+            "polyline" | "polygon" => {
+                let points = style
+                    .get("points")
+                    .map(|text| parse_numbers(text))
+                    .unwrap_or_default();
+                let mut bounds = [
+                    f32::INFINITY,
+                    f32::INFINITY,
+                    f32::NEG_INFINITY,
+                    f32::NEG_INFINITY,
+                ];
+                for pair in points.chunks_exact(2) {
+                    bounds[0] = bounds[0].min(pair[0]);
+                    bounds[1] = bounds[1].min(pair[1]);
+                    bounds[2] = bounds[2].max(pair[0]);
+                    bounds[3] = bounds[3].max(pair[1]);
+                }
+                if bounds[0] > bounds[2] {
+                    [0.0, 0.0, 0.0, 0.0]
+                } else {
+                    [
+                        bounds[0],
+                        bounds[1],
+                        bounds[2] - bounds[0],
+                        bounds[3] - bounds[1],
+                    ]
+                }
+            }
+            _ => [0.0, 0.0, self.view_width, self.view_height],
+        }
+    }
+
+    /// Returns the world bounds of a rectangular `clip-path` reference, if any.
+    fn clip_path_bounds(
+        &self,
+        style: &HashMap<String, String>,
+        matrix: &Matrix,
+        font: f32,
+    ) -> Option<[f32; 4]> {
+        let value = style.get("clip-path")?.trim();
+        let url = value.strip_prefix("url(")?.strip_suffix(')')?.trim();
+        let fragment = url.strip_prefix('#')?;
+        let id = percent_decode(fragment);
+        let node = self.document.find_by_id_of(self.document.root(), &id)?;
+        let element = self.document.node(node)?.data().as_element()?;
+        if element.namespace() != Namespace::Svg || !element.name().eq_ignore_ascii_case("clippath")
+        {
+            return None;
+        }
+        let clip_style = style_of(self.document, node, self.rules, None, None);
+        if clip_style
+            .get("clippathunits")
+            .is_some_and(|units| units.trim().eq_ignore_ascii_case("objectBoundingBox"))
+        {
+            return None;
+        }
+        let children = self
+            .document
+            .node(node)
+            .map(|node| node.children().to_vec())
+            .unwrap_or_default();
+        let mut bounds: Option<[f32; 4]> = None;
+        for child in children {
+            let Some(child_element) = self
+                .document
+                .node(child)
+                .and_then(|node| node.data().as_element())
+            else {
+                continue;
+            };
+            if child_element.namespace() != Namespace::Svg
+                || !child_element.name().eq_ignore_ascii_case("rect")
+            {
+                continue;
+            }
+            let rect_style = style_of(self.document, child, self.rules, None, None);
+            if rect_style.contains_key("clip-path") {
+                continue;
+            }
+            let x = property(&rect_style, "x", self.view_width, font).unwrap_or(0.0);
+            let y = property(&rect_style, "y", self.view_height, font).unwrap_or(0.0);
+            let width = property(&rect_style, "width", self.view_width, font).unwrap_or(0.0);
+            let height = property(&rect_style, "height", self.view_height, font).unwrap_or(0.0);
+            if width <= 0.0 || height <= 0.0 {
+                continue;
+            }
+            let rect_bounds = clip_bounds(matrix, width, height);
+            let rect_bounds = if x != 0.0 || y != 0.0 {
+                let shifted = Matrix::translate(x, y);
+                let world = matrix.multiply(&shifted);
+                clip_bounds(&world, width, height)
+            } else {
+                rect_bounds
+            };
+            bounds = Some(match bounds {
+                Some(old) => [
+                    old[0].min(rect_bounds[0]),
+                    old[1].min(rect_bounds[1]),
+                    old[2].max(rect_bounds[2]),
+                    old[3].max(rect_bounds[3]),
+                ],
+                None => rect_bounds,
+            });
+        }
+        bounds
+    }
+
+    /// Computes the style of a node from the styles of its ancestor elements.
+    fn inherited_style(&self, node: NodeId) -> HashMap<String, String> {
+        let mut ancestors = Vec::new();
+        let mut parent = self.document.node(node).and_then(|node| node.parent());
+        while let Some(current) = parent {
+            if self
+                .document
+                .node(current)
+                .is_some_and(|node| node.data().as_element().is_some())
+            {
+                ancestors.push(current);
+            }
+            parent = self.document.node(current).and_then(|node| node.parent());
+        }
+        ancestors.reverse();
+        let mut inherited: Option<HashMap<String, String>> = None;
+        for ancestor in ancestors {
+            let computed = style_of(
+                self.document,
+                ancestor,
+                self.rules,
+                inherited.as_ref(),
+                None,
+            );
+            inherited = Some(computed);
+        }
+        style_of(self.document, node, self.rules, inherited.as_ref(), None)
     }
 
     /// Paints one marker instance at a vertex with an automatic orientation.
@@ -1023,7 +1331,7 @@ impl Walker<'_> {
         if self.use_depth >= 16 {
             return;
         }
-        let marker_style = style_of(self.document, marker, self.rules, None, None);
+        let marker_style = self.inherited_style(marker);
         let marker_width = property(&marker_style, "markerwidth", self.view_width, font)
             .filter(|value| *value > 0.0)
             .unwrap_or(3.0);
@@ -1066,44 +1374,44 @@ impl Walker<'_> {
                 }
             }
             _ => parse_marker_angle(&orient).unwrap_or(0.0),
-        };
-        let placement = Matrix::translate(vertex[0], vertex[1])
+        }
+        .rem_euclid(360.0);
+        let base = Matrix::translate(vertex[0], vertex[1])
             .multiply(&Matrix::rotate(angle, 0.0, 0.0))
-            .multiply(&Matrix::scale(marker_scale, marker_scale))
-            .multiply(&Matrix::translate(-ref_x, -ref_y));
-        let overflow_visible = marker_style
-            .get("overflow")
-            .is_some_and(|value| value.trim().eq_ignore_ascii_case("visible"));
-        let world = matrix.multiply(&placement);
-        let clip = if overflow_visible {
-            self.clip
-        } else {
-            let clip_matrix = matrix.multiply(&placement);
-            intersect_clip(
-                self.clip,
-                clip_bounds(&clip_matrix, marker_width, marker_height),
-            )
-        };
-        let viewbox = marker_style
+            .multiply(&Matrix::scale(marker_scale, marker_scale));
+        let parsed_viewbox = marker_style
             .get("viewbox")
             .and_then(|value| parse_viewbox(value));
-        let (view_width, view_height) = viewbox.map_or((marker_width, marker_height), |box_| {
-            (box_[2], box_[3])
-        });
+        if parsed_viewbox.is_some_and(|box_| box_[2] <= 0.0 || box_[3] <= 0.0) {
+            return;
+        }
+        let viewbox = parsed_viewbox.filter(|box_| box_[2] > 0.0 && box_[3] > 0.0);
+        let (view_width, view_height) =
+            viewbox.map_or((marker_width, marker_height), |box_| (box_[2], box_[3]));
         let mapped = viewbox_matrix(
             viewbox,
             marker_width,
             marker_height,
             marker_style.get("preserveaspectratio").map(String::as_str),
         );
-        let child_matrix = world.multiply(&mapped);
+        let mapped_reference = mapped.apply([ref_x, ref_y]);
+        let shift = Matrix::translate(-mapped_reference[0], -mapped_reference[1]);
+        let overflow_visible = marker_style.get("overflow").is_some_and(|value| {
+            let value = value.trim();
+            value.eq_ignore_ascii_case("visible") || value.eq_ignore_ascii_case("auto")
+        });
+        let clip = if overflow_visible {
+            self.clip
+        } else {
+            let clip_matrix = matrix.multiply(&base).multiply(&shift);
+            intersect_clip(
+                self.clip,
+                clip_bounds(&clip_matrix, marker_width, marker_height),
+            )
+        };
+        let child_matrix = matrix.multiply(&base).multiply(&shift).multiply(&mapped);
         let diagonal = ((view_width * view_width + view_height * view_height) / 2.0).sqrt();
-        let saved = (
-            self.view_width,
-            self.view_height,
-            self.diagonal,
-            self.clip,
-        );
+        let saved = (self.view_width, self.view_height, self.diagonal, self.clip);
         self.view_width = view_width;
         self.view_height = view_height;
         self.diagonal = diagonal;
@@ -1168,7 +1476,12 @@ impl Walker<'_> {
             .get("color")
             .and_then(|value| parse_paint(value, Some([0, 0, 0, 255])))
             .or(Some([0, 0, 0, 255]));
-        let mut bounds = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+        let mut bounds = [
+            f32::INFINITY,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            f32::NEG_INFINITY,
+        ];
         for point in transformed.iter().flatten() {
             bounds[0] = bounds[0].min(point[0]);
             bounds[1] = bounds[1].min(point[1]);
@@ -1255,23 +1568,34 @@ impl Walker<'_> {
             .flat_map(|subpath| subpath.windows(2))
             .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))
             .sum();
-        let dash_scale = style
-            .get("pathlength")
-            .and_then(|value| value.trim().parse::<f32>().ok())
-            .filter(|value| value.is_finite() && *value > 0.0 && total_length > 0.0)
-            .map_or(scale, |path_length| total_length / path_length);
-        let dashes = parse_dashes(
-            style.get("stroke-dasharray").map(String::as_str),
-            self.diagonal,
-            font,
-            dash_scale,
-        );
+        let path_length = style
+            .get("path-length")
+            .or_else(|| style.get("pathlength"))
+            .and_then(|value| {
+                let value = value.trim();
+                parse_length(value, 1.0, font).or_else(|| value.parse::<f32>().ok())
+            })
+            .filter(|value| value.is_finite());
+        let dash_scale = match path_length {
+            Some(value) if value < 0.0 => Some(scale),
+            Some(0.0) => None,
+            Some(value) if total_length > 0.0 => Some(total_length / value),
+            _ => Some(scale),
+        };
+        let dashes = dash_scale.map_or_else(Vec::new, |dash_scale| {
+            parse_dashes(
+                style.get("stroke-dasharray").map(String::as_str),
+                self.diagonal,
+                font,
+                dash_scale,
+            )
+        });
         let dash_offset = style
             .get("stroke-dashoffset")
             .and_then(|value| parse_length(value, self.diagonal, font))
             .filter(|value| value.is_finite())
             .unwrap_or(0.0)
-            * dash_scale;
+            * dash_scale.unwrap_or(0.0);
         self.shapes.push(SvgShape {
             subpaths: transformed,
             closed,
@@ -1407,6 +1731,46 @@ fn intersect_clip(outer: Option<[f32; 4]>, inner: [f32; 4]) -> Option<[f32; 4]> 
     })
 }
 
+/// Reads `transform-origin` offsets inside one reference box, defaulting to its origin.
+fn origin_in_box(text: Option<&str>, box_: [f32; 4], font: f32) -> [f32; 2] {
+    let [box_x, box_y, box_width, box_height] = box_;
+    let default = [box_x, box_y];
+    let Some(text) = text else {
+        return default;
+    };
+    let words: Vec<&str> = text.split_whitespace().collect();
+    if words.is_empty() {
+        return default;
+    }
+    let coordinate = |word: &str, basis: f32, size: f32, start: f32, end: f32| -> Option<f32> {
+        let lower = word.to_ascii_lowercase();
+        match lower.as_str() {
+            "left" | "top" => Some(start),
+            "center" => Some(start + size / 2.0),
+            "right" | "bottom" => Some(end),
+            _ => {
+                let value = parse_length(word, basis, font)?;
+                Some(start + value)
+            }
+        }
+    };
+    if words.len() == 1 {
+        let lower = words[0].to_ascii_lowercase();
+        if lower == "top" || lower == "bottom" {
+            let y = coordinate(words[0], box_height, box_height, box_y, box_y + box_height)
+                .unwrap_or(box_y);
+            return [box_x + box_width / 2.0, y];
+        }
+        let x =
+            coordinate(words[0], box_width, box_width, box_x, box_x + box_width).unwrap_or(box_x);
+        return [x, box_y + box_height / 2.0];
+    }
+    let x = coordinate(words[0], box_width, box_width, box_x, box_x + box_width).unwrap_or(box_x);
+    let y =
+        coordinate(words[1], box_height, box_height, box_y, box_y + box_height).unwrap_or(box_y);
+    [x, y]
+}
+
 /// Reads `transform-origin` against a viewport, defaulting to its centre.
 fn transform_origin(style: &HashMap<String, String>, width: f32, height: f32) -> [f32; 2] {
     let Some(text) = style.get("transform-origin") else {
@@ -1461,7 +1825,7 @@ fn property(style: &HashMap<String, String>, name: &str, basis: f32, font: f32) 
 /// Parses one `viewBox` attribute into its four numbers.
 fn parse_viewbox(text: &str) -> Option<[f32; 4]> {
     let numbers = parse_numbers(text);
-    if numbers.len() != 4 || numbers[2] <= 0.0 || numbers[3] <= 0.0 {
+    if numbers.len() != 4 || numbers[2] < 0.0 || numbers[3] < 0.0 {
         return None;
     }
     Some([numbers[0], numbers[1], numbers[2], numbers[3]])
@@ -1570,11 +1934,7 @@ fn parse_marker_angle(text: &str) -> Option<f32> {
     } else if let Some(value) = text.strip_suffix("turn") {
         value.trim().parse::<f32>().ok().map(|value| value * 360.0)
     } else if let Some(value) = text.strip_suffix("grad") {
-        value
-            .trim()
-            .parse::<f32>()
-            .ok()
-            .map(|value| value * 0.9)
+        value.trim().parse::<f32>().ok().map(|value| value * 0.9)
     } else {
         text.parse::<f32>().ok()
     }
@@ -1736,6 +2096,13 @@ impl Walker<'_> {
             return None;
         }
         let style = style_of(self.document, node, self.rules, None, None);
+        if style
+            .get("viewbox")
+            .and_then(|value| parse_viewbox(value))
+            .is_some_and(|box_| box_[2] <= 0.0 || box_[3] <= 0.0)
+        {
+            return None;
+        }
         if let Some(transform) = style.get("patterntransform")
             && !transform.trim().is_empty()
             && parse_transform(transform).determinant().abs() <= 1.0e-6
@@ -1800,8 +2167,7 @@ impl Walker<'_> {
             else {
                 continue;
             };
-            if element.namespace() != Namespace::Svg
-                || !element.name().eq_ignore_ascii_case("stop")
+            if element.namespace() != Namespace::Svg || !element.name().eq_ignore_ascii_case("stop")
             {
                 continue;
             }
@@ -2049,8 +2415,8 @@ fn parse_declarations(body: &str) -> Vec<(String, String)> {
 
 /// Reports whether a selector matches a node, respecting a `<use>` shadow tree.
 ///
-/// No combinator may cross from the shadow tree out to the document, so each
-/// ancestor part of the selector must match an element inside the shadow tree.
+/// No combinator may cross from the shadow tree out to the document, so every
+/// part of a selector chain must match an element inside the shadow tree.
 fn matches_shadow(
     document: &Document,
     node: NodeId,
@@ -2064,50 +2430,186 @@ fn matches_shadow(
     let Some(root) = shadow_root else {
         return matches(document, node, simple).ok();
     };
-    let mut depth = 0_i32;
-    let mut combinator = None;
-    for (index, character) in simple.char_indices() {
-        match character {
-            '(' | '[' => depth += 1,
-            ')' | ']' => depth -= 1,
-            _ if depth == 0
-                && (character.is_whitespace() || matches!(character, '>' | '+' | '~')) =>
-            {
-                combinator = Some(index);
-                break;
-            }
-            _ => {}
-        }
-    }
     if simple.contains(":nth-child(") || simple.contains(":nth-last-child(") {
         return Some(false);
     }
-    let Some(index) = combinator else {
-        return matches(document, node, simple).ok();
-    };
-    if node == root {
+    let (compounds, combinators) = split_selector(simple);
+    if compounds.is_empty() {
         return Some(false);
     }
-    let first = simple[..index].trim();
-    if first.is_empty() {
-        return Some(false);
-    }
-    let mut inside = false;
-    let mut current = document.node(node).and_then(|node| node.parent());
-    while let Some(ancestor) = current {
-        if matches(document, ancestor, first).unwrap_or(false) {
-            inside = true;
+    Some(match_chain(
+        document,
+        node,
+        root,
+        &compounds,
+        &combinators,
+        compounds.len() - 1,
+    ))
+}
+
+/// Splits a selector into compound selectors and the combinators between them.
+fn split_selector(selector: &str) -> (Vec<String>, Vec<char>) {
+    let chars: Vec<char> = selector.chars().collect();
+    let mut compounds = Vec::new();
+    let mut combinators = Vec::new();
+    let mut index = 0;
+    while index < chars.len() {
+        while index < chars.len() && chars[index].is_whitespace() {
+            index += 1;
+        }
+        if index >= chars.len() {
             break;
         }
-        if ancestor == root {
+        let start = index;
+        let mut depth = 0_i32;
+        let mut quote: Option<char> = None;
+        while index < chars.len() {
+            let character = chars[index];
+            if let Some(active) = quote {
+                if character == active && chars.get(index.wrapping_sub(1)) != Some(&'\\') {
+                    quote = None;
+                }
+                index += 1;
+                continue;
+            }
+            match character {
+                '\'' | '"' => {
+                    quote = Some(character);
+                    index += 1;
+                }
+                '(' | '[' => {
+                    depth += 1;
+                    index += 1;
+                }
+                ')' | ']' => {
+                    depth -= 1;
+                    index += 1;
+                }
+                _ if depth == 0
+                    && (character.is_whitespace() || matches!(character, '>' | '+' | '~')) =>
+                {
+                    break;
+                }
+                _ => index += 1,
+            }
+        }
+        let compound: String = chars[start..index].iter().collect();
+        if compound.is_empty() {
             break;
         }
-        current = document.node(ancestor).and_then(|node| node.parent());
+        compounds.push(compound);
+        let before_space = index;
+        while index < chars.len() && chars[index].is_whitespace() {
+            index += 1;
+        }
+        if index >= chars.len() {
+            break;
+        }
+        if matches!(chars[index], '>' | '+' | '~') {
+            combinators.push(chars[index]);
+            index += 1;
+        } else if index > before_space {
+            combinators.push(' ');
+        } else {
+            combinators.push(' ');
+        }
     }
-    if !inside {
-        return Some(false);
+    while combinators.len() + 1 > compounds.len() && !combinators.is_empty() {
+        combinators.pop();
     }
-    matches(document, node, simple).ok()
+    (compounds, combinators)
+}
+
+/// Matches one selector chain from right to left inside one shadow tree.
+fn match_chain(
+    document: &Document,
+    node: NodeId,
+    root: NodeId,
+    compounds: &[String],
+    combinators: &[char],
+    index: usize,
+) -> bool {
+    if !matches(document, node, &compounds[index]).unwrap_or(false) {
+        return false;
+    }
+    if index == 0 {
+        return true;
+    }
+    let combinator = combinators.get(index - 1).copied().unwrap_or(' ');
+    match combinator {
+        ' ' => {
+            let mut current = document.node(node).and_then(|node| node.parent());
+            while let Some(ancestor) = current {
+                if ancestor == root {
+                    return match_chain(
+                        document,
+                        ancestor,
+                        root,
+                        compounds,
+                        combinators,
+                        index - 1,
+                    );
+                }
+                if match_chain(document, ancestor, root, compounds, combinators, index - 1) {
+                    return true;
+                }
+                current = document.node(ancestor).and_then(|node| node.parent());
+            }
+            false
+        }
+        '>' => {
+            if node == root {
+                return false;
+            }
+            let Some(parent) = document.node(node).and_then(|node| node.parent()) else {
+                return false;
+            };
+            let mut inside = parent == root;
+            let mut current = document.node(parent).and_then(|node| node.parent());
+            while !inside && let Some(ancestor) = current {
+                if ancestor == root {
+                    inside = true;
+                }
+                current = document.node(ancestor).and_then(|node| node.parent());
+            }
+            inside && match_chain(document, parent, root, compounds, combinators, index - 1)
+        }
+        '+' => {
+            if node == root {
+                return false;
+            }
+            let Some(previous) = previous_element_sibling(document, node) else {
+                return false;
+            };
+            match_chain(document, previous, root, compounds, combinators, index - 1)
+        }
+        '~' => {
+            if node == root {
+                return false;
+            }
+            let mut current = previous_element_sibling(document, node);
+            while let Some(sibling) = current {
+                if match_chain(document, sibling, root, compounds, combinators, index - 1) {
+                    return true;
+                }
+                current = previous_element_sibling(document, sibling);
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
+/// Returns the element sibling immediately before one node.
+fn previous_element_sibling(document: &Document, node: NodeId) -> Option<NodeId> {
+    let parent = document.node(node)?.parent()?;
+    let siblings = document.node(parent)?.children();
+    let position = siblings.iter().position(|child| *child == node)?;
+    siblings[..position].iter().rev().copied().find(|child| {
+        document
+            .node(*child)
+            .is_some_and(|current| current.data().as_element().is_some())
+    })
 }
 
 /// Resolves the style map of one element from inheritance, attributes, sheets
@@ -2152,6 +2654,9 @@ fn style_of(
     {
         for attribute in element.attributes() {
             let name = attribute.name().to_ascii_lowercase();
+            if name == "marker" {
+                continue;
+            }
             if name == "href"
                 && attribute
                     .prefix()
@@ -2179,5 +2684,86 @@ fn style_of(
             map.insert(name, value);
         }
     }
+    resolve_custom_properties(&mut map);
     map
+}
+
+/// Replaces `var(--name)` references in style values with custom properties.
+fn resolve_custom_properties(map: &mut HashMap<String, String>) {
+    for _ in 0..4 {
+        let snapshot = map.clone();
+        let mut changed = false;
+        for (key, value) in map.iter_mut() {
+            if let Some(resolved) = resolve_var(value, &snapshot) {
+                let invalid_geometry = matches!(
+                    key.as_str(),
+                    "x" | "y"
+                        | "width"
+                        | "height"
+                        | "rx"
+                        | "ry"
+                        | "cx"
+                        | "cy"
+                        | "x1"
+                        | "y1"
+                        | "x2"
+                        | "y2"
+                        | "stroke-width"
+                        | "font-size"
+                ) && {
+                    let trimmed = resolved.trim();
+                    trimmed.parse::<f32>().is_ok_and(|number| number != 0.0)
+                };
+                *value = if invalid_geometry {
+                    String::new()
+                } else {
+                    resolved
+                };
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+}
+
+/// Resolves every `var()` function of one value.
+fn resolve_var(text: &str, map: &HashMap<String, String>) -> Option<String> {
+    let mut out = String::with_capacity(text.len());
+    let mut pos = 0;
+    let mut changed = false;
+    while let Some(offset) = text[pos..].find("var(") {
+        let start = pos + offset;
+        let open = start + 3;
+        let mut depth = 0_i32;
+        let mut close = None;
+        for (offset, character) in text[open..].char_indices() {
+            match character {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        close = Some(open + offset);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let close = close?;
+        out.push_str(&text[pos..start]);
+        let inner = &text[open + 1..close];
+        let (name, fallback) = inner.split_once(',').unwrap_or((inner, ""));
+        let name = name.trim();
+        let value = map
+            .get(name)
+            .cloned()
+            .unwrap_or_else(|| fallback.trim().to_owned());
+        out.push_str(&value);
+        changed = true;
+        pos = close + 1;
+    }
+    out.push_str(&text[pos..]);
+    changed.then_some(out)
 }

@@ -287,7 +287,7 @@ fn parse_dimension(text: &str, basis: f32, font: f32) -> Option<f32> {
     let unit = text[index..].trim().to_ascii_lowercase();
     let value = match unit.as_str() {
         "" | "px" => number,
-        "%" => number / 100.0 * basis,
+        "%" | "vw" | "vh" => number / 100.0 * basis,
         "em" => number * font,
         "ex" | "ch" => number * font * 0.5,
         "rem" => number * 16.0,

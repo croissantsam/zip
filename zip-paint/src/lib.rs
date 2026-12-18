@@ -73,6 +73,17 @@ pub fn paint(layout: &Layout, viewport: ViewportSize, fonts: &FontSet) -> Option
     )
 }
 
+/// Paints the shapes of one SVG document onto a transparent canvas.
+///
+/// Unlike [`paint`], the canvas starts transparent, so an SVG image used as a
+/// resource keeps its empty background and blends over what is behind it.
+#[must_use]
+pub fn paint_svg_image(layout: &Layout, viewport: ViewportSize) -> Option<RgbaImage> {
+    let mut image = RgbaImage::new(viewport.width(), viewport.height())?;
+    svg::paint(&mut image, layout.svg_shapes());
+    Some(image)
+}
+
 /// Paints one laid-out page with its decoded image resources.
 ///
 /// `images` maps each URL that the layout names to its decoded RGBA canvas.

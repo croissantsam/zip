@@ -2341,7 +2341,7 @@
   }
 
   function fetch(input, init) {
-    return fetchInternal(input, init, false, false, 'connect-src');
+    return fetchInternal(input, init, false, false, 'connect-src', undefined, false, 'fetch');
   }
 
   // Runs fetch. An internal caller with `readable` true reads the body of a
@@ -2353,13 +2353,17 @@
     return null;
   }
 
-  function fetchInternal(input, init, readable, exactReferrer, kind, extraCsp, exposeRedirect) {
+  function fetchInternal(input, init, readable, exactReferrer, kind, extraCsp, exposeRedirect, destination) {
     var cspDoc = cspDocument();
+    var upgradeable = destination === 'audio' || destination === 'audio-tag' ||
+      destination === 'video' || destination === 'video-tag' ||
+      destination === 'track' || destination === 'image' ||
+      destination === 'img' || destination === 'img-tag';
     if (kind === 'none' || cspDoc === null ||
         typeof globalThis.__zipCSPAllowFetch !== 'function' ||
         typeof globalThis.__zipCSPHasPolicies !== 'function' ||
-        globalThis.__zipCSPHasPolicies(cspDoc) !== true) {
-      return fetchInternalCore(input, init, readable, exactReferrer, kind, extraCsp, exposeRedirect);
+        (globalThis.__zipCSPHasPolicies(cspDoc) !== true && !upgradeable)) {
+      return fetchInternalCore(input, init, readable, exactReferrer, kind, extraCsp, exposeRedirect, destination);
     }
     var request;
     try {
@@ -2371,11 +2375,11 @@
     var record = REQUESTS.get(request);
     if (record.redirect !== 'follow' ||
         (record.method !== 'GET' && record.method !== 'HEAD')) {
-      return fetchInternalCore(request, undefined, readable, exactReferrer, kind, extraCsp, exposeRedirect);
+      return fetchInternalCore(request, undefined, readable, exactReferrer, kind, extraCsp, exposeRedirect, destination);
     }
     var hops = 0;
     function step(current) {
-      return fetchInternalCore(current, {redirect: 'manual'}, readable, exactReferrer, kind, extraCsp, true)
+      return fetchInternalCore(current, {redirect: 'manual'}, readable, exactReferrer, kind, extraCsp, true, destination)
         .then(function (response) {
           if (response.status >= 300 && response.status <= 399) {
             if (hops >= 20) throw new TypeError('Failed to fetch');
@@ -2416,7 +2420,7 @@
     return step(request);
   }
 
-  function fetchInternalCore(input, init, readable, exactReferrer, kind, extraCsp, exposeRedirect) {
+  function fetchInternalCore(input, init, readable, exactReferrer, kind, extraCsp, exposeRedirect, destination) {
     return new Promise(function (resolve, reject) {
       var request;
       try {
@@ -2461,6 +2465,18 @@
       var target = absoluteUrl(record.url);
       if (kind === undefined || kind === null) kind = 'connect-src';
       var cspDoc = cspDocument();
+      if (typeof globalThis.__zipMixedContentURL === 'function') {
+        var mixedUrl = globalThis.__zipMixedContentURL(target,
+          destination || 'fetch', cspDoc);
+        if (mixedUrl === null) {
+          reject(new TypeError('Failed to fetch'));
+          return;
+        }
+        if (mixedUrl !== target) {
+          record.url = mixedUrl;
+          target = mixedUrl;
+        }
+      }
       if (kind !== 'none' && cspDoc !== null &&
           typeof globalThis.__zipCSPAllowFetch === 'function' &&
           globalThis.__zipCSPAllowFetch(cspDoc, kind, target,
@@ -2826,7 +2842,7 @@
   globalThis.Response = Response;
   globalThis.fetch = fetch;
   globalThis.__zipFetchReadable = function (input, init) {
-    return fetchInternal(input, init, true, false, 'none');
+    return fetchInternal(input, init, true, false, 'none', undefined, false, 'fetch');
   };
   globalThis.__zipFetchImage = function (input, init, node, stack) {
     var initial = typeof input === 'string' ? absoluteUrl(input)
@@ -2838,8 +2854,9 @@
     options.redirect = 'manual';
     var doc = node && node.ownerDocument ? node.ownerDocument
       : (typeof document !== 'undefined' ? document : null);
+    var started = Date.now();
     function step(current, hops) {
-      return fetchInternal(current, options, true, false, 'none', undefined, true)
+      return fetchInternal(current, options, true, false, 'none', undefined, true, 'image')
         .then(function (response) {
           if (response.status >= 300 && response.status <= 399) {
             if (hops >= 20) throw new TypeError('Failed to fetch');
@@ -2855,6 +2872,16 @@
             }
             return step(next, hops + 1);
           }
+          if (typeof globalThis.__zipReportResourceTiming === 'function' &&
+              response && (response.ok || response.type === 'opaque')) {
+            try {
+              var entryName = current;
+              if (typeof response.url === 'string' && response.url !== '') {
+                entryName = response.url;
+              }
+              globalThis.__zipReportResourceTiming(entryName, 'img', Date.now() - started);
+            } catch (error) {}
+          }
           return response;
         });
     }
@@ -2869,7 +2896,7 @@
     }
     options.redirect = 'manual';
     function step(url, hops) {
-      return fetchInternal(url, options, true, false, 'none', undefined, true)
+      return fetchInternal(url, options, true, false, 'none', undefined, true, 'script')
         .then(function (response) {
           if (response.status >= 300 && response.status <= 399) {
             if (hops >= 20) throw new TypeError('Failed to fetch');
@@ -2891,7 +2918,42 @@
   globalThis.__zipFetchCss = function (input, init) {
     var extra = {};
     if (init && init.__zipCSPElement) extra.element = init.__zipCSPElement;
-    return fetchInternal(input, init, true, true, 'style-src', extra);
+    return fetchInternal(input, init, true, true, 'style-src', extra, false, 'style');
+  };
+  globalThis.__zipFetchMedia = function (input, kind, mode) {
+    var destination = kind === 'video' ? 'video' : 'audio';
+    return fetchInternal(input, {
+      method: 'GET',
+      mode: mode === 'cors' ? 'cors' : 'no-cors',
+      credentials: 'same-origin'
+    }, true, false, 'media-src', {effective: 'media-src'}, false, destination);
+  };
+  globalThis.__zipSendBeacon = function (input) {
+    if (input === undefined || input === null) return false;
+    var target;
+    try {
+      target = new URL(String(input), pageUrl()).href;
+    } catch (error) {
+      return false;
+    }
+    var doc = cspDocument();
+    if (typeof globalThis.__zipMixedContentURL === 'function') {
+      var mixed = globalThis.__zipMixedContentURL(target, 'beacon', doc);
+      if (mixed === null) return false;
+      target = mixed;
+    }
+    if (doc !== null && typeof globalThis.__zipCSPAllowFetch === 'function' &&
+        globalThis.__zipCSPAllowFetch(doc, 'connect-src', target, {}) === false) {
+      return false;
+    }
+    try {
+      fetchInternal(target, {
+        method: 'POST', mode: 'no-cors', credentials: 'omit', keepalive: true
+      }, true, false, 'none', undefined, false, 'beacon').catch(function () {});
+    } catch (error) {
+      return false;
+    }
+    return true;
   };
   globalThis.__zipFromByteStringBody = fromByteStringBody;
   globalThis.__zipToByteStringBody = toByteStringBody;

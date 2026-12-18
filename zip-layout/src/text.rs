@@ -29,6 +29,7 @@ mod emit;
 mod inline_box;
 mod intrinsic;
 mod lines;
+mod mathvariant;
 mod style;
 
 use crate::font::FontSet;

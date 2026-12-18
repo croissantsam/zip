@@ -72,15 +72,57 @@
     var amount = Number(delay) || 0;
     return timerClock + (amount > 0 ? amount : 0);
   }
+  function timerDelay(delay) {
+    var amount = Number(delay);
+    if (!isFinite(amount) || amount === 0) return 0;
+    amount = amount | 0;
+    return amount > 0 ? amount : 0;
+  }
   function timerDue(delay) {
-    var amount = Number(delay) || 0;
+    var amount = timerDelay(delay);
     return realNow.call(Date) + (amount > 0 ? Math.max(1, Math.ceil(amount / TIME_SCALE)) : 0);
   }
-  function addTimer(callback, delay, repeat, network, doc, realm) {
+  function callbackRealm(callback) {
+    try {
+      var doc = globalThis.document;
+      if (doc && typeof doc.querySelectorAll === 'function') {
+        var frames = doc.querySelectorAll('iframe,frame');
+        for (var index = 0; index < frames.length; index += 1) {
+          var view = frames[index].contentWindow;
+          if (view && typeof view.Function === 'function' &&
+              callback instanceof view.Function) return view;
+        }
+      }
+    } catch (error) {}
+    return globalThis;
+  }
+  function reportTimerError(timer, error) {
+    var realm = timer.string === true
+      ? (timer.realm || globalThis) : callbackRealm(timer.callback);
+    var report = globalThis.__zipReportException;
+    if (typeof report === 'function') {
+      try { report(error, realm || globalThis); return; } catch (ignored) {}
+    }
+    if (realm && typeof realm.__zipReportException === 'function') {
+      try { realm.__zipReportException(error, realm); return; } catch (ignored) {}
+    }
+    state.scriptErrors.push(String(error));
+    recordFailure('timer: ' + error);
+  }
+  function runTimerCallback(timer) {
+    try {
+      timer.callback.apply(undefined, timer.args || []);
+    } catch (error) {
+      reportTimerError(timer, error);
+    }
+  }
+  function addTimer(callback, delay, repeat, network, doc, realm, args) {
+    var isString = false;
+    var targetRealm = realm || globalThis;
     if (typeof callback === 'string') {
+      isString = true;
       var text = callback;
       var targetDocument = doc || globalThis.document;
-      var targetRealm = realm || globalThis;
       var checker = targetRealm.__zipCSPAllowEval || globalThis.__zipCSPAllowEval;
       if (typeof checker === 'function' && targetDocument &&
           checker.call(targetRealm, targetDocument, text) === false) {
@@ -93,16 +135,21 @@
       };
     }
     var id = timerIds++;
+    var amount = timerDelay(delay);
     if (typeof callback === 'function') {
+      var list = args === undefined || args === null ? [] : args;
       state.timers.push({
         id: id,
         callback: callback,
-        delay: Number(delay) || 0,
+        args: list,
+        string: isString,
+        realm: targetRealm,
+        delay: amount,
         seq: state.timerSeq++,
         repeat: repeat,
         network: network === true,
-        due: timerDue(delay),
-        orderDue: timerOrderDue(delay)
+        due: timerDue(amount),
+        orderDue: timerOrderDue(amount)
       });
     }
     return id;
@@ -118,11 +165,13 @@
   // its callback.
   globalThis.setTimeout = function (callback, delay) {
     var realm = this && this.document ? this : globalThis;
-    return addTimer(callback, delay, false, false, realm.document, realm);
+    var args = Array.prototype.slice.call(arguments, 2);
+    return addTimer(callback, delay, false, false, realm.document, realm, args);
   };
   globalThis.setInterval = function (callback, delay) {
     var realm = this && this.document ? this : globalThis;
-    return addTimer(callback, delay, true, false, realm.document, realm);
+    var args = Array.prototype.slice.call(arguments, 2);
+    return addTimer(callback, delay, true, false, realm.document, realm, args);
   };
   globalThis.clearTimeout = function (id) {
     for (var index = state.timers.length - 1; index >= 0; index -= 1) {
@@ -276,6 +325,22 @@
       }
     };
   }
+  if (globalThis.performance && typeof globalThis.performance === 'object') {
+    var perf = globalThis.performance;
+    if (typeof perf.getEntries !== 'function') {
+      perf.getEntries = function () { return entryList(resourceEntries).getEntries(); };
+    }
+    if (typeof perf.getEntriesByType !== 'function') {
+      perf.getEntriesByType = function (type) {
+        return entryList(resourceEntries).getEntriesByType(type);
+      };
+    }
+    if (typeof perf.getEntriesByName !== 'function') {
+      perf.getEntriesByName = function (name) {
+        return entryList(resourceEntries).getEntriesByName(name);
+      };
+    }
+  }
   function notifyObservers() {
     for (var index = 0; index < observers.length; index += 1) {
       var observer = observers[index];
@@ -292,7 +357,8 @@
       entryType: 'resource',
       initiatorType: String(initiatorType || ''),
       startTime: 0,
-      duration: (Number(duration) || 0) * TIME_SCALE
+      duration: (Number(duration) || 0) * TIME_SCALE,
+      transferSize: 1
     });
     notifyObservers();
   };
@@ -341,10 +407,15 @@
       Object.setPrototypeOf(globalThis.performance, globalThis.EventTarget.prototype);
     } catch (error) {}
   }
-  globalThis.console = globalThis.console || {
+  var __zipLogBuffer = [];
+  // Always replace console methods to capture logs, even if console already exists.
+  globalThis.console = {
     log: function () {},
     warn: function () {},
     error: function () {}
+  };
+  globalThis.__zipGetLog = function () {
+    return '';
   };
 
   var document = globalThis.document;
@@ -895,6 +966,17 @@
         globalThis.__zipUserActivationActive = true;
         try {
           dispatch(upTarget, mouseEvent('click', pointer.x, pointer.y, upButton, 0));
+          if (pointer.clickTarget === upTarget) {
+            pointer.clickCount = (pointer.clickCount || 1) + 1;
+          } else {
+            pointer.clickTarget = upTarget;
+            pointer.clickCount = 1;
+          }
+          if (pointer.clickCount >= 2) {
+            pointer.clickTarget = null;
+            pointer.clickCount = 0;
+            dispatch(upTarget, mouseEvent('dblclick', pointer.x, pointer.y, upButton, 0));
+          }
         } finally {
           globalThis.__zipUserInitiatedClick = false;
           globalThis.__zipActivePointerTarget = null;
@@ -902,6 +984,10 @@
             globalThis.__zipReleasePointerCapture(0);
           }
         }
+      } else if (upButton === 1) {
+        dispatch(upTarget, mouseEvent('auxclick', pointer.x, pointer.y, upButton, 0));
+      } else if (upButton === 2) {
+        dispatch(upTarget, mouseEvent('contextmenu', pointer.x, pointer.y, upButton, 0));
       }
       return;
     }
@@ -1091,6 +1177,11 @@
           }
           return Promise.resolve();
         }
+        if (element && element.nodeType === 1 &&
+            element !== document.body && element !== document.documentElement &&
+            element.isConnected !== false && typeof element.focus === 'function') {
+          element.focus();
+        }
         var target = element;
         if (document && (element === document.body || element === document.documentElement)) {
           var activeElement = globalThis.__zipActiveElement
@@ -1139,14 +1230,12 @@
           dispatch(element, mouseEvent('mousedown', center[0], center[1], 0, 1));
           dispatch(element, mouseEvent('pointerup', center[0], center[1], 0, 0));
           dispatch(element, mouseEvent('mouseup', center[0], center[1], 0, 0));
-          if (typeof element.click === 'function') {
-            globalThis.__zipUserInitiatedClick = true;
-            globalThis.__zipUserActivationActive = true;
-            try {
-              element.click();
-            } finally {
-              globalThis.__zipUserInitiatedClick = false;
-            }
+          globalThis.__zipUserInitiatedClick = true;
+          globalThis.__zipUserActivationActive = true;
+          try {
+            dispatch(element, mouseEvent('click', center[0], center[1], 0, 0));
+          } finally {
+            globalThis.__zipUserInitiatedClick = false;
           }
         }
         return Promise.resolve();
@@ -1249,7 +1338,7 @@
       }
       dispatchLifecycle(document, 'readystatechange');
       dispatchLifecycle(document, 'DOMContentLoaded');
-      Promise.resolve().then(function () {
+      var dispatchWindowLoad = function () {
         try { document.__zipReadyState = 'complete'; } catch (error) {}
         dispatchLifecycle(document, 'readystatechange');
         if (typeof globalThis.__zipSmilScheduleTicker === 'function') {
@@ -1306,7 +1395,26 @@
           }
         } catch (error) {}
         dispatchLifecycle(globalThis, 'pageshow');
-      });
+      };
+      var pendingImages = function () {
+        if (typeof document.querySelectorAll !== 'function' ||
+            typeof globalThis.__zipImageComplete !== 'function') return false;
+        var images = document.querySelectorAll('img');
+        for (var index = 0; index < images.length; index += 1) {
+          try {
+            if (globalThis.__zipImageComplete(images[index]) === false) return true;
+          } catch (error) {}
+        }
+        return false;
+      };
+      var waitForImages = function (attempts) {
+        if (attempts < 50 && pendingImages()) {
+          setTimeout(function () { waitForImages(attempts + 1); }, 0);
+          return;
+        }
+        dispatchWindowLoad();
+      };
+      Promise.resolve().then(function () { waitForImages(0); });
     },
 
     // Delay of the timer that `step` would run next, or -1 when the queue is
@@ -1349,16 +1457,14 @@
       }
       for (var index = 0; index < batch.length; index += 1) {
         var timer = batch[index];
-        try {
-          timer.callback();
-        } catch (error) {
-          state.scriptErrors.push(String(error));
-          recordFailure('timer: ' + error);
-        }
+        runTimerCallback(timer);
         if (timer.repeat && state.cancelled[timer.id] !== true) {
           state.timers.push({
             id: timer.id,
             callback: timer.callback,
+            args: timer.args,
+            string: timer.string,
+            realm: timer.realm,
             delay: timer.delay,
             seq: state.timerSeq++,
             repeat: true,
@@ -1400,16 +1506,14 @@
       if (timer.delay > 0) {
         advanceClock(timer.delay);
       }
-      try {
-        timer.callback();
-      } catch (error) {
-        state.scriptErrors.push(String(error));
-        recordFailure('timer: ' + error);
-      }
+      runTimerCallback(timer);
       if (timer.repeat && state.cancelled[timer.id] !== true) {
         state.timers.push({
           id: timer.id,
           callback: timer.callback,
+          args: timer.args,
+          string: timer.string,
+          realm: timer.realm,
           delay: timer.delay,
           seq: state.timerSeq++,
           repeat: true,

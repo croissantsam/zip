@@ -211,7 +211,18 @@ pub(crate) fn node_get_root_node(
 
 /// Returns the parent of `node`, or `None` when it has none.
 fn parent_of(node: NodeId) -> Option<NodeId> {
-    with_session(|session| session.document.node(node).and_then(|node| node.parent())).flatten()
+    with_session(|session| {
+        let document = &session.document;
+        // A template contents fragment is a root of its own document tree.
+        if document
+            .node(node)
+            .is_some_and(|entry| matches!(entry.data(), zip_dom::NodeData::TemplateContents))
+        {
+            return None;
+        }
+        document.node(node).and_then(|node| node.parent())
+    })
+    .flatten()
 }
 
 /// Returns the host of a shadow root, or `None` for any other node.

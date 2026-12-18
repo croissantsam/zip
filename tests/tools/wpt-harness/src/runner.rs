@@ -7,11 +7,15 @@
 use crate::discover::{Kind, discover};
 use crate::http::Server;
 use crate::scripts::{Extraction, PageScript, extract, extract_xml, wrap_script_test};
+use crate::discover::Candidate;
 use std::error::Error;
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::mpsc::channel;
+use std::thread;
+use std::time::{Duration, Instant};
 use zip_conformance::ObservedStatus;
 use zip_engine::{
     FrameRequest, FrameSource, HttpNetwork, Page, ScriptRealm, ScriptRequest, ScriptSource,
@@ -197,12 +201,38 @@ impl fmt::Display for RunError {
 
 impl Error for RunError {}
 
+/// Options for one suite run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunOptions {
+    /// Run only files whose path contains one of these parts.
+    ///
+    /// An empty list runs every file.
+    pub filters: Vec<String>,
+    /// Number of files to run at the same time.
+    ///
+    /// One runs the files in path order. More uses one worker thread per
+    /// slot, each with its own page, while they share the loopback server.
+    pub jobs: usize,
+    /// Wall-clock limit for one file, in seconds.
+    pub file_time_limit: u64,
+}
+
+impl Default for RunOptions {
+    fn default() -> Self {
+        Self {
+            filters: Vec::new(),
+            jobs: 1,
+            file_time_limit: DEFAULT_FILE_TIME_LIMIT,
+        }
+    }
+}
+
 /// Runs every document test of one WPT directory.
 ///
 /// `directory` is relative to `suite`, such as `dom`. `revision` is written to
 /// the results file.
 pub fn run_suite(suite: &Path, directory: &str, revision: &str) -> Result<RunSummary, RunError> {
-    run_suite_matching(suite, directory, revision, None)
+    run_suite_with(suite, directory, revision, &RunOptions::default())
 }
 
 /// Runs the document tests of one WPT directory whose path contains `filter`.
@@ -220,50 +250,121 @@ pub fn run_suite_matching(
     revision: &str,
     filter: Option<&str>,
 ) -> Result<RunSummary, RunError> {
+    let options = RunOptions {
+        filters: filter.map(str::to_owned).into_iter().collect(),
+        ..RunOptions::default()
+    };
+    run_suite_with(suite, directory, revision, &options)
+}
+
+/// Runs the document tests of one WPT directory with the given options.
+///
+/// # Errors
+///
+/// Returns [`RunError::Io`] when the directory cannot be read, [`RunError::NoTests`]
+/// when no file matches, and [`RunError::Server`] when the loopback server fails.
+pub fn run_suite_with(
+    suite: &Path,
+    directory: &str,
+    revision: &str,
+    options: &RunOptions,
+) -> Result<RunSummary, RunError> {
     let mut candidates = discover(suite, directory).map_err(|message| RunError::Io {
         path: suite.join(directory),
         message,
     })?;
-    if let Some(filter) = filter {
-        candidates.retain(|candidate| candidate.path.contains(filter));
+    if !options.filters.is_empty() {
+        candidates.retain(|candidate| {
+            options
+                .filters
+                .iter()
+                .any(|filter| candidate.path.contains(filter))
+        });
     }
     if candidates.is_empty() {
         return Err(RunError::NoTests {
             directory: suite.join(directory),
         });
     }
+    FILE_TIME_LIMIT_SECS.store(options.file_time_limit.max(1), Ordering::Relaxed);
     let server = Server::start(suite.to_path_buf()).map_err(RunError::Server)?;
     let mut outcomes = Vec::with_capacity(candidates.len());
-    for candidate in candidates {
-        let started = std::time::Instant::now();
-        let outcome = match candidate.kind {
-            Kind::Skip(reason) => skipped(&candidate.path, reason),
-            Kind::Document => run_document(&server, &candidate.path),
-            Kind::XmlDocument => run_xml_document(&server, &candidate.path),
-            Kind::ScriptTest => run_script_test(&server, &candidate.path),
-        };
-        // One line per file as it finishes, so a long run shows its progress
-        // instead of staying silent until the summary.
-        let status = match outcome.status {
-            ObservedStatus::Pass => "pass",
-            ObservedStatus::Fail => "fail",
-            ObservedStatus::Skip => "skip",
-        };
-        eprintln!(
-            "runner: {status} {}: {} tests, {} passed, {} failed, {} timed out, {:.1}s",
-            outcome.path,
-            outcome.tests,
-            outcome.passed,
-            outcome.failed,
-            outcome.timeouts,
-            started.elapsed().as_secs_f64()
-        );
-        outcomes.push(outcome);
+    let jobs = options.jobs.clamp(1, candidates.len());
+    if jobs == 1 {
+        for candidate in &candidates {
+            let started = Instant::now();
+            let outcome = run_candidate(&server, candidate);
+            report_progress(&outcome, started);
+            outcomes.push(outcome);
+        }
+    } else {
+        let next = AtomicUsize::new(0);
+        let (sender, receiver) = channel();
+        thread::scope(|scope| {
+            for _ in 0..jobs {
+                let sender = sender.clone();
+                let next = &next;
+                let candidates = &candidates;
+                let server = &server;
+                scope.spawn(move || {
+                    loop {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(candidate) = candidates.get(index) else {
+                            break;
+                        };
+                        let started = Instant::now();
+                        let outcome = run_candidate(server, candidate);
+                        report_progress(&outcome, started);
+                        if sender.send((index, outcome)).is_err() {
+                            break;
+                        }
+                    }
+                });
+            }
+            drop(sender);
+        });
+        let mut slots: Vec<Option<FileOutcome>> = candidates.iter().map(|_| None).collect();
+        for (index, outcome) in receiver {
+            if let Some(slot) = slots.get_mut(index) {
+                *slot = Some(outcome);
+            }
+        }
+        outcomes.extend(slots.into_iter().flatten());
     }
     Ok(RunSummary {
         revision: revision.to_owned(),
         outcomes,
     })
+}
+
+/// Runs one discovered file.
+fn run_candidate(server: &Server, candidate: &Candidate) -> FileOutcome {
+    match &candidate.kind {
+        Kind::Skip(reason) => skipped(&candidate.path, reason),
+        Kind::Document => run_document(server, &candidate.path),
+        Kind::XmlDocument => run_xml_document(server, &candidate.path),
+        Kind::ScriptTest => run_script_test(server, &candidate.path),
+    }
+}
+
+/// Prints one progress line for a finished file.
+fn report_progress(outcome: &FileOutcome, started: Instant) {
+    // One line per file as it finishes, so a long run shows its progress
+    // instead of staying silent until the summary.
+    let status = match outcome.status {
+        ObservedStatus::Pass => "pass",
+        ObservedStatus::Fail => "fail",
+        ObservedStatus::Skip => "skip",
+    };
+    eprintln!(
+        "runner: {status} {}: {} tests, {} passed, {} failed, {} timed out, {:.1}s",
+        outcome.path,
+        outcome.tests,
+        outcome.passed,
+        outcome.failed,
+        outcome.timeouts,
+        started.elapsed().as_secs_f64()
+    );
 }
 
 /// Builds a skip record.
@@ -741,10 +842,6 @@ fn run_scripts(
     reporting_endpoints: Option<&str>,
     report_to: Option<&str>,
 ) -> FileOutcome {
-    if extraction.module {
-        return skipped(path, "ES module test needs module loading");
-    }
-
     let mut harness = None;
     // The driver script of the suite must run before `collect()`: the harness
     // fills its commands there, and a test body calls them at once.
@@ -891,7 +988,10 @@ fn run_scripts(
     if let Some(report_to) = report_to {
         let source = format!("document.__zipReportTo = {report_to:?};");
         if let Err(error) = realm.eval(&source) {
-            return failure(path, format!("cannot set the document report-to header: {error}"));
+            return failure(
+                path,
+                format!("cannot set the document report-to header: {error}"),
+            );
         }
     }
     if upgrade_insecure
@@ -933,10 +1033,11 @@ fn run_scripts(
     let expired = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let stop = done.clone();
     let fired = expired.clone();
-    let watchdog = std::thread::spawn(move || {
+    let limit = file_time_limit();
+    let watchdog = thread::spawn(move || {
         let step = Duration::from_millis(100);
         let mut waited = Duration::ZERO;
-        while waited < FILE_TIME_LIMIT {
+        while waited < limit {
             if stop.load(std::sync::atomic::Ordering::Relaxed) {
                 return;
             }
@@ -958,7 +1059,7 @@ fn run_scripts(
             path,
             format!(
                 "the file ran longer than {} seconds",
-                FILE_TIME_LIMIT.as_secs()
+                limit.as_secs()
             ),
         );
     }
@@ -1432,7 +1533,17 @@ fn is_loopback_authority(authority: &str) -> bool {
 ///
 /// A slow script file can take about three minutes alone and longer while
 /// other builds share the machine, so the limit leaves room above that.
-const FILE_TIME_LIMIT: Duration = Duration::from_secs(300);
+/// Default limit for one file, in seconds.
+const DEFAULT_FILE_TIME_LIMIT: u64 = 300;
+
+/// Wall-clock limit for one file, in seconds. The run sets it from its options
+/// before a worker thread reads it.
+static FILE_TIME_LIMIT_SECS: AtomicU64 = AtomicU64::new(DEFAULT_FILE_TIME_LIMIT);
+
+/// Returns the wall-clock limit for one file.
+fn file_time_limit() -> Duration {
+    Duration::from_secs(FILE_TIME_LIMIT_SECS.load(Ordering::Relaxed))
+}
 
 /// Reads the image files that the `img` elements of a document name.
 ///
@@ -1549,6 +1660,15 @@ fn run_realm(
         // responses that arrived and settles their promises, so a `fetch` test
         // sees them between timer steps.
         let settled = realm.pump();
+        // Ensure microtasks run so promise state changes (e.g., AudioContext
+        // statechange events) are processed even without a platform task.
+        realm.run_microtasks();
+        match evaluate(realm, "__zipGetLog()") {
+            Ok(Some(logs)) if !logs.is_empty() => eprintln!("[CONSOLE] {}", logs),
+            Ok(Some(_)) => eprintln!("[CONSOLE] (empty log)"),
+            Ok(None) => eprintln!("[CONSOLE] __zipGetLog returned undefined"),
+            Err(e) => eprintln!("[CONSOLE] ERROR: {}", e),
+        }
         // Only a timer with no delay runs now; a delayed one waits, because a
         // browser would wait too. Every turn still evaluates, so V8 runs the
         // microtask queue of a promise chain that can finish the test.
@@ -1560,6 +1680,20 @@ fn run_realm(
         } else {
             evaluate(realm, "0;")?
         };
+        realm.run_microtasks();
+        // Capture console logs for debugging
+        if let Ok(Some(logs)) = evaluate(realm, "__zipGetLog()") {
+            if !logs.is_empty() {
+                eprintln!("[CONSOLE] {}", logs);
+            }
+        }
+        // Capture console logs for debugging
+        match evaluate(realm, "__zipGetLog()") {
+            Ok(Some(logs)) if !logs.is_empty() => eprintln!("[CONSOLE] {}", logs),
+            Ok(Some(_)) => eprintln!("[CONSOLE] (empty log)"),
+            Ok(None) => eprintln!("[CONSOLE] __zipGetLog returned undefined"),
+            Err(e) => eprintln!("[CONSOLE] ERROR: {}", e),
+        }
         let state =
             evaluate(realm, "__zipHarness.debug();")?.unwrap_or_else(|| "0,0,0,0,-1".to_owned());
         let pending = evaluate(realm, "__zipHarness.pending();")?
@@ -1602,6 +1736,13 @@ fn run_realm(
             let due = evaluate(realm, "__zipHarness.due();")?.is_some_and(|value| value == "1");
             if due {
                 let _ = evaluate(realm, "__zipHarness.stepDue();")?;
+                realm.run_microtasks();
+                match evaluate(realm, "__zipGetLog()") {
+                    Ok(Some(logs)) if !logs.is_empty() => eprintln!("[CONSOLE] {}", logs),
+                    Ok(Some(_)) => eprintln!("[CONSOLE] (empty log)"),
+                    Ok(None) => eprintln!("[CONSOLE] __zipGetLog returned undefined"),
+                    Err(e) => eprintln!("[CONSOLE] ERROR: {}", e),
+                }
             } else {
                 std::thread::sleep(Duration::from_millis(1));
             }
@@ -1617,6 +1758,13 @@ fn run_realm(
         // time; the order between timers stays the order of their delays.
         if delay > 0 && stall >= DELAYED_AFTER {
             let _ = evaluate(realm, "__zipHarness.step();")?;
+            realm.run_microtasks();
+            match evaluate(realm, "__zipGetLog()") {
+                Ok(Some(logs)) if !logs.is_empty() => eprintln!("[CONSOLE] {}", logs),
+                Ok(Some(_)) => eprintln!("[CONSOLE] (empty log)"),
+                Ok(None) => eprintln!("[CONSOLE] __zipGetLog returned undefined"),
+                Err(e) => eprintln!("[CONSOLE] ERROR: {}", e),
+            }
             stall = 0;
             continue;
         }

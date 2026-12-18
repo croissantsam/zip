@@ -194,6 +194,19 @@ const CLASSES: &str = r#"
     return CLASSIC[name] === true;
   }
 
+  function moduleType(node) {
+    var type = node.getAttribute('type');
+    if (type === null) {
+      return false;
+    }
+    var raw = String(type);
+    if (raw === '') {
+      return false;
+    }
+    var name = raw.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '').toLowerCase();
+    return name === 'module';
+  }
+
   function javascriptMime(essence) {
     return essence !== '' && CLASSIC[essence] === true;
   }
@@ -432,6 +445,10 @@ const CLASSES: &str = r#"
     } else if (name === 'img' ||
         (name === 'image' && node.namespaceURI === 'http://www.w3.org/2000/svg')) {
       startImageLoad(node);
+    } else if (name === 'audio' || name === 'video') {
+      if (typeof globalThis.__zipStartMediaLoad === 'function') {
+        globalThis.__zipStartMediaLoad(node);
+      }
     } else if (name === 'use' && node.namespaceURI === 'http://www.w3.org/2000/svg') {
       startUseLoad(node);
     }
@@ -560,6 +577,9 @@ const CLASSES: &str = r#"
   // script asks the host loader synchronously; a type that blocks execution,
   // a missing source and an empty body give null. Used by the live parser,
   // which has to run a classic script before it reads the next token.
+  //
+  // Returns an object with { text, isModule } for module scripts, or just the
+  // text string for classic scripts, or null if the script doesn't run.
   globalThis.__zipParserScriptText = function (node) {
     if (node === null || typeof node !== 'object' || node.nodeType !== 1 ||
         node.localName !== 'script') {
@@ -570,7 +590,8 @@ const CLASSES: &str = r#"
     if (space !== XHTML && space !== SVG) {
       return null;
     }
-    if (!classicType(node)) {
+    var isModule = moduleType(node);
+    if (!classicType(node) && !isModule) {
       return null;
     }
     if (node.isConnected !== true) {
@@ -629,7 +650,7 @@ const CLASSES: &str = r#"
         fireScriptErrorLater(node);
         return null;
       }
-      return text === '' ? null : text;
+      return { text: text === '' ? null : text, isModule: isModule };
     }
     var inline = scriptText(node);
     if (inline === '') return null;
@@ -649,7 +670,7 @@ const CLASSES: &str = r#"
       }
       if (position) scriptDocument.__zipCurrentScriptPosition = position;
     }
-    return inline;
+    return { text: inline, isModule: isModule };
   };
 
   // The fetch options of a subresource whose element reflects `crossorigin`.
@@ -830,7 +851,8 @@ const CLASSES: &str = r#"
         globalThis.__zipStreamPrepareScript(node) === true) {
       return;
     }
-    if (!classicType(node)) {
+    var isModule = moduleType(node);
+    if (!classicType(node) && !isModule) {
       return;
     }
     var external = externalSource(node);
@@ -869,7 +891,62 @@ const CLASSES: &str = r#"
     if (inlineDocument !== null && inlineDocument !== undefined) {
       inlineDocument.__zipCurrentScriptURL = '';
     }
-    run(node, text);
+    if (isModule) {
+      runModule(node, text, inlineDocument);
+    } else {
+      run(node, text);
+    }
+  }
+
+  // Runs the text as a module script of the realm of the document of `node`.
+  // A module script that throws leaves the rest of the insertion alone.
+  function runModule(node, text, document) {
+    var view = document === null || document === undefined
+      ? null : document.defaultView;
+    var savedImportPolicy = globalThis.__zipScriptImportPolicy;
+    var ownImportPolicy = '';
+    try {
+      ownImportPolicy = referrerPolicyFor(node);
+    } catch (error) {}
+    globalThis.__zipScriptImportPolicy = ownImportPolicy;
+    var scriptDocument = null;
+    if (document !== null && document !== undefined &&
+        typeof globalThis.__zipEnterCurrentScript === 'function') {
+      scriptDocument = globalThis.__zipEnterCurrentScript(node);
+    }
+    try {
+      // Get the base URL for resolving imports
+      var base = document && document.baseURI ? document.baseURI : '';
+      if (!base && typeof globalThis.location === 'object' && globalThis.location.href) {
+        base = globalThis.location.href;
+      }
+      // Get the page URL
+      var page = document && document.URL ? document.URL : '';
+      if (!page && typeof globalThis.location === 'object' && globalThis.location.href) {
+        page = globalThis.location.href;
+      }
+      var runner = globalThis.__zipEvalModuleScript;
+      if (typeof runner === 'function') {
+        var result = runner(node, text, base, page, ownImportPolicy);
+        if (result !== undefined && result !== null) {
+          throw new Error(String(result));
+        }
+      } else {
+        throw new Error('Module evaluation not supported');
+      }
+    } catch (error) {
+      report(error, view);
+    } finally {
+      if (scriptDocument !== null &&
+          typeof globalThis.__zipLeaveCurrentScript === 'function') {
+        globalThis.__zipLeaveCurrentScript(scriptDocument);
+      }
+      if (savedImportPolicy === undefined) {
+        delete globalThis.__zipScriptImportPolicy;
+      } else {
+        globalThis.__zipScriptImportPolicy = savedImportPolicy;
+      }
+    }
   }
 
   // Runs the text as a classic script of the realm of the document of `node`.
@@ -1232,6 +1309,7 @@ const CLASSES: &str = r#"
       return;
     }
     var source = selected.url;
+    var fromSrcset = selected.fromSrcset === true;
     var rawSource = null;
     try { rawSource = node.getAttribute('src'); } catch (error) { rawSource = null; }
     var cspStack = null;
@@ -1279,7 +1357,15 @@ const CLASSES: &str = r#"
     }
     var document = node.ownerDocument || globalThis.document;
     var fetchUrl = url;
-    if (/^http:\/\//i.test(url) && document &&
+    var srcsetBlocked = false;
+    if (fromSrcset && typeof globalThis.__zipMixedContentURL === 'function') {
+      var mixedSrcset = globalThis.__zipMixedContentURL(url, 'image-srcset', document);
+      if (mixedSrcset === null) {
+        srcsetBlocked = true;
+      } else {
+        fetchUrl = mixedSrcset;
+      }
+    } else if (/^http:\/\//i.test(url) && document &&
         document.__zipUpgradeInsecureRequests === true) {
       fetchUrl = 'https://' + url.slice(7);
     } else if (/^http:\/\//i.test(url) && document &&
@@ -1310,6 +1396,11 @@ const CLASSES: &str = r#"
       var now = owner && typeof owner.__zipLoadEpoch === 'number'
         ? owner.__zipLoadEpoch : 0;
       return now === state.epoch;
+    }
+    if (srcsetBlocked) {
+      state.complete = true;
+      if (current()) fireImageEvent(node, 'error');
+      return;
     }
     if (node.__zipCSPPendingStack) {
       cspStack = node.__zipCSPPendingStack;
@@ -1419,6 +1510,9 @@ const CLASSES: &str = r#"
         typeof document_.querySelectorAll !== 'function') {
       return;
     }
+    if (typeof globalThis.__zipDetailsParse === 'function') {
+      globalThis.__zipDetailsParse(document_);
+    }
     var nodes;
     try {
       nodes = document_.querySelectorAll('iframe,frame,object,embed');
@@ -1451,6 +1545,10 @@ const CLASSES: &str = r#"
           globalThis.__zipFrameInsert(child);
         }
       } else {
+        if ((name === 'audio' || name === 'video') &&
+            typeof globalThis.__zipStartMediaLoad === 'function') {
+          globalThis.__zipStartMediaLoad(child);
+        }
         startImageLoad(child);
       }
     }
@@ -1535,6 +1633,18 @@ const CLASSES: &str = r#"
         if (child.nodeType === 1 && (child.localName === 'img' ||
             (child.localName === 'image' && child.namespaceURI === 'http://www.w3.org/2000/svg'))) {
           startImageLoad(child);
+        }
+        if (child.nodeType === 1 &&
+            (child.localName === 'audio' || child.localName === 'video')) {
+          if (typeof globalThis.__zipStartMediaLoad === 'function') {
+            globalThis.__zipStartMediaLoad(child);
+          }
+        } else if (child.nodeType === 1 && child.localName === 'source' &&
+            child.parentNode !== null && child.parentNode !== undefined &&
+            (child.parentNode.localName === 'audio' ||
+             child.parentNode.localName === 'video') &&
+            typeof globalThis.__zipStartMediaLoad === 'function') {
+          globalThis.__zipStartMediaLoad(child.parentNode);
         }
         if (child.nodeType === 1 && child.localName === 'use' &&
             child.namespaceURI === 'http://www.w3.org/2000/svg') {
@@ -1653,6 +1763,7 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
         script_set_force_async,
     );
     super::bindings::set_function(scope, global, "__zipLoadScriptSource", load_script_source);
+    super::bindings::set_function(scope, global, "__zipEvalModuleScript", eval_module_script);
     Ok(())
 }
 
@@ -1724,7 +1835,72 @@ fn load_script_source(
     return_value.set(array.into());
 }
 
-/// Returns whether the script element already started.
+/// Evaluates an inline module script in the current realm.
+///
+/// Arguments:
+/// - 0: the script element (Node wrapper)
+/// - 1: the module source text (string)
+///
+/// The function reads baseURI, URL, and referrer policy from the document
+/// of the script element.
+///
+/// Returns an error message string if evaluation fails, or undefined on success.
+fn eval_module_script(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let node = arguments.get(0);
+    let source = arguments.get(1).to_rust_string_lossy(scope);
+
+    // Get the document of the script element
+    let global = scope.get_current_context().global(scope);
+    let document_obj = if let Some(node_obj) = node.to_object(scope) {
+        super::bindings::string(scope, "ownerDocument")
+            .and_then(|key| node_obj.get(scope, key.into()))
+    } else {
+        None
+    }
+    .or_else(|| {
+        super::bindings::string(scope, "document").and_then(|key| global.get(scope, key.into()))
+    })
+    .and_then(|v| v.to_object(scope));
+
+    let (base, page, policy) = if let Some(document) = document_obj {
+        let base = super::bindings::string(scope, "baseURI")
+            .and_then(|key| document.get(scope, key.into()))
+            .map(|v| v.to_rust_string_lossy(scope))
+            .filter(|s| !s.is_empty())
+            .unwrap_or_default();
+
+        let page = super::bindings::string(scope, "URL")
+            .and_then(|key| document.get(scope, key.into()))
+            .map(|v| v.to_rust_string_lossy(scope))
+            .filter(|s| !s.is_empty() && s != "about:blank")
+            .unwrap_or_else(|| base.clone());
+
+        let policy = super::bindings::string(scope, "__zipReferrerPolicy")
+            .and_then(|key| document.get(scope, key.into()))
+            .map(|v| v.to_rust_string_lossy(scope))
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "strict-origin-when-cross-origin".to_string());
+
+        (base, page, policy)
+    } else {
+        (
+            "".to_string(),
+            "".to_string(),
+            "strict-origin-when-cross-origin".to_string(),
+        )
+    };
+
+    let result = crate::es_modules::evaluate_module(scope, &source, &base, &page, &policy);
+    if let Err(error) = result {
+        if let Some(msg) = string(scope, &error.message) {
+            return_value.set(msg.into());
+        }
+    }
+}
 fn script_has_started(
     scope: &mut PinScope<'_, '_>,
     arguments: FunctionCallbackArguments<'_>,
@@ -1909,6 +2085,41 @@ pub(crate) fn image_attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeId
     })
     .unwrap_or(false);
     if !is_image {
+        return;
+    }
+    let media = super::with_session(|session| {
+        let document = &session.document;
+        let element = document
+            .node(node)
+            .and_then(|node| node.data().as_element())?;
+        if matches!(element.name(), "audio" | "video") {
+            return Some(node);
+        }
+        if element.name() == "source" {
+            let parent = document.node(node)?.parent()?;
+            let parent_element = document.node(parent)?.data().as_element()?;
+            if matches!(parent_element.name(), "audio" | "video") {
+                return Some(parent);
+            }
+        }
+        None
+    })
+    .flatten();
+    if let Some(media_node) = media {
+        let global = scope.get_current_context().global(scope);
+        let Some(key) = string(scope, "__zipStartMediaLoad") else {
+            return;
+        };
+        let Some(hook) = global
+            .get(scope, key.into())
+            .and_then(|value| Local::<v8::Function>::try_from(value).ok())
+        else {
+            return;
+        };
+        let object = node_object(scope, media_node);
+        let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+        let try_catch = try_catch.init();
+        hook.call(&try_catch, global.into(), &[object.into()]);
         return;
     }
     let global = scope.get_current_context().global(scope);
@@ -2127,7 +2338,16 @@ fn subtree_needs_connection(
             let name = element.name();
             if matches!(
                 name,
-                "script" | "iframe" | "frame" | "meta" | "link" | "img" | "style"
+                "script"
+                    | "iframe"
+                    | "frame"
+                    | "meta"
+                    | "link"
+                    | "img"
+                    | "style"
+                    | "audio"
+                    | "video"
+                    | "source"
             ) {
                 return true;
             }

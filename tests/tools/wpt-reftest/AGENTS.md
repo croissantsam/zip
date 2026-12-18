@@ -37,6 +37,9 @@ case a reftest cannot catch on its own: two pages with the same wrong color.
 
 - `run_suite(suite, revision, filter, chrome)`: discovers the cases under one
   scope and records one outcome each.
+- `run_suite_with_jobs(suite, revision, filter, chrome, jobs)`: the same run
+  with `jobs` workers; results stay in path order, so the results file matches
+  a serial run.
 - `Chrome`: the reference browser, with `Chrome::new(binary, references,
   refresh)` and `Chrome::detect()`.
 - `RunSummary`, `Case`, `Outcome`: the records and the results file.
@@ -121,7 +124,7 @@ uses it; a parsing fix goes into the brick, never into this crate.
 ```sh
 cargo fmt -p zip-wpt-reftest -- --check
 cargo clippy -p zip-wpt-reftest --all-targets -- -- -D warnings
-cargo run -p zip-wpt-reftest -- --filter css/css-color \
+cargo run -p zip-wpt-reftest -- --filter css/css-color --jobs 4 \
   --out target/wpt.reftest.results --details
 cargo run -p zip-wpt-reftest -- --filter css/css-color --chromium auto \
   --references target/reftest-references \

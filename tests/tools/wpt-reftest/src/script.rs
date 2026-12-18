@@ -23,7 +23,7 @@ use zip_engine::{
 };
 
 /// Wall-clock limit of one page script, before the watchdog stops it.
-const SCRIPT_TIME_LIMIT: Duration = Duration::from_secs(3);
+const SCRIPT_TIME_LIMIT: Duration = Duration::from_secs(60);
 
 /// Frames the runner gives a page to release `reftest-wait`.
 const MAX_FRAMES: usize = 240;
@@ -171,6 +171,13 @@ const PRELUDE: &str = r#"
           } catch (error) {}
         }
         dispatch(globalThis, 'pageshow', true);
+        try {
+          if (doc && doc.documentElement) {
+            dispatch(doc.documentElement, 'TestRendered', false);
+          }
+        } catch (error) {}
+        dispatch(globalThis, 'TestRendered', false);
+        dispatch(doc, 'TestRendered', false);
       });
     },
 

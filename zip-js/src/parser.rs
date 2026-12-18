@@ -74,6 +74,9 @@ const CLASSES: &str = r#"
           value: document_.doctype === null ? 'BackCompat' : 'CSS1Compat',
           configurable: true
         });
+        if (typeof globalThis.__zipDetailsParse === 'function') {
+          globalThis.__zipDetailsParse(document_);
+        }
       }
       return document_;
     },

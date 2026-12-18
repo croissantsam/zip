@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
-use zip_wpt_harness::run_suite_matching;
+use zip_wpt_harness::{RunOptions, run_suite_with};
 
 const HELP: &str = "\
 Zip WPT browser harness (testharness.js cases)
@@ -18,7 +18,9 @@ Options:
   --suite DIR        WPT checkout (default: tests/wpt)
   --out FILE         Write the results file to FILE (default: stdout)
   --revision PIN     Suite pin for the results file (default: git HEAD)
-  --filter PART      Run only files whose path contains PART
+  --filter PART      Run only files whose path contains PART (repeatable)
+  --jobs N           Run N files at the same time (default: 1)
+  --timeout SECS     Stop one file after SECS seconds (default: 300)
   --details          Print the test counts and first failure of every file
   --failures         Print the first failure of each failed file to stderr
   --serve            Serve DIRECTORY and wait, instead of running it
@@ -40,7 +42,9 @@ struct Options {
     directory: String,
     out: Option<PathBuf>,
     revision: Option<String>,
-    filter: Option<String>,
+    filters: Vec<String>,
+    jobs: usize,
+    timeout: Option<u64>,
     details: bool,
     failures: bool,
     serve: bool,
@@ -82,7 +86,9 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
     let mut directory = None;
     let mut out = None;
     let mut revision = None;
-    let mut filter = None;
+    let mut filters = Vec::new();
+    let mut jobs = 1usize;
+    let mut timeout = None;
     let mut details = false;
     let mut failures = false;
     let mut serve = false;
@@ -105,7 +111,26 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
                 index += 2;
             }
             "--filter" => {
-                filter = Some(value(args, index, "--filter")?.to_owned());
+                filters.push(value(args, index, "--filter")?.to_owned());
+                index += 2;
+            }
+            "--jobs" => {
+                jobs = value(args, index, "--jobs")?
+                    .parse()
+                    .map_err(|_| "--jobs needs a positive number".to_owned())?;
+                if jobs == 0 {
+                    return Err("--jobs needs a positive number".to_owned());
+                }
+                index += 2;
+            }
+            "--timeout" => {
+                let seconds = value(args, index, "--timeout")?
+                    .parse()
+                    .map_err(|_| "--timeout needs a positive number".to_owned())?;
+                if seconds == 0 {
+                    return Err("--timeout needs a positive number".to_owned());
+                }
+                timeout = Some(seconds);
                 index += 2;
             }
             "--details" => {
@@ -144,7 +169,9 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
         directory,
         out,
         revision,
-        filter,
+        filters,
+        jobs,
+        timeout,
         details,
         failures,
         serve,
@@ -165,13 +192,16 @@ fn run(options: &Options) -> Result<(), String> {
         Some(revision) => revision.clone(),
         None => read_revision(&options.suite)?,
     };
-    let summary = run_suite_matching(
-        &options.suite,
-        &options.directory,
-        &revision,
-        options.filter.as_deref(),
-    )
-    .map_err(|error| error.to_string())?;
+    let mut run_options = RunOptions {
+        filters: options.filters.clone(),
+        jobs: options.jobs,
+        ..RunOptions::default()
+    };
+    if let Some(timeout) = options.timeout {
+        run_options.file_time_limit = timeout;
+    }
+    let summary = run_suite_with(&options.suite, &options.directory, &revision, &run_options)
+        .map_err(|error| error.to_string())?;
 
     eprintln!(
         "wpt at {}: {} files, {} passed, {} failed, {} skipped; {} tests: {} passed, {} failed, {} timed out",

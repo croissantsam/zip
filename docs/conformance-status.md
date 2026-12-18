@@ -13,7 +13,7 @@ number, and keep the other sections free of counts.
 Counts from runs on 2026-12-14, 2026-12-15, 2026-12-16 and 2026-12-17, at pin `3d7a5a5`.
 Take new counts from a new run, never from this page.
 
-**WPT progress: 19,053 of 57,209 test files pass whole = 33.3 %.**
+**WPT progress: 19,701 of 57,209 test files pass whole = 34.4 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml` or `.svg` file under `tests/wpt`
 except `tools/`, excluding support and reference files (names with `-ref.`,
@@ -26,10 +26,10 @@ scope. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 19,053 | 33.3 % | — |
-| Fail | 21,696 | 37.9 % | 56.9 % |
-| Skip | 7,916 | 13.8 % | 20.7 % |
-| Not run | 8,544 | 14.9 % | 22.4 % |
+| Pass whole | 19,701 | 34.4 % | — |
+| Fail | 21,700 | 37.9 % | 57.9 % |
+| Skip | 7,264 | 12.7 % | 19.4 % |
+| Not run | 8,544 | 14.9 % | 22.8 % |
 | **Total** | **57,209** | **100 %** | **100 %** |
 
 A skipped file ran in a runner that could not test it. A file that is not run
@@ -39,17 +39,16 @@ has no runner yet.
 
 | Part | Test files | Pass | Fail | Skip | Not run | Remaining | Share of remaining |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `css/` reftests | 18,990 | 5,668 | 9,858 | 3,464 | 0 | 13,322 | 34.9 % |
+| `css/` reftests | 18,990 | 5,668 | 9,858 | 3,464 | 0 | 13,322 | 35.5 % |
 | Areas with no runner | 8,309 | 0 | 0 | 0 | 8,309 | 8,309 | 21.8 % |
-| `css/` testharness | 8,414 | 896 | 7,171 | 112 | 235 | 7,518 | 19.7 % |
-| `html/` outside parser | 8,949 | 3,696 | 3,381 | 1,872 | 0 | 5,253 | 13.8 % |
+| `css/` testharness | 8,414 | 896 | 7,171 | 112 | 235 | 7,518 | 20.0 % |
+| `html/` outside parser | 8,949 | 3,759 | 3,318 | 1,872 | 0 | 5,190 | 13.8 % |
 | `conformance-checkers/` | 4,172 | 4,081 | 0 | 91 | 0 | 91 | 0.2 % |
 | `svg/` | 1,587 | 837 | 2 | 748 | 0 | 750 | 2.0 % |
 | `referrer-policy/` | 1,483 | 1,482 | 0 | 1 | 0 | 1 | 0.0 % |
 | `content-security-policy/` | 899 | 626 | 261 | 12 | 0 | 273 | 0.7 % |
-| `mathml/` | 500 | 5 | 212 | 283 | 0 | 495 | 1.3 % |
+| `mathml/` | 500 | 206 | 276 | 18 | 0 | 294 | 0.8 % |
 | `navigation-api/` | 494 | 277 | 171 | 46 | 0 | 217 | 0.6 % |
-| `mixed-content/` | 387 | 0 | 0 | 387 | 0 | 387 | 1.0 % |
 | `shadow-dom/` | 396 | 71 | 271 | 54 | 0 | 325 | 0.9 % |
 | `webvtt/` | 328 | 0 | 74 | 254 | 0 | 328 | 0.9 % |
 | `service-workers/` | 278 | 0 | 3 | 275 | 0 | 278 | 0.7 % |
@@ -61,7 +60,7 @@ has no runner yet.
 | `domparsing/` | 96 | 85 | 10 | 1 | 0 | 11 | 0.0 % |
 | `webaudio/` | 301 | 300 | 0 | 1 | 0 | 1 | 0.0 % |
 | `url/` | 6 | 5 | 1 | 0 | 0 | 1 | 0.0 % |
-| **Total** | **57,209** | **19,053** | **21,696** | **7,916** | **8,544** | **38,156** | **100 %** |
+| **Total** | **57,209** | **19,701** | **21,700** | **7,264** | **8,544** | **37,508** | **100 %** |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:
@@ -88,7 +87,7 @@ are 0 and Remaining equals Test files throughout:
 | `pointerevents/` | 194 | 0 | 0 | 0 | 194 | 194 | 0.5 % |
 | `accname/` | 181 | 0 | 0 | 0 | 181 | 181 | 0.5 % |
 | `webxr/` | 174 | 0 | 0 | 0 | 174 | 174 | 0.5 % |
-| `core-aam/` | 169 | 0 | 0 | 0 | 169 | 169 | 0.4 % |
+| `core-aam/` | 169 | 0 | 0 | 0 | 169 | 169 | 0.5 % |
 | `intersection-observer/` | 164 | 0 | 0 | 0 | 164 | 164 | 0.4 % |
 | `web-animations/` | 162 | 0 | 0 | 0 | 162 | 162 | 0.4 % |
 | `selection/` | 157 | 0 | 0 | 0 | 157 | 157 | 0.4 % |
@@ -121,7 +120,7 @@ are 0 and Remaining equals Test files throughout:
 | `mediacapture-streams/` | 60 | 0 | 0 | 0 | 60 | 60 | 0.2 % |
 | `signed-exchange/` | 60 | 0 | 0 | 0 | 60 | 60 | 0.2 % |
 | `navigation-timing/` | 59 | 0 | 0 | 0 | 59 | 59 | 0.2 % |
-| `long-animation-frame/` | 57 | 0 | 0 | 0 | 57 | 57 | 0.1 % |
+| `long-animation-frame/` | 57 | 0 | 0 | 0 | 57 | 57 | 0.2 % |
 | `quirks/` | 56 | 0 | 0 | 0 | 56 | 56 | 0.1 % |
 | `paint-timing/` | 55 | 0 | 0 | 0 | 55 | 55 | 0.1 % |
 | `close-watcher/` | 53 | 0 | 0 | 0 | 53 | 53 | 0.1 % |
@@ -168,9 +167,9 @@ are 0 and Remaining equals Test files throughout:
 | `requestidlecallback/` | 20 | 0 | 0 | 0 | 20 | 20 | 0.1 % |
 | `secure-payment-confirmation/` | 20 | 0 | 0 | 0 | 20 | 20 | 0.1 % |
 | `worklets/` | 20 | 0 | 0 | 0 | 20 | 20 | 0.1 % |
-| `entries-api/` | 19 | 0 | 0 | 0 | 19 | 19 | 0.0 % |
-| `performance-timeline/` | 19 | 0 | 0 | 0 | 19 | 19 | 0.0 % |
-| `shape-detection/` | 19 | 0 | 0 | 0 | 19 | 19 | 0.0 % |
+| `entries-api/` | 19 | 0 | 0 | 0 | 19 | 19 | 0.1 % |
+| `performance-timeline/` | 19 | 0 | 0 | 0 | 19 | 19 | 0.1 % |
+| `shape-detection/` | 19 | 0 | 0 | 0 | 19 | 19 | 0.1 % |
 | `longtask-timing/` | 17 | 0 | 0 | 0 | 17 | 17 | 0.0 % |
 | `picture-in-picture/` | 17 | 0 | 0 | 0 | 17 | 17 | 0.0 % |
 | `remote-playback/` | 17 | 0 | 0 | 0 | 17 | 17 | 0.0 % |

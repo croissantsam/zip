@@ -107,6 +107,8 @@ pub(crate) fn open_frame_realm<'s>(
                 context.set_security_token(token);
             }
             super::bindings::install_with_root(scope, context, Some(root))?;
+            super::mixed::install(scope)?;
+            super::media::install(scope)?;
             super::crypto::install(scope)?;
             super::named::install(scope)?;
             super::custom_elements::install(scope)?;
@@ -616,6 +618,8 @@ impl<'a> ScriptRealm<'a> {
                 context.set_security_token(token);
             }
             let installed = super::bindings::install(scope, context)
+                .and_then(|()| super::mixed::install(scope))
+                .and_then(|()| super::media::install(scope))
                 .and_then(|()| super::crypto::install(scope))
                 .and_then(|()| super::named::install(scope))
                 .and_then(|()| super::custom_elements::install(scope))
@@ -712,6 +716,19 @@ impl<'a> ScriptRealm<'a> {
             scope.perform_microtask_checkpoint();
         }
         count
+    }
+
+    /// Runs a microtask checkpoint in the realm.
+    ///
+    /// This processes the microtask queue, resolving promises and running
+    /// any queued microtasks. Useful for tests that need to advance promise
+    /// state without a timer step.
+    pub fn run_microtasks(&mut self) {
+        let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut self.isolate));
+        let scope = &mut handle_scope.init();
+        let context = Local::new(scope, &self.context);
+        let scope = &mut v8::ContextScope::new(scope, context);
+        scope.perform_microtask_checkpoint();
     }
 
     /// Parses `html` as the page document and runs its scripts as the parser

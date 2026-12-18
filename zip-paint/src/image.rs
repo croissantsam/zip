@@ -119,7 +119,7 @@ impl RgbaImage {
     }
 
     /// Sets one pixel, and does nothing outside the image.
-    pub(crate) fn set_pixel(&mut self, x: u32, y: u32, rgba: [u8; 4]) {
+    pub fn set_pixel(&mut self, x: u32, y: u32, rgba: [u8; 4]) {
         if x >= self.width || y >= self.height {
             return;
         }
@@ -133,6 +133,53 @@ impl RgbaImage {
         if let Some(pixel) = offset.and_then(|offset| self.pixels.get_mut(offset..offset + 4)) {
             pixel.copy_from_slice(&rgba);
         }
+    }
+
+    /// Returns a copy scaled to the given size with nearest-neighbor sampling.
+    ///
+    /// Returns `None` when either side is zero, the source is empty, or the
+    /// result does not fit in memory.
+    #[must_use]
+    pub fn scaled_nearest(&self, width: u32, height: u32) -> Option<Self> {
+        if width == 0 || height == 0 || self.width == 0 || self.height == 0 {
+            return None;
+        }
+        let mut result = Self::new(width, height)?;
+        for y in 0..height {
+            let source_y = (u64::from(y) * u64::from(self.height) / u64::from(height))
+                .min(u64::from(self.height - 1)) as u32;
+            for x in 0..width {
+                let source_x = (u64::from(x) * u64::from(self.width) / u64::from(width))
+                    .min(u64::from(self.width - 1)) as u32;
+                if let Some(pixel) = self.pixel(source_x, source_y) {
+                    result.set_pixel(x, y, pixel);
+                }
+            }
+        }
+        Some(result)
+    }
+
+    /// Returns a copy of one rectangular region of the image.
+    ///
+    /// Returns `None` when the region is empty, lies outside the image, or
+    /// does not fit in memory.
+    #[must_use]
+    pub fn crop(&self, left: u32, top: u32, width: u32, height: u32) -> Option<Self> {
+        if width == 0 || height == 0 || left >= self.width || top >= self.height {
+            return None;
+        }
+        if left.checked_add(width)? > self.width || top.checked_add(height)? > self.height {
+            return None;
+        }
+        let mut result = Self::new(width, height)?;
+        for y in 0..height {
+            for x in 0..width {
+                if let Some(pixel) = self.pixel(left + x, top + y) {
+                    result.set_pixel(x, y, pixel);
+                }
+            }
+        }
+        Some(result)
     }
 
     /// Returns one pixel, or `None` outside the image.

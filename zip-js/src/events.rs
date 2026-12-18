@@ -711,6 +711,29 @@ const EVENTS: &str = r#"
       path.push(current);
       current = parentOf(current, state.composed);
     }
+    // A trusted mouse event or click does not reach a disabled form control
+    // or its ancestors. A child below a disabled control still receives it.
+    var clickFilterActive = state.trusted === true ||
+      (state.type === 'click' && globalThis.__zipClickInProgress !== null &&
+       globalThis.__zipClickInProgress !== undefined);
+    if (clickFilterActive &&
+        (state.type === 'mousedown' || state.type === 'mouseup' ||
+         state.type === 'click' || state.type === 'dblclick') &&
+        typeof globalThis.__zipDisabledMouseTarget === 'function') {
+      var disabledAt = -1;
+      for (var disabledIndex = 0; disabledIndex < path.length; disabledIndex += 1) {
+        if (globalThis.__zipDisabledMouseTarget(path[disabledIndex]) === true) {
+          disabledAt = disabledIndex;
+          break;
+        }
+      }
+      if (disabledAt === 0) {
+        state.target = null;
+        state.path = [];
+        return true;
+      }
+      if (disabledAt > 0) path = path.slice(0, disabledAt);
+    }
     // The window is the last target of the page document, as the DOM path has
     // it. A document a script made has no window of its own.
     if (path[path.length - 1] === documentTarget) path.push(globalThis);
@@ -1534,11 +1557,36 @@ const EVENTS: &str = r#"
     getter(MessageEvent.prototype, name, field(name));
   });
 
+  function ToggleEvent(type, eventInitDict) {
+    if (!(this instanceof ToggleEvent)) {
+      throw new TypeError("Failed to construct 'ToggleEvent': constructor requires 'new'.");
+    }
+    if (arguments.length < 1) throw noType('ToggleEvent');
+    var init = dictionary(eventInitDict);
+    Event.call(this, type, init);
+    var state = states.get(this);
+    state.oldState = String(member(init, 'oldState', ''));
+    state.newState = String(member(init, 'newState', ''));
+    state.source = member(init, 'source', null);
+  }
+
+  ToggleEvent.prototype = Object.create(Event.prototype);
+  Object.defineProperty(ToggleEvent.prototype, 'constructor', {
+    value: ToggleEvent, writable: true, configurable: true
+  });
+  Object.defineProperty(ToggleEvent.prototype, Symbol.toStringTag, {
+    value: 'ToggleEvent', configurable: true
+  });
+  ['oldState', 'newState', 'source'].forEach(function (name) {
+    getter(ToggleEvent.prototype, name, field(name));
+  });
+
   globalThis.Event = Event;
   // The realm keeps its own constructor, so a page that deletes the global
   // `Event` still receives the events the engine makes.
   globalThis.__zipEventClass = Event;
   globalThis.CustomEvent = CustomEvent;
+  globalThis.ToggleEvent = ToggleEvent;
 
   // `ProgressEvent` is the event of a request that moves bytes. `xhr` builds
   // its progress events here so that a page can check them with `instanceof`.
@@ -1602,7 +1650,7 @@ const EVENTS: &str = r#"
     value: function (kind, type, init, target) {
       var event = kind === 'progress'
         ? new ProgressEvent(type, init)
-        : new Event(type, init);
+        : (kind === 'toggle' ? new ToggleEvent(type, init) : new Event(type, init));
       var state = stateOf(event);
       state.trusted = true;
       state.freshTrust = true;
@@ -1822,7 +1870,8 @@ const EVENTS: &str = r#"
     'onended', 'onstatechange', 'oncomplete', 'onprocessorerror', 'onsinkchange',
     'onplay', 'onplaying', 'onpause', 'onloadeddata', 'oncanplay', 'ontimeupdate',
     'onvolumechange', 'onseeking', 'onseeked', 'onwaiting', 'onstalled', 'onemptied',
-    'onloadstart', 'ondurationchange', 'onratechange', 'onprogress', 'onabort', 'onsuspend'
+    'onloadstart', 'ondurationchange', 'onratechange', 'onprogress', 'onabort', 'onsuspend',
+    'oncanplaythrough', 'onloadedmetadata'
   ];
 
   var WINDOW_HANDLERS = new Map();
@@ -2247,6 +2296,18 @@ const EVENTS: &str = r#"
     this.binaryType = 'blob';
     var self = this;
     var doc = cspDocumentForNetwork();
+    if (typeof globalThis.__zipMixedContentURL === 'function') {
+      var mixedHref = globalThis.__zipMixedContentURL(href, 'websocket', doc);
+      if (mixedHref === null) {
+        this.readyState = 3;
+        setTimeout(function () {
+          self.dispatchEvent(new Event('error'));
+          self.dispatchEvent(new Event('close'));
+        }, 0);
+        return;
+      }
+      href = mixedHref;
+    }
     var checkUrl = href;
     if (checkUrl.slice(0, 5) === 'ws://') checkUrl = 'http://' + checkUrl.slice(5);
     else if (checkUrl.slice(0, 6) === 'wss://') checkUrl = 'https://' + checkUrl.slice(6);
@@ -2282,9 +2343,22 @@ const EVENTS: &str = r#"
         }
       } catch (error) {}
     }
-    this.readyState = 1;
     setTimeout(function () {
-      if (self.readyState === 1) self.dispatchEvent(new Event('open'));
+      if (self.readyState !== 0) return;
+      var reply = null;
+      if (typeof globalThis.__zipWebSocketEcho === 'function') {
+        try { reply = globalThis.__zipWebSocketEcho(href, 'echo'); }
+        catch (error) { reply = null; }
+      }
+      if (reply === null || reply === undefined) {
+        self.readyState = 3;
+        self.dispatchEvent(new Event('error'));
+        self.dispatchEvent(new Event('close'));
+        return;
+      }
+      self.readyState = 1;
+      self.dispatchEvent(new Event('open'));
+      self.dispatchEvent(new MessageEvent('message', {data: String(reply)}));
     }, 0);
   }
   WebSocket.prototype = Object.create(EventTarget.prototype);

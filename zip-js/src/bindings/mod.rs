@@ -128,6 +128,7 @@ pub(crate) fn hide_interfaces(scope: &mut PinScope<'_, '_>) -> Result<(), Script
     const NAMES: &[&str] = &[
         "Event",
         "CustomEvent",
+        "ToggleEvent",
         "SecurityPolicyViolationEvent",
         "Origin",
         "EventTarget",
@@ -155,6 +156,7 @@ pub(crate) fn hide_interfaces(scope: &mut PinScope<'_, '_>) -> Result<(), Script
         "NodeList",
         "NamedNodeMap",
         "HTMLCollection",
+        "HTMLAllCollection",
         "HTMLFormControlsCollection",
         "RadioNodeList",
         "DOMTokenList",

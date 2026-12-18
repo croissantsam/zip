@@ -3544,14 +3544,9 @@ fail html/dom/documents/resource-metadata-management/document-promises-with-docu
 fail html/dom/documents/resource-metadata-management/document-promises-with-document-open.tentative.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.8s
 fail html/dom/documents/resource-metadata-management/document-promises.tentative.html @wpt.html 8 tests, 2 passed, 6 failed, 0 timed out, 0.8s
 skip html/dom/elements/global-attributes/cdata-iframe.xhtml @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/dom/elements/global-attributes/dir-assorted.window.js @wpt.html 41 tests, 36 passed, 5 failed, 0 timed out, 0.7s
-fail html/dom/elements/global-attributes/dir-auto-div-append-child.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
-fail html/dom/elements/global-attributes/dir-auto-dynamic-changes.window.js @wpt.html 21 tests, 6 passed, 15 failed, 0 timed out, 1.1s
 skip html/dom/elements/global-attributes/dir-auto-dynamic-simple-dataChange.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/dom/elements/global-attributes/dir-auto-dynamic-simple-replace.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/dom/elements/global-attributes/dir-auto-dynamic-simple-textContent.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/dom/elements/global-attributes/dir-auto-form-associated.window.js @wpt.html 22 tests, 11 passed, 11 failed, 0 timed out, 0.7s
-fail html/dom/elements/global-attributes/dir-bdi-script.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.6s
 skip html/dom/elements/global-attributes/dir-shadow-01.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/dom/elements/global-attributes/dir-shadow-02.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/dom/elements/global-attributes/dir-shadow-03.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -3594,7 +3589,6 @@ skip html/dom/elements/global-attributes/dir-shadow-39.html @wpt.html 0 tests, 0
 skip html/dom/elements/global-attributes/dir-shadow-40.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/dom/elements/global-attributes/dir-shadow-41.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/dom/elements/global-attributes/dir-shadow-42.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/dom/elements/global-attributes/dir-slots-directionality.html @wpt.html 17 tests, 7 passed, 10 failed, 0 timed out, 1.7s
 skip html/dom/elements/global-attributes/dir_auto-EN-L.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/dom/elements/global-attributes/dir_auto-EN-R.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/dom/elements/global-attributes/dir_auto-L.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -3678,10 +3672,8 @@ skip html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatti
 skip html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009a.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009b.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009c.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/dom/elements/the-innertext-and-outertext-properties/getter.html @wpt.html 276 tests, 264 passed, 12 failed, 0 timed out, 1.9s
 skip html/dom/elements/the-innertext-and-outertext-properties/innertext-domnoderemoved-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/dom/elements/the-innertext-and-outertext-properties/innertext-optgroup-document-child-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html @wpt.html 948 tests, 873 passed, 75 failed, 0 timed out, 14.8s
 fail html/dom/historical.html @wpt.html 13 tests, 8 passed, 5 failed, 0 timed out, 0.5s
 skip html/dom/idlharness.any.js @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/dom/idlharness.https.html @wpt.html 6156 tests, 3493 passed, 2663 failed, 0 timed out, 13.0s
@@ -3764,8 +3756,6 @@ fail html/dom/render-blocking/script-inserted-style-element.html @wpt.html 2 tes
 fail html/dom/render-blocking/script-inserted-stylesheet-link.html @wpt.html 2 tests, 0 passed, 1 failed, 1 timed out, 1.2s
 fail html/dom/self-origin.sub.html @wpt.html 1 tests, 1 passed, 0 failed, 0 timed out, 1.3s
 fail html/dom/usvstring-reflection.https.html @wpt.html 19 tests, 11 passed, 8 failed, 0 timed out, 0.4s
-fail html/editing/activation/click-bail-on-disabled.html @wpt.html 4 tests, 2 passed, 2 failed, 0 timed out, 0.5s
-fail html/editing/activation/click_checkbox.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.0s
 skip html/editing/dnd/canvas/003-1.xhtml @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/editing/dnd/canvas/003.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.5s
 skip html/editing/dnd/canvas/004.xhtml @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -4700,9 +4690,6 @@ skip html/editing/editing-0/spelling-and-grammar-checking/spelling-markers-009.h
 skip html/editing/editing-0/spelling-and-grammar-checking/spelling-markers-010.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/editing/editing-0/spelling-and-grammar-checking/user-interaction-editing-spellcheck.html @wpt.html 3 tests, 0 passed, 3 failed, 0 timed out, 0.3s
 fail html/editing/editing-0/writing-suggestions/writingsuggestions.html @wpt.html 80 tests, 6 passed, 74 failed, 0 timed out, 0.9s
-fail html/editing/focus/focus-management/active-element.html @wpt.html 3 tests, 2 passed, 1 failed, 0 timed out, 0.8s
-fail html/editing/focus/focus-management/focusing-disconnected-noop.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
-fail html/editing/focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-event.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
 fail html/editing/the-hidden-attribute/beforematch-attribute-removal-001.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.0s
 fail html/editing/the-hidden-attribute/beforematch-attribute-removal-002.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 0.9s
 fail html/editing/the-hidden-attribute/beforematch-element-fragment-navigation.html @wpt.html 10 tests, 1 passed, 9 failed, 0 timed out, 0.3s
@@ -4728,11 +4715,6 @@ fail html/editing/the-hidden-attribute/hidden-until-found-and-details.html @wpt.
 fail html/editing/the-hidden-attribute/hidden-until-found-text-fragment.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
 fail html/infrastructure/common-dom-interfaces/collections/detached-root-gc.html @wpt.html 11 tests, 5 passed, 6 failed, 0 timed out, 1.1s
 fail html/infrastructure/common-dom-interfaces/collections/domstringlist.html @wpt.html 4 tests, 0 passed, 4 failed, 0 timed out, 0.4s
-fail html/infrastructure/common-dom-interfaces/collections/historical.html @wpt.html 3 tests, 2 passed, 1 failed, 0 timed out, 0.6s
-fail html/infrastructure/common-dom-interfaces/collections/htmlallcollection.html @wpt.html 41 tests, 1 passed, 40 failed, 0 timed out, 1.0s
-fail html/infrastructure/common-dom-interfaces/collections/htmlformcontrolscollection.html @wpt.html 16 tests, 14 passed, 2 failed, 0 timed out, 3.9s
-fail html/infrastructure/common-dom-interfaces/collections/htmloptionscollection.html @wpt.html 24 tests, 19 passed, 5 failed, 0 timed out, 0.5s
-fail html/infrastructure/common-dom-interfaces/collections/radionodelist.html @wpt.html 5 tests, 0 passed, 5 failed, 0 timed out, 0.6s
 skip html/infrastructure/common-microsyntaxes/colours/parsing-legacy-colour-value-ascii-case-insensitive.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/infrastructure/safe-passing-of-structured-data/cross-origin-transfer-resizable-arraybuffer.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.1s
 fail html/infrastructure/safe-passing-of-structured-data/messagechannel.any.js @wpt.html 152 tests, 0 passed, 0 failed, 152 timed out, 1.0s
@@ -4983,7 +4965,6 @@ skip html/obsolete/requirements-for-implementations/the-marquee-element-0/marque
 skip html/obsolete/requirements-for-implementations/the-marquee-element-0/marquee-start-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/obsolete/requirements-for-implementations/the-marquee-element-0/marquee-stop-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/obsolete/requirements-for-implementations/the-marquee-element-0/marquee-with-trusted-types.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/rendering/bidi-rendering/slot-direction.window.js @wpt.html 6 tests, 0 passed, 6 failed, 0 timed out, 0.6s
 skip html/rendering/bidi-rendering/slot-no-isolate-001.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/rendering/bidi-rendering/unicode-bidi-ua-rules-iso-8859-8.html @wpt.html 67 tests, 1 passed, 66 failed, 0 timed out, 1.6s
 fail html/rendering/bidi-rendering/unicode-bidi-ua-rules.html @wpt.html 130 tests, 0 passed, 130 failed, 0 timed out, 2.3s
@@ -5351,9 +5332,6 @@ skip html/rendering/replaced-elements/the-textarea-element/textarea-padding-iend
 skip html/rendering/replaced-elements/the-textarea-element/textarea-padding-istart-moves-content-001.tentative.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/rendering/sections/headingoffset-and-headingreset.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/rendering/the-css-user-agent-style-sheet-and-presentational-hints/body-bgcolor-attribute-change.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/rendering/the-css-user-agent-style-sheet-and-presentational-hints/mouse-cursor-imagemap.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
-fail html/rendering/the-css-user-agent-style-sheet-and-presentational-hints/no-help-cursor-on-links-wrapped-in-svg.historical.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 0.6s
-fail html/rendering/the-css-user-agent-style-sheet-and-presentational-hints/no-help-cursor-on-links.historical.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 0.6s
 skip html/rendering/the-css-user-agent-style-sheet-and-presentational-hints/pre-margin-block.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/rendering/the-details-element/auto-expand-details-text-fragment.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
 skip html/rendering/the-details-element/details-after.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -5509,12 +5487,8 @@ skip html/rendering/widgets/the-select-element/select-label-appearance.html @wpt
 skip html/rendering/widgets/the-select-element/select-optgroup-dir-invalidation.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/rendering/widgets/the-select-element/select-size-001.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/rendering/widgets/the-select-element/select-size-002.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/disabled-elements/disabled-checkbox-click.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.8s
-fail html/semantics/disabled-elements/disabled-event-dispatch.tentative.html @wpt.html 40 tests, 20 passed, 16 failed, 4 timed out, 4.7s
-fail html/semantics/disabled-elements/disabledElement.html @wpt.html 10 tests, 8 passed, 2 failed, 0 timed out, 0.4s
 fail html/semantics/disabled-elements/event-propagate-disabled-keyboard.tentative.html @wpt.html timed out after 180s, 1 tests, 0 passed, 0 failed, 1 timed out
 fail html/semantics/disabled-elements/event-propagate-disabled.tentative.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/semantics/disabled-elements/fieldset-event-propagation.tentative.html @wpt.html 4 tests, 2 passed, 2 failed, 0 timed out, 1.8s
 fail html/semantics/document-metadata/interactions-of-styling-and-scripting/conditionally-block-rendering-on-link-media-attr.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 0.8s
 fail html/semantics/document-metadata/interactions-of-styling-and-scripting/dynamic-render-blocking-link-stylesheet-does-not-block-script.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.6s
 fail html/semantics/document-metadata/interactions-of-styling-and-scripting/link-stylesheet-with-non-match-media-does-not-block-render.tentative.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
@@ -5615,12 +5589,6 @@ skip html/semantics/document-metadata/the-style-element/tentative/style-element-
 fail html/semantics/document-metadata/the-style-element/tentative/style-element-csp-script-src-blocked.html @wpt.html 3 tests, 1 passed, 0 failed, 2 timed out, 1.1s
 skip html/semantics/document-metadata/the-style-element/tentative/style-element-fixed.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/document-metadata/the-style-element/update-style-block-ascii-case-insensitive.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/document-metadata/the-title-element/title.text-01.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
-fail html/semantics/document-metadata/the-title-element/title.text-02.xhtml @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
-fail html/semantics/document-metadata/the-title-element/title.text-03.html @wpt.html 11 tests, 0 passed, 11 failed, 0 timed out, 0.4s
-fail html/semantics/document-metadata/the-title-element/title.text-04.xhtml @wpt.html 11 tests, 0 passed, 11 failed, 0 timed out, 0.4s
-fail html/semantics/edits/the-del-element/del_effect.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
-fail html/semantics/edits/the-ins-element/ins_effect.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
 skip html/semantics/embedded-content/bfcache/embedded-html.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/embedded-content/bfcache/embedded-img.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/embedded-content/bfcache/embedded-js.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -6921,15 +6889,13 @@ fail html/semantics/interactive-elements/the-details-element/details-content-use
 skip html/semantics/interactive-elements/the-details-element/details-cq-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/interactive-elements/the-details-element/details-findstring-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/interactive-elements/the-details-element/details-keyboard-activation.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 2.9s
-fail html/semantics/interactive-elements/the-details-element/details-name-exclusivity-fragment-insertion.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
 skip html/semantics/interactive-elements/the-details-element/details-summary-change-after-rendering.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/interactive-elements/the-details-element/modified-details-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/interactive-elements/the-details-element/name-attribute-dynamic-removal-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/interactive-elements/the-details-element/name-attribute.html @wpt.html 18 tests, 2 passed, 9 failed, 1 timed out, 0.7s
+fail html/semantics/interactive-elements/the-details-element/name-attribute.html @wpt.html 18 tests, 16 passed, 0 failed, 2 timed out, 1.0s
 skip html/semantics/interactive-elements/the-details-element/nested-details-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/interactive-elements/the-details-element/nested-top-layer-elements-in-details-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/interactive-elements/the-details-element/support/empty-html-document.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/interactive-elements/the-details-element/toggleEvent.html @wpt.html 11 tests, 2 passed, 7 failed, 2 timed out, 1.0s
 skip html/semantics/interactive-elements/the-dialog-element/backdrop-descendant-selector.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/interactive-elements/the-dialog-element/backdrop-dynamic-display-none.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/interactive-elements/the-dialog-element/backdrop-dynamic-style-change.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -7784,8 +7750,6 @@ fail html/semantics/scripting-1/the-template-element/template-for/template-for-n
 fail html/semantics/scripting-1/the-template-element/template-for/template-for-only-html-001.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
 fail html/semantics/scripting-1/the-template-element/template-for/template-for-pagehide-dynamic-markup-insertion.html @wpt.html 8 tests, 0 passed, 8 failed, 0 timed out, 2.2s
 skip html/semantics/scripting-1/the-template-element/template-table-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/sections/headingoffset-and-headingreset.html @wpt.html 61 tests, 0 passed, 61 failed, 0 timed out, 1.0s
-fail html/semantics/sections/headingoffset-mutations.html @wpt.html 46 tests, 0 passed, 35 failed, 11 timed out, 1.5s
 skip html/semantics/sections/headingoffset-nested-shadow-roots-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/selectors/case-sensitivity/values.window.js @wpt.html 276 tests, 184 passed, 92 failed, 0 timed out, 0.9s
 fail html/semantics/selectors/pseudo-classes/active-disabled.html @wpt.html 5 tests, 3 passed, 2 failed, 0 timed out, 2.6s
@@ -7796,9 +7760,6 @@ fail html/semantics/selectors/pseudo-classes/checked-indeterminate.window.js @wp
 fail html/semantics/selectors/pseudo-classes/checked-type-change.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
 fail html/semantics/selectors/pseudo-classes/checked.html @wpt.html 3 tests, 1 passed, 2 failed, 0 timed out, 0.6s
 fail html/semantics/selectors/pseudo-classes/default.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 0.7s
-fail html/semantics/selectors/pseudo-classes/dir-bdi-dynamic-ancestor.html @wpt.html 4 tests, 0 passed, 4 failed, 0 timed out, 0.4s
-fail html/semantics/selectors/pseudo-classes/dir-html-input-dynamic-text.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
-fail html/semantics/selectors/pseudo-classes/dir.html @wpt.html 3 tests, 0 passed, 3 failed, 0 timed out, 0.7s
 fail html/semantics/selectors/pseudo-classes/disabled-fieldset-dynamic.html @wpt.html 9 tests, 3 passed, 6 failed, 0 timed out, 0.5s
 fail html/semantics/selectors/pseudo-classes/focus-autofocus.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.1s
 skip html/semantics/selectors/pseudo-classes/focus-iframe.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -7817,34 +7778,10 @@ fail html/semantics/selectors/pseudo-classes/readwrite-readonly.html @wpt.html 2
 fail html/semantics/selectors/pseudo-classes/required-optional-hidden.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
 fail html/semantics/selectors/pseudo-classes/required-optional.html @wpt.html 6 tests, 0 passed, 6 failed, 0 timed out, 0.4s
 fail html/semantics/selectors/pseudo-classes/valid-invalid.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/semantics/tabular-data/attributes-common-to-td-and-th-elements/cellIndex.html @wpt.html 6 tests, 0 passed, 6 failed, 0 timed out, 0.3s
 fail html/semantics/tabular-data/processing-model-1/col-span-limits.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
 fail html/semantics/tabular-data/processing-model-1/rowspan-0-quirks.html @wpt.html 2 tests, 1 passed, 1 failed, 0 timed out, 1.7s
 fail html/semantics/tabular-data/processing-model-1/rowspan-0.html @wpt.html 2 tests, 1 passed, 1 failed, 0 timed out, 1.6s
 fail html/semantics/tabular-data/processing-model-1/span-limits.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/semantics/tabular-data/the-caption-element/caption_001.html @wpt.html 5 tests, 0 passed, 5 failed, 0 timed out, 0.4s
-fail html/semantics/tabular-data/the-table-element/caption-methods.html @wpt.html 18 tests, 0 passed, 18 failed, 0 timed out, 1.0s
-fail html/semantics/tabular-data/the-table-element/createTBody.html @wpt.html 15 tests, 0 passed, 15 failed, 0 timed out, 0.3s
-fail html/semantics/tabular-data/the-table-element/delete-caption.html @wpt.html 6 tests, 0 passed, 6 failed, 0 timed out, 0.3s
-fail html/semantics/tabular-data/the-table-element/insertRow-method-01.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
-fail html/semantics/tabular-data/the-table-element/insertRow-method-02.html @wpt.html 3 tests, 1 passed, 2 failed, 0 timed out, 0.3s
-fail html/semantics/tabular-data/the-table-element/insertRow-method-03.html @wpt.html 3 tests, 2 passed, 1 failed, 0 timed out, 0.3s
-fail html/semantics/tabular-data/the-table-element/insertRow-tfoot-before-tbody.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
-fail html/semantics/tabular-data/the-table-element/parentless-props.html @wpt.html 3 tests, 1 passed, 2 failed, 0 timed out, 0.4s
-fail html/semantics/tabular-data/the-table-element/remove-row.html @wpt.html 6 tests, 0 passed, 6 failed, 0 timed out, 0.3s
-fail html/semantics/tabular-data/the-table-element/tBodies.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
-fail html/semantics/tabular-data/the-table-element/tFoot.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 0.3s
-fail html/semantics/tabular-data/the-table-element/tHead.html @wpt.html 3 tests, 0 passed, 3 failed, 0 timed out, 0.3s
-fail html/semantics/tabular-data/the-table-element/table-insertRow.html @wpt.html 3 tests, 0 passed, 3 failed, 0 timed out, 0.3s
-fail html/semantics/tabular-data/the-table-element/table-rows-live-move.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
-fail html/semantics/tabular-data/the-table-element/table-rows.html @wpt.html 5 tests, 0 passed, 5 failed, 0 timed out, 0.3s
-fail html/semantics/tabular-data/the-tbody-element/deleteRow.html @wpt.html 6 tests, 0 passed, 6 failed, 0 timed out, 0.3s
-fail html/semantics/tabular-data/the-tbody-element/insertRow.html @wpt.html 6 tests, 0 passed, 6 failed, 0 timed out, 0.3s
-fail html/semantics/tabular-data/the-tr-element/cells.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
-fail html/semantics/tabular-data/the-tr-element/deleteCell.html @wpt.html 6 tests, 0 passed, 6 failed, 0 timed out, 0.3s
-fail html/semantics/tabular-data/the-tr-element/insertCell.html @wpt.html 7 tests, 0 passed, 7 failed, 0 timed out, 0.3s
-fail html/semantics/tabular-data/the-tr-element/rowIndex.html @wpt.html 12 tests, 0 passed, 12 failed, 0 timed out, 0.3s
-fail html/semantics/tabular-data/the-tr-element/sectionRowIndex.html @wpt.html 19 tests, 0 passed, 19 failed, 0 timed out, 0.6s
 skip html/semantics/text-level-semantics/crashtests/q-empty.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/text-level-semantics/the-a-element/a-click-handler-with-null-browsing-context-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/text-level-semantics/the-a-element/a-download-click.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.8s

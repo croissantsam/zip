@@ -555,6 +555,21 @@ const WINDOW: &str = r#"
     writable: true,
     configurable: true
   });
+  Object.defineProperty(WindowProxy.prototype, 'blur', {
+    value: function blur() {},
+    writable: true,
+    configurable: true
+  });
+  Object.defineProperty(view, 'focus', {
+    value: function focus() {},
+    writable: true,
+    configurable: true
+  });
+  Object.defineProperty(view, 'blur', {
+    value: function blur() {},
+    writable: true,
+    configurable: true
+  });
 
   Object.defineProperty(WindowProxy.prototype, 'requestAnimationFrame', {
     value: function requestAnimationFrame(callback) {
@@ -807,6 +822,16 @@ const WINDOW: &str = r#"
   Object.defineProperty(globalThis.navigator, 'cookieEnabled', {
     get: function () { return true; },
     enumerable: true,
+    configurable: true
+  });
+  Object.defineProperty(globalThis.navigator, 'sendBeacon', {
+    value: function sendBeacon(url) {
+      if (typeof globalThis.__zipSendBeacon === 'function') {
+        return globalThis.__zipSendBeacon(url);
+      }
+      return false;
+    },
+    writable: true,
     configurable: true
   });
 

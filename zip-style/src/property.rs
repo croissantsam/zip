@@ -132,6 +132,8 @@ pub enum PropertyId {
     OverflowWrap,
     /// `word-break`
     WordBreak,
+    /// `line-break`
+    LineBreak,
     /// `wrap-inside`
     WrapInside,
     /// `contain`
@@ -334,6 +336,8 @@ pub enum PropertyId {
     BorderImageSource,
     /// `mask-image`
     MaskImage,
+    /// `link-parameters`
+    LinkParameters,
 }
 
 impl PropertyId {
@@ -401,6 +405,7 @@ impl PropertyId {
         Self::BoxShadow,
         Self::OverflowWrap,
         Self::WordBreak,
+        Self::LineBreak,
         Self::WrapInside,
         Self::Contain,
         Self::ContainIntrinsicSize,
@@ -502,6 +507,7 @@ impl PropertyId {
         Self::ListStyleImage,
         Self::BorderImageSource,
         Self::MaskImage,
+        Self::LinkParameters,
     ];
 
     /// Returns the identifier of one property by its CSS name, ignoring ASCII
@@ -589,6 +595,7 @@ impl PropertyId {
             Self::BoxShadow => "box-shadow",
             Self::OverflowWrap => "overflow-wrap",
             Self::WordBreak => "word-break",
+            Self::LineBreak => "line-break",
             Self::WrapInside => "wrap-inside",
             Self::Contain => "contain",
             Self::ContainIntrinsicSize => "contain-intrinsic-size",
@@ -690,6 +697,7 @@ impl PropertyId {
             Self::ListStyleImage => "list-style-image",
             Self::BorderImageSource => "border-image-source",
             Self::MaskImage => "mask-image",
+            Self::LinkParameters => "link-parameters",
         }
     }
 
@@ -750,6 +758,7 @@ impl PropertyId {
             | Self::ObjectPosition
             | Self::BorderImageSource
             | Self::MaskImage
+            | Self::LinkParameters
             | Self::TextBoxTrim
             | Self::Transform
             | Self::TransformStyle
@@ -838,6 +847,7 @@ impl PropertyId {
             | Self::TextShadow
             | Self::OverflowWrap
             | Self::WordBreak
+            | Self::LineBreak
             | Self::WrapInside
             | Self::Contain
             | Self::ContainIntrinsicSize
@@ -920,6 +930,7 @@ impl PropertyId {
             Self::BoxShadow => "none",
             Self::OverflowWrap => "normal",
             Self::WordBreak => "normal",
+            Self::LineBreak => "auto",
             Self::WrapInside => "auto",
             Self::Contain
             | Self::ContainIntrinsicSize
@@ -1005,6 +1016,7 @@ impl PropertyId {
             Self::ListStyleImage => "none",
             Self::BorderImageSource => "none",
             Self::MaskImage => "none",
+            Self::LinkParameters => "none",
         }
     }
 
@@ -1016,5 +1028,5 @@ impl PropertyId {
 
 impl PropertyId {
     /// Number of known properties.
-    pub const COUNT: usize = 163;
+    pub const COUNT: usize = 165;
 }

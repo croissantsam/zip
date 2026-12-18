@@ -16,8 +16,15 @@
 
 use crate::ScriptError;
 use crate::bindings::{error, set_function, string};
-use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
+use std::cell::RefCell;
+use v8::{FunctionCallbackArguments, Global, Local, PinScope, ReturnValue, Value};
 use zip_net::Url;
+
+thread_local! {
+    /// Object URLs of every realm of the thread, so a page can use a blob URL
+    /// that a popup or a frame created.
+    static OBJECT_URLS: RefCell<Vec<(String, Global<Value>)>> = const { RefCell::new(Vec::new()) };
+}
 
 /// The `URL` class of one realm.
 const CLASSES: &str = r#"
@@ -34,6 +41,27 @@ const CLASSES: &str = r#"
   var PARTS = new WeakMap();
   var OBJECT_URLS = new Map();
   var OBJECT_URL_ID = 0;
+  function objectPut(url, blob) {
+    if (typeof globalThis.__zipObjectUrlPut === 'function') {
+      globalThis.__zipObjectUrlPut(url, blob);
+    } else {
+      OBJECT_URLS.set(url, blob);
+    }
+  }
+  function objectGet(url) {
+    if (typeof globalThis.__zipObjectUrlGet === 'function') {
+      var found = globalThis.__zipObjectUrlGet(url);
+      return found === null ? undefined : found;
+    }
+    return OBJECT_URLS.get(url);
+  }
+  function objectDelete(url) {
+    if (typeof globalThis.__zipObjectUrlDelete === 'function') {
+      globalThis.__zipObjectUrlDelete(url);
+    } else {
+      OBJECT_URLS.delete(url);
+    }
+  }
 
   function partsOf(object) {
     var parts = PARTS.get(object);
@@ -119,17 +147,33 @@ const CLASSES: &str = r#"
     if (typeof Blob !== 'undefined' && !(blob instanceof Blob)) {
       throw new TypeError("Failed to execute 'createObjectURL': the argument is not a Blob");
     }
-    var url = 'blob:zip/' + (++OBJECT_URL_ID);
-    OBJECT_URLS.set(url, blob);
+    var origin = '';
+    try {
+      if (typeof location === 'object' && location !== null &&
+          typeof location.origin === 'string' && location.origin !== '' &&
+          location.origin !== 'null') {
+        origin = location.origin;
+      }
+    } catch (error) {}
+    if (origin === '' && typeof document === 'object' && document !== null &&
+        typeof document.URL === 'string' && document.URL !== '') {
+      try {
+        var parsed = new URL(document.URL);
+        if (parsed.origin && parsed.origin !== 'null') origin = parsed.origin;
+      } catch (error) {}
+    }
+    if (origin === '') origin = 'null';
+    var url = 'blob:' + origin + '/' + (++OBJECT_URL_ID);
+    objectPut(url, blob);
     return url;
   };
   URL.revokeObjectURL = function revokeObjectURL(url) {
-    OBJECT_URLS.delete(String(url));
+    objectDelete(String(url));
   };
   // A `fetch` or an `XMLHttpRequest` of this realm reads the blob behind an
   // object URL through this lookup, so the bytes never leave the realm.
   Object.defineProperty(globalThis, '__zipObjectUrl', {
-    value: function (url) { return OBJECT_URLS.get(String(url)); },
+    value: function (url) { return objectGet(String(url)); },
     writable: true, configurable: true
   });
   Object.defineProperty(URL.prototype, Symbol.toStringTag, {
@@ -181,7 +225,61 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let global = scope.get_current_context().global(scope);
     set_function(scope, global, "__zipUrlParse", url_parse);
     set_function(scope, global, "__zipUrlSet", url_set);
+    set_function(scope, global, "__zipObjectUrlPut", object_url_put);
+    set_function(scope, global, "__zipObjectUrlGet", object_url_get);
+    set_function(scope, global, "__zipObjectUrlDelete", object_url_delete);
     Ok(())
+}
+
+/// Runs `__zipObjectUrlPut`: stores a blob under an object URL for all realms.
+fn object_url_put(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let url = arguments.get(0).to_rust_string_lossy(scope);
+    let value = arguments.get(1);
+    if !value.is_object() {
+        return;
+    }
+    let handle = Global::new(scope, value);
+    OBJECT_URLS.with(|cell| {
+        let mut urls = cell.borrow_mut();
+        urls.retain(|(existing, _)| existing != &url);
+        urls.push((url, handle));
+    });
+}
+
+/// Runs `__zipObjectUrlGet`: returns the blob stored under an object URL, or
+/// `null` when there is none.
+fn object_url_get(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let url = arguments.get(0).to_rust_string_lossy(scope);
+    let found = OBJECT_URLS.with(|cell| {
+        cell.borrow()
+            .iter()
+            .find(|(existing, _)| existing == &url)
+            .map(|(_, handle)| Local::new(scope, handle))
+    });
+    match found {
+        Some(value) => return_value.set(value),
+        None => return_value.set(v8::null(scope).into()),
+    }
+}
+
+/// Runs `__zipObjectUrlDelete`: drops the blob stored under an object URL.
+fn object_url_delete(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let url = arguments.get(0).to_rust_string_lossy(scope);
+    OBJECT_URLS.with(|cell| {
+        cell.borrow_mut().retain(|(existing, _)| existing != &url);
+    });
 }
 
 /// Runs `__zipUrlParse`: the fields of `input` against `base`, or `null`.

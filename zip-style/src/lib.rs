@@ -42,6 +42,7 @@ mod supports;
 mod value;
 mod variables;
 
+pub use cascade::is_color;
 pub use compute::ComputedStyles;
 pub use computed::ComputedStyle;
 pub use property::PropertyId;

@@ -1079,6 +1079,8 @@ fn text_property(name: &str) -> Option<PropertyId> {
         Some(PropertyId::OverflowWrap)
     } else if name.eq_ignore_ascii_case("word-break") {
         Some(PropertyId::WordBreak)
+    } else if name.eq_ignore_ascii_case("line-break") {
+        Some(PropertyId::LineBreak)
     } else if name.eq_ignore_ascii_case("text-underline-offset") {
         Some(PropertyId::TextUnderlineOffset)
     } else if name.eq_ignore_ascii_case("text-decoration-inset") {
@@ -1126,6 +1128,7 @@ fn text_value(property: PropertyId, value: &str) -> Option<&str> {
         PropertyId::OutlineStyle => value::outline_style(value),
         PropertyId::OverflowWrap => value::overflow_wrap(value),
         PropertyId::WordBreak => value::word_break(value),
+        PropertyId::LineBreak => value::line_break(value),
         PropertyId::TextUnderlineOffset => value::text_underline_offset(value),
         PropertyId::TextDecorationInset => value::text_decoration_inset(value),
         PropertyId::TabSize => value::tab_size(value),
@@ -1464,7 +1467,7 @@ fn is_length(text: &str) -> bool {
 ///
 /// Hexadecimal colors, the `rgb()` and `hsl()` functions and the named colors
 /// count; a value the reader does not know falls back.
-fn is_color(text: &str) -> bool {
+pub fn is_color(text: &str) -> bool {
     let text = text.trim();
     if let Some(hex) = text.strip_prefix('#') {
         return matches!(hex.len(), 3 | 4 | 6 | 8)

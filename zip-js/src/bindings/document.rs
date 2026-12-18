@@ -94,6 +94,14 @@ const CLASSES: &str = r#"
     get: function () { return globalThis.__zipDocumentScripts(this); },
     configurable: true
   });
+  // `document.all` is the legacy HTMLAllCollection of the document.
+  Object.defineProperty(Document.prototype, 'all', {
+    get: function () {
+      return typeof globalThis.__zipDocumentAll === 'function'
+        ? globalThis.__zipDocumentAll(this) : undefined;
+    },
+    enumerable: true, configurable: true
+  });
   // `document.currentScript` is the script that is running right now, or null.
   Object.defineProperty(Document.prototype, 'currentScript', {
     get: function () {

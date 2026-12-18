@@ -319,6 +319,14 @@ pub trait Network {
     /// Stops one request. A response that arrives later is dropped.
     fn cancel(&self, id: RequestId);
 
+    /// Opens a WebSocket, sends one text message and returns the reply.
+    ///
+    /// A host that does not speak WebSocket keeps the default and returns
+    /// `None`.
+    fn websocket_echo(&self, _url: &str, _message: &str) -> Option<String> {
+        None
+    }
+
     /// Sends one request and waits for its response on the calling thread.
     ///
     /// A page that opens `XMLHttpRequest` with `async` false blocks until the
@@ -363,6 +371,16 @@ thread_local! {
 /// it for its next page, so one page never sees the network of another.
 pub fn set_network(network: Option<Box<dyn Network>>) {
     NETWORK.with(|cell| *cell.borrow_mut() = network);
+}
+
+/// Opens a WebSocket through the network of this thread and exchanges one
+/// message.
+pub(crate) fn websocket_echo(url: &str, message: &str) -> Option<String> {
+    NETWORK.with(|cell| {
+        cell.borrow()
+            .as_ref()
+            .and_then(|network| network.websocket_echo(url, message))
+    })
 }
 
 /// Starts a request on the network of this thread.
@@ -464,6 +482,7 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     crate::bindings::set_function(scope, global, "__zipFetchStart", fetch_start);
     crate::bindings::set_function(scope, global, "__zipFetchCancel", fetch_cancel);
     crate::bindings::set_function(scope, global, "__zipFetchSync", fetch_sync);
+    crate::bindings::set_function(scope, global, "__zipWebSocketEcho", websocket_echo_host);
     crate::bindings::set_function(
         scope,
         global,
@@ -566,6 +585,25 @@ fn fetch_sync(
     answer.set_index(scope, 4, body.into());
     answer.set_index(scope, 5, url.into());
     return_value.set(answer.into());
+}
+
+/// Runs `__zipWebSocketEcho`: opens a WebSocket, sends one message and returns
+/// the reply text, or `null` when the exchange fails.
+fn websocket_echo_host(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let url = arguments.get(0).to_rust_string_lossy(scope);
+    let message = arguments.get(1).to_rust_string_lossy(scope);
+    match websocket_echo(&url, &message) {
+        Some(reply) => {
+            if let Some(text) = v8::String::new(scope, &reply) {
+                return_value.set(text.into());
+            }
+        }
+        None => return_value.set(v8::null(scope).into()),
+    }
 }
 
 /// Reads the ten arguments both bridges share as one [`Request`].

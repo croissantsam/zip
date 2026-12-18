@@ -183,7 +183,11 @@ const CLASSES: &str = r#"
       if (node === null || node === undefined || node.nodeType !== 1) break;
       value = inlineDeclaration(node, 'display');
     }
-    if (value === '' || value === 'inherit') return defaultDisplay(element);
+    if (value === '' || value === 'inherit') {
+      var sheetValue = stylesheetDeclaration(element, 'display');
+      if (sheetValue !== '') return sheetValue;
+      return defaultDisplay(element);
+    }
     return value;
   }
 
@@ -220,6 +224,81 @@ const CLASSES: &str = r#"
         if (lang !== null && lang !== undefined && lang !== '') return String(lang);
       }
       node = node.parentNode;
+    }
+    return '';
+  }
+
+  function stylesheetDeclaration(element, name) {
+    var document_ = element.ownerDocument || globalThis.document;
+    if (document_ === null || document_ === undefined ||
+        typeof document_.querySelectorAll !== 'function') return '';
+    var result = '';
+    var styles = document_.querySelectorAll('style');
+    for (var index = 0; index < styles.length; index++) {
+      var sheet = String(styles[index].textContent || '');
+      var rules = sheet.match(/[^{}]+\{[^{}]*\}/g) || [];
+      for (var ruleIndex = 0; ruleIndex < rules.length; ruleIndex++) {
+        var rule = rules[ruleIndex];
+        var open = rule.indexOf('{');
+        if (open < 0) continue;
+        var selectors = rule.slice(0, open).split(',');
+        var body = rule.slice(open + 1, rule.lastIndexOf('}'));
+        for (var selectorIndex = 0; selectorIndex < selectors.length; selectorIndex++) {
+          var selector = selectors[selectorIndex].trim();
+          if (selector === '' || selector.indexOf('::') !== -1 || /:first-/.test(selector)) continue;
+          var matches = false;
+          try { matches = element.matches(selector); } catch (error) { matches = false; }
+          if (!matches) continue;
+          var declarations = body.split(';');
+          for (var declarationIndex = 0; declarationIndex < declarations.length; declarationIndex++) {
+            var declaration = declarations[declarationIndex];
+            var colon = declaration.indexOf(':');
+            if (colon < 0) continue;
+            if (declaration.slice(0, colon).trim().toLowerCase() !== name) continue;
+            var value = declaration.slice(colon + 1).replace(/!important/i, '').trim().toLowerCase();
+            if (value !== '') result = value;
+          }
+        }
+      }
+    }
+    return result;
+  }
+
+  function pseudoTextTransform(element, pseudo) {
+    var document_ = element.ownerDocument || globalThis.document;
+    if (document_ === null || document_ === undefined ||
+        typeof document_.querySelectorAll !== 'function') return '';
+    var styles = document_.querySelectorAll('style');
+    for (var index = 0; index < styles.length; index++) {
+      var sheet = String(styles[index].textContent || '');
+      var rules = sheet.match(/[^{}]+\{[^{}]*\}/g) || [];
+      for (var ruleIndex = 0; ruleIndex < rules.length; ruleIndex++) {
+        var rule = rules[ruleIndex];
+        var open = rule.indexOf('{');
+        if (open < 0) continue;
+        var selectors = rule.slice(0, open).split(',');
+        var body = rule.slice(open + 1, rule.lastIndexOf('}'));
+        for (var selectorIndex = 0; selectorIndex < selectors.length; selectorIndex++) {
+          var selector = selectors[selectorIndex].trim();
+          var pseudoPattern = new RegExp('::?' + pseudo + '\\s*$');
+          if (!pseudoPattern.test(selector)) continue;
+          var base = selector.replace(pseudoPattern, '').trim();
+          if (base === '') base = '*';
+          var matches = false;
+          try { matches = element.matches(base); } catch (error) { matches = false; }
+          if (!matches) continue;
+          var declarations = body.split(';');
+          for (var declarationIndex = 0; declarationIndex < declarations.length; declarationIndex++) {
+            var declaration = declarations[declarationIndex];
+            var colon = declaration.indexOf(':');
+            if (colon < 0) continue;
+            var name = declaration.slice(0, colon).trim().toLowerCase();
+            if (name !== 'text-transform') continue;
+            var value = declaration.slice(colon + 1).replace(/!important/i, '').trim().toLowerCase();
+            if (value !== '') return value;
+          }
+        }
+      }
     }
     return '';
   }
@@ -262,6 +341,11 @@ const CLASSES: &str = r#"
     this.breaks = 0;
     this.repeat = false;
     this.anchor = false;
+    this.firstLineTransform = '';
+    this.firstLineWidthZero = false;
+    this.firstLineDone = false;
+    this.firstLetterTransform = '';
+    this.firstLetterDone = false;
   }
 
   Builder.prototype.flushSpace = function () {
@@ -339,7 +423,38 @@ const CLASSES: &str = r#"
   };
 
   function addText(builder, raw, mode, transform, element) {
-    var text = transformText(raw, transform, element);
+    var text = String(raw);
+    if (builder.firstLetterTransform !== '' && !builder.firstLetterDone && text !== '') {
+      var letterMatch = /^(\s*)([\s\S])/.exec(text);
+      if (letterMatch !== null) {
+        var firstLetter = letterMatch[2];
+        text = letterMatch[1] +
+          transformText(firstLetter, builder.firstLetterTransform, element) + text.slice(letterMatch[0].length);
+        builder.firstLetterDone = true;
+      }
+    }
+    if (builder.firstLineTransform !== '' && !builder.firstLineDone && text !== '') {
+      if (builder.firstLineWidthZero) {
+        var breakIndex = text.search(/[ \t\n\r\f]/);
+        if (breakIndex < 0) {
+          text = transformText(text, builder.firstLineTransform, element);
+        } else {
+          text = transformText(text.slice(0, breakIndex), builder.firstLineTransform, element) +
+            text.slice(breakIndex);
+        }
+        builder.firstLineDone = true;
+      } else {
+        var newlineIndex = text.indexOf('\n');
+        if (newlineIndex < 0) {
+          text = transformText(text, builder.firstLineTransform, element);
+        } else {
+          text = transformText(text.slice(0, newlineIndex), builder.firstLineTransform, element) +
+            text.slice(newlineIndex);
+          builder.firstLineDone = true;
+        }
+      }
+    }
+    text = transformText(text, transform, element);
     var index;
     if (mode === 'pre' || mode === 'pre-wrap' || mode === 'break-spaces') {
       for (index = 0; index < text.length; index++) {
@@ -347,8 +462,9 @@ const CLASSES: &str = r#"
         if (character === '\n') {
           builder.space = false;
           builder.flushBreaks();
-          if (builder.text !== '') builder.text += '\n';
+          builder.text += '\n';
           builder.repeat = false;
+          builder.anchor = false;
         } else {
           builder.character(character);
         }
@@ -364,8 +480,9 @@ const CLASSES: &str = r#"
       } else if (current === '\n') {
         builder.space = false;
         builder.flushBreaks();
-        if (builder.text !== '') builder.text += '\n';
+        builder.text += '\n';
         builder.repeat = false;
+        builder.anchor = false;
       } else {
         builder.character(current);
       }
@@ -464,6 +581,13 @@ const CLASSES: &str = r#"
 
   function collectTableRows(element, rows) {
     var children = element.childNodes;
+    var anonymousCells = [];
+    function flushAnonymousCells() {
+      if (anonymousCells.length > 0) {
+        rows.push(anonymousCells.join('\t'));
+        anonymousCells = [];
+      }
+    }
     for (var index = 0; index < children.length; index++) {
       var child = children[index];
       if (child.nodeType !== 1 || child.namespaceURI !== HTML) continue;
@@ -471,21 +595,25 @@ const CLASSES: &str = r#"
       var display = displayOf(child);
       if (display === 'none') continue;
       if (isCaption(tag, display)) {
+        flushAnonymousCells();
         rows.push(cellText(child));
         continue;
       }
       if (isRow(tag, display)) {
+        flushAnonymousCells();
         rows.push(rowText(child));
         continue;
       }
       if (isRowGroup(tag, display) || isTableDisplay(display)) {
+        flushAnonymousCells();
         collectTableRows(child, rows);
         continue;
       }
       if (isCell(tag, display)) {
-        rows.push(rowText(child));
+        anonymousCells.push(cellText(child));
       }
     }
+    flushAnonymousCells();
   }
 
   function tableContent(table) {
@@ -494,8 +622,8 @@ const CLASSES: &str = r#"
     return rows.join('\n');
   }
 
-  function collectSelect(builder, element) {
-    var children = element.childNodes;
+  function collectSelectChildren(builder, parent) {
+    var children = parent.childNodes;
     for (var index = 0; index < children.length; index++) {
       var child = children[index];
       if (child.nodeType !== 1 || child.namespaceURI !== HTML) continue;
@@ -506,18 +634,16 @@ const CLASSES: &str = r#"
         builder.softBreak(1);
       } else if (tag === 'optgroup') {
         builder.softBreak(1);
-        var options = child.childNodes;
-        for (var inner = 0; inner < options.length; inner++) {
-          var option = options[inner];
-          if (option.nodeType !== 1 || option.namespaceURI !== HTML) continue;
-          if (String(option.localName || '').toLowerCase() !== 'option') continue;
-          builder.softBreak(1);
-          collectElement(builder, option);
-          builder.softBreak(1);
-        }
+        collectSelectChildren(builder, child);
         builder.softBreak(1);
+      } else {
+        collectSelectChildren(builder, child);
       }
     }
+  }
+
+  function collectSelect(builder, element) {
+    collectSelectChildren(builder, element);
   }
 
   function collectDetails(builder, element) {
@@ -660,9 +786,14 @@ const CLASSES: &str = r#"
     var display = displayOf(element);
     if (display === 'none') return rawText(element);
     var tag = String(element.localName || '').toLowerCase();
+    if (tag === 'source') return rawText(element);
     if (tag === 'br') return '';
     if (isRow(tag, display)) return rowText(element);
     var builder = new Builder();
+    builder.firstLetterTransform = pseudoTextTransform(element, 'first-letter');
+    builder.firstLineTransform = pseudoTextTransform(element, 'first-line');
+    var width = inlineDeclaration(element, 'width');
+    builder.firstLineWidthZero = width === '0' || width === '0px';
     collectElement(builder, element);
     return builder.text;
   }

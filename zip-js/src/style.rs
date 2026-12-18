@@ -30,6 +30,7 @@ const CLASSES: &str = r#"
   var STYLE_SHEETS = new WeakMap();
   var LINK_SHEETS = new WeakMap();
   var LINK_STATE = new WeakMap();
+  var PREFETCH_STARTED = new WeakSet();
   var STYLE_RULES = new WeakMap();
   var DOC_RULES = new WeakMap();
   var COMPUTED_ITEMS = new WeakMap();
@@ -952,7 +953,7 @@ const CLASSES: &str = r#"
     'font-variant-ligatures font-variant-numeric font-variant-position font-weight ' +
     'gap glyph-orientation-vertical grid grid-area grid-column grid-row ' +
     'height image-rendering inline-size isolation justify-content left letter-spacing ' +
-    'lighting-color line-height list-style ' +
+    'lighting-color line-height link-parameters list-style ' +
     'list-style-type margin margin-bottom margin-left margin-right margin-top ' +
     'marker marker-end marker-mid marker-start max-height max-width min-height min-width ' +
     'mask object-fit opacity order outline ' +
@@ -1938,7 +1939,7 @@ const CLASSES: &str = r#"
 
   globalThis.__zipProcessLink = function (link) {
     if (link === null || typeof link !== 'object' || link.nodeType !== 1 ||
-        link.localName !== 'link') {
+        link.localName !== 'link' || link.isConnected !== true) {
       return;
     }
     if (isStylesheetLink(link) && isAlternateLink(link)) {
@@ -1950,6 +1951,39 @@ const CLASSES: &str = r#"
     }
     if (!isStylesheetLink(link)) {
       var rel = relTokens(link);
+      if (rel.indexOf('prefetch') !== -1) {
+        var prefetchOwner = link.ownerDocument;
+        if (prefetchOwner === null || prefetchOwner === undefined ||
+            prefetchOwner.defaultView === null || prefetchOwner.defaultView === undefined) {
+          return;
+        }
+        if (PREFETCH_STARTED.has(link)) {
+          return;
+        }
+        PREFETCH_STARTED.add(link);
+        var prefetchHref = typeof link.getAttribute === 'function'
+          ? link.getAttribute('href') : null;
+        var prefetchInfo = cssPageInfo(link);
+        var prefetchUrl = prefetchHref === null || prefetchHref === undefined
+          ? '' : cssResolve(prefetchHref, prefetchInfo.base);
+        if (prefetchUrl === null || prefetchUrl === '' ||
+            typeof globalThis.fetch !== 'function') {
+          Promise.resolve().then(function () {
+            dispatchLinkEvent(link, 'error');
+          });
+          return;
+        }
+        Promise.resolve().then(function () {
+          return globalThis.fetch(prefetchUrl, {
+            method: 'GET', mode: 'no-cors', credentials: 'omit'
+          });
+        }).then(function () {
+          dispatchLinkEvent(link, 'load');
+        }, function () {
+          dispatchLinkEvent(link, 'error');
+        });
+        return;
+      }
       if (rel.indexOf('preload') !== -1) {
         var asValue = typeof link.getAttribute === 'function'
           ? link.getAttribute('as') : null;
@@ -2235,6 +2269,9 @@ const CLASSES: &str = r#"
         (key === 'rel' || key === 'type' || key === 'media' ||
          key === 'title' || key === 'href')) {
       if (key === 'media' || key === 'title' || key === 'type') {
+        return;
+      }
+      if (element.isConnected !== true) {
         return;
       }
       if (LINK_STATE.has(element)) {
@@ -2809,13 +2846,23 @@ const CLASSES: &str = r#"
   // They come from the rendering section of the HTML standard: dimension
   // attributes, pixel lengths and the spacing attributes.
   function presentationalHints(element) {
-    if (element.namespaceURI === MATHML_NS) return mathmlHints(element);
-    if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml') return [];
     var tag = String(element.localName || '');
     var hints = [];
     function add(name, value) {
       if (value !== null && value !== undefined) hints.push([name, value]);
     }
+    if (element.namespaceURI === MATHML_NS) return mathmlHints(element);
+    if ((tag === 'a' || tag === 'area') &&
+        typeof element.hasAttribute === 'function' && element.hasAttribute('href')) {
+      add('cursor', 'pointer');
+    }
+    if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml') return hints;
+    if ((tag === 'bdi' || htmlAttribute(element, 'dir') !== null) &&
+        typeof globalThis.__zipDirectionality === 'function') {
+      add('direction', globalThis.__zipDirectionality(element));
+    }
+    if (tag === 'del') add('text-decoration-line', 'line-through');
+    if (tag === 'ins') add('text-decoration-line', 'underline');
     var DIMENSIONS = {
       hr: {width: true},
       iframe: {width: true, height: true},
@@ -3343,6 +3390,11 @@ const CLASSES: &str = r#"
         fontNode = parentElementOf(fontNode);
       }
     }
+    if (found === null && name === 'cursor' &&
+        (localName === 'a' || localName === 'area') &&
+        typeof element.hasAttribute === 'function' && element.hasAttribute('href')) {
+      return 'pointer';
+    }
     if (found !== null) {
       var text = String(found.raw).trim();
       var lower = text.toLowerCase();
@@ -3620,6 +3672,27 @@ const CLASSES: &str = r#"
     var inline = inlineItemsFor(element);
     for (var at = 0; at < inline.length; at++) {
       put(items, inline[at].name, inline[at].value, inline[at].important);
+    }
+    if (find(items, 'direction') === -1) {
+      var directionParent = element.assignedSlot !== null &&
+        element.assignedSlot !== undefined ? element.assignedSlot : element.parentNode;
+      if (directionParent !== null && directionParent !== undefined &&
+          directionParent.nodeType === 11 && directionParent.host !== null &&
+          directionParent.host !== undefined) {
+        directionParent = directionParent.host;
+      }
+      var inheritedDirection = 'ltr';
+      if (directionParent !== null && directionParent !== undefined &&
+          directionParent.nodeType === 1) {
+        var parentDirectionItems = computedItems(directionParent, '');
+        var parentDirectionPosition = find(parentDirectionItems, 'direction');
+        if (parentDirectionPosition !== -1) {
+          var parentDirection = String(parentDirectionItems[parentDirectionPosition].value)
+            .trim().toLowerCase();
+          if (parentDirection === 'rtl') inheritedDirection = 'rtl';
+        }
+      }
+      put(items, 'direction', inheritedDirection, false);
     }
     if (typeof globalThis.__zipSvgAnimatedValue === 'function' &&
         elementHasAnimations(element)) {
@@ -4005,6 +4078,10 @@ const CLASSES: &str = r#"
     if (typeof globalThis.__zipFocusGeneration === 'function') {
       try { focusState = String(globalThis.__zipFocusGeneration()); } catch (error) {}
     }
+    var directionState = '';
+    if (typeof globalThis.__zipDirectionality === 'function') {
+      try { directionState = globalThis.__zipDirectionality(element); } catch (error) {}
+    }
     var parts = [
       stylesheetKey(document_),
       textOf(element),
@@ -4013,6 +4090,7 @@ const CLASSES: &str = r#"
       dialogState,
       popoverState,
       focusState,
+      directionState,
       metaColorSchemeValue(element),
       attributesKey(element),
       String(nodeKey(element.parentNode)),
@@ -4720,8 +4798,7 @@ const CLASSES: &str = r#"
   }
 
   function workletImportsAllowed(text, base, doc) {
-    if (typeof text !== 'string' || !doc ||
-        typeof globalThis.__zipCSPAllowFetch !== 'function') {
+    if (typeof text !== 'string' || !doc) {
       return true;
     }
     var pattern = /(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/g;
@@ -4733,7 +4810,12 @@ const CLASSES: &str = r#"
       } catch (error) {
         continue;
       }
-      if (globalThis.__zipCSPAllowFetch(doc, 'script-src', target, {}) === false) {
+      if (typeof globalThis.__zipMixedContentURL === 'function' &&
+          globalThis.__zipMixedContentURL(target, 'script', doc) === null) {
+        return false;
+      }
+      if (typeof globalThis.__zipCSPAllowFetch === 'function' &&
+          globalThis.__zipCSPAllowFetch(doc, 'script-src', target, {}) === false) {
         return false;
       }
     }
@@ -4779,7 +4861,15 @@ const CLASSES: &str = r#"
     try {
       href = new URL(String(url), base).href;
     } catch (error) {
-      return Promise.reject(new TypeError('Failed to load worklet module'));
+      try {
+        href = new URL(String(url)).href;
+      } catch (fallbackError) {
+        return Promise.reject(new TypeError('Failed to load worklet module'));
+      }
+    }
+    if (typeof globalThis.__zipMixedContentURL === 'function' &&
+        globalThis.__zipMixedContentURL(href, 'script', doc) === null) {
+      return Promise.reject(workletAbortError());
     }
     if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
         globalThis.__zipCSPAllowFetch(doc, 'script-src', href, {}) === false) {
@@ -4796,13 +4886,29 @@ const CLASSES: &str = r#"
       } catch (error) {
         return Promise.reject(new TypeError('Failed to load worklet module'));
       }
+      if (typeof globalThis.__zipMixedContentURL === 'function' &&
+          globalThis.__zipMixedContentURL(target, 'script', doc) === null) {
+        return Promise.reject(workletAbortError());
+      }
       if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
           globalThis.__zipCSPAllowFetch(doc, 'script-src', target, {}) === false) {
         return Promise.reject(new TypeError('Failed to load worklet module'));
       }
       return workletFetch(target, doc);
     }
-    if (href.indexOf('blob:') === 0) return Promise.resolve();
+    if (href.indexOf('blob:') === 0) {
+      var blob = typeof globalThis.__zipObjectUrl === 'function'
+        ? globalThis.__zipObjectUrl(href) : undefined;
+      if (!blob || typeof blob.text !== 'function') return Promise.resolve();
+      return blob.text().then(function (text) {
+        if (!workletImportsAllowed(text, href, doc)) {
+          throw workletAbortError();
+        }
+        return undefined;
+      }, function () {
+        throw workletAbortError();
+      });
+    }
     return workletFetch(href, doc);
   }
 

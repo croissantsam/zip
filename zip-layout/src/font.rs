@@ -136,6 +136,18 @@ impl FontSet {
         self.faces.is_empty()
     }
 
+    /// Reports whether `character` has a glyph in the given face.
+    #[must_use]
+    pub fn has_glyph(&self, font: u16, character: char) -> bool {
+        let Some(entry) = self.faces.get(usize::from(font)) else {
+            return false;
+        };
+        let Ok(face) = Face::parse(&entry.data, 0) else {
+            return false;
+        };
+        face.glyph_index(character).is_some()
+    }
+
     /// Returns the advance of `character` in CSS pixels.
     ///
     /// A character the font has no glyph for uses glyph zero, as a browser

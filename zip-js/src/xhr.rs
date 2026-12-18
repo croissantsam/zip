@@ -1139,6 +1139,14 @@ const CLASSES: &str = r#"
     var cspBlocked = false;
     try {
       var cspDoc = cspDocument();
+      if (typeof globalThis.__zipMixedContentURL === 'function') {
+        var mixedTarget = globalThis.__zipMixedContentURL(state.url, 'xhr', cspDoc);
+        if (mixedTarget === null) {
+          cspBlocked = true;
+        } else if (mixedTarget !== state.url) {
+          state.url = mixedTarget;
+        }
+      }
       if (typeof globalThis.__zipCSPAllowFetch === 'function' && cspDoc !== null) {
         var cspTarget = state.url;
         try { cspTarget = new URL(state.url, cspDoc.baseURI || cspDoc.URL).href; } catch (ignored) {}
@@ -1567,6 +1575,13 @@ const CLASSES: &str = r#"
         var blob = new Blob([bytesOf(state.text)], { type: '' });
         blob.__type = serializeMimeType(finalMimeType(state));
         return blob;
+      }
+      if (type === 'document') {
+        try {
+          return this.responseXML;
+        } catch (error) {
+          return null;
+        }
       }
       return null;
     },

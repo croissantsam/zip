@@ -403,15 +403,20 @@ function workletCheckModuleImports(source, base, doc) {
     var attributes = match[2] || '';
     var typeMatch = /type\s*:\s*['"]([^'"]+)['"]/.exec(attributes);
     var kind = typeMatch ? typeMatch[1].toLowerCase() : 'javascript';
-    if (kind !== 'json' && kind !== 'text' && kind !== 'css') continue;
     var target;
     try {
       target = new URL(match[1], base).href;
     } catch (error) {
       continue;
     }
+    if (typeof globalThis.__zipMixedContentURL === 'function' &&
+        globalThis.__zipMixedContentURL(target, 'script', doc) === null) {
+      return false;
+    }
+    if (kind !== 'json' && kind !== 'text' && kind !== 'css') continue;
     var directive = kind === 'css' ? 'style-src-elem' : 'connect-src';
-    if (doc && globalThis.__zipCSPAllowFetch(doc, directive, target, {}) === false) {
+    if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
+        globalThis.__zipCSPAllowFetch(doc, directive, target, {}) === false) {
       return false;
     }
   }
@@ -428,10 +433,18 @@ Worklet.prototype.addModule = function (url) {
   try {
     href = new URL(String(url), base).href;
   } catch (error) {
-    return Promise.reject(error);
+    try {
+      href = new URL(String(url)).href;
+    } catch (fallbackError) {
+      return Promise.reject(error);
+    }
   }
   if (audioWorklet._modules.indexOf(href) !== -1) {
     return Promise.resolve();
+  }
+  if (typeof globalThis.__zipMixedContentURL === 'function' &&
+      globalThis.__zipMixedContentURL(href, 'script', doc) === null) {
+    return Promise.reject(audioDomError('AbortError', 'The worklet module could not be loaded'));
   }
   if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
       globalThis.__zipCSPAllowFetch(doc, 'script-src', href, {}) === false) {
@@ -446,11 +459,14 @@ Worklet.prototype.addModule = function (url) {
         var previous = state.moduleUrl;
         state.moduleUrl = href;
         try {
-          var code = '(function(scope){with (scope) {\n' + source +
+          var moduleSource = String(source).replace(
+            /(^|[;\n])\s*export\s+(?=(?:const|let|var|function|class|async\s+function)\b)/g,
+            '$1');
+          var code = '(function(scope){with (scope) {\n' + moduleSource +
             '\n}\n//# sourceURL=' + href + '\n})';
           var factory = typeof globalThis.__zipEvalTrusted === 'function'
             ? globalThis.__zipEvalTrusted(code)
-            : new Function('scope', 'with (scope) {\n' + source +
+            : new Function('scope', 'with (scope) {\n' + moduleSource +
                 '\n}\n//# sourceURL=' + href);
           factory.call(state.sharedPort, audioWorklet._scope);
         } catch (error) {
@@ -484,6 +500,10 @@ Worklet.prototype.addModule = function (url) {
       target = new URL(match[1], base).href;
     } catch (error) {
       return Promise.reject(audioDomError('InvalidStateError', 'The worklet module could not be loaded'));
+    }
+    if (typeof globalThis.__zipMixedContentURL === 'function' &&
+        globalThis.__zipMixedContentURL(target, 'script', doc) === null) {
+      return Promise.reject(audioDomError('AbortError', 'The worklet module could not be loaded'));
     }
     if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
         globalThis.__zipCSPAllowFetch(doc, 'script-src', target, {}) === false) {

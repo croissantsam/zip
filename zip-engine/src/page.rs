@@ -492,6 +492,7 @@ impl Page {
         let mut fonts = self.fonts.borrow().clone();
         let mut images = HashMap::new();
         let mut sizes = HashMap::new();
+        let mut svg_sources: HashMap<String, Vec<u8>> = HashMap::new();
         let mut resolved = None;
         let layout = match self.document.as_ref() {
             Some(original) => {
@@ -524,7 +525,14 @@ impl Page {
                         let Some(bytes) = (loader.0)(&url) else {
                             continue;
                         };
-                        let Some(decoded) = zip_paint::decode_image(&bytes) else {
+                        let load = |resource: &str| (loader.0)(resource);
+                        let mut decoded = zip_paint::decode_image(&bytes);
+                        let is_svg =
+                            decoded.is_none() && super::svg_image::looks_like_svg_bytes(&bytes);
+                        if is_svg {
+                            decoded = super::svg_image::decode_svg_image(&bytes, &url, &load, None);
+                        }
+                        let Some(decoded) = decoded else {
                             continue;
                         };
                         sizes.insert(
@@ -534,6 +542,9 @@ impl Page {
                                 height: decoded.height(),
                             },
                         );
+                        if is_svg {
+                            svg_sources.insert(url.clone(), bytes);
+                        }
                         images.insert(url, decoded);
                     }
                 }
@@ -541,8 +552,75 @@ impl Page {
             }
             None => zip_layout::Layout::default(),
         };
+        if !svg_sources.is_empty()
+            && let Some(loader) = self.resource_loader.as_ref()
+        {
+            let targets = image_targets(&layout);
+            let load = |resource: &str| (loader.0)(resource);
+            for (url, (width, height)) in targets {
+                let loaded;
+                let bytes = if let Some(bytes) = svg_sources.get(&url) {
+                    bytes.as_slice()
+                } else {
+                    let Some(bytes) = (loader.0)(&url) else {
+                        continue;
+                    };
+                    loaded = bytes;
+                    loaded.as_slice()
+                };
+                if !svg_sources.contains_key(&url) && !super::svg_image::looks_like_svg_bytes(bytes)
+                {
+                    continue;
+                }
+                if let Some(image) =
+                    super::svg_image::decode_svg_image(bytes, &url, &load, Some((width, height)))
+                {
+                    images.insert(url, image);
+                }
+            }
+        }
         zip_paint::paint_with_images(&layout, self.viewport, &fonts, &images)
     }
+}
+
+/// Returns the painted pixel size of each image URL in one layout.
+fn image_targets(layout: &zip_layout::Layout) -> HashMap<String, (u32, u32)> {
+    let urls = layout.image_urls();
+    let mut targets: HashMap<String, (u32, u32)> = HashMap::new();
+    fn record(
+        layer: Option<&zip_layout::ImageLayer>,
+        urls: &[String],
+        targets: &mut HashMap<String, (u32, u32)>,
+    ) {
+        let Some(layer) = layer else {
+            return;
+        };
+        let Some(url) = urls.get(layer.resource as usize) else {
+            return;
+        };
+        let width = layer.width.ceil().max(1.0) as u32;
+        let height = layer.height.ceil().max(1.0) as u32;
+        let entry = targets.entry(url.clone()).or_insert((width, height));
+        if u64::from(width) * u64::from(height) > u64::from(entry.0) * u64::from(entry.1) {
+            *entry = (width, height);
+        }
+    }
+    if let Some(root) = layout.root().as_ref() {
+        record(root.background_image.as_ref(), urls, &mut targets);
+        record(root.background_image2.as_ref(), urls, &mut targets);
+        record(root.content_image.as_ref(), urls, &mut targets);
+    }
+    if let Some(body) = layout.body().as_ref() {
+        record(body.background_image.as_ref(), urls, &mut targets);
+        record(body.background_image2.as_ref(), urls, &mut targets);
+        record(body.content_image.as_ref(), urls, &mut targets);
+    }
+    for block in layout.children() {
+        record(block.background_image.as_ref(), urls, &mut targets);
+        record(block.background_image2.as_ref(), urls, &mut targets);
+        record(block.content_image.as_ref(), urls, &mut targets);
+    }
+    targets
 }
 
 /// Counts the frame elements under `node` in `document`.

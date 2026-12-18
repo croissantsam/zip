@@ -13,7 +13,9 @@ use zip_net::{DataUrl, Url};
 pub(crate) fn has_external_svg_reference(document: &Document) -> bool {
     let mut stack = vec![document.root()];
     while let Some(node) = stack.pop() {
-        if let Some(element) = document.node(node).and_then(|node| node.data().as_element())
+        if let Some(element) = document
+            .node(node)
+            .and_then(|node| node.data().as_element())
         {
             let is_use = element.name().eq_ignore_ascii_case("use");
             for attribute in element.attributes() {
@@ -50,10 +52,13 @@ fn has_external_url(value: &str) -> bool {
             return false;
         };
         let target = unquote(inner.trim()).trim();
-        if !target.is_empty() && !target.starts_with('#') && !target.starts_with("http:") {
-            if !target.starts_with("https:") && !target.starts_with("//") {
-                return true;
-            }
+        if !target.is_empty()
+            && !target.starts_with('#')
+            && !target.starts_with("http:")
+            && !target.starts_with("https:")
+            && !target.starts_with("//")
+        {
+            return true;
         }
         start = open + inner.len() + 1;
     }
@@ -74,7 +79,9 @@ pub(crate) fn inline_external_svg_resources(
         defs: None,
         pending: VecDeque::new(),
     };
-    inliner.pending.push_back((inliner.document.root(), String::new()));
+    inliner
+        .pending
+        .push_back((inliner.document.root(), String::new()));
     inliner.run();
 }
 
@@ -128,13 +135,12 @@ impl Inliner<'_> {
                         }
                     }
                     if let Some(id) = image_target {
-                        if let Some(parent) = self.document.node(node).and_then(|node| node.parent())
+                        if let Some(parent) =
+                            self.document.node(node).and_then(|node| node.parent())
                         {
-                            let use_node = self.document.create_element_ns(
-                                Namespace::Svg.uri(),
-                                None,
-                                "use",
-                            );
+                            let use_node =
+                                self.document
+                                    .create_element_ns(Namespace::Svg.uri(), None, "use");
                             for attribute in &attributes {
                                 if attribute.name().eq_ignore_ascii_case("href") {
                                     continue;
@@ -349,8 +355,7 @@ impl Inliner<'_> {
             let document = if path.ends_with(".html") || path.ends_with(".htm") {
                 zip_dom::parse_document(&text)
             } else {
-                zip_dom::xml::parse_xml(&text)
-                    .unwrap_or_else(|| zip_dom::parse_document(&text))
+                zip_dom::xml::parse_xml(&text).unwrap_or_else(|| zip_dom::parse_document(&text))
             };
             self.externals.insert(resolved.to_owned(), document);
         }
@@ -440,8 +445,9 @@ fn copy_node(source: &Document, node: NodeId, destination: &mut Document) -> Nod
         NodeData::Text(text) => destination.create_text(text),
         NodeData::Cdata(text) => destination.create_cdata(text),
         NodeData::Comment(text) => destination.create_comment(text),
-        NodeData::ProcessingInstruction(instruction) => destination
-            .create_processing_instruction(instruction.target(), instruction.data()),
+        NodeData::ProcessingInstruction(instruction) => {
+            destination.create_processing_instruction(instruction.target(), instruction.data())
+        }
         NodeData::Doctype(doctype) => destination.create_doctype(doctype.clone()),
         NodeData::Document | NodeData::TemplateContents => destination.create_text(""),
     };
@@ -455,13 +461,8 @@ fn copy_node(source: &Document, node: NodeId, destination: &mut Document) -> Nod
 /// Sets one attribute back on a node, keeping its namespace and prefix.
 fn set_attribute(document: &mut Document, node: NodeId, attribute: &Attribute, value: &str) {
     if let Some(namespace) = attribute.namespace() {
-        let _ = document.set_attribute_ns(
-            node,
-            namespace,
-            attribute.prefix(),
-            attribute.name(),
-            value,
-        );
+        let _ =
+            document.set_attribute_ns(node, namespace, attribute.prefix(), attribute.name(), value);
     } else if let Some(prefix) = attribute.prefix() {
         let _ = document.set_attribute_with_prefix(node, prefix, attribute.name(), value);
     } else {
@@ -471,10 +472,10 @@ fn set_attribute(document: &mut Document, node: NodeId, attribute: &Attribute, v
 
 /// Finds the first SVG element in a tree.
 fn find_svg(document: &Document, node: NodeId) -> Option<NodeId> {
-    let Some(current) = document.node(node) else {
-        return None;
-    };
-    if document.element_name(node).is_some_and(|name| name == "svg")
+    let current = document.node(node)?;
+    if document
+        .element_name(node)
+        .is_some_and(|name| name == "svg")
         && document.element_namespace(node) == Some(Namespace::Svg)
     {
         return Some(node);
@@ -523,7 +524,10 @@ fn url_argument(value: &str, open: usize) -> Option<(&str, usize)> {
     let rest = value.get(open..)?;
     let trimmed = rest.trim_start();
     let leading = rest.len() - trimmed.len();
-    if let Some(quote) = trimmed.chars().next().filter(|character| *character == '\'' || *character == '"')
+    if let Some(quote) = trimmed
+        .chars()
+        .next()
+        .filter(|character| *character == '\'' || *character == '"')
     {
         let inner = &trimmed[1..];
         let close = inner.find(quote)?;
@@ -561,10 +565,8 @@ fn percent_decode(text: &str) -> String {
     while index < bytes.len() {
         if bytes[index] == b'%'
             && index + 2 < bytes.len()
-            && let (Some(high), Some(low)) = (
-                hex_value(bytes[index + 1]),
-                hex_value(bytes[index + 2]),
-            )
+            && let (Some(high), Some(low)) =
+                (hex_value(bytes[index + 1]), hex_value(bytes[index + 2]))
         {
             out.push(high * 16 + low);
             index += 3;

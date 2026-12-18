@@ -1137,12 +1137,16 @@ function createSourceSet(defaultSource, srcset, sizes, img) {
   var sourceSet = [];
   if (srcset !== null && srcset !== '') {
     sourceSet = parseSrcsetAttribute(srcset);
+    for (var index = 0; index < sourceSet.length; index++) {
+      sourceSet[index].fromSrcset = true;
+    }
   }
   var sourceSize = parseSizesAttribute(sizes, img);
   if (defaultSource !== '' && sourceSet.every(function (candidate) {
     return candidate.density !== 1 && candidate.width === null;
   })) {
-    sourceSet.push({url: defaultSource, width: null, density: 1, height: null});
+    sourceSet.push({url: defaultSource, width: null, density: 1, height: null,
+      fromSrcset: false});
   }
   return normalizeSourceDensities(sourceSet, sourceSize);
 }
@@ -1162,6 +1166,9 @@ function updateSourceSetFor(img) {
         if (child.localName === 'source' && child.namespaceURI === html &&
             child.hasAttribute('srcset')) {
           var sourceSet = parseSrcsetAttribute(child.getAttribute('srcset'));
+          for (var sourceIndex = 0; sourceIndex < sourceSet.length; sourceIndex++) {
+            sourceSet[sourceIndex].fromSrcset = true;
+          }
           if (sourceSet.length > 0) {
             var matches = true;
             if (child.hasAttribute('media')) {
@@ -1232,7 +1239,8 @@ function selectImageSource(img) {
     // A source that cannot resolve still selects the raw URL; the loader
     // reports the error instead of treating the element as having no source.
   }
-  return {url: url, density: selected.density};
+  return {url: url, density: selected.density,
+    fromSrcset: selected.fromSrcset === true};
 }
 
 globalThis.__zipImageParseSrcset = parseSrcsetAttribute;

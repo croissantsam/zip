@@ -1204,6 +1204,98 @@ impl Client {
         Ok((BufReader::new(stream), url))
     }
 
+    /// Sends one text message on a WebSocket and returns the first text reply.
+    ///
+    /// The connection opens, handshakes, sends one masked text frame and reads
+    /// one unmasked text frame. `None` means the connection or the handshake
+    /// failed. A page uses this for a request that does not need full duplex
+    /// framing.
+    #[must_use]
+    pub fn websocket_echo(&self, url: &str, message: &str) -> Option<String> {
+        let parsed = Url::parse(url).ok()?;
+        let secure = match parsed.scheme() {
+            "ws" => false,
+            "wss" => true,
+            _ => return None,
+        };
+        let host = parsed.host()?.to_owned();
+        let port = parsed.port().unwrap_or(if secure { 443 } else { 80 });
+        let text = parsed.as_str();
+        let after_scheme = text.split_once("://")?.1;
+        let target = after_scheme
+            .find('/')
+            .map_or("/", |index| &after_scheme[index..]);
+        let target = target.split('#').next().unwrap_or("/");
+        let stream = connect(&host, port, self.timeout, &self.hosts).ok()?;
+        stream.set_read_timeout(Some(self.timeout)).ok()?;
+        stream.set_write_timeout(Some(self.timeout)).ok()?;
+        let mut stream = if secure {
+            let config = self.tls.as_ref()?;
+            let server_name = ServerName::try_from(host.clone()).ok()?;
+            let connection = ClientConnection::new(Arc::clone(config), server_name).ok()?;
+            Connection::Tls(Box::new(StreamOwned::new(connection, stream)))
+        } else {
+            Connection::Plain(stream)
+        };
+        let key = "dGhlIHNhbXBsZSBub25jZQ==";
+        let handshake = format!(
+            "GET {target} HTTP/1.1\r\nHost: {host}:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
+        );
+        stream.write_all(handshake.as_bytes()).ok()?;
+        stream.flush().ok()?;
+        let mut head = Vec::new();
+        let mut byte = [0u8; 1];
+        while !head.ends_with(b"\r\n\r\n") {
+            stream.read_exact(&mut byte).ok()?;
+            head.push(byte[0]);
+            if head.len() > 32 * 1024 {
+                return None;
+            }
+        }
+        let head = String::from_utf8_lossy(&head);
+        let status_line = head.lines().next()?;
+        if !status_line.contains(" 101 ") {
+            return None;
+        }
+        let payload = message.as_bytes();
+        let mut frame = vec![0x81u8];
+        let mask = [0x12u8, 0x34, 0x56, 0x78];
+        if payload.len() < 126 {
+            frame.push(0x80 | payload.len() as u8);
+        } else {
+            frame.push(0x80 | 126);
+            frame.extend_from_slice(&(payload.len() as u16).to_be_bytes());
+        }
+        frame.extend_from_slice(&mask);
+        for (index, value) in payload.iter().enumerate() {
+            frame.push(value ^ mask[index % 4]);
+        }
+        stream.write_all(&frame).ok()?;
+        stream.flush().ok()?;
+        let mut reply = [0u8; 2];
+        stream.read_exact(&mut reply).ok()?;
+        let opcode = reply[0] & 0x0f;
+        let mut length = u64::from(reply[1] & 0x7f);
+        if length == 126 {
+            let mut extended = [0u8; 2];
+            stream.read_exact(&mut extended).ok()?;
+            length = u64::from(u16::from_be_bytes(extended));
+        } else if length == 127 {
+            let mut extended = [0u8; 8];
+            stream.read_exact(&mut extended).ok()?;
+            length = u64::from_be_bytes(extended);
+        }
+        if length > 1024 * 1024 {
+            return None;
+        }
+        let mut data = vec![0u8; length as usize];
+        stream.read_exact(&mut data).ok()?;
+        if opcode != 1 {
+            return None;
+        }
+        String::from_utf8(data).ok()
+    }
+
     /// Stores the `Set-Cookie` fields of one response in the jar of the page.
     fn store_cookies(&self, with_cookies: bool, url: &Url, headers: &[(String, String)]) {
         if !with_cookies {
@@ -1929,7 +2021,24 @@ fn visible_headers(
 
 /// Filters the headers of a cross-origin CORS response for its page.
 fn finish(mut fetched: Fetched, request: &HttpRequest, page_origin: Option<&str>) -> Fetched {
+    // A redirect answer keeps its `Location` for the layer that follows the
+    // chain. A page never reads it: a manual redirect becomes an opaque reply.
+    let location = matches!(fetched.response.status, 301 | 302 | 303 | 307 | 308)
+        .then(|| fetched.response.header("location").map(str::to_owned))
+        .flatten();
     fetched.response.headers = visible_headers(&fetched.response.headers, request, page_origin);
+    if let Some(location) = location
+        && !fetched
+            .response
+            .headers
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case("location"))
+    {
+        fetched
+            .response
+            .headers
+            .push(("location".to_owned(), location));
+    }
     fetched
 }
 

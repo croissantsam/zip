@@ -341,6 +341,10 @@ impl Network for HttpNetwork {
         }
     }
 
+    fn websocket_echo(&self, url: &str, message: &str) -> Option<String> {
+        self.client.websocket_echo(url, message)
+    }
+
     fn send_blocking(&self, request: Request) -> Result<Response, NetError> {
         // A synchronous `XMLHttpRequest` blocks its page by design, so it waits
         // here instead of on the worker thread.
@@ -465,6 +469,10 @@ impl Network for SharedNetwork {
 
     fn send_blocking(&self, request: Request) -> Result<Response, NetError> {
         self.0.send_blocking(request)
+    }
+
+    fn websocket_echo(&self, url: &str, message: &str) -> Option<String> {
+        self.0.websocket_echo(url, message)
     }
 
     fn advance_time(&self, millis: u64) {

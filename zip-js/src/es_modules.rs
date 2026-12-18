@@ -109,6 +109,29 @@ fn module_allowed(
         .is_none_or(|value| value.is_true())
 }
 
+/// Asks the current realm whether mixed-content rules allow a module URL.
+fn mixed_allowed(scope: &mut PinScope<'_, '_>, context: Local<'_, v8::Context>, url: &str) -> bool {
+    let global = context.global(scope);
+    let Some(key) = V8String::new(scope, "__zipMixedContentURL") else {
+        return true;
+    };
+    let Some(value) = global.get(scope, key.into()) else {
+        return true;
+    };
+    let Ok(function) = Local::<v8::Function>::try_from(value) else {
+        return true;
+    };
+    let Some(argument) = V8String::new(scope, url) else {
+        return true;
+    };
+    let Some(destination) = V8String::new(scope, "script") else {
+        return true;
+    };
+    function
+        .call(scope, global.into(), &[argument.into(), destination.into()])
+        .is_none_or(|value| !value.is_null())
+}
+
 /// Reads the `type` import attribute from a V8 import attributes array.
 fn import_type(scope: &mut PinScope<'_, '_>, attributes: Local<'_, FixedArray>) -> String {
     let mut index = 0;
@@ -184,6 +207,9 @@ fn resolve_module_callback<'s>(
     let kind = import_type(scope, import_attributes);
     let env = current_env();
     let url = resolve_specifier(&env.base, &specifier)?;
+    if !mixed_allowed(scope, context, &url) {
+        return None;
+    }
     let (source, final_url) = load_module_source(&url, &env.page, &env.policy)?;
     if !module_allowed(scope, context, &final_url, &kind) {
         return None;
@@ -288,6 +314,10 @@ fn dynamic_import<'s>(
         reject_type_error(scope, resolver, "cannot resolve module");
         return Some(promise);
     };
+    if !mixed_allowed(scope, context, &url) {
+        reject_type_error(scope, resolver, "cannot load module");
+        return Some(promise);
+    }
     let Some((source, final_url)) = load_module_source(&url, &page, &policy) else {
         reject_type_error(scope, resolver, "cannot load module");
         return Some(promise);

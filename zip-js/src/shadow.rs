@@ -72,6 +72,8 @@ const CLASSES: &str = r#"
   var CHANGED = new Set();
   // The fallback children of a slot, and every slot seen by a pass.
   var FALLBACK = new WeakMap();
+  // The manually assigned nodes of a slot in a manual shadow root.
+  var MANUAL = new WeakMap();
   var KNOWN_SLOTS = new Set();
   var SCHEDULED = false;
 
@@ -379,7 +381,8 @@ const CLASSES: &str = r#"
         var slot = slots[index];
         present.add(slot);
         KNOWN_SLOTS.add(slot);
-        assigned.set(slot, []);
+        var manualNodes = record.slotAssignment === 'manual' ? (MANUAL.get(slot) || []) : [];
+        assigned.set(slot, manualNodes.slice());
         var nameValue = plainAttribute(slot, 'name');
         var slotName = nameValue === null ? '' : String(nameValue);
         if (byName.has(slotName) === false) {
@@ -387,7 +390,7 @@ const CLASSES: &str = r#"
         }
 
       }
-      var children = record.host.childNodes;
+      var children = record.slotAssignment === 'manual' ? [] : record.host.childNodes;
       for (var childIndex = 0; childIndex < children.length; childIndex++) {
         var child = children[childIndex];
         var wanted = null;
@@ -627,6 +630,22 @@ const CLASSES: &str = r#"
     return slotAssignedNodes(this, options).filter(function (node) {
       return node.nodeType === 1;
     });
+  };
+  Element.prototype.assign = function () {
+    if (this === null || typeof this !== 'object' || this.localName !== 'slot') {
+      throw new TypeError('Illegal invocation');
+    }
+    var nodes = [];
+    for (var index = 0; index < arguments.length; index++) {
+      var node = arguments[index];
+      if (node === null || typeof node !== 'object' || node.nodeType !== 1) {
+        throw new TypeError('The assigned node must be an Element');
+      }
+      nodes.push(node);
+    }
+    MANUAL.set(this, nodes);
+    recompute();
+    scheduleSlotChange();
   };
 
   ShadowRoot.prototype.getElementById = function (id) {

@@ -4,6 +4,7 @@ This plan continues the SVG work with one person, one step at a time, without
 agents. Each step changes one behavior, runs the cases that cover it, and
 updates the record. The rules of [`07-testing.md`](07-testing.md) (§16) apply:
 the suite is the test, no case is edited, and the numbers come from a run.
+For a faster loop, see [`svg-speed-plan.md`](svg-speed-plan.md).
 
 ## Where SVG stands
 
@@ -51,6 +52,14 @@ What exists today:
   through the harness run.
 
 ## The next slices, in order
+
+SVG resource images (`img` and CSS background-image with `.svg` URLs, including
+media fragments and fragment directives), markers and marker properties,
+`transform-origin`/`transform-box`, nested `<svg>` sizing, viewport units,
+`var()` on geometry attributes, CSS `d`/`path-length`, rectangular `clip-path`,
+and SVG `color()` spaces are in the layout and paint slices. The full filtered
+`svg/` reftest run at pin `3d7a5a5` reached 743 case files: 385 passed, 115
+failed, 243 skipped.
 
 The two `use` event-handling files in `svg/struct/scripted` and
 `svg/painting/animations/stroke-dasharray-composition.html` now pass. A full

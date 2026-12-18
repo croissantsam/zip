@@ -228,7 +228,7 @@ pub(super) fn emit<'f>(
                         color: [0, 0, 0, 0],
                         decoration: None,
                         clip: frame.clip,
-                        paint: placed.style.paint,
+                        paint: placed.style.visible.then_some(placed.style.paint).flatten(),
                         z_index: frame.z_index,
                     };
                     append(sink.runs(), run);
@@ -268,7 +268,7 @@ pub(super) fn emit<'f>(
                 let (across, down) = control.inner_origin();
                 let inner_width = control.width.max(0.0);
                 let inner = lines::build_hanging_last(
-                    &control.tokens(),
+                    &control.tokens(fonts),
                     inner_width,
                     Indent::none(),
                     fonts,
@@ -416,7 +416,7 @@ pub(super) fn emit<'f>(
                         color: [0, 0, 0, 0],
                         decoration: None,
                         clip: frame.clip,
-                        paint: placed.style.paint,
+                        paint: placed.style.visible.then_some(placed.style.paint).flatten(),
                         z_index: frame.z_index,
                     };
                     append(sink.runs(), run);
@@ -452,11 +452,15 @@ pub(super) fn emit<'f>(
                 },
                 height: box_height,
                 glyph,
-                color: placed.style.color,
+                color: if placed.style.visible {
+                    placed.style.color
+                } else {
+                    [0, 0, 0, 0]
+                },
                 decoration,
                 clip: frame.clip,
                 z_index: frame.z_index,
-                paint: placed.style.paint,
+                paint: placed.style.visible.then_some(placed.style.paint).flatten(),
             };
             append(sink.runs(), run);
         }

@@ -47,6 +47,7 @@ use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use zip_engine::{Page, RgbaImage, ViewportSize};
 
 mod chromium;
@@ -154,6 +155,8 @@ pub enum RunError {
         /// Operating system error.
         source: io::Error,
     },
+    /// A worker of a parallel run stopped without a result.
+    WorkerPanicked,
 }
 
 impl fmt::Display for RunError {
@@ -168,6 +171,7 @@ impl fmt::Display for RunError {
             Self::ReadFile { path, source } => {
                 write!(formatter, "cannot read {}: {source}", path.display())
             }
+            Self::WorkerPanicked => write!(formatter, "a run worker panicked"),
         }
     }
 }
@@ -184,6 +188,21 @@ pub fn run_suite(
     revision: &str,
     filter: &str,
     chrome: Option<&Chrome>,
+) -> Result<RunSummary, RunError> {
+    run_suite_with_jobs(suite, revision, filter, chrome, 1)
+}
+
+/// Like [`run_suite`], with `jobs` workers that render cases in parallel.
+///
+/// Each worker gets its own Chromium profile when a reference browser is set.
+/// The cases are written in path order, the same as a serial run, so a run
+/// with any number of workers writes the same results file.
+pub fn run_suite_with_jobs(
+    suite: &Path,
+    revision: &str,
+    filter: &str,
+    chrome: Option<&Chrome>,
+    jobs: usize,
 ) -> Result<RunSummary, RunError> {
     let scope = if filter.is_empty() {
         suite.to_path_buf()
@@ -203,62 +222,109 @@ pub fn run_suite(
     }
     files.sort();
 
+    let workers = jobs.max(1).min(files.len().max(1));
     let mut cases = Vec::new();
-    for file in files {
-        let Some(path) = relative_path(suite, &file) else {
-            continue;
-        };
-        let bytes = fs::read(&file).map_err(|source| RunError::ReadFile {
-            path: file.clone(),
-            source,
+    if workers <= 1 {
+        for file in &files {
+            if let Some(case) = run_file(suite, file, chrome)? {
+                cases.push(case);
+            }
+        }
+    } else {
+        // One shared queue of files, so a slow case does not hold up a share.
+        // Each worker keeps the cases it finishes with the index of its file,
+        // and the merge puts them back in the serial order.
+        let next = AtomicUsize::new(0);
+        let mut ordered: Vec<Option<Case>> = Vec::new();
+        ordered.resize_with(files.len(), || None);
+        std::thread::scope(|scope| -> Result<(), RunError> {
+            let mut handles = Vec::new();
+            for index in 0..workers {
+                let worker = chrome.map(|chrome| chrome.worker(index));
+                let files = &files;
+                let next = &next;
+                handles.push(
+                    scope.spawn(move || -> Result<Vec<(usize, Case)>, RunError> {
+                        let mut share = Vec::new();
+                        loop {
+                            let at = next.fetch_add(1, Ordering::Relaxed);
+                            let Some(file) = files.get(at) else {
+                                break;
+                            };
+                            if let Some(case) = run_file(suite, file, worker.as_ref())? {
+                                share.push((at, case));
+                            }
+                        }
+                        Ok(share)
+                    }),
+                );
+            }
+            for handle in handles {
+                let share = handle.join().map_err(|_| RunError::WorkerPanicked)?;
+                for (at, case) in share? {
+                    ordered[at] = Some(case);
+                }
+            }
+            Ok(())
         })?;
-        let text = String::from_utf8_lossy(&bytes);
-        let text = resources::xhtml_self_closing(&path, &text);
-        let is_svg = is_svg_path(&path);
-        let probe = if is_svg {
-            Probe::from_xml(text.as_ref()).unwrap_or_default()
-        } else {
-            parse_into(Probe::new(), text.as_ref(), ParseOptions::default())
-        };
-        let Some(link) = reftest_link(&probe) else {
-            continue;
-        };
-        let Some(reference) =
-            resolve(&path, &link.href).filter(|reference| suite.join(reference).is_file())
-        else {
-            cases.push(Case {
-                path,
-                reference: None,
-                outcome: Outcome::Skip(NO_REFERENCE.to_owned()),
-            });
-            continue;
-        };
-        // A local stylesheet becomes a `style` element, so a page whose only
-        // resource is one of those reaches the comparison. A page without one
-        // keeps the probe the parser already built.
-        let rewritten = if is_svg {
-            text.as_ref().to_owned()
-        } else {
-            inline_stylesheets(suite, &path, text.as_ref())
-        };
-        let (test, test_probe) = if rewritten.as_str() == text.as_ref() {
-            (text.into_owned(), probe)
-        } else {
-            let probe = parse_into(Probe::new(), &rewritten, ParseOptions::default());
-            (rewritten, probe)
-        };
-        let outcome = compare_case(suite, &path, &reference, &test, &test_probe, &link, chrome);
-        cases.push(Case {
-            path,
-            reference: Some(reference),
-            outcome,
-        });
+        cases.extend(ordered.into_iter().flatten());
     }
 
     Ok(RunSummary {
         revision: revision.to_owned(),
         cases,
     })
+}
+
+/// Runs one discovered file, or returns `None` when it is not a reftest.
+fn run_file(suite: &Path, file: &Path, chrome: Option<&Chrome>) -> Result<Option<Case>, RunError> {
+    let Some(path) = relative_path(suite, file) else {
+        return Ok(None);
+    };
+    let bytes = fs::read(file).map_err(|source| RunError::ReadFile {
+        path: file.to_path_buf(),
+        source,
+    })?;
+    let text = String::from_utf8_lossy(&bytes);
+    let text = resources::xhtml_self_closing(&path, &text);
+    let is_svg = is_svg_path(&path);
+    let probe = if is_svg {
+        Probe::from_xml(text.as_ref()).unwrap_or_default()
+    } else {
+        parse_into(Probe::new(), text.as_ref(), ParseOptions::default())
+    };
+    let Some(link) = reftest_link(&probe) else {
+        return Ok(None);
+    };
+    let Some(reference) =
+        resolve(&path, &link.href).filter(|reference| suite.join(reference).is_file())
+    else {
+        return Ok(Some(Case {
+            path,
+            reference: None,
+            outcome: Outcome::Skip(NO_REFERENCE.to_owned()),
+        }));
+    };
+    // A local stylesheet becomes a `style` element, so a page whose only
+    // resource is one of those reaches the comparison. A page without one
+    // keeps the probe the parser already built.
+    let rewritten = if is_svg {
+        text.as_ref().to_owned()
+    } else {
+        inline_stylesheets(suite, &path, text.as_ref())
+    };
+    let (test, test_probe) = if rewritten.as_str() == text.as_ref() {
+        (text.into_owned(), probe)
+    } else {
+        let probe = parse_into(Probe::new(), &rewritten, ParseOptions::default());
+        (rewritten, probe)
+    };
+    let outcome = compare_case(suite, &path, &reference, &test, &test_probe, &link, chrome);
+    Ok(Some(Case {
+        path,
+        reference: Some(reference),
+        outcome,
+    }))
 }
 
 impl RunSummary {

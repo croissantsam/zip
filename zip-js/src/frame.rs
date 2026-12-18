@@ -1622,7 +1622,19 @@ const FRAMES: &str = r#"
       if (sandboxTokens.indexOf('allow-same-origin') === -1) pageUrl = '';
     }
     var originalLoadUrl = loadUrl;
-    if (/^http:\/\//i.test(loadUrl) &&
+    var frameMixedBlocked = false;
+    var popupNavigation = frame.__zipPopupOpener !== undefined &&
+      frame.__zipPopupOpener !== null;
+    if (!popupNavigation && typeof globalThis.__zipMixedContentURL === 'function' &&
+        loadUrl !== '' && loadUrl !== 'about:blank') {
+      var mixedFrameUrl = globalThis.__zipMixedContentURL(loadUrl, 'frame',
+        frame.ownerDocument || globalThis.document);
+      if (mixedFrameUrl === null) {
+        frameMixedBlocked = true;
+      } else {
+        loadUrl = mixedFrameUrl;
+      }
+    } else if (!popupNavigation && /^http:\/\//i.test(loadUrl) &&
         upgradesInsecureRequests(globalThis.document)) {
       loadUrl = 'https://' + loadUrl.slice(7);
     }
@@ -1670,6 +1682,10 @@ const FRAMES: &str = r#"
       if (frameCspBlocked) {
         try { frame.__zipCspBlocked = true; } catch (error) {}
       }
+    }
+    if (frameMixedBlocked) {
+      frameCspBlocked = true;
+      try { frame.__zipMixedBlocked = true; } catch (error) {}
     }
     if (!frameCspBlocked && !isJavascript && !isSrcdoc &&
         (frame.localName === 'object' || frame.localName === 'embed') &&
@@ -2152,6 +2168,18 @@ const FRAMES: &str = r#"
     if (responseReportTo !== null) {
       document_.__zipReportTo = responseReportTo;
     }
+    var secureParentDoc = frame.ownerDocument || globalThis.document;
+    var secureInherit = isSrcdoc || url === '' || url === 'about:blank' ||
+      /^blob:/i.test(url) || /^data:/i.test(url) || isJavascript;
+    if (typeof window_.__zipSecureContextFromUrl === 'function') {
+      if (secureInherit) {
+        document_.__zipSecureContext = typeof window_.__zipSecureContextOf === 'function'
+          ? window_.__zipSecureContextOf(secureParentDoc) === true : true;
+      } else {
+        document_.__zipSecureContext =
+          window_.__zipSecureContextFromUrl(finalUrl !== '' ? finalUrl : url) === true;
+      }
+    }
     if (typeof window_.__zipCSPAddPolicy === 'function') {
       var policyParent = frame.ownerDocument || globalThis.document;
       var inherit = isSrcdoc || url === '' || url === 'about:blank' ||
@@ -2516,11 +2544,6 @@ const FRAMES: &str = r#"
         frameDocument.dispatchEvent(new window_.Event('readystatechange'));
       }
       frame.dispatchEvent(event);
-      if (window_ !== undefined) {
-        // The event belongs to the realm of the frame, so its event target
-        // knows it.
-        window_.dispatchEvent(new window_.Event('load'));
-      }
       var handler = frame.onload;
       if (typeof handler === 'function') {
         var invokeHandler = globalThis.__zipInvokeEventHandler;
@@ -2530,19 +2553,61 @@ const FRAMES: &str = r#"
           handler.call(frame, event);
         }
       }
-      if (window_ !== undefined && typeof window_.onload === 'function') {
-        var frameLoad = new window_.Event('load');
-        var invokeWindowHandler = globalThis.__zipInvokeEventHandler;
-        if (typeof invokeWindowHandler === 'function') {
-          invokeWindowHandler(window_.onload, window_, frameLoad);
-        } else {
-          window_.onload.call(window_, frameLoad);
+      var finishWindowLoad = function () {
+        if (window_ !== undefined) {
+          // The event belongs to the realm of the frame, so its event target
+          // knows it.
+          window_.dispatchEvent(new window_.Event('load'));
         }
+        if (window_ !== undefined && typeof window_.onload === 'function') {
+          var frameLoad = new window_.Event('load');
+          var invokeWindowHandler = globalThis.__zipInvokeEventHandler;
+          if (typeof invokeWindowHandler === 'function') {
+            invokeWindowHandler(window_.onload, window_, frameLoad);
+          } else {
+            window_.onload.call(window_, frameLoad);
+          }
+        }
+        if (window_ !== undefined && window_ !== null) {
+          window_.dispatchEvent(new window_.Event('pageshow'));
+        }
+        scheduleMetaRefresh(frame, window_);
+      };
+      var pendingImages = function () {
+        if (frameDocument === undefined || frameDocument === null ||
+            typeof frameDocument.querySelectorAll !== 'function') {
+          return false;
+        }
+        var check = window_ !== undefined && window_ !== null &&
+          typeof window_.__zipImageComplete === 'function'
+          ? window_.__zipImageComplete
+          : (typeof globalThis.__zipImageComplete === 'function'
+            ? globalThis.__zipImageComplete : null);
+        if (check === null) return false;
+        var images = frameDocument.querySelectorAll('img');
+        for (var index = 0; index < images.length; index++) {
+          try {
+            if (check.call(window_ || globalThis, images[index]) === false) {
+              return true;
+            }
+          } catch (error) {}
+        }
+        return false;
+      };
+      if (pendingImages() && typeof setTimeout === 'function') {
+        var attempts = 0;
+        var waitForImages = function () {
+          attempts += 1;
+          if (attempts < 20 && pendingImages()) {
+            setTimeout(waitForImages, 0);
+            return;
+          }
+          finishWindowLoad();
+        };
+        setTimeout(waitForImages, 0);
+      } else {
+        finishWindowLoad();
       }
-      if (window_ !== undefined && window_ !== null) {
-        window_.dispatchEvent(new window_.Event('pageshow'));
-      }
-      scheduleMetaRefresh(frame, window_);
     } finally {
       FIRING -= 1;
     }
@@ -3530,8 +3595,10 @@ fn load_frame_resource(
         let _ = object.set(scope, key.into(), value.into());
     }
     if let Some(endpoints) = source.reporting_endpoints.as_deref()
-        && let (Some(key), Some(value)) =
-            (string(scope, "reportingEndpoints"), string(scope, endpoints))
+        && let (Some(key), Some(value)) = (
+            string(scope, "reportingEndpoints"),
+            string(scope, endpoints),
+        )
     {
         let _ = object.set(scope, key.into(), value.into());
     }

@@ -4,10 +4,22 @@
 //! `m` starts one subpath, and `Z` or `z` repeats the first point at the end so
 //! the stroke closes the outline.
 
+/// One original path command endpoint, with its tangent directions.
+pub(crate) struct Marker {
+    /// The endpoint in user units.
+    pub point: [f32; 2],
+    /// Direction of travel into the point, when a segment ends there.
+    pub in_tangent: Option<[f32; 2]>,
+    /// Direction of travel out of the point, when a segment starts there.
+    pub out_tangent: Option<[f32; 2]>,
+}
+
 /// One subpath of straight segments, with whether it ended in a close command.
 pub(crate) struct Subpath {
     /// Points of the subpath. A closed subpath ends on its first point.
     pub points: Vec<[f32; 2]>,
+    /// Original path command endpoints, without flattened curve steps.
+    pub markers: Vec<Marker>,
     /// True when the subpath ended in `Z` or `z`.
     pub closed: bool,
 }
@@ -21,8 +33,10 @@ pub(crate) fn parse_path(data: &str) -> Vec<Subpath> {
         start: [0.0, 0.0],
         last_cubic: None,
         last_quad: None,
+        bearing: 0.0,
         subpaths: Vec::new(),
         active: None,
+        active_markers: None,
     };
     reader.run();
     reader.subpaths
@@ -35,8 +49,10 @@ struct Reader<'a> {
     start: [f32; 2],
     last_cubic: Option<[f32; 2]>,
     last_quad: Option<[f32; 2]>,
+    bearing: f32,
     subpaths: Vec<Subpath>,
     active: Option<Vec<[f32; 2]>>,
+    active_markers: Option<Vec<Marker>>,
 }
 
 impl Reader<'_> {
@@ -76,17 +92,58 @@ impl Reader<'_> {
                     self.current = point;
                     self.start = point;
                     self.active = Some(vec![point]);
+                    self.active_markers = Some(vec![Marker {
+                        point,
+                        in_tangent: None,
+                        out_tangent: None,
+                    }]);
                     command = Some(if active == b'm' { b'l' } else { b'L' });
                     self.last_cubic = None;
                     self.last_quad = None;
                 }
+                b'B' | b'b' => {
+                    let Some(angle) = self.number() else {
+                        break;
+                    };
+                    if active == b'b' {
+                        self.bearing += angle;
+                    } else {
+                        self.bearing = angle;
+                    }
+                    self.last_cubic = None;
+                    self.last_quad = None;
+                    command = None;
+                }
                 b'Z' | b'z' => {
+                    let has_segment = self.active.as_ref().is_some_and(|points| points.len() > 1);
+                    let mut markers = self.active_markers.take().unwrap_or_default();
+                    if has_segment && let Some(last) = markers.last() {
+                        let direction =
+                            [self.start[0] - last.point[0], self.start[1] - last.point[1]];
+                        if let Some(first) = markers.first_mut()
+                            && first.in_tangent.is_none()
+                        {
+                            first.in_tangent = Some(direction);
+                        }
+                        if let Some(last) = markers.last_mut()
+                            && last.out_tangent.is_none()
+                        {
+                            last.out_tangent = Some(direction);
+                        }
+                        let first_out = markers.first().and_then(|first| first.out_tangent);
+                        markers.push(Marker {
+                            point: self.start,
+                            in_tangent: Some(direction),
+                            out_tangent: first_out,
+                        });
+                    }
                     if let Some(mut points) = self.active.take() {
-                        if points.last() != Some(&self.start) {
+                        if points.len() > 1 && points.last() != Some(&self.start) {
                             points.push(self.start);
                         }
                         self.subpaths.push(Subpath {
                             points,
+                            markers,
                             closed: true,
                         });
                     }
@@ -107,6 +164,7 @@ impl Reader<'_> {
                     } else {
                         [x, y]
                     };
+                    let point = self.rotate_bearing(point);
                     self.line_to(point);
                     self.last_cubic = None;
                     self.last_quad = None;
@@ -120,6 +178,7 @@ impl Reader<'_> {
                     } else {
                         [x, self.current[1]]
                     };
+                    let point = self.rotate_bearing(point);
                     self.line_to(point);
                     self.last_cubic = None;
                     self.last_quad = None;
@@ -133,6 +192,7 @@ impl Reader<'_> {
                     } else {
                         [self.current[0], y]
                     };
+                    let point = self.rotate_bearing(point);
                     self.line_to(point);
                     self.last_cubic = None;
                     self.last_quad = None;
@@ -147,6 +207,11 @@ impl Reader<'_> {
                     let Some(end) = self.pair(active == b'c') else {
                         break;
                     };
+                    let (first, second, end) = (
+                        self.rotate_bearing(first),
+                        self.rotate_bearing(second),
+                        self.rotate_bearing(end),
+                    );
                     self.cubic_to(first, second, end);
                 }
                 b'S' | b's' => {
@@ -157,6 +222,7 @@ impl Reader<'_> {
                         break;
                     };
                     let first = self.last_cubic.unwrap_or(self.current);
+                    let (second, end) = (self.rotate_bearing(second), self.rotate_bearing(end));
                     self.cubic_to(first, second, end);
                 }
                 b'Q' | b'q' => {
@@ -166,6 +232,7 @@ impl Reader<'_> {
                     let Some(end) = self.pair(active == b'q') else {
                         break;
                     };
+                    let (control, end) = (self.rotate_bearing(control), self.rotate_bearing(end));
                     self.quad_to(control, end);
                 }
                 b'T' | b't' => {
@@ -173,6 +240,7 @@ impl Reader<'_> {
                         break;
                     };
                     let control = self.last_quad.unwrap_or(self.current);
+                    let end = self.rotate_bearing(end);
                     self.quad_to(control, end);
                 }
                 b'A' | b'a' => {
@@ -194,7 +262,8 @@ impl Reader<'_> {
                     let Some(end) = self.pair(active == b'a') else {
                         break;
                     };
-                    self.arc_to(rx, ry, rotation, large, sweep, end);
+                    let end = self.rotate_bearing(end);
+                    self.arc_to(rx, ry, rotation + self.bearing, large, sweep, end);
                 }
                 _ => break,
             }
@@ -202,14 +271,31 @@ impl Reader<'_> {
         self.finish_subpath();
     }
 
+    fn rotate_bearing(&self, point: [f32; 2]) -> [f32; 2] {
+        if self.bearing == 0.0 {
+            return point;
+        }
+        let angle = self.bearing.to_radians();
+        let (sin, cos) = angle.sin_cos();
+        let dx = point[0] - self.current[0];
+        let dy = point[1] - self.current[1];
+        [
+            self.current[0] + cos * dx - sin * dy,
+            self.current[1] + sin * dx + cos * dy,
+        ]
+    }
+
     fn finish_subpath(&mut self) -> bool {
         if let Some(points) = self.active.take() {
             if points.len() > 1 {
+                let markers = self.active_markers.take().unwrap_or_default();
                 self.subpaths.push(Subpath {
                     points,
+                    markers,
                     closed: false,
                 });
                 self.active = Some(Vec::new());
+                self.active_markers = Some(Vec::new());
             } else {
                 self.active = Some(points);
             }
@@ -218,11 +304,48 @@ impl Reader<'_> {
     }
 
     fn line_to(&mut self, point: [f32; 2]) {
+        let start = self.current;
         if self.active.is_none() {
             self.active = Some(vec![self.current]);
+            self.active_markers = Some(vec![Marker {
+                point: self.current,
+                in_tangent: None,
+                out_tangent: None,
+            }]);
         }
         if let Some(points) = self.active.as_mut() {
             points.push(point);
+        }
+        let tangent = [point[0] - start[0], point[1] - start[1]];
+        self.push_marker(point, tangent, tangent);
+    }
+
+    fn curve_point(&mut self, point: [f32; 2]) {
+        if self.active.is_none() {
+            self.active = Some(vec![self.current]);
+            self.active_markers = Some(vec![Marker {
+                point: self.current,
+                in_tangent: None,
+                out_tangent: None,
+            }]);
+        }
+        if let Some(points) = self.active.as_mut() {
+            points.push(point);
+        }
+    }
+
+    fn push_marker(&mut self, point: [f32; 2], out_tangent: [f32; 2], in_tangent: [f32; 2]) {
+        if let Some(markers) = self.active_markers.as_mut() {
+            if let Some(last) = markers.last_mut()
+                && last.out_tangent.is_none()
+            {
+                last.out_tangent = Some(out_tangent);
+            }
+            markers.push(Marker {
+                point,
+                in_tangent: Some(in_tangent),
+                out_tangent: None,
+            });
         }
         self.current = point;
     }
@@ -240,8 +363,11 @@ impl Reader<'_> {
                 + 3.0 * inverse * inverse * t * first[1]
                 + 3.0 * inverse * t * t * second[1]
                 + t * t * t * end[1];
-            self.line_to([x, y]);
+            self.curve_point([x, y]);
         }
+        let out_tangent = [first[0] - start[0], first[1] - start[1]];
+        let in_tangent = [end[0] - second[0], end[1] - second[1]];
+        self.push_marker(end, out_tangent, in_tangent);
         let reflected = [2.0 * end[0] - second[0], 2.0 * end[1] - second[1]];
         self.last_cubic = Some(reflected);
         self.last_quad = None;
@@ -254,8 +380,11 @@ impl Reader<'_> {
             let inverse = 1.0 - t;
             let x = inverse * inverse * start[0] + 2.0 * inverse * t * control[0] + t * t * end[0];
             let y = inverse * inverse * start[1] + 2.0 * inverse * t * control[1] + t * t * end[1];
-            self.line_to([x, y]);
+            self.curve_point([x, y]);
         }
+        let out_tangent = [control[0] - start[0], control[1] - start[1]];
+        let in_tangent = [end[0] - control[0], end[1] - control[1]];
+        self.push_marker(end, out_tangent, in_tangent);
         let reflected = [2.0 * end[0] - control[0], 2.0 * end[1] - control[1]];
         self.last_quad = Some(reflected);
         self.last_cubic = None;
@@ -272,7 +401,7 @@ impl Reader<'_> {
         let mut rx = rx.abs();
         let mut ry = ry.abs();
         if rx < f32::EPSILON || ry < f32::EPSILON {
-            self.line_to(end);
+            self.curve_point(end);
             return;
         }
         let angle = rotation.to_radians();
@@ -322,9 +451,20 @@ impl Reader<'_> {
             let py = ry * t.sin();
             let x = cos * px - sin * py + cx;
             let y = sin * px + cos * py + cy;
-            self.line_to([x, y]);
+            self.curve_point([x, y]);
         }
-        self.current = end;
+        let direction = delta.signum();
+        let derivative = |t: f32| -> [f32; 2] {
+            let px = -rx * t.sin();
+            let py = ry * t.cos();
+            [
+                (cos * px - sin * py) * direction,
+                (sin * px + cos * py) * direction,
+            ]
+        };
+        let out_tangent = derivative(start_angle);
+        let in_tangent = derivative(start_angle + delta);
+        self.push_marker(end, out_tangent, in_tangent);
     }
 
     fn pair(&mut self, relative: bool) -> Option<[f32; 2]> {

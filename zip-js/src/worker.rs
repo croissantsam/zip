@@ -103,9 +103,21 @@ const SURFACE: &str = r#"
   Object.defineProperty(DedicatedWorkerGlobalScope.prototype, 'constructor', {
     value: DedicatedWorkerGlobalScope, writable: true, configurable: true
   });
+  function SharedWorkerGlobalScope() {
+    throw new TypeError('Illegal constructor');
+  }
+  SharedWorkerGlobalScope.prototype = Object.create(WorkerGlobalScope.prototype);
+  Object.defineProperty(SharedWorkerGlobalScope.prototype, 'constructor', {
+    value: SharedWorkerGlobalScope, writable: true, configurable: true
+  });
   globalThis.WorkerGlobalScope = WorkerGlobalScope;
   globalThis.DedicatedWorkerGlobalScope = DedicatedWorkerGlobalScope;
-  Object.setPrototypeOf(globalThis, DedicatedWorkerGlobalScope.prototype);
+  globalThis.SharedWorkerGlobalScope = SharedWorkerGlobalScope;
+  if (globalThis.__zipWorkerShared === true) {
+    Object.setPrototypeOf(globalThis, SharedWorkerGlobalScope.prototype);
+  } else {
+    Object.setPrototypeOf(globalThis, DedicatedWorkerGlobalScope.prototype);
+  }
 
   var href = String(globalThis.__zipWorkerUrl || '');
   var workerOrigin = '';
@@ -147,6 +159,14 @@ const SURFACE: &str = r#"
   globalThis.importScripts = function importScripts() {
     for (var index = 0; index < arguments.length; index += 1) {
       var resolved = new globalThis.URL(String(arguments[index]), href).href;
+      if (typeof globalThis.__zipMixedContentURL === 'function') {
+        var mixedScript = globalThis.__zipMixedContentURL(resolved, 'script',
+          globalThis.__zipCSPWorkerDocument);
+        if (mixedScript === null) {
+          throw new globalThis.DOMException('The script could not be loaded', 'NetworkError');
+        }
+        resolved = mixedScript;
+      }
       var cspDocument = globalThis.__zipCSPWorkerDocument || globalThis.__zipCSPOwnerDocument;
       if (cspDocument && typeof globalThis.__zipCSPAllowFetch === 'function' &&
           globalThis.__zipCSPAllowFetch(cspDocument, 'worker-src', resolved, {}) === false) {
@@ -203,6 +223,9 @@ const SURFACE: &str = r#"
       return;
     }
     globalThis.dispatchEvent(event);
+    if (typeof globalThis.onmessage === 'function') {
+      try { globalThis.onmessage.call(globalThis, event); } catch (error) {}
+    }
   };
   if (globalThis.__zipWorkerShared === true) {
     globalThis.onconnect = null;
@@ -329,6 +352,13 @@ const PAGE: &str = r#"
     var cspDocument = typeof document !== 'undefined' && document !== null
       ? document
       : (globalThis.__zipCSPWorkerDocument || null);
+    if (typeof globalThis.__zipMixedContentURL === 'function') {
+      var mixedWorker = globalThis.__zipMixedContentURL(href, 'worker', cspDocument);
+      if (mixedWorker === null) {
+        throw new TypeError("Failed to load worker script");
+      }
+      href = mixedWorker;
+    }
     if (cspDocument !== null &&
         typeof globalThis.__zipCSPAllowFetch === 'function') {
       if (globalThis.__zipCSPAllowFetch(cspDocument, 'worker-src', href, {}) === false) {
@@ -339,6 +369,15 @@ const PAGE: &str = r#"
         var importTarget = null;
         try { importTarget = decodeURIComponent(importMatch[1]); }
         catch (error) { importTarget = null; }
+        if (importTarget !== null &&
+            typeof globalThis.__zipMixedContentURL === 'function') {
+          var mixedImport = globalThis.__zipMixedContentURL(
+            importTarget, 'script', cspDocument);
+          if (mixedImport === null) {
+            throw new TypeError("Failed to load worker script");
+          }
+          importTarget = mixedImport;
+        }
         if (importTarget !== null &&
             globalThis.__zipCSPAllowFetch(cspDocument, 'worker-src', importTarget, {}) === false) {
           throw new TypeError("Failed to load worker script");
@@ -377,8 +416,10 @@ const PAGE: &str = r#"
         }
       }
     }
+    var workerSecure = typeof globalThis.__zipSecureContextOf === 'function'
+      ? globalThis.__zipSecureContextOf(cspDocument) : true;
     var id = globalThis.__zipWorkerCreate(
-      href, source, shared, page, policy, isModule, cspDocument);
+      href, source, shared, page, policy, isModule, cspDocument, workerSecure);
     if (!(id > 0)) {
       throw new TypeError("Failed to load worker script");
     }
@@ -766,6 +807,12 @@ fn worker_create(
     let is_module = arguments.get(5).boolean_value(scope);
     let owner =
         (!arguments.get(6).is_null_or_undefined()).then(|| Global::new(scope, arguments.get(6)));
+    let secure_arg = arguments.get(7);
+    let secure = if secure_arg.is_undefined() {
+        true
+    } else {
+        secure_arg.boolean_value(scope)
+    };
     let policy = if policy.is_empty() {
         "strict-origin-when-cross-origin".to_owned()
     } else {
@@ -798,6 +845,7 @@ fn worker_create(
         referrer_policy.as_deref(),
         owner.as_ref(),
         csp.as_deref(),
+        secure,
     ) {
         Ok(id) => return_value.set(Integer::new(scope, id as i32).into()),
         Err(_) => return_value.set(Integer::new(scope, 0).into()),
@@ -891,6 +939,7 @@ fn spawn(
     referrer_policy: Option<&str>,
     owner: Option<&Global<Value>>,
     csp: Option<&str>,
+    secure: bool,
 ) -> Result<u64, ScriptError> {
     let page_context = scope.get_current_context();
     let page_context_handle = Global::new(scope, page_context);
@@ -905,7 +954,7 @@ fn spawn(
         if let Some(token) = super::realm::origin_token(scope) {
             context.set_security_token(token);
         }
-        install_worker(scope, url, shared, referrer_policy)?;
+        install_worker(scope, url, shared, referrer_policy, secure)?;
         let global = scope.get_current_context().global(scope);
         if let Some(owner) = owner
             && let Some(key) = string(scope, "__zipCSPOwnerDocument")
@@ -967,6 +1016,7 @@ fn install_worker(
     url: &str,
     shared: bool,
     referrer_policy: Option<&str>,
+    secure: bool,
 ) -> Result<(), ScriptError> {
     let preamble =
         string(scope, PREAMBLE).ok_or_else(|| error("cannot allocate the worker preamble"))?;
@@ -981,6 +1031,13 @@ fn install_worker(
     super::blob::install(scope)?;
     super::encode::install(scope)?;
     super::net::install(scope)?;
+    {
+        let global = scope.get_current_context().global(scope);
+        if let Some(key) = string(scope, "__zipSecureContext") {
+            global.set(scope, key.into(), v8::Boolean::new(scope, secure).into());
+        }
+    }
+    super::mixed::install(scope)?;
     super::wasm::install(scope)?;
     super::xhr::install(scope)?;
     super::csp::install(scope)?;

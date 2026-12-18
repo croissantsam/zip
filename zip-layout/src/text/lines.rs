@@ -294,62 +294,27 @@ fn build_with(
                         break_at = None;
                         continue;
                     }
-                    // A `break-spaces` space after another space moves to the
-                    // next line and keeps its advance there: a break may sit
-                    // after the earlier space.
-                    if style.white_space == WhiteSpace::BreakSpaces
-                        && line.placed.last().is_some_and(preserved_space)
-                    {
+                    // A `break-spaces` space that does not fit breaks before
+                    // itself when `overflow-wrap` or `line-break` allows that,
+                    // so the space starts the next line.
+                    if style.white_space == WhiteSpace::BreakSpaces && style.break_space {
                         finish(&mut lines, &mut line, fonts);
                         line.width = indent.rest;
                         hung = false;
-                        break_at = None;
-                        place(&mut line, *style, advance, true, *keep, false);
-                        line.width += advance;
-                        continue;
-                    }
-                    // Under `break-spaces` a space that does not fit starts a
-                    // new line, but when the last glyph may break from the one
-                    // before it, that glyph moves down with the space, so the
-                    // line ends at the earlier opportunity.
-                    let movable = style.white_space == WhiteSpace::BreakSpaces
-                        && line.placed.last().is_some_and(|last| {
-                            let Some(character) = last.character else {
-                                return false;
-                            };
-                            line.placed
-                                .iter()
-                                .rev()
-                                .nth(1)
-                                .and_then(|placed| placed.character)
-                                .is_some_and(|before| breaks_between(before, character))
-                        });
-                    if movable && let Some(mut last) = line.placed.pop() {
-                        let end = line
-                            .placed
-                            .last()
-                            .map_or(0.0, |placed| placed.x + placed.width);
-                        line.width = end;
-                        finish(&mut lines, &mut line, fonts);
-                        line.width = indent.rest;
-                        hung = false;
-                        last.x = line.width;
-                        line.width += last.width;
-                        line.height = line.height.max(last.style.line_height);
-                        line.placed.push(last);
                         place(&mut line, *style, advance, true, *keep, false);
                         line.width += advance;
                         break_at = None;
                         continue;
                     }
-                    // A `break-spaces` space that does not fit breaks at the
-                    // last break opportunity after an earlier preserved space,
-                    // so the content after that space moves to the next line.
+                    // Otherwise the space breaks at the last break opportunity
+                    // of the line: after a preserved space, or between two
+                    // glyphs that `word-break` allows to break. The content
+                    // after that opportunity moves to the next line with the
+                    // space.
                     if style.white_space == WhiteSpace::BreakSpaces
-                        && let Some(at) = line.placed.iter().rposition(preserved_space)
-                        && at + 1 < line.placed.len()
+                        && let Some(at) = break_before(&line.placed)
                     {
-                        let carried = line.placed.split_off(at + 1);
+                        let carried = line.placed.split_off(at);
                         finish(&mut lines, &mut line, fonts);
                         line.width = indent.rest;
                         hung = false;
@@ -364,9 +329,9 @@ fn build_with(
                         break_at = None;
                         continue;
                     }
-                    // A `break-spaces` space does not hang: it stays on the
-                    // line with its advance and the next token starts a new
-                    // line, which lets the line overflow as CSS says.
+                    // A single preserved `break-spaces` space at the end of the
+                    // line is not wrapped: it stays on the line with its
+                    // advance and the next token starts a new line.
                     if style.white_space == WhiteSpace::BreakSpaces {
                         place(&mut line, *style, advance, true, *keep, false);
                         line.width += advance;
@@ -688,6 +653,38 @@ fn build_with(
         hang_last(last);
     }
     lines
+}
+
+/// Returns the index of the last break opportunity in a line, for a
+/// `break-spaces` space that does not fit. A boundary sits after a preserved
+/// space, or between two glyphs that `word-break` or UAX14 lets break.
+fn break_before(placed: &[Placed]) -> Option<usize> {
+    let len = placed.len();
+    if len == 0 {
+        return None;
+    }
+    if preserved_space(&placed[len - 1]) {
+        return Some(len);
+    }
+    for index in (1..len).rev() {
+        if preserved_space(&placed[index - 1]) {
+            return Some(index);
+        }
+        let before = &placed[index - 1];
+        let after = &placed[index];
+        if before.glyph
+            && after.glyph
+            && (before.style.break_anywhere || after.style.break_anywhere)
+        {
+            return Some(index);
+        }
+        if let (Some(a), Some(b)) = (before.character, after.character)
+            && breaks_between(a, b)
+        {
+            return Some(index);
+        }
+    }
+    None
 }
 
 /// Reports whether a placed item is one preserved `break-spaces` space or tab.

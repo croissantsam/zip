@@ -6,6 +6,7 @@
 //! and XML parsers a sink and hooks that run each script in the open realm and
 //! announce the parser writes to `MutationObserver` before the next script.
 
+use crate::ScriptError;
 use html5lib_parser::{Namespace as SinkNamespace, ParseOptions, TreeSink};
 use v8::PinScope;
 use zip_dom::xml::XmlParseHooks;
@@ -748,6 +749,12 @@ fn in_template_contents_in(document: &Document, node: NodeId) -> bool {
     false
 }
 
+/// Information about a parser script.
+struct ParserScriptInfo {
+    text: String,
+    is_module: bool,
+}
+
 /// Reads the source of a parser script through the connection rules.
 ///
 /// Returns `None` when the script does not run: a missing source, a blocked
@@ -756,13 +763,16 @@ fn parser_script_text(
     scope: &mut PinScope<'_, '_>,
     node: NodeId,
     fallback: &str,
-) -> Option<String> {
+) -> Option<ParserScriptInfo> {
     let global = scope.get_current_context().global(scope);
     let function = super::bindings::string(scope, "__zipParserScriptText")
         .and_then(|key| global.get(scope, key.into()))
         .filter(|value| value.is_function());
     let Some(function) = function else {
-        return Some(fallback.to_owned());
+        return Some(ParserScriptInfo {
+            text: fallback.to_owned(),
+            is_module: false,
+        });
     };
     let wrapper = super::bindings::node_object(scope, node);
     let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
@@ -777,7 +787,30 @@ fn parser_script_text(
     if result.is_null() || result.is_undefined() {
         return None;
     }
-    Some(result.to_rust_string_lossy(&try_catch))
+    // Check if the result is an object with isModule property
+    if let Some(obj) = result.to_object(&try_catch) {
+        let is_module_key = super::bindings::string(&try_catch, "isModule");
+        if let Some(is_module_key) = is_module_key {
+            if let Some(is_module_val) = obj.get(&try_catch, is_module_key.into()) {
+                let is_module = is_module_val.boolean_value(&try_catch);
+                let text_key = super::bindings::string(&try_catch, "text");
+                if let Some(text_key) = text_key {
+                    if let Some(text_val) = obj.get(&try_catch, text_key.into()) {
+                        if text_val.is_null_or_undefined() {
+                            return None;
+                        }
+                        let text = text_val.to_rust_string_lossy(&try_catch);
+                        return Some(ParserScriptInfo { text, is_module });
+                    }
+                }
+            }
+        }
+    }
+    // Fallback: classic script returns just the text string
+    Some(ParserScriptInfo {
+        text: result.to_rust_string_lossy(&try_catch),
+        is_module: false,
+    })
 }
 
 /// Reports a parser script failure through the harness hook when it exists.
@@ -946,19 +979,71 @@ fn call_global_node(scope: &mut PinScope<'_, '_>, name: &str, node: NodeId) {
 
 /// Runs one parser script node in the open realm.
 fn run_script_node(scope: &mut PinScope<'_, '_>, node: NodeId, source: &str) {
-    let text = parser_script_text(scope, node, source);
-    if text.is_some() && script_started(node) {
+    let script_info = parser_script_text(scope, node, source);
+    if script_info.is_some() && script_started(node) {
         super::connection::mark_script_started(node);
     }
-    if let Some(text) = text
-        && !text.is_empty()
-    {
-        call_global_node(scope, "__zipPushCurrentScript", node);
-        let result = super::eval_in_scope(scope, &text);
-        call_global(scope, "__zipPopCurrentScript");
-        if let Err(error) = result {
-            report_script_error(scope, &error.message);
+    let Some(info) = script_info else {
+        return;
+    };
+    if info.text.is_empty() {
+        return;
+    }
+    call_global_node(scope, "__zipPushCurrentScript", node);
+    let result = if info.is_module {
+        // Call __zipEvalModuleScript(node, text, base, page, policy)
+        // The JavaScript implementation reads baseURI, URL, and __zipReferrerPolicy from the document
+        let node_obj = super::bindings::node_object(scope, node);
+        let text_val = super::bindings::string(scope, &info.text);
+        let global = scope.get_current_context().global(scope);
+        let key = super::bindings::string(scope, "__zipEvalModuleScript");
+        let func = key.and_then(|k| global.get(scope, k.into()));
+        match (text_val, func) {
+            (Some(text_val), Some(func)) => {
+                if func.is_function() {
+                    let func = func.cast::<v8::Function>();
+                    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+                    let try_catch = try_catch.init();
+                    let result = func.call(
+                        &try_catch,
+                        global.into(),
+                        &[node_obj.into(), text_val.into()],
+                    );
+                    if try_catch.has_caught() {
+                        Err(ScriptError {
+                            name: "Error".to_owned(),
+                            message: "module evaluation failed".to_owned(),
+                        })
+                    } else if let Some(result) = result {
+                        if !result.is_null_or_undefined() {
+                            Err(ScriptError {
+                                name: "Error".to_owned(),
+                                message: result.to_rust_string_lossy(&try_catch),
+                            })
+                        } else {
+                            Ok(())
+                        }
+                    } else {
+                        Ok(())
+                    }
+                } else {
+                    Err(ScriptError {
+                        name: "Error".to_owned(),
+                        message: "module evaluation not supported".to_owned(),
+                    })
+                }
+            }
+            _ => Err(ScriptError {
+                name: "Error".to_owned(),
+                message: "failed to prepare module evaluation arguments".to_owned(),
+            }),
         }
+    } else {
+        super::eval_in_scope(scope, &info.text).map(|_| ())
+    };
+    call_global(scope, "__zipPopCurrentScript");
+    if let Err(error) = result {
+        report_script_error(scope, &error.message);
     }
 }
 
@@ -1185,11 +1270,60 @@ impl XmlParseHooks for LiveXmlHooks<'_, '_, '_> {
         if script_started(element) {
             super::connection::mark_script_started(element);
         }
-        if let Some(text) = parser_script_text(self.scope, element, source)
-            && !text.is_empty()
+        if let Some(info) = parser_script_text(self.scope, element, source)
+            && !info.text.is_empty()
         {
             call_global_node(self.scope, "__zipPushCurrentScript", element);
-            let result = super::eval_in_scope(self.scope, &text);
+            let result = if info.is_module {
+                // For XML parser, evaluate module scripts the same way
+                let node_obj = super::bindings::node_object(self.scope, element);
+                let text_val = super::bindings::string(self.scope, &info.text);
+                let global = self.scope.get_current_context().global(self.scope);
+                let key = super::bindings::string(self.scope, "__zipEvalModuleScript");
+                let func = key.and_then(|k| global.get(self.scope, k.into()));
+                match (text_val, func) {
+                    (Some(text_val), Some(func)) => {
+                        if func.is_function() {
+                            let func = func.cast::<v8::Function>();
+                            let try_catch = std::pin::pin!(v8::TryCatch::new(self.scope));
+                            let try_catch = try_catch.init();
+                            let result = func.call(
+                                &try_catch,
+                                global.into(),
+                                &[node_obj.into(), text_val.into()],
+                            );
+                            if try_catch.has_caught() {
+                                Err(ScriptError {
+                                    name: "Error".to_owned(),
+                                    message: "module evaluation failed".to_owned(),
+                                })
+                            } else if let Some(result) = result {
+                                if !result.is_null_or_undefined() {
+                                    Err(ScriptError {
+                                        name: "Error".to_owned(),
+                                        message: result.to_rust_string_lossy(&try_catch),
+                                    })
+                                } else {
+                                    Ok(())
+                                }
+                            } else {
+                                Ok(())
+                            }
+                        } else {
+                            Err(ScriptError {
+                                name: "Error".to_owned(),
+                                message: "module evaluation not supported".to_owned(),
+                            })
+                        }
+                    }
+                    _ => Err(ScriptError {
+                        name: "Error".to_owned(),
+                        message: "failed to prepare module evaluation arguments".to_owned(),
+                    }),
+                }
+            } else {
+                super::eval_in_scope(self.scope, &info.text).map(|_| ())
+            };
             call_global(self.scope, "__zipPopCurrentScript");
             if let Err(error) = result {
                 report_script_error(self.scope, &error.message);

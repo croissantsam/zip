@@ -353,12 +353,14 @@ a  plain `location` object. The setters go back through the brick, so a value
   and its entry sits at its place in tree order, or first when the button names
   the form from outside it. The `formdata` event carries its own object for the
   entries.
-- `URL.createObjectURL` keeps a blob in the realm under `blob:zip/N`, and
-  `__zipObjectUrl` reads it back. An `XMLHttpRequest` of such a URL answers
-  from the blob, never from the host: `200` with the blob type, or `206` with
-  `Content-Range` for one `Range: bytes=` spec. Another unit, several ranges, a
-  start past the end or a reversed range is a network error, and a synchronous
-  request throws `NetworkError` for it.
+- `URL.createObjectURL` keeps a blob under `blob:<origin>/N` in a store shared
+  by every realm of the thread, so a popup, frame or worker can read a blob URL
+  that another realm made, and `__zipObjectUrl` reads it back. An
+  `XMLHttpRequest` of such a URL answers from the blob, never from the host:
+  `200` with the blob type, or `206` with `Content-Range` for one
+  `Range: bytes=` spec. Another unit, several ranges, a start past the end or a
+  reversed range is a network error, and a synchronous request throws
+  `NetworkError` for it.
 - `responseType` takes the six names and ignores any other, throws
   `InvalidStateError` at `LOADING` and `DONE`, and also works on a synchronous
   request. `responseText` throws for a non-text type. `response`

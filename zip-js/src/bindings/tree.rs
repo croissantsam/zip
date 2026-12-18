@@ -311,6 +311,9 @@ pub(crate) fn node_append_child(
             }
             super::super::connection::post_connection(scope, parent, &landed);
             super::super::interfaces::form_inserted(scope, child);
+            for inserted in &landed {
+                super::super::interfaces::details_inserted(scope, *inserted);
+            }
             return_value.set(node_object(scope, child).into());
         }
         Some(Err(error)) => throw_dom_error(scope, error),
@@ -483,6 +486,9 @@ pub(crate) fn node_insert_before(
             }
             super::super::connection::post_connection(scope, parent, &landed);
             super::super::interfaces::form_inserted(scope, child);
+            for inserted in &landed {
+                super::super::interfaces::details_inserted(scope, *inserted);
+            }
             return_value.set(node_object(scope, child).into());
         }
         Some(Err(error)) => throw_dom_error(scope, error),

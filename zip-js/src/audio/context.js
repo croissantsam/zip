@@ -788,9 +788,10 @@ BaseAudioContext.prototype.createScriptProcessor = function (bufferSize, inputs,
 
 // A WAV decoder: integer and float PCM, one to thirty-two channels. The
 // input is detached, as the specification requires.
+// decodeAudioData must work on a closed context (per spec).
 BaseAudioContext.prototype.decodeAudioData = function (audioData, success, error) {
   var context = this;
-  if (context._documentDetached || context._state === 'closed' || !audioRealmIsFullyActive()) {
+  if (context._documentDetached || !audioRealmIsFullyActive()) {
     if (!context._documentDetached) {
       context._closeForDocumentUnload();
     }
@@ -1126,6 +1127,15 @@ OfflineAudioContext.prototype._dueSuspend = function () {
 
 OfflineAudioContext.prototype._drainRenderQueue = function () {
   var context = this;
+  // Process the entire render queue synchronously, but yield once at the start
+  // to allow the 'running' statechange handler to run before rendering completes.
+  var yielded = context._drainRenderQueueYielded === true;
+  if (!yielded) {
+    context._drainRenderQueueYielded = true;
+    Promise.resolve().then(function () { context._drainRenderQueue(); });
+    return;
+  }
+  // After the initial yield, process the entire queue synchronously
   try {
     while (true) {
       if (context._documentDetached || context._state === 'closed') {
@@ -1151,6 +1161,7 @@ OfflineAudioContext.prototype._drainRenderQueue = function () {
         });
       }
       context._activeRender = request;
+      // Process the entire request synchronously
       while (context._frame < request.end) {
         var due = context._dueSuspend();
         if (due !== null) {
@@ -1163,6 +1174,7 @@ OfflineAudioContext.prototype._drainRenderQueue = function () {
         }
         renderQuantum(context);
       }
+      // Request completed
       context._activeRender = null;
       context._renderQueue.shift();
       request.settled = true;
@@ -1174,6 +1186,10 @@ OfflineAudioContext.prototype._drainRenderQueue = function () {
         context._rendering = false;
         context._state = 'closed';
         context._rejectSuspends();
+        // Fire 'closed' statechange in next microtask
+        Promise.resolve().then(function () {
+          context.dispatchEvent(new Event('statechange'));
+        });
         try {
           context.dispatchEvent(new OfflineAudioCompletionEvent('complete', { renderedBuffer: buffer }));
         } catch (error) {}
@@ -1184,6 +1200,8 @@ OfflineAudioContext.prototype._drainRenderQueue = function () {
       context._renderProcessing = false;
     }
   }
+  // Reset the yielded flag for next render
+  context._drainRenderQueueYielded = false;
 };
 
 OfflineAudioContext.prototype._abortRenders = function (name) {
@@ -1842,6 +1860,7 @@ function mediaElementRecord(element) {
       paused: true,
       ended: false,
       readyState: 0,
+      duration: NaN,
       networkState: 0,
       currentTime: 0,
       sinkId: '',
@@ -1942,6 +1961,8 @@ function mediaElementFinishLoad(element, record, token, decoded, ok) {
   record.loaded = true;
   record.networkState = 1;
   record.readyState = 4;
+  var duration = record.pendingDuration;
+  record.pendingDuration = NaN;
   if (decoded !== null) {
     record.data = decoded;
     record.channels = decoded.channels.length;
@@ -1965,6 +1986,24 @@ function mediaElementFinishLoad(element, record, token, decoded, ok) {
       }, 0);
     }
   }
+  if (ok) {
+    if (isFinite(duration)) {
+      record.duration = duration;
+    } else if (decoded !== null && decoded.sampleRate > 0 && decoded.channels.length > 0) {
+      var frames = 0;
+      for (var channel = 0; channel < decoded.channels.length; ++channel) {
+        frames = Math.max(frames, decoded.channels[channel].length);
+      }
+      if (frames > 0) record.duration = frames / decoded.sampleRate;
+    }
+    var timeline = ['loadedmetadata', 'durationchange', 'loadeddata',
+      'canplay', 'canplaythrough'];
+    for (var eventIndex = 0; eventIndex < timeline.length; ++eventIndex) {
+      try {
+        element.dispatchEvent(new Event(timeline[eventIndex]));
+      } catch (error) {}
+    }
+  }
   if (record.autoplay && record.paused && record.srcObject === null) {
     record.paused = false;
     record.playRequested = true;
@@ -1984,6 +2023,8 @@ function mediaElementStartLoad(element, record) {
   record.position = 0;
   record.ended = false;
   record.readyState = 0;
+  record.duration = NaN;
+  record.pendingDuration = NaN;
   record.error = null;
   record.playEventScheduled = false;
   record.endedScheduled = false;
@@ -1995,13 +2036,18 @@ function mediaElementStartLoad(element, record) {
   record.networkState = 2;
   record.loading = true;
   var mode = record.crossOrigin === null || record.crossOrigin === undefined ? 'no-cors' : 'cors';
-  var fetcher = globalThis.fetch;
+  var fetcher = typeof globalThis.__zipFetchMedia === 'function'
+    ? globalThis.__zipFetchMedia : globalThis.fetch;
   if (typeof fetcher !== 'function') {
     mediaElementFinishLoad(element, record, token, null, true);
     return;
   }
   try {
-    fetcher.call(globalThis, record.src, { mode: mode, credentials: 'same-origin' }).then(function (response) {
+    var requestPromise = typeof globalThis.__zipFetchMedia === 'function'
+      ? fetcher.call(globalThis, record.src,
+          element.localName === 'video' ? 'video' : 'audio', mode)
+      : fetcher.call(globalThis, record.src, { mode: mode, credentials: 'same-origin' });
+    requestPromise.then(function (response) {
       if (token !== record.loadToken) {
         return;
       }
@@ -2024,19 +2070,25 @@ function mediaElementStartLoad(element, record) {
         } catch (error) {
           decoded = null;
         }
+        try {
+          if (typeof globalThis.__zipParseMediaDuration === 'function') {
+            record.pendingDuration = globalThis.__zipParseMediaDuration(
+              new Uint8Array(buffer));
+          }
+        } catch (error) {}
         mediaElementFinishLoad(element, record, token, decoded, true);
       }, function () {
         if (token === record.loadToken) {
-          mediaElementFinishLoad(element, record, token, null, true);
+          mediaElementFinishLoad(element, record, token, null, false);
         }
       });
     }, function () {
       if (token === record.loadToken) {
-        mediaElementFinishLoad(element, record, token, null, true);
+        mediaElementFinishLoad(element, record, token, null, false);
       }
     });
   } catch (error) {
-    mediaElementFinishLoad(element, record, token, null, true);
+    mediaElementFinishLoad(element, record, token, null, false);
   }
 }
 
@@ -2394,6 +2446,9 @@ if (typeof globalThis.HTMLMediaElement === 'function' && globalThis.HTMLMediaEle
     function () {});
   mediaDefineAccessor('readyState',
     function () { return mediaElementEnsure(this).readyState; },
+    function () {});
+  mediaDefineAccessor('duration',
+    function () { return mediaElementEnsure(this).duration; },
     function () {});
   mediaDefineAccessor('currentTime',
     function () {

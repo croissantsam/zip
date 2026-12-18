@@ -28,6 +28,7 @@ mod data;
 mod encoding;
 mod http;
 mod mime;
+mod mixed;
 
 pub use data::{DataUrl, DataUrlError};
 pub use encoding::{DecodeError, DecodedHtml, TextEncoding, decode_html, decode_html_with_charset};
@@ -36,4 +37,8 @@ pub use http::{
     RedirectPolicy, RequestMode, ResponseProgress, referrer_for,
 };
 pub use mime::extract_mime_type;
+pub use mixed::{
+    MixedContentAction, is_optionally_blockable, is_potentially_trustworthy_url,
+    mixed_content_action,
+};
 pub use whatwg_url_parser::{Url, UrlError};

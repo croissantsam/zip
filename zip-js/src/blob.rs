@@ -141,6 +141,13 @@ const CLASSES: &str = r#"
 
   function blobBytes(blob) {
     var bytes = BYTES.get(blob);
+    if (bytes === undefined && blob !== null && typeof blob === 'object') {
+      var shared = blob.__zipSharedBytes;
+      if (shared instanceof Uint8Array || ArrayBuffer.isView(shared)) {
+        bytes = shared;
+        BYTES.set(blob, bytes);
+      }
+    }
     if (bytes === undefined) {
       throw new TypeError('Illegal invocation');
     }
@@ -172,6 +179,9 @@ const CLASSES: &str = r#"
       offset += chunks[index].length;
     }
     BYTES.set(this, bytes);
+    Object.defineProperty(this, '__zipSharedBytes', {
+      value: bytes, writable: false, enumerable: false, configurable: true
+    });
     this.__type = normalizeType(options.type);
   }
 

@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
-use zip_wpt_reftest::{Chrome, DEFAULT_SCOPE, Outcome, RunSummary, run_suite};
+use zip_wpt_reftest::{Chrome, DEFAULT_SCOPE, Outcome, RunSummary, run_suite, run_suite_with_jobs};
 
 const HELP: &str = "\
 Zip WPT reftest runner
@@ -26,8 +26,8 @@ Options:
   --refresh            Take the screenshots again instead of using the cache
   --verify-passes      Replay every passing case with Chromium, then list the
                        passes it confirms and the ones it disproves
-  --jobs N             Workers of `--verify-passes`, one browser each
-                       (default: 4)
+  --jobs N             Workers that render the cases in parallel, one Chromium
+                       profile each (default: one per core)
   --fail-causes        Print the failures by directory and first difference,
                        as a table on stderr
   --summary            Print one line per directory, with its counts
@@ -104,7 +104,7 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
     let mut references = PathBuf::from("target/reftest-references");
     let mut refresh = false;
     let mut verify_passes = false;
-    let mut jobs = 4;
+    let mut jobs = std::thread::available_parallelism().map_or(4, |count| count.get());
     let mut fail_causes = false;
     let mut summary = false;
     let mut details = false;
@@ -212,10 +212,21 @@ fn run(options: &Options) -> Result<(), String> {
     } else {
         None
     };
-    let summary = run_suite(&options.suite, &revision, &options.filter, chrome.as_ref())
-        .map_err(|error| error.to_string())?;
-
-    eprintln!("{}", describe(&summary));
+    let started = std::time::Instant::now();
+    let summary = run_suite_with_jobs(
+        &options.suite,
+        &revision,
+        &options.filter,
+        chrome.as_ref(),
+        options.jobs,
+    )
+    .map_err(|error| error.to_string())?;
+    eprintln!(
+        "{} ({:.1} s, {} jobs)",
+        describe(&summary),
+        started.elapsed().as_secs_f64(),
+        options.jobs
+    );
     if options.summary {
         eprint!("{}", summary.per_directory());
     }

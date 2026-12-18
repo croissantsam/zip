@@ -56,8 +56,10 @@ impl Ports {
     /// Returns the value of one `{{ports[SCHEME][INDEX]}}` substitution.
     pub(crate) fn lookup(&self, scheme: &str, index: &str) -> Option<u16> {
         let ports = match scheme {
-            "http" | "http-local" | "http-public" => (self.first, self.second),
-            "https" | "https-local" | "https-public" => (self.https_first, self.https_second),
+            "http" | "http-local" | "http-public" | "ws" => (self.first, self.second),
+            "https" | "https-local" | "https-public" | "wss" => {
+                (self.https_first, self.https_second)
+            }
             _ => return None,
         };
         match index {
@@ -251,8 +253,27 @@ impl Drop for Server {
 
 /// Binds one free loopback port in non-blocking mode.
 fn listen() -> Result<(TcpListener, SocketAddr), String> {
-    let listener = TcpListener::bind(("127.0.0.1", 0))
-        .map_err(|error| format!("cannot bind loopback server: {error}"))?;
+    // A few cases read `location.port` and cut or append a fixed-width port
+    // string, so use a four-digit port when one is free. Fall back to a
+    // system-chosen port when none is.
+    static NEXT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
+    let start = 1000
+        + ((std::process::id() as u16).wrapping_mul(37)
+            + NEXT.fetch_add(1, Ordering::Relaxed).wrapping_mul(131))
+            % 8000;
+    let mut listener = None;
+    for offset in 0..600u16 {
+        let port = 1000 + (start + offset) % 8000;
+        if let Ok(bound) = TcpListener::bind(("127.0.0.1", port)) {
+            listener = Some(bound);
+            break;
+        }
+    }
+    let listener = match listener {
+        Some(listener) => listener,
+        None => TcpListener::bind(("127.0.0.1", 0))
+            .map_err(|error| format!("cannot bind loopback server: {error}"))?,
+    };
     let address = listener
         .local_addr()
         .map_err(|error| format!("cannot read server address: {error}"))?;
@@ -426,6 +447,13 @@ fn handle_connection(
     let Some(mut request) = read_request(&mut stream, scheme)? else {
         return Ok(());
     };
+    if request.path() == "/stash_responder"
+        && request.headers.iter().any(|(name, value)| {
+            name.eq_ignore_ascii_case("upgrade") && value.to_ascii_lowercase().contains("websocket")
+        })
+    {
+        return websocket_responder(&mut stream, &request, stash);
+    }
     // The report store waits for a timeout in real seconds. A test with a long
     // timeout that checks that no report arrives would otherwise wait 20 real
     // seconds, longer than the harness allows a file to wait. A short cap still
@@ -455,7 +483,9 @@ fn handle_connection(
             stream.write_all(&reply)?;
             stream.flush()
         }
-        handlers::Reply::Handler(file) => python::serve(&file, root, &request, stash, stream),
+        handlers::Reply::Handler(file) => {
+            python::serve(&file, root, &request, stash, ports, stream)
+        }
     }
 }
 
@@ -631,6 +661,267 @@ fn parse_response(response: &[u8], path: &str) -> Result<BodyWithHeaders, String
         }
     }
     Ok((response[header_end + 4..].to_vec(), headers))
+}
+
+/// Answers one `/stash_responder` WebSocket: handshake, one echo message and
+/// the matching stash action, as `websockets/handlers/stash_responder_wsh.py`.
+fn websocket_responder(
+    stream: &mut Connection,
+    request: &Request,
+    stash: &Path,
+) -> std::io::Result<()> {
+    let Some(key) = request
+        .headers
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("sec-websocket-key"))
+        .map(|(_, value)| value.trim().to_owned())
+    else {
+        return Ok(());
+    };
+    let accept = base64_encode(&sha1(
+        format!("{key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11").as_bytes(),
+    ));
+    let handshake = format!(
+        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"
+    );
+    stream.write_all(handshake.as_bytes())?;
+    stream.flush()?;
+    let mut header = [0u8; 2];
+    stream.read_exact(&mut header)?;
+    let mut length = u64::from(header[1] & 0x7f);
+    if length == 126 {
+        let mut extended = [0u8; 2];
+        stream.read_exact(&mut extended)?;
+        length = u64::from(u16::from_be_bytes(extended));
+    } else if length == 127 {
+        let mut extended = [0u8; 8];
+        stream.read_exact(&mut extended)?;
+        length = u64::from_be_bytes(extended);
+    }
+    let mut mask = [0u8; 4];
+    if header[1] & 0x80 != 0 {
+        stream.read_exact(&mut mask)?;
+    }
+    if length > 64 * 1024 {
+        return Ok(());
+    }
+    let mut payload = vec![0u8; length as usize];
+    stream.read_exact(&mut payload)?;
+    if header[1] & 0x80 != 0 {
+        for (index, value) in payload.iter_mut().enumerate() {
+            *value ^= mask[index % 4];
+        }
+    }
+    let message = String::from_utf8_lossy(&payload).into_owned();
+    let query = request.query();
+    let lookup = |name: &str| -> Option<String> {
+        query.split('&').find_map(|part| {
+            let (key, value) = part.split_once('=')?;
+            if key == name {
+                Some(percent_decode(&value.replace('+', " ")))
+            } else {
+                None
+            }
+        })
+    };
+    let key = lookup("key").unwrap_or_default();
+    let path = lookup("path").unwrap_or_else(|| request.path().to_owned());
+    let action = lookup("action").unwrap_or_default();
+    let slot = stash.join(format!(
+        "{:x}",
+        Uint20(sha1(format!("{path}|{key}").as_bytes()))
+    ));
+    let mut result: Option<String> = None;
+    let mut status = "success";
+    if message == "echo" {
+        match action.as_str() {
+            "put" => {
+                let value = lookup("value").unwrap_or_default();
+                let _ = std::fs::write(&slot, pickle_string(&value));
+            }
+            "purge" => {
+                result = std::fs::read(&slot)
+                    .ok()
+                    .and_then(|raw| unpickle_string(&raw));
+                let _ = std::fs::remove_file(&slot);
+            }
+            "check-scheme" => {
+                if request.scheme == "https" {
+                    let _ = std::fs::write(&slot, pickle_string("upgraded"));
+                }
+            }
+            "take" => {
+                result = std::fs::read(&slot)
+                    .ok()
+                    .and_then(|raw| unpickle_string(&raw));
+                let _ = std::fs::remove_file(&slot);
+                if result.is_none() {
+                    status = "allowed";
+                } else {
+                    status = "blocked";
+                }
+            }
+            _ => {}
+        }
+    }
+    let result_json = match result {
+        Some(value) => format!("\"{value}\""),
+        None => "null".to_owned(),
+    };
+    let body = format!("{{\"status\": \"{status}\", \"result\": {result_json}}}");
+    let mut frame = vec![0x81u8];
+    if body.len() < 126 {
+        frame.push(body.len() as u8);
+    } else {
+        frame.push(126);
+        frame.extend_from_slice(&(body.len() as u16).to_be_bytes());
+    }
+    frame.extend_from_slice(body.as_bytes());
+    stream.write_all(&frame)?;
+    stream.flush()?;
+    Ok(())
+}
+
+/// Formats a 20-byte digest as lowercase hex, for the stash file name.
+struct Uint20([u8; 20]);
+
+impl std::fmt::LowerHex for Uint20 {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        for byte in self.0 {
+            write!(formatter, "{byte:02x}")?;
+        }
+        Ok(())
+    }
+}
+
+/// Encodes a byte string as a Python protocol 4 pickle of a `str`.
+fn pickle_string(value: &str) -> Vec<u8> {
+    let bytes = value.as_bytes();
+    let mut body = Vec::new();
+    if bytes.len() < 256 {
+        body.push(0x8c);
+        body.push(bytes.len() as u8);
+    } else {
+        body.push(0x58);
+        body.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+    }
+    body.extend_from_slice(bytes);
+    body.push(0x94);
+    body.push(0x2e);
+    let mut out = vec![0x80, 0x04, 0x95];
+    out.extend_from_slice(&(body.len() as u64).to_le_bytes());
+    out.extend_from_slice(&body);
+    out
+}
+
+/// Decodes a Python protocol 4 pickle of a `str`.
+fn unpickle_string(raw: &[u8]) -> Option<String> {
+    let mut position = 0;
+    if raw.starts_with(&[0x80, 0x04, 0x95]) {
+        position = 11;
+    } else if raw.starts_with(&[0x80, 0x04]) {
+        position = 2;
+    }
+    match raw.get(position)? {
+        0x8c => {
+            let length = usize::from(*raw.get(position + 1)?);
+            let start = position + 2;
+            String::from_utf8(raw.get(start..start + length)?.to_vec()).ok()
+        }
+        0x58 => {
+            let length =
+                u32::from_le_bytes(raw.get(position + 1..position + 5)?.try_into().ok()?) as usize;
+            let start = position + 5;
+            String::from_utf8(raw.get(start..start + length)?.to_vec()).ok()
+        }
+        _ => Some(
+            String::from_utf8_lossy(raw)
+                .trim()
+                .trim_matches(['\'', '"'])
+                .to_owned(),
+        ),
+    }
+}
+
+/// Returns the SHA-1 digest of `data`.
+fn sha1(data: &[u8]) -> [u8; 20] {
+    let mut data = data.to_vec();
+    let bit_length = (data.len() as u64) * 8;
+    data.push(0x80);
+    while data.len() % 64 != 56 {
+        data.push(0);
+    }
+    data.extend_from_slice(&bit_length.to_be_bytes());
+    let mut h: [u32; 5] = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0];
+    for block in data.chunks_exact(64) {
+        let mut w = [0u32; 80];
+        for (index, word) in w.iter_mut().take(16).enumerate() {
+            *word = u32::from_be_bytes([
+                block[index * 4],
+                block[index * 4 + 1],
+                block[index * 4 + 2],
+                block[index * 4 + 3],
+            ]);
+        }
+        for index in 16..80 {
+            w[index] = (w[index - 3] ^ w[index - 8] ^ w[index - 14] ^ w[index - 16]).rotate_left(1);
+        }
+        let (mut a, mut b, mut c, mut d, mut e) = (h[0], h[1], h[2], h[3], h[4]);
+        for (index, word) in w.iter().enumerate() {
+            let (f, k) = match index {
+                0..=19 => ((b & c) | ((!b) & d), 0x5a827999),
+                20..=39 => (b ^ c ^ d, 0x6ed9eba1),
+                40..=59 => ((b & c) | (b & d) | (c & d), 0x8f1bbcdc),
+                _ => (b ^ c ^ d, 0xca62c1d6),
+            };
+            let temp = a
+                .rotate_left(5)
+                .wrapping_add(f)
+                .wrapping_add(e)
+                .wrapping_add(k)
+                .wrapping_add(*word);
+            e = d;
+            d = c;
+            c = b.rotate_left(30);
+            b = a;
+            a = temp;
+        }
+        h[0] = h[0].wrapping_add(a);
+        h[1] = h[1].wrapping_add(b);
+        h[2] = h[2].wrapping_add(c);
+        h[3] = h[3].wrapping_add(d);
+        h[4] = h[4].wrapping_add(e);
+    }
+    let mut out = [0u8; 20];
+    for (index, value) in h.iter().enumerate() {
+        out[index * 4..index * 4 + 4].copy_from_slice(&value.to_be_bytes());
+    }
+    out
+}
+
+/// Encodes bytes with the standard base64 alphabet.
+fn base64_encode(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let b0 = u32::from(chunk[0]);
+        let b1 = chunk.get(1).copied().map(u32::from).unwrap_or(0);
+        let b2 = chunk.get(2).copied().map(u32::from).unwrap_or(0);
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((triple >> 18) & 63) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 63) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[((triple >> 6) & 63) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(triple & 63) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
 }
 
 /// Fetches one HTTP URL and returns its body and response headers.

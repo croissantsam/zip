@@ -37,7 +37,11 @@ pub(super) enum Vertical {
 
 impl Vertical {
     /// Reads `vertical-align`; a percentage is a share of the line height.
-    pub(super) fn read(style: Option<&ComputedStyle<'_>>, line_height: f32) -> Self {
+    pub(super) fn read(
+        style: Option<&ComputedStyle<'_>>,
+        line_height: f32,
+        font_size: f32,
+    ) -> Self {
         let Some(style) = style else {
             return Self::Top;
         };
@@ -51,11 +55,8 @@ impl Vertical {
                 Ok(value) => Self::Raise(line_height * value / 100.0),
                 Err(_) => Self::Top,
             }
-        } else if let Some(pixels) = text.strip_suffix("px") {
-            match pixels.trim().parse::<f32>() {
-                Ok(value) => Self::Raise(value),
-                Err(_) => Self::Top,
-            }
+        } else if let Some(value) = length(text, font_size) {
+            Self::Raise(value)
         } else {
             Self::Top
         }
@@ -75,6 +76,16 @@ impl Vertical {
             Self::Raise(value) => (-value).clamp(0.0, room),
         }
     }
+}
+
+/// Parses a vertical-align length in pixels, em or rem.
+fn length(text: &str, font_size: f32) -> Option<f32> {
+    for (suffix, unit) in [("px", 1.0), ("rem", 16.0), ("em", font_size)] {
+        if let Some(number) = text.strip_suffix(suffix) {
+            return number.trim().parse::<f32>().ok().map(|value| value * unit);
+        }
+    }
+    None
 }
 
 /// An inline-level box placed in the line of its block.
@@ -152,7 +163,7 @@ impl InlineBox {
             }
         }
         let rtl = super::style::is_rtl(document, styles, node);
-        let vertical = Vertical::read(computed, style.line_height);
+        let vertical = Vertical::read(computed, style.line_height, style.font_size);
         let blocks = crate::flow::inline_blocks::children(document, styles, node);
         let blocks_width = blocks
             .iter()

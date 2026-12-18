@@ -114,11 +114,11 @@ impl Control {
     ///
     /// HTML drops one line feed right after `<textarea>`, and the rest is the
     /// content of the control, read with the white space rules of its style.
-    pub(super) fn tokens(&self) -> Vec<Token> {
+    pub(super) fn tokens(&self, fonts: &FontSet) -> Vec<Token> {
         let mut tokens = Vec::new();
         let mut pending = Pending::default();
         let text = self.text.strip_prefix('\n').unwrap_or(&self.text);
-        append(text, &self.style, &mut tokens, &mut pending);
+        append(text, &self.style, fonts, &mut tokens, &mut pending);
         tokens
     }
 }
