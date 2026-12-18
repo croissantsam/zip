@@ -12,10 +12,9 @@ enters it.
 Taken from a run on 2026-12-17 at pin `3d7a5a5`. Re-run before you trust a
 number.
 
-- The audio module exists: `zip-js/src/audio.rs` installs `audio/core.js`,
-  `audio/nodes.js`, `audio/context.js` and `audio/worklet.js` in the page realm
-  and in every frame realm (`zip-js/src/realm.rs:121`,
-  `zip-js/src/realm.rs:595`). It covers the whole surface of
+- The audio module exists: `zip-js/src/audio.rs` installs `audio/core/*.js`,
+  `audio/nodes-*.js`, `audio/context-*.js` and `audio/worklet-*.js` in the page realm
+  and in every frame realm (`zip-js/src/realm/`). It covers the whole surface of
   `tests/wpt/interfaces/webaudio.idl` at the level of names: `AudioBuffer`,
   `AudioParam`, the 18 node interfaces, the offline render loop, a WAV
   `decodeAudioData`, a virtual-clock `AudioContext` and the AudioWorklet global
@@ -286,7 +285,7 @@ gates green.
 The harness HTTPS change is the prerequisite; it should already be in the
 baseline from phase 0.
 
-- Worklet global scope: implemented in `zip-js/src/audio/worklet.js` as a
+- Worklet global scope: implemented in `zip-js/src/audio/worklet-*.js` as a
   per-context JavaScript scope object whose identifiers resolve dynamically
   from the context (`currentFrame`, `currentTime`, `sampleRate`,
   `renderQuantumSize`, `registerProcessor`, `AudioWorkletProcessor`, shared

@@ -48,17 +48,17 @@ The files by directory, in scope (harness and reftest together):
 What the area needs that Zip does not have anywhere yet:
 
 - **Real scroll geometry in the realm.** `scrollTop`/`scrollLeft` are an
-  unclamped `WeakMap` stub (`zip-js/src/svg/geometry_layout.js:480`);
+  unclamped `WeakMap` stub (`zip-js/src/svg/geometry_layout/*.js:480`);
   `document.scrollingElement`, `clientWidth`/`clientHeight` and the
   `offset*` properties do not exist, yet 112 files assign a scroll position
   and read it back through exactly those members
   (`scroller.scrollHeight - scroller.clientHeight` opens
   `scroll-timelines/scroll-animation.html`). The JS layout of
-  `geometry_layout.js` already computes boxes and a scrollable extent
+  `geometry_layout/*.js` already computes boxes and a scrollable extent
   (`layoutDocumentBoxes`, `scrollSize` at line 509); it ignores scroll
   offsets, so a rect never moves when its scroller scrolls.
 - **A Web Animations model.** `Animation` is a stub
-  (`zip-js/src/animations.rs:690`): the constructor ignores its
+  (`zip-js/src/animations/:690`): the constructor ignores its
   `(effect, timeline)` arguments, `currentTime` is a plain number that
   starts at 0, there is no `KeyframeEffect`, no `AnimationTimeline`, no
   `document.timeline`, no `ready`/`finished` promise and no
@@ -69,19 +69,19 @@ What the area needs that Zip does not have anywhere yet:
   out of the record, so this plan builds the shared model once and both
   areas use it. The existing hook is worth keeping:
   `__zipSvgAnimatedValue` already feeds animated values into
-  `getComputedStyle` (`zip-js/src/style.rs`, `elementRaw`), which is where
+  `getComputedStyle` (`zip-js/src/style/`, `elementRaw`), which is where
   a scroll progress enters a computed value.
 - **CSS typed values.** `currentTime` must answer a `CSSUnitValue`
   (`{value, unit: "percent"}` that passes `instanceof CSSUnitValue`, see
   `assert_percents_equal` in `scroll-timelines/testcommon.js`), and the
   range options take `CSS.percent(...)` / `CSS.px(...)` objects. Today
   `CSS.percent` is a plain-object stub in the canvas module
-  (`zip-js/src/canvas/context.js:3293`) and no `CSSUnitValue` class exists.
+  (`zip-js/src/canvas/context-*.js:3293`) and no `CSSUnitValue` class exists.
 - **The CSS properties.** `scroll-timeline-name`, `scroll-timeline-axis`,
   `view-timeline-name`, `view-timeline-axis`, `view-timeline-inset`,
   `timeline-scope`, `animation-timeline` and `animation-range` appear in
   124 files' stylesheets and in the parsing/computed cases of `css/`. None
-  of them is in the `PROPERTIES` table of `zip-js/src/style.rs:732`, and
+  of them is in the `PROPERTIES` table of `zip-js/src/style/:732`, and
   none is a `PropertyId` of `zip-style` (`zip-style/AGENTS.md`: "no
   animation or transition layer"). The `animation-trigger` properties
   (`animation-trigger`, `timeline-trigger-*`, `trigger-scope`) are the
@@ -98,7 +98,7 @@ What the area needs that Zip does not have anywhere yet:
 1. **Scroll geometry first, in the realm's JS layout.** Every timeline
    algorithm reads three numbers: the scroll offset of a source, its
    scrollable range, and (for view timelines) the subject's box inside
-   the scroller. `geometry_layout.js` already lays out the block boxes
+   the scroller. `geometry_layout/*.js` already lays out the block boxes
    these cases use (a 100×100 scroller around a 500×500 content). The
    plan extends that layout with scroll offsets — clamped writes,
    `scrollingElement`, `client*`, `offset*` — instead of adding a second
@@ -107,7 +107,7 @@ What the area needs that Zip does not have anywhere yet:
    geometry today.
 
 2. **One timeline model in `zip-js`, shared with `web-animations/`.**
-   `zip-js/src/animations.rs` gains a real `AnimationTimeline` base,
+   `zip-js/src/animations/` gains a real `AnimationTimeline` base,
    `DocumentTimeline` (the `document.timeline` of the time-based cases),
    `KeyframeEffect` with `getComputedTiming()`, and an `Animation` that
    honors its timeline argument: `currentTime`/`startTime` are `null`
@@ -137,7 +137,7 @@ What the area needs that Zip does not have anywhere yet:
 
 4. **CSS grammar in two layers, each where its tests read it.** The
    parsing and computed cases read through `element.style` and
-   `getComputedStyle` of the realm (`zip-js/src/style.rs`), so the
+   `getComputedStyle` of the realm (`zip-js/src/style/`), so the
    property names, value grammars and serializations
    (`scroll(inline nearest)` → `scroll(inline)`, `view(y 1px auto)` →
    `view(y 1px)`, `2em` → `32px` at computed time) land there first. The
@@ -192,7 +192,7 @@ exist.
   `scroll-timelines/source-quirks-mode.html`.
 - `clientWidth`, `clientHeight`, `clientLeft`, `clientTop` and
   `offsetWidth`, `offsetHeight`, `offsetLeft`, `offsetTop` from the
-  boxes `geometry_layout.js` already computes (padding box for
+  boxes `geometry_layout/*.js` already computes (padding box for
   `client*`, border box for `offset*`), replacing the zero-rect answers.
 - `scrollTop`/`scrollLeft` writes clamp into
   `[0, scrollWidth - clientWidth]` × `[0, scrollHeight - clientHeight]`
@@ -216,7 +216,7 @@ and after.
 ## Phase 2: the WAAPI timeline model
 
 This phase is shared with `web-animations/` and is the largest single
-step. It changes `zip-js/src/animations.rs` from the SVG-oriented stub
+step. It changes `zip-js/src/animations/` from the SVG-oriented stub
 to a small timing model; the existing interpolation helpers
 (`evaluateFrames`, `interpolateValues`, easing parsers) are reused
 unchanged.
@@ -294,7 +294,7 @@ frame-snapshot semantics phase 5 brings), and the
 
 ### Phase 3b: the CSS property table
 
-Added to `zip-js/src/style.rs` and, where the cascade must carry them,
+Added to `zip-js/src/style/` and, where the cascade must carry them,
 to `zip-style`:
 
 | Property | Grammar (parsing cases) | Computed form |
@@ -460,7 +460,7 @@ The two fast suites (`url/`, html5lib) stay green before every commit.
   cases green — run the `svg/` harness area in every phase 2–5 change,
   not only `scroll-animations`.
 - **Geometry drift between the two layouts.** The realm's JS layout
-  (`geometry_layout.js`) and `zip-layout` answer different questions
+  (`geometry_layout/*.js`) and `zip-layout` answer different questions
   (test-visible rects vs painted boxes). Phase 4's "box minus scroll"
   must not leak into painted geometry; the phase-6 reftests are where
   the two models first have to agree, and `--chromium` is the arbiter.

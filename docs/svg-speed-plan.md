@@ -52,8 +52,8 @@ at pin `3d7a5a5`, the results in `target/reftest.svg5.results` and
    skips hide unknown cases. The largest groups are blank/blank pairs (81),
    scripted pages (46), images (44) and external stylesheets (24).
 5. **Big units.** `zip-layout/src/svg/mod.rs` is 2,769 lines;
-   `zip-js/src/style.rs` is 4,961; `zip-js/src/smil.rs` is 2,943;
-   `zip-js/src/svg/types.rs` and `elements.rs` are about 1,600 each. Every
+   `zip-js/src/style/` is 4,961; `zip-js/src/smil/` is 2,943;
+   `zip-js/src/svg/types/` and `elements/` are about 1,600 each. Every
    edit recompiles a large unit, and a failure is hard to pin to one cause.
 6. **Umbrella commits.** The last commits ("Refactor SVG rendering and layout
    to support stroke styles", 52 files and 6,000 lines) mix many changes. A

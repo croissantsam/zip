@@ -69,9 +69,9 @@ What the engine already has:
 - `zip-net` is a real HTTP/1.1 client with TLS (`rustls`), redirects and
   trusted roots; the harness trusts `tools/certs/cacert.pem` and serves both
   HTTP and HTTPS on loopback.
-- `zip-js/src/csp.rs` parses CSP policies, recognizes
+- `zip-js/src/csp/` parses CSP policies, recognizes
   `upgrade-insecure-requests`, and inherits policies into child documents
-  (`__zipCSPInherit`). `zip-js/src/frame.rs` and `zip-js/src/connection.rs`
+  (`__zipCSPInherit`). `zip-js/src/frame/` and `zip-js/src/connection/`
   upgrade insecure image and frame URLs when that flag or a matching meta tag
   is present.
 - `zip-net` and `zip-js` have referrer-policy plumbing that the
@@ -150,7 +150,7 @@ What the probes show is missing:
    `about:blank`, `srcdoc`, `data:` and same-origin `blob:` inherit from the
    creator; a sandboxed opaque-origin frame keeps the secure-context bit of
    its creator. CSP policies are inherited into child documents and worker
-   globals the way the spec and `csp.rs` already inherit them.
+   globals the way the spec and `csp/` already inherit them.
 5. **Enable APIs by gated step, not all at once.** Each subresource family
    and source context has its own gate directory. If an API is missing, the
    step either implements the smallest needed surface or records a fail line
@@ -206,11 +206,11 @@ family.
   CSP `block-all-mixed-content` block rule, and `upgrade-insecure-requests`
   for all destinations. Call it on the initial request and on every redirect
   hop; preserve explicit ports on upgrade.
-- Parse `block-all-mixed-content` in `zip-js/src/csp.rs` as a real directive
+- Parse `block-all-mixed-content` in `zip-js/src/csp/` as a real directive
   and store its effect on the document state. Also recognize it on worker
   responses (the `scope/worker.py` handler sends it as a `Content-Security-Policy`
   header) and on `srcdoc`/`data:`/iframe documents that inherit the parent CSP.
-  Fix `frame.rs` and `connection.rs` to use the shared check instead of the
+  Fix `frame/` and `connection/` to use the shared check instead of the
   current scheme string replacement and image-only meta scan.
 - Add the document/global state the cases need: secure-context bit, inherited
   CSP list, and inheritance for `about:blank`, `srcdoc`, `data:`/`blob:` and
@@ -284,7 +284,7 @@ that sends it and reports the server response.
   the `-import-data` variants: route `addModule` through the shared check for
   both the module URL and its imports, reject with `AbortError` on blocked
   requests, and accept HTTPS, `data:` and same-origin `blob:` modules.
-- Check the existing worklet implementations in `style.rs` and the audio
+- Check the existing worklet implementations in `style/` and the audio
   module against the `scope/worker.py` handler; add only the missing import
   and response-header handling.
 - Gate: the `worklet-*` files in every `gen/` source context, then

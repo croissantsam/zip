@@ -334,6 +334,7 @@ pub(super) fn emit<'f>(
                 let border = inside.border();
                 let declared_height = inside.declared_height();
                 if let Some((url, intrinsic)) = inside.image() {
+                    eprintln!("INLINE_IMG {:?} {:?} box=({},{},{},{}) line=({},{} h{})", url, intrinsic, box_left, box_top, outer_width, outer_height, left, top, height);
                     if let Sink::Flow(flow) = sink {
                         let style = styles.get(inside.node());
                         let content = [

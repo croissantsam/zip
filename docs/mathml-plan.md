@@ -30,8 +30,8 @@ Work is in progress in every phase:
 - Phase 1 has landed: WOFF decoding, OpenType `MATH` constant extraction for
   script layout, an iterable `FontFaceSet` with `load`/`add`/`delete`/`ready`
   and `document.fonts`, and `MathMLElement`/`MathMLAnchorElement` interfaces.
-- Phase 2 and phase 3 are partly landed: `zip-js/src/style.rs` carries MathML
-  user-agent display rules, and `geometry_layout.js` lays out MathML tokens,
+- Phase 2 and phase 3 are partly landed: `zip-js/src/style/` carries MathML
+  user-agent display rules, and `geometry_layout/*.js` lays out MathML tokens,
   `mrow`, `mstyle`, `mspace`, `mpadded`, `mphantom`, `merror`, `maction`,
   `semantics`, fractions, scripts, radicals, tables, `mmultiscripts` and
   `mprescripts`, with font metrics from the engine binding.
@@ -53,7 +53,7 @@ files and the record's `mathml/` row.
 ## Decisions, before any code
 
 1. **Two consumers, one set of rules.** The realm measures through
-   `geometry_layout.js` (`getBoundingClientRect` used by testharness and by
+   `geometry_layout/*.js` (`getBoundingClientRect` used by testharness and by
    `loadAllFonts`, feature detection and layout comparison). The reftest
    painter uses `zip-layout`/`zip-paint`. The two models implement the same
    MathML Core formulas from one shared table set: OpenType `MATH` constants,
@@ -157,7 +157,7 @@ Gate, before and after: `mathml/idlharness.window.js`,
 Turns the `relations/css-styling/` and `relations/html5-tree/` styles into
 computed values and painted boxes.
 
-- **User-agent defaults (`zip-js/src/style.rs` and the engine cascade):**
+- **User-agent defaults (`zip-js/src/style/` and the engine cascade):**
   `math` is inline, `math[display="block"]` is block with its margins; token
   and layout elements are inline; `annotation`/`annotation-xml` are hidden;
   `semantics` shows only its first child; `maction` shows only its selected
@@ -178,7 +178,7 @@ computed values and painted boxes.
   (`attribute-mapping-001`, `attribute-mapping-002`, `legacy-mstyle-attributes`,
   `legacy-mrow-like-elements-001`).
 - **MathML Core CSS properties:** `math-style`, `math-depth`, `math-shift` in
-  `zip-js/src/style.rs` and, where the cascade needs them for paint, as
+  `zip-js/src/style/` and, where the cascade needs them for paint, as
   `PropertyId`s of `zip-style`. `font-size` scaling by `math-depth`
   (script size multiplier and minimum, display style), `direction` and
   `writing-mode` on math boxes, `display: none`/`contents`, floats, out-of-flow,
@@ -224,7 +224,7 @@ phase 5.
   spans and frames; `menclose` with the Core notation list; token and math box
   backgrounds, borders, padding and margins.
 - **Measured by the page:** replace the generic HTML box fallback for MathML in
-  `geometry_layout.js` with the math box model. `MathMLFeatureDetection`
+  `geometry_layout/*.js` with the math box model. `MathMLFeatureDetection`
   (`has_mspace`, `has_mfrac`, `has_msqrt`, `has_munderover`,
   `has_movablelimits`, `has_operator_spacing`) must turn true from real
   measurements.

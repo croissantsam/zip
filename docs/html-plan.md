@@ -72,7 +72,7 @@ on 2026-12-17, at pin `3d7a5a5`. Re-run before you trust a number.
   `<template for>` pass. `template-for-multiple-cases` and the remaining
   template-for files need pagehide, cross-document moves or scoped registries.
 - Image source selection (`srcset`, `sizes`, `currentSrc`) is in, and the image
-  loader exists in `zip-js/src/connection.rs`. It still does not tie image loads
+  loader exists in `zip-js/src/connection/`. It still does not tie image loads
   to the document `load` event, and it has no `decode()`, no dimensions from
   pixels and no lazy-load viewport model.
 - The link/style/script load events are not tied to the document `load` event
@@ -223,7 +223,7 @@ layout.
    `Document.body`, `document.all`-style lookups and the named-item rules.
 2. **Global attributes and reflection.** `dom/elements` 16 files:
    `aria-element-reflection`, `dir=auto` directionality and `innerText`/
-   `outerText` whitespace. `zip-js/src/interfaces/reflect_table.rs` is the
+   `outerText` whitespace. `zip-js/src/interfaces/reflect/reflect_table.rs` is the
    place for new attributes.
 3. **Metadata elements.** The element surfaces belong here; their network
    behavior belongs to workstream C. `meta http-equiv=refresh` parsing,
@@ -264,7 +264,7 @@ resource model and let each element consume it.
    (style, image, script, frame, preload), referrer policy, credentials and
    CORS mode, priority; callbacks for response, error and completion; a
    per-document pending count that holds `window.load` until stylesheets,
-   images and scripts settle. It extends the existing `connection.rs` image
+   images and scripts settle. It extends the existing `connection/` image
    loader and `__zipLoadScriptSource` instead of adding a third path.
 2. **Stylesheets and `link`.** `link-load-event.html`,
    `link-load-error-events.html`, `link-multiple-load-events.html`,
@@ -290,7 +290,7 @@ Gate: `link-load-event.html` and the link load-error sequence pass,
 ### Step 7: images and embedded content loads
 
 1. **Image load lifecycle.** `loading=eager` and `loading=lazy` (the existing
-   `lazyImageDeferred` model in `connection.rs` must see a real viewport and
+   `lazyImageDeferred` model in `connection/` must see a real viewport and
    scroll), the `load` event before `window.load`, `error`, `empty-src`,
    `current-pixel-density`, `environment-changes`, adoption and
    `fetchpriority`.

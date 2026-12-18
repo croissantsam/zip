@@ -64,16 +64,16 @@ What the engine already has:
   `request.referrer_policy` to the client.
 - `zip-js`: `fetch` and `XMLHttpRequest` reach `__zipFetchStart` with a
   referrer and a policy; `net.js` reads `document.__zipReferrerPolicy`;
-  `connection.rs` updates the document policy when a connected
+  `connection/` updates the document policy when a connected
   `<meta name=referrer>` is inserted; `reflect_table.rs` and
-  `svg/elements.rs` reflect `referrerPolicy` on `a`, `area`, `img`, `iframe`,
-  `link`, `script` and the SVG elements; `frame.rs` records
+  `svg/elements/` reflect `referrerPolicy` on `a`, `area`, `img`, `iframe`,
+  `link`, `script` and the SVG elements; `frame/` records
   `document.__zipReferrer` when a frame document is built, and
   `document.referrer` reads it.
 
 What the probes show is missing:
 
-- **`document.referrer` is not the computed referrer.** `frame.rs` writes the
+- **`document.referrer` is not the computed referrer.** `frame/` writes the
   parent's full `location.href` into `__zipReferrer` for every loaded frame.
   A `no-referrer` navigation still reads the full source URL, and an `origin`
   policy reads a full URL instead of the origin. Probes:
@@ -123,7 +123,7 @@ What the probes show is missing:
 2. **`document.referrer` is recorded per document from the request that
    loaded it.** When a document starts, the host computes the referrer with
    the loading document's policy and element override and stores that computed
-   value on the new document. `frame.rs` stops copying `location.href` into
+   value on the new document. `frame/` stops copying `location.href` into
    `__zipReferrer`. The same computed referrer goes on the wire, so
    `document.referrer` and `Referer` agree, which is what `checkResult`
    asserts.
@@ -197,7 +197,7 @@ The largest single step, and the one that covers the `top.http-rp`,
 - Compute the referrer of a navigation before the target document is built.
   The loading document's policy and element override decide it. Store it on
   the target document as `document.referrer`; drop the unconditional
-  `__zipReferrer = location.href` write in `frame.rs`. A document loaded with
+  `__zipReferrer = location.href` write in `frame/`. A document loaded with
   no referrer answers the empty string; `subresource/template/document.html.template`
   reports `undefined` when the length is zero, which matches `omitted`.
 - Finish the document policy state: response header, meta in head with

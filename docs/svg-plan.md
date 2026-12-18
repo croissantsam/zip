@@ -32,10 +32,10 @@ What exists today:
 - `zip-js/src/svg/` holds the SVG element interfaces, value types, animated
   wrappers, list interfaces, reflected attributes, path data, path length,
   shape geometry, `getBBox`, `getCTM`/`getScreenCTM`, hit testing and the
-  text-metrics geometry scripts. `zip-js/src/smil.rs` holds the SMIL timeline,
+  text-metrics geometry scripts. `zip-js/src/smil/` holds the SMIL timeline,
   `set`/`animate`/`animateTransform`/`animateMotion`, syncbase, events and
   animated values.
-- SVG CSS parsing and computed values live in `zip-js/src/style.rs`
+- SVG CSS parsing and computed values live in `zip-js/src/style/`
   (`SVG_DEFS`): geometry, paint, stroke, marker, text and interaction
   properties, presentation attributes and `getComputedStyle` over the
   cascade. `zip-style` still has no SVG property table.
@@ -254,7 +254,7 @@ Start with `svg/types/SVGElement.ownerSVGElement-01.html`,
 
 ## Step 2: SVG CSS properties
 
-Status: the property table moved into `zip-js/src/style.rs` (`SVG_DEFS`) for
+Status: the property table moved into `zip-js/src/style/` (`SVG_DEFS`) for
 parsing, presentation attributes and `getComputedStyle`; `zip-style` still has
 no SVG property table. Keep the invalid-value files green when a property is
 extended. Work in `zip-js` for now.
@@ -372,7 +372,7 @@ slices, as [`first-paint-plan.md`](first-paint-plan.md) does for CSS.
 ## Step 7: SMIL animations
 
 Status: the timeline, the animation elements, syncbase, events and animated
-values exist in `zip-js/src/smil.rs`. The `svg/animations` files and the three
+values exist in `zip-js/src/smil/`. The `svg/animations` files and the three
 paint-animation files in `svg/painting` now pass. The list below stays as the
 reference for the subsystem.
 

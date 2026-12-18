@@ -44,7 +44,7 @@ waits for an event or a promise that never settles. The usual missing APIs:
   so a text limit nested in `div > span` gives `<div><span>…</span></div>`.
   `Range-cloneContents-around-shadow` passes 25 of 25 and
   `Range-extractContents-around-shadow` 44 of 44.
-- A method that `frame.rs` wraps must report the parameter count of the method
+- A method that `frame/` wraps must report the parameter count of the method
   it wraps, because a case reads `parent.moveBefore.length > 1` to pick the
   arguments it passes. The wrapper carries that count now.
 - The page global answers a name: `frames`, the `id` of an element and its
@@ -68,7 +68,7 @@ waits for an event or a promise that never settles. The usual missing APIs:
   the node-set comparisons and the core functions, and the detached-nodes file
   passes 19 of 19 in 5 s.
 - An insertion no longer costs time in the size of its parent: the wrappers of
-  `range.rs` read the position of each moved node in one pass per parent, they
+  `range/` read the position of each moved node in one pass per parent, they
   keep no record until a page has read a `Range`, and a fragment empties in one
   step (`take_children` of the brick). A move of 1,000 children fell from about
   1,000 ms to 35 ms, and 10,000 insertions take 468 ms.
@@ -219,7 +219,7 @@ waits for an event or a promise that never settles. The usual missing APIs:
   `MutationObserver-xml-parser` pass whole. `Range.deleteContents`,
   `Range.extractContents`, `Range.insertNode` and `Range.surroundContents`
   queue their child-list records through the tree writes and their
-  character-data records through the data write of `bindings/node.rs`, and
+  character-data records through the data write of `bindings/node/`, and
   the `outerHTML` setter announces its replacement with the previous and next
   siblings of the removed element. A move is announced as a removal record on
   the old parent and an insertion record on the new parent (`bindings/tree/`).
