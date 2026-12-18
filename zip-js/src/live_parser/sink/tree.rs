@@ -4,6 +4,8 @@ use super::{LiveHtmlSink, contains_frame, dom_namespace, parser_namespace};
 use html5lib_parser::{Namespace as SinkNamespace, TreeSink};
 use zip_dom::{Namespace, NodeData, NodeId};
 
+mod insert;
+
 impl TreeSink for LiveHtmlSink {
     type Node = NodeId;
 
@@ -138,70 +140,11 @@ impl TreeSink for LiveHtmlSink {
     }
 
     fn append_child(&mut self, parent: Self::Node, child: Self::Node) -> bool {
-        let (parent, reference, redirected) = self.redirect_location(parent, None);
-        let previous = match reference {
-            Some(reference) => self.document.node(parent).and_then(|node| {
-                node.children()
-                    .iter()
-                    .position(|item| *item == reference)
-                    .and_then(|index| index.checked_sub(1))
-                    .and_then(|index| node.children().get(index).copied())
-            }),
-            None => self.last_child(parent),
-        };
-        let result = match reference {
-            Some(reference) => self.document.insert_before(parent, child, Some(reference)),
-            None => self.document.append_child(parent, child),
-        };
-        if result.is_err() {
-            return false;
-        }
-        self.note_added(parent, child, previous, reference);
-        self.note_declarative_shadow(parent, child);
-        self.note_meta(child);
-        if self
-            .document
-            .node(child)
-            .is_some_and(|node| matches!(node.data(), NodeData::ProcessingInstruction(_)))
-        {
-            self.patch_index.clear();
-        }
-        if redirected {
-            self.note_patched(child);
-        }
-        true
+        insert::append_child(self, parent, child)
     }
 
     fn append_text(&mut self, parent: Self::Node, text: &str) -> Option<Self::Node> {
-        let (parent, reference, _redirected) = self.redirect_location(parent, None);
-        let previous = match reference {
-            Some(reference) => self.document.node(parent).and_then(|node| {
-                node.children()
-                    .iter()
-                    .position(|item| *item == reference)
-                    .and_then(|index| index.checked_sub(1))
-                    .and_then(|index| node.children().get(index).copied())
-            }),
-            None => self.last_child(parent),
-        };
-        let child = match reference {
-            Some(reference) => {
-                let child = self.document.create_text(text);
-                if self
-                    .document
-                    .insert_before(parent, child, Some(reference))
-                    .is_err()
-                {
-                    return None;
-                }
-                child
-            }
-            None => self.document.append_text(parent, text).ok()?,
-        };
-        if previous != Some(child) {
-            self.note_added(parent, child, previous, reference);
-        }
-        Some(child)
+        insert::append_text(self, parent, text)
     }
 
     fn insert_before(
@@ -210,38 +153,7 @@ impl TreeSink for LiveHtmlSink {
         child: Self::Node,
         reference: Option<Self::Node>,
     ) -> bool {
-        let (parent, reference, redirected) = self.redirect_location(parent, reference);
-        let previous = match reference {
-            Some(reference) => self.document.node(parent).and_then(|node| {
-                node.children()
-                    .iter()
-                    .position(|item| *item == reference)
-                    .and_then(|index| index.checked_sub(1))
-                    .and_then(|index| node.children().get(index).copied())
-            }),
-            None => self.last_child(parent),
-        };
-        if self
-            .document
-            .insert_before(parent, child, reference)
-            .is_err()
-        {
-            return false;
-        }
-        self.note_added(parent, child, previous, reference);
-        self.note_declarative_shadow(parent, child);
-        self.note_meta(child);
-        if self
-            .document
-            .node(child)
-            .is_some_and(|node| matches!(node.data(), NodeData::ProcessingInstruction(_)))
-        {
-            self.patch_index.clear();
-        }
-        if redirected {
-            self.note_patched(child);
-        }
-        true
+        insert::insert_before(self, parent, child, reference)
     }
 
     fn remove_child(&mut self, parent: Self::Node, child: Self::Node) -> bool {

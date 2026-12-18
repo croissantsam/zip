@@ -1,0 +1,180 @@
+//! Root and inline `<svg>` viewports, viewBox mapping and ancestor transforms.
+
+use super::length::{Matrix, parse_length, parse_transform};
+use super::rules::style_of;
+use super::values::{clip_bounds, parse_viewbox, transform_origin, viewbox_matrix};
+use super::{Rule, Walker};
+use crate::types::SvgShape;
+use std::collections::HashMap;
+use zip_dom::{Document, NodeId};
+
+/// Returns the combined CSS transform of the HTML ancestors of one `<svg>`.
+pub(super) fn ancestor_transform(document: &Document, root: NodeId, rules: &[Rule]) -> Matrix {
+    let mut nodes = Vec::new();
+    let mut current = document.node(root).and_then(|node| node.parent());
+    while let Some(node) = current {
+        if document
+            .node(node)
+            .and_then(|node| node.data().as_element())
+            .is_some()
+        {
+            nodes.push(node);
+        }
+        current = document.node(node).and_then(|node| node.parent());
+    }
+    nodes.reverse();
+    let mut matrix = Matrix::identity();
+    let mut parent_style: Option<HashMap<String, String>> = None;
+    for node in nodes {
+        let style = style_of(document, node, rules, parent_style.as_ref(), None);
+        let width = style
+            .get("width")
+            .and_then(|value| parse_length(value, 800.0, 16.0))
+            .filter(|value| *value > 0.0)
+            .unwrap_or(0.0);
+        let height = style
+            .get("height")
+            .and_then(|value| parse_length(value, 600.0, 16.0))
+            .filter(|value| *value > 0.0)
+            .unwrap_or(0.0);
+        if let Some(text) = style.get("transform")
+            && !text.trim().is_empty()
+            && !text.trim().eq_ignore_ascii_case("none")
+        {
+            let raw = parse_transform(text);
+            let origin = transform_origin(&style, width, height);
+            let local = Matrix::translate(origin[0], origin[1])
+                .multiply(&raw)
+                .multiply(&Matrix::translate(-origin[0], -origin[1]));
+            matrix = matrix.multiply(&local);
+        }
+        parent_style = Some(style);
+    }
+    matrix
+}
+
+/// Maps every shape through the CSS transform of an HTML ancestor.
+pub(super) fn transform_shapes(shapes: &mut [SvgShape], matrix: &Matrix) {
+    let scale = matrix.scale_factor();
+    for shape in shapes {
+        for point in shape.subpaths.iter_mut().flatten() {
+            *point = matrix.apply(*point);
+        }
+        shape.stroke_width *= scale;
+        if let Some([left, top, right, bottom]) = shape.clip {
+            let corners = [
+                matrix.apply([left, top]),
+                matrix.apply([right, top]),
+                matrix.apply([right, bottom]),
+                matrix.apply([left, bottom]),
+            ];
+            let mut bounds = [
+                f32::INFINITY,
+                f32::INFINITY,
+                f32::NEG_INFINITY,
+                f32::NEG_INFINITY,
+            ];
+            for corner in corners {
+                bounds[0] = bounds[0].min(corner[0]);
+                bounds[1] = bounds[1].min(corner[1]);
+                bounds[2] = bounds[2].max(corner[0]);
+                bounds[3] = bounds[3].max(corner[1]);
+            }
+            shape.clip = Some(bounds);
+        }
+    }
+}
+
+/// Walks one root or inline `<svg>` element from a viewport size.
+pub(super) fn layout_root(
+    document: &Document,
+    rules: &[Rule],
+    root: NodeId,
+    root_style: &HashMap<String, String>,
+    width: f32,
+    height: f32,
+    origin: [f32; 2],
+) -> Vec<SvgShape> {
+    let viewbox = root_style
+        .get("viewbox")
+        .and_then(|value| parse_viewbox(value));
+    if viewbox.is_some_and(|box_| box_[2] <= 0.0 || box_[3] <= 0.0) {
+        return Vec::new();
+    }
+    let (view_width, view_height) = viewbox.map_or((width, height), |box_| (box_[2], box_[3]));
+    let mapped = viewbox_matrix(
+        viewbox,
+        width,
+        height,
+        root_style.get("preserveaspectratio").map(String::as_str),
+    );
+    let raw_transform = root_style
+        .get("transform")
+        .map_or_else(Matrix::identity, |text| parse_transform(text));
+    let origin_offset = transform_origin(root_style, width, height);
+    let pivot = [origin[0] + origin_offset[0], origin[1] + origin_offset[1]];
+    let transform_world = Matrix::translate(pivot[0], pivot[1])
+        .multiply(&raw_transform)
+        .multiply(&Matrix::translate(-pivot[0], -pivot[1]));
+    let zoom = root_style
+        .get("zoom")
+        .and_then(|value| {
+            let value = value.trim();
+            if let Some(percent) = value.strip_suffix('%') {
+                percent.trim().parse::<f32>().ok().map(|v| v / 100.0)
+            } else {
+                value.parse::<f32>().ok()
+            }
+        })
+        .filter(|value| value.is_finite() && *value > 0.0)
+        .unwrap_or(1.0);
+    let zoom_world = if (zoom - 1.0).abs() > 1.0e-6 {
+        Matrix::translate(origin[0], origin[1])
+            .multiply(&Matrix::scale(zoom, zoom))
+            .multiply(&Matrix::translate(-origin[0], -origin[1]))
+    } else {
+        Matrix::identity()
+    };
+    let root_scale = transform_world.scale_factor() * zoom;
+    let placed = Matrix::translate(origin[0], origin[1]);
+    let clip_matrix = transform_world.multiply(&zoom_world).multiply(&placed);
+    let root_matrix = clip_matrix.multiply(&mapped);
+    let diagonal = ((view_width * view_width + view_height * view_height) / 2.0).sqrt();
+    let overflow_visible = root_style
+        .get("overflow")
+        .is_some_and(|value| value.trim().eq_ignore_ascii_case("visible"));
+    let clip = if overflow_visible {
+        None
+    } else {
+        Some(clip_bounds(&clip_matrix, width, height))
+    };
+    let mut walker = Walker {
+        document,
+        rules,
+        view_width,
+        view_height,
+        diagonal,
+        clip,
+        root_scale,
+        use_depth: 0,
+        context_fill: None,
+        context_stroke: None,
+        shapes: Vec::new(),
+        behind: Vec::new(),
+        ahead: Vec::new(),
+    };
+    walker.walk(root, None, 16.0, root_matrix, true, None);
+    let mut ordered = Vec::with_capacity(walker.shapes.len());
+    let mut behind = walker.behind;
+    behind.sort_by_key(|(z, _)| *z);
+    for (_, group) in behind {
+        ordered.extend(group);
+    }
+    ordered.extend(walker.shapes);
+    let mut ahead = walker.ahead;
+    ahead.sort_by_key(|(z, _)| *z);
+    for (_, group) in ahead {
+        ordered.extend(group);
+    }
+    ordered
+}

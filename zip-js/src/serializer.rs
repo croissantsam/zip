@@ -16,39 +16,14 @@ use crate::ScriptError;
 use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
 use zip_dom::{Document, NodeData, NodeId};
 
+mod escape;
+mod prefix;
+
+use escape::{escape_attribute, escape_text, is_declaration_name, is_html_void, is_xml_chars};
+use prefix::{Context, Open, PrefixMap, State, close, default_context, record_namespace};
+
 /// The `XMLSerializer` class of one realm.
-const CLASSES: &str = r#"
-(function () {
-  'use strict';
-
-  function XMLSerializer() {
-    if (new.target === undefined) {
-      throw new TypeError("XMLSerializer is not a function without 'new'");
-    }
-  }
-  Object.defineProperty(XMLSerializer.prototype, Symbol.toStringTag, {
-    value: 'XMLSerializer', configurable: true
-  });
-  Object.defineProperty(XMLSerializer.prototype, 'serializeToString', {
-    value: function (node) {
-      if (node === null || typeof node !== 'object') {
-        throw new TypeError("The argument is not a node.");
-      }
-      // An attribute node is not a node of the tree here, so it has no store
-      // id and serializes as the empty string, as the standard says.
-      if (typeof node.__node !== 'number') {
-        return '';
-      }
-      var serialized = globalThis.__zipSerializeXML(node.__node);
-      return typeof serialized === 'string' ? serialized : '';
-    },
-    writable: true,
-    configurable: true
-  });
-
-  globalThis.XMLSerializer = XMLSerializer;
-})();
-"#;
+const CLASSES: &str = include_str!("serializer/classes.js");
 
 /// The XML namespace, whose elements take the reserved `xml` prefix.
 const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
@@ -91,64 +66,6 @@ fn serialize_xml(
     let serialized = with_session(|session| serialize(&session.document, node)).flatten();
     if let Some(text) = serialized.and_then(|text| string(scope, &text)) {
         return_value.set(text.into());
-    }
-}
-
-/// The namespace a serialized subtree inherits from its parent.
-///
-/// `None` is the null namespace: no default declaration is in scope. `Some("")`
-/// is a default declaration that maps the null namespace, which is what a
-/// `xmlns=""` attribute writes.
-type Context<'a> = Option<&'a str>;
-
-/// The namespace prefix map: one prefix per namespace, the last one seen wins.
-#[derive(Clone, Default)]
-struct PrefixMap {
-    entries: Vec<(String, String)>,
-}
-
-impl PrefixMap {
-    /// Returns the prefix that maps `namespace`, if the map holds one.
-    fn prefix(&self, namespace: &str) -> Option<String> {
-        self.entries
-            .iter()
-            .rev()
-            .find(|(key, _)| key == namespace)
-            .map(|(_, prefix)| prefix.clone())
-    }
-
-    /// Returns `true` when some namespace in the map takes `prefix`.
-    ///
-    /// An attribute keeps the prefix it was written with only when no other
-    /// namespace has claimed it: two prefixes that differ in case are two
-    /// different prefixes.
-    fn uses_prefix(&self, prefix: &str) -> bool {
-        self.entries.iter().any(|(_, value)| value == prefix)
-    }
-
-    /// Binds `namespace` to `prefix`, replacing the prefix seen before it.
-    fn set(&mut self, namespace: &str, prefix: &str) {
-        if let Some(entry) = self.entries.iter_mut().find(|(key, _)| key == namespace) {
-            entry.1 = prefix.to_owned();
-        } else {
-            self.entries.push((namespace.to_owned(), prefix.to_owned()));
-        }
-    }
-}
-
-/// The state one serialization carries: the generated prefix counter.
-struct State {
-    /// The number the next generated prefix takes.
-    next: u32,
-}
-
-impl State {
-    /// Generates a prefix for `namespace` and binds it in `map`.
-    fn generate(&mut self, map: &mut PrefixMap, namespace: &str) -> String {
-        let prefix = format!("ns{}", self.next);
-        self.next += 1;
-        map.set(namespace, &prefix);
-        prefix
     }
 }
 
@@ -246,17 +163,6 @@ fn write(
             ))
         }
     }
-}
-
-/// Returns `true` when every character of `text` matches the XML `Char`
-/// production.
-fn is_xml_chars(text: &str) -> bool {
-    text.chars().all(|character| {
-        matches!(
-            character,
-            '\u{9}' | '\u{a}' | '\u{d}' | '\u{20}'..='\u{d7ff}' | '\u{e000}'..='\u{fffd}' | '\u{10000}'..='\u{10ffff}'
-        )
-    })
 }
 
 /// Writes every child of `parent` in tree order.
@@ -390,81 +296,6 @@ fn write_element(
     )
 }
 
-/// What an open element carries into its closing markup.
-struct Open<'a> {
-    /// The qualified name of the element, as it was written.
-    qualified: String,
-    /// Whether an empty element keeps an explicit end tag.
-    keeps_end_tag: bool,
-    /// The namespace the element gives its children.
-    inherited: Context<'a>,
-}
-
-/// Turns a declared default namespace into the context of the children.
-fn default_context(default: &str) -> Context<'_> {
-    if default.is_empty() {
-        None
-    } else {
-        Some(default)
-    }
-}
-
-/// Closes an element: an empty element of XML takes `/>`, and an empty one of
-/// HTML keeps an explicit end tag, as the HTML parser reads it back.
-fn close(
-    document: &Document,
-    node: NodeId,
-    open: Open<'_>,
-    mut markup: String,
-    map: &PrefixMap,
-    state: &mut State,
-    strict: bool,
-) -> Option<String> {
-    let children = document.node(node)?.children();
-    if children.is_empty() && !open.keeps_end_tag {
-        markup.push_str(if strict { " />" } else { "/>" });
-        return Some(markup);
-    }
-    markup.push('>');
-    markup.push_str(&write_children(
-        document,
-        node,
-        open.inherited,
-        map,
-        state,
-        strict,
-    )?);
-    markup.push_str(&format!("</{}>", open.qualified));
-    Some(markup)
-}
-
-/// Records the `xmlns` declarations of one element in `map`, and returns the
-/// default declaration the element writes, when it writes one.
-fn record_namespace(
-    element: &zip_dom::Element,
-    map: &mut PrefixMap,
-    local_prefixes: &mut Vec<String>,
-) -> Option<String> {
-    let mut default = None;
-    for attribute in element.attributes() {
-        if attribute.namespace() != Some(XMLNS_NAMESPACE) {
-            continue;
-        }
-        match attribute.prefix() {
-            None => default = Some(attribute.value().to_owned()),
-            Some(_) => {
-                let definition = attribute.value();
-                if definition == XML_NAMESPACE {
-                    continue;
-                }
-                map.set(definition, attribute.name());
-                local_prefixes.push(attribute.name().to_owned());
-            }
-        }
-    }
-    default
-}
-
 /// Writes the attributes of one element, with a declaration for each namespace
 /// no prefix in scope maps.
 fn write_attributes(
@@ -543,63 +374,4 @@ fn write_attributes(
         result.push('"');
     }
     Some(result)
-}
-
-/// Returns `true` for an HTML element that has no end tag.
-fn is_html_void(name: &str) -> bool {
-    matches!(
-        name,
-        "area"
-            | "base"
-            | "br"
-            | "col"
-            | "embed"
-            | "hr"
-            | "img"
-            | "input"
-            | "link"
-            | "meta"
-            | "param"
-            | "source"
-            | "track"
-            | "wbr"
-    )
-}
-
-/// Returns `true` for the name of a namespace declaration attribute.
-fn is_declaration_name(name: &str) -> bool {
-    name == "xmlns" || name.starts_with("xmlns:")
-}
-
-/// Replaces the characters XML reserves inside text.
-fn escape_text(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for character in text.chars() {
-        match character {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            other => out.push(other),
-        }
-    }
-    out
-}
-
-/// Replaces the characters XML reserves inside an attribute value, and the
-/// three whitespace characters whose value a parser would fold otherwise.
-fn escape_attribute(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for character in text.chars() {
-        match character {
-            '&' => out.push_str("&amp;"),
-            '"' => out.push_str("&quot;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '\t' => out.push_str("&#9;"),
-            '\n' => out.push_str("&#xA;"),
-            '\r' => out.push_str("&#xD;"),
-            other => out.push(other),
-        }
-    }
-    out
 }

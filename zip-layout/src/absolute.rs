@@ -10,83 +10,11 @@ use crate::*;
 use zip_dom::{Document, NodeId};
 use zip_style::{ComputedStyles, PropertyId};
 
-/// Reports whether a box lets its content overflow visually.
-fn overflow_visible(style: Option<&zip_style::ComputedStyle<'_>>) -> bool {
-    style.is_none_or(|computed| {
-        computed
-            .get(PropertyId::Overflow)
-            .trim()
-            .eq_ignore_ascii_case("visible")
-            && computed
-                .get(PropertyId::OverflowY)
-                .trim()
-                .eq_ignore_ascii_case("visible")
-    })
-}
+mod constraints;
+mod sizing;
 
-/// Reads a min or max size constraint, ignoring `auto` and unresolved
-/// percentages.
-fn constraint(
-    style: Option<&zip_style::ComputedStyle<'_>>,
-    property: PropertyId,
-    base: Option<f32>,
-    viewport: Option<zip_base::ViewportSize>,
-) -> Option<f32> {
-    if let Some(base) = base {
-        return length_px_in(style, property, base, viewport);
-    }
-    match length(style, property)? {
-        Length::Px(value) => value.is_finite().then_some(value.max(0.0)),
-        Length::Calc { px, percent: 0.0 } => Some(px.max(0.0)),
-        _ => None,
-    }
-}
-
-/// The value and constraints that size one axis of an absolutely positioned box.
-struct Dimension {
-    /// The size before constraints.
-    value: f32,
-    /// Property that names the minimum size.
-    minimum: PropertyId,
-    /// Property that names the maximum size.
-    maximum: PropertyId,
-    /// Basis of a percentage size, when definite.
-    base: Option<f32>,
-    /// Width of the border and padding along this axis.
-    edges: f32,
-    /// The viewport that viewport units resolve against.
-    viewport: Option<zip_base::ViewportSize>,
-    /// True when the declared sizes include the border and padding.
-    border_box: bool,
-}
-
-/// Clamps one content size by its min and max constraints.
-fn clamp_dimension(style: Option<&zip_style::ComputedStyle<'_>>, dimension: Dimension) -> f32 {
-    let Dimension {
-        value,
-        minimum,
-        maximum,
-        base,
-        edges,
-        viewport,
-        border_box,
-    } = dimension;
-    let adjust = |declared: f32| {
-        if border_box {
-            (declared - edges).max(0.0)
-        } else {
-            declared
-        }
-    };
-    let mut used = value;
-    if let Some(maximum) = constraint(style, maximum, base, viewport) {
-        used = used.min(adjust(maximum));
-    }
-    if let Some(minimum) = constraint(style, minimum, base, viewport) {
-        used = used.max(adjust(minimum));
-    }
-    used.max(0.0)
-}
+use constraints::overflow_visible;
+use sizing::{Dimensions, resolve_dimensions};
 
 /// Lays out one absolutely positioned box and its descendants.
 ///
@@ -150,203 +78,30 @@ pub(crate) fn layout_absolute(
     let edges_y = padding_top + padding_bottom + top_width + bottom_width;
     let offsets = offsets(style, base, containing.height);
 
-    // `width: auto` fills the containing block between a `left` and a `right`;
-    // otherwise it shrinks to fit its content, as CSS says for a positioned
-    // box with an automatic width.
-    let declared_width = match length(style, PropertyId::Width) {
-        Some(Length::Auto) | None => None,
-        Some(declared) => declared.resolve_in(base, viewport).map(|value| {
-            let value = value.max(0.0);
-            if border_box(style) {
-                (value - edges_x).max(0.0)
-            } else {
-                value
-            }
-        }),
-    };
-    let mut content_width = match declared_width {
-        Some(declared) => declared,
-        None => match (offsets.left, offsets.right) {
-            (Some(left), Some(right)) => {
-                (containing.width - left - right - edges_x - margin_left - margin_right).max(0.0)
-            }
-            _ => {
-                let available = (containing.width
-                    - edges_x
-                    - margin_left
-                    - margin_right
-                    - offsets.left.unwrap_or(0.0)
-                    - offsets.right.unwrap_or(0.0))
-                .max(0.0);
-                let preferred =
-                    text::max_content_width(document, styles, node, available, flow.fonts);
-                let minimum =
-                    text::min_content_width(document, styles, node, available, flow.fonts);
-                minimum.max(available).min(preferred)
-            }
-        },
-    };
-    let user_height_declared = used_height_in(style, containing.height, viewport).is_some();
-    let mut declared_height = used_height_in(style, containing.height, viewport);
-    let mut aspect_height_derived = false;
-    if let Some(aspect) = aspect
-        && !is_image
-        && !is_svg
-    {
-        let border = border_box(style);
-        let height_auto = !user_height_declared;
-        let width_auto = declared_width.is_none();
-        let width_inset = offsets.left.is_some() && offsets.right.is_some();
-        let height_inset = matches!(
-            (offsets.top, offsets.bottom, containing.height),
-            (Some(_), Some(_), Some(_))
-        );
-        let clamp_width = |value: f32| {
-            clamp_dimension(
-                style,
-                Dimension {
-                    value,
-                    minimum: PropertyId::MinWidth,
-                    maximum: PropertyId::MaxWidth,
-                    base: Some(base),
-                    edges: edges_x,
-                    viewport,
-                    border_box: border,
-                },
-            )
-        };
-        let clamp_height = |value: f32| {
-            clamp_dimension(
-                style,
-                Dimension {
-                    value,
-                    minimum: PropertyId::MinHeight,
-                    maximum: PropertyId::MaxHeight,
-                    base: containing.height,
-                    edges: edges_y,
-                    viewport,
-                    border_box: border,
-                },
-            )
-        };
-        let automatic_width = style.is_none_or(|computed| {
-            let text = computed.get(PropertyId::MinWidth).trim();
-            text.is_empty() || text.eq_ignore_ascii_case("auto")
-        });
-        if !width_auto && height_auto {
-            content_width = clamp_width(content_width);
-            let height =
-                clamp_height(aspect.height_for_width(content_width, edges_x, edges_y, border));
-            declared_height = Some(height);
-            aspect_height_derived = true;
-        } else if width_auto && !height_auto {
-            let height = clamp_height(declared_height.unwrap_or(0.0));
-            let mut width = aspect.width_for_height(height, edges_x, edges_y, border);
-            if automatic_width && overflow_visible(style) {
-                let minimum = text::min_content_width(document, styles, node, base, flow.fonts);
-                width = width.max(minimum.max(0.0));
-            }
-            content_width = clamp_width(width);
-            declared_height = Some(height);
-        } else if width_auto && height_auto {
-            if width_inset {
-                content_width = clamp_width(content_width);
-                let height =
-                    clamp_height(aspect.height_for_width(content_width, edges_x, edges_y, border));
-                content_width =
-                    clamp_width(aspect.width_for_height(height, edges_x, edges_y, border));
-                declared_height = Some(clamp_height(aspect.height_for_width(
-                    content_width,
-                    edges_x,
-                    edges_y,
-                    border,
-                )));
-                aspect_height_derived = true;
-            } else if height_inset {
-                let height = clamp_height(
-                    (containing.height.unwrap_or(0.0)
-                        - offsets.top.unwrap_or(0.0)
-                        - offsets.bottom.unwrap_or(0.0)
-                        - edges_y
-                        - margin_top
-                        - margin_bottom)
-                        .max(0.0),
-                );
-                content_width =
-                    clamp_width(aspect.width_for_height(height, edges_x, edges_y, border));
-                declared_height = Some(clamp_height(aspect.height_for_width(
-                    content_width,
-                    edges_x,
-                    edges_y,
-                    border,
-                )));
-                aspect_height_derived = true;
-            } else {
-                content_width = clamp_width(content_width);
-                let height =
-                    clamp_height(aspect.height_for_width(content_width, edges_x, edges_y, border));
-                content_width =
-                    clamp_width(aspect.width_for_height(height, edges_x, edges_y, border));
-                declared_height = Some(clamp_height(aspect.height_for_width(
-                    content_width,
-                    edges_x,
-                    edges_y,
-                    border,
-                )));
-                aspect_height_derived = true;
-            }
-        }
-    }
-    if is_image {
-        if let Some((used_width, used_height)) = replaced_size(
-            document,
-            node,
-            style,
-            crate::image::ReplacedBox {
-                base_width: containing.width,
-                base_height: containing.height,
-                viewport: flow.viewport,
-                edges: edges_x,
-            },
-            flow.image_sizes,
-        ) {
-            let fills_width =
-                declared_width.is_none() && (offsets.left.is_some() || offsets.right.is_some());
-            if !fills_width {
-                content_width = used_width;
-            }
-            let fills_height =
-                matches!(length(style, PropertyId::Height), Some(Length::Auto) | None)
-                    && (offsets.top.is_some() || offsets.bottom.is_some());
-            if !fills_height {
-                declared_height = Some(used_height);
-            }
-        }
-    }
-    if is_svg {
-        let (used_width, used_height) = crate::svg::inline_svg_size(
-            document,
-            node,
-            style,
-            containing.width,
-            containing.height,
-            flow.viewport,
-            edges_x,
-        );
-        let fills_width =
-            declared_width.is_none() && offsets.left.is_some() && offsets.right.is_some();
-        if fills_width {
-            if !user_height_declared {
-                declared_height = Some(
-                    crate::svg::inline_svg_ratio(document, node)
-                        .map_or(used_height, |ratio| content_width / ratio),
-                );
-            }
-        } else {
-            content_width = used_width;
-            declared_height = Some(used_height);
-        }
-    }
+    let Dimensions {
+        content_width,
+        declared_height,
+        aspect_height_derived,
+    } = resolve_dimensions(
+        document,
+        node,
+        styles,
+        style,
+        flow,
+        containing,
+        base,
+        viewport,
+        is_image,
+        is_svg,
+        aspect,
+        edges_x,
+        edges_y,
+        offsets,
+        margin_left,
+        margin_right,
+        margin_top,
+        margin_bottom,
+    );
     let box_width = content_width + edges_x;
 
     let index = flow.boxes.len();

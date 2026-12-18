@@ -1,0 +1,178 @@
+//! The token, walk and white space state of inline content collection.
+
+use super::super::control::Control;
+use super::super::inline_box::InlineBox;
+use super::super::style::TextStyle;
+use crate::font::FontSet;
+use zip_dom::Document;
+use zip_style::ComputedStyles;
+
+/// One piece of the inline content, after white space collapsing.
+#[derive(Clone, Debug)]
+pub(crate) enum Token {
+    /// A run of characters without a space, the unit a line breaks between.
+    Word(Vec<(char, TextStyle)>),
+    /// One space.
+    Space {
+        /// Style of the space.
+        style: TextStyle,
+        /// True when the space survives the start of a line.
+        keep: bool,
+    },
+    /// A no-break space, which advances but paints nothing and never breaks.
+    NoBreakSpace {
+        /// Style of the space.
+        style: TextStyle,
+    },
+    /// A glue space (U+2007, U+202F), which advances but paints nothing and
+    /// forbids a break on both sides.
+    GlueSpace {
+        /// Style of the space.
+        style: TextStyle,
+    },
+    /// One tab, which advances to the next tab stop of its line.
+    Tab {
+        /// Style of the tab.
+        style: TextStyle,
+    },
+    /// A line feed that starts a new line.
+    Break,
+    /// Horizontal padding of an inline element edge, which takes room.
+    Edge {
+        /// Style of the inline element.
+        style: TextStyle,
+        /// Width of the edge, in CSS pixels.
+        width: f32,
+    },
+    /// A zero width space, which offers a break point without taking room.
+    ZeroWidth {
+        /// True when the white space of the break offers a soft wrap.
+        wraps: bool,
+    },
+    /// A soft hyphen, which shows a hyphen only when the line breaks there.
+    SoftHyphen {
+        /// Style of the hyphen.
+        style: TextStyle,
+    },
+    /// A group of inline content with `wrap-inside: avoid`.
+    Avoid(Vec<Token>),
+    /// A `textarea` control, which takes its own box.
+    Control(Box<Control>),
+    /// An element whose `display` is `inline-block`, which takes a box of its
+    /// own around the inline content of the element.
+    Inline(Box<InlineBox>),
+}
+
+/// The page inputs of one inline content walk.
+#[derive(Clone, Copy)]
+pub(crate) struct Walk<'a, 'b, 'c> {
+    /// The document whose nodes are walked.
+    pub(crate) document: &'a Document,
+    /// The computed styles of the page nodes.
+    pub(crate) styles: &'a ComputedStyles<'b>,
+    /// Maximum width that resolves percentage sizes.
+    pub(crate) base: f32,
+    /// The fonts of the page.
+    pub(crate) fonts: &'c FontSet,
+    /// Decoded size of every image, by URL.
+    pub(crate) images: Option<&'c std::collections::HashMap<String, crate::ImageSize>>,
+}
+
+/// The white space state carried across the nodes of one block.
+///
+/// A collapsed white space waits until the next glyph is known, because a
+/// collapsible segment break between two East Asian wide characters or beside
+/// a zero width space disappears instead of becoming a space.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Pending {
+    /// A collapsed white space waits for the next glyph.
+    pub(crate) space: bool,
+    /// The waiting white space holds a collapsible segment break.
+    pub(crate) segment: bool,
+    /// The last character written before the waiting white space.
+    last: Option<char>,
+}
+
+impl Pending {
+    /// Writes the waiting white space before the glyph `next`, unless the
+    /// segment break transformation removes it.
+    pub(crate) fn emit(&mut self, next: char, style: &TextStyle, tokens: &mut Vec<Token>) {
+        if !self.space && !self.segment {
+            return;
+        }
+        let removable = self.segment && removable(self.last, next);
+        self.space = false;
+        self.segment = false;
+        if removable {
+            return;
+        }
+        flush(tokens);
+        tokens.push(Token::Space {
+            style: *style,
+            keep: false,
+        });
+    }
+
+    /// Writes a waiting collapsible space before a grouped inline box, so the
+    /// space stays outside the group and a break may occur before it.
+    pub(crate) fn flush_space(&mut self, style: &TextStyle, tokens: &mut Vec<Token>) {
+        if self.space || self.segment {
+            let removable = false;
+            self.space = false;
+            self.segment = false;
+            if !removable {
+                flush(tokens);
+                tokens.push(Token::Space {
+                    style: *style,
+                    keep: false,
+                });
+            }
+        }
+    }
+
+    /// Remembers the last character written, for the next segment break.
+    pub(crate) fn written(&mut self, character: char) {
+        self.last = Some(character);
+    }
+}
+
+/// Reports whether a token list holds a forced line break.
+pub(crate) fn has_break(tokens: &[Token]) -> bool {
+    tokens.iter().any(|token| match token {
+        Token::Break => true,
+        Token::Avoid(inner) => has_break(inner),
+        _ => false,
+    })
+}
+
+/// Reports whether a collapsible segment break between `before` and `after` disappears.
+///
+/// A break next to a zero width space goes, and so does one between two East
+/// Asian wide characters that are neither Hangul.
+fn removable(before: Option<char>, after: char) -> bool {
+    let Some(before) = before else {
+        return false;
+    };
+    before == '\u{200B}' || after == '\u{200B}' || (wide(before) && wide(after))
+}
+
+/// Reports whether a character is East Asian wide or fullwidth, never Hangul.
+fn wide(character: char) -> bool {
+    let code = character as u32;
+    if matches!(code, 0x1100..=0x11FF | 0x3130..=0x318F | 0xAC00..=0xD7AF) {
+        return false;
+    }
+    matches!(
+        code,
+        0x2E80..=0xA4CF | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFFEF | 0x20000..=0x3FFFD
+    )
+}
+
+/// Closes the word being written, so the next piece starts its own token.
+pub(crate) fn flush(tokens: &mut Vec<Token>) {
+    if let Some(Token::Word(word)) = tokens.last() {
+        if word.is_empty() {
+            tokens.pop();
+        }
+    }
+}

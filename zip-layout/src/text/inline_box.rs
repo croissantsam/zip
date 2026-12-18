@@ -10,83 +10,18 @@
 //! children. The box counts no margin: this slice does not read one for an
 //! inline-block.
 
+mod preferred;
+mod vertical;
+
 use super::collect::{Pending, Token, Walk, collect};
 use super::lines;
 use super::style::{Alignment, Indent, TextStyle};
 use crate::font::FontSet;
 use crate::types::InlinePaint;
+use preferred::block_preferred;
+pub(crate) use vertical::Vertical;
 use zip_dom::NodeId;
-use zip_style::{ComputedStyle, PropertyId};
-
-/// The `vertical-align` of an inline box, as far as the slice reads it.
-///
-/// `baseline`, `top` and `text-top` keep the top of the box at the top of the
-/// line box, which is where a box stands today; the true baseline of the
-/// glyphs is not separated from the top yet.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Vertical {
-    /// The top of the box at the top of the line box.
-    Top,
-    /// The bottom of the box at the bottom of the line box.
-    Bottom,
-    /// The box centred in the line box.
-    Middle,
-    /// Raised by a length in CSS pixels; a negative value lowers the box.
-    Raise(f32),
-}
-
-impl Vertical {
-    /// Reads `vertical-align`; a percentage is a share of the line height.
-    pub(super) fn read(
-        style: Option<&ComputedStyle<'_>>,
-        line_height: f32,
-        font_size: f32,
-    ) -> Self {
-        let Some(style) = style else {
-            return Self::Top;
-        };
-        let text = style.get(PropertyId::VerticalAlign).trim();
-        if text.eq_ignore_ascii_case("bottom") || text.eq_ignore_ascii_case("text-bottom") {
-            Self::Bottom
-        } else if text.eq_ignore_ascii_case("middle") {
-            Self::Middle
-        } else if let Some(percent) = text.strip_suffix('%') {
-            match percent.trim().parse::<f32>() {
-                Ok(value) => Self::Raise(line_height * value / 100.0),
-                Err(_) => Self::Top,
-            }
-        } else if let Some(value) = length(text, font_size) {
-            Self::Raise(value)
-        } else {
-            Self::Top
-        }
-    }
-
-    /// Offset of the top of a box of height `outer` in a line box of `line`.
-    ///
-    /// The offset stays inside the line box. A box that is raised past the top
-    /// would make the line box grow upward, which this slice does not do, so
-    /// the raise stops at the top edge.
-    pub(super) fn offset(self, line: f32, outer: f32) -> f32 {
-        let room = (line - outer).max(0.0);
-        match self {
-            Self::Top => 0.0,
-            Self::Bottom => room,
-            Self::Middle => room / 2.0,
-            Self::Raise(value) => (-value).clamp(0.0, room),
-        }
-    }
-}
-
-/// Parses a vertical-align length in pixels, em or rem.
-fn length(text: &str, font_size: f32) -> Option<f32> {
-    for (suffix, unit) in [("px", 1.0), ("rem", 16.0), ("em", font_size)] {
-        if let Some(number) = text.strip_suffix(suffix) {
-            return number.trim().parse::<f32>().ok().map(|value| value * unit);
-        }
-    }
-    None
-}
+use zip_style::PropertyId;
 
 /// An inline-level box placed in the line of its block.
 #[derive(Clone, Debug)]
@@ -166,7 +101,16 @@ impl InlineBox {
         };
         if !is_image && let Some(current) = document.node(node) {
             for child in current.children() {
-                collect(walk, *child, &style, &text, &mut tokens, &mut pending);
+                let mut first = None;
+                collect(
+                    walk,
+                    *child,
+                    &style,
+                    &text,
+                    &mut first,
+                    &mut tokens,
+                    &mut pending,
+                );
             }
         }
         let rtl = super::style::is_rtl(document, styles, node);
@@ -397,53 +341,4 @@ impl InlineBox {
         let padding = self.padding();
         (self.border() + padding[3], self.border() + padding[0])
     }
-}
-
-/// Preferred width of one block child of an inline box, in CSS pixels.
-///
-/// A declared `width` gives the outer width (margins, padding and border
-/// included). An `auto` width is the widest of the inline content on one line
-/// and of the block children, which is the shrink-to-fit rule of an inline
-/// box. `depth` bounds a tree deeper than any page this slice lays out.
-fn block_preferred(
-    walk: &Walk<'_, '_, '_>,
-    node: NodeId,
-    parent_style: &TextStyle,
-    parent_text: &str,
-    depth: usize,
-) -> f32 {
-    if depth > 8 {
-        return 0.0;
-    }
-    let Walk {
-        document,
-        styles,
-        base: available,
-        fonts,
-        ..
-    } = *walk;
-    let computed = styles.get(node);
-    let (style, text) = super::style::resolve(computed, parent_style, parent_text, fonts);
-    let metrics = crate::horizontal(computed, available, 0.0);
-    if let Some(declared) = crate::length_px(computed, PropertyId::Width, available) {
-        let margins = crate::margin_px(computed, PropertyId::MarginLeft, available)
-            + crate::margin_px(computed, PropertyId::MarginRight, available);
-        return declared + metrics.horizontal_edges() + margins;
-    }
-    let mut tokens = Vec::new();
-    let mut pending = Pending::default();
-    if let Some(current) = document.node(node) {
-        for child in current.children() {
-            collect(walk, *child, &style, &text, &mut tokens, &mut pending);
-        }
-    }
-    let mut widest = 0.0f32;
-    if !tokens.is_empty() {
-        let lines = lines::build(&tokens, f32::MAX, Indent::none(), fonts);
-        widest = lines.iter().map(|line| line.width).fold(0.0, f32::max);
-    }
-    for child in crate::flow::inline_blocks::children(document, styles, node) {
-        widest = widest.max(block_preferred(walk, child, &style, &text, depth + 1));
-    }
-    widest.max(0.0)
 }

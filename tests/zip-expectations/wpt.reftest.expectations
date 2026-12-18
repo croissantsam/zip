@@ -519,8 +519,6 @@ fail css/CSS2/box/ltr-basic.xht @paint first difference
 fail css/CSS2/box/ltr-ib.xht @paint first difference
 fail css/CSS2/box/ltr-span-only-ib.xht @paint first difference
 fail css/CSS2/box/ltr-span-only.xht @paint first difference
-fail css/CSS2/box/negative-margin-inline-001.html @paint first difference at (16, 10)
-fail css/CSS2/box/negative-margin-inline-002.html @paint first difference at (16, 10)
 fail css/CSS2/box/negative-margin-inline-003.html @paint first difference at (298, 10)
 fail css/CSS2/box/negative-margin-inline-004.html @paint first difference at (79, 10)
 fail css/CSS2/box/negative-margin-inline-005.html @paint first difference at (106, 27)
@@ -533,14 +531,12 @@ fail css/CSS2/box/rtl-span-only-ib.xht @paint first difference
 fail css/CSS2/box/rtl-span-only.xht @paint first difference
 skip css/CSS2/cascade-import/cascade-import-001.xht @paint 1 case not rendered: a page needs a resource: url()
 fail css/CSS2/cascade/at-import-011.xht @paint first difference
-fail css/CSS2/cascade/cascade-009a.xht @paint first difference
 fail css/CSS2/cascade/cascade-009b.xht @paint first difference
 fail css/CSS2/cascade/html-precedence-004.xht @paint first difference
 fail css/CSS2/cascade/inherit-computed-002.html @paint first difference
 fail css/CSS2/cascade/specificity-005.xht @paint first difference
 fail css/CSS2/cascade/specificity-006.xht @paint first difference
 fail css/CSS2/cascade/specificity-008.xht @paint first difference
-fail css/CSS2/cascade/specificity-011.xht @paint first difference
 fail css/CSS2/colors/color-129.xht @paint first difference
 fail css/CSS2/colors/color-applies-to-001.xht @paint first difference
 fail css/CSS2/colors/color-applies-to-002.xht @paint first difference
@@ -953,27 +949,22 @@ fail css/CSS2/fonts/fonts-011.xht @paint first difference
 fail css/CSS2/fonts/fonts-012.xht @paint first difference
 skip css/CSS2/fonts/fonts-013.xht @paint 1 case not rendered: a page has text (font: Times)
 skip css/CSS2/fonts/fonts-014.xht @paint 1 case not rendered: a page has text (font: Missing)
-fail css/CSS2/generated-content/after-content-display-001.xht @paint first difference
 fail css/CSS2/generated-content/after-content-display-002.xht @paint first difference
 fail css/CSS2/generated-content/after-content-display-003.xht @paint first difference
-fail css/CSS2/generated-content/after-content-display-005.xht @paint first difference
 fail css/CSS2/generated-content/after-content-display-006.xht @paint first difference
-fail css/CSS2/generated-content/after-content-display-007.xht @paint first difference
 fail css/CSS2/generated-content/after-content-display-008.xht @paint first difference
 fail css/CSS2/generated-content/after-content-display-009.xht @paint first difference
 fail css/CSS2/generated-content/after-content-display-010.xht @paint first difference
 fail css/CSS2/generated-content/after-content-display-011.xht @paint first difference
+fail css/CSS2/generated-content/after-content-display-012.xht @wpt.reftest first difference
+fail css/CSS2/generated-content/after-content-display-013.xht @wpt.reftest first difference
 fail css/CSS2/generated-content/after-content-display-014.xht @paint first difference
 fail css/CSS2/generated-content/after-content-display-015.xht @paint first difference
+fail css/CSS2/generated-content/after-content-display-016.xht @wpt.reftest first difference
 fail css/CSS2/generated-content/after-content-display-017.xht @paint first difference
-fail css/CSS2/generated-content/after-content-display-018.xht @paint first difference
-fail css/CSS2/generated-content/after-inheritable-001.xht @paint first difference
-fail css/CSS2/generated-content/after-inheritable-002.xht @paint first difference
-fail css/CSS2/generated-content/after-location-001.xht @paint first difference
-fail css/CSS2/generated-content/before-after-002.xht @paint first difference
+fail css/CSS2/generated-content/before-after-001.xht @wpt.reftest first difference
 fail css/CSS2/generated-content/before-after-011.xht @paint first difference
 fail css/CSS2/generated-content/before-after-display-types-001.xht @paint 1 case not rendered: both pages paint the same color
-fail css/CSS2/generated-content/before-after-dynamic-attr-001.xht @paint first difference
 fail css/CSS2/generated-content/before-after-dynamic-restyle-001.xht @paint first difference
 fail css/CSS2/generated-content/before-after-floated-001.xht @paint first difference
 skip css/CSS2/generated-content/before-after-images-001.xht @paint 1 case not rendered: a page needs a resource: url()
@@ -983,167 +974,57 @@ fail css/CSS2/generated-content/before-after-positioned-003.html @paint first di
 fail css/CSS2/generated-content/before-after-positioned-004.html @paint first difference at (8, 27)
 fail css/CSS2/generated-content/before-after-table-parts-001.xht @paint 1 case not rendered: both pages paint the same color
 skip css/CSS2/generated-content/before-after-table-whitespace-001.xht @paint 1 case not rendered: a page needs a resource: url()
-fail css/CSS2/generated-content/before-content-display-001.xht @paint first difference
 fail css/CSS2/generated-content/before-content-display-002.xht @paint first difference
 fail css/CSS2/generated-content/before-content-display-003.xht @paint first difference
-fail css/CSS2/generated-content/before-content-display-005.xht @paint first difference
 fail css/CSS2/generated-content/before-content-display-006.xht @paint first difference
-fail css/CSS2/generated-content/before-content-display-007.xht @paint first difference
 fail css/CSS2/generated-content/before-content-display-008.xht @paint first difference
 fail css/CSS2/generated-content/before-content-display-009.xht @paint first difference
 fail css/CSS2/generated-content/before-content-display-010.xht @paint first difference
 fail css/CSS2/generated-content/before-content-display-011.xht @paint first difference
+fail css/CSS2/generated-content/before-content-display-012.xht @wpt.reftest first difference
+fail css/CSS2/generated-content/before-content-display-013.xht @wpt.reftest first difference
 fail css/CSS2/generated-content/before-content-display-014.xht @paint first difference
 fail css/CSS2/generated-content/before-content-display-015.xht @paint first difference
+fail css/CSS2/generated-content/before-content-display-016.xht @wpt.reftest first difference
 fail css/CSS2/generated-content/before-content-display-017.xht @paint first difference
-fail css/CSS2/generated-content/before-content-display-018.xht @paint first difference
-fail css/CSS2/generated-content/before-inheritable-001.xht @paint first difference
-fail css/CSS2/generated-content/before-inheritable-002.xht @paint first difference
-fail css/CSS2/generated-content/before-location-001.xht @paint first difference
 fail css/CSS2/generated-content/bidi-generated-content-001.xht @paint first difference
 fail css/CSS2/generated-content/bidi-generated-content-002.xht @paint first difference
-fail css/CSS2/generated-content/content-003.xht @paint first difference
 fail css/CSS2/generated-content/content-004.xht @paint first difference
-fail css/CSS2/generated-content/content-005.xht @paint first difference
-fail css/CSS2/generated-content/content-006.xht @paint first difference
-fail css/CSS2/generated-content/content-007.xht @paint first difference
-fail css/CSS2/generated-content/content-009.xht @paint first difference
-fail css/CSS2/generated-content/content-010.xht @paint first difference
-fail css/CSS2/generated-content/content-011.xht @paint first difference
-fail css/CSS2/generated-content/content-012.xht @paint first difference
-fail css/CSS2/generated-content/content-013.xht @paint first difference
-fail css/CSS2/generated-content/content-014.xht @paint first difference
-fail css/CSS2/generated-content/content-015.xht @paint first difference
-fail css/CSS2/generated-content/content-018.xht @paint first difference
-fail css/CSS2/generated-content/content-019.xht @paint first difference
-fail css/CSS2/generated-content/content-021.xht @paint first difference
-fail css/CSS2/generated-content/content-022.xht @paint first difference
-fail css/CSS2/generated-content/content-023.xht @paint first difference
-fail css/CSS2/generated-content/content-025.xht @paint first difference
-fail css/CSS2/generated-content/content-026.xht @paint first difference
-fail css/CSS2/generated-content/content-027.xht @paint first difference
-fail css/CSS2/generated-content/content-028.xht @paint first difference
-fail css/CSS2/generated-content/content-029.xht @paint first difference
-fail css/CSS2/generated-content/content-030.xht @paint first difference
-fail css/CSS2/generated-content/content-031.xht @paint first difference
+fail css/CSS2/generated-content/content-016.xht @wpt.reftest first difference
+fail css/CSS2/generated-content/content-017.xht @wpt.reftest first difference
 fail css/CSS2/generated-content/content-032.xht @paint first difference
 fail css/CSS2/generated-content/content-033.xht @paint first difference
-fail css/CSS2/generated-content/content-034.xht @paint first difference
-fail css/CSS2/generated-content/content-035.xht @paint first difference
-fail css/CSS2/generated-content/content-037.xht @paint first difference
-fail css/CSS2/generated-content/content-038.xht @paint first difference
-fail css/CSS2/generated-content/content-039.xht @paint first difference
-fail css/CSS2/generated-content/content-040.xht @paint first difference
-fail css/CSS2/generated-content/content-041.xht @paint first difference
-fail css/CSS2/generated-content/content-042.xht @paint first difference
-fail css/CSS2/generated-content/content-043.xht @paint first difference
-fail css/CSS2/generated-content/content-046.xht @paint first difference
-fail css/CSS2/generated-content/content-047.xht @paint first difference
 fail css/CSS2/generated-content/content-048.xht @paint first difference
-fail css/CSS2/generated-content/content-052.xht @paint first difference
-fail css/CSS2/generated-content/content-053.xht @paint first difference
-fail css/CSS2/generated-content/content-054.xht @paint first difference
-fail css/CSS2/generated-content/content-056.xht @paint first difference
-fail css/CSS2/generated-content/content-057.xht @paint first difference
-fail css/CSS2/generated-content/content-063.xht @paint first difference
-fail css/CSS2/generated-content/content-065.xht @paint first difference
 fail css/CSS2/generated-content/content-067.xht @paint first difference
-fail css/CSS2/generated-content/content-068.xht @paint first difference
 fail css/CSS2/generated-content/content-070.xht @paint first difference
-fail css/CSS2/generated-content/content-072.xht @paint first difference
-fail css/CSS2/generated-content/content-073.xht @paint first difference
-fail css/CSS2/generated-content/content-075.xht @paint first difference
-fail css/CSS2/generated-content/content-076.xht @paint first difference
-fail css/CSS2/generated-content/content-077.xht @paint first difference
-fail css/CSS2/generated-content/content-080.xht @paint first difference
-fail css/CSS2/generated-content/content-081.xht @paint first difference
-fail css/CSS2/generated-content/content-082.xht @paint first difference
-fail css/CSS2/generated-content/content-083.xht @paint first difference
 fail css/CSS2/generated-content/content-085.xht @paint first difference
-fail css/CSS2/generated-content/content-086.xht @paint first difference
-fail css/CSS2/generated-content/content-089.xht @paint first difference
-fail css/CSS2/generated-content/content-090.xht @paint first difference
-fail css/CSS2/generated-content/content-091.xht @paint first difference
 fail css/CSS2/generated-content/content-096.xht @paint first difference
-fail css/CSS2/generated-content/content-097.xht @paint first difference
-fail css/CSS2/generated-content/content-099.xht @paint first difference
 fail css/CSS2/generated-content/content-100.xht @paint first difference
-fail css/CSS2/generated-content/content-103.xht @paint first difference
-fail css/CSS2/generated-content/content-105.xht @paint first difference
-fail css/CSS2/generated-content/content-107.xht @paint first difference
-fail css/CSS2/generated-content/content-108.xht @paint first difference
-fail css/CSS2/generated-content/content-109.xht @paint first difference
-fail css/CSS2/generated-content/content-110.xht @paint first difference
-fail css/CSS2/generated-content/content-111.xht @paint first difference
-fail css/CSS2/generated-content/content-112.xht @paint first difference
-fail css/CSS2/generated-content/content-113.xht @paint first difference
-fail css/CSS2/generated-content/content-114.xht @paint first difference
-fail css/CSS2/generated-content/content-115.xht @paint first difference
-fail css/CSS2/generated-content/content-116.xht @paint first difference
-fail css/CSS2/generated-content/content-117.xht @paint first difference
-fail css/CSS2/generated-content/content-118.xht @paint first difference
-fail css/CSS2/generated-content/content-119.xht @paint first difference
-fail css/CSS2/generated-content/content-121.xht @paint first difference
-fail css/CSS2/generated-content/content-122.xht @paint first difference
 fail css/CSS2/generated-content/content-123.xht @paint first difference
-fail css/CSS2/generated-content/content-126.xht @paint first difference
-fail css/CSS2/generated-content/content-127.xht @paint first difference
-fail css/CSS2/generated-content/content-129.xht @paint first difference
 fail css/CSS2/generated-content/content-131.xht @paint first difference
-fail css/CSS2/generated-content/content-132.xht @paint first difference
-fail css/CSS2/generated-content/content-135.xht @paint first difference
 fail css/CSS2/generated-content/content-136.xht @paint first difference
-fail css/CSS2/generated-content/content-138.xht @paint first difference
-fail css/CSS2/generated-content/content-141.xht @paint first difference
-fail css/CSS2/generated-content/content-143.xht @paint first difference
-fail css/CSS2/generated-content/content-144.xht @paint first difference
 fail css/CSS2/generated-content/content-145.xht @paint first difference
-fail css/CSS2/generated-content/content-146.xht @paint first difference
-fail css/CSS2/generated-content/content-147.xht @paint first difference
-fail css/CSS2/generated-content/content-149.xht @paint first difference
-fail css/CSS2/generated-content/content-150.xht @paint first difference
 fail css/CSS2/generated-content/content-152.xht @paint first difference
-fail css/CSS2/generated-content/content-153.xht @paint first difference
-fail css/CSS2/generated-content/content-155.xht @paint first difference
 fail css/CSS2/generated-content/content-156.xht @paint first difference
 fail css/CSS2/generated-content/content-157.xht @paint first difference
 fail css/CSS2/generated-content/content-158.xht @paint first difference
 fail css/CSS2/generated-content/content-159.xht @paint first difference
 fail css/CSS2/generated-content/content-171.xht @paint first difference
-fail css/CSS2/generated-content/content-172.xht @paint first difference
-fail css/CSS2/generated-content/content-173.xht @paint first difference
 fail css/CSS2/generated-content/content-174.xht @paint first difference
 fail css/CSS2/generated-content/content-175.xht @paint first difference
 fail css/CSS2/generated-content/content-177.xht @paint first difference
-fail css/CSS2/generated-content/content-attr-case-001.html @paint first difference at (9, 29)
-fail css/CSS2/generated-content/content-auto-reset-001.xht @paint first difference
-fail css/CSS2/generated-content/content-counter-000.xht @paint first difference
+fail css/CSS2/generated-content/content-attr-case-002.xht @wpt.reftest first difference
 skip css/CSS2/generated-content/content-counter-001.xht @paint 1 case not rendered: the reference file is missing
-fail css/CSS2/generated-content/content-counter-002.xht @paint first difference
-fail css/CSS2/generated-content/content-counter-003.xht @paint first difference
 skip css/CSS2/generated-content/content-counter-004.xht @paint 1 case not rendered: a page has text (font: inherit)
-fail css/CSS2/generated-content/content-counter-005.xht @paint first difference
 fail css/CSS2/generated-content/content-counter-006.xht @paint first difference
 fail css/CSS2/generated-content/content-counter-007.xht @paint first difference
 fail css/CSS2/generated-content/content-counter-008.xht @paint first difference
-fail css/CSS2/generated-content/content-counter-011.xht @paint first difference
-fail css/CSS2/generated-content/content-counter-012.xht @paint first difference
-fail css/CSS2/generated-content/content-counter-013.xht @paint first difference
-fail css/CSS2/generated-content/content-counter-014.xht @paint first difference
-fail css/CSS2/generated-content/content-counter-015.xht @paint first difference
+fail css/CSS2/generated-content/content-counter-009.xht @wpt.reftest first difference
+fail css/CSS2/generated-content/content-counter-010.xht @wpt.reftest first difference
 fail css/CSS2/generated-content/content-counter-016.xht @paint first difference
-fail css/CSS2/generated-content/content-inherit-002.xht @paint first difference
-fail css/CSS2/generated-content/content-newline-001.xht @paint first difference
-fail css/CSS2/generated-content/content-white-space-001.xht @paint first difference
 fail css/CSS2/generated-content/content-white-space-002.xht @paint first difference
-fail css/CSS2/generated-content/content-white-space-003.xht @paint first difference
-fail css/CSS2/generated-content/content-white-space-004.xht @paint first difference
 fail css/CSS2/generated-content/counters-hidden-000.xht @paint first difference
 fail css/CSS2/generated-content/counters-hidden-001.xht @paint first difference
-fail css/CSS2/generated-content/counters-hidden-002.xht @paint first difference
-fail css/CSS2/generated-content/counters-multi-000.xht @paint first difference
-fail css/CSS2/generated-content/counters-multi-001.xht @paint first difference
-fail css/CSS2/generated-content/counters-order-000.xht @paint first difference
 fail css/CSS2/generated-content/counters-root-000.xht @paint first difference
 fail css/CSS2/generated-content/multiple-content-values-001.xht @paint first difference
 fail css/CSS2/generated-content/quotes-035.xht @paint first difference
@@ -1264,98 +1145,26 @@ fail css/CSS2/linebox/vertical-align-baseline-008.xht @paint first difference
 fail css/CSS2/linebox/vertical-align-negative-leading-001.html @paint first difference at (68, 30)
 fail css/CSS2/linebox/vertical-align-sub-001.xht @paint first difference
 fail css/CSS2/linebox/vertical-align-super-001.xht @paint first difference
-fail css/CSS2/lists/counter-increment-005.xht @paint first difference
-fail css/CSS2/lists/counter-increment-006.xht @paint first difference
-fail css/CSS2/lists/counter-increment-007.xht @paint first difference
-fail css/CSS2/lists/counter-increment-008.xht @paint first difference
-fail css/CSS2/lists/counter-increment-009.xht @paint first difference
-fail css/CSS2/lists/counter-increment-014.xht @paint first difference
-fail css/CSS2/lists/counter-increment-018.xht @paint first difference
-fail css/CSS2/lists/counter-increment-019.xht @paint first difference
-fail css/CSS2/lists/counter-increment-020.xht @paint first difference
-fail css/CSS2/lists/counter-increment-021.xht @paint first difference
-fail css/CSS2/lists/counter-increment-022.xht @paint first difference
-fail css/CSS2/lists/counter-increment-027.xht @paint first difference
-fail css/CSS2/lists/counter-increment-031.xht @paint first difference
-fail css/CSS2/lists/counter-increment-032.xht @paint first difference
-fail css/CSS2/lists/counter-increment-033.xht @paint first difference
-fail css/CSS2/lists/counter-increment-034.xht @paint first difference
-fail css/CSS2/lists/counter-increment-035.xht @paint first difference
-fail css/CSS2/lists/counter-increment-040.xht @paint first difference
-fail css/CSS2/lists/counter-increment-044.xht @paint first difference
-fail css/CSS2/lists/counter-increment-045.xht @paint first difference
-fail css/CSS2/lists/counter-increment-046.xht @paint first difference
-fail css/CSS2/lists/counter-increment-047.xht @paint first difference
-fail css/CSS2/lists/counter-increment-048.xht @paint first difference
 fail css/CSS2/lists/counter-increment-053.xht @paint first difference
-fail css/CSS2/lists/counter-increment-054.xht @paint first difference
-fail css/CSS2/lists/counter-increment-055.xht @paint first difference
-fail css/CSS2/lists/counter-increment-applies-to-001.xht @paint first difference
-fail css/CSS2/lists/counter-increment-applies-to-002.xht @paint first difference
-fail css/CSS2/lists/counter-increment-applies-to-003.xht @paint first difference
-fail css/CSS2/lists/counter-increment-applies-to-004.xht @paint first difference
 fail css/CSS2/lists/counter-increment-applies-to-005.xht @paint first difference
 fail css/CSS2/lists/counter-increment-applies-to-006.xht @paint first difference
-fail css/CSS2/lists/counter-increment-applies-to-007.xht @paint first difference
-fail css/CSS2/lists/counter-increment-applies-to-008.xht @paint first difference
-fail css/CSS2/lists/counter-increment-applies-to-009.xht @paint first difference
 fail css/CSS2/lists/counter-increment-applies-to-012.xht @paint first difference
-fail css/CSS2/lists/counter-increment-applies-to-013.xht @paint first difference
-fail css/CSS2/lists/counter-increment-applies-to-014.xht @paint first difference
 fail css/CSS2/lists/counter-increment-applies-to-015.xht @paint first difference
-fail css/CSS2/lists/counter-increment-auto-reset-001.xht @paint first difference
-fail css/CSS2/lists/counter-increment-display-001.xht @paint first difference
 fail css/CSS2/lists/counter-increment-not-generated-001.xht @paint first difference
 fail css/CSS2/lists/counter-increment-visibility-001.xht @paint first difference
-fail css/CSS2/lists/counter-reset-005.xht @paint first difference
-fail css/CSS2/lists/counter-reset-006.xht @paint first difference
-fail css/CSS2/lists/counter-reset-007.xht @paint first difference
-fail css/CSS2/lists/counter-reset-008.xht @paint first difference
-fail css/CSS2/lists/counter-reset-009.xht @paint first difference
-fail css/CSS2/lists/counter-reset-014.xht @paint first difference
-fail css/CSS2/lists/counter-reset-018.xht @paint first difference
-fail css/CSS2/lists/counter-reset-019.xht @paint first difference
-fail css/CSS2/lists/counter-reset-020.xht @paint first difference
-fail css/CSS2/lists/counter-reset-021.xht @paint first difference
-fail css/CSS2/lists/counter-reset-022.xht @paint first difference
-fail css/CSS2/lists/counter-reset-027.xht @paint first difference
-fail css/CSS2/lists/counter-reset-031.xht @paint first difference
-fail css/CSS2/lists/counter-reset-032.xht @paint first difference
-fail css/CSS2/lists/counter-reset-033.xht @paint first difference
-fail css/CSS2/lists/counter-reset-034.xht @paint first difference
-fail css/CSS2/lists/counter-reset-035.xht @paint first difference
-fail css/CSS2/lists/counter-reset-040.xht @paint first difference
-fail css/CSS2/lists/counter-reset-044.xht @paint first difference
-fail css/CSS2/lists/counter-reset-045.xht @paint first difference
-fail css/CSS2/lists/counter-reset-046.xht @paint first difference
-fail css/CSS2/lists/counter-reset-047.xht @paint first difference
-fail css/CSS2/lists/counter-reset-048.xht @paint first difference
-fail css/CSS2/lists/counter-reset-055.xht @paint first difference
-fail css/CSS2/lists/counter-reset-applies-to-001.xht @paint first difference
-fail css/CSS2/lists/counter-reset-applies-to-002.xht @paint first difference
-fail css/CSS2/lists/counter-reset-applies-to-003.xht @paint first difference
-fail css/CSS2/lists/counter-reset-applies-to-004.xht @paint first difference
 fail css/CSS2/lists/counter-reset-applies-to-005.xht @paint first difference
 fail css/CSS2/lists/counter-reset-applies-to-006.xht @paint first difference
-fail css/CSS2/lists/counter-reset-applies-to-007.xht @paint first difference
-fail css/CSS2/lists/counter-reset-applies-to-008.xht @paint first difference
-fail css/CSS2/lists/counter-reset-applies-to-009.xht @paint first difference
 fail css/CSS2/lists/counter-reset-applies-to-012.xht @paint first difference
-fail css/CSS2/lists/counter-reset-applies-to-013.xht @paint first difference
-fail css/CSS2/lists/counter-reset-applies-to-014.xht @paint first difference
 fail css/CSS2/lists/counter-reset-applies-to-015.xht @paint first difference
-fail css/CSS2/lists/counter-reset-display-001.xht @paint first difference
 fail css/CSS2/lists/counter-reset-increment-002.xht @paint first difference
 fail css/CSS2/lists/counter-reset-not-generated-001.xht @paint first difference
 fail css/CSS2/lists/counter-reset-visibility-001.xht @paint first difference
-fail css/CSS2/lists/increment-counter-001.xht @paint first difference
 skip css/CSS2/lists/list-style-021.xht @paint 1 case not rendered: a page has text (font: inherit)
 skip css/CSS2/lists/list-style-image-004.xht @paint 1 case not rendered: a page needs a resource: url()
 fail css/CSS2/lists/list-style-image-005.xht @paint first difference
 skip css/CSS2/lists/list-style-image-007.html @paint 1 case not rendered: a page needs a resource: url()
 fail css/CSS2/lists/list-style-position-023.xht @paint first difference
 fail css/CSS2/lists/list-style-position-024.xht @paint first difference
-fail css/CSS2/lists/reset-counter-001.xht @paint first difference
 fail css/CSS2/margin-padding-clear/margin-001.xht @paint first difference
 fail css/CSS2/margin-padding-clear/margin-002.xht @paint first difference
 fail css/CSS2/margin-padding-clear/margin-006.xht @paint first difference
@@ -1938,371 +1747,25 @@ fail css/CSS2/positioning/top-offset-percentage-002.xht @paint first difference
 fail css/CSS2/sec5/first-line-000.xht @paint first difference
 fail css/CSS2/selectors/attribute-value-selector-007.html @paint first difference at (8, 46)
 fail css/CSS2/selectors/attribute-value-selector-010.html @paint first difference at (8, 46)
-fail css/CSS2/selectors/before-after-selector-001.xht @paint first difference
 fail css/CSS2/selectors/before-first-letter-selector-001.xht @paint first difference
 fail css/CSS2/selectors/default-attribute-selector-003.xht @paint first difference
 fail css/CSS2/selectors/default-attribute-selector-004.xht @paint first difference
 fail css/CSS2/selectors/dynamic-sibling-combinator-001.xht @paint first difference
-fail css/CSS2/selectors/first-letter-001.xht @paint first difference
-fail css/CSS2/selectors/first-letter-abspos.html @paint first difference at (9, 10)
+fail css/CSS2/selectors/first-letter-dynamic-001.xht @wpt.reftest first difference
 fail css/CSS2/selectors/first-letter-dynamic-002.xht @paint first difference
 fail css/CSS2/selectors/first-letter-nested-001.xht @paint first difference
-fail css/CSS2/selectors/first-letter-nested-002.xht @paint first difference
 fail css/CSS2/selectors/first-letter-nested-003.xht @paint first difference
 fail css/CSS2/selectors/first-letter-nested-004.xht @paint first difference
 fail css/CSS2/selectors/first-letter-nested-005.xht @paint first difference
 fail css/CSS2/selectors/first-letter-nested-006.xht @paint first difference
 fail css/CSS2/selectors/first-letter-nested-007.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-001.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-002.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-003.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-004.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-005.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-006.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-007.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-008.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-009.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-010.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-012.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-013.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-014.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-015.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-016.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-017.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-018.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-019.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-020.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-021.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-022.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-023.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-024.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-025.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-026.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-027.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-028.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-029.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-030.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-031.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-032.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-033.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-034.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-035.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-036.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-037.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-038.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-039.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-040.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-041.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-042.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-043.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-044.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-045.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-046.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-047.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-049.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-050.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-051.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-052.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-053.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-054.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-055.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-056.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-057.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-058.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-059.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-060.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-061.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-062.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-063.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-064.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-065.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-066.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-067.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-068.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-069.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-070.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-071.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-072.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-073.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-074.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-075.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-076.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-077.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-078.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-079.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-080.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-081.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-082.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-083.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-084.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-085.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-086.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-087.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-088.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-089.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-090.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-091.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-092.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-093.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-094.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-095.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-096.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-097.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-098.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-099.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-100.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-101.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-102.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-103.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-104.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-105.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-106.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-107.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-108.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-109.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-110.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-111.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-112.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-113.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-115.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-116.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-117.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-118.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-119.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-120.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-121.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-122.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-123.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-124.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-125.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-126.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-127.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-128.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-129.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-130.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-131.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-132.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-133.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-134.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-135.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-136.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-137.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-138.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-139.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-140.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-141.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-142.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-143.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-144.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-145.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-146.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-147.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-148.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-149.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-150.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-151.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-152.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-153.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-154.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-155.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-156.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-157.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-158.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-159.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-160.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-161.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-162.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-163.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-164.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-165.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-166.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-167.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-168.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-169.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-170.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-171.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-172.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-173.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-174.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-175.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-176.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-177.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-178.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-179.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-180.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-181.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-182.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-183.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-185.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-186.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-187.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-188.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-189.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-190.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-191.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-192.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-193.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-194.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-195.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-196.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-197.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-198.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-199.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-200.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-201.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-202.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-203.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-204.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-205.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-206.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-207.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-208.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-211.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-212.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-213.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-214.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-215.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-216.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-217.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-218.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-219.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-220.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-221.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-222.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-223.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-224.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-225.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-226.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-227.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-228.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-229.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-230.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-231.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-232.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-233.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-234.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-235.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-236.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-237.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-238.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-239.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-240.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-241.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-242.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-243.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-244.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-245.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-246.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-247.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-248.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-249.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-250.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-251.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-252.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-253.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-254.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-255.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-256.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-257.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-258.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-259.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-260.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-262.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-263.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-264.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-265.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-266.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-267.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-268.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-269.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-270.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-271.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-272.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-273.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-274.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-275.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-276.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-277.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-278.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-279.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-280.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-281.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-282.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-283.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-284.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-285.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-286.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-287.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-288.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-289.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-290.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-291.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-292.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-293.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-294.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-295.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-296.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-297.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-298.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-299.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-300.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-301.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-302.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-303.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-304.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-305.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-306.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-307.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-308.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-309.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-310.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-311.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-312.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-313.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-314.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-315.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-316.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-317.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-318.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-319.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-320.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-321.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-322.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-323.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-324.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-325.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-326.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-327.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-328.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-329.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-330.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-331.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-332.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-333.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-334.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-335.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-336.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-337.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-338.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-339.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-340.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-341.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-342.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-343.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-344.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-345.xht @paint first difference
-fail css/CSS2/selectors/first-letter-punctuation-394.xht @paint first difference
-fail css/CSS2/selectors/first-letter-quote-001.xht @paint first difference
 fail css/CSS2/selectors/first-letter-quote-002.xht @paint first difference
 fail css/CSS2/selectors/first-letter-quote-003.xht @paint first difference
 fail css/CSS2/selectors/first-letter-quote-004.xht @paint first difference
 fail css/CSS2/selectors/first-letter-quote-005.xht @paint first difference
-fail css/CSS2/selectors/first-letter-quote-006.xht @paint first difference
 fail css/CSS2/selectors/first-letter-selector-000.xht @paint first difference
-fail css/CSS2/selectors/first-letter-selector-001.xht @paint first difference
-fail css/CSS2/selectors/first-letter-selector-003.xht @paint first difference
-fail css/CSS2/selectors/first-letter-selector-004.xht @paint first difference
-fail css/CSS2/selectors/first-letter-selector-007.xht @paint first difference
+fail css/CSS2/selectors/first-letter-selector-002.xht @wpt.reftest first difference
+fail css/CSS2/selectors/first-letter-selector-005.xht @wpt.reftest first difference
 fail css/CSS2/selectors/first-letter-selector-008.xht @paint first difference
 fail css/CSS2/selectors/first-letter-selector-019.xht @paint first difference
 fail css/CSS2/selectors/first-letter-selector-028.xht @paint first difference
@@ -2327,9 +1790,7 @@ fail css/CSS2/selectors/lang-selector-005.xht @paint first difference
 fail css/CSS2/selectors/lang-selector-006.xht @paint first difference
 fail css/CSS2/selectors/pseudo-001.xht @paint first difference
 fail css/CSS2/selectors/pseudo-002.xht @paint first difference
-fail css/CSS2/selectors/pseudo-006.xht @paint first difference
 fail css/CSS2/selectors/pseudo-007.xht @paint first difference
-fail css/CSS2/selectors/pseudo-008.xht @paint first difference
 fail css/CSS2/selectors/pseudo-014.xht @paint first difference
 fail css/CSS2/selectors/pseudo-015.xht @paint first difference
 fail css/CSS2/selectors/pseudo-016.xht @paint first difference
@@ -2403,14 +1864,7 @@ fail css/CSS2/syntax/colors-004.xht @paint first difference
 fail css/CSS2/syntax/content-type-000.xht @paint first difference
 fail css/CSS2/syntax/content-type-001.xht @paint first difference
 fail css/CSS2/syntax/core-syntax-008.xht @paint first difference
-fail css/CSS2/syntax/counters-001.xht @paint first difference
-fail css/CSS2/syntax/counters-003.xht @paint first difference
-fail css/CSS2/syntax/counters-004.xht @paint first difference
-fail css/CSS2/syntax/counters-005.xht @paint first difference
-fail css/CSS2/syntax/counters-006.xht @paint first difference
-fail css/CSS2/syntax/counters-007.xht @paint first difference
-fail css/CSS2/syntax/counters-008.xht @paint first difference
-fail css/CSS2/syntax/counters-009.xht @paint first difference
+fail css/CSS2/syntax/counters-002.xht @wpt.reftest first difference
 fail css/CSS2/syntax/counters-010.xht @paint first difference
 skip css/CSS2/syntax/declarations-009.xht @paint 1 case not rendered: a page needs a resource: @import
 fail css/CSS2/syntax/eof-002.xht @paint first difference
@@ -2426,9 +1880,7 @@ fail css/CSS2/syntax/escaped-ident-spaces-004.xht @paint first difference
 fail css/CSS2/syntax/escaped-ident-spaces-005.xht @paint first difference
 fail css/CSS2/syntax/escaped-ident-spaces-006.xht @paint first difference
 fail css/CSS2/syntax/escaped-ident-spaces-007.xht @paint first difference
-fail css/CSS2/syntax/escaped-newline-001.xht @paint first difference
 fail css/CSS2/syntax/escaped-url-001.xht @paint first difference
-fail css/CSS2/syntax/escapes-000.xht @paint first difference
 skip css/CSS2/syntax/escapes-001.xht @paint 1 case not rendered: a page has text (font: \)
 fail css/CSS2/syntax/escapes-003.xht @paint first difference
 fail css/CSS2/syntax/escapes-004.xht @paint first difference
@@ -2451,10 +1903,6 @@ fail css/CSS2/syntax/keywords-001.xht @paint first difference
 fail css/CSS2/syntax/malformed-decl-007.xht @paint first difference
 fail css/CSS2/syntax/malformed-decl-block-001.xht @paint first difference
 fail css/CSS2/syntax/matching-brackets-002.xht @paint first difference
-fail css/CSS2/syntax/quoted-string-001.xht @paint first difference
-fail css/CSS2/syntax/quoted-string-002.xht @paint first difference
-fail css/CSS2/syntax/quoted-string-003.xht @paint first difference
-fail css/CSS2/syntax/quoted-string-004.xht @paint first difference
 fail css/CSS2/syntax/signed-numbers-001.xht @paint first difference
 skip css/CSS2/syntax/unterminated-string-001.xht @paint 1 case not rendered: a page has text (font: Courier)
 skip css/CSS2/syntax/uri-002.xht @paint 1 case not rendered: a page needs a resource: @import
@@ -2850,7 +2298,6 @@ fail css/CSS2/text/white-space-collapsing-005.xht @paint first difference
 fail css/CSS2/text/white-space-collapsing-bidi-001.xht @paint first difference
 fail css/CSS2/text/white-space-collapsing-bidi-002.xht @paint first difference
 fail css/CSS2/text/white-space-collapsing-bidi-003.xht @paint first difference
-fail css/CSS2/text/white-space-generated-content-before-001.xht @paint first difference
 fail css/CSS2/text/white-space-mixed-001.xht @paint first difference
 fail css/CSS2/text/white-space-mixed-002.xht @paint first difference
 fail css/CSS2/text/white-space-mixed-003.xht @paint first difference
@@ -4124,6 +3571,7 @@ fail css/css-backgrounds/css3-background-origin-padding-box.html @paint first di
 fail css/css-backgrounds/css3-background-size-contain.html @paint first difference at (23, 46)
 fail css/css-backgrounds/css3-box-shadow.html @paint first difference at (71, 27)
 skip css/css-backgrounds/document-canvas-remove-body.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-backgrounds/first-letter-space-not-selected.html @wpt.reftest first difference
 skip css/css-backgrounds/hidpi/simple-bg-color.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
 fail css/css-backgrounds/inset-box-shadow-scroll.html @paint first difference at (18, 18)
 fail css/css-backgrounds/inset-box-shadow-stacking-context-scroll.html @paint first difference at (18, 18)
@@ -5734,6 +5182,7 @@ fail css/css-conditional/container-queries/pseudo-elements-009.html @paint first
 fail css/css-conditional/container-queries/pseudo-elements-010.html @paint first difference at (33, 9)
 fail css/css-conditional/container-queries/pseudo-elements-011.html @paint first difference at (33, 9)
 fail css/css-conditional/container-queries/pseudo-elements-012.html @paint first difference at (33, 9)
+fail css/css-conditional/container-queries/query-style-color.html @wpt.reftest first difference
 fail css/css-conditional/container-queries/resize-while-content-visibility-hidden.html @paint first difference at (8, 8)
 fail css/css-conditional/container-queries/scrollbar-container-units-block.html @paint first difference
 fail css/css-conditional/container-queries/style-negation-with-container-name.html @paint first difference at (8, 27)
@@ -5846,9 +5295,6 @@ skip css/css-contain/contain-layout-select-001.tentative.html @paint 1 case not 
 fail css/css-contain/contain-layout-size-003.html @paint first difference at (8, 27)
 skip css/css-contain/contain-layout-suppress-baseline-001.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
 skip css/css-contain/contain-layout-suppress-baseline-002.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
-fail css/css-contain/contain-paint-002.html @paint first difference at (9, 29)
-fail css/css-contain/contain-paint-005.html @paint first difference at (9, 29)
-fail css/css-contain/contain-paint-006.html @paint first difference at (9, 29)
 fail css/css-contain/contain-paint-008.html @paint first difference at (73, 29)
 fail css/css-contain/contain-paint-009.html @paint first difference at (8, 27)
 fail css/css-contain/contain-paint-010.html @paint first difference at (8, 27)
@@ -5962,12 +5408,10 @@ fail css/css-contain/contain-strict-001.html @paint first difference at (8, 27)
 fail css/css-contain/contain-strict-002.html @paint first difference at (8, 27)
 fail css/css-contain/contain-strict-003.html @paint first difference at (8, 27)
 fail css/css-contain/contain-strict-011.html @paint first difference at (8, 8)
-fail css/css-contain/contain-style-counters-001.html @paint first difference at (16, 33)
 fail css/css-contain/contain-style-counters-002.html @paint first difference at (24, 33)
 fail css/css-contain/contain-style-counters-003.html @paint first difference at (20, 33)
 fail css/css-contain/contain-style-counters-004.html @paint first difference at (24, 33)
 fail css/css-contain/contain-style-counters-005.html @paint first difference at (12, 10)
-skip css/css-contain/contain-style-dynamic-002.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-contain/contain-style-ol-ordinal-pseudo-reversed.html @paint first difference at (12, 10)
 fail css/css-contain/contain-style-ol-ordinal-pseudo.html @paint first difference at (12, 10)
 skip css/css-contain/container-iframe-resize-events.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <iframe>
@@ -5991,7 +5435,7 @@ skip css/css-contain/content-visibility/content-visibility-033.sub.https.html @p
 fail css/css-contain/content-visibility/content-visibility-034.html @paint first difference at (31, 129)
 fail css/css-contain/content-visibility/content-visibility-037.html @paint first difference at (61, 9)
 fail css/css-contain/content-visibility/content-visibility-040.html @paint first difference at (8, 8)
-skip css/css-contain/content-visibility/content-visibility-042.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-contain/content-visibility/content-visibility-041.html @wpt.reftest first difference
 fail css/css-contain/content-visibility/content-visibility-043.html @paint first difference at (9, 10)
 fail css/css-contain/content-visibility/content-visibility-045.html @paint first difference at (8, 8)
 fail css/css-contain/content-visibility/content-visibility-051.html @paint first difference at (8, 8)
@@ -6048,7 +5492,6 @@ fail css/css-contain/counter-scoping-002.html @paint first difference at (12, 29
 fail css/css-contain/counter-scoping-003.html @paint first difference at (12, 29)
 fail css/css-contain/counter-scoping-004.html @paint first difference at (89, 9)
 fail css/css-contain/counter-scoping-005.html @paint first difference at (10, 10)
-fail css/css-contain/counter-scoping-006.html @paint first difference at (12, 10)
 fail css/css-contain/quote-scoping-001.html @paint first difference at (13, 29)
 fail css/css-contain/quote-scoping-002.html @paint first difference at (13, 29)
 fail css/css-contain/quote-scoping-003.html @paint first difference at (13, 29)
@@ -6058,7 +5501,6 @@ fail css/css-contain/quote-scoping-invalidation-001.html @paint first difference
 fail css/css-contain/quote-scoping-invalidation-002.html @paint first difference at (23, 28)
 fail css/css-contain/quote-scoping-invalidation-003.html @paint first difference at (12, 29)
 fail css/css-contain/quote-scoping-invalidation-004.html @paint first difference at (12, 29)
-fail css/css-content/attr-case-sensitivity-001.html @paint first difference at (33, 9)
 fail css/css-content/attr-case-sensitivity-002.html @paint first difference at (9, 9)
 skip css/css-content/attr-case-sensitivity-003.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-content/attr-chained-pseudo-001.html @paint first difference at (109, 47)
@@ -6135,7 +5577,6 @@ fail css/css-counter-styles/cjk-decimal/counter-cjk-decimal-range.html @paint fi
 fail css/css-counter-styles/cjk-decimal/counter-cjk-decimal.html @paint first difference at (18, 317)
 skip css/css-counter-styles/cjk-ideographic/counter-cjk-ideographic-extended-range.optional.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-counter-styles/cjk-ideographic/counter-cjk-ideographic.html @paint first difference at (8, 14)
-fail css/css-counter-styles/counter-name-case-sensitive.html @paint first difference at (12, 10)
 fail css/css-counter-styles/counter-style-at-rule/access-from-shadow-dom.html @paint first difference at (13, 10)
 skip css/css-counter-styles/counter-style-at-rule/dependent-builtin.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-counter-styles/counter-style-at-rule/descriptor-calc.html @paint 1 case not rendered: both pages paint the same color
@@ -6162,7 +5603,7 @@ fail css/css-counter-styles/counter-style-at-rule/disclosure-styles.html @paint 
 fail css/css-counter-styles/counter-style-at-rule/empty-string-symbol.html @paint the two pages are identical
 fail css/css-counter-styles/counter-style-at-rule/fallback-prefix-suffix.html @paint first difference at (10, 144)
 fail css/css-counter-styles/counter-style-at-rule/fallbacks-in-shadow-dom.html @paint first difference at (18, 9)
-skip css/css-counter-styles/counter-style-at-rule/name-case-sensitivity.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-counter-styles/counter-style-at-rule/name-case-sensitivity.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-counter-styles/counter-style-at-rule/override-in-shadow-dom.html @paint first difference at (13, 10)
 skip css/css-counter-styles/counter-style-at-rule/redefine-attr-mapping.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-counter-styles/counter-style-at-rule/shadow-dom-part.html @paint first difference at (13, 10)
@@ -6200,7 +5641,6 @@ fail css/css-counter-styles/cssom/cssom-system-setter-3.html @paint first differ
 fail css/css-counter-styles/cssom/cssom-system-setter-4.html @paint first difference at (13, 10)
 fail css/css-counter-styles/cssom/cssom-system-setter-invalid.html @paint first difference at (13, 10)
 fail css/css-counter-styles/decimal-leading-zero/counter-decimal-leading-zero.html @paint first difference at (10, 10)
-fail css/css-counter-styles/decimal/counter-decimal.html @paint first difference at (18, 10)
 fail css/css-counter-styles/devanagari/css3-counter-styles-119.html @paint first difference at (223, 48)
 fail css/css-counter-styles/devanagari/css3-counter-styles-120.html @paint first difference at (237, 48)
 fail css/css-counter-styles/devanagari/css3-counter-styles-121.html @paint first difference at (249, 48)
@@ -6266,7 +5706,6 @@ fail css/css-counter-styles/korean-hanja/counter-korean-hanja.html @paint first 
 fail css/css-counter-styles/lao/css3-counter-styles-131.html @paint first difference at (223, 48)
 fail css/css-counter-styles/lao/css3-counter-styles-132.html @paint first difference at (237, 48)
 fail css/css-counter-styles/lao/css3-counter-styles-133.html @paint first difference at (249, 48)
-fail css/css-counter-styles/lower-alpha/counter-lower-alpha.html @paint first difference at (18, 10)
 fail css/css-counter-styles/lower-armenian/counter-lower-armenian-range.html @paint first difference at (10, 10)
 fail css/css-counter-styles/lower-armenian/css3-counter-styles-111.html @paint first difference at (223, 48)
 fail css/css-counter-styles/lower-armenian/css3-counter-styles-112.html @paint first difference at (223, 48)
@@ -6275,8 +5714,6 @@ fail css/css-counter-styles/lower-armenian/css3-counter-styles-115.html @paint f
 fail css/css-counter-styles/lower-greek/css3-counter-styles-027.html @paint first difference at (240, 36)
 fail css/css-counter-styles/lower-greek/css3-counter-styles-028.html @paint first difference at (255, 36)
 fail css/css-counter-styles/lower-greek/css3-counter-styles-029.html @paint first difference at (240, 36)
-fail css/css-counter-styles/lower-latin/counter-lower-latin.html @paint first difference at (18, 10)
-fail css/css-counter-styles/lower-roman/counter-lower-roman-range.html @paint first difference at (10, 10)
 fail css/css-counter-styles/lower-roman/css3-counter-styles-019.html @paint first difference at (228, 30)
 fail css/css-counter-styles/lower-roman/css3-counter-styles-020.html @paint first difference at (233, 36)
 fail css/css-counter-styles/lower-roman/css3-counter-styles-020a.html @paint first difference at (284, 36)
@@ -6465,14 +5902,11 @@ skip css/css-counter-styles/trad-chinese-formal/counter-trad-chinese-formal.html
 skip css/css-counter-styles/trad-chinese-informal/counter-trad-chinese-informal-extended-range.optional.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-counter-styles/trad-chinese-informal/counter-trad-chinese-informal.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-counter-styles/trad-chinese/counter-trad-chinese.html @paint first difference at (8, 14)
-fail css/css-counter-styles/upper-alpha/counter-upper-alpha.html @paint first difference at (18, 10)
 fail css/css-counter-styles/upper-armenian/counter-upper-armenian-range.html @paint first difference at (10, 10)
 fail css/css-counter-styles/upper-armenian/css3-counter-styles-107.html @paint first difference at (223, 48)
 fail css/css-counter-styles/upper-armenian/css3-counter-styles-108.html @paint first difference at (223, 48)
 fail css/css-counter-styles/upper-armenian/css3-counter-styles-109.html @paint first difference at (264, 48)
 fail css/css-counter-styles/upper-armenian/css3-counter-styles-110.html @paint first difference at (249, 48)
-fail css/css-counter-styles/upper-latin/counter-upper-latin.html @paint first difference at (18, 10)
-fail css/css-counter-styles/upper-roman/counter-upper-roman-range.html @paint first difference at (10, 10)
 fail css/css-counter-styles/upper-roman/css3-counter-styles-023.html @paint first difference at (229, 30)
 fail css/css-counter-styles/upper-roman/css3-counter-styles-024.html @paint first difference at (237, 30)
 fail css/css-counter-styles/upper-roman/css3-counter-styles-024a.html @paint first difference at (292, 30)
@@ -6480,7 +5914,6 @@ fail css/css-counter-styles/upper-roman/css3-counter-styles-025.html @paint firs
 fail css/css-counter-styles/upper-roman/css3-counter-styles-026.html @paint first difference at (229, 30)
 skip css/css-display/display-change-iframe.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <iframe>
 skip css/css-display/display-change-object-iframe.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <object>
-fail css/css-display/display-contents-before-after-001.html @paint first difference at (9, 29)
 fail css/css-display/display-contents-before-after-002.html @paint first difference at (9, 29)
 fail css/css-display/display-contents-before-after-003.html @paint first difference at (20, 29)
 fail css/css-display/display-contents-block-001.html @paint first difference at (9, 29)
@@ -6499,11 +5932,10 @@ fail css/css-display/display-contents-dynamic-flex-003-inline.html @paint 1 case
 fail css/css-display/display-contents-dynamic-flex-003-none.html @paint 1 case not rendered: a page runs a script
 fail css/css-display/display-contents-dynamic-inline-flex-001-inline.html @paint 1 case not rendered: a page runs a script
 fail css/css-display/display-contents-dynamic-inline-flex-001-none.html @paint 1 case not rendered: a page runs a script
-fail css/css-display/display-contents-dynamic-list-001-inline.html @paint 1 case not rendered: a page runs a script
-fail css/css-display/display-contents-dynamic-list-001-none.html @paint 1 case not rendered: a page runs a script
+skip css/css-display/display-contents-dynamic-list-001-inline.html @paint 1 case not rendered: a page runs a script
+skip css/css-display/display-contents-dynamic-list-001-none.html @paint 1 case not rendered: a page runs a script
 fail css/css-display/display-contents-dynamic-multicol-001-inline.html @paint 1 case not rendered: a page runs a script
 fail css/css-display/display-contents-dynamic-multicol-001-none.html @paint 1 case not rendered: a page runs a script
-fail css/css-display/display-contents-dynamic-pseudo-insertion-001.html @paint first difference at (23, 10)
 fail css/css-display/display-contents-dynamic-table-001-inline.html @paint 1 case not rendered: a page runs a script
 fail css/css-display/display-contents-dynamic-table-001-none.html @paint 1 case not rendered: a page runs a script
 fail css/css-display/display-contents-dynamic-table-002-inline.html @paint 1 case not rendered: a page runs a script
@@ -6550,8 +5982,6 @@ fail css/css-display/display-table-cell-dynamic-replaced.html @paint first diffe
 fail css/css-display/display-table-cell-on-button.html @paint first difference
 fail css/css-display/display-visibility/tentative/display-visibility-none-rendering.html @paint first difference at (73, 9)
 fail css/css-display/invisibility/visibility-collapse-invalidation-001.html @paint first difference
-fail css/css-display/run-in/counter-increment-applies-to-011.xht @paint first difference
-fail css/css-display/run-in/counter-reset-applies-to-011.xht @paint first difference
 fail css/css-display/run-in/height-applies-to-011.xht @paint first difference
 fail css/css-display/run-in/max-height-applies-to-011.xht @paint first difference
 fail css/css-display/run-in/max-width-applies-to-011.xht @paint first difference
@@ -7472,6 +6902,7 @@ fail css/css-fonts/font-synthesis-02.html @paint first difference at (41, 32)
 fail css/css-fonts/font-synthesis-03.html @paint first difference at (41, 32)
 fail css/css-fonts/font-synthesis-04.html @paint first difference at (41, 32)
 fail css/css-fonts/font-synthesis-05.html @paint first difference at (41, 32)
+fail css/css-fonts/font-synthesis-position-001.html @wpt.reftest first difference
 fail css/css-fonts/font-synthesis-small-caps-first-letter.html @paint first difference at (39, 32)
 fail css/css-fonts/font-synthesis-small-caps-first-line.html @paint first difference at (41, 32)
 fail css/css-fonts/font-synthesis-small-caps-not-applied.html @paint first difference at (48, 32)
@@ -8812,11 +8243,9 @@ fail css/css-grid/grid-model/grid-container-percentage-padding-orthogonal-parent
 fail css/css-grid/grid-model/grid-container-scrollbars-sizing-002.html @paint first difference at (8, 8)
 fail css/css-grid/grid-model/grid-display-inline-grid-001.html @paint first difference at (58, 27)
 fail css/css-grid/grid-model/grid-empty-floating-positioned-and-inline-001.html @paint first difference at (123, 222)
-fail css/css-grid/grid-model/grid-first-letter-003.html @paint first difference at (8, 10)
 fail css/css-grid/grid-model/grid-first-line-003.html @paint first difference at (18, 9)
 fail css/css-grid/grid-model/grid-floats-no-intrude-001.html @paint first difference at (58, 27)
 fail css/css-grid/grid-model/grid-floats-no-intrude-002.html @paint first difference at (8, 104)
-fail css/css-grid/grid-model/grid-inline-first-letter-003.html @paint first difference at (8, 10)
 fail css/css-grid/grid-model/grid-inline-first-line-003.html @paint first difference at (18, 9)
 fail css/css-grid/grid-model/grid-inline-floats-no-intrude-001.html @paint first difference at (58, 27)
 fail css/css-grid/grid-model/grid-inline-multicol-001.html @paint first difference at (8, 0)
@@ -9768,22 +9197,26 @@ skip css/css-layout-api/position-fragment/vrl-rtl.https.html @paint 1 case not r
 fail css/css-layout-api/style-map-multi.https.html @paint first difference at (10, 10)
 fail css/css-layout-api/style-map.https.html @paint first difference at (10, 10)
 fail css/css-lists/content-property/marker-text-matches-armenian.html @paint first difference at (14, 16)
+fail css/css-lists/content-property/marker-text-matches-circle.html @wpt.reftest first difference
 fail css/css-lists/content-property/marker-text-matches-decimal-leading-zero.html @paint first difference at (14, 1)
 fail css/css-lists/content-property/marker-text-matches-decimal.html @paint first difference at (14, 1)
+fail css/css-lists/content-property/marker-text-matches-disc.html @wpt.reftest first difference
 fail css/css-lists/content-property/marker-text-matches-georgian.html @paint first difference at (14, 1)
 fail css/css-lists/content-property/marker-text-matches-lower-greek.html @paint first difference at (14, 1)
 fail css/css-lists/content-property/marker-text-matches-lower-latin.html @paint first difference at (14, 1)
 fail css/css-lists/content-property/marker-text-matches-lower-roman.html @paint first difference at (14, 1)
+fail css/css-lists/content-property/marker-text-matches-square.html @wpt.reftest first difference
 fail css/css-lists/content-property/marker-text-matches-upper-latin.html @paint first difference at (14, 1)
 fail css/css-lists/content-property/marker-text-matches-upper-roman.html @paint first difference at (14, 1)
 fail css/css-lists/counter-001.html @paint first difference at (10, 48)
 fail css/css-lists/counter-002.html @paint first difference at (206, 47)
 fail css/css-lists/counter-003.html @paint first difference at (9, 48)
-fail css/css-lists/counter-increment-box-generated-before-counter.html @paint first difference at (10, 10)
+fail css/css-lists/counter-004.html @wpt.reftest first difference
 fail css/css-lists/counter-increment-box-generated-update.html @paint first difference at (12, 10)
 fail css/css-lists/counter-increment-inside-display-contents.html @paint first difference at (9, 29)
-skip css/css-lists/counter-list-item-2.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-lists/counter-list-item-3.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-lists/counter-invalid.htm @wpt.reftest first difference
+fail css/css-lists/counter-list-item-2.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-lists/counter-list-item-3.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-lists/counter-list-item-slot-order.html @paint first difference at (8, 10)
 fail css/css-lists/counter-list-item.html @paint first difference at (12, 29)
 fail css/css-lists/counter-order-display-contents.html @paint first difference at (12, 10)
@@ -9791,20 +9224,22 @@ fail css/css-lists/counter-reset-increment-overflow-underflow.html @paint first 
 fail css/css-lists/counter-reset-increment-set-display-contents.html @paint first difference at (9, 29)
 fail css/css-lists/counter-reset-increment-set-display-none.html @paint first difference at (9, 29)
 fail css/css-lists/counter-reset-inside-display-contents.html @paint first difference at (9, 29)
-skip css/css-lists/counter-reset-reversed-display-none.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-lists/counter-reset-reversed-display-none.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-lists/counter-reset-reversed-list-item-start.html @paint first difference at (9, 29)
 fail css/css-lists/counter-reset-reversed-list-item.html @paint first difference at (9, 29)
-skip css/css-lists/counter-reset-reversed-multiple.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-lists/counter-reset-reversed-multiple.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-lists/counter-reset-reversed-nested.html @wpt.reftest first difference
 fail css/css-lists/counter-reset-reversed-not-list-item-start.html @paint first difference at (9, 29)
 fail css/css-lists/counter-reset-reversed-not-list-item.html @paint first difference at (12, 29)
-skip css/css-lists/counter-reset-reversed-pseudo-001.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-lists/counter-reset-reversed-pseudo-002.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-lists/counter-reset-reversed-pseudo-003.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-lists/counter-reset-reversed-siblings-001a.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-lists/counter-reset-reversed-siblings-001b.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-lists/counter-reset-reversed-siblings-002.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-lists/counter-reset-reversed-siblings-003.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-lists/counter-reset-reversed-siblings-004.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-lists/counter-reset-reversed-pseudo-001.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-lists/counter-reset-reversed-pseudo-002.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-lists/counter-reset-reversed-pseudo-003.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-lists/counter-reset-reversed-siblings-001a.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-lists/counter-reset-reversed-siblings-001b.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-lists/counter-reset-reversed-siblings-002.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-lists/counter-reset-reversed-siblings-003.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-lists/counter-reset-reversed-siblings-004.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-lists/counter-reset-reversed-with-regular.html @wpt.reftest first difference
 fail css/css-lists/counter-set-001.html @paint first difference at (1, 2)
 skip css/css-lists/counter-set-002.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-lists/counter-slot-order-scoping.html @paint first difference at (18, 9)
@@ -9817,21 +9252,17 @@ fail css/css-lists/counters-005.html @paint first difference at (9, 48)
 fail css/css-lists/counters-006.html @paint first difference at (30, 2)
 fail css/css-lists/counters-scope-001.html @paint first difference at (12, 48)
 fail css/css-lists/counters-scope-002.html @paint first difference at (9, 48)
-fail css/css-lists/counters-scope-003.html @paint first difference at (9, 48)
 fail css/css-lists/counters-scope-004.html @paint first difference at (12, 48)
-fail css/css-lists/deep-pseudo-element-remove-update.html @paint first difference at (12, 10)
 fail css/css-lists/details-open.html @paint first difference at (18, 28)
 fail css/css-lists/foo-counter-reversed-006a.html @paint first difference at (11, 9)
 fail css/css-lists/foo-counter-reversed-006b.html @paint first difference at (11, 9)
 fail css/css-lists/foo-counter-reversed-006c.html @paint first difference at (11, 9)
 fail css/css-lists/foo-counter-reversed-006d.html @paint first difference at (11, 9)
 fail css/css-lists/foo-counter-reversed-006e.html @paint first difference at (11, 9)
-skip css/css-lists/foo-counter-reversed-007a.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-lists/foo-counter-reversed-007b.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-lists/foo-counter-reversed-007b.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-lists/foo-counter-reversed-008a.html @paint first difference at (9, 9)
 fail css/css-lists/foo-counter-reversed-008b.html @paint first difference at (9, 9)
-skip css/css-lists/foo-counter-reversed-009a.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-lists/foo-counter-reversed-009b.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-lists/foo-counter-reversed-009b.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-lists/implicit-and-explicit-list-item-counters.html @paint first difference at (9, 10)
 fail css/css-lists/inline-block-list-marker.html @paint first difference at (316, 0)
 fail css/css-lists/inline-block-list.html @paint first difference at (316, 0)
@@ -9842,12 +9273,9 @@ fail css/css-lists/li-value-reversed-006b.html @paint first difference at (11, 9
 fail css/css-lists/li-value-reversed-006c.html @paint first difference at (11, 9)
 fail css/css-lists/li-value-reversed-006d.html @paint first difference at (11, 9)
 fail css/css-lists/li-value-reversed-006e.html @paint first difference at (11, 9)
-skip css/css-lists/li-value-reversed-007a.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-lists/li-value-reversed-007b.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-lists/li-value-reversed-008a.html @paint first difference at (9, 9)
 fail css/css-lists/li-value-reversed-008b.html @paint first difference at (9, 9)
-skip css/css-lists/li-value-reversed-009a.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-lists/li-value-reversed-009b.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-lists/li-value-reversed-009b.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-lists/list-item-definition.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 skip css/css-lists/list-marker-alignment.html @paint 1 case not rendered: a page has text (font: inherit)
 skip css/css-lists/list-marker-counter-style-mutation.html @paint 1 case not rendered: a page runs a script
@@ -9855,7 +9283,13 @@ fail css/css-lists/list-marker-rtl-string-width.html @paint first difference at 
 skip css/css-lists/list-marker-symbol-bidi.html @paint 1 case not rendered: a page has text (font: inherit)
 fail css/css-lists/list-style-type-decimal-vertical-lr.html @paint first difference at (29, 10)
 fail css/css-lists/list-style-type-decimal-vertical-rl.html @paint first difference at (29, 10)
+fail css/css-lists/list-style-type-string-001a.html @wpt.reftest first difference
+fail css/css-lists/list-style-type-string-001b.html @wpt.reftest first difference
+fail css/css-lists/list-style-type-string-002.html @wpt.reftest first difference
+fail css/css-lists/list-style-type-string-003.html @wpt.reftest first difference
+fail css/css-lists/list-style-type-string-005a.html @wpt.reftest first difference
 fail css/css-lists/list-style-type-string-005b.html @paint first difference at (233, 5)
+fail css/css-lists/list-style-type-string-006.html @wpt.reftest first difference
 fail css/css-lists/list-style-type-string-007.html @paint first difference at (188, 18)
 skip css/css-lists/list-type-none-style-image.html @paint 1 case not rendered: a page has text (font: inherit)
 fail css/css-lists/marker-counter.html @paint first difference at (130, 105)
@@ -9864,14 +9298,12 @@ fail css/css-lists/marker-webkit-text-fill-color.html @paint first difference at
 fail css/css-lists/nested-marker-dynamic.html @paint first difference at (16, 10)
 fail css/css-lists/nested-marker-styling.html @paint first difference at (8, 10)
 fail css/css-lists/nested-marker.html @paint first difference at (16, 10)
-skip css/css-lists/ol-change-display-type.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-lists/outside-marker-in-multicol-relpos-content.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-lists/outside-marker-list-item-becomes-multicol.html @paint first difference at (48, 0)
 fail css/css-lists/outside-marker-multicol-destroyed.html @paint first difference at (48, 0)
 fail css/css-lists/outside-marker-nested-align-content.html @paint first difference at (130, 12)
 skip css/css-lists/outside-marker-taller-than-content.html @paint 1 case not rendered: a page needs a resource: url()
 fail css/css-lists/outside-marker-with-align-content.html @paint first difference at (40, 0)
-fail css/css-lists/pseudo-element-remove-update.html @paint first difference at (12, 10)
 fail css/css-logical/logical-values-float-clear-2.html @paint first difference at (158, 362)
 fail css/css-logical/logical-values-float-clear-3.html @paint first difference at (40, 298)
 fail css/css-logical/logical-values-float-clear-4.html @paint first difference at (40, 71)
@@ -11701,9 +11133,8 @@ fail css/css-pseudo/active-selection-027.html @paint first difference at (8, 46)
 fail css/css-pseudo/active-selection-031.html @paint first difference at (24, 46)
 fail css/css-pseudo/active-selection-041.html @paint the two pages are identical
 fail css/css-pseudo/active-selection-063.html @paint first difference at (8, 27)
-fail css/css-pseudo/before-after-dynamic-custom-property-001.html @paint first difference at (9, 29)
 fail css/css-pseudo/before-as-flex-container.html @paint first difference at (8, 8)
-fail css/css-pseudo/before-preceding-whitespace-dynamic.html @paint first difference at (43, 28)
+fail css/css-pseudo/before-dynamic-display-none.html @wpt.reftest first difference
 skip css/css-pseudo/file-selector-button-001.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-pseudo/file-selector-button-after-part.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-pseudo/file-selector-button-float.html @paint 1 case not rendered: both pages paint the same color
@@ -11711,33 +11142,27 @@ fail css/css-pseudo/first-letter-001.html @paint first difference at (30, 50)
 fail css/css-pseudo/first-letter-002.html @paint first difference at (30, 50)
 fail css/css-pseudo/first-letter-003.html @paint first difference at (39, 68)
 fail css/css-pseudo/first-letter-004.html @paint first difference at (12, 31)
-fail css/css-pseudo/first-letter-005.html @paint first difference at (21, 27)
 fail css/css-pseudo/first-letter-and-whitespace.html @paint 1 case not rendered: a page runs a script
-fail css/css-pseudo/first-letter-before-dynamic-multi.html @paint 1 case not rendered: a page runs a script
-fail css/css-pseudo/first-letter-before-dynamic-on-block.html @paint first difference at (8, 29)
-fail css/css-pseudo/first-letter-before-dynamic-punctuation.html @paint 1 case not rendered: a page runs a script
-fail css/css-pseudo/first-letter-before-dynamic.html @paint 1 case not rendered: a page runs a script
+fail css/css-pseudo/first-letter-background-image-dynamic.html @wpt.reftest first difference
+fail css/css-pseudo/first-letter-background-image.html @wpt.reftest first difference
 fail css/css-pseudo/first-letter-c0.tentative.html @paint first difference at (8, 114)
+fail css/css-pseudo/first-letter-capitalize-supplementary-char.html @wpt.reftest first difference
 fail css/css-pseudo/first-letter-digraph-document-lang-dynamic.html @paint first difference at (12, 30)
 fail css/css-pseudo/first-letter-digraph-dynamic.html @paint first difference at (12, 30)
 fail css/css-pseudo/first-letter-digraph.html @paint first difference at (11, 31)
-fail css/css-pseudo/first-letter-exclude-block-child-marker.html @paint first difference at (60, 9)
 fail css/css-pseudo/first-letter-exclude-inline-child-marker.html @paint first difference at (81, 10)
 fail css/css-pseudo/first-letter-exclude-inline-marker.html @paint first difference at (81, 10)
 fail css/css-pseudo/first-letter-hi-001.html @paint first difference at (36, 3)
 fail css/css-pseudo/first-letter-hi-002.html @paint first difference at (8, 9)
-fail css/css-pseudo/first-letter-insert-text-node-dynamic.html @paint first difference at (9, 10)
 fail css/css-pseudo/first-letter-list-item-dynamic-001.html @paint first difference at (8, 29)
 fail css/css-pseudo/first-letter-of-html-root-refcrash.html @paint first difference at (1, 2)
 fail css/css-pseudo/first-letter-opacity-001-ref.html @paint the two pages are identical
-fail css/css-pseudo/first-letter-punctuation-dynamic.html @paint first difference at (13, 29)
 fail css/css-pseudo/first-letter-skip-empty-span-nested.html @paint first difference at (9, 10)
 fail css/css-pseudo/first-letter-skip-empty-span.html @paint first difference at (9, 10)
-fail css/css-pseudo/first-letter-skip-marker.html @paint first difference at (101, 10)
 fail css/css-pseudo/first-letter-text-and-display-change.html @paint first difference at (19, 28)
 fail css/css-pseudo/first-letter-trailing-punctuation.html @paint first difference at (8, 27)
 fail css/css-pseudo/first-letter-width-2.html @paint first difference at (8, 27)
-fail css/css-pseudo/first-letter-with-before-after.html @paint first difference at (37, 28)
+fail css/css-pseudo/first-letter-with-preceding-new-line.html @wpt.reftest first difference
 fail css/css-pseudo/first-letter-with-quote.html @paint first difference at (9, 9)
 fail css/css-pseudo/first-letter-with-span.html @paint first difference at (9, 10)
 fail css/css-pseudo/first-line-and-marker.html @paint first difference at (8, 8)
@@ -11752,7 +11177,6 @@ fail css/css-pseudo/first-line-nested-gcs.html @paint first difference at (18, 9
 fail css/css-pseudo/first-line-on-ancestor-block.html @paint first difference at (18, 9)
 fail css/css-pseudo/first-line-opacity-001-ref.html @paint the two pages are identical
 fail css/css-pseudo/first-line-single-character-font-size.html @paint first difference at (8, 46)
-fail css/css-pseudo/first-line-with-before-after.html @paint first difference at (29, 9)
 fail css/css-pseudo/first-line-with-inline-block-before.html @paint first difference at (29, 9)
 fail css/css-pseudo/first-line-with-inline-block.html @paint first difference at (52, 10)
 fail css/css-pseudo/first-line-with-out-of-flow-and-nested-div.html @paint first difference at (18, 9)
@@ -11795,17 +11219,16 @@ fail css/css-pseudo/highlight-styling-003.html @paint first difference at (279, 
 fail css/css-pseudo/highlight-styling-004.html @paint first difference at (29, 28)
 fail css/css-pseudo/highlight-z-index-001.html @paint first difference at (8, 27)
 fail css/css-pseudo/highlight-z-index-002.html @paint first difference at (228, 33)
-fail css/css-pseudo/marker-and-other-pseudo-elements.html @paint first difference at (8, 8)
 skip css/css-pseudo/marker-color.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-pseudo/marker-content-006.html @paint first difference at (9, 10)
 skip css/css-pseudo/marker-content-008.tentative.html @paint 1 case not rendered: a page needs a resource: url()
 fail css/css-pseudo/marker-content-010.html @paint first difference at (44, 2)
+fail css/css-pseudo/marker-content-012.html @wpt.reftest first difference
 skip css/css-pseudo/marker-content-014.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-pseudo/marker-content-017.html @paint 1 case not rendered: a page needs a resource: about:invalid
 fail css/css-pseudo/marker-content-024.html @paint first difference at (0, 0)
 skip css/css-pseudo/marker-display-dynamic-001.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-pseudo/marker-font-properties.html @paint 1 case not rendered: both pages paint the same color
-fail css/css-pseudo/marker-font-variant-numeric-default.html @paint 1 case not rendered: a page has text (font: Exo)
 fail css/css-pseudo/marker-font-variant-numeric-normal.html @paint 1 case not rendered: a page has text (font: Exo)
 fail css/css-pseudo/marker-hyphens.html @paint first difference at (10, 10)
 fail css/css-pseudo/marker-inherit-line-height.html @paint first difference at (138, 48)
@@ -11827,7 +11250,6 @@ fail css/css-pseudo/marker-unicode-bidi-default.html @paint first difference at 
 fail css/css-pseudo/marker-unicode-bidi-normal-ref.html @paint the two pages are identical
 fail css/css-pseudo/marker-unicode-bidi-normal.html @paint first difference at (8, 8)
 fail css/css-pseudo/marker-word-break.html @paint first difference at (10, 29)
-fail css/css-pseudo/outside-marker-paint-order.html @paint first difference at (8, 28)
 skip css/css-pseudo/placeholder-excluded-properties.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-pseudo/placeholder-input-number.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-pseudo/placeholder-vertical-align.html @paint 1 case not rendered: both pages paint the same color
@@ -11900,7 +11322,6 @@ fail css/css-ruby/empty-ruby-base-container.html @paint first difference at (45,
 fail css/css-ruby/empty-ruby-text-container-abs.html @paint first difference at (137, 136)
 fail css/css-ruby/interlinear-block-margin-box.html @paint the two pages are identical
 fail css/css-ruby/intra-base-white-space-001.html @paint first difference at (8, 8)
-fail css/css-ruby/pseudo-first-letter.html @paint first difference at (9, 10)
 fail css/css-ruby/pseudo-first-line.html @paint first difference at (37, 9)
 fail css/css-ruby/rb-display-001.html @paint first difference at (8, 8)
 fail css/css-ruby/rbc-rtc-basic-001.html @paint first difference at (8, 8)
@@ -11931,7 +11352,6 @@ fail css/css-ruby/ruby-inlinize-blocks-001.html @paint first difference at (16, 
 fail css/css-ruby/ruby-inlinize-blocks-002.html @paint first difference at (16, 8)
 fail css/css-ruby/ruby-inlinize-blocks-004.html @paint first difference at (16, 8)
 fail css/css-ruby/ruby-inlinize-recursive-simple.html @paint first difference at (84, 9)
-fail css/css-ruby/ruby-intra-level-whitespace-003.html @paint first difference at (64, 9)
 skip css/css-ruby/ruby-lang-specific-style-001.html @paint 1 case not rendered: a page has text (font: !important)
 fail css/css-ruby/ruby-line-break-suppression-001.html @paint first difference at (17, 9)
 fail css/css-ruby/ruby-line-break-suppression-003.html @paint first difference at (21, 9)
@@ -13743,7 +13163,6 @@ fail css/css-text/white-space/white-space-intrinsic-size-017.html @paint first d
 fail css/css-text/white-space/white-space-intrinsic-size-018.html @paint first difference at (72, 27)
 fail css/css-text/white-space/white-space-intrinsic-size-022.html @paint first difference at (48, 8)
 fail css/css-text/white-space/white-space-intrinsic-size-023.html @paint first difference at (48, 8)
-fail css/css-text/white-space/white-space-intrinsic-size-025.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 fail css/css-text/white-space/white-space-normal-011.html @paint first difference at (252, 32)
 fail css/css-text/white-space/white-space-pre-011.html @paint first difference at (147, 92)
 fail css/css-text/white-space/white-space-pre-031.html @paint first difference at (252, 32)
@@ -15005,7 +14424,7 @@ fail css/css-values/angle-units-001.html @paint first difference at (8, 27)
 skip css/css-values/attr-namespace-case-sensitivity.xhtml @paint 1 case not rendered: a page needs a resource: url()
 fail css/css-values/attr-namespace-non-existing.html @paint first difference at (8, 27)
 fail css/css-values/attr-namespace-valid.xhtml @paint first difference
-skip css/css-values/attr-notype-fallback.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-values/attr-notype-fallback.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-values/attr-number-invalidation.html @paint first difference at (58, 27)
 fail css/css-values/attr-percent-invalidation.html @paint first difference at (8, 27)
 skip css/css-values/attr-pseudo-element-placeholder.html @paint 1 case not rendered: both pages paint the same color
@@ -15186,13 +14605,11 @@ skip css/css-variables/variable-external-font-face-01.html @paint 1 case not ren
 skip css/css-variables/variable-font-face-01.html @paint 1 case not rendered: a page has text (font: MyTestFontName)
 skip css/css-variables/variable-font-face-02.html @paint 1 case not rendered: a page has text (font: MyTestFontName)
 fail css/css-variables/variable-generated-content-dynamic-001.html @paint first difference at (9, 10)
-fail css/css-variables/variable-reference-12.html @paint first difference at (9, 28)
 skip css/css-variables/variable-reference-34.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-variables/variable-reference-35.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-variables/variable-reference-36.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-variables/variable-reference-37.html @paint 1 case not rendered: a page needs a resource: url()
 fail css/css-variables/variable-reference-visited.html @paint first difference at (8, 57)
-fail css/css-variables/variable-reference-without-whitespace.html @paint first difference at (18, 47)
 skip css/css-variables/variable-supports-13.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-variables/variable-supports-45.html @paint 1 case not rendered: a page needs a resource: url()
 fail css/css-variables/vars-background-shorthand-001.html @paint first difference at (408, 27)
@@ -16583,7 +16000,6 @@ fail css/css-writing-modes/text-combine-upright-compression-004.html @paint 1 ca
 fail css/css-writing-modes/text-combine-upright-compression-006.html @paint 1 case not rendered: a page needs a resource: url()
 fail css/css-writing-modes/text-combine-upright-compression-006a.html @paint 1 case not rendered: a page needs a resource: url()
 fail css/css-writing-modes/text-combine-upright-gen-con-001.html @paint first difference at (59, 248)
-fail css/css-writing-modes/text-combine-upright-generated-content-001.html @paint first difference at (128, 46)
 fail css/css-writing-modes/text-combine-upright-layout-rules-001.html @paint first difference at (118, 106)
 fail css/css-writing-modes/text-combine-upright-letter-spacing-001.html @paint first difference at (46, 9)
 fail css/css-writing-modes/text-combine-upright-line-breaking-rules-001.html @paint first difference at (266, 51)
@@ -17087,12 +16503,6 @@ fail css/selectors/focus-within-shadow-006.html @paint first difference at (8, 2
 fail css/selectors/focus-within-shadow-007.html @paint first difference at (8, 27)
 fail css/selectors/focus-within-shadow-008.html @paint first difference at (8, 27)
 fail css/selectors/has-display-none-checked.html @paint 1 case not rendered: a page runs a script
-skip css/selectors/has-style-sharing-pseudo-001.html @paint 1 case not rendered: both pages paint the same color
-skip css/selectors/has-style-sharing-pseudo-002.html @paint 1 case not rendered: both pages paint the same color
-skip css/selectors/has-style-sharing-pseudo-003.html @paint 1 case not rendered: both pages paint the same color
-skip css/selectors/has-style-sharing-pseudo-004.html @paint 1 case not rendered: both pages paint the same color
-skip css/selectors/has-style-sharing-pseudo-005.html @paint 1 case not rendered: both pages paint the same color
-skip css/selectors/has-style-sharing-pseudo-006.html @paint 1 case not rendered: both pages paint the same color
 skip css/selectors/has-style-sharing-pseudo-007.html @paint 1 case not rendered: both pages paint the same color
 skip css/selectors/has-style-sharing-pseudo-008.html @paint 1 case not rendered: both pages paint the same color
 fail css/selectors/i18n/lang-pseudo-class-across-shadow-boundaries.html @paint first difference at (8, 52)
@@ -17117,9 +16527,7 @@ skip css/selectors/not-default-ns-001.html @paint 1 case not rendered: a page ne
 skip css/selectors/not-default-ns-002.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/selectors/not-default-ns-003.html @paint 1 case not rendered: both pages paint the same color
 fail css/selectors/nth-child-of-no-space-after-of.html @paint first difference at (40, 163)
-fail css/selectors/nth-child-of-pseudo.html @paint first difference at (9, 28)
 fail css/selectors/nth-last-child-of-no-space-after-of.html @paint first difference at (40, 163)
-fail css/selectors/nth-of-selector-before.html @paint first difference at (9, 29)
 fail css/selectors/of-type-selectors.xhtml @paint first difference
 fail css/selectors/popover-open-with-has-sibling-selector.html @paint first difference at (8, 27)
 skip css/selectors/remove-hovered-element.html @paint 1 case not rendered: a page runs a script

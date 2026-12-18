@@ -1,0 +1,57 @@
+//! The frame and sink of the line emitter.
+
+use super::super::lines;
+use super::super::style::Alignment;
+use crate::{Containing, Flow, TextRun};
+
+/// Where the lines of one block are placed.
+pub(crate) struct Frame {
+    /// Left edge of the content box.
+    pub x: f32,
+    /// Top edge of the content box.
+    pub y: f32,
+    /// Width of the content box.
+    pub width: f32,
+    /// Alignment of the lines but the last one.
+    pub align: Alignment,
+    /// Alignment of the last line.
+    pub last_align: Alignment,
+    /// True when the text runs from right to left, so a line starts at its
+    /// right edge and the glyphs of the line keep their order from there.
+    pub rtl: bool,
+    /// Height of a line box that carries no text of its own.
+    pub line_height: f32,
+    /// True when `text-box-trim` drops the leading above the first line.
+    pub trim_start: bool,
+    /// True when `text-box-trim` drops the leading below the last line.
+    pub trim_end: bool,
+    /// The containing block of the box, which the positioned descendants of
+    /// its inline boxes resolve against.
+    pub containing: Containing,
+    /// `z-index` of the block that holds the runs.
+    pub z_index: i32,
+    /// Clip rectangle of the runs of this frame, in viewport pixels: `left`,
+    /// `top`, `right`, `bottom`. Absent when nothing clips them.
+    pub clip: Option<[f32; 4]>,
+    /// Floats that line boxes of the block keep clear of.
+    pub obstacles: Vec<lines::Obstacle>,
+}
+
+/// Where the runs of a block go, and where the block children of an inline box
+/// are laid out when the layout flow is in reach.
+pub(crate) enum Sink<'a, 'f> {
+    /// Text runs only: a caller that has no layout flow.
+    Runs(&'a mut Vec<TextRun>),
+    /// The flow of the page: its runs and its block boxes.
+    Flow(&'a mut Flow<'f>),
+}
+
+impl Sink<'_, '_> {
+    /// The text runs of the page being emitted.
+    pub(super) fn runs(&mut self) -> &mut Vec<TextRun> {
+        match self {
+            Self::Runs(runs) => runs,
+            Self::Flow(flow) => flow.runs,
+        }
+    }
+}

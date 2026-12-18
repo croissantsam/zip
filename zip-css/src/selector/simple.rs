@@ -1,5 +1,11 @@
 //! Compound selectors, the simple selectors they hold and specificity.
 
+mod an_plus_b;
+mod attribute;
+
+pub use an_plus_b::AnPlusB;
+pub use attribute::{AttributeOperator, AttributeSelector};
+
 use crate::selector::{Selector, SelectorList};
 
 /// A simple selector: the smallest selector that matches on its own.
@@ -128,6 +134,28 @@ impl HasSelector {
     }
 }
 
+/// A pseudo-element named by a selector.
+///
+/// A pseudo-element selects a part of an element, not an element. The cascade
+/// uses the name to build the style of that part. A query for elements never
+/// matches one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PseudoElement {
+    /// `::before`: generated content before the element.
+    Before,
+    /// `::after`: generated content after the element.
+    After,
+    /// `::first-line`: the first line of a block.
+    FirstLine,
+    /// `::first-letter`: the first letter and its punctuation.
+    FirstLetter,
+    /// `::selection`: the selected text.
+    Selection,
+    /// A functional pseudo-element such as `::slotted()`, which selects no
+    /// element of the light tree.
+    Other,
+}
+
 /// A pseudo-class this matcher understands.
 ///
 /// `:is()`, `:not()` and `:where()` hold a selector list. The structural forms
@@ -186,7 +214,7 @@ pub enum PseudoClass {
     /// `:lang(en)`: the element language, from the nearest `lang` ancestor.
     Lang(Vec<String>),
     /// A pseudo-element such as `::before`: it selects no element.
-    PseudoElement,
+    PseudoElement(PseudoElement),
     /// `:has(...)`: a relative selector matches inside the element.
     Has(HasSelector),
     /// `:empty`: no element child and no text with data.
@@ -238,260 +266,9 @@ impl PseudoClass {
                     .unwrap_or_default();
                 Specificity::new(0, 1, 0).add(inner)
             }
-            Self::PseudoElement => Specificity::new(0, 0, 1),
+            Self::PseudoElement(_) => Specificity::new(0, 0, 1),
             _ => Specificity::new(0, 1, 0),
         }
-    }
-}
-
-/// The `An+B` microsyntax of `:nth-child()` and `:nth-of-type()`.
-///
-/// `a` is the step and `b` the offset, so `2n+1` is `a = 2, b = 1`, `odd` is
-/// `a = 2, b = 1` and `3` is `a = 0, b = 3`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct AnPlusB {
-    a: i64,
-    b: i64,
-}
-
-impl AnPlusB {
-    /// Parses an `An+B` value, or returns `None` when it is invalid.
-    ///
-    /// It accepts `odd`, `even`, an integer, `n`, `2n`, `2n+1`, `-n+3` and
-    /// `-2n-1`, with whitespace around the sign between the two parts.
-    pub fn parse(input: &str) -> Option<Self> {
-        let text = input.trim().to_ascii_lowercase();
-        if text.is_empty() {
-            return None;
-        }
-        match text.as_str() {
-            "odd" => return Some(Self { a: 2, b: 1 }),
-            "even" => return Some(Self { a: 2, b: 0 }),
-            _ => {}
-        }
-        let Some(at) = text.find('n') else {
-            return Some(Self {
-                a: 0,
-                b: parse_integer(&text)?,
-            });
-        };
-        let a = parse_coefficient(&text[..at])?;
-        let rest = text[at + 1..].trim_start();
-        if rest.is_empty() {
-            return Some(Self { a, b: 0 });
-        }
-        let sign = rest.as_bytes()[0];
-        if sign != b'+' && sign != b'-' {
-            return None;
-        }
-        let value = parse_integer(rest[1..].trim_start())?;
-        Some(Self {
-            a,
-            b: if sign == b'-' { -value } else { value },
-        })
-    }
-
-    /// Returns the step and the offset.
-    pub fn coefficients(self) -> (i64, i64) {
-        (self.a, self.b)
-    }
-
-    /// Returns true when the one-based `index` satisfies `An+B`.
-    ///
-    /// The step must divide the distance from the offset, and the result must
-    /// be a non-negative `n`.
-    pub fn matches(self, index: u32) -> bool {
-        let index = i64::from(index);
-        if self.a == 0 {
-            return index == self.b;
-        }
-        let distance = index - self.b;
-        distance % self.a == 0 && distance / self.a >= 0
-    }
-}
-
-/// Parses an optionally signed run of ASCII digits.
-fn parse_integer(text: &str) -> Option<i64> {
-    let digits = text
-        .strip_prefix('+')
-        .or_else(|| text.strip_prefix('-'))
-        .unwrap_or(text);
-    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    text.parse().ok()
-}
-
-/// Parses the `A` of `An`, where an empty text means 1.
-fn parse_coefficient(text: &str) -> Option<i64> {
-    match text {
-        "" | "+" => Some(1),
-        "-" => Some(-1),
-        _ => parse_integer(text),
-    }
-}
-
-/// How an attribute selector compares the attribute value.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AttributeOperator {
-    /// `[attr]`: the attribute is present.
-    Exists,
-    /// `[attr=value]`: the value is equal.
-    Equals,
-    /// `[attr~=value]`: one space separated word is equal.
-    Includes,
-    /// `[attr|=value]`: the value is equal, or starts with it and a dash.
-    DashMatch,
-    /// `[attr^=value]`: the value starts with it.
-    Prefix,
-    /// `[attr$=value]`: the value ends with it.
-    Suffix,
-    /// `[attr*=value]`: the value contains it.
-    Substring,
-}
-
-/// An attribute selector, such as `[type=text]`.
-///
-/// Values are compared byte for byte unless the `i` flag asks for a comparison
-/// that ignores ASCII case. The `s` flag spells the default out.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AttributeSelector {
-    namespace: Namespace,
-    name: String,
-    operator: AttributeOperator,
-    value: String,
-    ignore_case: bool,
-}
-
-impl AttributeSelector {
-    pub(crate) fn with_case(
-        namespace: Namespace,
-        name: String,
-        operator: AttributeOperator,
-        value: String,
-        ignore_case: bool,
-    ) -> Self {
-        Self {
-            namespace,
-            name,
-            operator,
-            value,
-            ignore_case,
-        }
-    }
-
-    /// Returns the namespace qualifier.
-    pub fn namespace(&self) -> &Namespace {
-        &self.namespace
-    }
-
-    /// Returns true when the `i` flag asks for a comparison that ignores case.
-    pub fn ignores_case(&self) -> bool {
-        self.ignore_case
-    }
-
-    /// Returns the attribute name without brackets, as written.
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-
-    /// Returns the comparison operator.
-    pub fn operator(&self) -> AttributeOperator {
-        self.operator
-    }
-
-    /// Returns the comparison value, or an empty string for `Exists`.
-    pub fn value(&self) -> &str {
-        &self.value
-    }
-
-    /// Returns true when `actual` satisfies this attribute selector.
-    ///
-    /// An empty value never matches for the substring, prefix and suffix forms,
-    /// as Selectors Level 4 requires.
-    pub fn matches(&self, actual: &str) -> bool {
-        let expected = self.value.as_str();
-        match self.operator {
-            AttributeOperator::Exists => true,
-            AttributeOperator::Equals => equal(actual, expected, self.ignore_case),
-            AttributeOperator::Includes => {
-                !expected.is_empty()
-                    && !expected.contains(char::is_whitespace)
-                    && actual
-                        .split_ascii_whitespace()
-                        .any(|word| equal(word, expected, self.ignore_case))
-            }
-            AttributeOperator::DashMatch => dash_match(actual, expected, self.ignore_case),
-            AttributeOperator::Prefix => {
-                !expected.is_empty() && prefix(actual, expected, self.ignore_case)
-            }
-            AttributeOperator::Suffix => {
-                !expected.is_empty() && suffix(actual, expected, self.ignore_case)
-            }
-            AttributeOperator::Substring => {
-                !expected.is_empty() && substring(actual, expected, self.ignore_case)
-            }
-        }
-    }
-}
-
-/// Compares two values, ignoring ASCII case when the selector asks for it.
-fn equal(actual: &str, expected: &str, ignore_case: bool) -> bool {
-    if ignore_case {
-        actual.eq_ignore_ascii_case(expected)
-    } else {
-        actual == expected
-    }
-}
-
-/// `[attr|=value]`: equal, or the value and a dash at the start.
-fn dash_match(actual: &str, expected: &str, ignore_case: bool) -> bool {
-    if equal(actual, expected, ignore_case) {
-        return true;
-    }
-    if ignore_case {
-        let actual = actual.as_bytes();
-        let expected = expected.as_bytes();
-        actual.len() > expected.len()
-            && actual[..expected.len()].eq_ignore_ascii_case(expected)
-            && actual[expected.len()] == b'-'
-    } else {
-        actual
-            .strip_prefix(expected)
-            .is_some_and(|rest| rest.starts_with('-'))
-    }
-}
-
-/// `[attr^=value]`: starts with the value.
-fn prefix(actual: &str, expected: &str, ignore_case: bool) -> bool {
-    if ignore_case {
-        actual.len() >= expected.len()
-            && actual.as_bytes()[..expected.len()].eq_ignore_ascii_case(expected.as_bytes())
-    } else {
-        actual.starts_with(expected)
-    }
-}
-
-/// `[attr$=value]`: ends with the value.
-fn suffix(actual: &str, expected: &str, ignore_case: bool) -> bool {
-    if ignore_case {
-        actual.len() >= expected.len()
-            && actual.as_bytes()[actual.len() - expected.len()..]
-                .eq_ignore_ascii_case(expected.as_bytes())
-    } else {
-        actual.ends_with(expected)
-    }
-}
-
-/// `[attr*=value]`: contains the value.
-fn substring(actual: &str, expected: &str, ignore_case: bool) -> bool {
-    if ignore_case {
-        actual
-            .as_bytes()
-            .windows(expected.len())
-            .any(|window| window.eq_ignore_ascii_case(expected.as_bytes()))
-    } else {
-        actual.contains(expected)
     }
 }
 

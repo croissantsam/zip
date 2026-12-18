@@ -1,0 +1,135 @@
+//! The page layout record and the SVG shape types.
+
+use super::box_model::{BlockBox, Rule};
+use super::text::TextRun;
+
+/// The boxes of one page.
+///
+/// The boxes are painted in order: the body first, then its block descendants
+/// in document order, each parent before its children. They may overlap, since
+/// a child sits inside the box of its parent and paints over it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Layout {
+    pub(crate) root: Option<BlockBox>,
+    pub(crate) body: Option<BlockBox>,
+    pub(crate) children: Vec<BlockBox>,
+    pub(crate) text: Vec<TextRun>,
+    pub(crate) rules: Vec<Rule>,
+    pub(crate) svg: Vec<SvgShape>,
+    pub(crate) image_urls: Vec<String>,
+}
+
+/// The end shape of an SVG stroke.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LineCap {
+    /// A flat end at the endpoint.
+    #[default]
+    Butt,
+    /// A half circle beyond the endpoint.
+    Round,
+    /// A square half stroke width beyond the endpoint.
+    Square,
+}
+
+/// The corner shape of an SVG stroke.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LineJoin {
+    /// A pointed corner bounded by `stroke-miterlimit`.
+    #[default]
+    Miter,
+    /// A round corner.
+    Round,
+    /// A flat corner joining the outer corners of the two segments.
+    Bevel,
+}
+
+/// One painted SVG shape, in viewport pixels.
+///
+/// A shape carries one or more subpaths of straight segments, in paint order,
+/// with the fill and the stroke the SVG element declares. A subpath whose last
+/// point repeats the first is closed, so the stroke has a closing segment.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SvgShape {
+    /// Closed or open outlines of the shape, in viewport pixels.
+    pub subpaths: Vec<Vec<[f32; 2]>>,
+    /// One flag per subpath: true when the subpath closed with a close command.
+    pub closed: Vec<bool>,
+    /// Fill color as 8-bit sRGB with straight alpha; `None` paints no fill.
+    pub fill: Option<[u8; 4]>,
+    /// Stroke color as 8-bit sRGB with straight alpha; `None` paints no stroke.
+    pub stroke: Option<[u8; 4]>,
+    /// Stroke width in viewport pixels. Zero when the stroke paints nothing.
+    pub stroke_width: f32,
+    /// Shape of the open ends of the stroke.
+    pub linecap: LineCap,
+    /// Shape of the corners of the stroke.
+    pub linejoin: LineJoin,
+    /// Maximum ratio of the miter length to half the stroke width.
+    pub miter_limit: f32,
+    /// Dash lengths in viewport pixels, alternating a dash and a gap.
+    /// Empty for a solid stroke.
+    pub dashes: Vec<f32>,
+    /// Distance into the dash pattern at the start of the path.
+    pub dash_offset: f32,
+    /// Clip rectangle in viewport pixels: `left`, `top`, `right`, `bottom`.
+    /// Absent when no viewport clips the shape.
+    pub clip: Option<[f32; 4]>,
+}
+
+impl Layout {
+    /// Returns the box of the root `html` element, if the document has one.
+    ///
+    /// CSS paints the background of this box over the whole canvas, and lets
+    /// the body background reach the canvas only when this box has none.
+    #[must_use]
+    pub fn root(&self) -> Option<BlockBox> {
+        self.root
+    }
+
+    /// Returns the body box, if the document has a body element.
+    #[must_use]
+    pub fn body(&self) -> Option<BlockBox> {
+        self.body
+    }
+
+    /// Returns the block descendants of the body, in paint order.
+    ///
+    /// A parent comes before its children, and siblings keep document order.
+    #[must_use]
+    pub fn children(&self) -> &[BlockBox] {
+        &self.children
+    }
+
+    /// Returns the text runs of the page, in document order.
+    ///
+    /// A run holds the box of a stretch of Ahem glyphs and its color, because a
+    /// glyph of Ahem is a filled square. The painter draws the runs after every
+    /// block box, which is exact while no later box covers an earlier line of
+    /// text.
+    #[must_use]
+    pub fn text(&self) -> &[TextRun] {
+        &self.text
+    }
+
+    /// Returns the gap rules of the page, in paint order.
+    ///
+    /// The flex pass fills one entry per gap that carries a rule, with the
+    /// rectangle of the gap and its axis. The painter draws the line of the
+    /// rule inside that rectangle.
+    #[must_use]
+    pub fn rules(&self) -> &[Rule] {
+        &self.rules
+    }
+
+    /// Returns the SVG shapes of a root SVG document, in paint order.
+    #[must_use]
+    pub fn svg_shapes(&self) -> &[SvgShape] {
+        &self.svg
+    }
+
+    /// Returns the URLs of the images the layout reserved indices for.
+    #[must_use]
+    pub fn image_urls(&self) -> &[String] {
+        &self.image_urls
+    }
+}

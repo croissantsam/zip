@@ -142,6 +142,13 @@ fn has_inline_content(document: &Document, styles: &ComputedStyles<'_>, node: No
     let Some(current) = document.node(node) else {
         return false;
     };
+    if styles
+        .before_text(node)
+        .or_else(|| styles.after_text(node))
+        .is_some_and(|text| !text.is_empty())
+    {
+        return true;
+    }
     for child in current.children() {
         let Some(inner) = document.node(*child) else {
             continue;
@@ -176,6 +183,13 @@ fn has_inline_content(document: &Document, styles: &ComputedStyles<'_>, node: No
             continue;
         }
         if crate::image::is_image_element(document, *child) {
+            return true;
+        }
+        if styles
+            .before_text(*child)
+            .or_else(|| styles.after_text(*child))
+            .is_some_and(|text| !text.is_empty())
+        {
             return true;
         }
         let display = computed.map_or("inline", |style| style.get(PropertyId::Display));

@@ -14,7 +14,7 @@ pub use matching::ElementFacts;
 pub use parse::parse_selector_list;
 pub use simple::{
     AnPlusB, AttributeOperator, AttributeSelector, CompoundSelector, HasSelector, Namespace,
-    PseudoClass, SimpleSelector, Specificity, TypeSelector,
+    PseudoClass, PseudoElement, SimpleSelector, Specificity, TypeSelector,
 };
 
 use matching::matches;
@@ -86,6 +86,20 @@ impl Selector {
         self.matches_with_scope(facts, node, None)
     }
 
+    /// Returns true when this selector names `pseudo` on `node`.
+    ///
+    /// The pseudo-element is ignored for the element part of the match, so a
+    /// cascade can build the style of that part. A query for elements uses
+    /// [`Selector::matches`] instead, which never matches a pseudo-element.
+    pub fn matches_pseudo_element<F: ElementFacts>(
+        &self,
+        facts: &F,
+        node: F::Node,
+        pseudo: PseudoElement,
+    ) -> bool {
+        matching::matches_pseudo_element(facts, node, self, pseudo, None)
+    }
+
     /// Returns true when this selector matches `node`, with `scope` for
     /// `:scope`.
     pub fn matches_with_scope<F: ElementFacts>(
@@ -154,6 +168,23 @@ impl SelectorList {
         self.selectors
             .iter()
             .filter(|selector| selector.matches(facts, node))
+            .map(Selector::specificity)
+            .max()
+    }
+
+    /// Returns the highest specificity of the selectors that name `pseudo` on
+    /// `node`.
+    ///
+    /// Returns `None` when no selector names that pseudo-element on the node.
+    pub fn matching_specificity_with_pseudo<F: ElementFacts>(
+        &self,
+        facts: &F,
+        node: F::Node,
+        pseudo: PseudoElement,
+    ) -> Option<Specificity> {
+        self.selectors
+            .iter()
+            .filter(|selector| selector.matches_pseudo_element(facts, node, pseudo))
             .map(Selector::specificity)
             .max()
     }

@@ -24,13 +24,17 @@
 
 mod bidi;
 mod collect;
+mod content_size;
 mod control;
 mod emit;
 mod inline_box;
 mod intrinsic;
 mod lines;
 mod mathvariant;
+mod punctuation;
 mod style;
+
+pub(crate) use content_size::{max_content_width, min_content_width};
 
 use crate::font::FontSet;
 use crate::{Containing, ContainingBlock, ContentRect, Flow, TextRun};
@@ -38,8 +42,8 @@ use collect::{Pending, Token};
 use emit::{Frame, Sink, emit};
 use inline_box::InlineBox;
 use style::{
-    Alignment, alignment, block_style, is_rtl, justifies_all, last_alignment, text_box_trim,
-    text_indent,
+    Alignment, alignment, block_style, is_rtl, justifies_all, last_alignment, resolve,
+    text_box_trim, text_indent,
 };
 use zip_base::ViewportSize;
 use zip_dom::{Document, NodeId};
@@ -135,9 +139,40 @@ fn layout<'f>(
         fonts,
         images,
     };
+    let mut first = styles
+        .first_letter(node)
+        .map(|pseudo| resolve(Some(pseudo), &style, &text, fonts).0);
+    collect::append_pseudo(
+        &walk,
+        &style,
+        &text,
+        styles.before(node),
+        styles.before_text(node),
+        &mut first,
+        &mut tokens,
+        &mut pending,
+    );
     for child in children.unwrap_or(&[]) {
-        collect::collect(&walk, *child, &style, &text, &mut tokens, &mut pending);
+        collect::collect(
+            &walk,
+            *child,
+            &style,
+            &text,
+            &mut first,
+            &mut tokens,
+            &mut pending,
+        );
     }
+    collect::append_pseudo(
+        &walk,
+        &style,
+        &text,
+        styles.after(node),
+        styles.after_text(node),
+        &mut first,
+        &mut tokens,
+        &mut pending,
+    );
     if tokens.is_empty() {
         return 0.0;
     }
@@ -211,165 +246,6 @@ fn layout<'f>(
         obstacles,
     };
     emit(&lines, &frame, document, styles, fonts, sink)
-}
-
-/// The preferred width of the content of a block, for a float that shrinks
-/// to fit its content.
-///
-/// The inline content is measured on one line without wrapping, and the block
-/// children add their own preferred widths, margins included.
-pub(crate) fn max_content_width(
-    document: &Document,
-    styles: &ComputedStyles<'_>,
-    node: NodeId,
-    available: f32,
-    fonts: &FontSet,
-) -> f32 {
-    let (style, text) = block_style(document, styles, node, fonts);
-    if let Some((intrinsic, _)) = crate::contain_intrinsic_size(styles.get(node)) {
-        return intrinsic;
-    }
-    if let Some(width) = crate::contain_inline_width(styles.get(node)) {
-        return width;
-    }
-    if crate::grid::is_grid(styles.get(node))
-        && let Some(width) =
-            crate::grid_style::intrinsic_width(styles.get(node), available.max(0.0))
-    {
-        return width;
-    }
-    let mut tokens = Vec::new();
-    let mut pending = Pending::default();
-    let walk = collect::Walk {
-        document,
-        styles,
-        base: available.max(0.0),
-        fonts,
-        images: None,
-    };
-    if let Some(current) = document.node(node) {
-        for child in current.children() {
-            collect::collect(&walk, *child, &style, &text, &mut tokens, &mut pending);
-        }
-    }
-    let mut widest = 0.0f32;
-    if !tokens.is_empty() {
-        // The first line of the max-content measure carries the text indent.
-        let indent = text_indent(styles.get(node), available.max(0.0), style.font_size);
-        let preferred = if indent.hang_first || indent.hang_last {
-            intrinsic::hanging_width(&tokens, indent.hang_first, indent.hang_last, fonts)
-        } else {
-            intrinsic::preferred_width(&tokens, fonts)
-        };
-        widest = (preferred + indent.first).max(0.0);
-    }
-    let base = available.max(0.0);
-    for child in crate::flow::inline_blocks::children(document, styles, node) {
-        let computed = styles.get(child);
-        if crate::scheme(computed) == crate::Scheme::Absolute {
-            continue;
-        }
-        let margins = crate::margin_px(computed, PropertyId::MarginLeft, base)
-            + crate::margin_px(computed, PropertyId::MarginRight, base);
-        let metrics = crate::horizontal(computed, base, 0.0);
-        let edges = metrics.horizontal_edges();
-        let width = match crate::length(computed, PropertyId::Width) {
-            Some(crate::Length::Auto) | None => {
-                max_content_width(document, styles, child, base, fonts) + edges
-            }
-            Some(_) => metrics.content_width + edges,
-        };
-        widest = widest.max(width + margins);
-    }
-    let computed = styles.get(node);
-    if let Some(aspect) = crate::aspect::read(computed)
-        && let Some(height) = crate::used_height_in(computed, None, None)
-    {
-        let height = crate::flow::clamp_height(computed, None, base, height);
-        let metrics = crate::horizontal(computed, base, 0.0);
-        let edges_x = metrics.horizontal_edges();
-        let edges_y = metrics.vertical_edges();
-        let derived =
-            aspect.width_for_height(height, edges_x, edges_y, crate::border_box(computed));
-        widest = widest.max(derived);
-    }
-    widest.max(0.0)
-}
-
-/// The preferred minimum width of the content of a block, for a float that
-/// shrinks to fit its content and for `width: min-content`.
-///
-/// The inline content is measured on the narrowest lines it can wrap into,
-/// and the block children add their own preferred minimum widths.
-pub(crate) fn min_content_width(
-    document: &Document,
-    styles: &ComputedStyles<'_>,
-    node: NodeId,
-    available: f32,
-    fonts: &FontSet,
-) -> f32 {
-    let (style, text) = block_style(document, styles, node, fonts);
-    if let Some((intrinsic, _)) = crate::contain_intrinsic_size(styles.get(node)) {
-        return intrinsic;
-    }
-    if let Some(width) = crate::contain_inline_width(styles.get(node)) {
-        return width;
-    }
-    if crate::grid::is_grid(styles.get(node))
-        && let Some(width) =
-            crate::grid_style::intrinsic_width(styles.get(node), available.max(0.0))
-    {
-        return width;
-    }
-    let mut tokens = Vec::new();
-    let mut pending = Pending::default();
-    let walk = collect::Walk {
-        document,
-        styles,
-        base: available.max(0.0),
-        fonts,
-        images: None,
-    };
-    if let Some(current) = document.node(node) {
-        for child in current.children() {
-            collect::collect(&walk, *child, &style, &text, &mut tokens, &mut pending);
-        }
-    }
-    let mut narrowest = 0.0f32;
-    if !tokens.is_empty() {
-        narrowest = intrinsic::min_content_width(&tokens, fonts);
-    }
-    let base = available.max(0.0);
-    for child in crate::flow::inline_blocks::children(document, styles, node) {
-        let computed = styles.get(child);
-        if crate::scheme(computed) == crate::Scheme::Absolute {
-            continue;
-        }
-        let margins = crate::margin_px(computed, PropertyId::MarginLeft, base)
-            + crate::margin_px(computed, PropertyId::MarginRight, base);
-        let metrics = crate::horizontal(computed, base, 0.0);
-        let edges = metrics.horizontal_edges();
-        let width = match crate::length(computed, PropertyId::Width) {
-            Some(crate::Length::Auto) | None => {
-                min_content_width(document, styles, child, base, fonts) + edges
-            }
-            Some(_) => metrics.content_width + edges,
-        };
-        narrowest = narrowest.max(width + margins);
-    }
-    let computed = styles.get(node);
-    if let Some(aspect) = crate::aspect::read(computed)
-        && let Some(height) = crate::used_height_in(computed, None, None)
-    {
-        let height = crate::flow::clamp_height(computed, None, base, height);
-        let metrics = crate::horizontal(computed, base, 0.0);
-        let edges_x = metrics.horizontal_edges();
-        let edges_y = metrics.vertical_edges();
-        let derived =
-            aspect.width_for_height(height, edges_x, edges_y, crate::border_box(computed));
-        narrowest = narrowest.max(derived);
-    }
-    narrowest.max(0.0)
 }
 
 /// Measures the block children of every inline box of a block, before the lines

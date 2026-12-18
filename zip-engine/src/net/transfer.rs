@@ -1,0 +1,249 @@
+//! Request transfer and wire preparation for the page network.
+
+use super::{Job, Shared};
+use std::sync::Arc;
+use std::sync::mpsc::Receiver;
+use zip_js::{CredentialsMode, NetError, Request, RequestCache, RequestId, Response, ResponsePart};
+use zip_net::{
+    CacheMode, Client, CredentialsRequestMode, Fetched, HttpRequest, RedirectPolicy, RequestMode,
+    ResponseProgress, Url,
+};
+
+/// Runs the requests of one network, one at a time.
+///
+/// A cancelled request is dropped before it starts and after it finishes, so a
+/// page that stopped it never reads its response. Its error still enters the
+/// finished queue, so each started request is counted once when a realm takes
+/// it.
+pub(super) fn worker(
+    jobs: Receiver<Job>,
+    shared: Arc<Shared>,
+    base: Option<Url>,
+    client: Arc<Client>,
+) {
+    while let Ok(job) = jobs.recv() {
+        if shared.is_cancelled(job.id) {
+            shared.push(job.id, cancelled_error());
+            continue;
+        }
+        let result = if job.request.stream_progress {
+            send_progress(&client, base.as_ref(), &job.request, &shared, job.id)
+        } else {
+            send(&client, base.as_ref(), &job.request)
+        };
+        if shared.is_cancelled(job.id) {
+            shared.push(job.id, cancelled_error());
+            continue;
+        }
+        shared.push(job.id, result);
+    }
+}
+
+/// The result of a page request that stopped before its response arrived.
+fn cancelled_error() -> Result<Response, NetError> {
+    Err(NetError::Failed("the request was cancelled".to_owned()))
+}
+
+/// Sends one page request through the HTTP client.
+pub(super) fn send(
+    client: &Client,
+    base: Option<&Url>,
+    request: &Request,
+) -> Result<Response, NetError> {
+    let (http, policy, referrer) = prepare(base, request)?;
+    let page_origin = page_origin_of(base, request);
+    let fetched = client
+        .send_referring_from(
+            http,
+            policy,
+            page_origin.as_deref(),
+            referrer,
+            &request.referrer_policy,
+        )
+        .map_err(|error| NetError::Failed(error.to_string()))?;
+    // A 504 from an `only-if-cached` request is a network error for the page.
+    if request.cache == RequestCache::OnlyIfCached && fetched.response.status == 504 {
+        return Err(NetError::Failed(
+            "only-if-cached has no response".to_owned(),
+        ));
+    }
+    Ok(response_of(fetched))
+}
+
+/// Sends one page request and reports its response pieces as they arrive.
+fn send_progress(
+    client: &Client,
+    base: Option<&Url>,
+    request: &Request,
+    shared: &Shared,
+    id: RequestId,
+) -> Result<Response, NetError> {
+    let (http, policy, referrer) = prepare(base, request)?;
+    let page_origin = page_origin_of(base, request);
+    let mut sink = |progress: ResponseProgress| {
+        if shared.is_cancelled(id) {
+            return;
+        }
+        let part = match progress {
+            ResponseProgress::Head {
+                status,
+                status_text,
+                headers,
+                url,
+                redirected,
+                url_list,
+            } => ResponsePart::Head {
+                status,
+                status_text,
+                headers,
+                url,
+                redirected,
+                url_list,
+            },
+            ResponseProgress::Chunk(bytes) => ResponsePart::Chunk(bytes),
+        };
+        shared.push_part(id, part);
+    };
+    let fetched = client
+        .send_referring_progress_from(
+            http,
+            policy,
+            page_origin.as_deref(),
+            referrer,
+            &request.referrer_policy,
+            &mut sink,
+        )
+        .map_err(|error| NetError::Failed(error.to_string()))?;
+    if request.cache == RequestCache::OnlyIfCached && fetched.response.status == 504 {
+        return Err(NetError::Failed(
+            "only-if-cached has no response".to_owned(),
+        ));
+    }
+    Ok(response_of(fetched))
+}
+
+/// Returns the origin of the page that made a request.
+///
+/// The script passes its own origin, so a `data:` frame, a frame of another
+/// host or a worker does not look like the page that holds it. A request from
+/// a host without that value falls back to the origin of the base URL.
+fn page_origin_of(base: Option<&Url>, request: &Request) -> Option<String> {
+    if !request.page_url.is_empty() {
+        if request.page_url == "null" {
+            return Some("null".to_owned());
+        }
+        if request.page_url.len() >= 5 && request.page_url[..5].eq_ignore_ascii_case("data:") {
+            return Some("null".to_owned());
+        }
+        if let Ok(url) = Url::parse(&request.page_url) {
+            if let Some(origin) = url.origin() {
+                return Some(origin);
+            }
+            if url.scheme() == "blob" {
+                return Some("null".to_owned());
+            }
+        }
+    }
+    base.and_then(Url::origin)
+}
+
+/// Builds the HTTP request of one page request.
+fn prepare<'a>(
+    base: Option<&Url>,
+    request: &'a Request,
+) -> Result<(HttpRequest, RedirectPolicy, Option<&'a str>), NetError> {
+    let url = match base {
+        Some(base) => base
+            .join(&request.url)
+            .map_err(|error| NetError::Failed(error.to_string()))?,
+        None => Url::parse(&request.url).map_err(|_| NetError::UnsupportedUrl)?,
+    };
+    let mut http = HttpRequest::new(&request.method, url.as_str())
+        .map_err(|error| NetError::Failed(error.to_string()))?;
+    let has = |wanted: &str| {
+        request
+            .headers
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case(wanted))
+    };
+    for (name, value) in &request.headers {
+        http = http.with_header(name, value);
+    }
+    // A browser names itself and its language on every request. The page never
+    // sees these, and a page cannot set them.
+    if !has("user-agent") {
+        http = http.with_header("User-Agent", "Zip");
+    }
+    // A method with a body sends a length of zero when the page gave no body,
+    // so the server reads an empty request as one with an empty body.
+    if !has("content-length")
+        && request.body.is_empty()
+        && matches!(request.method.as_str(), "POST" | "PUT" | "PATCH")
+    {
+        http = http.with_header("Content-Length", "0");
+    }
+    // A cache mode the page asked for reaches the wire as the request headers
+    // the standard names, unless the page set those headers itself.
+    match request.cache {
+        RequestCache::NoCache => {
+            if !has("cache-control") {
+                http = http.with_header("Cache-Control", "max-age=0");
+            }
+        }
+        RequestCache::NoStore | RequestCache::Reload => {
+            if !has("cache-control") {
+                http = http.with_header("Cache-Control", "no-cache");
+            }
+            if !has("pragma") {
+                http = http.with_header("Pragma", "no-cache");
+            }
+        }
+        _ => {}
+    }
+    http = http.with_cache(match request.cache {
+        RequestCache::NoStore => CacheMode::NoStore,
+        RequestCache::Reload => CacheMode::Reload,
+        RequestCache::NoCache => CacheMode::NoCache,
+        RequestCache::ForceCache => CacheMode::ForceCache,
+        RequestCache::OnlyIfCached => CacheMode::OnlyIfCached,
+        RequestCache::Default => CacheMode::Default,
+    });
+    if !request.body.is_empty() {
+        http = http.with_body(request.body.clone());
+    }
+    // The credentials mode is part of the cache key, so a request without
+    // credentials never reads the stored response of one that carries them.
+    http = http.with_credentials(match request.credentials {
+        CredentialsMode::Omit => CredentialsRequestMode::Omit,
+        CredentialsMode::Include => CredentialsRequestMode::Include,
+        CredentialsMode::SameOrigin => CredentialsRequestMode::SameOrigin,
+    });
+    http = http.with_mode(match request.mode {
+        zip_js::RequestMode::SameOrigin => RequestMode::SameOrigin,
+        zip_js::RequestMode::Cors => RequestMode::Cors,
+        zip_js::RequestMode::NoCors => RequestMode::NoCors,
+    });
+    http = http.with_force_preflight(request.force_preflight);
+    // A page that asked for `manual` or `error` decides itself, so the client
+    // stops at the first redirect and hands it over.
+    let policy = if request.stops_at_redirect() {
+        RedirectPolicy::Stop
+    } else {
+        RedirectPolicy::Follow
+    };
+    let referrer = (!request.referrer.is_empty()).then_some(request.referrer.as_str());
+    Ok((http, policy, referrer))
+}
+
+/// Builds one response for the realm from a fetched response.
+fn response_of(fetched: Fetched) -> Response {
+    Response {
+        status: fetched.response.status,
+        status_text: fetched.response.status_text,
+        headers: fetched.response.headers,
+        body: fetched.response.body,
+        url: fetched.url.as_str().to_owned(),
+        redirected: fetched.redirected,
+        url_list: fetched.url_list,
+    }
+}
