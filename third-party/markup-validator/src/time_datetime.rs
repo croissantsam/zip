@@ -146,4 +146,3 @@ fn check_year_prefix(value: &str) -> Result<(), Failure> {
     }
     check_clock_tail(year, month, day, &tail[1..])
 }
-

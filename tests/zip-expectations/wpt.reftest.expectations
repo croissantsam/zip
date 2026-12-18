@@ -956,13 +956,9 @@ fail css/CSS2/generated-content/after-content-display-008.xht @paint first diffe
 fail css/CSS2/generated-content/after-content-display-009.xht @paint first difference
 fail css/CSS2/generated-content/after-content-display-010.xht @paint first difference
 fail css/CSS2/generated-content/after-content-display-011.xht @paint first difference
-fail css/CSS2/generated-content/after-content-display-012.xht @wpt.reftest first difference
-fail css/CSS2/generated-content/after-content-display-013.xht @wpt.reftest first difference
 fail css/CSS2/generated-content/after-content-display-014.xht @paint first difference
 fail css/CSS2/generated-content/after-content-display-015.xht @paint first difference
-fail css/CSS2/generated-content/after-content-display-016.xht @wpt.reftest first difference
 fail css/CSS2/generated-content/after-content-display-017.xht @paint first difference
-fail css/CSS2/generated-content/before-after-001.xht @wpt.reftest first difference
 fail css/CSS2/generated-content/before-after-011.xht @paint first difference
 fail css/CSS2/generated-content/before-after-display-types-001.xht @paint 1 case not rendered: both pages paint the same color
 fail css/CSS2/generated-content/before-after-dynamic-restyle-001.xht @paint first difference
@@ -981,17 +977,12 @@ fail css/CSS2/generated-content/before-content-display-008.xht @paint first diff
 fail css/CSS2/generated-content/before-content-display-009.xht @paint first difference
 fail css/CSS2/generated-content/before-content-display-010.xht @paint first difference
 fail css/CSS2/generated-content/before-content-display-011.xht @paint first difference
-fail css/CSS2/generated-content/before-content-display-012.xht @wpt.reftest first difference
-fail css/CSS2/generated-content/before-content-display-013.xht @wpt.reftest first difference
 fail css/CSS2/generated-content/before-content-display-014.xht @paint first difference
 fail css/CSS2/generated-content/before-content-display-015.xht @paint first difference
-fail css/CSS2/generated-content/before-content-display-016.xht @wpt.reftest first difference
 fail css/CSS2/generated-content/before-content-display-017.xht @paint first difference
 fail css/CSS2/generated-content/bidi-generated-content-001.xht @paint first difference
 fail css/CSS2/generated-content/bidi-generated-content-002.xht @paint first difference
 fail css/CSS2/generated-content/content-004.xht @paint first difference
-fail css/CSS2/generated-content/content-016.xht @wpt.reftest first difference
-fail css/CSS2/generated-content/content-017.xht @wpt.reftest first difference
 fail css/CSS2/generated-content/content-032.xht @paint first difference
 fail css/CSS2/generated-content/content-033.xht @paint first difference
 fail css/CSS2/generated-content/content-048.xht @paint first difference
@@ -1019,8 +1010,6 @@ skip css/CSS2/generated-content/content-counter-004.xht @paint 1 case not render
 fail css/CSS2/generated-content/content-counter-006.xht @paint first difference
 fail css/CSS2/generated-content/content-counter-007.xht @paint first difference
 fail css/CSS2/generated-content/content-counter-008.xht @paint first difference
-fail css/CSS2/generated-content/content-counter-009.xht @wpt.reftest first difference
-fail css/CSS2/generated-content/content-counter-010.xht @wpt.reftest first difference
 fail css/CSS2/generated-content/content-counter-016.xht @paint first difference
 fail css/CSS2/generated-content/content-white-space-002.xht @paint first difference
 fail css/CSS2/generated-content/counters-hidden-000.xht @paint first difference
@@ -1150,14 +1139,12 @@ fail css/CSS2/lists/counter-increment-applies-to-005.xht @paint first difference
 fail css/CSS2/lists/counter-increment-applies-to-006.xht @paint first difference
 fail css/CSS2/lists/counter-increment-applies-to-012.xht @paint first difference
 fail css/CSS2/lists/counter-increment-applies-to-015.xht @paint first difference
-fail css/CSS2/lists/counter-increment-not-generated-001.xht @paint first difference
 fail css/CSS2/lists/counter-increment-visibility-001.xht @paint first difference
 fail css/CSS2/lists/counter-reset-applies-to-005.xht @paint first difference
 fail css/CSS2/lists/counter-reset-applies-to-006.xht @paint first difference
 fail css/CSS2/lists/counter-reset-applies-to-012.xht @paint first difference
 fail css/CSS2/lists/counter-reset-applies-to-015.xht @paint first difference
 fail css/CSS2/lists/counter-reset-increment-002.xht @paint first difference
-fail css/CSS2/lists/counter-reset-not-generated-001.xht @paint first difference
 fail css/CSS2/lists/counter-reset-visibility-001.xht @paint first difference
 skip css/CSS2/lists/list-style-021.xht @paint 1 case not rendered: a page has text (font: inherit)
 skip css/CSS2/lists/list-style-image-004.xht @paint 1 case not rendered: a page needs a resource: url()
@@ -1753,21 +1740,12 @@ fail css/CSS2/selectors/default-attribute-selector-004.xht @paint first differen
 fail css/CSS2/selectors/dynamic-sibling-combinator-001.xht @paint first difference
 fail css/CSS2/selectors/first-letter-dynamic-001.xht @wpt.reftest first difference
 fail css/CSS2/selectors/first-letter-dynamic-002.xht @paint first difference
-fail css/CSS2/selectors/first-letter-nested-001.xht @paint first difference
-fail css/CSS2/selectors/first-letter-nested-003.xht @paint first difference
-fail css/CSS2/selectors/first-letter-nested-004.xht @paint first difference
-fail css/CSS2/selectors/first-letter-nested-005.xht @paint first difference
-fail css/CSS2/selectors/first-letter-nested-006.xht @paint first difference
-fail css/CSS2/selectors/first-letter-nested-007.xht @paint first difference
 fail css/CSS2/selectors/first-letter-quote-002.xht @paint first difference
 fail css/CSS2/selectors/first-letter-quote-003.xht @paint first difference
 fail css/CSS2/selectors/first-letter-quote-004.xht @paint first difference
 fail css/CSS2/selectors/first-letter-quote-005.xht @paint first difference
 fail css/CSS2/selectors/first-letter-selector-000.xht @paint first difference
-fail css/CSS2/selectors/first-letter-selector-002.xht @wpt.reftest first difference
-fail css/CSS2/selectors/first-letter-selector-005.xht @wpt.reftest first difference
 fail css/CSS2/selectors/first-letter-selector-008.xht @paint first difference
-fail css/CSS2/selectors/first-letter-selector-019.xht @paint first difference
 fail css/CSS2/selectors/first-letter-selector-028.xht @paint first difference
 fail css/CSS2/selectors/first-line-001.xht @paint first difference
 fail css/CSS2/selectors/first-line-floats-002.xht @paint first difference
@@ -1864,7 +1842,6 @@ fail css/CSS2/syntax/colors-004.xht @paint first difference
 fail css/CSS2/syntax/content-type-000.xht @paint first difference
 fail css/CSS2/syntax/content-type-001.xht @paint first difference
 fail css/CSS2/syntax/core-syntax-008.xht @paint first difference
-fail css/CSS2/syntax/counters-002.xht @wpt.reftest first difference
 fail css/CSS2/syntax/counters-010.xht @paint first difference
 skip css/CSS2/syntax/declarations-009.xht @paint 1 case not rendered: a page needs a resource: @import
 fail css/CSS2/syntax/eof-002.xht @paint first difference
@@ -3571,7 +3548,6 @@ fail css/css-backgrounds/css3-background-origin-padding-box.html @paint first di
 fail css/css-backgrounds/css3-background-size-contain.html @paint first difference at (23, 46)
 fail css/css-backgrounds/css3-box-shadow.html @paint first difference at (71, 27)
 skip css/css-backgrounds/document-canvas-remove-body.html @paint 1 case not rendered: both pages paint the same color
-fail css/css-backgrounds/first-letter-space-not-selected.html @wpt.reftest first difference
 skip css/css-backgrounds/hidpi/simple-bg-color.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
 fail css/css-backgrounds/inset-box-shadow-scroll.html @paint first difference at (18, 18)
 fail css/css-backgrounds/inset-box-shadow-stacking-context-scroll.html @paint first difference at (18, 18)
@@ -5932,8 +5908,8 @@ fail css/css-display/display-contents-dynamic-flex-003-inline.html @paint 1 case
 fail css/css-display/display-contents-dynamic-flex-003-none.html @paint 1 case not rendered: a page runs a script
 fail css/css-display/display-contents-dynamic-inline-flex-001-inline.html @paint 1 case not rendered: a page runs a script
 fail css/css-display/display-contents-dynamic-inline-flex-001-none.html @paint 1 case not rendered: a page runs a script
-skip css/css-display/display-contents-dynamic-list-001-inline.html @paint 1 case not rendered: a page runs a script
-skip css/css-display/display-contents-dynamic-list-001-none.html @paint 1 case not rendered: a page runs a script
+fail css/css-display/display-contents-dynamic-list-001-inline.html @paint 1 case not rendered: a page runs a script
+fail css/css-display/display-contents-dynamic-list-001-none.html @paint 1 case not rendered: a page runs a script
 fail css/css-display/display-contents-dynamic-multicol-001-inline.html @paint 1 case not rendered: a page runs a script
 fail css/css-display/display-contents-dynamic-multicol-001-none.html @paint 1 case not rendered: a page runs a script
 fail css/css-display/display-contents-dynamic-table-001-inline.html @paint 1 case not rendered: a page runs a script
@@ -5943,7 +5919,6 @@ fail css/css-display/display-contents-dynamic-table-002-none.html @paint 1 case 
 fail css/css-display/display-contents-fieldset-002.html @paint 1 case not rendered: a page runs a script
 fail css/css-display/display-contents-fieldset-nested-legend.html @paint first difference at (8, 8)
 fail css/css-display/display-contents-fieldset.html @paint first difference at (18, 27)
-fail css/css-display/display-contents-first-letter-001.html @paint first difference at (9, 29)
 fail css/css-display/display-contents-first-letter-002.html @paint first difference at (8, 27)
 fail css/css-display/display-contents-first-line-001.html @paint first difference at (9, 29)
 fail css/css-display/display-contents-flex-001.html @paint first difference at (8, 27)
@@ -9211,7 +9186,6 @@ fail css/css-lists/content-property/marker-text-matches-upper-roman.html @paint 
 fail css/css-lists/counter-001.html @paint first difference at (10, 48)
 fail css/css-lists/counter-002.html @paint first difference at (206, 47)
 fail css/css-lists/counter-003.html @paint first difference at (9, 48)
-fail css/css-lists/counter-004.html @wpt.reftest first difference
 fail css/css-lists/counter-increment-box-generated-update.html @paint first difference at (12, 10)
 fail css/css-lists/counter-increment-inside-display-contents.html @paint first difference at (9, 29)
 fail css/css-lists/counter-invalid.htm @wpt.reftest first difference
@@ -11134,7 +11108,6 @@ fail css/css-pseudo/active-selection-031.html @paint first difference at (24, 46
 fail css/css-pseudo/active-selection-041.html @paint the two pages are identical
 fail css/css-pseudo/active-selection-063.html @paint first difference at (8, 27)
 fail css/css-pseudo/before-as-flex-container.html @paint first difference at (8, 8)
-fail css/css-pseudo/before-dynamic-display-none.html @wpt.reftest first difference
 skip css/css-pseudo/file-selector-button-001.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-pseudo/file-selector-button-after-part.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-pseudo/file-selector-button-float.html @paint 1 case not rendered: both pages paint the same color
@@ -11145,7 +11118,6 @@ fail css/css-pseudo/first-letter-004.html @paint first difference at (12, 31)
 fail css/css-pseudo/first-letter-and-whitespace.html @paint 1 case not rendered: a page runs a script
 fail css/css-pseudo/first-letter-background-image-dynamic.html @wpt.reftest first difference
 fail css/css-pseudo/first-letter-background-image.html @wpt.reftest first difference
-fail css/css-pseudo/first-letter-c0.tentative.html @paint first difference at (8, 114)
 fail css/css-pseudo/first-letter-capitalize-supplementary-char.html @wpt.reftest first difference
 fail css/css-pseudo/first-letter-digraph-document-lang-dynamic.html @paint first difference at (12, 30)
 fail css/css-pseudo/first-letter-digraph-dynamic.html @paint first difference at (12, 30)
@@ -11157,14 +11129,11 @@ fail css/css-pseudo/first-letter-hi-002.html @paint first difference at (8, 9)
 fail css/css-pseudo/first-letter-list-item-dynamic-001.html @paint first difference at (8, 29)
 fail css/css-pseudo/first-letter-of-html-root-refcrash.html @paint first difference at (1, 2)
 fail css/css-pseudo/first-letter-opacity-001-ref.html @paint the two pages are identical
-fail css/css-pseudo/first-letter-skip-empty-span-nested.html @paint first difference at (9, 10)
-fail css/css-pseudo/first-letter-skip-empty-span.html @paint first difference at (9, 10)
+fail css/css-pseudo/first-letter-require-first-formatted-line.html @wpt.reftest first difference
 fail css/css-pseudo/first-letter-text-and-display-change.html @paint first difference at (19, 28)
 fail css/css-pseudo/first-letter-trailing-punctuation.html @paint first difference at (8, 27)
 fail css/css-pseudo/first-letter-width-2.html @paint first difference at (8, 27)
-fail css/css-pseudo/first-letter-with-preceding-new-line.html @wpt.reftest first difference
 fail css/css-pseudo/first-letter-with-quote.html @paint first difference at (9, 9)
-fail css/css-pseudo/first-letter-with-span.html @paint first difference at (9, 10)
 fail css/css-pseudo/first-line-and-marker.html @paint first difference at (8, 8)
 skip css/css-pseudo/first-line-and-placeholder.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-pseudo/first-line-below-float.html @paint first difference at (108, 46)

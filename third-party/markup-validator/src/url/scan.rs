@@ -1,5 +1,5 @@
-use super::*;
 use super::host::*;
+use super::*;
 
 /// Checks the two hexadecimal digits after a percent sign.
 pub(super) fn check_percent(chars: &[char], index: usize) -> Result<(), Failure> {
@@ -139,7 +139,11 @@ pub(super) fn check_authority_url(tail: &str) -> Result<(), Failure> {
 }
 
 /// Parses the authority that starts at `start`, then the rest of the value.
-pub(super) fn check_authority_and_rest(chars: &[char], start: usize, is_file: bool) -> Result<(), Failure> {
+pub(super) fn check_authority_and_rest(
+    chars: &[char],
+    start: usize,
+    is_file: bool,
+) -> Result<(), Failure> {
     let mut at_flag = false;
     let mut buffer: Vec<char> = Vec::new();
     let mut index = start;
@@ -245,4 +249,3 @@ pub(super) fn check_port(port: &str) -> Result<(), Failure> {
     }
     Ok(())
 }
-

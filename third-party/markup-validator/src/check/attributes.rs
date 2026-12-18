@@ -1,5 +1,5 @@
-use super::*;
 use super::walk::*;
+use super::*;
 
 /// Checks the required attributes of the elements that the URL families cover.
 pub(super) fn check_required_attributes(element: &Element, report: &mut Report) {
@@ -321,4 +321,3 @@ pub(super) fn bad_arc_flag(value: &str) -> Option<(usize, char)> {
     }
     None
 }
-

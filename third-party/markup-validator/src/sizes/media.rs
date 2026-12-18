@@ -173,4 +173,3 @@ pub(super) fn starts_with_word(chars: &[char], index: usize, word: &str) -> bool
     let after = chars.get(index + word_chars.len());
     !after.is_some_and(|c| c.is_ascii_alphanumeric() || *c == '-')
 }
-

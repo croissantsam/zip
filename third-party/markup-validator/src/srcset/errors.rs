@@ -237,4 +237,3 @@ pub(super) fn elide(text: &str) -> String {
     let tail: String = chars[chars.len() - half..].iter().collect();
     code(&format!("{head}…{tail}"))
 }
-

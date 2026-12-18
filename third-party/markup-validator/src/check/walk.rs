@@ -1,6 +1,6 @@
-use super::*;
-use super::url_table::*;
 use super::attributes::*;
+use super::url_table::*;
+use super::*;
 
 /// Checks the source characters and character references.
 pub(super) fn check_characters(source: &str, report: &mut Report) {
@@ -170,4 +170,3 @@ pub(super) fn check_itemtype(element: &str, value: &str, report: &mut Report) {
         });
     }
 }
-

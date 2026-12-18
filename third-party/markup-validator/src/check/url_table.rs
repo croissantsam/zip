@@ -164,4 +164,3 @@ pub(super) const URL_ATTRIBUTES: &[UrlAttribute] = &[
         absolute: false,
     },
 ];
-

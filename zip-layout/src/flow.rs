@@ -20,6 +20,7 @@ use relative::relative_offsets;
 use zip_dom::{Document, NodeId};
 use zip_style::ComputedStyles;
 
+mod backgrounds;
 mod block;
 mod block_sizing;
 mod children;
@@ -293,66 +294,28 @@ fn layout_block_inner(
         ];
         crate::clip_runs(&mut flow.runs[run_start..], block_clip);
     }
-    let block_radius = radius(style, width, height);
-    let block_shape = corner_shape(style);
-    let frame = [x, border_top, x + width, border_top + height];
-    let background_image = background_layer(
+    let layers = backgrounds::block_layers(
+        document,
+        node,
         style,
-        crate::image::BackgroundLayer {
-            image: PropertyId::BackgroundImage,
-            repeat: PropertyId::BackgroundRepeat,
-            position: PropertyId::BackgroundPosition,
-            size: PropertyId::BackgroundSize,
-            clip: PropertyId::BackgroundClip,
-            x,
-            y: border_top,
-            width,
-            height,
-            frame,
-            radius: block_radius,
-            corner_shape: block_shape,
-        },
+        is_image,
         flow.image_sizes,
         flow.image_urls,
-    );
-    let background_image2 = background_layer(
-        style,
-        crate::image::BackgroundLayer {
-            image: PropertyId::BackgroundImage2,
-            repeat: PropertyId::BackgroundRepeat2,
-            position: PropertyId::BackgroundPosition2,
-            size: PropertyId::BackgroundSize2,
-            clip: PropertyId::BackgroundClip2,
+        backgrounds::Geometry {
             x,
-            y: border_top,
+            border_top,
             width,
             height,
-            frame,
-            radius: block_radius,
-            corner_shape: block_shape,
+            content,
+            content_width: metrics.content_width,
+            content_height,
         },
-        flow.image_sizes,
-        flow.image_urls,
     );
-    let content_image = if is_image {
-        image_source(document, node).and_then(|url| {
-            let intrinsic = flow.image_sizes.get(&url)?;
-            content_layer(
-                style,
-                crate::image::ContentImage {
-                    content: [content.x, content.y, metrics.content_width, content_height],
-                    intrinsic: (intrinsic.width, intrinsic.height),
-                    url,
-                    frame,
-                    radius: block_radius,
-                    corner_shape: block_shape,
-                },
-                flow.image_urls,
-            )
-        })
-    } else {
-        None
-    };
+    let block_radius = layers.radius;
+    let block_shape = layers.shape;
+    let background_image = layers.background_image;
+    let background_image2 = layers.background_image2;
+    let content_image = layers.content_image;
     if is_svg {
         let shapes = crate::svg::layout_inline_svg(
             document,

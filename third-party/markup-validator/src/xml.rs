@@ -8,7 +8,6 @@
 mod parser;
 mod syntax;
 
-
 use crate::xml_entities::{self, Entities};
 use dom_tree::{Document, NodeId};
 
@@ -76,4 +75,3 @@ pub(crate) fn parse_xml(source: &str) -> XmlParse {
         error: parser.error,
     }
 }
-

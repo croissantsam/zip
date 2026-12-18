@@ -216,4 +216,3 @@ pub(crate) fn check_srcset(value: &str, width_required: bool) -> Result<Valid, S
         has_width: widths.iter().any(|w| *w != NO_WIDTH),
     })
 }
-

@@ -184,4 +184,3 @@ pub(super) fn clip(text: &str) -> String {
         code(text)
     }
 }
-

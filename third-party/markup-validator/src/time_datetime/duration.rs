@@ -149,4 +149,3 @@ pub(super) fn check_text_duration(value: &str) -> Result<(), Failure> {
     }
     Ok(())
 }
-

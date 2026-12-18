@@ -1,9 +1,14 @@
-use super::*;
-use super::media::*;
 use super::css::*;
+use super::media::*;
+use super::*;
 
 /// Checks one source size after its comments are removed.
-pub(super) fn check_size(unparsed: &str, extract: &str, is_first: bool, is_last: bool) -> Result<(), String> {
+pub(super) fn check_size(
+    unparsed: &str,
+    extract: &str,
+    is_first: bool,
+    is_last: bool,
+) -> Result<(), String> {
     let mut size_text = unparsed.trim_matches(is_whitespace).to_owned();
     if size_text.is_empty() {
         return err_empty(is_first, is_last, extract);
@@ -211,4 +216,3 @@ pub(super) fn get_units(value: &str) -> String {
     }
     String::new()
 }
-

@@ -205,4 +205,3 @@ pub(super) fn check_timezone(text: &str) -> Result<(), Failure> {
     }
     Ok(())
 }
-

@@ -1,5 +1,5 @@
-use super::*;
 use super::errors::*;
+use super::*;
 
 /// Checks the URL part against the URL datatype.
 pub(super) fn check_url(url: &str) -> Result<(), String> {
@@ -183,7 +183,11 @@ pub(super) fn adjust_widths(
 }
 
 /// Adds the default density of one when a candidate has none.
-pub(super) fn adjust_denses(urls: &[String], denses: &mut Vec<f32>, ix: usize) -> Result<(), String> {
+pub(super) fn adjust_denses(
+    urls: &[String],
+    denses: &mut Vec<f32>,
+    ix: usize,
+) -> Result<(), String> {
     if denses.len() == ix {
         if let Some(pos) = denses.iter().position(|d| *d == ONE) {
             let other = urls.get(pos).map(String::as_str).unwrap_or("");
@@ -193,4 +197,3 @@ pub(super) fn adjust_denses(urls: &[String], denses: &mut Vec<f32>, ix: usize) -
     }
     Ok(())
 }
-

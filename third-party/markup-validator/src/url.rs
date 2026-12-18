@@ -179,4 +179,3 @@ fn is_url_code_point(c: char) -> bool {
         || (0xFDF0..=0xFFEF).contains(&cp)
         || ((0x10000..=0x10FFFD).contains(&cp) && (cp & 0xFFFF) <= 0xFFFD)
 }
-

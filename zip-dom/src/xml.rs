@@ -20,7 +20,7 @@
 
 use std::borrow::Cow;
 
-use crate::{Doctype, Document, NodeId};
+use crate::{Document, NodeId};
 
 /// The deepest element nesting a document may have.
 ///
@@ -175,9 +175,15 @@ struct Parser<'a, 'd, 'h> {
     hooks: Option<&'h mut dyn XmlParseHooks>,
 }
 
+mod doctype;
+mod fragment;
+mod names;
+mod namespaces;
+mod text;
+
 impl Parser<'_, '_, '_> {
     /// Appends `child` to `parent` and tells the hooks of the write.
-    fn append(&mut self, parent: NodeId, child: NodeId) -> Option<()> {
+    pub(super) fn append(&mut self, parent: NodeId, child: NodeId) -> Option<()> {
         let previous = self
             .document
             .node(parent)
@@ -192,7 +198,7 @@ impl Parser<'_, '_, '_> {
     }
 
     /// Runs the XHTML or SVG script element `node` when it has just connected.
-    fn maybe_script(&mut self, node: NodeId) {
+    pub(super) fn maybe_script(&mut self, node: NodeId) {
         let is_script = self
             .document
             .node(node)
@@ -214,7 +220,7 @@ impl Parser<'_, '_, '_> {
     }
 
     /// Reads the prolog, the root element and the epilog.
-    fn document(&mut self) -> Option<()> {
+    pub(super) fn document(&mut self) -> Option<()> {
         self.skip_whitespace();
         if self.starts_with("<?xml") && self.after_xml_declaration() {
             self.skip_declaration()?;
@@ -254,7 +260,7 @@ impl Parser<'_, '_, '_> {
 
     /// Returns whether `source` starts with an XML declaration, and not with a
     /// processing instruction whose target merely begins with `xml`.
-    fn after_xml_declaration(&self) -> bool {
+    pub(super) fn after_xml_declaration(&self) -> bool {
         self.source[self.position + 5..]
             .chars()
             .next()
@@ -267,7 +273,7 @@ impl Parser<'_, '_, '_> {
     /// is read, as a browser inserts it. A script in its content therefore sees
     /// the element in the document, and the hooks of a live parse receive the
     /// writes in document order.
-    fn element_into(&mut self, parent: NodeId, depth: usize) -> Option<NodeId> {
+    pub(super) fn element_into(&mut self, parent: NodeId, depth: usize) -> Option<NodeId> {
         if depth > DEPTH_LIMIT {
             return None;
         }
@@ -343,7 +349,7 @@ impl Parser<'_, '_, '_> {
 
     /// Returns the node that receives the children of `element`: a `template`
     /// in the XHTML namespace has a contents fragment, as in an HTML document.
-    fn content_target(&mut self, element: NodeId) -> Option<NodeId> {
+    pub(super) fn content_target(&mut self, element: NodeId) -> Option<NodeId> {
         let is_template = self
             .document
             .node(element)
@@ -363,7 +369,7 @@ impl Parser<'_, '_, '_> {
     ///
     /// The `xmlns` attributes stay on the element, so the count reads them back
     /// when the end tag pops the scope.
-    fn own_bindings(&self, element: NodeId) -> usize {
+    pub(super) fn own_bindings(&self, element: NodeId) -> usize {
         self.document
             .node(element)
             .and_then(|node| node.data().as_element())
@@ -377,564 +383,5 @@ impl Parser<'_, '_, '_> {
                     })
                     .count()
             })
-    }
-
-    /// Creates the element with its namespace, its bindings and its attributes.
-    fn build(&mut self, qualified: &str, attributes: Vec<(String, String)>) -> Option<NodeId> {
-        // The bindings of this element are read before the element exists, so
-        // the declarations join the scope first and the prefix is resolved
-        // against the widened scope.
-        self.push_bindings(&attributes)?;
-        let (prefix, local) = split_name(qualified);
-        let namespace = self.resolve(prefix)?;
-        let element =
-            self.document
-                .create_element_ns(namespace.as_deref().unwrap_or(""), prefix, local);
-        for (name, value) in attributes {
-            // A declaration lives in the XMLNS namespace: `xmlns` has the
-            // local name `xmlns` and no prefix, and `xmlns:x` has the prefix
-            // `xmlns` and the local name `x`. Keeping it out of that namespace
-            // hides the declaration from `lookupPrefix` and
-            // `lookupNamespaceURI`.
-            if name == "xmlns" || name.starts_with("xmlns:") {
-                match name.split_once(':') {
-                    Some((_, local)) => self.document.set_attribute_ns(
-                        element,
-                        XMLNS_NAMESPACE,
-                        Some("xmlns"),
-                        local,
-                        &value,
-                    ),
-                    None => self.document.set_attribute_ns(
-                        element,
-                        XMLNS_NAMESPACE,
-                        None,
-                        "xmlns",
-                        &value,
-                    ),
-                }
-                .ok()?;
-                continue;
-            }
-            let (prefix, local) = split_name(&name);
-            match prefix {
-                None => {
-                    self.document
-                        .set_attribute_preserving_case(element, local, &value)
-                        .ok()?;
-                }
-                Some(prefix) => {
-                    let namespace = self.resolve(Some(prefix))?;
-                    self.document
-                        .set_attribute_ns(
-                            element,
-                            namespace.as_deref().unwrap_or(""),
-                            Some(prefix),
-                            local,
-                            &value,
-                        )
-                        .ok()?;
-                }
-            }
-        }
-        Some(element)
-    }
-
-    /// Pushes the `xmlns` bindings of `attributes` on the scope.
-    fn push_bindings(&mut self, attributes: &[(String, String)]) -> Option<()> {
-        for (name, value) in attributes {
-            if name == "xmlns" {
-                self.scope.push((String::new(), value.clone()));
-            } else if let Some(prefix) = name.strip_prefix("xmlns:") {
-                // The `xmlns` prefix is reserved, and `xml` may only name its
-                // own namespace.
-                if prefix == "xmlns" || (prefix == "xml" && value != XML_NAMESPACE) {
-                    return None;
-                }
-                self.scope.push((prefix.to_owned(), value.clone()));
-            }
-        }
-        Some(())
-    }
-
-    /// Resolves `prefix` in the current scope.
-    fn resolve(&self, prefix: Option<&str>) -> Option<Option<String>> {
-        let Some(prefix) = prefix else {
-            return Some(self.default_namespace());
-        };
-        if prefix == "xml" {
-            return Some(Some(XML_NAMESPACE.to_owned()));
-        }
-        self.scope
-            .iter()
-            .rev()
-            .find(|(name, _)| name == prefix)
-            .map(|(_, uri)| Some(uri.clone()))
-    }
-
-    /// Returns the default namespace in scope, or `None` when it is empty.
-    fn default_namespace(&self) -> Option<String> {
-        self.scope
-            .iter()
-            .rev()
-            .find(|(name, _)| name.is_empty())
-            .and_then(|(_, uri)| (!uri.is_empty()).then(|| uri.clone()))
-    }
-
-    /// Reads a text run and decodes its references.
-    ///
-    /// XML replaces `\r\n` and `\r` with one `\n`, and the sequence `]]>` may
-    /// not appear in character data.
-    fn text(&mut self) -> Option<String> {
-        let mut text = String::new();
-        loop {
-            if self.starts_with("]]>") {
-                return None;
-            }
-            match self.peek()? {
-                '<' => return Some(text),
-                '&' => {
-                    self.bump();
-                    match self.reference()? {
-                        Reference::Character(character) => text.push(character),
-                        // The replacement text goes back into the input, so the
-                        // markup it may hold is read as markup.
-                        Reference::Entity(value) => self.expand(&value)?,
-                    }
-                }
-                '\r' => {
-                    self.line_end()?;
-                    text.push('\n');
-                }
-                character => {
-                    self.bump();
-                    text.push(character);
-                }
-            }
-        }
-    }
-
-    /// Reads one entity or character reference after its `&`.
-    ///
-    /// The five predefined entities, a numeric reference and a general entity
-    /// of the internal subset are read. A name that none of them declares is a
-    /// parse error.
-    fn reference(&mut self) -> Option<Reference> {
-        let end = self.source[self.position..].find(';')? + self.position;
-        let name = self.source[self.position..end].to_owned();
-        self.position = end + 1;
-        let character = match name.as_str() {
-            "lt" => Some('<'),
-            "gt" => Some('>'),
-            "amp" => Some('&'),
-            "quot" => Some('"'),
-            "apos" => Some('\''),
-            _ => None,
-        };
-        if let Some(character) = character {
-            return Some(Reference::Character(character));
-        }
-        if let Some(digits) = name.strip_prefix('#') {
-            let code = match digits.strip_prefix('x') {
-                Some(hex) => u32::from_str_radix(hex, 16).ok()?,
-                None => digits.parse().ok()?,
-            };
-            let character = char::from_u32(code).filter(|character| *character != '\0')?;
-            return Some(Reference::Character(character));
-        }
-        let (_, value) = self
-            .entities
-            .iter()
-            .find(|(declared, _)| *declared == name)?;
-        Some(Reference::Entity(value.clone()))
-    }
-
-    /// Puts `value` back into the input at the read position.
-    ///
-    /// The parse reads the replacement text next, so markup it holds becomes
-    /// part of the tree and a nested reference is resolved in turn.
-    fn expand(&mut self, value: &str) -> Option<()> {
-        self.expanded += 1;
-        if self.expanded > EXPANSION_LIMIT {
-            return None;
-        }
-        self.source
-            .to_mut()
-            .replace_range(self.position..self.position, value);
-        Some(())
-    }
-
-    /// Reads a comment.
-    fn comment(&mut self) -> Option<NodeId> {
-        self.expect("<!--")?;
-        let end = self.source[self.position..].find("-->")? + self.position;
-        let text = &self.source[self.position..end];
-        if text.contains("--") || text.ends_with('-') {
-            return None;
-        }
-        self.position = end + 3;
-        Some(self.document.create_comment(text))
-    }
-
-    /// Reads a CDATA section as its own node.
-    ///
-    /// The section keeps the node type the DOM gives it, so a script reads
-    /// `nodeType` 4 and the name `#cdata-section`, and its characters need no
-    /// escape.
-    fn cdata(&mut self) -> Option<NodeId> {
-        self.expect("<![CDATA[")?;
-        let end = self.source[self.position..].find("]]>")? + self.position;
-        let text = &self.source[self.position..end];
-        self.position = end + 3;
-        // A CDATA section keeps its markup characters but still follows the
-        // line-end rule of XML: `\r\n` and `\r` become one `\n`.
-        let text = if text.contains('\r') {
-            text.replace("\r\n", "\n").replace('\r', "\n")
-        } else {
-            text.to_owned()
-        };
-        Some(self.document.create_cdata(&text))
-    }
-
-    /// Reads a processing instruction.
-    fn processing_instruction(&mut self) -> Option<NodeId> {
-        self.expect("<?")?;
-        let target = self.name()?;
-        self.skip_whitespace();
-        let end = self.source[self.position..].find("?>")? + self.position;
-        // The data runs up to `?>`, and a lone `>` is part of it: only the pair
-        // ends the instruction.
-        let data = &self.source[self.position..end];
-        self.position = end + 2;
-        Some(self.document.create_processing_instruction(&target, data))
-    }
-
-    /// Reads a doctype with an optional public and system identifier.
-    fn doctype(&mut self) -> Option<NodeId> {
-        self.expect("<!DOCTYPE")?;
-        self.skip_whitespace();
-        let name = self.name()?;
-        self.skip_whitespace();
-        let (mut public_id, mut system_id) = (None, None);
-        if self.eat("PUBLIC") {
-            self.skip_whitespace();
-            public_id = Some(self.quoted()?);
-            self.skip_whitespace();
-            system_id = Some(self.quoted()?);
-        } else if self.eat("SYSTEM") {
-            self.skip_whitespace();
-            system_id = Some(self.quoted()?);
-        }
-        self.skip_whitespace();
-        // The internal subset is skipped whole: it may declare entities and
-        // hold `]` or `>` inside a quoted literal, so a scan counts the
-        // brackets and steps over each quoted value.
-        if self.eat("[") {
-            self.internal_subset()?;
-        }
-        self.skip_whitespace();
-        self.expect(">")?;
-        let optional = |value: Option<String>| value.map(String::into_boxed_str);
-        let doctype = Doctype::with_ids(
-            name.into_boxed_str(),
-            optional(public_id),
-            optional(system_id),
-        );
-        Some(self.document.create_doctype(doctype))
-    }
-
-    /// Reads an internal subset after its `[`, up to the `]` that closes it.
-    ///
-    /// A general entity declaration joins the entity table of this parse.
-    /// Every other declaration, and a parameter or external entity, is skipped.
-    fn internal_subset(&mut self) -> Option<()> {
-        loop {
-            self.skip_whitespace();
-            if self.eat("]") {
-                return Some(());
-            }
-            if self.at_end() {
-                return None;
-            }
-            if self.starts_with("<!ENTITY") {
-                self.entity_declaration()?;
-            } else if self.starts_with("<!--") {
-                self.skip_comment()?;
-            } else if self.eat("%") {
-                // A parameter entity reference is not expanded here, so its
-                // name and terminator are stepped over.
-                self.name()?;
-                self.expect(";")?;
-            } else if self.starts_with("<!") || self.starts_with("<?") || self.starts_with("<") {
-                self.skip_markup_declaration()?;
-            } else {
-                // A malformed subset still ends at its `]`, so the loop reads
-                // one character and tries again.
-                self.bump()?;
-            }
-        }
-    }
-
-    /// Skips one comment of the internal subset.
-    fn skip_comment(&mut self) -> Option<()> {
-        self.expect("<!--")?;
-        let end = self.source[self.position..].find("-->")? + self.position;
-        self.position = end + 3;
-        Some(())
-    }
-
-    /// Reads one `<!ENTITY name "value">` declaration of the internal subset.
-    ///
-    /// An entity with an external identifier, and a parameter entity, are
-    /// skipped: this parser reads no other resource and expands no parameter.
-    fn entity_declaration(&mut self) -> Option<()> {
-        self.expect("<!ENTITY")?;
-        self.skip_whitespace();
-        if self.peek() == Some('%') {
-            return self.skip_markup_declaration();
-        }
-        let name = self.name()?;
-        self.skip_whitespace();
-        if self.starts_with("SYSTEM") || self.starts_with("PUBLIC") {
-            return self.skip_markup_declaration();
-        }
-        let value = self.quoted()?;
-        self.skip_whitespace();
-        self.expect(">")?;
-        if !self.entities.iter().any(|(declared, _)| *declared == name) {
-            self.entities.push((name, value));
-        }
-        Some(())
-    }
-
-    /// Skips one markup declaration up to its closing `>`, over its literals.
-    fn skip_markup_declaration(&mut self) -> Option<()> {
-        loop {
-            match self.bump()? {
-                '"' | '\'' => self.skip_literal_quote()?,
-                '>' => return Some(()),
-                _ => {}
-            }
-        }
-    }
-
-    /// Skips the literal that starts with the last character read.
-    fn skip_literal_quote(&mut self) -> Option<()> {
-        let quote = self.source[..self.position].chars().next_back()?;
-        self.skip_literal(quote)
-    }
-
-    /// Skips the rest of a quoted literal, after its opening quote.
-    fn skip_literal(&mut self, quote: char) -> Option<()> {
-        while let Some(character) = self.bump() {
-            if character == quote {
-                return Some(());
-            }
-        }
-        None
-    }
-
-    /// Skips the XML declaration up to its `?>`.
-    fn skip_declaration(&mut self) -> Option<()> {
-        let end = self.source[self.position..].find("?>")? + self.position;
-        self.position = end + 2;
-        Some(())
-    }
-
-    /// Reads a quoted value.
-    fn quoted(&mut self) -> Option<String> {
-        let quote = self.bump()?;
-        if quote != '"' && quote != '\'' {
-            return None;
-        }
-        let end = self.source[self.position..].find(quote)? + self.position;
-        let value = &self.source[self.position..end];
-        self.position = end + 1;
-        Some(value.to_owned())
-    }
-
-    /// Reads an attribute value, which may hold references but not `<`.
-    ///
-    /// XML normalizes a literal line break and a tab of an attribute value to
-    /// one space, so `a="x\ny"` reads back as `x y`.
-    fn attribute_value(&mut self) -> Option<String> {
-        let quote = self.bump()?;
-        if quote != '"' && quote != '\'' {
-            return None;
-        }
-        let mut value = String::new();
-        loop {
-            match self.peek()? {
-                '<' => return None,
-                character if character == quote => {
-                    self.bump();
-                    return Some(value);
-                }
-                '&' => {
-                    self.bump();
-                    match self.reference()? {
-                        Reference::Character(character) => value.push(character),
-                        // A replacement text inside an attribute value is
-                        // literal: its markup is not read as markup here.
-                        Reference::Entity(entity) => value.push_str(&entity),
-                    }
-                }
-                '\r' | '\n' | '\t' => {
-                    self.line_end();
-                    value.push(' ');
-                }
-                character => {
-                    self.bump();
-                    value.push(character);
-                }
-            }
-        }
-    }
-
-    /// Reads one line end, as `\r\n`, `\r` or `\n`.
-    fn line_end(&mut self) -> Option<()> {
-        let character = self.bump()?;
-        if character == '\r' && self.peek() == Some('\n') {
-            self.bump();
-        }
-        Some(())
-    }
-
-    /// Reads a run of content, as the children of a fragment root.
-    ///
-    /// A fragment has no prolog and no end tag of its own, so the loop stops at
-    /// the end of the input and a stray end tag is not well formed.
-    fn fragment(&mut self) -> Option<()> {
-        loop {
-            if self.at_end() {
-                return Some(());
-            }
-            if self.starts_with("<!--") {
-                let node = self.comment()?;
-                self.append(self.root, node)?;
-            } else if self.starts_with("<![CDATA[") {
-                let node = self.cdata()?;
-                self.append(self.root, node)?;
-            } else if self.starts_with("<?") {
-                let node = self.processing_instruction()?;
-                self.append(self.root, node)?;
-            } else if self.starts_with("</") {
-                return None;
-            } else if self.starts_with("<") {
-                self.element_into(self.root, 0)?;
-            } else {
-                let text = self.text()?;
-                let node = self.document.create_text(&text);
-                self.append(self.root, node)?;
-            }
-        }
-    }
-
-    /// Reads an XML `QName`: a `Name` with at most one colon and no empty part.
-    ///
-    /// Namespaces in XML gives an element or attribute name the `QName`
-    /// production, so `:test`, `a:` and `a:b:c` are not well formed.
-    fn qname(&mut self) -> Option<String> {
-        let name = self.name()?;
-        let mut parts = name.split(':');
-        let prefix = parts.next()?;
-        match parts.next() {
-            None => Some(name),
-            Some(local) => {
-                if prefix.is_empty() || local.is_empty() || parts.next().is_some() {
-                    return None;
-                }
-                Some(name)
-            }
-        }
-    }
-
-    /// Reads an XML `Name`: a name start character, then name characters.
-    fn name(&mut self) -> Option<String> {
-        let start = self.position;
-        if !self.peek().is_some_and(is_name_start) {
-            return None;
-        }
-        self.bump();
-        while self.peek().is_some_and(is_name_char) {
-            self.bump();
-        }
-        Some(self.source[start..self.position].to_owned())
-    }
-
-    /// Skips whitespace.
-    fn skip_whitespace(&mut self) {
-        while let Some(character) = self.peek() {
-            if !character.is_whitespace() {
-                break;
-            }
-            self.bump();
-        }
-    }
-
-    /// Returns the next character without reading it.
-    fn peek(&self) -> Option<char> {
-        self.source[self.position..].chars().next()
-    }
-
-    /// Reads one character and returns it.
-    fn bump(&mut self) -> Option<char> {
-        let character = self.peek()?;
-        self.position += character.len_utf8();
-        Some(character)
-    }
-
-    /// Returns whether the next characters are `text`.
-    fn starts_with(&self, text: &str) -> bool {
-        self.source[self.position..].starts_with(text)
-    }
-
-    /// Reads `text` when it is next.
-    fn eat(&mut self, text: &str) -> bool {
-        if self.starts_with(text) {
-            self.position += text.len();
-            return true;
-        }
-        false
-    }
-
-    /// Reads `text` and fails when it is not next.
-    fn expect(&mut self, text: &str) -> Option<()> {
-        self.eat(text).then_some(())
-    }
-
-    /// Returns whether the input is fully read.
-    fn at_end(&self) -> bool {
-        self.position >= self.source.len()
-    }
-}
-
-/// XML's `NameStartChar` production, narrowed to the ranges that a web page
-/// uses: letters, `_`, `:` and the non-ASCII ranges of the production.
-fn is_name_start(character: char) -> bool {
-    character == ':'
-        || character == '_'
-        || character.is_ascii_alphabetic()
-        || matches!(character as u32,
-            0xC0..=0xD6 | 0xD8..=0xF6 | 0xF8..=0x2FF | 0x370..=0x37D | 0x37F..=0x1FFF
-            | 0x200C..=0x200D | 0x2070..=0x218F | 0x2C00..=0x2FEF | 0x3001..=0xD7FF
-            | 0xF900..=0xFDCF | 0xFDF0..=0xFFFD | 0x10000..=0xEFFFF)
-}
-
-/// XML's `NameChar` production: a name start character, a digit, `-`, `.`,
-/// `\u{B7}` or one of the two combining ranges.
-fn is_name_char(character: char) -> bool {
-    is_name_start(character)
-        || character.is_ascii_digit()
-        || character == '-'
-        || character == '.'
-        || matches!(character as u32, 0xB7 | 0x300..=0x36F | 0x203F..=0x2040)
-}
-
-/// Splits a qualified name into its prefix and its local name.
-fn split_name(qualified: &str) -> (Option<&str>, &str) {
-    match qualified.split_once(':') {
-        Some((prefix, local)) => (Some(prefix), local),
-        None => (None, qualified),
     }
 }

@@ -179,4 +179,3 @@ pub(super) fn is_ipv4(input: &str) -> bool {
             !part.is_empty() && part.len() <= 3 && part.chars().all(|c| c.is_ascii_digit())
         })
 }
-

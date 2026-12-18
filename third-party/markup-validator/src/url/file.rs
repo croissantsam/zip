@@ -1,6 +1,6 @@
-use super::*;
-use super::scan::*;
 use super::host::*;
+use super::scan::*;
+use super::*;
 
 /// Checks a value with the `file:` scheme.
 pub(super) fn check_file(tail: &str) -> Result<(), Failure> {
@@ -101,4 +101,3 @@ pub(super) fn check_data(tail: &str) -> Result<(), Failure> {
         warning: false,
     })
 }
-

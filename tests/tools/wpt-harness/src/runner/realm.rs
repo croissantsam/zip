@@ -1,0 +1,254 @@
+//! Creates the script realm and runs one page in it.
+
+use super::*;
+use crate::runner::classify::js_string;
+use crate::runner::classify::one_line;
+use crate::runner::document::LiveInput;
+use crate::runner::report::Report;
+use crate::runner::report::parse_report;
+use crate::runner::support::file_time_limit;
+
+/// Runs one test file in an open realm and returns its report.
+pub(super) fn run_realm(
+    realm: &mut ScriptRealm<'_>,
+    job: RealmJob<'_>,
+) -> Result<(Report, Option<String>), String> {
+    let RealmJob {
+        path,
+        origin,
+        harness,
+        drivers,
+        input,
+        network,
+        images,
+        deadline,
+    } = job;
+    evaluate(realm, include_str!("../harness.js"))?;
+    evaluate(
+        realm,
+        &format!(
+            "__zipHarness.start({}, {});",
+            js_string(path),
+            js_string(origin)
+        ),
+    )?;
+    evaluate(realm, harness)?;
+    // The driver scripts run first, then the harness fills their commands, and
+    // only then does `collect()` call `setup()`, which starts the tests.
+    for script in drivers {
+        realm.eval(script).map_err(|error| error.to_string())?;
+    }
+    evaluate(realm, "__zipHarness.driver();")?;
+    evaluate(realm, "__zipHarness.collect();")?;
+    match input {
+        LiveInput::Html(html) => realm.parse_html(html),
+        LiveInput::Xml(xml) => {
+            if !realm.parse_xml(xml) {
+                evaluate(
+                    realm,
+                    "__zipHarness.scriptError(\"the test document is not well-formed XML\");",
+                )?;
+            }
+        }
+    }
+    if !images.is_empty() {
+        let mut script = String::from("globalThis.__zipPreloadedImages = Object.create(null);");
+        for (source, bytes) in images {
+            match bytes {
+                Some(bytes) => {
+                    let list: Vec<String> = bytes.iter().map(u8::to_string).collect();
+                    script.push_str(&format!(
+                        "globalThis.__zipPreloadedImages[{}] = new Uint8Array([{}]);",
+                        js_string(source),
+                        list.join(",")
+                    ));
+                }
+                None => script.push_str(&format!(
+                    "globalThis.__zipPreloadedImages[{}] = null;",
+                    js_string(source)
+                )),
+            }
+        }
+        evaluate(realm, &script)?;
+    }
+    evaluate(realm, "__zipHarness.load();")?;
+
+    const MAX_STEPS: usize = 50_000;
+    // Turns with no timer, no response and no change in the test counts. A
+    // promise chain that never settles costs this many turns and then the file
+    // ends with its pending tests counted as timeouts.
+    const STALL_TURNS: usize = 400;
+    // Turns to wait before a delayed timer runs. A queue whose only entry is the
+    // 10 second global timeout of testharness must not stop a promise that can
+    // still finish the test, so a delay costs a few turns of real work first.
+    const DELAYED_AFTER: usize = 5;
+    let debug = std::env::var_os("ZIP_HARNESS_DEBUG").is_some();
+    let mut stall = 0;
+    let mut last = String::new();
+    // Steps spent with no test declared, waiting for a queued zero-delay
+    // callback to declare one. A loop that declares nothing ends here.
+    const IDLE_STEPS: usize = 2_000;
+    let mut idle = 0usize;
+    // Tests left when the loop gave up on a promise that never settles.
+    let mut stalled = 0;
+    let mut exhausted = true;
+    for _ in 0..MAX_STEPS {
+        // The watchdog terminates a script that runs long; the loop also stops
+        // here at the deadline, so a file that only waits ends near its limit.
+        if Instant::now() >= deadline {
+            return Err(format!(
+                "the file ran longer than {} seconds",
+                file_time_limit().as_secs()
+            ));
+        }
+        // Network work of the page runs on its own thread; this step takes the
+        // responses that arrived and settles their promises, so a `fetch` test
+        // sees them between timer steps.
+        let settled = realm.pump();
+        // Ensure microtasks run so promise state changes (e.g., AudioContext
+        // statechange events) are processed even without a platform task.
+        realm.run_microtasks();
+        drain_console(realm);
+        // Only a timer with no delay runs now; a delayed one waits, because a
+        // browser would wait too. Every turn still evaluates, so V8 runs the
+        // microtask queue of a promise chain that can finish the test.
+        let delay = evaluate(realm, "__zipHarness.nextDelay();")?
+            .and_then(|value| value.parse::<i64>().ok())
+            .unwrap_or(-1);
+        let stepped = if delay == 0 {
+            evaluate(realm, "__zipHarness.step();")?
+        } else {
+            evaluate(realm, "0;")?
+        };
+        realm.run_microtasks();
+        drain_console(realm);
+        let state =
+            evaluate(realm, "__zipHarness.debug();")?.unwrap_or_else(|| "0,0,0,0,-1".to_owned());
+        let pending = evaluate(realm, "__zipHarness.pending();")?
+            .and_then(|value| value.parse::<usize>().ok())
+            .unwrap_or(0);
+        if debug && (stall == 0 || stall % 100 == 0) {
+            eprintln!(
+                "debug {path}: settled={settled} step={stepped:?} state={state} pending={pending}"
+            );
+        }
+        // The file is done when no test is left to finish. An empty timer queue
+        // does not say that: a test can wait on a promise. A page that declared
+        // no test yet may still declare one from a queued zero-delay callback,
+        // as a test that awaits an animation frame before `promise_test` does.
+        if pending == 0 {
+            let waiting = evaluate(realm, "__zipHarness.waiting();")?
+                .and_then(|value| value.parse::<usize>().ok())
+                .unwrap_or(0);
+            let declared = evaluate(realm, "__zipHarness.declared();")?
+                .and_then(|value| value.parse::<usize>().ok())
+                .unwrap_or(0);
+            // A file that has declared no test yet may still get its first test
+            // from the answer of a pending request.
+            let waiting_for_first_test = declared == 0 && network.pending();
+            if (waiting == 0 && !waiting_for_first_test) || idle >= IDLE_STEPS {
+                exhausted = false;
+                break;
+            }
+            idle += 1;
+        } else {
+            idle = 0;
+        }
+        // A request on the wire, a timer that ran, or a change in the counts is
+        // progress: the next test can start, so the stall budget resets.
+        let moved = settled > 0 || stepped.as_deref() == Some("1") || state != last;
+        last = state;
+        if network.pending() {
+            // A delayed timer whose compressed delay has passed still runs,
+            // so an `XMLHttpRequest` timeout fires before a slow response.
+            let due = evaluate(realm, "__zipHarness.due();")?.is_some_and(|value| value == "1");
+            if due {
+                let _ = evaluate(realm, "__zipHarness.stepDue();")?;
+                realm.run_microtasks();
+                drain_console(realm);
+            } else {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            stall = 0;
+            continue;
+        }
+        if moved {
+            stall = 0;
+            continue;
+        }
+        // Nothing else can progress, so the earliest delayed timer runs. Its
+        // delay is compressed, because a test file must not cost its wall-clock
+        // time; the order between timers stays the order of their delays.
+        if delay > 0 && stall >= DELAYED_AFTER {
+            let _ = evaluate(realm, "__zipHarness.step();")?;
+            realm.run_microtasks();
+            drain_console(realm);
+            stall = 0;
+            continue;
+        }
+        if stall < STALL_TURNS {
+            stall += 1;
+            // A turn is a few evaluations, so 400 of them can pass in less
+            // wall-clock time than a V8 background task (a WebAssembly
+            // compilation, for one) needs to finish and post its task.
+            // Sleep briefly so quiet turns still give real time to pass.
+            std::thread::sleep(Duration::from_millis(1));
+            continue;
+        }
+        // A test that never settles ends the file. Its pending tests stay
+        // pending, and the report counts them as timeouts.
+        stalled = pending;
+        exhausted = false;
+        break;
+    }
+    if exhausted {
+        return Err(format!(
+            "the test scripts used more than {MAX_STEPS} timer steps"
+        ));
+    }
+    let report = evaluate(realm, "__zipHarness.report();")?
+        .as_deref()
+        .and_then(parse_report)
+        .ok_or_else(|| "the test scripts returned no report".to_owned())?;
+    if std::env::var_os("ZIP_HARNESS_ALL_FAILURES").is_some() {
+        if let Some(text) = evaluate(realm, "__zipHarness.failures();")? {
+            for line in text.lines() {
+                eprintln!("failure {path}: {line}");
+            }
+        }
+    }
+    let mut first_failure = evaluate(realm, "__zipHarness.error();")?
+        .filter(|text| !text.trim().is_empty())
+        .map(|text| one_line(&text));
+    if stalled > 0 {
+        let note = format!("{stalled} tests never finished");
+        first_failure = Some(match first_failure {
+            Some(message) => format!("{note}; {message}"),
+            None => note,
+        });
+    }
+    Ok((report, first_failure))
+}
+
+/// Prints the console lines a page script wrote since the last call.
+///
+/// An empty log prints nothing, because the event loop calls this on every
+/// turn and the line would flood the log of a full run.
+pub(super) fn drain_console(realm: &mut ScriptRealm<'_>) {
+    if let Ok(Some(logs)) = evaluate(realm, "__zipGetLog()")
+        && !logs.is_empty()
+    {
+        eprintln!("[CONSOLE] {logs}");
+    }
+}
+
+/// Evaluates one source in the realm and returns its completion text.
+pub(super) fn evaluate(
+    realm: &mut ScriptRealm<'_>,
+    source: &str,
+) -> Result<Option<String>, String> {
+    realm
+        .eval(source)
+        .map(|evaluation| evaluation.completion)
+        .map_err(|error| format!("the test scripts failed: {error}"))
+}

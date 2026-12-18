@@ -1,5 +1,5 @@
-use super::*;
 use super::syntax::*;
+use super::*;
 
 impl Parser<'_> {
     /// Runs the parser until the end of the input or the first error.
@@ -190,7 +190,12 @@ impl Parser<'_> {
     }
 
     /// Checks and pushes one `xmlns:prefix` binding.
-    pub(super) fn push_binding(&mut self, name: &str, prefix: &str, value: &str) -> Result<(), String> {
+    pub(super) fn push_binding(
+        &mut self,
+        name: &str,
+        prefix: &str,
+        value: &str,
+    ) -> Result<(), String> {
         if prefix.is_empty() || prefix.contains(':') {
             return Err(format!("Invalid namespace declaration “{name}”."));
         }
@@ -276,4 +281,3 @@ impl Parser<'_> {
             .ok_or_else(|| format!("Undeclared namespace prefix “{prefix}”."))
     }
 }
-
